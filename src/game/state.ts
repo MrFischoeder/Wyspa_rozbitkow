@@ -62,7 +62,7 @@ export interface GameState {
   rng: number;
   status: "playing" | "won" | "lost";
   day: number;
-  /** Godzina w minutach od północy. */
+  /** Godzina w minutach od północy, od 0 do 1440. Numer dnia zmienia się o świcie. */
   minute: number;
   zone: number;
   /** Jaskinia albo ruiny, w których jest gracz. Null oznacza, że stoi na heksie. */
@@ -79,9 +79,11 @@ export interface GameState {
   position: Position | null;
   discovered: boolean[];
   health: number;
-  /** Głód i pragnienie ubywają z czasem, więc bywają ułamkowe. */
+  /** Wskaźniki zmieniają się z czasem, więc bywają ułamkowe. Zdrowie też, gdy gracz głoduje. */
   hunger: number;
   thirst: number;
+  /** Siły postaci. Spadają zawsze, a przy pracy szybciej. */
+  energy: number;
   inventory: InventorySlot[];
   weather: WeatherId;
   /** Numery rzeczy zabranych lub ściętych na mapie, osobno dla każdego heksu i wnętrza, patrz `placeKey`. */
@@ -119,6 +121,7 @@ export function newGame(seed: number): GameState {
     health: MAX_STAT,
     hunger: MAX_STAT,
     thirst: MAX_STAT,
+    energy: MAX_STAT,
     inventory: START.items.map((slot) => ({ ...slot })),
     weather,
     gathered: {},

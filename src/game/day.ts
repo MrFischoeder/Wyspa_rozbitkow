@@ -1,0 +1,111 @@
+import { CLOCK, SEA } from "./data/balance";
+import { animals, nightAnimals, PROTECTION, type AnimalId } from "./data/animals";
+import { items, type ItemId } from "./data/items";
+import { weathers } from "./data/weather";
+import { zoneAt } from "./data/zones";
+import { chance, changeStat, countItem, damage, hasNearby, isNight, randomInt, removeItem, type TurnResult } from "./effects";
+import type { GameState } from "./state";
+import { rollWeather } from "./weather";
+
+// To, co przychodzi z porą doby: zwierzęta w nocy i nowy dzień o świcie.
+
+const DAY = 24 * 60;
+const NIGHT_LENGTH = DAY - CLOCK.dusk + CLOCK.dawn;
+/** Ile minut minęło od ostatniego świtu. */
+const sinceDawn = (minute: number) => (minute - CLOCK.dawn + DAY) % DAY;
+/** Ile z podanych minut wypada w nocy. */
+export function nightMinutes(state: GameState, minutes: number): number {
+  const from = sinceDawn(state.minute), to = from + minutes, dusk = DAY - NIGHT_LENGTH;
+  return Math.max(0, Math.min(to, DAY) - Math.max(from, dusk)) + Math.max(0, to - DAY - dusk);
+}
+export const untilDawn = (state: GameState) => DAY - sinceDawn(state.minute);
+
+export interface NightRisk {
+  animal: AnimalId;
+  /** Na wodzie zwierzęta nie zagrażają. */
+  atSea: boolean;
+  /** Szansa ataku w procentach przez całą noc, z uwzględnieniem obozu. */
+  chance: number;
+  shelter: boolean;
+  campfire: boolean;
+  spear: boolean;
+}
+
+/** Co grozi nocą graczowi tam, gdzie teraz stoi. */
+export function nightRisk(state: GameState): NightRisk {
+  const animal = nightAnimals[zoneAt(state.zone).biome], shelter = hasNearby(state, "shelter"), campfire = hasNearby(state, "campfire");
+  const atSea = state.sailing !== null, factor = atSea ? 0 : shelter && campfire ? 0 : (shelter ? PROTECTION.shelterChance : 1) * (campfire ? PROTECTION.campfireChance : 1);
+  return { animal, atSea, chance: Math.round(animals[animal].chance * factor), shelter, campfire, spear: countItem(state, "spear") > 0 };
+}
+
+function strike(turn: TurnResult, { animal, shelter, spear }: NightRisk): void {
+  const { minDamage, maxDamage } = animals[animal], strength = randomInt(turn, minDamage, maxDamage);
+  const amount = Math.round(strength * (shelter ? PROTECTION.shelterDamage : 1) * (spear ? PROTECTION.spearDamage : 1));
+  turn.events.push({ type: "attacked", animal, amount: Math.min(amount, Math.ceil(turn.state.health)) });
+  damage(turn, amount, "animal");
+}
+
+/** Atak na śpiącego. Jeden rzut decyduje, czy zwierzę podeszło i czy obóz je zatrzymał. Krótszy sen to mniejsze ryzyko. */
+export function attackSleeper(turn: TurnResult, minutes: number): void {
+  const risk = nightRisk(turn.state), part = Math.min(1, nightMinutes(turn.state, minutes) / NIGHT_LENGTH);
+  if (risk.atSea || part === 0) return;
+  const roll = randomInt(turn, 1, 100);
+  if (roll > animals[risk.animal].chance * part) return;
+  if (roll > risk.chance * part) return void turn.events.push({ type: "attackAvoided", animal: risk.animal });
+  strike(turn, risk);
+}
+
+/** Atak na kogoś, kto w nocy chodzi albo pracuje pod gołym niebem. Światło odstrasza. */
+export function attackAwake(turn: TurnResult, before: GameState, minutes: number): void {
+  const dark = nightMinutes(before, minutes), { state } = turn;
+  if (dark === 0 || state.sailing !== null || state.site !== null || state.status !== "playing") return;
+  const risk = nightRisk(state), lit = state.light > 0 || countItem(state, "flashlight") > 0;
+  const whole = (risk.chance / 100) * (lit ? PROTECTION.lightChance : 1);
+  if (whole > 0 && chance(turn, 100 * (1 - (1 - whole) ** ((dark / NIGHT_LENGTH) * PROTECTION.awakeFactor)))) strike(turn, risk);
+}
+
+/** Świeże jedzenie nie doczeka rana. */
+function spoilFood(turn: TurnResult): void {
+  for (const itemId of Object.keys(items) as ItemId[]) {
+    const quantity = items[itemId].spoils ? countItem(turn.state, itemId) : 0;
+    if (quantity > 0 && removeItem(turn, itemId, quantity)) turn.events.push({ type: "foodSpoiled", itemId, quantity });
+  }
+}
+
+/** Zebrane jedzenie wraca na mapę, gdy przyjdzie jego dzień. */
+function regrow(turn: TurnResult): void {
+  const { state } = turn, ready = state.regrowing.filter(({ day }) => day <= state.day);
+  if (ready.length === 0) return;
+  state.regrowing = state.regrowing.filter(({ day }) => day > state.day);
+  for (const { zone, id } of ready) state.gathered[zone] = (state.gathered[zone] ?? []).filter((taken) => taken !== id);
+  turn.events.push({ type: "foodRegrown", zones: [...new Set(ready.map(({ zone }) => zone))] });
+}
+
+/** Świt: koniec burzy minionej nocy, nowa pogoda, zepsute i odrośnięte jedzenie. */
+function dawn(turn: TurnResult): void {
+  const next = turn.state;
+  // Pod skałą i w ruinach burza nie grozi, a pod wodą jej nie czuć.
+  if (next.site === null && !next.dive && !hasNearby(next, "shelter")) damage(turn, weathers[next.weather].nightDamageWithoutShelter, "storm");
+  // Kotwica trzyma, więc nocna burza uszkadza łódź, ale jej nie zatapia.
+  const boat = next.sailing === null ? undefined : next.boats[next.sailing];
+  if (boat && next.weather === "storm") boat.hull = Math.max(1, boat.hull - SEA.stormNight);
+  if (next.status !== "playing") return;
+  next.day++;
+  spoilFood(turn);
+  regrow(turn);
+  const roll = rollWeather(next.rng);
+  next.rng = roll.rng;
+  next.weather = roll.weather;
+  const thirst = changeStat(turn, "thirst", weathers[roll.weather].thirstBonus);
+  turn.events.push({ type: "dayStarted", day: next.day, weather: roll.weather, thirst });
+}
+
+/** Przesuwa zegar. Zmrok i świt przychodzą same, także w środku czynności. */
+export function moveClock(turn: TurnResult, minutes: number): void {
+  const { state } = turn, dark = isNight(state), left = untilDawn(state);
+  // Ułamki minut się zaokrąglają, więc po świcie liczymy od równej godziny. Inaczej ten sam świt mógłby przyjść dwa razy.
+  const morning = minutes >= left - 1e-6;
+  state.minute = morning ? (CLOCK.dawn + Math.max(0, minutes - left)) % DAY : (state.minute + minutes) % DAY;
+  if (morning) dawn(turn);
+  if (!dark && isNight(state) && state.status === "playing") turn.events.push({ type: "nightFell" });
+}

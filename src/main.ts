@@ -1,22 +1,22 @@
 import "./ui/style.css";
-import { consume, craft, drink, drop, enterSite, gather, leaveSite, move, rest, stepOn, walk } from "./game/actions";
-import { CAMP_RANGE, CLOCK, DIVE, MINUTES, REST, SEA } from "./game/data/balance";
+import { consume, craft, drink, drop, enterSite, gather, leaveSite, lightTorch, move, rest, stepOn, wait, walk } from "./game/actions";
+import { CAMP_RANGE, CLOCK, LIGHT, MINUTES, REST, TIRED_SPEED } from "./game/data/balance";
 import { boatTypes, type BoatId } from "./game/data/boats";
 import { gatherNodes, type NodeKind } from "./game/data/nodes";
 import { siteAt, sites } from "./game/data/sites";
 import { islands, neighborOf, seaPosition, sides, zoneAt, zones } from "./game/data/zones";
 import { wreckAt, wrecks } from "./game/data/wrecks";
 import { climbAboard, dive, swim } from "./game/diving";
-import { endDay, nightRisk } from "./game/night";
+import { nightRisk, sleep as fallAsleep, sleepMinutes, sleepQuality, sleepsAtNight, sleepsPastDawn } from "./game/night";
 import { items, type ItemId } from "./game/data/items";
 import { recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
 import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
 import { boatNearby, dismantleBoat, embark, hitRock, land, packFood, repairBoat, sail, sailHome, startBoat, supplyBoat, yardHere } from "./game/sailing";
 import { newGame, placeKey, type Place } from "./game/state";
-import { canBreathe, countItem, hasLight, hasNearby, isNight, type Rejection, type TurnResult } from "./game/turn";
+import { countItem, hasLight, hasNearby, isNight, type Rejection, type TurnResult } from "./game/turn";
 import { createChart } from "./ui/chart";
 import { createControls } from "./ui/controls";
-import { causes, createHud, describe, describeRisk, duration } from "./ui/hud";
+import { canLight, causes, createHud, describe, describeRisk, duration } from "./ui/hud";
 import { createPanel } from "./ui/panel";
 import { createField, fieldOptions } from "./world/field";
 import { scatterField } from "./world/fieldItems";
@@ -92,12 +92,12 @@ function start(): void {
   const saved = loadGame(store);
   let state = saved ?? newGame(Math.trunc(number("seed", DEFAULT_SEED)));
   // ?heks=..&x=..&z=..&kat=..&godzina=.. ustawia postać w dowolnym miejscu i czasie, do testów i zrzutów ekranu.
-  if (testing) state = { ...state, minute: Math.min(CLOCK.dusk, Math.max(CLOCK.dawn, number("godzina", CLOCK.dawn / 60) * 60)) };
+  if (testing) state = { ...state, minute: (((number("godzina", CLOCK.dawn / 60) * 60) % 1440) + 1440) % 1440 };
   const startZone = number("heks", state.zone);
   // ?miejsce=.. zaczyna od razu we wnętrzu, z kilkoma pochodniami.
   const startSite = sites[number("miejsce", -1)];
   if (zones[startZone]) state = { ...state, zone: startZone, discovered: state.discovered.map((known, id) => known || id === startZone) };
-  if (startSite) state = { ...state, zone: startSite.zone, site: sites.indexOf(startSite), light: params.has("ciemno") ? 0 : 60, inventory: [...state.inventory, { id: "torch", quantity: params.has("ciemno") ? 0 : 3 }].filter(({ quantity }) => quantity > 0) as typeof state.inventory };
+  if (startSite) state = { ...state, zone: startSite.zone, site: sites.indexOf(startSite), light: params.has("ciemno") ? 0 : LIGHT.torch, inventory: [...state.inventory, { id: "torch", quantity: params.has("ciemno") ? 0 : 3 }].filter(({ quantity }) => quantity > 0) as typeof state.inventory };
 
   // ?morze=canoe zaczyna rejs podaną łodzią.
   const testBoat = params.get("morze");
@@ -196,16 +196,22 @@ function start(): void {
   /** Praca przy ognisku lub łodzi, którą proponuje duży przycisk. */
   let errand: (() => void) | null = null;
   let busy = false, saveWarned = false;
+  /** Na tej mapie odrosło jedzenie, więc trzeba ją pokazać na nowo. */
+  let outdated = false;
+  /** Otwarte okno zatrzymuje zegar i postać. */
+  const resting = () => panel.isOpen() || !element("bed").hidden;
   /** Odpłynięcie do domu na końcu gry. */
   let farewell: { from: Point; to: Point; turn: number; id: BoatId; time: number } | null = null;
 
   const apply = (result: TurnResult): boolean => {
-    if (state.minute < EVENING && result.state.minute >= EVENING && !isNight(result.state)) hud.say("Robi się późno. O 20:00 zapadnie noc, wracaj do obozu.");
+    if (state.minute < EVENING && result.state.minute >= EVENING && !isNight(result.state)) hud.say("Robi się późno. O 20:00 zapadnie noc i zaczną krążyć zwierzęta.");
     state = result.state;
     for (const event of result.events) {
       const text = describe(event);
       if (text) hud.say(text);
       if (event.type === "damaged") hud.flash();
+      if (event.type === "nightFell") hud.say(describeRisk(nightRisk(state)));
+      if (event.type === "foodRegrown" && event.zones.includes(placeKey(state))) outdated = true;
     }
     hud.update(state);
     panel.update(state);
@@ -214,24 +220,18 @@ function start(): void {
       hud.say("Nie udało się zapisać gry. Po zamknięciu strony zacznie się od nowa.");
     }
     view.setTime(state.minute);
-    view.setLight(state.site === null || !hasLight(state) ? null : countItem(state, "flashlight") > 0 ? "flashlight" : "torch");
-    const night = isNight(state) && state.status === "playing";
-    element("night").hidden = !night;
+    view.setLight((state.site === null && !isNight(state)) || !hasLight(state) ? null : countItem(state, "flashlight") > 0 ? "flashlight" : "torch");
     const diving = state.dive !== null;
-    element("sleep").hidden = night || diving;
-    element("craft-open").hidden = night || diving;
+    element("sleep").hidden = diving;
+    element("craft-open").hidden = diving;
     element("lift").hidden = !diving;
-    element("stick").hidden = night;
     element("minimap").hidden = state.sailing === null || diving;
     document.body.classList.toggle("at-sea", state.sailing !== null && !diving);
     document.body.classList.toggle("diving", diving);
     if (diving) view.setDiving(state.boats[state.sailing!]!.id, gear());
-    if (night) {
-      panel.close();
-      element("night-text").textContent = `${describeRisk(nightRisk(state))} ${state.inventory.some(({ id }) => items[id].spoils) ? "Świeże ryby i jagody zepsują się do rana, zjedz je teraz." : "Możesz jeszcze coś zjeść."}`;
-    }
     if (state.status !== "playing") {
       panel.close();
+      element("bed").hidden = true;
       const loss = result.events.find((e) => e.type === "gameLost");
       const won = state.status === "won", { itemsCrafted, distanceTraveled } = state.stats;
       element("end-title").textContent = won ? "Udało się! Wracasz do domu" : "Nie udało się przetrwać";
@@ -243,7 +243,7 @@ function start(): void {
     }
     return !result.events.some((e) => e.type === "actionRejected");
   };
-  const hud = createHud(element, (id) => { if (!busy) apply(consume(state, id)); });
+  const hud = createHud(element, (id) => { if (!busy) apply(id === "torch" ? lightTorch(state) : consume(state, id)); });
 
   const problemOf = (result: TurnResult): Rejection | null => result.events.find((e) => e.type === "actionRejected")?.reason ?? null;
   const distanceTo = (o: Point) => Math.hypot(o.x - player.x, o.z - player.z);
@@ -267,8 +267,24 @@ function start(): void {
     hud.setWork(text);
     await pause(motion.matches ? 30 : 1300);
     hud.setWork(null);
+    await settle(result);
     busy = action.disabled = false;
-    apply(result);
+  }
+
+  /** Pokazuje wynik czynności. Gdy w tym czasie zaatakowało zwierzę, najpierw widać jego atak. */
+  async function settle(result: TurnResult): Promise<void> {
+    const attack = result.events.find((e) => e.type === "attacked");
+    if (!attack || motion.matches) return void apply(result);
+    panel.close();
+    document.body.classList.add("cinematic");
+    await view.attack(attack.animal, ambush(), player, () => apply(result));
+    document.body.classList.remove("cinematic");
+  }
+  /** To samo dla czasu, który mija sam: na czas ataku gracz stoi. */
+  async function pounce(result: TurnResult): Promise<void> {
+    busy = action.disabled = true;
+    await settle(result);
+    busy = action.disabled = false;
   }
 
   async function make(id: RecipeId): Promise<void> {
@@ -377,20 +393,19 @@ function start(): void {
     if (problemOf(result)) return void apply(result);
     await crossShore(`${wreckAt(wreck).name}: skaczesz do wody…`, () => {
       apply(result);
-      // Zmrok mógł zapaść już w chwili skoku.
       if (!state.dive) return voyage!.heading + Math.PI;
       world = load();
       goUnder({ ...world.field.start, y: state.dive.y });
       return 0;
     });
   }
-  /** Powrót na łódź, z własnej woli albo dlatego, że zapadł zmrok. */
+  /** Powrót na łódź. */
   async function surface(): Promise<void> {
     if (busy) return;
-    const result = state.dive ? climbAboard(state) : null;
-    if (result && problemOf(result)) return void apply(result);
+    const result = climbAboard(state);
+    if (problemOf(result)) return void apply(result);
     await crossShore("Wciągasz się na łódź…", () => {
-      if (result) apply(result);
+      apply(result);
       under = null;
       world = load();
       const at = state.position!, home = seaPosition(nearestShore(at));
@@ -458,7 +473,7 @@ function start(): void {
     drop: (id) => { if (!busy) apply(drop(state, id)); },
     restProblem: () => problemOf(rest(state)),
     rest: () => { if (!busy) void toil(`Odpoczywasz… ${duration(MINUTES.rest)}`, rest(state)); },
-    restHeals: () => (hasNearby(state, "shelter") ? REST.healthInShelter : REST.health),
+    restGains: () => (hasNearby(state, "shelter") ? { health: REST.healthInShelter, energy: REST.energyInShelter } : { health: REST.health, energy: REST.energy }),
     newGame: restart,
   });
   element("craft-open").addEventListener("click", () => { if (!busy) { explained = true; panel.open(); } });
@@ -523,11 +538,11 @@ function start(): void {
       world.walker.remove(item.id);
       under?.diver.remove(item.id);
     }
-    apply(result);
+    await settle(result);
   }
 
   async function act(): Promise<void> {
-    if (busy || panel.isOpen() || state.status !== "playing") return;
+    if (busy || resting() || state.status !== "playing") return;
     if (!target && errand) return errand();
     if (!target && exit === null) return;
     busy = action.disabled = true;
@@ -556,16 +571,25 @@ function start(): void {
     return spots.find((spot) => world.walker.clearLine(player, spot)) ?? spots.at(-6)!;
   }
 
+  /** Pokazuje na mapie jedzenie, które właśnie odrosło. */
+  function refresh(): void {
+    if (!outdated || state.status !== "playing") return;
+    outdated = false;
+    const way = inFront();
+    world = load();
+    if (under && world.field.place === "dive") under.diver = createDiver(world.field, state.gathered[placeKey(state)] ?? []);
+    show(Math.atan2(-way.x, -way.z));
+  }
+
   async function sleep(): Promise<void> {
     if (busy || state.status !== "playing") return;
     busy = true;
-    element("fade-text").textContent = state.sailing !== null ? "Kołyszesz się na kotwicy…" : state.site !== null ? "Śpisz na zimnej podłodze…" : hasNearby(state, "shelter") ? "Śpisz w schronieniu…" : "Noc pod gołym niebem…";
+    element("fade-text").textContent = state.sailing !== null ? "Kołyszesz się na kotwicy…" : state.site !== null ? "Śpisz na zimnej podłodze…" : hasNearby(state, "shelter") ? "Śpisz w schronieniu…" : "Śpisz pod gołym niebem…";
     fade.classList.add("on");
-    element("night").hidden = true;
     await pause(motion.matches ? 30 : 1500);
-    const result = endDay(state), attack = result.events.find((e) => e.type === "attacked");
+    const result = fallAsleep(state), attack = result.events.find((e) => e.type === "attacked");
     if (attack) {
-      view.setTime(CLOCK.dusk, true);
+      view.setTime(isNight(state) ? state.minute : 22 * 60, true);
       document.body.classList.add("cinematic");
       fade.classList.remove("on");
       await view.attack(attack.animal, ambush(), player, () => {
@@ -577,23 +601,27 @@ function start(): void {
       document.body.classList.remove("cinematic");
     }
     apply(result);
-    // Jedzenie odrosło na tym heksie, więc ustawiamy je na nowo, póki trwa zaciemnienie.
-    if (state.status === "playing" && result.events.some((e) => e.type === "foodRegrown" && e.zones.includes(placeKey(state)))) {
-      const way = inFront();
-      world = load();
-      show(Math.atan2(-way.x, -way.z));
-    }
+    view.setTime(state.minute, true);
+    refresh();
     fade.classList.remove("on");
     busy = false;
   }
-  // W dzień sen zabiera resztę dnia, więc prosimy o drugie dotknięcie.
-  let sleepAsked = -Infinity;
+  const bed = element("bed");
   element("sleep").addEventListener("click", () => {
-    if (performance.now() - sleepAsked < 4000) return void sleep();
-    sleepAsked = performance.now();
-    hud.say(`Prześpisz resztę dnia. ${describeRisk(nightRisk(state))} Dotknij jeszcze raz, żeby potwierdzić.`);
+    if (busy || state.status !== "playing") return;
+    const minutes = sleepMinutes(state), night = isNight(state), { energy, sleptWell, sheltered } = sleepQuality(state);
+    element("bed-text").textContent = [
+      `Energia ${Math.ceil(state.energy)} → ${Math.min(100, Math.ceil(state.energy + (energy * minutes) / 60))}.`,
+      !sleptWell ? "Głód albo pragnienie nie dadzą ci się wyspać." : sheltered || state.sailing !== null ? "" : "W schronieniu sen jest lepszy.",
+      sleepsAtNight(state) ? describeRisk(nightRisk(state)) : "",
+      sleepsPastDawn(state) && state.inventory.some(({ id }) => items[id].spoils) ? "Świeże ryby i jagody zepsują się do rana, zjedz je teraz." : "",
+    ].filter(Boolean).join(" ");
+    element("bed-sleep").textContent = `🌙 ${night ? "Śpij do rana" : "Prześpij się"} (${duration(minutes)})`;
+    bed.hidden = false;
+    element("bed-sleep").focus();
   });
-  element("night-sleep").addEventListener("click", () => void sleep());
+  element("bed-sleep").addEventListener("click", () => { bed.hidden = true; void sleep(); });
+  element("bed-close").addEventListener("click", () => { bed.hidden = true; });
   element("again").addEventListener("click", restart);
   // Pozycja zmienia się co krok, więc ostatni zapis robimy przy wychodzeniu ze strony.
   window.addEventListener("pagehide", () => { saveGame(store, state); });
@@ -689,7 +717,7 @@ function start(): void {
     const name = beyond === null ? "" : state.discovered[beyond] ? zoneAt(beyond).name : "nieznane miejsce";
     const inside = world.field.place === "site" ? world.field : null;
     if (inside) hud.setNotice(`${countItem(state, "flashlight") > 0 ? "🔦 Latarka świeci" : state.light > 0 ? `🔥 Światło: ${Math.ceil(state.light)} min` : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}`);
-    else hud.setNotice(beyond === null ? hint : `Skraj mapy. Dalej na ${sides[side]}: ${name}.`);
+    else hud.setNotice(beyond === null ? (state.energy <= 0 ? "⚡ Brak sił. Prześpij się, odpocznij albo coś zjedz." : canLight(state) ? "🌑 Ciemno. Dotknij pochodni w ekwipunku, żeby ją zapalić." : hint) : `Skraj mapy. Dalej na ${sides[side]}: ${name}.`);
     const hazard = world.walker.hazardAt(player);
     if (hazard) {
       world.walker.remove(hazard.id);
@@ -705,7 +733,7 @@ function start(): void {
 
   const debug = element("debug");
   debug.hidden = !params.has("debug");
-  let frames = 0, since = performance.now(), last = since, walked = 0, walkedMinutes = 0, swum = 0;
+  let frames = 0, since = performance.now(), last = since, walked = 0, active = 0, idle = 0, swum = 0;
 
   const loop = (now: number) => {
     const dt = Math.min(0.4, Math.max(0.001, (now - last) / 1000));
@@ -713,16 +741,14 @@ function start(): void {
     const looked = controls.takeLook();
     view.look(-looked.x * 0.006, looked.y * 0.004);
     const wish = controls.direction(), from = player;
-    const awake = state.status === "playing" && !isNight(state);
-    const free = !busy && awake && !panel.isOpen();
+    const free = !busy && state.status === "playing" && !resting();
     if (under && state.dive) {
       if (free) {
         const way = view.toWorld(wish.x, wish.y), lift = controls.lift(), fins = countItem(state, "fins") > 0;
         for (let left = dt; left > 0; left -= 0.05) under.at = under.diver.step(under.at, way, lift, Math.min(left, 0.05), fins);
         player = { x: under.at.x, z: under.at.z };
         state = { ...state, position: player, dive: { ...state.dive, y: under.at.y } };
-        // Kto odpoczywa przy powierzchni z pełnymi płucami, temu czas nie ucieka.
-        if (!canBreathe(state) || state.dive!.breath < DIVE.lungs || lift !== 0 || wish.x !== 0 || wish.y !== 0) swum += dt;
+        swum += dt;
       }
     } else if (voyage && state.sailing !== null) {
       const way = free ? view.toWorld(wish.x, wish.y) : { x: 0, z: 0 }, { id } = state.boats[state.sailing]!;
@@ -734,33 +760,36 @@ function start(): void {
           hit = Math.max(hit, step.hit);
         }
         player = { x: voyage.x, z: voyage.z };
-        if (voyage.speed > 0.4) walkedMinutes += dt * SEA.perSailedSecond;
         state = { ...state, position: player };
         if (hit > 0) { apply(hitRock(state, hit, nearestShore(player))); hud.flash(); }
       } else voyage = { ...voyage, speed: voyage.speed * Math.max(0, 1 - dt * 2) };
       view.sail(id, voyage);
       minimap.update(state, voyage);
     } else if (free && (wish.x !== 0 || wish.y !== 0)) {
-      const direction = view.toWorld(wish.x, wish.y);
+      const direction = view.toWorld(wish.x, wish.y), pace = state.energy > 0 ? 1 : TIRED_SPEED;
       // Krótkie kroki, żeby przy słabej płynności nie przeskakiwać przez przeszkody.
-      for (let left = dt; left > 0; left -= 0.05) player = world.walker.step(player, direction, Math.min(left, 0.05));
+      for (let left = dt; left > 0; left -= 0.05) player = world.walker.step(player, direction, Math.min(left, 0.05) * pace);
     }
     if (swum >= BREATH_STEP && !busy) {
       apply(swim(state, swum));
       swum = 0;
     }
-    // Zmrok wyciąga gracza z wody.
-    if (under && !state.dive && !busy) void surface();
     const moved = voyage || under ? 0 : Math.min(WALK_SPEED * dt, Math.hypot(player.x - from.x, player.z - from.z));
     walked += moved;
     if (walked > 12) hint = explained ? "" : goal;
     if (moved > 0) state = { ...state, position: player };
-    // Zegar płynie tylko w marszu, więc można spokojnie stanąć i pomyśleć.
-    if (moved > 0) walkedMinutes += dt * CLOCK.perWalkedSecond;
-    if (walkedMinutes >= 1 && !busy) {
-      apply(voyage ? sail(state, walkedMinutes, nearestShore(player)) : walk(state, walkedMinutes));
-      walkedMinutes = 0;
+    // Zegar płynie sam, także na postoju. Zatrzymuje się tylko w panelu i na czas czynności, bo te same go przesuwają.
+    if (free && !under) {
+      if (moved > 0 || (voyage && voyage.speed > 0.4)) active += dt * CLOCK.perSecond;
+      else idle += dt * CLOCK.perSecond;
+      if (active + idle >= 1 && !busy) {
+        const minutes = active + idle, result = active < idle ? wait(state, minutes) : voyage ? sail(state, minutes, nearestShore(player)) : walk(state, minutes);
+        active = idle = 0;
+        if (result.events.some((e) => e.type === "attacked")) void pounce(result);
+        else apply(result);
+      }
     }
+    if (outdated && !busy) refresh();
     // Łódź mogła zatonąć w tej klatce.
     if (voyage && state.sailing === null && !busy && state.status === "playing") void washAshore();
     if (farewell) {
@@ -769,7 +798,7 @@ function start(): void {
       player = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
       view.sail(id, { ...player, heading: turn, speed: 4 });
     }
-    if (free && !busy && !(under && !state.dive)) lookAround(now / 1000);
+    if (free && !busy) lookAround(now / 1000);
     else {
       view.setTarget(null);
       if (!busy) { hud.setAction(null); hud.setNotice(""); }

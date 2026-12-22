@@ -7,7 +7,7 @@ import { startBoat } from "../src/game/sailing";
 import { boatTypes } from "../src/game/data/boats";
 import { sites, type SiteKind } from "../src/game/data/sites";
 import { zones } from "../src/game/data/zones";
-import { endDay } from "../src/game/night";
+import { sleep } from "../src/game/night";
 import { hasLight } from "../src/game/turn";
 import type { Point } from "../src/world/hex";
 import { createInterior, FLOOR, furnish, plans, TILE } from "../src/world/interior";
@@ -38,7 +38,7 @@ describe("wchodzenie i światło", () => {
     const next = walk(game({ site: 0, light: 10, inventory: torches(1) }), 15);
     expect(next.state).toMatchObject({ light: LIGHT.torch - 5, inventory: [] });
     expect(eventsOf(next, "torchLit")).toEqual([{ type: "torchLit", left: 0 }]);
-    expect(eventsOf(walk(game({ site: 0, light: 15, inventory: [] }), 5), "lightLow")).toEqual([{ type: "lightLow", minutes: 10 }]);
+    expect(eventsOf(walk(game({ site: 0, light: LIGHT.low + 2, inventory: [] }), 5), "lightLow")).toEqual([{ type: "lightLow", minutes: LIGHT.low - 3 }]);
     const out = walk(game({ site: 0, light: 3, inventory: [] }), 5);
     expect(out.state.light).toBe(0);
     expect(eventsOf(out, "lightOut")).toHaveLength(1);
@@ -73,10 +73,10 @@ describe("życie we wnętrzu", () => {
   });
   it("obóz z heksu nie chroni w środku, za to burza nie sięga", () => {
     const camp = [nearby("shelter"), nearby("campfire")];
-    const storms = seeds(200).map((rng) => endDay(game({ site: 0, rng, weather: "storm", buildings: camp })));
+    const storms = seeds(200).map((rng) => sleep(game({ site: 0, rng, minute: 1200, weather: "storm", buildings: camp })));
     expect(storms.some((r) => eventsOf(r, "attacked").length > 0)).toBe(true);
     expect(storms.every((r) => eventsOf(r, "damaged").every((d) => d.cause !== "storm"))).toBe(true);
-    expect(eventsOf(storms[0]!, "nightPassed")[0]).toMatchObject({ sheltered: false, inside: true });
+    expect(eventsOf(storms[0]!, "slept")[0]).toMatchObject({ sheltered: false, inside: true });
   });
   it.each(Object.keys(hazards) as HazardKind[])("%s rani raz, w swoich granicach", (kind) => {
     const { minDamage, maxDamage } = hazards[kind];
@@ -88,7 +88,7 @@ describe("życie we wnętrzu", () => {
 
 describe("znaleziska zmieniają grę", () => {
   it("włócznia o połowę zmniejsza rany od nocnych zwierząt", () => {
-    const wound = (rng: number, armed: boolean) => eventsOf(endDay(game({ rng, inventory: armed ? [{ id: "spear", quantity: 1 }] : [] })), "attacked")[0]?.amount ?? 0;
+    const wound = (rng: number, armed: boolean) => eventsOf(sleep(game({ rng, minute: 1200, inventory: armed ? [{ id: "spear", quantity: 1 }] : [] })), "attacked")[0]?.amount ?? 0;
     const bitten = seeds(100).filter((rng) => wound(rng, false) > 0);
     expect(bitten.length).toBeGreaterThan(20);
     for (const rng of bitten) expect(wound(rng, true)).toBe(Math.round(wound(rng, false) * 0.5));
@@ -115,7 +115,7 @@ describe.each(mazes)("labirynt: seed %i, miejsce %i", (seed, site) => {
     // Skarb leży daleko, ale jedna pochodnia wystarcza na drogę tam.
     const far = interior.wayOut(items.find((o) => o.kind === plan.treasure)!);
     expect(far).toBeGreaterThan(40);
-    expect(far).toBeLessThan((LIGHT.torch / CLOCK.perWalkedSecond) * WALK_SPEED);
+    expect(far).toBeLessThan((LIGHT.torch / CLOCK.perSecond) * WALK_SPEED);
   });
 
   it("do każdej rzeczy da się dojść, nie nadeptując na pułapkę", () => {

@@ -9,13 +9,15 @@ import { weathers } from "../game/data/weather";
 import { islands, zoneAt } from "../game/data/zones";
 import type { NightRisk } from "../game/night";
 import type { GameState } from "../game/state";
-import { airLeft, canBreathe, countItem, type GameEvent, type Rejection } from "../game/turn";
+import { airLeft, canBreathe, countItem, hasLight, isNight, type GameEvent, type Rejection } from "../game/turn";
 import { wreckAt } from "../game/data/wrecks";
 
 export const rejections: Partial<Record<Rejection, string>> = {
-  night: "Jest noc. Po ciemku nic nie zrobisz.",
   tooHungry: "Nie masz siły z głodu. Najpierw coś zjedz.",
   tooThirsty: "Nie masz siły z pragnienia. Najpierw się napij.",
+  tooTired: "Nie masz już sił. Prześpij się, odpocznij albo coś zjedz.",
+  notDark: "Jest jasno, szkoda pochodni.",
+  alreadyLit: "Masz już światło.",
   inventoryFull: "Ekwipunek jest pełny.",
   missingMaterials: "Brakuje materiałów.",
   needsCampfire: "Stań przy ognisku.",
@@ -48,14 +50,16 @@ export function describe(event: GameEvent): string | null {
   switch (event.type) {
     case "actionRejected": return rejections[event.reason] ?? null;
     case "siteEntered": return null;
-    case "surfaced": return event.dusk ? "Robi się ciemno. Wracasz na łódź." : null;
+    case "surfaced": return null;
     case "tankOpened": return `🧯 Otwierasz butlę: ${DIVE.tank} s powietrza. ${event.left > 0 ? `Zostało butli: ${event.left}` : "To ostatnia!"}`;
     case "airLow": return `🫧 Powietrza na ${event.seconds} s. Wypływaj!`;
     case "torchLit": return `🔥 Zapalasz pochodnię. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatnia!"}`;
-    case "lightLow": return `Pochodnia zaraz zgaśnie: ${event.minutes} min. Wracaj do wyjścia!`;
+    case "lightLow": return `Pochodnia zaraz zgaśnie: ${event.minutes} min.`;
     case "lightOut": return "🌑 Nie masz światła! Zrób pochodnię: 1 drewno i 1 liść.";
     case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}${event.regrowDays ? ` · ${event.itemId === "fish" ? "ryby wrócą" : "odrośnie"} za ${event.regrowDays} dni` : ""}`;
     case "foodSpoiled": return `Zepsuło się w nocy: ${items[event.itemId].icon} ${items[event.itemId].name} × ${event.quantity}`;
+    case "nightFell": return "🌙 Zapadła noc.";
+    case "exhausted": return event.stat === "energy" ? "⚡ Opadasz z sił! Idziesz powoli i nie dasz rady pracować." : event.stat === "hunger" ? "🍖 Głodujesz! Tracisz zdrowie." : "💧 Usychasz z pragnienia! Tracisz zdrowie.";
     case "nothingFound": return "Tym razem się nie udało.";
     case "drank": return event.thirst >= 1 ? `💧 Napojenie +${Math.round(event.thirst)}` : "Nie chce ci się pić.";
     case "moved": return event.firstVisit ? `Nowe miejsce: ${zoneAt(event.to).name}` : null;
@@ -63,7 +67,7 @@ export function describe(event: GameEvent): string | null {
     case "attacked": return `Nocny atak: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}! Zdrowie −${event.amount}`;
     case "attackAvoided": return `Nocą krążyło tu zwierzę: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}. Obóz je odstraszył.`;
     case "damaged": return event.cause === "animal" ? null : event.cause === "drowning" ? `Brakuje ci powietrza! Zdrowie −${event.amount}` : event.cause === "dark" ? `Potykasz się w ciemności! Zdrowie −${event.amount}` : event.cause in hazards ? `${hazards[event.cause as HazardKind].icon} ${hazards[event.cause as HazardKind].message} Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
-    case "rested": return `💤 Odpoczynek: zdrowie +${event.health}`;
+    case "rested": return `💤 Odpoczynek: energia +${Math.round(event.energy)}${event.health >= 1 ? `, zdrowie +${Math.round(event.health)}` : ""}`;
     case "itemDropped": return `Wyrzucone: ${items[event.itemId].name}`;
     case "itemCrafted": return `${items[event.itemId].icon} Gotowe: ${items[event.itemId].name}`;
     case "buildingBuilt": return `${buildings[event.buildingId].icon} Gotowe: ${buildings[event.buildingId].name}`;
@@ -73,16 +77,16 @@ export function describe(event: GameEvent): string | null {
     case "boatHit": return `💥 Uderzasz w skałę! Kadłub −${event.amount}`;
     case "boatSunk": return `🌊 ${boatTypes[event.boat].name} tonie! Morze wyrzuca cię na brzeg.`;
     case "landed": return event.newIsland ? `🏝️ Nowa wyspa: ${islands[zoneAt(event.zone).island]!.name}. ${islands[zoneAt(event.zone).island]!.about}` : null;
-    case "nightPassed": return `${event.atSea ? "Noc na kotwicy" : event.inside ? "Noc w ciemności" : event.sheltered ? "Noc w schronieniu" : "Noc pod gołym niebem"}: ${event.health > 0 ? `zdrowie +${event.health}` : "wyspane"}`;
+    case "slept": return `${event.atSea ? "Sen na kotwicy" : event.inside ? "Sen na zimnej podłodze" : event.sheltered ? "Sen w schronieniu" : "Sen pod gołym niebem"}${event.sleptWell ? "" : ", niespokojny z głodu"}: energia +${Math.round(event.energy)}${event.health >= 1 ? `, zdrowie +${Math.round(event.health)}` : ""}`;
     case "dayStarted": return `Dzień ${event.day}: ${weathers[event.weather].name.toLowerCase()}`;
     default: return null;
   }
 }
 
-/** Ostrzeżenie przed snem: kto grasuje, jak duże jest ryzyko i czego brakuje obozowi. */
+/** Ostrzeżenie na noc: kto grasuje, jak duże jest ryzyko i czego brakuje obozowi. */
 export function describeRisk({ animal, atSea, chance, shelter, campfire, spear }: NightRisk): string {
-  if (atSea) return "Rzucasz kotwicę. Na wodzie zwierzęta ci nie grożą.";
-  if (chance === 0) return "Ogień i schronienie odstraszą zwierzęta. Śpisz bezpiecznie.";
+  if (atSea) return "Na wodzie zwierzęta ci nie grożą.";
+  if (chance === 0) return "Ogień i schronienie odstraszą zwierzęta. Tu jest bezpiecznie.";
   const level = chance >= 50 ? "duże" : chance >= 20 ? "średnie" : "małe";
   const missing = shelter ? "Obok nie ma ogniska." : campfire ? "Obok nie ma schronienia." : "Obok nie ma schronienia ani ogniska.";
   return `${missing} ${animals[animal].icon} ${animals[animal].name} może zaatakować, ryzyko ${level}.${spear ? " Masz włócznię, więc zrani słabiej." : ""}`;
@@ -91,11 +95,14 @@ export function describeRisk({ animal, atSea, chance, shelter, campfire, spear }
 /** Jak nazwać użycie rzeczy, która coś przywraca. */
 export const useVerb = (id: ItemId) => (items[id].restores?.hunger ? "Zjedz" : items[id].restores?.thirst ? "Wypij" : "Użyj");
 
-/** Od tej wartości głód i pragnienie świecą na czerwono. */
+/** Od tej wartości głód, pragnienie i energia świecą na czerwono. */
 const LOW = 25;
 
+/** Czy pochodnię z ekwipunku można teraz zapalić dotknięciem. We wnętrzach zapala się sama. */
+export const canLight = (state: GameState) => isNight(state) && !hasLight(state) && state.site === null && state.sailing === null && countItem(state, "torch") > 0;
+
 /** Czas trwania dla gracza, np. „45 min” albo „3 godz.”. */
-export const duration = (minutes: number) => (minutes >= 60 ? `${(minutes / 60).toLocaleString("pl")} godz.` : `${minutes} min`);
+export const duration = (minutes: number) => (minutes >= 60 ? `${(Math.round(minutes / 30) / 2).toLocaleString("pl")} godz.` : `${minutes} min`);
 
 export interface Hud {
   setClock(minute: number): void;
@@ -111,16 +118,18 @@ export interface Hud {
   setNotice(text: string): void;
 }
 
-export function createHud(find: (id: string) => HTMLElement, onEat: (id: ItemId) => void): Hud {
+export function createHud(find: (id: string) => HTMLElement, onUse: (id: ItemId) => void): Hud {
   const action = find("action") as HTMLButtonElement;
   let shown: string | undefined, bag = "";
   return {
     update(state) {
       find("place-name").textContent = state.dive ? wreckAt(state.dive.wreck).name : state.sailing !== null ? "Otwarte morze" : state.site === null ? zoneAt(state.zone).name : siteAt(state.site).name;
-      find("date").textContent = `· Dzień ${state.day} ${weathers[state.weather].icon}`;
-      find("health").textContent = `❤️ ${state.health}`;
+      find("date").textContent = `· Dzień ${state.day} ${state.weather === "sunny" && isNight(state) ? "🌙" : weathers[state.weather].icon}`;
+      find("health").textContent = `❤️ ${Math.ceil(state.health)}`;
       find("hunger").textContent = `🍖 ${Math.ceil(state.hunger)}`;
       find("thirst").textContent = `💧 ${Math.ceil(state.thirst)}`;
+      find("energy").textContent = `⚡ ${Math.ceil(state.energy)}`;
+      find("energy").classList.toggle("low", state.energy < LOW);
       find("hunger").classList.toggle("low", state.hunger < LOW);
       find("thirst").classList.toggle("low", state.thirst < LOW);
       const { dive } = state;
@@ -133,21 +142,21 @@ export function createHud(find: (id: string) => HTMLElement, onEat: (id: ItemId)
         find("breath").classList.toggle("tank", !lungs);
       }
       // Ekwipunek odświeżamy tylko po zmianie, żeby nie podmieniać przycisku pod palcem.
-      const contents = JSON.stringify(state.inventory);
+      const torch = canLight(state), contents = `${JSON.stringify(state.inventory)}${torch}`;
       if (contents === bag) return;
       bag = contents;
       find("bag").replaceChildren(...state.inventory.map(({ id, quantity }) => {
-        const { name, icon, restores } = items[id];
-        const slot = document.createElement(restores ? "button" : "span");
+        const { name, icon, restores } = items[id], verb = restores ? useVerb(id) : id === "torch" && torch ? "Zapal" : null;
+        const slot = document.createElement(verb ? "button" : "span");
         slot.className = "slot";
         slot.title = name;
         slot.dataset.item = id;
-        slot.setAttribute("aria-label", `${restores ? `${useVerb(id)}: ` : ""}${name}, sztuk: ${quantity}`);
-        if (!restores) slot.setAttribute("role", "img");
+        slot.setAttribute("aria-label", `${verb ? `${verb}: ` : ""}${name}, sztuk: ${quantity}`);
+        if (!verb) slot.setAttribute("role", "img");
         const count = document.createElement("b");
         count.textContent = String(quantity);
         slot.append(icon, count);
-        if (restores) slot.addEventListener("click", () => onEat(id));
+        if (verb) slot.addEventListener("click", () => onUse(id));
         return slot;
       }));
     },

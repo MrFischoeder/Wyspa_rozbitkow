@@ -152,7 +152,7 @@ function wear(turn: TurnResult, amount: number, shore: number): void {
 
 /** Czas mijający podczas żeglugi. */
 export function sail(state: GameState, minutes: number, shore: number): TurnResult {
-  return takeTurn(state, { minutes }, (turn) => {
+  return takeTurn(state, { minutes, effort: "walk" }, (turn) => {
     if (state.sailing === null) return "notAtSea";
     if (weathers[state.weather].moveDamage > 0) wear(turn, SEA.stormPerMinute * minutes, shore);
   });

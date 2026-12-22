@@ -1,5 +1,4 @@
 import { type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight } from "three";
-import { CLOCK } from "../game/data/balance";
 import { boatTypes } from "../game/data/boats";
 import type { GameState, Place } from "../game/state";
 import { createBoat, createYard } from "../models/boats";
@@ -15,7 +14,7 @@ export interface CampView {
   /** Ustawia budowle i łodzie z bieżącego heksu. */
   show(field: Ground, state: GameState): void;
   /** Ogień migocze i po zmierzchu oświetla okolicę. */
-  update(now: number, minute: number, player: Point, still: boolean): void;
+  update(now: number, dark: number, player: Point, still: boolean): void;
 }
 
 export function createCampView(): CampView {
@@ -61,14 +60,14 @@ export function createCampView(): CampView {
         add(createYard(done / wanted.length), yard.place);
       }
     },
-    update(now, minute, player, still) {
+    update(now, darkness, player, still) {
       const distance = (fire: Mesh) => Math.hypot(fire.position.x - player.x, fire.position.z - player.z);
       const nearest = fires.reduce<Mesh | null>((best, fire) => (!best || distance(fire) < distance(best) ? fire : best), null);
       const flicker = still ? 0 : Math.sin(now * 11) * 0.08 + Math.sin(now * 7.3) * 0.06;
       for (const fire of fires) fire.scale.set(1 - flicker * 0.5, 1 + flicker, 1 - flicker * 0.5);
       light.intensity = 0;
       if (!nearest) return;
-      const dark = Math.min(1, Math.max(0.12, (minute - (CLOCK.dusk - 100)) / 100));
+      const dark = Math.max(0.12, darkness);
       light.position.copy(nearest.position).y += 1.3;
       light.intensity = 26 * dark * (1 + flicker);
     },

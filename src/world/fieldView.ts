@@ -75,6 +75,8 @@ const FALL_SECONDS = 1.1;
 /** Sekundy kolejnych części nocnego ataku. */
 const ATTACK = { stare: 0.9, run: 1.5, retreat: 1.1 };
 const SHADOW_REACH = 42;
+/** W środku nocy pod gołym niebem dalej niż tyle metrów nic nie widać. Na morzu widać dalej. */
+const NIGHT_SIGHT = { hex: 120, sea: 600 };
 /** Światło we wnętrzu: siła, zasięg i odległość, z której nic już nie widać. Bez niego widać tylko najbliższe kroki. */
 const GLOW = {
   torch: { color: palette.torchLight, power: 18, reach: 26, sight: 26 },
@@ -99,7 +101,7 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
   sun.shadow.normalBias = 0.08;
   const dome = new HemisphereLight(palette.skyLight, palette.groundLight, 1.5), ambient = new AmbientLight(0xffffff, 0.35);
   scene.add(dome, ambient, sun, sun.target);
-  const light: Daylight = { sky: new Color(), sun: new Color(), sunPower: 0, ambient: 0, direction: { x: 0, y: 1, z: 0 } };
+  const light: Daylight = { sky: new Color(), sun: new Color(), sunPower: 0, ambient: 0, dark: 0, direction: { x: 0, y: 1, z: 0 } };
   let minute = 0, shown = Infinity;
 
   const sky = createSky(7);
@@ -247,10 +249,10 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
     },
     render(now, dt, player, moved) {
       if (!reducedMotion()) waterTime.value = now;
-      // Pierwsza godzina i ranek przychodzą od razu, bo zmiana dnia dzieje się za zasłoną.
+      // Pierwsza godzina i ranek przychodzą od razu, bo sen dzieje się za zasłoną. O północy zegar wraca do zera.
       shown = minute < shown + 0.5 || reducedMotion() ? minute : shown + (minute - shown) * Math.min(1, dt * 2.2);
       daylightAt(shown, light);
-      sky.setTint(light.sky);
+      sky.setTint(light.sky, light.dark);
       fog.color.copy(horizon).multiply(light.sky);
       sun.color.copy(light.sun);
       sun.intensity = light.sunPower;
@@ -274,12 +276,12 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
         const behind = heading + Math.PI - yaw;
         yaw += Math.atan2(Math.sin(behind), Math.cos(behind)) * Math.min(1, dt * 0.9) * Math.min(1, speed / 3);
       }
-      camp.update(now, shown, player, reducedMotion());
+      camp.update(now, light.dark, player, reducedMotion());
       castaway.group.position.set(sailor.x, y, sailor.z);
       if (under) {
         // Im głębiej, tym ciemniej i tym mniej widać.
         const down = Math.min(1, -y / 24);
-        deep!.update(now, { x: player.x, y, z: player.z }, reducedMotion());
+        deep!.update(now, { x: player.x, y, z: player.z }, reducedMotion(), light.sky);
         fog.color.copy(waterNear).lerp(waterFar, 0.25 + down * 0.75).multiply(light.sky);
         fog.near = 5;
         fog.far = 46 - down * 14;
@@ -304,10 +306,20 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
         // Trochę bliżej kamery, żeby oświetlało też postać i nie wchodziło w ścianę przed nią.
         camp.light.position.set(player.x + Math.sin(yaw) * 1.5, y + 2.8, player.z + Math.cos(yaw) * 1.5);
       } else {
-        fog.near = 500;
-        fog.far = 2300;
+        const sight = field.place === "sea" ? NIGHT_SIGHT.sea : NIGHT_SIGHT.hex, dark = light.dark ** 0.35;
+        fog.near = 500 + (sight * 0.12 - 500) * dark;
+        fog.far = 2300 + (sight - 2300) * dark;
         camp.light.color.set(palette.flame);
         camp.light.distance = 22;
+        const fire = camp.light.intensity > 0 ? Math.hypot(camp.light.position.x - player.x, camp.light.position.z - player.z) : Infinity;
+        // Światło jest jedno, więc z dala od ogniska dostaje je pochodnia w ręce.
+        if (carried && fire > 13) {
+          const glow = GLOW[carried], flicker = carried === "torch" && !reducedMotion() ? 1 + Math.sin(now * 11) * 0.06 + Math.sin(now * 7.3) * 0.05 : 1;
+          camp.light.color.set(glow.color);
+          camp.light.distance = glow.reach;
+          camp.light.intensity = glow.power * flicker * light.dark;
+          camp.light.position.set(player.x + Math.sin(yaw) * 1.5, y + 2.8, player.z + Math.cos(yaw) * 1.5);
+        }
       }
       renderer.setClearColor(fog.color);
       if (under) {

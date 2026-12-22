@@ -1,94 +1,33 @@
-import { CLOCK, NIGHT, SEA } from "./data/balance";
-import { animals, nightAnimals, PROTECTION, type AnimalId } from "./data/animals";
-import { items, type ItemId } from "./data/items";
-import { weathers } from "./data/weather";
-import { zoneAt } from "./data/zones";
+import { REST_OF_DAY, SLEEP } from "./data/balance";
+import { attackSleeper, nightMinutes, untilDawn } from "./day";
 import type { GameState } from "./state";
-import { changeStat, damage, passTime, countItem, hasNearby, randomInt, removeItem, takeTurn, type TurnResult } from "./turn";
-import { rollWeather } from "./weather";
+import { changeStat, hasNearby, isNight, passTime, takeTurn, type TurnResult } from "./turn";
 
-export interface NightRisk {
-  animal: AnimalId;
-  /** Na wodzie zwierzęta nie zagrażają. */
-  atSea: boolean;
-  /** Szansa ataku w procentach, z uwzględnieniem obozu. */
-  chance: number;
-  shelter: boolean;
-  campfire: boolean;
-  spear: boolean;
+export { nightRisk, type NightRisk } from "./day";
+
+/** Nocą śpi się do świtu, a w dzień tylko kilka godzin. Kto położy się tuż przed świtem, i tak musi się wyspać. */
+export const sleepMinutes = (state: GameState) => (isNight(state) ? Math.max(REST_OF_DAY, untilDawn(state)) : REST_OF_DAY);
+/** Czy taki sen zahacza o noc, więc mogą przyjść zwierzęta. */
+export const sleepsAtNight = (state: GameState) => nightMinutes(state, sleepMinutes(state)) > 0;
+
+/** Czy obudzi się już następnego dnia, więc świeże jedzenie się zepsuje. */
+export const sleepsPastDawn = (state: GameState) => sleepMinutes(state) >= untilDawn(state);
+
+/** Ile energii i zdrowia przywraca godzina snu w tym miejscu. */
+export function sleepQuality(state: GameState): { sleptWell: boolean; sheltered: boolean; energy: number; health: number } {
+  const sheltered = hasNearby(state, "shelter"), sleptWell = state.hunger > SLEEP.goodAbove && state.thirst > SLEEP.goodAbove;
+  return { sleptWell, sheltered, ...(!sleptWell ? SLEEP.hungry : sheltered ? SLEEP.inShelter : SLEEP.outside) };
 }
 
-/** Co grozi graczowi, jeśli pójdzie spać tam, gdzie teraz stoi. */
-export function nightRisk(state: GameState): NightRisk {
-  const animal = nightAnimals[zoneAt(state.zone).biome], shelter = hasNearby(state, "shelter"), campfire = hasNearby(state, "campfire");
-  const atSea = state.sailing !== null, factor = atSea ? 0 : shelter && campfire ? 0 : (shelter ? PROTECTION.shelterChance : 1) * (campfire ? PROTECTION.campfireChance : 1);
-  return { animal, atSea, chance: Math.round(animals[animal].chance * factor), shelter, campfire, spear: countItem(state, "spear") > 0 };
-}
-
-/** Jeden rzut decyduje, czy zwierzę podeszło i czy obóz je zatrzymał. */
-function nightAttack(turn: TurnResult, { animal, atSea, chance, shelter, spear }: NightRisk): void {
-  const { chance: unprotected, minDamage, maxDamage } = animals[animal];
-  if (atSea) return;
-  const roll = randomInt(turn, 1, 100), strength = randomInt(turn, minDamage, maxDamage);
-  if (roll > unprotected) return;
-  if (roll > chance) return void turn.events.push({ type: "attackAvoided", animal });
-  const amount = Math.round(strength * (shelter ? PROTECTION.shelterDamage : 1) * (spear ? PROTECTION.spearDamage : 1));
-  turn.events.push({ type: "attacked", animal, amount: Math.min(amount, turn.state.health) });
-  damage(turn, amount, "animal");
-}
-
-/** Świeże jedzenie nie doczeka rana. */
-function spoilFood(turn: TurnResult): void {
-  for (const itemId of Object.keys(items) as ItemId[]) {
-    const quantity = items[itemId].spoils ? countItem(turn.state, itemId) : 0;
-    if (quantity > 0 && removeItem(turn, itemId, quantity)) turn.events.push({ type: "foodSpoiled", itemId, quantity });
-  }
-}
-
-/** Zebrane jedzenie wraca na mapę, gdy przyjdzie jego dzień. */
-function regrow(turn: TurnResult): void {
-  const { state } = turn, ready = state.regrowing.filter(({ day }) => day <= state.day);
-  if (ready.length === 0) return;
-  state.regrowing = state.regrowing.filter(({ day }) => day > state.day);
-  for (const { zone, id } of ready) state.gathered[zone] = (state.gathered[zone] ?? []).filter((taken) => taken !== id);
-  turn.events.push({ type: "foodRegrown", zones: [...new Set(ready.map(({ zone }) => zone))] });
-}
-
-/** Noc i początek następnego dnia. Kto kładzie się przed zmrokiem, ten przesypia resztę dnia i też głodnieje. O utracie pragnienia i burzy decyduje pogoda kończącego się dnia. */
-export function endDay(state: GameState): TurnResult {
+/** Sen przywraca energię i zdrowie. O jego jakości decydują schronienie oraz głód i pragnienie przed zaśnięciem. */
+export function sleep(state: GameState): TurnResult {
   return takeTurn(state, { minutes: 0 }, (turn) => {
-    const next = turn.state;
-    const weather = weathers[state.weather];
-    const sheltered = hasNearby(state, "shelter");
-
-    passTime(turn, Math.max(0, CLOCK.dusk - next.minute));
-    next.day++;
-    next.minute = CLOCK.dawn;
-
-    const sleptWell = next.hunger > NIGHT.goodSleepAbove && next.thirst > NIGHT.goodSleepAbove;
-    const regeneration = sleptWell ? (sheltered ? NIGHT.healthInShelter : NIGHT.health) : NIGHT.healthBadSleep;
-    const health = changeStat(turn, "health", regeneration);
-    const hungerLost = -changeStat(turn, "hunger", -(sheltered ? NIGHT.hungerLossInShelter : NIGHT.hungerLoss));
-    const thirstLoss = Math.round((sheltered ? NIGHT.thirstLossInShelter : NIGHT.thirstLoss) * weather.thirstMod);
-    const thirstLost = -changeStat(turn, "thirst", -thirstLoss);
-    turn.events.push({ type: "nightPassed", atSea: state.sailing !== null, sleptWell, sheltered, inside: state.site !== null, health, hungerLost, thirstLost });
-
-    nightAttack(turn, nightRisk(state));
-    // Pod skałą i w ruinach burza nie grozi, ale zwierzęta tam wchodzą.
-    if (!sheltered && state.site === null) damage(turn, weather.nightDamageWithoutShelter, "storm");
-    // Kotwica trzyma, więc nocna burza uszkadza łódź, ale jej nie zatapia.
-    const boat = state.sailing === null ? undefined : next.boats[state.sailing];
-    if (boat && state.weather === "storm") boat.hull = Math.max(1, boat.hull - SEA.stormNight);
-    if (next.hunger === 0) damage(turn, NIGHT.starvationDamage, "hunger");
-    if (next.thirst === 0) damage(turn, NIGHT.dehydrationDamage, "thirst");
-    if (next.status !== "playing") return;
-
-    spoilFood(turn);
-    regrow(turn);
-    const roll = rollWeather(next.rng);
-    next.rng = roll.rng;
-    next.weather = roll.weather;
-    const thirst = changeStat(turn, "thirst", weathers[roll.weather].thirstBonus);
-    turn.events.push({ type: "dayStarted", day: next.day, weather: roll.weather, thirst });
+    const minutes = sleepMinutes(state), { sleptWell, sheltered, ...perHour } = sleepQuality(state), over = () => turn.state.status !== "playing";
+    attackSleeper(turn, minutes);
+    if (over()) return;
+    passTime(turn, minutes, sheltered ? "sleepInShelter" : "sleep");
+    if (over()) return;
+    const energy = changeStat(turn, "energy", (perHour.energy * minutes) / 60), health = changeStat(turn, "health", (perHour.health * minutes) / 60);
+    turn.events.push({ type: "slept", minutes, sleptWell, sheltered, inside: state.site !== null, atSea: state.sailing !== null, health, energy });
   });
 }

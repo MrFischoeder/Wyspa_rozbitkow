@@ -174,6 +174,8 @@ Balans drewna (decyzja właściciela): liczba drewna ma wynikać z potrzeb craft
 
 ### Czas zamiast energii (decyzja właściciela, v0.6.0)
 
+Te zasady obowiązywały do v0.12.0. Od v0.13.0 jest energia, a zegar płynie sam (opis niżej, część A).
+
 - Punktów energii nie ma. Kosztem jest czas: każda czynność przesuwa zegar w stronę nocy.
 - Dzień trwa od 6:00 do 20:00. W marszu mija pół minuty gry na sekundę, a gdy gracz stoi, zegar stoi.
 - Upływ czasu zabiera głód i pragnienie, a ciężka praca (rąbanie, zrywanie lian) około trzy razy więcej głodu niż lekka. Przy głodzie albo pragnieniu 0 nie da się ciężko pracować, ale jedzenia szukać można.
@@ -252,12 +254,18 @@ Wraki na lądzie i kontenery (samolot w lesie, statki na plaży) są odłożone 
 
 Ta zmiana ma pierwszeństwo przed zalanymi tunelami. Zastępuje zasadę "czas zamiast energii" z v0.6.0. Kolejność:
 
-**A. Energia i zegar, który płynie sam.**
+**A. Energia i zegar, który płynie sam (v0.13.0, zrobione).**
 
-- Akcje kosztują energię postaci oraz czas gry.
-- Dzień i noc zmieniają się same przez cały czas, także gdy postać stoi.
-- Energia spada zawsze, a gdy postać stoi, spada wolniej.
-- Do ustalenia: co gracz może robić w nocy, jak długo trwa doba, jak wraca energia i czy zegar staje przy otwartym panelu.
+- Doba bez żadnej pracy trwa 20 minut prawdziwego czasu: dzień (6:00-20:00) niecałe 12, noc ponad 8. Zegar płynie także na postoju, pod wodą i na morzu. Staje tylko w otwartym panelu i w oknie snu.
+- Energia od 0 do 100. Na godzinę zabiera: stanie 2, marsz 4, lekka praca 5, pływanie 8, ciężka praca 14. Każda czynność dalej przesuwa też zegar.
+- Bez energii postać idzie o połowę wolniej i nie może pracować. Może podnosić drobne rzeczy, pić, jeść, odpoczywać i spać.
+- Energię przywraca sen (8 na godzinę, w schronieniu 11, na głodnego 5), odpoczynek (16 za 2 godziny, przy schronieniu 24) i trochę jedzenie.
+- Noc jest grywalna (decyzja właściciela): wolno wszystko to co w dzień, ale jest ciemno i krążą zwierzęta. Kto czuwa pod gołym niebem, ryzykuje bardziej niż śpiący. Światło w ręce zmniejsza ryzyko do 40%, a ognisko ze schronieniem chroni całkowicie.
+- Pochodnię można zapalić nocą na zewnątrz. Świeci 2,5 godziny gry, czyli trochę ponad 2 minuty.
+- Nocą śpi się do świtu, a w dzień 6 godzin. Numer dnia, pogoda, psucie i odrastanie jedzenia zmieniają się o świcie, także gdy gracz nie śpi.
+- Pusty żołądek zabiera 2 zdrowia na godzinę, a brak wody 3.
+- Zmrok nie przerywa już nurkowania. Zapisy od v0.6.0 wczytują się dalej z pełną energią.
+- Pomiar: automat, który zna mapę, wygrywa 90 gier na 100 (z obozem 96), najczęściej 8.-9. dnia. Człowiek potrzebuje więcej.
 
 **B. Modułowa baza (później).** Tryb budowania otwiera plan, na którym zaznacza się pomieszczenia, ściany i piętra. Potem na ziemi widać obrys domu i wybiera się miejsce budowy.
 

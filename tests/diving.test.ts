@@ -4,7 +4,7 @@ import { CLOCK, DIVE } from "../src/game/data/balance";
 import { gatherNodes } from "../src/game/data/nodes";
 import { wreckKey, wrecks } from "../src/game/data/wrecks";
 import { climbAboard, dive, swim } from "../src/game/diving";
-import { endDay } from "../src/game/night";
+import { sleep } from "../src/game/night";
 import { hitRock, land, sail } from "../src/game/sailing";
 import type { GameState } from "../src/game/state";
 import { airLeft } from "../src/game/turn";
@@ -25,7 +25,7 @@ describe("zasady nurkowania", () => {
     expect(down.state).toMatchObject({ sailing: 0, dive: { wreck: 2, breath: DIVE.lungs, from: FROM } });
     const up = climbAboard(down.state);
     expect(up.state).toMatchObject({ sailing: 0, dive: null, position: FROM });
-    expect(eventsOf(up, "surfaced")).toEqual([{ type: "surfaced", dusk: false }]);
+    expect(eventsOf(up, "surfaced")).toEqual([{ type: "surfaced" }]);
     expect(rejection(dive(game(), 0))).toBe("notAtSea");
     expect(rejection(dive(aboard(), 99))).toBe("notHere");
     expect(rejection(dive(down.state, 1))).toBe("underwater");
@@ -35,12 +35,12 @@ describe("zasady nurkowania", () => {
   });
   it("pod wodą nie da się jeść, spać, żeglować ani tworzyć", () => {
     const state = deep({ inventory: [{ id: "coconut", quantity: 1 }, { id: "leaf", quantity: 9 }] });
-    for (const result of [consume(state, "coconut"), craft(state, "rope"), rest(state), endDay(state), sail(state, 5, 0), hitRock(state, 9, 0), land(state, 0, { x: 0, z: 0, turn: 0 })]) expect(rejection(result)).toBe("underwater");
+    for (const result of [consume(state, "coconut"), craft(state, "rope"), rest(state), sleep(state), sail(state, 5, 0), hitRock(state, 9, 0), land(state, 0, { x: 0, z: 0, turn: 0 })]) expect(rejection(result)).toBe("underwater");
   });
   it("wdech ubywa w głębinie i wraca przy powierzchni", () => {
     const down = swim(deep(), 10).state;
     expect(down.dive!.breath).toBe(DIVE.lungs - 10);
-    expect(down.minute).toBe(360 + 10 * DIVE.perSecond);
+    expect(down.minute).toBe(360 + 10 * CLOCK.perSecond);
     expect(swim({ ...down, dive: { ...down.dive!, y: -0.6 } }, 10).state.dive!.breath).toBe(DIVE.lungs);
   });
   it("z rurką oddycha się do 3 metrów, a głębiej już nie", () => {
@@ -79,11 +79,9 @@ describe("zasady nurkowania", () => {
     expect(rejection(gather(aboard(), { id: 0, kind: "goldChest" }))).toBe("atSea");
     expect(stepOn(deep(), { id: 9, kind: "shark" }).state.health).toBeLessThan(100);
   });
-  it("zmrok kończy nurkowanie na łodzi, a nie na dnie", () => {
-    const result = swim(deep({ minute: CLOCK.dusk - 1 }), 4);
-    expect(result.state).toMatchObject({ dive: null, position: FROM, sailing: 0 });
-    expect(eventsOf(result, "surfaced")).toEqual([{ type: "surfaced", dusk: true }]);
-    expect(rejection(endDay(result.state))).toBeUndefined();
+  it("zmrok i świt nie przerywają nurkowania", () => {
+    expect(swim(deep({ minute: CLOCK.dusk - 1 }), 4).state.dive).not.toBeNull();
+    expect(swim(deep({ minute: CLOCK.dawn - 1 }), 4).state).toMatchObject({ day: 2, sailing: 0 });
   });
 });
 

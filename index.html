@@ -13,7 +13,7 @@
     <div id="stick" aria-hidden="true"><div id="knob"></div></div>
     <header id="top">
       <div id="where"><h1 id="place-name"></h1><p id="day"><span id="clock"></span> <span id="date"></span></p></div>
-      <div id="stats"><span id="health" title="Zdrowie"></span><span id="hunger" title="Głód"></span><span id="thirst" title="Pragnienie"></span></div>
+      <div id="stats"><span id="health" title="Zdrowie"></span><span id="hunger" title="Głód"></span><span id="thirst" title="Pragnienie"></span><span id="energy" title="Energia"></span></div>
       <div id="breath" role="status" aria-label="Oddech" hidden><span id="breath-text"></span><i><b id="breath-bar"></b></i></div>
       <div id="bag" role="group" aria-label="Ekwipunek"></div>
     </header>
@@ -35,9 +35,10 @@
       </section>
     </div>
     <div id="work" role="status" hidden><p id="work-text"></p><i></i></div>
-    <div id="night" role="dialog" aria-labelledby="night-title" hidden>
-      <div><h2 id="night-title">Zapadła noc</h2><p id="night-text"></p></div>
-      <button id="night-sleep" type="button">🌙 Śpij do rana</button>
+    <div id="bed" role="dialog" aria-modal="true" aria-labelledby="bed-title" hidden>
+      <div><h2 id="bed-title">Sen</h2><p id="bed-text"></p></div>
+      <button id="bed-sleep" type="button"></button>
+      <button id="bed-close" type="button">Jeszcze nie</button>
     </div>
     <div id="hurt" aria-hidden="true"></div>
     <div id="fade" class="on"><p id="fade-text">Wczytuję wyspę…</p></div>

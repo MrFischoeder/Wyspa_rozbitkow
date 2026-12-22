@@ -4,7 +4,7 @@ import { SEA, VOYAGE } from "../src/game/data/balance";
 import { boatTypes, type BoatId } from "../src/game/data/boats";
 import type { ItemId } from "../src/game/data/items";
 import { hasFreshWater, isCoastal, islands, neighborOf, sides, zones } from "../src/game/data/zones";
-import { endDay, nightRisk } from "../src/game/night";
+import { nightRisk, sleep } from "../src/game/night";
 import { boatNearby, dismantleBoat, embark, hitRock, land, packFood, provisionsNeeded, repairBoat, sail, sailHome, startBoat, supplyBoat } from "../src/game/sailing";
 import type { Boat, GameState } from "../src/game/state";
 import { eventsOf, game, nearby, rejection } from "./helpers";
@@ -117,12 +117,12 @@ describe("żegluga", () => {
     expect(sail(atSea("raft"), 60, 0).state.boats[0]!.hull).toBe(60);
     expect(sail(atSea("raft", { weather: "storm" }), 60, 0).state.boats[0]!.hull).toBeCloseTo(60 - 60 * SEA.stormPerMinute);
     expect(sail(atSea("raft", { weather: "storm" }, 5), 60, 3).state).toMatchObject({ zone: 3, sailing: null, boats: [] });
-    expect(endDay(atSea("raft", { weather: "storm" }, 5)).state.boats[0]!.hull).toBe(1);
+    expect(sleep(atSea("raft", { weather: "storm", minute: 1200 }, 5)).state.boats[0]!.hull).toBe(1);
   });
   it("na morzu nie ma nocnych ataków, a schronienie na brzegu nie działa", () => {
     const state = atSea("raft", { position: { x: 0, z: 0 }, buildings: [nearby("shelter")] });
     expect(nightRisk(state)).toMatchObject({ chance: 0, atSea: true, shelter: false });
-    for (let rng = 1; rng < 60; rng++) expect(eventsOf(endDay({ ...state, rng }), "attacked")).toEqual([]);
+    for (let rng = 1; rng < 60; rng++) expect(eventsOf(sleep({ ...state, rng, minute: 1200 }), "attacked")).toEqual([]);
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { consume, craft, drink, drop, move, enterSite, gather, leaveSite, rest, stepOn, walk } from "../src/game/actions";
-import { CLOCK, INVENTORY_SLOTS, NIGHT, PER_HOUR, SEA } from "../src/game/data/balance";
+import { consume, craft, drink, drop, move, enterSite, gather, leaveSite, lightTorch, rest, stepOn, wait, walk } from "../src/game/actions";
+import { CLOCK, INVENTORY_SLOTS, PER_HOUR } from "../src/game/data/balance";
 import { boatTypes, type BoatId } from "../src/game/data/boats";
 import { items, type ItemId } from "../src/game/data/items";
 import { hazards, type HazardKind } from "../src/game/data/hazards";
@@ -10,7 +10,7 @@ import { recipes, type RecipeId } from "../src/game/data/recipes";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
 import { hasFreshWater, isAdjacent, isCoastal, islands, seaPosition, zones } from "../src/game/data/zones";
 import { climbAboard, dive, swim } from "../src/game/diving";
-import { endDay } from "../src/game/night";
+import { sleep } from "../src/game/night";
 import { loadGame, saveGame } from "../src/game/save";
 import { dismantleBoat, embark, hitRock, land, packFood, provisionsNeeded, repairBoat, sail, sailHome, startBoat, supplyBoat, yardHere } from "../src/game/sailing";
 import { newGame, type GameState, type Position } from "../src/game/state";
@@ -46,7 +46,7 @@ function stepTowards(from: number, to: number): number {
  */
 function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
   const has = (id: ItemId) => countItem(state, id);
-  if (state.sailing !== null) return endDay(state);
+  if (state.sailing !== null) return sleep(state);
   const here = state.position!;
   const distance = (o: Position) => Math.hypot(o.x - here.x, o.z - here.z);
   const free = (key: number, id: number) => !(state.gathered[key] ?? []).includes(id);
@@ -55,11 +55,12 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
   /** Marsz też zajmuje czas. */
   const goTo = (to: Position): TurnResult => {
     tally.metres += distance(to);
-    return at(walk(state, (distance(to) / WALK_SPEED) * CLOCK.perWalkedSecond), to);
+    return at(walk(state, (distance(to) / WALK_SPEED) * CLOCK.perSecond), to);
   };
   const take = (o: FieldItem & { kind: NodeKind }) => {
     const arrived = goTo(o), result = gather(arrived.state, { id: o.id, kind: o.kind });
-    if (rejection(result)) return arrived;
+    // Kto doszedł na miejsce bez sił, ten najpierw musi się przespać.
+    if (rejection(result)) return rejection(result) === "tooTired" ? sleep(arrived.state) : arrived;
     tally.hardwood += countItem(result.state, "hardwood") - has("hardwood");
     return result;
   };
@@ -71,25 +72,24 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
       if (!isCoastal(to)) to = zones.findIndex((zone, id) => zone.island === islandOf(goal) && isCoastal(id));
       const boat = state.boats.find((o) => islandOf(o.zone) === islandOf(state.zone));
       // Po zatonięciu trzeba tu zbudować nową tratwę, więc na razie czekamy.
-      if (!boat) return endDay(state);
+      if (!boat) return sleep(state);
       if (boat.zone !== state.zone) return travel(boat.zone);
       if (!isNear(state, boat)) return goTo(boat);
       const a = seaPosition(state.zone), b = seaPosition(to), metres = Math.hypot(a.x - b.x, a.z - b.z) * 1.15;
       let trip = embark(state, a);
-      if (rejection(trip)) return endDay(state);
-      const minutes = (metres / boatTypes[boat.id].speed) * SEA.perSailedSecond;
+      if (rejection(trip)) return sleep(state);
+      const minutes = (metres / boatTypes[boat.id].speed) * CLOCK.perSecond;
       tally.seaMinutes += minutes;
       for (let left = minutes; left > 0 && trip.state.status === "playing" && trip.state.sailing !== null; left -= 10) {
-        const next = sail(trip.state, Math.min(10, left), to);
-        trip = rejection(next) === "night" ? endDay(trip.state) : next;
+        trip = sail(trip.state, Math.min(10, left), to);
       }
       if (trip.state.status !== "playing" || trip.state.sailing === null) return at(trip, SHORE);
-      if (isNight(trip.state)) trip = endDay(trip.state);
+      if (isNight(trip.state)) trip = sleep(trip.state);
       return trip.state.status === "playing" ? at(land(trip.state, to, { ...SHORE, turn: 0 }), SHORE) : trip;
     }
     tally.metres += 300;
-    const result = move(walk(state, (300 / WALK_SPEED) * CLOCK.perWalkedSecond).state, stepTowards(state.zone, to));
-    return rejection(result) ? endDay(state) : at(result, { x: -290, z: 0 });
+    const result = move(walk(state, (300 / WALK_SPEED) * CLOCK.perSecond).state, stepTowards(state.zone, to));
+    return rejection(result) ? sleep(state) : at(result, { x: -290, z: 0 });
   };
   const inJungle = zones[state.zone]!.biome === "jungle";
   if (state.hunger < 45) {
@@ -97,9 +97,9 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     if (food) return consume(state, food);
   }
   if (state.health < 60 && has("medkit")) return consume(state, "medkit");
-  if (isNight(state)) {
-    if (state.hunger <= NIGHT.hungerLoss) tally.hungryNights++;
-    return endDay(state);
+  if (isNight(state) || state.energy < 12) {
+    if (state.hunger <= 15) tally.hungryNights++;
+    return sleep(state);
   }
   const { cutter } = boatTypes, yard = yardHere(state), afloat = state.boats.some((o) => islandOf(o.zone) === islandOf(state.zone)), wrecked = state.boats.length === 0 && islandOf(state.zone) !== 0;
   const ready = state.boats.findIndex((o) => o.id === "cutter");
@@ -113,7 +113,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     const wander = (to: Position) => {
       const metres = maze.wayOut(here) + maze.wayOut(to);
       tally.metres += metres;
-      return at(walk(state, (metres / WALK_SPEED) * CLOCK.perWalkedSecond), to);
+      return at(walk(state, (metres / WALK_SPEED) * CLOCK.perSecond), to);
     };
     if (prize && hasLight(state) && missing(kind === "tar" ? "tar" : "sailcloth") > 0) {
       const arrived = wander(prize), result = gather(arrived.state, { id: prize.id, kind });
@@ -123,7 +123,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     return rejection(result) ? arrived : at(result, doorstep({ ...doors.find((o) => o.site === state.site)!, radius: 6 } as FieldItem));
   }
   const shelter = state.buildings.find((b) => b.id === "shelter" && b.zone === state.zone);
-  if (shelter && state.minute + (distance(shelter) / WALK_SPEED) * CLOCK.perWalkedSecond > CLOCK.dusk - 50) return hasNearby(state, "shelter") ? endDay(state) : goTo(shelter);
+  if (shelter && state.minute + (distance(shelter) / WALK_SPEED) * CLOCK.perSecond > CLOCK.dusk - 50) return hasNearby(state, "shelter") ? sleep(state) : goTo(shelter);
   // Do jeziorka trzeba dojść, więc bot pije tylko wtedy, gdy naprawdę musi.
   if (hasFreshWater(state.zone) && state.thirst < 60) return distance(ponds[state.zone]!) < 25 ? drink(state) : goTo(ponds[state.zone]!);
   if (state.thirst < 50 && has("water")) return consume(state, "water");
@@ -161,7 +161,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     if (!inJungle && jungle >= 0) return travel(jungle);
     const greener = zones.findIndex((zone, id) => zone.island === islandOf(state.zone) && id !== state.zone && world[id]!.some((o) => o.kind === "leafPlant" && free(id, o.id)));
     if (greener >= 0) return travel(greener);
-    return endDay(state);
+    return sleep(state);
   }
 
   const explore = (kind: "cave" | "fort", loot: NodeKind): TurnResult | null => {
@@ -199,7 +199,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     }
     const stock = (zone: number) => world[zone]!.filter((o) => o.kind === "coconut" && free(zone, o.id)).length;
     const beaches = zones.map((_, id) => id).filter((id) => id !== state.zone && stock(id) > 0).sort((a, b) => Number(islandOf(b) === islandOf(state.zone)) - Number(islandOf(a) === islandOf(state.zone)) || stock(b) - stock(a));
-    return beaches[0] === undefined ? endDay(state) : travel(beaches[0]);
+    return beaches[0] === undefined ? sleep(state) : travel(beaches[0]);
   }
   if (home.zone !== state.zone) return travel(home.zone);
   return isNear(state, home) ? sailHome(state) : goTo(home);
@@ -211,7 +211,7 @@ const SHORE = { x: -200, z: 0 };
 function playToEnd(seed: number, wantsCamp = false, tally = newTally()): GameState {
   let state: GameState = freeze({ ...newGame(seed), position: START_AT });
   for (let turn = 0; turn < 4000 && state.status === "playing"; turn++) {
-    const result = play(state, wantsCamp, tally);
+    const tried = play(state, wantsCamp, tally), result = rejection(tried) === "tooTired" ? sleep(state) : tried;
     expect(rejection(result)).toBeUndefined();
     state = freeze(result.state);
   }
@@ -226,7 +226,7 @@ describe("ile jedzenia daje wyspa", () => {
     const id = gives[0]! === "fish" ? "cookedFish" : gives[0]!;
     return sum + ((min + max) / 2) * items[id].restores!.hunger! / regrowDays;
   }, 0);
-  const daily = (PER_HOUR.light.hunger * (CLOCK.dusk - CLOCK.dawn)) / 60 + NIGHT.hungerLoss;
+  const daily = (PER_HOUR.light.hunger * (CLOCK.dusk - CLOCK.dawn) + PER_HOUR.sleep.hunger * (24 * 60 - CLOCK.dusk + CLOCK.dawn)) / 60;
   it("jeden heks nie wyżywi gracza, trzeba wędrować", () => {
     for (let zone = 0; zone < zones.length; zone++) {
       if (process.env.BALANCE) console.log(`${zones[zone]!.name}: ${Math.round(perDay(zone))} sytości na dzień, potrzeba ${daily}`);
@@ -275,7 +275,7 @@ describe("cała rozgrywka", () => {
     for (const seed of seeds(10)) {
       let state: GameState = freeze({ ...newGame(seed), zone, position: SHORE, health: 75, inventory: [{ id: "axe", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "tar", quantity: 6 }] });
       for (let turn = 0; turn < 600 && state.status === "playing" && state.boats.length === 0; turn++) {
-        const result = play(state, false, newTally());
+        const tried = play(state, false, newTally()), result = rejection(tried) === "tooTired" ? sleep(state) : tried;
         expect(rejection(result)).toBeUndefined();
         state = freeze(result.state);
       }
@@ -284,7 +284,7 @@ describe("cała rozgrywka", () => {
   });
   it("bierny gracz ginie", () => {
     let state = newGame(3);
-    for (let day = 0; day < 60 && state.status === "playing"; day++) state = endDay(state).state;
+    for (let nap = 0; nap < 200 && state.status === "playing"; nap++) state = sleep(state).state;
     expect(state.status).toBe("lost");
   });
 });
@@ -306,6 +306,8 @@ it("przypadkowe klikanie nigdy nie psuje stanu", () => {
         () => drink(state),
         () => rest(state),
         () => walk(state, random() * 40),
+        () => wait(state, random() * 40),
+        () => lightTorch(state),
         () => consume(state, pick(Object.keys(items) as ItemId[])),
         () => craft(state, pick(Object.keys(recipes) as RecipeId[])),
         () => startBoat(state, pick(Object.keys(boatTypes) as BoatId[])),
@@ -324,7 +326,7 @@ it("przypadkowe klikanie nigdy nie psuje stanu", () => {
         () => packFood(state, pick(Object.keys(items) as ItemId[])),
         () => drop(state, pick(Object.keys(items) as ItemId[])),
         () => ({ state: { ...state, position: { x: random() * 40, z: 0 } }, events: [] }),
-        () => endDay(state),
+        () => sleep(state),
       ])();
       if (rejection(result)) expect(result.state).toBe(state);
       state = freeze(result.state);

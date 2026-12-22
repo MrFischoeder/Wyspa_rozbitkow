@@ -5,7 +5,7 @@ export interface Weather {
   icon: string;
   /** Szansa w procentach. Suma wszystkich to 100. */
   chance: number;
-  /** Mnożnik nocnej utraty pragnienia. */
+  /** Mnożnik utraty pragnienia. */
   thirstMod: number;
   /** Jednorazowo, gdy ta pogoda nadchodzi z nowym dniem. */
   thirstBonus: number;

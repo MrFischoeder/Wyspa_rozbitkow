@@ -1,88 +1,127 @@
 import { describe, expect, it } from "vitest";
-import { weathers } from "../src/game/data/weather";
-import { gather } from "../src/game/actions";
+import { craft, gather, lightTorch, wait, walk } from "../src/game/actions";
+import { animals, PROTECTION } from "../src/game/data/animals";
+import { CLOCK, LIGHT, SLEEP } from "../src/game/data/balance";
 import { gatherNodes } from "../src/game/data/nodes";
-import { animals } from "../src/game/data/animals";
-import { endDay, nightRisk } from "../src/game/night";
+import { weathers } from "../src/game/data/weather";
+import { nightRisk, sleep, sleepMinutes, sleepsPastDawn } from "../src/game/night";
+import type { GameState } from "../src/game/state";
 import { newGame } from "../src/game/state";
 import { rollWeather } from "../src/game/weather";
-import { eventsOf, game as morning, nearby, seeds } from "./helpers";
+import { eventsOf, game as morning, nearby, rejection, seeds } from "./helpers";
 
-/** Noc sprawdzamy od zmroku, żeby nie mieszać jej z głodem z całego dnia. */
-const evening = (changes: Parameters<typeof morning>[0] = {}) => morning({ minute: 1200, ...changes });
+const evening = (changes: Partial<GameState> = {}) => morning({ minute: CLOCK.dusk, ...changes });
 /** Losowość, przy której żadne zwierzę nie podchodzi, żeby atak nie mieszał się do pozostałych zasad. */
-const quiet = seeds(100).find((rng) => endDay(evening({ rng, zone: 1 })).events.every((e) => e.type !== "attacked"))!;
-const game = (changes: Parameters<typeof morning>[0] = {}) => evening({ rng: quiet, ...changes });
+const quiet = seeds(100).find((rng) => sleep(evening({ rng, zone: 1 })).events.every((e) => e.type !== "attacked"))!;
+const game = (changes: Partial<GameState> = {}) => evening({ rng: quiet, ...changes });
+const slept = (changes: Partial<GameState>) => eventsOf(sleep(game(changes)), "slept")[0];
 
-const sheltered = [nearby("shelter")];
-/** Nocna utrata z wydarzenia, bo nowy dzień może od razu przynieść deszcz. */
-const night = (changes: Parameters<typeof game>[0]) => eventsOf(endDay(game(changes)), "nightPassed")[0];
-
-describe("noc", () => {
-  it("kończy się o świcie nowego dnia", () => {
-    const result = endDay(game());
-    expect(result.state).toMatchObject({ day: 2, minute: 360, hunger: 85 });
-    expect(eventsOf(result, "dayStarted")[0]?.day).toBe(2);
+describe("sen", () => {
+  it("nocą trwa do świtu, a w dzień sześć godzin", () => {
+    expect(sleep(game()).state).toMatchObject({ day: 2, minute: 360, hunger: 85 });
+    expect(sleep(game({ minute: 120 })).state).toMatchObject({ day: 2, minute: 480 });
+    expect(sleep(morning({ minute: 600 })).state).toMatchObject({ day: 1, minute: 960 });
+    expect(sleepMinutes(game({ minute: 23 * 60 }))).toBe(7 * 60);
   });
-  it("wczesne pójście spać nie oszczędza jedzenia", () => {
-    expect(endDay(game({ minute: 600 })).state.hunger).toBe(100 - 40 - 15);
+  it("przywraca energię i zdrowie, w schronieniu lepiej", () => {
+    expect(slept({ health: 50, energy: 10 })).toMatchObject({ sleptWell: true, energy: SLEEP.outside.energy * 10, health: 10 });
+    expect(slept({ health: 50, energy: 0, buildings: [nearby("shelter")] })).toMatchObject({ sheltered: true, energy: 100, health: 15 });
+    expect(slept({ health: 50, buildings: [nearby("shelter")], position: { x: 30, z: 0 } })).toMatchObject({ sheltered: false });
+    expect(slept({ health: 50, buildings: [nearby("shelter", 1)] })).toMatchObject({ sheltered: false });
   });
-  it("schronienie działa tylko wtedy, gdy śpi się obok", () => {
-    expect(night({ health: 50, buildings: sheltered, position: { x: 30, z: 0 } })).toMatchObject({ sheltered: false, health: 10 });
-    expect(night({ health: 50, buildings: [nearby("shelter", 1)] })).toMatchObject({ sheltered: false, health: 10 });
+  it("głodny i spragniony źle śpi", () => {
+    expect(slept({ health: 50, energy: 10, hunger: 31, thirst: 31 })).toMatchObject({ sleptWell: true });
+    expect(slept({ health: 50, energy: 10, hunger: 30 })).toMatchObject({ sleptWell: false, energy: 50, health: 5 });
+    expect(slept({ health: 50, thirst: 30 })).toMatchObject({ sleptWell: false });
   });
-  it("bez schronienia i ze schronieniem", () => {
-    expect(night({ health: 50 })).toMatchObject({ sleptWell: true, health: 10, hungerLost: 15, thirstLost: 20 });
-    expect(night({ health: 50, buildings: sheltered })).toMatchObject({ health: 15, hungerLost: 10, thirstLost: 15 });
-  });
-  it("o dobrym śnie decyduje stan przed nocną utratą, powyżej 30", () => {
-    expect(night({ health: 50, hunger: 31, thirst: 31 })).toMatchObject({ sleptWell: true, health: 10 });
-    expect(night({ health: 50, hunger: 30 })).toMatchObject({ sleptWell: false, health: 5 });
-    expect(night({ health: 50, thirst: 30, buildings: sheltered })).toMatchObject({ sleptWell: false, health: 5 });
-  });
-  it("głód zabiera 25, a pragnienie 20 zdrowia", () => {
-    expect(endDay(game({ health: 50, hunger: 15 })).state.health).toBe(50 + 5 - 25);
-    expect(endDay(game({ health: 50, thirst: 20 })).state.health).toBe(50 + 5 - 20);
-    expect(endDay(game({ health: 50, hunger: 0, thirst: 0 })).state.health).toBe(50 + 5 - 45);
-  });
-  it("może zabić i wtedy nowy dzień się nie zaczyna", () => {
-    const result = endDay(game({ health: 10, hunger: 0 }));
-    expect(result.state).toMatchObject({ health: 0, status: "lost" });
-    expect(result.events.at(-1)).toEqual({ type: "gameLost", cause: "hunger" });
-    expect(eventsOf(result, "dayStarted")).toHaveLength(0);
+  it("głód przez całą noc rani i może zabić", () => {
+    expect(sleep(game({ health: 50, hunger: 0 })).state.health).toBe(50 - 20 + 5);
+    const dead = sleep(game({ health: 10, hunger: 0 }));
+    expect(dead.state).toMatchObject({ health: 0, status: "lost" });
+    expect(dead.events.at(-1)).toEqual({ type: "gameLost", cause: "hunger" });
+    expect(eventsOf(dead, "slept")).toHaveLength(0);
   });
 });
 
-describe("jedzenie po nocy", () => {
-  it("świeże ryby i jagody się psują, a kokosy i gotowane ryby nie", () => {
-    const result = endDay(game({ inventory: [{ id: "fish", quantity: 2 }, { id: "berries", quantity: 3 }, { id: "coconut", quantity: 1 }, { id: "cookedFish", quantity: 1 }] }));
-    expect(result.state.inventory).toEqual([{ id: "coconut", quantity: 1 }, { id: "cookedFish", quantity: 1 }]);
-    expect(eventsOf(result, "foodSpoiled").map((e) => [e.itemId, e.quantity])).toEqual([["fish", 2], ["berries", 3]]);
+describe("noc jest grywalna", () => {
+  it("można chodzić, rąbać i tworzyć", () => {
+    expect(rejection(walk(game(), 10))).toBeUndefined();
+    expect(rejection(gather(game(), { id: 1, kind: "tree" }))).toBeUndefined();
+    expect(rejection(craft(game({ inventory: [{ id: "wood", quantity: 3 }, { id: "stone", quantity: 2 }] }), "axe"))).toBeUndefined();
+  });
+  it("zmrok i świt przychodzą same, a dzień zmienia się o świcie, nie o północy", () => {
+    const dusk = wait(game({ minute: CLOCK.dusk - 1 }), 2);
+    expect(eventsOf(dusk, "nightFell")).toHaveLength(1);
+    const midnight = wait(game({ minute: 1439 }), 2);
+    expect(midnight.state).toMatchObject({ day: 1, minute: 1 });
+    const dawn = wait(game({ minute: 359 }), 2);
+    expect(dawn.state).toMatchObject({ day: 2, minute: 1 + 360 });
+    expect(eventsOf(dawn, "dayStarted")).toHaveLength(1);
+  });
+  it("ułamki minut nie gubią świtu ani nie liczą go dwa razy", () => {
+    for (const rng of seeds(60)) {
+      const minute = (CLOCK.dusk + rng * 6.2345678) % 1440, start = game({ minute });
+      const woken = sleep(start).state;
+      expect(sleepsPastDawn(start)).toBe(true);
+      expect(woken.minute).toBeGreaterThanOrEqual(CLOCK.dawn);
+      expect(wait(woken, 1.01).state.day).toBe(2);
+      let state: GameState = start;
+      for (let i = 0; i < 720; i++) state = { ...wait(state, 1.01 + rng / 1000).state, health: 100, hunger: 100, thirst: 100 };
+      expect(state.day).toBe(2);
+    }
+  }, 30_000);
+  it("pochodnię zapala się nocą pod gołym niebem i nie gaśnie sama do końca", () => {
+    const torch = [{ id: "torch" as const, quantity: 2 }];
+    expect(rejection(lightTorch(morning({ inventory: torch })))).toBe("notDark");
+    expect(rejection(lightTorch(game({ inventory: [] })))).toBe("missingItem");
+    const lit = lightTorch(game({ inventory: torch }));
+    expect(lit.state).toMatchObject({ light: LIGHT.torch, inventory: [{ id: "torch", quantity: 1 }] });
+    expect(rejection(lightTorch(lit.state))).toBe("alreadyLit");
+    expect(wait(lit.state, 30).state.light).toBe(LIGHT.torch - 30);
+    // Na zewnątrz następna nie zapala się sama, żeby nie zmarnować zapasu.
+    const out = wait(lit.state, LIGHT.torch);
+    expect(out.state).toMatchObject({ light: 0, inventory: [{ id: "torch", quantity: 1 }] });
+    expect(eventsOf(out, "lightOut")).toHaveLength(1);
+  });
+});
+
+describe("nowy dzień", () => {
+  it("świeże ryby i jagody się psują, a kokosy i gotowane ryby nie, także gdy gracz nie śpi", () => {
+    const state = game({ minute: 350, inventory: [{ id: "fish", quantity: 2 }, { id: "berries", quantity: 3 }, { id: "coconut", quantity: 1 }, { id: "cookedFish", quantity: 1 }] });
+    for (const result of [sleep(state), wait(state, 20)]) {
+      expect(result.state.inventory).toEqual([{ id: "coconut", quantity: 1 }, { id: "cookedFish", quantity: 1 }]);
+      expect(eventsOf(result, "foodSpoiled").map((e) => [e.itemId, e.quantity])).toEqual([["fish", 2], ["berries", 3]]);
+    }
   });
   it("zebrane jedzenie odrasta w swoim dniu, a drewno nie", () => {
-    const picked = gather(gather(morning({ rng: quiet }), { id: 4, kind: "coconut" }).state, { id: 7, kind: "driftwood" }).state;
-    let state = { ...picked, hunger: 100, thirst: 100 };
+    let state = gather(gather(morning({ rng: quiet }), { id: 4, kind: "coconut" }).state, { id: 7, kind: "driftwood" }).state;
     for (let day = 2; day <= 1 + gatherNodes.coconut.regrowDays!; day++) {
       expect(state.gathered[0]).toEqual([4, 7]);
-      const result = endDay({ ...state, health: 100, hunger: 100, thirst: 100, zone: 1, rng: quiet });
+      const result = sleep({ ...state, minute: CLOCK.dusk, health: 100, hunger: 100, thirst: 100, zone: 1, rng: quiet });
       state = result.state;
       expect(eventsOf(result, "foodRegrown")).toEqual(day <= gatherNodes.coconut.regrowDays! ? [] : [{ type: "foodRegrown", zones: [0] }]);
     }
     expect(state.gathered[0]).toEqual([7]);
     expect(state.regrowing).toEqual([]);
   });
+  it("odrastanie w środku pracy nie gubi ani nie przywraca zebranych rzeczy", () => {
+    const state = morning({ minute: 355, gathered: { 0: [4, 9] }, regrowing: [{ zone: 0, id: 4, day: 2 }] });
+    expect(gather(state, { id: 7, kind: "tree" }).state.gathered[0]).toEqual([9, 7]);
+  });
 });
 
-describe("nocne ataki", () => {
-  const camp = { none: [], shelter: [nearby("shelter")], campfire: [nearby("campfire")], both: [nearby("shelter"), nearby("campfire")] };
+const camp = { none: [], shelter: [nearby("shelter")], campfire: [nearby("campfire")], both: [nearby("shelter"), nearby("campfire")] };
+const placed = (zone: number, protection: keyof typeof camp) => camp[protection].map((b) => ({ ...b, zone }));
+
+describe("ataki na śpiącego", () => {
   /** Udział nocy z atakiem w procentach oraz rany. */
-  const measure = (zone: number, protection: keyof typeof camp) => {
-    const nights = seeds(4000).map((rng) => endDay(evening({ rng, zone, buildings: camp[protection].map((b) => ({ ...b, zone })) })));
+  const measure = (zone: number, protection: keyof typeof camp, minute: number = CLOCK.dusk) => {
+    const nights = seeds(4000).map((rng) => sleep(evening({ rng, zone, minute, buildings: placed(zone, protection) })));
     const attacks = nights.flatMap((n) => eventsOf(n, "attacked"));
     return { percent: attacks.length / 40, wounds: attacks.map((a) => a.amount), animals: new Set(attacks.map((a) => a.animal)), avoided: nights.flatMap((n) => eventsOf(n, "attackAvoided")).length / 40 };
   };
   it.each([[0, "none"], [0, "shelter"], [0, "campfire"], [1, "none"], [1, "shelter"], [1, "campfire"]] as const)("na heksie %i z ochroną %s szansa zgadza się z ostrzeżeniem", (zone, protection) => {
-    const { chance, animal } = nightRisk(evening({ zone, buildings: camp[protection].map((b) => ({ ...b, zone })) }));
+    const { chance, animal } = nightRisk(evening({ zone, buildings: placed(zone, protection) }));
     const { percent, wounds, animals: seen } = measure(zone, protection);
     expect(Math.abs(percent - chance)).toBeLessThan(3);
     expect([...seen]).toEqual([animal]);
@@ -91,7 +130,7 @@ describe("nocne ataki", () => {
     expect(Math.max(...wounds)).toBe(Math.round(animals[animal].maxDamage * half));
   });
   it("w dżungli jest groźniej niż na plaży, a każda część obozu pomaga", () => {
-    const chance = (zone: number, protection: keyof typeof camp) => nightRisk(evening({ zone, buildings: camp[protection].map((b) => ({ ...b, zone })) })).chance;
+    const chance = (zone: number, protection: keyof typeof camp) => nightRisk(evening({ zone, buildings: placed(zone, protection) })).chance;
     for (const zone of [0, 1]) {
       expect(chance(zone, "none")).toBeGreaterThan(chance(zone, "shelter"));
       expect(chance(zone, "shelter")).toBeGreaterThan(chance(zone, "campfire"));
@@ -105,29 +144,63 @@ describe("nocne ataki", () => {
     expect(avoided).toBeGreaterThan(60);
     expect(nightRisk(evening({ buildings: camp.both, position: { x: 60, z: 0 } })).chance).toBe(animals.boar.chance);
   });
+  it("pół nocy to pół ryzyka, a drzemka w dzień jest bezpieczna", () => {
+    expect(Math.abs(measure(1, "none", 60).percent - animals.panther.chance / 2)).toBeLessThan(3);
+    for (const rng of seeds(300)) expect(eventsOf(sleep(morning({ rng, zone: 1 })), "attacked")).toEqual([]);
+  });
   it("jedna noc nie zabija zdrowego gracza, ale rannego może", () => {
-    for (const rng of seeds(300)) expect(endDay(evening({ rng, zone: 1 })).state.status).toBe("playing");
-    const killed = seeds(50).map((rng) => endDay(evening({ rng, zone: 1, health: 5 }))).find((n) => n.state.status === "lost")!;
+    for (const rng of seeds(300)) expect(sleep(evening({ rng, zone: 1 })).state.status).toBe("playing");
+    const killed = seeds(50).map((rng) => sleep(evening({ rng, zone: 1, health: 5 }))).find((n) => n.state.status === "lost")!;
     expect(killed.events.at(-1)).toEqual({ type: "gameLost", cause: "animal" });
     expect(eventsOf(killed, "dayStarted")).toHaveLength(0);
   });
 });
 
-describe("pogoda (błąd 6)", () => {
-  it.each([["sunny", 24, 18], ["cloudy", 20, 15], ["rain", 10, 8], ["storm", 6, 5]] as const)("%s zmienia nocną utratę pragnienia", (weather, open, inside) => {
-    expect(night({ weather })?.thirstLost).toBe(open);
-    expect(night({ weather, buildings: sheltered })?.thirstLost).toBe(inside);
+describe("ataki na czuwającego", () => {
+  const tent = { hunger: 100, thirst: 100, energy: 100, health: 100 };
+  /** Ilu graczy zostanie choć raz zaatakowanych przez całą noc na nogach. */
+  const awake = (changes: Partial<GameState>, step = 5) => seeds(400).filter((rng) => {
+    let state: GameState = evening({ rng, zone: 1, ...changes });
+    for (let left = 600; left > 0; left -= step) {
+      const next = wait({ ...state, ...tent }, step);
+      if (eventsOf(next, "attacked").length > 0) return true;
+      state = next.state;
+    }
+    return false;
+  }).length / 4;
+  const expected = (chance: number) => 100 * (1 - (1 - chance / 100) ** PROTECTION.awakeFactor);
+  it("ryzyko jest większe niż we śnie i nie zależy od długości kroku", () => {
+    const { chance } = animals.panther;
+    expect(expected(chance)).toBeGreaterThan(chance);
+    for (const step of [1, 5, 60]) expect(Math.abs(awake({}, step) - expected(chance))).toBeLessThan(7);
   });
-  it("burza nocą rani tylko bez schronienia", () => {
-    expect(endDay(game({ weather: "storm", health: 50 })).state.health).toBe(50);
-    expect(endDay(game({ weather: "storm", health: 50, buildings: sheltered })).state.health).toBe(65);
+  it("światło w ręce pomaga, a pełny obóz chroni całkowicie", () => {
+    expect(Math.abs(awake({ inventory: [{ id: "flashlight", quantity: 1 }] }) - expected(animals.panther.chance * PROTECTION.lightChance))).toBeLessThan(7);
+    expect(awake({ buildings: placed(1, "both") })).toBe(0);
+  });
+  it("w dzień, we wnętrzach i na morzu nikt nie atakuje", () => {
+    for (const rng of seeds(200)) {
+      expect(eventsOf(wait(morning({ rng, zone: 1 }), 700), "attacked")).toEqual([]);
+      expect(eventsOf(walk(evening({ rng, zone: 0, site: 0, light: 900 }), 400), "attacked")).toEqual([]);
+      expect(eventsOf(wait(evening({ rng, sailing: 0, boats: [{ id: "raft", hull: 60, food: 0, zone: 0, x: 0, z: 0, turn: 0 }] }), 400), "attacked")).toEqual([]);
+    }
+  });
+});
+
+describe("pogoda (błąd 6)", () => {
+  it.each([["sunny", 1.2], ["cloudy", 1], ["rain", 0.5], ["storm", 0.3]] as const)("%s zmienia utratę pragnienia", (weather, factor) => {
+    expect(wait(morning({ weather }), 60).state.thirst).toBeCloseTo(100 - 2.6 * factor);
+  });
+  it("burza rani o świcie tylko bez schronienia", () => {
+    const storm = (changes: Partial<GameState>) => eventsOf(wait(game({ minute: 355, weather: "storm", ...changes }), 10), "damaged").map((e) => e.amount);
+    expect(storm({})).toEqual([10]);
+    expect(storm({ buildings: [nearby("shelter")] })).toEqual([]);
   });
   it("deszcz daje +15 pragnienia raz, na początku dnia", () => {
     let rainy = 0;
     for (const rng of seeds(300)) {
-      const result = endDay(game({ rng, thirst: 60 }));
-      const rain = result.state.weather === "rain";
-      expect(result.state.thirst).toBe(rain ? 55 : 40);
+      const result = sleep(game({ rng, thirst: 60 })), rain = result.state.weather === "rain";
+      expect(result.state.thirst).toBeCloseTo(rain ? 55 : 40);
       if (rain) rainy++;
     }
     expect(rainy).toBeGreaterThan(0);
@@ -142,8 +215,6 @@ describe("pogoda (błąd 6)", () => {
       rng = roll.rng;
       count[roll.weather]++;
     }
-    for (const id of ["sunny", "cloudy", "rain", "storm"] as const) {
-      expect(Math.abs(count[id] / 200 - weathers[id].chance)).toBeLessThan(1.5);
-    }
+    for (const id of ["sunny", "cloudy", "rain", "storm"] as const) expect(Math.abs(count[id] / 200 - weathers[id].chance)).toBeLessThan(1.5);
   });
 });

@@ -1,4 +1,4 @@
-import { DIVE, MINUTES } from "./data/balance";
+import { CLOCK, DIVE, MINUTES } from "./data/balance";
 import { weathers } from "./data/weather";
 import { wrecks } from "./data/wrecks";
 import type { GameState } from "./state";
@@ -27,7 +27,7 @@ export function climbAboard(state: GameState): TurnResult {
 
 /** Czas mijający pod wodą, w sekundach. Bez rurki oddycha się tylko tuż pod powierzchnią. */
 export function swim(state: GameState, seconds: number): TurnResult {
-  return takeTurn(state, { minutes: seconds * DIVE.perSecond, underwater: true }, (turn) => {
+  return takeTurn(state, { minutes: seconds * CLOCK.perSecond, effort: "swim", underwater: true }, (turn) => {
     if (!state.dive) return "notHere";
     breathe(turn, seconds);
   });

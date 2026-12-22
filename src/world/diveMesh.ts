@@ -36,7 +36,8 @@ function planks({ min, max, look }: Box, rng: () => number): BufferGeometry[] {
 export interface DiveMesh {
   object: Group;
   /** Rusza zwierzętami, falami i bąbelkami. */
-  update(time: number, player: Point3, still: boolean): void;
+  /** `sky` to kolor nieba o tej porze: nocą tafla i smugi światła gasną. */
+  update(time: number, player: Point3, still: boolean, sky: Color): void;
   /** Meduza albo rekin znika po spotkaniu z graczem. */
   remove(id: number): void;
 }
@@ -98,7 +99,9 @@ export function createDiveMesh(sea: Underwater, gathered: ReadonlySet<number>, b
   let before = 0;
   return {
     object,
-    update(time, player, still) {
+    update(time, player, still, sky) {
+      surface.material.color.copy(sky);
+      rays.material.color.copy(sky);
       const dt = Math.min(0.1, Math.max(0, time - before)), slow = still ? 0 : time;
       before = time;
       hull.position.y = still ? 0 : Math.sin(time * 1.1) * 0.08;

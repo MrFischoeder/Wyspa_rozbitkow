@@ -12,70 +12,74 @@ export const START = {
   ] satisfies { id: ItemId; quantity: number }[],
 };
 
-/**
- * Zegar w minutach od północy. W dzień płynie podczas marszu, a każda czynność przesuwa go do przodu.
- * Po zmroku można już tylko jeść i spać.
- */
+/** Zegar w minutach od północy. Płynie sam przez całą dobę, także gdy postać stoi, a każda czynność przesuwa go do przodu. */
 export const CLOCK = {
   dawn: 6 * 60,
   dusk: 20 * 60,
-  /** Tyle minut gry mija w sekundę marszu. Dzień samego chodzenia to 28 minut. */
-  perWalkedSecond: 0.5,
+  /** Tyle minut gry mija w sekundę, więc doba bez żadnej pracy trwa 20 minut. */
+  perSecond: 1.2,
 };
 
-/** Ile głodu i pragnienia zabiera godzina. Ciężka praca zabiera więcej. */
+/** Ile sytości, napojenia i energii zabiera godzina. Stanie męczy najmniej, ciężka praca najbardziej. */
 export const PER_HOUR = {
-  light: { hunger: 4, thirst: 3 },
-  hard: { hunger: 10, thirst: 7 },
+  idle: { hunger: 3, thirst: 2.6, energy: 2 },
+  walk: { hunger: 3.5, thirst: 3, energy: 4 },
+  swim: { hunger: 4, thirst: 3, energy: 8 },
+  light: { hunger: 4, thirst: 3, energy: 5 },
+  hard: { hunger: 10, thirst: 7, energy: 14 },
+  rest: { hunger: 3, thirst: 2.6, energy: 0 },
+  sleep: { hunger: 1.5, thirst: 2, energy: 0 },
+  sleepInShelter: { hunger: 1, thirst: 1.5, energy: 0 },
 };
 export type Effort = keyof typeof PER_HOUR;
+/** Na czynność tańszą niż tyle energii zawsze starczy sił, żeby wyczerpany gracz mógł coś podnieść i się napić. */
+export const SMALL_JOB = 2;
+/** Tyle zdrowia zabiera godzina z pustym żołądkiem albo bez wody. */
+export const STARVING = { hunger: 2, thirst: 3 };
+/** Bez energii postać ledwo idzie. */
+export const TIRED_SPEED = 0.5;
 
 export const MINUTES = { move: 20, rest: 120, drink: 5, supplyBoat: 10, packFood: 2, site: 5, repair: 15, embark: 5, land: 5, dive: 5, climbAboard: 5 };
 
 /** Światło w jaskiniach i ruinach. */
 export const LIGHT = {
-  /** Tyle minut pali się jedna pochodnia, czyli dwie minuty marszu. Na zewnątrz jest zgaszona. */
-  torch: 60,
+  /** Tyle minut pali się jedna pochodnia, czyli trochę ponad dwie minuty marszu. W dzień na zewnątrz jest zgaszona. */
+  torch: 150,
   /** Od tylu minut gra ostrzega, że światło się kończy. */
-  low: 12,
+  low: 30,
 };
 /** Marsz po ciemku: szansa w procentach na każdą minutę i obrażenia. */
-export const DARK = { chance: 14, minDamage: 3, maxDamage: 8 };
+export const DARK = { chance: 6, minDamage: 3, maxDamage: 8 };
 
 export const DRINK_THIRST = 40;
 
 /** Z tylu metrów działa schronienie i ognisko oraz da się budować łódź. */
 export const CAMP_RANGE = 12;
 
-export const REST = { health: 10, healthInShelter: 20 };
+export const REST = { health: 10, energy: 16, healthInShelter: 20, energyInShelter: 24 };
 
-export const NIGHT = {
-  hungerLoss: 15,
-  thirstLoss: 20,
-  hungerLossInShelter: 10,
-  thirstLossInShelter: 15,
-  /** Dobry sen wymaga głodu i pragnienia powyżej tego progu, liczonych przed nocną utratą. */
-  goodSleepAbove: 30,
-  health: 10,
-  healthInShelter: 15,
-  healthBadSleep: 5,
-  starvationDamage: 25,
-  dehydrationDamage: 20,
+/** Tyle minut trwa sen w dzień. */
+export const REST_OF_DAY = 6 * 60;
+/** Ile energii i zdrowia przywraca godzina snu. */
+export const SLEEP = {
+  /** Dobry sen wymaga sytości i napojenia powyżej tego progu. */
+  goodAbove: 30,
+  outside: { energy: 8, health: 1 },
+  inShelter: { energy: 11, health: 1.5 },
+  hungry: { energy: 5, health: 0.5 },
 };
 
 /** Zapas na powrót do domu, liczony w sytości. To 6 gotowanych ryb albo 15 kokosów, a z kompasem 4 ryby albo 10 kokosów. */
 export const VOYAGE = { food: 360, foodWithCompass: 240 };
 
 export const SEA = {
-  /** Tyle minut gry mija w sekundę żeglugi. */
-  perSailedSecond: 1,
   /** Uszkodzenia kadłuba: uderzenie w skałę od lekkiego do bardzo mocnego. */
   minHit: 4,
   maxHit: 28,
   /** Uderzenie przy tej prędkości jest najmocniejsze. */
   hitSpeed: 13,
   /** Burza na morzu niszczy kadłub: tyle na minutę żeglugi i tyle w nocy. */
-  stormPerMinute: 0.3,
+  stormPerMinute: 0.25,
   stormNight: 20,
   /** Obrażenia rozbitka, któremu zatonęła łódź. */
   wreckDamage: 25,
@@ -103,8 +107,6 @@ export const DIVE = {
   drowning: 8,
   /** Tyle sekund oddechu kosztuje zabranie jednej rzeczy. */
   gathering: 3,
-  /** Minuty gry na sekundę pod wodą. */
-  perSecond: 0.5,
   /** O tyle szybciej pływa się w płetwach. */
   fins: 1.4,
 };

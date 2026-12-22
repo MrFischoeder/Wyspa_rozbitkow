@@ -2,7 +2,7 @@
 
 Przeglądarkowa gra survivalowa 3D low-poly. Pełny plan, zasady gry i etapy: `PROMPT_WYSPA_ROZBITKOW.md`. Przeczytaj go przed pracą.
 
-**Stan:** etapy 0-3 zrobione, potem zmiana kierunku na chodzenie po wielkich heksach (rozdział 7 planu). Działa siedem heksów, przejścia i dżungla. Od v0.6.0 kosztem czynności jest czas (zegar, noc, głód), a nie energia. Od v0.7.0 jest crafting, obóz działający tylko w pobliżu, tratwa, zapis i wygrana. Od v0.8.0 są nocne ataki zwierząt. Od v0.9.0 jedzenia jest mało, psuje się i odrasta, a tratwa wymaga zapasu. Od v0.10.0 są jaskinie i ruiny: osobne labirynty z ciemnością, pułapkami i materiałami. Od v0.11.0 jest archipelag: sześć wysp, cztery typy łodzi, żegluga i powrót do domu kutrem. Od v0.12.0 jest nurkowanie: sześć zatopionych wraków, oddech, rurka, butle i płetwy. Następny krok: energia i zegar płynący sam, potem modułowa baza i tratwa oraz pojemniki. Zalane tunele i baterie do latarki czekają (rozdział 7). Dawny widok z lotu ptaka jest w historii gita (commit 07ce7e4). Aktualizuj tę linię po każdym etapie.
+**Stan:** etapy 0-3 zrobione, potem zmiana kierunku na chodzenie po wielkich heksach (rozdział 7 planu). Działa siedem heksów, przejścia i dżungla. Od v0.6.0 kosztem czynności jest czas (zegar, noc, głód). Od v0.7.0 jest crafting, obóz działający tylko w pobliżu, tratwa, zapis i wygrana. Od v0.8.0 są nocne ataki zwierząt. Od v0.9.0 jedzenia jest mało, psuje się i odrasta, a tratwa wymaga zapasu. Od v0.10.0 są jaskinie i ruiny: osobne labirynty z ciemnością, pułapkami i materiałami. Od v0.11.0 jest archipelag: sześć wysp, cztery typy łodzi, żegluga i powrót do domu kutrem. Od v0.12.0 jest nurkowanie: sześć zatopionych wraków, oddech, rurka, butle i płetwy. Od v0.13.0 jest energia, zegar płynie sam przez całą dobę, a noc jest grywalna. Następny krok: modułowa baza, potem modułowa tratwa oraz pojemniki. Zalane tunele i baterie do latarki czekają (rozdział 7). Dawny widok z lotu ptaka jest w historii gita (commit 07ce7e4). Aktualizuj tę linię po każdym etapie.
 
 ## Zasady
 
@@ -13,6 +13,7 @@ Przeglądarkowa gra survivalowa 3D low-poly. Pełny plan, zasady gry i etapy: `P
 - Losowość tylko przez `src/game/rng.ts`.
 - Akcje (`actions.ts`, `night.ts`) zwracają `{ state, events }` i nie zmieniają podanego stanu. Po zmianie kształtu `GameState` podnieś `SAVE_VERSION` w `save.ts`.
 - Po etapie, gdy testy przejdą, wyślij zmiany na `main` (stała zgoda właściciela).
+- Czas: zegar przesuwa `passTime` w `turn.ts`, a świt, zmrok i ataki zwierząt są w `day.ts`. Zdarzenia i drobne zmiany stanu trzyma `effects.ts`. Koszty energii i tempo zegara: `PER_HOUR`, `CLOCK` i `SLEEP` w `data/balance.ts`.
 - `src/world/field.ts` (teren heksu), `fieldItems.ts` (rozstawienie rzeczy), `walker.ts` (chodzenie i kolizje) i `hex.ts` też nie znają Three.js.
 - Wnętrza jaskiń i ruin: lista w `src/game/data/sites.ts`, układ w `src/world/interior.ts` (też bez Three.js), wygląd w `interiorMesh.ts`. Heks i wnętrze mają wspólny opis podłoża `Ground` z `field.ts`.
 - Wyspy i heksy: `src/game/data/zones.ts`, łodzie: `data/boats.ts`, zasady żeglugi: `src/game/sailing.ts`. Morze między wyspami i ruch łodzi: `src/world/ocean.ts` (bez Three.js), wygląd w `oceanMesh.ts` i `src/models/boats.ts`. Na morzu `state.sailing` to numer łodzi.

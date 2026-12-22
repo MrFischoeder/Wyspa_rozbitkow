@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { move } from "../src/game/actions";
-import { endDay } from "../src/game/night";
+import { sleep } from "../src/game/night";
 import { loadGame, SAVE_KEY, SAVE_VERSION, saveGame, startNewGame, type SaveStore } from "../src/game/save";
 import { game, nearby } from "./helpers";
 
@@ -20,7 +20,7 @@ describe("zapis", () => {
     expect(saveGame(store, state)).toBe(true);
     const loaded = loadGame(store);
     expect(loaded).toEqual(state);
-    expect(endDay(loaded!)).toEqual(endDay(state));
+    expect(sleep(loaded!)).toEqual(sleep(state));
   });
   it("wczytanie nie losuje pogody i nie dolewa wody (błąd 5)", () => {
     const store = memoryStore();
@@ -49,7 +49,7 @@ describe("zapis", () => {
   });
   /** Stan w kształcie sprzed archipelagu: siedem heksów i jedna tratwa. */
   const old = (changes: Record<string, unknown>) => {
-    const { sailing: _, boats: _boats, yards: _yards, ...state } = JSON.parse(JSON.stringify(game({ day: 4 }))) as Record<string, unknown>;
+    const { sailing: _, boats: _boats, yards: _yards, energy: _energy, dive: _dive, air: _air, ...state } = JSON.parse(JSON.stringify(game({ day: 4 }))) as Record<string, unknown>;
     return { ...state, discovered: [true, true, false, false, false, false, false], raft: { wood: 0, rope: 0, tar: 0, food: 0, place: null }, ...changes };
   };
   const load = (version: number, state: unknown) => {
@@ -84,6 +84,12 @@ describe("zapis", () => {
     const { dive: _, air: _air, ...before } = JSON.parse(JSON.stringify(game({ sailing: 0, boats: [{ ...place, id: "canoe", hull: 9, food: 0 }], gathered: { 3: [1] } }))) as Record<string, unknown>;
     expect(load(8, before)).toEqual({ ...before, dive: null, air: 0 });
     expect(load(9, before)).toBeNull();
+  });
+  it("zapis sprzed energii zaczyna wypoczęty, a zapis z nocy budzi się o tej samej godzinie", () => {
+    const { energy: _, ...before } = JSON.parse(JSON.stringify(game({ minute: 1200, day: 6 }))) as Record<string, unknown>;
+    expect(load(9, before)).toEqual({ ...before, energy: 100 });
+    expect(load(9, { ...before, minute: 1440 })).toMatchObject({ minute: 0, day: 6 });
+    expect(load(10, before)).toBeNull();
   });
   it("można zapisać grę pod wodą", () => {
     const boats = [{ ...place, id: "raft" as const, hull: 30, food: 0 }], dive = { wreck: 3, y: -8.25, breath: 12.4, from: { x: 500, z: 20 } };

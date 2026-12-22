@@ -32,7 +32,7 @@ export interface PanelActions {
   drop(id: ItemId): void;
   rest(): void;
   restProblem(): Rejection | null;
-  restHeals(): number;
+  restGains(): { health: number; energy: number };
   newGame(): void;
 }
 
@@ -114,7 +114,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       if (category === "building") {
         const problem = actions.restProblem();
         const rest = button("rest", "Odpocznij", actions.rest, problem);
-        body.append(row("💤", "Odpoczynek", `Zdrowie +${actions.restHeals()}. Przy schronieniu leczy dwa razy lepiej.`, [], [rest, make("small", "", duration(120))], reason(problem)));
+        body.append(row("💤", "Odpoczynek", `Energia +${actions.restGains().energy}, zdrowie +${actions.restGains().health}. Przy schronieniu działa lepiej, a sen jeszcze lepiej.`, [], [rest, make("small", "", duration(120))], reason(problem)));
       }
     }
   };
@@ -186,7 +186,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     if (s.inventory.length === 0) body.append(make("p", "lead", "Nic nie masz przy sobie."));
     s.inventory.forEach(({ id, quantity }, index) => {
       const { name, icon, restores, stackable, purpose, spoils } = items[id];
-      const gains = restores ? [restores.hunger && `sytość +${restores.hunger}`, restores.thirst && `napojenie +${restores.thirst}`, restores.health && `zdrowie +${restores.health}`].filter(Boolean).join(", ") + (spoils ? ". Zepsuje się w nocy." : "") : purpose ?? "";
+      const gains = restores ? [restores.hunger && `sytość +${restores.hunger}`, restores.thirst && `napojenie +${restores.thirst}`, restores.health && `zdrowie +${restores.health}`, restores.energy && `energia +${restores.energy}`].filter(Boolean).join(", ") + (spoils ? ". Zepsuje się w nocy." : "") : purpose ?? "";
       const side = [careful(`drop-${id}-${index}`, "Wyrzuć", "Na pewno?", () => actions.drop(id))];
       if (restores) side.unshift(button(`eat-${id}`, useVerb(id), () => actions.eat(id)));
       body.append(row(icon, !stackable ? name : `${name} × ${quantity}`, gains, [], side));

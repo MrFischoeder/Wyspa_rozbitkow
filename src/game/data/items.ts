@@ -13,7 +13,7 @@ export interface Item {
   /** Czy sztuki leżą razem w jednym miejscu ekwipunku. */
   stackable: boolean;
   /** Ile przywraca po zjedzeniu lub wypiciu. */
-  restores?: { hunger?: number; thirst?: number; health?: number };
+  restores?: { hunger?: number; thirst?: number; health?: number; energy?: number };
   /** Do czego służy, jeśli nie widać tego gdzie indziej. */
   purpose?: string;
   /** Świeże jedzenie psuje się w nocy. */
@@ -28,12 +28,12 @@ export interface Item {
 }
 
 export const items: Record<ItemId, Item> = {
-  coconut: { name: "Kokos", icon: "🥥", category: "food", stackable: true, restores: { hunger: 25, thirst: 10 } },
-  fish: { name: "Ryba", icon: "🐟", category: "food", stackable: true, restores: { hunger: 35 }, spoils: true },
-  berries: { name: "Jagody", icon: "🫐", category: "food", stackable: true, restores: { hunger: 15 }, spoils: true },
+  coconut: { name: "Kokos", icon: "🥥", category: "food", stackable: true, restores: { hunger: 25, thirst: 10, energy: 5 } },
+  fish: { name: "Ryba", icon: "🐟", category: "food", stackable: true, restores: { hunger: 35, energy: 8 }, spoils: true },
+  berries: { name: "Jagody", icon: "🫐", category: "food", stackable: true, restores: { hunger: 15, energy: 3 }, spoils: true },
   water: { name: "Woda pitna", icon: "💧", category: "food", stackable: true, restores: { thirst: 50 } },
-  cookedFish: { name: "Gotowana ryba", icon: "🍖", category: "food", stackable: true, restores: { hunger: 60, health: 5 } },
-  cannedFood: { name: "Konserwa", icon: "🥫", category: "food", stackable: true, restores: { hunger: 50 } },
+  cookedFish: { name: "Gotowana ryba", icon: "🍖", category: "food", stackable: true, restores: { hunger: 60, health: 5, energy: 15 } },
+  cannedFood: { name: "Konserwa", icon: "🥫", category: "food", stackable: true, restores: { hunger: 50, energy: 12 } },
   medkit: { name: "Apteczka", icon: "🩹", category: "food", stackable: true, restores: { health: 40 } },
   wood: { name: "Drewno", icon: "🪵", category: "material", stackable: true },
   stone: { name: "Kamień", icon: "🪨", category: "material", stackable: true },
@@ -48,7 +48,7 @@ export const items: Record<ItemId, Item> = {
   axe: { name: "Topór", icon: "🪓", category: "tool", stackable: false, gatherBonus: { quantity: { palm: 1, tree: 1, mahogany: 1 } } },
   fishingRod: { name: "Wędka", icon: "🎣", category: "tool", stackable: false, gatherBonus: { chance: { fish: 25 } } },
   knife: { name: "Nóż", icon: "🔪", category: "tool", stackable: false, gatherBonus: { quantity: { leafPlant: 1, vine: 1 } } },
-  torch: { name: "Pochodnia", icon: "🔥", category: "tool", stackable: true, purpose: "Oświetla jaskinie i ruiny. Zapala się sama przy wejściu." },
+  torch: { name: "Pochodnia", icon: "🔥", category: "tool", stackable: true, purpose: "Oświetla jaskinie i ruiny, gdzie zapala się sama. Nocą zapal ją dotknięciem." },
   spear: { name: "Włócznia", icon: "🔱", category: "tool", stackable: false, purpose: "Nocne zwierzęta ranią o połowę słabiej." },
   flashlight: { name: "Latarka", icon: "🔦", category: "tool", stackable: false, purpose: "Świeci w ciemności i się nie wypala." },
   compass: { name: "Kompas", icon: "🧭", category: "tool", stackable: false, purpose: "Znasz kurs, więc na drogę wystarczy mniej jedzenia." },

@@ -1,4 +1,4 @@
-import { CLOCK, DIVE, INVENTORY_SLOTS, LIGHT, MAX_STAT, VOYAGE } from "./data/balance";
+import { DIVE, INVENTORY_SLOTS, LIGHT, MAX_STAT, VOYAGE } from "./data/balance";
 import { boatTypes } from "./data/boats";
 import { items, type ItemId } from "./data/items";
 import { buildings as buildingTypes } from "./data/recipes";
@@ -9,7 +9,7 @@ import { zones } from "./data/zones";
 import { newGame, type GameState } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -36,7 +36,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const data: unknown = JSON.parse(store.getItem(SAVE_KEY) ?? "null");
     if (!isRecord(data)) return null;
     const { version } = data;
-    const state = version === SAVE_VERSION ? data.state : version === 8 ? withDiving(data.state) : typeof version === "number" && version >= 5 && version < 8 ? withDiving(upgrade(data.state)) : null;
+    const state = version === SAVE_VERSION ? data.state : version === 9 ? withEnergy(data.state) : version === 8 ? withEnergy(withDiving(data.state)) : typeof version === "number" && version >= 5 && version < 8 ? withEnergy(withDiving(upgrade(data.state))) : null;
     return isPlayableState(state) ? state : null;
   } catch {
     return null;
@@ -45,6 +45,9 @@ export function loadGame(store: SaveStore): GameState | null {
 
 /** Od wersji 9 można nurkować. */
 const withDiving = (old: unknown) => (isRecord(old) ? { ...old, dive: null, air: 0 } : null);
+
+/** Od wersji 10 jest energia, a zegar chodzi całą dobę i wraca do zera o północy. */
+const withEnergy = (old: unknown) => (isRecord(old) ? { ...old, energy: MAX_STAT, minute: Number(old.minute) % (24 * 60) } : null);
 
 /**
  * Stare zapisy, od wersji 5. Od wersji 8 jest archipelag: ruiny stoją na innych wyspach, a rzeczy na mapie mają inne numery,
@@ -118,10 +121,11 @@ function isPlayableState(value: unknown): value is GameState {
     isNumber(value.air, 0, DIVE.tank) &&
     isNumber(value.light, 0, LIGHT.torch) &&
     (value.position === null || isPosition(value.position)) &&
-    isNumber(value.minute, CLOCK.dawn, 24 * 60) &&
-    isInt(value.health, 1, MAX_STAT) &&
+    isNumber(value.minute, 0, 24 * 60) && value.minute !== 24 * 60 &&
+    isNumber(value.health, 0, MAX_STAT) && value.health !== 0 &&
     isNumber(value.hunger, 0, MAX_STAT) &&
     isNumber(value.thirst, 0, MAX_STAT) &&
+    isNumber(value.energy, 0, MAX_STAT) &&
     typeof value.weather === "string" && Object.hasOwn(weathers, value.weather) &&
     Array.isArray(discovered) && discovered.length === zones.length && discovered.every((d) => typeof d === "boolean") &&
     Array.isArray(inventory) && inventory.length <= INVENTORY_SLOTS &&

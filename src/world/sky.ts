@@ -1,11 +1,12 @@
-import { BackSide, BufferAttribute, Color, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, SphereGeometry } from "three";
+import { BackSide, BufferAttribute, BufferGeometry, Color, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, Points, PointsMaterial, SphereGeometry } from "three";
 import { createRng } from "../game/rng";
 import { merge, part, roughen } from "../models/mesh";
 import { smoothstep } from "./noise";
 import { palette } from "./palette";
 
 /** Niebo i chmury. Całość podąża za kamerą, więc nigdy się do nich nie dochodzi. */
-export function createSky(seed: number): { object: Group; setTint(color: Color): void } {
+export function createSky(seed: number): { object: Group; /** Kolor nieba i to, jak mocno widać gwiazdy, od 0 do 1. */
+  setTint(color: Color, dark: number): void } {
   const sky = new Group();
   const dome = new SphereGeometry(2400, 24, 20);
   const position = dome.getAttribute("position");
@@ -30,5 +31,19 @@ export function createSky(seed: number): { object: Group; setTint(color: Color):
   const mesh = new Mesh(merge(clouds), material);
   mesh.frustumCulled = false;
   sky.add(mesh);
-  return { object: sky, setTint: (tint) => { air.color.copy(tint); } };
+  const stars = new Float32Array(260 * 3);
+  for (let i = 0; i < stars.length; i += 3) {
+    const angle = rng() * Math.PI * 2, height = 0.08 + rng() * 1.3, far = 2200;
+    stars.set([Math.cos(angle) * Math.cos(height) * far, Math.sin(height) * far, Math.sin(angle) * Math.cos(height) * far], i);
+  }
+  const starry = new BufferGeometry(), shine = new PointsMaterial({ color: palette.cloud, size: 3, sizeAttenuation: false, fog: false, transparent: true, depthWrite: false });
+  starry.setAttribute("position", new BufferAttribute(stars, 3));
+  const points = new Points(starry, shine);
+  points.frustumCulled = false;
+  sky.add(points);
+  return { object: sky, setTint: (tint, dark) => {
+    air.color.copy(tint);
+    shine.opacity = dark * 0.9;
+    points.visible = dark > 0.05;
+  } };
 }

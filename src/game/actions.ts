@@ -1,4 +1,4 @@
-import { DARK, DIVE, DRINK_THIRST, MINUTES, REST } from "./data/balance";
+import { DARK, DIVE, DRINK_THIRST, LIGHT, MINUTES, REST } from "./data/balance";
 import { hazards, type HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
 import { gatherNodes, type NodeKind } from "./data/nodes";
@@ -7,12 +7,29 @@ import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { isAdjacent, hasFreshWater } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { addItem, breathe, burnLight, chance, changeStat, countItem, damage, hasLight, hasNearby, randomInt, removeItem, takeTurn, type TurnResult } from "./turn";
+import { addItem, breathe, burnLight, chance, changeStat, countItem, damage, hasLight, hasNearby, isNight, randomInt, removeItem, takeTurn, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number): TurnResult {
-  return takeTurn(state, { minutes }, (turn) => {
+  return takeTurn(state, { minutes, effort: "walk" }, (turn) => {
     if (state.site !== null && !hasLight(turn.state) && chance(turn, DARK.chance * minutes)) damage(turn, randomInt(turn, DARK.minDamage, DARK.maxDamage), "dark");
+  });
+}
+
+/** Czas mija także wtedy, gdy gracz stoi albo siedzi na zakotwiczonej łodzi. */
+export function wait(state: GameState, minutes: number): TurnResult {
+  return takeTurn(state, { minutes, effort: "idle" }, () => {});
+}
+
+/** Zapala pochodnię nocą pod gołym niebem. We wnętrzach zapala się sama. */
+export function lightTorch(state: GameState): TurnResult {
+  return takeTurn(state, { minutes: 0 }, (turn) => {
+    if (hasLight(state)) return "alreadyLit";
+    if (state.sailing !== null) return "atSea";
+    if (state.site === null && !isNight(state)) return "notDark";
+    if (!removeItem(turn, "torch", 1)) return "missingItem";
+    turn.state.light = LIGHT.torch;
+    turn.events.push({ type: "torchLit", left: countItem(turn.state, "torch") });
   });
 }
 
@@ -37,7 +54,7 @@ export function leaveSite(state: GameState): TurnResult {
 
 /** Przejście na sąsiedni heks. */
 export function move(state: GameState, to: number): TurnResult {
-  return takeTurn(state, { minutes: MINUTES.move }, (turn) => {
+  return takeTurn(state, { minutes: MINUTES.move, effort: "walk" }, (turn) => {
     const from = state.zone;
     if (state.site !== null) return "insideSite";
     if (state.sailing !== null) return "atSea";
@@ -54,7 +71,8 @@ export function move(state: GameState, to: number): TurnResult {
 export function gather(state: GameState, node: { id: number; kind: NodeKind }): TurnResult {
   const { minutes, effort, gives, min, max, chance: percent, regrowDays, needs } = gatherNodes[node.kind];
   return takeTurn(state, { minutes, effort, underwater: true }, (turn) => {
-    const key = placeKey(state), taken = state.gathered[key] ?? [];
+    // Świt w środku pracy mógł zmienić listę zebranych rzeczy, więc czytamy ją już po upływie czasu.
+    const key = placeKey(state), taken = turn.state.gathered[key] ?? [];
     if (taken.includes(node.id)) return "alreadyGathered";
     if (state.sailing !== null && !state.dive) return "atSea";
     if (state.site !== null && !hasLight(state)) return "tooDark";
@@ -70,7 +88,7 @@ export function gather(state: GameState, node: { id: number; kind: NodeKind }): 
     const quantity = randomInt(turn, min, max) + bonus;
     if (!addItem(turn, itemId, quantity)) return "inventoryFull";
     turn.state.gathered[key] = [...taken, node.id];
-    if (regrowDays !== undefined) turn.state.regrowing.push({ zone: key, id: node.id, day: state.day + regrowDays });
+    if (regrowDays !== undefined) turn.state.regrowing.push({ zone: key, id: node.id, day: turn.state.day + regrowDays });
     turn.events.push({ type: "itemFound", itemId, quantity, ...(regrowDays !== undefined && { regrowDays }) });
   });
 }
@@ -95,10 +113,11 @@ export function stepOn(state: GameState, { id, kind }: { id: number; kind: Hazar
 }
 
 export function rest(state: GameState): TurnResult {
-  return takeTurn(state, { minutes: MINUTES.rest }, (turn) => {
+  return takeTurn(state, { minutes: MINUTES.rest, effort: "rest" }, (turn) => {
     const inShelter = hasNearby(state, "shelter");
     const health = changeStat(turn, "health", inShelter ? REST.healthInShelter : REST.health);
-    turn.events.push({ type: "rested", health, inShelter });
+    const energy = changeStat(turn, "energy", inShelter ? REST.energyInShelter : REST.energy);
+    turn.events.push({ type: "rested", health, energy, inShelter });
   });
 }
 
@@ -111,6 +130,7 @@ export function consume(state: GameState, itemId: ItemId): TurnResult {
     changeStat(turn, "hunger", restores.hunger ?? 0);
     changeStat(turn, "thirst", restores.thirst ?? 0);
     changeStat(turn, "health", restores.health ?? 0);
+    changeStat(turn, "energy", restores.energy ?? 0);
     turn.state.stats.foodEaten++;
     turn.events.push({ type: "consumed", itemId });
   });
