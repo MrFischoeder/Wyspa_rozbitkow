@@ -1,0 +1,166 @@
+# Wyspa Rozbitków 3D: prompt startowy dla Claude Code
+
+Repozytorium: https://github.com/MrFischoeder/Wyspa_rozbitkow (na start puste)
+
+Rozmawiaj ze mną po polsku. Teksty w grze też są po polsku. Nazwy w kodzie po angielsku.
+
+## 1. Cel
+
+Przerabiamy moją przeglądarkową grę survivalową 2D na wersję 3D low-poly. Mapa 5×5 kafelków ma się stać jedną wyspą 3D, którą można obracać i po której chodzi postać. Zasady gry zostają, z poprawkami z rozdziału 5.
+
+Wszystkie modele powstają z kodu (wzory, szum, SDF), bez Blendera i bez generatorów modeli AI. Dzięki temu całość ma jeden spójny styl.
+
+To gra turowa na punkty akcji, dla jednego gracza. Mam też w planach osobną grę o wyspie w Godocie. Tutaj jej nie robimy, ale modele GLB mają się dać w niej użyć.
+
+### Pracuję z telefonu
+
+Na razie nie mam dostępu do komputera. Całość robimy przez to repozytorium i Claude Code w chmurze.
+
+- Nie każ mi niczego uruchamiać lokalnie ani wpisywać w terminalu. Testy, build i podgląd w przeglądarce robisz sam.
+- Każda zmiana na `main` ma się sama publikować na GitHub Pages przez GitHub Actions. Adres docelowy: https://mrfischoeder.github.io/Wyspa_rozbitkow/ (w Vite ustaw `base: "/Wyspa_rozbitkow/"`).
+- Publikacja rusza tylko wtedy, gdy testy i build przejdą.
+- Jeśli muszę coś kliknąć na GitHubie, podaj krótkie kroki, które da się zrobić w przeglądarce telefonu.
+- Grę oceniam na telefonie, więc najpierw projektuj pod ekran pionowy i dotyk, potem pod komputer.
+- Po etapie wyślij mi zrzuty ekranu i link do gry. W rogu ekranu pokaż numer wersji, żebym wiedział, że widzę najnowszą.
+
+## 2. Materiały w `reference/`
+
+| Plik | Do czego służy |
+|---|---|
+| `reference/wyspa_rozbitkow.html` | Działająca gra 2D, źródło prawdy dla zasad, liczb, opisów stref i komunikatów |
+| `reference/potwor.cpp` | Renderer SDF potwora: wzór techniki modelowania kodem i wygląd potwora z etapu 6 |
+
+Jeśli któregoś pliku brakuje, zatrzymaj się i poproś mnie o niego. Nie odtwarzaj go z pamięci. Plików w `reference/` nie zmieniaj.
+
+`potwor.cpp` wymaga procesora z AVX-512. Nie musisz go uruchamiać, wystarczy przeczytać wzory: funkcje `ell`, `cone`, `smin`, `setPose` i `map`.
+
+## 3. Technologia
+
+- Vite, TypeScript w trybie `strict`, Three.js
+- Vitest do testów zasad gry, Playwright do testu w przeglądarce
+- Interfejs w zwykłym HTML i CSS nad sceną 3D, bez Reacta
+- Gra działa jako strona statyczna, bez serwera
+- Aktualne wersje i API sprawdź w dokumentacji pakietów, nie zgaduj
+
+### Najważniejsza zasada: logika osobno od grafiki
+
+```
+src/
+  game/      zasady gry: czyste funkcje, bez Three.js i bez DOM
+    data/    przedmioty, receptury, strefy, zasoby, pogoda, wydarzenia
+    state.ts, actions.ts, night.ts, weather.ts, events.ts, save.ts, rng.ts
+  world/     teren, woda, niebo, rozmieszczenie obiektów, kamera
+  models/    generatory modeli: palma, skała, ognisko, tratwa...
+  ui/        paski stanu, ekwipunek, crafting, komunikaty, okna
+  main.ts
+tools/       skrypty zapisujące modele do GLB
+tests/
+reference/
+```
+
+- Akcja przyjmuje stan i zwraca nowy stan oraz listę zdarzeń, np. `{ type: "itemFound", itemId, quantity }`. Grafika i interfejs tylko reagują na zdarzenia.
+- Losowość idzie przez jeden generator z ziarnem (seed), nigdy przez `Math.random()` w `src/game` ani w generatorach świata. Ten sam seed daje tę samą wyspę i te same testy.
+- Liczby do balansu trzymaj w `src/game/data`, nie w środku funkcji.
+
+## 4. Zasady gry do przeniesienia
+
+Dokładne dane (przedmioty, receptury, szanse, opisy 25 stref) przepisz z `reference/wyspa_rozbitkow.html`. Skrót do kontroli:
+
+- **Start:** dzień 1, strefa 0 (Plaża Rozbitków), energia 4/4, zdrowie, głód i pragnienie po 100, w ekwipunku 2 kokosy i 3 drewna. Ekwipunek ma 12 miejsc.
+- **Mapa:** 25 stref w siatce 5×5. `id = rząd * 5 + kolumna`. Ruch tylko na sąsiednie pole, bez skosów, koszt 1 energii.
+- **Szukanie** jedzenia albo materiałów: 1 energia. Każdy zasób z puli strefy losowany osobno, po 1-2 sztuki.
+- **Picie:** 1 energia, +40 pragnienia.
+- **Odpoczynek:** 2 energie, +10 zdrowia (+20 ze schronieniem), -5 głodu i -5 pragnienia.
+- **Noc:** energia wraca do 4, głód -15 i pragnienie -20 (ze schronieniem -10 i -15). Zdrowie +10 (+15 ze schronieniem), gdy przed nocną utratą głód i pragnienie są powyżej 30, w innym razie +5. Przy głodzie 0 zdrowie -15, przy pragnieniu 0 zdrowie -20.
+- **Pogoda:** słońce 60%, chmury 25%, deszcz 10%, burza 5%. Deszcz daje +15 pragnienia.
+- **Wydarzenia** po ruchu i szukaniu: skrzynia 8% (plaża), dzikie zwierzę 5% (5-19 obrażeń), drzewo owocowe 15%, źródełko 10%.
+- **Wygrana:** tratwa z 20 drewna, 5 lin i 3 narzędzi. **Przegrana:** zdrowie 0.
+
+## 5. Błędy starej wersji do naprawienia
+
+Trzy pierwsze potwierdzone uruchomieniem gry, reszta wynika z kodu:
+
+1. **Nowa gra nie działa.** `resetGame` kasuje zapis, ale zapis przy zamykaniu strony od razu go przywraca. Reset z dnia 9 wraca do dnia 9. Ten sam mechanizm może zapisać stan po śmierci i po wygranej.
+2. **Trzy noże liczą się jako trzy narzędzia** do tratwy.
+3. **Lina z craftingu nie liczy się** do tratwy, tylko znaleziona.
+4. **Tratwa nic nie kosztuje:** liczy znalezione drewno, nawet jeśli zostało już zużyte na coś innego.
+5. **Odświeżenie strony losuje pogodę od nowa** i przy deszczu znów daje +15 pragnienia.
+6. **Pogoda prawie nic nie zmienia:** `thirstMod`, `energyMod` i `dangerous` są zapisane, ale nieużywane.
+7. **Narzędzia nic nie robią** poza licznikiem tratwy, a muszle nie mają zastosowania.
+8. **Na plaży pije się słodką wodę z morza**, a w jaskini i wąwozie, gdzie woda jest, pić się nie da.
+9. **Skrót Ctrl+D** dodaje materiały do tratwy (pozostałość po testach). Usuń go.
+10. **Noc wymusza 10 sekund czekania.** Skróć do 3-4 sekund i pozwól ją pominąć.
+
+Przyjmij takie rozwiązania. Balans możemy potem zmienić:
+
+- **Tratwa:** gracz odkłada materiały z ekwipunku i to je zużywa. Potrzeba 20 drewna, 5 lin oraz po jednym: topór, nóż i wędka. Narzędzia się nie zużywają.
+- **Narzędzia:** topór daje +1 do znalezionego drewna, nóż +1 do liści i lin, wędka +25 punktów procentowych do szansy na rybę.
+- **Woda:** pić można przy wodospadzie, jeziorze, w jaskini i wąwozie. Na plaży nie.
+- **Pogoda:** `thirstMod` mnoży nocną utratę pragnienia. W burzy ruch zabiera 5 zdrowia, a noc bez schronienia 10. `energyMod` usuń.
+- **Muszle:** na razie zostają bez zastosowania. Zaproponuj mi coś w etapie 5.
+
+## 6. Wygląd
+
+- **Low-poly:** płaskie cieniowanie, kolory w wierzchołkach, prawie bez tekstur. Jedna paleta kolorów w jednym pliku.
+- **Nastrój:** w dzień ciepła, żywa wyspa. Nocą robi się niepokojąco: ciemne morze, księżyc, świecące punkty w wodzie.
+- **Teren:** jedna ciągła wyspa bez widocznych kwadratów. Rodzaje stref z danych sterują wysokością i kolorem, przejścia są płynne, a brzeg nieregularny. Każde miejsce ma być rozpoznawalne z daleka: wodospad, grota, wąwóz, jezioro, klif.
+- **Nieodkryte strefy:** zakrywa mgła, która rozwiewa się przy wejściu.
+- **Kamera:** obracanie i przybliżanie myszą oraz palcami, z ograniczeniem kąta i odległości.
+- **Sterowanie:** kliknięcie sąsiedniej strefy przesuwa postać. Dostępne pola podświetl, a nad wskazanym pokaż nazwę.
+- **Telefon jest najważniejszy.** Interfejs ma się mieścić na ekranie pionowym o szerokości 380 px, a przyciski mają mieć co najmniej 44 px. Na komputerze gra też ma działać dobrze.
+
+### Technika modeli
+
+- Proste obiekty (palmy, bambus, tratwa, ognisko) buduj bezpośrednio z siatek w kodzie.
+- Organiczne kształty (skały, zwierzęta, potwór) opisz wzorem SDF i zamień na siatkę (surface nets albo marching cubes), potem uprość.
+- **Nie renderuj SDF na żywo w shaderze.** Na telefonie będzie za wolne.
+- Każdy generator przyjmuje seed i parametry, np. `createPalm({ seed, height, bend })`.
+- Powtarzalne obiekty rysuj przez `InstancedMesh`.
+- `npm run models` zapisuje modele jako GLB do `public/models/`.
+
+### Budżet wydajności
+
+- Do 150 tys. trójkątów i do 100 draw calls w typowym widoku
+- Cel: 60 kl./s na komputerze i 30 kl./s na średnim telefonie
+- Pliki do pobrania na start: do 3 MB
+- Prosty licznik klatek, trójkątów i draw calls po dodaniu `?debug` do adresu
+
+## 7. Etapy
+
+Rób po jednym etapie. Po każdym uruchom testy i build, zrób zrzuty ekranu w rozmiarze komputera i telefonu, obejrzyj je, popraw widoczne błędy, zrób commit, opublikuj i **zatrzymaj się na moją akceptację**.
+
+**Etap 0: fundament.** Projekt, struktura folderów, testy, publikacja na GitHub Pages, `README.md` i krótki `CLAUDE.md` z zasadami z tego pliku.
+Gotowe, gdy: `npm test` i `npm run build` przechodzą, a na telefonie pod adresem gry otwiera się strona startowa z numerem wersji.
+
+**Etap 1: zasady gry.** Cała logika w `src/game` z poprawkami z rozdziału 5, bez grafiki.
+Gotowe, gdy: testy obejmują ruch, szukanie, crafting, noc, pogodę, tratwę, przegraną oraz każdy naprawiony błąd, a automatyczny test potrafi wygrać grę.
+
+**Etap 2: wyspa 3D.** Teren 25 stref, morze, niebo, światło, kamera, mgła i klikanie stref. Postać może być na razie prostą figurką.
+Gotowe, gdy: mogę przejść całą wyspę, a strefy da się rozpoznać bez czytania nazw.
+
+**Etap 3: interfejs i pełna rozgrywka.** Stan, ekwipunek, crafting, komunikaty, tratwa, zapis, wygrana i przegrana.
+Gotowe, gdy: da się przejść całą grę od początku do końca na komputerze i telefonie, a „Nowa gra” naprawdę zaczyna od dnia 1.
+
+**Etap 4: obiekty i życie wyspy.** Palmy, bambus, namorzyny, skały, kwiaty, zwierzęta, animowana postać. Schronienie, ognisko i kolejne części tratwy pojawiają się na wyspie po zbudowaniu.
+Gotowe, gdy: mieścimy się w budżecie wydajności.
+
+**Etap 5: pogoda, noc, dźwięk.** Deszcz, burza z piorunami, pora dnia, fale, odgłosy generowane w Web Audio i przycisk wyciszenia.
+
+**Etap 6: potwór z głębin.** Lżejsza wersja stwora z `reference/potwor.cpp`: sześcioro oczu, kolce, macki ze świecącymi końcówkami, otwierana szczęka. Model GLB ze szkieletem, do 15 tys. trójkątów.
+Od dnia 5 nocą przy plażach widać świecące punkty w wodzie. W finale potwór atakuje odpływającą tratwę. Zanim zaczniesz kodować finał, zaproponuj mi 2-3 krótkie wersje zasad tego starcia.
+
+## 8. Zasady pracy
+
+- Kończ jeden etap, zanim zaczniesz następny. Nie dodawaj funkcji spoza planu, tylko zaproponuj je na końcu etapu.
+- Nie pisz, że coś działa, jeśli tego nie uruchomiłeś. Jeśli czegoś nie da się sprawdzić, powiedz to wprost.
+- Przy drobnych decyzjach wybierz sam i napisz jednym zdaniem, co wybrałeś. Pytaj, gdy zmienia to zasady gry albo wygląd całości.
+- Commituj małymi krokami, z opisem po polsku. Nie używaj `push --force`.
+- Zapis gry ma numer wersji. Po zmianie formatu stary zapis nie może wywalić gry.
+- Żadnych kluczy ani haseł w repozytorium, bo jest publiczne.
+- Po etapie podaj krótko: co zrobiłeś, jak to sprawdzić i co wymaga mojej decyzji.
+
+## 9. Zacznij teraz
+
+1. Sprawdź, czy są oba pliki w `reference/`, i przeczytaj je.
+2. Napisz mi w maksymalnie 10 punktach, jak rozumiesz zadanie i co w planie budzi wątpliwości.
+3. Zrób etap 0, a potem się zatrzymaj.

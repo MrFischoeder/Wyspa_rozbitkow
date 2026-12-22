@@ -1,0 +1,2190 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wyspa Rozbitków - Rozszerzona</title>
+    <link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Crimson+Pro:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Crimson Pro', serif;
+            background: linear-gradient(135deg, #0a1128 0%, #1a1f3a 50%, #0f1419 100%);
+            color: #e8f1f5;
+            min-height: 100vh;
+            padding: 20px;
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        /* Animowane tło - fale oceanu */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: 
+                radial-gradient(ellipse at 20% 80%, rgba(13, 71, 161, 0.1) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 20%, rgba(26, 35, 126, 0.1) 0%, transparent 50%);
+            pointer-events: none;
+            z-index: 0;
+            animation: wavesAnimation 20s ease-in-out infinite;
+        }
+
+        @keyframes wavesAnimation {
+            0%, 100% { opacity: 0.3; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(1.1); }
+        }
+
+        /* Efekt deszczu */
+        .rain-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1000;
+            display: none;
+            background: linear-gradient(transparent 0%, rgba(100, 150, 200, 0.1) 100%);
+        }
+
+        .rain-overlay.active {
+            display: block;
+            animation: rainAnimation 0.3s linear infinite;
+        }
+
+        @keyframes rainAnimation {
+            0% { opacity: 0.3; }
+            50% { opacity: 0.5; }
+            100% { opacity: 0.3; }
+        }
+
+        .rain-drop {
+            position: absolute;
+            width: 2px;
+            height: 15px;
+            background: linear-gradient(to bottom, transparent, rgba(174, 214, 241, 0.6));
+            animation: rainFall linear infinite;
+        }
+
+        @keyframes rainFall {
+            to { transform: translateY(100vh); }
+        }
+
+        h1 {
+            font-family: 'Pirata One', cursive;
+            text-align: center;
+            font-size: 3.5em;
+            color: #ffd54f;
+            text-shadow: 3px 3px 6px rgba(0, 0, 0, 0.7),
+                         0 0 20px rgba(255, 213, 79, 0.4);
+            margin-bottom: 20px;
+            letter-spacing: 2px;
+            position: relative;
+            z-index: 1;
+            animation: titleFloat 3s ease-in-out infinite;
+        }
+
+        @keyframes titleFloat {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+
+        #gameContainer {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 20px;
+            max-width: 1400px;
+            margin: 0 auto;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Panele */
+        .panel {
+            background: linear-gradient(135deg, rgba(15, 52, 96, 0.9) 0%, rgba(11, 37, 69, 0.95) 100%);
+            border: 2px solid rgba(79, 195, 247, 0.4);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4),
+                        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .panel::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+            transition: left 0.5s;
+        }
+
+        .panel:hover::before {
+            left: 100%;
+        }
+
+        #leftPanel {
+            width: 320px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        #centerPanel {
+            width: 520px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        #rightPanel {
+            width: 320px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        /* Statystyki gracza */
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            padding: 8px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 6px;
+            transition: all 0.3s ease;
+        }
+
+        .stat-row:hover {
+            background: rgba(0, 0, 0, 0.35);
+            transform: translateX(5px);
+        }
+
+        .stat-name {
+            font-weight: 600;
+            color: #81d4fa;
+            font-size: 1.1em;
+        }
+
+        .stat-value {
+            font-weight: 700;
+            font-size: 1.2em;
+        }
+
+        .stat-bar-container {
+            width: 100%;
+            height: 12px;
+            background: rgba(0, 0, 0, 0.4);
+            border-radius: 6px;
+            overflow: hidden;
+            margin-top: 5px;
+            box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        .stat-bar {
+            height: 100%;
+            border-radius: 6px;
+            transition: width 0.5s ease, background-color 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stat-bar::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+            animation: barShine 2s infinite;
+        }
+
+        @keyframes barShine {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+
+        .health-bar { background: linear-gradient(90deg, #ef5350, #e53935); }
+        .hunger-bar { background: linear-gradient(90deg, #ff9800, #f57c00); }
+        .thirst-bar { background: linear-gradient(90deg, #42a5f5, #1e88e5); }
+        .energy-bar { background: linear-gradient(90deg, #ab47bc, #8e24aa); }
+
+        /* Pulsowanie przy niskich wartościach */
+        .stat-critical {
+            animation: criticalPulse 1s ease-in-out infinite;
+        }
+
+        @keyframes criticalPulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(1.05); }
+        }
+
+        /* Obrazek strefy */
+        #zoneImageContainer {
+            width: 100%;
+            height: 300px;
+            border-radius: 12px;
+            overflow: hidden;
+            position: relative;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+        }
+
+        #zoneImage {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transition: transform 0.5s ease;
+        }
+
+        #zoneImageContainer:hover #zoneImage {
+            transform: scale(1.05);
+        }
+
+        /* Nakładka pogodowa na obrazek */
+        .weather-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 2;
+            display: none;
+        }
+
+        .weather-overlay.rain {
+            display: block;
+            background: linear-gradient(transparent, rgba(100, 150, 200, 0.2));
+        }
+
+        .weather-overlay.storm {
+            display: block;
+            background: linear-gradient(rgba(50, 50, 80, 0.3), rgba(30, 30, 50, 0.4));
+            animation: stormFlash 3s infinite;
+        }
+
+        @keyframes stormFlash {
+            0%, 90%, 100% { opacity: 1; }
+            93%, 97% { opacity: 0.7; background: rgba(200, 200, 255, 0.3); }
+        }
+
+        /* Opis strefy */
+        #zoneDescription {
+            font-size: 1.1em;
+            line-height: 1.7;
+            color: #b3e5fc;
+            min-height: 100px;
+        }
+
+        /* Przyciski */
+        .btn {
+            padding: 14px 24px;
+            border: none;
+            border-radius: 8px;
+            font-family: 'Crimson Pro', serif;
+            font-size: 1.05em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.3);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .btn::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.3);
+            transform: translate(-50%, -50%);
+            transition: width 0.5s, height 0.5s;
+        }
+
+        .btn:hover::before {
+            width: 300px;
+            height: 300px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .btn:disabled {
+            background: linear-gradient(135deg, #555, #444) !important;
+            color: #888;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #0288d1, #01579b);
+            color: white;
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #43a047, #2e7d32);
+            color: white;
+        }
+
+        .btn-warning {
+            background: linear-gradient(135deg, #fb8c00, #e65100);
+            color: white;
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, #e53935, #c62828);
+            color: white;
+        }
+
+        .btn-special {
+            background: linear-gradient(135deg, #8e24aa, #6a1b9a);
+            color: white;
+        }
+
+        /* Inventory */
+        .inventory-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .inventory-slot {
+            aspect-ratio: 1;
+            background: rgba(0, 0, 0, 0.3);
+            border: 2px solid rgba(79, 195, 247, 0.3);
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .inventory-slot:hover {
+            border-color: #4fc3f7;
+            background: rgba(79, 195, 247, 0.1);
+            transform: scale(1.05);
+        }
+
+        .inventory-slot.has-item {
+            border-color: #ffd54f;
+            animation: itemGlow 2s ease-in-out infinite;
+        }
+
+        @keyframes itemGlow {
+            0%, 100% { box-shadow: 0 0 5px rgba(255, 213, 79, 0.3); }
+            50% { box-shadow: 0 0 15px rgba(255, 213, 79, 0.6); }
+        }
+
+        .item-icon {
+            font-size: 2em;
+            margin-bottom: 5px;
+        }
+
+        .item-quantity {
+            position: absolute;
+            bottom: 5px;
+            right: 8px;
+            background: rgba(0, 0, 0, 0.7);
+            color: #ffd54f;
+            padding: 2px 6px;
+            border-radius: 10px;
+            font-size: 0.85em;
+            font-weight: 700;
+        }
+
+        /* Log wiadomości */
+        #messageLog {
+            max-height: 200px;
+            overflow-y: auto;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 8px;
+            font-size: 0.95em;
+            line-height: 1.6;
+        }
+
+        #messageLog::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        #messageLog::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 4px;
+        }
+
+        #messageLog::-webkit-scrollbar-thumb {
+            background: rgba(79, 195, 247, 0.5);
+            border-radius: 4px;
+        }
+
+        .message {
+            margin-bottom: 8px;
+            padding: 6px 10px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 4px;
+            border-left: 3px solid #4fc3f7;
+            animation: messageSlide 0.3s ease;
+        }
+
+        @keyframes messageSlide {
+            from {
+                opacity: 0;
+                transform: translateX(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .message.success {
+            border-left-color: #66bb6a;
+            color: #a5d6a7;
+        }
+
+        .message.warning {
+            border-left-color: #ffa726;
+            color: #ffcc80;
+        }
+
+        .message.danger {
+            border-left-color: #ef5350;
+            color: #ef9a9a;
+        }
+
+        .message.event {
+            border-left-color: #ab47bc;
+            color: #ce93d8;
+            font-weight: 600;
+        }
+
+        /* Mapa wyspy */
+        .island-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 60px);
+            grid-template-rows: repeat(5, 60px);
+            gap: 4px;
+            margin: 15px auto;
+            justify-content: center;
+        }
+
+        .grid-cell {
+            width: 60px;
+            height: 60px;
+            border: 2px solid rgba(79, 195, 247, 0.3);
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.75em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            background: rgba(0, 0, 0, 0.3);
+        }
+
+        .grid-cell:hover {
+            border-color: #4fc3f7;
+            transform: scale(1.1);
+            z-index: 10;
+        }
+
+        .grid-cell.current {
+            border: 3px solid #ffd54f;
+            background: rgba(255, 213, 79, 0.2);
+            box-shadow: 0 0 20px rgba(255, 213, 79, 0.5);
+            animation: currentPulse 2s ease-in-out infinite;
+        }
+
+        @keyframes currentPulse {
+            0%, 100% { box-shadow: 0 0 20px rgba(255, 213, 79, 0.5); }
+            50% { box-shadow: 0 0 30px rgba(255, 213, 79, 0.8); }
+        }
+
+        .grid-cell.adjacent {
+            border-color: #66bb6a;
+            background: rgba(102, 187, 106, 0.1);
+        }
+
+        .grid-cell.inaccessible {
+            background: rgba(139, 0, 0, 0.3);
+            border-color: #8b0000;
+            cursor: not-allowed;
+        }
+
+        .grid-cell.discovered {
+            opacity: 1;
+        }
+
+        .grid-cell.undiscovered {
+            opacity: 0.4;
+            filter: brightness(0.5);
+        }
+
+        /* Crafting */
+        .recipe-item {
+            padding: 12px;
+            margin-bottom: 10px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 2px solid rgba(79, 195, 247, 0.3);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .recipe-item:hover {
+            border-color: #4fc3f7;
+            background: rgba(79, 195, 247, 0.1);
+            transform: translateX(5px);
+        }
+
+        .recipe-item.can-craft {
+            border-color: #66bb6a;
+            background: rgba(102, 187, 106, 0.1);
+        }
+
+        .recipe-item.cannot-craft {
+            opacity: 0.5;
+        }
+
+        .recipe-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .recipe-name {
+            font-weight: 700;
+            font-size: 1.1em;
+            color: #81d4fa;
+        }
+
+        .recipe-requirements {
+            font-size: 0.9em;
+            color: #b0bec5;
+        }
+
+        /* Osiągnięcia */
+        .achievement {
+            padding: 10px;
+            margin-bottom: 8px;
+            background: rgba(0, 0, 0, 0.3);
+            border-left: 4px solid #9e9e9e;
+            border-radius: 6px;
+            transition: all 0.3s ease;
+        }
+
+        .achievement.unlocked {
+            border-left-color: #ffd54f;
+            background: rgba(255, 213, 79, 0.1);
+        }
+
+        .achievement-icon {
+            font-size: 1.5em;
+            margin-right: 10px;
+        }
+
+        /* Modal/Overlay */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            backdrop-filter: blur(5px);
+        }
+
+        .modal-overlay.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: linear-gradient(135deg, #0f3460, #16213e);
+            border: 3px solid #4fc3f7;
+            border-radius: 16px;
+            padding: 40px;
+            max-width: 600px;
+            text-align: center;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            animation: modalAppear 0.5s ease;
+        }
+
+        @keyframes modalAppear {
+            from {
+                opacity: 0;
+                transform: scale(0.8) translateY(-50px);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+
+        .modal-title {
+            font-family: 'Pirata One', cursive;
+            font-size: 2.5em;
+            color: #ffd54f;
+            margin-bottom: 20px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Ekran nocy */
+        #nightOverlay {
+            background: linear-gradient(135deg, #0a0e27, #1a1a3e);
+        }
+
+        #nightTimer {
+            font-size: 5em;
+            color: #ffd54f;
+            font-weight: 700;
+            text-shadow: 0 0 30px rgba(255, 213, 79, 0.8);
+            margin: 30px 0;
+            animation: timerPulse 1s ease-in-out infinite;
+        }
+
+        @keyframes timerPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+
+        /* Wskaźnik pogody */
+        .weather-indicator {
+            display: inline-block;
+            padding: 8px 16px;
+            background: rgba(0, 0, 0, 0.5);
+            border-radius: 20px;
+            margin-left: 15px;
+            font-size: 1.1em;
+            border: 2px solid rgba(79, 195, 247, 0.3);
+        }
+
+        /* Postęp celu długoterminowego */
+        .goal-progress {
+            margin-top: 15px;
+        }
+
+        .progress-bar-container {
+            width: 100%;
+            height: 20px;
+            background: rgba(0, 0, 0, 0.4);
+            border-radius: 10px;
+            overflow: hidden;
+            margin-top: 10px;
+            box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #ffd54f, #ffb300);
+            border-radius: 10px;
+            transition: width 0.5s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .progress-bar::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+            animation: progressShine 2s infinite;
+        }
+
+        @keyframes progressShine {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+
+        /* Animacja nowego przedmiotu */
+        @keyframes newItem {
+            0% {
+                transform: scale(0) rotate(-180deg);
+                opacity: 0;
+            }
+            50% {
+                transform: scale(1.2) rotate(10deg);
+            }
+            100% {
+                transform: scale(1) rotate(0);
+                opacity: 1;
+            }
+        }
+
+        .new-item-animation {
+            animation: newItem 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+        }
+
+        /* Tooltip */
+        .tooltip {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.9);
+            color: #fff;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 0.9em;
+            pointer-events: none;
+            z-index: 10000;
+            opacity: 0;
+            transition: opacity 0.2s;
+            border: 1px solid #4fc3f7;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+        }
+
+        .tooltip.show {
+            opacity: 1;
+        }
+
+        /* Responsywność */
+        @media (max-width: 1200px) {
+            #gameContainer {
+                flex-direction: column;
+                align-items: center;
+            }
+            
+            #leftPanel, #centerPanel, #rightPanel {
+                width: 100%;
+                max-width: 600px;
+            }
+        }
+
+        @media (max-width: 768px) {
+            h1 {
+                font-size: 2.5em;
+            }
+
+            .island-grid {
+                grid-template-columns: repeat(5, 50px);
+                grid-template-rows: repeat(5, 50px);
+            }
+
+            .grid-cell {
+                width: 50px;
+                height: 50px;
+            }
+
+            .inventory-grid {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+
+        /* Sekcje z nagłówkami */
+        .section-title {
+            font-family: 'Pirata One', cursive;
+            font-size: 1.6em;
+            color: #ffd54f;
+            margin-bottom: 15px;
+            text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.5);
+            border-bottom: 2px solid rgba(255, 213, 79, 0.3);
+            padding-bottom: 8px;
+        }
+
+        /* Tabs dla craftingu */
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .tab {
+            flex: 1;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 2px solid rgba(79, 195, 247, 0.3);
+            border-radius: 6px;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.3s ease;
+            font-weight: 600;
+        }
+
+        .tab:hover {
+            border-color: #4fc3f7;
+            background: rgba(79, 195, 247, 0.1);
+        }
+
+        .tab.active {
+            background: rgba(79, 195, 247, 0.2);
+            border-color: #4fc3f7;
+            box-shadow: 0 0 15px rgba(79, 195, 247, 0.3);
+        }
+
+        /* Floating notifications */
+        .notification {
+            position: fixed;
+            top: 100px;
+            right: 20px;
+            padding: 15px 25px;
+            background: linear-gradient(135deg, #0f3460, #16213e);
+            border: 2px solid #4fc3f7;
+            border-radius: 8px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+            z-index: 10001;
+            animation: notificationSlide 0.5s ease;
+            max-width: 350px;
+        }
+
+        @keyframes notificationSlide {
+            from {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .notification.achievement-unlock {
+            border-color: #ffd54f;
+            background: linear-gradient(135deg, #8e24aa, #6a1b9a);
+        }
+    </style>
+</head>
+<body>
+    <div class="rain-overlay" id="rainOverlay"></div>
+
+    <h1>🏝️ Wyspa Rozbitków 🏝️</h1>
+
+    <div id="gameContainer">
+        <!-- Lewy panel -->
+        <div id="leftPanel">
+            <!-- Statystyki gracza -->
+            <div class="panel">
+                <div class="section-title">Twój Stan</div>
+                
+                <div class="stat-row">
+                    <span class="stat-name">Dzień</span>
+                    <span class="stat-value" id="dayValue">1</span>
+                </div>
+
+                <div class="stat-row">
+                    <span class="stat-name">⚡ Energia</span>
+                    <span class="stat-value" id="energyValue">4/4</span>
+                </div>
+                <div class="stat-bar-container">
+                    <div class="stat-bar energy-bar" id="energyBar"></div>
+                </div>
+
+                <div class="stat-row">
+                    <span class="stat-name">❤️ Zdrowie</span>
+                    <span class="stat-value" id="healthValue">100/100</span>
+                </div>
+                <div class="stat-bar-container">
+                    <div class="stat-bar health-bar" id="healthBar"></div>
+                </div>
+
+                <div class="stat-row">
+                    <span class="stat-name">🍖 Głód</span>
+                    <span class="stat-value" id="hungerValue">100/100</span>
+                </div>
+                <div class="stat-bar-container">
+                    <div class="stat-bar hunger-bar" id="hungerBar"></div>
+                </div>
+
+                <div class="stat-row">
+                    <span class="stat-name">💧 Pragnienie</span>
+                    <span class="stat-value" id="thirstValue">100/100</span>
+                </div>
+                <div class="stat-bar-container">
+                    <div class="stat-bar thirst-bar" id="thirstBar"></div>
+                </div>
+            </div>
+
+            <!-- Cel długoterminowy -->
+            <div class="panel">
+                <div class="section-title">🎯 Cel: Ucieczka</div>
+                <p style="margin-bottom: 15px; color: #b3e5fc;">Zbuduj tratwę i ucieknij z wyspy!</p>
+                
+                <div class="goal-progress">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                        <span>Postęp budowy tratwy</span>
+                        <span id="raftProgress">0%</span>
+                    </div>
+                    <div class="progress-bar-container">
+                        <div class="progress-bar" id="raftProgressBar" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div style="margin-top: 15px; font-size: 0.9em; color: #90caf9;">
+                    <div>📦 Drewno: <span id="raftWood">0/20</span></div>
+                    <div>🪢 Lina: <span id="raftRope">0/5</span></div>
+                    <div>🛠️ Narzędzia: <span id="raftTools">0/3</span></div>
+                </div>
+
+                <button class="btn btn-special" id="buildRaftBtn" style="width: 100%; margin-top: 15px;" disabled>
+                    Zbuduj Tratwę
+                </button>
+            </div>
+
+            <!-- Przyciski kontrolne -->
+            <div class="panel">
+                <div class="section-title">Kontrola</div>
+                <button class="btn btn-primary" id="saveGameBtn" style="width: 100%; margin-bottom: 10px;">
+                    💾 Zapisz Grę
+                </button>
+                <button class="btn btn-warning" id="resetGameBtn" style="width: 100%;">
+                    🔄 Nowa Gra
+                </button>
+            </div>
+        </div>
+
+        <!-- Środkowy panel -->
+        <div id="centerPanel">
+            <!-- Obrazek strefy -->
+            <div class="panel" style="padding: 0; overflow: hidden;">
+                <div id="zoneImageContainer">
+                    <div class="weather-overlay" id="weatherOverlay"></div>
+                    <img id="zoneImage" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='500' height='300'%3E%3Crect fill='%23234' width='500' height='300'/%3E%3Ctext x='250' y='150' font-size='24' fill='%23fff' text-anchor='middle'%3EPlaza%3C/text%3E%3C/svg%3E" alt="Strefa">
+                </div>
+            </div>
+
+            <!-- Opis strefy i pogoda -->
+            <div class="panel">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                    <div class="section-title" style="margin: 0;" id="zoneName">Plaża Rozbitków</div>
+                    <div class="weather-indicator" id="weatherIndicator">☀️ Słonecznie</div>
+                </div>
+                <div id="zoneDescription">
+                    Piaszczysta plaża, na której rozbiłeś się o brzeg. Woda lekko pluszcze o brzeg, a wokół walają się szczątki twojego statku.
+                </div>
+            </div>
+
+            <!-- Mapa wyspy -->
+            <div class="panel">
+                <div class="section-title">🗺️ Mapa Wyspy</div>
+                <div class="island-grid" id="islandGrid">
+                    <!-- Generowane dynamicznie -->
+                </div>
+                <div style="text-align: center; margin-top: 10px; font-size: 0.9em; color: #90caf9;">
+                    Kliknij sąsiednią strefę, aby się przemieścić
+                </div>
+            </div>
+
+            <!-- Akcje w strefie -->
+            <div class="panel">
+                <div class="section-title">Akcje</div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <button class="btn btn-success" id="searchFoodBtn">
+                        🔍 Szukaj Jedzenia
+                    </button>
+                    <button class="btn btn-success" id="searchMaterialsBtn">
+                        ⛏️ Zbieraj Materiały
+                    </button>
+                    <button class="btn btn-primary" id="drinkWaterBtn">
+                        💧 Napij się (Koszt: 1⚡)
+                    </button>
+                    <button class="btn btn-primary" id="restBtn">
+                        😴 Odpocznij (Koszt: 2⚡)
+                    </button>
+                </div>
+                <button class="btn btn-danger" id="endDayBtn" style="width: 100%; margin-top: 10px;">
+                    🌙 Zakończ Dzień
+                </button>
+            </div>
+        </div>
+
+        <!-- Prawy panel -->
+        <div id="rightPanel">
+            <!-- Ekwipunek -->
+            <div class="panel">
+                <div class="section-title">🎒 Ekwipunek</div>
+                <div class="inventory-grid" id="inventoryGrid">
+                    <!-- 12 slotów generowanych dynamicznie -->
+                </div>
+            </div>
+
+            <!-- Crafting -->
+            <div class="panel" style="max-height: 400px; overflow-y: auto;">
+                <div class="section-title">🔨 Tworzenie</div>
+                
+                <div class="tabs">
+                    <div class="tab active" data-category="all">Wszystko</div>
+                    <div class="tab" data-category="tools">Narzędzia</div>
+                    <div class="tab" data-category="food">Jedzenie</div>
+                </div>
+
+                <div id="recipesList">
+                    <!-- Receptury generowane dynamicznie -->
+                </div>
+            </div>
+
+            <!-- Log wiadomości -->
+            <div class="panel">
+                <div class="section-title">📜 Dziennik</div>
+                <div id="messageLog"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal nocy -->
+    <div class="modal-overlay" id="nightOverlay">
+        <div class="modal-content">
+            <div class="modal-title">🌙 Noc Nadchodzi 🌙</div>
+            <p style="font-size: 1.2em; margin-bottom: 20px;">
+                Słońce zachodzi za horyzont. Czas odpocząć...
+            </p>
+            <div id="nightTimer">10</div>
+            <p style="color: #90caf9;">
+                Twoje zasoby regenerują się podczas snu
+            </p>
+        </div>
+    </div>
+
+    <!-- Modal końca gry -->
+    <div class="modal-overlay" id="gameOverModal">
+        <div class="modal-content">
+            <div class="modal-title">💀 Koniec Gry 💀</div>
+            <p id="gameOverMessage" style="font-size: 1.2em; margin: 20px 0;"></p>
+            <button class="btn btn-primary" onclick="location.reload()" style="margin-top: 20px;">
+                Zagraj Ponownie
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal wygranej -->
+    <div class="modal-overlay" id="victoryModal">
+        <div class="modal-content">
+            <div class="modal-title">🎉 ZWYCIĘSTWO! 🎉</div>
+            <p style="font-size: 1.3em; margin: 20px 0; color: #ffd54f;">
+                Udało Ci się! Zbudowałeś tratwę i uciekłeś z wyspy!
+            </p>
+            <p id="victoryStats" style="font-size: 1.1em; margin: 15px 0; color: #90caf9;"></p>
+            <button class="btn btn-special" onclick="location.reload()" style="margin-top: 20px;">
+                Zagraj Ponownie
+            </button>
+        </div>
+    </div>
+
+    <!-- Tooltip -->
+    <div class="tooltip" id="tooltip"></div>
+
+    <script>
+        // ========================================
+        // KONFIGURACJA I DANE GRY
+        // ========================================
+
+        // Baza danych przedmiotów
+        const itemsDatabase = {
+            kokos: { name: 'Kokos', icon: '🥥', category: 'food', hunger: 25, thirst: 10, stackable: true },
+            ryba: { name: 'Ryba', icon: '🐟', category: 'food', hunger: 40, stackable: true },
+            jagody: { name: 'Jagody', icon: '🫐', category: 'food', hunger: 15, stackable: true },
+            woda: { name: 'Woda pitna', icon: '💧', category: 'food', thirst: 50, stackable: true },
+            drewno: { name: 'Drewno', icon: '🪵', category: 'material', stackable: true },
+            kamien: { name: 'Kamień', icon: '🪨', category: 'material', stackable: true },
+            lina: { name: 'Lina', icon: '🪢', category: 'material', stackable: true },
+            lisc: { name: 'Liść palmowy', icon: '🌿', category: 'material', stackable: true },
+            muszelka: { name: 'Muszla', icon: '🐚', category: 'material', stackable: true },
+            topor: { name: 'Topór', icon: '🪓', category: 'tools', stackable: false },
+            wędka: { name: 'Wędka', icon: '🎣', category: 'tools', stackable: false },
+            noz: { name: 'Nóż', icon: '🔪', category: 'tools', stackable: false },
+            schronienie: { name: 'Schronienie', icon: '⛺', category: 'building', stackable: false },
+            ognisko: { name: 'Ognisko', icon: '🔥', category: 'building', stackable: false },
+            gotowana_ryba: { name: 'Gotowana ryba', icon: '🍖', category: 'food', hunger: 60, health: 5, stackable: true },
+        };
+
+        // Receptury craftingu
+        const recipes = {
+            topor: {
+                name: 'Topór',
+                requirements: { drewno: 3, kamien: 2 },
+                category: 'tools',
+                result: 'topor'
+            },
+            wędka: {
+                name: 'Wędka',
+                requirements: { drewno: 2, lina: 1 },
+                category: 'tools',
+                result: 'wędka'
+            },
+            noz: {
+                name: 'Nóż',
+                requirements: { drewno: 1, kamien: 2 },
+                category: 'tools',
+                result: 'noz'
+            },
+            lina: {
+                name: 'Lina',
+                requirements: { lisc: 5 },
+                category: 'tools',
+                result: 'lina'
+            },
+            schronienie: {
+                name: 'Schronienie',
+                requirements: { drewno: 8, lisc: 10, lina: 2 },
+                category: 'building',
+                result: 'schronienie'
+            },
+            ognisko: {
+                name: 'Ognisko',
+                requirements: { drewno: 5, kamien: 3 },
+                category: 'building',
+                result: 'ognisko'
+            },
+            gotowana_ryba: {
+                name: 'Gotowana ryba',
+                requirements: { ryba: 1, ognisko: 1 },
+                category: 'food',
+                result: 'gotowana_ryba',
+                requiresOgnisko: true
+            }
+        };
+
+        // Strefy wyspy (5x5 grid)
+        const zones = [
+            { id: 0, name: 'Plaża Rozbitków', type: 'beach', discovered: true, description: 'Piaszczysta plaża, na której rozbiłeś się o brzeg. Woda lekko pluszcze o brzeg.' },
+            { id: 1, name: 'Palmowy Gaj', type: 'palm', discovered: false, description: 'Gęsty las palmowy. Słychać szum liści na wietrze.' },
+            { id: 2, name: 'Skaliste Wybrzeże', type: 'rocks', discovered: false, description: 'Wybrzeże pełne ostrych skał i głębokich basenów pływowych.' },
+            { id: 3, name: 'Plaża Wschodnia', type: 'beach', discovered: false, description: 'Spokojna plaża z widokiem na wschód. Idealne miejsce na podziwianie wschodu słońca.' },
+            { id: 4, name: 'Zatoka Mew', type: 'beach', discovered: false, description: 'Zatoka pełna ptaków morskich. Słychać ich charakterystyczne krzyki.' },
+            { id: 5, name: 'Dżungla Zachodnia', type: 'jungle', discovered: false, description: 'Gęsta tropikalna dżungla. Bardzo wilgotna i pełna dziwnych dźwięków.' },
+            { id: 6, name: 'Centrum Wyspy', type: 'jungle', discovered: false, description: 'Serce wyspy. Wysokie drzewa tworzą gęsty baldachim.' },
+            { id: 7, name: 'Wzgórze Widokowe', type: 'hill', discovered: false, description: 'Najwyższy punkt wyspy. Stąd widać całe wybrzeże.' },
+            { id: 8, name: 'Bambusowy Las', type: 'bamboo', discovered: false, description: 'Las bambusowy kołyszący się na wietrze. Bardzo uspokajający widok.' },
+            { id: 9, name: 'Namorzynowy Brzeg', type: 'mangrove', discovered: false, description: 'Wybrzeże porośnięte namorzynami. Woda jest tutaj mętna.' },
+            { id: 10, name: 'Grota', type: 'cave', discovered: false, description: 'Ciemna grota w skale. Słychać echo kapania wody.' },
+            { id: 11, name: 'Wodospad', type: 'waterfall', discovered: false, description: 'Piękny wodospad z czystą, słodką wodą. Rajskie miejsce.' },
+            { id: 12, name: 'Łąka', type: 'meadow', discovered: false, description: 'Otwarta przestrzeń porośnięta trawą i kwiatami.' },
+            { id: 13, name: 'Jezioro', type: 'lake', discovered: false, description: 'Spokojne jezioro otoczone palmami. Widać w nim ryby.' },
+            { id: 14, name: 'Dżungla Wschodnia', type: 'jungle', discovered: false, description: 'Gęsta dżungla pełna egzotycznych roślin i owoców.' },
+            { id: 15, name: 'Plaża Zachodnia', type: 'beach', discovered: false, description: 'Szeroka plaża z drobnym piaskiem. Idealna do odpoczynku.' },
+            { id: 16, name: 'Korytarz Kamienny', type: 'rocks', discovered: false, description: 'Wąskie przejście między skałami. Trzeba uważać na ostre krawędzie.' },
+            { id: 17, name: 'Taras Widokowy', type: 'hill', discovered: false, description: 'Naturalny taras skalny z widokiem na ocean.' },
+            { id: 18, name: 'Pole Kwiatów', type: 'meadow', discovered: false, description: 'Pole pełne kolorowych tropikalnych kwiatów.' },
+            { id: 19, name: 'Plaża Południowa', type: 'beach', discovered: false, description: 'Najdłuższa plaża na wyspie. Ciągnie się przez kilkaset metrów.' },
+            { id: 20, name: 'Mangrowiec', type: 'mangrove', discovered: false, description: 'Gęste namorzyny tworzące labirynt korzeni i kanałów.' },
+            { id: 21, name: 'Wąwóz', type: 'canyon', discovered: false, description: 'Głęboki wąwóz z małym strumieniem na dnie.' },
+            { id: 22, name: 'Plażyczka', type: 'beach', discovered: false, description: 'Mała, ukryta plaża. Spokojne i prywatne miejsce.' },
+            { id: 23, name: 'Skalne Baseny', type: 'rocks', discovered: false, description: 'Naturalne baseny w skałach wypełnione czystą wodą morską.' },
+            { id: 24, name: 'Przylądek', type: 'cliff', discovered: false, description: 'Stromy klif z zapierającym dech widokiem na ocean.' }
+        ];
+
+        // Szanse na znalezienie zasobów w różnych biomach
+        const biomeResources = {
+            beach: {
+                food: { kokos: 30, ryba: 20, muszelka: 40 },
+                materials: { drewno: 40, kamien: 30, muszelka: 50 }
+            },
+            palm: {
+                food: { kokos: 60, jagody: 30 },
+                materials: { drewno: 70, lisc: 80 }
+            },
+            jungle: {
+                food: { jagody: 50, kokos: 20 },
+                materials: { drewno: 60, lisc: 70, lina: 30 }
+            },
+            rocks: {
+                food: { muszelka: 40, ryba: 30 },
+                materials: { kamien: 80, muszelka: 40 }
+            },
+            waterfall: {
+                food: { woda: 90, ryba: 40 },
+                materials: { kamien: 50 }
+            },
+            lake: {
+                food: { woda: 70, ryba: 60 },
+                materials: { lina: 40, lisc: 50 }
+            },
+            hill: {
+                food: { jagody: 40 },
+                materials: { kamien: 70, drewno: 40 }
+            },
+            bamboo: {
+                food: { jagody: 30 },
+                materials: { drewno: 90, lina: 60 }
+            },
+            mangrove: {
+                food: { ryba: 50, muszelka: 60 },
+                materials: { drewno: 50, lina: 50 }
+            },
+            cave: {
+                food: { woda: 40 },
+                materials: { kamien: 90 }
+            },
+            meadow: {
+                food: { jagody: 70 },
+                materials: { lisc: 60, lina: 40 }
+            },
+            canyon: {
+                food: { woda: 50 },
+                materials: { kamien: 70 }
+            },
+            cliff: {
+                food: {},
+                materials: { kamien: 60 }
+            }
+        };
+
+        // System pogody
+        const weatherTypes = {
+            sunny: { name: 'Słonecznie', icon: '☀️', thirstMod: 1.2, energyMod: 1 },
+            cloudy: { name: 'Pochmurno', icon: '☁️', thirstMod: 1, energyMod: 1 },
+            rain: { name: 'Deszcz', icon: '🌧️', thirstMod: 0.5, energyMod: 0.9, thirstBonus: 15 },
+            storm: { name: 'Burza', icon: '⛈️', thirstMod: 0.3, energyMod: 0.7, dangerous: true }
+        };
+
+        // Wydarzenia losowe
+        const randomEvents = [
+            {
+                id: 'treasure_chest',
+                name: 'Skrzynia na plaży',
+                chance: 8,
+                condition: (gameState) => zones[gameState.currentZone].type === 'beach',
+                effect: (gameState) => {
+                    const items = ['lina', 'noz', 'woda'];
+                    const item = items[Math.floor(Math.random() * items.length)];
+                    addItemToInventory(gameState, item, 1);
+                    addMessage(`🎁 Znalazłeś wyrzuconą przez morze skrzynię! Zyskałeś: ${itemsDatabase[item].icon} ${itemsDatabase[item].name}!`, 'event');
+                }
+            },
+            {
+                id: 'wild_animal',
+                name: 'Dziki zwierzak',
+                chance: 5,
+                effect: (gameState) => {
+                    const damage = Math.floor(Math.random() * 15) + 5;
+                    gameState.health -= damage;
+                    addMessage(`🐗 Napotkałeś dzikiego zwierzaka! Straciłeś ${damage} HP!`, 'danger');
+                }
+            },
+            {
+                id: 'fruit_tree',
+                name: 'Drzewo owocowe',
+                chance: 15,
+                condition: (gameState) => ['palm', 'jungle', 'meadow'].includes(zones[gameState.currentZone].type),
+                effect: (gameState) => {
+                    const amount = Math.floor(Math.random() * 3) + 2;
+                    addItemToInventory(gameState, 'jagody', amount);
+                    addMessage(`🌳 Znalazłeś drzewo pełne owoców! Zebrałeś ${amount} jagód!`, 'success');
+                }
+            },
+            {
+                id: 'fresh_spring',
+                name: 'Źródełko',
+                chance: 10,
+                condition: (gameState) => ['waterfall', 'jungle', 'lake'].includes(zones[gameState.currentZone].type),
+                effect: (gameState) => {
+                    gameState.thirst = Math.min(100, gameState.thirst + 30);
+                    addMessage(`💧 Znalazłeś źródełko ze świeżą wodą! Napiłeś się.`, 'success');
+                }
+            }
+        ];
+
+        // ========================================
+        // STAN GRY
+        // ========================================
+
+        let gameState = {
+            day: 1,
+            currentZone: 0,
+            energy: 4,
+            maxEnergy: 4,
+            health: 100,
+            maxHealth: 100,
+            hunger: 100,
+            thirst: 100,
+            inventory: [],
+            weather: 'sunny',
+            raftProgress: {
+                wood: 0,
+                rope: 0,
+                tools: 0
+            },
+            hasShelter: false,
+            hasOgnisko: false,
+            stats: {
+                itemsCrafted: 0,
+                distanceTraveled: 0,
+                foodEaten: 0
+            }
+        };
+
+        // ========================================
+        // INICJALIZACJA
+        // ========================================
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // Sprawdź czy jest zapis
+            if (loadGame()) {
+                showNotification('✅ Wczytano zapisaną grę!', 'success');
+            } else {
+                // Początkowe przedmioty
+                addItemToInventory(gameState, 'kokos', 2);
+                addItemToInventory(gameState, 'drewno', 3);
+                addMessage('🏝️ Obudziłeś się na bezludnej wyspie! Musisz przetrwać i znaleźć sposób na ucieczkę.', 'event');
+            }
+
+            initializeUI();
+            updateUI();
+            setRandomWeather();
+
+            // Auto-zapis co minutę
+            setInterval(() => saveGame(true), 60000);
+        });
+
+        // ========================================
+        // FUNKCJE UI
+        // ========================================
+
+        function initializeUI() {
+            // Inicjalizacja siatki ekwipunku
+            const inventoryGrid = document.getElementById('inventoryGrid');
+            for (let i = 0; i < 12; i++) {
+                const slot = document.createElement('div');
+                slot.className = 'inventory-slot';
+                slot.dataset.index = i;
+                inventoryGrid.appendChild(slot);
+            }
+
+            // Inicjalizacja mapy wyspy
+            const islandGrid = document.getElementById('islandGrid');
+            for (let i = 0; i < 25; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'grid-cell';
+                cell.dataset.zoneId = i;
+                cell.textContent = zones[i].name.substring(0, 8) + '...';
+                
+                if (zones[i].discovered) {
+                    cell.classList.add('discovered');
+                } else {
+                    cell.classList.add('undiscovered');
+                }
+
+                cell.addEventListener('click', () => handleZoneClick(i));
+                islandGrid.appendChild(cell);
+            }
+
+            // Event listenery dla przycisków
+            document.getElementById('searchFoodBtn').addEventListener('click', () => searchForResource('food'));
+            document.getElementById('searchMaterialsBtn').addEventListener('click', () => searchForResource('materials'));
+            document.getElementById('drinkWaterBtn').addEventListener('click', drinkWater);
+            document.getElementById('restBtn').addEventListener('click', rest);
+            document.getElementById('endDayBtn').addEventListener('click', endDay);
+            document.getElementById('saveGameBtn').addEventListener('click', () => saveGame());
+            document.getElementById('resetGameBtn').addEventListener('click', resetGame);
+            document.getElementById('buildRaftBtn').addEventListener('click', buildRaft);
+
+            // Tabs craftingu
+            document.querySelectorAll('.tab').forEach(tab => {
+                tab.addEventListener('click', () => {
+                    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                    tab.classList.add('active');
+                    updateRecipesList(tab.dataset.category);
+                });
+            });
+
+            updateRecipesList('all');
+        }
+
+        function updateUI() {
+            // Aktualizacja statystyk
+            document.getElementById('dayValue').textContent = gameState.day;
+            document.getElementById('energyValue').textContent = `${gameState.energy}/${gameState.maxEnergy}`;
+            document.getElementById('healthValue').textContent = `${gameState.health}/${gameState.maxHealth}`;
+            document.getElementById('hungerValue').textContent = gameState.hunger;
+            document.getElementById('thirstValue').textContent = gameState.thirst;
+
+            // Aktualizacja pasków
+            updateBar('energyBar', gameState.energy, gameState.maxEnergy);
+            updateBar('healthBar', gameState.health, gameState.maxHealth);
+            updateBar('hungerBar', gameState.hunger, 100);
+            updateBar('thirstBar', gameState.thirst, 100);
+
+            // Krytyczne wartości
+            ['health', 'hunger', 'thirst'].forEach(stat => {
+                const value = gameState[stat];
+                const row = document.querySelector(`#${stat}Value`).parentElement;
+                if (value < 30) {
+                    row.classList.add('stat-critical');
+                } else {
+                    row.classList.remove('stat-critical');
+                }
+            });
+
+            // Aktualizacja strefy
+            const zone = zones[gameState.currentZone];
+            document.getElementById('zoneName').textContent = zone.name;
+            document.getElementById('zoneDescription').textContent = zone.description;
+
+            // Aktualizacja mapy
+            document.querySelectorAll('.grid-cell').forEach(cell => {
+                const zoneId = parseInt(cell.dataset.zoneId);
+                cell.classList.remove('current', 'adjacent');
+                
+                if (zoneId === gameState.currentZone) {
+                    cell.classList.add('current');
+                } else if (isAdjacent(zoneId)) {
+                    cell.classList.add('adjacent');
+                }
+
+                if (zones[zoneId].discovered) {
+                    cell.classList.remove('undiscovered');
+                    cell.classList.add('discovered');
+                }
+            });
+
+            // Aktualizacja ekwipunku
+            updateInventoryUI();
+
+            // Aktualizacja postępu tratwy
+            updateRaftProgress();
+
+            // Sprawdź warunki końca gry
+            checkGameOver();
+        }
+
+        function updateBar(barId, current, max) {
+            const bar = document.getElementById(barId);
+            const percentage = (current / max) * 100;
+            bar.style.width = `${Math.max(0, percentage)}%`;
+        }
+
+        function updateInventoryUI() {
+            const slots = document.querySelectorAll('.inventory-slot');
+            
+            slots.forEach((slot, index) => {
+                slot.innerHTML = '';
+                slot.classList.remove('has-item', 'new-item-animation');
+                
+                if (gameState.inventory[index]) {
+                    const item = gameState.inventory[index];
+                    const itemData = itemsDatabase[item.id];
+                    
+                    slot.classList.add('has-item');
+                    
+                    const icon = document.createElement('div');
+                    icon.className = 'item-icon';
+                    icon.textContent = itemData.icon;
+                    slot.appendChild(icon);
+
+                    if (item.quantity > 1) {
+                        const quantity = document.createElement('div');
+                        quantity.className = 'item-quantity';
+                        quantity.textContent = item.quantity;
+                        slot.appendChild(quantity);
+                    }
+
+                    // Tooltip
+                    slot.addEventListener('mouseenter', (e) => showTooltip(e, item));
+                    slot.addEventListener('mouseleave', hideTooltip);
+
+                    // Kliknięcie - użyj przedmiotu
+                    slot.addEventListener('click', () => useItem(index));
+                }
+            });
+        }
+
+        function updateRecipesList(category) {
+            const recipesList = document.getElementById('recipesList');
+            recipesList.innerHTML = '';
+
+            Object.entries(recipes).forEach(([key, recipe]) => {
+                if (category !== 'all' && recipe.category !== category) return;
+
+                const canCraft = checkCanCraft(recipe);
+                
+                const recipeDiv = document.createElement('div');
+                recipeDiv.className = `recipe-item ${canCraft ? 'can-craft' : 'cannot-craft'}`;
+
+                const itemData = itemsDatabase[recipe.result];
+                
+                recipeDiv.innerHTML = `
+                    <div class="recipe-header">
+                        <span class="recipe-name">${itemData.icon} ${recipe.name}</span>
+                        ${canCraft ? '<span style="color: #66bb6a;">✓</span>' : '<span style="color: #999;">✗</span>'}
+                    </div>
+                    <div class="recipe-requirements">
+                        ${Object.entries(recipe.requirements).map(([reqItem, reqQty]) => {
+                            const hasQty = countItem(gameState, reqItem);
+                            const reqData = itemsDatabase[reqItem];
+                            const color = hasQty >= reqQty ? '#66bb6a' : '#ef5350';
+                            return `<span style="color: ${color}">${reqData.icon} ${hasQty}/${reqQty}</span>`;
+                        }).join(' • ')}
+                    </div>
+                `;
+
+                if (canCraft) {
+                    recipeDiv.addEventListener('click', () => craftItem(key));
+                }
+
+                recipesList.appendChild(recipeDiv);
+            });
+        }
+
+        function updateRaftProgress() {
+            const total = 20 + 5 + 3; // drewno + lina + narzędzia
+            const current = gameState.raftProgress.wood + gameState.raftProgress.rope + gameState.raftProgress.tools;
+            const percentage = (current / total) * 100;
+
+            document.getElementById('raftProgressBar').style.width = `${percentage}%`;
+            document.getElementById('raftProgress').textContent = `${Math.round(percentage)}%`;
+            
+            document.getElementById('raftWood').textContent = `${gameState.raftProgress.wood}/20`;
+            document.getElementById('raftRope').textContent = `${gameState.raftProgress.rope}/5`;
+            document.getElementById('raftTools').textContent = `${gameState.raftProgress.tools}/3`;
+
+            // Aktywuj przycisk jeśli wszystko gotowe
+            const buildBtn = document.getElementById('buildRaftBtn');
+            if (gameState.raftProgress.wood >= 20 && 
+                gameState.raftProgress.rope >= 5 && 
+                gameState.raftProgress.tools >= 3) {
+                buildBtn.disabled = false;
+            } else {
+                buildBtn.disabled = true;
+            }
+        }
+
+        // ========================================
+        // MECHANIKI GRY
+        // ========================================
+
+        function useEnergy(amount = 1) {
+            if (gameState.energy < amount) {
+                addMessage('⚠️ Nie masz wystarczająco energii!', 'warning');
+                return false;
+            }
+            gameState.energy -= amount;
+            updateUI();
+            return true;
+        }
+
+        function handleZoneClick(zoneId) {
+            if (zoneId === gameState.currentZone) return;
+            
+            if (!isAdjacent(zoneId)) {
+                addMessage('⚠️ Możesz się poruszać tylko do sąsiednich stref!', 'warning');
+                return;
+            }
+
+            if (!useEnergy(1)) return;
+
+            gameState.currentZone = zoneId;
+            zones[zoneId].discovered = true;
+            gameState.stats.distanceTraveled++;
+
+            addMessage(`🚶 Przemieściłeś się do: ${zones[zoneId].name}`, 'success');
+            
+            // Losowe wydarzenia
+            triggerRandomEvents();
+            
+            updateUI();
+        }
+
+        function isAdjacent(zoneId) {
+            const current = gameState.currentZone;
+            const row = Math.floor(current / 5);
+            const col = current % 5;
+            const targetRow = Math.floor(zoneId / 5);
+            const targetCol = zoneId % 5;
+
+            const rowDiff = Math.abs(row - targetRow);
+            const colDiff = Math.abs(col - targetCol);
+
+            return (rowDiff === 1 && colDiff === 0) || (rowDiff === 0 && colDiff === 1);
+        }
+
+        function searchForResource(type) {
+            if (!useEnergy(1)) return;
+
+            const zone = zones[gameState.currentZone];
+            const resources = biomeResources[zone.type] || biomeResources.beach;
+            const resourcePool = resources[type] || {};
+
+            const items = Object.keys(resourcePool);
+            if (items.length === 0) {
+                addMessage('🔍 Nic tu nie znalazłeś...', 'warning');
+                return;
+            }
+
+            const foundItems = [];
+            items.forEach(itemId => {
+                const chance = resourcePool[itemId];
+                if (Math.random() * 100 < chance) {
+                    const quantity = Math.floor(Math.random() * 2) + 1;
+                    addItemToInventory(gameState, itemId, quantity);
+                    foundItems.push(`${itemsDatabase[itemId].icon} ${itemsDatabase[itemId].name} x${quantity}`);
+                }
+            });
+
+            if (foundItems.length > 0) {
+                addMessage(`✨ Znalazłeś: ${foundItems.join(', ')}`, 'success');
+            } else {
+                addMessage('🔍 Nic tym razem nie znalazłeś...', 'warning');
+            }
+
+            triggerRandomEvents();
+            updateUI();
+        }
+
+        function drinkWater() {
+            if (!useEnergy(1)) return;
+
+            const zone = zones[gameState.currentZone];
+            const waterZones = ['waterfall', 'lake', 'beach'];
+            
+            if (waterZones.includes(zone.type)) {
+                gameState.thirst = Math.min(100, gameState.thirst + 40);
+                addMessage('💧 Napiłeś się świeżej wody!', 'success');
+            } else {
+                addMessage('⚠️ Nie ma tu wody do picia!', 'warning');
+                gameState.energy++; // Zwróć energię
+            }
+
+            updateUI();
+        }
+
+        function rest() {
+            if (!useEnergy(2)) return;
+
+            let healthGain = 10;
+            if (gameState.hasShelter) {
+                healthGain = 20;
+                addMessage('⛺ Odpoczywasz w swoim schronieniu. Czujesz się bezpiecznie.', 'success');
+            } else {
+                addMessage('😴 Odpoczywasz pod drzewem.', 'success');
+            }
+
+            gameState.health = Math.min(gameState.maxHealth, gameState.health + healthGain);
+            
+            // Koszt odpoczynku
+            gameState.hunger = Math.max(0, gameState.hunger - 5);
+            gameState.thirst = Math.max(0, gameState.thirst - 5);
+
+            updateUI();
+        }
+
+        function endDay() {
+            if (gameState.energy === 0) {
+                startNight();
+                return;
+            }
+
+            if (!confirm('Czy na pewno chcesz zakończyć dzień? Stracisz pozostałe punkty energii.')) {
+                return;
+            }
+
+            startNight();
+        }
+
+        function startNight() {
+            const overlay = document.getElementById('nightOverlay');
+            overlay.classList.add('active');
+
+            let timeLeft = 10;
+            const timerEl = document.getElementById('nightTimer');
+
+            const interval = setInterval(() => {
+                timeLeft--;
+                timerEl.textContent = timeLeft;
+
+                if (timeLeft <= 0) {
+                    clearInterval(interval);
+                    endNight();
+                }
+            }, 1000);
+        }
+
+        function endNight() {
+            const overlay = document.getElementById('nightOverlay');
+            overlay.classList.remove('active');
+
+            // Nowy dzień
+            gameState.day++;
+            gameState.energy = gameState.maxEnergy;
+
+            // Regeneracja w nocy
+            let healthRegen = 5;
+            if (gameState.hunger > 30 && gameState.thirst > 30) {
+                healthRegen = gameState.hasShelter ? 15 : 10;
+                addMessage('🌅 Dobrze się wyspałeś!', 'success');
+            } else {
+                addMessage('🌅 Spałeś źle przez głód lub pragnienie...', 'warning');
+            }
+
+            gameState.health = Math.min(gameState.maxHealth, gameState.health + healthRegen);
+
+            // Zużycie zasobów w nocy
+            const hungerLoss = gameState.hasShelter ? 10 : 15;
+            const thirstLoss = gameState.hasShelter ? 15 : 20;
+
+            gameState.hunger = Math.max(0, gameState.hunger - hungerLoss);
+            gameState.thirst = Math.max(0, gameState.thirst - thirstLoss);
+
+            // Dmg od głodu/pragnienia
+            if (gameState.hunger === 0) {
+                gameState.health -= 15;
+                addMessage('💀 Głodujesz! Tracisz zdrowie!', 'danger');
+            }
+            if (gameState.thirst === 0) {
+                gameState.health -= 20;
+                addMessage('💀 Umierasz z pragnienia!', 'danger');
+            }
+
+            // Nowa pogoda
+            setRandomWeather();
+
+            addMessage(`☀️ Dzień ${gameState.day} rozpoczęty!`, 'event');
+            
+            updateUI();
+        }
+
+        function setRandomWeather() {
+            const weatherKeys = Object.keys(weatherTypes);
+            const weights = [60, 25, 10, 5]; // słonecznie, pochmurno, deszcz, burza
+            
+            let random = Math.random() * 100;
+            let cumulative = 0;
+            let selectedWeather = 'sunny';
+
+            for (let i = 0; i < weights.length; i++) {
+                cumulative += weights[i];
+                if (random < cumulative) {
+                    selectedWeather = weatherKeys[i];
+                    break;
+                }
+            }
+
+            gameState.weather = selectedWeather;
+            const weather = weatherTypes[selectedWeather];
+
+            document.getElementById('weatherIndicator').textContent = `${weather.icon} ${weather.name}`;
+
+            // Efekt deszczu
+            const rainOverlay = document.getElementById('rainOverlay');
+            const weatherOverlay = document.getElementById('weatherOverlay');
+            
+            if (selectedWeather === 'rain') {
+                rainOverlay.classList.add('active');
+                weatherOverlay.className = 'weather-overlay rain';
+                createRainDrops();
+                
+                if (weather.thirstBonus) {
+                    gameState.thirst = Math.min(100, gameState.thirst + weather.thirstBonus);
+                    addMessage('🌧️ Deszcz pozwala ci uzupełnić wodę!', 'success');
+                }
+            } else if (selectedWeather === 'storm') {
+                weatherOverlay.className = 'weather-overlay storm';
+                addMessage('⛈️ Nadciąga burza! Bądź ostrożny!', 'warning');
+            } else {
+                rainOverlay.classList.remove('active');
+                weatherOverlay.className = 'weather-overlay';
+            }
+        }
+
+        function createRainDrops() {
+            const rainOverlay = document.getElementById('rainOverlay');
+            rainOverlay.innerHTML = '';
+            
+            for (let i = 0; i < 50; i++) {
+                const drop = document.createElement('div');
+                drop.className = 'rain-drop';
+                drop.style.left = Math.random() * 100 + '%';
+                drop.style.animationDuration = (Math.random() * 0.5 + 0.5) + 's';
+                drop.style.animationDelay = Math.random() * 2 + 's';
+                rainOverlay.appendChild(drop);
+            }
+        }
+
+        function triggerRandomEvents() {
+            randomEvents.forEach(event => {
+                if (event.condition && !event.condition(gameState)) return;
+                
+                if (Math.random() * 100 < event.chance) {
+                    event.effect(gameState);
+                }
+            });
+        }
+
+        // ========================================
+        // INVENTORY I CRAFTING
+        // ========================================
+
+        function addItemToInventory(state, itemId, quantity) {
+            const itemData = itemsDatabase[itemId];
+            
+            // Jeśli stackable, sprawdź czy już masz
+            if (itemData.stackable) {
+                const existing = state.inventory.find(item => item.id === itemId);
+                if (existing) {
+                    existing.quantity += quantity;
+                    updateUI();
+                    return true;
+                }
+            }
+
+            // Dodaj nowy slot
+            if (state.inventory.length >= 12) {
+                addMessage('⚠️ Ekwipunek pełny!', 'warning');
+                return false;
+            }
+
+            state.inventory.push({ id: itemId, quantity: quantity });
+            
+            // Animacja nowego przedmiotu
+            setTimeout(() => {
+                const slots = document.querySelectorAll('.inventory-slot');
+                slots[state.inventory.length - 1]?.classList.add('new-item-animation');
+            }, 50);
+
+            return true;
+        }
+
+        function removeItemFromInventory(state, itemId, quantity) {
+            const item = state.inventory.find(i => i.id === itemId);
+            if (!item || item.quantity < quantity) return false;
+
+            item.quantity -= quantity;
+            
+            if (item.quantity <= 0) {
+                state.inventory = state.inventory.filter(i => i.id !== itemId);
+            }
+
+            return true;
+        }
+
+        function countItem(state, itemId) {
+            const item = state.inventory.find(i => i.id === itemId);
+            return item ? item.quantity : 0;
+        }
+
+        function useItem(index) {
+            const item = gameState.inventory[index];
+            if (!item) return;
+
+            const itemData = itemsDatabase[item.id];
+
+            if (itemData.category === 'food') {
+                if (itemData.hunger) {
+                    gameState.hunger = Math.min(100, gameState.hunger + itemData.hunger);
+                }
+                if (itemData.thirst) {
+                    gameState.thirst = Math.min(100, gameState.thirst + itemData.thirst);
+                }
+                if (itemData.health) {
+                    gameState.health = Math.min(gameState.maxHealth, gameState.health + itemData.health);
+                }
+
+                removeItemFromInventory(gameState, item.id, 1);
+                gameState.stats.foodEaten++;
+                addMessage(`🍴 Zjadłeś ${itemData.icon} ${itemData.name}`, 'success');
+                updateUI();
+            } else {
+                addMessage(`ℹ️ ${itemData.name} - nie możesz tego zjeść!`, 'warning');
+            }
+        }
+
+        function checkCanCraft(recipe) {
+            if (recipe.requiresOgnisko && !gameState.hasOgnisko) return false;
+
+            for (const [itemId, reqQty] of Object.entries(recipe.requirements)) {
+                if (countItem(gameState, itemId) < reqQty) return false;
+            }
+            return true;
+        }
+
+        function craftItem(recipeKey) {
+            const recipe = recipes[recipeKey];
+            if (!checkCanCraft(recipe)) {
+                addMessage('⚠️ Nie masz wystarczających materiałów!', 'warning');
+                return;
+            }
+
+            // Usuń materiały (ale nie usuń budynków jak ognisko)
+            for (const [itemId, reqQty] of Object.entries(recipe.requirements)) {
+                const itemData = itemsDatabase[itemId];
+                if (itemData.category !== 'building') {
+                    removeItemFromInventory(gameState, itemId, reqQty);
+                }
+            }
+
+            // Dodaj wynik
+            addItemToInventory(gameState, recipe.result, 1);
+            
+            const itemData = itemsDatabase[recipe.result];
+            addMessage(`🔨 Utworzyłeś: ${itemData.icon} ${itemData.name}!`, 'success');
+
+            // Specjalne efekty
+            if (recipe.result === 'schronienie') {
+                gameState.hasShelter = true;
+                showNotification('🏆 Osiągnięcie: Zbudowałeś schronienie!', 'achievement');
+            }
+            if (recipe.result === 'ognisko') {
+                gameState.hasOgnisko = true;
+                showNotification('🏆 Osiągnięcie: Rozpalłeś ognisko!', 'achievement');
+            }
+
+            // Postęp tratwy
+            if (['topor', 'wędka', 'noz'].includes(recipe.result)) {
+                gameState.raftProgress.tools = Math.min(3, gameState.raftProgress.tools + 1);
+            }
+
+            gameState.stats.itemsCrafted++;
+            updateRecipesList(document.querySelector('.tab.active').dataset.category);
+            updateUI();
+        }
+
+        function buildRaft() {
+            if (gameState.raftProgress.wood < 20 || 
+                gameState.raftProgress.rope < 5 || 
+                gameState.raftProgress.tools < 3) {
+                return;
+            }
+
+            // WYGRANA!
+            const victoryModal = document.getElementById('victoryModal');
+            const statsEl = document.getElementById('victoryStats');
+            
+            statsEl.innerHTML = `
+                Przetrwałeś: <strong>${gameState.day}</strong> dni<br>
+                Utworzone przedmioty: <strong>${gameState.stats.itemsCrafted}</strong><br>
+                Przebyta odległość: <strong>${gameState.stats.distanceTraveled}</strong> stref<br>
+                Zjedzone jedzenie: <strong>${gameState.stats.foodEaten}</strong>
+            `;
+
+            victoryModal.classList.add('active');
+            
+            // Usuń zapis
+            localStorage.removeItem('islandSurvival_save');
+        }
+
+        // ========================================
+        // SYSTEM ZAPISU
+        // ========================================
+
+        function saveGame(auto = false) {
+            try {
+                const saveData = {
+                    gameState: gameState,
+                    zones: zones,
+                    timestamp: Date.now(),
+                    version: '2.0'
+                };
+
+                localStorage.setItem('islandSurvival_save', JSON.stringify(saveData));
+                
+                if (!auto) {
+                    showNotification('💾 Gra zapisana!', 'success');
+                }
+                
+                return true;
+            } catch (e) {
+                console.error('Błąd zapisu:', e);
+                addMessage('❌ Nie udało się zapisać gry!', 'danger');
+                return false;
+            }
+        }
+
+        function loadGame() {
+            try {
+                const saved = localStorage.getItem('islandSurvival_save');
+                if (!saved) return false;
+
+                const saveData = JSON.parse(saved);
+                
+                // Wczytaj stan
+                Object.assign(gameState, saveData.gameState);
+                
+                // Wczytaj strefy
+                saveData.zones.forEach((zone, i) => {
+                    zones[i].discovered = zone.discovered;
+                });
+
+                return true;
+            } catch (e) {
+                console.error('Błąd wczytywania:', e);
+                return false;
+            }
+        }
+
+        function resetGame() {
+            if (!confirm('Czy na pewno chcesz zacząć nową grę? Obecny postęp zostanie utracony!')) {
+                return;
+            }
+
+            localStorage.removeItem('islandSurvival_save');
+            location.reload();
+        }
+
+        // Zapis przed zamknięciem
+        window.addEventListener('beforeunload', () => saveGame(true));
+
+        // ========================================
+        // SYSTEM WIADOMOŚCI
+        // ========================================
+
+        function addMessage(text, type = 'info') {
+            const messageLog = document.getElementById('messageLog');
+            
+            const message = document.createElement('div');
+            message.className = `message ${type}`;
+            message.textContent = text;
+            
+            messageLog.appendChild(message);
+            
+            // Ogranicz do 50 wiadomości
+            while (messageLog.children.length > 50) {
+                messageLog.removeChild(messageLog.firstChild);
+            }
+
+            // Auto-scroll
+            messageLog.scrollTop = messageLog.scrollHeight;
+        }
+
+        function showNotification(text, type = 'info') {
+            const notification = document.createElement('div');
+            notification.className = `notification ${type === 'achievement' ? 'achievement-unlock' : ''}`;
+            notification.textContent = text;
+            
+            document.body.appendChild(notification);
+
+            setTimeout(() => {
+                notification.style.animation = 'notificationSlide 0.5s ease reverse';
+                setTimeout(() => notification.remove(), 500);
+            }, 3000);
+        }
+
+        // ========================================
+        // TOOLTIP
+        // ========================================
+
+        function showTooltip(e, item) {
+            const tooltip = document.getElementById('tooltip');
+            const itemData = itemsDatabase[item.id];
+            
+            let tooltipText = `<strong>${itemData.icon} ${itemData.name}</strong><br>`;
+            
+            if (itemData.hunger) tooltipText += `🍖 Głód: +${itemData.hunger}<br>`;
+            if (itemData.thirst) tooltipText += `💧 Pragnienie: +${itemData.thirst}<br>`;
+            if (itemData.health) tooltipText += `❤️ Zdrowie: +${itemData.health}<br>`;
+            tooltipText += `<small>Kliknij, aby użyć</small>`;
+
+            tooltip.innerHTML = tooltipText;
+            tooltip.classList.add('show');
+
+            updateTooltipPosition(e);
+        }
+
+        function updateTooltipPosition(e) {
+            const tooltip = document.getElementById('tooltip');
+            tooltip.style.left = e.pageX + 15 + 'px';
+            tooltip.style.top = e.pageY + 15 + 'px';
+        }
+
+        function hideTooltip() {
+            const tooltip = document.getElementById('tooltip');
+            tooltip.classList.remove('show');
+        }
+
+        // ========================================
+        // KONIEC GRY
+        // ========================================
+
+        function checkGameOver() {
+            if (gameState.health <= 0) {
+                const modal = document.getElementById('gameOverModal');
+                const message = document.getElementById('gameOverMessage');
+                
+                message.textContent = `Przetrwałeś ${gameState.day} dni na bezludnej wyspie...`;
+                modal.classList.add('active');
+                
+                localStorage.removeItem('islandSurvival_save');
+            }
+        }
+
+        // ========================================
+        // DODATKOWE FUNKCJE
+        // ========================================
+
+        // Funkcja do dodawania drewna do tratwy
+        document.addEventListener('keydown', (e) => {
+            // Klawisz 'D' - debug: dodaj drewno do tratwy
+            if (e.key === 'd' || e.key === 'D') {
+                if (e.ctrlKey) {
+                    gameState.raftProgress.wood += 5;
+                    gameState.raftProgress.rope += 1;
+                    updateRaftProgress();
+                }
+            }
+        });
+
+        // Automatyczne dodawanie drewna/liny do tratwy przy craftingu
+        const originalCraftItem = craftItem;
+        craftItem = function(recipeKey) {
+            originalCraftItem(recipeKey);
+            
+            const recipe = recipes[recipeKey];
+            if (recipe.result === 'drewno') {
+                // Nie ma sensu, ale gdyby było...
+            }
+            
+            // Dodaj do tratwy przy zbieraniu
+            // Ta logika jest już w searchForResource
+        };
+
+        // Modyfikacja searchForResource aby automatycznie liczyć do tratwy
+        const originalSearch = searchForResource;
+        searchForResource = function(type) {
+            const beforeWood = countItem(gameState, 'drewno');
+            const beforeRope = countItem(gameState, 'lina');
+            
+            originalSearch(type);
+            
+            const afterWood = countItem(gameState, 'drewno');
+            const afterRope = countItem(gameState, 'lina');
+            
+            const woodGained = afterWood - beforeWood;
+            const ropeGained = afterRope - beforeRope;
+            
+            if (woodGained > 0) {
+                gameState.raftProgress.wood = Math.min(20, gameState.raftProgress.wood + woodGained);
+                updateRaftProgress();
+            }
+            
+            if (ropeGained > 0) {
+                gameState.raftProgress.rope = Math.min(5, gameState.raftProgress.rope + ropeGained);
+                updateRaftProgress();
+            }
+        };
+    </script>
+</body>
+</html>
