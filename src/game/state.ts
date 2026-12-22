@@ -1,0 +1,55 @@
+import { MAX_ENERGY, MAX_STAT, START } from "./data/balance";
+import type { ItemId } from "./data/items";
+import type { BuildingId } from "./data/recipes";
+import type { WeatherId } from "./data/weather";
+import { zones } from "./data/zones";
+import { rollWeather } from "./weather";
+
+export interface InventorySlot {
+  id: ItemId;
+  quantity: number;
+}
+
+/** Cały stan gry. Zwykłe dane, które można zapisać jako JSON. */
+export interface GameState {
+  /** Ziarno wyspy. Nie zmienia się w trakcie gry. */
+  seed: number;
+  /** Bieżący stan generatora losowego. */
+  rng: number;
+  status: "playing" | "won" | "lost";
+  day: number;
+  zone: number;
+  discovered: boolean[];
+  energy: number;
+  health: number;
+  hunger: number;
+  thirst: number;
+  inventory: InventorySlot[];
+  weather: WeatherId;
+  /** Materiały odłożone na tratwę. Nie ma ich już w ekwipunku. */
+  raft: { wood: number; rope: number };
+  /** Strefa, w której stoi budowla, albo null. Działa na całej wyspie. */
+  buildings: Record<BuildingId, number | null>;
+  stats: { itemsCrafted: number; distanceTraveled: number; foodEaten: number };
+}
+
+export function newGame(seed: number): GameState {
+  const { weather, rng } = rollWeather(seed >>> 0);
+  return {
+    seed: seed >>> 0,
+    rng,
+    status: "playing",
+    day: 1,
+    zone: START.zone,
+    discovered: zones.map((_, id) => id === START.zone),
+    energy: MAX_ENERGY,
+    health: MAX_STAT,
+    hunger: MAX_STAT,
+    thirst: MAX_STAT,
+    inventory: START.items.map((slot) => ({ ...slot })),
+    weather,
+    raft: { wood: 0, rope: 0 },
+    buildings: { shelter: null, campfire: null },
+    stats: { itemsCrafted: 0, distanceTraveled: 0, foodEaten: 0 },
+  };
+}

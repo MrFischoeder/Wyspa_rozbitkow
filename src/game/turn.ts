@@ -1,0 +1,120 @@
+import { INVENTORY_SLOTS, MAX_STAT } from "./data/balance";
+import { items, type ItemId } from "./data/items";
+import type { RandomEventId } from "./data/randomEvents";
+import type { BuildingId } from "./data/recipes";
+import type { WeatherId } from "./data/weather";
+import { nextRandom } from "./rng";
+import type { GameState } from "./state";
+
+export type Rejection =
+  | "gameOver" | "noEnergy" | "notAdjacent" | "noFreshWater" | "missingItem" | "notFood"
+  | "missingMaterials" | "needsCampfire" | "alreadyBuilt" | "inventoryFull"
+  | "raftHasEnough" | "raftIncomplete";
+
+export type DamageCause = "animal" | "storm" | "hunger" | "thirst";
+
+/** Co się wydarzyło. Grafika i interfejs tylko na to reagują. */
+export type GameEvent =
+  | { type: "actionRejected"; reason: Rejection }
+  | { type: "moved"; from: number; to: number; firstVisit: boolean }
+  | { type: "itemFound"; itemId: ItemId; quantity: number }
+  | { type: "itemLost"; itemId: ItemId; quantity: number }
+  | { type: "nothingFound" }
+  | { type: "drank"; thirst: number }
+  | { type: "rested"; health: number; inShelter: boolean }
+  | { type: "consumed"; itemId: ItemId }
+  | { type: "itemCrafted"; itemId: ItemId }
+  | { type: "buildingBuilt"; buildingId: BuildingId; zone: number }
+  | { type: "raftSupplied"; itemId: "wood" | "rope"; quantity: number }
+  | { type: "randomEvent"; id: RandomEventId }
+  | { type: "damaged"; cause: DamageCause; amount: number }
+  | { type: "nightPassed"; sleptWell: boolean; health: number; hungerLost: number; thirstLost: number }
+  | { type: "dayStarted"; day: number; weather: WeatherId; thirst: number }
+  | { type: "gameWon" }
+  | { type: "gameLost"; cause: DamageCause };
+
+export interface TurnResult {
+  state: GameState;
+  events: GameEvent[];
+}
+
+/**
+ * Wykonuje akcję na kopii stanu. Akcja może zwrócić powód odmowy:
+ * wtedy stan zostaje bez zmian i nic nie kosztuje.
+ */
+export function takeTurn(state: GameState, energyCost: number, action: (turn: TurnResult) => Rejection | void): TurnResult {
+  const reject = (reason: Rejection): TurnResult => ({ state, events: [{ type: "actionRejected", reason }] });
+  if (state.status !== "playing") return reject("gameOver");
+  if (state.energy < energyCost) return reject("noEnergy");
+  const turn: TurnResult = { state: structuredClone(state), events: [] };
+  turn.state.energy -= energyCost;
+  const reason = action(turn);
+  return reason ? reject(reason) : turn;
+}
+
+// Pomocnicze funkcje poniżej zmieniają roboczą kopię z takeTurn, nigdy stan podany z zewnątrz.
+
+/** Prawda z podaną szansą w procentach. */
+export function chance({ state }: TurnResult, percent: number): boolean {
+  const roll = nextRandom(state.rng);
+  state.rng = roll.state;
+  return roll.value * 100 < percent;
+}
+
+/** Liczba całkowita z przedziału, razem z końcami. */
+export function randomInt({ state }: TurnResult, min: number, max: number): number {
+  const roll = nextRandom(state.rng);
+  state.rng = roll.state;
+  return min + Math.floor(roll.value * (max - min + 1));
+}
+
+/** Zmienia wskaźnik w granicach 0-100 i zwraca faktyczną zmianę. */
+export function changeStat({ state }: TurnResult, stat: "health" | "hunger" | "thirst", delta: number): number {
+  const before = state[stat];
+  state[stat] = Math.min(MAX_STAT, Math.max(0, before + delta));
+  return state[stat] - before;
+}
+
+export function damage(turn: TurnResult, amount: number, cause: DamageCause): void {
+  if (amount <= 0 || turn.state.status !== "playing") return;
+  turn.events.push({ type: "damaged", cause, amount: -changeStat(turn, "health", -amount) });
+  if (turn.state.health === 0) {
+    turn.state.status = "lost";
+    turn.events.push({ type: "gameLost", cause });
+  }
+}
+
+export function countItem(state: GameState, id: ItemId): number {
+  return state.inventory.reduce((sum, slot) => (slot.id === id ? sum + slot.quantity : sum), 0);
+}
+
+/** Dodaje przedmiot. Zwraca false, gdy nie ma wolnego miejsca. */
+export function addItem({ state }: TurnResult, id: ItemId, quantity: number): boolean {
+  const stack = items[id].stackable && state.inventory.find((slot) => slot.id === id);
+  if (stack) {
+    stack.quantity += quantity;
+    return true;
+  }
+  if (state.inventory.length >= INVENTORY_SLOTS) return false;
+  state.inventory.push({ id, quantity });
+  return true;
+}
+
+export function findItem(turn: TurnResult, itemId: ItemId, quantity: number): void {
+  const added = addItem(turn, itemId, quantity);
+  turn.events.push(added ? { type: "itemFound", itemId, quantity } : { type: "itemLost", itemId, quantity });
+}
+
+/** Zabiera przedmioty. Zwraca false i nic nie zmienia, gdy jest ich za mało. */
+export function removeItem({ state }: TurnResult, id: ItemId, quantity: number): boolean {
+  if (countItem(state, id) < quantity) return false;
+  let left = quantity;
+  for (const slot of state.inventory) {
+    if (slot.id !== id) continue;
+    const taken = Math.min(left, slot.quantity);
+    slot.quantity -= taken;
+    left -= taken;
+  }
+  state.inventory = state.inventory.filter((slot) => slot.quantity > 0);
+  return true;
+}

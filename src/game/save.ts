@@ -1,0 +1,76 @@
+import { INVENTORY_SLOTS, MAX_ENERGY, MAX_STAT, RAFT } from "./data/balance";
+import { items } from "./data/items";
+import { weathers } from "./data/weather";
+import { zones } from "./data/zones";
+import { newGame, type GameState } from "./state";
+
+/** Podnieś po każdej zmianie kształtu GameState. */
+export const SAVE_VERSION = 1;
+export const SAVE_KEY = "wyspa-rozbitkow.save";
+
+/** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
+export interface SaveStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+/** Zapisuje trwającą grę, a po wygranej lub śmierci kasuje zapis. Zwraca false, gdy się nie udało. */
+export function saveGame(store: SaveStore, state: GameState): boolean {
+  try {
+    if (state.status === "playing") store.setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, state }));
+    else store.removeItem(SAVE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Wczytuje zapis. Brak, uszkodzenie albo inna wersja dają null zamiast błędu. */
+export function loadGame(store: SaveStore): GameState | null {
+  try {
+    const data: unknown = JSON.parse(store.getItem(SAVE_KEY) ?? "null");
+    return isRecord(data) && data.version === SAVE_VERSION && isPlayableState(data.state) ? data.state : null;
+  } catch {
+    return null;
+  }
+}
+
+/** „Nowa gra”: od razu nadpisuje stary zapis, więc nic go już nie przywróci. */
+export function startNewGame(store: SaveStore, seed: number): GameState {
+  const state = newGame(seed);
+  saveGame(store, state);
+  return state;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isInt(value: unknown, min: number, max: number = Number.MAX_SAFE_INTEGER): boolean {
+  return Number.isSafeInteger(value) && (value as number) >= min && (value as number) <= max;
+}
+
+function isPlayableState(value: unknown): value is GameState {
+  if (!isRecord(value)) return false;
+  const { inventory, discovered, raft, buildings, stats } = value;
+  const isZone = (id: unknown) => isInt(id, 0, zones.length - 1);
+  return (
+    value.status === "playing" &&
+    isInt(value.seed, 0, 0xffffffff) &&
+    isInt(value.rng, 0, 0xffffffff) &&
+    isInt(value.day, 1) &&
+    isZone(value.zone) &&
+    isInt(value.energy, 0, MAX_ENERGY) &&
+    isInt(value.health, 1, MAX_STAT) &&
+    isInt(value.hunger, 0, MAX_STAT) &&
+    isInt(value.thirst, 0, MAX_STAT) &&
+    typeof value.weather === "string" && Object.hasOwn(weathers, value.weather) &&
+    Array.isArray(discovered) && discovered.length === zones.length && discovered.every((d) => typeof d === "boolean") &&
+    Array.isArray(inventory) && inventory.length <= INVENTORY_SLOTS &&
+    inventory.every((slot) => isRecord(slot) && typeof slot.id === "string" && Object.hasOwn(items, slot.id) && isInt(slot.quantity, 1)) &&
+    isRecord(raft) && isInt(raft.wood, 0, RAFT.materials.wood) && isInt(raft.rope, 0, RAFT.materials.rope) &&
+    isRecord(buildings) && [buildings.shelter, buildings.campfire].every((zone) => zone === null || isZone(zone)) &&
+    isRecord(stats) && [stats.itemsCrafted, stats.distanceTraveled, stats.foodEaten].every((n) => isInt(n, 0))
+  );
+}

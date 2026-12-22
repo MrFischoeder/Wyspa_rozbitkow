@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import { move } from "../src/game/actions";
+import { endDay } from "../src/game/night";
+import { loadGame, SAVE_KEY, SAVE_VERSION, saveGame, startNewGame, type SaveStore } from "../src/game/save";
+import { game } from "./helpers";
+
+function memoryStore(): SaveStore {
+  const data = new Map<string, string>();
+  return {
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => void data.set(key, value),
+    removeItem: (key) => void data.delete(key),
+  };
+}
+
+describe("zapis", () => {
+  it("odtwarza grę co do joty, razem z losowością", () => {
+    const store = memoryStore();
+    const state = move(game(), 1).state;
+    expect(saveGame(store, state)).toBe(true);
+    const loaded = loadGame(store);
+    expect(loaded).toEqual(state);
+    expect(endDay(loaded!)).toEqual(endDay(state));
+  });
+  it("wczytanie nie losuje pogody i nie dolewa wody (błąd 5)", () => {
+    const store = memoryStore();
+    saveGame(store, game({ weather: "rain", thirst: 40 }));
+    for (let i = 0; i < 5; i++) {
+      const loaded = loadGame(store)!;
+      expect(loaded).toMatchObject({ weather: "rain", thirst: 40 });
+      saveGame(store, loaded);
+    }
+  });
+  it("nowa gra zaczyna od dnia 1 także po zamknięciu strony (błąd 1)", () => {
+    const store = memoryStore();
+    let current = game({ day: 9 });
+    saveGame(store, current);
+    current = startNewGame(store, 5);
+    expect(loadGame(store)?.day).toBe(1);
+    saveGame(store, current); // zapis przy zamykaniu strony
+    expect(loadGame(store)?.day).toBe(1);
+  });
+  it.each(["won", "lost"] as const)("po zakończeniu gry (%s) zapis znika i nie wraca (błąd 1)", (status) => {
+    const store = memoryStore();
+    saveGame(store, game());
+    saveGame(store, game({ status }));
+    expect(loadGame(store)).toBeNull();
+    expect(store.getItem(SAVE_KEY)).toBeNull();
+  });
+  it("obcy, stary albo uszkodzony zapis nie wywala gry", () => {
+    const store = memoryStore();
+    const good = JSON.parse(JSON.stringify(game())) as Record<string, unknown>;
+    const broken: unknown[] = [
+      null, 5, "tekst", [], {},
+      { version: SAVE_VERSION },
+      { version: SAVE_VERSION + 1, state: good },
+      { version: SAVE_VERSION, state: { ...good, zone: 25 } },
+      { version: SAVE_VERSION, state: { ...good, health: null } },
+      { version: SAVE_VERSION, state: { ...good, weather: "toString" } },
+      { version: SAVE_VERSION, state: { ...good, inventory: [{ id: "laser", quantity: 1 }] } },
+      { version: SAVE_VERSION, state: { ...good, raft: undefined } },
+    ];
+    for (const data of broken) {
+      store.setItem(SAVE_KEY, JSON.stringify(data));
+      expect(loadGame(store)).toBeNull();
+    }
+    store.setItem(SAVE_KEY, "{uszkodzony");
+    expect(loadGame(store)).toBeNull();
+  });
+  it("brak miejsca lub dostępu do pamięci nie wywala gry", () => {
+    const fail = () => { throw new Error("brak dostępu"); };
+    const store: SaveStore = { getItem: fail, setItem: fail, removeItem: fail };
+    expect(saveGame(store, game())).toBe(false);
+    expect(loadGame(store)).toBeNull();
+    expect(startNewGame(store, 1).day).toBe(1);
+  });
+});

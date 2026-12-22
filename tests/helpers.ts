@@ -1,0 +1,22 @@
+import { newGame, type GameState } from "../src/game/state";
+import type { GameEvent, TurnResult } from "../src/game/turn";
+
+/** Zamrożony stan: każda próba zmiany zamiast kopiowania kończy się błędem. */
+export function freeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null) Object.values(value).forEach(freeze);
+  return Object.freeze(value);
+}
+
+export function game(changes: Partial<GameState> = {}): GameState {
+  return freeze({ ...newGame(1), weather: "cloudy" as const, ...changes });
+}
+
+export function eventsOf<T extends GameEvent["type"]>(result: TurnResult, type: T) {
+  return result.events.filter((e): e is Extract<GameEvent, { type: T }> => e.type === type);
+}
+
+export function rejection(result: TurnResult): string | undefined {
+  return eventsOf(result, "actionRejected")[0]?.reason;
+}
+
+export const seeds = (count: number) => Array.from({ length: count }, (_, i) => i + 1);
