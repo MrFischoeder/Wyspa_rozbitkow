@@ -1,4 +1,5 @@
 import { CAMP_RANGE, CLOCK, INVENTORY_SLOTS, MAX_STAT, PER_HOUR, type Effort } from "./data/balance";
+import type { AnimalId } from "./data/animals";
 import { items, type ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
 import type { WeatherId } from "./data/weather";
@@ -10,7 +11,7 @@ export type Rejection =
   | "missingMaterials" | "needsCampfire" | "alreadyBuilt" | "inventoryFull"
   | "notOnBeach" | "farFromRaft" | "alreadyGathered" | "raftHasEnough" | "raftIncomplete";
 
-export type DamageCause = "snake" | "storm" | "hunger" | "thirst";
+export type DamageCause = "snake" | "animal" | "storm" | "hunger" | "thirst";
 
 /** Co się wydarzyło. Grafika i interfejs tylko na to reagują. */
 export type GameEvent =
@@ -26,6 +27,9 @@ export type GameEvent =
   | { type: "buildingBuilt"; buildingId: BuildingId; zone: number }
   | { type: "raftSupplied"; itemId: "wood" | "rope"; quantity: number }
   | { type: "damaged"; cause: DamageCause; amount: number }
+  | { type: "attacked"; animal: AnimalId; amount: number }
+  /** Zwierzę podeszło, ale obóz je zatrzymał. */
+  | { type: "attackAvoided"; animal: AnimalId }
   | { type: "nightPassed"; sleptWell: boolean; sheltered: boolean; health: number; hungerLost: number; thirstLost: number }
   | { type: "dayStarted"; day: number; weather: WeatherId; thirst: number }
   | { type: "nightFell" }

@@ -1,7 +1,9 @@
+import { animals } from "../game/data/animals";
 import { items, type ItemId } from "../game/data/items";
 import { buildings } from "../game/data/recipes";
 import { weathers } from "../game/data/weather";
 import { zoneAt } from "../game/data/zones";
+import type { NightRisk } from "../game/night";
 import type { GameState } from "../game/state";
 import type { GameEvent, Rejection } from "../game/turn";
 
@@ -18,7 +20,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   raftIncomplete: "Tratwa nie jest jeszcze gotowa.",
   noFreshWater: "Tu nie ma słodkiej wody.",
 };
-const causes = { snake: "wąż", storm: "burza", hunger: "głód", thirst: "pragnienie" } as const;
+export const causes = { snake: "wąż", animal: "dzikie zwierzę", storm: "burza", hunger: "głód", thirst: "pragnienie" } as const;
 
 /** Tekst dla gracza albo null, gdy zdarzenia nie trzeba ogłaszać. */
 export function describe(event: GameEvent): string | null {
@@ -29,7 +31,9 @@ export function describe(event: GameEvent): string | null {
     case "drank": return event.thirst >= 1 ? `💧 Napojenie +${Math.round(event.thirst)}` : "Nie chce ci się pić.";
     case "moved": return event.firstVisit ? `Nowe miejsce: ${zoneAt(event.to).name}` : null;
     case "consumed": return `Zjedzone: ${items[event.itemId].name}`;
-    case "damaged": return event.cause === "snake" ? `🐍 Ukąsił cię wąż! Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
+    case "attacked": return `Nocny atak: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}! Zdrowie −${event.amount}`;
+    case "attackAvoided": return `Nocą krążyło tu zwierzę: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}. Obóz je odstraszył.`;
+    case "damaged": return event.cause === "animal" ? null : event.cause === "snake" ? `🐍 Ukąsił cię wąż! Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
     case "rested": return `💤 Odpoczynek: zdrowie +${event.health}`;
     case "itemDropped": return `Wyrzucone: ${items[event.itemId].name}`;
     case "itemCrafted": return `${items[event.itemId].icon} Gotowe: ${items[event.itemId].name}`;
@@ -39,6 +43,14 @@ export function describe(event: GameEvent): string | null {
     case "dayStarted": return `Dzień ${event.day}: ${weathers[event.weather].name.toLowerCase()}`;
     default: return null;
   }
+}
+
+/** Ostrzeżenie przed snem: kto grasuje, jak duże jest ryzyko i czego brakuje obozowi. */
+export function describeRisk({ animal, chance, shelter, campfire }: NightRisk): string {
+  if (chance === 0) return "Ogień i schronienie odstraszą zwierzęta. Śpisz bezpiecznie.";
+  const level = chance >= 50 ? "duże" : chance >= 20 ? "średnie" : "małe";
+  const missing = shelter ? "Obok nie ma ogniska." : campfire ? "Obok nie ma schronienia." : "Obok nie ma schronienia ani ogniska.";
+  return `${missing} ${animals[animal].icon} ${animals[animal].name} może zaatakować, ryzyko ${level}.`;
 }
 
 /** Od tej wartości głód i pragnienie świecą na czerwono. */
@@ -119,7 +131,7 @@ export function createHud(find: (id: string) => HTMLElement, onEat: (id: ItemId)
       const line = document.createElement("p");
       line.textContent = text;
       find("log").append(line);
-      while (find("log").childElementCount > 3) find("log").firstElementChild!.remove();
+      while (find("log").childElementCount > 4) find("log").firstElementChild!.remove();
       setTimeout(() => line.remove(), 3200);
     },
     setNotice(text) {

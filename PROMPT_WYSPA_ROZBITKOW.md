@@ -179,7 +179,6 @@ Balans drewna (decyzja właściciela): liczba drewna ma wynikać z potrzeb craft
 - Upływ czasu zabiera głód i pragnienie, a ciężka praca (rąbanie, zrywanie lian) około trzy razy więcej głodu niż lekka. Przy głodzie albo pragnieniu 0 nie da się ciężko pracować, ale jedzenia szukać można.
 - Czasy: palma 35 min, drzewo 45, połów 60, liana 25, jagody i liście 15, przejście na heks 20, wytwarzanie 20-40, schronienie 180. Liczby są w `src/game/data/balance.ts`, `nodes.ts` i `recipes.ts`.
 - W nocy można tylko jeść i spać. Kto kładzie się wcześniej, przesypia resztę dnia i też głodnieje.
-- Pomysł na później: nocą atakują dzikie zwierzęta, jeśli gracz nie ma dobrego obozu.
 
 ### Crafting, obóz i zapis (v0.7.0)
 
@@ -189,6 +188,14 @@ Balans drewna (decyzja właściciela): liczba drewna ma wynikać z potrzeb craft
 - Gra zapisuje się sama w przeglądarce. „Nowa gra” losuje nową wyspę. Adres z parametrami testowymi (`heks`, `x`, `godzina` itd.) nie czyta ani nie zmienia zapisu.
 - Pomiar balansu: automat, który zna mapę, zbiera 24 sztuki drewna na samą tratwę i 37 z obozem (plus 3 na start). W obu wersjach wygrywa 2. dnia.
 - Muszle nadal nie mają zastosowania.
+
+### Nocne ataki zwierząt (v0.8.0)
+
+- Na plaży grasuje dzik (45% szans na noc bez ochrony, 12-22 obrażeń), w dżungli pantera (70%, 20-35). Liczby są w `src/game/data/animals.ts`.
+- Ognisko obok zmniejsza szansę do około jednej trzeciej, schronienie do 60% i o połowę zmniejsza obrażenia. Oba razem chronią całkowicie.
+- Liczy się tylko obóz do 12 m od miejsca, w którym gracz śpi.
+- Przed snem gra pokazuje, kto grasuje, jak duże jest ryzyko i czego brakuje. Atak widać na ekranie.
+- Pomysły na później: ognisko na noc wymaga dołożenia drewna, a palisada daje dodatkową ochronę.
 
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 

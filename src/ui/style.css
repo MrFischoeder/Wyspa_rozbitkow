@@ -100,4 +100,4 @@ button.slot { box-shadow: inset 0 0 0 2px #5a9b52; }
 .do.plain { background: #ece4cf; }
 .do.sure { background: var(--accent); color: #fff; }
 .do.wide { width: 100%; min-height: 52px; margin-top: 14px; }
-.sailing :is(#action, #stick, #sleep, #craft-open, #messages) { display: none; }
+.cinematic :is(#action, #stick, #sleep, #craft-open, #notice) { display: none; }

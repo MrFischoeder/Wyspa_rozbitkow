@@ -3,14 +3,14 @@ import { consume, craft, drink, drop, gather, isRaftReady, launchRaft, move, res
 import { CLOCK, MINUTES, RAFT, REST } from "./game/data/balance";
 import { gatherNodes } from "./game/data/nodes";
 import { neighborOf, sides, zoneAt, zones } from "./game/data/zones";
-import { endDay } from "./game/night";
+import { endDay, nightRisk } from "./game/night";
 import { items } from "./game/data/items";
 import { recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
 import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
 import { newGame, type Place } from "./game/state";
 import { countItem, hasNearby, isNight, type Rejection, type TurnResult } from "./game/turn";
 import { createControls } from "./ui/controls";
-import { createHud, describe, duration } from "./ui/hud";
+import { causes, createHud, describe, describeRisk, duration } from "./ui/hud";
 import { createPanel } from "./ui/panel";
 import { createField, fieldOptions } from "./world/field";
 import { scatterField } from "./world/fieldItems";
@@ -145,17 +145,16 @@ function start(): void {
     element("stick").hidden = night;
     if (night) {
       panel.close();
-      element("night-text").textContent = hasNearby(state, "shelter")
-        ? "Masz obok schronienie, więc dobrze się wyśpisz. Możesz jeszcze coś zjeść."
-        : "Po ciemku nic nie zrobisz, a schronienia obok nie ma. Możesz coś zjeść i spać pod gołym niebem.";
+      element("night-text").textContent = `${describeRisk(nightRisk(state))} Możesz jeszcze coś zjeść.`;
     }
     if (state.status !== "playing") {
       panel.close();
+      const loss = result.events.find((e) => e.type === "gameLost");
       const won = state.status === "won", { itemsCrafted, distanceTraveled } = state.stats;
       element("end-title").textContent = won ? "Udało się! Wracasz do domu" : "Nie udało się przetrwać";
       element("end-text").textContent = won
         ? `Odpływasz z wyspy w ${state.day}. dniu.\nWykonane rzeczy: ${itemsCrafted}. Przejścia między heksami: ${distanceTraveled}.`
-        : `Twoja przygoda skończyła się w ${state.day}. dniu.`;
+        : `Twoja przygoda skończyła się w ${state.day}. dniu.${loss ? `\nPrzyczyna: ${causes[loss.cause]}.` : ""}`;
       element("end").hidden = false;
       element("again").focus();
     }
@@ -241,7 +240,7 @@ function start(): void {
     world.walker.setBlocks([]);
     sailing = { from: { x: place.x + way.x * 8, z: place.z + way.z * 8 }, to: { x: place.x + way.x * 48, z: place.z + way.z * 48 }, turn: Math.atan2(way.x, way.z), time: 0 };
     view.lookAt(sailing.from, sailing.to);
-    document.body.classList.add("sailing");
+    document.body.classList.add("cinematic");
     fade.classList.remove("on");
     await pause(motion.matches ? 30 : SAIL_SECONDS * 1000);
     apply(result);
@@ -321,13 +320,34 @@ function start(): void {
   }
   action.addEventListener("click", () => void act());
   window.addEventListener("keydown", (e) => { if ((e.code === "KeyE" || e.code === "Space") && !e.repeat && !(e.target instanceof HTMLButtonElement)) void act(); });
+  /** Skąd wybiega zwierzę: z przodu, trochę z boku, żeby gracz go nie zasłaniał. */
+  function ambush(): Point {
+    const way = inFront(), facing = Math.atan2(way.x, way.z);
+    const spots = [11, 8, 5.5].flatMap((away) => [0.42, -0.42, 0.6, -0.6, 0.25, -0.25].map((side) => ({ x: player.x + Math.sin(facing + side) * away, z: player.z + Math.cos(facing + side) * away })));
+    return spots.find((spot) => world.walker.clearLine(player, spot)) ?? spots.at(-6)!;
+  }
+
   async function sleep(): Promise<void> {
     if (busy || state.status !== "playing") return;
     busy = true;
     element("fade-text").textContent = hasNearby(state, "shelter") ? "Śpisz w schronieniu…" : "Noc pod gołym niebem…";
     fade.classList.add("on");
+    element("night").hidden = true;
     await pause(motion.matches ? 30 : 1500);
-    apply(endDay(state));
+    const result = endDay(state), attack = result.events.find((e) => e.type === "attacked");
+    if (attack) {
+      view.setTime(CLOCK.dusk, true);
+      document.body.classList.add("cinematic");
+      fade.classList.remove("on");
+      await view.attack(attack.animal, ambush(), player, () => {
+        hud.flash();
+        hud.say(describe(attack)!);
+      });
+      fade.classList.add("on");
+      await pause(motion.matches ? 30 : 500);
+      document.body.classList.remove("cinematic");
+    }
+    apply(result);
     fade.classList.remove("on");
     busy = false;
   }
@@ -336,7 +356,7 @@ function start(): void {
   element("sleep").addEventListener("click", () => {
     if (performance.now() - sleepAsked < 4000) return void sleep();
     sleepAsked = performance.now();
-    hud.say("Prześpisz resztę dnia. Dotknij jeszcze raz, żeby potwierdzić.");
+    hud.say(`Prześpisz resztę dnia. ${describeRisk(nightRisk(state))} Dotknij jeszcze raz, żeby potwierdzić.`);
   });
   element("night-sleep").addEventListener("click", () => void sleep());
   element("again").addEventListener("click", restart);

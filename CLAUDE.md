@@ -2,7 +2,7 @@
 
 Przeglądarkowa gra survivalowa 3D low-poly. Pełny plan, zasady gry i etapy: `PROMPT_WYSPA_ROZBITKOW.md`. Przeczytaj go przed pracą.
 
-**Stan:** etapy 0-3 zrobione, potem zmiana kierunku na chodzenie po wielkich heksach (rozdział 7 planu). Działa siedem heksów, przejścia i dżungla. Od v0.6.0 kosztem czynności jest czas (zegar, noc, głód), a nie energia. Od v0.7.0 jest crafting, obóz działający tylko w pobliżu, tratwa, zapis i wygrana. Następne kroki wybiera właściciel: nocne ataki zwierząt i trudniejsze zdobywanie jedzenia (rozdział 7). Dawny widok z lotu ptaka jest w historii gita (commit 07ce7e4). Aktualizuj tę linię po każdym etapie.
+**Stan:** etapy 0-3 zrobione, potem zmiana kierunku na chodzenie po wielkich heksach (rozdział 7 planu). Działa siedem heksów, przejścia i dżungla. Od v0.6.0 kosztem czynności jest czas (zegar, noc, głód), a nie energia. Od v0.7.0 jest crafting, obóz działający tylko w pobliżu, tratwa, zapis i wygrana. Od v0.8.0 są nocne ataki zwierząt. Następny krok wybiera właściciel, np. trudniejsze zdobywanie jedzenia (rozdział 7). Dawny widok z lotu ptaka jest w historii gita (commit 07ce7e4). Aktualizuj tę linię po każdym etapie.
 
 ## Zasady
 

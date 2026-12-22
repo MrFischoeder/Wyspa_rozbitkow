@@ -34,6 +34,8 @@ export interface Walker {
   insideRock(x: number, y: number, z: number): boolean;
   /** Równe, wolne miejsce na budowlę, najbliżej wskazanego kierunku. Null, gdy w pobliżu jest za ciasno. */
   clearSpot(from: Point, direction: Point, radius: number): Point | null;
+  /** Czy między punktami nie ma drzew, skał, budowli ani głębokiej wody. */
+  clearLine(from: Point, to: Point): boolean;
   /** Budowle gracza, na które nie da się wejść. */
   setBlocks(blocks: readonly Block[]): void;
   /** Usuwa rzecz z mapy razem z jej kolizją. */
@@ -124,6 +126,14 @@ export function createWalker(field: Field, items: readonly FieldItem[]): Walker 
         }
       }
       return null;
+    },
+    clearLine(from, to) {
+      const steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 0.7);
+      for (let i = 1; i <= steps; i++) {
+        const p = { x: from.x + ((to.x - from.x) * i) / steps, z: from.z + ((to.z - from.z) * i) / steps };
+        if (field.heightAt(p.x, p.z) < WADE_DEPTH || [...around(p), ...blocks].some((o) => o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 0.5)) return false;
+      }
+      return true;
     },
     setBlocks: (next) => { blocks = next; },
     remove: (id) => { removed.add(id); },

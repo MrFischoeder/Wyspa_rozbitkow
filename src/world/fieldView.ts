@@ -1,7 +1,9 @@
-import { AmbientLight, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer } from "three";
+import { AmbientLight, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer } from "three";
 import { createCastaway } from "../models/objects";
 import type { Block, Walker } from "./walker";
+import type { AnimalId } from "../game/data/animals";
 import type { GameState } from "../game/state";
+import { createAnimal } from "../models/animals";
 import { createCampView } from "./campView";
 import { daylightAt, type Daylight } from "./daylight";
 import type { Field } from "./field";
@@ -31,8 +33,10 @@ export interface FieldView {
   sail(at: Point, turn: number, now: number): void;
   /** Rysuje klatkę. `moved` to droga przebyta od poprzedniej klatki. */
   render(now: number, dt: number, player: Point, moved: number): void;
-  /** Ustawia godzinę. Światło i zegar dochodzą do niej płynnie. */
-  setTime(minute: number): void;
+  /** Nocny atak: zwierzę wybiega z ciemności i skacze na gracza. */
+  attack(animal: AnimalId, from: Point, player: Point, onHit: () => void): Promise<void>;
+  /** Ustawia godzinę. Światło i zegar dochodzą do niej płynnie, chyba że ma się zmienić od razu. */
+  setTime(minute: number, instant?: boolean): void;
   /** Godzina widoczna teraz na ekranie. */
   shownMinute(): number;
   resize(width: number, height: number): void;
@@ -52,6 +56,8 @@ const EYE = 1.7;
 const CHOPS = 3;
 const CHOP_SECONDS = 0.55;
 const FALL_SECONDS = 1.1;
+/** Sekundy kolejnych części nocnego ataku. */
+const ATTACK = { stare: 0.9, run: 1.5, retreat: 1.1 };
 const SHADOW_REACH = 42;
 
 export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => boolean): FieldView {
@@ -128,6 +134,28 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
     }
   };
 
+  let beastAttack: { beast: Group; from: Point; player: Point; time: number; hit: boolean; onHit: () => void; done: () => void } | null = null;
+  const stepAttack = (dt: number) => {
+    if (!beastAttack) return;
+    const { beast, from, player } = beastAttack;
+    beastAttack.time += dt;
+    // Chwila grozy w miejscu, bieg, skok i odwrót.
+    const { time } = beastAttack, run = Math.min(1, Math.max(0, time - ATTACK.stare) / ATTACK.run), away = Math.min(1, Math.max(0, time - ATTACK.stare - ATTACK.run) / ATTACK.retreat);
+    const length = Math.hypot(player.x - from.x, player.z - from.z), near = 1 - 1.5 / length;
+    // Przy ograniczonych animacjach zwierzę od razu stoi obok.
+    const at = reducedMotion() ? near : near * run * run - away * 0.12;
+    beast.position.set(from.x + (player.x - from.x) * at, 0, from.z + (player.z - from.z) * at);
+    const leap = reducedMotion() ? 0 : run < 0.8 ? Math.abs(Math.sin(run * 16)) * 0.16 * (run > 0 ? 1 : 0) : Math.sin(((run - 0.8) / 0.2) * Math.PI) * 0.7;
+    beast.position.y = height(beast.position) + leap;
+    beast.rotation.x = run > 0.8 && run < 1 && !reducedMotion() ? -0.35 : 0;
+    if (run >= 1 && !beastAttack.hit) { beastAttack.hit = true; beastAttack.onHit(); }
+    if (away >= 1) {
+      const { done } = beastAttack;
+      beastAttack = null;
+      done();
+    }
+  };
+
   const last = { x: Infinity, z: 0 };
   return {
     enter(world, gathered, player, startYaw) {
@@ -186,6 +214,7 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
       } else if (!work) castaway.pose(null);
       last.x = player.x; last.z = player.z;
       stepWork(dt);
+      stepAttack(dt);
 
       look.set(player.x, y + EYE, player.z);
       eye.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
@@ -215,7 +244,25 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
       markerMaterial.opacity = reducedMotion() ? 0.85 : 0.65 + Math.sin(now * 4) * 0.25;
       renderer.render(scene, camera);
     },
-    setTime(next) { minute = next; },
+    attack(id, from, player, onHit) {
+      const { body, eyes } = createAnimal(id), fur = new MeshLambertMaterial({ vertexColors: true, flatShading: true }), glow = new MeshBasicMaterial({ vertexColors: true, fog: false });
+      const beast = new Group().add(new Mesh(body, fur), new Mesh(eyes, glow));
+      beast.scale.setScalar(1.15);
+      beast.rotation.y = Math.atan2(player.x - from.x, player.z - from.z);
+      castaway.group.rotation.y = beast.rotation.y + Math.PI;
+      scene.add(beast);
+      return new Promise((done) => {
+        beastAttack = { beast, from, player, time: 0, hit: false, onHit, done: () => {
+          scene.remove(beast);
+          for (const thing of [body, eyes, fur, glow]) thing.dispose();
+          done();
+        } };
+      });
+    },
+    setTime(next, instant = false) {
+      minute = next;
+      if (instant) shown = next;
+    },
     shownMinute: () => shown,
     resize(width, heightPx) {
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
