@@ -248,6 +248,23 @@ Wyspa jest częścią archipelagu, a łódź buduje się po to, żeby docierać 
 
 Wraki na lądzie i kontenery (samolot w lesie, statki na plaży) są odłożone na później.
 
+### Energia, żywy zegar i budowanie modułowe (decyzja właściciela, po v0.12.0)
+
+Ta zmiana ma pierwszeństwo przed zalanymi tunelami. Zastępuje zasadę "czas zamiast energii" z v0.6.0. Kolejność:
+
+**A. Energia i zegar, który płynie sam.**
+
+- Akcje kosztują energię postaci oraz czas gry.
+- Dzień i noc zmieniają się same przez cały czas, także gdy postać stoi.
+- Energia spada zawsze, a gdy postać stoi, spada wolniej.
+- Do ustalenia: co gracz może robić w nocy, jak długo trwa doba, jak wraca energia i czy zegar staje przy otwartym panelu.
+
+**B. Modułowa baza (później).** Tryb budowania otwiera plan, na którym zaznacza się pomieszczenia, ściany i piętra. Potem na ziemi widać obrys domu i wybiera się miejsce budowy.
+
+**C. Modułowa tratwa (później).** Tak samo jak dom. Nie będzie osobnych typów łodzi: rozbudowuje się tratwę o pomieszczenia, żagle, wiosła, silnik i podobne części. Do ustalenia: co zastąpi kuter jako warunek powrotu do domu i co stanie się z łodziami w starych zapisach.
+
+**D. Przechowywanie (w przyszłości).** Skrzynie i inne pojemniki w bazie i na łodzi oraz plecak.
+
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 
 Gra ma zmierzać w stronę prawdziwej walki o przetrwanie: zaczyna brakować jedzenia, więc gracz ryzykuje i przeszukuje kolejne miejsca. Liczb z rozdziałów 4 i 5 na razie nie zmieniamy. Do ustalenia z właścicielem po etapie 3:
