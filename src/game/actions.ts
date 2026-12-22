@@ -27,7 +27,7 @@ export function move(state: GameState, to: number): TurnResult {
 
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: { id: number; kind: NodeKind }): TurnResult {
-  const { minutes, effort, gives, min, max, chance: percent } = gatherNodes[node.kind];
+  const { minutes, effort, gives, min, max, chance: percent, regrowDays } = gatherNodes[node.kind];
   return takeTurn(state, { minutes, effort }, (turn) => {
     const taken = state.gathered[state.zone] ?? [];
     if (taken.includes(node.id)) return "alreadyGathered";
@@ -41,7 +41,8 @@ export function gather(state: GameState, node: { id: number; kind: NodeKind }): 
     const quantity = randomInt(turn, min, max) + bonus;
     if (!addItem(turn, itemId, quantity)) return "inventoryFull";
     turn.state.gathered[state.zone] = [...taken, node.id];
-    turn.events.push({ type: "itemFound", itemId, quantity });
+    if (regrowDays !== undefined) turn.state.regrowing.push({ zone: state.zone, id: node.id, day: state.day + regrowDays });
+    turn.events.push({ type: "itemFound", itemId, quantity, ...(regrowDays !== undefined && { regrowDays }) });
   });
 }
 
@@ -134,10 +135,25 @@ export function supplyRaft(state: GameState, itemId: "wood" | "rope", spot?: Spo
   });
 }
 
+/** Pakuje na tratwę jedną sztukę trwałego jedzenia. Tratwa musi już stać. */
+export function packFood(state: GameState, itemId: ItemId): TurnResult {
+  return takeTurn(state, { minutes: MINUTES.packFood }, (turn) => {
+    const { restores, spoils } = items[itemId];
+    if (!restores?.hunger) return "notFood";
+    if (spoils) return "foodWouldSpoil";
+    if (!isNear(state, state.raft.place)) return "farFromRaft";
+    if (state.raft.food >= RAFT.food) return "raftHasEnough";
+    if (!removeItem(turn, itemId, 1)) return "missingItem";
+    turn.state.raft.food = Math.min(RAFT.food, state.raft.food + restores.hunger);
+    turn.events.push({ type: "raftSupplied", itemId, quantity: 1 });
+  });
+}
+
 export function isRaftReady(state: GameState): boolean {
   return (
     state.raft.wood >= RAFT.materials.wood &&
     state.raft.rope >= RAFT.materials.rope &&
+    state.raft.food >= RAFT.food &&
     RAFT.tools.every((id) => countItem(state, id) > 0)
   );
 }

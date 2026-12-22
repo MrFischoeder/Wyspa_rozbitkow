@@ -9,7 +9,7 @@ import type { GameState, Place } from "./state";
 export type Rejection =
   | "gameOver" | "night" | "tooHungry" | "tooThirsty" | "notAdjacent" | "noFreshWater" | "missingItem" | "notFood"
   | "missingMaterials" | "needsCampfire" | "alreadyBuilt" | "inventoryFull"
-  | "notOnBeach" | "farFromRaft" | "alreadyGathered" | "raftHasEnough" | "raftIncomplete";
+  | "foodWouldSpoil" | "notOnBeach" | "farFromRaft" | "alreadyGathered" | "raftHasEnough" | "raftIncomplete";
 
 export type DamageCause = "snake" | "animal" | "storm" | "hunger" | "thirst";
 
@@ -17,15 +17,17 @@ export type DamageCause = "snake" | "animal" | "storm" | "hunger" | "thirst";
 export type GameEvent =
   | { type: "actionRejected"; reason: Rejection }
   | { type: "moved"; from: number; to: number; firstVisit: boolean }
-  | { type: "itemFound"; itemId: ItemId; quantity: number }
+  | { type: "itemFound"; itemId: ItemId; quantity: number; regrowDays?: number }
   | { type: "nothingFound" }
+  | { type: "foodSpoiled"; itemId: ItemId; quantity: number }
+  | { type: "foodRegrown"; zones: number[] }
   | { type: "drank"; thirst: number }
   | { type: "rested"; health: number; inShelter: boolean }
   | { type: "itemDropped"; itemId: ItemId; quantity: number }
   | { type: "consumed"; itemId: ItemId }
   | { type: "itemCrafted"; itemId: ItemId }
   | { type: "buildingBuilt"; buildingId: BuildingId; zone: number }
-  | { type: "raftSupplied"; itemId: "wood" | "rope"; quantity: number }
+  | { type: "raftSupplied"; itemId: ItemId; quantity: number }
   | { type: "damaged"; cause: DamageCause; amount: number }
   | { type: "attacked"; animal: AnimalId; amount: number }
   /** Zwierzę podeszło, ale obóz je zatrzymał. */

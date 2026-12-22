@@ -25,12 +25,12 @@ export const CLOCK = {
 
 /** Ile głodu i pragnienia zabiera godzina. Ciężka praca zabiera więcej. */
 export const PER_HOUR = {
-  light: { hunger: 2, thirst: 3 },
-  hard: { hunger: 6, thirst: 7 },
+  light: { hunger: 4, thirst: 3 },
+  hard: { hunger: 10, thirst: 7 },
 };
 export type Effort = keyof typeof PER_HOUR;
 
-export const MINUTES = { move: 20, rest: 120, drink: 5, supplyRaft: 10 };
+export const MINUTES = { move: 20, rest: 120, drink: 5, supplyRaft: 10, packFood: 2 };
 
 export const SNAKE_BITE = { min: 5, max: 19 };
 export const DRINK_THIRST = 40;
@@ -50,11 +50,13 @@ export const NIGHT = {
   health: 10,
   healthInShelter: 15,
   healthBadSleep: 5,
-  starvationDamage: 15,
+  starvationDamage: 25,
   dehydrationDamage: 20,
 };
 
 export const RAFT = {
   materials: { wood: 20, rope: 5 },
+  /** Zapas na drogę, liczony w sytości. To 6 gotowanych ryb albo 15 kokosów. */
+  food: 360,
   tools: ["axe", "knife", "fishingRod"] satisfies ItemId[],
 };

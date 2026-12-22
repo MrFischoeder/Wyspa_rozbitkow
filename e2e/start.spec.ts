@@ -221,7 +221,7 @@ test("narzędzia, obóz i powrót do zapisanej gry", async ({ page }, info) => {
 
 test("tratwa, wygrana i nowa gra", async ({ page }, info) => {
   const errors = collectErrors(page);
-  await resume(page, { day: 9, inventory: [{ id: "wood", quantity: 20 }, { id: "rope", quantity: 5 }, { id: "axe", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "fishingRod", quantity: 1 }] });
+  await resume(page, { day: 9, inventory: [{ id: "wood", quantity: 20 }, { id: "rope", quantity: 5 }, { id: "axe", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "fishingRod", quantity: 1 }, { id: "cookedFish", quantity: 6 }] });
   await page.getByRole("button", { name: "Twórz" }).click();
   await page.getByRole("tab", { name: "Tratwa" }).click();
   await expect(page.getByRole("button", { name: "Odpłyń z wyspy" })).toBeDisabled();
@@ -231,6 +231,11 @@ test("tratwa, wygrana i nowa gra", async ({ page }, info) => {
   await page.getByRole("button", { name: "Zamknij" }).click();
   await expect(page.locator("#action")).toContainText("Lina");
   await page.locator("#action").click();
+  // Na końcu przycisk proponuje spakowanie jedzenia, po jednej sztuce.
+  for (const packed of [0, 60, 120, 180, 240, 300]) {
+    await expect(page.locator("#action")).toContainText(`zapas ${packed}/360`, { timeout: 15_000 });
+    await page.locator("#action").click();
+  }
   await expect(page.locator("#action")).toContainText("Odpłyń", { timeout: 15_000 });
   await page.waitForTimeout(800);
   await page.screenshot({ path: `test-results/tratwa-${info.project.name}.png` });
@@ -286,4 +291,22 @@ for (const [name, zone] of [["dzik na plaży", 0], ["pantera w dżungli", 1]] as
 test("w pełnym obozie noc jest bezpieczna", async ({ page }) => {
   await resume(page, { minute: 1200, buildings: (["shelter", "campfire"] as const).map((id, i) => ({ id, zone: 0, x: beach.x + 3 - i * 6, z: beach.z, turn: 0 })) });
   await expect(page.locator("#night-text")).toContainText("Śpisz bezpiecznie");
+});
+
+test("jedzenie psuje się w nocy, a zebrane odrasta na mapie", async ({ page }) => {
+  const errors = collectErrors(page);
+  const coconut = items.find((o) => o.kind === "coconut")!;
+  await resume(page, {
+    position: { x: coconut.x, z: coconut.z + 1 }, minute: 1200, gathered: { 0: [coconut.id] }, regrowing: [{ zone: 0, id: coconut.id, day: 2 }],
+    inventory: [{ id: "fish", quantity: 1 }], buildings: (["shelter", "campfire"] as const).map((id, i) => ({ id, zone: 0, x: coconut.x + 5, z: coconut.z + i * 5, turn: 0 })),
+  });
+  await expect(page.locator("#night-text")).toContainText("zepsują się do rana");
+  await page.getByRole("button", { name: "Śpij do rana" }).click();
+  await expect(page.locator("#log")).toContainText("Zepsuło się w nocy", { timeout: 20_000 });
+  await expect(page.locator('#bag [data-item="fish"]')).toHaveCount(0);
+  // Kokos wrócił i da się go podnieść.
+  await expect(page.locator("#action")).toContainText("Kokos");
+  await page.locator("#action").click();
+  await expect(page.locator("#log")).toContainText("odrośnie za 7 dni");
+  expect(errors).toEqual([]);
 });

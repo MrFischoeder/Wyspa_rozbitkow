@@ -40,8 +40,8 @@ export function createFlames(): BufferGeometry {
   ]);
 }
 
-/** Tratwa w budowie: liczba belek i lin rośnie z odłożonymi materiałami, a żagiel pojawia się na końcu. */
-export function createRaft({ wood, rope }: { wood: number; rope: number }): BufferGeometry {
+/** Tratwa w budowie: liczba belek i lin rośnie z odłożonymi materiałami, skrzynie to zapas jedzenia, a żagiel pojawia się na końcu. */
+export function createRaft({ wood, rope, food }: { wood: number; rope: number; food: number }): BufferGeometry {
   const logs = 8, laid = wood * logs, parts: BufferGeometry[] = [];
   for (const z of [-1.2, 1.2]) parts.push(part(new CylinderGeometry(0.09, 0.09, 3, 5), palette.trunkDark, { at: [0, 0.1, z], rotate: [0, 0, Math.PI / 2] }));
   for (let i = 0; i < Math.ceil(laid); i++) {
@@ -49,6 +49,8 @@ export function createRaft({ wood, rope }: { wood: number; rope: number }): Buff
   }
   const ties = Math.round(rope * 5);
   for (let i = 0; i < ties; i++) parts.push(part(new BoxGeometry(2.95, 0.07, 0.1), palette.vine, { at: [0, 0.5, -1.4 + i * 0.7] }));
+  // Skrzynie z zapasem jedzenia.
+  for (let i = 0; i < Math.ceil(food * 4); i++) parts.push(part(new BoxGeometry(0.5, 0.42, 0.5), i % 2 ? palette.plank : palette.plankDark, { at: [i % 2 ? 0.95 : -0.95, 0.72, i < 2 ? 0.95 : 0.3], rotate: [0, i * 0.2, 0] }));
   if (wood >= 1 && rope >= 1) {
     parts.push(part(new CylinderGeometry(0.07, 0.09, 3.2, 5), palette.trunkDark, { at: [0, 1.95, -0.5] }));
     parts.push(part(new CylinderGeometry(0.05, 0.05, 2.2, 5), palette.trunkDark, { at: [0, 3.2, -0.42], rotate: [0, 0, Math.PI / 2] }));

@@ -17,6 +17,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   alreadyBuilt: "To już stoi obok.",
   notOnBeach: "Tratwę buduje się na plaży, przy samej wodzie.",
   farFromRaft: "Trzeba stać przy tratwie.",
+  foodWouldSpoil: "Świeże jedzenie zepsuje się w drodze.",
   raftIncomplete: "Tratwa nie jest jeszcze gotowa.",
   noFreshWater: "Tu nie ma słodkiej wody.",
 };
@@ -26,7 +27,8 @@ export const causes = { snake: "wąż", animal: "dzikie zwierzę", storm: "burza
 export function describe(event: GameEvent): string | null {
   switch (event.type) {
     case "actionRejected": return rejections[event.reason] ?? null;
-    case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}`;
+    case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}${event.regrowDays ? ` · ${event.itemId === "fish" ? "ryby wrócą" : "odrośnie"} za ${event.regrowDays} dni` : ""}`;
+    case "foodSpoiled": return `Zepsuło się w nocy: ${items[event.itemId].icon} ${items[event.itemId].name} × ${event.quantity}`;
     case "nothingFound": return "Tym razem się nie udało.";
     case "drank": return event.thirst >= 1 ? `💧 Napojenie +${Math.round(event.thirst)}` : "Nie chce ci się pić.";
     case "moved": return event.firstVisit ? `Nowe miejsce: ${zoneAt(event.to).name}` : null;
@@ -131,7 +133,7 @@ export function createHud(find: (id: string) => HTMLElement, onEat: (id: ItemId)
       const line = document.createElement("p");
       line.textContent = text;
       find("log").append(line);
-      while (find("log").childElementCount > 4) find("log").firstElementChild!.remove();
+      while (find("log").childElementCount > 5) find("log").firstElementChild!.remove();
       setTimeout(() => line.remove(), 3200);
     },
     setNotice(text) {

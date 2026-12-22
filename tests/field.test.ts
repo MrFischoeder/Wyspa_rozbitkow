@@ -126,13 +126,14 @@ describe.each(maps)("seed %i, heks %i", (seed, zone) => {
     expect(count("stone")).toBeGreaterThan(15);
     if (options.biome === "beach") {
       expect(count("driftwood")).toBe(6);
-      for (const kind of ["coconut", "fish"]) expect(count(kind), kind).toBeGreaterThanOrEqual(8);
+      expect(count("coconut")).toBeGreaterThanOrEqual(5);
+      expect(count("fish")).toBeGreaterThanOrEqual(2);
       expect(count("palm")).toBeGreaterThan(250);
       expect(count("snake")).toBe(0);
     } else {
-      expect(count("berryBush")).toBeGreaterThan(20);
+      expect(count("berryBush")).toBeGreaterThanOrEqual(6);
       expect(count("vine")).toBeGreaterThan(6);
-      expect(count("snake")).toBeGreaterThan(18);
+      expect(count("snake")).toBeGreaterThan(14);
       expect(count("tree")).toBeGreaterThan(700);
       // Jeziorko: na środku woda, na brzegu sucho.
       const { x, z } = field.pond!;

@@ -13,6 +13,8 @@ export interface Item {
   stackable: boolean;
   /** Ile przywraca po zjedzeniu lub wypiciu. */
   restores?: { hunger?: number; thirst?: number; health?: number };
+  /** Świeże jedzenie psuje się w nocy. */
+  spoils?: boolean;
   /** Premia do zbierania, gdy narzędzie jest w ekwipunku. */
   gatherBonus?: {
     /** Dodatkowe sztuki z danej rzeczy na mapie. */
@@ -24,8 +26,8 @@ export interface Item {
 
 export const items: Record<ItemId, Item> = {
   coconut: { name: "Kokos", icon: "🥥", category: "food", stackable: true, restores: { hunger: 25, thirst: 10 } },
-  fish: { name: "Ryba", icon: "🐟", category: "food", stackable: true, restores: { hunger: 40 } },
-  berries: { name: "Jagody", icon: "🫐", category: "food", stackable: true, restores: { hunger: 15 } },
+  fish: { name: "Ryba", icon: "🐟", category: "food", stackable: true, restores: { hunger: 35 }, spoils: true },
+  berries: { name: "Jagody", icon: "🫐", category: "food", stackable: true, restores: { hunger: 15 }, spoils: true },
   water: { name: "Woda pitna", icon: "💧", category: "food", stackable: true, restores: { thirst: 50 } },
   cookedFish: { name: "Gotowana ryba", icon: "🍖", category: "food", stackable: true, restores: { hunger: 60, health: 5 } },
   wood: { name: "Drewno", icon: "🪵", category: "material", stackable: true },

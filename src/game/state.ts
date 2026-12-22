@@ -47,8 +47,10 @@ export interface GameState {
   weather: WeatherId;
   /** Numery rzeczy zabranych lub ściętych na mapie, osobno dla każdego heksu. */
   gathered: Record<number, number[]>;
-  /** Materiały odłożone na tratwę. Nie ma ich już w ekwipunku. */
-  raft: { wood: number; rope: number; /** Miejsce budowy, od pierwszej odłożonej rzeczy. */ place: Place | null };
+  /** Zebrane jedzenie, które odrośnie podanego dnia. Do tego czasu jest też w `gathered`. */
+  regrowing: { zone: number; id: number; day: number }[];
+  /** Rzeczy odłożone na tratwę. Nie ma ich już w ekwipunku. Jedzenie liczy się w sytości. */
+  raft: { wood: number; rope: number; food: number; /** Miejsce budowy, od pierwszej odłożonej rzeczy. */ place: Place | null };
   /** Budowle działają tylko w pobliżu, patrz `isNear`. */
   buildings: Building[];
   stats: { itemsCrafted: number; distanceTraveled: number; foodEaten: number };
@@ -71,7 +73,8 @@ export function newGame(seed: number): GameState {
     inventory: START.items.map((slot) => ({ ...slot })),
     weather,
     gathered: {},
-    raft: { wood: 0, rope: 0, place: null },
+    regrowing: [],
+    raft: { wood: 0, rope: 0, food: 0, place: null },
     buildings: [],
     stats: { itemsCrafted: 0, distanceTraveled: 0, foodEaten: 0 },
   };

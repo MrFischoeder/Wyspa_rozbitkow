@@ -1,9 +1,10 @@
 import { CLOCK, NIGHT } from "./data/balance";
 import { animals, nightAnimals, PROTECTION, type AnimalId } from "./data/animals";
+import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { zoneAt } from "./data/zones";
 import type { GameState } from "./state";
-import { changeStat, damage, passTime, hasNearby, randomInt, takeTurn, type TurnResult } from "./turn";
+import { changeStat, damage, passTime, countItem, hasNearby, randomInt, removeItem, takeTurn, type TurnResult } from "./turn";
 import { rollWeather } from "./weather";
 
 export interface NightRisk {
@@ -32,6 +33,23 @@ function nightAttack(turn: TurnResult, { animal, chance, shelter }: NightRisk): 
   damage(turn, amount, "animal");
 }
 
+/** Świeże jedzenie nie doczeka rana. */
+function spoilFood(turn: TurnResult): void {
+  for (const itemId of Object.keys(items) as ItemId[]) {
+    const quantity = items[itemId].spoils ? countItem(turn.state, itemId) : 0;
+    if (quantity > 0 && removeItem(turn, itemId, quantity)) turn.events.push({ type: "foodSpoiled", itemId, quantity });
+  }
+}
+
+/** Zebrane jedzenie wraca na mapę, gdy przyjdzie jego dzień. */
+function regrow(turn: TurnResult): void {
+  const { state } = turn, ready = state.regrowing.filter(({ day }) => day <= state.day);
+  if (ready.length === 0) return;
+  state.regrowing = state.regrowing.filter(({ day }) => day > state.day);
+  for (const { zone, id } of ready) state.gathered[zone] = (state.gathered[zone] ?? []).filter((taken) => taken !== id);
+  turn.events.push({ type: "foodRegrown", zones: [...new Set(ready.map(({ zone }) => zone))] });
+}
+
 /** Noc i początek następnego dnia. Kto kładzie się przed zmrokiem, ten przesypia resztę dnia i też głodnieje. O utracie pragnienia i burzy decyduje pogoda kończącego się dnia. */
 export function endDay(state: GameState): TurnResult {
   return takeTurn(state, { minutes: 0 }, (turn) => {
@@ -57,6 +75,8 @@ export function endDay(state: GameState): TurnResult {
     if (next.thirst === 0) damage(turn, NIGHT.dehydrationDamage, "thirst");
     if (next.status !== "playing") return;
 
+    spoilFood(turn);
+    regrow(turn);
     const roll = rollWeather(next.rng);
     next.rng = roll.rng;
     next.weather = roll.weather;

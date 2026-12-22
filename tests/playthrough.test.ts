@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { consume, craft, drink, drop, launchRaft, move, gather, rest, snakeBite, supplyRaft, walk } from "../src/game/actions";
-import { CLOCK, INVENTORY_SLOTS, RAFT } from "../src/game/data/balance";
+import { consume, craft, drink, drop, launchRaft, move, packFood, gather, rest, snakeBite, supplyRaft, walk } from "../src/game/actions";
+import { CLOCK, INVENTORY_SLOTS, NIGHT, PER_HOUR, RAFT } from "../src/game/data/balance";
 import { items, type ItemId } from "../src/game/data/items";
 import { recipes, type RecipeId } from "../src/game/data/recipes";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
@@ -8,7 +8,7 @@ import { isAdjacent, zones } from "../src/game/data/zones";
 import { endDay } from "../src/game/night";
 import { loadGame, saveGame } from "../src/game/save";
 import { newGame, type GameState, type Position } from "../src/game/state";
-import { countItem, hasNearby, isNight, type TurnResult } from "../src/game/turn";
+import { countItem, hasNearby, isNear, isNight, type TurnResult } from "../src/game/turn";
 import { createRng } from "../src/game/rng";
 import { createField, fieldOptions, insideHex } from "../src/world/field";
 import { scatterField, type FieldItem } from "../src/world/fieldItems";
@@ -20,7 +20,7 @@ const fields = zones.map((_, zone) => createField(fieldOptions(7, zone)));
 const ponds = fields.map((field) => field.pond);
 const world = fields.map((field) => scatterField(field).filter((o): o is FieldItem & { kind: NodeKind } => isNode(o) && insideHex(o)));
 
-interface Tally { metres: number; wood: number }
+interface Tally { metres: number; wood: number; hungryNights: number }
 
 /** Prosty gracz, który zna mapę. Korzysta tylko z akcji dostępnych dla człowieka. */
 function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
@@ -41,17 +41,23 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     tally.wood += countItem(result.state, "wood") - has("wood");
     return result;
   };
-  const travel = (biome: "beach" | "jungle") => {
+  const travel = (to: number) => {
+    // Środkowy heks sąsiaduje ze wszystkimi, więc każda droga ma najwyżej dwa przejścia.
+    const next = isAdjacent(state.zone, to) ? to : 1;
     tally.metres += 300;
-    const result = move(state, zones.findIndex((zone, id) => isAdjacent(state.zone, id) && zone.biome === biome));
+    const result = move(walk(state, (300 / WALK_SPEED) * CLOCK.perWalkedSecond).state, next);
+    if (rejection(result) === "night") return endDay(state);
     return { ...result, state: { ...result.state, position: { x: -290, z: 0 } } };
   };
   const inJungle = zones[state.zone]!.biome === "jungle";
-  if (state.hunger < 60) {
-    const food = (["fish", "coconut", "berries"] as const).find((id) => has(id) > 0);
+  if (state.hunger < 45) {
+    const food = (["berries", "fish", "coconut", "cookedFish"] as const).find((id) => has(id) > 0);
     if (food) return consume(state, food);
   }
-  if (isNight(state)) return endDay(state);
+  if (isNight(state)) {
+    if (state.hunger <= NIGHT.hungerLoss) tally.hungryNights++;
+    return endDay(state);
+  }
   const shelter = state.buildings.find((b) => b.id === "shelter" && b.zone === state.zone);
   if (shelter && state.minute + (distance(shelter) / WALK_SPEED) * CLOCK.perWalkedSecond > CLOCK.dusk - 50) return hasNearby(state, "shelter") ? endDay(state) : goTo(shelter);
   // Do jeziorka trzeba dojść, więc bot pije tylko wtedy, gdy naprawdę musi.
@@ -74,25 +80,41 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
   for (const goal of goals) for (const [id, quantity] of Object.entries(recipes[goal].requirements)) need[id as keyof typeof need] += quantity;
   if (has("rope") < need.rope && has("leaf") >= need.leaf + 5) return craft(state, "rope");
   if (goals.length === 0 && has("wood") >= need.wood && has("rope") >= need.rope) {
-    if (inJungle) return travel("beach");
+    const missing = RAFT.food - raft.food;
+    // Zapas z kokosów z kilku plaż, z dokładką dla siebie.
+    if (has("coconut") * 25 < missing) {
+      const coconut = find("coconut");
+      if (coconut) return take(coconut);
+      if (state.hunger < 45 && inJungle) { const bush = find("berryBush"); if (bush) return take(bush); }
+      const left = (zone: number) => world[zone]!.filter((o) => o.kind === "coconut" && !(state.gathered[zone] ?? []).includes(o.id)).length;
+      const beaches = zones.map((_, id) => id).filter((id) => id !== state.zone && left(id) > 0).sort((a, b) => Number(isAdjacent(state.zone, b)) - Number(isAdjacent(state.zone, a)) || left(b) - left(a));
+      if (beaches[0] !== undefined) return travel(beaches[0]);
+      return endDay(state);
+    }
+    const site = raft.place?.zone ?? 0;
+    if (state.zone !== site) return travel(site);
+    if (raft.place && !isNear(state, raft.place)) return goTo(raft.place);
     if (need.wood > 0) return supplyRaft(state, "wood");
     if (need.rope > 0) return supplyRaft(state, "rope");
+    if (missing > 0) return packFood(state, "coconut");
     return launchRaft(state);
   }
   const wanted: NodeKind[] = [];
-  if (has("berries") + has("coconut") < 4) wanted.push("berryBush", "coconut");
+  // Kokosy się nie psują, a jagody bot zrywa dopiero, gdy jest głodny.
+  wanted.push("coconut");
+  if (state.hunger < 60 && has("berries") === 0) wanted.push("berryBush");
   if (has("stone") < need.stone) wanted.push("stone");
   if (has("rope") < need.rope || has("leaf") < need.leaf) wanted.push("leafPlant");
   if (has("rope") < need.rope && has("leaf") >= need.leaf) wanted.push("vine");
   if (has("wood") < need.wood) wanted.push("driftwood");
   const free = find(...wanted);
   if (free) return take(free);
-  if (!inJungle) return travel("jungle");
+  if (!inJungle) return travel(1);
   return take(find("tree")!);
 }
 
 const START_AT = createField(fieldOptions(7, 0)).start;
-function playToEnd(seed: number, wantsCamp = false, tally: Tally = { metres: 0, wood: 0 }): GameState {
+function playToEnd(seed: number, wantsCamp = false, tally: Tally = { metres: 0, wood: 0, hungryNights: 0 }): GameState {
   let state: GameState = freeze({ ...newGame(seed), position: START_AT });
   for (let turn = 0; turn < 2000 && state.status === "playing"; turn++) {
     const result = play(state, wantsCamp, tally);
@@ -102,11 +124,31 @@ function playToEnd(seed: number, wantsCamp = false, tally: Tally = { metres: 0, 
   return state;
 }
 
+describe("ile jedzenia daje wyspa", () => {
+  /** Sytość na dzień z jednego heksu, gdy gracz zbiera wszystko, co odrasta, i gotuje ryby. */
+  const perDay = (zone: number) => world[zone]!.reduce((sum, { kind }) => {
+    const { gives, min, max, regrowDays } = gatherNodes[kind];
+    if (!regrowDays) return sum;
+    const id = gives[0]! === "fish" ? "cookedFish" : gives[0]!;
+    return sum + ((min + max) / 2) * items[id].restores!.hunger! / regrowDays;
+  }, 0);
+  const daily = (PER_HOUR.light.hunger * (CLOCK.dusk - CLOCK.dawn)) / 60 + NIGHT.hungerLoss;
+  it("jeden heks nie wyżywi gracza, trzeba wędrować", () => {
+    for (let zone = 0; zone < zones.length; zone++) {
+      if (process.env.BALANCE) console.log(`${zones[zone]!.name}: ${Math.round(perDay(zone))} sytości na dzień, potrzeba ${daily}`);
+      expect(perDay(zone)).toBeLessThan(daily);
+    }
+  });
+  it("cała wyspa daje dość, żeby przeżyć i odłożyć zapas", () => {
+    expect(zones.reduce((sum, _, zone) => sum + perDay(zone), 0)).toBeGreaterThan(daily * 2);
+  });
+});
+
 describe("cała rozgrywka", () => {
   it.each([["prosto do tratwy", false], ["z obozem", true]])("automatyczny gracz wygrywa zwykłymi akcjami: %s", (name, wantsCamp) => {
     const tallies: Tally[] = [];
     const games = seeds(100).map((seed) => {
-      const tally = { metres: 0, wood: 0 };
+      const tally = { metres: 0, wood: 0, hungryNights: 0 };
       tallies.push(tally);
       return playToEnd(seed, wantsCamp, tally);
     });
@@ -116,7 +158,7 @@ describe("cała rozgrywka", () => {
     if (process.env.BALANCE) {
       const days = won.map((g) => g.day).sort((a, b) => a - b);
       const mean = (pick: (t: Tally) => number) => Math.round(tallies.reduce((sum, t) => sum + pick(t), 0) / tallies.length);
-      console.log(`${name}: wygrane ${won.length}/100, dni: ${days[0]} - mediana ${days[days.length >> 1]} - ${days.at(-1)}, sam marsz ${mean((t) => t.metres / WALK_SPEED / 60)} min, zebrane drewno ${mean((t) => t.wood)}`);
+      console.log(`${name}: wygrane ${won.length}/100, dni: ${days[0]} - mediana ${days[days.length >> 1]} - ${days.at(-1)}, sam marsz ${mean((t) => t.metres / WALK_SPEED / 60)} min, zebrane drewno ${mean((t) => t.wood)}, głodne noce ${tallies.reduce((sum, t) => sum + t.hungryNights, 0) / 100}`);
     }
     expect(won.length).toBeGreaterThan(75);
   });
@@ -148,6 +190,7 @@ it("przypadkowe klikanie nigdy nie psuje stanu", () => {
         () => craft(state, pick(Object.keys(recipes) as RecipeId[])),
         () => supplyRaft(state, pick(["wood", "rope"])),
         () => launchRaft(state),
+        () => packFood(state, pick(Object.keys(items) as ItemId[])),
         () => drop(state, pick(Object.keys(items) as ItemId[])),
         () => ({ state: { ...state, position: { x: random() * 40, z: 0 } }, events: [] }),
         () => endDay(state),

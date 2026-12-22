@@ -197,13 +197,22 @@ Balans drewna (decyzja właściciela): liczba drewna ma wynikać z potrzeb craft
 - Przed snem gra pokazuje, kto grasuje, jak duże jest ryzyko i czego brakuje. Atak widać na ekranie.
 - Pomysły na później: ognisko na noc wymaga dołożenia drewna, a palisada daje dodatkową ochronę.
 
+### Trudniejsze jedzenie (v0.9.0)
+
+- Mało jedzenia: na plaży do 7 kokosów i 4 ławice ryb, w dżungli do 8 krzaków jagód, zwykle z wężem obok.
+- Zebrane jedzenie odrasta: kokosy po 7 dniach, ryby i jagody po 6. Drewno, kamienie i liście nie wracają.
+- Świeże ryby i jagody psują się w nocy. Kokosy i gotowane ryby nie.
+- Lekka godzina zabiera 4 sytości, ciężka 10. Głód 0 w nocy zabiera 25 zdrowia.
+- Żaden heks sam nie wyżywi gracza (65 sytości na dzień z plaży, 50 z dżungli, potrzeba 71). Pilnuje tego test.
+- Na tratwę potrzebny jest zapas 360 sytości z trwałego jedzenia: 6 gotowanych ryb albo 15 kokosów.
+- Zapis z v0.8.0 wczytuje się dalej, tylko rzeczy na mapie wracają na swoje miejsca.
+- Pomiar: automat, który zna mapę, wygrywa 2. dnia, a z obozem 3. dnia. Człowiek musi szukać, więc potrzebuje więcej.
+
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 
 Gra ma zmierzać w stronę prawdziwej walki o przetrwanie: zaczyna brakować jedzenia, więc gracz ryzykuje i przeszukuje kolejne miejsca. Liczb z rozdziałów 4 i 5 na razie nie zmieniamy. Do ustalenia z właścicielem po etapie 3:
 
 - większa mapa, z większą liczbą stref niż 25
-- jedzenie w strefie się kończy i powoli odrasta
-- wysiłek, np. budowa łodzi, wymaga zapasu jedzenia
 - dżungla i jaskinie dają więcej, ale są groźniejsze
 - część materiałów na łódź tylko w jaskiniach i w dżungli
 

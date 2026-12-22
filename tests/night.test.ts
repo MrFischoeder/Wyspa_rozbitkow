@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { weathers } from "../src/game/data/weather";
+import { gather } from "../src/game/actions";
+import { gatherNodes } from "../src/game/data/nodes";
 import { animals } from "../src/game/data/animals";
 import { endDay, nightRisk } from "../src/game/night";
 import { newGame } from "../src/game/state";
@@ -23,7 +25,7 @@ describe("noc", () => {
     expect(eventsOf(result, "dayStarted")[0]?.day).toBe(2);
   });
   it("wczesne pójście spać nie oszczędza jedzenia", () => {
-    expect(endDay(game({ minute: 600 })).state.hunger).toBe(100 - 20 - 15);
+    expect(endDay(game({ minute: 600 })).state.hunger).toBe(100 - 40 - 15);
   });
   it("schronienie działa tylko wtedy, gdy śpi się obok", () => {
     expect(night({ health: 50, buildings: sheltered, position: { x: 30, z: 0 } })).toMatchObject({ sheltered: false, health: 10 });
@@ -38,16 +40,36 @@ describe("noc", () => {
     expect(night({ health: 50, hunger: 30 })).toMatchObject({ sleptWell: false, health: 5 });
     expect(night({ health: 50, thirst: 30, buildings: sheltered })).toMatchObject({ sleptWell: false, health: 5 });
   });
-  it("głód zabiera 15, a pragnienie 20 zdrowia", () => {
-    expect(endDay(game({ health: 50, hunger: 15 })).state.health).toBe(50 + 5 - 15);
+  it("głód zabiera 25, a pragnienie 20 zdrowia", () => {
+    expect(endDay(game({ health: 50, hunger: 15 })).state.health).toBe(50 + 5 - 25);
     expect(endDay(game({ health: 50, thirst: 20 })).state.health).toBe(50 + 5 - 20);
-    expect(endDay(game({ health: 50, hunger: 0, thirst: 0 })).state.health).toBe(50 + 5 - 35);
+    expect(endDay(game({ health: 50, hunger: 0, thirst: 0 })).state.health).toBe(50 + 5 - 45);
   });
   it("może zabić i wtedy nowy dzień się nie zaczyna", () => {
     const result = endDay(game({ health: 10, hunger: 0 }));
     expect(result.state).toMatchObject({ health: 0, status: "lost" });
     expect(result.events.at(-1)).toEqual({ type: "gameLost", cause: "hunger" });
     expect(eventsOf(result, "dayStarted")).toHaveLength(0);
+  });
+});
+
+describe("jedzenie po nocy", () => {
+  it("świeże ryby i jagody się psują, a kokosy i gotowane ryby nie", () => {
+    const result = endDay(game({ inventory: [{ id: "fish", quantity: 2 }, { id: "berries", quantity: 3 }, { id: "coconut", quantity: 1 }, { id: "cookedFish", quantity: 1 }] }));
+    expect(result.state.inventory).toEqual([{ id: "coconut", quantity: 1 }, { id: "cookedFish", quantity: 1 }]);
+    expect(eventsOf(result, "foodSpoiled").map((e) => [e.itemId, e.quantity])).toEqual([["fish", 2], ["berries", 3]]);
+  });
+  it("zebrane jedzenie odrasta w swoim dniu, a drewno nie", () => {
+    const picked = gather(gather(morning({ rng: quiet }), { id: 4, kind: "coconut" }).state, { id: 7, kind: "driftwood" }).state;
+    let state = { ...picked, hunger: 100, thirst: 100 };
+    for (let day = 2; day <= 1 + gatherNodes.coconut.regrowDays!; day++) {
+      expect(state.gathered[0]).toEqual([4, 7]);
+      const result = endDay({ ...state, health: 100, hunger: 100, thirst: 100, zone: 1, rng: quiet });
+      state = result.state;
+      expect(eventsOf(result, "foodRegrown")).toEqual(day <= gatherNodes.coconut.regrowDays! ? [] : [{ type: "foodRegrown", zones: [0] }]);
+    }
+    expect(state.gathered[0]).toEqual([7]);
+    expect(state.regrowing).toEqual([]);
   });
 });
 

@@ -1,10 +1,10 @@
 import "./ui/style.css";
-import { consume, craft, drink, drop, gather, isRaftReady, launchRaft, move, rest, snakeBite, supplyRaft, walk } from "./game/actions";
+import { consume, craft, drink, drop, gather, isRaftReady, launchRaft, move, packFood, rest, snakeBite, supplyRaft, walk } from "./game/actions";
 import { CLOCK, MINUTES, RAFT, REST } from "./game/data/balance";
 import { gatherNodes } from "./game/data/nodes";
 import { neighborOf, sides, zoneAt, zones } from "./game/data/zones";
 import { endDay, nightRisk } from "./game/night";
-import { items } from "./game/data/items";
+import { items, type ItemId } from "./game/data/items";
 import { recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
 import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
 import { newGame, type Place } from "./game/state";
@@ -145,7 +145,7 @@ function start(): void {
     element("stick").hidden = night;
     if (night) {
       panel.close();
-      element("night-text").textContent = `${describeRisk(nightRisk(state))} Możesz jeszcze coś zjeść.`;
+      element("night-text").textContent = `${describeRisk(nightRisk(state))} ${state.inventory.some(({ id }) => items[id].spoils) ? "Świeże ryby i jagody zepsują się do rana, zjedz je teraz." : "Możesz jeszcze coś zjeść."}`;
     }
     if (state.status !== "playing") {
       panel.close();
@@ -228,6 +228,10 @@ function start(): void {
     if (spot) view.lookAt(player, spot);
   }
 
+  function pack(id: ItemId): void {
+    if (!busy && apply(packFood(state, id))) showCamp();
+  }
+
   async function sail(): Promise<void> {
     const result = launchRaft(state), place = state.raft.place;
     if (busy || !place || problemOf(result)) return;
@@ -258,6 +262,8 @@ function start(): void {
     craft: (id) => void make(id),
     supplyProblem,
     supply: (id) => void supply(id),
+    packProblem: (id) => problemOf(packFood(state, id)),
+    packFood: pack,
     launchProblem: () => problemOf(launchRaft(state)),
     launch: () => void sail(),
     eat: (id) => { if (!busy) apply(consume(state, id)); },
@@ -348,6 +354,12 @@ function start(): void {
       document.body.classList.remove("cinematic");
     }
     apply(result);
+    // Jedzenie odrosło na tym heksie, więc ustawiamy je na nowo, póki trwa zaciemnienie.
+    if (state.status === "playing" && result.events.some((e) => e.type === "foodRegrown" && e.zones.includes(state.zone))) {
+      const way = inFront();
+      world = load(state.zone);
+      show(Math.atan2(-way.x, -way.z));
+    }
     fade.classList.remove("on");
     busy = false;
   }
@@ -384,6 +396,9 @@ function start(): void {
       if (isRaftReady(state)) return { verb: "Odpłyń", detail: "Tratwa gotowa", run: () => void sail() };
       const id = (["wood", "rope"] as const).find((id) => state.raft[id] < RAFT.materials[id] && countItem(state, id) > 0);
       if (id) return { verb: "Dołóż", detail: `${items[id].name} · ${duration(MINUTES.supplyRaft)}`, run: () => void supply(id) };
+      // Jedzenie proponujemy na końcu, bo wcześniej może się bardziej przydać graczowi.
+      const food = (["cookedFish", "coconut"] as const).find((id) => countItem(state, id) > 0);
+      if (food && state.raft.food < RAFT.food && (["wood", "rope"] as const).every((id) => state.raft[id] >= RAFT.materials[id])) return { verb: "Zapakuj", detail: `${items[food].name} · zapas ${state.raft.food}/${RAFT.food}`, run: () => pack(food) };
     }
     return null;
   };

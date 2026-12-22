@@ -48,7 +48,7 @@ export function createCampView(): CampView {
           fires.push(put(flames, building, field, glow));
         }
       }
-      if (raft.place?.zone === zone) raftMesh = put(createRaft({ wood: raft.wood / RAFT.materials.wood, rope: raft.rope / RAFT.materials.rope }), raft.place, field);
+      if (raft.place?.zone === zone) raftMesh = put(createRaft({ wood: raft.wood / RAFT.materials.wood, rope: raft.rope / RAFT.materials.rope, food: raft.food / RAFT.food }), raft.place, field);
     },
     update(now, minute, player, still) {
       const distance = (fire: Mesh) => Math.hypot(fire.position.x - player.x, fire.position.z - player.z);

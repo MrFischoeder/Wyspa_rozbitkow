@@ -84,8 +84,9 @@ export function scatterField(field: Field): FieldItem[] {
     place("driftwood", { count: 6, gap: 1.4, apart: 12, radius: 0, scale: [0.9, 1.4], fits: (p) => shore(p) > 1 && shore(p) < 16 });
     place("shell", { count: 60, gap: 2, radius: 0, scale: [0.9, 1.4], fits: (p) => shore(p) > -3 && shore(p) < 14 });
     place("stone", { count: 45, gap: 2, radius: 0, scale: [0.9, 1.3], fits: (p) => shore(p) > 20 && by(p, 9, "rock", "spire") });
-    place("coconut", { count: 24, gap: 1.4, apart: 6, radius: 0, scale: [1, 1.2], fits: (p) => by(p, 4.5, "palm") });
-    place("fish", { count: 12, gap: 1.4, apart: 22, radius: 0, scale: [1, 1.3], y: 0, fits: (p) => shore(p) < -4 && shore(p) > -7.5 });
+    // Jedzenia jest mało i wolno odrasta. Kokosy leżą przy brzegu, żeby dało się je znaleźć, idąc wzdłuż plaży.
+    place("coconut", { count: 7, gap: 1.4, apart: 35, radius: 0, scale: [1.3, 1.6], fits: (p) => shore(p) < 60 && by(p, 4.5, "palm") });
+    place("fish", { count: 4, gap: 1.4, apart: 60, radius: 0, scale: [1, 1.3], y: 0, fits: (p) => shore(p) < -4 && shore(p) > -7.5 });
     place("leafPlant", { count: 5, gap: 1.4, apart: 14, radius: 0, scale: [1, 1.4], fits: (p) => open(p) && shore(p) > 60 && grove(p) > 0 });
     // Na końcu to, co może rosnąć w pozostałych miejscach.
     place("bush", { count: 520, gap: 2.6, radius: 0, scale: [1, 2.2], fits: (p) => open(p) && shore(p) > 30 && grove(p) > -0.1 });
@@ -93,13 +94,13 @@ export function scatterField(field: Field): FieldItem[] {
   } else {
     place("tree", { count: 1450, gap: 4, radius: 0.4, scale: [2.2, 3.9], fits: (p) => open(p) && shore(p) > 22 && (grove(p) > -0.22 || rng() < 0.12) });
     place("palm", { count: 130, gap: 4.2, radius: 0.35, scale: [1.8, 2.7], fits: (p) => open(p) && (shore(p) < 45 ? shore(p) > 12 : !far(p, field.pond, 42)) });
-    // Jedzenia i materiałów jest tu więcej niż na plaży, ale większości jagód pilnują węże.
-    place("berryBush", { count: 34, gap: 1.4, apart: 14, radius: 0, scale: [1.2, 1.6], fits: (p) => open(p) && shore(p) > 30 });
+    // Materiałów jest tu więcej niż na plaży, a jagód pilnują węże.
+    place("berryBush", { count: 8, gap: 1.4, apart: 55, radius: 0, scale: [1.2, 1.6], fits: (p) => open(p) && shore(p) > 30 });
     place("leafPlant", { count: 14, gap: 1.4, apart: 20, radius: 0, scale: [1.1, 1.7], fits: (p) => open(p) && shore(p) > 25 });
     place("vine", { count: 10, gap: 1.4, apart: 20, radius: 0, scale: [1, 1.2], fits: (p) => by(p, 4, "tree") && shore(p) > 30 });
     place("stone", { count: 40, gap: 2, radius: 0, scale: [0.9, 1.3], fits: (p) => shore(p) > 20 && by(p, 9, "rock", "spire") });
-    place("snake", { count: 24, gap: 1.6, apart: 14, radius: 0, scale: [1, 1.3], fits: (p) => by(p, 4, "berryBush") && insideHex(p, 25) });
-    place("snake", { count: 14, gap: 1.6, apart: 30, radius: 0, scale: [1, 1.3], fits: (p) => open(p) && shore(p) > 30 && insideHex(p, 25) });
+    place("snake", { count: 8, gap: 1.6, apart: 14, radius: 0, scale: [1, 1.3], fits: (p) => by(p, 4, "berryBush") && insideHex(p, 25) });
+    place("snake", { count: 18, gap: 1.6, apart: 30, radius: 0, scale: [1, 1.3], fits: (p) => open(p) && shore(p) > 30 && insideHex(p, 25) });
     // Na końcu to, co może rosnąć w pozostałych miejscach.
     place("bush", { count: 1500, gap: 2.2, radius: 0, scale: [1.1, 2.7], fits: (p) => open(p) && shore(p) > 22 && grove(p) > -0.35 });
     place("flowers", { count: 500, gap: 1.5, radius: 0, scale: [1, 1.7], fits: (p) => shore(p) > 25 && grove(p) < 0 });

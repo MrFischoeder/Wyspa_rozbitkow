@@ -25,5 +25,5 @@ export const recipes: Record<RecipeId, Recipe> = {
   rope: { category: "tools", purpose: "Potrzebna do schronienia, wędki i tratwy.", minutes: 20, requirements: { leaf: 5 }, result: { kind: "item", id: "rope" } },
   shelter: { category: "building", purpose: "Lepszy sen i ochrona przed burzą. Zwierzęta atakują rzadziej i słabiej.", minutes: 180, requirements: { wood: 8, leaf: 10, rope: 2 }, result: { kind: "building", id: "shelter" } },
   campfire: { category: "building", purpose: "Odstrasza nocne zwierzęta i pozwala gotować ryby. Razem ze schronieniem daje pełne bezpieczeństwo.", minutes: 40, requirements: { wood: 5, stone: 3 }, result: { kind: "building", id: "campfire" } },
-  cookedFish: { category: "food", purpose: "Syci bardziej niż surowa i leczy.", minutes: 20, requirements: { fish: 1 }, needsCampfire: true, result: { kind: "item", id: "cookedFish" } },
+  cookedFish: { category: "food", purpose: "Syci bardziej niż surowa, leczy i się nie psuje. Nadaje się na zapas.", minutes: 20, requirements: { fish: 1 }, needsCampfire: true, result: { kind: "item", id: "cookedFish" } },
 };
