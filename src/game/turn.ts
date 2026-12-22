@@ -1,14 +1,14 @@
-import { CLOCK, INVENTORY_SLOTS, MAX_STAT, PER_HOUR, type Effort } from "./data/balance";
+import { CAMP_RANGE, CLOCK, INVENTORY_SLOTS, MAX_STAT, PER_HOUR, type Effort } from "./data/balance";
 import { items, type ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
 import type { WeatherId } from "./data/weather";
 import { nextRandom } from "./rng";
-import type { GameState } from "./state";
+import type { GameState, Place } from "./state";
 
 export type Rejection =
   | "gameOver" | "night" | "tooHungry" | "tooThirsty" | "notAdjacent" | "noFreshWater" | "missingItem" | "notFood"
   | "missingMaterials" | "needsCampfire" | "alreadyBuilt" | "inventoryFull"
-  | "alreadyGathered" | "raftHasEnough" | "raftIncomplete";
+  | "notOnBeach" | "farFromRaft" | "alreadyGathered" | "raftHasEnough" | "raftIncomplete";
 
 export type DamageCause = "snake" | "storm" | "hunger" | "thirst";
 
@@ -20,12 +20,13 @@ export type GameEvent =
   | { type: "nothingFound" }
   | { type: "drank"; thirst: number }
   | { type: "rested"; health: number; inShelter: boolean }
+  | { type: "itemDropped"; itemId: ItemId; quantity: number }
   | { type: "consumed"; itemId: ItemId }
   | { type: "itemCrafted"; itemId: ItemId }
   | { type: "buildingBuilt"; buildingId: BuildingId; zone: number }
   | { type: "raftSupplied"; itemId: "wood" | "rope"; quantity: number }
   | { type: "damaged"; cause: DamageCause; amount: number }
-  | { type: "nightPassed"; sleptWell: boolean; health: number; hungerLost: number; thirstLost: number }
+  | { type: "nightPassed"; sleptWell: boolean; sheltered: boolean; health: number; hungerLost: number; thirstLost: number }
   | { type: "dayStarted"; day: number; weather: WeatherId; thirst: number }
   | { type: "nightFell" }
   | { type: "gameWon" }
@@ -59,6 +60,15 @@ export function takeTurn(state: GameState, { minutes, effort = "light" }: { minu
 }
 
 export const isNight = (state: GameState) => state.minute >= CLOCK.dusk;
+
+/** Czy gracz stoi blisko danego miejsca. */
+export function isNear({ zone, position }: GameState, place: Place | null): boolean {
+  return place !== null && position !== null && place.zone === zone && Math.hypot(place.x - position.x, place.z - position.z) <= CAMP_RANGE;
+}
+
+export function hasNearby(state: GameState, id: BuildingId): boolean {
+  return state.buildings.some((building) => building.id === id && isNear(state, building));
+}
 
 /** Przesuwa zegar i zabiera tyle sytości, ile kosztuje ten czas. */
 export function passTime(turn: TurnResult, minutes: number, effort: Effort = "light"): void {

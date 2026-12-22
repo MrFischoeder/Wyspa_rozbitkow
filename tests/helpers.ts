@@ -1,4 +1,5 @@
-import { newGame, type GameState } from "../src/game/state";
+import type { BuildingId } from "../src/game/data/recipes";
+import { newGame, type Building, type GameState } from "../src/game/state";
 import type { GameEvent, TurnResult } from "../src/game/turn";
 
 /** Zamrożony stan: każda próba zmiany zamiast kopiowania kończy się błędem. */
@@ -8,8 +9,11 @@ export function freeze<T>(value: T): T {
 }
 
 export function game(changes: Partial<GameState> = {}): GameState {
-  return freeze({ ...newGame(1), weather: "cloudy" as const, ...changes });
+  return freeze({ ...newGame(1), weather: "cloudy" as const, position: { x: 0, z: 0 }, ...changes });
 }
+
+/** Budowla kilka kroków od gracza z `game()`. */
+export const nearby = (id: BuildingId, zone = 0): Building => ({ id, zone, x: 3, z: 0, turn: 0 });
 
 export function eventsOf<T extends GameEvent["type"]>(result: TurnResult, type: T) {
   return result.events.filter((e): e is Extract<GameEvent, { type: T }> => e.type === type);

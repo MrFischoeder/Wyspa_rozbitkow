@@ -17,6 +17,10 @@ const BUCKET = 8;
 /** Po przejściu gracz staje tak daleko od krawędzi, żeby od razu nie wrócić. */
 const EDGE_INSET = 5;
 
+export interface Block extends Point {
+  radius: number;
+}
+
 export interface Walker {
   /** Przesuwa punkt w zadanym kierunku. Ślizga się po przeszkodach i nie wychodzi z heksu. */
   step(from: Point, direction: Point, dt: number): Point;
@@ -28,6 +32,10 @@ export interface Walker {
   arrival(wish: Point): Point;
   /** Czy punkt leży w dużej skale. Kamera nie może tam stanąć. */
   insideRock(x: number, y: number, z: number): boolean;
+  /** Równe, wolne miejsce na budowlę, najbliżej wskazanego kierunku. Null, gdy w pobliżu jest za ciasno. */
+  clearSpot(from: Point, direction: Point, radius: number): Point | null;
+  /** Budowle gracza, na które nie da się wejść. */
+  setBlocks(blocks: readonly Block[]): void;
   /** Usuwa rzecz z mapy razem z jej kolizją. */
   remove(id: number): void;
 }
@@ -37,6 +45,7 @@ export const isNode = (item: FieldItem): item is FieldItem & { kind: NodeKind } 
 
 export function createWalker(field: Field, items: readonly FieldItem[]): Walker {
   const buckets = new Map<string, FieldItem[]>(), removed = new Set<number>();
+  let blocks: readonly Block[] = [];
   for (const item of items) {
     if (item.radius === 0 && !isTarget(item) && item.kind !== "snake") continue;
     const key = `${Math.floor(item.x / BUCKET)},${Math.floor(item.z / BUCKET)}`;
@@ -60,7 +69,7 @@ export function createWalker(field: Field, items: readonly FieldItem[]): Walker 
       const dx = direction.x * speed * slow * dt, dz = direction.z * speed * slow * dt;
       const to = [{ x: from.x + dx, z: from.z + dz }, { x: from.x + dx, z: from.z }, { x: from.x, z: from.z + dz }].find((p) => allowed(from, p));
       if (!to) return from;
-      for (const o of around(to)) {
+      for (const o of [...around(to), ...blocks]) {
         if (o.radius === 0) continue;
         const gap = o.radius + BODY, d = Math.hypot(to.x - o.x, to.z - o.z);
         if (d >= gap || d === 0) continue;
@@ -92,13 +101,31 @@ export function createWalker(field: Field, items: readonly FieldItem[]): Walker 
         const count = Math.max(1, Math.round(r * 2));
         for (let i = 0; i < count; i++) {
           const angle = (i / count) * Math.PI * 2, p = { x: wish.x + Math.cos(angle) * r, z: wish.z + Math.sin(angle) * r };
-          if (nearestSide(p).distance >= EDGE_INSET && field.heightAt(p.x, p.z) > 0.3 && !around(p).some((o) => o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + BODY + 0.3)) return p;
+          if (nearestSide(p).distance >= EDGE_INSET && field.heightAt(p.x, p.z) > 0.3 && ![...around(p), ...blocks].some((o) => o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + BODY + 0.3)) return p;
         }
       }
       return { x: 0, z: 0 };
     },
     insideRock: (x, y, z) => around({ x, z }).some((o) =>
-      (o.kind === "rock" || o.kind === "spire") && y < o.y + o.scale * (o.kind === "rock" ? 0.9 : 2.6) && Math.hypot(o.x - x, o.z - z) < o.radius + 0.35),
+      (o.kind === "rock" || o.kind === "spire") && y < o.y + o.scale * (o.kind === "rock" ? 0.9 : 2.6) && Math.hypot(o.x - x, o.z - z) < o.radius + 0.35) ||
+      blocks.some((o) => o.radius > 1 && y < Math.max(0, field.heightAt(o.x, o.z)) + 2.3 && Math.hypot(o.x - x, o.z - z) < o.radius + 0.2),
+    clearSpot(from, direction, radius) {
+      const facing = Math.atan2(direction.x, direction.z);
+      const fits = (p: Point) => {
+        const ring = Array.from({ length: 8 }, (_, i) => field.heightAt(p.x + Math.cos((i * Math.PI) / 4) * radius, p.z + Math.sin((i * Math.PI) / 4) * radius));
+        return nearestSide(p).distance >= radius + EDGE_INSET && Math.min(...ring) > 0.15 && Math.max(...ring) - Math.min(...ring) < 0.35 + radius * 0.35 &&
+          ![...around(p), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius + 0.4);
+      };
+      for (let away = radius + 1.4; away < radius + 6; away += 0.7) {
+        for (let i = 0; i < 16; i++) {
+          // Najpierw na wprost, potem na przemian coraz bardziej w bok.
+          const angle = facing + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 8), p = { x: from.x + Math.sin(angle) * away, z: from.z + Math.cos(angle) * away };
+          if (fits(p)) return p;
+        }
+      }
+      return null;
+    },
+    setBlocks: (next) => { blocks = next; },
     remove: (id) => { removed.add(id); },
   };
 }

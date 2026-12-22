@@ -10,6 +10,21 @@ export interface InventorySlot {
   quantity: number;
 }
 
+export interface Position {
+  x: number;
+  z: number;
+}
+
+/** Miejsce budowli na wyspie. Kąt w radianach. */
+export interface Place extends Position {
+  zone: number;
+  turn: number;
+}
+
+export interface Building extends Place {
+  id: BuildingId;
+}
+
 /** Cały stan gry. Zwykłe dane, które można zapisać jako JSON. */
 export interface GameState {
   /** Ziarno wyspy. Nie zmienia się w trakcie gry. */
@@ -21,6 +36,8 @@ export interface GameState {
   /** Godzina w minutach od północy. */
   minute: number;
   zone: number;
+  /** Gdzie na heksie stoi gracz. Null na samym początku, zanim świat wskaże miejsce startu. */
+  position: Position | null;
   discovered: boolean[];
   health: number;
   /** Głód i pragnienie ubywają z czasem, więc bywają ułamkowe. */
@@ -31,9 +48,9 @@ export interface GameState {
   /** Numery rzeczy zabranych lub ściętych na mapie, osobno dla każdego heksu. */
   gathered: Record<number, number[]>;
   /** Materiały odłożone na tratwę. Nie ma ich już w ekwipunku. */
-  raft: { wood: number; rope: number };
-  /** Heks, w którym stoi budowla, albo null. Działa na całej wyspie. */
-  buildings: Record<BuildingId, number | null>;
+  raft: { wood: number; rope: number; /** Miejsce budowy, od pierwszej odłożonej rzeczy. */ place: Place | null };
+  /** Budowle działają tylko w pobliżu, patrz `isNear`. */
+  buildings: Building[];
   stats: { itemsCrafted: number; distanceTraveled: number; foodEaten: number };
 }
 
@@ -46,6 +63,7 @@ export function newGame(seed: number): GameState {
     day: 1,
     minute: CLOCK.dawn,
     zone: START.zone,
+    position: null,
     discovered: zones.map((_, id) => id === START.zone),
     health: MAX_STAT,
     hunger: MAX_STAT,
@@ -53,8 +71,8 @@ export function newGame(seed: number): GameState {
     inventory: START.items.map((slot) => ({ ...slot })),
     weather,
     gathered: {},
-    raft: { wood: 0, rope: 0 },
-    buildings: { shelter: null, campfire: null },
+    raft: { wood: 0, rope: 0, place: null },
+    buildings: [],
     stats: { itemsCrafted: 0, distanceTraveled: 0, foodEaten: 0 },
   };
 }

@@ -1,3 +1,4 @@
+import { gatherNodes } from "../src/game/data/nodes";
 import { describe, expect, it } from "vitest";
 import { neighborOf, sides, zones } from "../src/game/data/zones";
 import { createField, fieldOptions, POND, WADE_DEPTH } from "../src/world/field";
@@ -99,6 +100,24 @@ describe.each(maps)("seed %i, heks %i", (seed, zone) => {
     const rock = items.find((o) => o.kind === "rock")!;
     expect(walker.insideRock(rock.x, rock.y + 0.3, rock.z)).toBe(true);
     expect(walker.insideRock(rock.x, rock.y + 20, rock.z)).toBe(false);
+  });
+
+  it("znajduje się miejsce na obóz, a na plaży na tratwę przy wodzie", () => {
+    let tried = 0, camp = 0, shoreline = 0, raft = 0;
+    for (let x = -240; x <= 240; x += 30) for (let z = -240; z <= 240; z += 30) {
+      if (nearestSide({ x, z }).distance < 12 || field.heightAt(x, z) < 0.3) continue;
+      const shore = field.shoreAt(x, z), spot = walker.clearSpot({ x, z }, { x: 0, z: -1 }, 1.8);
+      tried++;
+      if (spot) {
+        camp++;
+        // Budowla nie może stanąć na graczu ani na czymś, co da się zebrać.
+        expect(Math.hypot(spot.x - x, spot.z - z)).toBeGreaterThan(1.8 + 0.35);
+        expect(items.some((o) => (o.radius > 0 || Object.hasOwn(gatherNodes, o.kind)) && Math.hypot(o.x - spot.x, o.z - spot.z) < o.radius + 1.8)).toBe(false);
+      }
+      if (options.biome === "beach" && shore < 16) { shoreline++; if (walker.clearSpot({ x, z }, { x: -1, z: 0 }, 2.1)) raft++; }
+    }
+    expect(camp / tried).toBeGreaterThan(0.6);
+    if (shoreline > 0) expect(raft / shoreline).toBeGreaterThan(0.7);
   });
 
   it("na mapie jest co znaleźć", () => {

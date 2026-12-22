@@ -1,7 +1,7 @@
 import { CLOCK, NIGHT } from "./data/balance";
 import { weathers } from "./data/weather";
 import type { GameState } from "./state";
-import { changeStat, damage, passTime, takeTurn, type TurnResult } from "./turn";
+import { changeStat, damage, passTime, hasNearby, takeTurn, type TurnResult } from "./turn";
 import { rollWeather } from "./weather";
 
 /** Noc i początek następnego dnia. Kto kładzie się przed zmrokiem, ten przesypia resztę dnia i też głodnieje. O utracie pragnienia i burzy decyduje pogoda kończącego się dnia. */
@@ -9,7 +9,7 @@ export function endDay(state: GameState): TurnResult {
   return takeTurn(state, { minutes: 0 }, (turn) => {
     const next = turn.state;
     const weather = weathers[state.weather];
-    const sheltered = state.buildings.shelter !== null;
+    const sheltered = hasNearby(state, "shelter");
 
     passTime(turn, Math.max(0, CLOCK.dusk - next.minute));
     next.day++;
@@ -21,7 +21,7 @@ export function endDay(state: GameState): TurnResult {
     const hungerLost = -changeStat(turn, "hunger", -(sheltered ? NIGHT.hungerLossInShelter : NIGHT.hungerLoss));
     const thirstLoss = Math.round((sheltered ? NIGHT.thirstLossInShelter : NIGHT.thirstLoss) * weather.thirstMod);
     const thirstLost = -changeStat(turn, "thirst", -thirstLoss);
-    turn.events.push({ type: "nightPassed", sleptWell, health, hungerLost, thirstLost });
+    turn.events.push({ type: "nightPassed", sleptWell, sheltered, health, hungerLost, thirstLost });
 
     if (!sheltered) damage(turn, weather.nightDamageWithoutShelter, "storm");
     if (next.hunger === 0) damage(turn, NIGHT.starvationDamage, "hunger");

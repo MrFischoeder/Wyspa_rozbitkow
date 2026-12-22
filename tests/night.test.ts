@@ -3,12 +3,12 @@ import { weathers } from "../src/game/data/weather";
 import { endDay } from "../src/game/night";
 import { newGame } from "../src/game/state";
 import { rollWeather } from "../src/game/weather";
-import { eventsOf, game as morning, seeds } from "./helpers";
+import { eventsOf, game as morning, nearby, seeds } from "./helpers";
 
 /** Noc sprawdzamy od zmroku, żeby nie mieszać jej z głodem z całego dnia. */
 const game = (changes: Parameters<typeof morning>[0] = {}) => morning({ minute: 1200, ...changes });
 
-const sheltered = { shelter: 0, campfire: null };
+const sheltered = [nearby("shelter")];
 /** Nocna utrata z wydarzenia, bo nowy dzień może od razu przynieść deszcz. */
 const night = (changes: Parameters<typeof game>[0]) => eventsOf(endDay(game(changes)), "nightPassed")[0];
 
@@ -20,6 +20,10 @@ describe("noc", () => {
   });
   it("wczesne pójście spać nie oszczędza jedzenia", () => {
     expect(endDay(game({ minute: 600 })).state.hunger).toBe(100 - 20 - 15);
+  });
+  it("schronienie działa tylko wtedy, gdy śpi się obok", () => {
+    expect(night({ health: 50, buildings: sheltered, position: { x: 30, z: 0 } })).toMatchObject({ sheltered: false, health: 10 });
+    expect(night({ health: 50, buildings: [nearby("shelter", 1)] })).toMatchObject({ sheltered: false, health: 10 });
   });
   it("bez schronienia i ze schronieniem", () => {
     expect(night({ health: 50 })).toMatchObject({ sleptWell: true, health: 10, hungerLost: 15, thirstLost: 20 });

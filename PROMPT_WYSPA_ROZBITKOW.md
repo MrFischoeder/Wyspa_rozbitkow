@@ -181,6 +181,15 @@ Balans drewna (decyzja właściciela): liczba drewna ma wynikać z potrzeb craft
 - W nocy można tylko jeść i spać. Kto kładzie się wcześniej, przesypia resztę dnia i też głodnieje.
 - Pomysł na później: nocą atakują dzikie zwierzęta, jeśli gracz nie ma dobrego obozu.
 
+### Crafting, obóz i zapis (v0.7.0)
+
+- Przycisk „Twórz” otwiera panel z trzema zakładkami: Wytwarzanie, Tratwa, Ekwipunek (jedzenie, wyrzucanie, „Nowa gra”).
+- Obóz to miejsce na mapie. Schronienie i ognisko stoją tam, gdzie gracz je zbudował, i działają do 12 m od nich. Na noc trzeba więc wrócić. Drugi obóz można postawić gdzie indziej.
+- Tratwa powstaje na plaży przy wodzie. Pierwszy odłożony materiał wyznacza miejsce, a resztę trzeba tam przynieść.
+- Gra zapisuje się sama w przeglądarce. „Nowa gra” losuje nową wyspę. Adres z parametrami testowymi (`heks`, `x`, `godzina` itd.) nie czyta ani nie zmienia zapisu.
+- Pomiar balansu: automat, który zna mapę, zbiera 24 sztuki drewna na samą tratwę i 37 z obozem (plus 3 na start). W obu wersjach wygrywa 2. dnia.
+- Muszle nadal nie mają zastosowania.
+
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 
 Gra ma zmierzać w stronę prawdziwej walki o przetrwanie: zaczyna brakować jedzenia, więc gracz ryzykuje i przeszukuje kolejne miejsca. Liczb z rozdziałów 4 i 5 na razie nie zmieniamy. Do ustalenia z właścicielem po etapie 3:

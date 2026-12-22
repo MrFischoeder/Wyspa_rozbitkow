@@ -17,11 +17,23 @@
       <div id="bag" role="group" aria-label="Ekwipunek"></div>
     </header>
     <button id="sleep" type="button" hidden>🌙 Śpij</button>
+    <button id="craft-open" type="button" hidden>🔨 Twórz</button>
     <div id="messages"><p id="notice" role="status"></p><div id="log" aria-live="polite"></div></div>
     <button id="action" type="button" hidden><b id="action-verb"></b><span id="action-name"></span></button>
+    <div id="panel" hidden>
+      <section role="dialog" aria-modal="true" aria-label="Twórz">
+        <nav role="tablist" aria-label="Zakładki">
+          <button id="tab-craft" type="button" role="tab" aria-controls="panel-body">Wytwarzanie</button>
+          <button id="tab-raft" type="button" role="tab" aria-controls="panel-body">Tratwa</button>
+          <button id="tab-bag" type="button" role="tab" aria-controls="panel-body">Ekwipunek</button>
+          <button id="panel-close" type="button" aria-label="Zamknij">✕</button>
+        </nav>
+        <div id="panel-body" role="tabpanel"></div>
+      </section>
+    </div>
     <div id="work" role="status" hidden><p id="work-text"></p><i></i></div>
     <div id="night" role="dialog" aria-labelledby="night-title" hidden>
-      <div><h2 id="night-title">Zapadła noc</h2><p>Po ciemku nic nie zrobisz. Możesz coś zjeść i położyć się spać.</p></div>
+      <div><h2 id="night-title">Zapadła noc</h2><p id="night-text"></p></div>
       <button id="night-sleep" type="button">🌙 Śpij do rana</button>
     </div>
     <div id="hurt" aria-hidden="true"></div>

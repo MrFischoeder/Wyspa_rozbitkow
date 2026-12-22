@@ -7,6 +7,8 @@ export interface Recipe {
   category: "tools" | "building" | "food";
   requirements: Partial<Record<ItemId, number>>;
   minutes: number;
+  /** Po co to robić, jednym zdaniem dla gracza. */
+  purpose: string;
   needsCampfire?: boolean;
   result: { kind: "item"; id: ItemId } | { kind: "building"; id: BuildingId };
 }
@@ -17,11 +19,11 @@ export const buildings: Record<BuildingId, { name: string; icon: string }> = {
 };
 
 export const recipes: Record<RecipeId, Recipe> = {
-  axe: { category: "tools", minutes: 40, requirements: { wood: 3, stone: 2 }, result: { kind: "item", id: "axe" } },
-  fishingRod: { category: "tools", minutes: 30, requirements: { wood: 2, rope: 1 }, result: { kind: "item", id: "fishingRod" } },
-  knife: { category: "tools", minutes: 25, requirements: { wood: 1, stone: 2 }, result: { kind: "item", id: "knife" } },
-  rope: { category: "tools", minutes: 20, requirements: { leaf: 5 }, result: { kind: "item", id: "rope" } },
-  shelter: { category: "building", minutes: 180, requirements: { wood: 8, leaf: 10, rope: 2 }, result: { kind: "building", id: "shelter" } },
-  campfire: { category: "building", minutes: 40, requirements: { wood: 5, stone: 3 }, result: { kind: "building", id: "campfire" } },
-  cookedFish: { category: "food", minutes: 20, requirements: { fish: 1 }, needsCampfire: true, result: { kind: "item", id: "cookedFish" } },
+  axe: { category: "tools", purpose: "O 1 drewno więcej z każdego drzewa i palmy.", minutes: 40, requirements: { wood: 3, stone: 2 }, result: { kind: "item", id: "axe" } },
+  fishingRod: { category: "tools", purpose: "Ryby biorą częściej.", minutes: 30, requirements: { wood: 2, rope: 1 }, result: { kind: "item", id: "fishingRod" } },
+  knife: { category: "tools", purpose: "O 1 więcej liści i lian.", minutes: 25, requirements: { wood: 1, stone: 2 }, result: { kind: "item", id: "knife" } },
+  rope: { category: "tools", purpose: "Potrzebna do schronienia, wędki i tratwy.", minutes: 20, requirements: { leaf: 5 }, result: { kind: "item", id: "rope" } },
+  shelter: { category: "building", purpose: "Lepszy sen, mniejszy głód w nocy i ochrona przed burzą. Działa, gdy śpisz obok.", minutes: 180, requirements: { wood: 8, leaf: 10, rope: 2 }, result: { kind: "building", id: "shelter" } },
+  campfire: { category: "building", purpose: "Można na nim gotować ryby.", minutes: 40, requirements: { wood: 5, stone: 3 }, result: { kind: "building", id: "campfire" } },
+  cookedFish: { category: "food", purpose: "Syci bardziej niż surowa i leczy.", minutes: 20, requirements: { fish: 1 }, needsCampfire: true, result: { kind: "item", id: "cookedFish" } },
 };

@@ -1,24 +1,46 @@
 import "./ui/style.css";
-import { consume, drink, gather, move, snakeBite, walk } from "./game/actions";
-import { CLOCK, MINUTES } from "./game/data/balance";
+import { consume, craft, drink, drop, gather, isRaftReady, launchRaft, move, rest, snakeBite, supplyRaft, walk } from "./game/actions";
+import { CLOCK, MINUTES, RAFT, REST } from "./game/data/balance";
 import { gatherNodes } from "./game/data/nodes";
 import { neighborOf, sides, zoneAt, zones } from "./game/data/zones";
 import { endDay } from "./game/night";
-import { newGame } from "./game/state";
-import { isNight, type TurnResult } from "./game/turn";
+import { items } from "./game/data/items";
+import { recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
+import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
+import { newGame, type Place } from "./game/state";
+import { countItem, hasNearby, isNight, type Rejection, type TurnResult } from "./game/turn";
 import { createControls } from "./ui/controls";
 import { createHud, describe, duration } from "./ui/hud";
+import { createPanel } from "./ui/panel";
 import { createField, fieldOptions } from "./world/field";
 import { scatterField } from "./world/fieldItems";
 import { createFieldView, type World } from "./world/fieldView";
 import { APOTHEM, nearestSide, normals, type Point } from "./world/hex";
-import { createWalker, WALK_SPEED, type Target } from "./world/walker";
+import { createWalker, WALK_SPEED, type Block, type Target } from "./world/walker";
 
 const DEFAULT_SEED = 7;
 /** Tak blisko krawędzi pojawia się przycisk przejścia. */
 const EDGE = 7;
 /** Od tylu minut czynność pokazuje pasek postępu. */
 const LONG_WORK = 15;
+
+/** Z tylu metrów duży przycisk proponuje pracę przy ognisku i tratwie. */
+const AT_HAND = 4.5;
+/** Tak blisko morza można zacząć tratwę. */
+const BY_THE_SEA = 16;
+/** Ile miejsca zajmują budowle, w metrach od środka. */
+const SIZE: Record<BuildingId | "raft", number> = { shelter: 1.8, campfire: 0.75, raft: 2.1 };
+const SAIL_SECONDS = 6;
+/** Godzina ostrzeżenia przed nocą. */
+const EVENING = CLOCK.dusk - 60;
+
+/** Sama próba sięgnięcia do localStorage może się nie udać, więc robimy to dopiero w środku funkcji. */
+const browserStore: SaveStore = {
+  getItem: (key) => localStorage.getItem(key),
+  setItem: (key, value) => localStorage.setItem(key, value),
+  removeItem: (key) => localStorage.removeItem(key),
+};
+const noStore: SaveStore = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -42,9 +64,13 @@ requestAnimationFrame(() => setTimeout(() => {
 function start(): void {
   const params = new URLSearchParams(location.search);
   const number = (name: string, fallback: number) => { const n = Number(params.get(name) ?? NaN); return Number.isFinite(n) ? n : fallback; };
-  let state = newGame(Math.trunc(number("seed", DEFAULT_SEED)));
+  // Adres testowy nie czyta ani nie psuje prawdziwego zapisu.
+  const testing = ["seed", "heks", "x", "z", "kat", "godzina"].some((name) => params.has(name));
+  const store = testing ? noStore : browserStore;
+  const saved = loadGame(store);
+  let state = saved ?? newGame(Math.trunc(number("seed", DEFAULT_SEED)));
   // ?heks=..&x=..&z=..&kat=..&godzina=.. ustawia postać w dowolnym miejscu i czasie, do testów i zrzutów ekranu.
-  state = { ...state, minute: Math.min(CLOCK.dusk, Math.max(CLOCK.dawn, number("godzina", CLOCK.dawn / 60) * 60)) };
+  if (testing) state = { ...state, minute: Math.min(CLOCK.dusk, Math.max(CLOCK.dawn, number("godzina", CLOCK.dawn / 60) * 60)) };
   const startZone = number("heks", state.zone);
   if (zones[startZone]) state = { ...state, zone: startZone, discovered: state.discovered.map((known, id) => known || id === startZone) };
 
@@ -67,17 +93,38 @@ function start(): void {
     for (const id of state.gathered[zone] ?? []) walker.remove(id);
     return { ...map, walker };
   };
-  const show = (yaw: number) => view.enter(world, new Set(state.gathered[state.zone] ?? []), player, yaw);
+  /** Budowle z bieżącego heksu razem z tratwą. */
+  const structures = (): (Place & Block & { id: BuildingId | "raft" })[] =>
+    [...state.buildings, ...(state.raft.place ? [{ ...state.raft.place, id: "raft" as const }] : [])]
+      .filter((o) => o.zone === state.zone).map((o) => ({ ...o, radius: SIZE[o.id] }));
+  const showCamp = () => {
+    const blocks = structures();
+    world.walker.setBlocks(blocks);
+    view.setCamp(state, blocks);
+  };
+  const show = (yaw: number) => {
+    view.enter(world, new Set(state.gathered[state.zone] ?? []), player, yaw);
+    showCamp();
+  };
 
   let world = load(state.zone);
-  let player: Point = { x: number("x", world.field.start.x), z: number("z", world.field.start.z) };
+  let player: Point = testing ? { x: number("x", world.field.start.x), z: number("z", world.field.start.z) } : world.field.start;
+  if (saved?.position) {
+    world.walker.setBlocks(structures());
+    player = world.walker.arrival(saved.position);
+  }
+  state = { ...state, position: player };
   show(number("kat", 200) * (Math.PI / 180));
   let target: Target | null = null;
   /** Heks, na który można stąd przejść. */
   let exit: number | null = null;
-  let busy = false;
+  /** Praca przy ognisku lub tratwie, którą proponuje duży przycisk. */
+  let errand: (() => void) | null = null;
+  let busy = false, saveWarned = false;
+  let sailing: { from: Point; to: Point; turn: number; time: number } | null = null;
 
   const apply = (result: TurnResult): boolean => {
+    if (state.minute < EVENING && result.state.minute >= EVENING && !isNight(result.state)) hud.say("Robi się późno. O 20:00 zapadnie noc, wracaj do obozu.");
     state = result.state;
     for (const event of result.events) {
       const text = describe(event);
@@ -85,19 +132,143 @@ function start(): void {
       if (event.type === "damaged") hud.flash();
     }
     hud.update(state);
+    panel.update(state);
+    if (!saveGame(store, state) && !saveWarned) {
+      saveWarned = true;
+      hud.say("Nie udało się zapisać gry. Po zamknięciu strony zacznie się od nowa.");
+    }
     view.setTime(state.minute);
     const night = isNight(state) && state.status === "playing";
     element("night").hidden = !night;
     element("sleep").hidden = night;
+    element("craft-open").hidden = night;
     element("stick").hidden = night;
-    if (state.status === "lost") {
-      element("end-text").textContent = `Twoja przygoda skończyła się w ${state.day}. dniu.`;
+    if (night) {
+      panel.close();
+      element("night-text").textContent = hasNearby(state, "shelter")
+        ? "Masz obok schronienie, więc dobrze się wyśpisz. Możesz jeszcze coś zjeść."
+        : "Po ciemku nic nie zrobisz, a schronienia obok nie ma. Możesz coś zjeść i spać pod gołym niebem.";
+    }
+    if (state.status !== "playing") {
+      panel.close();
+      const won = state.status === "won", { itemsCrafted, distanceTraveled } = state.stats;
+      element("end-title").textContent = won ? "Udało się! Wracasz do domu" : "Nie udało się przetrwać";
+      element("end-text").textContent = won
+        ? `Odpływasz z wyspy w ${state.day}. dniu.\nWykonane rzeczy: ${itemsCrafted}. Przejścia między heksami: ${distanceTraveled}.`
+        : `Twoja przygoda skończyła się w ${state.day}. dniu.`;
       element("end").hidden = false;
       element("again").focus();
     }
     return !result.events.some((e) => e.type === "actionRejected");
   };
   const hud = createHud(element, (id) => { if (!busy) apply(consume(state, id)); });
+
+  const problemOf = (result: TurnResult): Rejection | null => result.events.find((e) => e.type === "actionRejected")?.reason ?? null;
+  const distanceTo = (o: Point) => Math.hypot(o.x - player.x, o.z - player.z);
+  const inFront = () => view.toWorld(0, -1);
+  /** Kierunek, w którym po kilkudziesięciu metrach jest najdalej w morze. */
+  const seaward = (from: Point): Point => {
+    let best = { x: 0, z: 1 }, lowest = Infinity;
+    for (let i = 0; i < 24; i++) {
+      const angle = (i / 24) * Math.PI * 2, way = { x: Math.sin(angle), z: Math.cos(angle) };
+      let height = 0;
+      for (let d = 4; d <= 44; d += 4) height += Math.max(-3, world.field.heightAt(from.x + way.x * d, from.z + way.z * d));
+      if (height < lowest) { lowest = height; best = way; }
+    }
+    return best;
+  };
+
+  /** Praca z paskiem postępu. Zegar rusza razem z nią. */
+  async function toil(text: string, result: TurnResult): Promise<void> {
+    busy = action.disabled = true;
+    view.setTime(result.state.minute);
+    hud.setWork(text);
+    await pause(motion.matches ? 30 : 1300);
+    hud.setWork(null);
+    busy = action.disabled = false;
+    apply(result);
+  }
+
+  async function make(id: RecipeId): Promise<void> {
+    if (busy) return;
+    const { result: made, minutes, category } = recipes[id];
+    let spot: Omit<Place, "zone"> | undefined;
+    if (made.kind === "building") {
+      const way = inFront(), found = world.walker.clearSpot(player, way, SIZE[made.id]);
+      panel.close();
+      if (!found) return hud.say("Za ciasno na budowę. Znajdź równe, wolne miejsce.");
+      // Wejście jest zwrócone do gracza.
+      spot = { ...found, turn: Math.atan2(player.x - found.x, player.z - found.z) };
+    }
+    const result = craft(state, id, spot);
+    if (problemOf(result)) return void apply(result);
+    await toil(`${category === "building" ? "Budujesz" : category === "food" ? "Gotujesz" : "Pracujesz"}… ${duration(minutes)}`, result);
+    if (!spot) return;
+    showCamp();
+    view.lookAt(player, spot);
+  }
+
+  const trySupply = (id: "wood" | "rope") => supplyRaft(state, id);
+  const supplyProblem = (id: "wood" | "rope"): Rejection | null =>
+    problemOf(trySupply(id)) ?? (state.raft.place === null && world.field.shoreAt(player.x, player.z) > BY_THE_SEA ? "notOnBeach" : null);
+  async function supply(id: "wood" | "rope"): Promise<void> {
+    if (busy) return;
+    let spot: Omit<Place, "zone"> | undefined;
+    if (state.raft.place === null) {
+      const way = seaward(player), found = world.walker.clearSpot(player, way, SIZE.raft);
+      if (!found) {
+        panel.close();
+        return hud.say("Za ciasno na tratwę. Przejdź kawałek dalej wzdłuż wody.");
+      }
+      spot = { ...found, turn: Math.atan2(way.x, way.z) };
+    }
+    const result = supplyRaft(state, id, spot);
+    if (problemOf(result)) return void apply(result);
+    await toil(`Budujesz tratwę… ${duration(MINUTES.supplyRaft)}`, result);
+    showCamp();
+    if (spot) view.lookAt(player, spot);
+  }
+
+  async function sail(): Promise<void> {
+    const result = launchRaft(state), place = state.raft.place;
+    if (busy || !place || problemOf(result)) return;
+    busy = true;
+    panel.close();
+    element("fade-text").textContent = "Spychasz tratwę na wodę…";
+    fade.classList.add("on");
+    await pause(motion.matches ? 30 : 700);
+    const way = seaward(place);
+    world.walker.setBlocks([]);
+    sailing = { from: { x: place.x + way.x * 8, z: place.z + way.z * 8 }, to: { x: place.x + way.x * 48, z: place.z + way.z * 48 }, turn: Math.atan2(way.x, way.z), time: 0 };
+    view.lookAt(sailing.from, sailing.to);
+    document.body.classList.add("sailing");
+    fade.classList.remove("on");
+    await pause(motion.matches ? 30 : SAIL_SECONDS * 1000);
+    apply(result);
+  }
+
+  const restart = () => {
+    busy = true;
+    // Najpierw podmieniamy stan, żeby zapis przy zamykaniu strony nie przywrócił starej gry.
+    state = startNewGame(store, Math.floor(Math.random() * 1_000_000));
+    location.reload();
+  };
+
+  const panel = createPanel(element, {
+    craftProblem: (id) => problemOf(craft(state, id)),
+    craft: (id) => void make(id),
+    supplyProblem,
+    supply: (id) => void supply(id),
+    launchProblem: () => problemOf(launchRaft(state)),
+    launch: () => void sail(),
+    eat: (id) => { if (!busy) apply(consume(state, id)); },
+    drop: (id) => { if (!busy) apply(drop(state, id)); },
+    restProblem: () => problemOf(rest(state)),
+    rest: () => { if (!busy) void toil(`Odpoczywasz… ${duration(MINUTES.rest)}`, rest(state)); },
+    restHeals: () => (hasNearby(state, "shelter") ? REST.healthInShelter : REST.health),
+    newGame: restart,
+  });
+  element("craft-open").addEventListener("click", () => { if (!busy) { explained = true; panel.open(); } });
 
   async function travel(to: number): Promise<void> {
     const from = state.zone, side = sides.findIndex((_, i) => neighborOf(from, i) === to);
@@ -109,7 +280,9 @@ function start(): void {
     // Ten sam punkt widziany z sąsiedniego heksu leży przy jego przeciwnym boku.
     const n = normals[side]!;
     player = world.walker.arrival({ x: player.x - n.x * 2 * APOTHEM, z: player.z - n.z * 2 * APOTHEM });
+    state = { ...state, position: player };
     show(Math.atan2(-n.x, -n.z));
+    apply({ state, events: [] });
     await pause(motion.matches ? 30 : 250);
     fade.classList.remove("on");
   }
@@ -135,7 +308,9 @@ function start(): void {
   }
 
   async function act(): Promise<void> {
-    if (busy || state.status !== "playing" || (!target && exit === null)) return;
+    if (busy || panel.isOpen() || state.status !== "playing") return;
+    if (!target && errand) return errand();
+    if (!target && exit === null) return;
     busy = action.disabled = true;
     try {
       if (target) await work(target);
@@ -149,7 +324,7 @@ function start(): void {
   async function sleep(): Promise<void> {
     if (busy || state.status !== "playing") return;
     busy = true;
-    element("fade-text").textContent = "Noc na wyspie…";
+    element("fade-text").textContent = hasNearby(state, "shelter") ? "Śpisz w schronieniu…" : "Noc pod gołym niebem…";
     fade.classList.add("on");
     await pause(motion.matches ? 30 : 1500);
     apply(endDay(state));
@@ -164,14 +339,34 @@ function start(): void {
     hud.say("Prześpisz resztę dnia. Dotknij jeszcze raz, żeby potwierdzić.");
   });
   element("night-sleep").addEventListener("click", () => void sleep());
-  element("again").addEventListener("click", () => location.reload());
+  element("again").addEventListener("click", restart);
+  // Pozycja zmienia się co krok, więc ostatni zapis robimy przy wychodzeniu ze strony.
+  window.addEventListener("pagehide", () => { saveGame(store, state); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) saveGame(store, state); });
 
   const resize = () => view.resize(window.innerWidth, window.innerHeight);
   resize();
   window.addEventListener("resize", resize);
   apply({ state, events: [] });
+  if (saved) hud.say(`Wracasz na wyspę. Dzień ${state.day}.`);
   const touch = window.matchMedia("(pointer: coarse)").matches;
   let hint = touch ? "Lewy kciuk: chodzenie. Przeciągnij po prawej stronie, żeby się rozejrzeć." : "WASD: chodzenie. Mysz: rozglądanie. E: akcja.";
+
+  const goal = "Zbieraj drewno i kamienie. Pod „Twórz” zrobisz z nich narzędzia, obóz i tratwę.";
+  let explained = state.stats.itemsCrafted > 0;
+
+  /** Praca przy budowli, obok której stoi gracz. */
+  const findErrand = (): { verb: string; detail: string; run: () => void } | null => {
+    for (const o of structures()) {
+      if (distanceTo(o) > o.radius + AT_HAND) continue;
+      if (o.id === "campfire" && countItem(state, "fish") > 0) return { verb: "Ugotuj", detail: `Ryba · ${duration(recipes.cookedFish.minutes)}`, run: () => void make("cookedFish") };
+      if (o.id !== "raft") continue;
+      if (isRaftReady(state)) return { verb: "Odpłyń", detail: "Tratwa gotowa", run: () => void sail() };
+      const id = (["wood", "rope"] as const).find((id) => state.raft[id] < RAFT.materials[id] && countItem(state, id) > 0);
+      if (id) return { verb: "Dołóż", detail: `${items[id].name} · ${duration(MINUTES.supplyRaft)}`, run: () => void supply(id) };
+    }
+    return null;
+  };
 
   /** Sprawdza, co jest w zasięgu, i ustawia przycisk oraz podpowiedź. */
   const lookAround = () => {
@@ -180,11 +375,14 @@ function start(): void {
     target = world.walker.nearest(player);
     exit = beyond;
     view.setTarget(target);
+    const job = target ? null : findErrand();
+    errand = job?.run ?? null;
     if (target?.kind === "water") hud.setAction({ verb: "Pij", detail: `Słodka woda · ${duration(MINUTES.drink)}` });
     else if (target) {
       const { action: verb, name, minutes } = gatherNodes[target.kind];
       hud.setAction({ verb, detail: `${name} · ${duration(minutes)}` });
-    } else hud.setAction(beyond === null ? null : { verb: "Idź dalej", detail: duration(MINUTES.move) });
+    } else if (job) hud.setAction(job);
+    else hud.setAction(beyond === null ? null : { verb: "Idź dalej", detail: duration(MINUTES.move) });
     const name = beyond === null ? "" : state.discovered[beyond] ? zoneAt(beyond).name : "nieznane miejsce";
     hud.setNotice(beyond === null ? hint : `Skraj mapy. Dalej na ${sides[side]}: ${name}.`);
     const snake = world.walker.snakeAt(player);
@@ -206,27 +404,35 @@ function start(): void {
     view.look(-looked.x * 0.006, looked.y * 0.004);
     const wish = controls.direction(), from = player;
     const awake = state.status === "playing" && !isNight(state);
-    if (!busy && awake && (wish.x !== 0 || wish.y !== 0)) {
+    const free = !busy && awake && !panel.isOpen();
+    if (free && (wish.x !== 0 || wish.y !== 0)) {
       const direction = view.toWorld(wish.x, wish.y);
       // Krótkie kroki, żeby przy słabej płynności nie przeskakiwać przez przeszkody.
       for (let left = dt; left > 0; left -= 0.05) player = world.walker.step(player, direction, Math.min(left, 0.05));
     }
     const moved = Math.min(WALK_SPEED * dt, Math.hypot(player.x - from.x, player.z - from.z));
     walked += moved;
-    if (walked > 12) hint = "";
+    if (walked > 12) hint = explained ? "" : goal;
+    if (moved > 0) state = { ...state, position: player };
     // Zegar płynie tylko w marszu, więc można spokojnie stanąć i pomyśleć.
     if (moved > 0) walkedMinutes += dt * CLOCK.perWalkedSecond;
     if (walkedMinutes >= 1 && !busy) {
       apply(walk(state, walkedMinutes));
       walkedMinutes = 0;
     }
-    if (!busy && awake) lookAround();
+    if (sailing) {
+      sailing.time = Math.min(1, sailing.time + dt / SAIL_SECONDS);
+      const t = sailing.time * sailing.time, { from: a, to: b } = sailing;
+      player = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+      view.sail(player, sailing.turn, now / 1000);
+    }
+    if (free) lookAround();
     else {
       view.setTarget(null);
       if (!busy) { hud.setAction(null); hud.setNotice(""); }
     }
 
-    view.render(now / 1000, dt, player, moved);
+    view.render(now / 1000, dt, player, sailing ? 0 : moved);
     hud.setClock(view.shownMinute());
     if (!document.body.dataset.ready) {
       document.body.dataset.ready = "true";

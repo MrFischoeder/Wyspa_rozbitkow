@@ -35,6 +35,9 @@ export const MINUTES = { move: 20, rest: 120, drink: 5, supplyRaft: 10 };
 export const SNAKE_BITE = { min: 5, max: 19 };
 export const DRINK_THIRST = 40;
 
+/** Z tylu metrów działa schronienie i ognisko oraz da się budować tratwę. */
+export const CAMP_RANGE = 12;
+
 export const REST = { health: 10, healthInShelter: 20 };
 
 export const NIGHT = {

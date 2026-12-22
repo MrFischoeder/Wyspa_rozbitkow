@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { move } from "../src/game/actions";
 import { endDay } from "../src/game/night";
 import { loadGame, SAVE_KEY, SAVE_VERSION, saveGame, startNewGame, type SaveStore } from "../src/game/save";
-import { game } from "./helpers";
+import { game, nearby } from "./helpers";
 
 function memoryStore(): SaveStore {
   const data = new Map<string, string>();
@@ -16,7 +16,7 @@ function memoryStore(): SaveStore {
 describe("zapis", () => {
   it("odtwarza grę co do joty, razem z losowością", () => {
     const store = memoryStore();
-    const state = move(game(), 1).state;
+    const state = move(game({ buildings: [nearby("campfire")], raft: { wood: 3, rope: 0, place: { zone: 0, x: 1, z: 2.5, turn: 0.3 } } }), 1).state;
     expect(saveGame(store, state)).toBe(true);
     const loaded = loadGame(store);
     expect(loaded).toEqual(state);
@@ -60,6 +60,9 @@ describe("zapis", () => {
       { version: SAVE_VERSION, state: { ...good, weather: "toString" } },
       { version: SAVE_VERSION, state: { ...good, inventory: [{ id: "laser", quantity: 1 }] } },
       { version: SAVE_VERSION, state: { ...good, raft: undefined } },
+      { version: SAVE_VERSION, state: { ...good, position: { x: "1", z: 0 } } },
+      { version: SAVE_VERSION, state: { ...good, buildings: [{ id: "zamek", zone: 0, x: 0, z: 0, turn: 0 }] } },
+      { version: SAVE_VERSION, state: { ...good, raft: { wood: 1, rope: 0, place: { zone: 9, x: 0, z: 0, turn: 0 } } } },
     ];
     for (const data of broken) {
       store.setItem(SAVE_KEY, JSON.stringify(data));

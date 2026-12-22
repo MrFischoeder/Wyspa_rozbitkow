@@ -1,6 +1,8 @@
 import { AmbientLight, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer } from "three";
 import { createCastaway } from "../models/objects";
-import type { Walker } from "./walker";
+import type { Block, Walker } from "./walker";
+import type { GameState } from "../game/state";
+import { createCampView } from "./campView";
 import { daylightAt, type Daylight } from "./daylight";
 import type { Field } from "./field";
 import type { FieldItem } from "./fieldItems";
@@ -21,6 +23,12 @@ export interface World {
 export interface FieldView {
   /** Pokazuje heks i zwalnia poprzedni. Kąt w radianach, 0 to patrzenie na północ. */
   enter(world: World, gathered: ReadonlySet<number>, player: Point, yaw: number): void;
+  /** Pokazuje budowle z tego heksu i usuwa spod nich trawę. */
+  setCamp(state: GameState, blocks: readonly Block[]): void;
+  /** Obraca kamerę w stronę punktu. */
+  lookAt(from: Point, to: Point): void;
+  /** Tratwa z graczem na pokładzie, wołane co klatkę podczas odpływania. */
+  sail(at: Point, turn: number, now: number): void;
   /** Rysuje klatkę. `moved` to droga przebyta od poprzedniej klatki. */
   render(now: number, dt: number, player: Point, moved: number): void;
   /** Ustawia godzinę. Światło i zegar dochodzą do niej płynnie. */
@@ -64,11 +72,15 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
   const dome = new HemisphereLight(palette.skyLight, palette.groundLight, 1.5), ambient = new AmbientLight(0xffffff, 0.35);
   scene.add(dome, ambient, sun, sun.target);
   const light: Daylight = { sky: new Color(), sun: new Color(), sunPower: 0, ambient: 0, direction: { x: 0, y: 1, z: 0 } };
-  let minute = 0, shown = 0;
+  let minute = 0, shown = Infinity;
 
   const sky = createSky(7);
   scene.add(sky.object);
   let field: Field, walker: Walker, meshes: ItemMeshes, land: Group | null = null;
+
+  const camp = createCampView();
+  scene.add(camp.object);
+  let items: readonly FieldItem[] = [], deck: number | null = null;
 
   const castaway = createCastaway();
   castaway.group.scale.setScalar(0.92);
@@ -124,7 +136,7 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
         meshes.dispose();
         land.traverse((o) => { if (o instanceof Mesh && o.parent !== meshes.object) { o.geometry.dispose(); (o.material as Material).dispose(); } });
       }
-      ({ field, walker } = world);
+      ({ field, walker, items } = world);
       meshes = createItemMeshes(world.items, gathered);
       land = new Group().add(createGround(field), createSea(field), meshes.object);
       if (field.pond) land.add(createPond(field.pond));
@@ -136,9 +148,22 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
       drawn.x = shaded.x = Infinity;
       Object.assign(last, player);
     },
+    setCamp(state, blocks) {
+      camp.show(field, state.buildings, state.raft, state.zone);
+      for (const item of items) {
+        if ((item.kind === "grass" || item.kind === "flowers" || item.kind === "bush") && blocks.some((b) => Math.hypot(b.x - item.x, b.z - item.z) < b.radius + 0.5)) meshes.remove(item.id);
+      }
+      drawn.x = shaded.x = Infinity;
+    },
+    lookAt(from, to) { yaw = Math.atan2(from.x - to.x, from.z - to.z); },
+    sail(at, turn, now) {
+      // Gracz stoi na rufie, za żaglem.
+      deck = camp.float({ x: at.x + Math.sin(turn) * 1.2, z: at.z + Math.cos(turn) * 1.2 }, turn, reducedMotion() ? 0 : now);
+      castaway.group.rotation.y = turn;
+    },
     render(now, dt, player, moved) {
       if (!reducedMotion()) waterTime.value = now;
-      // Ranek przychodzi od razu, bo zmiana dnia dzieje się za zasłoną.
+      // Pierwsza godzina i ranek przychodzą od razu, bo zmiana dnia dzieje się za zasłoną.
       shown = minute < shown + 0.5 || reducedMotion() ? minute : shown + (minute - shown) * Math.min(1, dt * 2.2);
       daylightAt(shown, light);
       sky.setTint(light.sky);
@@ -147,7 +172,8 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
       sun.intensity = light.sunPower;
       dome.intensity = 1.5 * light.ambient;
       ambient.intensity = 0.35 * light.ambient;
-      const y = height(player);
+      const y = deck ?? height(player);
+      camp.update(now, shown, player, reducedMotion());
       castaway.group.position.set(player.x, y, player.z);
       if (moved > 0.001) {
         const facing = Math.atan2(player.x - last.x, player.z - last.z);

@@ -4,8 +4,8 @@ import { gatherNodes, type NodeKind } from "./data/nodes";
 import { recipes, type RecipeId } from "./data/recipes";
 import { weathers } from "./data/weather";
 import { biomes, isAdjacent, zoneAt } from "./data/zones";
-import type { GameState } from "./state";
-import { addItem, chance, changeStat, countItem, damage, randomInt, removeItem, takeTurn, type TurnResult } from "./turn";
+import type { GameState, Place } from "./state";
+import { addItem, chance, changeStat, countItem, damage, hasNearby, isNear, randomInt, removeItem, takeTurn, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia po heksie. */
 export function walk(state: GameState, minutes: number): TurnResult {
@@ -65,7 +65,7 @@ export function snakeBite(state: GameState, id: number): TurnResult {
 
 export function rest(state: GameState): TurnResult {
   return takeTurn(state, { minutes: MINUTES.rest }, (turn) => {
-    const inShelter = state.buildings.shelter !== null;
+    const inShelter = hasNearby(state, "shelter");
     const health = changeStat(turn, "health", inShelter ? REST.healthInShelter : REST.health);
     turn.events.push({ type: "rested", health, inShelter });
   });
@@ -85,16 +85,29 @@ export function consume(state: GameState, itemId: ItemId): TurnResult {
   });
 }
 
-export function craft(state: GameState, recipeId: RecipeId): TurnResult {
+/** Wyrzuca cały stos albo jedno narzędzie, żeby zwolnić miejsce w ekwipunku. */
+export function drop(state: GameState, itemId: ItemId): TurnResult {
+  return takeTurn(state, { minutes: 0 }, (turn) => {
+    const quantity = items[itemId].stackable ? countItem(state, itemId) : 1;
+    if (quantity === 0 || !removeItem(turn, itemId, quantity)) return "missingItem";
+    turn.events.push({ type: "itemDropped", itemId, quantity });
+  });
+}
+
+/** Miejsce na budowlę: podane przez świat, a bez niego tam, gdzie stoi gracz. */
+type Spot = Omit<Place, "zone">;
+const placeFor = (state: GameState, spot?: Spot): Place => ({ zone: state.zone, x: 0, z: 0, turn: 0, ...state.position, ...spot });
+
+export function craft(state: GameState, recipeId: RecipeId, spot?: Spot): TurnResult {
   return takeTurn(state, { minutes: recipes[recipeId].minutes }, (turn) => {
     const { requirements, needsCampfire, result } = recipes[recipeId];
-    if (result.kind === "building" && state.buildings[result.id] !== null) return "alreadyBuilt";
-    if (needsCampfire && state.buildings.campfire === null) return "needsCampfire";
+    if (result.kind === "building" && hasNearby(state, result.id)) return "alreadyBuilt";
+    if (needsCampfire && !hasNearby(state, "campfire")) return "needsCampfire";
     for (const [id, quantity] of Object.entries(requirements) as [ItemId, number][]) {
       if (!removeItem(turn, id, quantity)) return "missingMaterials";
     }
     if (result.kind === "building") {
-      turn.state.buildings[result.id] = state.zone;
+      turn.state.buildings.push({ id: result.id, ...placeFor(state, spot) });
       turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });
     } else {
       if (!addItem(turn, result.id, 1)) return "inventoryFull";
@@ -104,9 +117,13 @@ export function craft(state: GameState, recipeId: RecipeId): TurnResult {
   });
 }
 
-/** Odkłada na tratwę tyle materiału, ile jest w ekwipunku i ile jeszcze brakuje. */
-export function supplyRaft(state: GameState, itemId: "wood" | "rope"): TurnResult {
+/** Odkłada na tratwę tyle materiału, ile jest w ekwipunku i ile jeszcze brakuje. Pierwsza rzecz wyznacza miejsce budowy na plaży. */
+export function supplyRaft(state: GameState, itemId: "wood" | "rope", spot?: Spot): TurnResult {
   return takeTurn(state, { minutes: MINUTES.supplyRaft }, (turn) => {
+    if (state.raft.place === null) {
+      if (zoneAt(state.zone).biome !== "beach") return "notOnBeach";
+      turn.state.raft.place = placeFor(state, spot);
+    } else if (!isNear(state, state.raft.place)) return "farFromRaft";
     const missing = RAFT.materials[itemId] - state.raft[itemId];
     if (missing <= 0) return "raftHasEnough";
     const quantity = Math.min(missing, countItem(state, itemId));
@@ -128,6 +145,7 @@ export function isRaftReady(state: GameState): boolean {
 export function launchRaft(state: GameState): TurnResult {
   return takeTurn(state, { minutes: 0 }, (turn) => {
     if (!isRaftReady(state)) return "raftIncomplete";
+    if (!isNear(state, state.raft.place)) return "farFromRaft";
     turn.state.status = "won";
     turn.events.push({ type: "gameWon" });
   });

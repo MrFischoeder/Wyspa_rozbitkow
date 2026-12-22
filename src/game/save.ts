@@ -1,11 +1,12 @@
 import { CLOCK, INVENTORY_SLOTS, MAX_STAT, RAFT } from "./data/balance";
 import { items } from "./data/items";
+import { buildings as buildingTypes } from "./data/recipes";
 import { weathers } from "./data/weather";
 import { zones } from "./data/zones";
 import { newGame, type GameState } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -59,12 +60,15 @@ function isPlayableState(value: unknown): value is GameState {
   if (!isRecord(value)) return false;
   const { inventory, discovered, gathered, raft, buildings, stats } = value;
   const isZone = (id: unknown) => isInt(id, 0, zones.length - 1);
+  const isPosition = (p: unknown) => isRecord(p) && isNumber(p.x, -1000, 1000) && isNumber(p.z, -1000, 1000);
+  const isPlace = (p: unknown) => isPosition(p) && isRecord(p) && isZone(p.zone) && isNumber(p.turn, -100, 100);
   return (
     value.status === "playing" &&
     isInt(value.seed, 0, 0xffffffff) &&
     isInt(value.rng, 0, 0xffffffff) &&
     isInt(value.day, 1) &&
     isZone(value.zone) &&
+    (value.position === null || isPosition(value.position)) &&
     isNumber(value.minute, CLOCK.dawn, 24 * 60) &&
     isInt(value.health, 1, MAX_STAT) &&
     isNumber(value.hunger, 0, MAX_STAT) &&
@@ -74,8 +78,8 @@ function isPlayableState(value: unknown): value is GameState {
     Array.isArray(inventory) && inventory.length <= INVENTORY_SLOTS &&
     inventory.every((slot) => isRecord(slot) && typeof slot.id === "string" && Object.hasOwn(items, slot.id) && isInt(slot.quantity, 1)) &&
     isRecord(gathered) && Object.entries(gathered).every(([zone, ids]) => isZone(Number(zone)) && Array.isArray(ids) && ids.every((id) => isInt(id, 0))) &&
-    isRecord(raft) && isInt(raft.wood, 0, RAFT.materials.wood) && isInt(raft.rope, 0, RAFT.materials.rope) &&
-    isRecord(buildings) && [buildings.shelter, buildings.campfire].every((zone) => zone === null || isZone(zone)) &&
+    isRecord(raft) && isInt(raft.wood, 0, RAFT.materials.wood) && isInt(raft.rope, 0, RAFT.materials.rope) && (raft.place === null || isPlace(raft.place)) &&
+    Array.isArray(buildings) && buildings.every((b) => isPlace(b) && isRecord(b) && typeof b.id === "string" && Object.hasOwn(buildingTypes, b.id)) &&
     isRecord(stats) && [stats.itemsCrafted, stats.distanceTraveled, stats.foodEaten].every((n) => isInt(n, 0))
   );
 }

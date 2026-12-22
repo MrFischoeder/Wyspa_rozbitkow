@@ -11,5 +11,6 @@ export const palette = {
   plank: 0xb0804f, plankDark: 0x7f5836, sail: 0xf4ead2,
   skin: 0xe6ac7c, shirt: 0xe4572e, trousers: 0x35506b, hat: 0xf0cf7a, hatBand: 0x8c4a2f, coconut: 0x7a4a2a, berry: 0xd6246e, bigLeaf: 0x7ccf52, vine: 0xa6c85a,
   snake: 0xe0452b, snakeBand: 0xf6d743, fish: 0x3d6f94, fishBelly: 0xc9dde6, shell: 0xffc9b8,
+  flame: 0xff8a2b, flameCore: 0xffd75e,
   flag: 0xe4572e, iron: 0x4d4a48, gold: 0xf2c14e, marker: 0xfff3b0,
 } as const;

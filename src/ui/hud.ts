@@ -1,14 +1,21 @@
 import { items, type ItemId } from "../game/data/items";
+import { buildings } from "../game/data/recipes";
 import { weathers } from "../game/data/weather";
 import { zoneAt } from "../game/data/zones";
 import type { GameState } from "../game/state";
 import type { GameEvent, Rejection } from "../game/turn";
 
-const rejections: Partial<Record<Rejection, string>> = {
+export const rejections: Partial<Record<Rejection, string>> = {
   night: "Jest noc. Po ciemku nic nie zrobisz.",
   tooHungry: "Nie masz siły z głodu. Najpierw coś zjedz.",
   tooThirsty: "Nie masz siły z pragnienia. Najpierw się napij.",
   inventoryFull: "Ekwipunek jest pełny.",
+  missingMaterials: "Brakuje materiałów.",
+  needsCampfire: "Stań przy ognisku.",
+  alreadyBuilt: "To już stoi obok.",
+  notOnBeach: "Tratwę buduje się na plaży, przy samej wodzie.",
+  farFromRaft: "Trzeba stać przy tratwie.",
+  raftIncomplete: "Tratwa nie jest jeszcze gotowa.",
   noFreshWater: "Tu nie ma słodkiej wody.",
 };
 const causes = { snake: "wąż", storm: "burza", hunger: "głód", thirst: "pragnienie" } as const;
@@ -23,6 +30,12 @@ export function describe(event: GameEvent): string | null {
     case "moved": return event.firstVisit ? `Nowe miejsce: ${zoneAt(event.to).name}` : null;
     case "consumed": return `Zjedzone: ${items[event.itemId].name}`;
     case "damaged": return event.cause === "snake" ? `🐍 Ukąsił cię wąż! Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
+    case "rested": return `💤 Odpoczynek: zdrowie +${event.health}`;
+    case "itemDropped": return `Wyrzucone: ${items[event.itemId].name}`;
+    case "itemCrafted": return `${items[event.itemId].icon} Gotowe: ${items[event.itemId].name}`;
+    case "buildingBuilt": return `${buildings[event.buildingId].icon} Gotowe: ${buildings[event.buildingId].name}`;
+    case "raftSupplied": return `Na tratwę: ${items[event.itemId].icon} ${event.quantity}`;
+    case "nightPassed": return `${event.sheltered ? "Noc w schronieniu" : "Noc pod gołym niebem"}: ${event.health > 0 ? `zdrowie +${event.health}` : "wyspane"}`;
     case "dayStarted": return `Dzień ${event.day}: ${weathers[event.weather].name.toLowerCase()}`;
     default: return null;
   }

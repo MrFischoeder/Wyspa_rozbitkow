@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { consume, craft, drink, gather, launchRaft, move, rest, snakeBite, supplyRaft, walk } from "../src/game/actions";
+import { consume, craft, drink, drop, gather, launchRaft, move, rest, snakeBite, supplyRaft, walk } from "../src/game/actions";
 import { isAdjacent, neighborOf, sides, zones } from "../src/game/data/zones";
 import { endDay } from "../src/game/night";
 import { newGame } from "../src/game/state";
 import { countItem } from "../src/game/turn";
-import { eventsOf, game, rejection, seeds } from "./helpers";
+import { eventsOf, game, nearby, rejection, seeds } from "./helpers";
 
 const tools = [{ id: "axe", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "fishingRod", quantity: 1 }] as const;
 
@@ -88,7 +88,9 @@ describe("odpoczynek i jedzenie", () => {
   it("odpoczynek leczy 10, a ze schronieniem 20", () => {
     const tired = { health: 50, hunger: 60, thirst: 60 };
     expect(rest(game(tired)).state).toMatchObject({ health: 60, hunger: 56, thirst: 54, minute: 480 });
-    expect(rest(game({ ...tired, buildings: { shelter: 0, campfire: null } })).state.health).toBe(70);
+    expect(rest(game({ ...tired, buildings: [nearby("shelter")] })).state.health).toBe(70);
+    // Schronienie na innym heksie nie pomaga.
+    expect(rest(game({ ...tired, buildings: [nearby("shelter", 1)] })).state.health).toBe(60);
     expect(rejection(rest(game({ minute: 1200 })))).toBe("night");
   });
   it("jedzenie zużywa sztukę i nie przekracza 100", () => {
@@ -124,24 +126,46 @@ describe("crafting", () => {
   });
   it("budowlę stawia się raz i nie zajmuje ona ekwipunku", () => {
     const first = craft(game({ inventory: [{ id: "wood", quantity: 10 }, { id: "stone", quantity: 6 }] }), "campfire");
-    expect(first.state.buildings.campfire).toBe(0);
+    expect(first.state.buildings).toEqual([{ id: "campfire", zone: 0, x: 0, z: 0, turn: 0 }]);
     expect(first.state.inventory).toHaveLength(2);
     expect(rejection(craft(first.state, "campfire"))).toBe("alreadyBuilt");
+    // Dalej od pierwszego można założyć drugi obóz.
+    const second = craft({ ...first.state, position: { x: 50, z: 0 } }, "campfire", { x: 52, z: 1, turn: 2 });
+    expect(second.state.buildings[1]).toEqual({ id: "campfire", zone: 0, x: 52, z: 1, turn: 2 });
   });
   it("rybę gotuje się tylko przy zbudowanym ognisku", () => {
     const inventory = [{ id: "fish" as const, quantity: 1 }];
     expect(rejection(craft(game({ inventory }), "cookedFish"))).toBe("needsCampfire");
-    const cooked = craft(game({ inventory, buildings: { shelter: null, campfire: 3 } }), "cookedFish");
+    const cooked = craft(game({ inventory, buildings: [nearby("campfire")] }), "cookedFish");
+    expect(rejection(craft(game({ inventory, position: { x: 40, z: 0 }, buildings: [nearby("campfire")] }), "cookedFish"))).toBe("needsCampfire");
     expect(cooked.state.inventory).toEqual([{ id: "cookedFish", quantity: 1 }]);
-    expect(cooked.state.buildings.campfire).toBe(3);
+    expect(cooked.state.buildings).toHaveLength(1);
+  });
+});
+
+describe("ekwipunek", () => {
+  it("wyrzucenie zwalnia miejsce: cały stos albo jedno narzędzie", () => {
+    const state = game({ inventory: [{ id: "shell", quantity: 9 }, { id: "axe", quantity: 1 }, { id: "axe", quantity: 1 }] });
+    expect(drop(state, "shell").state).toMatchObject({ inventory: [{ id: "axe" }, { id: "axe" }], minute: 360 });
+    expect(drop(state, "axe").state.inventory).toHaveLength(2);
+    expect(rejection(drop(state, "wood"))).toBe("missingItem");
   });
 });
 
 describe("tratwa", () => {
+  const place = { zone: 0, x: 2, z: 2, turn: 0 };
+  it("powstaje tylko na plaży, a kolejne rzeczy trzeba przynieść w to samo miejsce", () => {
+    const inventory = [{ id: "wood" as const, quantity: 3 }];
+    expect(rejection(supplyRaft(game({ zone: 1, inventory }), "wood"))).toBe("notOnBeach");
+    const started = supplyRaft(game({ inventory }), "wood", { x: 4, z: 1, turn: 1 }).state;
+    expect(started.raft.place).toEqual({ zone: 0, x: 4, z: 1, turn: 1 });
+    expect(rejection(supplyRaft({ ...started, inventory, position: { x: 100, z: 0 } }, "wood"))).toBe("farFromRaft");
+    expect(rejection(supplyRaft({ ...started, inventory, zone: 2 }, "wood"))).toBe("farFromRaft");
+  });
   it("odłożenie materiałów zabiera je z ekwipunku, ale nie ponad potrzebę (błąd 4)", () => {
     const first = supplyRaft(game({ inventory: [{ id: "wood", quantity: 15 }] }), "wood");
-    expect(first.state).toMatchObject({ raft: { wood: 15, rope: 0 }, inventory: [], minute: 370 });
-    const second = supplyRaft(game({ raft: { wood: 15, rope: 0 }, inventory: [{ id: "wood", quantity: 15 }] }), "wood");
+    expect(first.state).toMatchObject({ raft: { wood: 15, rope: 0, place: { zone: 0, x: 0, z: 0 } }, inventory: [], minute: 370 });
+    const second = supplyRaft(game({ raft: { wood: 15, rope: 0, place }, inventory: [{ id: "wood", quantity: 15 }] }), "wood");
     expect(second.state).toMatchObject({ raft: { wood: 20 }, inventory: [{ id: "wood", quantity: 10 }] });
     expect(rejection(supplyRaft(second.state, "wood"))).toBe("raftHasEnough");
     expect(rejection(supplyRaft(game(), "rope"))).toBe("missingItem");
@@ -151,10 +175,11 @@ describe("tratwa", () => {
     expect(supplyRaft(crafted.state, "rope").state.raft.rope).toBe(1);
   });
   it("trzy noże nie zastąpią topora, noża i wędki (błąd 2)", () => {
-    const raft = { wood: 20, rope: 5 };
+    const raft = { wood: 20, rope: 5, place };
     const knives = Array.from({ length: 3 }, () => ({ id: "knife" as const, quantity: 1 }));
     expect(rejection(launchRaft(game({ raft, inventory: knives })))).toBe("raftIncomplete");
-    expect(rejection(launchRaft(game({ raft: { wood: 19, rope: 5 }, inventory: [...tools] })))).toBe("raftIncomplete");
+    expect(rejection(launchRaft(game({ raft: { wood: 19, rope: 5, place }, inventory: [...tools] })))).toBe("raftIncomplete");
+    expect(rejection(launchRaft(game({ raft, inventory: [...tools], position: { x: 90, z: 0 } })))).toBe("farFromRaft");
     const won = launchRaft(game({ raft, inventory: [...tools] }));
     expect(won.state.status).toBe("won");
     expect(won.state.inventory).toEqual(tools);
