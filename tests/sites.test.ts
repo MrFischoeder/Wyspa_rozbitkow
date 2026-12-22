@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { craft, drink, enterSite, gather, leaveSite, move, stepOn, walk } from "../src/game/actions";
+import { craft, drink, enterSite, gather, leaveSite, enterZone, stepOn, walk } from "../src/game/actions";
 import { CLOCK, DARK, LIGHT } from "../src/game/data/balance";
 import { gatherNodes } from "../src/game/data/nodes";
 import { hazards, type HazardKind } from "../src/game/data/hazards";
@@ -67,7 +67,7 @@ describe("życie we wnętrzu", () => {
   });
   it("w środku nie da się budować, pić ani przejść na inny heks", () => {
     expect(rejection(craft(inside, "shelter"))).toBe("insideSite");
-    expect(rejection(move(inside, 0))).toBe("insideSite");
+    expect(rejection(enterZone(inside, 0))).toBe("insideSite");
     expect(rejection(drink(inside))).toBe("noFreshWater");
     expect(rejection(startBoat(game({ site: 0, light: 9, inventory: [{ id: "axe", quantity: 1 }] }), "raft"))).toBe("notOnBeach");
   });

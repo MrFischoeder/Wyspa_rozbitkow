@@ -37,7 +37,7 @@ export interface House {
   built: string[];
 }
 
-/** Miejsce budowli na wyspie. Kąt w radianach. */
+/** Miejsce budowli na mapie świata. Kąt w radianach, `zone` to heks, na którym stoi. */
 export interface Place extends Position {
   zone: number;
   turn: number;
@@ -94,7 +94,7 @@ export interface GameState {
   air: number;
   /** Ile minut będzie się jeszcze palić zapalona pochodnia. */
   light: number;
-  /** Gdzie na heksie, we wnętrzu, na morzu albo pod wodą jest gracz. Null na samym początku, zanim świat wskaże miejsce startu. */
+  /** Gdzie jest gracz: na mapie świata, a we wnętrzu i pod wodą względem środka tego miejsca. Null, gdy miejsce ma dopiero wskazać świat. */
   position: Position | null;
   discovered: boolean[];
   health: number;

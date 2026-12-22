@@ -8,7 +8,7 @@ import type { House, HousePlan, Place, Position } from "../game/state";
 import type { Point } from "./hex";
 import { createHome, siteProblem, THRESHOLD, type Home, type SiteProblem } from "./home";
 
-/** Metry na sekundę przy pełnym wychyleniu. Cały heks to około 2,5 minuty marszu. */
+/** Metry na sekundę przy pełnym wychyleniu. Jeden heks to około 2,5 minuty marszu. */
 export const WALK_SPEED = 4;
 export const REACH = 2.4;
 /** Z tak bliska kąsa wąż i działa pułapka. */
@@ -25,7 +25,7 @@ export interface Block extends Point {
 }
 
 export interface Walker {
-  /** Przesuwa punkt w zadanym kierunku. Ślizga się po przeszkodach i nie wychodzi z heksu. */
+  /** Przesuwa punkt w zadanym kierunku. Ślizga się po przeszkodach i nie wychodzi na głęboką wodę. */
   step(from: Position, direction: Point, dt: number): Position;
   /** Najbliższa rzecz w zasięgu ręki, z którą da się coś zrobić. */
   nearest(from: Position): Target | null;
@@ -39,7 +39,11 @@ export interface Walker {
   clearSpot(from: Point, direction: Point, radius: number): Point | null;
   /** Czy między punktami nie ma drzew, skał, budowli ani głębokiej wody. */
   clearLine(from: Point, to: Point): boolean;
-  /** Domy gracza na tym heksie. Można po nich chodzić, a rzeczy pod nimi znikają. */
+  /** Dokłada rzeczy z kolejnego heksu. */
+  add(items: readonly FieldItem[]): void;
+  /** Przywraca rzeczy, które odrosły. */
+  restore(ids: readonly number[]): void;
+  /** Domy gracza. Można po nich chodzić, a rzeczy pod nimi znikają. */
   setHouses(houses: readonly House[]): void;
   homes(): readonly Home[];
   /** Wysokość, na której stoi postać: grunt, podłoga albo schody. */
@@ -56,23 +60,28 @@ const isHazard = (item: FieldItem): item is FieldItem & { kind: HazardKind } => 
 export const isEntrance = (item: FieldItem): item is FieldItem & { kind: SiteKind; site: number } => item.site !== undefined;
 const isTarget = (item: FieldItem): item is Target => item.kind === "water" || item.kind === "exit" || isEntrance(item) || isNode(item);
 /** Punkt przed drzwiami wejścia. */
-export const doorstep = (item: FieldItem, away = 0): Point => ({ x: item.x + Math.sin(item.turn) * (item.radius + away), z: item.z + Math.cos(item.turn) * (item.radius + away) });
+export const doorstep = (item: Point & { turn: number; radius: number }, away = 0): Point => ({ x: item.x + Math.sin(item.turn) * (item.radius + away), z: item.z + Math.cos(item.turn) * (item.radius + away) });
 const trees: ReadonlySet<string> = new Set(["palm", "tree", "mahogany"]);
 /** Jak wysoko sięgają przeszkody, które zasłaniają kamerę. */
 const heights: Partial<Record<FieldItem["kind"], number>> = { rock: 0.9, spire: 2.6, cave: 4.6, temple: 6, fort: 5, bunker: 3 };
 export const isNode = (item: FieldItem): item is FieldItem & { kind: NodeKind } => Object.hasOwn(gatherNodes, item.kind);
 
 export function createWalker(field: Ground, items: readonly FieldItem[]): Walker {
-  const buckets = new Map<string, FieldItem[]>(), removed = new Set<number>();
-  let blocks: readonly Block[] = [], homes: readonly Home[] = [];
-  for (const item of items) {
-    if (item.radius === 0 && !isTarget(item) && !isHazard(item)) continue;
-    const key = `${Math.floor(item.x / BUCKET)},${Math.floor(item.z / BUCKET)}`;
-    buckets.set(key, [...(buckets.get(key) ?? []), item]);
-  }
-  const around = (p: Point) => {
+  const buckets = new Map<number, FieldItem[]>(), removed = new Set<number>();
+  const keyOf = (i: number, j: number) => (i + 20_000) * 40_000 + j + 20_000;
+  let blocks: readonly Block[] = [], homes: readonly Home[] = [], covered: ReadonlySet<number> = new Set();
+  const add = (more: readonly FieldItem[]) => {
+    for (const item of more) {
+      if (item.radius === 0 && !isTarget(item) && !isHazard(item)) continue;
+      const key = keyOf(Math.floor(item.x / BUCKET), Math.floor(item.z / BUCKET)), bucket = buckets.get(key);
+      if (bucket) bucket.push(item);
+      else buckets.set(key, [item]);
+    }
+  };
+  add(items);
+  const around = (p: Point, reach = 1) => {
     const cx = Math.floor(p.x / BUCKET), cz = Math.floor(p.z / BUCKET), found: FieldItem[] = [];
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const item of buckets.get(`${cx + i},${cz + j}`) ?? []) if (!removed.has(item.id)) found.push(item);
+    for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) for (const item of buckets.get(keyOf(cx + i, cz + j)) ?? []) if (!removed.has(item.id) && !covered.has(item.id)) found.push(item);
     return found;
   };
   const floorAt = (p: Position) => { for (const home of homes) { const y = home.floorAt(p); if (y !== null) return y; } return null; };
@@ -138,7 +147,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
           if (field.margin(p) >= field.inset && field.heightAt(p.x, p.z) > 0.3 && !inHouse(p, BODY + 0.3) && ![...around(p), ...blocks].some((o) => o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + BODY + 0.3)) return p;
         }
       }
-      return { x: 0, z: 0 };
+      return { x: wish.x, z: wish.z };
     },
     insideRock: (x, y, z) => field.solid(x, y, z) || around({ x, z }).some((o) =>
       heights[o.kind] !== undefined && y < o.y + o.scale * heights[o.kind]! && Math.hypot(o.x - x, o.z - z) < o.radius + 0.35) ||
@@ -169,12 +178,15 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     },
     setHouses(houses) {
       homes = houses.map((house) => createHome(field, house));
-      for (const item of items) if (homes.length && inHouse(item, 0.6)) removed.add(item.id);
+      covered = new Set();
+      covered = new Set(homes.flatMap((home) => around(home.house.place, 2).filter((item) => home.distance(item) < 0.6).map(({ id }) => id)));
     },
+    add,
+    restore: (ids) => { for (const id of ids) removed.delete(id); },
     homes: () => homes,
     footing: (p) => floorAt(p) ?? field.heightAt(p.x, p.z),
     siteProblem: (plan, place, except) => siteProblem(field, plan, place, [
-      ...items.filter((o) => o.radius > 0 && !removed.has(o.id) && Math.hypot(o.x - place.x, o.z - place.z) < 20).map((o) => ({ x: o.x, z: o.z, radius: o.radius, tree: trees.has(o.kind) })),
+      ...around(place, 3).filter((o) => o.radius > 0).map((o) => ({ x: o.x, z: o.z, radius: o.radius, tree: trees.has(o.kind) })),
       ...blocks.map((o) => ({ ...o, building: true })),
       ...homes.filter((home) => home.house !== except).flatMap(({ house }) => house.plan.rooms[0].map((cell) => ({ ...fromPlan(house.place, cellCenter(cell)), radius: ROOM * 0.75, building: true }))),
     ]),

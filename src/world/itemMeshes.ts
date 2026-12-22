@@ -1,5 +1,5 @@
 import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
-import { createCairn, createChest, createCoconut, createDriftwood, createFishSchool, createRock, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
+import { createChest, createCoconut, createDriftwood, createFishSchool, createRock, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
 import { createBerryBush, createBush, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
 import { createAltar, createBarrel, createBones, createBrokenFloor, createBunker, createCannon, createCaveMouth, createCrate, createDartTrap, createExit, createFort, createLocker, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createTemple, createUrn } from "../models/sites";
 import { createSailRoll } from "../models/boats";
@@ -8,13 +8,13 @@ import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
 import { palette } from "./palette";
 
-interface Model { near: BufferGeometry; far?: BufferGeometry; /** Dalej niż tyle metrów rzecz znika. */ range: number }
+export interface Model { near: BufferGeometry; far?: BufferGeometry; /** Dalej niż tyle metrów rzecz znika. */ range: number }
 
 /** Bliżej rysujemy pełne modele, dalej uproszczone. */
-const NEAR = 55;
+export const NEAR = 55;
 
 /** Modele powstają dopiero, gdy na mapie jest dana rzecz. */
-const models: Record<ItemKind, () => Model[]> = {
+export const itemModels: Record<ItemKind, () => Model[]> = {
   palm: () => [{ height: 2.9, bend: 0.8, seed: 1 }, { height: 3.5, bend: 0.4, seed: 2 }].map((p) => ({ near: createPalm(p), far: createFarPalm(p), range: Infinity })),
   tree: () => [{ height: 2.3, seed: 3 }, { height: 3.1, seed: 4 }].map((p) => ({ near: createJungleTree(p), far: createFarTree(p), range: Infinity })),
   mahogany: () => [{ near: createMahogany({ height: 3.2, seed: 5 }), range: Infinity }],
@@ -36,7 +36,6 @@ const models: Record<ItemKind, () => Model[]> = {
   // Brzeg jeziorka to samo miejsce do picia, bez modelu.
   water: () => [],
   chest: () => [{ near: createChest(), range: 200 }],
-  cairn: () => [{ near: createCairn(), range: Infinity }],
   wreck: () => [{ near: createWreck({ seed: 21 }), range: Infinity }],
   cave: () => [{ near: createCaveMouth(), range: Infinity }],
   temple: () => [{ near: createTemple(), range: Infinity }],
@@ -72,6 +71,13 @@ const models: Record<ItemKind, () => Model[]> = {
   jellyfish: () => [],
   shark: () => [],
 };
+
+/** Odcień rzeczy, żeby sąsiednie drzewa i kwiaty nie były jednakowe. */
+export function itemTint({ kind, tint }: FieldItem, color: Color): Color {
+  if (kind === "flowers") return color.set(palette.petals[Math.floor(tint * palette.petals.length)]!);
+  if (kind === "coral") return color.set(palette.corals[Math.floor(tint * palette.corals.length)]!);
+  return color.setScalar(0.85 + tint * 0.3);
+}
 
 interface Batch { items: FieldItem[]; matrices: Float32Array; tints: Float32Array; near: InstancedMesh; far: InstancedMesh | null; range: number }
 
@@ -113,10 +119,10 @@ export function createItemMeshes(items: readonly FieldItem[], gathered: Readonly
     return helper.matrix;
   };
 
-  for (const kind of Object.keys(models) as ItemKind[]) {
+  for (const kind of Object.keys(itemModels) as ItemKind[]) {
     const all = items.filter((o) => o.kind === kind);
     if (all.length === 0) continue;
-    models[kind]().forEach((model, variant, variants) => {
+    itemModels[kind]().forEach((model, variant, variants) => {
       const mine = all.filter((o) => o.id % variants.length === variant);
       if (mine.length === 0) return;
       const batch: Batch = {
@@ -125,10 +131,7 @@ export function createItemMeshes(items: readonly FieldItem[], gathered: Readonly
       };
       mine.forEach((item, i) => {
         place(item).toArray(batch.matrices, i * 16);
-        if (kind === "flowers") color.set(palette.petals[Math.floor(item.tint * palette.petals.length)]!);
-        else if (kind === "coral") color.set(palette.corals[Math.floor(item.tint * palette.corals.length)]!);
-        else color.setScalar(0.85 + item.tint * 0.3);
-        color.toArray(batch.tints, i * 3);
+        itemTint(item, color).toArray(batch.tints, i * 3);
         batchOf.set(item.id, batch);
       });
       batches.push(batch);

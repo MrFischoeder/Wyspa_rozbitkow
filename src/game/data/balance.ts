@@ -39,7 +39,7 @@ export const STARVING = { hunger: 2, thirst: 3 };
 /** Bez energii postać ledwo idzie. */
 export const TIRED_SPEED = 0.5;
 
-export const MINUTES = { move: 20, rest: 120, drink: 5, supplyBoat: 10, packFood: 2, site: 5, repair: 15, embark: 5, land: 5, dive: 5, climbAboard: 5, stakeOut: 10, demolish: 30 };
+export const MINUTES = { rest: 120, drink: 5, supplyBoat: 10, packFood: 2, site: 5, repair: 15, embark: 5, land: 5, dive: 5, climbAboard: 5, stakeOut: 10, demolish: 30 };
 
 /** Światło w jaskiniach i ruinach. */
 export const LIGHT = {

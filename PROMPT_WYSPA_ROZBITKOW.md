@@ -153,6 +153,8 @@ Od dnia 5 nocą przy plażach widać świecące punkty w wodzie. W finale potwó
 
 ### Zmiana kierunku: chodzenie po jednym heksie (decyzja właściciela po zbudowaniu wyspy z etapu 2)
 
+Przejścia między heksami i ich koszt zniknęły w v0.15.0, patrz „Jedna ciągła mapa”.
+
 Ta decyzja ma pierwszeństwo przed opisem sterowania z rozdziału 6 i zmienia zakres kolejnych etapów:
 
 - Gracz jest naraz na jednym heksie i swobodnie po nim chodzi, jak w grze 3D. Samo chodzenie nic nie kosztuje.
@@ -281,7 +283,7 @@ Ta zmiana ma pierwszeństwo przed zalanymi tunelami. Zastępuje zasadę "czas za
 
 **D. Przechowywanie (w przyszłości).** Skrzynie i inne pojemniki w bazie i na łodzi oraz plecak.
 
-### Jedna ciągła mapa (decyzja właściciela, po v0.14.0, następny etap)
+### Jedna ciągła mapa (decyzja właściciela, po v0.14.0, zrobione w v0.15.0)
 
 Zastępuje zasadę "jeden heks naraz" i ma pierwszeństwo przed tratwą modułową.
 
@@ -289,6 +291,15 @@ Zastępuje zasadę "jeden heks naraz" i ma pierwszeństwo przed tratwą modułow
 - Przejście na sąsiedni heks nic nie kosztuje poza zwykłym chodzeniem. Po prostu trzeba więcej chodzić.
 - Ma działać bardzo wydajnie na telefonie: daleki teren i rośliny w uproszczonej postaci, szczegóły tylko blisko gracza.
 - Powód: w przyszłości ma powstać tryb dla wielu graczy, a osobne heksy by w nim nie działały. Stan świata i pozycje powinny więc być wspólne dla całej mapy.
+
+Jak to działa od v0.15.0:
+
+- Wszystkie 17 heksów i morze między wyspami mają jeden układ współrzędnych w metrach. Morze ma teraz tę samą skalę co ląd, więc wyspy zbliżono do siebie: dzieli je zwykle jeden pusty heks.
+- Tereny sąsiednich heksów przenikają się na pasie 80 m. Wejście na nowy heks tylko zmienia nazwę miejsca i odkrywa je na mapie.
+- Teren i rośliny do około 170 m od gracza są dokładne, dalej uproszczone: rzadsza siatka i co trzecie, większe drzewo. Rzeczy na heksach liczą procesy w tle, od najbliższego heksu.
+- Łódź bez zasłony zsuwa się na wodę i przybija tam, gdzie dopłynie. Osobnymi miejscami zostają wnętrza jaskiń i ruin oraz nurkowanie.
+- Chodzenie w burzy nie rani, bo dawniej karą było samo przejście na inny heks. Burza nadal szkodzi nocą bez schronienia i niszczy łodzie.
+- W starych zapisach budowle, łodzie i ekwipunek zostają, a zebrane rzeczy na heksach odrastają.
 
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 

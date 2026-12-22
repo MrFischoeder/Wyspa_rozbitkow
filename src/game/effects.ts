@@ -12,7 +12,7 @@ import type { GameState, Place } from "./state";
 // Zdarzenia i drobne zmiany stanu, z których składają się akcje.
 
 export type Rejection =
-  | "gameOver" | "tooHungry" | "tooThirsty" | "tooTired" | "notAdjacent" | "noFreshWater" | "missingItem" | "notFood"
+  | "gameOver" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
   | "missingMaterials" | "needsCampfire" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "missingTools" | "needsAxe" | "yardBusy" | "noYard" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
@@ -24,6 +24,7 @@ export type DamageCause = HazardKind | "dark" | "sea" | "drowning" | "animal" | 
 /** Co się wydarzyło. Grafika i interfejs tylko na to reagują. */
 export type GameEvent =
   | { type: "actionRejected"; reason: Rejection }
+  /** Gracz przeszedł na inny heks. Nic to nie kosztuje. */
   | { type: "moved"; from: number; to: number; firstVisit: boolean }
   | { type: "siteEntered"; site: number }
   | { type: "siteLeft"; site: number }
@@ -75,8 +76,8 @@ export interface TurnResult {
 export const isNight = (state: GameState) => state.minute >= CLOCK.dusk || state.minute < CLOCK.dawn;
 
 /** Czy gracz stoi blisko danego miejsca. */
-export function isNear({ zone, site, sailing, position }: GameState, place: Place | null): boolean {
-  return place !== null && site === null && sailing === null && position !== null && place.zone === zone && Math.hypot(place.x - position.x, place.z - position.z) <= CAMP_RANGE;
+export function isNear({ site, sailing, position }: GameState, place: Place | null): boolean {
+  return place !== null && site === null && sailing === null && position !== null && Math.hypot(place.x - position.x, place.z - position.z) <= CAMP_RANGE;
 }
 
 export function hasNearby(state: GameState, id: BuildingId): boolean {
@@ -84,9 +85,9 @@ export function hasNearby(state: GameState, id: BuildingId): boolean {
 }
 
 /** Czy gracz stoi w swoim domu: `closed` to zamknięty pokój z dachem, `roofed` to sam dach nad głową. */
-export function houseCover({ zone, site, sailing, position, houses }: GameState): "closed" | "roofed" | null {
+export function houseCover({ site, sailing, position, houses }: GameState): "closed" | "roofed" | null {
   if (site !== null || sailing !== null || !position) return null;
-  const covers = houses.filter((house) => house.place.zone === zone).map((house) => coverAt(house, position.level ?? 0, cellUnder(house.place, position)));
+  const covers = houses.map((house) => coverAt(house, position.level ?? 0, cellUnder(house.place, position)));
   return covers.find((cover) => cover === "closed") ?? covers.find((cover) => cover) ?? null;
 }
 /** Schronienie w pobliżu albo dach własnego domu nad głową. */

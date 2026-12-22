@@ -5,10 +5,10 @@ import { nightRisk, sleep, sleepQuality } from "../src/game/night";
 import { cellAt, cellCenter, cellUnder, costOf, edgeKind, edgeOf, emptyPlan, fromPlan, GRID, neighbour, piecesOf, planProblem, setRoom, STOREY, templates, tidy, toggleEdge, toggleStairs, toPlan } from "../src/game/plan";
 import type { GameState, House, HousePlan, Position } from "../src/game/state";
 import { countItem } from "../src/game/turn";
-import { createField, fieldOptions } from "../src/world/field";
-import { scatterField } from "../src/world/fieldItems";
 import { siteProblem } from "../src/world/home";
 import { createWalker, type Walker } from "../src/world/walker";
+import { zoneCenter } from "../src/game/data/zones";
+import { worldOf } from "./world";
 import { eventsOf, game, rejection, seeds } from "./helpers";
 
 const [hut, home, tall] = templates.map(({ plan }) => plan) as [HousePlan, HousePlan, HousePlan];
@@ -122,7 +122,7 @@ describe("budowanie", () => {
     const state = start(hut);
     expect(rejection(buildHouse({ ...state, position: { x: 30, z: 0 } }, 0))).toBe("farFromHouse");
     expect(houseNearby({ ...state, position: { x: 30, z: 0 } })).toBe(-1);
-    expect(houseNearby({ ...state, zone: 1 })).toBe(-1);
+    expect(houseNearby({ ...state, position: { x: 600, z: 0 } })).toBe(-1);
     expect(distanceToHouse(state, state.houses[0]!)).toBe(0);
     expect(rejection(placeHouse(game(), setRoom(emptyPlan(), 0, 3, true), { x: 0, z: 0, turn: 0 }))).toBe("badPlan");
     expect(rejection(placeHouse(game({ site: 0 }), hut, { x: 0, z: 0, turn: 0 }))).toBe("insideSite");
@@ -178,11 +178,11 @@ describe("dom chroni", () => {
 });
 
 describe("chodzenie po domu", () => {
-  const field = createField(fieldOptions(7, 0)), items = scatterField(field);
+  const { land: field, itemsOf } = worldOf(7), items = itemsOf(0), center = zoneCenter(0);
   /** Pierwsze miejsce na heksie, w którym mieści się dany plan. */
   const spotFor = (plan: HousePlan, turn: number) => {
     const walker = createWalker(field, items);
-    for (let x = -150; x < 150; x += 6) for (let z = -150; z < 150; z += 6) if (!walker.siteProblem(plan, { x, z, turn })) return { zone: 0, x, z, turn };
+    for (let x = center.x - 150; x < center.x + 150; x += 6) for (let z = center.z - 150; z < center.z + 150; z += 6) if (!walker.siteProblem(plan, { x, z, turn })) return { zone: 0, x, z, turn };
     throw new Error("Brak miejsca na dom");
   };
   const go = (walker: Walker, from: Position, to: Position, seconds = 6): Position => {
@@ -260,9 +260,9 @@ describe("chodzenie po domu", () => {
   });
   it("na każdym heksie jest gdzie postawić dom i dość drewna na taki z piętrem", () => {
     for (let zone = 0; zone < 17; zone++) {
-      const land = createField(fieldOptions(7, zone)), things = scatterField(land), walker = createWalker(land, things);
+      const things = itemsOf(zone), walker = createWalker(field, things), { x: cx, z: cz } = zoneCenter(zone);
       let free = 0;
-      for (let x = -200; x < 200; x += 25) for (let z = -200; z < 200; z += 25) if (!walker.siteProblem(home, { x, z, turn: 0.3 })) free++;
+      for (let x = -200; x < 200; x += 25) for (let z = -200; z < 200; z += 25) if (!walker.siteProblem(home, { x: cx + x, z: cz + z, turn: 0.3 })) free++;
       const wood = things.filter((o) => o.kind === "palm" || o.kind === "tree" || o.kind === "driftwood").length;
       if (process.env.BALANCE) console.log(`heks ${zone}: miejsc na dom ${free} z 256, drewna co najmniej ${wood}, dom z piętrem ${costOf(piecesOf(tall)).needs.wood}`);
       expect(free, `heks ${zone}`).toBeGreaterThan(5);

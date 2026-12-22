@@ -8,7 +8,8 @@ import { sleep } from "../src/game/night";
 import { hitRock, land, sail } from "../src/game/sailing";
 import type { GameState } from "../src/game/state";
 import { airLeft } from "../src/game/turn";
-import { seaPosition, zones } from "../src/game/data/zones";
+import { zoneCenter, zones } from "../src/game/data/zones";
+import { createLand } from "../src/world/field";
 import { createOcean, nearestShore, seaCenter, SEA_RADIUS } from "../src/world/ocean";
 import { BOARDING, createDiver, createUnderwater, DIVE_RADIUS, whereIs, type Point3, type Underwater } from "../src/world/underwater";
 import { isNode } from "../src/world/walker";
@@ -87,7 +88,7 @@ describe("zasady nurkowania", () => {
 
 describe("wraki na mapie morza", () => {
   it.each(seeds(8))("seed %i: każdy leży przy swojej wyspie, z dala od skał i brzegu", (seed) => {
-    const ocean = createOcean(seed);
+    const ocean = createOcean(createLand(seed));
     expect(ocean.wrecks).toHaveLength(wrecks.length);
     ocean.wrecks.forEach((spot, i) => {
       const home = zones[nearestShore(spot)]!;
@@ -95,8 +96,8 @@ describe("wraki na mapie morza", () => {
       expect(ocean.shoreAt(spot.x, spot.z)).toBeLessThan(-30);
       expect(Math.hypot(spot.x - seaCenter.x, spot.z - seaCenter.z)).toBeLessThan(SEA_RADIUS);
       expect(ocean.items.filter((o) => o.radius > 0 && Math.hypot(o.x - spot.x, o.z - spot.z) < 18)).toEqual([]);
-      const shore = seaPosition(nearestShore(spot));
-      expect(Math.hypot(spot.x - shore.x, spot.z - shore.z)).toBeLessThan(230);
+      const shore = zoneCenter(nearestShore(spot));
+      expect(Math.hypot(spot.x - shore.x, spot.z - shore.z)).toBeLessThan(520);
     });
   });
 });

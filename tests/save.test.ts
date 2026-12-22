@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { move } from "../src/game/actions";
+import { enterZone } from "../src/game/actions";
 import { sleep } from "../src/game/night";
 import { loadGame, SAVE_KEY, SAVE_VERSION, saveGame, startNewGame, type SaveStore } from "../src/game/save";
 import { piecesOf, templates } from "../src/game/plan";
+import { zoneCenter } from "../src/game/data/zones";
 import { game, nearby } from "./helpers";
 
 function memoryStore(): SaveStore {
@@ -17,7 +18,7 @@ function memoryStore(): SaveStore {
 describe("zapis", () => {
   it("odtwarza grę co do joty, razem z losowością", () => {
     const store = memoryStore();
-    const state = move(game({ buildings: [nearby("campfire")], yards: [{ boat: "proa", place: { zone: 0, x: 1, z: 2.5, turn: 0.3 }, stored: { wood: 3 } }], boats: [{ id: "raft", hull: 41.5, food: 0, zone: 0, x: 9, z: 2, turn: 1 }] }), 1).state;
+    const state = enterZone(game({ buildings: [nearby("campfire")], yards: [{ boat: "proa", place: { zone: 0, x: 1, z: 2.5, turn: 0.3 }, stored: { wood: 3 } }], boats: [{ id: "raft", hull: 41.5, food: 0, zone: 0, x: 9, z: 2, turn: 1 }] }), 1).state;
     expect(saveGame(store, state)).toBe(true);
     const loaded = loadGame(store);
     expect(loaded).toEqual(state);
@@ -48,6 +49,9 @@ describe("zapis", () => {
     expect(loadGame(store)).toBeNull();
     expect(store.getItem(SAVE_KEY)).toBeNull();
   });
+  /** Ten sam stan po przeniesieniu na jedną mapę: `game()` stawia gracza na środku heksu. */
+  const moved = <T extends { zone: number; x: number; z: number }>(place: T): T => ({ ...place, x: place.x + zoneCenter(place.zone).x, z: place.z + zoneCenter(place.zone).z });
+  const home = { position: zoneCenter(0) };
   /** Stan w kształcie sprzed archipelagu: siedem heksów i jedna tratwa. */
   const old = (changes: Record<string, unknown>) => {
     const { sailing: _, boats: _boats, yards: _yards, energy: _energy, houses: _houses, dive: _dive, air: _air, ...state } = JSON.parse(JSON.stringify(game({ day: 4 }))) as Record<string, unknown>;
@@ -61,14 +65,14 @@ describe("zapis", () => {
   const place = { zone: 0, x: 4, z: 1, turn: 1 }, discovered = [true, true, ...Array.from({ length: 15 }, () => false)];
   it("gra z najstarszej obsługiwanej wersji nie przepada", () => {
     const { regrowing: _, site: _site, light: _light, ...rest } = old({ gathered: { 0: [5, 9] }, buildings: [nearby("shelter")], raft: { wood: 0, rope: 0, place: null } }) as Record<string, unknown>;
-    expect(load(5, rest)).toEqual(game({ day: 4, discovered, buildings: [nearby("shelter")] }));
+    expect(load(5, rest)).toEqual(game({ ...home, day: 4, discovered, buildings: [moved(nearby("shelter"))] }));
   });
   it("dawna tratwa staje się nową, a nadmiar materiałów i zapas wracają do gracza", () => {
     const loaded = load(7, old({ raft: { wood: 20, rope: 5, tar: 4, food: 100, place }, inventory: [{ id: "wood", quantity: 1 }] }));
-    expect(loaded).toEqual(game({ day: 4, discovered, boats: [{ ...place, id: "raft", hull: 60, food: 0 }], inventory: [{ id: "wood", quantity: 7 }, { id: "rope", quantity: 2 }, { id: "tar", quantity: 4 }, { id: "coconut", quantity: 4 }] }));
+    expect(loaded).toEqual(game({ ...home, day: 4, discovered, boats: [{ ...moved(place), id: "raft", hull: 60, food: 0 }], inventory: [{ id: "wood", quantity: 7 }, { id: "rope", quantity: 2 }, { id: "tar", quantity: 4 }, { id: "coconut", quantity: 4 }] }));
   });
   it("niedokończona tratwa zostaje w budowie", () => {
-    expect(load(6, old({ raft: { wood: 6, rope: 0, food: 0, place } }))).toMatchObject({ boats: [], yards: [{ boat: "raft", place, stored: { wood: 6 } }] });
+    expect(load(6, old({ raft: { wood: 6, rope: 0, food: 0, place } }))).toMatchObject({ boats: [], yards: [{ boat: "raft", place: moved(place), stored: { wood: 6 } }] });
   });
   it("zapis z ruin, które przeniosły się na inną wyspę, budzi gracza na heksie", () => {
     expect(load(7, old({ zone: 1, site: 1, light: 20 }))).toMatchObject({ zone: 1, site: null, position: null });
@@ -83,26 +87,37 @@ describe("zapis", () => {
   });
   it("zapis z pełnego morza sprzed nurkowania działa dalej", () => {
     const { dive: _, air: _air, ...before } = JSON.parse(JSON.stringify(game({ sailing: 0, boats: [{ ...place, id: "canoe", hull: 9, food: 0 }], gathered: { 3: [1] } }))) as Record<string, unknown>;
-    expect(load(8, before)).toEqual({ ...before, dive: null, air: 0 });
+    expect(load(8, before)).toEqual({ ...before, dive: null, air: 0, position: null, gathered: {}, boats: [{ ...moved(place), id: "canoe", hull: 9, food: 0 }] });
     expect(load(9, before)).toBeNull();
   });
   it("zapis sprzed energii zaczyna wypoczęty, a zapis z nocy budzi się o tej samej godzinie", () => {
     const { energy: _, ...before } = JSON.parse(JSON.stringify(game({ minute: 1200, day: 6 }))) as Record<string, unknown>;
-    expect(load(9, before)).toEqual({ ...before, energy: 100 });
+    expect(load(9, before)).toEqual({ ...before, ...home, energy: 100 });
     expect(load(9, { ...before, minute: 1440 })).toMatchObject({ minute: 0, day: 6 });
     expect(load(10, before)).toBeNull();
   });
   it("zapis sprzed domów działa dalej, a dom z graczem na piętrze zapisuje się w całości", () => {
     const { houses: _, ...before } = JSON.parse(JSON.stringify(game({ day: 6 }))) as Record<string, unknown>;
-    expect(load(10, before)).toEqual({ ...before, houses: [] });
+    expect(load(10, before)).toEqual({ ...before, ...home, houses: [] });
     expect(load(11, before)).toBeNull();
+    expect(load(12, before)).toBeNull();
     const { plan } = templates[2]!, house = { place: { zone: 0, x: 4, z: 1.5, turn: 0.3 }, plan, built: piecesOf(plan).slice(0, 9).map(({ id }) => id) };
     const state = game({ houses: [house], position: { x: 5, z: 2, level: 1 } }), store = memoryStore();
     saveGame(store, state);
     expect(loadGame(store)).toEqual(state);
     for (const broken of [{ built: ["roof0:99"] }, { built: [house.built[0], house.built[0]] }, { plan: { ...plan, rooms: [[1], [2]] } }, { plan: { ...plan, stairs: null } }, { plan: { ...plan, edges: [{ x: "wall" }, {}] } }, { place: { zone: 40, x: 0, z: 0, turn: 0 } }]) {
-      expect(load(11, { ...state, houses: [{ ...house, ...broken }] })).toBeNull();
+      expect(load(12, { ...state, houses: [{ ...house, ...broken }] })).toBeNull();
     }
+  });
+  it("zapis sprzed jednej mapy: wszystko stoi w tym samym miejscu wyspy, a zerwane rzeczy na heksach odrastają", () => {
+    const { plan } = templates[0]!, there = { zone: 8, x: -30, z: 12, turn: 1 }, built = piecesOf(plan).map(({ id }) => id);
+    const before = JSON.parse(JSON.stringify(game({ zone: 8, position: { x: 5, z: -7 }, houses: [{ place: there, plan, built }], boats: [{ ...there, id: "canoe", hull: 20, food: 0 }], gathered: { 0: [4], 8: [1], 101: [2], 203: [5] }, regrowing: [{ zone: 8, id: 1, day: 9 }] }))) as Record<string, unknown>;
+    const center = zoneCenter(8);
+    expect(load(11, before)).toEqual({ ...before, position: { x: center.x + 5, z: center.z - 7 }, houses: [{ place: moved(there), plan, built }], boats: [{ ...moved(there), id: "canoe", hull: 20, food: 0 }], gathered: { 101: [2], 203: [5] }, regrowing: [] });
+    // Z morza i spod wody gracz wraca na łódź, a jej miejsce wskaże świat.
+    const dive = { wreck: 1, y: -3, breath: 20, from: { x: 1, z: 2 } };
+    expect(load(11, { ...before, sailing: 0, dive })).toMatchObject({ sailing: 0, dive: null, position: null });
+    expect(load(11, { ...before, zone: 0, site: 0, light: 5 })).toMatchObject({ site: 0, position: { x: 5, z: -7 } });
   });
   it("można zapisać grę pod wodą", () => {
     const boats = [{ ...place, id: "raft" as const, hull: 30, food: 0 }], dive = { wreck: 3, y: -8.25, breath: 12.4, from: { x: 500, z: 20 } };

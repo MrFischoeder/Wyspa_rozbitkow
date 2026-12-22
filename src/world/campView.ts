@@ -11,7 +11,7 @@ export interface CampView {
   object: Group;
   /** Jedyne ruchome światło w grze: ognisko albo pochodnia gracza. */
   light: PointLight;
-  /** Ustawia budowle i łodzie z bieżącego heksu. */
+  /** Ustawia budowle i łodzie z całej mapy. */
   show(field: Ground, state: GameState): void;
   /** Ogień migocze i po zmierzchu oświetla okolicę. */
   update(now: number, dark: number, player: Point, still: boolean): void;
@@ -43,10 +43,8 @@ export function createCampView(): CampView {
       standing.clear();
       for (const old of hulls.splice(0)) old.dispose();
       fires = [];
-      if (field.place !== "hex") return;
-      const { zone } = state;
+      if (field.place !== "land") return;
       for (const building of state.buildings) {
-        if (building.zone !== zone) continue;
         if (building.id === "shelter") put(shelter, building, field);
         else {
           put(campfire, building, field);
@@ -54,8 +52,8 @@ export function createCampView(): CampView {
         }
       }
       const add = (geometry: BufferGeometry, place: Place) => { hulls.push(geometry); put(geometry, place, field); };
-      for (const boat of state.boats) if (boat.zone === zone) add(createBoat(boat.id), boat);
-      for (const yard of state.yards) if (yard.place.zone === zone) {
+      for (const [index, boat] of state.boats.entries()) if (index !== state.sailing) add(createBoat(boat.id), boat);
+      for (const yard of state.yards) {
         const wanted = Object.entries(boatTypes[yard.boat].materials), done = wanted.reduce((sum, [id, count]) => sum + (yard.stored[id as keyof typeof yard.stored] ?? 0) / count, 0);
         add(createYard(done / wanted.length), yard.place);
       }

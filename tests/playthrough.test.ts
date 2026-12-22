@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { consume, craft, drink, drop, move, enterSite, gather, leaveSite, lightTorch, rest, stepOn, wait, walk } from "../src/game/actions";
+import { consume, craft, drink, drop, enterSite, enterZone, gather, leaveSite, lightTorch, rest, stepOn, wait, walk } from "../src/game/actions";
 import { CLOCK, INVENTORY_SLOTS, PER_HOUR } from "../src/game/data/balance";
 import { boatTypes, type BoatId } from "../src/game/data/boats";
 import { items, type ItemId } from "../src/game/data/items";
@@ -8,7 +8,7 @@ import { sites } from "../src/game/data/sites";
 import { createInterior, furnish } from "../src/world/interior";
 import { recipes, type RecipeId } from "../src/game/data/recipes";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
-import { hasFreshWater, isAdjacent, isCoastal, islands, seaPosition, zones } from "../src/game/data/zones";
+import { hasFreshWater, isAdjacent, isCoastal, islands, zoneCenter, zones } from "../src/game/data/zones";
 import { buildHouse, changePlan, demolishHouse, placeHouse } from "../src/game/house";
 import { emptyPlan, setRoom, templates } from "../src/game/plan";
 import { climbAboard, dive, swim } from "../src/game/diving";
@@ -18,15 +18,15 @@ import { dismantleBoat, embark, hitRock, land, packFood, provisionsNeeded, repai
 import { newGame, type GameState, type Position } from "../src/game/state";
 import { countItem, hasLight, hasNearby, isNear, isNight, type TurnResult } from "../src/game/turn";
 import { createRng } from "../src/game/rng";
-import { createField, fieldOptions, insideHex } from "../src/world/field";
-import { scatterField, type FieldItem } from "../src/world/fieldItems";
+import { createLand, ENTRANCE } from "../src/world/field";
+import { idInZone, scatterField, type FieldItem } from "../src/world/fieldItems";
 import { doorstep, isNode, WALK_SPEED } from "../src/world/walker";
 import { eventsOf, freeze, rejection, seeds } from "./helpers";
 
-/** Wszystko, co leży na heksach jednej przykładowej wyspy. */
-const fields = zones.map((_, zone) => createField(fieldOptions(7, zone)));
+/** Wszystko, co leży na heksach jednego przykładowego archipelagu, z numerami liczonymi w heksie. */
+const isles = createLand(7), { fields } = isles;
 const ponds = fields.map((field) => field.pond);
-const world = fields.map((field) => scatterField(field).filter((o): o is FieldItem & { kind: NodeKind } => isNode(o) && insideHex(o)));
+const world = fields.map((_, zone) => scatterField(isles, zone).map((o) => ({ ...o, id: idInZone(o.id) })).filter((o): o is FieldItem & { kind: NodeKind } => isNode(o)));
 
 /** Wejścia i to, co leży w środku. */
 const doors = fields.flatMap((field) => field.entrances);
@@ -77,7 +77,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
       if (!boat) return sleep(state);
       if (boat.zone !== state.zone) return travel(boat.zone);
       if (!isNear(state, boat)) return goTo(boat);
-      const a = seaPosition(state.zone), b = seaPosition(to), metres = Math.hypot(a.x - b.x, a.z - b.z) * 1.15;
+      const a = zoneCenter(state.zone), b = zoneCenter(to), metres = Math.hypot(a.x - b.x, a.z - b.z) * 1.15;
       let trip = embark(state, a);
       if (rejection(trip)) return sleep(state);
       const minutes = (metres / boatTypes[boat.id].speed) * CLOCK.perSecond;
@@ -85,13 +85,14 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
       for (let left = minutes; left > 0 && trip.state.status === "playing" && trip.state.sailing !== null; left -= 10) {
         trip = sail(trip.state, Math.min(10, left), to);
       }
-      if (trip.state.status !== "playing" || trip.state.sailing === null) return at(trip, SHORE);
+      if (trip.state.status !== "playing" || trip.state.sailing === null) return at(trip, SHORES[trip.state.zone]!);
       if (isNight(trip.state)) trip = sleep(trip.state);
-      return trip.state.status === "playing" ? at(land(trip.state, to, { ...SHORE, turn: 0 }), SHORE) : trip;
+      return trip.state.status === "playing" ? at(land(trip.state, to, { ...SHORES[to]!, turn: 0 }), SHORES[to]!) : trip;
     }
-    tally.metres += 300;
-    const result = move(walk(state, (300 / WALK_SPEED) * CLOCK.perSecond).state, stepTowards(state.zone, to));
-    return rejection(result) ? sleep(state) : at(result, { x: -290, z: 0 });
+    // Trochę dalej niż w linii prostej, bo trzeba omijać drzewa i skały.
+    const next = stepTowards(state.zone, to), c = zoneCenter(state.zone), d = zoneCenter(next), gate = { x: c.x + (d.x - c.x) * 0.55, z: c.z + (d.z - c.z) * 0.55 };
+    const arrived = goTo(gate);
+    return arrived.state.status === "playing" ? enterZone(arrived.state, next) : arrived;
   };
   const inJungle = zones[state.zone]!.biome === "jungle";
   if (state.hunger < 45) {
@@ -122,7 +123,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
       return rejection(result) ? arrived : result;
     }
     const arrived = wander(maze.start), result = leaveSite(arrived.state);
-    return rejection(result) ? arrived : at(result, doorstep({ ...doors.find((o) => o.site === state.site)!, radius: 6 } as FieldItem));
+    return rejection(result) ? arrived : at(result, doorstep({ ...doors.find((o) => o.site === state.site)!, radius: ENTRANCE }));
   }
   const shelter = state.buildings.find((b) => b.id === "shelter" && b.zone === state.zone);
   if (shelter && state.minute + (distance(shelter) / WALK_SPEED) * CLOCK.perSecond > CLOCK.dusk - 50) return hasNearby(state, "shelter") ? sleep(state) : goTo(shelter);
@@ -172,13 +173,13 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     if (!door) return null;
     const { zone } = sites[door.site]!;
     if (zone !== state.zone) return travel(zone);
-    const arrived = goTo(doorstep({ ...door, radius: 6 } as FieldItem)), result = enterSite(arrived.state, door.site);
+    const arrived = goTo(doorstep({ ...door, radius: ENTRANCE })), result = enterSite(arrived.state, door.site);
     return rejection(result) ? arrived : at(result, mazes[door.site]!.maze.start);
   };
   const cave = missing("tar") > 0 ? explore("cave", "tar") : null;
   if (cave) return cave;
   const construct = (id: BoatId): TurnResult => {
-    if (!yard) return !isCoastal(state.zone) ? travel(zones.findIndex((zone, at) => zone.island === islandOf(state.zone) && isCoastal(at))) : distance(SHORE) > 1 ? goTo(SHORE) : startBoat(state, id);
+    if (!yard) return !isCoastal(state.zone) ? travel(zones.findIndex((zone, at) => zone.island === islandOf(state.zone) && isCoastal(at))) : distance(SHORES[state.zone]!) > 1 ? goTo(SHORES[state.zone]!) : startBoat(state, id);
     if (yard.place.zone !== state.zone) return travel(yard.place.zone);
     if (!isNear(state, yard.place)) return goTo(yard.place);
     const { materials } = boatTypes[id], next = (Object.keys(materials) as ItemId[]).find((item) => (yard.stored[item] ?? 0) < materials[item]!)!, result = supplyBoat(state, next);
@@ -207,11 +208,10 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
   return isNear(state, home) ? sailHome(state) : goTo(home);
 }
 
-const START_AT = createField(fieldOptions(7, 0)).start;
-/** Umowne miejsce na brzegu każdego heksu. */
-const SHORE = { x: -200, z: 0 };
+/** Miejsce na brzegu najbliżej środka każdego heksu. */
+const SHORES = fields.map(({ center }) => isles.landing(center));
 function playToEnd(seed: number, wantsCamp = false, tally = newTally()): GameState {
-  let state: GameState = freeze({ ...newGame(seed), position: START_AT });
+  let state: GameState = freeze({ ...newGame(seed), position: isles.start });
   for (let turn = 0; turn < 4000 && state.status === "playing"; turn++) {
     const tried = play(state, wantsCamp, tally), result = rejection(tried) === "tooTired" ? sleep(state) : tried;
     expect(rejection(result)).toBeUndefined();
@@ -275,7 +275,7 @@ describe("cała rozgrywka", () => {
   it.each(islands.map(({ name }, island) => [name, island] as const))("rozbitek bez łodzi zbuduje nową: %s", (_, island) => {
     const zone = zones.findIndex((one, id) => one.island === island && isCoastal(id));
     for (const seed of seeds(10)) {
-      let state: GameState = freeze({ ...newGame(seed), zone, position: SHORE, health: 75, inventory: [{ id: "axe", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "tar", quantity: 6 }] });
+      let state: GameState = freeze({ ...newGame(seed), zone, position: SHORES[zone]!, health: 75, inventory: [{ id: "axe", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "tar", quantity: 6 }] });
       for (let turn = 0; turn < 600 && state.status === "playing" && state.boats.length === 0; turn++) {
         const tried = play(state, false, newTally()), result = rejection(tried) === "tooTired" ? sleep(state) : tried;
         expect(rejection(result)).toBeUndefined();
@@ -299,8 +299,8 @@ it("przypadkowe klikanie nigdy nie psuje stanu", () => {
     let state: GameState = freeze({ ...newGame(seed), position: { x: 0, z: 0 }, boats: seed % 2 ? [{ id: "raft" as const, hull: 60, food: 0, zone: 0, x: 0, z: 0, turn: 0 }] : [] });
     for (let turn = 0; turn < 300 && state.status === "playing"; turn++) {
       const result = pick([
-        () => move(state, Math.floor(random() * 7)),
-        () => move(state, state.zone + pick([1, -1])),
+        () => enterZone(state, Math.floor(random() * 18)),
+        () => enterZone(state, state.zone + pick([1, -1])),
         () => gather(state, { id: Math.floor(random() * 40), kind: pick(Object.keys(gatherNodes) as NodeKind[]) }),
         () => stepOn(state, { id: Math.floor(random() * 40), kind: pick(Object.keys(hazards) as HazardKind[]) }),
         () => enterSite(state, Math.floor(random() * 11)),

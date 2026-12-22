@@ -10,24 +10,23 @@ import type { BoatId } from "../game/data/boats";
 import { createBoat, helm } from "../models/boats";
 import { createCampView } from "./campView";
 import { daylightAt, type Daylight } from "./daylight";
-import type { Field } from "./field";
+import type { Land } from "./field";
+import { createLandView, type LandView } from "./landMesh";
 import type { FieldItem } from "./fieldItems";
-import { createGround } from "./ground";
 import type { Interior } from "./interior";
 import { createInteriorMesh } from "./interiorMesh";
 import type { Point } from "./hex";
 import { createItemMeshes, type ItemMeshes } from "./itemMeshes";
 import { palette } from "./palette";
-import { createIslands } from "./oceanMesh";
-import { SEA_RADIUS, type Ocean, type Voyage } from "./ocean";
+import type { Voyage } from "./ocean";
 import { createDiveMesh, type DiveMesh } from "./diveMesh";
 import { createSky } from "./sky";
 import type { Underwater } from "./underwater";
-import { createPond, createSea, waterTime, createSpray, waveAt, type Spray } from "./water";
+import { waterTime, createSpray, waveAt, type Spray } from "./water";
 
-/** Jeden wczytany heks, wnętrze, morze albo dno. */
+/** Cały archipelag, wnętrze albo dno morza. */
 export interface World {
-  field: Field | Interior | Ocean | Underwater;
+  field: Land | Interior | Underwater;
   items: readonly FieldItem[];
   walker: Walker;
 }
@@ -35,14 +34,20 @@ export interface World {
 export interface FieldView {
   /** Światło w ręce gracza. Świeci tylko we wnętrzach. */
   setLight(light: LightSource | null): void;
-  /** Pokazuje heks albo wnętrze i zwalnia poprzedni. Kąt w radianach, 0 to patrzenie na północ. */
+  /** Dokłada rzeczy z kolejnego heksu i chowa te już zebrane. */
+  populate(items: readonly FieldItem[], gathered: readonly number[]): void;
+  /** Przywraca rzeczy, które odrosły. */
+  restore(ids: readonly number[]): void;
+  /** Pokazuje archipelag albo wnętrze. Kąt w radianach, 0 to patrzenie na północ. */
   enter(world: World, gathered: ReadonlySet<number>, player: Point, yaw: number): void;
-  /** Pokazuje budowle z tego heksu i usuwa spod nich trawę. */
+  /** Pokazuje budowle i usuwa spod nich trawę. */
   setCamp(state: GameState, blocks: readonly Block[]): void;
   /** Przezroczysty podgląd domu na ziemi: zielony, gdy można go tu postawić. Null go chowa. */
   preview(plan: HousePlan | null, place?: Omit<Place, "zone">, ok?: boolean): void;
   /** Obraca kamerę w stronę punktu. */
   lookAt(from: Point, to: Point): void;
+  /** Gracz zszedł z łodzi na brzeg. */
+  leaveBoat(): void;
   /** Łódź pod graczem, wołane co klatkę na morzu. */
   sail(id: BoatId, voyage: Voyage): void;
   /** Sprzęt nurka i łódź czekająca na górze. Wołane przed `enter` i po każdej zmianie ekwipunku. */
@@ -80,7 +85,7 @@ const FALL_SECONDS = 1.1;
 const ATTACK = { stare: 0.9, run: 1.5, retreat: 1.1 };
 const SHADOW_REACH = 42;
 /** W środku nocy pod gołym niebem dalej niż tyle metrów nic nie widać. Na morzu widać dalej. */
-const NIGHT_SIGHT = { hex: 120, sea: 600 };
+const NIGHT_SIGHT = { land: 120, sea: 600 };
 /** Światło we wnętrzu: siła, zasięg i odległość, z której nic już nie widać. Bez niego widać tylko najbliższe kroki. */
 const GLOW = {
   torch: { color: palette.torchLight, power: 18, reach: 26, sight: 26 },
@@ -88,7 +93,7 @@ const GLOW = {
   none: { color: palette.moonlight, power: 3, reach: 8, sight: 9 },
 };
 
-export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => boolean): FieldView {
+export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedMotion: () => boolean): FieldView {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
@@ -110,12 +115,13 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
 
   const sky = createSky(7);
   scene.add(sky.object);
-  let field: Field | Interior | Ocean | Underwater, walker: Walker, meshes: ItemMeshes, land: Group | null = null;
+  let field: Land | Interior | Underwater, walker: Walker, meshes: ItemMeshes, land: Group | null = null;
 
   const camp = createCampView();
   scene.add(camp.object);
   let carried: LightSource | null = null;
-  let items: readonly FieldItem[] = [];
+  const archipelago: LandView = createLandView(isles);
+  scene.add(archipelago.object);
   let deep: DiveMesh | null = null, diving: { boat: BoatId; gear: DivingGear } = { boat: "raft", gear: { snorkel: false, tank: false, fins: false } }, tilt = 0, depthBefore = 0;
   const domeAir = new Color(palette.skyLight), domeSea = new Color(palette.seaShallow), waterNear = new Color(palette.waterNear), waterFar = new Color(palette.waterFar);
   let ship: { id: BoatId; mesh: Mesh; voyage: Voyage; lean: number; spray: Spray } | null = null;
@@ -208,23 +214,27 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
         scene.remove(land);
         meshes.dispose();
         land.traverse((o) => { if (o instanceof Mesh && o.parent !== meshes.object) { o.geometry.dispose(); (o.material as Material).dispose(); } });
+        land = null;
       }
-      ({ field, walker, items } = world);
-      meshes = createItemMeshes(world.items, gathered);
-      land = new Group().add(meshes.object);
-      if (field.place === "site") land.add(createInteriorMesh(field));
-      else if (field.place === "sea") land.add(createIslands(field), createSea(field, SEA_RADIUS + 150, 170));
-      else if (field.place === "hex") land.add(createGround(field), createSea(field));
+      ({ field, walker } = world);
+      archipelago.object.visible = field.place === "land";
+      if (field.place === "land") {
+        meshes = archipelago;
+        archipelago.stream(player, true);
+      } else {
+        meshes = createItemMeshes(world.items, gathered);
+        land = new Group().add(meshes.object);
+        if (field.place === "site") land.add(createInteriorMesh(field));
+        scene.add(land);
+      }
       deep = field.place === "dive" ? createDiveMesh(field, gathered, createBoat(diving.boat)) : null;
-      if (deep) land.add(deep.object);
+      if (deep) land!.add(deep.object);
       else castaway.dryOff();
       castaway.group.rotation.x = tilt = 0;
-      if (field.place !== "sea") leaveShip();
+      if (field.place !== "land") leaveShip();
       sky.object.visible = field.place !== "site" && field.place !== "dive";
       blob.visible = field.place !== "dive";
       dome.color.copy(field.place === "dive" ? domeSea : domeAir);
-      if (field.place === "hex" && field.pond) land.add(createPond(field.pond));
-      scene.add(land);
       yaw = startYaw;
       reach = DISTANCE;
       castaway.group.rotation.y = yaw + Math.PI;
@@ -240,14 +250,15 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
     setCamp(state, blocks) {
       camp.show(field, state);
       clearHouses();
-      for (const home of walker.homes()) {
+      const homes = walker.homes();
+      if (field.place === "land") archipelago.cover([
+        ...blocks.map((b) => ({ x: b.x, z: b.z, reach: b.radius + 0.5, hides: ({ kind }: FieldItem) => kind === "grass" || kind === "flowers" || kind === "bush" })),
+        ...homes.map((home) => ({ x: home.house.place.x, z: home.house.place.z, reach: 13, hides: (item: FieldItem) => home.distance(item) < 0.6 })),
+      ]);
+      for (const home of homes) {
         const made = standHouse(home, field.heightAt);
         houses.push({ home, made });
         scene.add(made.mesh);
-        for (const item of items) if (home.distance(item) < 0.6) meshes.clear(item.id);
-      }
-      for (const item of items) {
-        if ((item.kind === "grass" || item.kind === "flowers" || item.kind === "bush") && blocks.some((b) => Math.hypot(b.x - item.x, b.z - item.z) < b.radius + 0.5)) meshes.remove(item.id);
       }
       drawn.x = shaded.x = Infinity;
     },
@@ -273,6 +284,13 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
     },
     setDiving(boat, gear) { diving = { boat, gear }; },
     lookAt(from, to) { yaw = Math.atan2(from.x - to.x, from.z - to.z); },
+    populate(items, gathered) {
+      for (const id of gathered) archipelago.remove(id);
+      archipelago.add(items);
+      drawn.x = shaded.x = Infinity;
+    },
+    restore(ids) { archipelago.restore(ids); drawn.x = Infinity; },
+    leaveBoat: leaveShip,
     sail(id, voyage) {
       if (ship?.id !== id) {
         leaveShip();
@@ -308,7 +326,8 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
         const { voyage: { heading, speed }, mesh, id } = ship, { deck, along } = helm[id], still = reducedMotion();
         const turned = heading - mesh.rotation.y;
         ship.lean += ((still ? 0 : Math.max(-0.22, Math.min(0.22, (Math.atan2(Math.sin(turned), Math.cos(turned)) / dt) * speed * 0.02))) - ship.lean) * Math.min(1, dt * 3);
-        mesh.position.set(player.x, field.place === "sea" ? waveAt(player.x, player.z, waterTime.value) + 0.06 : Math.sin(waterTime.value * 1.5) * 0.09, player.z);
+        // Przy spychaniu i wciąganiu na brzeg łódź sunie po piasku.
+        mesh.position.set(player.x, Math.max(waveAt(player.x, player.z, waterTime.value) + 0.06, field.heightAt(player.x, player.z) + 0.05), player.z);
         ship.spray.update({ x: player.x, z: player.z, heading, speed }, waterTime.value);
         mesh.rotation.set(still ? 0 : Math.sin(now * 1.2) * 0.025 - speed * 0.004, heading, ship.lean + (still ? 0 : Math.sin(now * 0.9) * 0.03), "YXZ");
         y = mesh.position.y + deck;
@@ -349,7 +368,7 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
         // Trochę bliżej kamery, żeby oświetlało też postać i nie wchodziło w ścianę przed nią.
         camp.light.position.set(player.x + Math.sin(yaw) * 1.5, y + 2.8, player.z + Math.cos(yaw) * 1.5);
       } else {
-        const sight = field.place === "sea" ? NIGHT_SIGHT.sea : NIGHT_SIGHT.hex, dark = light.dark ** 0.35;
+        const sight = ship ? NIGHT_SIGHT.sea : NIGHT_SIGHT.land, dark = light.dark ** 0.35;
         fog.near = 500 + (sight * 0.12 - 500) * dark;
         fog.far = 2300 + (sight - 2300) * dark;
         camp.light.color.set(palette.flame);
@@ -414,6 +433,7 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
       camera.lookAt(look);
       sky.object.position.set(eye.x, 0, eye.z);
 
+      if (field.place === "land" && archipelago.stream(player, false)) drawn.x = Infinity;
       if (Math.hypot(player.x - drawn.x, player.z - drawn.z) > 1.5 || Math.abs(yaw - drawn.yaw) > 0.05) {
         Object.assign(drawn, { x: player.x, z: player.z, yaw });
         const halfWidth = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);

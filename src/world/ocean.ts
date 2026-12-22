@@ -1,17 +1,14 @@
 import { boatTypes, type BoatId } from "../game/data/boats";
-import { isCoastal, islands, SEA_HEX, seaPosition, zones } from "../game/data/zones";
+import { isCoastal, islands, zoneCenter, zones, zoneUnder } from "../game/data/zones";
 import { wrecks, type WreckKind } from "../game/data/wrecks";
 import { createRng } from "../game/rng";
-import type { Ground } from "./field";
+import type { Land } from "./field";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
 import type { Walker } from "./walker";
-import { createNoise, smoothstep } from "./noise";
 
-// Morze między wyspami: mniejsze wyspy, rafy i ruch łodzi. Czysta matematyka, bez Three.js.
+// Morze między wyspami: rafy, wraki i ruch łodzi. Czysta matematyka, bez Three.js.
 
-/** Dalej niż tyle metrów od środka archipelagu łódź nie popłynie. */
-export const SEA_RADIUS = 1250;
 /** Tak blisko lądu można przybić. */
 export const DOCK = 16;
 /** Z tylu metrów od wraku można zacząć nurkować. */
@@ -24,16 +21,19 @@ const HULL = 1.7;
 /** Wolniejsze zetknięcie ze skałą to tylko otarcie, bez szkód. */
 const SCRAPE = 2;
 
-const land = zones.map((zone, id) => ({ ...seaPosition(id), id, biome: zone.biome, island: zone.island }));
-/** Środek archipelagu na mapie morza. */
-export const seaCenter: Point = { x: land.reduce((sum, o) => sum + o.x, 0) / land.length, z: land.reduce((sum, o) => sum + o.z, 0) / land.length };
+const centers = zones.map((zone, id) => ({ ...zoneCenter(id), id, island: zone.island }));
+/** Środek archipelagu. */
+export const seaCenter: Point = { x: centers.reduce((sum, o) => sum + o.x, 0) / centers.length, z: centers.reduce((sum, o) => sum + o.z, 0) / centers.length };
+/** Dalej niż tyle metrów od środka archipelagu łódź nie popłynie. */
+export const SEA_RADIUS = Math.max(...centers.map((o) => Math.hypot(o.x - seaCenter.x, o.z - seaCenter.z))) + 800;
 export const islandCenters: readonly Point[] = islands.map((_, island) => {
-  const mine = land.filter((o) => o.island === island);
+  const mine = centers.filter((o) => o.island === island);
   return { x: mine.reduce((sum, o) => sum + o.x, 0) / mine.length, z: mine.reduce((sum, o) => sum + o.z, 0) / mine.length };
 });
 
-export interface Ocean extends Ground {
-  place: "sea";
+/** To, co jest na morzu między wyspami. */
+export interface Ocean {
+  shoreAt(x: number, z: number): number;
   items: FieldItem[];
   /** Miejsca nad zatopionymi wrakami, w kolejności z `wrecks`. */
   wrecks: readonly Point[];
@@ -42,94 +42,67 @@ export interface Ocean extends Ground {
 /** Heks z brzegiem, do którego jest najbliżej. */
 export function nearestShore(p: Point): number {
   let best = 0, distance = Infinity;
-  for (const o of land) {
+  for (const o of centers) {
     const d = Math.hypot(o.x - p.x, o.z - p.z);
     if (d < distance && isCoastal(o.id)) { distance = d; best = o.id; }
   }
   return best;
 }
 
-export function createOcean(seed: number): Ocean {
-  const rough = createNoise(seed + 71), hills = createNoise(seed + 72), spread = SEA_HEX * 0.48, level = 0.55;
-  const near = (x: number, z: number) => land.filter((o) => Math.abs(o.x - x) < 200 && Math.abs(o.z - z) < 200);
-  /** Dodatnia na lądzie. Sąsiednie heksy zlewają się w jedną wyspę. */
-  const shoreAt = (x: number, z: number) => {
-    const sum = near(x, z).reduce((total, o) => total + Math.exp(-((o.x - x) ** 2 + (o.z - z) ** 2) / spread ** 2), 0);
-    return Math.max(-60, (sum - level) * 68 + rough(x / 26, z / 26) * 5 * smoothstep(0, 0.2, sum));
-  };
-  const heightAt = (x: number, z: number) => {
-    const shore = shoreAt(x, z);
-    if (shore <= 0) return Math.max(-9, shore * 0.16);
-    const jungle = near(x, z).reduce((most, o) => Math.max(most, (o.biome === "jungle" ? 1 : 0.35) * Math.exp(-((o.x - x) ** 2 + (o.z - z) ** 2) / 2600)), 0);
-    return 1.6 * smoothstep(0, 7, shore) + (17 + hills(x / 21, z / 21) * 9) * jungle * smoothstep(4, 30, shore);
-  };
+/** Od tego numeru zaczynają się skały na morzu, żeby nie pomyliły się z rzeczami z heksów. */
+const SEA_IDS = 1_000_000;
 
-  const rng = createRng(seed + 73), items: FieldItem[] = [];
-  const add = (kind: ItemKind, p: Point, scale: number, radius: number, y: number) => items.push({ id: items.length, kind, x: p.x, z: p.z, y, scale, turn: rng() * Math.PI * 2, tint: rng(), radius: radius * scale });
+export function createOcean(land: Land): Ocean {
+  const { shoreAt } = land, rng = createRng(land.seed + 73), items: FieldItem[] = [];
+  const add = (kind: ItemKind, p: Point, scale: number, radius: number, y: number, turn = rng() * Math.PI * 2) => items.push({ id: SEA_IDS + items.length, kind, x: p.x, z: p.z, y, scale, turn, tint: rng(), radius: radius * scale });
   const rock = (p: Point) => {
-    const shore = shoreAt(p.x, p.z);
     // Przy samym brzegu i między skałami zostaje miejsce na przepłynięcie.
-    if (shore > -26 || items.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 17)) return false;
+    if (shoreAt(p.x, p.z) > -34 || items.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 20)) return false;
     const spire = rng() < 0.6;
     add(spire ? "spire" : "rock", p, spire ? 2.2 + rng() * 2 : 4 + rng() * 3, spire ? 0.95 : 0.75, spire ? -1 : -1.4);
     return true;
   };
   /** Rafa wokół wyspy. */
   const reef = (island: number, count: number) => {
-    const mine = land.filter((o) => o.island === island);
+    const mine = centers.filter((o) => o.island === island);
     for (let placed = 0, attempt = 0; placed < count && attempt < count * 60; attempt++) {
-      const o = mine[Math.floor(rng() * mine.length)]!, angle = rng() * Math.PI * 2, r = 85 + rng() * 45;
-      if (rock({ x: o.x + Math.cos(angle) * r, z: o.z + Math.sin(angle) * r })) placed++;
+      const o = mine[Math.floor(rng() * mine.length)]!, angle = rng() * Math.PI * 2, r = 245 + rng() * 130, p = { x: o.x + Math.cos(angle) * r, z: o.z + Math.sin(angle) * r };
+      if (shoreAt(p.x, p.z) > -160 && rock(p)) placed++;
     }
   };
-  islands.forEach((_, island) => reef(island, [10, 12, 46, 12, 26, 8][island] ?? 8));
-  for (let placed = 0; placed < 60;) {
+  islands.forEach((_, island) => reef(island, [22, 22, 90, 22, 50, 14][island] ?? 14));
+  for (let placed = 0; placed < 150;) {
     const angle = rng() * Math.PI * 2, r = Math.sqrt(rng()) * SEA_RADIUS;
     if (rock({ x: seaCenter.x + Math.cos(angle) * r, z: seaCenter.z + Math.sin(angle) * r })) placed++;
   }
-  for (const o of land) for (let attempt = 0, placed = 0; attempt < 400 && placed < (o.biome === "jungle" ? 46 : 26); attempt++) {
-    const p = { x: o.x + (rng() * 2 - 1) * 62, z: o.z + (rng() * 2 - 1) * 62 }, shore = shoreAt(p.x, p.z);
-    if (shore < 5 || nearestShoreOf(p) !== o.id) continue;
-    add(shore < 16 ? "palm" : "tree", p, 1.5 + rng() * 0.9, 0, heightAt(p.x, p.z));
-    placed++;
-  }
   // Wraki leżą na głębokiej wodzie, z dala od skał, żeby dało się nad nimi stanąć.
-  const deep = createRng(seed + 75), spots: Point[] = [];
+  const deep = createRng(land.seed + 75), spots: Point[] = [];
   for (const { island, kind } of wrecks) {
-    const mine = land.filter((o) => o.island === island);
+    const mine = centers.filter((o) => o.island === island);
     for (;;) {
-      const o = mine[Math.floor(deep() * mine.length)]!, angle = deep() * Math.PI * 2, r = 130 + deep() * 90, p = { x: o.x + Math.cos(angle) * r, z: o.z + Math.sin(angle) * r };
-      if (shoreAt(p.x, p.z) > -34 || land.find((one) => one.id === nearestShoreOf(p))!.island !== island || Math.hypot(p.x - seaCenter.x, p.z - seaCenter.z) > SEA_RADIUS - 40) continue;
+      const o = mine[Math.floor(deep() * mine.length)]!, angle = deep() * Math.PI * 2, r = 290 + deep() * 120, p = { x: o.x + Math.cos(angle) * r, z: o.z + Math.sin(angle) * r };
+      if (shoreAt(p.x, p.z) > -60 || centers[zoneUnder(p)]!.island !== island) continue;
       if (items.some((one) => one.radius > 0 && Math.hypot(one.x - p.x, one.z - p.z) < 20)) continue;
       spots.push(p);
-      items.push({ id: items.length, kind: markers[kind], x: p.x, z: p.z, y: 0, scale: 1, turn: deep() * Math.PI * 2, tint: 0.5, radius: 0 });
+      add(markers[kind], p, 1, 0, 0, deep() * Math.PI * 2);
       break;
     }
   }
-  return {
-    place: "sea", seed, items, wrecks: spots, heightAt, shoreAt,
-    start: launchPoint(shoreAt, 0, { x: -1, z: 0 }),
-    inset: 0,
-    margin: (p) => SEA_RADIUS - Math.hypot(p.x - seaCenter.x, p.z - seaCenter.z),
-    keep: (p) => p,
-    solid: () => false,
-  };
+  return { items, wrecks: spots, shoreAt };
 }
 
-const nearestShoreOf = (p: Point) => land.reduce((best, o) => (Math.hypot(o.x - p.x, o.z - p.z) < Math.hypot(best.x - p.x, best.z - p.z) ? o : best)).id;
-
-/** Miejsce na wodzie, w którym zaczyna się rejs z danego punktu heksu. */
-export function launchPoint(shoreAt: Ground["shoreAt"], zone: number, from: Point): Point {
-  const center = seaPosition(zone), first = Math.atan2(from.z, from.x);
-  // Idziemy od środka heksu przez miejsce łodzi aż do wody. Gdy po drodze jest sąsiedni heks, szukamy obok.
-  for (let i = 0; i < 64; i++) {
-    const angle = first + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.1;
-    for (let r = 30; r < 105; r += 1) {
-      const p = { x: center.x + Math.cos(angle) * r, z: center.z + Math.sin(angle) * r };
-      if (shoreAt(p.x, p.z) < -13 && nearestShoreOf(p) === zone) return p;
-    }
+/** Najbliższe miejsce na wodzie, w którym zaczyna się rejs z danego punktu brzegu. */
+export function launchPoint({ shoreAt, items }: Ocean, from: Point): Point {
+  for (let r = 0; r < 700; r += 2) for (let i = 0, count = Math.max(1, Math.round(r / 2)); i < count; i++) {
+    const angle = (i / count) * Math.PI * 2, p = { x: from.x + Math.cos(angle) * r, z: from.z + Math.sin(angle) * r }, shore = shoreAt(p.x, p.z);
+    if (shore < -12.5 && shore > -15.5 && !items.some((o) => o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 3)) return p;
   }
-  throw new Error(`Heks ${zone} nie ma brzegu`);
+  throw new Error("W pobliżu nie ma morza");
+}
+/** Kierunek od brzegu w morze, jako obrót łodzi. */
+export function seaward({ shoreAt }: Pick<Ocean, "shoreAt">, p: Point): number {
+  const reach = 9;
+  return Math.atan2(shoreAt(p.x - reach, p.z) - shoreAt(p.x + reach, p.z), shoreAt(p.x, p.z - reach) - shoreAt(p.x, p.z + reach));
 }
 
 /** Gdzie staje gracz po przybiciu: na lądzie, z boku łodzi, żeby żagiel nie zasłaniał kamery za plecami. `angle` to kierunek w stronę morza. */

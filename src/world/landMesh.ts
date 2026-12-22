@@ -1,0 +1,422 @@
+import { BufferAttribute, BufferGeometry, type Color, Color as Paint, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Sphere, Vector3 } from "three";
+import { createRng } from "../game/rng";
+import { createStump } from "../models/plants";
+import { CELL, CHUNK, CHUNK_CELLS, POND, type Land } from "./field";
+import type { FieldItem, ItemKind } from "./fieldItems";
+import type { Point } from "./hex";
+import { itemModels, itemTint, NEAR, type ItemMeshes, type Model } from "./itemMeshes";
+import { SEA_RADIUS, seaCenter } from "./ocean";
+import { smoothstep } from "./noise";
+import { palette } from "./palette";
+import { createPond, createWaterMaterial, waterColor } from "./water";
+
+// Cały archipelag naraz. Blisko gracza są dokładne kawałki terenu i pełne rośliny, a dalej uproszczone, sklejone w duże płyty.
+
+/** Do tylu metrów powstają dokładne kawałki mapy, a znikają trochę dalej, żeby nie migały na granicy. */
+const DETAIL = 170, KEEP = 220;
+/** Co ile kratek siatki leżą węzły terenu widzianego z daleka. */
+const COARSE = 5;
+/** Tyle kawałków ma bok dużej płyty. */
+const TILE = 8;
+/** Z daleka widać co trzecie drzewo, za to większe. */
+const THIN = 3, FULLER = 1.32;
+/** Od tylu metrów drzew na płycie ubywa, a na końcu zostaje ich podana część. Drobnych skał nie widać dalej niż `rocks`. */
+const FADE = { from: 300, to: 1800, least: 0.3, rocks: 1300 };
+/** Dno głębiej niż tyle metrów i tak zasłania woda. */
+const HIDDEN = -2.6;
+
+/** Budowle i wraki widać z każdej odległości. */
+const landmarks: ReadonlySet<ItemKind> = new Set(["cave", "temple", "fort", "bunker", "wreck", "mast", "funnel", "buoy"]);
+const isTree = ({ kind }: FieldItem) => kind === "palm" || kind === "tree" || kind === "mahogany";
+/** Co widać z daleka i czym to rysować. */
+const distantKind = (item: FieldItem): "palm" | "tree" | "spire" | "rock" | null =>
+  item.kind === "palm" ? (item.id % THIN ? null : "palm") : item.kind === "tree" || item.kind === "mahogany" ? (item.id % THIN && item.kind === "tree" ? null : "tree") : item.kind === "spire" ? "spire" : item.kind === "rock" && item.scale > 2.6 ? "rock" : null;
+
+interface Chunk {
+  cx: number;
+  cz: number;
+  items: FieldItem[];
+  /** Dokładna siatka terenu i wody. Null, gdy kawałek jest daleko. */
+  close: Group | null;
+  matrices: Float32Array | null;
+  tints: Float32Array | null;
+  /** Położenie w dużych siatkach płyty: początek i liczba wierzchołków. */
+  ground: [number, number] | null;
+  water: [number, number] | null;
+}
+interface Tile { chunks: Chunk[]; ground: Mesh | null; distant: Map<string, { mesh: InstancedMesh; count: number }>; dirty: boolean; center: Point; /** Dokładne kawałki, które znikną, gdy płyta je zastąpi. */ old: Group[] }
+interface Batch { near: InstancedMesh; far: InstancedMesh | null; range: number }
+
+export interface LandView extends ItemMeshes {
+  /** Dokłada rzeczy, gdy proces w tle skończy kolejny heks. */
+  add(items: readonly FieldItem[]): void;
+  restore(ids: readonly number[]): void;
+  /** Chowa trawę i drobiazgi tam, gdzie stoi obóz albo dom. */
+  cover(spots: readonly { x: number; z: number; reach: number; hides(item: FieldItem): boolean }[]): void;
+  /** Dobudowuje mapę wokół gracza: po kawałku na klatkę albo od razu całą. Zwraca true, gdy coś się zmieniło. */
+  stream(player: Point, all: boolean): boolean;
+}
+
+export function createLandView(land: Land): LandView {
+  const object = new Group(), helper = new Object3D(), color = new Paint();
+  const soil = new MeshLambertMaterial({ vertexColors: true }), leaves = new MeshLambertMaterial({ vertexColors: true });
+  const shallows = createWaterMaterial(true), open = createWaterMaterial(false);
+  const paint = createGroundPaint(land), rng = createRng(land.seed + 5);
+  const chunks = new Map<number, Chunk>(), tiles = new Map<number, Tile>(), byId = new Map<number, FieldItem>();
+  const removed = new Set<number>();
+  let covered = new Set<number>(), spots: Parameters<LandView["cover"]>[0] = [];
+  const keyOf = (cx: number, cz: number) => (cx + 500) * 1000 + cz + 500;
+  const tileOf = (cx: number, cz: number) => keyOf(Math.floor(cx / TILE), Math.floor(cz / TILE));
+
+  const geometryOf = (positions: number[], colors: number[], depths?: number[]) => {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new BufferAttribute(new Float32Array(positions), 3));
+    geometry.setAttribute("color", new BufferAttribute(new Float32Array(colors), 3));
+    if (depths) geometry.setAttribute("depth", new BufferAttribute(new Float32Array(depths), 1));
+    geometry.computeVertexNormals();
+    return geometry;
+  };
+  type Vertex = readonly [number, number, number];
+  /** Trójkąty terenu na siatce o podanym kroku. `skirt` zasłania szpary między dokładnym a uproszczonym kawałkiem. */
+  const soilOf = (cx: number, cz: number, step: number, heightAt: (i: number, j: number) => number, skirt: number, positions: number[], colors: number[]) => {
+    const at = (i: number, j: number): Vertex => [(cx * CHUNK_CELLS + i) * CELL, heightAt(i, j), (cz * CHUNK_CELLS + j) * CELL];
+    let highest = -Infinity;
+    const put = (p: Vertex, q: Vertex, r: Vertex) => { for (const v of [p, q, r]) { positions.push(...v); colors.push(color.r, color.g, color.b); } };
+    for (let j = 0; j < CHUNK_CELLS; j += step) for (let i = 0; i < CHUNK_CELLS; i += step) {
+      const a = at(i, j), b = at(i + step, j), d = at(i, j + step), e = at(i + step, j + step);
+      highest = Math.max(highest, a[1], b[1], d[1], e[1]);
+      const even = ((cx * CHUNK_CELLS + i + cz * CHUNK_CELLS + j) & 1) === 0;
+      for (const [p, q, r] of (even ? [[a, d, e], [a, e, b]] : [[a, d, b], [b, d, e]]) as [Vertex, Vertex, Vertex][]) {
+        const x = (p[0] + q[0] + r[0]) / 3, y = (p[1] + q[1] + r[1]) / 3, z = (p[2] + q[2] + r[2]) / 3;
+        const ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], vx = r[0] - p[0], vy = r[1] - p[1], vz = r[2] - p[2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        paint(color, x, y, z, Math.hypot(nx, nz) / Math.max(1e-6, Math.abs(ny)));
+        color.multiplyScalar(0.95 + rng() * 0.1);
+        put(p, q, r);
+      }
+      if (skirt > 0) {
+        const wall = (p: Vertex, q: Vertex) => { const low = (v: Vertex): Vertex => [v[0], v[1] - skirt, v[2]]; put(p, low(p), q); put(q, low(p), low(q)); };
+        if (j === 0) wall(b, a);
+        if (i === 0) wall(a, d);
+        if (j + step === CHUNK_CELLS) wall(d, e);
+        if (i + step === CHUNK_CELLS) wall(e, b);
+      }
+    }
+    return highest;
+  };
+  /** Kwadrat wody. Z daleka piany i dna nie widać, więc głębokość ma dolną granicę. */
+  const waterOf = (x0: number, z0: number, size: number, count: number, heightAt: (x: number, z: number) => number, shallowest: number, positions: number[], colors: number[], depths: number[]) => {
+    const step = size / count, row = count + 1, grid = Array.from({ length: row * row }, (_, n) => -heightAt(x0 + (n % row) * step, z0 + Math.floor(n / row) * step));
+    const put = (i: number, j: number) => {
+      const depth = grid[j * row + i]!;
+      positions.push(x0 + i * step, 0, z0 + j * step);
+      waterColor(color, depth);
+      colors.push(color.r, color.g, color.b);
+      depths.push(Math.max(shallowest, depth));
+    };
+    for (let j = 0; j < count; j++) for (let i = 0; i < count; i++) for (const [a, b] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]] as const) put(i + a, j + b);
+  };
+
+  // Uproszczony świat: płyty po kilkadziesiąt kawałków, a woda w jednej siatce, bo ma mało trójkątów.
+  const sea: number[] = [], seaColors: number[] = [], seaDepths: number[] = [];
+  const lay = (positions: number[], colors: number[], look: MeshLambertMaterial, depths?: number[]) => {
+    const geometry = geometryOf(positions, colors, depths);
+    geometry.setIndex(new BufferAttribute(new Uint32Array(positions.length / 3), 1));
+    geometry.computeBoundingSphere();
+    const mesh = new Mesh(geometry, look);
+    object.add(mesh);
+    return mesh;
+  };
+  const [left, right, top, bottom] = [seaCenter.x - SEA_RADIUS, seaCenter.x + SEA_RADIUS, seaCenter.z - SEA_RADIUS, seaCenter.z + SEA_RADIUS].map((v) => Math.floor(v / (CHUNK * TILE))) as [number, number, number, number];
+  for (let tx = left; tx <= right; tx++) for (let tz = top; tz <= bottom; tz++) {
+    const tile: Tile = { chunks: [], ground: null, distant: new Map(), dirty: true, old: [], center: { x: (tx + 0.5) * TILE * CHUNK, z: (tz + 0.5) * TILE * CHUNK } };
+    const soilAt: number[] = [], soilColors: number[] = [];
+    for (let i = 0; i < TILE; i++) for (let j = 0; j < TILE; j++) {
+      const cx = tx * TILE + i, cz = tz * TILE + j, x = cx * CHUNK, z = cz * CHUNK;
+      const chunk: Chunk = { cx, cz, items: [], close: null, matrices: null, tints: null, ground: null, water: null };
+      const near = [0, 0.5, 1].some((u) => [0, 0.5, 1].some((v) => land.blend(x + u * CHUNK, z + v * CHUNK).length > 0));
+      let lowest = -9;
+      if (near) {
+        const row = CHUNK_CELLS / COARSE + 1, heights = Array.from({ length: row * row }, (_, n) => land.shapeAt(x + (n % row) * COARSE * CELL, z + Math.floor(n / row) * COARSE * CELL));
+        lowest = Math.min(...heights);
+        if (Math.max(...heights) > HIDDEN) {
+          const start = soilAt.length / 3;
+          // Trochę niżej niż dokładny teren, żeby na styku nie wystawał.
+          soilOf(cx, cz, COARSE, (a, b) => heights[(b / COARSE) * row + a / COARSE]! - 0.3, 0, soilAt, soilColors);
+          chunk.ground = [start, soilAt.length / 3 - start];
+        }
+      }
+      if (lowest < 0.3) {
+        const start = sea.length / 3;
+        waterOf(x, z, CHUNK, near ? 2 : 1, near ? land.shapeAt : () => -9, 2.4, sea, seaColors, seaDepths);
+        chunk.water = [start, sea.length / 3 - start];
+      }
+      tile.chunks.push(chunk);
+      chunks.set(keyOf(cx, cz), chunk);
+    }
+    if (soilAt.length) tile.ground = lay(soilAt, soilColors, soil);
+    tiles.set(keyOf(tx, tz), tile);
+  }
+  const farSea = lay(sea, seaColors, open, seaDepths);
+  // Morze aż po horyzont.
+  {
+    const size = CHUNK * TILE, x0 = left * size, x1 = (right + 1) * size, z0 = top * size, z1 = (bottom + 1) * size, out = 4000;
+    const positions: number[] = [], colors: number[] = [], depths: number[] = [];
+    for (const [a, b, c, d] of [[x0 - out, z0 - out, x1 + out, z0], [x0 - out, z1, x1 + out, z1 + out], [x0 - out, z0, x0, z1], [x1, z0, x1 + out, z1]] as const) {
+      waterColor(color, 9);
+      for (const [x, z] of [[a, b], [a, d], [c, d], [a, b], [c, d], [c, b]] as const) { positions.push(x, 0, z); colors.push(color.r, color.g, color.b); depths.push(9); }
+    }
+    object.add(new Mesh(geometryOf(positions, colors, depths), open));
+  }
+  for (const { pond } of land.fields) if (pond) object.add(createPond(pond));
+
+  const models = new Map<ItemKind, Model[]>(), batches = new Map<string, Batch>();
+  const modelsOf = (kind: ItemKind) => { let found = models.get(kind); if (!found) models.set(kind, (found = itemModels[kind]())); return found; };
+  const instanced = (geometry: BufferGeometry, count: number, shadow: boolean) => {
+    const mesh = new InstancedMesh(geometry, leaves, count);
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(DynamicDrawUsage);
+    mesh.castShadow = shadow;
+    mesh.receiveShadow = true;
+    mesh.count = 0;
+    object.add(mesh);
+    return mesh;
+  };
+  const roomy = (geometry: BufferGeometry, count: number, shadow: boolean) => { const mesh = instanced(geometry, count, shadow); mesh.frustumCulled = false; return mesh; };
+  const batchOf = (item: FieldItem): Batch | null => {
+    const variants = modelsOf(item.kind), variant = item.id % variants.length, key = `${item.kind}${variant}`;
+    let batch = batches.get(key);
+    if (batch) return batch;
+    const model = variants[variant];
+    if (!model) return null;
+    batch = { near: roomy(model.near, 1500, item.kind !== "grass" && item.kind !== "flowers"), far: model.far ? roomy(model.far, 4000, false) : null, range: model.range };
+    batches.set(key, batch);
+    return batch;
+  };
+  const stumps = roomy(createStump(), 600, true);
+  const place = (item: FieldItem, grow = 1) => {
+    helper.position.set(item.x, item.y - 0.05, item.z);
+    helper.rotation.set(0, item.turn, 0);
+    helper.scale.setScalar(item.scale * grow);
+    helper.updateMatrix();
+    return helper.matrix;
+  };
+  const gone = (item: FieldItem) => removed.has(item.id) || covered.has(item.id);
+
+  const prepare = (chunk: Chunk) => {
+    chunk.matrices = new Float32Array(chunk.items.length * 16);
+    chunk.tints = new Float32Array(chunk.items.length * 3);
+    chunk.items.forEach((item, i) => { place(item).toArray(chunk.matrices!, i * 16); itemTint(item, color).toArray(chunk.tints!, i * 3); });
+  };
+  const markTile = ({ cx, cz }: Chunk) => { const tile = tiles.get(tileOf(cx, cz)); if (tile) tile.dirty = true; };
+  const build = (chunk: Chunk) => {
+    const { cx, cz } = chunk, x = cx * CHUNK, z = cz * CHUNK, close = new Group();
+    if (chunk.ground) {
+      const heights = land.heightsOf(cx, cz), positions: number[] = [], colors: number[] = [];
+      soilOf(cx, cz, 1, (i, j) => heights[j * (CHUNK_CELLS + 1) + i]!, 3, positions, colors);
+      const mesh = new Mesh(geometryOf(positions, colors), soil);
+      mesh.receiveShadow = true;
+      close.add(mesh);
+    }
+    if (chunk.water) {
+      const positions: number[] = [], colors: number[] = [], depths: number[] = [];
+      waterOf(x, z, CHUNK, chunk.ground ? 14 : 8, chunk.ground ? (a, b) => land.heightAt(Math.min(a, x + CHUNK - 1e-4), Math.min(b, z + CHUNK - 1e-4)) : land.shapeAt, -Infinity, positions, colors, depths);
+      const mesh = new Mesh(geometryOf(positions, colors, depths), shallows);
+      mesh.receiveShadow = true;
+      close.add(mesh);
+    }
+    chunk.close = close;
+    object.add(close);
+    prepare(chunk);
+    markTile(chunk);
+  };
+  const discard = (chunk: Chunk) => {
+    tiles.get(tileOf(chunk.cx, chunk.cz))!.old.push(chunk.close!);
+    chunk.close = chunk.matrices = chunk.tints = null;
+    markTile(chunk);
+  };
+  const reindex = (mesh: Mesh, among: Iterable<Chunk>, part: "ground" | "water") => {
+    const index = mesh.geometry.index!;
+    let n = 0;
+    for (const chunk of among) {
+      const range = chunk[part];
+      if (range && !chunk.close) for (let i = 0; i < range[1]; i++) index.array[n++] = range[0] + i;
+    }
+    index.needsUpdate = true;
+    mesh.geometry.setDrawRange(0, n);
+    mesh.visible = n > 0;
+  };
+  /** Płyta pokazuje tylko te kawałki, które nie mają teraz dokładnej wersji. */
+  const refresh = (tile: Tile) => {
+    tile.dirty = false;
+    for (const group of tile.old.splice(0)) {
+      object.remove(group);
+      for (const mesh of group.children) if (mesh instanceof Mesh) mesh.geometry.dispose();
+    }
+    if (tile.ground) reindex(tile.ground, tile.chunks, "ground");
+    const shown = new Map<string, FieldItem[]>();
+    for (const chunk of tile.chunks) if (!chunk.close) for (const item of chunk.items) {
+      const kind = distantKind(item);
+      if (!kind || gone(item)) continue;
+      const list = shown.get(kind);
+      if (list) list.push(item);
+      else shown.set(kind, [item]);
+    }
+    for (const [key, one] of tile.distant) if (!shown.has(key)) one.count = 0;
+    for (const [key, items] of shown) {
+      // W losowej kolejności, żeby z oddali las przerzedzał się równo.
+      const order = (id: number) => (id * 7919) % 10_007;
+      items.sort((a, b) => order(a.id) - order(b.id));
+      let mesh = tile.distant.get(key)?.mesh;
+      if (!mesh || mesh.instanceMatrix.count < items.length) {
+        if (mesh) { object.remove(mesh); mesh.dispose(); }
+        const model = modelsOf(key as ItemKind)[0]!;
+        mesh = instanced(model.far ?? model.near, items.length + 60, false);
+        mesh.receiveShadow = false;
+      }
+      items.forEach((item, i) => { mesh.setMatrixAt(i, place(item, isTree(item) ? FULLER : 1)); mesh.setColorAt(i, itemTint(item, color)); });
+      tile.distant.set(key, { mesh, count: items.length });
+      mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true;
+      mesh.boundingSphere = new Sphere(new Vector3(tile.center.x, 15, tile.center.z), CHUNK * TILE * 0.75);
+    }
+  };
+
+  let streamed: Point = { x: Infinity, z: 0 }, queue: Chunk[] = [], tide = true;
+  const close = new Set<Chunk>();
+  const distanceTo = ({ cx, cz }: Chunk, p: Point) => Math.hypot(Math.max(0, cx * CHUNK - p.x, p.x - (cx + 1) * CHUNK), Math.max(0, cz * CHUNK - p.z, p.z - (cz + 1) * CHUNK));
+  const recover = () => {
+    const now = new Set<number>();
+    for (const spot of spots) {
+      const r = Math.ceil(spot.reach / CHUNK), cx = Math.floor(spot.x / CHUNK), cz = Math.floor(spot.z / CHUNK);
+      for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) for (const item of chunks.get(keyOf(cx + i, cz + j))?.items ?? []) if (Math.hypot(item.x - spot.x, item.z - spot.z) < spot.reach && spot.hides(item)) now.add(item.id);
+    }
+    covered = now;
+  };
+  const push = (mesh: InstancedMesh, chunk: Chunk, i: number) => {
+    if (mesh.count >= mesh.instanceMatrix.count) return;
+    const to = mesh.count++;
+    mesh.instanceMatrix.array.set(chunk.matrices!.subarray(i * 16, i * 16 + 16), to * 16);
+    mesh.instanceColor!.array.set(chunk.tints!.subarray(i * 3, i * 3 + 3), to * 3);
+  };
+  return {
+    object,
+    add(items) {
+      const touched = new Set<Chunk>();
+      for (const item of items) {
+        byId.set(item.id, item);
+        if (landmarks.has(item.kind)) {
+          // Jest ich kilkanaście, więc każda budowla to osobna siatka, którą karta pomija poza kadrem.
+          const mesh = new Mesh(modelsOf(item.kind)[0]!.near, leaves);
+          place(item).decompose(mesh.position, mesh.quaternion, mesh.scale);
+          mesh.castShadow = mesh.receiveShadow = true;
+          object.add(mesh);
+          continue;
+        }
+        const chunk = chunks.get(keyOf(Math.floor(item.x / CHUNK), Math.floor(item.z / CHUNK)));
+        if (!chunk) continue;
+        chunk.items.push(item);
+        touched.add(chunk);
+      }
+      for (const chunk of touched) { if (chunk.close) prepare(chunk); markTile(chunk); }
+      recover();
+    },
+    stream(player, all) {
+      let changed = false;
+      if (all || Math.hypot(player.x - streamed.x, player.z - streamed.z) > 8) {
+        streamed = { x: player.x, z: player.z };
+        for (const chunk of close) if (distanceTo(chunk, player) > KEEP) { discard(chunk); close.delete(chunk); changed = tide = true; }
+        const r = Math.ceil(DETAIL / CHUNK), cx = Math.floor(player.x / CHUNK), cz = Math.floor(player.z / CHUNK);
+        queue = [];
+        for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { const chunk = chunks.get(keyOf(cx + i, cz + j)); if (chunk && !chunk.close && distanceTo(chunk, player) < DETAIL) queue.push(chunk); }
+        queue.sort((a, b) => distanceTo(b, player) - distanceTo(a, player));
+      }
+      do {
+        const chunk = queue.pop();
+        if (!chunk) break;
+        build(chunk);
+        close.add(chunk);
+        changed = tide = true;
+      } while (all);
+      // Jedna rzecz na klatkę: najpierw nowe kawałki, potem płyty, żeby gra nie szarpała.
+      if (queue.length > 0 || (changed && !all)) return changed;
+      if (tide) { tide = false; reindex(farSea, chunks.values(), "water"); }
+      for (const tile of tiles.values()) if (tile.dirty) { refresh(tile); changed = true; if (!all) break; }
+      return changed;
+    },
+    update(player, camera, forward, halfAngle) {
+      const flat = Math.hypot(forward.x, forward.z) || 1, fx = forward.x / flat, fz = forward.z / flat, limit = Math.cos(Math.min(Math.PI, halfAngle));
+      for (const { near, far } of batches.values()) { near.count = 0; if (far) far.count = 0; }
+      stumps.count = 0;
+      for (const { center, distant } of tiles.values()) {
+        const away = Math.max(0, Math.hypot(center.x - player.x, center.z - player.z) - CHUNK * TILE * 0.5), share = 1 - (1 - FADE.least) * smoothstep(FADE.from, FADE.to, away);
+        for (const [kind, { mesh, count }] of distant) {
+          mesh.count = (kind === "rock" || kind === "spire") && away > FADE.rocks ? 0 : Math.ceil(count * share);
+          mesh.visible = mesh.count > 0;
+        }
+      }
+      for (const chunk of close) {
+        const away = distanceTo(chunk, player);
+        chunk.items.forEach((item, i) => {
+          if (covered.has(item.id)) return;
+          const batch = batchOf(item);
+          if (!batch || away > batch.range) return;
+          const cut = removed.has(item.id), distance = Math.hypot(item.x - player.x, item.z - player.z);
+          if (cut) { if (isTree(item) && distance < 120) push(stumps, chunk, i); return; }
+          if (distance > batch.range) return;
+          // Wszystko blisko gracza rysujemy zawsze, bo rzuca cień nawet spoza kadru.
+          if (distance < NEAR) return push(batch.near, chunk, i);
+          const dx = item.x - camera.x, dz = item.z - camera.z;
+          if ((dx * fx + dz * fz) / Math.hypot(dx, dz) > limit) push(batch.far ?? batch.near, chunk, i);
+        });
+      }
+      for (const mesh of [stumps, ...[...batches.values()].flatMap(({ near, far }) => (far ? [near, far] : [near]))]) {
+        mesh.visible = mesh.count > 0;
+        // Do karty wysyłamy tylko użytą część bufora.
+        for (const [attribute, size] of [[mesh.instanceMatrix, 16], [mesh.instanceColor!, 3]] as const) {
+          attribute.clearUpdateRanges();
+          attribute.addUpdateRange(0, mesh.count * size);
+          attribute.needsUpdate = true;
+        }
+      }
+    },
+    cover(next) { spots = next; recover(); },
+    remove(id) { removed.add(id); const item = byId.get(id); if (item) { const chunk = chunks.get(keyOf(Math.floor(item.x / CHUNK), Math.floor(item.z / CHUNK))); if (chunk && !chunk.close) markTile(chunk); } },
+    restore(ids) { for (const id of ids) removed.delete(id); },
+    clear: () => {},
+    // Mapa zostaje w pamięci przez całą grę.
+    dispose: () => {},
+    single(item) {
+      const variants = modelsOf(item.kind), mesh = new Mesh(variants[item.id % variants.length]!.near, leaves);
+      place(item).decompose(mesh.position, mesh.quaternion, mesh.scale);
+      return mesh;
+    },
+  };
+}
+
+/** Kolor gruntu w punkcie. Na granicy heksów barwy przenikają się tak samo jak teren. */
+function createGroundPaint(land: Land): (color: Color, x: number, y: number, z: number, slope: number) => void {
+  const c = (hex: number) => new Paint(hex);
+  const sand = c(palette.sand), wet = c(palette.wetSand), seabed = c(palette.seabed), meadow = c(palette.meadow), dry = c(palette.meadowDry);
+  const jungleFloor = c(palette.jungleFloor), clearing = c(palette.jungleClearing), pondBed = c(palette.pondBed);
+  const groveFloor = c(palette.groveFloor), forest = c(palette.forestFloor), rock = c(palette.rock), mine = c(0);
+  return (color, x, y, z, slope) => {
+    const shore = land.shoreAt(x, z), grove = land.groveAt(x, z);
+    if (shore < 0) color.copy(wet).lerp(seabed, smoothstep(0, -12, shore));
+    else {
+      color.setScalar(0);
+      let pond = false;
+      for (const { field, weight } of land.blend(x, z)) {
+        if (field.biome === "jungle") mine.copy(clearing).lerp(jungleFloor, smoothstep(-0.45, 0, grove)).lerp(sand, 1 - smoothstep(12, 26, shore + grove * 14));
+        else {
+          mine.copy(meadow).lerp(dry, smoothstep(0, -0.5, grove)).lerp(groveFloor, smoothstep(-0.05, 0.25, grove)).lerp(forest, smoothstep(110, 180, shore) * 0.6);
+          mine.lerp(sand, 1 - smoothstep(26, 52, shore + grove * 24));
+        }
+        pond ||= field.pond !== null && y < POND.level + 0.1 && Math.hypot(x - field.pond.x, z - field.pond.z) < POND.radius + 6;
+        color.r += mine.r * weight; color.g += mine.g * weight; color.b += mine.b * weight;
+      }
+      if (shore < 5) color.lerp(wet, 0.85);
+      if (pond) color.copy(pondBed);
+    }
+    if (slope > 0.62 && y > 3) color.lerp(rock, 0.85);
+  };
+}

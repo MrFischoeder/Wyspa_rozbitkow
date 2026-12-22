@@ -2,10 +2,10 @@ import type { HazardKind } from "../game/data/hazards";
 import type { NodeKind } from "../game/data/nodes";
 import { siteAt, type SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
-import { ENTRANCE, HALF, insideHex, POND, type Field } from "./field";
-import { APOTHEM, nearestSide, normals, type Point } from "./hex";
+import { ENTRANCE, POND, type Land } from "./field";
+import { CORNER, nearestSide, type Point } from "./hex";
 
-export type ItemKind = NodeKind | HazardKind | SiteKind | "water" | "bush" | "grass" | "flowers" | "rock" | "spire" | "cairn" | "wreck"
+export type ItemKind = NodeKind | HazardKind | SiteKind | "water" | "bush" | "grass" | "flowers" | "rock" | "spire" | "wreck"
   // Tylko we wnętrzach.
   | "exit" | "bones" | "stalagmite" | "statue" | "cannon" | "pipes"
   // Na dnie morza oraz to, co z wraków wystaje nad wodę.
@@ -25,8 +25,16 @@ export interface FieldItem extends Point {
 
 interface Rule { count: number; /** Odstęp od wszystkiego. */ gap: number; /** Odstęp od rzeczy tego samego rodzaju. */ apart?: number; radius: number; scale: [number, number]; y?: number; fits(p: Point): boolean }
 
+/** Tyle numerów ma na swoje rzeczy każdy heks. */
+const PER_ZONE = 20_000;
+/** Numer rzeczy na mapie świata z numeru w jej heksie, zapisywanego w `gathered`, i z powrotem. */
+export const worldId = (zone: number, id: number) => zone * PER_ZONE + id;
+export const zoneOf = (id: number) => Math.floor(id / PER_ZONE);
+export const idInZone = (id: number) => id % PER_ZONE;
+
 /** Rozstawia wszystko, co stoi na heksie. Numery rzeczy są stałe dla danego seeda. */
-export function scatterField(field: Field): FieldItem[] {
+export function scatterField(land: Land, zone: number): FieldItem[] {
+  const field = { ...land.fields[zone]!, heightAt: land.heightAt, shoreAt: land.shoreAt, groveAt: land.groveAt }, { center } = field;
   const rng = createRng(field.seed * 7919 + 3);
   const items: FieldItem[] = [];
   const size = 6, buckets = new Map<string, FieldItem[]>();
@@ -36,7 +44,7 @@ export function scatterField(field: Field): FieldItem[] {
     return found;
   };
   const add = (kind: ItemKind, p: Point, scale: number, radius: number, y = field.heightAt(p.x, p.z)) => {
-    const item: FieldItem = { id: items.length, kind, x: p.x, z: p.z, y, scale, turn: rng() * Math.PI * 2, tint: rng(), radius: radius * scale };
+    const item: FieldItem = { id: worldId(zone, items.length), kind, x: p.x, z: p.z, y, scale, turn: rng() * Math.PI * 2, tint: rng(), radius: radius * scale };
     items.push(item);
     const key = `${Math.floor(p.x / size)},${Math.floor(p.z / size)}`;
     buckets.set(key, [...(buckets.get(key) ?? []), item]);
@@ -62,15 +70,7 @@ export function scatterField(field: Field): FieldItem[] {
     const angle = (i / 26) * Math.PI * 2;
     add("water", { x: field.pond.x + Math.cos(angle) * (POND.radius - 0.5), z: field.pond.z + Math.sin(angle) * (POND.radius - 0.5) }, 1, 0, POND.level);
   }
-  // Kopczyki z chorągiewką znaczą krawędzie, za którymi jest następny heks.
-  normals.forEach((n, side) => {
-    if (field.seaSides.includes(side)) return;
-    for (let along = -120; along <= 120; along += 60) {
-      const p = { x: n.x * (APOTHEM - 1) - n.z * along, z: n.z * (APOTHEM - 1) + n.x * along };
-      if (field.shoreAt(p.x, p.z) > 8) add("cairn", p, 1, 0.7);
-    }
-  });
-
+  const insideHex = (p: Point, margin: number) => nearestSide({ x: p.x - center.x, z: p.z - center.z }).distance >= margin;
   const far = (p: Point, from: Point | null, distance: number) => !from || Math.hypot(p.x - from.x, p.z - from.z) > distance;
   const clear = (p: Point) => far(p, field.wreck && field.start, 5) && far(p, field.wreck, 9) && far(p, field.pond, POND.radius + 2) && field.entrances.every((o) => far(p, o, 9.5));
   const open = (p: Point) => far(p, field.stoneRing, 16) && far(p, field.hill, 9) && far(p, field.cape, 12);
@@ -79,8 +79,9 @@ export function scatterField(field: Field): FieldItem[] {
   const place = (kind: ItemKind, { count, gap, apart = 0, radius, scale, y, fits }: Rule) => {
     let placed = 0;
     for (let attempt = 0; attempt < Math.max(count * 40, 24000) && placed < count; attempt++) {
-      const p = { x: (rng() * 2 - 1) * HALF, z: (rng() * 2 - 1) * HALF };
-      if (!insideHex(p, 2) || !clear(p) || !fits(p) || near(p, gap).length > 0 || (apart > 0 && near(p, apart).some((o) => o.kind === kind))) continue;
+      const p = { x: center.x + (rng() * 2 - 1) * CORNER, z: center.z + (rng() * 2 - 1) * CORNER };
+      // Na granicy każda rzecz należy do jednego heksu, więc nic nie stoi podwójnie.
+      if (!insideHex(p, 1) || !clear(p) || !fits(p) || near(p, gap).length > 0 || (apart > 0 && near(p, apart).some((o) => o.kind === kind))) continue;
       add(kind, p, scale[0] + rng() * (scale[1] - scale[0]), radius, y);
       placed++;
     }
@@ -121,14 +122,24 @@ export function scatterField(field: Field): FieldItem[] {
     place("grass", { count: 8000, gap: 1, radius: 0, scale: [1, 2], fits: (p) => shore(p) > 18 + rng() * 15 });
   }
 
-  // Las za krawędzią to samo tło, więc jego drzew nie da się ściąć ani dotknąć.
-  let backdrop = 0;
-  for (let attempt = 0; attempt < 20000 && backdrop < 620; attempt++) {
-    const p = { x: (rng() * 2 - 1) * HALF, z: (rng() * 2 - 1) * HALF };
-    const { distance } = nearestSide(p);
-    if (distance > -5 || distance < -66 || shore(p) < 16 || near(p, 5).length > 0) continue;
-    add(shore(p) < 90 && field.biome === "beach" ? "palm" : "tree", p, 2.2 + rng() * 1.2, 0);
-    backdrop++;
-  }
   return items;
+}
+
+const kinds: readonly ItemKind[] = [
+  "palm", "tree", "mahogany", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
+  "coconut", "fish", "leafPlant", "berryBush", "vine", "snake",
+];
+/** Tyle liczb opisuje jedną rzecz po spakowaniu. */
+const SIZE = 9;
+/** Pakuje rzeczy z heksu w jedną tablicę, żeby szybko przeszły z procesu w tle. Numer rzeczy wynika z jej miejsca w tablicy. */
+export function packItems(items: readonly FieldItem[]): Float32Array {
+  const data = new Float32Array(items.length * SIZE);
+  items.forEach((o, i) => data.set([kinds.indexOf(o.kind), o.x, o.y, o.z, o.scale, o.turn, o.tint, o.radius, o.site ?? -1], i * SIZE));
+  return data;
+}
+export function unpackItems(zone: number, data: Float32Array): FieldItem[] {
+  return Array.from({ length: data.length / SIZE }, (_, i) => {
+    const [kind, x, y, z, scale, turn, tint, radius, site] = data.subarray(i * SIZE, i * SIZE + SIZE) as unknown as [number, number, number, number, number, number, number, number, number];
+    return { id: worldId(zone, i), kind: kinds[kind]!, x, y, z, scale, turn, tint, radius, ...(site >= 0 && { site }) };
+  });
 }

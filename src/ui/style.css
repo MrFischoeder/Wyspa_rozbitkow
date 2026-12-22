@@ -106,7 +106,7 @@ button.slot { box-shadow: inset 0 0 0 2px #5a9b52; }
 .chart .sea { fill: #2f86b8; }
 .chart circle { fill: #8fa3ab; }
 .chart .known circle { fill: #7fb35a; }
-.chart text { fill: #fff; font-weight: 800; paint-order: stroke; stroke: #16303d; stroke-width: 14px; }
+.chart text { fill: #fff; font-weight: 800; paint-order: stroke; stroke: #16303d; stroke-width: 40px; }
 .chart .me { fill: #ffd257; stroke: #16303d; stroke-width: 14px; }
 .chart.big { display: block; width: min(100%, 400px); margin: 8px auto 0; }
 #minimap { position: fixed; left: var(--edge); top: calc(var(--top) + 134px); width: 118px; height: 118px; pointer-events: none; }
@@ -119,8 +119,8 @@ button.slot { box-shadow: inset 0 0 0 2px #5a9b52; }
 body.at-sea #messages { left: calc(var(--edge) + 128px); right: var(--edge); top: calc(var(--top) + 140px); transform: none; width: auto; max-width: 420px; }
 .cinematic #minimap { display: none; }
 
-.chart .wreck { stroke: #ffd257; stroke-width: 26px; stroke-linecap: round; }
-.chart.big .wreck { stroke-width: 18px; }
+.chart .wreck { stroke: #ffd257; stroke-width: 75px; stroke-linecap: round; }
+.chart.big .wreck { stroke-width: 52px; }
 
 #breath { background: var(--paper); border-radius: 10px; padding: 6px 11px 8px; min-width: 190px; font-size: 0.95rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 #breath i { display: block; height: 9px; margin-top: 4px; border-radius: 5px; background: #cfd9da; overflow: hidden; }

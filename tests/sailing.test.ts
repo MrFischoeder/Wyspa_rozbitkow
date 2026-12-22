@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { craft, drink, enterSite, gather, move } from "../src/game/actions";
+import { craft, drink, enterSite, gather, enterZone } from "../src/game/actions";
 import { SEA, VOYAGE } from "../src/game/data/balance";
 import { boatTypes, type BoatId } from "../src/game/data/boats";
 import type { ItemId } from "../src/game/data/items";
@@ -92,7 +92,7 @@ describe("żegluga", () => {
   });
   it("na wodzie nie da się robić tego co na lądzie", () => {
     const state = atSea("raft", { zone: 1, inventory: [{ id: "wood", quantity: 20 }, { id: "stone", quantity: 9 }, ...tools], buildings: [nearby("campfire", 1)] });
-    expect(rejection(move(state, 0))).toBe("atSea");
+    expect(rejection(enterZone(state, 0))).toBe("atSea");
     expect(rejection(drink(state))).toBe("noFreshWater");
     expect(rejection(enterSite(state, 2))).toBeDefined();
     expect(rejection(craft(state, "campfire"))).toBe("atSea");

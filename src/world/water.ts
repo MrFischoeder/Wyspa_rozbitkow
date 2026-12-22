@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, CircleGeometry, Color, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry } from "three";
-import { HALF, POND, type Ground } from "./field";
+import { POND } from "./field";
 import { palette } from "./palette";
 
 /** Wspólny zegar wody dla wszystkich shaderów. */
@@ -10,33 +10,20 @@ const SWELL = { shore: 0.07, open: 0.22 };
 /** Poziom wody pod łodzią, ten sam wzór co w shaderze. */
 export const waveAt = (x: number, z: number, time: number) => (Math.sin(x * 0.16 + time * 0.9) + Math.sin(z * 0.2 + x * 0.06 - time * 0.7)) * SWELL.open;
 
-/** Morze wokół heksu albo, z większym zasięgiem, cały archipelag. */
-export function createSea(field: Ground, near = HALF, segments = 110): Mesh {
-  const far = Math.max(2600, near * 2), open = field.place === "sea";
-  // Gęsta siatka przy wyspie, coraz rzadsza w stronę horyzontu.
-  const spread = (u: number) => u * near + u ** 9 * (far - near);
-  const plane = new PlaneGeometry(2, 2, segments, segments).rotateX(-Math.PI / 2);
-  const position = plane.getAttribute("position");
-  const colors = new Float32Array(position.count * 3), depths = new Float32Array(position.count);
-  const deep = new Color(palette.seaDeep), mid = new Color(palette.seaMid), shallow = new Color(palette.seaShallow), color = new Color();
-  for (let i = 0; i < position.count; i++) {
-    const x = spread(position.getX(i)), z = spread(position.getZ(i));
-    position.setXYZ(i, x, 0, z);
-    const depth = Math.abs(x) < near && Math.abs(z) < near ? -field.heightAt(x, z) : 9;
-    color.copy(shallow).lerp(mid, Math.min(1, Math.max(0, depth / 3))).lerp(deep, Math.min(1, Math.max(0, (depth - 3) / 6)));
-    color.toArray(colors, i * 3);
-    depths[i] = depth;
-  }
-  plane.setAttribute("color", new BufferAttribute(colors, 3));
-  plane.setAttribute("depth", new BufferAttribute(depths, 1));
-  const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true });
+const deep = new Color(palette.seaDeep), mid = new Color(palette.seaMid), shallow = new Color(palette.seaShallow);
+/** Im głębiej, tym woda jest ciemniejsza. */
+export const waterColor = (color: Color, depth: number) => color.copy(shallow).lerp(mid, Math.min(1, Math.max(0, depth / 3))).lerp(deep, Math.min(1, Math.max(0, (depth - 3) / 6)));
+
+/** Falująca woda z pianą przy brzegu. Siatka musi mieć atrybut `depth`. Z daleka wystarczy nieprzezroczysta. */
+export function createWaterMaterial(transparent: boolean): MeshLambertMaterial {
+  const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = waterTime;
     shader.vertexShader = `uniform float uTime; attribute float depth; varying float vDepth;\n${shader.vertexShader}`.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
       vDepth = depth;
-      transformed.y += (sin(position.x * 0.16 + uTime * 0.9) + sin(position.z * 0.2 + position.x * 0.06 - uTime * 0.7)) * ${open ? `mix(${SWELL.shore}, ${SWELL.open}, smoothstep(1.0, 3.0, depth))` : SWELL.shore};`,
+      transformed.y += (sin(position.x * 0.16 + uTime * 0.9) + sin(position.z * 0.2 + position.x * 0.06 - uTime * 0.7)) * mix(${SWELL.shore}, ${SWELL.open}, smoothstep(1.0, 3.0, depth));`,
     );
     shader.fragmentShader = `uniform float uTime; varying float vDepth;\n${shader.fragmentShader}`.replace(
       "#include <color_fragment>",
@@ -46,12 +33,10 @@ export function createSea(field: Ground, near = HALF, segments = 110): Mesh {
       float foam = max(1.0 - smoothstep(edge, edge + 0.05, vDepth), 0.45 * (1.0 - smoothstep(0.03, 0.07, abs(vDepth - wave))));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), foam * 0.85);
       // Przy brzegu widać dno, głębiej woda jest nieprzejrzysta.
-      diffuseColor.a = mix(0.72, 1.0, smoothstep(0.3, 2.2, vDepth));`,
+      ${transparent ? "diffuseColor.a = mix(0.72, 1.0, smoothstep(0.3, 2.2, vDepth));" : ""}`,
     );
   };
-  const sea = new Mesh(plane, material);
-  sea.receiveShadow = true;
-  return sea;
+  return material;
 }
 
 export function createPond({ x, z }: { x: number; z: number }): Mesh {

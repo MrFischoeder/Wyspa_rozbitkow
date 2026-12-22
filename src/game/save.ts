@@ -5,12 +5,12 @@ import { buildings as buildingTypes } from "./data/recipes";
 import { insideKey, sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { wreckKey, wrecks } from "./data/wrecks";
-import { zones } from "./data/zones";
+import { zoneCenter, zones } from "./data/zones";
 import { allEdges, GRID, piecesOf, planProblem, tidy } from "./plan";
 import { newGame, type GameState, type HousePlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -38,8 +38,9 @@ export function loadGame(store: SaveStore): GameState | null {
     if (!isRecord(data)) return null;
     const { version } = data;
     const { state: raw } = data;
-    const state = version === SAVE_VERSION ? raw : version === 10 ? withHouses(raw) : version === 9 ? withHouses(withEnergy(raw)) : version === 8 ? withHouses(withEnergy(withDiving(raw)))
-      : typeof version === "number" && version >= 5 && version < 8 ? withHouses(withEnergy(withDiving(upgrade(raw)))) : null;
+    // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap]];
+    const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
     return null;
@@ -48,6 +49,27 @@ export function loadGame(store: SaveStore): GameState | null {
 
 /** Od wersji 9 można nurkować. */
 const withDiving = (old: unknown) => (isRecord(old) ? { ...old, dive: null, air: 0 } : null);
+
+/** Od wersji 12 jest jedna ciągła mapa: wszystkie miejsca liczą się od jej środka, a nie od środka heksu. Ścięte drzewa i zebrane rzeczy na heksach wracają, bo mają nowe numery. */
+function withOneMap(old: unknown): unknown {
+  if (!isRecord(old)) return null;
+  const shift = <T>(place: T, zone: unknown = isRecord(place) ? place.zone : null): T => {
+    if (!isRecord(place) || !zones[zone as number]) return place;
+    const center = zoneCenter(zone as number);
+    return { ...place, x: Number(place.x) + center.x, z: Number(place.z) + center.z };
+  };
+  const list = (value: unknown, change: (one: Record<string, unknown>) => unknown) => (Array.isArray(value) ? value.map((one) => (isRecord(one) ? change(one) : one)) : value);
+  const apart = (key: unknown) => Number(key) >= zones.length, inside = old.site !== null, afloat = old.sailing !== null;
+  return {
+    ...old,
+    // Na morzu miejsce wskaże świat: przy brzegu ostatnio odwiedzonego heksu.
+    dive: null, position: afloat ? null : inside ? old.position : shift(old.position, old.zone),
+    boats: list(old.boats, (boat) => shift(boat)), buildings: list(old.buildings, (one) => shift(one)),
+    yards: list(old.yards, (yard) => ({ ...yard, place: shift(yard.place) })), houses: list(old.houses, (house) => ({ ...house, place: shift(house.place) })),
+    gathered: isRecord(old.gathered) ? Object.fromEntries(Object.entries(old.gathered).filter(([key]) => apart(key))) : {},
+    regrowing: Array.isArray(old.regrowing) ? old.regrowing.filter((one) => isRecord(one) && apart(one.zone)) : [],
+  };
+}
 
 /** Od wersji 11 można budować domy. */
 const withHouses = (old: unknown) => (isRecord(old) ? { ...old, houses: [] } : null);
@@ -125,7 +147,7 @@ function isPlayableState(value: unknown): value is GameState {
     return !planProblem(plan) && JSON.stringify(same.rooms) === JSON.stringify(plan.rooms) && same.stairs?.cell === plan.stairs?.cell && plan.edges.every((level, i) => sorted(level) === sorted(same.edges[i]!)) &&
       new Set(h.built).size === h.built.length && h.built.every((id) => ids.has(id as string));
   };
-  const isPosition = (p: unknown) => isRecord(p) && isNumber(p.x, -2000, 2000) && isNumber(p.z, -2000, 2000) && (p.level === undefined || isInt(p.level, 0, 1));
+  const isPosition = (p: unknown) => isRecord(p) && isNumber(p.x, -9000, 9000) && isNumber(p.z, -9000, 9000) && (p.level === undefined || isInt(p.level, 0, 1));
   const isPlace = (p: unknown) => isPosition(p) && isRecord(p) && isZone(p.zone) && isNumber(p.turn, -100, 100);
   return (
     value.status === "playing" &&

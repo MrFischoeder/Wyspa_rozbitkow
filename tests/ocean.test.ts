@@ -1,20 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { boatTypes, type BoatId } from "../src/game/data/boats";
-import { isCoastal, islands, seaPosition, zones } from "../src/game/data/zones";
-import { createField, fieldOptions, insideHex } from "../src/world/field";
-import { scatterField } from "../src/world/fieldItems";
+import { isCoastal, islands, zoneCenter, zones, zoneUnder } from "../src/game/data/zones";
 import type { Point } from "../src/world/hex";
-import { besideBoat, createOcean, DOCK, launchPoint, nearestShore, SEA_RADIUS, seaCenter, steer, type Ocean, type Voyage } from "../src/world/ocean";
-import { createWalker } from "../src/world/walker";
+import { besideBoat, createOcean, DOCK, launchPoint, nearestShore, SEA_RADIUS, seaCenter, seaward, steer, type Ocean, type Voyage } from "../src/world/ocean";
+import { worldOf } from "./world";
 
 const coasts = zones.map((_, id) => id).filter(isCoastal);
+/** Punkt w głębi heksu, z którego do wody jest najbliżej w podaną stronę. */
+const inland = (zone: number, way: Point): Point => { const c = zoneCenter(zone); return { x: c.x + way.x * 130, z: c.z + way.z * 130 }; };
 const from = (ocean: Ocean, zone: number, way: Point): Voyage => {
-  const at = launchPoint(ocean.shoreAt, zone, way), home = seaPosition(zone);
-  return { ...at, heading: Math.atan2(at.x - home.x, at.z - home.z), speed: 0 };
+  const at = launchPoint(ocean, inland(zone, way));
+  return { ...at, heading: seaward(ocean, at), speed: 0 };
 };
 /** Najkrótsza droga po wodzie na siatce, z odstępem od skał. */
 function route(ocean: Ocean, start: Point, zone: number): Point[] | null {
-  const cell = 9, key = (i: number, j: number) => i * 10_000 + j, rocks = new Set<number>();
+  const cell = 12, key = (i: number, j: number) => (i + 2000) * 10_000 + j + 2000, rocks = new Set<number>();
   for (const o of ocean.items) if (o.radius > 0) {
     const r = o.radius + 3.4, n = Math.ceil(r / cell), ci = Math.round((o.x - start.x) / cell), cj = Math.round((o.z - start.z) / cell);
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) if (Math.hypot(start.x + (ci + i) * cell - o.x, start.z + (cj + j) * cell - o.z) < r) rocks.add(key(ci + i, cj + j));
@@ -38,18 +38,18 @@ function route(ocean: Ocean, start: Point, zone: number): Point[] | null {
 }
 
 describe.each([7, 42, 1234])("morze z seedem %i", (seed) => {
-  const ocean = createOcean(seed);
-  it("każdy nadmorski heks ma wypłynięcie na wolnej wodzie, skąd od razu można wrócić na ten sam heks", () => {
+  const { land, walkerOn } = worldOf(seed), ocean = createOcean(land);
+  it("każdy nadmorski heks ma wypłynięcie na wolnej wodzie, skąd od razu można wrócić na tę samą wyspę", () => {
     for (const zone of coasts) for (let i = 0; i < 8; i++) {
-      const p = launchPoint(ocean.shoreAt, zone, { x: Math.cos(i * 0.785), z: Math.sin(i * 0.785) });
+      const p = from(ocean, zone, { x: Math.cos(i * 0.785), z: Math.sin(i * 0.785) });
       expect(ocean.shoreAt(p.x, p.z)).toBeGreaterThan(-DOCK);
-      expect(nearestShore(p)).toBe(zone);
+      expect(zones[nearestShore(p)]!.island).toBe(zones[zone]!.island);
       expect(ocean.items.every((o) => o.radius === 0 || Math.hypot(o.x - p.x, o.z - p.z) > o.radius + 2)).toBe(true);
     }
   });
   it("wyspy są rozdzielone wodą i mają po jednym lądzie", () => {
-    const step = 6, lands: Point[][] = [], seen = new Set<string>();
-    for (const { x, z } of zones.map((_, id) => seaPosition(id))) {
+    const step = 15, lands: Point[][] = [], seen = new Set<string>();
+    for (const { x, z } of zones.map((_, id) => zoneCenter(id))) {
       const queue = [[Math.round(x / step), Math.round(z / step)] as const];
       if (seen.has(String(queue[0]))) continue;
       seen.add(String(queue[0]));
@@ -64,20 +64,20 @@ describe.each([7, 42, 1234])("morze z seedem %i", (seed) => {
     expect(lands).toHaveLength(islands.length);
   });
   it("na każdy nadmorski heks da się dopłynąć", () => {
-    const start = launchPoint(ocean.shoreAt, 0, { x: -1, z: 0 });
+    const start = from(ocean, 0, { x: -1, z: 0 });
     for (const zone of coasts) expect(route(ocean, start, zone), zones[zone]!.name).not.toBeNull();
-  }, 30_000);
+  }, 60_000);
   it("łódź przybija na suchym brzegu, a gracz sięga do niej po zejściu na ląd", () => {
     for (const zone of coasts) {
-      const field = createField(fieldOptions(seed, zone)), walker = createWalker(field, scatterField(field));
+      const walker = walkerOn(zone);
       for (let i = 0; i < 6; i++) {
-        const spot = field.landingAt(i * 1.05), angle = Math.atan2(spot.x, spot.z);
-        expect(insideHex(spot, 10)).toBe(true);
-        expect(field.shoreAt(spot.x, spot.z)).toBeLessThan(14);
+        const spot = land.landing(from(ocean, zone, { x: Math.cos(i * 1.05), z: Math.sin(i * 1.05) })), angle = seaward(ocean, spot);
+        expect(isCoastal(zoneUnder(spot))).toBe(true);
+        expect(land.shoreAt(spot.x, spot.z)).toBeLessThan(16);
         const place = walker.clearSpot(spot, { x: Math.sin(angle), z: Math.cos(angle) }, 2.3) ?? spot;
         walker.setBlocks([{ ...place, radius: 2.3 }]);
         const player = besideBoat(walker, place, angle);
-        expect(field.heightAt(player.x, player.z)).toBeGreaterThan(0.3);
+        expect(land.heightAt(player.x, player.z)).toBeGreaterThan(0.3);
         expect(Math.hypot(player.x - place.x, player.z - place.z)).toBeLessThan(12);
         // Kamera za plecami, zwrócona w głąb lądu, nie może wejść w żagiel.
         const eye = { x: player.x + Math.sin(angle) * 6.4, z: player.z + Math.cos(angle) * 6.4 };
@@ -89,7 +89,7 @@ describe.each([7, 42, 1234])("morze z seedem %i", (seed) => {
 });
 
 describe("sterowanie", () => {
-  const ocean = createOcean(7), open: Ocean = { ...ocean, items: [], shoreAt: () => -60 };
+  const ocean = createOcean(worldOf(7).land), open: Ocean = { ...ocean, items: [], shoreAt: () => -60 };
   const run = (id: BoatId, wish: Point, seconds: number, boat: Voyage = { x: 0, z: 0, heading: 0, speed: 0 }, sea = open) => {
     let hit = 0;
     for (let t = 0; t < seconds; t += 0.05) { const step = steer(boat, wish, 0.05, id, sea); boat = step.boat; hit = Math.max(hit, step.hit); }
@@ -122,17 +122,17 @@ describe("sterowanie", () => {
   });
   it("w pobliżu lądu można przybić, zanim łódź stanie na mieliźnie", () => {
     for (const zone of coasts) {
-      const boat = from(ocean, zone, { x: 1, z: 1 }), home = seaPosition(zone), length = Math.hypot(home.x - boat.x, home.z - boat.z);
+      const boat = from(ocean, zone, { x: 0.7, z: 0.7 }), home = worldOf(7).land.landing(boat), length = Math.hypot(home.x - boat.x, home.z - boat.z);
       const stuck = run("canoe", { x: (home.x - boat.x) / length, z: (home.z - boat.z) / length }, 12, boat, { ...ocean, items: [] }).boat;
       expect(ocean.shoreAt(stuck.x, stuck.z)).toBeGreaterThan(-DOCK);
-      expect(nearestShore(stuck)).toBe(zone);
+      expect(zones[nearestShore(stuck)]!.island).toBe(zones[zone]!.island);
     }
   });
   it("autopilot dopływa każdą łodzią na najdalszą wyspę, omijając rafy", () => {
     for (const id of Object.keys(boatTypes) as BoatId[]) {
       let boat = from(ocean, 0, { x: -1, z: 0 }), next = 1, hits = 0;
       const path = route(ocean, boat, 14)!;
-      for (let t = 0; t < 900 && next < path.length; t += 0.05) {
+      for (let t = 0; t < 2400 && next < path.length; t += 0.05) {
         while (next < path.length && Math.hypot(path[next]!.x - boat.x, path[next]!.z - boat.z) < 9) next++;
         const goal = path[Math.min(next, path.length - 1)]!, d = Math.hypot(goal.x - boat.x, goal.z - boat.z);
         const step = steer(boat, { x: ((goal.x - boat.x) / d) * 0.8, z: ((goal.z - boat.z) / d) * 0.8 }, 0.05, id, ocean);

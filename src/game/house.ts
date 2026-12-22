@@ -12,8 +12,8 @@ export const BUILD_REACH = 5;
 const AT_ONCE = 4;
 
 /** Odległość gracza od najbliższego pola domu. Zero oznacza, że stoi w środku. */
-export function distanceToHouse({ zone, site, sailing, position }: GameState, house: House): number {
-  if (site !== null || sailing !== null || !position || house.place.zone !== zone) return Infinity;
+export function distanceToHouse({ site, sailing, position }: GameState, house: House): number {
+  if (site !== null || sailing !== null || !position) return Infinity;
   const p = toPlan(house.place, position);
   return Math.min(...house.plan.rooms[0].map((cell) => { const o = cellCenter(cell); return Math.hypot(Math.max(0, Math.abs(p.x - o.x) - ROOM / 2), Math.max(0, Math.abs(p.z - o.z) - ROOM / 2)); }));
 }

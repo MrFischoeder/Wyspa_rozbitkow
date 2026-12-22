@@ -1,7 +1,7 @@
 import { boatTypes, type BoatId } from "../game/data/boats";
 import { items, type ItemId } from "../game/data/items";
 import { buildings, recipes, type Recipe, type RecipeId } from "../game/data/recipes";
-import { seaPosition, zoneAt } from "../game/data/zones";
+import { zoneAt, zoneCenter } from "../game/data/zones";
 import { boatNearby, provisionsNeeded, yardHere } from "../game/sailing";
 import type { GameState } from "../game/state";
 import { countItem, type Rejection } from "../game/turn";
@@ -170,7 +170,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
         body.append(made);
       }
     }
-    const { x, z } = s.sailing !== null && s.position ? s.position : seaPosition(s.zone);
+    const { x, z } = s.position && s.site === null && !s.dive ? s.position : zoneCenter(s.zone);
     chart.update(s, { x, z, heading: Math.PI });
     body.append(make("h3", "", "Mapa morza"), make("p", "lead", "Krzyżyki to zatopione wraki. Podpłyń łodzią i zanurkuj."), chart.element);
   };

@@ -1,15 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
-import { seaPosition, zones } from "../src/game/data/zones";
+import { zoneCenter, zones } from "../src/game/data/zones";
 import { templates } from "../src/game/plan";
 import { SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import { wait } from "../src/game/actions";
 import { sleep as fallAsleep } from "../src/game/night";
 import { newGame, type GameState } from "../src/game/state";
-import { createField, fieldOptions } from "../src/world/field";
-import { scatterField } from "../src/world/fieldItems";
+import { createLand } from "../src/world/field";
+import { idInZone, scatterField } from "../src/world/fieldItems";
 import { APOTHEM } from "../src/world/hex";
 import { createWalker, doorstep } from "../src/world/walker";
-import { createOcean, launchPoint, nearestShore } from "../src/world/ocean";
+import { createOcean, launchPoint, seaward } from "../src/world/ocean";
 import { createUnderwater } from "../src/world/underwater";
 import { createInterior, furnish } from "../src/world/interior";
 import { collectErrors } from "./helpers";
@@ -18,8 +18,10 @@ import { collectErrors } from "./helpers";
 test.use({ deviceScaleFactor: 1 });
 test.setTimeout(180_000);
 
-const field = createField(fieldOptions(7, 0));
-const items = scatterField(field);
+const field = createLand(7), ocean = createOcean(field);
+const items = scatterField(field, 0), jungleItems = scatterField(field, 1);
+/** Adres testowy liczy miejsce od środka heksu, a świat od środka mapy. */
+const at = (zone: number, { x, z }: { x: number; z: number }) => { const c = zoneCenter(zone); return `&heks=${zone}&x=${x - c.x}&z=${z - c.z}`; };
 
 async function open(page: Page, query = "") {
   await page.goto(`./?debug${query}`);
@@ -74,7 +76,7 @@ test("rąbanie, jedzenie i sen", async ({ page }) => {
   // Palma, przy której nic innego nie leży bliżej.
   const walker = createWalker(field, items);
   const palm = items.find((o) => o.kind === "palm" && field.shoreAt(o.x, o.z) < 60 && walker.nearest({ x: o.x, z: o.z + 1.6 })?.id === o.id)!;
-  await open(page, `&x=${palm.x}&z=${palm.z + 1.6}&kat=0`);
+  await open(page, `${at(0, { x: palm.x, z: palm.z + 1.6 })}&kat=0`);
   const wood = page.locator('[data-item="wood"] b');
   await expect(wood).toHaveText("3");
   await expect(page.locator("#action")).toContainText("Rąb");
@@ -102,29 +104,41 @@ test("rąbanie, jedzenie i sen", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("przejście do dżungli i z powrotem", async ({ page }, info) => {
+test("na sąsiedni heks po prostu się wchodzi, bez przerwy i bez kosztu", async ({ page }, info) => {
   const errors = collectErrors(page);
-  await open(page, `&x=${APOTHEM - 5}&z=20&kat=270`);
-  await expect(page.locator("#notice")).toContainText("na wschód: nieznane miejsce");
-  await page.getByRole("button", { name: "Idź dalej" }).click();
+  const walker = createWalker(field, [...items, ...jungleItems]), border = zoneCenter(0).x + APOTHEM;
+  // Prosta droga przez granicę, na której nic nie stoi.
+  const z = Array.from({ length: 120 }, (_, i) => i - 60).find((z) => {
+    let p = { x: border - 6, z };
+    for (let i = 0; i < 100; i++) p = walker.step(p, { x: 1, z: 0 }, 0.05);
+    return p.x > border + 13 && Math.abs(p.z - z) < 0.3;
+  })!;
+  await open(page, `${at(0, { x: border - 6, z })}&kat=270`);
+  await expect(page.locator("body")).toHaveAttribute("data-zone", "0");
+  const from = await clock(page);
+  await page.keyboard.down("KeyW");
   await expect(page.locator("body")).toHaveAttribute("data-zone", "1", { timeout: 40_000 });
+  // Żadnej zasłony ani przycisku przejścia.
   await expect(page.locator("#fade")).not.toHaveClass("on");
   await expect(page.getByRole("heading", { name: zones[1]!.name })).toBeVisible();
-  await expect.poll(() => clock(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(6 * 60 + 20);
-  // Postać stoi przy zachodniej krawędzi, więc może od razu wrócić.
-  expect((await position(page))[0]).toBeLessThan(-APOTHEM + 40);
+  await expect(page.locator("#log")).toContainText(`Nowe miejsce: ${zones[1]!.name}`);
+  await page.keyboard.up("KeyW");
+  const [x] = await position(page);
+  expect(x).toBeGreaterThan(border);
+  expect(x).toBeLessThan(border + 40);
+  expect((await clock(page)) - from).toBeLessThan(20);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `test-results/dzungla-${info.project.name}.png` });
-  await expect(page.locator("#notice")).toContainText("na zachód: Plaża Rozbitków");
-  await page.getByRole("button", { name: "Idź dalej" }).click();
+  await page.keyboard.down("KeyS");
   await expect(page.locator("body")).toHaveAttribute("data-zone", "0", { timeout: 40_000 });
+  await page.keyboard.up("KeyS");
   expect(errors).toEqual([]);
 });
 
 test("woda i wąż w dżungli", async ({ page }) => {
   const errors = collectErrors(page);
-  const jungle = createField(fieldOptions(7, 1)), things = scatterField(jungle), pond = jungle.pond!;
-  await open(page, `&heks=1&x=${pond.x + 18}&z=${pond.z}`);
+  const things = jungleItems, pond = field.fields[1]!.pond!;
+  await open(page, at(1, { x: pond.x + 18, z: pond.z }));
   await expect(page.locator("#action")).toContainText("Pij");
   await sleep(page);
   await expect(page.locator("#log")).toContainText("Sen pod gołym niebem", { timeout: 30_000 });
@@ -132,7 +146,7 @@ test("woda i wąż w dżungli", async ({ page }) => {
   await page.locator("#action").click();
   await expect(page.locator("#log")).toContainText("Napojenie +");
   const snake = things.find((o) => o.kind === "snake")!;
-  await open(page, `&heks=1&x=${snake.x + 0.5}&z=${snake.z}`);
+  await open(page, at(1, { x: snake.x + 0.5, z: snake.z }));
   await expect(page.locator("#log")).toContainText("Ukąsił cię wąż");
   await expect(page.locator("#health")).not.toContainText("100");
   expect(errors).toEqual([]);
@@ -190,7 +204,7 @@ test("bez energii postać ledwo idzie i nie pracuje", async ({ page }) => {
 /** Punkt na plaży kilka metrów od wody, przy którym mieści się tratwa i obóz. */
 const beach = (() => {
   const walker = createWalker(field, items);
-  for (let x = -280; x < 0; x += 3) for (let z = -60; z < 60; z += 3) {
+  for (let x = zoneCenter(0).x - 280; x < zoneCenter(0).x; x += 3) for (let z = -60; z < 60; z += 3) {
     const shore = field.shoreAt(x, z), p = { x, z };
     if (shore > 8 && shore < 13 && !walker.nearest(p) && walker.clearSpot(p, { x: 0, z: -1 }, 2.1) && walker.arrival(p).x === x) return p;
   }
@@ -297,8 +311,8 @@ test("budowa tratwy, rejs i przybicie do innej wyspy", async ({ page }, info) =>
   await expect(page.locator("body")).toHaveAttribute("data-sailing", "0", { timeout: 45_000 });
 
   // Rejs jest długi, więc dalszą część zaczynamy tuż przy Żółwiej Plaży.
-  const at = launchPoint(createOcean(7).shoreAt, 16, { x: -1, z: 0.2 });
-  await resume(page, { sailing: 0, position: at, boats: [{ id: "raft", hull: 60, food: 0, zone: 0, x: 0, z: 0, turn: 0 }] });
+  const shore = launchPoint(ocean, { x: zoneCenter(16).x - 130, z: zoneCenter(16).z + 30 });
+  await resume(page, { sailing: 0, position: shore, boats: [{ id: "raft", hull: 60, food: 0, zone: 0, x: 0, z: 0, turn: 0 }] });
   await expect(page.locator("#action")).toContainText("Nieznany brzeg");
   await shot("przy-brzegu");
   await page.locator("#action").click();
@@ -315,10 +329,16 @@ test("budowa tratwy, rejs i przybicie do innej wyspy", async ({ page }, info) =>
 
 test("zderzenie ze skałą i zatonięcie", async ({ page }) => {
   const errors = collectErrors(page);
-  const ocean = createOcean(7), rock = ocean.items.find((o) => o.radius > 0 && nearestShore(o) === 10)!, home = seaPosition(10), d = Math.hypot(rock.x - home.x, rock.z - home.z);
   // Po wczytaniu łódź patrzy od lądu, więc stajemy między wyspą a skałą.
-  const away = rock.radius + 14, at = { x: rock.x - ((rock.x - home.x) / d) * away, z: rock.z - ((rock.z - home.z) / d) * away };
-  await resume(page, { sailing: 0, position: at, boats: [{ id: "proa", hull: 5, food: 0, zone: 0, x: 0, z: 0, turn: 0 }], inventory: [{ id: "tar", quantity: 2 }] });
+  const run = (rock: { x: number; z: number; radius: number }) => {
+    const away = rock.radius + 14;
+    return Array.from({ length: 48 }, (_, i) => ({ x: rock.x + Math.sin(i * 0.131) * away, z: rock.z + Math.cos(i * 0.131) * away })).find((p) => {
+      const way = seaward(field, p), d = Math.hypot(rock.x - p.x, rock.z - p.z);
+      return field.shoreAt(p.x, p.z) < -20 && (Math.sin(way) * (rock.x - p.x) + Math.cos(way) * (rock.z - p.z)) / d > 0.998;
+    });
+  };
+  const start = ocean.items.filter((o) => o.radius > 0).map(run).find((p) => p !== undefined)!;
+  await resume(page, { sailing: 0, position: start, boats: [{ id: "proa", hull: 5, food: 0, zone: 0, x: 0, z: 0, turn: 0 }], inventory: [{ id: "tar", quantity: 2 }] });
   await page.keyboard.down("KeyW");
   await expect(page.locator("#log")).toContainText("Uderzasz w skałę", { timeout: 40_000 });
   await page.keyboard.up("KeyW");
@@ -337,8 +357,8 @@ test("zderzenie ze skałą i zatonięcie", async ({ page }) => {
 });
 
 test("noc na kotwicy", async ({ page }) => {
-  const at = launchPoint(createOcean(7).shoreAt, 8, { x: 0, z: -1 });
-  await resume(page, { sailing: 0, position: at, minute: 1200, boats: [{ id: "canoe", hull: 45, food: 0, zone: 0, x: 0, z: 0, turn: 0 }] });
+  const shore = launchPoint(ocean, { x: zoneCenter(8).x, z: zoneCenter(8).z - 130 });
+  await resume(page, { sailing: 0, position: shore, minute: 1200, boats: [{ id: "canoe", hull: 45, food: 0, zone: 0, x: 0, z: 0, turn: 0 }] });
   await page.locator("#sleep").click();
   await expect(page.locator("#bed-text")).toContainText("Na wodzie zwierzęta ci nie grożą");
   await page.locator("#bed-sleep").click();
@@ -388,7 +408,7 @@ const attackedAsleep = (night: Partial<GameState>) => Array.from({ length: 99 },
 for (const [name, zone] of [["dzik na plaży", 0], ["pantera w dżungli", 1]] as const) {
   test(`nocny atak: ${name}`, async ({ page }, info) => {
     const errors = collectErrors(page);
-    const place = zone === 0 ? beach : createWalker(createField(fieldOptions(7, 1)), scatterField(createField(fieldOptions(7, 1)))).arrival({ x: 20, z: 60 });
+    const place = zone === 0 ? beach : createWalker(field, jungleItems).arrival({ x: zoneCenter(1).x + 20, z: zoneCenter(1).z + 60 });
     const night: Partial<GameState> = { zone, position: place, minute: 1140, weather: "sunny" };
     const rng = attackedAsleep(night);
     await resume(page, { ...night, rng });
@@ -417,7 +437,7 @@ test("jedzenie psuje się w nocy, a zebrane odrasta na mapie", async ({ page }) 
   const errors = collectErrors(page);
   const coconut = items.find((o) => o.kind === "coconut")!;
   await resume(page, {
-    position: { x: coconut.x, z: coconut.z + 1 }, minute: 1200, gathered: { 0: [coconut.id] }, regrowing: [{ zone: 0, id: coconut.id, day: 2 }],
+    position: { x: coconut.x, z: coconut.z + 1 }, minute: 1200, gathered: { 0: [idInZone(coconut.id)] }, regrowing: [{ zone: 0, id: idInZone(coconut.id), day: 2 }],
     inventory: [{ id: "fish", quantity: 1 }], buildings: (["shelter", "campfire"] as const).map((id, i) => ({ id, zone: 0, x: coconut.x + 5, z: coconut.z + i * 5, turn: 0 })),
   });
   await page.locator("#sleep").click();
@@ -501,7 +521,7 @@ test("nocny atak w ciemnym labiryncie", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
-const raft = { id: "raft" as const, hull: 60, food: 0, zone: 0, x: 0, z: 0, turn: 0 }, spots = createOcean(7).wrecks;
+const raft = { id: "raft" as const, hull: 60, food: 0, zone: 0, x: 0, z: 0, turn: 0 }, spots = ocean.wrecks;
 /** Wiersz z oddechem jako liczba sekund. */
 const breath = async (page: Page) => parseInt((await page.locator("#breath-text").textContent())!.replace(/\D*/, ""));
 const depth = async (page: Page) => Number((await page.locator("body").getAttribute("data-dive"))!.split(",")[1]);
@@ -579,7 +599,7 @@ test("zmrok nie przerywa nurkowania", async ({ page }, info) => {
 
 test("nocny atak na kogoś, kto nie śpi", async ({ page }, info) => {
   const errors = collectErrors(page);
-  const place = createWalker(createField(fieldOptions(7, 1)), scatterField(createField(fieldOptions(7, 1)))).arrival({ x: 20, z: 60 });
+  const place = createWalker(field, jungleItems).arrival({ x: zoneCenter(1).x + 20, z: zoneCenter(1).z + 60 });
   // Pantera przyjdzie w ciągu kilkunastu minut gry, czyli zaraz po wczytaniu.
   const rng = Array.from({ length: 20_000 }, (_, i) => i + 1).find((rng) => {
     let state: GameState = { ...newGame(7), zone: 1, minute: 1260, weather: "sunny", rng };
@@ -596,14 +616,15 @@ test("nocny atak na kogoś, kto nie śpi", async ({ page }, info) => {
 });
 
 test("dom: plan, wybór miejsca, budowa i bezpieczna noc", async ({ page }, info) => {
-  const errors = collectErrors(page), field = createField(fieldOptions(7, 0)), walker = createWalker(field, scatterField(field)), { plan } = templates[0]!;
+  const errors = collectErrors(page), walker = createWalker(field, items), { plan } = templates[0]!;
   // Pusty, równy plac, na którym dom zmieści się przed graczem niezależnie od szczegółów ustawienia.
+  // Po wczytaniu kamera patrzy pod kątem 200 stopni. Obok gracza nie może nic leżeć, bo przycisk zaproponuje najpierw to.
+  const yaw = (200 * Math.PI) / 180, before = (p: { x: number; z: number }) => ({ x: p.x + Math.sin(yaw) * 5.5, z: p.z + Math.cos(yaw) * 5.5 });
   let spot = { x: 0, z: 0 };
-  search: for (let x = -120; x < 120; x += 4) for (let z = -120; z < 120; z += 4) {
-    if ([-3, 0, 3].every((dx) => [-3, 0, 3].every((dz) => walker.siteProblem(plan, { x: x + dx, z: z + dz, turn: 0 }) === null))) { spot = { x, z }; break search; }
+  search: for (let x = zoneCenter(0).x - 120; x < zoneCenter(0).x + 120; x += 4) for (let z = -120; z < 120; z += 4) {
+    if ([-3, 0, 3].every((dx) => [-3, 0, 3].every((dz) => walker.siteProblem(plan, { x: x + dx, z: z + dz, turn: 0 }) === null)) && !walker.nearest(before({ x, z }))) { spot = { x, z }; break search; }
   }
-  // Po wczytaniu kamera patrzy pod kątem 200 stopni.
-  const yaw = (200 * Math.PI) / 180, position = { x: spot.x + Math.sin(yaw) * 5.5, z: spot.z + Math.cos(yaw) * 5.5 };
+  const position = before(spot);
   await resume(page, { position, minute: 1080, weather: "sunny", inventory: [{ id: "wood", quantity: 20 }, { id: "leaf", quantity: 6 }] });
   await page.locator("#craft-open").click();
   await page.locator('[data-key="house"]').click();

@@ -4,8 +4,7 @@ import { items, type ItemId } from "./data/items";
 import { gatherNodes, type NodeKind } from "./data/nodes";
 import { recipes, type RecipeId } from "./data/recipes";
 import { sites } from "./data/sites";
-import { weathers } from "./data/weather";
-import { isAdjacent, hasFreshWater } from "./data/zones";
+import { hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
 import { addItem, breathe, burnLight, chance, changeStat, countItem, damage, hasLight, hasNearby, isNight, isSheltered, randomInt, removeItem, takeTurn, type TurnResult } from "./turn";
 
@@ -52,27 +51,30 @@ export function leaveSite(state: GameState): TurnResult {
   });
 }
 
-/** Przejście na sąsiedni heks. */
-export function move(state: GameState, to: number): TurnResult {
-  return takeTurn(state, { minutes: MINUTES.move, effort: "walk" }, (turn) => {
+/** Gracz przeszedł na inny heks. Mapa jest ciągła, więc to tylko odnotowanie, gdzie jest. */
+export function enterZone(state: GameState, to: number): TurnResult {
+  return takeTurn(state, { minutes: 0 }, (turn) => {
     const from = state.zone;
     if (state.site !== null) return "insideSite";
     if (state.sailing !== null) return "atSea";
-    if (!isAdjacent(from, to)) return "notAdjacent";
+    if (!zones[to] || to === from) return "notHere";
     turn.state.zone = to;
     turn.state.discovered[to] = true;
     turn.state.stats.distanceTraveled++;
     turn.events.push({ type: "moved", from, to, firstVisit: !state.discovered[to] });
-    damage(turn, weathers[state.weather].moveDamage, "storm");
   });
 }
 
+/** Rzecz na mapie: jej numer w heksie i sam heks, gdy to inny niż ten, na którym stoi gracz. */
+interface Thing<Kind> { id: number; kind: Kind; zone?: number }
+const keyOf = (state: GameState, { zone }: Thing<unknown>) => (state.site !== null || state.dive ? placeKey(state) : zone ?? placeKey(state));
+
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
-export function gather(state: GameState, node: { id: number; kind: NodeKind }): TurnResult {
+export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
   const { minutes, effort, gives, min, max, chance: percent, regrowDays, needs } = gatherNodes[node.kind];
   return takeTurn(state, { minutes, effort, underwater: true }, (turn) => {
     // Świt w środku pracy mógł zmienić listę zebranych rzeczy, więc czytamy ją już po upływie czasu.
-    const key = placeKey(state), taken = turn.state.gathered[key] ?? [];
+    const key = keyOf(state, node), taken = turn.state.gathered[key] ?? [];
     if (taken.includes(node.id)) return "alreadyGathered";
     if (state.sailing !== null && !state.dive) return "atSea";
     if (state.site !== null && !hasLight(state)) return "tooDark";
@@ -102,10 +104,11 @@ export function drink(state: GameState): TurnResult {
 }
 
 /** Gracz nadepnął na węża albo pułapkę. Każda rani tylko raz. */
-export function stepOn(state: GameState, { id, kind }: { id: number; kind: HazardKind }): TurnResult {
+export function stepOn(state: GameState, hazard: Thing<HazardKind>): TurnResult {
+  const { id, kind } = hazard;
   return takeTurn(state, { minutes: 0, underwater: true }, (turn) => {
     if (state.sailing !== null && !state.dive) return "atSea";
-    const key = placeKey(state), taken = state.gathered[key] ?? [];
+    const key = keyOf(state, hazard), taken = state.gathered[key] ?? [];
     if (taken.includes(id)) return "alreadyGathered";
     turn.state.gathered[key] = [...taken, id];
     damage(turn, randomInt(turn, hazards[kind].minDamage, hazards[kind].maxDamage), kind);

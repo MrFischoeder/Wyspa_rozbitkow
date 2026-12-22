@@ -33,16 +33,16 @@ export const zones: readonly Zone[] = [
   { name: "Dżungla Wschodnia", biome: "jungle", island: 0, q: 1, r: 0 },
   { name: "Plaża Południowa", biome: "beach", island: 0, q: 0, r: 1 },
   { name: "Dżungla Zachodnia", biome: "jungle", island: 0, q: -1, r: 1 },
-  { name: "Mahoniowy Las", biome: "jungle", island: 1, rich: "hardwood", q: 6, r: -2 },
-  { name: "Zatoka Cieśli", biome: "beach", island: 1, q: 7, r: -2 },
-  { name: "Stary Bór", biome: "jungle", island: 1, rich: "hardwood", q: 6, r: -1 },
-  { name: "Kamienne Schody", biome: "jungle", island: 2, q: -5, r: -2 },
-  { name: "Gaj Węża", biome: "jungle", island: 2, q: -5, r: -1 },
-  { name: "Port San Rafael", biome: "beach", island: 3, spring: true, q: -4, r: 6 },
-  { name: "Przylądek Santa Cruz", biome: "beach", island: 3, q: -3, r: 6 },
-  { name: "Betonowy Brzeg", biome: "beach", island: 4, q: 8, r: -8 },
-  { name: "Las Min", biome: "jungle", island: 4, q: 8, r: -7 },
-  { name: "Żółwia Plaża", biome: "beach", island: 5, rich: "food", spring: true, q: 3, r: 3 },
+  { name: "Mahoniowy Las", biome: "jungle", island: 1, rich: "hardwood", q: 3, r: -1 },
+  { name: "Zatoka Cieśli", biome: "beach", island: 1, q: 4, r: -1 },
+  { name: "Stary Bór", biome: "jungle", island: 1, rich: "hardwood", q: 3, r: 0 },
+  { name: "Kamienne Schody", biome: "jungle", island: 2, q: -3, r: -1 },
+  { name: "Gaj Węża", biome: "jungle", island: 2, q: -3, r: 0 },
+  { name: "Port San Rafael", biome: "beach", island: 3, spring: true, q: -2, r: 3 },
+  { name: "Przylądek Santa Cruz", biome: "beach", island: 3, q: -1, r: 3 },
+  { name: "Betonowy Brzeg", biome: "beach", island: 4, q: 4, r: -5 },
+  { name: "Las Min", biome: "jungle", island: 4, q: 4, r: -4 },
+  { name: "Żółwia Plaża", biome: "beach", island: 5, rich: "food", spring: true, q: 1, r: 2 },
 ];
 
 export const biomes: Record<BiomeId, { name: string; freshWater: boolean }> = {
@@ -76,10 +76,17 @@ export const hasFreshWater = (id: number): boolean => biomes[zoneAt(id).biome].f
 /** Czy heks ma brzeg, przy którym da się budować łódź i przybić. */
 export const isCoastal = (id: number): boolean => sides.some((_, side) => neighborOf(id, side) === null);
 
-/** Szerokość heksu na mapie morza, w metrach. Tam wyspy są pięć razy mniejsze niż przy chodzeniu. */
-export const SEA_HEX = 120;
-/** Środek heksu na mapie morza. */
-export function seaPosition(id: number): { x: number; z: number } {
+/** Szerokość heksu w metrach. Wszystkie wyspy leżą na jednej ciągłej mapie. */
+export const HEX = 600;
+/** Środek heksu na mapie świata. Oś x to wschód, oś z to południe. */
+export function zoneCenter(id: number): { x: number; z: number } {
   const { q, r } = zoneAt(id);
-  return { x: (q + r / 2) * SEA_HEX, z: ((r * Math.sqrt(3)) / 2) * SEA_HEX };
+  return { x: (q + r / 2) * HEX, z: ((r * Math.sqrt(3)) / 2) * HEX };
+}
+const centers = zones.map((_, id) => zoneCenter(id));
+/** Heks, którego środek jest najbliżej. Na lądzie to zawsze ten, na którym stoi gracz. */
+export function zoneUnder({ x, z }: { x: number; z: number }): number {
+  let best = 0, distance = Infinity;
+  centers.forEach((o, id) => { const d = (o.x - x) ** 2 + (o.z - z) ** 2; if (d < distance) { distance = d; best = id; } });
+  return best;
 }

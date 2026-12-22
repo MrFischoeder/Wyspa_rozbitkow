@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { consume, craft, drink, drop, gather, move, rest, stepOn, wait, walk } from "../src/game/actions";
-import { isAdjacent, neighborOf, sides, zones } from "../src/game/data/zones";
+import { consume, craft, drink, drop, enterZone, gather, rest, stepOn, wait, walk } from "../src/game/actions";
+import { isAdjacent, neighborOf, sides, zoneCenter, zones, zoneUnder } from "../src/game/data/zones";
 import { newGame } from "../src/game/state";
 import { INVENTORY_SLOTS } from "../src/game/data/balance";
 import { countItem } from "../src/game/turn";
@@ -36,17 +36,29 @@ describe("mapa heksów", () => {
 });
 
 describe("przejście na inny heks", () => {
-  it("na sąsiedni zajmuje 20 minut i go odkrywa", () => {
-    const result = move(game(), 1);
-    expect(result.state).toMatchObject({ zone: 1, minute: 380, stats: { distanceTraveled: 1 } });
-    expect(result.state.discovered[1]).toBe(true);
-    expect(eventsOf(result, "moved")).toEqual([{ type: "moved", from: 0, to: 1, firstVisit: true }]);
+  it("nic nie kosztuje, tylko odkrywa nowe miejsce", () => {
+    const state = game({ weather: "storm" }), result = enterZone(state, 1);
+    expect(result.state).toEqual({ ...state, zone: 1, discovered: state.discovered.map((known, id) => known || id === 1), stats: { ...state.stats, distanceTraveled: 1 } });
+    expect(result.events).toEqual([{ type: "moved", from: 0, to: 1, firstVisit: true }]);
+    expect(eventsOf(enterZone(result.state, 0), "moved")[0]!.firstVisit).toBe(false);
   });
-  it.each([[0, 4], [0, 3], [0, 0], [2, 5], [0, -1], [6, 7], [0, 0.5]])("z %i na %d jest niedozwolony", (from, to) => {
-    const state = game({ zone: from });
-    const result = move(state, to);
-    expect(rejection(result)).toBe("notAdjacent");
+  it.each([0, -1, 99, 0.5])("na heks %d nie da się wejść", (to) => {
+    const state = game(), result = enterZone(state, to);
+    expect(rejection(result)).toBe("notHere");
     expect(result.state).toBe(state);
+  });
+  it("środek każdego heksu leży na nim, a sąsiednie środki są w równych odstępach", () => {
+    zones.forEach((_, id) => {
+      const a = zoneCenter(id);
+      expect(zoneUnder(a)).toBe(id);
+      sides.forEach((_, side) => { const next = neighborOf(id, side); if (next !== null) { const b = zoneCenter(next); expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeCloseTo(600); } });
+    });
+  });
+  it("rzecz tuż za granicą heksu zapisuje się przy swoim heksie", () => {
+    const state = gather(game(), { id: 4, kind: "coconut", zone: 1 }).state;
+    expect(state).toMatchObject({ gathered: { 1: [4] }, regrowing: [{ zone: 1, id: 4 }] });
+    expect(gather(state, { id: 4, kind: "stone" }).state.gathered).toEqual({ 0: [4], 1: [4] });
+    expect(rejection(gather(state, { id: 4, kind: "coconut", zone: 1 }))).toBe("alreadyGathered");
   });
 });
 
@@ -62,7 +74,7 @@ describe("zegar, głód i energia", () => {
     expect(rejection(gather(tired, { id: 1, kind: "tree" }))).toBe("tooTired");
     expect(rejection(gather(tired, { id: 2, kind: "fish" }))).toBe("tooTired");
     expect(rejection(craft(game({ energy: 0, inventory: [{ id: "wood", quantity: 3 }, { id: "stone", quantity: 2 }] }), "axe"))).toBe("tooTired");
-    for (const result of [walk(tired, 60), move(tired, 0), drink(tired), rest(tired), gather(tired, { id: 3, kind: "coconut" }), gather(tired, { id: 4, kind: "berryBush" })]) expect(rejection(result)).toBeUndefined();
+    for (const result of [walk(tired, 60), drink(tired), rest(tired), gather(tired, { id: 3, kind: "coconut" }), gather(tired, { id: 4, kind: "berryBush" })]) expect(rejection(result)).toBeUndefined();
     expect(eventsOf(walk(tired, 60), "exhausted")).toEqual([{ type: "exhausted", stat: "energy" }]);
     expect(eventsOf(walk(walk(tired, 60).state, 60), "exhausted")).toEqual([]);
   });
@@ -88,7 +100,7 @@ describe("odpoczynek i jedzenie", () => {
     expect(rest(game(tired)).state).toMatchObject({ health: 60, energy: 36, hunger: 54, minute: 480 });
     expect(rest(game({ ...tired, buildings: [nearby("shelter")] })).state).toMatchObject({ health: 70, energy: 44 });
     // Schronienie na innym heksie nie pomaga.
-    expect(rest(game({ ...tired, buildings: [nearby("shelter", 1)] })).state.health).toBe(60);
+    expect(rest(game({ ...tired, buildings: [{ ...nearby("shelter", 1), x: 600 }] })).state.health).toBe(60);
   });
   it("jedzenie dodaje trochę energii", () => {
     expect(consume(game({ energy: 40, inventory: [{ id: "cookedFish", quantity: 1 }] }), "cookedFish").state.energy).toBeGreaterThan(45);
@@ -174,16 +186,12 @@ describe("węże", () => {
   });
 });
 
-describe("burza i koniec gry", () => {
-  it("ruch w burzy zabiera 5 zdrowia (błąd 6)", () => {
-    const damaged = eventsOf(move(game({ weather: "storm" }), 1), "damaged");
-    expect(damaged[0]).toEqual({ type: "damaged", cause: "storm", amount: 5 });
-  });
+describe("koniec gry", () => {
   it("zdrowie 0 kończy grę i blokuje dalsze akcje", () => {
-    const lost = move(game({ weather: "storm", health: 3 }), 1);
+    const lost = stepOn(game({ health: 3 }), { id: 9, kind: "snake" });
     expect(lost.state).toMatchObject({ health: 0, status: "lost" });
-    expect(lost.events.at(-1)).toEqual({ type: "gameLost", cause: "storm" });
-    for (const result of [move(lost.state, 0), stepOn(lost.state, { id: 1, kind: "snake" }), consume(lost.state, "coconut")]) {
+    expect(lost.events.at(-1)).toEqual({ type: "gameLost", cause: "snake" });
+    for (const result of [enterZone(lost.state, 1), stepOn(lost.state, { id: 1, kind: "snake" }), consume(lost.state, "coconut")]) {
       expect(rejection(result)).toBe("gameOver");
     }
   });

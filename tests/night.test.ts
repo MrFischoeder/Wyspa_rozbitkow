@@ -27,7 +27,7 @@ describe("sen", () => {
     expect(slept({ health: 50, energy: 10 })).toMatchObject({ sleptWell: true, energy: SLEEP.outside.energy * 10, health: 10 });
     expect(slept({ health: 50, energy: 0, buildings: [nearby("shelter")] })).toMatchObject({ sheltered: true, energy: 100, health: 15 });
     expect(slept({ health: 50, buildings: [nearby("shelter")], position: { x: 30, z: 0 } })).toMatchObject({ sheltered: false });
-    expect(slept({ health: 50, buildings: [nearby("shelter", 1)] })).toMatchObject({ sheltered: false });
+    expect(slept({ health: 50, buildings: [{ ...nearby("shelter", 1), x: 600 }] })).toMatchObject({ sheltered: false });
   });
   it("głodny i spragniony źle śpi", () => {
     expect(slept({ health: 50, energy: 10, hunger: 31, thirst: 31 })).toMatchObject({ sleptWell: true });

@@ -1,4 +1,4 @@
-import { islands, SEA_HEX, seaPosition, zones } from "../game/data/zones";
+import { HEX, islands, zoneCenter, zones } from "../game/data/zones";
 import type { GameState } from "../game/state";
 import type { Point } from "../world/hex";
 import { islandCenters, SEA_RADIUS, seaCenter } from "../world/ocean";
@@ -22,12 +22,12 @@ export interface Chart {
 
 /** Mapa morza. Nieodwiedzone wyspy mają znak zapytania, a na dużej mapie widać też nazwy. Krzyżyki to zatopione wraki. */
 export function createChart(names: boolean): Chart {
-  const size = names ? 1100 : 1250, svg = shape("svg", { viewBox: `${seaCenter.x - size} ${seaCenter.z - size} ${size * 2} ${size * 2}`, class: names ? "chart big" : "chart", role: "img", "aria-label": "Mapa archipelagu" });
+  const size = SEA_RADIUS * (names ? 0.92 : 1), unit = SEA_RADIUS / 1250, svg = shape("svg", { viewBox: `${seaCenter.x - size} ${seaCenter.z - size} ${size * 2} ${size * 2}`, class: names ? "chart big" : "chart", role: "img", "aria-label": "Mapa archipelagu" });
   svg.append(shape("circle", { cx: seaCenter.x, cy: seaCenter.z, r: SEA_RADIUS, class: "sea" }));
   const labels = islandCenters.map((center, island) => {
-    const lands = zones.flatMap((zone, id) => (zone.island === island ? [seaPosition(id)] : [])).map((o) => shape("circle", { cx: o.x, cy: o.z, r: SEA_HEX * 0.62 }));
-    const lowest = Math.max(...zones.flatMap((zone, id) => (zone.island === island ? [seaPosition(id).z] : [])));
-    const label = shape("text", { x: center.x, y: names ? lowest + 150 : center.z + 45, "font-size": names ? 76 : 150, "text-anchor": "middle" }), group = shape("g", {});
+    const lands = zones.flatMap((zone, id) => (zone.island === island ? [zoneCenter(id)] : [])).map((o) => shape("circle", { cx: o.x, cy: o.z, r: HEX * 0.5 }));
+    const lowest = Math.max(...zones.flatMap((zone, id) => (zone.island === island ? [zoneCenter(id).z] : [])));
+    const label = shape("text", { x: center.x, y: names ? lowest + 190 * unit : center.z + 45 * unit, "font-size": (names ? 76 : 150) * unit, "text-anchor": "middle" }), group = shape("g", {});
     group.append(...lands, label);
     svg.append(group);
     return { group, label };
@@ -40,7 +40,7 @@ export function createChart(names: boolean): Chart {
   return {
     element: svg,
     mark(spots) {
-      const r = names ? 26 : 38;
+      const r = (names ? 26 : 38) * unit;
       crosses.replaceChildren(...spots.map(({ x, z }) => shape("path", { d: `M${x - r} ${z - r} L${x + r} ${z + r} M${x + r} ${z - r} L${x - r} ${z + r}` })));
     },
     update(state, at) {
@@ -50,7 +50,7 @@ export function createChart(names: boolean): Chart {
         label.textContent = known(state, island) ? (names ? islands[island]!.name : "") : "?";
       });
       shown = now;
-      arrow.setAttribute("transform", `translate(${at.x.toFixed(1)} ${at.z.toFixed(1)}) rotate(${((-at.heading * 180) / Math.PI).toFixed(1)})`);
+      arrow.setAttribute("transform", `translate(${at.x.toFixed(1)} ${at.z.toFixed(1)}) rotate(${((-at.heading * 180) / Math.PI).toFixed(1)}) scale(${unit})`);
     },
   };
 }
