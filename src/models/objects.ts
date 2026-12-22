@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshLambertMaterial } from "three";
+import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshLambertMaterial, OctahedronGeometry } from "three";
 import { createRng } from "../game/rng";
 import { palette } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
@@ -61,6 +61,30 @@ export function createChest(): BufferGeometry {
     part(new BoxGeometry(0.1, 0.62, 0.76), palette.iron, { at: [0.35, 0.33, 0] }),
     part(new BoxGeometry(0.18, 0.2, 0.08), palette.gold, { at: [0, 0.48, 0.38] }),
   ]);
+}
+
+/** Zwinięty wąż w ostrzegawcze pasy: uważny gracz zobaczy go z kilku metrów. */
+export function createSnake(): BufferGeometry {
+  const parts: BufferGeometry[] = [];
+  for (let i = 0; i < 16; i++) {
+    const angle = i * 0.75, r = 0.42 - i * 0.017;
+    parts.push(part(new IcosahedronGeometry(0.12, 0), i % 3 === 2 ? palette.snakeBand : palette.snake, { at: [Math.cos(angle) * r, 0.1 + i * 0.016, Math.sin(angle) * r] }));
+  }
+  parts.push(part(new CylinderGeometry(0.07, 0.1, 0.42, 5), palette.snake, { at: [0, 0.5, 0], rotate: [0.25, 0, 0] }));
+  parts.push(part(new IcosahedronGeometry(0.14, 0), palette.snakeBand, { at: [0, 0.74, 0.12], scale: [0.85, 0.6, 1.4] }));
+  return merge(parts);
+}
+
+/** Kilka ryb tuż pod powierzchnią, z płetwami nad wodą. */
+export function createFishSchool({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge(Array.from({ length: 5 }, (_, i) => {
+    const x = (rng() - 0.5) * 1.7, z = (rng() - 0.5) * 1.7, turn = rng() * 6;
+    return [
+      part(new OctahedronGeometry(0.2), i % 2 ? palette.fish : palette.fishBelly, { at: [x, 0.09, z], rotate: [0, turn, 0], scale: [1.7, 0.7, 0.5] }),
+      part(new ConeGeometry(0.1, 0.22, 3), palette.fish, { at: [x, 0.25, z], rotate: [0, turn, 0], scale: [1, 1, 0.3] }),
+    ];
+  }).flat());
 }
 
 /** Kopczyk kamieni z chorągiewką na skraju heksu. */

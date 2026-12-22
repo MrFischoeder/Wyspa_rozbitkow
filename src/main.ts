@@ -1,26 +1,29 @@
 import "./ui/style.css";
-import { consume, gather } from "./game/actions";
+import { consume, drink, gather, move, snakeBite } from "./game/actions";
+import { ENERGY_COST } from "./game/data/balance";
 import { gatherNodes } from "./game/data/nodes";
+import { neighborOf, sides, zoneAt, zones } from "./game/data/zones";
 import { endDay } from "./game/night";
 import { newGame } from "./game/state";
 import type { TurnResult } from "./game/turn";
 import { createControls } from "./ui/controls";
 import { createHud, describe } from "./ui/hud";
-import { createField } from "./world/field";
+import { createField, fieldOptions } from "./world/field";
 import { scatterField } from "./world/fieldItems";
-import { startField } from "./world/fields";
-import { createFieldView } from "./world/fieldView";
-import { nearestSide, sides, type Point } from "./world/hex";
-import { createWalker, WALK_SPEED } from "./world/walker";
+import { createFieldView, type World } from "./world/fieldView";
+import { APOTHEM, nearestSide, normals, type Point } from "./world/hex";
+import { createWalker, WALK_SPEED, type Target } from "./world/walker";
 
 const DEFAULT_SEED = 7;
-const EDGE_NOTICE = 9;
+/** Tak blisko krawędzi pojawia się przycisk przejścia. */
+const EDGE = 7;
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
   if (!found) throw new Error(`Brak elementu #${id}`);
   return found as T;
 }
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 element("version").textContent = __APP_VERSION__;
 
@@ -30,8 +33,7 @@ requestAnimationFrame(() => setTimeout(() => {
     start();
   } catch (error) {
     console.error(error);
-    element("place-name").textContent = "Nie udało się wyświetlić wyspy";
-    element("day").textContent = "Ta przeglądarka nie potrafi pokazać grafiki 3D. Spróbuj w aktualnym Chrome.";
+    element("fade-text").textContent = "Nie udało się wyświetlić wyspy. Ta przeglądarka nie potrafi pokazać grafiki 3D. Spróbuj w aktualnym Chrome.";
   }
 }));
 
@@ -39,22 +41,46 @@ function start(): void {
   const params = new URLSearchParams(location.search);
   const number = (name: string, fallback: number) => { const n = Number(params.get(name) ?? NaN); return Number.isFinite(n) ? n : fallback; };
   let state = newGame(Math.trunc(number("seed", DEFAULT_SEED)));
+  // ?heks=..&x=..&z=..&kat=.. ustawia postać w dowolnym miejscu, do testów i zrzutów ekranu.
+  const startZone = number("heks", state.zone);
+  if (zones[startZone]) state = { ...state, zone: startZone, discovered: state.discovered.map((known, id) => known || id === startZone) };
 
-  const field = createField(startField(state.seed));
-  const items = scatterField(field), walker = createWalker(field, items);
-  // ?x=..&z=..&kat=.. ustawia postać w dowolnym miejscu, do testów i zrzutów ekranu.
-  let player: Point = { x: number("x", field.start.x), z: number("z", field.start.z) };
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const canvas = element<HTMLCanvasElement>("scene");
-  const view = createFieldView(canvas, field, items, new Set(state.gathered[state.zone] ?? []), walker.insideRock, () => motion.matches, number("kat", 200) * (Math.PI / 180));
+  const view = createFieldView(canvas, () => motion.matches);
   const controls = createControls(canvas, element("stick"), element("knob"));
-  const action = element<HTMLButtonElement>("action");
-  let target: ReturnType<typeof walker.nearest> = null;
+  const action = element<HTMLButtonElement>("action"), fade = element("fade");
+
+  const maps = new Map<number, Pick<World, "field" | "items">>();
+  /** Buduje heks. Odwiedzone zostają w pamięci, więc powrót jest szybszy. */
+  const load = (zone: number): World => {
+    let map = maps.get(zone);
+    if (!map) {
+      const field = createField(fieldOptions(state.seed, zone));
+      map = { field, items: scatterField(field) };
+      maps.set(zone, map);
+    }
+    const walker = createWalker(map.field, map.items);
+    for (const id of state.gathered[zone] ?? []) walker.remove(id);
+    return { ...map, walker };
+  };
+  const show = (yaw: number) => view.enter(world, new Set(state.gathered[state.zone] ?? []), player, yaw);
+
+  let world = load(state.zone);
+  let player: Point = { x: number("x", world.field.start.x), z: number("z", world.field.start.z) };
+  show(number("kat", 200) * (Math.PI / 180));
+  let target: Target | null = null;
+  /** Heks, na który można stąd przejść. */
+  let exit: number | null = null;
   let busy = false;
 
   const apply = (result: TurnResult): boolean => {
     state = result.state;
-    for (const event of result.events) { const text = describe(event); if (text) hud.say(text); }
+    for (const event of result.events) {
+      const text = describe(event);
+      if (text) hud.say(text);
+      if (event.type === "damaged") hud.flash();
+    }
     hud.update(state);
     if (state.status === "lost") {
       element("end-text").textContent = `Twoja przygoda skończyła się w ${state.day}. dniu.`;
@@ -63,21 +89,44 @@ function start(): void {
     }
     return !result.events.some((e) => e.type === "actionRejected");
   };
-  const hud = createHud(element, (id) => apply(consume(state, id)));
+  const hud = createHud(element, (id) => { if (!busy) apply(consume(state, id)); });
+
+  async function travel(to: number): Promise<void> {
+    const from = state.zone, side = sides.findIndex((_, i) => neighborOf(from, i) === to);
+    if (!apply(move(state, to)) || state.status !== "playing") return;
+    element("fade-text").textContent = zoneAt(to).name;
+    fade.classList.add("on");
+    await pause(motion.matches ? 30 : 400);
+    world = load(to);
+    // Ten sam punkt widziany z sąsiedniego heksu leży przy jego przeciwnym boku.
+    const n = normals[side]!;
+    player = world.walker.arrival({ x: player.x - n.x * 2 * APOTHEM, z: player.z - n.z * 2 * APOTHEM });
+    show(Math.atan2(-n.x, -n.z));
+    await pause(motion.matches ? 30 : 250);
+    fade.classList.remove("on");
+  }
+
+  async function work(item: Target): Promise<void> {
+    if (item.kind === "water") return void apply(drink(state));
+    const { id, kind } = item, result = gather(state, { id, kind });
+    const taken = result.state.gathered[state.zone]?.includes(item.id) ?? false;
+    if (taken) {
+      if (item.kind === "palm" || item.kind === "tree") await view.chop(item, player);
+      else view.remove(item.id);
+      world.walker.remove(item.id);
+    }
+    apply(result);
+  }
 
   async function act(): Promise<void> {
-    if (!target || busy || state.status !== "playing") return;
-    const item = target, result = gather(state, item);
-    if (result.state === state) return void apply(result);
-    if (gatherNodes[item.kind].energy > 0) {
-      busy = true;
-      action.disabled = true;
-      await view.chop(item, player);
-      action.disabled = false;
-      busy = false;
-    } else view.remove(item.id);
-    walker.remove(item.id);
-    apply(result);
+    if (busy || state.status !== "playing" || (!target && exit === null)) return;
+    busy = action.disabled = true;
+    try {
+      if (target) await work(target);
+      else await travel(exit!);
+    } finally {
+      busy = action.disabled = false;
+    }
   }
   action.addEventListener("click", () => void act());
   window.addEventListener("keydown", (e) => { if ((e.code === "KeyE" || e.code === "Space") && !e.repeat && !(e.target instanceof HTMLButtonElement)) void act(); });
@@ -92,6 +141,28 @@ function start(): void {
   const touch = window.matchMedia("(pointer: coarse)").matches;
   let hint = touch ? "Lewy kciuk: chodzenie. Przeciągnij po prawej stronie, żeby się rozejrzeć." : "WASD: chodzenie. Mysz: rozglądanie. E: akcja.";
 
+  /** Sprawdza, co jest w zasięgu, i ustawia przycisk oraz podpowiedź. */
+  const lookAround = () => {
+    const { side, distance } = nearestSide(player);
+    const beyond = distance < EDGE ? neighborOf(state.zone, side) : null;
+    target = world.walker.nearest(player);
+    exit = beyond;
+    view.setTarget(target);
+    if (target?.kind === "water") hud.setAction({ verb: "Pij", detail: "Słodka woda" });
+    else if (target) {
+      const { action: verb, name, energy } = gatherNodes[target.kind];
+      hud.setAction({ verb, detail: energy > 0 ? `${name} · ⚡${energy}` : name });
+    } else hud.setAction(beyond === null ? null : { verb: "Idź dalej", detail: `⚡${ENERGY_COST.move}` });
+    const name = beyond === null ? "" : state.discovered[beyond] ? zoneAt(beyond).name : "nieznane miejsce";
+    hud.setNotice(beyond === null ? hint : `Skraj mapy. Dalej na ${sides[side]}: ${name}.`);
+    const snake = world.walker.snakeAt(player);
+    if (snake) {
+      world.walker.remove(snake.id);
+      view.remove(snake.id);
+      apply(snakeBite(state, snake.id));
+    }
+  };
+
   const debug = element("debug");
   debug.hidden = !params.has("debug");
   let frames = 0, since = performance.now(), last = since, walked = 0;
@@ -105,25 +176,25 @@ function start(): void {
     if (!busy && state.status === "playing" && (wish.x !== 0 || wish.y !== 0)) {
       const direction = view.toWorld(wish.x, wish.y);
       // Krótkie kroki, żeby przy słabej płynności nie przeskakiwać przez przeszkody.
-      for (let left = dt; left > 0; left -= 0.05) player = walker.step(player, direction, Math.min(left, 0.05));
+      for (let left = dt; left > 0; left -= 0.05) player = world.walker.step(player, direction, Math.min(left, 0.05));
     }
     const moved = Math.min(WALK_SPEED * dt, Math.hypot(player.x - from.x, player.z - from.z));
     walked += moved;
     if (walked > 12) hint = "";
-
-    target = busy ? null : walker.nearest(player);
-    view.setTarget(target);
-    if (!busy) hud.setAction(target?.kind ?? null);
-    const { side, distance } = nearestSide(player);
-    hud.setNotice(distance < EDGE_NOTICE ? `Skraj mapy. Dalej, na ${sides[side]}, powstanie następny heks.` : hint);
+    if (busy) view.setTarget(null);
+    else if (state.status === "playing") lookAround();
 
     view.render(now / 1000, dt, player, moved);
-    document.body.dataset.ready = "true";
+    if (!document.body.dataset.ready) {
+      document.body.dataset.ready = "true";
+      fade.classList.remove("on");
+    }
     document.body.dataset.pos = `${player.x.toFixed(1)},${player.z.toFixed(1)}`;
+    document.body.dataset.zone = String(state.zone);
     frames++;
     if (now - since >= 1000) {
       const { triangles, drawCalls } = view.stats();
-      debug.textContent = `${Math.round((frames * 1000) / (now - since))} kl./s\n${triangles} trójkątów\n${drawCalls} draw calls\n${document.body.dataset.pos}`;
+      debug.textContent = `${Math.round((frames * 1000) / (now - since))} kl./s\n${triangles} trójkątów\n${drawCalls} draw calls\nheks ${state.zone}: ${document.body.dataset.pos}`;
       frames = 0;
       since = now;
     }

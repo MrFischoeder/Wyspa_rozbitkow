@@ -6,27 +6,39 @@ import { nearestSide, normals, type Point } from "./hex";
 /** Metry na sekundę przy pełnym wychyleniu. Cały heks to około 2,5 minuty marszu. */
 export const WALK_SPEED = 4;
 export const REACH = 2.4;
+/** Z tak bliska wąż kąsa. */
+export const SNAKE_REACH = 1.3;
+
+/** Rzecz, z którą można coś zrobić: zabrać ją albo się napić. */
+export type Target = FieldItem & { kind: NodeKind | "water" };
 const BODY = 0.35;
 const MAX_CLIMB = 1.1;
 const BUCKET = 8;
+/** Po przejściu gracz staje tak daleko od krawędzi, żeby od razu nie wrócić. */
+const EDGE_INSET = 5;
 
 export interface Walker {
   /** Przesuwa punkt w zadanym kierunku. Ślizga się po przeszkodach i nie wychodzi z heksu. */
   step(from: Point, direction: Point, dt: number): Point;
   /** Najbliższa rzecz w zasięgu ręki, z którą da się coś zrobić. */
-  nearest(from: Point): (FieldItem & { kind: NodeKind }) | null;
+  nearest(from: Point): Target | null;
+  /** Wąż, na którego gracz właśnie nadepnął. */
+  snakeAt(from: Point): FieldItem | null;
+  /** Suche miejsce bez przeszkód przy krawędzi, najbliżej podanego punktu. */
+  arrival(wish: Point): Point;
   /** Czy punkt leży w dużej skale. Kamera nie może tam stanąć. */
   insideRock(x: number, y: number, z: number): boolean;
   /** Usuwa rzecz z mapy razem z jej kolizją. */
   remove(id: number): void;
 }
 
+const isTarget = (item: FieldItem): item is Target => item.kind === "water" || isNode(item);
 export const isNode = (item: FieldItem): item is FieldItem & { kind: NodeKind } => Object.hasOwn(gatherNodes, item.kind);
 
 export function createWalker(field: Field, items: readonly FieldItem[]): Walker {
   const buckets = new Map<string, FieldItem[]>(), removed = new Set<number>();
   for (const item of items) {
-    if (item.radius === 0 && !isNode(item)) continue;
+    if (item.radius === 0 && !isTarget(item) && item.kind !== "snake") continue;
     const key = `${Math.floor(item.x / BUCKET)},${Math.floor(item.z / BUCKET)}`;
     buckets.set(key, [...(buckets.get(key) ?? []), item]);
   }
@@ -65,13 +77,25 @@ export function createWalker(field: Field, items: readonly FieldItem[]): Walker 
       return to;
     },
     nearest(from) {
-      let best: (FieldItem & { kind: NodeKind }) | null = null, bestDistance = REACH;
+      let best: Target | null = null, bestDistance = REACH;
       for (const item of around(from)) {
-        if (!isNode(item)) continue;
+        if (!isTarget(item)) continue;
         const d = Math.hypot(item.x - from.x, item.z - from.z) - item.radius;
         if (d < bestDistance) { bestDistance = d; best = item; }
       }
       return best;
+    },
+    snakeAt: (from) => around(from).find((o) => o.kind === "snake" && Math.hypot(o.x - from.x, o.z - from.z) < SNAKE_REACH) ?? null,
+    arrival(wish) {
+      // Oddalamy się od wybranego punktu po coraz większych okręgach.
+      for (let r = 0; r < 250; r += 1.5) {
+        const count = Math.max(1, Math.round(r * 2));
+        for (let i = 0; i < count; i++) {
+          const angle = (i / count) * Math.PI * 2, p = { x: wish.x + Math.cos(angle) * r, z: wish.z + Math.sin(angle) * r };
+          if (nearestSide(p).distance >= EDGE_INSET && field.heightAt(p.x, p.z) > 0.3 && !around(p).some((o) => o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + BODY + 0.3)) return p;
+        }
+      }
+      return { x: 0, z: 0 };
     },
     insideRock: (x, y, z) => around({ x, z }).some((o) =>
       (o.kind === "rock" || o.kind === "spire") && y < o.y + o.scale * (o.kind === "rock" ? 0.9 : 2.6) && Math.hypot(o.x - x, o.z - z) < o.radius + 0.35),

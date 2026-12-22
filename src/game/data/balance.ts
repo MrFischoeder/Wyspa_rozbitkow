@@ -13,9 +13,9 @@ export const START = {
   ] satisfies { id: ItemId; quantity: number }[],
 };
 
-export const ENERGY_COST = { move: 1, search: 1, drink: 1, rest: 2 };
+export const ENERGY_COST = { move: 1, rest: 2 };
 
-export const SEARCH_QUANTITY = { min: 1, max: 2 };
+export const SNAKE_BITE = { min: 5, max: 19 };
 export const DRINK_THIRST = 40;
 
 export const REST = { health: 10, healthInShelter: 20, hungerCost: 5, thirstCost: 5 };

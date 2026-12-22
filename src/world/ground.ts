@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshLambertMaterial } from "three";
 import { createRng } from "../game/rng";
-import { CELL, CELLS, HALF, type Field } from "./field";
+import { CELL, CELLS, HALF, POND, type Field } from "./field";
 import { smoothstep } from "./noise";
 import { palette } from "./palette";
 
@@ -12,6 +12,7 @@ export function createGround(field: Field): Group {
   const rng = createRng(field.seed + 5);
   const c = (hex: number) => new Color(hex);
   const sand = c(palette.sand), wet = c(palette.wetSand), seabed = c(palette.seabed), meadow = c(palette.meadow), dry = c(palette.meadowDry);
+  const jungle = field.biome === "jungle", jungleFloor = c(palette.jungleFloor), clearing = c(palette.jungleClearing), pondBed = c(palette.pondBed);
   const groveFloor = c(palette.groveFloor), forest = c(palette.forestFloor), rock = c(palette.rock), color = new Color();
   const at = (i: number, j: number) => { const x = i * CELL - HALF, z = j * CELL - HALF; return [x, field.heightAt(x, z), z] as const; };
 
@@ -28,7 +29,11 @@ export function createGround(field: Field): Group {
             highest = Math.max(highest, p![1], q![1], r![1]);
             const shore = field.shoreAt(x, z), grove = field.groveAt(x, z);
             if (shore < 0) color.copy(wet).lerp(seabed, smoothstep(0, -12, shore));
-            else {
+            else if (jungle) {
+              color.copy(clearing).lerp(jungleFloor, smoothstep(-0.45, 0, grove)).lerp(sand, 1 - smoothstep(12, 26, shore + grove * 14));
+              if (shore < 5) color.lerp(wet, 0.85);
+              if (field.pond && y < POND.level + 0.1 && Math.hypot(x - field.pond.x, z - field.pond.z) < POND.radius + 6) color.copy(pondBed);
+            } else {
               color.copy(meadow).lerp(dry, smoothstep(0, -0.5, grove)).lerp(groveFloor, smoothstep(-0.05, 0.25, grove)).lerp(forest, smoothstep(110, 180, shore) * 0.6);
               color.lerp(sand, 1 - smoothstep(26, 52, shore + grove * 24));
               if (shore < 5) color.lerp(wet, 0.85);

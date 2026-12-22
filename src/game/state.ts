@@ -26,11 +26,11 @@ export interface GameState {
   thirst: number;
   inventory: InventorySlot[];
   weather: WeatherId;
-  /** Numery rzeczy zabranych lub ściętych na mapie, osobno dla każdej strefy. */
+  /** Numery rzeczy zabranych lub ściętych na mapie, osobno dla każdego heksu. */
   gathered: Record<number, number[]>;
   /** Materiały odłożone na tratwę. Nie ma ich już w ekwipunku. */
   raft: { wood: number; rope: number };
-  /** Strefa, w której stoi budowla, albo null. Działa na całej wyspie. */
+  /** Heks, w którym stoi budowla, albo null. Działa na całej wyspie. */
   buildings: Record<BuildingId, number | null>;
   stats: { itemsCrafted: number; distanceTraveled: number; foodEaten: number };
 }

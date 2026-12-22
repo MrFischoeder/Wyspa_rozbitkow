@@ -1,17 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { createField, WADE_DEPTH } from "../src/world/field";
+import { neighborOf, sides, zones } from "../src/game/data/zones";
+import { createField, fieldOptions, POND, WADE_DEPTH } from "../src/world/field";
 import { scatterField } from "../src/world/fieldItems";
-import { startField } from "../src/world/fields";
 import { APOTHEM, nearestSide, normals, type Point } from "../src/world/hex";
 import { createWalker, isNode, WALK_SPEED } from "../src/world/walker";
 
-describe.each([7, 42, 1234])("heks startowy z seedem %i", (seed) => {
-  const field = createField(startField(seed));
+const maps = [...zones.map((_, zone) => [7, zone] as const), [42, 0], [42, 1], [1234, 0], [1234, 6]] as const;
+
+describe.each(maps)("seed %i, heks %i", (seed, zone) => {
+  const options = fieldOptions(seed, zone), field = createField(options);
   const items = scatterField(field);
   const walker = createWalker(field, items);
 
   it("ten sam seed daje te same rzeczy w tych samych miejscach", () => {
-    expect(scatterField(createField(startField(seed)))).toEqual(items);
+    expect(scatterField(createField(options))).toEqual(items);
   });
 
   it("morze jest tylko tam, gdzie ma być", () => {
@@ -22,7 +24,21 @@ describe.each([7, 42, 1234])("heks startowy z seedem %i", (seed) => {
     });
   });
 
-  it("przejście od krawędzi do krawędzi trwa parę minut", () => {
+  it("po przejściu z sąsiedniego heksu staje się na suchym, wolnym miejscu przy właściwym boku", () => {
+    sides.forEach((_, side) => {
+      if (neighborOf(zone, side) === null) return;
+      const n = normals[side]!;
+      for (let along = -170; along <= 170; along += 34) {
+        const p = walker.arrival({ x: n.x * (APOTHEM + 3) - n.z * along, z: n.z * (APOTHEM + 3) + n.x * along });
+        expect(field.heightAt(p.x, p.z)).toBeGreaterThan(0);
+        expect(nearestSide(p).distance).toBeGreaterThanOrEqual(5);
+        expect(p.x * n.x + p.z * n.z).toBeGreaterThan(APOTHEM * 0.6);
+        expect(walker.snakeAt(p)).toBeNull();
+      }
+    });
+  });
+
+  it.runIf(zone === 0)("przejście od krawędzi do krawędzi trwa parę minut", () => {
     // Między krawędziami południowo-wschodnią a północno-wschodnią i od morza na wschód.
     const cross = (p: Point, goal: Point) => {
       let time = 0;
@@ -42,7 +58,7 @@ describe.each([7, 42, 1234])("heks startowy z seedem %i", (seed) => {
   it("nie da się wyjść z heksu ani odpłynąć", () => {
     for (let a = 0; a < 12; a++) {
       const dir = { x: Math.cos((a * Math.PI) / 6), z: Math.sin((a * Math.PI) / 6) };
-      let p: Point = { x: 20, z: 20 };
+      let p: Point = walker.arrival({ x: 20, z: 20 });
       for (let i = 0; i < 4000; i++) p = walker.step(p, dir, 0.05);
       expect(nearestSide(p).distance).toBeGreaterThan(0.5);
       expect(field.heightAt(p.x, p.z)).toBeGreaterThan(WADE_DEPTH - 0.2);
@@ -50,13 +66,16 @@ describe.each([7, 42, 1234])("heks startowy z seedem %i", (seed) => {
   });
 
   it("do każdej rzeczy w heksie da się dojść ze startu", () => {
+    const entry = normals[sides.findIndex((_, side) => neighborOf(zone, side) !== null)]!;
+    const from = options.wrecked ? field.start : walker.arrival({ x: entry.x * APOTHEM, z: entry.z * APOTHEM });
+    const start = { x: Math.round(from.x), z: Math.round(from.z) };
     const cell = 1, key = (p: Point) => `${Math.round(p.x / cell)},${Math.round(p.z / cell)}`;
     const solid = new Set<string>();
     for (const o of items) if (o.radius > 0) for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) {
       const p = { x: Math.round(o.x) + x, z: Math.round(o.z) + z };
       if (Math.hypot(p.x - o.x, p.z - o.z) < o.radius + 0.35) solid.add(key(p));
     }
-    const first = { x: Math.round(field.start.x), z: Math.round(field.start.z) }, seen = new Set([key(first)]), queue: Point[] = [first];
+    const first = start, seen = new Set([key(first)]), queue: Point[] = [first];
     for (let head = 0; head < queue.length; head++) {
       const p = queue[head]!;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
@@ -84,8 +103,22 @@ describe.each([7, 42, 1234])("heks startowy z seedem %i", (seed) => {
 
   it("na mapie jest co znaleźć", () => {
     const count = (kind: string) => items.filter((o) => o.kind === kind && nearestSide(o).distance > 0).length;
-    expect(count("chest")).toBe(3);
-    for (const kind of ["driftwood", "shell", "stone", "coconut"]) expect(count(kind), kind).toBeGreaterThan(40);
-    expect(count("palm")).toBeGreaterThan(300);
+    expect(count("chest")).toBe(field.cape ? 3 : 2);
+    expect(count("stone")).toBeGreaterThan(15);
+    if (options.biome === "beach") {
+      expect(count("driftwood")).toBe(6);
+      for (const kind of ["coconut", "fish"]) expect(count(kind), kind).toBeGreaterThanOrEqual(8);
+      expect(count("palm")).toBeGreaterThan(250);
+      expect(count("snake")).toBe(0);
+    } else {
+      expect(count("berryBush")).toBeGreaterThan(20);
+      expect(count("vine")).toBeGreaterThan(6);
+      expect(count("snake")).toBeGreaterThan(18);
+      expect(count("tree")).toBeGreaterThan(700);
+      // Jeziorko: na środku woda, na brzegu sucho.
+      const { x, z } = field.pond!;
+      expect(field.heightAt(x, z)).toBeLessThan(POND.level - 0.5);
+      for (let a = 0; a < 6; a++) expect(field.heightAt(x + Math.cos(a) * 22, z + Math.sin(a) * 22)).toBeGreaterThan(POND.level);
+    }
   });
 });

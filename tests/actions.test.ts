@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { consume, craft, drink, launchRaft, move, rest, search, supplyRaft } from "../src/game/actions";
+import { consume, craft, drink, launchRaft, move, rest, snakeBite, supplyRaft } from "../src/game/actions";
+import { isAdjacent, neighborOf, sides, zones } from "../src/game/data/zones";
 import { newGame } from "../src/game/state";
 import { countItem } from "../src/game/turn";
 import { eventsOf, game, rejection, seeds } from "./helpers";
@@ -15,14 +16,33 @@ describe("start", () => {
   });
 });
 
-describe("ruch", () => {
-  it("na sąsiednie pole kosztuje 1 energii i odkrywa strefę", () => {
+describe("mapa heksów", () => {
+  it("sąsiedztwo jest wzajemne i po przeciwnych bokach", () => {
+    zones.forEach((_, id) => sides.forEach((_, side) => {
+      const next = neighborOf(id, side);
+      if (next !== null) expect(neighborOf(next, (side + 3) % 6)).toBe(id);
+    }));
+  });
+  it("na każdy heks da się dojść ze startu", () => {
+    const seen = new Set([0]);
+    for (const id of seen) zones.forEach((_, to) => { if (isAdjacent(id, to)) seen.add(to); });
+    expect(seen.size).toBe(zones.length);
+  });
+  it("środek wyspy ma sąsiadów ze wszystkich stron, a start z trzech", () => {
+    const count = (id: number) => sides.filter((_, side) => neighborOf(id, side) !== null).length;
+    expect(count(1)).toBe(6);
+    expect(count(0)).toBe(3);
+  });
+});
+
+describe("przejście na inny heks", () => {
+  it("na sąsiedni kosztuje 1 energii i go odkrywa", () => {
     const result = move(game(), 1);
     expect(result.state).toMatchObject({ zone: 1, energy: 3, stats: { distanceTraveled: 1 } });
     expect(result.state.discovered[1]).toBe(true);
     expect(eventsOf(result, "moved")).toEqual([{ type: "moved", from: 0, to: 1, firstVisit: true }]);
   });
-  it.each([[0, 6], [0, 2], [0, 0], [4, 5], [0, -1], [24, 25], [20, 25], [0, 0.5]])("z %i na %d jest niedozwolony", (from, to) => {
+  it.each([[0, 4], [0, 3], [0, 0], [2, 5], [0, -1], [6, 7], [0, 0.5]])("z %i na %d jest niedozwolony", (from, to) => {
     const state = game({ zone: from });
     const result = move(state, to);
     expect(rejection(result)).toBe("notAdjacent");
@@ -30,65 +50,6 @@ describe("ruch", () => {
   });
   it("bez energii jest niemożliwy", () => {
     expect(rejection(move(game({ energy: 0 }), 1))).toBe("noEnergy");
-  });
-});
-
-describe("szukanie", () => {
-  it("daje po 1-2 sztuki z puli strefy i kosztuje 1 energii", () => {
-    const quantities = new Set<number>();
-    for (const rng of seeds(200)) {
-      const result = search(game({ zone: 7, rng }), "materials"); // wzgórze: bez skrzyń i drzew
-      expect(result.state.energy).toBe(3);
-      for (const e of eventsOf(result, "itemFound")) {
-        expect(["stone", "wood"]).toContain(e.itemId);
-        quantities.add(e.quantity);
-      }
-    }
-    expect([...quantities].sort()).toEqual([1, 2]);
-  });
-  it("trzyma się szans z danych", () => {
-    const hits = seeds(4000).filter((rng) => eventsOf(search(game({ zone: 7, rng }), "materials"), "itemFound").some((e) => e.itemId === "stone"));
-    expect(hits.length / 4000).toBeCloseTo(0.7, 1);
-  });
-  it("na klifie nie ma jedzenia", () => {
-    const result = search(game({ zone: 24 }), "food");
-    expect(result.events).toEqual([{ type: "nothingFound" }]);
-    expect(result.state.energy).toBe(3);
-  });
-  it("przy pełnym ekwipunku zgłasza utratę znaleziska", () => {
-    const inventory = Array.from({ length: 12 }, () => ({ id: "axe" as const, quantity: 1 }));
-    const lost = seeds(20).flatMap((rng) => {
-      const result = search(game({ zone: 7, rng, inventory }), "materials");
-      expect(result.state.inventory).toHaveLength(12);
-      return eventsOf(result, "itemLost");
-    });
-    expect(lost.length).toBeGreaterThan(0);
-  });
-});
-
-describe("losowe wydarzenia", () => {
-  it("zdarzają się tylko w swoich strefach i mieszczą się w liczbach", () => {
-    const seen = new Set<string>();
-    for (const rng of seeds(3000)) {
-      for (const to of [1, 5]) {
-        const result = move(game({ rng }), to); // gaj palmowy i dżungla
-        for (const e of eventsOf(result, "randomEvent")) {
-          expect(e.id).not.toBe("treasureChest");
-          if (to === 1) expect(e.id).not.toBe("freshSpring");
-          seen.add(e.id);
-        }
-        for (const e of eventsOf(result, "damaged")) {
-          expect(e.amount).toBeGreaterThanOrEqual(5);
-          expect(e.amount).toBeLessThanOrEqual(19);
-        }
-      }
-    }
-    expect(seen).toEqual(new Set(["wildAnimal", "fruitTree", "freshSpring"]));
-  });
-  it("na plaży trafia się skrzynia", () => {
-    const chests = seeds(2000).filter((rng) => eventsOf(move(game({ zone: 1, rng }), 0), "randomEvent").some((e) => e.id === "treasureChest"));
-    expect(chests.length / 2000).toBeGreaterThan(0.06);
-    expect(chests.length / 2000).toBeLessThan(0.1);
   });
 });
 
@@ -154,9 +115,6 @@ describe("tratwa", () => {
     expect(rejection(supplyRaft(second.state, "wood"))).toBe("raftHasEnough");
     expect(rejection(supplyRaft(game(), "rope"))).toBe("missingItem");
   });
-  it("samo znalezienie drewna nie buduje tratwy (błąd 4)", () => {
-    for (const rng of seeds(50)) expect(search(game({ zone: 8, rng }), "materials").state.raft).toEqual({ wood: 0, rope: 0 });
-  });
   it("lina z craftingu liczy się do tratwy (błąd 3)", () => {
     const crafted = craft(game({ inventory: [{ id: "leaf", quantity: 5 }] }), "rope");
     expect(supplyRaft(crafted.state, "rope").state.raft.rope).toBe(1);
@@ -173,34 +131,25 @@ describe("tratwa", () => {
   });
 });
 
-describe("narzędzia (błąd 7)", () => {
-  const findings = (zone: number, itemId: string, inventory: { id: "axe" | "knife" | "fishingRod"; quantity: number }[]) =>
-    seeds(2000).flatMap((rng) =>
-      eventsOf(search(game({ zone, rng, inventory }), itemId === "fish" ? "food" : "materials"), "itemFound").filter((e) => e.itemId === itemId).map((e) => e.quantity),
-    );
-  it.each([["axe", "wood", 8], ["knife", "rope", 8], ["knife", "leaf", 12]] as const)("%s daje +1 do %s", (tool, item, zone) => {
-    expect(new Set(findings(zone, item, []))).toEqual(new Set([1, 2]));
-    expect(new Set(findings(zone, item, [{ id: tool, quantity: 1 }]))).toEqual(new Set([2, 3]));
-  });
-  it("drugi taki sam nóż nic nie dodaje", () => {
-    expect(Math.max(...findings(12, "leaf", [{ id: "knife", quantity: 1 }, { id: "knife", quantity: 1 }]))).toBe(3);
-  });
-  it("wędka podnosi szansę na rybę o 25 punktów, ale nie tam, gdzie ryb nie ma", () => {
-    const rod = [{ id: "fishingRod" as const, quantity: 1 }];
-    expect(findings(13, "fish", []).length / 2000).toBeCloseTo(0.6, 1);
-    expect(findings(13, "fish", rod).length / 2000).toBeCloseTo(0.85, 1);
-    expect(findings(12, "fish", rod)).toHaveLength(0);
+describe("woda (błąd 8)", () => {
+  it("w dżungli można pić, na plaży nie", () => {
+    expect(drink(game({ zone: 1, thirst: 30 })).state).toMatchObject({ thirst: 70, energy: 4 });
+    const state = game({ zone: 0, thirst: 30 });
+    expect(rejection(drink(state))).toBe("noFreshWater");
+    expect(drink(state).state).toBe(state);
   });
 });
 
-describe("woda (błąd 8)", () => {
-  it.each([10, 11, 13, 21])("w strefie %i można pić", (zone) => {
-    expect(drink(game({ zone, thirst: 30 })).state).toMatchObject({ thirst: 70, energy: 3 });
+describe("węże", () => {
+  it("ukąszenie zabiera 5-19 zdrowia, a ten sam wąż nie kąsa drugi raz", () => {
+    const amounts = new Set(seeds(500).map((rng) => 100 - snakeBite(game({ zone: 1, rng }), 9).state.health));
+    expect(Math.min(...amounts)).toBe(5);
+    expect(Math.max(...amounts)).toBe(19);
+    const bitten = snakeBite(game({ zone: 1 }), 9).state;
+    expect(rejection(snakeBite(bitten, 9))).toBe("alreadyGathered");
   });
-  it.each([0, 1, 2, 9, 23, 24])("w strefie %i nie można i nic to nie kosztuje", (zone) => {
-    const state = game({ zone, thirst: 30 });
-    expect(rejection(drink(state))).toBe("noFreshWater");
-    expect(drink(state).state).toBe(state);
+  it("może zabić", () => {
+    expect(snakeBite(game({ zone: 1, health: 3 }), 9).events.at(-1)).toEqual({ type: "gameLost", cause: "snake" });
   });
 });
 
@@ -213,7 +162,7 @@ describe("burza i koniec gry", () => {
     const lost = move(game({ weather: "storm", health: 3 }), 1);
     expect(lost.state).toMatchObject({ health: 0, status: "lost" });
     expect(lost.events.at(-1)).toEqual({ type: "gameLost", cause: "storm" });
-    for (const result of [move(lost.state, 0), search(lost.state, "food"), consume(lost.state, "coconut"), launchRaft(lost.state)]) {
+    for (const result of [move(lost.state, 0), snakeBite(lost.state, 1), consume(lost.state, "coconut"), launchRaft(lost.state)]) {
       expect(rejection(result)).toBe("gameOver");
     }
   });

@@ -2,7 +2,7 @@
 
 Przeglądarkowa gra survivalowa 3D low-poly. Pełny plan, zasady gry i etapy: `PROMPT_WYSPA_ROZBITKOW.md`. Przeczytaj go przed pracą.
 
-**Stan:** etapy 0, 1 i 2 zrobione, potem zmiana kierunku na chodzenie po jednym wielkim heksie (rozdział 7 planu). Próbny heks w v0.4.0 czeka na ocenę. Następne: przejścia między heksami. Zasady w `src/game` mają jeszcze starą siatkę 25 stref (`zones.ts`), a widok z lotu ptaka jest w historii gita (commit 07ce7e4). Aktualizuj tę linię po każdym etapie.
+**Stan:** etapy 0, 1 i 2 zrobione, potem zmiana kierunku na chodzenie po wielkich heksach (rozdział 7 planu). W v0.5.0 działa siedem heksów, przejścia i dżungla. Następne: etap 3 (crafting, budowanie, tratwa i zapis w interfejsie) i strojenie balansu pod crafting. Dawny widok z lotu ptaka jest w historii gita (commit 07ce7e4). Aktualizuj tę linię po każdym etapie.
 
 ## Zasady
 
@@ -23,7 +23,7 @@ Przeglądarkowa gra survivalowa 3D low-poly. Pełny plan, zasady gry i etapy: `P
 
 - `npm test`: testy zasad. `BALANCE=1 npx vitest run tests/playthrough.test.ts --silent=false --reporter=verbose` pokazuje, jak często i jak szybko wygrywa bot
 - `npm run build`: typy i build
-- Adres z `?x=95&z=128&kat=0` stawia postać w danym miejscu, wygodne do zrzutów ekranu.
+- Adres z `?heks=1&x=95&z=128&kat=0` stawia postać w danym miejscu, wygodne do zrzutów ekranu.
 - `npm run e2e`: test w przeglądarce na wyniku builda, zrzuty w `test-results/`. Gdy Chromium jest już w systemie, ustaw `CHROMIUM_PATH`.
 
 Push na `main` publikuje grę przez `.github/workflows/deploy.yml`, o ile testy przejdą.

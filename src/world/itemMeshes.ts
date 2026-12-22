@@ -1,8 +1,9 @@
 import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
-import { createCairn, createChest, createCoconut, createDriftwood, createRock, createShell, createSpire, createStone, createWreck } from "../models/objects";
-import { createBush, createFarPalm, createFarTree, createGrass, createJungleTree, createPalm, createStump } from "../models/plants";
+import { createCairn, createChest, createCoconut, createDriftwood, createFishSchool, createRock, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
+import { createBerryBush, createBush, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createLeafPlant, createPalm, createStump, createVine } from "../models/plants";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
+import { palette } from "./palette";
 
 interface Model { near: BufferGeometry; far?: BufferGeometry; /** Dalej niż tyle metrów rzecz znika. */ range: number }
 
@@ -20,6 +21,14 @@ const createModels = (): Record<ItemKind, Model[]> => ({
   stone: [{ near: createStone({ seed: 13 }), range: 60 }],
   shell: [{ near: createShell(), range: 60 }],
   coconut: [{ near: createCoconut(), range: 60 }],
+  berryBush: [{ near: createBerryBush({ seed: 14 }), range: 110 }],
+  leafPlant: [{ near: createLeafPlant({ seed: 15 }), range: 90 }],
+  vine: [{ near: createVine(), range: 110 }],
+  fish: [{ near: createFishSchool({ seed: 16 }), range: 110 }],
+  snake: [{ near: createSnake(), range: 60 }],
+  flowers: [{ near: createFlowers({ seed: 9 }), range: 50 }],
+  // Brzeg jeziorka to samo miejsce do picia, bez modelu.
+  water: [],
   chest: [{ near: createChest(), range: 200 }],
   cairn: [{ near: createCairn(), range: Infinity }],
   wreck: [{ near: createWreck({ seed: 21 }), range: Infinity }],
@@ -32,6 +41,8 @@ export interface ItemMeshes {
   /** Wybiera, co narysować. Woła się po ruchu albo obrocie kamery. */
   update(player: Point, camera: Vector3, forward: Vector3, halfAngle: number): void;
   remove(id: number): void;
+  /** Zwalnia pamięć karty graficznej. */
+  dispose(): void;
   /** Osobny model ścinanego drzewa, żeby mogło się przewrócić. */
   single(item: FieldItem): Mesh;
 }
@@ -67,11 +78,13 @@ export function createItemMeshes(items: readonly FieldItem[], gathered: Readonly
       if (mine.length === 0) return;
       const batch: Batch = {
         items: mine, range: model.range, matrices: new Float32Array(mine.length * 16), tints: new Float32Array(mine.length * 3),
-        near: instanced(model.near, mine.length, kind !== "grass"), far: model.far ? instanced(model.far, mine.length, false) : null,
+        near: instanced(model.near, mine.length, kind !== "grass" && kind !== "flowers"), far: model.far ? instanced(model.far, mine.length, false) : null,
       };
       mine.forEach((item, i) => {
         place(item).toArray(batch.matrices, i * 16);
-        color.setScalar(0.85 + item.tint * 0.3).toArray(batch.tints, i * 3);
+        if (kind === "flowers") color.set(palette.petals[Math.floor(item.tint * palette.petals.length)]!);
+        else color.setScalar(0.85 + item.tint * 0.3);
+        color.toArray(batch.tints, i * 3);
         batchOf.set(item.id, batch);
       });
       batches.push(batch);
@@ -125,6 +138,10 @@ export function createItemMeshes(items: readonly FieldItem[], gathered: Readonly
       removed.add(id);
       const item = items[id]!;
       if (isTree(item)) { stumps.push(item); refreshStumps(); }
+    },
+    dispose() {
+      for (const mesh of object.children) if (mesh instanceof InstancedMesh) { mesh.geometry.dispose(); mesh.dispose(); }
+      material.dispose();
     },
     single(item) {
       const mesh = new Mesh(batchOf.get(item.id)!.near.geometry, material);

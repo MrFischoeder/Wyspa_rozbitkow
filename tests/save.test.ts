@@ -54,7 +54,7 @@ describe("zapis", () => {
       null, 5, "tekst", [], {},
       { version: SAVE_VERSION },
       { version: SAVE_VERSION + 1, state: good },
-      { version: SAVE_VERSION, state: { ...good, zone: 25 } },
+      { version: SAVE_VERSION, state: { ...good, zone: 7 } },
       { version: SAVE_VERSION, state: { ...good, health: null } },
       { version: SAVE_VERSION, state: { ...good, weather: "toString" } },
       { version: SAVE_VERSION, state: { ...good, inventory: [{ id: "laser", quantity: 1 }] } },

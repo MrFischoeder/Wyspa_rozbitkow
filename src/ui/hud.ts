@@ -1,6 +1,5 @@
 import { MAX_ENERGY } from "../game/data/balance";
 import { items, type ItemId } from "../game/data/items";
-import { gatherNodes, type NodeKind } from "../game/data/nodes";
 import { weathers } from "../game/data/weather";
 import { zoneAt } from "../game/data/zones";
 import type { GameState } from "../game/state";
@@ -9,16 +8,20 @@ import type { GameEvent, Rejection } from "../game/turn";
 const rejections: Partial<Record<Rejection, string>> = {
   noEnergy: "Brak sił. Prześpij się, żeby odzyskać energię.",
   inventoryFull: "Ekwipunek jest pełny.",
+  noFreshWater: "Tu nie ma słodkiej wody.",
 };
-const causes = { animal: "dzikie zwierzę", storm: "burza", hunger: "głód", thirst: "pragnienie" } as const;
+const causes = { snake: "wąż", storm: "burza", hunger: "głód", thirst: "pragnienie" } as const;
 
 /** Tekst dla gracza albo null, gdy zdarzenia nie trzeba ogłaszać. */
 export function describe(event: GameEvent): string | null {
   switch (event.type) {
     case "actionRejected": return rejections[event.reason] ?? null;
     case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}`;
+    case "nothingFound": return "Tym razem się nie udało.";
+    case "drank": return event.thirst > 0 ? `💧 Pragnienie +${event.thirst}` : "Nie chce ci się pić.";
+    case "moved": return event.firstVisit ? `Nowe miejsce: ${zoneAt(event.to).name}` : null;
     case "consumed": return `Zjedzone: ${items[event.itemId].name}`;
-    case "damaged": return `Obrażenia: ${event.amount} (${causes[event.cause]})`;
+    case "damaged": return event.cause === "snake" ? `🐍 Ukąsił cię wąż! Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
     case "dayStarted": return `Dzień ${event.day}: ${weathers[event.weather].name.toLowerCase()}`;
     default: return null;
   }
@@ -26,7 +29,10 @@ export function describe(event: GameEvent): string | null {
 
 export interface Hud {
   update(state: GameState): void;
-  setAction(kind: NodeKind | null): void;
+  /** Napis na dużym przycisku: co zrobić i z czym. Null chowa przycisk. */
+  setAction(label: { verb: string; detail: string } | null): void;
+  /** Czerwony błysk po utracie zdrowia. */
+  flash(): void;
   /** Krótki komunikat, który sam znika. */
   say(text: string): void;
   setNotice(text: string): void;
@@ -34,7 +40,7 @@ export interface Hud {
 
 export function createHud(find: (id: string) => HTMLElement, onEat: (id: ItemId) => void): Hud {
   const action = find("action") as HTMLButtonElement;
-  let shown: NodeKind | null | undefined;
+  let shown: string | undefined;
   return {
     update(state) {
       find("place-name").textContent = zoneAt(state.zone).name;
@@ -58,14 +64,20 @@ export function createHud(find: (id: string) => HTMLElement, onEat: (id: ItemId)
         return slot;
       }));
     },
-    setAction(kind) {
-      if (kind === shown) return;
-      shown = kind;
-      action.hidden = kind === null;
-      if (kind === null) return;
-      const { action: verb, name, energy } = gatherNodes[kind];
-      find("action-verb").textContent = verb;
-      find("action-name").textContent = energy > 0 ? `${name} · ⚡${energy}` : name;
+    setAction(label) {
+      const text = label ? `${label.verb}|${label.detail}` : "";
+      if (text === shown) return;
+      shown = text;
+      action.hidden = label === null;
+      if (!label) return;
+      find("action-verb").textContent = label.verb;
+      find("action-name").textContent = label.detail;
+    },
+    flash() {
+      const hurt = find("hurt");
+      hurt.classList.remove("on");
+      void hurt.offsetWidth;
+      hurt.classList.add("on");
     },
     say(text) {
       const line = document.createElement("p");

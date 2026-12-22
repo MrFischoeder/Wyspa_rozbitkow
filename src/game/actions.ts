@@ -1,13 +1,13 @@
-import { DRINK_THIRST, ENERGY_COST, RAFT, REST, SEARCH_QUANTITY } from "./data/balance";
+import { DRINK_THIRST, ENERGY_COST, RAFT, REST, SNAKE_BITE } from "./data/balance";
 import { items, type ItemId } from "./data/items";
 import { gatherNodes, type NodeKind } from "./data/nodes";
 import { recipes, type RecipeId } from "./data/recipes";
 import { weathers } from "./data/weather";
-import { biomeAt, isAdjacent, type SearchKind } from "./data/zones";
-import { triggerRandomEvents } from "./events";
+import { biomes, isAdjacent, zoneAt } from "./data/zones";
 import type { GameState } from "./state";
-import { addItem, chance, changeStat, countItem, damage, findItem, randomInt, removeItem, takeTurn, type TurnResult } from "./turn";
+import { addItem, chance, changeStat, countItem, damage, randomInt, removeItem, takeTurn, type TurnResult } from "./turn";
 
+/** Przejście na sąsiedni heks. Chodzenie po heksie nie zmienia stanu gry. */
 export function move(state: GameState, to: number): TurnResult {
   return takeTurn(state, ENERGY_COST.move, (turn) => {
     const from = state.zone;
@@ -17,46 +17,44 @@ export function move(state: GameState, to: number): TurnResult {
     turn.state.stats.distanceTraveled++;
     turn.events.push({ type: "moved", from, to, firstVisit: !state.discovered[to] });
     damage(turn, weathers[state.weather].moveDamage, "storm");
-    triggerRandomEvents(turn);
   });
 }
 
-export function search(state: GameState, kind: SearchKind): TurnResult {
-  return takeTurn(state, ENERGY_COST.search, (turn) => {
-    const pool = Object.entries(biomeAt(state.zone).resources[kind]) as [ItemId, number][];
-    const bonuses = (Object.keys(items) as ItemId[]).filter((id) => countItem(state, id) > 0).map((id) => items[id].searchBonus);
-    for (const [id, percent] of pool) {
-      const extraChance = bonuses.reduce((sum, bonus) => sum + (bonus?.chance?.[id] ?? 0), 0);
-      if (!chance(turn, percent + extraChance)) continue;
-      const extraQuantity = bonuses.reduce((sum, bonus) => sum + (bonus?.quantity?.[id] ?? 0), 0);
-      findItem(turn, id, randomInt(turn, SEARCH_QUANTITY.min, SEARCH_QUANTITY.max) + extraQuantity);
-    }
-    if (turn.events.length === 0) turn.events.push({ type: "nothingFound" });
-    // Jak w starej wersji: gdzie nie ma czego szukać, tam nie ma też wydarzeń.
-    if (pool.length > 0) triggerRandomEvents(turn);
-  });
-}
-
-/** Zabiera jedną rzecz z mapy. Przy pełnym ekwipunku rzecz zostaje na miejscu. */
+/** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: { id: number; kind: NodeKind }): TurnResult {
-  const { energy, gives, min, max } = gatherNodes[node.kind];
+  const { energy, gives, min, max, chance: percent } = gatherNodes[node.kind];
   return takeTurn(state, energy, (turn) => {
     const taken = state.gathered[state.zone] ?? [];
     if (taken.includes(node.id)) return "alreadyGathered";
+    const tools = (Object.keys(items) as ItemId[]).filter((id) => countItem(state, id) > 0).map((id) => items[id].gatherBonus);
+    if (percent !== undefined) {
+      const extra = tools.reduce((sum, tool) => sum + (tool?.chance?.[gives[0]!] ?? 0), 0);
+      if (!chance(turn, percent + extra)) return void turn.events.push({ type: "nothingFound" });
+    }
     const itemId = gives[randomInt(turn, 0, gives.length - 1)]!;
-    const bonus = (Object.keys(items) as ItemId[]).reduce((sum, id) => sum + (countItem(state, id) > 0 ? (items[id].searchBonus?.quantity?.[itemId] ?? 0) : 0), 0);
-    // Premia za narzędzie dotyczy pracy, a nie podnoszenia z ziemi.
-    const quantity = randomInt(turn, min, max) + (energy > 0 ? bonus : 0);
+    const bonus = tools.reduce((sum, tool) => sum + (tool?.quantity?.[node.kind] ?? 0), 0);
+    const quantity = randomInt(turn, min, max) + bonus;
     if (!addItem(turn, itemId, quantity)) return "inventoryFull";
     turn.state.gathered[state.zone] = [...taken, node.id];
     turn.events.push({ type: "itemFound", itemId, quantity });
   });
 }
 
+/** Picie prosto ze zbiornika. Nic nie kosztuje, bo wysiłkiem jest samo dojście do wody. */
 export function drink(state: GameState): TurnResult {
-  return takeTurn(state, ENERGY_COST.drink, (turn) => {
-    if (!biomeAt(state.zone).freshWater) return "noFreshWater";
+  return takeTurn(state, 0, (turn) => {
+    if (!biomes[zoneAt(state.zone).biome].freshWater) return "noFreshWater";
     turn.events.push({ type: "drank", thirst: changeStat(turn, "thirst", DRINK_THIRST) });
+  });
+}
+
+/** Gracz nadepnął na węża. Wąż po ukąszeniu ucieka, więc każdy kąsa tylko raz. */
+export function snakeBite(state: GameState, id: number): TurnResult {
+  return takeTurn(state, 0, (turn) => {
+    const taken = state.gathered[state.zone] ?? [];
+    if (taken.includes(id)) return "alreadyGathered";
+    turn.state.gathered[state.zone] = [...taken, id];
+    damage(turn, randomInt(turn, SNAKE_BITE.min, SNAKE_BITE.max), "snake");
   });
 }
 

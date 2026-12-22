@@ -161,7 +161,14 @@ Ta decyzja ma pierwszeństwo przed opisem sterowania z rozdziału 6 i zmienia za
 - Widać tylko heks, na którym stoi gracz. Na razie bez mgły nad nieodkrytymi miejscami i bez widoku całej wyspy.
 - Na heksie szuka się różnych rzeczy.
 
-Próbny heks, Plaża Rozbitków, jest gotowy (v0.4.0) i czeka na ocenę sterowania. Po akceptacji: przechodzenie między heksami i heksowy układ wyspy zamiast siatki 5×5, potem kolejne rodzaje terenu.
+Zrobione w v0.5.0:
+
+- Mapa siedmiu heksów zamiast siatki 5×5: dżungla w środku, wokół cztery plaże i dwie dżungle (`src/game/data/zones.ts`). Mapa rośnie przez dopisanie heksu.
+- Przejście na sąsiedni heks kosztuje 1 energii.
+- W dżungli jest słodka woda, jagody, liany i duże liście, ale też węże (5-19 obrażeń), które widać i można ominąć.
+- Rzeczy na mapie zastąpiły szukanie w strefie i losowe wydarzenia z rozdziału 4.
+
+Balans drewna (decyzja właściciela): liczba drewna ma wynikać z potrzeb craftingu. Tratwa z narzędziami to 26 sztuk, a ze schronieniem i ogniskiem 39. Palma daje 1-2, drzewo 2-3, topór dodaje 1. Dokładne strojenie po dodaniu craftingu do interfejsu.
 
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 

@@ -1,59 +1,82 @@
 import { describe, expect, it } from "vitest";
-import { consume, craft, drink, isRaftReady, launchRaft, move, rest, search, supplyRaft } from "../src/game/actions";
+import { consume, craft, drink, isRaftReady, launchRaft, move, gather, rest, snakeBite, supplyRaft } from "../src/game/actions";
 import { INVENTORY_SLOTS, RAFT } from "../src/game/data/balance";
 import { items, type ItemId } from "../src/game/data/items";
 import { recipes, type RecipeId } from "../src/game/data/recipes";
+import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
+import { isAdjacent, zones } from "../src/game/data/zones";
 import { endDay } from "../src/game/night";
 import { loadGame, saveGame } from "../src/game/save";
 import { newGame, type GameState } from "../src/game/state";
 import { countItem, type TurnResult } from "../src/game/turn";
 import { createRng } from "../src/game/rng";
+import { createField, fieldOptions, insideHex } from "../src/world/field";
+import { scatterField, type FieldItem } from "../src/world/fieldItems";
+import { isNode, WALK_SPEED } from "../src/world/walker";
 import { freeze, rejection, seeds } from "./helpers";
 
-const HILL = 7;
-const BAMBOO = 8;
-const LAKE = 13;
+/** Wszystko, co leży na heksach jednej przykładowej wyspy. */
+const world = zones.map((_, zone) => scatterField(createField(fieldOptions(7, zone))).filter((o): o is FieldItem & { kind: NodeKind } => isNode(o) && insideHex(o)));
 
-function stepTowards(state: GameState, target: number): TurnResult {
-  const rows = Math.floor(target / 5) - Math.floor(state.zone / 5);
-  const columns = (target % 5) - (state.zone % 5);
-  return move(state, state.zone + (columns !== 0 ? Math.sign(columns) : Math.sign(rows) * 5));
+function stepTowards(state: GameState, biome: "beach" | "jungle"): TurnResult {
+  // Z każdego heksu widać i plażę, i dżunglę o jeden krok, bo dżungla jest w środku.
+  return move(state, zones.findIndex((zone, id) => isAdjacent(state.zone, id) && zone.biome === biome));
 }
 
-/** Prosty gracz: mieszka między wzgórzem, bambusami i jeziorem. Korzysta tylko z akcji dostępnych dla człowieka. */
-function play(state: GameState): TurnResult {
+/** Prosty gracz, który zna mapę. Korzysta tylko z akcji dostępnych dla człowieka. */
+function play(state: GameState, walk: { x: number; z: number; metres: number }): TurnResult {
   const has = (id: ItemId) => countItem(state, id);
+  const distance = (o: { x: number; z: number }) => Math.hypot(o.x - walk.x, o.z - walk.z);
+  const taken = state.gathered[state.zone] ?? [];
+  const find = (...kinds: NodeKind[]) => world[state.zone]!.filter((o) => kinds.includes(o.kind) && !taken.includes(o.id)).sort((a, b) => distance(a) - distance(b))[0];
+  const take = (o: { id: number; kind: NodeKind; x: number; z: number }) => {
+    walk.metres += distance(o);
+    Object.assign(walk, { x: o.x, z: o.z });
+    return gather(state, { id: o.id, kind: o.kind });
+  };
+  const inJungle = zones[state.zone]!.biome === "jungle";
   if (isRaftReady(state)) return launchRaft(state);
   if (state.hunger < 60) {
     const food = (["fish", "coconut", "berries"] as const).find((id) => has(id) > 0);
     if (food) return consume(state, food);
   }
+  if (inJungle && state.thirst < 70) return drink(state);
   if (state.thirst < 50 && has("water")) return consume(state, "water");
   for (const tool of RAFT.tools) {
     if (has(tool)) continue;
     const result = craft(state, tool as RecipeId);
     if (!rejection(result)) return result;
   }
-  if (RAFT.tools.every((id) => has(id) > 0)) {
-    for (const id of ["wood", "rope"] as const) {
-      if (has(id) && state.raft[id] < RAFT.materials[id]) return supplyRaft(state, id);
-    }
-  }
+  if (has("leaf") >= 5) return craft(state, "rope");
+  const ready = RAFT.tools.every((id) => has(id) > 0);
+  if (ready) for (const id of ["wood", "rope"] as const) if (has(id) && state.raft[id] < RAFT.materials[id]) return supplyRaft(state, id);
+  const wanted: NodeKind[] = [];
+  if (has("berries") + has("coconut") < 4) wanted.push("berryBush", "coconut");
+  if (has("stone") < 4 && !ready) wanted.push("stone");
+  if (state.raft.rope + has("rope") < RAFT.materials.rope + 1) wanted.push("leafPlant");
+  wanted.push("driftwood");
+  const free = find(...wanted);
+  if (free) return take(free);
   if (state.energy === 0) return endDay(state);
-  if (state.thirst < 50) return state.zone === LAKE ? drink(state) : stepTowards(state, LAKE);
-  if (state.hunger < 60) return state.zone === LAKE ? search(state, "food") : stepTowards(state, LAKE);
-  const stoneNeeded = (has("axe") ? 0 : 2) + (has("knife") ? 0 : 2);
-  const target = has("stone") < stoneNeeded ? HILL : BAMBOO;
-  return state.zone === target ? search(state, "materials") : stepTowards(state, target);
+  if (!inJungle) {
+    walk.metres += 300;
+    Object.assign(walk, { x: -290, z: 0 });
+    return stepTowards(state, "jungle");
+  }
+  if (state.raft.wood + has("wood") >= RAFT.materials.wood + 6) return take(find("vine", "tree")!);
+  return take(find("tree")!);
 }
 
+const walked: number[] = [];
 function playToEnd(seed: number): GameState {
+  const walk = { x: -180, z: 0, metres: 0 };
   let state = freeze(newGame(seed));
   for (let turn = 0; turn < 2000 && state.status === "playing"; turn++) {
-    const result = play(state);
+    const result = play(state, walk);
     expect(rejection(result)).toBeUndefined();
     state = freeze(result.state);
   }
+  walked.push(walk.metres);
   return state;
 }
 
@@ -64,7 +87,7 @@ describe("cała rozgrywka", () => {
     const won = games.filter((g) => g.status === "won");
     if (process.env.BALANCE) {
       const days = won.map((g) => g.day).sort((a, b) => a - b);
-      console.log(`wygrane ${won.length}/200, dni: ${days[0]} - mediana ${days[days.length >> 1]} - ${days.at(-1)}`);
+      console.log(`wygrane ${won.length}/200, dni: ${days[0]} - mediana ${days[days.length >> 1]} - ${days.at(-1)}, sam marsz około ${Math.round(walked.reduce((a, b) => a + b) / walked.length / WALK_SPEED / 60)} min`);
     }
     expect(won.length).toBeGreaterThan(150);
   });
@@ -85,9 +108,10 @@ it("przypadkowe klikanie nigdy nie psuje stanu", () => {
     let state = freeze(newGame(seed));
     for (let turn = 0; turn < 300 && state.status === "playing"; turn++) {
       const result = pick([
-        () => move(state, Math.floor(random() * 25)),
-        () => move(state, state.zone + pick([1, -1, 5, -5])),
-        () => search(state, pick(["food", "materials"])),
+        () => move(state, Math.floor(random() * 7)),
+        () => move(state, state.zone + pick([1, -1])),
+        () => gather(state, { id: Math.floor(random() * 40), kind: pick(Object.keys(gatherNodes) as NodeKind[]) }),
+        () => snakeBite(state, Math.floor(random() * 40)),
         () => drink(state),
         () => rest(state),
         () => consume(state, pick(Object.keys(items) as ItemId[])),

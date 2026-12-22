@@ -1,3 +1,5 @@
+import { neighborOf, sides, zoneAt, type BiomeId } from "../game/data/zones";
+import { createRng } from "../game/rng";
 import { APOTHEM, nearestSide, normals, type Point } from "./hex";
 import { createNoise, lerp, smoothstep } from "./noise";
 
@@ -12,9 +14,25 @@ export const WADE_DEPTH = -0.75;
 
 export interface FieldOptions {
   seed: number;
+  biome: BiomeId;
   /** Boki, za którymi jest morze. Numery jak w `sides`. */
   seaSides: readonly number[];
+  /** Czy tu leży wrak, od którego zaczyna się gra. */
+  wrecked: boolean;
 }
+
+/** Opis heksu z mapy świata: każdy ma własny kształt wynikający z seeda gry. */
+export function fieldOptions(seed: number, zone: number): FieldOptions {
+  return {
+    seed: seed + zone * 1009,
+    biome: zoneAt(zone).biome,
+    seaSides: sides.map((_, side) => side).filter((side) => neighborOf(zone, side) === null),
+    wrecked: zone === 0,
+  };
+}
+
+/** Jeziorko ze słodką wodą. */
+export const POND = { radius: 17, level: 4 };
 
 export interface Field extends FieldOptions {
   /** Wysokość gruntu dokładnie taka, jaką widać na siatce. */
@@ -25,20 +43,22 @@ export interface Field extends FieldOptions {
   /** Zagęszczenie zarośli, od -1 do 1. */
   groveAt(x: number, z: number): number;
   start: Point;
-  wreck: Point;
+  wreck: Point | null;
   /** Charakterystyczne miejsca, do których warto dojść. */
   hill: Point;
   stoneRing: Point;
-  cape: Point;
+  /** Skały nad samym morzem. Brak w głębi wyspy. */
+  cape: Point | null;
+  /** Jeziorko w dżungli. */
+  pond: Point | null;
 }
 
 const COAST = APOTHEM * 0.7;
 
 export function createField(options: FieldOptions): Field {
-  const { seed, seaSides } = options;
+  const { seed, seaSides, biome, wrecked } = options;
   const broad = createNoise(seed), fine = createNoise(seed + 11), grove = createNoise(seed + 22);
   const sea = seaSides.map((i) => normals[i]!), land = normals.filter((_, i) => !seaSides.includes(i));
-  const hill = { x: 120, z: -95 }, stoneRing = { x: 95, z: 150 };
 
   const shoreAt = (x: number, z: number) => {
     if (sea.length === 0) return 999;
@@ -48,6 +68,22 @@ export function createField(options: FieldOptions): Field {
     return -softness * Math.log(sum) + broad(x / 75, z / 75) * 26 + fine(x / 24, z / 24) * 5;
   };
 
+  // Wzgórze, kamienny krąg i jeziorko leżą w różnych stronach heksu, z dala od morza.
+  const rng = createRng(seed + 33), first = rng() * Math.PI * 2;
+  const spot = (turn: number, distance: number, inland: number): Point => {
+    for (let i = 0; i < 60; i++) {
+      const angle = first + turn + (i % 2 ? -1 : 1) * i * 0.06, r = distance * (1 - i * 0.008);
+      const p = { x: Math.cos(angle) * r, z: Math.sin(angle) * r };
+      if (shoreAt(p.x, p.z) > inland && [hill, stoneRing].every((o) => !o || Math.hypot(o.x - p.x, o.z - p.z) > 105)) return p;
+    }
+    return { x: 0, z: 0 };
+  };
+  let hill: Point | null = null, stoneRing: Point | null = null;
+  hill = spot(0, 165, 70);
+  stoneRing = spot(2.1, 175, 60);
+  const pond = biome === "jungle" ? spot(4.2, 120, 70) : null;
+  const top = hill, circle = stoneRing;
+
   const shape = (x: number, z: number) => {
     const shore = shoreAt(x, z);
     if (shore <= 0) return Math.max(-9, shore * 0.075);
@@ -55,9 +91,13 @@ export function createField(options: FieldOptions): Field {
     y += (fine(x / 17, z / 17) * 0.45 + 0.3) * smoothstep(18, 45, shore);
     y += (broad(x / 95 + 5, z / 95) + 0.7) * 5.5 * smoothstep(45, 140, shore);
     y += broad(x / 33 + 9, z / 33) * 1.5 * smoothstep(45, 90, shore);
-    y += 25 * Math.exp(-((x - hill.x) ** 2 + (z - hill.z) ** 2) / 1500) * (1 + fine(x / 9, z / 9) * 0.09);
+    y += 25 * Math.exp(-((x - top.x) ** 2 + (z - top.z) ** 2) / 1500) * (1 + fine(x / 9, z / 9) * 0.09);
     // Płaska polana na kamienny krąg.
-    y = lerp(5, y, smoothstep(16, 34, Math.hypot(x - stoneRing.x, z - stoneRing.z)));
+    y = lerp(5, y, smoothstep(16, 34, Math.hypot(x - circle.x, z - circle.z)));
+    if (pond) {
+      const d = Math.hypot(x - pond.x, z - pond.z) + fine(x / 11, z / 11) * 1.5;
+      y = lerp(POND.level + 0.3, y, smoothstep(POND.radius + 5, POND.radius + 26, d)) - 1.1 * smoothstep(POND.radius + 1, POND.radius - 7, d);
+    }
     // Za lądowymi bokami rosną wzgórza, które zamykają widok, żeby nie było widać końca mapy.
     for (const n of land) y += smoothstep(4, 70, x * n.x + z * n.z - APOTHEM) * (24 + broad(x / 40, z / 40) * 9) * smoothstep(0, 40, shore);
     return y;
@@ -82,14 +122,16 @@ export function createField(options: FieldOptions): Field {
     while (d < APOTHEM - 20 && shoreAt(dir.x * d, dir.z * d) > shore) d += 1;
     return { x: dir.x * d, z: dir.z * d };
   };
-  const west = Math.PI;
+  // Środek nadmorskiej strony heksu.
+  const out = seaSides.reduce((sum, i) => ({ x: sum.x + normals[i]!.x, z: sum.z + normals[i]!.z }), { x: 0, z: 0 });
+  const west = Math.atan2(out.z, out.x);
   return {
-    ...options, heightAt, shoreAt, hill, stoneRing,
+    ...options, heightAt, shoreAt, hill, stoneRing, pond,
     slopeAt: (x, z) => Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) / 2,
     groveAt: (x, z) => grove(x / 36, z / 36) * 0.75 + grove(x / 13 + 7, z / 13) * 0.25,
-    start: towardsSea(west, 20),
-    wreck: towardsSea(west + 0.07, 5),
-    cape: towardsSea(west - 1.05, 22),
+    start: wrecked ? towardsSea(west, 20) : { x: 0, z: 0 },
+    wreck: wrecked ? towardsSea(west + 0.07, 5) : null,
+    cape: seaSides.length > 0 ? towardsSea(west - (seaSides.length - 1) * 0.5, 22) : null,
   };
 }
 

@@ -1,6 +1,5 @@
 import { INVENTORY_SLOTS, MAX_STAT } from "./data/balance";
 import { items, type ItemId } from "./data/items";
-import type { RandomEventId } from "./data/randomEvents";
 import type { BuildingId } from "./data/recipes";
 import type { WeatherId } from "./data/weather";
 import { nextRandom } from "./rng";
@@ -11,14 +10,13 @@ export type Rejection =
   | "missingMaterials" | "needsCampfire" | "alreadyBuilt" | "inventoryFull"
   | "alreadyGathered" | "raftHasEnough" | "raftIncomplete";
 
-export type DamageCause = "animal" | "storm" | "hunger" | "thirst";
+export type DamageCause = "snake" | "storm" | "hunger" | "thirst";
 
 /** Co się wydarzyło. Grafika i interfejs tylko na to reagują. */
 export type GameEvent =
   | { type: "actionRejected"; reason: Rejection }
   | { type: "moved"; from: number; to: number; firstVisit: boolean }
   | { type: "itemFound"; itemId: ItemId; quantity: number }
-  | { type: "itemLost"; itemId: ItemId; quantity: number }
   | { type: "nothingFound" }
   | { type: "drank"; thirst: number }
   | { type: "rested"; health: number; inShelter: boolean }
@@ -26,7 +24,6 @@ export type GameEvent =
   | { type: "itemCrafted"; itemId: ItemId }
   | { type: "buildingBuilt"; buildingId: BuildingId; zone: number }
   | { type: "raftSupplied"; itemId: "wood" | "rope"; quantity: number }
-  | { type: "randomEvent"; id: RandomEventId }
   | { type: "damaged"; cause: DamageCause; amount: number }
   | { type: "nightPassed"; sleptWell: boolean; health: number; hungerLost: number; thirstLost: number }
   | { type: "dayStarted"; day: number; weather: WeatherId; thirst: number }
@@ -98,11 +95,6 @@ export function addItem({ state }: TurnResult, id: ItemId, quantity: number): bo
   if (state.inventory.length >= INVENTORY_SLOTS) return false;
   state.inventory.push({ id, quantity });
   return true;
-}
-
-export function findItem(turn: TurnResult, itemId: ItemId, quantity: number): void {
-  const added = addItem(turn, itemId, quantity);
-  turn.events.push(added ? { type: "itemFound", itemId, quantity } : { type: "itemLost", itemId, quantity });
 }
 
 /** Zabiera przedmioty. Zwraca false i nic nie zmienia, gdy jest ich za mało. */

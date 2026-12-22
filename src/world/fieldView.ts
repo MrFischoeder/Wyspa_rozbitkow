@@ -1,15 +1,25 @@
-import { AmbientLight, CircleGeometry, DirectionalLight, Fog, HemisphereLight, Mesh, MeshBasicMaterial, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer } from "three";
+import { AmbientLight, CircleGeometry, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer } from "three";
 import { createCastaway } from "../models/objects";
+import type { Walker } from "./walker";
 import type { Field } from "./field";
 import type { FieldItem } from "./fieldItems";
 import { createGround } from "./ground";
 import type { Point } from "./hex";
-import { createItemMeshes } from "./itemMeshes";
+import { createItemMeshes, type ItemMeshes } from "./itemMeshes";
 import { palette } from "./palette";
 import { createSky } from "./sky";
-import { createSea, waterTime } from "./water";
+import { createPond, createSea, waterTime } from "./water";
+
+/** Jeden wczytany heks. */
+export interface World {
+  field: Field;
+  items: readonly FieldItem[];
+  walker: Walker;
+}
 
 export interface FieldView {
+  /** Pokazuje heks i zwalnia poprzedni. Kąt w radianach, 0 to patrzenie na północ. */
+  enter(world: World, gathered: ReadonlySet<number>, player: Point, yaw: number): void;
   /** Rysuje klatkę. `moved` to droga przebyta od poprzedniej klatki. */
   render(now: number, dt: number, player: Point, moved: number): void;
   resize(width: number, height: number): void;
@@ -31,7 +41,7 @@ const CHOP_SECONDS = 0.55;
 const FALL_SECONDS = 1.1;
 const SHADOW_REACH = 42;
 
-export function createFieldView(canvas: HTMLCanvasElement, field: Field, items: readonly FieldItem[], gathered: ReadonlySet<number>, insideRock: (x: number, y: number, z: number) => boolean, reducedMotion: () => boolean, startYaw: number): FieldView {
+export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => boolean): FieldView {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
@@ -47,12 +57,12 @@ export function createFieldView(canvas: HTMLCanvasElement, field: Field, items: 
   sun.shadow.normalBias = 0.08;
   scene.add(new HemisphereLight(palette.skyLight, palette.groundLight, 1.5), new AmbientLight(0xffffff, 0.35), sun, sun.target);
 
-  const sky = createSky(field.seed), meshes = createItemMeshes(items, gathered);
-  scene.add(sky, createGround(field), createSea(field), meshes.object);
+  const sky = createSky(7);
+  scene.add(sky);
+  let field: Field, walker: Walker, meshes: ItemMeshes, land: Group | null = null;
 
   const castaway = createCastaway();
   castaway.group.scale.setScalar(0.92);
-  castaway.group.rotation.y = startYaw + Math.PI;
   const blob = new Mesh(new CircleGeometry(0.45, 14).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
   blob.position.y = 0.07;
   castaway.group.add(blob);
@@ -64,8 +74,7 @@ export function createFieldView(canvas: HTMLCanvasElement, field: Field, items: 
   scene.add(marker);
 
   const camera = new PerspectiveCamera(58, 1, 0.3, 5200);
-  // Kamera stoi za postacią. Kąt 0 oznacza patrzenie na północ.
-  let yaw = startYaw, pitch = 0.24, stride = 0, reach = DISTANCE;
+  let yaw = 0, pitch = 0.24, stride = 0, reach = DISTANCE;
   let work: { item: FieldItem; time: number; tree: Mesh | null; axis: Vector3; done: () => void } | null = null;
   const drawn = { x: Infinity, z: 0, yaw: 0 }, shaded = { x: Infinity, z: 0 };
   const eye = new Vector3(), look = new Vector3(), forward = new Vector3();
@@ -100,6 +109,24 @@ export function createFieldView(canvas: HTMLCanvasElement, field: Field, items: 
 
   const last = { x: Infinity, z: 0 };
   return {
+    enter(world, gathered, player, startYaw) {
+      if (land) {
+        scene.remove(land);
+        meshes.dispose();
+        land.traverse((o) => { if (o instanceof Mesh && o.parent !== meshes.object) { o.geometry.dispose(); (o.material as Material).dispose(); } });
+      }
+      ({ field, walker } = world);
+      meshes = createItemMeshes(world.items, gathered);
+      land = new Group().add(createGround(field), createSea(field), meshes.object);
+      if (field.pond) land.add(createPond(field.pond));
+      scene.add(land);
+      yaw = startYaw;
+      reach = DISTANCE;
+      castaway.group.rotation.y = yaw + Math.PI;
+      marker.visible = false;
+      drawn.x = shaded.x = Infinity;
+      Object.assign(last, player);
+    },
     render(now, dt, player, moved) {
       if (!reducedMotion()) waterTime.value = now;
       const y = height(player);
@@ -120,7 +147,7 @@ export function createFieldView(canvas: HTMLCanvasElement, field: Field, items: 
       eye.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
       // Gdy za plecami jest skała, kamera podjeżdża bliżej, a potem powoli wraca.
       let free = 1.6;
-      while (free < DISTANCE && !insideRock(look.x + eye.x * (free + 0.3), look.y + eye.y * (free + 0.3), look.z + eye.z * (free + 0.3))) free += 0.3;
+      while (free < DISTANCE && !walker.insideRock(look.x + eye.x * (free + 0.3), look.y + eye.y * (free + 0.3), look.z + eye.z * (free + 0.3))) free += 0.3;
       reach = Math.min(free, DISTANCE, reach + dt * 5);
       eye.multiplyScalar(reach).add(look);
       eye.y = Math.max(eye.y, Math.max(0, field.heightAt(eye.x, eye.z)) + 0.7);

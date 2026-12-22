@@ -1,3 +1,5 @@
+import type { NodeKind } from "./nodes";
+
 export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish"
   | "wood" | "stone" | "rope" | "leaf" | "shell"
@@ -11,11 +13,11 @@ export interface Item {
   stackable: boolean;
   /** Ile przywraca po zjedzeniu lub wypiciu. */
   restores?: { hunger?: number; thirst?: number; health?: number };
-  /** Premia do szukania, gdy narzędzie jest w ekwipunku. */
-  searchBonus?: {
-    /** Dodatkowe sztuki, gdy zasób został znaleziony. */
-    quantity?: Partial<Record<ItemId, number>>;
-    /** Punkty procentowe dodane do szansy, o ile zasób w ogóle występuje w strefie. */
+  /** Premia do zbierania, gdy narzędzie jest w ekwipunku. */
+  gatherBonus?: {
+    /** Dodatkowe sztuki z danej rzeczy na mapie. */
+    quantity?: Partial<Record<NodeKind, number>>;
+    /** Punkty procentowe dodane do szansy na dany przedmiot. */
     chance?: Partial<Record<ItemId, number>>;
   };
 }
@@ -31,7 +33,7 @@ export const items: Record<ItemId, Item> = {
   rope: { name: "Lina", icon: "🪢", category: "material", stackable: true },
   leaf: { name: "Liść palmowy", icon: "🌿", category: "material", stackable: true },
   shell: { name: "Muszla", icon: "🐚", category: "material", stackable: true },
-  axe: { name: "Topór", icon: "🪓", category: "tool", stackable: false, searchBonus: { quantity: { wood: 1 } } },
-  fishingRod: { name: "Wędka", icon: "🎣", category: "tool", stackable: false, searchBonus: { chance: { fish: 25 } } },
-  knife: { name: "Nóż", icon: "🔪", category: "tool", stackable: false, searchBonus: { quantity: { leaf: 1, rope: 1 } } },
+  axe: { name: "Topór", icon: "🪓", category: "tool", stackable: false, gatherBonus: { quantity: { palm: 1, tree: 1 } } },
+  fishingRod: { name: "Wędka", icon: "🎣", category: "tool", stackable: false, gatherBonus: { chance: { fish: 25 } } },
+  knife: { name: "Nóż", icon: "🔪", category: "tool", stackable: false, gatherBonus: { quantity: { leafPlant: 1, vine: 1 } } },
 };

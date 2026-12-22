@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry } from "three";
+import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry, TorusGeometry } from "three";
 import { createRng } from "../game/rng";
 import { palette } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
@@ -122,5 +122,30 @@ export function createStump(): BufferGeometry {
   return merge([
     part(new CylinderGeometry(0.17, 0.22, 0.3, 6, 1, true), palette.trunkDark, { at: [0, 0.12, 0] }),
     part(new CylinderGeometry(0.17, 0.17, 0.02, 6), palette.plank, { at: [0, 0.27, 0] }),
+  ]);
+}
+
+export function createBerryBush({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  const berries = Array.from({ length: 11 }, () => {
+    const angle = rng() * Math.PI * 2, y = 0.25 + rng() * 0.45;
+    return part(new OctahedronGeometry(0.075), palette.berry, { at: [Math.cos(angle) * 0.5, y, Math.sin(angle) * 0.44] });
+  });
+  return merge([part(roughen(new IcosahedronGeometry(0.5, 0), 0.12, seed), palette.bush, { at: [0, 0.38, 0], scale: [1.05, 0.95, 0.95] }), ...berries]);
+}
+
+/** Roślina o dużych liściach, jasna, żeby odcinała się od krzaków. */
+export function createLeafPlant({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge(Array.from({ length: 6 }, (_, i) =>
+    part(frond(0.95 + rng() * 0.25, 0.12 + rng() * 0.2), palette.bigLeaf, { at: [0, 0.12, 0], rotate: [0, (i / 6) * Math.PI * 2 + rng() * 0.3, 0.45], scale: [1, 1, 1.7] })));
+}
+
+/** Zwinięta liana, która zwisa z niskiego słupka uschniętego drzewa. */
+export function createVine(): BufferGeometry {
+  return merge([
+    part(new CylinderGeometry(0.09, 0.14, 1.7, 5), palette.trunkDark, { at: [0, 0.8, 0], rotate: [0, 0, 0.08] }),
+    ...[0, 1, 2].map((i) => part(new TorusGeometry(0.24 + i * 0.05, 0.045, 4, 9), palette.vine, { at: [0, 1.05 + i * 0.1, 0], rotate: [Math.PI / 2 + 0.25 - i * 0.2, 0, 0] })),
+    part(new CylinderGeometry(0.035, 0.035, 0.8, 4), palette.vine, { at: [0.25, 0.65, 0.08] }),
   ]);
 }

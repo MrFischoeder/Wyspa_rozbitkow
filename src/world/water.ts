@@ -1,5 +1,5 @@
-import { BufferAttribute, Color, Mesh, MeshLambertMaterial, PlaneGeometry } from "three";
-import { HALF, type Field } from "./field";
+import { BufferAttribute, CircleGeometry, Color, Mesh, MeshLambertMaterial, PlaneGeometry } from "three";
+import { HALF, POND, type Field } from "./field";
 import { palette } from "./palette";
 
 /** Wspólny zegar wody dla wszystkich shaderów. */
@@ -46,4 +46,11 @@ export function createSea(field: Field): Mesh {
   const sea = new Mesh(plane, material);
   sea.receiveShadow = true;
   return sea;
+}
+
+export function createPond({ x, z }: { x: number; z: number }): Mesh {
+  // Tafla sięga pod brzeg, więc jej krawędź wyznacza teren.
+  const pond = new Mesh(new CircleGeometry(POND.radius + 6, 32).rotateX(-Math.PI / 2), new MeshLambertMaterial({ color: palette.pond, transparent: true, opacity: 0.78 }));
+  pond.position.set(x, POND.level, z);
+  return pond;
 }

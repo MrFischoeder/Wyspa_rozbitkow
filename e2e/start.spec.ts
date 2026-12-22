@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createField } from "../src/world/field";
+import { zones } from "../src/game/data/zones";
+import { createField, fieldOptions } from "../src/world/field";
 import { scatterField } from "../src/world/fieldItems";
-import { startField } from "../src/world/fields";
 import { APOTHEM } from "../src/world/hex";
 import { createWalker } from "../src/world/walker";
 import { collectErrors } from "./helpers";
@@ -10,7 +10,7 @@ import { collectErrors } from "./helpers";
 test.use({ deviceScaleFactor: 1 });
 test.setTimeout(90_000);
 
-const field = createField(startField(7));
+const field = createField(fieldOptions(7, 0));
 const items = scatterField(field);
 
 async function open(page: Page, query = "") {
@@ -65,7 +65,7 @@ test("rąbanie, jedzenie i sen", async ({ page }) => {
   await expect(page.locator("#action")).toContainText("Rąb");
   await page.locator("#action").click();
   await expect(page.locator("#energy")).toContainText("3/4", { timeout: 30_000 });
-  await expect(wood).toHaveText(/^[56]$/);
+  await expect(wood).toHaveText(/^[45]$/);
 
   await page.getByRole("button", { name: "Zjedz: Kokos, sztuk: 2" }).click();
   await expect(page.getByRole("button", { name: "Zjedz: Kokos, sztuk: 1" })).toBeVisible();
@@ -75,7 +75,37 @@ test("rąbanie, jedzenie i sen", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("na skraju heksu gra zapowiada następny", async ({ page }) => {
+test("przejście do dżungli i z powrotem", async ({ page }, info) => {
+  const errors = collectErrors(page);
   await open(page, `&x=${APOTHEM - 5}&z=20&kat=270`);
-  await expect(page.locator("#notice")).toContainText("na wschód");
+  await expect(page.locator("#notice")).toContainText("na wschód: nieznane miejsce");
+  await page.getByRole("button", { name: "Idź dalej" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-zone", "1", { timeout: 40_000 });
+  await expect(page.locator("#fade")).not.toHaveClass("on");
+  await expect(page.getByRole("heading", { name: zones[1]!.name })).toBeVisible();
+  await expect(page.locator("#energy")).toContainText("3/4");
+  // Postać stoi przy zachodniej krawędzi, więc może od razu wrócić.
+  expect((await position(page))[0]).toBeLessThan(-APOTHEM + 40);
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `test-results/dzungla-${info.project.name}.png` });
+  await expect(page.locator("#notice")).toContainText("na zachód: Plaża Rozbitków");
+  await page.getByRole("button", { name: "Idź dalej" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-zone", "0", { timeout: 40_000 });
+  expect(errors).toEqual([]);
+});
+
+test("woda i wąż w dżungli", async ({ page }) => {
+  const errors = collectErrors(page);
+  const jungle = createField(fieldOptions(7, 1)), things = scatterField(jungle), pond = jungle.pond!;
+  await open(page, `&heks=1&x=${pond.x + 18}&z=${pond.z}`);
+  await expect(page.locator("#action")).toContainText("Pij");
+  await page.locator("#sleep").click();
+  await expect(page.locator("#thirst")).not.toContainText("100");
+  await page.locator("#action").click();
+  await expect(page.locator("#thirst")).toContainText("100");
+  const snake = things.find((o) => o.kind === "snake")!;
+  await open(page, `&heks=1&x=${snake.x + 0.5}&z=${snake.z}`);
+  await expect(page.locator("#log")).toContainText("Ukąsił cię wąż");
+  await expect(page.locator("#health")).not.toContainText("100");
+  expect(errors).toEqual([]);
 });
