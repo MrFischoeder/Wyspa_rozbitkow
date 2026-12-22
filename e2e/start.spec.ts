@@ -6,7 +6,8 @@ import { newGame, type GameState } from "../src/game/state";
 import { createField, fieldOptions } from "../src/world/field";
 import { scatterField } from "../src/world/fieldItems";
 import { APOTHEM } from "../src/world/hex";
-import { createWalker } from "../src/world/walker";
+import { createWalker, doorstep } from "../src/world/walker";
+import { createInterior, furnish } from "../src/world/interior";
 import { collectErrors } from "./helpers";
 
 // Karta graficzna w teście jest programowa i wolna, więc rysujemy mniej pikseli.
@@ -221,7 +222,7 @@ test("narzędzia, obóz i powrót do zapisanej gry", async ({ page }, info) => {
 
 test("tratwa, wygrana i nowa gra", async ({ page }, info) => {
   const errors = collectErrors(page);
-  await resume(page, { day: 9, inventory: [{ id: "wood", quantity: 20 }, { id: "rope", quantity: 5 }, { id: "axe", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "fishingRod", quantity: 1 }, { id: "cookedFish", quantity: 6 }] });
+  await resume(page, { day: 9, inventory: [{ id: "wood", quantity: 20 }, { id: "rope", quantity: 5 }, { id: "tar", quantity: 4 }, { id: "axe", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "fishingRod", quantity: 1 }, { id: "cookedFish", quantity: 6 }] });
   await page.getByRole("button", { name: "Twórz" }).click();
   await page.getByRole("tab", { name: "Tratwa" }).click();
   await expect(page.getByRole("button", { name: "Odpłyń z wyspy" })).toBeDisabled();
@@ -229,8 +230,10 @@ test("tratwa, wygrana i nowa gra", async ({ page }, info) => {
   await expect(page.locator("#panel")).toContainText("Drewno 20/20", { timeout: 15_000 });
   await page.screenshot({ path: `test-results/tratwa-panel-${info.project.name}.png` });
   await page.getByRole("button", { name: "Zamknij" }).click();
-  await expect(page.locator("#action")).toContainText("Lina");
-  await page.locator("#action").click();
+  for (const name of ["Lina", "Smoła"]) {
+    await expect(page.locator("#action")).toContainText(name, { timeout: 15_000 });
+    await page.locator("#action").click();
+  }
   // Na końcu przycisk proponuje spakowanie jedzenia, po jednej sztuce.
   for (const packed of [0, 60, 120, 180, 240, 300]) {
     await expect(page.locator("#action")).toContainText(`zapas ${packed}/360`, { timeout: 15_000 });
@@ -308,5 +311,76 @@ test("jedzenie psuje się w nocy, a zebrane odrasta na mapie", async ({ page }) 
   await expect(page.locator("#action")).toContainText("Kokos");
   await page.locator("#action").click();
   await expect(page.locator("#log")).toContainText("odrośnie za 7 dni");
+  expect(errors).toEqual([]);
+});
+
+test("wejście do jaskini, światło, łupy i wyjście", async ({ page }, info) => {
+  const errors = collectErrors(page);
+  const shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
+  const door = items.find((o) => o.kind === "cave")!, front = doorstep(door, 1.6);
+  await resume(page, { position: front, inventory: [{ id: "torch", quantity: 2 }] });
+  await expect(page.locator("#action")).toContainText("Grota Rozbitków");
+  await shot("wejscie");
+  await page.getByRole("button", { name: "Wejdź" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-site", "0", { timeout: 40_000 });
+  await expect(page.getByRole("heading", { name: "Grota Rozbitków" })).toBeVisible();
+  await expect(page.locator("#notice")).toContainText("Światło: 60 min", { timeout: 15_000 });
+  await expect(page.locator('#bag [data-item="torch"] b')).toHaveText("1");
+  const from = await position(page);
+  await page.keyboard.down("KeyW");
+  await page.waitForTimeout(2500);
+  await page.keyboard.up("KeyW");
+  const to = await position(page);
+  expect(Math.hypot(to[0] - from[0], to[1] - from[1])).toBeGreaterThan(3);
+  await shot("jaskinia");
+  // Po odświeżeniu strony gracz nadal jest w jaskini.
+  await page.goto("./?debug");
+  await expect(page.locator("body")).toHaveAttribute("data-site", "0", { timeout: 45_000 });
+  const maze = createInterior(7, 0), tar = furnish(maze).find((o) => o.kind === "tar")!, exit = furnish(maze).find((o) => o.kind === "exit")!;
+  await resume(page, { site: 0, light: 30, position: { x: tar.x, z: tar.z }, inventory: [] });
+  await expect(page.locator("#action")).toContainText("Smoła");
+  await page.locator("#action").click();
+  await expect(page.locator('#bag [data-item="tar"]')).toBeVisible({ timeout: 15_000 });
+  await resume(page, { site: 0, light: 30, position: { x: exit.x, z: exit.z - 1.2 }, inventory: [] });
+  await page.getByRole("button", { name: "Wyjdź" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-site", "", { timeout: 40_000 });
+  await expect(page.locator("#fade")).not.toHaveClass("on");
+  const outside = await position(page);
+  const stand = doorstep(door, 4.8);
+  expect(Math.hypot(outside[0] - stand.x, outside[1] - stand.z)).toBeLessThan(2);
+  await page.waitForTimeout(1200);
+  await shot("po-wyjsciu");
+  expect(errors).toEqual([]);
+});
+
+for (const [name, site] of [["świątynia", 1], ["bunkier", 3], ["fort", 4]] as const) {
+  test(`${name}: pułapka i skarb w głębi`, async ({ page }, info) => {
+    const errors = collectErrors(page);
+    const maze = createInterior(7, site), things = furnish(maze), prize = things.find((o) => ["altar", "locker", "strongbox"].includes(o.kind))!, trap = things.find((o) => ["dartTrap", "mine", "brokenFloor"].includes(o.kind))!;
+    const walker = createWalker(maze, things);
+    const spot = Array.from({ length: 16 }, (_, i) => ({ x: prize.x + Math.sin(i / 2.5) * 1.6, z: prize.z + Math.cos(i / 2.5) * 1.6 })).find((p) => walker.nearest(p)?.id === prize.id && maze.margin(p) > 0.5 && !walker.hazardAt(p))!;
+    await open(page, `&miejsce=${site}&x=${spot.x}&z=${spot.z}&kat=${(Math.atan2(spot.x - prize.x, spot.z - prize.z) * 180) / Math.PI}`);
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: `test-results/skarb-${site}-${info.project.name}.png` });
+    await page.locator("#action").click();
+    await expect(page.locator(`#bag [data-item="${{ 1: "obsidian", 3: "flashlight", 4: "compass" }[site]}"]`)).toBeVisible({ timeout: 15_000 });
+    await open(page, `&miejsce=${site}&x=${trap.x}&z=${trap.z}`);
+    await expect(page.locator("#health")).not.toContainText("100");
+    expect(errors).toEqual([]);
+  });
+}
+
+test("nocny atak w ciemnym labiryncie", async ({ page }, info) => {
+  const errors = collectErrors(page);
+  const night: Partial<GameState> = { site: 0, position: createInterior(7, 0).start, minute: 1200, weather: "sunny", inventory: [] };
+  const rng = Array.from({ length: 99 }, (_, i) => i + 1).find((rng) => endDay({ ...newGame(7), ...night, rng }).events.some((e) => e.type === "attacked"))!;
+  await resume(page, { ...night, rng });
+  await page.getByRole("button", { name: "Śpij do rana" }).click();
+  await expect(page.locator("body")).toHaveClass("cinematic", { timeout: 10_000 });
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `test-results/atak-jaskinia-${info.project.name}.png` });
+  await expect(page.locator("#log")).toContainText("Nocny atak", { timeout: 20_000 });
+  await expect(page.locator("#day")).toContainText("Dzień 2", { timeout: 20_000 });
+  await expect(page.locator("body")).toHaveAttribute("data-site", "0");
   expect(errors).toEqual([]);
 });

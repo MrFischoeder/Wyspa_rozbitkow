@@ -1,6 +1,8 @@
 import { animals } from "../game/data/animals";
 import { items, type ItemId } from "../game/data/items";
+import { hazards, type HazardKind } from "../game/data/hazards";
 import { buildings } from "../game/data/recipes";
+import { siteAt } from "../game/data/sites";
 import { weathers } from "../game/data/weather";
 import { zoneAt } from "../game/data/zones";
 import type { NightRisk } from "../game/night";
@@ -19,41 +21,53 @@ export const rejections: Partial<Record<Rejection, string>> = {
   farFromRaft: "Trzeba stać przy tratwie.",
   foodWouldSpoil: "Świeże jedzenie zepsuje się w drodze.",
   raftIncomplete: "Tratwa nie jest jeszcze gotowa.",
+  insideSite: "Tu się nie da. Najpierw wyjdź na zewnątrz.",
+  tooDark: "Za ciemno, żeby czegoś szukać. Potrzebna pochodnia.",
   noFreshWater: "Tu nie ma słodkiej wody.",
 };
-export const causes = { snake: "wąż", animal: "dzikie zwierzę", storm: "burza", hunger: "głód", thirst: "pragnienie" } as const;
+export const causes = {
+  snake: hazards.snake.name, spider: hazards.spider.name, dartTrap: hazards.dartTrap.name, brokenFloor: hazards.brokenFloor.name, mine: hazards.mine.name,
+  dark: "upadek w ciemności", animal: "dzikie zwierzę", storm: "burza", hunger: "głód", thirst: "pragnienie",
+} as const;
 
 /** Tekst dla gracza albo null, gdy zdarzenia nie trzeba ogłaszać. */
 export function describe(event: GameEvent): string | null {
   switch (event.type) {
     case "actionRejected": return rejections[event.reason] ?? null;
+    case "siteEntered": return null;
+    case "torchLit": return `🔥 Zapalasz pochodnię. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatnia!"}`;
+    case "lightLow": return `Pochodnia zaraz zgaśnie: ${event.minutes} min. Wracaj do wyjścia!`;
+    case "lightOut": return "🌑 Nie masz światła! Zrób pochodnię: 1 drewno i 1 liść.";
     case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}${event.regrowDays ? ` · ${event.itemId === "fish" ? "ryby wrócą" : "odrośnie"} za ${event.regrowDays} dni` : ""}`;
     case "foodSpoiled": return `Zepsuło się w nocy: ${items[event.itemId].icon} ${items[event.itemId].name} × ${event.quantity}`;
     case "nothingFound": return "Tym razem się nie udało.";
     case "drank": return event.thirst >= 1 ? `💧 Napojenie +${Math.round(event.thirst)}` : "Nie chce ci się pić.";
     case "moved": return event.firstVisit ? `Nowe miejsce: ${zoneAt(event.to).name}` : null;
-    case "consumed": return `Zjedzone: ${items[event.itemId].name}`;
+    case "consumed": return `${items[event.itemId].restores?.hunger ? "Zjedzone" : "Użyte"}: ${items[event.itemId].name}`;
     case "attacked": return `Nocny atak: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}! Zdrowie −${event.amount}`;
     case "attackAvoided": return `Nocą krążyło tu zwierzę: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}. Obóz je odstraszył.`;
-    case "damaged": return event.cause === "animal" ? null : event.cause === "snake" ? `🐍 Ukąsił cię wąż! Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
+    case "damaged": return event.cause === "animal" ? null : event.cause === "dark" ? `Potykasz się w ciemności! Zdrowie −${event.amount}` : event.cause in hazards ? `${hazards[event.cause as HazardKind].icon} ${hazards[event.cause as HazardKind].message} Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
     case "rested": return `💤 Odpoczynek: zdrowie +${event.health}`;
     case "itemDropped": return `Wyrzucone: ${items[event.itemId].name}`;
     case "itemCrafted": return `${items[event.itemId].icon} Gotowe: ${items[event.itemId].name}`;
     case "buildingBuilt": return `${buildings[event.buildingId].icon} Gotowe: ${buildings[event.buildingId].name}`;
     case "raftSupplied": return `Na tratwę: ${items[event.itemId].icon} ${event.quantity}`;
-    case "nightPassed": return `${event.sheltered ? "Noc w schronieniu" : "Noc pod gołym niebem"}: ${event.health > 0 ? `zdrowie +${event.health}` : "wyspane"}`;
+    case "nightPassed": return `${event.inside ? "Noc w ciemności" : event.sheltered ? "Noc w schronieniu" : "Noc pod gołym niebem"}: ${event.health > 0 ? `zdrowie +${event.health}` : "wyspane"}`;
     case "dayStarted": return `Dzień ${event.day}: ${weathers[event.weather].name.toLowerCase()}`;
     default: return null;
   }
 }
 
 /** Ostrzeżenie przed snem: kto grasuje, jak duże jest ryzyko i czego brakuje obozowi. */
-export function describeRisk({ animal, chance, shelter, campfire }: NightRisk): string {
+export function describeRisk({ animal, chance, shelter, campfire, spear }: NightRisk): string {
   if (chance === 0) return "Ogień i schronienie odstraszą zwierzęta. Śpisz bezpiecznie.";
   const level = chance >= 50 ? "duże" : chance >= 20 ? "średnie" : "małe";
   const missing = shelter ? "Obok nie ma ogniska." : campfire ? "Obok nie ma schronienia." : "Obok nie ma schronienia ani ogniska.";
-  return `${missing} ${animals[animal].icon} ${animals[animal].name} może zaatakować, ryzyko ${level}.`;
+  return `${missing} ${animals[animal].icon} ${animals[animal].name} może zaatakować, ryzyko ${level}.${spear ? " Masz włócznię, więc zrani słabiej." : ""}`;
 }
+
+/** Jak nazwać użycie rzeczy, która coś przywraca. */
+export const useVerb = (id: ItemId) => (items[id].restores?.hunger ? "Zjedz" : items[id].restores?.thirst ? "Wypij" : "Użyj");
 
 /** Od tej wartości głód i pragnienie świecą na czerwono. */
 const LOW = 25;
@@ -80,7 +94,7 @@ export function createHud(find: (id: string) => HTMLElement, onEat: (id: ItemId)
   let shown: string | undefined, bag = "";
   return {
     update(state) {
-      find("place-name").textContent = zoneAt(state.zone).name;
+      find("place-name").textContent = state.site === null ? zoneAt(state.zone).name : siteAt(state.site).name;
       find("date").textContent = `· Dzień ${state.day} ${weathers[state.weather].icon}`;
       find("health").textContent = `❤️ ${state.health}`;
       find("hunger").textContent = `🍖 ${Math.ceil(state.hunger)}`;
@@ -97,7 +111,7 @@ export function createHud(find: (id: string) => HTMLElement, onEat: (id: ItemId)
         slot.className = "slot";
         slot.title = name;
         slot.dataset.item = id;
-        slot.setAttribute("aria-label", `${restores ? "Zjedz: " : ""}${name}, sztuk: ${quantity}`);
+        slot.setAttribute("aria-label", `${restores ? `${useVerb(id)}: ` : ""}${name}, sztuk: ${quantity}`);
         if (!restores) slot.setAttribute("role", "img");
         const count = document.createElement("b");
         count.textContent = String(quantity);

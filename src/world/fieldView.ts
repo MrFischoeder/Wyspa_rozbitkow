@@ -1,6 +1,6 @@
 import { AmbientLight, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer } from "three";
-import { createCastaway } from "../models/objects";
-import type { Block, Walker } from "./walker";
+import { createCastaway, type LightSource } from "../models/objects";
+import { doorstep, isEntrance, type Block, type Walker } from "./walker";
 import type { AnimalId } from "../game/data/animals";
 import type { GameState } from "../game/state";
 import { createAnimal } from "../models/animals";
@@ -9,21 +9,25 @@ import { daylightAt, type Daylight } from "./daylight";
 import type { Field } from "./field";
 import type { FieldItem } from "./fieldItems";
 import { createGround } from "./ground";
+import type { Interior } from "./interior";
+import { createInteriorMesh } from "./interiorMesh";
 import type { Point } from "./hex";
 import { createItemMeshes, type ItemMeshes } from "./itemMeshes";
 import { palette } from "./palette";
 import { createSky } from "./sky";
 import { createPond, createSea, waterTime } from "./water";
 
-/** Jeden wczytany heks. */
+/** Jeden wczytany heks albo wnętrze. */
 export interface World {
-  field: Field;
+  field: Field | Interior;
   items: readonly FieldItem[];
   walker: Walker;
 }
 
 export interface FieldView {
-  /** Pokazuje heks i zwalnia poprzedni. Kąt w radianach, 0 to patrzenie na północ. */
+  /** Światło w ręce gracza. Świeci tylko we wnętrzach. */
+  setLight(light: LightSource | null): void;
+  /** Pokazuje heks albo wnętrze i zwalnia poprzedni. Kąt w radianach, 0 to patrzenie na północ. */
   enter(world: World, gathered: ReadonlySet<number>, player: Point, yaw: number): void;
   /** Pokazuje budowle z tego heksu i usuwa spod nich trawę. */
   setCamp(state: GameState, blocks: readonly Block[]): void;
@@ -53,12 +57,20 @@ export interface FieldView {
 
 const DISTANCE = 6.4;
 const EYE = 1.7;
+/** Tak daleko kamera może się cofnąć w głąb ściany we wnętrzu. */
+const WALL_VIEW = 3.6;
 const CHOPS = 3;
 const CHOP_SECONDS = 0.55;
 const FALL_SECONDS = 1.1;
 /** Sekundy kolejnych części nocnego ataku. */
 const ATTACK = { stare: 0.9, run: 1.5, retreat: 1.1 };
 const SHADOW_REACH = 42;
+/** Światło we wnętrzu: siła, zasięg i odległość, z której nic już nie widać. Bez niego widać tylko najbliższe kroki. */
+const GLOW = {
+  torch: { color: palette.torchLight, power: 18, reach: 26, sight: 26 },
+  flashlight: { color: palette.flashlight, power: 19, reach: 34, sight: 34 },
+  none: { color: palette.moonlight, power: 3, reach: 8, sight: 9 },
+};
 
 export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => boolean): FieldView {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
@@ -82,10 +94,11 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
 
   const sky = createSky(7);
   scene.add(sky.object);
-  let field: Field, walker: Walker, meshes: ItemMeshes, land: Group | null = null;
+  let field: Field | Interior, walker: Walker, meshes: ItemMeshes, land: Group | null = null;
 
   const camp = createCampView();
   scene.add(camp.object);
+  let carried: LightSource | null = null;
   let items: readonly FieldItem[] = [], deck: number | null = null;
 
   const castaway = createCastaway();
@@ -166,8 +179,11 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
       }
       ({ field, walker, items } = world);
       meshes = createItemMeshes(world.items, gathered);
-      land = new Group().add(createGround(field), createSea(field), meshes.object);
-      if (field.pond) land.add(createPond(field.pond));
+      land = new Group().add(meshes.object);
+      if (field.place === "site") land.add(createInteriorMesh(field));
+      else land.add(createGround(field), createSea(field));
+      sky.object.visible = field.place === "hex";
+      if (field.place === "hex" && field.pond) land.add(createPond(field.pond));
       scene.add(land);
       yaw = startYaw;
       reach = DISTANCE;
@@ -176,8 +192,13 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
       drawn.x = shaded.x = Infinity;
       Object.assign(last, player);
     },
+    setLight(light) {
+      if (light === carried) return;
+      carried = light;
+      castaway.hold(light);
+    },
     setCamp(state, blocks) {
-      camp.show(field, state.buildings, state.raft, state.zone);
+      camp.show(field, state.buildings, state.raft, state.site === null ? state.zone : null);
       for (const item of items) {
         if ((item.kind === "grass" || item.kind === "flowers" || item.kind === "bush") && blocks.some((b) => Math.hypot(b.x - item.x, b.z - item.z) < b.radius + 0.5)) meshes.remove(item.id);
       }
@@ -203,6 +224,26 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
       const y = deck ?? height(player);
       camp.update(now, shown, player, reducedMotion());
       castaway.group.position.set(player.x, y, player.z);
+      if (field.place === "site") {
+        const glow = GLOW[carried ?? "none"], flicker = carried === "torch" && !reducedMotion() ? 1 + Math.sin(now * 11) * 0.06 + Math.sin(now * 7.3) * 0.05 : 1;
+        sun.intensity = 0;
+        dome.intensity = 0.1;
+        ambient.intensity = 0.06;
+        fog.color.set(palette.darkness);
+        fog.near = glow.sight * 0.25;
+        fog.far = glow.sight;
+        camp.light.color.set(glow.color);
+        camp.light.distance = glow.reach;
+        camp.light.intensity = glow.power * flicker;
+        // Trochę bliżej kamery, żeby oświetlało też postać i nie wchodziło w ścianę przed nią.
+        camp.light.position.set(player.x + Math.sin(yaw) * 1.5, y + 2.8, player.z + Math.cos(yaw) * 1.5);
+      } else {
+        fog.near = 500;
+        fog.far = 2300;
+        camp.light.color.set(palette.flame);
+        camp.light.distance = 22;
+      }
+      renderer.setClearColor(fog.color);
       if (moved > 0.001) {
         const facing = Math.atan2(player.x - last.x, player.z - last.z);
         if (Number.isFinite(facing) && last.x !== Infinity) turnTo(facing, Math.min(1, dt * 12));
@@ -219,9 +260,14 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
       look.set(player.x, y + EYE, player.z);
       eye.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
       // Gdy za plecami jest skała, kamera podjeżdża bliżej, a potem powoli wraca.
-      let free = 1.6;
-      while (free < DISTANCE && !walker.insideRock(look.x + eye.x * (free + 0.3), look.y + eye.y * (free + 0.3), look.z + eye.z * (free + 0.3))) free += 0.3;
-      reach = Math.min(free, DISTANCE, reach + dt * 5);
+      // We wnętrzu może wjechać w ścianę, bo ściany z tyłu są przezroczyste. Bez tego postać zasłaniałaby cały ekran.
+      const blocked = (d: number) => walker.insideRock(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d), inside = field.place === "site";
+      let free = inside ? 0.6 : 1.6;
+      while (free < DISTANCE && !blocked(free + 0.3)) free += 0.3;
+      // Za murem może być następny korytarz, a jego ściany już zasłaniają, więc nie wychodzimy na drugą stronę.
+      const nearest = free;
+      if (inside) while (free < WALL_VIEW && blocked(free + 0.6)) free += 0.3;
+      reach = Math.min(free, DISTANCE, Math.max(free > nearest ? free : 1.6, reach + dt * 5));
       eye.multiplyScalar(reach).add(look);
       eye.y = Math.max(eye.y, Math.max(0, field.heightAt(eye.x, eye.z)) + 0.7);
       camera.position.copy(eye);
@@ -280,8 +326,9 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
     setTarget(item) {
       marker.visible = item !== null;
       if (!item) return;
-      marker.position.set(item.x, item.y + 0.12, item.z);
-      marker.scale.setScalar(item.radius > 0 ? item.radius + 0.45 : 0.6);
+      const door = isEntrance(item), at = door ? doorstep(item, 0.6) : item;
+      marker.position.set(at.x, item.y + 0.12, at.z);
+      marker.scale.setScalar(door ? 1 : item.radius > 0 ? item.radius + 0.45 : 0.6);
     },
     chop(item, player) {
       castaway.group.rotation.y = Math.atan2(item.x - player.x, item.z - player.z);

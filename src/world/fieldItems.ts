@@ -1,9 +1,13 @@
+import type { HazardKind } from "../game/data/hazards";
 import type { NodeKind } from "../game/data/nodes";
+import { siteAt, type SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
-import { HALF, insideHex, POND, type Field } from "./field";
+import { ENTRANCE, HALF, insideHex, POND, type Field } from "./field";
 import { APOTHEM, nearestSide, normals, type Point } from "./hex";
 
-export type ItemKind = NodeKind | "water" | "snake" | "bush" | "grass" | "flowers" | "rock" | "spire" | "cairn" | "wreck";
+export type ItemKind = NodeKind | HazardKind | SiteKind | "water" | "bush" | "grass" | "flowers" | "rock" | "spire" | "cairn" | "wreck"
+  // Tylko we wnętrzach.
+  | "exit" | "bones" | "stalagmite" | "statue" | "cannon" | "pipes";
 export interface FieldItem extends Point {
   id: number;
   kind: ItemKind;
@@ -13,6 +17,8 @@ export interface FieldItem extends Point {
   tint: number;
   /** Promień przeszkody. 0 oznacza, że można przejść. */
   radius: number;
+  /** Miejsce, do którego prowadzi to wejście. */
+  site?: number;
 }
 
 interface Rule { count: number; /** Odstęp od wszystkiego. */ gap: number; /** Odstęp od rzeczy tego samego rodzaju. */ apart?: number; radius: number; scale: [number, number]; y?: number; fits(p: Point): boolean }
@@ -41,6 +47,10 @@ export function scatterField(field: Field): FieldItem[] {
   };
 
   if (field.wreck) add("wreck", field.wreck, 2.6, 0);
+  for (const { site, turn, ...p } of field.entrances) {
+    add(siteAt(site).kind, p, 1, ENTRANCE);
+    Object.assign(items.at(-1)!, { site, turn });
+  }
   // Trzy kryjówki ze skrzyniami, widoczne z daleka dzięki skałom.
   ring(field.stoneRing, 11, 11, 0.8, "spire", 2.4, 0.9);
   if (field.cape) ring(field.cape, 8, 7, 0.2, "spire", 1.9, 0.9);
@@ -60,7 +70,7 @@ export function scatterField(field: Field): FieldItem[] {
   });
 
   const far = (p: Point, from: Point | null, distance: number) => !from || Math.hypot(p.x - from.x, p.z - from.z) > distance;
-  const clear = (p: Point) => far(p, field.wreck && field.start, 5) && far(p, field.wreck, 9) && far(p, field.pond, POND.radius + 2);
+  const clear = (p: Point) => far(p, field.wreck && field.start, 5) && far(p, field.wreck, 9) && far(p, field.pond, POND.radius + 2) && field.entrances.every((o) => far(p, o, 9.5));
   const open = (p: Point) => far(p, field.stoneRing, 16) && far(p, field.hill, 9) && far(p, field.cape, 12);
   const shore = (p: Point) => field.shoreAt(p.x, p.z);
   const grove = (p: Point) => field.groveAt(p.x, p.z);

@@ -16,7 +16,7 @@ function memoryStore(): SaveStore {
 describe("zapis", () => {
   it("odtwarza grę co do joty, razem z losowością", () => {
     const store = memoryStore();
-    const state = move(game({ buildings: [nearby("campfire")], raft: { wood: 3, rope: 0, food: 25, place: { zone: 0, x: 1, z: 2.5, turn: 0.3 } } }), 1).state;
+    const state = move(game({ buildings: [nearby("campfire")], raft: { wood: 3, rope: 0, tar: 0, food: 25, place: { zone: 0, x: 1, z: 2.5, turn: 0.3 } } }), 1).state;
     expect(saveGame(store, state)).toBe(true);
     const loaded = loadGame(store);
     expect(loaded).toEqual(state);
@@ -49,9 +49,23 @@ describe("zapis", () => {
   });
   it("gra zapisana w poprzedniej wersji nie przepada", () => {
     const store = memoryStore();
-    const { regrowing: _, raft: { food: __, ...raft }, ...old } = game({ day: 4, gathered: { 0: [5, 9] }, buildings: [nearby("shelter")] });
+    const { regrowing: _, site: _site, light: _light, raft: { food: __, tar: _tar, ...raft }, ...old } = game({ day: 4, gathered: { 0: [5, 9] }, buildings: [nearby("shelter")] });
     store.setItem(SAVE_KEY, JSON.stringify({ version: 5, state: { ...old, raft } }));
     expect(loadGame(store)).toEqual(game({ day: 4, buildings: [nearby("shelter")] }));
+  });
+  it("gra z wersji 0.9 zachowuje zapas jedzenia na tratwie i dostaje pustą beczkę na smołę", () => {
+    const store = memoryStore();
+    const { site: _site, light: _light, raft: { tar: _tar, ...raft }, ...old } = game({ raft: { wood: 20, rope: 5, tar: 0, food: 100, place: null }, gathered: { 0: [3] }, regrowing: [{ zone: 0, id: 3, day: 5 }] });
+    store.setItem(SAVE_KEY, JSON.stringify({ version: 6, state: { ...old, raft } }));
+    expect(loadGame(store)).toEqual(game({ raft: { wood: 20, rope: 5, tar: 0, food: 100, place: null } }));
+  });
+  it("można zapisać grę w środku jaskini", () => {
+    const store = memoryStore(), state = game({ site: 0, light: 33.5, gathered: { 100: [2, 5] } });
+    saveGame(store, state);
+    expect(loadGame(store)).toEqual(state);
+    // Jaskinia z innego heksu to uszkodzony zapis.
+    saveGame(store, game({ site: 1 }));
+    expect(loadGame(store)).toBeNull();
   });
   it("obcy, stary albo uszkodzony zapis nie wywala gry", () => {
     const store = memoryStore();
@@ -70,7 +84,7 @@ describe("zapis", () => {
       { version: 4, state: good },
       { version: SAVE_VERSION, state: { ...good, position: { x: "1", z: 0 } } },
       { version: SAVE_VERSION, state: { ...good, buildings: [{ id: "zamek", zone: 0, x: 0, z: 0, turn: 0 }] } },
-      { version: SAVE_VERSION, state: { ...good, raft: { wood: 1, rope: 0, food: 0, place: { zone: 9, x: 0, z: 0, turn: 0 } } } },
+      { version: SAVE_VERSION, state: { ...good, raft: { wood: 1, rope: 0, tar: 0, food: 0, place: { zone: 9, x: 0, z: 0, turn: 0 } } } },
     ];
     for (const data of broken) {
       store.setItem(SAVE_KEY, JSON.stringify(data));

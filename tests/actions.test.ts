@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { consume, craft, drink, drop, gather, launchRaft, move, packFood, rest, snakeBite, supplyRaft, walk } from "../src/game/actions";
+import { consume, craft, drink, drop, gather, launchRaft, move, packFood, rest, stepOn, supplyRaft, walk } from "../src/game/actions";
 import { isAdjacent, neighborOf, sides, zones } from "../src/game/data/zones";
 import { endDay } from "../src/game/night";
 import { newGame, type GameState } from "../src/game/state";
-import { RAFT } from "../src/game/data/balance";
+import { INVENTORY_SLOTS, RAFT } from "../src/game/data/balance";
 import { countItem } from "../src/game/turn";
 import { eventsOf, game, nearby, rejection, seeds } from "./helpers";
 
@@ -119,7 +119,7 @@ describe("crafting", () => {
   });
   it("przy pełnym ekwipunku nie zabiera materiałów (błąd starej wersji)", () => {
     const state = game({
-      inventory: [{ id: "wood", quantity: 9 }, { id: "stone", quantity: 9 }, ...Array.from({ length: 10 }, () => ({ id: "knife" as const, quantity: 1 }))],
+      inventory: [{ id: "wood", quantity: 9 }, { id: "stone", quantity: 9 }, ...Array.from({ length: INVENTORY_SLOTS - 2 }, () => ({ id: "knife" as const, quantity: 1 }))],
     });
     const result = craft(state, "axe");
     expect(rejection(result)).toBe("inventoryFull");
@@ -165,14 +165,14 @@ describe("tratwa", () => {
   });
   it("odłożenie materiałów zabiera je z ekwipunku, ale nie ponad potrzebę (błąd 4)", () => {
     const first = supplyRaft(game({ inventory: [{ id: "wood", quantity: 15 }] }), "wood");
-    expect(first.state).toMatchObject({ raft: { wood: 15, rope: 0, food: 0, place: { zone: 0, x: 0, z: 0 } }, inventory: [], minute: 370 });
-    const second = supplyRaft(game({ raft: { wood: 15, rope: 0, food: 0, place }, inventory: [{ id: "wood", quantity: 15 }] }), "wood");
+    expect(first.state).toMatchObject({ raft: { wood: 15, rope: 0, tar: 0, food: 0, place: { zone: 0, x: 0, z: 0 } }, inventory: [], minute: 370 });
+    const second = supplyRaft(game({ raft: { wood: 15, rope: 0, tar: 0, food: 0, place }, inventory: [{ id: "wood", quantity: 15 }] }), "wood");
     expect(second.state).toMatchObject({ raft: { wood: 20 }, inventory: [{ id: "wood", quantity: 10 }] });
     expect(rejection(supplyRaft(second.state, "wood"))).toBe("raftHasEnough");
     expect(rejection(supplyRaft(game(), "rope"))).toBe("missingItem");
   });
   it("zapas na drogę: tylko jedzenie, które się nie psuje, i tylko przy tratwie", () => {
-    const raft = { wood: 1, rope: 0, food: 0, place };
+    const raft = { wood: 1, rope: 0, tar: 0, food: 0, place };
     const state = game({ raft, inventory: [{ id: "coconut", quantity: 2 }, { id: "cookedFish", quantity: 7 }, { id: "fish", quantity: 1 }, { id: "water", quantity: 1 }] });
     expect(packFood(state, "coconut").state).toMatchObject({ raft: { food: 25 }, inventory: [{ id: "coconut", quantity: 1 }, {}, {}, {}] });
     expect(rejection(packFood(state, "fish"))).toBe("foodWouldSpoil");
@@ -191,10 +191,10 @@ describe("tratwa", () => {
     expect(supplyRaft(crafted.state, "rope").state.raft.rope).toBe(1);
   });
   it("trzy noże nie zastąpią topora, noża i wędki (błąd 2)", () => {
-    const raft = { wood: 20, rope: 5, food: RAFT.food, place };
+    const raft = { wood: 20, rope: 5, tar: 4, food: RAFT.food, place };
     const knives = Array.from({ length: 3 }, () => ({ id: "knife" as const, quantity: 1 }));
     expect(rejection(launchRaft(game({ raft, inventory: knives })))).toBe("raftIncomplete");
-    expect(rejection(launchRaft(game({ raft: { wood: 19, rope: 5, food: RAFT.food, place }, inventory: [...tools] })))).toBe("raftIncomplete");
+    expect(rejection(launchRaft(game({ raft: { wood: 19, rope: 5, tar: 4, food: RAFT.food, place }, inventory: [...tools] })))).toBe("raftIncomplete");
     expect(rejection(launchRaft(game({ raft: { ...raft, food: RAFT.food - 1 }, inventory: [...tools] })))).toBe("raftIncomplete");
     expect(rejection(launchRaft(game({ raft, inventory: [...tools], position: { x: 90, z: 0 } })))).toBe("farFromRaft");
     const won = launchRaft(game({ raft, inventory: [...tools] }));
@@ -215,14 +215,14 @@ describe("woda (błąd 8)", () => {
 
 describe("węże", () => {
   it("ukąszenie zabiera 5-19 zdrowia, a ten sam wąż nie kąsa drugi raz", () => {
-    const amounts = new Set(seeds(500).map((rng) => 100 - snakeBite(game({ zone: 1, rng }), 9).state.health));
+    const amounts = new Set(seeds(500).map((rng) => 100 - stepOn(game({ zone: 1, rng }), { id: 9, kind: "snake" }).state.health));
     expect(Math.min(...amounts)).toBe(5);
     expect(Math.max(...amounts)).toBe(19);
-    const bitten = snakeBite(game({ zone: 1 }), 9).state;
-    expect(rejection(snakeBite(bitten, 9))).toBe("alreadyGathered");
+    const bitten = stepOn(game({ zone: 1 }), { id: 9, kind: "snake" }).state;
+    expect(rejection(stepOn(bitten, { id: 9, kind: "snake" }))).toBe("alreadyGathered");
   });
   it("może zabić", () => {
-    expect(snakeBite(game({ zone: 1, health: 3 }), 9).events.at(-1)).toEqual({ type: "gameLost", cause: "snake" });
+    expect(stepOn(game({ zone: 1, health: 3 }), { id: 9, kind: "snake" }).events.at(-1)).toEqual({ type: "gameLost", cause: "snake" });
   });
 });
 
@@ -235,7 +235,7 @@ describe("burza i koniec gry", () => {
     const lost = move(game({ weather: "storm", health: 3 }), 1);
     expect(lost.state).toMatchObject({ health: 0, status: "lost" });
     expect(lost.events.at(-1)).toEqual({ type: "gameLost", cause: "storm" });
-    for (const result of [move(lost.state, 0), snakeBite(lost.state, 1), consume(lost.state, "coconut"), launchRaft(lost.state)]) {
+    for (const result of [move(lost.state, 0), stepOn(lost.state, { id: 1, kind: "snake" }), consume(lost.state, "coconut"), launchRaft(lost.state)]) {
       expect(rejection(result)).toBe("gameOver");
     }
   });

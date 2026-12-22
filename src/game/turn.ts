@@ -1,5 +1,6 @@
-import { CAMP_RANGE, CLOCK, INVENTORY_SLOTS, MAX_STAT, PER_HOUR, type Effort } from "./data/balance";
+import { CAMP_RANGE, CLOCK, INVENTORY_SLOTS, LIGHT, MAX_STAT, PER_HOUR, type Effort } from "./data/balance";
 import type { AnimalId } from "./data/animals";
+import type { HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
 import type { WeatherId } from "./data/weather";
@@ -9,14 +10,21 @@ import type { GameState, Place } from "./state";
 export type Rejection =
   | "gameOver" | "night" | "tooHungry" | "tooThirsty" | "notAdjacent" | "noFreshWater" | "missingItem" | "notFood"
   | "missingMaterials" | "needsCampfire" | "alreadyBuilt" | "inventoryFull"
-  | "foodWouldSpoil" | "notOnBeach" | "farFromRaft" | "alreadyGathered" | "raftHasEnough" | "raftIncomplete";
+  | "foodWouldSpoil" | "notOnBeach" | "farFromRaft" | "alreadyGathered" | "raftHasEnough" | "raftIncomplete"
+  | "notHere" | "insideSite" | "tooDark";
 
-export type DamageCause = "snake" | "animal" | "storm" | "hunger" | "thirst";
+export type DamageCause = HazardKind | "dark" | "animal" | "storm" | "hunger" | "thirst";
 
 /** Co się wydarzyło. Grafika i interfejs tylko na to reagują. */
 export type GameEvent =
   | { type: "actionRejected"; reason: Rejection }
   | { type: "moved"; from: number; to: number; firstVisit: boolean }
+  | { type: "siteEntered"; site: number }
+  | { type: "siteLeft"; site: number }
+  /** Zapala się następna pochodnia. */
+  | { type: "torchLit"; left: number }
+  | { type: "lightLow"; minutes: number }
+  | { type: "lightOut" }
   | { type: "itemFound"; itemId: ItemId; quantity: number; regrowDays?: number }
   | { type: "nothingFound" }
   | { type: "foodSpoiled"; itemId: ItemId; quantity: number }
@@ -32,7 +40,7 @@ export type GameEvent =
   | { type: "attacked"; animal: AnimalId; amount: number }
   /** Zwierzę podeszło, ale obóz je zatrzymał. */
   | { type: "attackAvoided"; animal: AnimalId }
-  | { type: "nightPassed"; sleptWell: boolean; sheltered: boolean; health: number; hungerLost: number; thirstLost: number }
+  | { type: "nightPassed"; sleptWell: boolean; sheltered: boolean; inside: boolean; health: number; hungerLost: number; thirstLost: number }
   | { type: "dayStarted"; day: number; weather: WeatherId; thirst: number }
   | { type: "nightFell" }
   | { type: "gameWon" }
@@ -59,6 +67,7 @@ export function takeTurn(state: GameState, { minutes, effort = "light" }: { minu
   }
   const turn: TurnResult = { state: structuredClone(state), events: [] };
   passTime(turn, minutes, effort);
+  burnLight(turn, minutes);
   const reason = action(turn);
   if (reason) return reject(reason);
   if (minutes > 0 && turn.state.status === "playing" && isNight(turn.state)) turn.events.push({ type: "nightFell" });
@@ -67,9 +76,26 @@ export function takeTurn(state: GameState, { minutes, effort = "light" }: { minu
 
 export const isNight = (state: GameState) => state.minute >= CLOCK.dusk;
 
+/** Czy w ciemnym wnętrzu cokolwiek widać. */
+export const hasLight = (state: GameState) => state.light > 0 || countItem(state, "flashlight") > 0;
+
+/** Pochodnia pali się tylko we wnętrzach. Gdy zgaśnie, od razu zapala się następna z ekwipunku. */
+export function burnLight(turn: TurnResult, minutes: number): void {
+  const { state } = turn, before = state.light;
+  if (state.site === null || countItem(state, "flashlight") > 0) return;
+  state.light -= minutes;
+  while (state.light <= 0 && removeItem(turn, "torch", 1)) {
+    state.light += LIGHT.torch;
+    turn.events.push({ type: "torchLit", left: countItem(state, "torch") });
+  }
+  state.light = Math.max(0, state.light);
+  if (before > 0 && state.light === 0) turn.events.push({ type: "lightOut" });
+  else if (before > LIGHT.low && state.light <= LIGHT.low && countItem(state, "torch") === 0) turn.events.push({ type: "lightLow", minutes: Math.ceil(state.light) });
+}
+
 /** Czy gracz stoi blisko danego miejsca. */
-export function isNear({ zone, position }: GameState, place: Place | null): boolean {
-  return place !== null && position !== null && place.zone === zone && Math.hypot(place.x - position.x, place.z - position.z) <= CAMP_RANGE;
+export function isNear({ zone, site, position }: GameState, place: Place | null): boolean {
+  return place !== null && site === null && position !== null && place.zone === zone && Math.hypot(place.x - position.x, place.z - position.z) <= CAMP_RANGE;
 }
 
 export function hasNearby(state: GameState, id: BuildingId): boolean {

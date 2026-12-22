@@ -1,0 +1,177 @@
+import type { HazardKind } from "../game/data/hazards";
+import type { NodeKind } from "../game/data/nodes";
+import { siteAt, type SiteKind } from "../game/data/sites";
+import { createRng } from "../game/rng";
+import type { Ground } from "./field";
+import type { FieldItem, ItemKind } from "./fieldItems";
+import type { Point } from "./hex";
+
+// Wnętrze jaskini albo ruin: labirynt na kwadratowej siatce. Czysta matematyka, bez Three.js.
+
+/** Bok kratki w metrach. Korytarz ma szerokość jednej kratki. */
+export const TILE = 4;
+/** Podłoga leży nad poziomem morza, żeby chodzenie działało tak samo jak na wyspie. */
+export const FLOOR = 1;
+
+interface Plan {
+  /** Liczba skrzyżowań wzdłuż boku. */
+  nodes: number;
+  /** Jaka część ścian między korytarzami znika, żeby powstały pętle. */
+  loops: number;
+  rooms: number;
+  height: number;
+  hazard: HazardKind;
+  hazards: number;
+  /** Rzecz w najdalszym miejscu labiryntu. */
+  treasure: NodeKind;
+  loot: readonly NodeKind[];
+  decor: ItemKind;
+}
+
+export const plans: Record<SiteKind, Plan> = {
+  cave: { nodes: 8, loops: 0.1, rooms: 3, height: 3.9, hazard: "spider", hazards: 9, treasure: "chest", loot: ["tar", "tar", "tar", "stone", "stone"], decor: "stalagmite" },
+  temple: { nodes: 9, loops: 0.05, rooms: 3, height: 4.2, hazard: "dartTrap", hazards: 10, treasure: "altar", loot: ["urn", "urn", "urn", "urn"], decor: "statue" },
+  fort: { nodes: 8, loops: 0.14, rooms: 5, height: 3.8, hazard: "brokenFloor", hazards: 9, treasure: "strongbox", loot: ["barrel", "barrel", "barrel", "barrel"], decor: "cannon" },
+  bunker: { nodes: 7, loops: 0.12, rooms: 5, height: 3.3, hazard: "mine", hazards: 6, treasure: "locker", loot: ["crate", "crate", "crate", "crate"], decor: "pipes" },
+};
+
+export interface Cell { i: number; j: number }
+
+export interface Interior extends Ground {
+  place: "site";
+  site: number;
+  kind: SiteKind;
+  /** Liczba kratek wzdłuż boku. */
+  size: number;
+  height: number;
+  entry: Cell;
+  isOpen(i: number, j: number): boolean;
+  center(cell: Cell): Point;
+  /** Długość drogi do wyjścia w metrach. */
+  wayOut(p: Point): number;
+}
+
+const around = [{ i: 0, j: -1 }, { i: 1, j: 0 }, { i: 0, j: 1 }, { i: -1, j: 0 }] as const;
+
+export function createInterior(seed: number, site: number): Interior {
+  const { kind } = siteAt(site), plan = plans[kind], size = plan.nodes * 2 + 1, inner = seed + 50_021 + site * 7717;
+  const rng = createRng(inner), pick = (count: number) => Math.floor(rng() * count);
+  const open = new Set<number>(), key = (i: number, j: number) => j * size + i;
+  const isOpen = (i: number, j: number) => i >= 0 && j >= 0 && i < size && j < size && open.has(key(i, j));
+
+  // Labirynt: idziemy losowo w głąb, a ze ślepego zaułka cofamy się do ostatniego rozwidlenia.
+  const entry: Cell = { i: 2 * Math.floor(plan.nodes / 2) + 1, j: size - 2 };
+  // Pierwszy korytarz zawsze prowadzi prosto w głąb, żeby gracz nie zaczynał twarzą do ściany.
+  const hall = { i: entry.i, j: entry.j - 4 };
+  for (let j = hall.j; j <= entry.j; j++) open.add(key(entry.i, j));
+  for (const path = [entry, { i: entry.i, j: entry.j - 2 }, hall]; path.length > 0;) {
+    const { i, j } = path.at(-1)!;
+    const ways = around.filter((d) => i + d.i * 2 > 0 && j + d.j * 2 > 0 && i + d.i * 2 < size && j + d.j * 2 < size && !isOpen(i + d.i * 2, j + d.j * 2));
+    const way = ways[pick(ways.length)];
+    if (!way) { path.pop(); continue; }
+    open.add(key(i + way.i, j + way.j)).add(key(i + way.i * 2, j + way.j * 2));
+    path.push({ i: i + way.i * 2, j: j + way.j * 2 });
+  }
+  for (let i = 1; i < size - 1; i++) for (let j = 1; j < size - 1; j++) if ((i + j) % 2 === 1 && rng() < plan.loops) open.add(key(i, j));
+  for (let n = 0; n < plan.rooms; n++) {
+    const ci = 2 + pick(size - 4), cj = 2 + pick(size - 7);
+    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) open.add(key(i, j));
+  }
+
+  const steps = new Map([[key(entry.i, entry.j), 0]]), queue = [entry];
+  for (const { i, j } of queue) for (const d of around) {
+    const next = { i: i + d.i, j: j + d.j };
+    if (!isOpen(next.i, next.j) || steps.has(key(next.i, next.j))) continue;
+    steps.set(key(next.i, next.j), steps.get(key(i, j))! + 1);
+    queue.push(next);
+  }
+
+  const half = (size * TILE) / 2;
+  const center = ({ i, j }: Cell): Point => ({ x: (i + 0.5) * TILE - half, z: (j + 0.5) * TILE - half });
+  const cellAt = (x: number, z: number): Cell => ({ i: Math.floor((x + half) / TILE), j: Math.floor((z + half) / TILE) });
+  /** Najbliższy punkt zamkniętej kratki w pobliżu. */
+  const nearestWall = (x: number, z: number) => {
+    const { i, j } = cellAt(x, z);
+    let best = { x, z, distance: Infinity };
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
+      if (isOpen(a, b)) continue;
+      const left = a * TILE - half, top = b * TILE - half;
+      const p = { x: Math.min(left + TILE, Math.max(left, x)), z: Math.min(top + TILE, Math.max(top, z)) }, distance = Math.hypot(p.x - x, p.z - z);
+      if (distance < best.distance) best = { ...p, distance };
+    }
+    return best;
+  };
+  const door = center(entry);
+  return {
+    place: "site", site, kind, size, seed: inner, height: plan.height, entry, isOpen, center,
+    start: { x: door.x, z: door.z - TILE * 0.75 },
+    inset: 0.7,
+    heightAt: () => FLOOR,
+    shoreAt: () => 999,
+    margin: ({ x, z }) => nearestWall(x, z).distance,
+    keep(p, body) {
+      for (let n = 0; n < 3; n++) {
+        const wall = nearestWall(p.x, p.z);
+        if (wall.distance >= body || wall.distance === 0) break;
+        const push = (body - wall.distance) / wall.distance;
+        p = { x: p.x + (p.x - wall.x) * push, z: p.z + (p.z - wall.z) * push };
+      }
+      return p;
+    },
+    solid: (x, y, z) => { const { i, j } = cellAt(x, z); return !isOpen(i, j) || y > FLOOR + plan.height - 0.3; },
+    wayOut(p) { const { i, j } = cellAt(p.x, p.z); return (steps.get(key(i, j)) ?? 0) * TILE; },
+  };
+}
+
+/** Wyjście, łupy, pułapki i ozdoby. Najcenniejsza rzecz leży najdalej od wejścia. */
+export function furnish(interior: Interior): FieldItem[] {
+  const { size, isOpen, center, wayOut, entry, kind } = interior, plan = plans[kind];
+  const rng = createRng(interior.seed * 31 + 7), items: FieldItem[] = [];
+  const add = (itemKind: ItemKind, p: Point, radius = 0, turn = rng() * Math.PI * 2, scale = 1) => {
+    items.push({ id: items.length, kind: itemKind, x: p.x, z: p.z, y: FLOOR, scale, turn, tint: rng(), radius });
+  };
+  const cells: (Cell & { depth: number; exits: number })[] = [];
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    if (isOpen(i, j)) cells.push({ i, j, depth: wayOut(center({ i, j })), exits: around.filter((d) => isOpen(i + d.i, j + d.j)).length });
+  }
+  for (let n = cells.length - 1; n > 0; n--) {
+    const m = Math.floor(rng() * (n + 1));
+    [cells[n], cells[m]] = [cells[m]!, cells[n]!];
+  }
+  const used = new Set<Cell>();
+  const apart = (cell: Cell, distance: number, from: Iterable<Cell> = used) => [...from].every((o) => Math.abs(o.i - cell.i) + Math.abs(o.j - cell.j) >= distance);
+
+  const door = center(entry);
+  add("exit", { x: door.x, z: door.z + TILE / 2 - 0.15 }, 0, Math.PI);
+
+  // Łupy leżą głównie w ślepych zaułkach, każdy w innej części labiryntu.
+  const deepest = cells.reduce((best, cell) => (cell.depth > best.depth ? cell : best));
+  used.add(deepest);
+  add(plan.treasure, center(deepest), 0.7);
+  const quiet = [...cells].sort((a, b) => Number(b.exits === 1) - Number(a.exits === 1));
+  for (const loot of plan.loot) {
+    const cell = [5, 3, 1].flatMap((gap) => quiet.find((o) => o.depth >= 5 * TILE && apart(o, gap)) ?? [])[0];
+    if (!cell) continue;
+    used.add(cell);
+    add(loot, center(cell), loot === "tar" || loot === "stone" ? 0 : 0.5);
+  }
+
+  /** Punkt bliżej jednej ze ścian. Druga połowa korytarza zostaje wolna. */
+  const aside = (cell: Cell, distance: number): Point => {
+    const walls = around.filter((d) => !isOpen(cell.i + d.i, cell.j + d.j)), way = (walls.length > 0 ? walls : around)[Math.floor(rng() * (walls.length || 4))]!, p = center(cell);
+    return { x: p.x + way.i * distance, z: p.z + way.j * distance };
+  };
+  const trapped: Cell[] = [];
+  for (const cell of cells) {
+    if (trapped.length >= plan.hazards) break;
+    if (cell.depth < 4 * TILE || used.has(cell) || !apart(cell, 3, trapped)) continue;
+    trapped.push(cell);
+    used.add(cell);
+    add(plan.hazard, aside(cell, 1.15));
+  }
+  for (const cell of cells) {
+    if (used.has(cell) || cell.depth < 2 * TILE || cell.exits === 4 || rng() > 0.3) continue;
+    add(rng() < 0.3 ? "bones" : plan.decor, aside(cell, 1.5), 0.4);
+  }
+  return items;
+}

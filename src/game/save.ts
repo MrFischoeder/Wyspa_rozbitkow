@@ -1,12 +1,13 @@
-import { CLOCK, INVENTORY_SLOTS, MAX_STAT, RAFT } from "./data/balance";
+import { CLOCK, INVENTORY_SLOTS, LIGHT, MAX_STAT, RAFT, raftMaterials } from "./data/balance";
 import { items } from "./data/items";
 import { buildings as buildingTypes } from "./data/recipes";
+import { insideKey, sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { zones } from "./data/zones";
 import { newGame, type GameState } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -32,17 +33,17 @@ export function loadGame(store: SaveStore): GameState | null {
   try {
     const data: unknown = JSON.parse(store.getItem(SAVE_KEY) ?? "null");
     if (!isRecord(data)) return null;
-    const state = data.version === 5 ? upgradeFrom5(data.state) : data.version === SAVE_VERSION ? data.state : null;
+    const state = data.version === 5 || data.version === 6 ? upgrade(data.state) : data.version === SAVE_VERSION ? data.state : null;
     return isPlayableState(state) ? state : null;
   } catch {
     return null;
   }
 }
 
-/** Od wersji 6 rzeczy na mapie mają inne numery, więc zebrane wracają na miejsce. Reszta gry zostaje. */
-function upgradeFrom5(state: unknown): unknown {
+/** W wersji 7 rzeczy na mapie mają inne numery, więc zebrane wracają na miejsce. Reszta gry zostaje. */
+function upgrade(state: unknown): unknown {
   if (!isRecord(state) || !isRecord(state.raft)) return null;
-  return { ...state, gathered: {}, regrowing: [], raft: { ...state.raft, food: 0 } };
+  return { ...state, site: null, light: 0, gathered: {}, regrowing: [], raft: { food: 0, ...state.raft, tar: 0 } };
 }
 
 /** „Nowa gra”: od razu nadpisuje stary zapis, więc nic go już nie przywróci. */
@@ -68,6 +69,7 @@ function isPlayableState(value: unknown): value is GameState {
   if (!isRecord(value)) return false;
   const { inventory, discovered, gathered, regrowing, raft, buildings, stats } = value;
   const isZone = (id: unknown) => isInt(id, 0, zones.length - 1);
+  const isKey = (id: unknown) => isZone(id) || sites.some((_, site) => insideKey(site) === id);
   const isPosition = (p: unknown) => isRecord(p) && isNumber(p.x, -1000, 1000) && isNumber(p.z, -1000, 1000);
   const isPlace = (p: unknown) => isPosition(p) && isRecord(p) && isZone(p.zone) && isNumber(p.turn, -100, 100);
   return (
@@ -76,6 +78,8 @@ function isPlayableState(value: unknown): value is GameState {
     isInt(value.rng, 0, 0xffffffff) &&
     isInt(value.day, 1) &&
     isZone(value.zone) &&
+    (value.site === null || (isInt(value.site, 0, sites.length - 1) && sites[value.site as number]!.zone === value.zone)) &&
+    isNumber(value.light, 0, LIGHT.torch) &&
     (value.position === null || isPosition(value.position)) &&
     isNumber(value.minute, CLOCK.dawn, 24 * 60) &&
     isInt(value.health, 1, MAX_STAT) &&
@@ -85,9 +89,9 @@ function isPlayableState(value: unknown): value is GameState {
     Array.isArray(discovered) && discovered.length === zones.length && discovered.every((d) => typeof d === "boolean") &&
     Array.isArray(inventory) && inventory.length <= INVENTORY_SLOTS &&
     inventory.every((slot) => isRecord(slot) && typeof slot.id === "string" && Object.hasOwn(items, slot.id) && isInt(slot.quantity, 1)) &&
-    isRecord(gathered) && Object.entries(gathered).every(([zone, ids]) => isZone(Number(zone)) && Array.isArray(ids) && ids.every((id) => isInt(id, 0))) &&
-    Array.isArray(regrowing) && regrowing.every((r) => isRecord(r) && isZone(r.zone) && isInt(r.id, 0) && isInt(r.day, 1)) &&
-    isRecord(raft) && isInt(raft.food, 0, RAFT.food) && isInt(raft.wood, 0, RAFT.materials.wood) && isInt(raft.rope, 0, RAFT.materials.rope) && (raft.place === null || isPlace(raft.place)) &&
+    isRecord(gathered) && Object.entries(gathered).every(([zone, ids]) => isKey(Number(zone)) && Array.isArray(ids) && ids.every((id) => isInt(id, 0))) &&
+    Array.isArray(regrowing) && regrowing.every((r) => isRecord(r) && isKey(r.zone) && isInt(r.id, 0) && isInt(r.day, 1)) &&
+    isRecord(raft) && isInt(raft.food, 0, RAFT.food) && raftMaterials.every((id) => isInt(raft[id], 0, RAFT.materials[id])) && (raft.place === null || isPlace(raft.place)) &&
     Array.isArray(buildings) && buildings.every((b) => isPlace(b) && isRecord(b) && typeof b.id === "string" && Object.hasOwn(buildingTypes, b.id)) &&
     isRecord(stats) && [stats.itemsCrafted, stats.distanceTraveled, stats.foodEaten].every((n) => isInt(n, 0))
   );

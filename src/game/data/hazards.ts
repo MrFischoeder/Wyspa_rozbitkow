@@ -1,0 +1,19 @@
+/** Rzeczy, na które lepiej nie nadepnąć. Każda rani tylko raz, a potem znika z mapy. */
+export type HazardKind = "snake" | "spider" | "dartTrap" | "brokenFloor" | "mine";
+
+export interface Hazard {
+  name: string;
+  icon: string;
+  /** Co się stało, gdy gracz na to nadepnął. */
+  message: string;
+  minDamage: number;
+  maxDamage: number;
+}
+
+export const hazards: Record<HazardKind, Hazard> = {
+  snake: { name: "wąż", icon: "🐍", message: "Ukąsił cię wąż!", minDamage: 5, maxDamage: 19 },
+  spider: { name: "jadowity pająk", icon: "🕷️", message: "Ukąsił cię pająk!", minDamage: 6, maxDamage: 14 },
+  dartTrap: { name: "pułapka z zatrutymi strzałkami", icon: "🏹", message: "Pułapka! Trafiły cię strzałki.", minDamage: 10, maxDamage: 20 },
+  brokenFloor: { name: "zapadnięta podłoga", icon: "🕳️", message: "Podłoga się pod tobą załamała!", minDamage: 8, maxDamage: 18 },
+  mine: { name: "stara mina", icon: "💥", message: "Stara mina!", minDamage: 20, maxDamage: 32 },
+};

@@ -1,6 +1,7 @@
 import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
 import { createCairn, createChest, createCoconut, createDriftwood, createFishSchool, createRock, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
 import { createBerryBush, createBush, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createLeafPlant, createPalm, createStump, createVine } from "../models/plants";
+import { createAltar, createBarrel, createBones, createBrokenFloor, createBunker, createCannon, createCaveMouth, createCrate, createDartTrap, createExit, createFort, createLocker, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createTemple, createUrn } from "../models/sites";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
 import { palette } from "./palette";
@@ -10,29 +11,51 @@ interface Model { near: BufferGeometry; far?: BufferGeometry; /** Dalej niż tyl
 /** Bliżej rysujemy pełne modele, dalej uproszczone. */
 const NEAR = 55;
 
-const createModels = (): Record<ItemKind, Model[]> => ({
-  palm: [{ height: 2.9, bend: 0.8, seed: 1 }, { height: 3.5, bend: 0.4, seed: 2 }].map((p) => ({ near: createPalm(p), far: createFarPalm(p), range: Infinity })),
-  tree: [{ height: 2.3, seed: 3 }, { height: 3.1, seed: 4 }].map((p) => ({ near: createJungleTree(p), far: createFarTree(p), range: Infinity })),
-  bush: [{ near: createBush({ seed: 7 }), range: 130 }],
-  grass: [{ near: createGrass({ seed: 8 }), range: 48 }],
-  rock: [{ near: createRock({ seed: 10 }), range: Infinity }],
-  spire: [{ near: createSpire({ seed: 11, height: 2.6 }), range: Infinity }],
-  driftwood: [{ near: createDriftwood({ seed: 12 }), range: 120 }],
-  stone: [{ near: createStone({ seed: 13 }), range: 60 }],
-  shell: [{ near: createShell(), range: 60 }],
-  coconut: [{ near: createCoconut(), range: 60 }],
-  berryBush: [{ near: createBerryBush({ seed: 14 }), range: 110 }],
-  leafPlant: [{ near: createLeafPlant({ seed: 15 }), range: 90 }],
-  vine: [{ near: createVine(), range: 110 }],
-  fish: [{ near: createFishSchool({ seed: 16 }), range: 110 }],
-  snake: [{ near: createSnake(), range: 60 }],
-  flowers: [{ near: createFlowers({ seed: 9 }), range: 50 }],
+/** Modele powstają dopiero, gdy na mapie jest dana rzecz. */
+const models: Record<ItemKind, () => Model[]> = {
+  palm: () => [{ height: 2.9, bend: 0.8, seed: 1 }, { height: 3.5, bend: 0.4, seed: 2 }].map((p) => ({ near: createPalm(p), far: createFarPalm(p), range: Infinity })),
+  tree: () => [{ height: 2.3, seed: 3 }, { height: 3.1, seed: 4 }].map((p) => ({ near: createJungleTree(p), far: createFarTree(p), range: Infinity })),
+  bush: () => [{ near: createBush({ seed: 7 }), range: 130 }],
+  grass: () => [{ near: createGrass({ seed: 8 }), range: 48 }],
+  rock: () => [{ near: createRock({ seed: 10 }), range: Infinity }],
+  spire: () => [{ near: createSpire({ seed: 11, height: 2.6 }), range: Infinity }],
+  driftwood: () => [{ near: createDriftwood({ seed: 12 }), range: 120 }],
+  stone: () => [{ near: createStone({ seed: 13 }), range: 60 }],
+  shell: () => [{ near: createShell(), range: 60 }],
+  coconut: () => [{ near: createCoconut(), range: 60 }],
+  berryBush: () => [{ near: createBerryBush({ seed: 14 }), range: 110 }],
+  leafPlant: () => [{ near: createLeafPlant({ seed: 15 }), range: 90 }],
+  vine: () => [{ near: createVine(), range: 110 }],
+  fish: () => [{ near: createFishSchool({ seed: 16 }), range: 110 }],
+  snake: () => [{ near: createSnake(), range: 60 }],
+  flowers: () => [{ near: createFlowers({ seed: 9 }), range: 50 }],
   // Brzeg jeziorka to samo miejsce do picia, bez modelu.
-  water: [],
-  chest: [{ near: createChest(), range: 200 }],
-  cairn: [{ near: createCairn(), range: Infinity }],
-  wreck: [{ near: createWreck({ seed: 21 }), range: Infinity }],
-});
+  water: () => [],
+  chest: () => [{ near: createChest(), range: 200 }],
+  cairn: () => [{ near: createCairn(), range: Infinity }],
+  wreck: () => [{ near: createWreck({ seed: 21 }), range: Infinity }],
+  cave: () => [{ near: createCaveMouth(), range: Infinity }],
+  temple: () => [{ near: createTemple(), range: Infinity }],
+  fort: () => [{ near: createFort(), range: Infinity }],
+  bunker: () => [{ near: createBunker(), range: Infinity }],
+  tar: () => [{ near: createTar(), range: 60 }],
+  urn: () => [{ near: createUrn(), range: 60 }],
+  altar: () => [{ near: createAltar(), range: 60 }],
+  barrel: () => [{ near: createBarrel(), range: 60 }],
+  strongbox: () => [{ near: createStrongbox(), range: 60 }],
+  crate: () => [{ near: createCrate(), range: 60 }],
+  locker: () => [{ near: createLocker(), range: 60 }],
+  spider: () => [{ near: createSpider(), range: 60 }],
+  dartTrap: () => [{ near: createDartTrap(), range: 60 }],
+  brokenFloor: () => [{ near: createBrokenFloor(), range: 60 }],
+  mine: () => [{ near: createMine(), range: 60 }],
+  bones: () => [{ near: createBones(), range: 60 }],
+  stalagmite: () => [{ near: createStalagmite(), range: 60 }],
+  statue: () => [{ near: createStatue(), range: 60 }],
+  cannon: () => [{ near: createCannon(), range: 60 }],
+  pipes: () => [{ near: createPipes(), range: 60 }],
+  exit: () => [{ near: createExit(), range: 60 }],
+};
 
 interface Batch { items: FieldItem[]; matrices: Float32Array; tints: Float32Array; near: InstancedMesh; far: InstancedMesh | null; range: number }
 
@@ -48,7 +71,7 @@ export interface ItemMeshes {
 }
 
 export function createItemMeshes(items: readonly FieldItem[], gathered: ReadonlySet<number>): ItemMeshes {
-  const object = new Group(), helper = new Object3D(), color = new Color(), models = createModels();
+  const object = new Group(), helper = new Object3D(), color = new Color();
   const material = new MeshLambertMaterial({ vertexColors: true });
   const removed = new Set(gathered), stumps: FieldItem[] = [];
   const batches: Batch[] = [], batchOf = new Map<number, Batch>();
@@ -73,8 +96,10 @@ export function createItemMeshes(items: readonly FieldItem[], gathered: Readonly
   };
 
   for (const kind of Object.keys(models) as ItemKind[]) {
-    models[kind].forEach((model, variant) => {
-      const mine = items.filter((o) => o.kind === kind && o.id % models[kind].length === variant);
+    const all = items.filter((o) => o.kind === kind);
+    if (all.length === 0) continue;
+    models[kind]().forEach((model, variant, variants) => {
+      const mine = all.filter((o) => o.id % variants.length === variant);
       if (mine.length === 0) return;
       const batch: Batch = {
         items: mine, range: model.range, matrices: new Float32Array(mine.length * 16), tints: new Float32Array(mine.length * 3),
@@ -92,7 +117,7 @@ export function createItemMeshes(items: readonly FieldItem[], gathered: Readonly
   }
 
   const isTree = (item: FieldItem) => item.kind === "palm" || item.kind === "tree";
-  const stumpMesh = instanced(createStump(), items.filter(isTree).length, true);
+  const stumpMesh = instanced(createStump(), Math.max(1, items.filter(isTree).length), true);
   const refreshStumps = () => {
     stumps.forEach((item, i) => { stumpMesh.setMatrixAt(i, place(item)); stumpMesh.setColorAt(i, color.setScalar(1)); });
     stumpMesh.count = stumps.length;

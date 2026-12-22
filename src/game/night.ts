@@ -13,22 +13,23 @@ export interface NightRisk {
   chance: number;
   shelter: boolean;
   campfire: boolean;
+  spear: boolean;
 }
 
 /** Co grozi graczowi, jeśli pójdzie spać tam, gdzie teraz stoi. */
 export function nightRisk(state: GameState): NightRisk {
   const animal = nightAnimals[zoneAt(state.zone).biome], shelter = hasNearby(state, "shelter"), campfire = hasNearby(state, "campfire");
   const factor = shelter && campfire ? 0 : (shelter ? PROTECTION.shelterChance : 1) * (campfire ? PROTECTION.campfireChance : 1);
-  return { animal, chance: Math.round(animals[animal].chance * factor), shelter, campfire };
+  return { animal, chance: Math.round(animals[animal].chance * factor), shelter, campfire, spear: countItem(state, "spear") > 0 };
 }
 
 /** Jeden rzut decyduje, czy zwierzę podeszło i czy obóz je zatrzymał. */
-function nightAttack(turn: TurnResult, { animal, chance, shelter }: NightRisk): void {
+function nightAttack(turn: TurnResult, { animal, chance, shelter, spear }: NightRisk): void {
   const { chance: unprotected, minDamage, maxDamage } = animals[animal];
   const roll = randomInt(turn, 1, 100), strength = randomInt(turn, minDamage, maxDamage);
   if (roll > unprotected) return;
   if (roll > chance) return void turn.events.push({ type: "attackAvoided", animal });
-  const amount = Math.round(strength * (shelter ? PROTECTION.shelterDamage : 1));
+  const amount = Math.round(strength * (shelter ? PROTECTION.shelterDamage : 1) * (spear ? PROTECTION.spearDamage : 1));
   turn.events.push({ type: "attacked", animal, amount: Math.min(amount, turn.state.health) });
   damage(turn, amount, "animal");
 }
@@ -67,10 +68,11 @@ export function endDay(state: GameState): TurnResult {
     const hungerLost = -changeStat(turn, "hunger", -(sheltered ? NIGHT.hungerLossInShelter : NIGHT.hungerLoss));
     const thirstLoss = Math.round((sheltered ? NIGHT.thirstLossInShelter : NIGHT.thirstLoss) * weather.thirstMod);
     const thirstLost = -changeStat(turn, "thirst", -thirstLoss);
-    turn.events.push({ type: "nightPassed", sleptWell, sheltered, health, hungerLost, thirstLost });
+    turn.events.push({ type: "nightPassed", sleptWell, sheltered, inside: state.site !== null, health, hungerLost, thirstLost });
 
     nightAttack(turn, nightRisk(state));
-    if (!sheltered) damage(turn, weather.nightDamageWithoutShelter, "storm");
+    // Pod skałą i w ruinach burza nie grozi, ale zwierzęta tam wchodzą.
+    if (!sheltered && state.site === null) damage(turn, weather.nightDamageWithoutShelter, "storm");
     if (next.hunger === 0) damage(turn, NIGHT.starvationDamage, "hunger");
     if (next.thirst === 0) damage(turn, NIGHT.dehydrationDamage, "thirst");
     if (next.status !== "playing") return;

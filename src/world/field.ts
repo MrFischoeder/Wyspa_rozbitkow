@@ -1,3 +1,4 @@
+import { sites } from "../game/data/sites";
 import { neighborOf, sides, zoneAt, type BiomeId } from "../game/data/zones";
 import { createRng } from "../game/rng";
 import { APOTHEM, nearestSide, normals, type Point } from "./hex";
@@ -12,6 +13,31 @@ export const HALF = (CELL * CELLS) / 2;
 /** Tak głęboko można wejść do wody. */
 export const WADE_DEPTH = -0.75;
 
+/** Podłoże, po którym chodzi postać: heks albo wnętrze jaskini. */
+export interface Ground {
+  seed: number;
+  start: Point;
+  heightAt(x: number, z: number): number;
+  /** Odległość od linii brzegu. Dodatnia na lądzie. */
+  shoreAt(x: number, z: number): number;
+  /** Odległość od krawędzi mapy albo najbliższej ściany. */
+  margin(p: Point): number;
+  /** Tak daleko od krawędzi staje postać po przejściu. */
+  inset: number;
+  /** Przesuwa punkt z powrotem na mapę, jeśli postać o danej grubości się nie mieści. */
+  keep(p: Point, body: number): Point;
+  /** Czy punkt jest w litej ścianie. */
+  solid(x: number, y: number, z: number): boolean;
+}
+
+/** Wejście do jaskini albo ruin. Kąt wskazuje, w którą stronę zwrócone są drzwi. */
+export interface Entrance extends Point {
+  site: number;
+  turn: number;
+}
+/** Promień wejścia razem ze ścianami. Drzwi są na jego obwodzie. */
+export const ENTRANCE = 4.4;
+
 export interface FieldOptions {
   seed: number;
   biome: BiomeId;
@@ -19,6 +45,8 @@ export interface FieldOptions {
   seaSides: readonly number[];
   /** Czy tu leży wrak, od którego zaczyna się gra. */
   wrecked: boolean;
+  /** Numery miejsc, do których prowadzą wejścia na tym heksie. */
+  sites: readonly number[];
 }
 
 /** Opis heksu z mapy świata: każdy ma własny kształt wynikający z seeda gry. */
@@ -28,21 +56,21 @@ export function fieldOptions(seed: number, zone: number): FieldOptions {
     biome: zoneAt(zone).biome,
     seaSides: sides.map((_, side) => side).filter((side) => neighborOf(zone, side) === null),
     wrecked: zone === 0,
+    sites: sites.flatMap((site, id) => (site.zone === zone ? [id] : [])),
   };
 }
 
 /** Jeziorko ze słodką wodą. */
 export const POND = { radius: 17, level: 4 };
 
-export interface Field extends FieldOptions {
+export interface Field extends FieldOptions, Ground {
+  place: "hex";
   /** Wysokość gruntu dokładnie taka, jaką widać na siatce. */
   heightAt(x: number, z: number): number;
-  /** Odległość od linii brzegu. Dodatnia na lądzie. */
-  shoreAt(x: number, z: number): number;
   slopeAt(x: number, z: number): number;
   /** Zagęszczenie zarośli, od -1 do 1. */
   groveAt(x: number, z: number): number;
-  start: Point;
+  entrances: readonly Entrance[];
   wreck: Point | null;
   /** Charakterystyczne miejsca, do których warto dojść. */
   hill: Point;
@@ -84,7 +112,7 @@ export function createField(options: FieldOptions): Field {
   const pond = biome === "jungle" ? spot(4.2, 120, 70) : null;
   const top = hill, circle = stoneRing;
 
-  const shape = (x: number, z: number) => {
+  const wild = (x: number, z: number) => {
     const shore = shoreAt(x, z);
     if (shore <= 0) return Math.max(-9, shore * 0.075);
     let y = 2.2 * smoothstep(0, 45, shore);
@@ -102,6 +130,19 @@ export function createField(options: FieldOptions): Field {
     for (const n of land) y += smoothstep(4, 70, x * n.x + z * n.z - APOTHEM) * (24 + broad(x / 40, z / 40) * 9) * smoothstep(0, 40, shore);
     return y;
   };
+
+  // Wejścia stoją na równych polanach, z dala od innych ważnych miejsc i od siebie nawzajem.
+  const entrances: (Entrance & { y: number })[] = [], places = createRng(seed + 44);
+  for (const site of options.sites) {
+    for (let attempt = 0; attempt < 4000; attempt++) {
+      const p = { x: (places() * 2 - 1) * APOTHEM, z: (places() * 2 - 1) * APOTHEM }, y = wild(p.x, p.z), ease = attempt < 3000 ? 1 : 0.6;
+      const far = (o: Point | null, distance: number) => !o || Math.hypot(o.x - p.x, o.z - p.z) > distance * ease;
+      if (nearestSide(p).distance < 45 || shoreAt(p.x, p.z) < 42 || !far(hill, 75) || !far(stoneRing, 55) || !far(pond, 60) || !entrances.every((o) => far(o, 130))) continue;
+      entrances.push({ ...p, y, site, turn: Math.atan2(-p.x, -p.z) });
+      break;
+    }
+  }
+  const shape = (x: number, z: number) => entrances.reduce((y, o) => lerp(o.y, y, smoothstep(10, 26, Math.hypot(x - o.x, z - o.z))), wild(x, z));
 
   const heights = new Float32Array((CELLS + 1) ** 2);
   for (let j = 0; j <= CELLS; j++) for (let i = 0; i <= CELLS; i++) heights[j * (CELLS + 1) + i] = shape(i * CELL - HALF, j * CELL - HALF);
@@ -126,7 +167,17 @@ export function createField(options: FieldOptions): Field {
   const out = seaSides.reduce((sum, i) => ({ x: sum.x + normals[i]!.x, z: sum.z + normals[i]!.z }), { x: 0, z: 0 });
   const west = Math.atan2(out.z, out.x);
   return {
-    ...options, heightAt, shoreAt, hill, stoneRing, pond,
+    ...options, place: "hex", heightAt, shoreAt, hill, stoneRing, pond, entrances,
+    margin: (p) => nearestSide(p).distance,
+    inset: 5,
+    keep(p) {
+      for (let i = 0; i < 2; i++) {
+        const { side, distance } = nearestSide(p), over = 1.5 - distance;
+        if (over > 0) p = { x: p.x - normals[side]!.x * over, z: p.z - normals[side]!.z * over };
+      }
+      return p;
+    },
+    solid: () => false,
     slopeAt: (x, z) => Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) / 2,
     groveAt: (x, z) => grove(x / 36, z / 36) * 0.75 + grove(x / 13 + 7, z / 13) * 0.25,
     start: wrecked ? towardsSea(west, 20) : { x: 0, z: 0 },

@@ -25,4 +25,5 @@ export const PROTECTION = {
   shelterChance: 0.6,
   /** Przez ściany szałasu zwierzę rani słabiej. */
   shelterDamage: 0.5,
+  spearDamage: 0.5,
 };

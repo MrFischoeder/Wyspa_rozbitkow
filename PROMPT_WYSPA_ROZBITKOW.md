@@ -208,13 +208,25 @@ Balans drewna (decyzja właściciela): liczba drewna ma wynikać z potrzeb craft
 - Zapis z v0.8.0 wczytuje się dalej, tylko rzeczy na mapie wracają na swoje miejsca.
 - Pomiar: automat, który zna mapę, wygrywa 2. dnia, a z obozem 3. dnia. Człowiek musi szukać, więc potrzebuje więcej.
 
+### Jaskinie i ruiny (v0.10.0)
+
+- Dziesięć miejsc z wejściem na heksie: 4 jaskinie, 2 świątynie prekolumbijskie, 2 hiszpańskie forty, 2 bunkry z II wojny. Położenie wejść i układ labiryntu wynikają z seeda.
+- W środku jest ciemno. Pochodnia (1 drewno, 1 liść) świeci 60 minut, czyli 2 minuty marszu, i pali się tylko we wnętrzu. Następna zapala się sama.
+- Bez światła widać kilka kroków, łatwo się potknąć (14% na minutę, 3-8 obrażeń) i nie da się nic zebrać.
+- Na podłodze leżą zagrożenia, które widać przy świetle: pająki, płyty ze strzałkami, zapadnięte deski, miny. Do każdej rzeczy da się dojść bokiem, pilnuje tego test.
+- Smoła (jaskinie, czasem urny i beczki): tratwa potrzebuje 4 sztuk, a jedna jaskinia ma 3.
+- Najdalej od wejścia leży skarb: obsydian w świątyni (na włócznię, nocne zwierzęta ranią o połowę słabiej), kompas w forcie (zapas na drogę 240 zamiast 360), latarka w bunkrze (świeci bez końca), skrzynia w jaskini.
+- W bunkrach są konserwy (50 sytości, nie psują się) i apteczki (+40 zdrowia).
+- W środku nie da się budować. Można przespać noc, ale bez ochrony przed zwierzętami. Burza tam nie sięga.
+- Ekwipunek ma 15 miejsc. Zapisy z v0.8.0 i v0.9.0 wczytują się dalej.
+- Pomiar: automat, który zna mapę, wygrywa 3. dnia, a z obozem 4. dnia.
+- Do zrobienia później, na prośbę właściciela: rozbity samolot w dżungli, wraki statków i kontenery na plażach.
+
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 
 Gra ma zmierzać w stronę prawdziwej walki o przetrwanie: zaczyna brakować jedzenia, więc gracz ryzykuje i przeszukuje kolejne miejsca. Liczb z rozdziałów 4 i 5 na razie nie zmieniamy. Do ustalenia z właścicielem po etapie 3:
 
 - większa mapa, z większą liczbą stref niż 25
-- dżungla i jaskinie dają więcej, ale są groźniejsze
-- część materiałów na łódź tylko w jaskiniach i w dżungli
 
 ## 8. Zasady pracy
 

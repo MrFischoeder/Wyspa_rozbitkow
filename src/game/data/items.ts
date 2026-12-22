@@ -1,9 +1,9 @@
 import type { NodeKind } from "./nodes";
 
 export type ItemId =
-  | "coconut" | "fish" | "berries" | "water" | "cookedFish"
-  | "wood" | "stone" | "rope" | "leaf" | "shell"
-  | "axe" | "fishingRod" | "knife";
+  | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "cannedFood" | "medkit"
+  | "wood" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian"
+  | "axe" | "fishingRod" | "knife" | "torch" | "spear" | "flashlight" | "compass";
 
 export interface Item {
   name: string;
@@ -13,6 +13,8 @@ export interface Item {
   stackable: boolean;
   /** Ile przywraca po zjedzeniu lub wypiciu. */
   restores?: { hunger?: number; thirst?: number; health?: number };
+  /** Do czego służy, jeśli nie widać tego gdzie indziej. */
+  purpose?: string;
   /** Świeże jedzenie psuje się w nocy. */
   spoils?: boolean;
   /** Premia do zbierania, gdy narzędzie jest w ekwipunku. */
@@ -30,12 +32,20 @@ export const items: Record<ItemId, Item> = {
   berries: { name: "Jagody", icon: "🫐", category: "food", stackable: true, restores: { hunger: 15 }, spoils: true },
   water: { name: "Woda pitna", icon: "💧", category: "food", stackable: true, restores: { thirst: 50 } },
   cookedFish: { name: "Gotowana ryba", icon: "🍖", category: "food", stackable: true, restores: { hunger: 60, health: 5 } },
+  cannedFood: { name: "Konserwa", icon: "🥫", category: "food", stackable: true, restores: { hunger: 50 } },
+  medkit: { name: "Apteczka", icon: "🩹", category: "food", stackable: true, restores: { health: 40 } },
   wood: { name: "Drewno", icon: "🪵", category: "material", stackable: true },
   stone: { name: "Kamień", icon: "🪨", category: "material", stackable: true },
   rope: { name: "Lina", icon: "🪢", category: "material", stackable: true },
   leaf: { name: "Liść palmowy", icon: "🌿", category: "material", stackable: true },
   shell: { name: "Muszla", icon: "🐚", category: "material", stackable: true },
+  tar: { name: "Smoła", icon: "🛢️", category: "material", stackable: true, purpose: "Uszczelnia tratwę." },
+  obsidian: { name: "Obsydian", icon: "🔺", category: "material", stackable: true, purpose: "Ostrze włóczni." },
   axe: { name: "Topór", icon: "🪓", category: "tool", stackable: false, gatherBonus: { quantity: { palm: 1, tree: 1 } } },
   fishingRod: { name: "Wędka", icon: "🎣", category: "tool", stackable: false, gatherBonus: { chance: { fish: 25 } } },
   knife: { name: "Nóż", icon: "🔪", category: "tool", stackable: false, gatherBonus: { quantity: { leafPlant: 1, vine: 1 } } },
+  torch: { name: "Pochodnia", icon: "🔥", category: "tool", stackable: true, purpose: "Oświetla jaskinie i ruiny. Zapala się sama przy wejściu." },
+  spear: { name: "Włócznia", icon: "🔱", category: "tool", stackable: false, purpose: "Nocne zwierzęta ranią o połowę słabiej." },
+  flashlight: { name: "Latarka", icon: "🔦", category: "tool", stackable: false, purpose: "Świeci w ciemności i się nie wypala." },
+  compass: { name: "Kompas", icon: "🧭", category: "tool", stackable: false, purpose: "Znasz kurs, więc na drogę wystarczy mniej jedzenia." },
 };

@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshLambertMaterial, OctahedronGeometry } from "three";
+import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry } from "three";
 import { createRng } from "../game/rng";
 import { palette } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
@@ -104,12 +104,16 @@ function createHatchet(): BufferGeometry {
   ]);
 }
 
+export type LightSource = "torch" | "flashlight";
+
 export interface Castaway {
   group: Group;
   /** Faza kroku. `null` oznacza, że postać stoi. */
   pose(stride: number | null): void;
   /** Zamach toporem, od 0 do 1. */
   swing(progress: number): void;
+  /** Co postać trzyma w lewej ręce. */
+  hold(light: LightSource | null): void;
   /** Koniec pracy: topór znika z ręki. */
   relax(): void;
 }
@@ -138,9 +142,22 @@ export function createCastaway(): Castaway {
   const hatchet = mesh(createHatchet());
   hatchet.visible = false;
   arms[1]!.add(hatchet);
+  // Pochodnia ma świecący płomień, więc składa się z dwóch siatek.
+  const torch = new Group().add(mesh(part(new CylinderGeometry(0.035, 0.05, 0.7, 5), palette.trunkDark, { at: [0, -0.66, 0.2], rotate: [Math.PI / 2, 0, 0] })),
+    new Mesh(merge([part(new ConeGeometry(0.13, 0.42, 5), palette.flame, { at: [0, -0.66, 0.68], rotate: [Math.PI / 2, 0, 0] }), part(new ConeGeometry(0.08, 0.3, 5), palette.flameCore, { at: [0.03, -0.62, 0.64], rotate: [Math.PI / 2, 0, 0] })]), new MeshBasicMaterial({ vertexColors: true, fog: false })));
+  const flashlight = new Group().add(mesh(part(new CylinderGeometry(0.06, 0.05, 0.36, 7), palette.armyDark, { at: [0, -0.72, 0], rotate: [0, 0, 0] })),
+    new Mesh(part(new CylinderGeometry(0.075, 0.075, 0.05, 7), palette.flashlight, { at: [0, -0.92, 0] }), new MeshBasicMaterial({ vertexColors: true, fog: false })));
+  const lights = { torch, flashlight };
+  let held: LightSource | null = null;
+  for (const light of Object.values(lights)) { light.visible = false; arms[0]!.add(light); }
   group.add(body);
   return {
     group,
+    hold(light) {
+      held = light;
+      for (const id of Object.keys(lights) as LightSource[]) lights[id].visible = id === light;
+      arms[0]!.rotation.x = 0;
+    },
     swing(progress) {
       hatchet.visible = true;
       // Wolny zamach w górę i szybkie uderzenie w dół.
@@ -157,6 +174,7 @@ export function createCastaway(): Castaway {
       const swing = stride === null ? 0 : Math.sin(stride) * 0.75;
       legs[0]!.rotation.x = swing; legs[1]!.rotation.x = -swing;
       arms[0]!.rotation.x = -swing; arms[1]!.rotation.x = swing;
+      if (held) arms[0]!.rotation.x = -1.25 + swing * 0.12;
       body.position.y = stride === null ? 0 : Math.abs(Math.cos(stride)) * 0.1;
     },
   };

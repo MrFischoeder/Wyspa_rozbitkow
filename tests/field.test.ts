@@ -4,7 +4,8 @@ import { neighborOf, sides, zones } from "../src/game/data/zones";
 import { createField, fieldOptions, POND, WADE_DEPTH } from "../src/world/field";
 import { scatterField } from "../src/world/fieldItems";
 import { APOTHEM, nearestSide, normals, type Point } from "../src/world/hex";
-import { createWalker, isNode, WALK_SPEED } from "../src/world/walker";
+import { sites } from "../src/game/data/sites";
+import { createWalker, doorstep, isEntrance, isNode, WALK_SPEED } from "../src/world/walker";
 
 const maps = [...zones.map((_, zone) => [7, zone] as const), [42, 0], [42, 1], [1234, 0], [1234, 6]] as const;
 
@@ -34,7 +35,7 @@ describe.each(maps)("seed %i, heks %i", (seed, zone) => {
         expect(field.heightAt(p.x, p.z)).toBeGreaterThan(0);
         expect(nearestSide(p).distance).toBeGreaterThanOrEqual(5);
         expect(p.x * n.x + p.z * n.z).toBeGreaterThan(APOTHEM * 0.6);
-        expect(walker.snakeAt(p)).toBeNull();
+        expect(walker.hazardAt(p)).toBeNull();
       }
     });
   });
@@ -89,10 +90,25 @@ describe.each(maps)("seed %i, heks %i", (seed, zone) => {
       }
     }
     for (const o of items) {
-      if (!isNode(o) || nearestSide(o).distance < 0) continue;
+      if ((!isNode(o) && !isEntrance(o)) || nearestSide(o).distance < 0) continue;
+      const { x: ox, z: oz } = isEntrance(o) ? doorstep(o, 0.5) : o;
       let ok = false;
-      for (let x = -2; x <= 2 && !ok; x++) for (let z = -2; z <= 2 && !ok; z++) ok = seen.has(key({ x: Math.round(o.x) + x, z: Math.round(o.z) + z }));
+      for (let x = -2; x <= 2 && !ok; x++) for (let z = -2; z <= 2 && !ok; z++) ok = seen.has(key({ x: Math.round(ox) + x, z: Math.round(oz) + z }));
       expect(ok, `${o.kind} ${o.id}`).toBe(true);
+    }
+  });
+
+  it("stoją tu wszystkie wejścia do jaskiń i ruin, na równym i wolnym terenie", () => {
+    const entrances = items.filter(isEntrance);
+    expect(entrances.map((o) => o.site)).toEqual(sites.flatMap((site, id) => (site.zone === zone ? [id] : [])));
+    for (const o of entrances) {
+      const front = doorstep(o, 1.6);
+      expect(walker.nearest(front)?.id).toBe(o.id);
+      expect(walker.arrival(front)).toEqual(front);
+      // Z tyłu nie ma drzwi.
+      expect(walker.nearest({ x: o.x - Math.sin(o.turn) * 5.5, z: o.z - Math.cos(o.turn) * 5.5 })?.id).not.toBe(o.id);
+      for (let i = 0; i < 8; i++) expect(Math.abs(field.heightAt(o.x + Math.cos(i) * 5, o.z + Math.sin(i) * 5) - o.y)).toBeLessThan(0.6);
+      for (const p of [field.start, field.pond, field.stoneRing, field.hill]) if (p && (p.x || p.z)) expect(Math.hypot(p.x - o.x, p.z - o.z)).toBeGreaterThan(20);
     }
   });
 

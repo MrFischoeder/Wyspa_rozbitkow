@@ -1,18 +1,19 @@
-import { RAFT } from "../game/data/balance";
+import { raftFoodNeeded } from "../game/actions";
+import { RAFT, raftMaterials, type RaftMaterial } from "../game/data/balance";
 import { items, type ItemId } from "../game/data/items";
 import { buildings, recipes, type Recipe, type RecipeId } from "../game/data/recipes";
 import { zoneAt } from "../game/data/zones";
 import type { GameState } from "../game/state";
 import { countItem, type Rejection } from "../game/turn";
-import { duration, rejections } from "./hud";
+import { duration, rejections, useVerb } from "./hud";
 
 /** Co panel może zlecić grze. */
 export interface PanelActions {
   /** Powód, dla którego czegoś nie da się teraz zrobić, albo null. */
   craftProblem(id: RecipeId): Rejection | null;
   craft(id: RecipeId): void;
-  supply(id: "wood" | "rope"): void;
-  supplyProblem(id: "wood" | "rope"): Rejection | null;
+  supply(id: RaftMaterial): void;
+  supplyProblem(id: RaftMaterial): Rejection | null;
   packFood(id: ItemId): void;
   packProblem(id: ItemId): Rejection | null;
   launch(): void;
@@ -108,15 +109,15 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     body.append(make("p", "lead", s.raft.place
       ? `Tratwa czeka: ${zoneAt(s.raft.place.zone).name}. Przynoś tam materiały i zapas jedzenia. Do odpłynięcia potrzebne są też trzy narzędzia.`
       : "Tratwa to sposób, żeby wrócić do domu. Zacznij ją budować na plaży, przy samej wodzie. Materiały odkładasz po trochu."));
-    for (const id of ["wood", "rope"] as const) {
+    for (const id of raftMaterials) {
       const problem = actions.supplyProblem(id);
       const done = s.raft[id] >= RAFT.materials[id];
-      body.append(row(items[id].icon, `${items[id].name} ${s.raft[id]}/${RAFT.materials[id]}`, done ? "Gotowe." : `W ekwipunku: ${countItem(s, id)}`, [],
+      body.append(row(items[id].icon, `${items[id].name} ${s.raft[id]}/${RAFT.materials[id]}`, done ? "Gotowe." : `W ekwipunku: ${countItem(s, id)}.${id === "tar" ? " Smoły szukaj w jaskiniach i ruinach." : ""}`, [],
         done ? [] : [button(`supply-${id}`, "Dołóż", () => actions.supply(id), problem)], done ? "" : reason(problem)));
     }
     const durable = (Object.keys(items) as ItemId[]).filter((id) => items[id].restores?.hunger && !items[id].spoils), held = durable.filter((id) => countItem(s, id) > 0);
-    const packed = s.raft.food >= RAFT.food, far = held.map(actions.packProblem).find((problem) => problem !== null) ?? null;
-    body.append(row("🧺", `Zapas na drogę ${s.raft.food}/${RAFT.food}`, packed ? "Gotowe." : `${durable.map((id) => `${items[id].name} daje ${items[id].restores!.hunger}`).join(", ")}. Świeże ryby i jagody się psują.`, [],
+    const wantedFood = raftFoodNeeded(s), packed = s.raft.food >= wantedFood, far = held.map(actions.packProblem).find((problem) => problem !== null) ?? null;
+    body.append(row("🧺", `Zapas na drogę ${s.raft.food}/${wantedFood}`, packed ? "Gotowe." : `${durable.map((id) => `${items[id].name} daje ${items[id].restores!.hunger}`).join(", ")}. Świeże ryby i jagody się psują.`, [],
       packed ? [] : held.map((id) => {
         const pack = button(`pack-${id}`, `${items[id].icon} Zapakuj`, () => actions.packFood(id), actions.packProblem(id));
         pack.setAttribute("aria-label", `Zapakuj: ${items[id].name}`);
@@ -131,11 +132,11 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   const drawBag = (s: GameState) => {
     if (s.inventory.length === 0) body.append(make("p", "lead", "Nic nie masz przy sobie."));
     s.inventory.forEach(({ id, quantity }, index) => {
-      const { name, icon, restores, category, spoils } = items[id];
-      const gains = restores ? [restores.hunger && `sytość +${restores.hunger}`, restores.thirst && `napojenie +${restores.thirst}`, restores.health && `zdrowie +${restores.health}`].filter(Boolean).join(", ") + (spoils ? ". Zepsuje się w nocy." : "") : "";
+      const { name, icon, restores, stackable, purpose, spoils } = items[id];
+      const gains = restores ? [restores.hunger && `sytość +${restores.hunger}`, restores.thirst && `napojenie +${restores.thirst}`, restores.health && `zdrowie +${restores.health}`].filter(Boolean).join(", ") + (spoils ? ". Zepsuje się w nocy." : "") : purpose ?? "";
       const side = [careful(`drop-${id}-${index}`, "Wyrzuć", "Na pewno?", () => actions.drop(id))];
-      if (restores) side.unshift(button(`eat-${id}`, "Zjedz", () => actions.eat(id)));
-      body.append(row(icon, category === "tool" ? name : `${name} × ${quantity}`, gains, [], side));
+      if (restores) side.unshift(button(`eat-${id}`, useVerb(id), () => actions.eat(id)));
+      body.append(row(icon, !stackable ? name : `${name} × ${quantity}`, gains, [], side));
     });
     body.append(make("h3", "", "Gra"), make("p", "lead", "Gra zapisuje się sama w tej przeglądarce. Możesz zamknąć stronę i wrócić później."));
     const again = careful("new-game", "Nowa gra", "Na pewno? Obecna gra przepadnie.", actions.newGame);

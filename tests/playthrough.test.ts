@@ -1,24 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { consume, craft, drink, drop, launchRaft, move, packFood, gather, rest, snakeBite, supplyRaft, walk } from "../src/game/actions";
+import { consume, craft, drink, drop, launchRaft, move, packFood, enterSite, gather, leaveSite, rest, stepOn, supplyRaft, walk } from "../src/game/actions";
 import { CLOCK, INVENTORY_SLOTS, NIGHT, PER_HOUR, RAFT } from "../src/game/data/balance";
 import { items, type ItemId } from "../src/game/data/items";
+import { hazards, type HazardKind } from "../src/game/data/hazards";
+import { sites } from "../src/game/data/sites";
+import { createInterior, furnish } from "../src/world/interior";
 import { recipes, type RecipeId } from "../src/game/data/recipes";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
 import { isAdjacent, zones } from "../src/game/data/zones";
 import { endDay } from "../src/game/night";
 import { loadGame, saveGame } from "../src/game/save";
 import { newGame, type GameState, type Position } from "../src/game/state";
-import { countItem, hasNearby, isNear, isNight, type TurnResult } from "../src/game/turn";
+import { countItem, hasLight, hasNearby, isNear, isNight, type TurnResult } from "../src/game/turn";
 import { createRng } from "../src/game/rng";
 import { createField, fieldOptions, insideHex } from "../src/world/field";
 import { scatterField, type FieldItem } from "../src/world/fieldItems";
-import { isNode, WALK_SPEED } from "../src/world/walker";
+import { doorstep, isNode, WALK_SPEED } from "../src/world/walker";
 import { freeze, rejection, seeds } from "./helpers";
 
 /** Wszystko, co leży na heksach jednej przykładowej wyspy. */
 const fields = zones.map((_, zone) => createField(fieldOptions(7, zone)));
 const ponds = fields.map((field) => field.pond);
 const world = fields.map((field) => scatterField(field).filter((o): o is FieldItem & { kind: NodeKind } => isNode(o) && insideHex(o)));
+
+/** Wejścia i jaskinie ze smołą. */
+const doors = fields.flatMap((field) => field.entrances);
+const mazes = sites.map((_, site) => { const maze = createInterior(7, site); return { maze, tar: furnish(maze).filter((o): o is FieldItem & { kind: "tar" } => o.kind === "tar") }; });
 
 interface Tally { metres: number; wood: number; hungryNights: number }
 
@@ -58,6 +65,23 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     if (state.hunger <= NIGHT.hungerLoss) tally.hungryNights++;
     return endDay(state);
   }
+  if (state.site !== null) {
+    const { maze, tar } = mazes[state.site]!, start = maze.start;
+    const lump = tar.filter((o) => !(state.gathered[100 + state.site!] ?? []).includes(o.id)).sort((a, b) => maze.wayOut(a) - maze.wayOut(b))[0];
+    // Drogę między dwoma miejscami liczymy z zapasem: przez wejście.
+    const wander = (to: Position) => {
+      const metres = maze.wayOut(here) + maze.wayOut(to);
+      tally.metres += metres;
+      const result = walk(state, (metres / WALK_SPEED) * CLOCK.perWalkedSecond);
+      return { ...result, state: { ...result.state, position: { x: to.x, z: to.z } } };
+    };
+    if (lump && hasLight(state) && has("tar") + state.raft.tar < RAFT.materials.tar) {
+      const arrived = wander(lump), result = gather(arrived.state, { id: lump.id, kind: "tar" });
+      return rejection(result) ? arrived : result;
+    }
+    const arrived = wander(start), result = leaveSite(arrived.state), door = doorstep({ ...doors.find((o) => o.site === state.site)!, radius: 6 } as FieldItem);
+    return rejection(result) ? arrived : { ...result, state: { ...result.state, position: door } };
+  }
   const shelter = state.buildings.find((b) => b.id === "shelter" && b.zone === state.zone);
   if (shelter && state.minute + (distance(shelter) / WALK_SPEED) * CLOCK.perWalkedSecond > CLOCK.dusk - 50) return hasNearby(state, "shelter") ? endDay(state) : goTo(shelter);
   // Do jeziorka trzeba dojść, więc bot pije tylko wtedy, gdy naprawdę musi.
@@ -70,16 +94,25 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
 
   const built = (id: "shelter" | "campfire") => !wantsCamp || state.buildings.some((b) => b.id === id);
   const goals: RecipeId[] = (["axe", "knife", "fishingRod"] as const).filter((id) => !has(id));
+  const tarLeft = RAFT.materials.tar - state.raft.tar - has("tar");
+  if (tarLeft > 0 && has("torch") < 3 && goals.length === 0) goals.push("torch");
   if (!built("shelter")) goals.push("shelter");
   if (!built("campfire")) goals.push("campfire");
   if (inJungle) for (const goal of goals) {
     const result = craft(state, goal);
     if (!rejection(result)) return result;
   }
-  const { raft } = state, need: Record<"wood" | "rope" | "stone" | "leaf", number> = { wood: RAFT.materials.wood - raft.wood, rope: RAFT.materials.rope - raft.rope, stone: 0, leaf: 0 };
+  const { raft } = state, need: Record<"wood" | "rope" | "stone" | "leaf" | "tar", number> = { wood: RAFT.materials.wood - raft.wood, rope: RAFT.materials.rope - raft.rope, stone: 0, leaf: 0, tar: 0 };
   for (const goal of goals) for (const [id, quantity] of Object.entries(recipes[goal].requirements)) need[id as keyof typeof need] += quantity;
   if (has("rope") < need.rope && has("leaf") >= need.leaf + 5) return craft(state, "rope");
   if (goals.length === 0 && has("wood") >= need.wood && has("rope") >= need.rope) {
+    if (tarLeft > 0) {
+      const door = doors.filter((o) => mazes[o.site]!.tar.some((t) => !(state.gathered[100 + o.site] ?? []).includes(t.id)))
+        .sort((a, b) => Number(sites[b.site]!.zone === state.zone) - Number(sites[a.site]!.zone === state.zone))[0]!;
+      if (sites[door.site]!.zone !== state.zone) return travel(sites[door.site]!.zone);
+      const arrived = goTo(doorstep({ ...door, radius: 6 } as FieldItem)), result = enterSite(arrived.state, door.site);
+      return rejection(result) ? arrived : { ...result, state: { ...result.state, position: mazes[door.site]!.maze.start } };
+    }
     const missing = RAFT.food - raft.food;
     // Zapas z kokosów z kilku plaż, z dokładką dla siebie.
     if (has("coconut") * 25 < missing) {
@@ -96,6 +129,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     if (raft.place && !isNear(state, raft.place)) return goTo(raft.place);
     if (need.wood > 0) return supplyRaft(state, "wood");
     if (need.rope > 0) return supplyRaft(state, "rope");
+    if (raft.tar < RAFT.materials.tar) return supplyRaft(state, "tar");
     if (missing > 0) return packFood(state, "coconut");
     return launchRaft(state);
   }
@@ -182,7 +216,9 @@ it("przypadkowe klikanie nigdy nie psuje stanu", () => {
         () => move(state, Math.floor(random() * 7)),
         () => move(state, state.zone + pick([1, -1])),
         () => gather(state, { id: Math.floor(random() * 40), kind: pick(Object.keys(gatherNodes) as NodeKind[]) }),
-        () => snakeBite(state, Math.floor(random() * 40)),
+        () => stepOn(state, { id: Math.floor(random() * 40), kind: pick(Object.keys(hazards) as HazardKind[]) }),
+        () => enterSite(state, Math.floor(random() * 11)),
+        () => leaveSite(state),
         () => drink(state),
         () => rest(state),
         () => walk(state, random() * 40),

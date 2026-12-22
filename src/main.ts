@@ -1,14 +1,15 @@
 import "./ui/style.css";
-import { consume, craft, drink, drop, gather, isRaftReady, launchRaft, move, packFood, rest, snakeBite, supplyRaft, walk } from "./game/actions";
-import { CLOCK, MINUTES, RAFT, REST } from "./game/data/balance";
-import { gatherNodes } from "./game/data/nodes";
+import { consume, craft, drink, drop, enterSite, gather, isRaftReady, launchRaft, leaveSite, move, packFood, raftFoodNeeded, rest, stepOn, supplyRaft, walk } from "./game/actions";
+import { CLOCK, MINUTES, RAFT, raftMaterials, REST, type RaftMaterial } from "./game/data/balance";
+import { gatherNodes, type NodeKind } from "./game/data/nodes";
+import { siteAt, sites } from "./game/data/sites";
 import { neighborOf, sides, zoneAt, zones } from "./game/data/zones";
 import { endDay, nightRisk } from "./game/night";
 import { items, type ItemId } from "./game/data/items";
 import { recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
 import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
-import { newGame, type Place } from "./game/state";
-import { countItem, hasNearby, isNight, type Rejection, type TurnResult } from "./game/turn";
+import { newGame, placeKey, type Place } from "./game/state";
+import { countItem, hasLight, hasNearby, isNight, type Rejection, type TurnResult } from "./game/turn";
 import { createControls } from "./ui/controls";
 import { causes, createHud, describe, describeRisk, duration } from "./ui/hud";
 import { createPanel } from "./ui/panel";
@@ -16,8 +17,10 @@ import { createField, fieldOptions } from "./world/field";
 import { scatterField } from "./world/fieldItems";
 import { createFieldView, type World } from "./world/fieldView";
 import { APOTHEM, nearestSide, normals, type Point } from "./world/hex";
-import { createWalker, WALK_SPEED, type Block, type Target } from "./world/walker";
+import { createInterior, furnish } from "./world/interior";
+import { createWalker, doorstep, isEntrance, WALK_SPEED, type Block, type Target } from "./world/walker";
 
+const directions = ["wschodzie", "południowym wschodzie", "południu", "południowym zachodzie", "zachodzie", "północnym zachodzie", "północy", "północnym wschodzie"] as const;
 const DEFAULT_SEED = 7;
 /** Tak blisko krawędzi pojawia się przycisk przejścia. */
 const EDGE = 7;
@@ -30,6 +33,10 @@ const AT_HAND = 4.5;
 const BY_THE_SEA = 16;
 /** Ile miejsca zajmują budowle, w metrach od środka. */
 const SIZE: Record<BuildingId | "raft", number> = { shelter: 1.8, campfire: 0.75, raft: 2.1 };
+/** Z tylu metrów gracz zauważa wejście do jaskini albo ruin. */
+const SPOTTED = 75;
+/** Tak daleko od drzwi staje gracz po wyjściu, żeby kamera zmieściła się za plecami. */
+const OUTSIDE = 4.8;
 const SAIL_SECONDS = 6;
 /** Godzina ostrzeżenia przed nocą. */
 const EVENING = CLOCK.dusk - 60;
@@ -65,14 +72,17 @@ function start(): void {
   const params = new URLSearchParams(location.search);
   const number = (name: string, fallback: number) => { const n = Number(params.get(name) ?? NaN); return Number.isFinite(n) ? n : fallback; };
   // Adres testowy nie czyta ani nie psuje prawdziwego zapisu.
-  const testing = ["seed", "heks", "x", "z", "kat", "godzina"].some((name) => params.has(name));
+  const testing = ["seed", "heks", "miejsce", "x", "z", "kat", "godzina"].some((name) => params.has(name));
   const store = testing ? noStore : browserStore;
   const saved = loadGame(store);
   let state = saved ?? newGame(Math.trunc(number("seed", DEFAULT_SEED)));
   // ?heks=..&x=..&z=..&kat=..&godzina=.. ustawia postać w dowolnym miejscu i czasie, do testów i zrzutów ekranu.
   if (testing) state = { ...state, minute: Math.min(CLOCK.dusk, Math.max(CLOCK.dawn, number("godzina", CLOCK.dawn / 60) * 60)) };
   const startZone = number("heks", state.zone);
+  // ?miejsce=.. zaczyna od razu we wnętrzu, z kilkoma pochodniami.
+  const startSite = sites[number("miejsce", -1)];
   if (zones[startZone]) state = { ...state, zone: startZone, discovered: state.discovered.map((known, id) => known || id === startZone) };
+  if (startSite) state = { ...state, zone: startSite.zone, site: sites.indexOf(startSite), light: params.has("ciemno") ? 0 : 60, inventory: [...state.inventory, { id: "torch", quantity: params.has("ciemno") ? 0 : 3 }].filter(({ quantity }) => quantity > 0) as typeof state.inventory };
 
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const canvas = element<HTMLCanvasElement>("scene");
@@ -81,21 +91,27 @@ function start(): void {
   const action = element<HTMLButtonElement>("action"), fade = element("fade");
 
   const maps = new Map<number, Pick<World, "field" | "items">>();
-  /** Buduje heks. Odwiedzone zostają w pamięci, więc powrót jest szybszy. */
-  const load = (zone: number): World => {
-    let map = maps.get(zone);
+  /** Buduje heks albo wnętrze, w którym jest teraz gracz. Odwiedzone zostają w pamięci, więc powrót jest szybszy. */
+  const load = (): World => {
+    const key = placeKey(state);
+    let map = maps.get(key);
     if (!map) {
-      const field = createField(fieldOptions(state.seed, zone));
-      map = { field, items: scatterField(field) };
-      maps.set(zone, map);
+      if (state.site === null) {
+        const field = createField(fieldOptions(state.seed, state.zone));
+        map = { field, items: scatterField(field) };
+      } else {
+        const field = createInterior(state.seed, state.site);
+        map = { field, items: furnish(field) };
+      }
+      maps.set(key, map);
     }
     const walker = createWalker(map.field, map.items);
-    for (const id of state.gathered[zone] ?? []) walker.remove(id);
+    for (const id of state.gathered[key] ?? []) walker.remove(id);
     return { ...map, walker };
   };
   /** Budowle z bieżącego heksu razem z tratwą. */
   const structures = (): (Place & Block & { id: BuildingId | "raft" })[] =>
-    [...state.buildings, ...(state.raft.place ? [{ ...state.raft.place, id: "raft" as const }] : [])]
+    state.site !== null ? [] : [...state.buildings, ...(state.raft.place ? [{ ...state.raft.place, id: "raft" as const }] : [])]
       .filter((o) => o.zone === state.zone).map((o) => ({ ...o, radius: SIZE[o.id] }));
   const showCamp = () => {
     const blocks = structures();
@@ -103,21 +119,23 @@ function start(): void {
     view.setCamp(state, blocks);
   };
   const show = (yaw: number) => {
-    view.enter(world, new Set(state.gathered[state.zone] ?? []), player, yaw);
+    view.enter(world, new Set(state.gathered[placeKey(state)] ?? []), player, yaw);
     showCamp();
   };
 
-  let world = load(state.zone);
+  let world = load();
   let player: Point = testing ? { x: number("x", world.field.start.x), z: number("z", world.field.start.z) } : world.field.start;
   if (saved?.position) {
     world.walker.setBlocks(structures());
     player = world.walker.arrival(saved.position);
   }
   state = { ...state, position: player };
-  show(number("kat", 200) * (Math.PI / 180));
+  show(number("kat", state.site === null ? 200 : 0) * (Math.PI / 180));
   let target: Target | null = null;
   /** Heks, na który można stąd przejść. */
   let exit: number | null = null;
+  /** Wejścia, o których gracz już wie. */
+  const spotted = new Set<number>();
   /** Praca przy ognisku lub tratwie, którą proponuje duży przycisk. */
   let errand: (() => void) | null = null;
   let busy = false, saveWarned = false;
@@ -138,6 +156,7 @@ function start(): void {
       hud.say("Nie udało się zapisać gry. Po zamknięciu strony zacznie się od nowa.");
     }
     view.setTime(state.minute);
+    view.setLight(state.site === null || !hasLight(state) ? null : countItem(state, "flashlight") > 0 ? "flashlight" : "torch");
     const night = isNight(state) && state.status === "playing";
     element("night").hidden = !night;
     element("sleep").hidden = night;
@@ -207,10 +226,10 @@ function start(): void {
     view.lookAt(player, spot);
   }
 
-  const trySupply = (id: "wood" | "rope") => supplyRaft(state, id);
-  const supplyProblem = (id: "wood" | "rope"): Rejection | null =>
+  const trySupply = (id: RaftMaterial) => supplyRaft(state, id);
+  const supplyProblem = (id: RaftMaterial): Rejection | null =>
     problemOf(trySupply(id)) ?? (state.raft.place === null && world.field.shoreAt(player.x, player.z) > BY_THE_SEA ? "notOnBeach" : null);
-  async function supply(id: "wood" | "rope"): Promise<void> {
+  async function supply(id: RaftMaterial): Promise<void> {
     if (busy) return;
     let spot: Omit<Place, "zone"> | undefined;
     if (state.raft.place === null) {
@@ -281,7 +300,7 @@ function start(): void {
     element("fade-text").textContent = zoneAt(to).name;
     fade.classList.add("on");
     await pause(motion.matches ? 30 : 400);
-    world = load(to);
+    world = load();
     // Ten sam punkt widziany z sąsiedniego heksu leży przy jego przeciwnym boku.
     const n = normals[side]!;
     player = world.walker.arrival({ x: player.x - n.x * 2 * APOTHEM, z: player.z - n.z * 2 * APOTHEM });
@@ -292,9 +311,34 @@ function start(): void {
     fade.classList.remove("on");
   }
 
+  /** Wejście do jaskini albo ruin i powrót na heks. */
+  async function pass(item: Target): Promise<void> {
+    const leaving = state.site, result = isEntrance(item) ? enterSite(state, item.site) : leaveSite(state);
+    if (!apply(result)) return;
+    const site = siteAt(state.site ?? leaving!);
+    element("fade-text").textContent = state.site === null ? zoneAt(state.zone).name : site.name;
+    fade.classList.add("on");
+    await pause(motion.matches ? 30 : 500);
+    world = load();
+    let yaw = 0;
+    if (leaving === null) player = world.field.start;
+    else {
+      const entrance = world.items.find((o) => o.site === leaving)!;
+      player = world.walker.arrival(doorstep(entrance, OUTSIDE));
+      spotted.add(leaving);
+      yaw = entrance.turn + Math.PI;
+    }
+    state = { ...state, position: player };
+    show(yaw);
+    apply({ state, events: [] });
+    await pause(motion.matches ? 30 : 250);
+    fade.classList.remove("on");
+  }
+
   async function work(item: Target): Promise<void> {
     if (item.kind === "water") return void apply(drink(state));
-    const { id, kind } = item, result = gather(state, { id, kind });
+    if (item.kind === "exit" || isEntrance(item)) return pass(item);
+    const { id } = item, kind = item.kind as NodeKind, result = gather(state, { id, kind });
     // Zegar rusza razem z pracą, a nie dopiero po niej.
     if (result.state !== state) view.setTime(result.state.minute);
     const { action: verb, minutes } = gatherNodes[kind];
@@ -303,7 +347,7 @@ function start(): void {
       await pause(motion.matches ? 30 : 1300);
       hud.setWork(null);
     }
-    const taken = result.state.gathered[state.zone]?.includes(item.id) ?? false;
+    const taken = result.state.gathered[placeKey(state)]?.includes(item.id) ?? false;
     if (taken) {
       if (item.kind === "palm" || item.kind === "tree") await view.chop(item, player);
       else view.remove(item.id);
@@ -328,6 +372,15 @@ function start(): void {
   window.addEventListener("keydown", (e) => { if ((e.code === "KeyE" || e.code === "Space") && !e.repeat && !(e.target instanceof HTMLButtonElement)) void act(); });
   /** Skąd wybiega zwierzę: z przodu, trochę z boku, żeby gracz go nie zasłaniał. */
   function ambush(): Point {
+    if (state.site !== null) {
+      // W labiryncie zwierzę nadbiega korytarzem, więc najpierw patrzymy w jego stronę.
+      const ways = [9, 6, 3.5].flatMap((away) => Array.from({ length: 24 }, (_, i) => ({ x: player.x + Math.sin((i * Math.PI) / 12) * away, z: player.z + Math.cos((i * Math.PI) / 12) * away })));
+      const from = ways.find((spot) => world.walker.clearLine(player, spot)) ?? ways.at(-1)!;
+      // Trochę z ukosa, żeby postać nie zasłaniała zwierzęcia.
+      const angle = Math.atan2(from.x - player.x, from.z - player.z) + 0.4;
+      view.lookAt(player, { x: player.x + Math.sin(angle), z: player.z + Math.cos(angle) });
+      return from;
+    }
     const way = inFront(), facing = Math.atan2(way.x, way.z);
     const spots = [11, 8, 5.5].flatMap((away) => [0.42, -0.42, 0.6, -0.6, 0.25, -0.25].map((side) => ({ x: player.x + Math.sin(facing + side) * away, z: player.z + Math.cos(facing + side) * away })));
     return spots.find((spot) => world.walker.clearLine(player, spot)) ?? spots.at(-6)!;
@@ -336,7 +389,7 @@ function start(): void {
   async function sleep(): Promise<void> {
     if (busy || state.status !== "playing") return;
     busy = true;
-    element("fade-text").textContent = hasNearby(state, "shelter") ? "Śpisz w schronieniu…" : "Noc pod gołym niebem…";
+    element("fade-text").textContent = state.site !== null ? "Śpisz na zimnej podłodze…" : hasNearby(state, "shelter") ? "Śpisz w schronieniu…" : "Noc pod gołym niebem…";
     fade.classList.add("on");
     element("night").hidden = true;
     await pause(motion.matches ? 30 : 1500);
@@ -355,9 +408,9 @@ function start(): void {
     }
     apply(result);
     // Jedzenie odrosło na tym heksie, więc ustawiamy je na nowo, póki trwa zaciemnienie.
-    if (state.status === "playing" && result.events.some((e) => e.type === "foodRegrown" && e.zones.includes(state.zone))) {
+    if (state.status === "playing" && result.events.some((e) => e.type === "foodRegrown" && e.zones.includes(placeKey(state)))) {
       const way = inFront();
-      world = load(state.zone);
+      world = load();
       show(Math.atan2(-way.x, -way.z));
     }
     fade.classList.remove("on");
@@ -380,7 +433,7 @@ function start(): void {
   resize();
   window.addEventListener("resize", resize);
   apply({ state, events: [] });
-  if (saved) hud.say(`Wracasz na wyspę. Dzień ${state.day}.`);
+  if (saved) hud.say(`Wracasz do gry. Dzień ${state.day}.`);
   const touch = window.matchMedia("(pointer: coarse)").matches;
   let hint = touch ? "Lewy kciuk: chodzenie. Przeciągnij po prawej stronie, żeby się rozejrzeć." : "WASD: chodzenie. Mysz: rozglądanie. E: akcja.";
 
@@ -394,11 +447,11 @@ function start(): void {
       if (o.id === "campfire" && countItem(state, "fish") > 0) return { verb: "Ugotuj", detail: `Ryba · ${duration(recipes.cookedFish.minutes)}`, run: () => void make("cookedFish") };
       if (o.id !== "raft") continue;
       if (isRaftReady(state)) return { verb: "Odpłyń", detail: "Tratwa gotowa", run: () => void sail() };
-      const id = (["wood", "rope"] as const).find((id) => state.raft[id] < RAFT.materials[id] && countItem(state, id) > 0);
+      const id = raftMaterials.find((id) => state.raft[id] < RAFT.materials[id] && countItem(state, id) > 0);
       if (id) return { verb: "Dołóż", detail: `${items[id].name} · ${duration(MINUTES.supplyRaft)}`, run: () => void supply(id) };
       // Jedzenie proponujemy na końcu, bo wcześniej może się bardziej przydać graczowi.
-      const food = (["cookedFish", "coconut"] as const).find((id) => countItem(state, id) > 0);
-      if (food && state.raft.food < RAFT.food && (["wood", "rope"] as const).every((id) => state.raft[id] >= RAFT.materials[id])) return { verb: "Zapakuj", detail: `${items[food].name} · zapas ${state.raft.food}/${RAFT.food}`, run: () => pack(food) };
+      const food = (["cookedFish", "cannedFood", "coconut"] as const).find((id) => countItem(state, id) > 0);
+      if (food && state.raft.food < raftFoodNeeded(state) && raftMaterials.every((id) => state.raft[id] >= RAFT.materials[id])) return { verb: "Zapakuj", detail: `${items[food].name} · zapas ${state.raft.food}/${raftFoodNeeded(state)}`, run: () => pack(food) };
     }
     return null;
   };
@@ -406,25 +459,35 @@ function start(): void {
   /** Sprawdza, co jest w zasięgu, i ustawia przycisk oraz podpowiedź. */
   const lookAround = () => {
     const { side, distance } = nearestSide(player);
-    const beyond = distance < EDGE ? neighborOf(state.zone, side) : null;
+    const beyond = state.site === null && distance < EDGE ? neighborOf(state.zone, side) : null;
     target = world.walker.nearest(player);
     exit = beyond;
     view.setTarget(target);
     const job = target ? null : findErrand();
     errand = job?.run ?? null;
     if (target?.kind === "water") hud.setAction({ verb: "Pij", detail: `Słodka woda · ${duration(MINUTES.drink)}` });
+    else if (target?.kind === "exit") hud.setAction({ verb: "Wyjdź", detail: `${zoneAt(state.zone).name} · ${duration(MINUTES.site)}` });
+    else if (target && isEntrance(target)) hud.setAction({ verb: "Wejdź", detail: siteAt(target.site).name });
     else if (target) {
-      const { action: verb, name, minutes } = gatherNodes[target.kind];
+      const { action: verb, name, minutes } = gatherNodes[target.kind as NodeKind];
       hud.setAction({ verb, detail: `${name} · ${duration(minutes)}` });
     } else if (job) hud.setAction(job);
     else hud.setAction(beyond === null ? null : { verb: "Idź dalej", detail: duration(MINUTES.move) });
     const name = beyond === null ? "" : state.discovered[beyond] ? zoneAt(beyond).name : "nieznane miejsce";
-    hud.setNotice(beyond === null ? hint : `Skraj mapy. Dalej na ${sides[side]}: ${name}.`);
-    const snake = world.walker.snakeAt(player);
-    if (snake) {
-      world.walker.remove(snake.id);
-      view.remove(snake.id);
-      apply(snakeBite(state, snake.id));
+    const inside = world.field.place === "site" ? world.field : null;
+    if (inside) hud.setNotice(`${countItem(state, "flashlight") > 0 ? "🔦 Latarka świeci" : state.light > 0 ? `🔥 Światło: ${Math.ceil(state.light)} min` : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}`);
+    else hud.setNotice(beyond === null ? hint : `Skraj mapy. Dalej na ${sides[side]}: ${name}.`);
+    const hazard = world.walker.hazardAt(player);
+    if (hazard) {
+      world.walker.remove(hazard.id);
+      view.remove(hazard.id);
+      apply(stepOn(state, hazard));
+    }
+    if (world.field.place === "hex") for (const o of world.field.entrances) {
+      if (spotted.has(o.site) || distanceTo(o) > SPOTTED) continue;
+      spotted.add(o.site);
+      const side = (Math.round(Math.atan2(o.z - player.z, o.x - player.x) / (Math.PI / 4)) + 8) % 8;
+      hud.say(`👀 Na ${directions[side]} coś widać: ${siteAt(o.site).name}`);
     }
   };
 
@@ -475,10 +538,11 @@ function start(): void {
     }
     document.body.dataset.pos = `${player.x.toFixed(1)},${player.z.toFixed(1)}`;
     document.body.dataset.zone = String(state.zone);
+    document.body.dataset.site = String(state.site ?? "");
     frames++;
     if (now - since >= 1000) {
       const { triangles, drawCalls } = view.stats();
-      debug.textContent = `${Math.round((frames * 1000) / (now - since))} kl./s\n${triangles} trójkątów\n${drawCalls} draw calls\nheks ${state.zone}: ${document.body.dataset.pos}`;
+      debug.textContent = `${Math.round((frames * 1000) / (now - since))} kl./s\n${triangles} trójkątów\n${drawCalls} draw calls\nheks ${state.zone}${state.site === null ? "" : `, miejsce ${state.site}`}: ${document.body.dataset.pos}`;
       frames = 0;
       since = now;
     }

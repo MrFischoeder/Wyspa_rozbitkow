@@ -2,7 +2,7 @@ import type { ItemId } from "./items";
 
 /** Liczby do balansu, które nie należą do konkretnego przedmiotu, strefy ani pogody. */
 export const MAX_STAT = 100;
-export const INVENTORY_SLOTS = 12;
+export const INVENTORY_SLOTS = 15;
 
 export const START = {
   zone: 0,
@@ -30,9 +30,18 @@ export const PER_HOUR = {
 };
 export type Effort = keyof typeof PER_HOUR;
 
-export const MINUTES = { move: 20, rest: 120, drink: 5, supplyRaft: 10, packFood: 2 };
+export const MINUTES = { move: 20, rest: 120, drink: 5, supplyRaft: 10, packFood: 2, site: 5 };
 
-export const SNAKE_BITE = { min: 5, max: 19 };
+/** Światło w jaskiniach i ruinach. */
+export const LIGHT = {
+  /** Tyle minut pali się jedna pochodnia, czyli dwie minuty marszu. Na zewnątrz jest zgaszona. */
+  torch: 60,
+  /** Od tylu minut gra ostrzega, że światło się kończy. */
+  low: 12,
+};
+/** Marsz po ciemku: szansa w procentach na każdą minutę i obrażenia. */
+export const DARK = { chance: 14, minDamage: 3, maxDamage: 8 };
+
 export const DRINK_THIRST = 40;
 
 /** Z tylu metrów działa schronienie i ognisko oraz da się budować tratwę. */
@@ -55,8 +64,12 @@ export const NIGHT = {
 };
 
 export const RAFT = {
-  materials: { wood: 20, rope: 5 },
+  materials: { wood: 20, rope: 5, tar: 4 },
   /** Zapas na drogę, liczony w sytości. To 6 gotowanych ryb albo 15 kokosów. */
   food: 360,
+  /** Tyle wystarczy z kompasem. */
+  foodWithCompass: 240,
   tools: ["axe", "knife", "fishingRod"] satisfies ItemId[],
 };
+export type RaftMaterial = keyof typeof RAFT.materials;
+export const raftMaterials = Object.keys(RAFT.materials) as RaftMaterial[];

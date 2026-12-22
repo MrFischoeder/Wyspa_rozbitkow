@@ -2,7 +2,9 @@ import type { Effort } from "./balance";
 import type { ItemId } from "./items";
 
 /** Rzeczy na mapie, które można zabrać. */
-export type NodeKind = "palm" | "tree" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine";
+export type NodeKind = "palm" | "tree" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
+  // Tylko we wnętrzach.
+  | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker";
 
 export interface GatherNode {
   name: string;
@@ -37,4 +39,11 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   berryBush: { name: "Jagody", action: "Zbierz", minutes: 15, effort: "light", gives: ["berries"], min: 2, max: 3, regrowDays: 6 },
   leafPlant: { name: "Duże liście", action: "Zbierz", minutes: 15, effort: "light", gives: ["leaf"], min: 2, max: 3 },
   vine: { name: "Liana", action: "Zerwij", minutes: 25, effort: "hard", gives: ["rope"], min: 1, max: 1 },
+  tar: { name: "Smoła", action: "Zbierz", minutes: 15, effort: "light", gives: ["tar"], min: 1, max: 1 },
+  urn: { name: "Urna", action: "Zajrzyj", minutes: 5, effort: "light", gives: ["rope", "tar", "torch"], min: 1, max: 1 },
+  altar: { name: "Ołtarz", action: "Zabierz", minutes: 10, effort: "light", gives: ["obsidian"], min: 1, max: 1 },
+  barrel: { name: "Beczka", action: "Otwórz", minutes: 5, effort: "light", gives: ["rope", "tar", "water"], min: 1, max: 1 },
+  strongbox: { name: "Skrzynia kapitana", action: "Otwórz", minutes: 10, effort: "light", gives: ["compass"], min: 1, max: 1 },
+  crate: { name: "Skrzynka wojskowa", action: "Otwórz", minutes: 5, effort: "light", gives: ["cannedFood", "cannedFood", "medkit"], min: 1, max: 1 },
+  locker: { name: "Szafka oficera", action: "Otwórz", minutes: 10, effort: "light", gives: ["flashlight"], min: 1, max: 1 },
 };

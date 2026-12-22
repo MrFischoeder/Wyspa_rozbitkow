@@ -2,14 +2,16 @@ import { type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMateria
 import { CLOCK, RAFT } from "../game/data/balance";
 import type { Building, GameState, Place } from "../game/state";
 import { createCampfire, createFlames, createRaft, createShelter } from "../models/camp";
-import type { Field } from "./field";
+import type { Ground } from "./field";
 import type { Point } from "./hex";
 import { palette } from "./palette";
 
 export interface CampView {
   object: Group;
+  /** Jedyne ruchome światło w grze: ognisko albo pochodnia gracza. */
+  light: PointLight;
   /** Ustawia budowle z bieżącego heksu. */
-  show(field: Field, buildings: readonly Building[], raft: GameState["raft"], zone: number): void;
+  show(field: Ground, buildings: readonly Building[], raft: GameState["raft"], zone: number | null): void;
   /** Ogień migocze i po zmierzchu oświetla okolicę. */
   update(now: number, minute: number, player: Point, still: boolean): void;
   /** Ustawia tratwę na wodzie podczas odpływania. Zwraca wysokość pokładu. */
@@ -25,7 +27,7 @@ export function createCampView(): CampView {
   object.add(standing, light);
   let fires: Mesh[] = [], raftMesh: Mesh | null = null;
 
-  const put = (geometry: BufferGeometry, place: Place, field: Field, look: MeshLambertMaterial | MeshBasicMaterial = material) => {
+  const put = (geometry: BufferGeometry, place: Place, field: Ground, look: MeshLambertMaterial | MeshBasicMaterial = material) => {
     const mesh = new Mesh(geometry, look);
     mesh.position.set(place.x, Math.max(0, field.heightAt(place.x, place.z)), place.z);
     mesh.rotation.y = place.turn;
@@ -35,6 +37,7 @@ export function createCampView(): CampView {
   };
   return {
     object,
+    light,
     show(field, buildings, raft, zone) {
       standing.clear();
       raftMesh?.geometry.dispose();
@@ -48,7 +51,7 @@ export function createCampView(): CampView {
           fires.push(put(flames, building, field, glow));
         }
       }
-      if (raft.place?.zone === zone) raftMesh = put(createRaft({ wood: raft.wood / RAFT.materials.wood, rope: raft.rope / RAFT.materials.rope, food: raft.food / RAFT.food }), raft.place, field);
+      if (raft.place?.zone === zone) raftMesh = put(createRaft({ wood: raft.wood / RAFT.materials.wood, rope: raft.rope / RAFT.materials.rope, food: Math.min(1, raft.food / RAFT.food) }), raft.place, field);
     },
     update(now, minute, player, still) {
       const distance = (fire: Mesh) => Math.hypot(fire.position.x - player.x, fire.position.z - player.z);
