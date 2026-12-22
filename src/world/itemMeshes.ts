@@ -1,0 +1,137 @@
+import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
+import { createCairn, createChest, createCoconut, createDriftwood, createRock, createShell, createSpire, createStone, createWreck } from "../models/objects";
+import { createBush, createFarPalm, createFarTree, createGrass, createJungleTree, createPalm, createStump } from "../models/plants";
+import type { FieldItem, ItemKind } from "./fieldItems";
+import type { Point } from "./hex";
+
+interface Model { near: BufferGeometry; far?: BufferGeometry; /** Dalej niż tyle metrów rzecz znika. */ range: number }
+
+/** Bliżej rysujemy pełne modele, dalej uproszczone. */
+const NEAR = 55;
+
+const createModels = (): Record<ItemKind, Model[]> => ({
+  palm: [{ height: 2.9, bend: 0.8, seed: 1 }, { height: 3.5, bend: 0.4, seed: 2 }].map((p) => ({ near: createPalm(p), far: createFarPalm(p), range: Infinity })),
+  tree: [{ height: 2.3, seed: 3 }, { height: 3.1, seed: 4 }].map((p) => ({ near: createJungleTree(p), far: createFarTree(p), range: Infinity })),
+  bush: [{ near: createBush({ seed: 7 }), range: 130 }],
+  grass: [{ near: createGrass({ seed: 8 }), range: 48 }],
+  rock: [{ near: createRock({ seed: 10 }), range: Infinity }],
+  spire: [{ near: createSpire({ seed: 11, height: 2.6 }), range: Infinity }],
+  driftwood: [{ near: createDriftwood({ seed: 12 }), range: 120 }],
+  stone: [{ near: createStone({ seed: 13 }), range: 60 }],
+  shell: [{ near: createShell(), range: 60 }],
+  coconut: [{ near: createCoconut(), range: 60 }],
+  chest: [{ near: createChest(), range: 200 }],
+  cairn: [{ near: createCairn(), range: Infinity }],
+  wreck: [{ near: createWreck({ seed: 21 }), range: Infinity }],
+});
+
+interface Batch { items: FieldItem[]; matrices: Float32Array; tints: Float32Array; near: InstancedMesh; far: InstancedMesh | null; range: number }
+
+export interface ItemMeshes {
+  object: Group;
+  /** Wybiera, co narysować. Woła się po ruchu albo obrocie kamery. */
+  update(player: Point, camera: Vector3, forward: Vector3, halfAngle: number): void;
+  remove(id: number): void;
+  /** Osobny model ścinanego drzewa, żeby mogło się przewrócić. */
+  single(item: FieldItem): Mesh;
+}
+
+export function createItemMeshes(items: readonly FieldItem[], gathered: ReadonlySet<number>): ItemMeshes {
+  const object = new Group(), helper = new Object3D(), color = new Color(), models = createModels();
+  const material = new MeshLambertMaterial({ vertexColors: true });
+  const removed = new Set(gathered), stumps: FieldItem[] = [];
+  const batches: Batch[] = [], batchOf = new Map<number, Batch>();
+
+  const instanced = (geometry: BufferGeometry, count: number, shadow: boolean) => {
+    const mesh = new InstancedMesh(geometry, material, count);
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    mesh.castShadow = shadow;
+    mesh.receiveShadow = true;
+    mesh.count = 0;
+    object.add(mesh);
+    return mesh;
+  };
+  const place = (item: FieldItem) => {
+    helper.position.set(item.x, item.y - 0.05, item.z);
+    helper.rotation.set(0, item.turn, 0);
+    helper.scale.setScalar(item.scale);
+    helper.updateMatrix();
+    return helper.matrix;
+  };
+
+  for (const kind of Object.keys(models) as ItemKind[]) {
+    models[kind].forEach((model, variant) => {
+      const mine = items.filter((o) => o.kind === kind && o.id % models[kind].length === variant);
+      if (mine.length === 0) return;
+      const batch: Batch = {
+        items: mine, range: model.range, matrices: new Float32Array(mine.length * 16), tints: new Float32Array(mine.length * 3),
+        near: instanced(model.near, mine.length, kind !== "grass"), far: model.far ? instanced(model.far, mine.length, false) : null,
+      };
+      mine.forEach((item, i) => {
+        place(item).toArray(batch.matrices, i * 16);
+        color.setScalar(0.85 + item.tint * 0.3).toArray(batch.tints, i * 3);
+        batchOf.set(item.id, batch);
+      });
+      batches.push(batch);
+    });
+  }
+
+  const isTree = (item: FieldItem) => item.kind === "palm" || item.kind === "tree";
+  const stumpMesh = instanced(createStump(), items.filter(isTree).length, true);
+  const refreshStumps = () => {
+    stumps.forEach((item, i) => { stumpMesh.setMatrixAt(i, place(item)); stumpMesh.setColorAt(i, color.setScalar(1)); });
+    stumpMesh.count = stumps.length;
+    stumpMesh.instanceMatrix.needsUpdate = true;
+    stumpMesh.instanceColor!.needsUpdate = true;
+  };
+  stumps.push(...items.filter((o) => removed.has(o.id) && isTree(o)));
+  refreshStumps();
+
+  const push = (mesh: InstancedMesh, batch: Batch, i: number) => {
+    const to = mesh.count++;
+    (mesh.instanceMatrix as BufferAttribute).array.set(batch.matrices.subarray(i * 16, i * 16 + 16), to * 16);
+    mesh.instanceColor!.array.set(batch.tints.subarray(i * 3, i * 3 + 3), to * 3);
+  };
+  return {
+    object,
+    update(player, camera, forward, halfAngle) {
+      const flat = Math.hypot(forward.x, forward.z) || 1, fx = forward.x / flat, fz = forward.z / flat, limit = Math.cos(Math.min(Math.PI, halfAngle));
+      for (const batch of batches) {
+        batch.near.count = 0;
+        if (batch.far) batch.far.count = 0;
+        batch.items.forEach((item, i) => {
+          if (removed.has(item.id)) return;
+          const distance = Math.hypot(item.x - player.x, item.z - player.z);
+          if (distance > batch.range) return;
+          // Wszystko blisko gracza rysujemy zawsze, bo rzuca cień nawet spoza kadru.
+          if (distance < NEAR) return push(batch.near, batch, i);
+          const dx = item.x - camera.x, dz = item.z - camera.z;
+          if ((dx * fx + dz * fz) / Math.hypot(dx, dz) > limit) push(batch.far ?? batch.near, batch, i);
+        });
+        for (const mesh of [batch.near, batch.far]) {
+          if (!mesh) continue;
+          // Do karty wysyłamy tylko użytą część bufora.
+          for (const [attribute, size] of [[mesh.instanceMatrix, 16], [mesh.instanceColor!, 3]] as const) {
+            attribute.clearUpdateRanges();
+            attribute.addUpdateRange(0, mesh.count * size);
+            attribute.needsUpdate = true;
+          }
+        }
+      }
+    },
+    remove(id) {
+      removed.add(id);
+      const item = items[id]!;
+      if (isTree(item)) { stumps.push(item); refreshStumps(); }
+    },
+    single(item) {
+      const mesh = new Mesh(batchOf.get(item.id)!.near.geometry, material);
+      mesh.position.set(item.x, item.y - 0.05, item.z);
+      mesh.rotation.y = item.turn;
+      mesh.scale.setScalar(item.scale);
+      return mesh;
+    },
+  };
+}

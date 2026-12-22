@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
+import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry } from "three";
 import { createRng } from "../game/rng";
 import { palette } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
@@ -101,4 +101,26 @@ export function createFlowers({ seed }: { seed: number }): BufferGeometry {
       part(new ConeGeometry(0.17, 0.13, 5), 0xffffff, { at: [x, h, z], rotate: [Math.PI, 0, 0] }),
     ];
   }).flat());
+}
+
+/** Uproszczona palma na dużą odległość. */
+export function createFarPalm({ height, bend }: { height: number; bend: number }): BufferGeometry {
+  const parts = [part(new CylinderGeometry(0.08, 0.15, height, 3, 1, true), palette.trunk, { at: [bend / 2, height / 2, 0], rotate: [0, 0, -Math.atan2(bend, height)] })];
+  parts.push(part(new ConeGeometry(1.45, 0.75, 5, 1, true), palette.palmLeaf, { at: [bend, height - 0.05, 0] }));
+  return merge(parts);
+}
+
+/** Uproszczone drzewo na dużą odległość. */
+export function createFarTree({ height }: { height: number }): BufferGeometry {
+  return merge([
+    part(new CylinderGeometry(0.13, 0.22, height, 3, 1, true), palette.trunkDark, { at: [0, height / 2, 0] }),
+    part(new OctahedronGeometry(1.25), palette.jungleLeaf, { at: [0, height + 0.4, 0], scale: [1.1, 0.8, 1.1] }),
+  ]);
+}
+
+export function createStump(): BufferGeometry {
+  return merge([
+    part(new CylinderGeometry(0.17, 0.22, 0.3, 6, 1, true), palette.trunkDark, { at: [0, 0.12, 0] }),
+    part(new CylinderGeometry(0.17, 0.17, 0.02, 6), palette.plank, { at: [0, 0.27, 0] }),
+  ]);
 }

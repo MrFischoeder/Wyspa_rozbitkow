@@ -9,20 +9,19 @@
     <title>Wyspa Rozbitków</title>
   </head>
   <body>
-    <canvas id="scene" aria-hidden="true"></canvas>
+    <canvas id="scene" aria-label="Widok wyspy"></canvas>
+    <div id="stick" aria-hidden="true"><div id="knob"></div></div>
     <header id="top">
-      <h1>Wyspa Rozbitków</h1>
-      <p id="progress"></p>
+      <div id="where"><h1 id="place-name">Wczytuję wyspę…</h1><p id="day"></p></div>
+      <div id="stats"><span id="energy" title="Energia"></span><span id="health" title="Zdrowie"></span><span id="hunger" title="Głód"></span><span id="thirst" title="Pragnienie"></span></div>
+      <div id="bag" role="group" aria-label="Ekwipunek"></div>
     </header>
-    <div id="pins"></div>
-    <main id="place" aria-live="polite">
-      <div>
-        <h2 id="place-name">Wczytuję wyspę…</h2>
-        <p id="place-text"></p>
-        <p id="hint"></p>
-      </div>
-      <button id="recenter" type="button" aria-label="Pokaż postać" title="Pokaż postać">🎯</button>
-    </main>
+    <button id="sleep" type="button" hidden>🌙 Śpij</button>
+    <div id="messages"><p id="notice" role="status"></p><div id="log" aria-live="polite"></div></div>
+    <button id="action" type="button" hidden><b id="action-verb"></b><span id="action-name"></span></button>
+    <div id="end" role="alertdialog" aria-labelledby="end-title" hidden>
+      <div><h2 id="end-title">Nie udało się przetrwać</h2><p id="end-text"></p><button id="again" type="button">Zacznij od nowa</button></div>
+    </div>
     <p id="version"></p>
     <pre id="debug" hidden></pre>
     <script type="module" src="/src/main.ts"></script>

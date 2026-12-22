@@ -1,12 +1,20 @@
 import "./ui/style.css";
-import { move } from "./game/actions";
-import { MAX_ENERGY, MAX_STAT } from "./game/data/balance";
-import { isAdjacent, zoneAt, zones } from "./game/data/zones";
-import { newGame, type GameState } from "./game/state";
-import { createPins } from "./ui/pins";
-import { createIslandView } from "./world/view";
+import { consume, gather } from "./game/actions";
+import { gatherNodes } from "./game/data/nodes";
+import { endDay } from "./game/night";
+import { newGame } from "./game/state";
+import type { TurnResult } from "./game/turn";
+import { createControls } from "./ui/controls";
+import { createHud, describe } from "./ui/hud";
+import { createField } from "./world/field";
+import { scatterField } from "./world/fieldItems";
+import { startField } from "./world/fields";
+import { createFieldView } from "./world/fieldView";
+import { nearestSide, sides, type Point } from "./world/hex";
+import { createWalker, WALK_SPEED } from "./world/walker";
 
 const DEFAULT_SEED = 7;
+const EDGE_NOTICE = 9;
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -16,111 +24,110 @@ function element<T extends HTMLElement>(id: string): T {
 
 element("version").textContent = __APP_VERSION__;
 
-// Budowanie wyspy zajmuje chwilę, więc najpierw pozwalamy narysować napis „Wczytuję wyspę…”.
+// Budowanie mapy zajmuje chwilę, więc najpierw pozwalamy narysować napis „Wczytuję wyspę…”.
 requestAnimationFrame(() => setTimeout(() => {
   try {
     start();
   } catch (error) {
     console.error(error);
     element("place-name").textContent = "Nie udało się wyświetlić wyspy";
-    element("place-text").textContent = "Ta przeglądarka nie potrafi pokazać grafiki 3D. Spróbuj w aktualnym Chrome.";
+    element("day").textContent = "Ta przeglądarka nie potrafi pokazać grafiki 3D. Spróbuj w aktualnym Chrome.";
   }
 }));
 
 function start(): void {
   const params = new URLSearchParams(location.search);
-  const seed = Number(params.get("seed") ?? DEFAULT_SEED);
-  let state = newGame(Number.isSafeInteger(seed) ? seed : DEFAULT_SEED);
-  let walking = false;
+  const number = (name: string, fallback: number) => { const n = Number(params.get(name) ?? NaN); return Number.isFinite(n) ? n : fallback; };
+  let state = newGame(Math.trunc(number("seed", DEFAULT_SEED)));
 
+  const field = createField(startField(state.seed));
+  const items = scatterField(field), walker = createWalker(field, items);
+  // ?x=..&z=..&kat=.. ustawia postać w dowolnym miejscu, do testów i zrzutów ekranu.
+  let player: Point = { x: number("x", field.start.x), z: number("z", field.start.z) };
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const canvas = element<HTMLCanvasElement>("scene");
-  const view = createIslandView(canvas, state.seed, state.zone, () => motion.matches);
-  const pins = createPins(element("pins"), (zone) => void go(zone));
-  const hint = element("hint");
+  const view = createFieldView(canvas, field, items, new Set(state.gathered[state.zone] ?? []), walker.insideRock, () => motion.matches, number("kat", 200) * (Math.PI / 180));
+  const controls = createControls(canvas, element("stick"), element("knob"));
+  const action = element<HTMLButtonElement>("action");
+  let target: ReturnType<typeof walker.nearest> = null;
+  let busy = false;
 
-  const showPlace = () => {
-    const { name, description } = zoneAt(state.zone);
-    element("place-name").textContent = name;
-    element("place-text").textContent = description;
-    element("progress").textContent = `Odkryte miejsca: ${state.discovered.filter(Boolean).length} z ${zones.length}`;
-    document.body.dataset.zone = String(state.zone);
-    view.setTargets(pins.show(state.zone, state.discovered, !walking));
-  };
-
-  async function go(zone: number): Promise<void> {
-    if (walking || zone === state.zone) return;
-    if (!isAdjacent(state.zone, zone)) {
-      hint.textContent = `${state.discovered[zone] ? zoneAt(zone).name : "To miejsce"}: za daleko na jeden marsz.`;
-      return;
+  const apply = (result: TurnResult): boolean => {
+    state = result.state;
+    for (const event of result.events) { const text = describe(event); if (text) hud.say(text); }
+    hud.update(state);
+    if (state.status === "lost") {
+      element("end-text").textContent = `Twoja przygoda skończyła się w ${state.day}. dniu.`;
+      element("end").hidden = false;
+      element("again").focus();
     }
-    const from = state.zone;
-    state = explore(state, zone);
-    hint.textContent = "";
-    walking = true;
-    view.setTargets(pins.show(from, state.discovered, false));
-    view.reveal(zone);
-    await view.walk(from, zone);
-    walking = false;
-    showPlace();
-  }
+    return !result.events.some((e) => e.type === "actionRejected");
+  };
+  const hud = createHud(element, (id) => apply(consume(state, id)));
 
-  // ?odkryta pokazuje od razu całą wyspę, żeby łatwo ocenić jej wygląd.
-  if (params.has("odkryta")) state = { ...state, discovered: zones.map(() => true) };
-  state.discovered.forEach((known, zone) => { if (known) view.reveal(zone); });
-  showPlace();
-  hint.textContent = "Dotknij znacznika, żeby tam pójść. Przeciągnij, żeby obrócić widok.";
-  element("recenter").addEventListener("click", () => view.recenter());
-  handleTaps(canvas, (x, y) => { const zone = view.pick(x, y); if (zone !== null) void go(zone); });
-  canvas.addEventListener("pointermove", (e) => {
-    if (e.pointerType !== "mouse" || e.buttons > 0) return;
-    const zone = view.pick(e.clientX, e.clientY);
-    pins.point(zone);
-    canvas.style.cursor = !walking && zone !== null && isAdjacent(state.zone, zone) ? "pointer" : "";
-  });
+  async function act(): Promise<void> {
+    if (!target || busy || state.status !== "playing") return;
+    const item = target, result = gather(state, item);
+    if (result.state === state) return void apply(result);
+    if (gatherNodes[item.kind].energy > 0) {
+      busy = true;
+      action.disabled = true;
+      await view.chop(item, player);
+      action.disabled = false;
+      busy = false;
+    } else view.remove(item.id);
+    walker.remove(item.id);
+    apply(result);
+  }
+  action.addEventListener("click", () => void act());
+  window.addEventListener("keydown", (e) => { if ((e.code === "KeyE" || e.code === "Space") && !e.repeat && !(e.target instanceof HTMLButtonElement)) void act(); });
+  element("sleep").hidden = false;
+  element("sleep").addEventListener("click", () => { if (!busy) apply(endDay(state)); });
+  element("again").addEventListener("click", () => location.reload());
 
   const resize = () => view.resize(window.innerWidth, window.innerHeight);
   resize();
   window.addEventListener("resize", resize);
+  hud.update(state);
+  const touch = window.matchMedia("(pointer: coarse)").matches;
+  let hint = touch ? "Lewy kciuk: chodzenie. Przeciągnij po prawej stronie, żeby się rozejrzeć." : "WASD: chodzenie. Mysz: rozglądanie. E: akcja.";
 
   const debug = element("debug");
   debug.hidden = !params.has("debug");
-  let frames = 0;
-  let since = performance.now();
+  let frames = 0, since = performance.now(), last = since, walked = 0;
+
   const loop = (now: number) => {
-    view.render(now / 1000);
-    pins.place(view.project);
+    const dt = Math.min(0.4, Math.max(0.001, (now - last) / 1000));
+    last = now;
+    const looked = controls.takeLook();
+    view.look(-looked.x * 0.006, looked.y * 0.004);
+    const wish = controls.direction(), from = player;
+    if (!busy && state.status === "playing" && (wish.x !== 0 || wish.y !== 0)) {
+      const direction = view.toWorld(wish.x, wish.y);
+      // Krótkie kroki, żeby przy słabej płynności nie przeskakiwać przez przeszkody.
+      for (let left = dt; left > 0; left -= 0.05) player = walker.step(player, direction, Math.min(left, 0.05));
+    }
+    const moved = Math.min(WALK_SPEED * dt, Math.hypot(player.x - from.x, player.z - from.z));
+    walked += moved;
+    if (walked > 12) hint = "";
+
+    target = busy ? null : walker.nearest(player);
+    view.setTarget(target);
+    if (!busy) hud.setAction(target?.kind ?? null);
+    const { side, distance } = nearestSide(player);
+    hud.setNotice(distance < EDGE_NOTICE ? `Skraj mapy. Dalej, na ${sides[side]}, powstanie następny heks.` : hint);
+
+    view.render(now / 1000, dt, player, moved);
     document.body.dataset.ready = "true";
+    document.body.dataset.pos = `${player.x.toFixed(1)},${player.z.toFixed(1)}`;
     frames++;
     if (now - since >= 1000) {
       const { triangles, drawCalls } = view.stats();
-      debug.textContent = `${Math.round((frames * 1000) / (now - since))} kl./s\n${triangles} trójkątów\n${drawCalls} draw calls`;
+      debug.textContent = `${Math.round((frames * 1000) / (now - since))} kl./s\n${triangles} trójkątów\n${drawCalls} draw calls\n${document.body.dataset.pos}`;
       frames = 0;
       since = now;
     }
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
-}
-
-/** Etap 2 to zwiedzanie: przed każdym ruchem siły wracają, bo nie ma jeszcze przycisków do jedzenia i snu. */
-function explore(state: GameState, zone: number): GameState {
-  return move({ ...state, energy: MAX_ENERGY, health: MAX_STAT }, zone).state;
-}
-
-/** Odróżnia dotknięcie od przeciągania i gestu dwoma palcami. */
-function handleTaps(canvas: HTMLCanvasElement, onTap: (x: number, y: number) => void): void {
-  const down = new Map<number, { x: number; y: number }>();
-  let gesture = false;
-  canvas.addEventListener("pointerdown", (e) => {
-    if (down.size === 0) gesture = false;
-    down.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (down.size > 1) gesture = true;
-  });
-  canvas.addEventListener("pointerup", (e) => {
-    const from = down.get(e.pointerId);
-    down.delete(e.pointerId);
-    if (from && !gesture && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 10) onTap(e.clientX, e.clientY);
-  });
-  canvas.addEventListener("pointercancel", (e) => down.delete(e.pointerId));
 }

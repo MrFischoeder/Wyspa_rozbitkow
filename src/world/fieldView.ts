@@ -1,0 +1,178 @@
+import { AmbientLight, CircleGeometry, DirectionalLight, Fog, HemisphereLight, Mesh, MeshBasicMaterial, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer } from "three";
+import { createCastaway } from "../models/objects";
+import type { Field } from "./field";
+import type { FieldItem } from "./fieldItems";
+import { createGround } from "./ground";
+import type { Point } from "./hex";
+import { createItemMeshes } from "./itemMeshes";
+import { palette } from "./palette";
+import { createSky } from "./sky";
+import { createSea, waterTime } from "./water";
+
+export interface FieldView {
+  /** Rysuje klatkę. `moved` to droga przebyta od poprzedniej klatki. */
+  render(now: number, dt: number, player: Point, moved: number): void;
+  resize(width: number, height: number): void;
+  /** Obrót kamery w radianach. */
+  look(yaw: number, pitch: number): void;
+  /** Zamienia wychylenie joysticka na kierunek na mapie. */
+  toWorld(x: number, y: number): Point;
+  setTarget(item: FieldItem | null): void;
+  /** Rąbie drzewo i spełnia obietnicę, gdy drzewo upadnie. */
+  chop(item: FieldItem, player: Point): Promise<void>;
+  remove(id: number): void;
+  stats(): { triangles: number; drawCalls: number };
+}
+
+const DISTANCE = 6.4;
+const EYE = 1.7;
+const CHOPS = 3;
+const CHOP_SECONDS = 0.55;
+const FALL_SECONDS = 1.1;
+const SHADOW_REACH = 42;
+
+export function createFieldView(canvas: HTMLCanvasElement, field: Field, items: readonly FieldItem[], gathered: ReadonlySet<number>, insideRock: (x: number, y: number, z: number) => boolean, reducedMotion: () => boolean, startYaw: number): FieldView {
+  const renderer = new WebGLRenderer({ canvas, antialias: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  const scene = new Scene();
+  // Lekkie zamglenie działa dopiero za krawędzią heksu i łączy morze z niebem.
+  scene.fog = new Fog(palette.skyHorizon, 500, 2300);
+
+  const sun = new DirectionalLight(palette.sun, 2.5);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1536, 1536);
+  Object.assign(sun.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: 220 });
+  sun.shadow.normalBias = 0.08;
+  scene.add(new HemisphereLight(palette.skyLight, palette.groundLight, 1.5), new AmbientLight(0xffffff, 0.35), sun, sun.target);
+
+  const sky = createSky(field.seed), meshes = createItemMeshes(items, gathered);
+  scene.add(sky, createGround(field), createSea(field), meshes.object);
+
+  const castaway = createCastaway();
+  castaway.group.scale.setScalar(0.92);
+  castaway.group.rotation.y = startYaw + Math.PI;
+  const blob = new Mesh(new CircleGeometry(0.45, 14).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
+  blob.position.y = 0.07;
+  castaway.group.add(blob);
+  scene.add(castaway.group);
+
+  const markerMaterial = new MeshBasicMaterial({ color: palette.marker, transparent: true, depthWrite: false, depthTest: false });
+  const marker = new Mesh(new RingGeometry(0.82, 1, 28).rotateX(-Math.PI / 2), markerMaterial);
+  marker.visible = false;
+  scene.add(marker);
+
+  const camera = new PerspectiveCamera(58, 1, 0.3, 5200);
+  // Kamera stoi za postacią. Kąt 0 oznacza patrzenie na północ.
+  let yaw = startYaw, pitch = 0.24, stride = 0, reach = DISTANCE;
+  let work: { item: FieldItem; time: number; tree: Mesh | null; axis: Vector3; done: () => void } | null = null;
+  const drawn = { x: Infinity, z: 0, yaw: 0 }, shaded = { x: Infinity, z: 0 };
+  const eye = new Vector3(), look = new Vector3(), forward = new Vector3();
+  const height = (p: Point) => Math.max(field.heightAt(p.x, p.z), -0.7);
+  const turnTo = (angle: number, amount: number) => {
+    const turn = angle - castaway.group.rotation.y;
+    castaway.group.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * amount;
+  };
+
+  const stepWork = (dt: number) => {
+    if (!work) return;
+    work.time += reducedMotion() ? 10 : dt;
+    const chopping = CHOPS * CHOP_SECONDS;
+    if (work.time < chopping) return castaway.swing((work.time % CHOP_SECONDS) / CHOP_SECONDS);
+    if (!work.tree) {
+      castaway.relax();
+      work.tree = meshes.single(work.item);
+      meshes.remove(work.item.id);
+      scene.add(work.tree);
+      drawn.x = shaded.x = Infinity;
+    }
+    const t = Math.min(1, (work.time - chopping) / FALL_SECONDS);
+    work.tree.setRotationFromAxisAngle(work.axis, t * t * 1.5);
+    work.tree.rotateY(work.item.turn);
+    if (t >= 1) {
+      scene.remove(work.tree);
+      const { done } = work;
+      work = null;
+      done();
+    }
+  };
+
+  const last = { x: Infinity, z: 0 };
+  return {
+    render(now, dt, player, moved) {
+      if (!reducedMotion()) waterTime.value = now;
+      const y = height(player);
+      castaway.group.position.set(player.x, y, player.z);
+      if (moved > 0.001) {
+        const facing = Math.atan2(player.x - last.x, player.z - last.z);
+        if (Number.isFinite(facing) && last.x !== Infinity) turnTo(facing, Math.min(1, dt * 12));
+        stride += moved * 2.6;
+        castaway.pose(stride);
+        // Kamera sama powoli wraca za plecy, więc da się grać jednym kciukiem.
+        const behind = castaway.group.rotation.y + Math.PI - yaw, turn = Math.atan2(Math.sin(behind), Math.cos(behind));
+        if (Math.abs(turn) < 2.2) yaw += turn * Math.min(1, dt * 0.9) * Math.min(1, moved / dt / 3);
+      } else if (!work) castaway.pose(null);
+      last.x = player.x; last.z = player.z;
+      stepWork(dt);
+
+      look.set(player.x, y + EYE, player.z);
+      eye.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+      // Gdy za plecami jest skała, kamera podjeżdża bliżej, a potem powoli wraca.
+      let free = 1.6;
+      while (free < DISTANCE && !insideRock(look.x + eye.x * (free + 0.3), look.y + eye.y * (free + 0.3), look.z + eye.z * (free + 0.3))) free += 0.3;
+      reach = Math.min(free, DISTANCE, reach + dt * 5);
+      eye.multiplyScalar(reach).add(look);
+      eye.y = Math.max(eye.y, Math.max(0, field.heightAt(eye.x, eye.z)) + 0.7);
+      camera.position.copy(eye);
+      look.y += 0.75;
+      camera.lookAt(look);
+      sky.position.set(eye.x, 0, eye.z);
+
+      if (Math.hypot(player.x - drawn.x, player.z - drawn.z) > 1.5 || Math.abs(yaw - drawn.yaw) > 0.05) {
+        Object.assign(drawn, { x: player.x, z: player.z, yaw });
+        const halfWidth = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
+        meshes.update(player, camera.position, camera.getWorldDirection(forward), halfWidth + 0.2);
+      }
+      // Cienie obejmują tylko okolicę gracza i odświeżają się co kilka kroków.
+      if (Math.hypot(player.x - shaded.x, player.z - shaded.z) > 4) {
+        Object.assign(shaded, { x: player.x, z: player.z });
+        sun.target.position.set(player.x, y, player.z);
+        sun.position.set(player.x - 55, y + 85, player.z + 45);
+        renderer.shadowMap.needsUpdate = true;
+      }
+      markerMaterial.opacity = reducedMotion() ? 0.85 : 0.65 + Math.sin(now * 4) * 0.25;
+      renderer.render(scene, camera);
+    },
+    resize(width, heightPx) {
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(width, heightPx, false);
+      camera.aspect = width / heightPx;
+      camera.fov = width < heightPx ? 66 : 54;
+      camera.updateProjectionMatrix();
+      drawn.x = Infinity;
+    },
+    look(dYaw, dPitch) {
+      yaw += dYaw;
+      pitch = Math.min(1.1, Math.max(-0.12, pitch + dPitch));
+    },
+    toWorld: (x, y) => ({ x: x * Math.cos(yaw) + y * Math.sin(yaw), z: -x * Math.sin(yaw) + y * Math.cos(yaw) }),
+    setTarget(item) {
+      marker.visible = item !== null;
+      if (!item) return;
+      marker.position.set(item.x, item.y + 0.12, item.z);
+      marker.scale.setScalar(item.radius > 0 ? item.radius + 0.45 : 0.6);
+    },
+    chop(item, player) {
+      castaway.group.rotation.y = Math.atan2(item.x - player.x, item.z - player.z);
+      // Drzewo upada od gracza: oś obrotu jest prostopadła do kierunku uderzenia.
+      const axis = new Vector3(item.z - player.z, 0, -(item.x - player.x)).normalize();
+      return new Promise((done) => { work = { item, time: 0, tree: null, axis, done }; });
+    },
+    remove(id) {
+      meshes.remove(id);
+      drawn.x = shaded.x = Infinity;
+    },
+    stats: () => ({ triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.calls }),
+  };
+}

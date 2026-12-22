@@ -9,7 +9,7 @@ import type { GameState } from "./state";
 export type Rejection =
   | "gameOver" | "noEnergy" | "notAdjacent" | "noFreshWater" | "missingItem" | "notFood"
   | "missingMaterials" | "needsCampfire" | "alreadyBuilt" | "inventoryFull"
-  | "raftHasEnough" | "raftIncomplete";
+  | "alreadyGathered" | "raftHasEnough" | "raftIncomplete";
 
 export type DamageCause = "animal" | "storm" | "hunger" | "thirst";
 

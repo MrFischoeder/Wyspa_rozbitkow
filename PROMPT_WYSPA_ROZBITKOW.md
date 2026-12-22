@@ -157,7 +157,11 @@ Ta decyzja ma pierwszeństwo przed opisem sterowania z rozdziału 6 i zmienia za
 - Energię zabiera przejście na sąsiedni heks oraz konkretna praca, np. rąbanie drewna.
 - Przejście na sąsiedni heks zmienia mapę.
 
-Do ustalenia przed kodowaniem: prawdziwe sześciokąty czy obecne kwadraty, oraz rola widoku całej wyspy.
+- Pola to prawdziwe sześciokąty. Każdy jest osobną, wielką mapą: przejście od krawędzi do krawędzi trwa parę minut (teraz 600 m, około 2,5 minuty).
+- Widać tylko heks, na którym stoi gracz. Na razie bez mgły nad nieodkrytymi miejscami i bez widoku całej wyspy.
+- Na heksie szuka się różnych rzeczy.
+
+Próbny heks, Plaża Rozbitków, jest gotowy (v0.4.0) i czeka na ocenę sterowania. Po akceptacji: przechodzenie między heksami i heksowy układ wyspy zamiast siatki 5×5, potem kolejne rodzaje terenu.
 
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 

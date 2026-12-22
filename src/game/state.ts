@@ -26,6 +26,8 @@ export interface GameState {
   thirst: number;
   inventory: InventorySlot[];
   weather: WeatherId;
+  /** Numery rzeczy zabranych lub ściętych na mapie, osobno dla każdej strefy. */
+  gathered: Record<number, number[]>;
   /** Materiały odłożone na tratwę. Nie ma ich już w ekwipunku. */
   raft: { wood: number; rope: number };
   /** Strefa, w której stoi budowla, albo null. Działa na całej wyspie. */
@@ -48,6 +50,7 @@ export function newGame(seed: number): GameState {
     thirst: MAX_STAT,
     inventory: START.items.map((slot) => ({ ...slot })),
     weather,
+    gathered: {},
     raft: { wood: 0, rope: 0 },
     buildings: { shelter: null, campfire: null },
     stats: { itemsCrafted: 0, distanceTraveled: 0, foodEaten: 0 },

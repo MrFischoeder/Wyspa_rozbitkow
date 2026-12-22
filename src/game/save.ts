@@ -5,7 +5,7 @@ import { zones } from "./data/zones";
 import { newGame, type GameState } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -53,7 +53,7 @@ function isInt(value: unknown, min: number, max: number = Number.MAX_SAFE_INTEGE
 
 function isPlayableState(value: unknown): value is GameState {
   if (!isRecord(value)) return false;
-  const { inventory, discovered, raft, buildings, stats } = value;
+  const { inventory, discovered, gathered, raft, buildings, stats } = value;
   const isZone = (id: unknown) => isInt(id, 0, zones.length - 1);
   return (
     value.status === "playing" &&
@@ -69,6 +69,7 @@ function isPlayableState(value: unknown): value is GameState {
     Array.isArray(discovered) && discovered.length === zones.length && discovered.every((d) => typeof d === "boolean") &&
     Array.isArray(inventory) && inventory.length <= INVENTORY_SLOTS &&
     inventory.every((slot) => isRecord(slot) && typeof slot.id === "string" && Object.hasOwn(items, slot.id) && isInt(slot.quantity, 1)) &&
+    isRecord(gathered) && Object.entries(gathered).every(([zone, ids]) => isZone(Number(zone)) && Array.isArray(ids) && ids.every((id) => isInt(id, 0))) &&
     isRecord(raft) && isInt(raft.wood, 0, RAFT.materials.wood) && isInt(raft.rope, 0, RAFT.materials.rope) &&
     isRecord(buildings) && [buildings.shelter, buildings.campfire].every((zone) => zone === null || isZone(zone)) &&
     isRecord(stats) && [stats.itemsCrafted, stats.distanceTraveled, stats.foodEaten].every((n) => isInt(n, 0))

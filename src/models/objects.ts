@@ -31,10 +31,63 @@ export function createWreck({ seed }: { seed: number }): BufferGeometry {
   return merge(parts);
 }
 
+export function createDriftwood({ seed }: { seed: number }): BufferGeometry {
+  return merge([
+    part(roughen(new CylinderGeometry(0.11, 0.15, 1.6, 5), 0.06, seed), palette.plank, { at: [0, 0.12, 0], rotate: [0, 0, Math.PI / 2 - 0.06] }),
+    part(new CylinderGeometry(0.04, 0.07, 0.6, 4), palette.plankDark, { at: [0.35, 0.3, 0.1], rotate: [0.5, 0, -0.6] }),
+  ]);
+}
+
+export function createStone({ seed }: { seed: number }): BufferGeometry {
+  return part(roughen(new IcosahedronGeometry(0.24, 0), 0.2, seed), palette.rock, { at: [0, 0.12, 0], scale: [1.2, 0.8, 1] });
+}
+
+export function createShell(): BufferGeometry {
+  return merge([
+    part(new ConeGeometry(0.17, 0.3, 6), palette.shell, { at: [0, 0.12, 0], rotate: [1.25, 0, 0] }),
+    part(new ConeGeometry(0.1, 0.2, 6), palette.foam, { at: [0, 0.13, -0.12], rotate: [-1.4, 0, 0] }),
+  ]);
+}
+
+export function createCoconut(): BufferGeometry {
+  return part(new IcosahedronGeometry(0.17, 1), palette.coconut, { at: [0, 0.15, 0], scale: [1, 1.1, 1] });
+}
+
+export function createChest(): BufferGeometry {
+  return merge([
+    part(new BoxGeometry(1.1, 0.5, 0.7), palette.plankDark, { at: [0, 0.27, 0] }),
+    part(new CylinderGeometry(0.36, 0.36, 1.1, 8, 1, false, 0, Math.PI), palette.plank, { at: [0, 0.52, 0], rotate: [0, -Math.PI / 2, Math.PI / 2], scale: [1, 1, 1] }),
+    part(new BoxGeometry(0.1, 0.62, 0.76), palette.iron, { at: [-0.35, 0.33, 0] }),
+    part(new BoxGeometry(0.1, 0.62, 0.76), palette.iron, { at: [0.35, 0.33, 0] }),
+    part(new BoxGeometry(0.18, 0.2, 0.08), palette.gold, { at: [0, 0.48, 0.38] }),
+  ]);
+}
+
+/** Kopczyk kamieni z chorągiewką na skraju heksu. */
+export function createCairn(): BufferGeometry {
+  return merge([
+    ...[0, 1, 2].map((i) => part(roughen(new IcosahedronGeometry(0.55 - i * 0.13, 0), 0.2, 90 + i), i % 2 ? palette.rock : palette.rockDark, { at: [0, 0.25 + i * 0.5, 0], scale: [1.2, 0.8, 1.1] })),
+    part(new CylinderGeometry(0.04, 0.04, 2.4, 4), palette.trunk, { at: [0, 2.2, 0] }),
+    part(new BoxGeometry(0.9, 0.5, 0.04), palette.flag, { at: [0.45, 3.1, 0] }),
+  ]);
+}
+
+/** Topór z kamienia, który pojawia się w ręce podczas rąbania. */
+function createHatchet(): BufferGeometry {
+  return merge([
+    part(new CylinderGeometry(0.03, 0.035, 0.75, 4), palette.trunk, { at: [0, -0.62, 0.3], rotate: [Math.PI / 2, 0, 0] }),
+    part(new BoxGeometry(0.08, 0.3, 0.16), palette.rockDark, { at: [0, -0.68, 0.62] }),
+  ]);
+}
+
 export interface Castaway {
   group: Group;
   /** Faza kroku. `null` oznacza, że postać stoi. */
   pose(stride: number | null): void;
+  /** Zamach toporem, od 0 do 1. */
+  swing(progress: number): void;
+  /** Koniec pracy: topór znika z ręki. */
+  relax(): void;
 }
 
 /** Prosta figurka. Właściwa, animowana postać powstanie w etapie 4. */
@@ -58,9 +111,24 @@ export function createCastaway(): Castaway {
   };
   const legs = [limb(-0.14, 0.7, 0.7, 0.12, palette.trousers), limb(0.14, 0.7, 0.7, 0.12, palette.trousers)];
   const arms = [limb(-0.33, 1.32, 0.62, 0.08, palette.skin), limb(0.33, 1.32, 0.62, 0.08, palette.skin)];
+  const hatchet = mesh(createHatchet());
+  hatchet.visible = false;
+  arms[1]!.add(hatchet);
   group.add(body);
   return {
     group,
+    swing(progress) {
+      hatchet.visible = true;
+      // Wolny zamach w górę i szybkie uderzenie w dół.
+      const lift = progress < 0.65 ? progress / 0.65 : 1 - (progress - 0.65) / 0.35;
+      arms[1]!.rotation.x = -0.7 - lift * 1.9;
+      arms[0]!.rotation.x = -0.5 - lift * 0.8;
+      body.rotation.x = 0.2 - lift * 0.3;
+    },
+    relax() {
+      hatchet.visible = false;
+      body.rotation.x = 0;
+    },
     pose(stride) {
       const swing = stride === null ? 0 : Math.sin(stride) * 0.75;
       legs[0]!.rotation.x = swing; legs[1]!.rotation.x = -swing;

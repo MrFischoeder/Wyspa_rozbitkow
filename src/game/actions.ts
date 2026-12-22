@@ -1,5 +1,6 @@
 import { DRINK_THIRST, ENERGY_COST, RAFT, REST, SEARCH_QUANTITY } from "./data/balance";
 import { items, type ItemId } from "./data/items";
+import { gatherNodes, type NodeKind } from "./data/nodes";
 import { recipes, type RecipeId } from "./data/recipes";
 import { weathers } from "./data/weather";
 import { biomeAt, isAdjacent, type SearchKind } from "./data/zones";
@@ -33,6 +34,22 @@ export function search(state: GameState, kind: SearchKind): TurnResult {
     if (turn.events.length === 0) turn.events.push({ type: "nothingFound" });
     // Jak w starej wersji: gdzie nie ma czego szukać, tam nie ma też wydarzeń.
     if (pool.length > 0) triggerRandomEvents(turn);
+  });
+}
+
+/** Zabiera jedną rzecz z mapy. Przy pełnym ekwipunku rzecz zostaje na miejscu. */
+export function gather(state: GameState, node: { id: number; kind: NodeKind }): TurnResult {
+  const { energy, gives, min, max } = gatherNodes[node.kind];
+  return takeTurn(state, energy, (turn) => {
+    const taken = state.gathered[state.zone] ?? [];
+    if (taken.includes(node.id)) return "alreadyGathered";
+    const itemId = gives[randomInt(turn, 0, gives.length - 1)]!;
+    const bonus = (Object.keys(items) as ItemId[]).reduce((sum, id) => sum + (countItem(state, id) > 0 ? (items[id].searchBonus?.quantity?.[itemId] ?? 0) : 0), 0);
+    // Premia za narzędzie dotyczy pracy, a nie podnoszenia z ziemi.
+    const quantity = randomInt(turn, min, max) + (energy > 0 ? bonus : 0);
+    if (!addItem(turn, itemId, quantity)) return "inventoryFull";
+    turn.state.gathered[state.zone] = [...taken, node.id];
+    turn.events.push({ type: "itemFound", itemId, quantity });
   });
 }
 
