@@ -80,7 +80,7 @@ test("rąbanie, jedzenie i sen", async ({ page }) => {
   await page.locator("#action").click();
   await expect(wood).toHaveText(/^[45]$/, { timeout: 30_000 });
   // Rąbanie palmy zajmuje 35 minut.
-  expect(await clock(page)).toBeGreaterThanOrEqual(6 * 60 + 35);
+  await expect.poll(() => clock(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(6 * 60 + 35);
   await expect(page.locator("#energy")).not.toContainText("100");
 
   await page.getByRole("button", { name: "Zjedz: Kokos, sztuk: 2" }).click();
@@ -96,7 +96,8 @@ test("rąbanie, jedzenie i sen", async ({ page }) => {
   await expect(page.locator("#bed")).toBeHidden();
   await sleep(page);
   await expect(page.locator("#log")).toContainText("Sen pod gołym niebem", { timeout: 30_000 });
-  expect(await clock(page)).toBeGreaterThanOrEqual(paused + 360);
+  // Zegar rysuje się w następnej klatce, a wolny serwer potrzebuje na nią chwili.
+  await expect.poll(() => clock(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(paused + 360);
   expect(errors).toEqual([]);
 });
 
@@ -108,7 +109,7 @@ test("przejście do dżungli i z powrotem", async ({ page }, info) => {
   await expect(page.locator("body")).toHaveAttribute("data-zone", "1", { timeout: 40_000 });
   await expect(page.locator("#fade")).not.toHaveClass("on");
   await expect(page.getByRole("heading", { name: zones[1]!.name })).toBeVisible();
-  expect(await clock(page)).toBeGreaterThanOrEqual(6 * 60 + 20);
+  await expect.poll(() => clock(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(6 * 60 + 20);
   // Postać stoi przy zachodniej krawędzi, więc może od razu wrócić.
   expect((await position(page))[0]).toBeLessThan(-APOTHEM + 40);
   await page.waitForTimeout(1500);
