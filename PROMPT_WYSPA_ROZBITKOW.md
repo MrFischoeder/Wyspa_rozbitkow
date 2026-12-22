@@ -149,6 +149,26 @@ Gotowe, gdy: mieścimy się w budżecie wydajności.
 **Etap 6: potwór z głębin.** Lżejsza wersja stwora z `reference/potwor.cpp`: sześcioro oczu, kolce, macki ze świecącymi końcówkami, otwierana szczęka. Model GLB ze szkieletem, do 15 tys. trójkątów.
 Od dnia 5 nocą przy plażach widać świecące punkty w wodzie. W finale potwór atakuje odpływającą tratwę. Zanim zaczniesz kodować finał, zaproponuj mi 2-3 krótkie wersje zasad tego starcia.
 
+### Zmiana kierunku: chodzenie po jednym heksie (decyzja właściciela po zbudowaniu wyspy z etapu 2)
+
+Ta decyzja ma pierwszeństwo przed opisem sterowania z rozdziału 6 i zmienia zakres kolejnych etapów:
+
+- Gracz jest naraz na jednym heksie i swobodnie po nim chodzi, jak w grze 3D. Samo chodzenie nic nie kosztuje.
+- Energię zabiera przejście na sąsiedni heks oraz konkretna praca, np. rąbanie drewna.
+- Przejście na sąsiedni heks zmienia mapę.
+
+Do ustalenia przed kodowaniem: prawdziwe sześciokąty czy obecne kwadraty, oraz rola widoku całej wyspy.
+
+### Kierunek rozwoju: przetrwanie (po etapie 3)
+
+Gra ma zmierzać w stronę prawdziwej walki o przetrwanie: zaczyna brakować jedzenia, więc gracz ryzykuje i przeszukuje kolejne miejsca. Liczb z rozdziałów 4 i 5 na razie nie zmieniamy. Do ustalenia z właścicielem po etapie 3:
+
+- większa mapa, z większą liczbą stref niż 25
+- jedzenie w strefie się kończy i powoli odrasta
+- wysiłek, np. budowa łodzi, wymaga zapasu jedzenia
+- dżungla i jaskinie dają więcej, ale są groźniejsze
+- część materiałów na łódź tylko w jaskiniach i w dżungli
+
 ## 8. Zasady pracy
 
 - Kończ jeden etap, zanim zaczniesz następny. Nie dodawaj funkcji spoza planu, tylko zaproponuj je na końcu etapu.

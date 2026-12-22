@@ -1,0 +1,104 @@
+import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
+import { createRng } from "../game/rng";
+import { palette } from "../world/palette";
+import { merge, part, roughen } from "./mesh";
+
+export function createPalm({ seed, height, bend }: { seed: number; height: number; bend: number }): BufferGeometry {
+  const rng = createRng(seed);
+  const parts: BufferGeometry[] = [];
+  const segments = 4;
+  const lean = (t: number) => bend * t * t;
+  for (let i = 0; i < segments; i++) {
+    const t = (i + 0.5) / segments;
+    const tilt = Math.atan2(lean((i + 1) / segments) - lean(i / segments), height / segments);
+    parts.push(part(new CylinderGeometry(0.11 - i * 0.012, 0.16 - i * 0.012, height / segments + 0.06, 5, 1, true), i % 2 ? palette.trunkDark : palette.trunk, { at: [lean(t), t * height, 0], rotate: [0, 0, -tilt] }));
+  }
+  for (let i = 0; i < 7; i++) {
+    parts.push(part(frond(1.7 + rng() * 0.4, 0.5 + rng() * 0.5), i % 2 ? palette.palmLeaf : palette.jungleLeafLight, { at: [bend, height, 0], rotate: [0, (i / 7) * Math.PI * 2 + rng() * 0.4, 0] }));
+  }
+  parts.push(part(new IcosahedronGeometry(0.17, 0), palette.trunkDark, { at: [bend + 0.14, height - 0.14, 0.1] }));
+  return merge(parts);
+}
+
+/** Liść palmy: załamana na środku wstęga, która opada łukiem. */
+function frond(length: number, drop: number): BufferGeometry {
+  const steps = 3, vertices: number[] = [];
+  const at = (i: number, side: number) => {
+    const t = i / steps, width = 0.34 * Math.sin(Math.PI * Math.min(1, t * 0.85 + 0.15));
+    return [t * length, 0.45 * Math.sin(t * Math.PI * 0.8) - drop * t * t * 1.5 - Math.abs(side) * 0.13, side * width];
+  };
+  for (let i = 0; i < steps; i++) {
+    for (const side of [-1, 1]) {
+      const a = at(i, 0), b = at(i + 1, 0), c = at(i, side), d = at(i + 1, side);
+      const triangles = side > 0 ? [a, c, b, b, c, d] : [a, b, c, b, d, c];
+      for (const p of triangles) vertices.push(...p);
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new BufferAttribute(new Float32Array(vertices), 3));
+  return geometry;
+}
+
+export function createJungleTree({ seed, height }: { seed: number; height: number }): BufferGeometry {
+  const rng = createRng(seed);
+  const parts = [part(new CylinderGeometry(0.13, 0.24, height, 5, 1, true), palette.trunkDark, { at: [0, height / 2, 0] })];
+  for (let i = 0; i < 3; i++) {
+    parts.push(part(roughen(new IcosahedronGeometry(0.95 - i * 0.12, 0), 0.18, seed + i), i === 1 ? palette.jungleLeafLight : palette.jungleLeaf, {
+      at: [(rng() - 0.5) * 0.9, height + i * 0.45, (rng() - 0.5) * 0.9], scale: [1.25, 0.75, 1.25],
+    }));
+  }
+  return merge(parts);
+}
+
+export function createBamboo({ seed, height }: { seed: number; height: number }): BufferGeometry {
+  const rng = createRng(seed);
+  const parts: BufferGeometry[] = [];
+  for (let i = 0; i < 5; i++) {
+    const h = height * (0.7 + rng() * 0.45), x = (rng() - 0.5) * 0.9, z = (rng() - 0.5) * 0.9, tilt = (rng() - 0.5) * 0.16;
+    parts.push(part(new CylinderGeometry(0.05, 0.07, h, 4, 1, true), palette.bambooStem, { at: [x, h / 2, z], rotate: [0, 0, tilt] }));
+    for (let j = 0; j < 3; j++) {
+      parts.push(part(new ConeGeometry(0.13, 0.85, 3), palette.bambooLeaf, { at: [x - Math.sin(tilt) * h * 0.4 + (rng() - 0.5) * 0.4, h * (0.72 + j * 0.13), z + (rng() - 0.5) * 0.4], rotate: [rng() * 2 - 1, rng() * 6, 1.1 + rng() * 0.6] }));
+    }
+  }
+  return merge(parts);
+}
+
+/** Namorzyn: korona na szczudłowatych korzeniach. */
+export function createMangrove({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  const parts: BufferGeometry[] = [];
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2 + rng() * 0.4;
+    parts.push(part(new CylinderGeometry(0.045, 0.06, 1.4, 4, 1, true), palette.trunkDark, { at: [Math.cos(angle) * 0.36, 0.4, Math.sin(angle) * 0.36], rotate: [Math.sin(angle) * -0.55, 0, Math.cos(angle) * 0.55] }));
+  }
+  parts.push(part(new CylinderGeometry(0.1, 0.13, 0.8, 5, 1, true), palette.trunkDark, { at: [0, 1.3, 0] }));
+  for (let i = 0; i < 3; i++) {
+    parts.push(part(roughen(new IcosahedronGeometry(0.7, 0), 0.2, seed + i), i === 0 ? palette.jungleLeafLight : palette.mangroveLeaf, { at: [(rng() - 0.5) * 1.1, 1.75 + rng() * 0.3, (rng() - 0.5) * 1.1], scale: [1.2, 0.6, 1.2] }));
+  }
+  return merge(parts);
+}
+
+export function createBush({ seed }: { seed: number }): BufferGeometry {
+  return merge([
+    part(roughen(new IcosahedronGeometry(0.42, 0), 0.2, seed), palette.bush, { at: [0, 0.22, 0], scale: [1.2, 0.8, 1] }),
+    part(roughen(new IcosahedronGeometry(0.3, 0), 0.2, seed + 1), palette.jungleLeafLight, { at: [0.36, 0.16, 0.12] }),
+  ]);
+}
+
+export function createGrass({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge(Array.from({ length: 5 }, () =>
+    part(new ConeGeometry(0.06, 0.5 + rng() * 0.3, 3, 1, true), palette.grass, { at: [(rng() - 0.5) * 0.4, 0.25, (rng() - 0.5) * 0.4], rotate: [rng() - 0.5, rng() * 6, rng() - 0.5] })));
+}
+
+/** Kępka kwiatów. Płatki są białe, a właściwy kolor nadaje każdy egzemplarz z osobna. */
+export function createFlowers({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge(Array.from({ length: 4 }, () => {
+    const x = (rng() - 0.5) * 0.8, z = (rng() - 0.5) * 0.8, h = 0.35 + rng() * 0.25;
+    return [
+      part(new BoxGeometry(0.035, h, 0.035), palette.grass, { at: [x, h / 2, z] }),
+      part(new ConeGeometry(0.17, 0.13, 5), 0xffffff, { at: [x, h, z], rotate: [Math.PI, 0, 0] }),
+    ];
+  }).flat());
+}

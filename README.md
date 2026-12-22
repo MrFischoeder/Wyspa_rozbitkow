@@ -6,7 +6,7 @@ Gra o przetrwaniu na bezludnej wyspie, w przeglądarce, w 3D low-poly. Wszystkie
 
 Gra jest w budowie. Plan etapów: [PROMPT_WYSPA_ROZBITKOW.md](PROMPT_WYSPA_ROZBITKOW.md).
 
-Dopisz `?debug` do adresu, żeby zobaczyć liczbę klatek i trójkątów.
+Dopiski do adresu: `?debug` pokazuje liczbę klatek i trójkątów, `?odkryta` od razu całą wyspę, a `?seed=42` inny kształt wyspy. Można je łączyć, np. `?odkryta&debug`.
 
 ## Praca nad kodem
 

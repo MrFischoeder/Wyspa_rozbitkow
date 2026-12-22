@@ -5,6 +5,7 @@ const executablePath = process.env.CHROMIUM_PATH;
 
 export default defineConfig({
   testDir: "e2e",
+  fullyParallel: true,
   forbidOnly: !!process.env.CI,
   use: {
     baseURL: "http://localhost:4173/Wyspa_rozbitkow/",
