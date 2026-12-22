@@ -267,11 +267,28 @@ Ta zmiana ma pierwszeństwo przed zalanymi tunelami. Zastępuje zasadę "czas za
 - Zmrok nie przerywa już nurkowania. Zapisy od v0.6.0 wczytują się dalej z pełną energią.
 - Pomiar: automat, który zna mapę, wygrywa 90 gier na 100 (z obozem 96), najczęściej 8.-9. dnia. Człowiek potrzebuje więcej.
 
-**B. Modułowa baza (później).** Tryb budowania otwiera plan, na którym zaznacza się pomieszczenia, ściany i piętra. Potem na ziemi widać obrys domu i wybiera się miejsce budowy.
+**B. Modułowa baza (v0.14.0, zrobione).** Tryb budowania otwiera plan, na którym zaznacza się pomieszczenia, ściany i piętra. Potem na ziemi widać obrys domu i wybiera się miejsce budowy.
+
+- Plan ma 5 na 5 pól po 3 metry, parter i piętro. Zaznacza się pokoje, ściany, drzwi, okna i schody. Ściany na zewnątrz stają same. Są trzy gotowe plany: Chatka, Dom i Z piętrem.
+- Gra nie przyjmie planu, w którym do któregoś pokoju nie da się wejść.
+- Podgląd domu na ziemi jest zielony albo czerwony, a gra mówi, co przeszkadza: drzewo, skała, woda, stromizna albo inna budowla.
+- Dom powstaje po kilka części naraz, od podłogi po dach. Koszt: podłoga 1 drewno, ściana, drzwi i okno po 2, schody 4, balustrada 1, dach 1 drewno i 2 liście. Chatka to 10 drewna, a dom z piętrem 62.
+- Stojący dom można rozbudować. Z rozebranych części wraca połowa drewna.
+- Dach własnego domu działa jak schronienie. W zamkniętym pokoju z dachem zwierzęta w ogóle nie atakują, nawet bez ogniska.
+- W środku znika dach i ściany od strony kamery.
 
 **C. Modułowa tratwa (później).** Tak samo jak dom. Nie będzie osobnych typów łodzi: rozbudowuje się tratwę o pomieszczenia, żagle, wiosła, silnik i podobne części. Do ustalenia: co zastąpi kuter jako warunek powrotu do domu i co stanie się z łodziami w starych zapisach.
 
 **D. Przechowywanie (w przyszłości).** Skrzynie i inne pojemniki w bazie i na łodzi oraz plecak.
+
+### Jedna ciągła mapa (decyzja właściciela, po v0.14.0, następny etap)
+
+Zastępuje zasadę "jeden heks naraz" i ma pierwszeństwo przed tratwą modułową.
+
+- Wszystkie heksy są wczytane od razu i widać je razem. Nie ma ekranu ładowania, przycisku "Idź dalej" ani niewidzialnej ściany na granicy heksu.
+- Przejście na sąsiedni heks nic nie kosztuje poza zwykłym chodzeniem. Po prostu trzeba więcej chodzić.
+- Ma działać bardzo wydajnie na telefonie: daleki teren i rośliny w uproszczonej postaci, szczegóły tylko blisko gracza.
+- Powód: w przyszłości ma powstać tryb dla wielu graczy, a osobne heksy by w nim nie działały. Stan świata i pozycje powinny więc być wspólne dla całej mapy.
 
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 

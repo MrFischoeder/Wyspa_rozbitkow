@@ -1,7 +1,7 @@
 import { REST_OF_DAY, SLEEP } from "./data/balance";
 import { attackSleeper, nightMinutes, untilDawn } from "./day";
 import type { GameState } from "./state";
-import { changeStat, hasNearby, isNight, passTime, takeTurn, type TurnResult } from "./turn";
+import { changeStat, isNight, isSheltered, passTime, takeTurn, type TurnResult } from "./turn";
 
 export { nightRisk, type NightRisk } from "./day";
 
@@ -15,7 +15,7 @@ export const sleepsPastDawn = (state: GameState) => sleepMinutes(state) >= until
 
 /** Ile energii i zdrowia przywraca godzina snu w tym miejscu. */
 export function sleepQuality(state: GameState): { sleptWell: boolean; sheltered: boolean; energy: number; health: number } {
-  const sheltered = hasNearby(state, "shelter"), sleptWell = state.hunger > SLEEP.goodAbove && state.thirst > SLEEP.goodAbove;
+  const sheltered = isSheltered(state), sleptWell = state.hunger > SLEEP.goodAbove && state.thirst > SLEEP.goodAbove;
   return { sleptWell, sheltered, ...(!sleptWell ? SLEEP.hungry : sheltered ? SLEEP.inShelter : SLEEP.outside) };
 }
 

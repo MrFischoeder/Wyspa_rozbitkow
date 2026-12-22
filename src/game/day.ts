@@ -3,7 +3,7 @@ import { animals, nightAnimals, PROTECTION, type AnimalId } from "./data/animals
 import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { zoneAt } from "./data/zones";
-import { chance, changeStat, countItem, damage, hasNearby, isNight, randomInt, removeItem, type TurnResult } from "./effects";
+import { chance, changeStat, countItem, damage, hasNearby, houseCover, isNight, isSheltered, randomInt, removeItem, type TurnResult } from "./effects";
 import type { GameState } from "./state";
 import { rollWeather } from "./weather";
 
@@ -29,13 +29,15 @@ export interface NightRisk {
   shelter: boolean;
   campfire: boolean;
   spear: boolean;
+  /** Gracz jest w zamkniętym domu, do którego nic nie wejdzie. */
+  indoors: boolean;
 }
 
 /** Co grozi nocą graczowi tam, gdzie teraz stoi. */
 export function nightRisk(state: GameState): NightRisk {
-  const animal = nightAnimals[zoneAt(state.zone).biome], shelter = hasNearby(state, "shelter"), campfire = hasNearby(state, "campfire");
-  const atSea = state.sailing !== null, factor = atSea ? 0 : shelter && campfire ? 0 : (shelter ? PROTECTION.shelterChance : 1) * (campfire ? PROTECTION.campfireChance : 1);
-  return { animal, atSea, chance: Math.round(animals[animal].chance * factor), shelter, campfire, spear: countItem(state, "spear") > 0 };
+  const animal = nightAnimals[zoneAt(state.zone).biome], shelter = isSheltered(state), indoors = houseCover(state) === "closed", campfire = hasNearby(state, "campfire");
+  const atSea = state.sailing !== null, factor = atSea || indoors ? 0 : shelter && campfire ? 0 : (shelter ? PROTECTION.shelterChance : 1) * (campfire ? PROTECTION.campfireChance : 1);
+  return { animal, atSea, chance: Math.round(animals[animal].chance * factor), shelter, campfire, spear: countItem(state, "spear") > 0, indoors };
 }
 
 function strike(turn: TurnResult, { animal, shelter, spear }: NightRisk): void {
@@ -85,7 +87,7 @@ function regrow(turn: TurnResult): void {
 function dawn(turn: TurnResult): void {
   const next = turn.state;
   // Pod skałą i w ruinach burza nie grozi, a pod wodą jej nie czuć.
-  if (next.site === null && !next.dive && !hasNearby(next, "shelter")) damage(turn, weathers[next.weather].nightDamageWithoutShelter, "storm");
+  if (next.site === null && !next.dive && !isSheltered(next)) damage(turn, weathers[next.weather].nightDamageWithoutShelter, "storm");
   // Kotwica trzyma, więc nocna burza uszkadza łódź, ale jej nie zatapia.
   const boat = next.sailing === null ? undefined : next.boats[next.sailing];
   if (boat && next.weather === "storm") boat.hull = Math.max(1, boat.hull - SEA.stormNight);

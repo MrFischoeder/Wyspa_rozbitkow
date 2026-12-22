@@ -5,6 +5,7 @@ import type { BoatId } from "./data/boats";
 import { items, type ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
 import type { WeatherId } from "./data/weather";
+import { cellUnder, coverAt } from "./plan";
 import { nextRandom } from "./rng";
 import type { GameState, Place } from "./state";
 
@@ -16,7 +17,7 @@ export type Rejection =
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "missingTools" | "needsAxe" | "yardBusy" | "noYard" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
-  | "notHere" | "insideSite" | "tooDark" | "notDark" | "alreadyLit";
+  | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "notDark" | "alreadyLit";
 
 export type DamageCause = HazardKind | "dark" | "sea" | "drowning" | "animal" | "storm" | "hunger" | "thirst";
 
@@ -40,6 +41,9 @@ export type GameEvent =
   | { type: "consumed"; itemId: ItemId }
   | { type: "itemCrafted"; itemId: ItemId }
   | { type: "buildingBuilt"; buildingId: BuildingId; zone: number }
+  | { type: "housePlanned" }
+  | { type: "housePiecesBuilt"; count: number; left: number }
+  | { type: "housePiecesTaken"; count: number; wood: number }
   | { type: "boatSupplied"; itemId: ItemId; quantity: number }
   | { type: "boatBuilt"; boat: BoatId }
   | { type: "boatRepaired"; hull: number }
@@ -78,6 +82,15 @@ export function isNear({ zone, site, sailing, position }: GameState, place: Plac
 export function hasNearby(state: GameState, id: BuildingId): boolean {
   return state.buildings.some((building) => building.id === id && isNear(state, building));
 }
+
+/** Czy gracz stoi w swoim domu: `closed` to zamknięty pokój z dachem, `roofed` to sam dach nad głową. */
+export function houseCover({ zone, site, sailing, position, houses }: GameState): "closed" | "roofed" | null {
+  if (site !== null || sailing !== null || !position) return null;
+  const covers = houses.filter((house) => house.place.zone === zone).map((house) => coverAt(house, position.level ?? 0, cellUnder(house.place, position)));
+  return covers.find((cover) => cover === "closed") ?? covers.find((cover) => cover) ?? null;
+}
+/** Schronienie w pobliżu albo dach własnego domu nad głową. */
+export const isSheltered = (state: GameState) => hasNearby(state, "shelter") || houseCover(state) !== null;
 
 // Pomocnicze funkcje poniżej zmieniają roboczą kopię z takeTurn, nigdy stan podany z zewnątrz.
 

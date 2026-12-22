@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { move } from "../src/game/actions";
 import { sleep } from "../src/game/night";
 import { loadGame, SAVE_KEY, SAVE_VERSION, saveGame, startNewGame, type SaveStore } from "../src/game/save";
+import { piecesOf, templates } from "../src/game/plan";
 import { game, nearby } from "./helpers";
 
 function memoryStore(): SaveStore {
@@ -49,7 +50,7 @@ describe("zapis", () => {
   });
   /** Stan w kształcie sprzed archipelagu: siedem heksów i jedna tratwa. */
   const old = (changes: Record<string, unknown>) => {
-    const { sailing: _, boats: _boats, yards: _yards, energy: _energy, dive: _dive, air: _air, ...state } = JSON.parse(JSON.stringify(game({ day: 4 }))) as Record<string, unknown>;
+    const { sailing: _, boats: _boats, yards: _yards, energy: _energy, houses: _houses, dive: _dive, air: _air, ...state } = JSON.parse(JSON.stringify(game({ day: 4 }))) as Record<string, unknown>;
     return { ...state, discovered: [true, true, false, false, false, false, false], raft: { wood: 0, rope: 0, tar: 0, food: 0, place: null }, ...changes };
   };
   const load = (version: number, state: unknown) => {
@@ -90,6 +91,18 @@ describe("zapis", () => {
     expect(load(9, before)).toEqual({ ...before, energy: 100 });
     expect(load(9, { ...before, minute: 1440 })).toMatchObject({ minute: 0, day: 6 });
     expect(load(10, before)).toBeNull();
+  });
+  it("zapis sprzed domów działa dalej, a dom z graczem na piętrze zapisuje się w całości", () => {
+    const { houses: _, ...before } = JSON.parse(JSON.stringify(game({ day: 6 }))) as Record<string, unknown>;
+    expect(load(10, before)).toEqual({ ...before, houses: [] });
+    expect(load(11, before)).toBeNull();
+    const { plan } = templates[2]!, house = { place: { zone: 0, x: 4, z: 1.5, turn: 0.3 }, plan, built: piecesOf(plan).slice(0, 9).map(({ id }) => id) };
+    const state = game({ houses: [house], position: { x: 5, z: 2, level: 1 } }), store = memoryStore();
+    saveGame(store, state);
+    expect(loadGame(store)).toEqual(state);
+    for (const broken of [{ built: ["roof0:99"] }, { built: [house.built[0], house.built[0]] }, { plan: { ...plan, rooms: [[1], [2]] } }, { plan: { ...plan, stairs: null } }, { plan: { ...plan, edges: [{ x: "wall" }, {}] } }, { place: { zone: 40, x: 0, z: 0, turn: 0 } }]) {
+      expect(load(11, { ...state, houses: [{ ...house, ...broken }] })).toBeNull();
+    }
   });
   it("można zapisać grę pod wodą", () => {
     const boats = [{ ...place, id: "raft" as const, hull: 30, food: 0 }], dive = { wreck: 3, y: -8.25, breath: 12.4, from: { x: 500, z: 20 } };

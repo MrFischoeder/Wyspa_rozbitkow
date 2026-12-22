@@ -1,0 +1,90 @@
+import type { ItemId } from "./data/items";
+import { MINUTES } from "./data/balance";
+import { cellCenter, costOf, piecesOf, pieceTypes, planProblem, ROOM, tidy, toPlan, type Piece } from "./plan";
+import type { GameState, House, HousePlan, Place } from "./state";
+import { addItem, countItem, removeItem, takeTurn, type TurnResult } from "./turn";
+
+// Budowanie domu: wytyczenie, kolejne części, przebudowa i rozbiórka.
+
+/** Z tylu metrów od planu można budować. */
+export const BUILD_REACH = 5;
+/** Najwyżej tyle części powstaje za jednym razem. */
+const AT_ONCE = 4;
+
+/** Odległość gracza od najbliższego pola domu. Zero oznacza, że stoi w środku. */
+export function distanceToHouse({ zone, site, sailing, position }: GameState, house: House): number {
+  if (site !== null || sailing !== null || !position || house.place.zone !== zone) return Infinity;
+  const p = toPlan(house.place, position);
+  return Math.min(...house.plan.rooms[0].map((cell) => { const o = cellCenter(cell); return Math.hypot(Math.max(0, Math.abs(p.x - o.x) - ROOM / 2), Math.max(0, Math.abs(p.z - o.z) - ROOM / 2)); }));
+}
+/** Numer domu, przy którym stoi gracz, albo -1. */
+export function houseNearby(state: GameState): number {
+  const near = state.houses.map((house, index) => ({ index, distance: distanceToHouse(state, house) })).filter(({ distance }) => distance <= BUILD_REACH);
+  return near.sort((a, b) => a.distance - b.distance)[0]?.index ?? -1;
+}
+
+export const missingPieces = (house: House): Piece[] => piecesOf(house.plan).filter(({ id }) => !house.built.includes(id));
+/** Części, które gracz może teraz zbudować za jednym razem. */
+export function nextPieces(state: GameState, house: House): Piece[] {
+  const left = new Map<ItemId, number>(), chosen: Piece[] = [];
+  for (const piece of missingPieces(house).slice(0, AT_ONCE)) {
+    const needs = Object.entries(pieceTypes[piece.kind].needs) as [ItemId, number][], have = (id: ItemId) => left.get(id) ?? countItem(state, id);
+    if (needs.some(([id, count]) => have(id) < count)) break;
+    for (const [id, count] of needs) left.set(id, have(id) - count);
+    chosen.push(piece);
+  }
+  return chosen;
+}
+
+/** Wytycza dom. Materiały są potrzebne dopiero przy budowaniu. */
+export function placeHouse(state: GameState, plan: HousePlan, place: Omit<Place, "zone">): TurnResult {
+  return takeTurn(state, { minutes: MINUTES.stakeOut }, (turn) => {
+    if (state.sailing !== null) return "atSea";
+    if (state.site !== null) return "insideSite";
+    if (planProblem(plan)) return "badPlan";
+    turn.state.houses.push({ place: { zone: state.zone, x: place.x, z: place.z, turn: place.turn }, plan: tidy(plan), built: [] });
+    turn.events.push({ type: "housePlanned" });
+  });
+}
+
+/** Buduje kilka następnych części, na ile wystarczy materiałów. */
+export function buildHouse(state: GameState, index: number): TurnResult {
+  const house = state.houses[index], pieces = house ? nextPieces(state, house) : [];
+  return takeTurn(state, { minutes: costOf(pieces).minutes }, (turn) => {
+    if (!house || distanceToHouse(state, house) > BUILD_REACH) return "farFromHouse";
+    if (pieces.length === 0) return missingPieces(house).length ? "missingMaterials" : "alreadyBuilt";
+    for (const [id, count] of Object.entries(costOf(pieces).needs) as [ItemId, number][]) if (!removeItem(turn, id, count)) return "missingMaterials";
+    const next = turn.state.houses[index]!;
+    next.built.push(...pieces.map(({ id }) => id));
+    turn.events.push({ type: "housePiecesBuilt", count: pieces.length, left: missingPieces(next).length });
+  });
+}
+
+/** Połowa drewna z rozebranych części wraca do gracza. Gdy nie ma na nie miejsca, przepada. */
+function salvage(turn: TurnResult, pieces: readonly Piece[]): void {
+  const wood = Math.floor((costOf(pieces).needs.wood ?? 0) / 2), returned = wood > 0 && addItem(turn, "wood", wood) ? wood : 0;
+  if (pieces.length) turn.events.push({ type: "housePiecesTaken", count: pieces.length, wood: returned });
+}
+
+/** Zmienia plan stojącego domu. Części, które zostają na swoim miejscu, nie wymagają pracy. */
+export function changePlan(state: GameState, index: number, plan: HousePlan): TurnResult {
+  return takeTurn(state, { minutes: MINUTES.stakeOut }, (turn) => {
+    const house = turn.state.houses[index];
+    if (!house || distanceToHouse(state, house) > BUILD_REACH) return "farFromHouse";
+    if (planProblem(plan)) return "badPlan";
+    const before = piecesOf(house.plan), next = tidy(plan), kept = new Set(piecesOf(next).map(({ id }) => id));
+    salvage(turn, before.filter(({ id }) => house.built.includes(id) && !kept.has(id)));
+    house.plan = next;
+    house.built = house.built.filter((id) => kept.has(id));
+    turn.events.push({ type: "housePlanned" });
+  });
+}
+
+export function demolishHouse(state: GameState, index: number): TurnResult {
+  return takeTurn(state, { minutes: MINUTES.demolish }, (turn) => {
+    const house = state.houses[index];
+    if (!house || distanceToHouse(state, house) > BUILD_REACH) return "farFromHouse";
+    salvage(turn, piecesOf(house.plan).filter(({ id }) => house.built.includes(id)));
+    turn.state.houses.splice(index, 1);
+  });
+}

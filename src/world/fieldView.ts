@@ -2,7 +2,9 @@ import { AmbientLight, CircleGeometry, Color, DirectionalLight, Fog, Group, Hemi
 import { createCastaway, type DivingGear, type LightSource } from "../models/objects";
 import { doorstep, isEntrance, type Block, type Walker } from "./walker";
 import type { AnimalId } from "../game/data/animals";
-import type { GameState } from "../game/state";
+import type { GameState, HousePlan, Place, Position } from "../game/state";
+import { standHouse, wholeHouse, type HouseMesh } from "./houseMesh";
+import { levelGround, type Home } from "./home";
 import { createAnimal } from "../models/animals";
 import type { BoatId } from "../game/data/boats";
 import { createBoat, helm } from "../models/boats";
@@ -37,6 +39,8 @@ export interface FieldView {
   enter(world: World, gathered: ReadonlySet<number>, player: Point, yaw: number): void;
   /** Pokazuje budowle z tego heksu i usuwa spod nich trawę. */
   setCamp(state: GameState, blocks: readonly Block[]): void;
+  /** Przezroczysty podgląd domu na ziemi: zielony, gdy można go tu postawić. Null go chowa. */
+  preview(plan: HousePlan | null, place?: Omit<Place, "zone">, ok?: boolean): void;
   /** Obraca kamerę w stronę punktu. */
   lookAt(from: Point, to: Point): void;
   /** Łódź pod graczem, wołane co klatkę na morzu. */
@@ -44,7 +48,7 @@ export interface FieldView {
   /** Sprzęt nurka i łódź czekająca na górze. Wołane przed `enter` i po każdej zmianie ekwipunku. */
   setDiving(boat: BoatId, gear: DivingGear): void;
   /** Rysuje klatkę. Pod wodą `player.y` to głębokość. `moved` to droga przebyta od poprzedniej klatki. */
-  render(now: number, dt: number, player: Point & { y?: number }, moved: number): void;
+  render(now: number, dt: number, player: Position & { y?: number }, moved: number): void;
   /** Nocny atak: zwierzę wybiega z ciemności i skacze na gracza. */
   attack(animal: AnimalId, from: Point, player: Point, onHit: () => void): Promise<void>;
   /** Ustawia godzinę. Światło i zegar dochodzą do niej płynnie, chyba że ma się zmienić od razu. */
@@ -141,7 +145,11 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
   let work: { item: FieldItem; time: number; tree: Mesh | null; axis: Vector3; done: () => void } | null = null;
   const drawn = { x: Infinity, z: 0, yaw: 0 }, shaded = { x: Infinity, z: 0, minute: 0 };
   const eye = new Vector3(), look = new Vector3(), forward = new Vector3();
-  const height = (p: Point) => Math.max(field.heightAt(p.x, p.z), -0.7);
+  const height = (p: Position) => Math.max(walker.footing(p), -0.7);
+  const houses: { home: Home; made: HouseMesh }[] = [];
+  const clearHouses = () => { for (const { made } of houses.splice(0)) { scene.remove(made.mesh); made.dispose(); } };
+  const ghostMaterial = new MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false });
+  let ghost: { plan: HousePlan; made: HouseMesh } | null = null, stood = 0;
   const turnTo = (angle: number, amount: number) => {
     const turn = angle - castaway.group.rotation.y;
     castaway.group.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * amount;
@@ -195,6 +203,7 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
   const last = { x: Infinity, z: 0 };
   return {
     enter(world, gathered, player, startYaw) {
+      clearHouses();
       if (land) {
         scene.remove(land);
         meshes.dispose();
@@ -230,10 +239,37 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
     },
     setCamp(state, blocks) {
       camp.show(field, state);
+      clearHouses();
+      for (const home of walker.homes()) {
+        const made = standHouse(home, field.heightAt);
+        houses.push({ home, made });
+        scene.add(made.mesh);
+        for (const item of items) if (home.distance(item) < 0.6) meshes.clear(item.id);
+      }
       for (const item of items) {
         if ((item.kind === "grass" || item.kind === "flowers" || item.kind === "bush") && blocks.some((b) => Math.hypot(b.x - item.x, b.z - item.z) < b.radius + 0.5)) meshes.remove(item.id);
       }
       drawn.x = shaded.x = Infinity;
+    },
+    preview(plan, place, ok) {
+      if (ghost && ghost.plan !== plan) {
+        scene.remove(ghost.made.mesh);
+        ghost.made.dispose();
+        ghost = null;
+      }
+      if (!plan || !place) return;
+      if (!ghost) {
+        const made = wholeHouse(plan);
+        made.reveal(null, 0);
+        (made.mesh.material as Material).dispose();
+        made.mesh.material = ghostMaterial;
+        made.mesh.castShadow = made.mesh.receiveShadow = false;
+        ghost = { plan, made };
+        scene.add(made.mesh);
+      }
+      ghostMaterial.color.set(ok ? palette.planOk : palette.planBad);
+      ghost.made.mesh.position.set(place.x, levelGround(field, plan, place).base, place.z);
+      ghost.made.mesh.rotation.y = place.turn;
     },
     setDiving(boat, gear) { diving = { boat, gear }; },
     lookAt(from, to) { yaw = Math.atan2(from.x - to.x, from.z - to.z); },
@@ -260,6 +296,13 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
       ambient.intensity = 0.35 * light.ambient;
       const under = field.place === "dive" ? field : null;
       let y = under ? player.y ?? -1 : height(player);
+      if (houses.length && !under && !ship) {
+        // Próg i schodki przed drzwiami postać pokonuje płynnie.
+        const gap = y - stood;
+        if (Math.abs(gap) < 2.2 && Math.abs(gap) > 0.04) y = stood + gap * Math.min(1, dt * 12);
+        for (const { home, made } of houses) made.reveal(home.cellAt(player) >= 0 && home.floorAt(player) !== null ? player : null, yaw);
+      }
+      stood = y;
       const sailor = { x: player.x, z: player.z };
       if (ship) {
         const { voyage: { heading, speed }, mesh, id } = ship, { deck, along } = helm[id], still = reducedMotion();
@@ -355,7 +398,7 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
       eye.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
       // Gdy za plecami jest skała, kamera podjeżdża bliżej, a potem powoli wraca.
       // We wnętrzu może wjechać w ścianę, bo ściany z tyłu są przezroczyste. Bez tego postać zasłaniałaby cały ekran.
-      const blocked = (d: number) => walker.insideRock(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d), inside = field.place === "site";
+      const blocked = (d: number) => walker.insideRock(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d) || houses.some(({ home }) => home.cellAt(player) < 0 && home.solid(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d)), inside = field.place === "site";
       const farthest = ship ? SEA_DISTANCE : DISTANCE;
       let free = inside || under ? 0.6 : 1.6;
       while (free < farthest && !blocked(free + 0.3)) free += 0.3;

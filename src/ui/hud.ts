@@ -38,6 +38,8 @@ export const rejections: Partial<Record<Rejection, string>> = {
   underwater: "Tego nie zrobisz pod wodą. Najpierw wróć na łódź.",
   tooDeep: "Łódź jest na górze. Najpierw wypłyń.",
   roughSea: "W burzy fale są za duże na nurkowanie.",
+  badPlan: "Ten plan nie ma wejścia do każdego pokoju.",
+  farFromHouse: "Trzeba stać przy domu.",
   noFreshWater: "Tu nie ma słodkiej wody.",
 };
 export const causes = {
@@ -71,6 +73,9 @@ export function describe(event: GameEvent): string | null {
     case "itemDropped": return `Wyrzucone: ${items[event.itemId].name}`;
     case "itemCrafted": return `${items[event.itemId].icon} Gotowe: ${items[event.itemId].name}`;
     case "buildingBuilt": return `${buildings[event.buildingId].icon} Gotowe: ${buildings[event.buildingId].name}`;
+    case "housePlanned": return "📐 Dom wytyczony. Stań przy nim i buduj.";
+    case "housePiecesBuilt": return event.left === 0 ? "🏠 Dom gotowy! W zamkniętym pokoju nic ci nie grozi." : `🔨 Gotowe części: ${event.count}. Zostało: ${event.left}.`;
+    case "housePiecesTaken": return `Rozebrane części: ${event.count}.${event.wood ? ` Drewno +${event.wood}` : ""}`;
     case "boatSupplied": return `Na łódź: ${items[event.itemId].icon} ${event.quantity}`;
     case "boatBuilt": return `${boatTypes[event.boat].icon} ${boatTypes[event.boat].name}: gotowe! Możesz wypłynąć na inne wyspy.`;
     case "boatRepaired": return `🔧 Kadłub: ${Math.ceil(event.hull)}`;
@@ -84,8 +89,9 @@ export function describe(event: GameEvent): string | null {
 }
 
 /** Ostrzeżenie na noc: kto grasuje, jak duże jest ryzyko i czego brakuje obozowi. */
-export function describeRisk({ animal, atSea, chance, shelter, campfire, spear }: NightRisk): string {
+export function describeRisk({ animal, atSea, chance, shelter, campfire, spear, indoors }: NightRisk): string {
   if (atSea) return "Na wodzie zwierzęta ci nie grożą.";
+  if (indoors) return "Dom jest zamknięty. Nic tu nie wejdzie.";
   if (chance === 0) return "Ogień i schronienie odstraszą zwierzęta. Tu jest bezpiecznie.";
   const level = chance >= 50 ? "duże" : chance >= 20 ? "średnie" : "małe";
   const missing = shelter ? "Obok nie ma ogniska." : campfire ? "Obok nie ma schronienia." : "Obok nie ma schronienia ani ogniska.";

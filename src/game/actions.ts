@@ -7,7 +7,7 @@ import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { isAdjacent, hasFreshWater } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { addItem, breathe, burnLight, chance, changeStat, countItem, damage, hasLight, hasNearby, isNight, randomInt, removeItem, takeTurn, type TurnResult } from "./turn";
+import { addItem, breathe, burnLight, chance, changeStat, countItem, damage, hasLight, hasNearby, isNight, isSheltered, randomInt, removeItem, takeTurn, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number): TurnResult {
@@ -114,7 +114,7 @@ export function stepOn(state: GameState, { id, kind }: { id: number; kind: Hazar
 
 export function rest(state: GameState): TurnResult {
   return takeTurn(state, { minutes: MINUTES.rest, effort: "rest" }, (turn) => {
-    const inShelter = hasNearby(state, "shelter");
+    const inShelter = isSheltered(state);
     const health = changeStat(turn, "health", inShelter ? REST.healthInShelter : REST.health);
     const energy = changeStat(turn, "energy", inShelter ? REST.energyInShelter : REST.energy);
     turn.events.push({ type: "rested", health, energy, inShelter });
@@ -147,7 +147,7 @@ export function drop(state: GameState, itemId: ItemId): TurnResult {
 
 /** Miejsce na budowlę: podane przez świat, a bez niego tam, gdzie stoi gracz. */
 export type Spot = Omit<Place, "zone">;
-export const placeFor = (state: GameState, spot?: Spot): Place => ({ zone: state.zone, x: 0, z: 0, turn: 0, ...state.position, ...spot });
+export const placeFor = (state: GameState, spot?: Spot): Place => ({ zone: state.zone, turn: 0, x: state.position?.x ?? 0, z: state.position?.z ?? 0, ...spot });
 
 export function craft(state: GameState, recipeId: RecipeId, spot?: Spot): TurnResult {
   return takeTurn(state, { minutes: recipes[recipeId].minutes }, (turn) => {

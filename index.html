@@ -34,6 +34,17 @@
         <div id="panel-body" role="tabpanel"></div>
       </section>
     </div>
+    <div id="planner" role="dialog" aria-modal="true" aria-labelledby="plan-title" hidden>
+      <header><h2 id="plan-title">Plan domu</h2><button id="plan-close" type="button" aria-label="Zamknij plan">✕</button></header>
+      <div id="plan-ready" role="group" aria-label="Gotowe plany"></div>
+      <div id="plan-levels" role="group" aria-label="Poziom"></div>
+      <div id="plan-board"></div>
+      <div id="plan-tools" role="group" aria-label="Narzędzia"></div>
+      <p id="plan-hint"></p>
+      <footer><div id="plan-cost" class="needs"></div><p id="plan-note" role="status"></p>
+        <div id="plan-end"><button id="plan-raze" type="button" class="do plain" hidden></button><button id="plan-go" type="button" class="do"></button></div></footer>
+    </div>
+    <div id="placing" hidden><button id="place-turn" type="button">↻ Obróć</button><button id="place-cancel" type="button">Anuluj</button></div>
     <div id="work" role="status" hidden><p id="work-text"></p><i></i></div>
     <div id="bed" role="dialog" aria-modal="true" aria-labelledby="bed-title" hidden>
       <div><h2 id="bed-title">Sen</h2><p id="bed-text"></p></div>

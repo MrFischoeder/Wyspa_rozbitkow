@@ -1,9 +1,12 @@
 import { hazards, type HazardKind } from "../game/data/hazards";
 import { gatherNodes, type NodeKind } from "../game/data/nodes";
+import { cellCenter, fromPlan, ROOM } from "../game/plan";
 import type { SiteKind } from "../game/data/sites";
 import { WADE_DEPTH, type Ground } from "./field";
 import type { FieldItem } from "./fieldItems";
+import type { House, HousePlan, Place, Position } from "../game/state";
 import type { Point } from "./hex";
+import { createHome, siteProblem, THRESHOLD, type Home, type SiteProblem } from "./home";
 
 /** Metry na sekundę przy pełnym wychyleniu. Cały heks to około 2,5 minuty marszu. */
 export const WALK_SPEED = 4;
@@ -23,19 +26,26 @@ export interface Block extends Point {
 
 export interface Walker {
   /** Przesuwa punkt w zadanym kierunku. Ślizga się po przeszkodach i nie wychodzi z heksu. */
-  step(from: Point, direction: Point, dt: number): Point;
+  step(from: Position, direction: Point, dt: number): Position;
   /** Najbliższa rzecz w zasięgu ręki, z którą da się coś zrobić. */
-  nearest(from: Point): Target | null;
+  nearest(from: Position): Target | null;
   /** Wąż albo pułapka, na którą gracz właśnie nadepnął. */
-  hazardAt(from: Point): (FieldItem & { kind: HazardKind }) | null;
+  hazardAt(from: Position): (FieldItem & { kind: HazardKind }) | null;
   /** Suche miejsce bez przeszkód przy krawędzi, najbliżej podanego punktu. */
-  arrival(wish: Point): Point;
+  arrival(wish: Position): Position;
   /** Czy punkt leży w dużej skale. Kamera nie może tam stanąć. */
   insideRock(x: number, y: number, z: number): boolean;
   /** Równe, wolne miejsce na budowlę, najbliżej wskazanego kierunku. Null, gdy w pobliżu jest za ciasno. */
   clearSpot(from: Point, direction: Point, radius: number): Point | null;
   /** Czy między punktami nie ma drzew, skał, budowli ani głębokiej wody. */
   clearLine(from: Point, to: Point): boolean;
+  /** Domy gracza na tym heksie. Można po nich chodzić, a rzeczy pod nimi znikają. */
+  setHouses(houses: readonly House[]): void;
+  homes(): readonly Home[];
+  /** Wysokość, na której stoi postać: grunt, podłoga albo schody. */
+  footing(p: Position): number;
+  /** Co przeszkadza w postawieniu domu. Numer pomija przebudowywany dom. */
+  siteProblem(plan: HousePlan, place: Omit<Place, "zone">, except?: House): SiteProblem | null;
   /** Budowle gracza, na które nie da się wejść. */
   setBlocks(blocks: readonly Block[]): void;
   /** Usuwa rzecz z mapy razem z jej kolizją. */
@@ -47,13 +57,14 @@ export const isEntrance = (item: FieldItem): item is FieldItem & { kind: SiteKin
 const isTarget = (item: FieldItem): item is Target => item.kind === "water" || item.kind === "exit" || isEntrance(item) || isNode(item);
 /** Punkt przed drzwiami wejścia. */
 export const doorstep = (item: FieldItem, away = 0): Point => ({ x: item.x + Math.sin(item.turn) * (item.radius + away), z: item.z + Math.cos(item.turn) * (item.radius + away) });
+const trees: ReadonlySet<string> = new Set(["palm", "tree", "mahogany"]);
 /** Jak wysoko sięgają przeszkody, które zasłaniają kamerę. */
 const heights: Partial<Record<FieldItem["kind"], number>> = { rock: 0.9, spire: 2.6, cave: 4.6, temple: 6, fort: 5, bunker: 3 };
 export const isNode = (item: FieldItem): item is FieldItem & { kind: NodeKind } => Object.hasOwn(gatherNodes, item.kind);
 
 export function createWalker(field: Ground, items: readonly FieldItem[]): Walker {
   const buckets = new Map<string, FieldItem[]>(), removed = new Set<number>();
-  let blocks: readonly Block[] = [];
+  let blocks: readonly Block[] = [], homes: readonly Home[] = [];
   for (const item of items) {
     if (item.radius === 0 && !isTarget(item) && !isHazard(item)) continue;
     const key = `${Math.floor(item.x / BUCKET)},${Math.floor(item.z / BUCKET)}`;
@@ -64,7 +75,20 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const item of buckets.get(`${cx + i},${cz + j}`) ?? []) if (!removed.has(item.id)) found.push(item);
     return found;
   };
-  const allowed = (from: Point, to: Point) => {
+  const floorAt = (p: Position) => { for (const home of homes) { const y = home.floorAt(p); if (y !== null) return y; } return null; };
+  const inHouse = (p: Point, pad: number) => homes.some((home) => home.distance(p) < pad);
+  /** Wypycha ze ścian i ustala piętro. */
+  const settle = (p: Position): Position => {
+    for (const home of homes) if (home.distance(p) < 2) p = { ...home.push(p, BODY), level: p.level };
+    const home = homes.find((one) => one.cellAt(p) >= 0), level = home?.levelAt(p) ?? 0;
+    return level ? { x: p.x, z: p.z, level } : { x: p.x, z: p.z };
+  };
+  const allowed = (from: Position, to: Position) => {
+    if (homes.length) {
+      const a = floorAt(from), b = floorAt(to);
+      // Wejście na próg i zejście z niego. W środku o tym, dokąd wolno, decydują ściany.
+      if (a !== null || b !== null) return Math.abs((a ?? field.heightAt(from.x, from.z)) - (b ?? field.heightAt(to.x, to.z))) < THRESHOLD;
+    }
     const y = field.heightAt(to.x, to.z), rise = y - field.heightAt(from.x, from.z);
     return (y > WADE_DEPTH || rise > 0) && rise <= Math.hypot(to.x - from.x, to.z - from.z) * MAX_CLIMB + 1e-6;
   };
@@ -75,7 +99,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const speed = (WALK_SPEED * Math.min(1, strength)) / strength;
       const slow = field.heightAt(from.x, from.z) < -0.15 ? 0.6 : 1;
       const dx = direction.x * speed * slow * dt, dz = direction.z * speed * slow * dt;
-      const to = [{ x: from.x + dx, z: from.z + dz }, { x: from.x + dx, z: from.z }, { x: from.x, z: from.z + dz }].find((p) => allowed(from, p));
+      const { level } = from, to = [{ x: from.x + dx, z: from.z + dz, level }, { x: from.x + dx, z: from.z, level }, { x: from.x, z: from.z + dz, level }].find((p) => allowed(from, p));
       if (!to) return from;
       for (const o of [...around(to), ...blocks]) {
         if (o.radius === 0) continue;
@@ -87,10 +111,14 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
         to.x = o.x + nx * gap + nz * side * push;
         to.z = o.z + nz * gap - nx * side * push;
       }
-      return field.keep(to, BODY);
+      if (homes.length === 0) return field.keep(to, BODY);
+      const at = settle(to);
+      return at.level ? at : field.keep(at, BODY);
     },
     nearest(from) {
       let best: Target | null = null, bestDistance = REACH;
+      // Z piętra nie sięga się do ziemi.
+      if (from.level) return null;
       for (const item of around(from)) {
         if (!isTarget(item)) continue;
         // Do środka wchodzi się tylko od strony drzwi.
@@ -99,14 +127,15 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       }
       return best;
     },
-    hazardAt: (from) => around(from).filter(isHazard).find((o) => Math.hypot(o.x - from.x, o.z - from.z) < HAZARD_REACH) ?? null,
+    hazardAt: (from) => (from.level ? [] : around(from)).filter(isHazard).find((o) => Math.hypot(o.x - from.x, o.z - from.z) < HAZARD_REACH) ?? null,
     arrival(wish) {
+      if (homes.some((home) => home.floorAt(wish) !== null)) return settle(wish);
       // Oddalamy się od wybranego punktu po coraz większych okręgach.
       for (let r = 0; r < 250; r += 1.5) {
         const count = Math.max(1, Math.round(r * 2));
         for (let i = 0; i < count; i++) {
           const angle = (i / count) * Math.PI * 2, p = { x: wish.x + Math.cos(angle) * r, z: wish.z + Math.sin(angle) * r };
-          if (field.margin(p) >= field.inset && field.heightAt(p.x, p.z) > 0.3 && ![...around(p), ...blocks].some((o) => o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + BODY + 0.3)) return p;
+          if (field.margin(p) >= field.inset && field.heightAt(p.x, p.z) > 0.3 && !inHouse(p, BODY + 0.3) && ![...around(p), ...blocks].some((o) => o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + BODY + 0.3)) return p;
         }
       }
       return { x: 0, z: 0 };
@@ -118,7 +147,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const facing = Math.atan2(direction.x, direction.z);
       const fits = (p: Point) => {
         const ring = Array.from({ length: 8 }, (_, i) => field.heightAt(p.x + Math.cos((i * Math.PI) / 4) * radius, p.z + Math.sin((i * Math.PI) / 4) * radius));
-        return field.margin(p) >= radius + field.inset && Math.min(...ring) > 0.15 && Math.max(...ring) - Math.min(...ring) < 0.35 + radius * 0.35 &&
+        return field.margin(p) >= radius + field.inset && !inHouse(p, radius + 0.4) && Math.min(...ring) > 0.15 && Math.max(...ring) - Math.min(...ring) < 0.35 + radius * 0.35 &&
           ![...around(p), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius + 0.4);
       };
       for (let away = radius + 1.4; away < radius + 6; away += 0.7) {
@@ -134,10 +163,21 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 0.7);
       for (let i = 1; i <= steps; i++) {
         const p = { x: from.x + ((to.x - from.x) * i) / steps, z: from.z + ((to.z - from.z) * i) / steps };
-        if (field.heightAt(p.x, p.z) < WADE_DEPTH || field.solid(p.x, 1.5, p.z) || [...around(p), ...blocks].some((o) => o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 0.5)) return false;
+        if (field.heightAt(p.x, p.z) < WADE_DEPTH || field.solid(p.x, 1.5, p.z) || inHouse(p, 0.5) || [...around(p), ...blocks].some((o) => o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 0.5)) return false;
       }
       return true;
     },
+    setHouses(houses) {
+      homes = houses.map((house) => createHome(field, house));
+      for (const item of items) if (homes.length && inHouse(item, 0.6)) removed.add(item.id);
+    },
+    homes: () => homes,
+    footing: (p) => floorAt(p) ?? field.heightAt(p.x, p.z),
+    siteProblem: (plan, place, except) => siteProblem(field, plan, place, [
+      ...items.filter((o) => o.radius > 0 && !removed.has(o.id) && Math.hypot(o.x - place.x, o.z - place.z) < 20).map((o) => ({ x: o.x, z: o.z, radius: o.radius, tree: trees.has(o.kind) })),
+      ...blocks.map((o) => ({ ...o, building: true })),
+      ...homes.filter((home) => home.house !== except).flatMap(({ house }) => house.plan.rooms[0].map((cell) => ({ ...fromPlan(house.place, cellCenter(cell)), radius: ROOM * 0.75, building: true }))),
+    ]),
     setBlocks: (next) => { blocks = next; },
     remove: (id) => { removed.add(id); },
   };

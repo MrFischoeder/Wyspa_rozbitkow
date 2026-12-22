@@ -6,10 +6,11 @@ import { insideKey, sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { wreckKey, wrecks } from "./data/wrecks";
 import { zones } from "./data/zones";
-import { newGame, type GameState } from "./state";
+import { allEdges, GRID, piecesOf, planProblem, tidy } from "./plan";
+import { newGame, type GameState, type HousePlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -36,7 +37,9 @@ export function loadGame(store: SaveStore): GameState | null {
     const data: unknown = JSON.parse(store.getItem(SAVE_KEY) ?? "null");
     if (!isRecord(data)) return null;
     const { version } = data;
-    const state = version === SAVE_VERSION ? data.state : version === 9 ? withEnergy(data.state) : version === 8 ? withEnergy(withDiving(data.state)) : typeof version === "number" && version >= 5 && version < 8 ? withEnergy(withDiving(upgrade(data.state))) : null;
+    const { state: raw } = data;
+    const state = version === SAVE_VERSION ? raw : version === 10 ? withHouses(raw) : version === 9 ? withHouses(withEnergy(raw)) : version === 8 ? withHouses(withEnergy(withDiving(raw)))
+      : typeof version === "number" && version >= 5 && version < 8 ? withHouses(withEnergy(withDiving(upgrade(raw)))) : null;
     return isPlayableState(state) ? state : null;
   } catch {
     return null;
@@ -45,6 +48,9 @@ export function loadGame(store: SaveStore): GameState | null {
 
 /** Od wersji 9 można nurkować. */
 const withDiving = (old: unknown) => (isRecord(old) ? { ...old, dive: null, air: 0 } : null);
+
+/** Od wersji 11 można budować domy. */
+const withHouses = (old: unknown) => (isRecord(old) ? { ...old, houses: [] } : null);
 
 /** Od wersji 10 jest energia, a zegar chodzi całą dobę i wraca do zera o północy. */
 const withEnergy = (old: unknown) => (isRecord(old) ? { ...old, energy: MAX_STAT, minute: Number(old.minute) % (24 * 60) } : null);
@@ -104,10 +110,22 @@ function isNumber(value: unknown, min: number, max: number): boolean {
 
 function isPlayableState(value: unknown): value is GameState {
   if (!isRecord(value)) return false;
-  const { inventory, discovered, gathered, regrowing, boats, yards, buildings, stats } = value;
+  const { inventory, discovered, gathered, regrowing, boats, yards, buildings, houses, stats } = value;
   const isZone = (id: unknown) => isInt(id, 0, zones.length - 1);
   const isKey = (id: unknown) => isZone(id) || sites.some((_, site) => insideKey(site) === id) || wrecks.some((_, wreck) => wreckKey(wreck) === id);
-  const isPosition = (p: unknown) => isRecord(p) && isNumber(p.x, -2000, 2000) && isNumber(p.z, -2000, 2000);
+  /** Plan musi być dokładnie taki, jaki zostawia `tidy`, a gotowe części muszą do niego należeć. */
+  const isHouse = (h: unknown) => {
+    if (!isRecord(h) || !isPlace(h.place) || !isRecord(h.plan) || !Array.isArray(h.built)) return false;
+    const { rooms, edges, stairs } = h.plan;
+    if (!Array.isArray(rooms) || rooms.length !== 2 || !rooms.every((level) => Array.isArray(level) && level.every((cell) => isInt(cell, 0, GRID * GRID - 1)))) return false;
+    if (!Array.isArray(edges) || edges.length !== 2 || !edges.every((level) => isRecord(level) && Object.entries(level).every(([edge, kind]) => allEdges.includes(edge) && ["wall", "door", "window", "open", "rail"].includes(kind as string)))) return false;
+    if (stairs !== null && !(isRecord(stairs) && isInt(stairs.cell, 0, GRID * GRID - 1) && isInt(stairs.way, 0, 3))) return false;
+    const plan = h.plan as unknown as HousePlan, ids = new Set(piecesOf(plan).map(({ id }) => id));
+    const same = tidy(plan), sorted = (edges: object) => JSON.stringify(Object.entries(edges).sort());
+    return !planProblem(plan) && JSON.stringify(same.rooms) === JSON.stringify(plan.rooms) && same.stairs?.cell === plan.stairs?.cell && plan.edges.every((level, i) => sorted(level) === sorted(same.edges[i]!)) &&
+      new Set(h.built).size === h.built.length && h.built.every((id) => ids.has(id as string));
+  };
+  const isPosition = (p: unknown) => isRecord(p) && isNumber(p.x, -2000, 2000) && isNumber(p.z, -2000, 2000) && (p.level === undefined || isInt(p.level, 0, 1));
   const isPlace = (p: unknown) => isPosition(p) && isRecord(p) && isZone(p.zone) && isNumber(p.turn, -100, 100);
   return (
     value.status === "playing" &&
@@ -136,6 +154,7 @@ function isPlayableState(value: unknown): value is GameState {
     Array.isArray(yards) && yards.every((yard) => isRecord(yard) && isPlace(yard.place) && typeof yard.boat === "string" && Object.hasOwn(boatTypes, yard.boat) && isRecord(yard.stored) &&
       Object.entries(yard.stored).every(([id, quantity]) => isInt(quantity, 0, boatTypes[yard.boat as keyof typeof boatTypes].materials[id as ItemId] ?? 0))) &&
     Array.isArray(buildings) && buildings.every((b) => isPlace(b) && isRecord(b) && typeof b.id === "string" && Object.hasOwn(buildingTypes, b.id)) &&
+    Array.isArray(houses) && houses.every(isHouse) &&
     isRecord(stats) && [stats.itemsCrafted, stats.distanceTraveled, stats.foodEaten].every((n) => isInt(n, 0))
   );
 }

@@ -80,6 +80,8 @@ export interface ItemMeshes {
   /** Wybiera, co narysować. Woła się po ruchu albo obrocie kamery. */
   update(player: Point, camera: Vector3, forward: Vector3, halfAngle: number): void;
   remove(id: number): void;
+  /** Usuwa rzecz razem z pniem, gdy staje na niej dom. */
+  clear(id: number): void;
   /** Zwalnia pamięć karty graficznej. */
   dispose(): void;
   /** Osobny model ścinanego drzewa, żeby mogło się przewrócić. */
@@ -180,6 +182,11 @@ export function createItemMeshes(items: readonly FieldItem[], gathered: Readonly
       removed.add(id);
       const item = items[id]!;
       if (isTree(item)) { stumps.push(item); refreshStumps(); }
+    },
+    clear(id) {
+      removed.add(id);
+      const stump = stumps.findIndex((o) => o.id === id);
+      if (stump >= 0) { stumps.splice(stump, 1); refreshStumps(); }
     },
     dispose() {
       for (const mesh of object.children) if (mesh instanceof InstancedMesh) { mesh.geometry.dispose(); mesh.dispose(); }

@@ -6,6 +6,7 @@ import type { ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
 import type { WeatherId } from "./data/weather";
 import { zones } from "./data/zones";
+import type { EdgeKind } from "./plan";
 import { rollWeather } from "./weather";
 
 export interface InventorySlot {
@@ -16,6 +17,24 @@ export interface InventorySlot {
 export interface Position {
   x: number;
   z: number;
+  /** Piętro domu, na którym stoi gracz. Brak oznacza ziemię albo parter. */
+  level?: 0 | 1;
+}
+
+/** Plan domu na siatce pól, patrz `plan.ts`. Pierwsza pozycja to parter, druga piętro. */
+export interface HousePlan {
+  rooms: [number[], number[]];
+  /** Tylko krawędzie inne niż zwykle, czyli ściana na zewnątrz i przejście między pokojami. */
+  edges: [Record<string, EdgeKind>, Record<string, EdgeKind>];
+  /** Pole ze schodami i kierunek, w którym prowadzą do góry. */
+  stairs: { cell: number; way: number } | null;
+}
+
+export interface House {
+  place: Place;
+  plan: HousePlan;
+  /** Nazwy gotowych części. */
+  built: string[];
 }
 
 /** Miejsce budowli na wyspie. Kąt w radianach. */
@@ -95,6 +114,8 @@ export interface GameState {
   yards: Yard[];
   /** Budowle działają tylko w pobliżu, patrz `isNear`. */
   buildings: Building[];
+  /** Domy gracza, także niedokończone. */
+  houses: House[];
   stats: { itemsCrafted: number; distanceTraveled: number; foodEaten: number };
 }
 
@@ -129,6 +150,7 @@ export function newGame(seed: number): GameState {
     boats: [],
     yards: [],
     buildings: [],
+    houses: [],
     stats: { itemsCrafted: 0, distanceTraveled: 0, foodEaten: 0 },
   };
 }

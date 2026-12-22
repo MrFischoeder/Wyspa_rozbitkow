@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { seaPosition, zones } from "../src/game/data/zones";
+import { templates } from "../src/game/plan";
 import { SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import { wait } from "../src/game/actions";
 import { sleep as fallAsleep } from "../src/game/night";
@@ -591,5 +592,59 @@ test("nocny atak na kogoś, kto nie śpi", async ({ page }, info) => {
   await expect(page.locator("#log")).toContainText("Nocny atak", { timeout: 20_000 });
   await expect(page.locator("#health")).not.toContainText("100");
   await expect(page.locator("body")).not.toHaveClass(/cinematic/, { timeout: 20_000 });
+  expect(errors).toEqual([]);
+});
+
+test("dom: plan, wybór miejsca, budowa i bezpieczna noc", async ({ page }, info) => {
+  const errors = collectErrors(page), field = createField(fieldOptions(7, 0)), walker = createWalker(field, scatterField(field)), { plan } = templates[0]!;
+  // Pusty, równy plac, na którym dom zmieści się przed graczem niezależnie od szczegółów ustawienia.
+  let spot = { x: 0, z: 0 };
+  search: for (let x = -120; x < 120; x += 4) for (let z = -120; z < 120; z += 4) {
+    if ([-3, 0, 3].every((dx) => [-3, 0, 3].every((dz) => walker.siteProblem(plan, { x: x + dx, z: z + dz, turn: 0 }) === null))) { spot = { x, z }; break search; }
+  }
+  // Po wczytaniu kamera patrzy pod kątem 200 stopni.
+  const yaw = (200 * Math.PI) / 180, position = { x: spot.x + Math.sin(yaw) * 5.5, z: spot.z + Math.cos(yaw) * 5.5 };
+  await resume(page, { position, minute: 1080, weather: "sunny", inventory: [{ id: "wood", quantity: 20 }, { id: "leaf", quantity: 6 }] });
+  await page.locator("#craft-open").click();
+  await page.locator('[data-key="house"]').click();
+  await expect(page.locator("#plan-go")).toBeDisabled();
+  const cell = (id: number) => page.locator(`#plan-board [data-cell="${id}"]`);
+  // Przeciągnięcie zaznacza dwa pokoje, a dotknięcie krawędzi wstawia drzwi.
+  await cell(11).hover();
+  await page.mouse.down();
+  await cell(12).hover();
+  await page.mouse.up();
+  await expect(page.locator("#plan-board .room")).toHaveCount(2);
+  await expect(page.locator("#plan-note")).toContainText("Dodaj drzwi");
+  await page.locator("#tool-door").click();
+  await cell(11).click({ position: { x: 25, y: (await cell(11).boundingBox())!.height - 4 } });
+  await expect(page.locator("#plan-board .door")).toHaveCount(1);
+  await expect(page.locator("#plan-go")).toBeEnabled();
+  await page.screenshot({ path: `test-results/plan-${info.project.name}.png` });
+  await page.getByRole("button", { name: "Chatka" }).click();
+  await expect(page.locator("#plan-cost")).toContainText("Drewno 20/10");
+  await page.locator("#plan-go").click();
+  const action = page.locator("#action");
+  await expect(action).toContainText("Dom", { timeout: 20_000 });
+  await page.screenshot({ path: `test-results/miejsce-na-dom-${info.project.name}.png` });
+  await action.click();
+  await expect(action).toContainText("Buduj", { timeout: 20_000 });
+  await page.screenshot({ path: `test-results/wytyczony-dom-${info.project.name}.png` });
+  await action.click();
+  await expect(page.locator("#log")).toContainText("Zostało: 2", { timeout: 20_000 });
+  await expect(action).toBeEnabled();
+  await action.click();
+  await expect(page.locator("#log")).toContainText("Dom gotowy", { timeout: 20_000 });
+  await expect(page.locator('[data-item="wood"]')).toContainText("10");
+  await expect(action).toBeHidden();
+  await page.screenshot({ path: `test-results/dom-${info.project.name}.png` });
+  // Drzwi są na wprost gracza.
+  await page.keyboard.down("KeyW");
+  await expect.poll(() => page.evaluate(() => document.body.dataset.indoors), { timeout: 30_000 }).toBe("true");
+  await page.waitForTimeout(400);
+  await page.keyboard.up("KeyW");
+  await page.screenshot({ path: `test-results/w-domu-${info.project.name}.png` });
+  await page.locator("#sleep").click();
+  await expect(page.locator("#bed-text")).toContainText("Nic tu nie wejdzie");
   expect(errors).toEqual([]);
 });

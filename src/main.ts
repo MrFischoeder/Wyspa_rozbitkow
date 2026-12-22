@@ -12,12 +12,16 @@ import { items, type ItemId } from "./game/data/items";
 import { recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
 import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
 import { boatNearby, dismantleBoat, embark, hitRock, land, packFood, repairBoat, sail, sailHome, startBoat, supplyBoat, yardHere } from "./game/sailing";
-import { newGame, placeKey, type Place } from "./game/state";
-import { countItem, hasLight, hasNearby, isNight, type Rejection, type TurnResult } from "./game/turn";
+import { buildHouse, changePlan, demolishHouse, houseNearby, missingPieces, nextPieces, placeHouse } from "./game/house";
+import { cellCenter, costOf, edgeEnds, edgeParts, fromPlan, piecesOf, pieceTypes, wallsOf } from "./game/plan";
+import { newGame, placeKey, type House, type HousePlan, type Place, type Position } from "./game/state";
+import { countItem, hasLight, houseCover, isNight, isSheltered, type Rejection, type TurnResult } from "./game/turn";
 import { createChart } from "./ui/chart";
 import { createControls } from "./ui/controls";
 import { canLight, causes, createHud, describe, describeRisk, duration } from "./ui/hud";
 import { createPanel } from "./ui/panel";
+import { createPlanner } from "./ui/planner";
+import type { SiteProblem } from "./world/home";
 import { createField, fieldOptions } from "./world/field";
 import { scatterField } from "./world/fieldItems";
 import { createFieldView, type World } from "./world/fieldView";
@@ -52,6 +56,7 @@ const BREATH_STEP = 0.4;
 /** Tak daleko od drzwi staje gracz po wyjściu, żeby kamera zmieściła się za plecami. */
 const OUTSIDE = 4.8;
 const SAIL_SECONDS = 6;
+const siteProblems: Record<SiteProblem, string> = { steep: "Za stromo.", water: "Za blisko wody.", edge: "Za blisko skraju mapy.", tree: "Drzewo przeszkadza. Zetnij je albo przejdź dalej.", rock: "Skała przeszkadza.", building: "Coś już tu stoi." };
 /** Godzina ostrzeżenia przed nocą. */
 const EVENING = CLOCK.dusk - 60;
 
@@ -147,9 +152,13 @@ function start(): void {
   const structures = (): (Place & Block & { id: StructureId })[] =>
     state.site !== null || state.sailing !== null ? [] : [...state.buildings, ...state.yards.map((yard) => ({ ...yard.place, id: "yard" as const })), ...state.boats.map((boat) => ({ ...boat, id: "boat" as const }))]
       .filter((o) => o.zone === state.zone).map((o) => ({ ...o, radius: SIZE[o.id] }));
+  const standUp = () => {
+    world.walker.setBlocks(structures());
+    world.walker.setHouses(state.site !== null || state.sailing !== null ? [] : state.houses.filter((house) => house.place.zone === state.zone));
+  };
   const showCamp = () => {
     const blocks = structures();
-    world.walker.setBlocks(blocks);
+    standUp();
     view.setCamp(state, blocks);
   };
   const gear = () => ({ snorkel: countItem(state, "snorkel") > 0, tank: state.air > 0 || countItem(state, "airTank") > 0, fins: countItem(state, "fins") > 0 });
@@ -160,7 +169,7 @@ function start(): void {
   };
 
   let world = load();
-  let player: Point = testing ? { x: number("x", world.field.start.x), z: number("z", world.field.start.z) } : world.field.start;
+  let player: Position = testing ? { x: number("x", world.field.start.x), z: number("z", world.field.start.z) } : world.field.start;
   /** Ruch łodzi, gdy gracz jest na morzu. */
   let voyage: Voyage | null = null;
   const setSail = (at: Point, heading: number) => {
@@ -180,7 +189,7 @@ function start(): void {
     const at = saved?.position ?? player, home = seaPosition(nearestShore(at));
     setSail(at, Math.atan2(at.x - home.x, at.z - home.z));
   } else if (saved?.position) {
-    world.walker.setBlocks(structures());
+    standUp();
     player = world.walker.arrival(saved.position);
   }
   state = { ...state, position: player };
@@ -199,7 +208,7 @@ function start(): void {
   /** Na tej mapie odrosło jedzenie, więc trzeba ją pokazać na nowo. */
   let outdated = false;
   /** Otwarte okno zatrzymuje zegar i postać. */
-  const resting = () => panel.isOpen() || !element("bed").hidden;
+  const resting = () => panel.isOpen() || planner.isOpen() || !element("bed").hidden;
   /** Odpłynięcie do domu na końcu gry. */
   let farewell: { from: Point; to: Point; turn: number; id: BoatId; time: number } | null = null;
 
@@ -231,6 +240,8 @@ function start(): void {
     if (diving) view.setDiving(state.boats[state.sailing!]!.id, gear());
     if (state.status !== "playing") {
       panel.close();
+      planner.close();
+      stopPlacing();
       element("bed").hidden = true;
       const loss = result.events.find((e) => e.type === "gameLost");
       const won = state.status === "won", { itemsCrafted, distanceTraveled } = state.stats;
@@ -370,7 +381,7 @@ function start(): void {
       // Szukamy wolnego miejsca na łódź już na nowej mapie.
       state = { ...state, sailing: null, zone, boats: state.boats.filter((_, i) => i !== index) };
       world = load();
-      world.walker.setBlocks(structures());
+      standUp();
       const place = world.walker.clearSpot(spot, { x: Math.sin(angle), z: Math.cos(angle) }, SIZE.boat) ?? spot;
       const result = land(before, zone, { ...place, turn: angle });
       if (problemOf(result)) {
@@ -381,7 +392,7 @@ function start(): void {
       }
       apply(result);
       voyage = null;
-      world.walker.setBlocks(structures());
+      standUp();
       player = besideBoat(world.walker, place, angle);
       return angle;
     });
@@ -420,7 +431,7 @@ function start(): void {
       const { spot, angle } = goAshore(state.zone, from);
       voyage = null;
       world = load();
-      world.walker.setBlocks(structures());
+      standUp();
       player = world.walker.arrival(spot);
       return angle;
     });
@@ -453,7 +464,59 @@ function start(): void {
     location.reload();
   };
 
+  /** Wybieranie miejsca na dom. Podgląd stoi przed graczem i idzie razem z nim. */
+  let placing: { plan: HousePlan; quarter: number; place: Omit<Place, "zone">; problem: SiteProblem | null; checked: number } | null = null;
+  function stopPlacing(): void {
+    placing = null;
+    view.preview(null);
+    element("placing").hidden = true;
+    document.body.classList.remove("placing");
+  }
+  function startPlacing(plan: HousePlan): void {
+    placing = { plan, quarter: 0, place: { x: 0, z: 0, turn: 0 }, problem: null, checked: 0 };
+    element("placing").hidden = false;
+    document.body.classList.add("placing");
+  }
+  const aim = (now: number) => {
+    if (!placing || now - placing.checked < 80) return;
+    placing.checked = now;
+    const { plan, quarter } = placing, cells = plan.rooms[0].map(cellCenter), way = inFront();
+    const middle = { x: cells.reduce((sum, o) => sum + o.x, 0) / cells.length, z: cells.reduce((sum, o) => sum + o.z, 0) / cells.length };
+    const reach = Math.max(...cells.map((o) => Math.hypot(o.x - middle.x, o.z - middle.z))) + 5.5;
+    // Drzwi są zwrócone do gracza.
+    const door = wallsOf(plan, 0).find(({ edge, kind }) => kind === "door" && plan.rooms[0].includes(edgeParts(edge).before) !== plan.rooms[0].includes(edgeParts(edge).after));
+    const [a] = door ? edgeEnds(door.edge) : [{ x: 0, z: 1 }], across = !door || edgeParts(door.edge).across, inner = door && plan.rooms[0].includes(edgeParts(door.edge).before) ? 1 : -1;
+    const front = !a || !door ? 0 : across ? Math.atan2(0, inner) : Math.atan2(inner, 0);
+    const turn = Math.atan2(-way.x, -way.z) - front + (quarter * Math.PI) / 2, off = fromPlan({ x: 0, z: 0, turn }, middle);
+    placing.place = { x: player.x + way.x * reach - off.x, z: player.z + way.z * reach - off.z, turn: Math.atan2(Math.sin(turn), Math.cos(turn)) };
+    placing.problem = world.walker.siteProblem(plan, placing.place);
+    view.preview(plan, placing.place, placing.problem === null);
+  };
+  async function settleHouse(): Promise<void> {
+    if (!placing || busy) return;
+    placing.checked = 0;
+    aim(performance.now());
+    const { plan, place, problem } = placing;
+    if (problem) return hud.say(siteProblems[problem]);
+    stopPlacing();
+    await build("Wytyczasz dom", MINUTES.stakeOut, placeHouse(state, plan, place));
+  }
+  element("place-turn").addEventListener("click", () => { if (placing) { placing.quarter++; placing.checked = 0; } });
+  element("place-cancel").addEventListener("click", stopPlacing);
+  const planner = createPlanner(element, {
+    owned: (id) => countItem(state, id),
+    confirm: (plan, house: House | null) => {
+      if (!house) return startPlacing(plan);
+      const index = houseNearby(state), problem = world.walker.siteProblem(plan, house.place, house);
+      if (problem) return hud.say(`Nie da się tak rozbudować. ${siteProblems[problem]}`);
+      void build("Przebudowujesz dom", MINUTES.stakeOut, changePlan(state, index, plan));
+    },
+    demolish: () => void build("Rozbierasz dom", MINUTES.demolish, demolishHouse(state, houseNearby(state))),
+  });
   const panel = createPanel(element, {
+    planHouse: () => { if (busy) return; panel.close(); planner.open(state.houses[houseNearby(state)] ?? null); },
+    planProblem: () => (state.sailing !== null ? "atSea" : state.site !== null ? "insideSite" : null),
+    houseHere: () => { const house = state.houses[houseNearby(state)]; return house ? { built: house.built.length, all: piecesOf(house.plan).length } : null; },
     wrecks: sea.wrecks,
     craftProblem: (id) => problemOf(craft(state, id)),
     craft: (id) => void make(id),
@@ -473,7 +536,7 @@ function start(): void {
     drop: (id) => { if (!busy) apply(drop(state, id)); },
     restProblem: () => problemOf(rest(state)),
     rest: () => { if (!busy) void toil(`Odpoczywasz… ${duration(MINUTES.rest)}`, rest(state)); },
-    restGains: () => (hasNearby(state, "shelter") ? { health: REST.healthInShelter, energy: REST.energyInShelter } : { health: REST.health, energy: REST.energy }),
+    restGains: () => (isSheltered(state) ? { health: REST.healthInShelter, energy: REST.energyInShelter } : { health: REST.health, energy: REST.energy }),
     newGame: restart,
   });
   element("craft-open").addEventListener("click", () => { if (!busy) { explained = true; panel.open(); } });
@@ -543,6 +606,7 @@ function start(): void {
 
   async function act(): Promise<void> {
     if (busy || resting() || state.status !== "playing") return;
+    if (placing) return void settleHouse();
     if (!target && errand) return errand();
     if (!target && exit === null) return;
     busy = action.disabled = true;
@@ -584,7 +648,7 @@ function start(): void {
   async function sleep(): Promise<void> {
     if (busy || state.status !== "playing") return;
     busy = true;
-    element("fade-text").textContent = state.sailing !== null ? "Kołyszesz się na kotwicy…" : state.site !== null ? "Śpisz na zimnej podłodze…" : hasNearby(state, "shelter") ? "Śpisz w schronieniu…" : "Śpisz pod gołym niebem…";
+    element("fade-text").textContent = state.sailing !== null ? "Kołyszesz się na kotwicy…" : state.site !== null ? "Śpisz na zimnej podłodze…" : houseCover(state) ? "Śpisz we własnym domu…" : isSheltered(state) ? "Śpisz w schronieniu…" : "Śpisz pod gołym niebem…";
     fade.classList.add("on");
     await pause(motion.matches ? 30 : 1500);
     const result = fallAsleep(state), attack = result.events.find((e) => e.type === "attacked");
@@ -640,6 +704,11 @@ function start(): void {
 
   /** Praca przy budowli, obok której stoi gracz. */
   const findErrand = (): { verb: string; detail: string; run: () => void } | null => {
+    const index = houseNearby(state), house = state.houses[index], pieces = house ? nextPieces(state, house) : [];
+    if (pieces.length) {
+      const { minutes } = costOf(pieces), { name } = pieceTypes[pieces[0]!.kind];
+      return { verb: "Buduj", detail: `${name}${pieces.length > 1 ? ` i ${pieces.length - 1} dalej` : ""} · ${duration(minutes)}`, run: () => void build("Budujesz dom", minutes, buildHouse(state, index)) };
+    }
     for (const o of structures()) {
       if (distanceTo(o) > (o.id === "boat" ? CAMP_RANGE - 0.5 : o.radius + AT_HAND)) continue;
       if (o.id === "campfire" && countItem(state, "fish") > 0) return { verb: "Ugotuj", detail: `Ryba · ${duration(recipes.cookedFish.minutes)}`, run: () => void make("cookedFish") };
@@ -655,6 +724,12 @@ function start(): void {
     return null;
   };
 
+  /** Czego brakuje do dokończenia domu, przy którym stoi gracz. */
+  const lacking = (): string | null => {
+    const house = state.houses[houseNearby(state)], left = house ? missingPieces(house) : [];
+    if (!house || left.length === 0 || nextPieces(state, house).length) return null;
+    return `🏠 Dom ${house.built.length}/${house.built.length + left.length}. Potrzeba: ${(Object.entries(costOf(left).needs) as [ItemId, number][]).map(([id, count]) => `${items[id].icon} ${count}`).join(" ")}.`;
+  };
   const directionTo = (o: Point) => directions[(Math.round(Math.atan2(o.z - player.z, o.x - player.x) / (Math.PI / 4)) + 8) % 8]!;
   /** To samo na morzu: przybijanie, stan kadłuba i najbliższa wyspa. */
   const lookAtSea = () => {
@@ -699,6 +774,13 @@ function start(): void {
   const lookAround = (time: number) => {
     if (under) return lookUnder(under, time);
     if (voyage) return lookAtSea();
+    if (placing) {
+      target = null;
+      view.setTarget(null);
+      hud.setAction({ verb: "Postaw tu", detail: placing.problem ? "Tu się nie da" : `Dom · ${duration(MINUTES.stakeOut)}` });
+      hud.setNotice(placing.problem ? siteProblems[placing.problem] : "Chodź i rozglądaj się, żeby wybrać miejsce.");
+      return;
+    }
     const { side, distance } = nearestSide(player);
     const beyond = state.site === null && distance < EDGE ? neighborOf(state.zone, side) : null;
     target = world.walker.nearest(player);
@@ -717,7 +799,7 @@ function start(): void {
     const name = beyond === null ? "" : state.discovered[beyond] ? zoneAt(beyond).name : "nieznane miejsce";
     const inside = world.field.place === "site" ? world.field : null;
     if (inside) hud.setNotice(`${countItem(state, "flashlight") > 0 ? "🔦 Latarka świeci" : state.light > 0 ? `🔥 Światło: ${Math.ceil(state.light)} min` : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}`);
-    else hud.setNotice(beyond === null ? (state.energy <= 0 ? "⚡ Brak sił. Prześpij się, odpocznij albo coś zjedz." : canLight(state) ? "🌑 Ciemno. Dotknij pochodni w ekwipunku, żeby ją zapalić." : hint) : `Skraj mapy. Dalej na ${sides[side]}: ${name}.`);
+    else hud.setNotice(beyond === null ? (state.energy <= 0 ? "⚡ Brak sił. Prześpij się, odpocznij albo coś zjedz." : lacking() ?? (canLight(state) ? "🌑 Ciemno. Dotknij pochodni w ekwipunku, żeby ją zapalić." : hint)) : `Skraj mapy. Dalej na ${sides[side]}: ${name}.`);
     const hazard = world.walker.hazardAt(player);
     if (hazard) {
       world.walker.remove(hazard.id);
@@ -789,6 +871,7 @@ function start(): void {
         else apply(result);
       }
     }
+    aim(now);
     if (outdated && !busy) refresh();
     // Łódź mogła zatonąć w tej klatce.
     if (voyage && state.sailing === null && !busy && state.status === "playing") void washAshore();
@@ -811,6 +894,7 @@ function start(): void {
       fade.classList.remove("on");
     }
     document.body.dataset.pos = `${player.x.toFixed(1)},${player.z.toFixed(1)}`;
+    document.body.dataset.indoors = String(houseCover(state) !== null);
     document.body.dataset.zone = String(state.zone);
     document.body.dataset.site = String(state.site ?? "");
     document.body.dataset.sailing = String(state.sailing ?? "");

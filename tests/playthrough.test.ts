@@ -9,6 +9,8 @@ import { createInterior, furnish } from "../src/world/interior";
 import { recipes, type RecipeId } from "../src/game/data/recipes";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
 import { hasFreshWater, isAdjacent, isCoastal, islands, seaPosition, zones } from "../src/game/data/zones";
+import { buildHouse, changePlan, demolishHouse, placeHouse } from "../src/game/house";
+import { emptyPlan, setRoom, templates } from "../src/game/plan";
 import { climbAboard, dive, swim } from "../src/game/diving";
 import { sleep } from "../src/game/night";
 import { loadGame, saveGame } from "../src/game/save";
@@ -322,6 +324,10 @@ it("przypadkowe klikanie nigdy nie psuje stanu", () => {
         () => swim(state, random() * 30),
         () => climbAboard(state),
         () => ({ state: state.dive ? { ...state, dive: { ...state.dive, y: -random() * 9 } } : state, events: [] }),
+        () => state.houses.length > 1 ? wait(state, 1) : placeHouse(state, pick(templates).plan, { x: random() * 9, z: random() * 9, turn: random() * 6 }),
+        () => buildHouse(state, Math.floor(random() * 2)),
+        () => changePlan(state, 0, setRoom(state.houses[0]?.plan ?? emptyPlan(), 0, Math.floor(random() * 25), random() < 0.7)),
+        () => (random() < 0.2 ? demolishHouse(state, 0) : wait(state, 1)),
         () => sailHome(state),
         () => packFood(state, pick(Object.keys(items) as ItemId[])),
         () => drop(state, pick(Object.keys(items) as ItemId[])),
@@ -340,4 +346,4 @@ it("przypadkowe klikanie nigdy nie psuje stanu", () => {
       }
     }
   }
-});
+}, 30_000);

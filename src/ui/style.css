@@ -132,3 +132,36 @@ body.at-sea #messages { left: calc(var(--edge) + 128px); right: var(--edge); top
 #lift button { width: 68px; height: 68px; border-radius: 50%; background: var(--paper); border: 3px solid var(--ink); font-size: 1.5rem; line-height: 1; touch-action: none; }
 #lift button:active { background: #ffe9a8; }
 body.diving #messages { top: calc(var(--top) + 298px); left: 20px; right: 150px; width: auto; transform: none; max-width: 420px; }
+
+#planner { position: fixed; inset: 0; z-index: 2; overflow-y: auto; background: #fffaee; display: grid; align-content: start; justify-items: center; gap: 8px;
+  padding: calc(var(--top) - 4px) 12px calc(var(--bottom) + 12px); }
+#planner > * { width: min(460px, 100%); }
+#planner header { display: flex; justify-content: space-between; align-items: center; }
+#planner h2 { font-size: 1.15rem; }
+#plan-close { width: 46px; height: 44px; border-radius: 10px; background: var(--ink); color: #fff; }
+#plan-ready, #plan-levels, #plan-tools { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+#plan-ready button, #plan-levels button, #plan-tools button { min-height: 44px; padding: 2px; border-radius: 10px; background: #ece4cf; font-weight: 700; font-size: 0.88rem; }
+#plan-tools button { min-height: 56px; display: grid; place-items: center; align-content: center; gap: 2px; font-size: 0.8rem; }
+#plan-tools span { font-size: 1.15rem; line-height: 1.1; }
+#planner button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+#plan-board { width: min(380px, 100%, 46vh); }
+#plan-board svg { display: block; width: 100%; touch-action: none; background: #dfeecb; border-radius: 12px; cursor: pointer; }
+#plan-board .empty { fill: #cfe3b6; }
+#plan-board .below { fill: #e7d3a6; opacity: 0.7; }
+#plan-board .room { fill: #d9a565; }
+#plan-board path { fill: none; stroke: #4a3018; stroke-width: 8; stroke-linecap: round; }
+#plan-board .door { stroke: #1f8f9c; stroke-width: 9; stroke-linecap: butt; }
+#plan-board .window { stroke: #fff; stroke-width: 6; stroke-linecap: butt; }
+#plan-board .rail { stroke-width: 5; stroke-dasharray: 2 10; }
+#plan-board .stairs path { stroke: #7f5836; stroke-width: 3; }
+#plan-board .stairs .arrow { stroke: #16303d; stroke-width: 4; }
+#plan-hint { font-size: 0.9rem; line-height: 1.35; min-height: 2.7em; }
+#planner footer { display: grid; gap: 7px; }
+#planner .needs { margin: 0; min-height: 26px; }
+#plan-note { font-size: 0.95rem; font-weight: 600; line-height: 1.35; }
+#plan-note.bad { color: #8d2413; }
+#plan-end { display: flex; gap: 8px; }
+#plan-end .do { flex: 1; min-height: 52px; }
+#placing { position: fixed; right: calc(env(safe-area-inset-right) + 22px); bottom: calc(var(--bottom) + 172px); width: 112px; display: grid; gap: 8px; }
+#placing button { min-height: 48px; border-radius: 10px; background: var(--paper); border: 2px solid var(--ink); font-weight: 700; }
+body.placing :is(#sleep, #craft-open) { display: none; }

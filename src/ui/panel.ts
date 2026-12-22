@@ -16,6 +16,11 @@ export interface PanelActions {
   /** Powód, dla którego czegoś nie da się teraz zrobić, albo null. */
   craftProblem(id: RecipeId): Rejection | null;
   craft(id: RecipeId): void;
+  /** Otwiera plan domu: nowego albo tego obok. */
+  planHouse(): void;
+  planProblem(): Rejection | null;
+  /** Dom, przy którym stoi gracz: ile części już stoi. */
+  houseHere(): { built: number; all: number } | null;
   startBoat(id: BoatId): void;
   startProblem(id: BoatId): Rejection | null;
   supply(id: ItemId): void;
@@ -112,6 +117,8 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
         body.append(row(icon, owned > 0 ? `${name} (masz)` : name, recipe.purpose, needs, [make_, make("small", "", duration(recipe.minutes))], reason(problem)));
       }
       if (category === "building") {
+        const here = actions.houseHere(), blocked = actions.planProblem(), plan = button("house", here ? "Przebuduj" : "Narysuj plan", actions.planHouse, blocked);
+        body.append(row("🏠", here ? `Twój dom ${here.built}/${here.all}` : "Dom", here ? (here.built < here.all ? "Stań obok i buduj dużym przyciskiem." : "Możesz dodać pokoje, ściany albo piętro.") : "Pokoje, ściany i piętro według twojego planu. W zamkniętym domu śpisz bezpiecznie.", [], [plan], reason(blocked)));
         const problem = actions.restProblem();
         const rest = button("rest", "Odpocznij", actions.rest, problem);
         body.append(row("💤", "Odpoczynek", `Energia +${actions.restGains().energy}, zdrowie +${actions.restGains().health}. Przy schronieniu działa lepiej, a sen jeszcze lepiej.`, [], [rest, make("small", "", duration(120))], reason(problem)));
