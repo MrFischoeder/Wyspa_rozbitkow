@@ -30,7 +30,7 @@ export const PER_HOUR = {
 };
 export type Effort = keyof typeof PER_HOUR;
 
-export const MINUTES = { move: 20, rest: 120, drink: 5, supplyBoat: 10, packFood: 2, site: 5, repair: 15, embark: 5, land: 5 };
+export const MINUTES = { move: 20, rest: 120, drink: 5, supplyBoat: 10, packFood: 2, site: 5, repair: 15, embark: 5, land: 5, dive: 5, climbAboard: 5 };
 
 /** Światło w jaskiniach i ruinach. */
 export const LIGHT = {
@@ -81,4 +81,30 @@ export const SEA = {
   wreckDamage: 25,
   /** Tyle kadłuba naprawia jedno drewno. */
   repairPerWood: 15,
+};
+
+/** Nurkowanie. Oddech i butle liczymy w sekundach gry na ekranie, a głębokość w metrach. */
+export const DIVE = {
+  /** Na tyle wystarcza jeden wdech. */
+  lungs: 40,
+  /** Tyle sekund oddechu wraca w sekundę przy powierzchni. */
+  refill: 14,
+  /** Tak płytko głowa jest nad wodą. */
+  surface: 0.9,
+  /** Z rurką da się oddychać aż do tej głębokości. */
+  snorkel: 3,
+  /** Z tej głębokości można jeszcze sięgnąć do burty. */
+  boarding: 1.8,
+  /** Jedna butla tlenowa. Otwiera się sama, gdy skończy się wdech. */
+  tank: 75,
+  /** Od tylu sekund gra ostrzega, że kończy się powietrze. */
+  low: 12,
+  /** Obrażenia za każdą sekundę bez powietrza. */
+  drowning: 8,
+  /** Tyle sekund oddechu kosztuje zabranie jednej rzeczy. */
+  gathering: 3,
+  /** Minuty gry na sekundę pod wodą. */
+  perSecond: 0.5,
+  /** O tyle szybciej pływa się w płetwach. */
+  fins: 1.4,
 };

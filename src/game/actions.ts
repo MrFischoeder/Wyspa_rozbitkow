@@ -1,4 +1,4 @@
-import { DARK, DRINK_THIRST, MINUTES, REST } from "./data/balance";
+import { DARK, DIVE, DRINK_THIRST, MINUTES, REST } from "./data/balance";
 import { hazards, type HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
 import { gatherNodes, type NodeKind } from "./data/nodes";
@@ -7,7 +7,7 @@ import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { isAdjacent, hasFreshWater } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { addItem, burnLight, chance, changeStat, countItem, damage, hasLight, hasNearby, randomInt, removeItem, takeTurn, type TurnResult } from "./turn";
+import { addItem, breathe, burnLight, chance, changeStat, countItem, damage, hasLight, hasNearby, randomInt, removeItem, takeTurn, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number): TurnResult {
@@ -53,12 +53,13 @@ export function move(state: GameState, to: number): TurnResult {
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: { id: number; kind: NodeKind }): TurnResult {
   const { minutes, effort, gives, min, max, chance: percent, regrowDays, needs } = gatherNodes[node.kind];
-  return takeTurn(state, { minutes, effort }, (turn) => {
+  return takeTurn(state, { minutes, effort, underwater: true }, (turn) => {
     const key = placeKey(state), taken = state.gathered[key] ?? [];
     if (taken.includes(node.id)) return "alreadyGathered";
-    if (state.sailing !== null) return "atSea";
+    if (state.sailing !== null && !state.dive) return "atSea";
     if (state.site !== null && !hasLight(state)) return "tooDark";
     if (needs && countItem(state, needs) === 0) return "needsAxe";
+    breathe(turn, DIVE.gathering);
     const tools = (Object.keys(items) as ItemId[]).filter((id) => countItem(state, id) > 0).map((id) => items[id].gatherBonus);
     if (percent !== undefined) {
       const extra = tools.reduce((sum, tool) => sum + (tool?.chance?.[gives[0]!] ?? 0), 0);
@@ -84,8 +85,8 @@ export function drink(state: GameState): TurnResult {
 
 /** Gracz nadepnął na węża albo pułapkę. Każda rani tylko raz. */
 export function stepOn(state: GameState, { id, kind }: { id: number; kind: HazardKind }): TurnResult {
-  return takeTurn(state, { minutes: 0 }, (turn) => {
-    if (state.sailing !== null) return "atSea";
+  return takeTurn(state, { minutes: 0, underwater: true }, (turn) => {
+    if (state.sailing !== null && !state.dive) return "atSea";
     const key = placeKey(state), taken = state.gathered[key] ?? [];
     if (taken.includes(id)) return "alreadyGathered";
     turn.state.gathered[key] = [...taken, id];
@@ -117,7 +118,7 @@ export function consume(state: GameState, itemId: ItemId): TurnResult {
 
 /** Wyrzuca cały stos albo jedno narzędzie, żeby zwolnić miejsce w ekwipunku. */
 export function drop(state: GameState, itemId: ItemId): TurnResult {
-  return takeTurn(state, { minutes: 0 }, (turn) => {
+  return takeTurn(state, { minutes: 0, underwater: true }, (turn) => {
     const quantity = items[itemId].stackable ? countItem(state, itemId) : 1;
     if (quantity === 0 || !removeItem(turn, itemId, quantity)) return "missingItem";
     turn.events.push({ type: "itemDropped", itemId, quantity });

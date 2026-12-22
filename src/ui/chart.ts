@@ -1,5 +1,6 @@
 import { islands, SEA_HEX, seaPosition, zones } from "../game/data/zones";
 import type { GameState } from "../game/state";
+import type { Point } from "../world/hex";
 import { islandCenters, SEA_RADIUS, seaCenter } from "../world/ocean";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -13,11 +14,13 @@ const known = (state: GameState, island: number) => zones.some((zone, id) => zon
 
 export interface Chart {
   element: SVGSVGElement;
+  /** Zaznacza miejsca nad wrakami. */
+  mark(spots: readonly Point[]): void;
   /** Przesuwa strzałkę gracza i odkrywa wyspy. */
   update(state: GameState, at: { x: number; z: number; heading: number }): void;
 }
 
-/** Mapa morza. Nieodwiedzone wyspy mają znak zapytania, a na dużej mapie widać też nazwy. */
+/** Mapa morza. Nieodwiedzone wyspy mają znak zapytania, a na dużej mapie widać też nazwy. Krzyżyki to zatopione wraki. */
 export function createChart(names: boolean): Chart {
   const size = names ? 1100 : 1250, svg = shape("svg", { viewBox: `${seaCenter.x - size} ${seaCenter.z - size} ${size * 2} ${size * 2}`, class: names ? "chart big" : "chart", role: "img", "aria-label": "Mapa archipelagu" });
   svg.append(shape("circle", { cx: seaCenter.x, cy: seaCenter.z, r: SEA_RADIUS, class: "sea" }));
@@ -29,11 +32,17 @@ export function createChart(names: boolean): Chart {
     svg.append(group);
     return { group, label };
   });
+  const crosses = shape("g", { class: "wreck" });
+  svg.append(crosses);
   const arrow = shape("path", { d: names ? "M0 70 L42 -48 L0 -22 L-42 -48 Z" : "M0 130 L80 -90 L0 -40 L-80 -90 Z", class: "me" });
   svg.append(arrow);
   let shown = "";
   return {
     element: svg,
+    mark(spots) {
+      const r = names ? 26 : 38;
+      crosses.replaceChildren(...spots.map(({ x, z }) => shape("path", { d: `M${x - r} ${z - r} L${x + r} ${z + r} M${x + r} ${z - r} L${x - r} ${z + r}` })));
+    },
     update(state, at) {
       const now = islands.map((_, island) => Number(known(state, island))).join("");
       if (now !== shown) labels.forEach(({ group, label }, island) => {

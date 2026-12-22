@@ -1,0 +1,87 @@
+import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry, SphereGeometry } from "three";
+import { palette } from "../world/palette";
+import { merge, part, roughen } from "./mesh";
+
+/** Otwarta skrzynia pełna monet. */
+export const createGoldChest = (): BufferGeometry => merge([
+  part(new BoxGeometry(1.1, 0.5, 0.7), palette.plankDark, { at: [0, 0.27, 0] }),
+  part(new BoxGeometry(1.1, 0.12, 0.7), palette.plank, { at: [0, 0.82, -0.42], rotate: [-1.15, 0, 0] }),
+  ...[-0.38, 0.38].map((x) => part(new BoxGeometry(0.1, 0.54, 0.74), palette.iron, { at: [x, 0.28, 0] })),
+  part(roughen(new IcosahedronGeometry(0.42, 1), 0.12, 3), palette.gold, { at: [0, 0.5, 0], scale: [1.05, 0.5, 0.68] }),
+  ...[[0.72, 0.3], [-0.68, 0.42], [0.5, 0.62]].map(([x, z], i) => part(new CylinderGeometry(0.09, 0.09, 0.04, 6), palette.gold, { at: [x!, 0.07, z!], rotate: [0.2 * i, 0, 0.15] })),
+]);
+
+/** Stojak z butlą. Żółty, żeby było go widać w mroku wraku. */
+export const createAirRack = (): BufferGeometry => merge([
+  part(new CylinderGeometry(0.2, 0.2, 0.85, 8), palette.tank, { at: [0, 0.5, 0] }),
+  part(new IcosahedronGeometry(0.2, 1), palette.tank, { at: [0, 0.92, 0], scale: [1, 0.6, 1] }),
+  part(new CylinderGeometry(0.06, 0.06, 0.2, 6), palette.iron, { at: [0, 1.08, 0] }),
+  part(new BoxGeometry(0.26, 0.06, 0.08), palette.iron, { at: [0, 1.18, 0] }),
+  part(new BoxGeometry(0.62, 0.1, 0.5), palette.rust, { at: [0, 0.05, 0] }),
+]);
+
+const fin = (x: number) => [
+  part(new BoxGeometry(0.2, 0.12, 0.3), palette.rubber, { at: [x, 0.12, -0.2] }),
+  part(new ConeGeometry(0.24, 0.62, 4), palette.fins, { at: [x, 0.1, 0.22], rotate: [-Math.PI / 2, Math.PI / 4, 0], scale: [1, 1, 0.25] }),
+];
+export const createDivingGear = (): BufferGeometry => merge([part(new BoxGeometry(0.9, 0.1, 0.9), palette.rust, { at: [0, 0.03, 0] }), ...fin(-0.22), ...fin(0.22)]);
+
+export const createTimber = (): BufferGeometry => merge([-0.3, 0, 0.3].map((z, i) =>
+  part(new BoxGeometry(1.7 - i * 0.2, 0.24, 0.24), palette.mahogany, { at: [i * 0.08, 0.14 + (i === 1 ? 0.22 : 0), z * 0.9], rotate: [0, (i - 1) * 0.14, 0] })));
+
+/** Długie wstęgi wodorostów. */
+export const createKelp = (): BufferGeometry => merge([0, 1, 2, 3].flatMap((i) => {
+  const x = Math.cos(i * 1.8) * 0.3, z = Math.sin(i * 1.8) * 0.3, height = 1.7 + (i % 3) * 0.8;
+  return [0, 1].map((half) => part(new ConeGeometry(0.17 - half * 0.05, height * 0.6, 3), half ? palette.kelpLight : palette.kelp, {
+    at: [x + half * 0.16, height * (0.28 + half * 0.45), z], rotate: [half * 0.12, i, half ? -0.22 : 0.1], scale: [1, 1, 0.35],
+  }));
+}));
+
+/** Kolor koralowca nadaje dopiero rozstawienie, więc model jest biały. */
+export const createCoral = (): BufferGeometry => merge([
+  part(roughen(new IcosahedronGeometry(0.3, 0), 0.2, 5), 0xffffff, { at: [0, 0.14, 0], scale: [1.2, 0.7, 1] }),
+  ...[0, 1, 2, 3, 4].map((i) => part(new CylinderGeometry(0.1, 0.05, 0.55 + (i % 2) * 0.25, 5), i % 2 ? 0xffffff : 0xe4dcd8, { at: [Math.cos(i * 1.26) * 0.2, 0.42, Math.sin(i * 1.26) * 0.2], rotate: [Math.sin(i * 1.26) * 0.5, 0, -Math.cos(i * 1.26) * 0.5] })),
+]);
+
+/** Pysk jest po stronie dodatniej osi z, tak jak przód postaci. */
+export const createShark = (): BufferGeometry => merge([
+  part(new OctahedronGeometry(0.55, 1), palette.shark, { scale: [0.8, 0.85, 2.9] }),
+  part(new OctahedronGeometry(0.5, 1), palette.sharkBelly, { at: [0, -0.12, 0.12], scale: [0.76, 0.75, 2.6] }),
+  part(new ConeGeometry(0.34, 0.75, 3), palette.shark, { at: [0, 0.62, -0.05], rotate: [-0.45, 0, 0], scale: [0.22, 1, 1] }),
+  ...[-1, 1].map((side) => part(new ConeGeometry(0.3, 1, 3), palette.shark, { at: [side * 0.68, -0.18, 0.25], rotate: [-0.35, 0, side * -1.95], scale: [1, 1, 0.2] })),
+  part(new ConeGeometry(0.3, 1, 3), palette.shark, { at: [0, 0.42, -1.75], rotate: [-0.7, 0, 0], scale: [0.18, 1, 1] }),
+  part(new ConeGeometry(0.24, 0.7, 3), palette.shark, { at: [0, -0.28, -1.68], rotate: [-2.3, 0, 0], scale: [0.18, 1, 1] }),
+  ...[-1, 1].map((side) => part(new IcosahedronGeometry(0.06, 0), palette.rubber, { at: [side * 0.3, 0.12, 1.02] })),
+  part(new BoxGeometry(0.36, 0.05, 0.16), palette.rubber, { at: [0, -0.24, 1.04] }),
+]);
+
+export const createJellyfish = (): BufferGeometry => merge([
+  part(new SphereGeometry(0.46, 9, 4, 0, Math.PI * 2, 0, Math.PI / 2), palette.jelly, { at: [0, 0.1, 0], scale: [1, 0.85, 1] }),
+  part(new CylinderGeometry(0.45, 0.3, 0.1, 9), palette.jellyLight, { at: [0, 0.07, 0] }),
+  ...Array.from({ length: 7 }, (_, i) => part(new ConeGeometry(0.045, 0.85 + (i % 3) * 0.28, 3), i % 2 ? palette.jelly : palette.jellyLight, { at: [Math.cos(i * 0.9) * 0.26, -0.42 - (i % 3) * 0.12, Math.sin(i * 0.9) * 0.26], rotate: [Math.PI, 0, 0] })),
+]);
+
+export const createReefFish = (color: number): BufferGeometry => merge([
+  part(new OctahedronGeometry(0.2), color, { scale: [0.4, 0.8, 1.5] }),
+  part(new ConeGeometry(0.14, 0.2, 3), color, { at: [0, 0, -0.34], rotate: [Math.PI / 2, 0, 0], scale: [0.3, 1, 1] }),
+]);
+
+/** Złamany maszt z resztką żagla, widoczny z daleka na morzu. */
+export const createMast = (): BufferGeometry => merge([
+  part(new CylinderGeometry(0.2, 0.34, 10, 6), palette.wreckWoodDark, { at: [0, 3.6, 0], rotate: [0, 0, 0.16] }),
+  part(new BoxGeometry(5, 0.22, 0.22), palette.wreckWood, { at: [-0.5, 5.6, 0], rotate: [0, 0, 0.3] }),
+  part(new BoxGeometry(2.3, 2.2, 0.06), palette.sail, { at: [-1.4, 4.1, 0.1], rotate: [0.1, 0, 0.3] }),
+  part(new BoxGeometry(1.2, 0.7, 0.05), palette.flag, { at: [-1.7, 8.1, 0], rotate: [0, 0, 0.1] }),
+]);
+export const createFunnel = (): BufferGeometry => merge([
+  part(new CylinderGeometry(1.15, 1.25, 6, 9), palette.rust, { at: [0, 1.6, 0], rotate: [0.12, 0, 0.14] }),
+  part(new CylinderGeometry(1.19, 1.2, 1, 9), palette.sail, { at: [-0.3, 3.2, 0.25], rotate: [0.12, 0, 0.14] }),
+  part(new CylinderGeometry(0.09, 0.09, 8, 5), palette.iron, { at: [2, 2.4, 0.4], rotate: [0, 0, -0.1] }),
+  part(new BoxGeometry(1.2, 0.7, 0.05), palette.flag, { at: [3, 6, 0.4], rotate: [0, 0, -0.1] }),
+]);
+export const createBuoy = (): BufferGeometry => merge([
+  part(new CylinderGeometry(1.1, 0.8, 1.2, 9), palette.buoy, { at: [0, 0.3, 0] }),
+  part(new CylinderGeometry(1.12, 1.12, 0.3, 9), palette.sail, { at: [0, 0.5, 0] }),
+  part(new ConeGeometry(0.75, 3.6, 4, 1, true), palette.iron, { at: [0, 2.6, 0] }),
+  part(new IcosahedronGeometry(0.4, 0), palette.flag, { at: [0, 4.6, 0] }),
+]);

@@ -80,6 +80,21 @@ describe("zapis", () => {
     saveGame(store, game({ sailing: 1, boats }));
     expect(loadGame(store)).toBeNull();
   });
+  it("zapis z pełnego morza sprzed nurkowania działa dalej", () => {
+    const { dive: _, air: _air, ...before } = JSON.parse(JSON.stringify(game({ sailing: 0, boats: [{ ...place, id: "canoe", hull: 9, food: 0 }], gathered: { 3: [1] } }))) as Record<string, unknown>;
+    expect(load(8, before)).toEqual({ ...before, dive: null, air: 0 });
+    expect(load(9, before)).toBeNull();
+  });
+  it("można zapisać grę pod wodą", () => {
+    const boats = [{ ...place, id: "raft" as const, hull: 30, food: 0 }], dive = { wreck: 3, y: -8.25, breath: 12.4, from: { x: 500, z: 20 } };
+    const state = game({ sailing: 0, boats, dive, air: 31, gathered: { 203: [0, 2] }, position: { x: -4, z: -9 } }), store = memoryStore();
+    saveGame(store, state);
+    expect(loadGame(store)).toEqual(state);
+    for (const broken of [{ ...state, sailing: null }, { ...state, dive: { ...dive, wreck: 99 } }, { ...state, dive: { ...dive, from: null } }, { ...state, air: 900 }]) {
+      saveGame(store, broken as typeof state);
+      expect(loadGame(store)).toBeNull();
+    }
+  });
   it("można zapisać grę w środku jaskini", () => {
     const store = memoryStore(), state = game({ site: 0, light: 33.5, gathered: { 100: [2, 5] } });
     saveGame(store, state);

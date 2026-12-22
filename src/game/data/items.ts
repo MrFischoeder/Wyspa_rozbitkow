@@ -2,8 +2,9 @@ import type { NodeKind } from "./nodes";
 
 export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "cannedFood" | "medkit"
-  | "wood" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth"
-  | "axe" | "fishingRod" | "knife" | "torch" | "spear" | "flashlight" | "compass";
+  | "wood" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold"
+  | "axe" | "fishingRod" | "knife" | "torch" | "spear" | "flashlight" | "compass"
+  | "snorkel" | "airTank" | "fins";
 
 export interface Item {
   name: string;
@@ -43,6 +44,7 @@ export const items: Record<ItemId, Item> = {
   obsidian: { name: "Obsydian", icon: "🔺", category: "material", stackable: true, purpose: "Ostrze włóczni." },
   hardwood: { name: "Twarde drewno", icon: "🟫", category: "material", stackable: true, purpose: "Na szybkie i wytrzymałe łodzie." },
   sailcloth: { name: "Płótno żaglowe", icon: "🏳️", category: "material", stackable: true, purpose: "Na żagle łodzi." },
+  gold: { name: "Złote monety", icon: "🪙", category: "material", stackable: true, purpose: "Skarb z zatopionych statków. Zabierz go do domu." },
   axe: { name: "Topór", icon: "🪓", category: "tool", stackable: false, gatherBonus: { quantity: { palm: 1, tree: 1, mahogany: 1 } } },
   fishingRod: { name: "Wędka", icon: "🎣", category: "tool", stackable: false, gatherBonus: { chance: { fish: 25 } } },
   knife: { name: "Nóż", icon: "🔪", category: "tool", stackable: false, gatherBonus: { quantity: { leafPlant: 1, vine: 1 } } },
@@ -50,4 +52,7 @@ export const items: Record<ItemId, Item> = {
   spear: { name: "Włócznia", icon: "🔱", category: "tool", stackable: false, purpose: "Nocne zwierzęta ranią o połowę słabiej." },
   flashlight: { name: "Latarka", icon: "🔦", category: "tool", stackable: false, purpose: "Świeci w ciemności i się nie wypala." },
   compass: { name: "Kompas", icon: "🧭", category: "tool", stackable: false, purpose: "Znasz kurs, więc na drogę wystarczy mniej jedzenia." },
+  snorkel: { name: "Rurka do nurkowania", icon: "🤿", category: "tool", stackable: false, purpose: "Oddychasz przez nią do 3 metrów pod wodą." },
+  airTank: { name: "Butla tlenowa", icon: "🧯", category: "tool", stackable: true, purpose: "Daje 75 sekund powietrza. Otwiera się sama, gdy pod wodą skończy się wdech." },
+  fins: { name: "Płetwy", icon: "🐸", category: "tool", stackable: false, purpose: "Pływasz szybciej o prawie połowę." },
 };

@@ -17,5 +17,8 @@ export const palette = {
   rust: 0x9a5230, sandbag: 0xb9a06c, army: 0x66753f, armyDark: 0x454f2e, caveFloor: 0x85756a, tar: 0x1c1920, tarShine: 0x4a4358, clay: 0xc4693c,
   obsidian: 0x2c2440, obsidianLight: 0x7a62b8, spider: 0x3a2d3f, bone: 0xece2c6, flashlight: 0xe8f0ff, torchLight: 0xffc48c, moonlight: 0x9fb4e0,
   mahogany: 0x8e3f2a, mahoganyLeaf: 0x9c5a2e,
+  waterNear: 0x2f9fb5, waterFar: 0x0c3853, sunray: 0xbfeef0, kelp: 0x4f8a3a, kelpLight: 0x86b04a, corals: [0xf0705a, 0xf5a742, 0xd86ab0, 0x7a6be0, 0xf2d95c],
+  wreckWood: 0x7d6a4c, wreckWoodDark: 0x5f5140, wreckSteel: 0x7a6455, wreckSteelDark: 0x5c5350, shark: 0x5f7686, sharkBelly: 0xd4dee0, jelly: 0xf59ad0, jellyLight: 0xffd3ef,
+  tank: 0xe0b52c, rubber: 0x24313a, fins: 0xf0c330, buoy: 0xe4572e,
   flag: 0xe4572e, iron: 0x4d4a48, gold: 0xf2c14e, marker: 0xfff3b0,
 } as const;

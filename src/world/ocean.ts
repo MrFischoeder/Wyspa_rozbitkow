@@ -1,5 +1,6 @@
 import { boatTypes, type BoatId } from "../game/data/boats";
 import { isCoastal, islands, SEA_HEX, seaPosition, zones } from "../game/data/zones";
+import { wrecks, type WreckKind } from "../game/data/wrecks";
 import { createRng } from "../game/rng";
 import type { Ground } from "./field";
 import type { FieldItem, ItemKind } from "./fieldItems";
@@ -13,6 +14,10 @@ import { createNoise, smoothstep } from "./noise";
 export const SEA_RADIUS = 1250;
 /** Tak blisko lądu można przybić. */
 export const DOCK = 16;
+/** Z tylu metrów od wraku można zacząć nurkować. */
+export const DIVE_RANGE = 14;
+/** Co z wraku wystaje nad wodę. */
+const markers: Record<WreckKind, ItemKind> = { sailer: "mast", steamer: "funnel", submarine: "buoy" };
 /** Tyle wody potrzebuje łódź. */
 const DRAFT = -7;
 const HULL = 1.7;
@@ -30,6 +35,8 @@ export const islandCenters: readonly Point[] = islands.map((_, island) => {
 export interface Ocean extends Ground {
   place: "sea";
   items: FieldItem[];
+  /** Miejsca nad zatopionymi wrakami, w kolejności z `wrecks`. */
+  wrecks: readonly Point[];
 }
 
 /** Heks z brzegiem, do którego jest najbliżej. */
@@ -86,8 +93,21 @@ export function createOcean(seed: number): Ocean {
     add(shore < 16 ? "palm" : "tree", p, 1.5 + rng() * 0.9, 0, heightAt(p.x, p.z));
     placed++;
   }
+  // Wraki leżą na głębokiej wodzie, z dala od skał, żeby dało się nad nimi stanąć.
+  const deep = createRng(seed + 75), spots: Point[] = [];
+  for (const { island, kind } of wrecks) {
+    const mine = land.filter((o) => o.island === island);
+    for (;;) {
+      const o = mine[Math.floor(deep() * mine.length)]!, angle = deep() * Math.PI * 2, r = 130 + deep() * 90, p = { x: o.x + Math.cos(angle) * r, z: o.z + Math.sin(angle) * r };
+      if (shoreAt(p.x, p.z) > -34 || land.find((one) => one.id === nearestShoreOf(p))!.island !== island || Math.hypot(p.x - seaCenter.x, p.z - seaCenter.z) > SEA_RADIUS - 40) continue;
+      if (items.some((one) => one.radius > 0 && Math.hypot(one.x - p.x, one.z - p.z) < 20)) continue;
+      spots.push(p);
+      items.push({ id: items.length, kind: markers[kind], x: p.x, z: p.z, y: 0, scale: 1, turn: deep() * Math.PI * 2, tint: 0.5, radius: 0 });
+      break;
+    }
+  }
   return {
-    place: "sea", seed, items, heightAt, shoreAt,
+    place: "sea", seed, items, wrecks: spots, heightAt, shoreAt,
     start: launchPoint(shoreAt, 0, { x: -1, z: 0 }),
     inset: 0,
     margin: (p) => SEA_RADIUS - Math.hypot(p.x - seaCenter.x, p.z - seaCenter.z),

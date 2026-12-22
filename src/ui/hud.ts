@@ -1,6 +1,7 @@
 import { animals } from "../game/data/animals";
 import { boatTypes } from "../game/data/boats";
 import { items, type ItemId } from "../game/data/items";
+import { DIVE } from "../game/data/balance";
 import { hazards, type HazardKind } from "../game/data/hazards";
 import { buildings } from "../game/data/recipes";
 import { siteAt } from "../game/data/sites";
@@ -8,7 +9,8 @@ import { weathers } from "../game/data/weather";
 import { islands, zoneAt } from "../game/data/zones";
 import type { NightRisk } from "../game/night";
 import type { GameState } from "../game/state";
-import type { GameEvent, Rejection } from "../game/turn";
+import { airLeft, canBreathe, countItem, type GameEvent, type Rejection } from "../game/turn";
+import { wreckAt } from "../game/data/wrecks";
 
 export const rejections: Partial<Record<Rejection, string>> = {
   night: "Jest noc. Po ciemku nic nie zrobisz.",
@@ -31,11 +33,14 @@ export const rejections: Partial<Record<Rejection, string>> = {
   foodWouldSpoil: "Świeże jedzenie zepsuje się w drodze.",
   insideSite: "Tu się nie da. Najpierw wyjdź na zewnątrz.",
   tooDark: "Za ciemno, żeby czegoś szukać. Potrzebna pochodnia.",
+  underwater: "Tego nie zrobisz pod wodą. Najpierw wróć na łódź.",
+  tooDeep: "Łódź jest na górze. Najpierw wypłyń.",
+  roughSea: "W burzy fale są za duże na nurkowanie.",
   noFreshWater: "Tu nie ma słodkiej wody.",
 };
 export const causes = {
-  snake: hazards.snake.name, spider: hazards.spider.name, dartTrap: hazards.dartTrap.name, brokenFloor: hazards.brokenFloor.name, mine: hazards.mine.name,
-  dark: "upadek w ciemności", animal: "dzikie zwierzę", sea: "zatonięcie łodzi", storm: "burza", hunger: "głód", thirst: "pragnienie",
+  snake: hazards.snake.name, spider: hazards.spider.name, dartTrap: hazards.dartTrap.name, brokenFloor: hazards.brokenFloor.name, mine: hazards.mine.name, jellyfish: hazards.jellyfish.name, shark: hazards.shark.name,
+  dark: "upadek w ciemności", animal: "dzikie zwierzę", sea: "zatonięcie łodzi", drowning: "utonięcie", storm: "burza", hunger: "głód", thirst: "pragnienie",
 } as const;
 
 /** Tekst dla gracza albo null, gdy zdarzenia nie trzeba ogłaszać. */
@@ -43,6 +48,9 @@ export function describe(event: GameEvent): string | null {
   switch (event.type) {
     case "actionRejected": return rejections[event.reason] ?? null;
     case "siteEntered": return null;
+    case "surfaced": return event.dusk ? "Robi się ciemno. Wracasz na łódź." : null;
+    case "tankOpened": return `🧯 Otwierasz butlę: ${DIVE.tank} s powietrza. ${event.left > 0 ? `Zostało butli: ${event.left}` : "To ostatnia!"}`;
+    case "airLow": return `🫧 Powietrza na ${event.seconds} s. Wypływaj!`;
     case "torchLit": return `🔥 Zapalasz pochodnię. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatnia!"}`;
     case "lightLow": return `Pochodnia zaraz zgaśnie: ${event.minutes} min. Wracaj do wyjścia!`;
     case "lightOut": return "🌑 Nie masz światła! Zrób pochodnię: 1 drewno i 1 liść.";
@@ -54,7 +62,7 @@ export function describe(event: GameEvent): string | null {
     case "consumed": return `${items[event.itemId].restores?.hunger ? "Zjedzone" : "Użyte"}: ${items[event.itemId].name}`;
     case "attacked": return `Nocny atak: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}! Zdrowie −${event.amount}`;
     case "attackAvoided": return `Nocą krążyło tu zwierzę: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}. Obóz je odstraszył.`;
-    case "damaged": return event.cause === "animal" ? null : event.cause === "dark" ? `Potykasz się w ciemności! Zdrowie −${event.amount}` : event.cause in hazards ? `${hazards[event.cause as HazardKind].icon} ${hazards[event.cause as HazardKind].message} Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
+    case "damaged": return event.cause === "animal" ? null : event.cause === "drowning" ? `Brakuje ci powietrza! Zdrowie −${event.amount}` : event.cause === "dark" ? `Potykasz się w ciemności! Zdrowie −${event.amount}` : event.cause in hazards ? `${hazards[event.cause as HazardKind].icon} ${hazards[event.cause as HazardKind].message} Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
     case "rested": return `💤 Odpoczynek: zdrowie +${event.health}`;
     case "itemDropped": return `Wyrzucone: ${items[event.itemId].name}`;
     case "itemCrafted": return `${items[event.itemId].icon} Gotowe: ${items[event.itemId].name}`;
@@ -108,13 +116,22 @@ export function createHud(find: (id: string) => HTMLElement, onEat: (id: ItemId)
   let shown: string | undefined, bag = "";
   return {
     update(state) {
-      find("place-name").textContent = state.sailing !== null ? "Otwarte morze" : state.site === null ? zoneAt(state.zone).name : siteAt(state.site).name;
+      find("place-name").textContent = state.dive ? wreckAt(state.dive.wreck).name : state.sailing !== null ? "Otwarte morze" : state.site === null ? zoneAt(state.zone).name : siteAt(state.site).name;
       find("date").textContent = `· Dzień ${state.day} ${weathers[state.weather].icon}`;
       find("health").textContent = `❤️ ${state.health}`;
       find("hunger").textContent = `🍖 ${Math.ceil(state.hunger)}`;
       find("thirst").textContent = `💧 ${Math.ceil(state.thirst)}`;
       find("hunger").classList.toggle("low", state.hunger < LOW);
       find("thirst").classList.toggle("low", state.thirst < LOW);
+      const { dive } = state;
+      find("breath").hidden = !dive;
+      if (dive) {
+        const seconds = Math.ceil(airLeft(state)), lungs = dive.breath > 0 || canBreathe(state), tanks = countItem(state, "airTank");
+        find("breath-text").textContent = lungs ? `🫁 ${Math.ceil(Math.max(0, dive.breath))} s${state.air > 0 || tanks > 0 ? ` + 🧯 ${Math.ceil(state.air + tanks * DIVE.tank)} s` : ""}` : state.air > 0 || tanks > 0 ? `🧯 ${seconds} s` : "Brak powietrza!";
+        find("breath-bar").style.width = `${Math.round(100 * (lungs ? Math.max(0, dive.breath) / DIVE.lungs : state.air / DIVE.tank))}%`;
+        find("breath").classList.toggle("low", seconds <= DIVE.low);
+        find("breath").classList.toggle("tank", !lungs);
+      }
       // Ekwipunek odświeżamy tylko po zmianie, żeby nie podmieniać przycisku pod palcem.
       const contents = JSON.stringify(state.inventory);
       if (contents === bag) return;

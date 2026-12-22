@@ -1,5 +1,5 @@
 import { AmbientLight, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer } from "three";
-import { createCastaway, type LightSource } from "../models/objects";
+import { createCastaway, type DivingGear, type LightSource } from "../models/objects";
 import { doorstep, isEntrance, type Block, type Walker } from "./walker";
 import type { AnimalId } from "../game/data/animals";
 import type { GameState } from "../game/state";
@@ -18,12 +18,14 @@ import { createItemMeshes, type ItemMeshes } from "./itemMeshes";
 import { palette } from "./palette";
 import { createIslands } from "./oceanMesh";
 import { SEA_RADIUS, type Ocean, type Voyage } from "./ocean";
+import { createDiveMesh, type DiveMesh } from "./diveMesh";
 import { createSky } from "./sky";
+import type { Underwater } from "./underwater";
 import { createPond, createSea, waterTime, createSpray, waveAt, type Spray } from "./water";
 
-/** Jeden wczytany heks albo wnętrze. */
+/** Jeden wczytany heks, wnętrze, morze albo dno. */
 export interface World {
-  field: Field | Interior | Ocean;
+  field: Field | Interior | Ocean | Underwater;
   items: readonly FieldItem[];
   walker: Walker;
 }
@@ -39,8 +41,10 @@ export interface FieldView {
   lookAt(from: Point, to: Point): void;
   /** Łódź pod graczem, wołane co klatkę na morzu. */
   sail(id: BoatId, voyage: Voyage): void;
-  /** Rysuje klatkę. `moved` to droga przebyta od poprzedniej klatki. */
-  render(now: number, dt: number, player: Point, moved: number): void;
+  /** Sprzęt nurka i łódź czekająca na górze. Wołane przed `enter` i po każdej zmianie ekwipunku. */
+  setDiving(boat: BoatId, gear: DivingGear): void;
+  /** Rysuje klatkę. Pod wodą `player.y` to głębokość. `moved` to droga przebyta od poprzedniej klatki. */
+  render(now: number, dt: number, player: Point & { y?: number }, moved: number): void;
   /** Nocny atak: zwierzę wybiega z ciemności i skacze na gracza. */
   attack(animal: AnimalId, from: Point, player: Point, onHit: () => void): Promise<void>;
   /** Ustawia godzinę. Światło i zegar dochodzą do niej płynnie, chyba że ma się zmienić od razu. */
@@ -100,12 +104,14 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
 
   const sky = createSky(7);
   scene.add(sky.object);
-  let field: Field | Interior | Ocean, walker: Walker, meshes: ItemMeshes, land: Group | null = null;
+  let field: Field | Interior | Ocean | Underwater, walker: Walker, meshes: ItemMeshes, land: Group | null = null;
 
   const camp = createCampView();
   scene.add(camp.object);
   let carried: LightSource | null = null;
   let items: readonly FieldItem[] = [];
+  let deep: DiveMesh | null = null, diving: { boat: BoatId; gear: DivingGear } = { boat: "raft", gear: { snorkel: false, tank: false, fins: false } }, tilt = 0, depthBefore = 0;
+  const domeAir = new Color(palette.skyLight), domeSea = new Color(palette.seaShallow), waterNear = new Color(palette.waterNear), waterFar = new Color(palette.waterFar);
   let ship: { id: BoatId; mesh: Mesh; voyage: Voyage; lean: number; spray: Spray } | null = null;
   const hullMaterial = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const leaveShip = () => {
@@ -197,9 +203,15 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
       land = new Group().add(meshes.object);
       if (field.place === "site") land.add(createInteriorMesh(field));
       else if (field.place === "sea") land.add(createIslands(field), createSea(field, SEA_RADIUS + 150, 170));
-      else land.add(createGround(field), createSea(field));
+      else if (field.place === "hex") land.add(createGround(field), createSea(field));
+      deep = field.place === "dive" ? createDiveMesh(field, gathered, createBoat(diving.boat)) : null;
+      if (deep) land.add(deep.object);
+      else castaway.dryOff();
+      castaway.group.rotation.x = tilt = 0;
       if (field.place !== "sea") leaveShip();
-      sky.object.visible = field.place !== "site";
+      sky.object.visible = field.place !== "site" && field.place !== "dive";
+      blob.visible = field.place !== "dive";
+      dome.color.copy(field.place === "dive" ? domeSea : domeAir);
       if (field.place === "hex" && field.pond) land.add(createPond(field.pond));
       scene.add(land);
       yaw = startYaw;
@@ -221,6 +233,7 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
       }
       drawn.x = shaded.x = Infinity;
     },
+    setDiving(boat, gear) { diving = { boat, gear }; },
     lookAt(from, to) { yaw = Math.atan2(from.x - to.x, from.z - to.z); },
     sail(id, voyage) {
       if (ship?.id !== id) {
@@ -243,7 +256,8 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
       sun.intensity = light.sunPower;
       dome.intensity = 1.5 * light.ambient;
       ambient.intensity = 0.35 * light.ambient;
-      let y = height(player);
+      const under = field.place === "dive" ? field : null;
+      let y = under ? player.y ?? -1 : height(player);
       const sailor = { x: player.x, z: player.z };
       if (ship) {
         const { voyage: { heading, speed }, mesh, id } = ship, { deck, along } = helm[id], still = reducedMotion();
@@ -262,7 +276,21 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
       }
       camp.update(now, shown, player, reducedMotion());
       castaway.group.position.set(sailor.x, y, sailor.z);
-      if (field.place === "site") {
+      if (under) {
+        // Im głębiej, tym ciemniej i tym mniej widać.
+        const down = Math.min(1, -y / 24);
+        deep!.update(now, { x: player.x, y, z: player.z }, reducedMotion());
+        fog.color.copy(waterNear).lerp(waterFar, 0.25 + down * 0.75).multiply(light.sky);
+        fog.near = 5;
+        fog.far = 46 - down * 14;
+        sun.intensity *= 0.75 - down * 0.5;
+        dome.intensity = (1.45 - down * 0.7) * light.ambient;
+        ambient.intensity = 0.3;
+        camp.light.color.set(palette.flashlight);
+        camp.light.distance = 15;
+        camp.light.intensity = 5 + down * 13;
+        camp.light.position.set(player.x + Math.sin(yaw) * 1.2, y + 1, player.z + Math.cos(yaw) * 1.2);
+      } else if (field.place === "site") {
         const glow = GLOW[carried ?? "none"], flicker = carried === "torch" && !reducedMotion() ? 1 + Math.sin(now * 11) * 0.06 + Math.sin(now * 7.3) * 0.05 : 1;
         sun.intensity = 0;
         dome.intensity = 0.1;
@@ -282,7 +310,23 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
         camp.light.distance = 22;
       }
       renderer.setClearColor(fog.color);
-      if (moved > 0.001 && !ship) {
+      if (under) {
+        const facing = Math.atan2(player.x - last.x, player.z - last.z), sideways = Math.hypot(player.x - last.x, player.z - last.z), lift = y - depthBefore;
+        if (sideways > 0.001) turnTo(facing, Math.min(1, dt * 8));
+        // W ruchu postać kładzie się w wodzie, a przy schodzeniu w dół i w górę pochyla się w tę stronę.
+        const lying = sideways > 0.001 ? Math.PI / 2 - Math.max(-0.9, Math.min(0.9, Math.atan2(lift, sideways))) : lift < -0.001 ? 2.7 : 0.35;
+        tilt += (lying - tilt) * Math.min(1, dt * 4);
+        castaway.group.rotation.order = "YXZ";
+        castaway.group.rotation.x = tilt;
+        // Punkt ruchu jest w środku ciała, a nie w stopach.
+        const turned = castaway.group.rotation.y;
+        castaway.group.position.set(player.x - Math.sin(turned) * Math.sin(tilt) * 0.95, y - Math.cos(tilt) * 0.95, player.z - Math.cos(turned) * Math.sin(tilt) * 0.95);
+        stride += Math.max(dt * 1.6, Math.hypot(sideways, lift) * 2.2);
+        castaway.swim(stride, sideways > 0.001 || Math.abs(lift) > 0.001, diving.gear);
+        depthBefore = y;
+        const behind = turned + Math.PI - yaw, turn = Math.atan2(Math.sin(behind), Math.cos(behind));
+        if (sideways > 0.001 && Math.abs(turn) < 2.2) yaw += turn * Math.min(1, dt * 0.9) * Math.min(1, sideways / dt / 3);
+      } else if (moved > 0.001 && !ship) {
         const facing = Math.atan2(player.x - last.x, player.z - last.z);
         if (Number.isFinite(facing) && last.x !== Infinity) turnTo(facing, Math.min(1, dt * 12));
         stride += moved * 2.6;
@@ -295,22 +339,23 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
       stepWork(dt);
       stepAttack(dt);
 
-      look.set(player.x, y + EYE, player.z);
+      look.set(player.x, y + (under ? 0.35 : EYE), player.z);
       eye.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
       // Gdy za plecami jest skała, kamera podjeżdża bliżej, a potem powoli wraca.
       // We wnętrzu może wjechać w ścianę, bo ściany z tyłu są przezroczyste. Bez tego postać zasłaniałaby cały ekran.
       const blocked = (d: number) => walker.insideRock(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d), inside = field.place === "site";
       const farthest = ship ? SEA_DISTANCE : DISTANCE;
-      let free = inside ? 0.6 : 1.6;
+      let free = inside || under ? 0.6 : 1.6;
       while (free < farthest && !blocked(free + 0.3)) free += 0.3;
       // Za murem może być następny korytarz, a jego ściany już zasłaniają, więc nie wychodzimy na drugą stronę.
       const nearest = free;
       if (inside) while (free < WALL_VIEW && blocked(free + 0.6)) free += 0.3;
-      reach = Math.min(free, farthest, Math.max(free > nearest ? free : 1.6, reach + dt * 5));
+      reach = Math.min(free, farthest, Math.max(free > nearest ? free : under ? 0.6 : 1.6, reach + dt * 5));
       eye.multiplyScalar(reach).add(look);
-      eye.y = Math.max(eye.y, Math.max(0, field.heightAt(eye.x, eye.z)) + 0.7);
+      if (under) eye.y = Math.min(-0.45, Math.max(eye.y, field.heightAt(eye.x, eye.z) + 0.6));
+      else eye.y = Math.max(eye.y, Math.max(0, field.heightAt(eye.x, eye.z)) + 0.7);
       camera.position.copy(eye);
-      look.y += 0.75;
+      look.y += under ? 0.3 : 0.75;
       camera.lookAt(look);
       sky.object.position.set(eye.x, 0, eye.z);
 
@@ -377,6 +422,7 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
     },
     remove(id) {
       meshes.remove(id);
+      deep?.remove(id);
       drawn.x = shaded.x = Infinity;
     },
     stats: () => ({ triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.calls }),

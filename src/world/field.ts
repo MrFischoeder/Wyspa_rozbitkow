@@ -15,7 +15,7 @@ export const WADE_DEPTH = -0.75;
 
 /** Podłoże, po którym chodzi postać: heks albo wnętrze jaskini. */
 export interface Ground {
-  place: "hex" | "site" | "sea";
+  place: "hex" | "site" | "sea" | "dive";
   seed: number;
   start: Point;
   heightAt(x: number, z: number): number;

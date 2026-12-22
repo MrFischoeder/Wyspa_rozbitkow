@@ -1,4 +1,4 @@
-import { CAMP_RANGE, CLOCK, INVENTORY_SLOTS, LIGHT, MAX_STAT, PER_HOUR, type Effort } from "./data/balance";
+import { CAMP_RANGE, CLOCK, DIVE, INVENTORY_SLOTS, LIGHT, MAX_STAT, PER_HOUR, type Effort } from "./data/balance";
 import type { AnimalId } from "./data/animals";
 import type { HazardKind } from "./data/hazards";
 import type { BoatId } from "./data/boats";
@@ -13,9 +13,10 @@ export type Rejection =
   | "missingMaterials" | "needsCampfire" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "missingTools" | "needsAxe" | "yardBusy" | "noYard" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
+  | "underwater" | "tooDeep" | "roughSea"
   | "notHere" | "insideSite" | "tooDark";
 
-export type DamageCause = HazardKind | "dark" | "sea" | "animal" | "storm" | "hunger" | "thirst";
+export type DamageCause = HazardKind | "dark" | "sea" | "drowning" | "animal" | "storm" | "hunger" | "thirst";
 
 /** Co się wydarzyło. Grafika i interfejs tylko na to reagują. */
 export type GameEvent =
@@ -44,6 +45,11 @@ export type GameEvent =
   | { type: "boatSunk"; boat: BoatId }
   | { type: "embarked"; boat: BoatId }
   | { type: "landed"; zone: number; newIsland: boolean }
+  | { type: "dived"; wreck: number }
+  /** Powrót na łódź. `dusk` oznacza, że na górę wygonił gracza zmrok. */
+  | { type: "surfaced"; dusk: boolean }
+  | { type: "tankOpened"; left: number }
+  | { type: "airLow"; seconds: number }
   | { type: "damaged"; cause: DamageCause; amount: number }
   | { type: "attacked"; animal: AnimalId; amount: number }
   /** Zwierzę podeszło, ale obóz je zatrzymał. */
@@ -63,11 +69,13 @@ export interface TurnResult {
  * Wykonuje akcję na kopii stanu. Akcja może zwrócić powód odmowy:
  * wtedy stan zostaje bez zmian i nic nie kosztuje.
  *
+ * Pod wodą wolno tylko to, co ma znacznik `underwater`. Zmrok kończy nurkowanie.
  * Czynność, która zajmuje czas, jest możliwa tylko za dnia. Ciężkiej pracy nie da się zacząć o pustym żołądku ani bez wody.
  */
-export function takeTurn(state: GameState, { minutes, effort = "light" }: { minutes: number; effort?: Effort }, action: (turn: TurnResult) => Rejection | void): TurnResult {
+export function takeTurn(state: GameState, { minutes, effort = "light", underwater = false }: { minutes: number; effort?: Effort; underwater?: boolean }, action: (turn: TurnResult) => Rejection | void): TurnResult {
   const reject = (reason: Rejection): TurnResult => ({ state, events: [{ type: "actionRejected", reason }] });
   if (state.status !== "playing") return reject("gameOver");
+  if (state.dive && !underwater) return reject("underwater");
   if (minutes > 0) {
     if (isNight(state)) return reject("night");
     if (effort === "hard" && state.hunger <= 0) return reject("tooHungry");
@@ -78,7 +86,10 @@ export function takeTurn(state: GameState, { minutes, effort = "light" }: { minu
   burnLight(turn, minutes);
   const reason = action(turn);
   if (reason) return reject(reason);
-  if (minutes > 0 && turn.state.status === "playing" && isNight(turn.state)) turn.events.push({ type: "nightFell" });
+  if (minutes > 0 && turn.state.status === "playing" && isNight(turn.state)) {
+    comeUp(turn, true);
+    turn.events.push({ type: "nightFell" });
+  }
   return turn;
 }
 
@@ -99,6 +110,46 @@ export function burnLight(turn: TurnResult, minutes: number): void {
   state.light = Math.max(0, state.light);
   if (before > 0 && state.light === 0) turn.events.push({ type: "lightOut" });
   else if (before > LIGHT.low && state.light <= LIGHT.low && countItem(state, "torch") === 0) turn.events.push({ type: "lightLow", minutes: Math.ceil(state.light) });
+}
+
+/** Wraca na łódź, która czeka tam, gdzie gracz ją zostawił. */
+export function comeUp({ state, events }: TurnResult, dusk = false): void {
+  if (!state.dive) return;
+  state.position = state.dive.from;
+  state.dive = null;
+  events.push({ type: "surfaced", dusk });
+}
+
+/** Czy na tej głębokości da się oddychać: przy powierzchni zawsze, a z rurką trochę niżej. */
+export const canBreathe = (state: GameState) => state.dive !== null && state.dive.y >= -(countItem(state, "snorkel") > 0 ? DIVE.snorkel : DIVE.surface);
+/** Ile sekund powietrza zostało razem ze wszystkimi butlami. */
+export const airLeft = (state: GameState) => Math.max(0, state.dive?.breath ?? 0) + state.air + countItem(state, "airTank") * DIVE.tank;
+
+/** Zużywa powietrze: najpierw wdech, potem butle. Gdy nie ma już nic, gracz zaczyna tonąć. */
+export function breathe(turn: TurnResult, seconds: number): void {
+  const { state } = turn, { dive } = state;
+  if (!dive) return;
+  if (canBreathe(state)) return void (dive.breath = Math.min(DIVE.lungs, Math.max(0, dive.breath) + seconds * DIVE.refill));
+  const before = airLeft(state), lungs = Math.min(seconds, Math.max(0, dive.breath));
+  dive.breath -= lungs;
+  let left = seconds - lungs;
+  while (left > 0) {
+    if (state.air <= 0) {
+      if (!removeItem(turn, "airTank", 1)) break;
+      state.air = DIVE.tank;
+      turn.events.push({ type: "tankOpened", left: countItem(state, "airTank") });
+    }
+    const used = Math.min(left, state.air);
+    state.air -= used;
+    left -= used;
+  }
+  const after = airLeft(state);
+  if (before > DIVE.low && after <= DIVE.low && after > 0) turn.events.push({ type: "airLow", seconds: Math.ceil(after) });
+  dive.breath -= left;
+  const missed = Math.max(0, Math.floor(-dive.breath));
+  if (missed === 0) return;
+  dive.breath += missed;
+  damage(turn, missed * DIVE.drowning, "drowning");
 }
 
 /** Czy gracz stoi blisko danego miejsca. */

@@ -8,6 +8,7 @@ import { scatterField } from "../src/world/fieldItems";
 import { APOTHEM } from "../src/world/hex";
 import { createWalker, doorstep } from "../src/world/walker";
 import { createOcean, launchPoint, nearestShore } from "../src/world/ocean";
+import { createUnderwater } from "../src/world/underwater";
 import { createInterior, furnish } from "../src/world/interior";
 import { collectErrors } from "./helpers";
 
@@ -457,4 +458,84 @@ test("nocny atak w ciemnym labiryncie", async ({ page }, info) => {
   await expect(page.locator("#day")).toContainText("Dzień 2", { timeout: 20_000 });
   await expect(page.locator("body")).toHaveAttribute("data-site", "0");
   expect(errors).toEqual([]);
+});
+
+const raft = { id: "raft" as const, hull: 60, food: 0, zone: 0, x: 0, z: 0, turn: 0 }, spots = createOcean(7).wrecks;
+/** Wiersz z oddechem jako liczba sekund. */
+const breath = async (page: Page) => parseInt((await page.locator("#breath-text").textContent())!.replace(/\D*/, ""));
+const depth = async (page: Page) => Number((await page.locator("body").getAttribute("data-dive"))!.split(",")[1]);
+
+test("skok do wody z łodzi, oddech i powrót", async ({ page }, info) => {
+  const errors = collectErrors(page), shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
+  await resume(page, { sailing: 0, position: { x: spots[0]!.x + 9, z: spots[0]!.z }, boats: [raft] });
+  await expect(page.locator("#action")).toContainText("Nurkuj");
+  await expect(page.locator("#minimap .wreck path")).toHaveCount(6);
+  await page.waitForTimeout(1000);
+  await shot("nad-wrakiem");
+  await page.locator("#action").click();
+  await expect(page.locator("body")).toHaveAttribute("data-dive", /^0,/, { timeout: 40_000 });
+  await expect(page.locator("#fade")).not.toHaveClass("on");
+  await expect(page.getByRole("heading", { name: "Żaglowiec „Syrena”" })).toBeVisible();
+  await expect(page.locator("#action")).toContainText("Na łódź");
+  for (const id of ["#craft-open", "#sleep", "#minimap"]) await expect(page.locator(id)).toBeHidden();
+  await expect(page.locator("#debug")).toContainText("trójkątów", { timeout: 20_000 });
+  const [triangles, calls] = (await page.locator("#debug").innerText()).match(/(\d+) trójkątów\n(\d+) draw/)!.slice(1).map(Number);
+  expect(triangles).toBeLessThan(150_000);
+  expect(calls).toBeLessThan(100);
+
+  // Przycisk działa, dopóki się go trzyma.
+  const hold = async (name: string, until: () => Promise<boolean>) => {
+    const button = page.getByRole("button", { name }), box = (await button.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect.poll(until, { timeout: 40_000 }).toBe(true);
+    await page.mouse.up();
+  };
+  await hold("W dół", async () => (await depth(page)) < -3.2);
+  const deepest = await depth(page);
+  await expect.poll(() => breath(page), { timeout: 30_000 }).toBeLessThan(37);
+  expect(Math.abs((await depth(page)) - deepest)).toBeLessThan(0.6);
+  await expect(page.locator("#action")).toBeHidden();
+  await shot("pod-woda");
+  // Zapis pod wodą też działa.
+  await page.goto("./?debug");
+  await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 45_000 });
+  expect(Math.abs((await depth(page)) - deepest)).toBeLessThan(0.6);
+  await hold("W górę", async () => (await depth(page)) > -0.8);
+  await expect.poll(() => breath(page), { timeout: 30_000 }).toBe(40);
+  await page.locator("#action").click();
+  await expect(page.locator("body")).toHaveAttribute("data-dive", "", { timeout: 40_000 });
+  await expect(page.getByRole("heading", { name: "Otwarte morze" })).toBeVisible();
+  await expect(page.locator("#fade")).not.toHaveClass("on");
+  await expect(page.locator("#action")).toContainText("Nurkuj");
+  expect(errors).toEqual([]);
+});
+
+test("skarb w kajucie wraku i butla, gdy kończy się oddech", async ({ page }, info) => {
+  const errors = collectErrors(page), chest = createUnderwater(7, 0).items[0]!;
+  await resume(page, {
+    sailing: 0, boats: [raft], position: { x: chest.x + 2, z: chest.z }, dive: { wreck: 0, y: chest.y + 1, breath: 6, from: spots[0]! },
+    inventory: [{ id: "airTank", quantity: 1 }, { id: "snorkel", quantity: 1 }, { id: "fins", quantity: 1 }],
+  });
+  await expect(page.locator("#action")).toContainText("Skrzynia ze skarbem");
+  await page.screenshot({ path: `test-results/skarb-${info.project.name}.png` });
+  await page.locator("#action").click();
+  await expect(page.locator("#log")).toContainText("Złote monety", { timeout: 20_000 });
+  await expect(page.locator('[data-item="gold"]')).toBeVisible();
+  await expect(page.locator("#log")).toContainText("Otwierasz butlę", { timeout: 40_000 });
+  await expect(page.locator("#breath-text")).toContainText("🧯");
+  await expect(page.locator("#health")).toHaveText("❤️ 100");
+  expect(errors).toEqual([]);
+});
+
+test("zmrok wyciąga nurka na łódź", async ({ page }) => {
+  await resume(page, { sailing: 0, boats: [raft], position: { x: 6, z: -4 }, minute: 1198, dive: { wreck: 0, y: -3, breath: 40, from: spots[0]! } });
+  await expect(page.locator("#log")).toContainText("Robi się ciemno", { timeout: 30_000 });
+  await expect(page.locator("body")).toHaveAttribute("data-dive", "");
+  await expect(page.locator("#night-text")).toContainText("Rzucasz kotwicę");
+  await expect(page.locator("#fade")).not.toHaveClass("on", { timeout: 30_000 });
+  await page.getByRole("button", { name: "Śpij do rana" }).click();
+  await expect(page.locator("#log")).toContainText("Noc na kotwicy", { timeout: 20_000 });
+  await expect(page.locator("#action")).toContainText("Nurkuj", { timeout: 20_000 });
 });

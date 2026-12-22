@@ -3,6 +3,7 @@ import { createCairn, createChest, createCoconut, createDriftwood, createFishSch
 import { createBerryBush, createBush, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
 import { createAltar, createBarrel, createBones, createBrokenFloor, createBunker, createCannon, createCaveMouth, createCrate, createDartTrap, createExit, createFort, createLocker, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createTemple, createUrn } from "../models/sites";
 import { createSailRoll } from "../models/boats";
+import { createAirRack, createBuoy, createCoral, createDivingGear, createFunnel, createGoldChest, createKelp, createMast, createTimber } from "../models/sea";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
 import { palette } from "./palette";
@@ -58,6 +59,18 @@ const models: Record<ItemKind, () => Model[]> = {
   cannon: () => [{ near: createCannon(), range: 60 }],
   pipes: () => [{ near: createPipes(), range: 60 }],
   exit: () => [{ near: createExit(), range: 60 }],
+  goldChest: () => [{ near: createGoldChest(), range: 60 }],
+  airRack: () => [{ near: createAirRack(), range: 60 }],
+  divingGear: () => [{ near: createDivingGear(), range: 60 }],
+  timber: () => [{ near: createTimber(), range: 60 }],
+  kelp: () => [{ near: createKelp(), range: 45 }],
+  coral: () => [{ near: createCoral(), range: 45 }],
+  mast: () => [{ near: createMast(), range: Infinity }],
+  funnel: () => [{ near: createFunnel(), range: Infinity }],
+  buoy: () => [{ near: createBuoy(), range: Infinity }],
+  // Te pływają, więc rysuje je `diveMesh.ts`.
+  jellyfish: () => [],
+  shark: () => [],
 };
 
 interface Batch { items: FieldItem[]; matrices: Float32Array; tints: Float32Array; near: InstancedMesh; far: InstancedMesh | null; range: number }
@@ -106,11 +119,12 @@ export function createItemMeshes(items: readonly FieldItem[], gathered: Readonly
       if (mine.length === 0) return;
       const batch: Batch = {
         items: mine, range: model.range, matrices: new Float32Array(mine.length * 16), tints: new Float32Array(mine.length * 3),
-        near: instanced(model.near, mine.length, kind !== "grass" && kind !== "flowers"), far: model.far ? instanced(model.far, mine.length, false) : null,
+        near: instanced(model.near, mine.length, kind !== "grass" && kind !== "flowers" && kind !== "kelp" && kind !== "coral"), far: model.far ? instanced(model.far, mine.length, false) : null,
       };
       mine.forEach((item, i) => {
         place(item).toArray(batch.matrices, i * 16);
         if (kind === "flowers") color.set(palette.petals[Math.floor(item.tint * palette.petals.length)]!);
+        else if (kind === "coral") color.set(palette.corals[Math.floor(item.tint * palette.corals.length)]!);
         else color.setScalar(0.85 + item.tint * 0.3);
         color.toArray(batch.tints, i * 3);
         batchOf.set(item.id, batch);

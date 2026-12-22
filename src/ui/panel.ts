@@ -5,11 +5,14 @@ import { seaPosition, zoneAt } from "../game/data/zones";
 import { boatNearby, provisionsNeeded, yardHere } from "../game/sailing";
 import type { GameState } from "../game/state";
 import { countItem, type Rejection } from "../game/turn";
+import type { Point } from "../world/hex";
 import { createChart } from "./chart";
 import { duration, rejections, useVerb } from "./hud";
 
 /** Co panel może zlecić grze. */
 export interface PanelActions {
+  /** Miejsca nad wrakami na mapie morza. */
+  wrecks: readonly Point[];
   /** Powód, dla którego czegoś nie da się teraz zrobić, albo null. */
   craftProblem(id: RecipeId): Rejection | null;
   craft(id: RecipeId): void;
@@ -42,7 +45,7 @@ export interface Panel {
 }
 
 /** Gdzie szukać rzadkich materiałów. */
-const sources: Partial<Record<ItemId, string>> = { tar: " Smoły szukaj w jaskiniach i ruinach.", hardwood: " Rośnie na Wyspie Mahoniowej.", sailcloth: " Leży w hiszpańskich fortach." };
+const sources: Partial<Record<ItemId, string>> = { tar: " Smoły szukaj w jaskiniach i ruinach.", hardwood: " Rośnie na Wyspie Mahoniowej.", sailcloth: " Leży w hiszpańskich fortach i we wrakach." };
 
 type Tab = "craft" | "boats" | "bag";
 const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["building", "Obóz"], ["food", "Jedzenie"]];
@@ -116,6 +119,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     }
   };
   const chart = createChart(true);
+  chart.mark(actions.wrecks);
   /** Cecha łodzi jako pasek, w porównaniu z najlepszą. */
   const trait = (label: string, value: number, best: number) => {
     const bar = make("i"), fill = make("b");
@@ -161,7 +165,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     }
     const { x, z } = s.sailing !== null && s.position ? s.position : seaPosition(s.zone);
     chart.update(s, { x, z, heading: Math.PI });
-    body.append(make("h3", "", "Mapa morza"), chart.element);
+    body.append(make("h3", "", "Mapa morza"), make("p", "lead", "Krzyżyki to zatopione wraki. Podpłyń łodzią i zanurkuj."), chart.element);
   };
   /** Powrót do domu kutrem. */
   const drawHome = (s: GameState, food: number) => {

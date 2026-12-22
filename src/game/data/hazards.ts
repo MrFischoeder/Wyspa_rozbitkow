@@ -1,5 +1,7 @@
 /** Rzeczy, na które lepiej nie nadepnąć. Każda rani tylko raz, a potem znika z mapy. */
-export type HazardKind = "snake" | "spider" | "dartTrap" | "brokenFloor" | "mine";
+export type HazardKind = "snake" | "spider" | "dartTrap" | "brokenFloor" | "mine"
+  // Tylko pod wodą. Pływają, więc trzeba je omijać.
+  | "jellyfish" | "shark";
 
 export interface Hazard {
   name: string;
@@ -16,4 +18,6 @@ export const hazards: Record<HazardKind, Hazard> = {
   dartTrap: { name: "pułapka z zatrutymi strzałkami", icon: "🏹", message: "Pułapka! Trafiły cię strzałki.", minDamage: 10, maxDamage: 20 },
   brokenFloor: { name: "zapadnięta podłoga", icon: "🕳️", message: "Podłoga się pod tobą załamała!", minDamage: 8, maxDamage: 18 },
   mine: { name: "stara mina", icon: "💥", message: "Stara mina!", minDamage: 20, maxDamage: 32 },
+  jellyfish: { name: "meduza", icon: "🪼", message: "Poparzyła cię meduza!", minDamage: 6, maxDamage: 12 },
+  shark: { name: "rekin", icon: "🦈", message: "Ugryzł cię rekin i odpłynął!", minDamage: 18, maxDamage: 28 },
 };

@@ -106,6 +106,9 @@ function createHatchet(): BufferGeometry {
 
 export type LightSource = "torch" | "flashlight";
 
+/** Co z ekwipunku nurka ma na sobie gracz. */
+export interface DivingGear { snorkel: boolean; tank: boolean; fins: boolean }
+
 export interface Castaway {
   group: Group;
   /** Faza kroku. `null` oznacza, że postać stoi. */
@@ -114,6 +117,10 @@ export interface Castaway {
   swing(progress: number): void;
   /** Co postać trzyma w lewej ręce. */
   hold(light: LightSource | null): void;
+  /** Pływanie. Postać leży w wodzie, a sprzęt nurka widać tylko tu. */
+  swim(stride: number, moving: boolean, gear: DivingGear): void;
+  /** Koniec nurkowania. */
+  dryOff(): void;
   /** Koniec pracy: topór znika z ręki. */
   relax(): void;
 }
@@ -126,10 +133,19 @@ export function createCastaway(): Castaway {
   body.add(mesh(merge([
     part(new CylinderGeometry(0.24, 0.3, 0.72, 6), palette.shirt, { at: [0, 1.02, 0] }),
     part(new IcosahedronGeometry(0.27, 1), palette.skin, { at: [0, 1.62, 0] }),
+  ])));
+  const hat = mesh(merge([
     part(new CylinderGeometry(0.5, 0.54, 0.06, 8), palette.hat, { at: [0, 1.76, 0] }),
     part(new CylinderGeometry(0.26, 0.29, 0.1, 8), palette.hatBand, { at: [0, 1.82, 0] }),
     part(new CylinderGeometry(0.2, 0.26, 0.2, 8), palette.hat, { at: [0, 1.95, 0] }),
-  ])));
+  ]));
+  // Włosy widać dopiero pod wodą, gdy nie ma kapelusza.
+  const hair = mesh(merge([
+    part(new IcosahedronGeometry(0.285, 1), palette.trunkDark, { at: [0, 1.68, -0.05], scale: [1, 0.86, 0.98] }),
+    part(new IcosahedronGeometry(0.12, 0), palette.trunkDark, { at: [0.05, 1.9, -0.02] }),
+  ]));
+  hair.visible = false;
+  body.add(hat, hair);
   const limb = (x: number, y: number, length: number, radius: number, color: number) => {
     const pivot = new Group();
     pivot.position.set(x, y, 0);
@@ -139,6 +155,25 @@ export function createCastaway(): Castaway {
   };
   const legs = [limb(-0.14, 0.7, 0.7, 0.12, palette.trousers), limb(0.14, 0.7, 0.7, 0.12, palette.trousers)];
   const arms = [limb(-0.33, 1.32, 0.62, 0.08, palette.skin), limb(0.33, 1.32, 0.62, 0.08, palette.skin)];
+  const snorkel = mesh(merge([
+    part(new BoxGeometry(0.4, 0.17, 0.14), palette.rubber, { at: [0, 1.68, 0.22] }),
+    part(new BoxGeometry(0.32, 0.1, 0.04), palette.waterNear, { at: [0, 1.68, 0.3] }),
+    part(new CylinderGeometry(0.035, 0.035, 0.62, 5), palette.fins, { at: [0.3, 1.86, 0.05], rotate: [-0.4, 0, 0] }),
+  ])), tank = mesh(merge([
+    part(new CylinderGeometry(0.15, 0.15, 0.62, 7), palette.tank, { at: [0, 1.08, -0.36] }),
+    part(new CylinderGeometry(0.05, 0.05, 0.14, 5), palette.iron, { at: [0, 1.45, -0.36] }),
+  ])), flippers = legs.map((leg) => {
+    const flipper = mesh(part(new BoxGeometry(0.26, 0.5, 0.05), palette.fins, { at: [0, -0.92, 0.04] }));
+    leg.add(flipper);
+    return flipper;
+  });
+  body.add(snorkel, tank);
+  const wear = (gear: DivingGear) => {
+    snorkel.visible = gear.snorkel;
+    tank.visible = gear.tank;
+    for (const flipper of flippers) flipper.visible = gear.fins;
+  };
+  wear({ snorkel: false, tank: false, fins: false });
   const hatchet = mesh(createHatchet());
   hatchet.visible = false;
   arms[1]!.add(hatchet);
@@ -169,6 +204,24 @@ export function createCastaway(): Castaway {
     relax() {
       hatchet.visible = false;
       body.rotation.x = 0;
+    },
+    swim(stride, moving, gear) {
+      hat.visible = false;
+      hair.visible = true;
+      wear(gear);
+      body.position.y = 0;
+      const kick = Math.sin(stride * 1.6) * 0.45, stroke = Math.sin(stride * 0.7);
+      legs[0]!.rotation.x = kick; legs[1]!.rotation.x = -kick;
+      // Ramiona wyciągnięte do przodu i zagarniające wodę na boki.
+      const reach = moving ? -2.3 + stroke * 0.6 : -0.5, spread = moving ? 0.35 + stroke * 0.35 : 0.95 + stroke * 0.25;
+      arms[0]!.rotation.set(reach, 0, -spread);
+      arms[1]!.rotation.set(reach, 0, spread);
+    },
+    dryOff() {
+      hat.visible = true;
+      hair.visible = false;
+      wear({ snorkel: false, tank: false, fins: false });
+      for (const arm of arms) arm.rotation.set(0, 0, 0);
     },
     pose(stride) {
       const swing = stride === null ? 0 : Math.sin(stride) * 0.75;

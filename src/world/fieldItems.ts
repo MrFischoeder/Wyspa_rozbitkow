@@ -7,7 +7,9 @@ import { APOTHEM, nearestSide, normals, type Point } from "./hex";
 
 export type ItemKind = NodeKind | HazardKind | SiteKind | "water" | "bush" | "grass" | "flowers" | "rock" | "spire" | "cairn" | "wreck"
   // Tylko we wnętrzach.
-  | "exit" | "bones" | "stalagmite" | "statue" | "cannon" | "pipes";
+  | "exit" | "bones" | "stalagmite" | "statue" | "cannon" | "pipes"
+  // Na dnie morza oraz to, co z wraków wystaje nad wodę.
+  | "kelp" | "coral" | "mast" | "funnel" | "buoy";
 export interface FieldItem extends Point {
   id: number;
   kind: ItemKind;

@@ -1,14 +1,15 @@
-import { CLOCK, INVENTORY_SLOTS, LIGHT, MAX_STAT, VOYAGE } from "./data/balance";
+import { CLOCK, DIVE, INVENTORY_SLOTS, LIGHT, MAX_STAT, VOYAGE } from "./data/balance";
 import { boatTypes } from "./data/boats";
 import { items, type ItemId } from "./data/items";
 import { buildings as buildingTypes } from "./data/recipes";
 import { insideKey, sites } from "./data/sites";
 import { weathers } from "./data/weather";
+import { wreckKey, wrecks } from "./data/wrecks";
 import { zones } from "./data/zones";
 import { newGame, type GameState } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -34,12 +35,16 @@ export function loadGame(store: SaveStore): GameState | null {
   try {
     const data: unknown = JSON.parse(store.getItem(SAVE_KEY) ?? "null");
     if (!isRecord(data)) return null;
-    const state = typeof data.version === "number" && data.version >= 5 && data.version < SAVE_VERSION ? upgrade(data.state) : data.version === SAVE_VERSION ? data.state : null;
+    const { version } = data;
+    const state = version === SAVE_VERSION ? data.state : version === 8 ? withDiving(data.state) : typeof version === "number" && version >= 5 && version < 8 ? withDiving(upgrade(data.state)) : null;
     return isPlayableState(state) ? state : null;
   } catch {
     return null;
   }
 }
+
+/** Od wersji 9 można nurkować. */
+const withDiving = (old: unknown) => (isRecord(old) ? { ...old, dive: null, air: 0 } : null);
 
 /**
  * Stare zapisy, od wersji 5. Od wersji 8 jest archipelag: ruiny stoją na innych wyspach, a rzeczy na mapie mają inne numery,
@@ -98,7 +103,7 @@ function isPlayableState(value: unknown): value is GameState {
   if (!isRecord(value)) return false;
   const { inventory, discovered, gathered, regrowing, boats, yards, buildings, stats } = value;
   const isZone = (id: unknown) => isInt(id, 0, zones.length - 1);
-  const isKey = (id: unknown) => isZone(id) || sites.some((_, site) => insideKey(site) === id);
+  const isKey = (id: unknown) => isZone(id) || sites.some((_, site) => insideKey(site) === id) || wrecks.some((_, wreck) => wreckKey(wreck) === id);
   const isPosition = (p: unknown) => isRecord(p) && isNumber(p.x, -2000, 2000) && isNumber(p.z, -2000, 2000);
   const isPlace = (p: unknown) => isPosition(p) && isRecord(p) && isZone(p.zone) && isNumber(p.turn, -100, 100);
   return (
@@ -109,6 +114,8 @@ function isPlayableState(value: unknown): value is GameState {
     isZone(value.zone) &&
     (value.site === null || (isInt(value.site, 0, sites.length - 1) && sites[value.site as number]!.zone === value.zone)) &&
     (value.sailing === null || (value.site === null && Array.isArray(boats) && isInt(value.sailing, 0, boats.length - 1))) &&
+    (value.dive === null || (value.sailing !== null && isRecord(value.dive) && isInt(value.dive.wreck, 0, wrecks.length - 1) && isNumber(value.dive.y, -100, 0) && isNumber(value.dive.breath, -1, DIVE.lungs) && isPosition(value.dive.from))) &&
+    isNumber(value.air, 0, DIVE.tank) &&
     isNumber(value.light, 0, LIGHT.torch) &&
     (value.position === null || isPosition(value.position)) &&
     isNumber(value.minute, CLOCK.dawn, 24 * 60) &&

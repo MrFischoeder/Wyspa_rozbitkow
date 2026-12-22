@@ -9,6 +9,7 @@ import { createInterior, furnish } from "../src/world/interior";
 import { recipes, type RecipeId } from "../src/game/data/recipes";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
 import { hasFreshWater, isAdjacent, isCoastal, islands, seaPosition, zones } from "../src/game/data/zones";
+import { climbAboard, dive, swim } from "../src/game/diving";
 import { endDay } from "../src/game/night";
 import { loadGame, saveGame } from "../src/game/save";
 import { dismantleBoat, embark, hitRock, land, packFood, provisionsNeeded, repairBoat, sail, sailHome, startBoat, supplyBoat, yardHere } from "../src/game/sailing";
@@ -315,6 +316,10 @@ it("przypadkowe klikanie nigdy nie psuje stanu", () => {
         () => sail(state, random() * 30, pick([0, 8, 16])),
         () => hitRock(state, random() * 14, pick([0, 8, 16])),
         () => land(state, Math.floor(random() * 18), { x: 3, z: 3, turn: 1 }),
+        () => dive(state, Math.floor(random() * 7)),
+        () => swim(state, random() * 30),
+        () => climbAboard(state),
+        () => ({ state: state.dive ? { ...state, dive: { ...state.dive, y: -random() * 9 } } : state, events: [] }),
         () => sailHome(state),
         () => packFood(state, pick(Object.keys(items) as ItemId[])),
         () => drop(state, pick(Object.keys(items) as ItemId[])),

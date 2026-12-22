@@ -235,7 +235,14 @@ Wyspa jest częścią archipelagu, a łódź buduje się po to, żeby docierać 
 - Wygrana to powrót do domu kutrem z zapasem 360 sytości (240 z kompasem). To założenie do potwierdzenia przez właściciela.
 - Pomiar: automat, który zna mapę, buduje tratwę 2.-3. dnia, kuter 4.-5. i zaraz potem wygrywa. Człowiek potrzebuje znacznie więcej.
 
-**2. Nurkowanie.** Skok do wody z łodzi, ograniczony oddech, zatopione wraki ze skarbami, rura do oddychania i butle tlenowe na dłuższe zejścia.
+**2. Nurkowanie (v0.12.0, zrobione).** Skok do wody z łodzi, ograniczony oddech, zatopione wraki ze skarbami, rura do oddychania i butle tlenowe na dłuższe zejścia.
+
+- Sześć wraków, po jednym przy każdej wyspie, od 8 do 21 m głębokości: trzy żaglowce, dwa przełamane parowce i okręt podwodny. Na morzu widać maszt, komin albo boję, a na mapie krzyżyk.
+- Pływa się w trzech wymiarach: joystick w poziomie, przyciski w górę i w dół. Do środka wraku wpływa się przez dziury, luki i drzwi.
+- Wdech wystarcza na 40 sekund. Rurka (drewno, dwie muszle, smoła) pozwala oddychać do 3 m, butla daje 75 sekund i otwiera się sama, płetwy przyspieszają. Bez powietrza gracz szybko traci zdrowie.
+- Łupy: złote monety (skarb liczony na końcu gry), butle, płetwy, twarde drewno, płótno, konserwy, kompas. Nie odrastają.
+- Meduzy parzą, a przy głębszych wrakach krążą rekiny. W burzy nie da się nurkować, a zmrok wyciąga gracza na łódź.
+- Pomiar najkrótszej drogi tam i z powrotem: do skarbu pierwszego wraku 20 s, do ostatniego 52 s, więc bez butli się nie da. Człowiek płynie wolniej.
 
 **3. Zalane tunele.** W części jaskiń i bunkrów drogę przecina woda, którą da się pokonać tylko nurkując. Pochodnia gaśnie w wodzie, więc potrzebna jest latarka, a do niej baterie.
 

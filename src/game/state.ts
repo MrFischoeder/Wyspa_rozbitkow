@@ -1,5 +1,6 @@
 import { CLOCK, MAX_STAT, START } from "./data/balance";
 import { insideKey } from "./data/sites";
+import { wreckKey } from "./data/wrecks";
 import type { BoatId } from "./data/boats";
 import type { ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
@@ -42,6 +43,17 @@ export interface Yard {
   stored: Partial<Record<ItemId, number>>;
 }
 
+/** Gracz pod wodą. Jego miejsce przy wraku jest w `position`. */
+export interface Dive {
+  wreck: number;
+  /** Wysokość względem powierzchni, pod wodą ujemna. */
+  y: number;
+  /** Ile sekund wystarczy jeszcze wdech. Bez powietrza lekko ujemne, zanim gracz straci zdrowie. */
+  breath: number;
+  /** Gdzie na morzu czeka łódź. */
+  from: Position;
+}
+
 /** Cały stan gry. Zwykłe dane, które można zapisać jako JSON. */
 export interface GameState {
   /** Ziarno wyspy. Nie zmienia się w trakcie gry. */
@@ -57,9 +69,13 @@ export interface GameState {
   site: number | null;
   /** Numer łodzi, którą płynie gracz. Null oznacza stały ląd. Na morzu `zone` to ostatni odwiedzony heks. */
   sailing: number | null;
+  /** Nurkowanie przy wraku. Łódź czeka wtedy na górze, więc `sailing` dalej ją wskazuje. */
+  dive: Dive | null;
+  /** Ile sekund powietrza zostało w otwartej butli. */
+  air: number;
   /** Ile minut będzie się jeszcze palić zapalona pochodnia. */
   light: number;
-  /** Gdzie na heksie, we wnętrzu albo na morzu stoi gracz. Null na samym początku, zanim świat wskaże miejsce startu. */
+  /** Gdzie na heksie, we wnętrzu, na morzu albo pod wodą jest gracz. Null na samym początku, zanim świat wskaże miejsce startu. */
   position: Position | null;
   discovered: boolean[];
   health: number;
@@ -81,8 +97,8 @@ export interface GameState {
 }
 
 const AT_SEA = 1000;
-/** Numer miejsca, w którym jest gracz: heks, wnętrze albo morze. */
-export const placeKey = ({ zone, site, sailing }: Pick<GameState, "zone" | "site" | "sailing">) => (sailing !== null ? AT_SEA : site === null ? zone : insideKey(site));
+/** Numer miejsca, w którym jest gracz: heks, wnętrze, morze albo wrak. */
+export const placeKey = ({ zone, site, sailing, dive }: Pick<GameState, "zone" | "site" | "sailing" | "dive">) => (dive ? wreckKey(dive.wreck) : sailing !== null ? AT_SEA : site === null ? zone : insideKey(site));
 
 export function newGame(seed: number): GameState {
   const { weather, rng } = rollWeather(seed >>> 0);
@@ -95,6 +111,8 @@ export function newGame(seed: number): GameState {
     zone: START.zone,
     site: null,
     sailing: null,
+    dive: null,
+    air: 0,
     light: 0,
     position: null,
     discovered: zones.map((_, id) => id === START.zone),
