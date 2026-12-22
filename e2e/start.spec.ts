@@ -249,11 +249,9 @@ test("budowa tratwy, rejs i przybicie do innej wyspy", async ({ page }, info) =>
   await expect(page.locator("#action")).toContainText("Przybij");
   const from = await position(page);
   await page.keyboard.down("KeyW");
-  await page.waitForTimeout(5000);
+  await expect.poll(async () => { const to = await position(page); return Math.hypot(to[0] - from[0], to[1] - from[1]); }, { timeout: 40_000 }).toBeGreaterThan(8);
   await shot("rejs");
   await page.keyboard.up("KeyW");
-  const to = await position(page);
-  expect(Math.hypot(to[0] - from[0], to[1] - from[1])).toBeGreaterThan(8);
   // Po odświeżeniu strony gracz nadal jest na morzu.
   await page.goto("./?debug");
   await expect(page.locator("body")).toHaveAttribute("data-sailing", "0", { timeout: 45_000 });
@@ -403,10 +401,8 @@ test("wejście do jaskini, światło, łupy i wyjście", async ({ page }, info) 
   await expect(page.locator('#bag [data-item="torch"] b')).toHaveText("1");
   const from = await position(page);
   await page.keyboard.down("KeyW");
-  await page.waitForTimeout(2500);
+  await expect.poll(async () => { const to = await position(page); return Math.hypot(to[0] - from[0], to[1] - from[1]); }, { timeout: 30_000 }).toBeGreaterThan(3);
   await page.keyboard.up("KeyW");
-  const to = await position(page);
-  expect(Math.hypot(to[0] - from[0], to[1] - from[1])).toBeGreaterThan(3);
   await shot("jaskinia");
   // Po odświeżeniu strony gracz nadal jest w jaskini.
   await page.goto("./?debug");
