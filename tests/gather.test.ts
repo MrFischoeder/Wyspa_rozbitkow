@@ -8,12 +8,12 @@ import { countItem } from "../src/game/turn";
 const palm = { id: 5, kind: "palm" } as const, shell = { id: 6, kind: "shell" } as const;
 
 describe("zbieranie rzeczy z mapy", () => {
-  it("rąbanie kosztuje energię i daje drewno, a podnoszenie jest darmowe", () => {
+  it("rąbanie trwa długo i daje drewno, a podnoszenie prawie nic", () => {
     const state = newGame(1), chopped = gather(state, palm).state;
-    expect(chopped.energy).toBe(state.energy - 1);
+    expect(chopped.minute).toBe(state.minute + 35);
     expect(countItem(chopped, "wood")).toBeGreaterThanOrEqual(countItem(state, "wood") + 1);
     const picked = gather(state, shell).state;
-    expect(picked.energy).toBe(state.energy);
+    expect(picked.minute).toBe(state.minute + 3);
     expect(countItem(picked, "shell")).toBe(1);
     expect(state.gathered).toEqual({});
   });
@@ -21,9 +21,6 @@ describe("zbieranie rzeczy z mapy", () => {
     const { state } = gather(newGame(1), palm), again = gather(state, palm);
     expect(again.events).toEqual([{ type: "actionRejected", reason: "alreadyGathered" }]);
     expect(again.state).toBe(state);
-  });
-  it("bez energii nie ma rąbania", () => {
-    expect(gather({ ...newGame(1), energy: 0 }, palm).events).toEqual([{ type: "actionRejected", reason: "noEnergy" }]);
   });
   it("topór pomaga przy rąbaniu, ale nie przy podnoszeniu", () => {
     const base = newGame(1), withAxe = { ...base, inventory: [...base.inventory, { id: "axe" as const, quantity: 1 }] };
@@ -40,7 +37,7 @@ describe("zbieranie rzeczy z mapy", () => {
     const rate = (rod: boolean) => seeds(3000).filter((rng) => {
       const state = { ...newGame(1), rng, inventory: rod ? [{ id: "fishingRod" as const, quantity: 1 }] : [] };
       const result = gather(state, { id: 9, kind: "fish" });
-      expect(result.state.energy).toBe(3);
+      expect(result.state.minute).toBe(state.minute + 60);
       const caught = countItem(result.state, "fish") > 0;
       // Nieudany połów zostawia ławicę na miejscu.
       expect(result.state.gathered[0] ?? []).toEqual(caught ? [9] : []);

@@ -1,4 +1,4 @@
-import { INVENTORY_SLOTS, MAX_STAT } from "./data/balance";
+import { CLOCK, INVENTORY_SLOTS, MAX_STAT, PER_HOUR, type Effort } from "./data/balance";
 import { items, type ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
 import type { WeatherId } from "./data/weather";
@@ -6,7 +6,7 @@ import { nextRandom } from "./rng";
 import type { GameState } from "./state";
 
 export type Rejection =
-  | "gameOver" | "noEnergy" | "notAdjacent" | "noFreshWater" | "missingItem" | "notFood"
+  | "gameOver" | "night" | "tooHungry" | "tooThirsty" | "notAdjacent" | "noFreshWater" | "missingItem" | "notFood"
   | "missingMaterials" | "needsCampfire" | "alreadyBuilt" | "inventoryFull"
   | "alreadyGathered" | "raftHasEnough" | "raftIncomplete";
 
@@ -27,6 +27,7 @@ export type GameEvent =
   | { type: "damaged"; cause: DamageCause; amount: number }
   | { type: "nightPassed"; sleptWell: boolean; health: number; hungerLost: number; thirstLost: number }
   | { type: "dayStarted"; day: number; weather: WeatherId; thirst: number }
+  | { type: "nightFell" }
   | { type: "gameWon" }
   | { type: "gameLost"; cause: DamageCause };
 
@@ -38,15 +39,32 @@ export interface TurnResult {
 /**
  * Wykonuje akcję na kopii stanu. Akcja może zwrócić powód odmowy:
  * wtedy stan zostaje bez zmian i nic nie kosztuje.
+ *
+ * Czynność, która zajmuje czas, jest możliwa tylko za dnia. Ciężkiej pracy nie da się zacząć o pustym żołądku ani bez wody.
  */
-export function takeTurn(state: GameState, energyCost: number, action: (turn: TurnResult) => Rejection | void): TurnResult {
+export function takeTurn(state: GameState, { minutes, effort = "light" }: { minutes: number; effort?: Effort }, action: (turn: TurnResult) => Rejection | void): TurnResult {
   const reject = (reason: Rejection): TurnResult => ({ state, events: [{ type: "actionRejected", reason }] });
   if (state.status !== "playing") return reject("gameOver");
-  if (state.energy < energyCost) return reject("noEnergy");
+  if (minutes > 0) {
+    if (isNight(state)) return reject("night");
+    if (effort === "hard" && state.hunger <= 0) return reject("tooHungry");
+    if (effort === "hard" && state.thirst <= 0) return reject("tooThirsty");
+  }
   const turn: TurnResult = { state: structuredClone(state), events: [] };
-  turn.state.energy -= energyCost;
+  passTime(turn, minutes, effort);
   const reason = action(turn);
-  return reason ? reject(reason) : turn;
+  if (reason) return reject(reason);
+  if (minutes > 0 && turn.state.status === "playing" && isNight(turn.state)) turn.events.push({ type: "nightFell" });
+  return turn;
+}
+
+export const isNight = (state: GameState) => state.minute >= CLOCK.dusk;
+
+/** Przesuwa zegar i zabiera tyle sytości, ile kosztuje ten czas. */
+export function passTime(turn: TurnResult, minutes: number, effort: Effort = "light"): void {
+  turn.state.minute += minutes;
+  changeStat(turn, "hunger", (-PER_HOUR[effort].hunger * minutes) / 60);
+  changeStat(turn, "thirst", (-PER_HOUR[effort].thirst * minutes) / 60);
 }
 
 // Pomocnicze funkcje poniżej zmieniają roboczą kopię z takeTurn, nigdy stan podany z zewnątrz.

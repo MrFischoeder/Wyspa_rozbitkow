@@ -1,4 +1,4 @@
-import { MAX_ENERGY, MAX_STAT, START } from "./data/balance";
+import { CLOCK, MAX_STAT, START } from "./data/balance";
 import type { ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
 import type { WeatherId } from "./data/weather";
@@ -18,10 +18,12 @@ export interface GameState {
   rng: number;
   status: "playing" | "won" | "lost";
   day: number;
+  /** Godzina w minutach od północy. */
+  minute: number;
   zone: number;
   discovered: boolean[];
-  energy: number;
   health: number;
+  /** Głód i pragnienie ubywają z czasem, więc bywają ułamkowe. */
   hunger: number;
   thirst: number;
   inventory: InventorySlot[];
@@ -42,9 +44,9 @@ export function newGame(seed: number): GameState {
     rng,
     status: "playing",
     day: 1,
+    minute: CLOCK.dawn,
     zone: START.zone,
     discovered: zones.map((_, id) => id === START.zone),
-    energy: MAX_ENERGY,
     health: MAX_STAT,
     hunger: MAX_STAT,
     thirst: MAX_STAT,

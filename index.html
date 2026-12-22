@@ -12,13 +12,18 @@
     <canvas id="scene" aria-label="Widok wyspy"></canvas>
     <div id="stick" aria-hidden="true"><div id="knob"></div></div>
     <header id="top">
-      <div id="where"><h1 id="place-name"></h1><p id="day"></p></div>
-      <div id="stats"><span id="energy" title="Energia"></span><span id="health" title="Zdrowie"></span><span id="hunger" title="Głód"></span><span id="thirst" title="Pragnienie"></span></div>
+      <div id="where"><h1 id="place-name"></h1><p id="day"><span id="clock"></span> <span id="date"></span></p></div>
+      <div id="stats"><span id="health" title="Zdrowie"></span><span id="hunger" title="Głód"></span><span id="thirst" title="Pragnienie"></span></div>
       <div id="bag" role="group" aria-label="Ekwipunek"></div>
     </header>
     <button id="sleep" type="button" hidden>🌙 Śpij</button>
     <div id="messages"><p id="notice" role="status"></p><div id="log" aria-live="polite"></div></div>
     <button id="action" type="button" hidden><b id="action-verb"></b><span id="action-name"></span></button>
+    <div id="work" role="status" hidden><p id="work-text"></p><i></i></div>
+    <div id="night" role="dialog" aria-labelledby="night-title" hidden>
+      <div><h2 id="night-title">Zapadła noc</h2><p>Po ciemku nic nie zrobisz. Możesz coś zjeść i położyć się spać.</p></div>
+      <button id="night-sleep" type="button">🌙 Śpij do rana</button>
+    </div>
     <div id="hurt" aria-hidden="true"></div>
     <div id="fade" class="on"><p id="fade-text">Wczytuję wyspę…</p></div>
     <div id="end" role="alertdialog" aria-labelledby="end-title" hidden>

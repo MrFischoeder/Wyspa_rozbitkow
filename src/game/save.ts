@@ -1,11 +1,11 @@
-import { INVENTORY_SLOTS, MAX_ENERGY, MAX_STAT, RAFT } from "./data/balance";
+import { CLOCK, INVENTORY_SLOTS, MAX_STAT, RAFT } from "./data/balance";
 import { items } from "./data/items";
 import { weathers } from "./data/weather";
 import { zones } from "./data/zones";
 import { newGame, type GameState } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -51,6 +51,10 @@ function isInt(value: unknown, min: number, max: number = Number.MAX_SAFE_INTEGE
   return Number.isSafeInteger(value) && (value as number) >= min && (value as number) <= max;
 }
 
+function isNumber(value: unknown, min: number, max: number): boolean {
+  return typeof value === "number" && value >= min && value <= max;
+}
+
 function isPlayableState(value: unknown): value is GameState {
   if (!isRecord(value)) return false;
   const { inventory, discovered, gathered, raft, buildings, stats } = value;
@@ -61,10 +65,10 @@ function isPlayableState(value: unknown): value is GameState {
     isInt(value.rng, 0, 0xffffffff) &&
     isInt(value.day, 1) &&
     isZone(value.zone) &&
-    isInt(value.energy, 0, MAX_ENERGY) &&
+    isNumber(value.minute, CLOCK.dawn, 24 * 60) &&
     isInt(value.health, 1, MAX_STAT) &&
-    isInt(value.hunger, 0, MAX_STAT) &&
-    isInt(value.thirst, 0, MAX_STAT) &&
+    isNumber(value.hunger, 0, MAX_STAT) &&
+    isNumber(value.thirst, 0, MAX_STAT) &&
     typeof value.weather === "string" && Object.hasOwn(weathers, value.weather) &&
     Array.isArray(discovered) && discovered.length === zones.length && discovered.every((d) => typeof d === "boolean") &&
     Array.isArray(inventory) && inventory.length <= INVENTORY_SLOTS &&

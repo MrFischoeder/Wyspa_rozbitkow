@@ -64,14 +64,17 @@ test("rąbanie, jedzenie i sen", async ({ page }) => {
   await expect(wood).toHaveText("3");
   await expect(page.locator("#action")).toContainText("Rąb");
   await page.locator("#action").click();
-  await expect(page.locator("#energy")).toContainText("3/4", { timeout: 30_000 });
-  await expect(wood).toHaveText(/^[45]$/);
+  await expect(wood).toHaveText(/^[45]$/, { timeout: 30_000 });
+  // Rąbanie palmy zajmuje 35 minut.
+  await expect(page.locator("#clock")).toHaveText("6:35");
 
   await page.getByRole("button", { name: "Zjedz: Kokos, sztuk: 2" }).click();
   await expect(page.getByRole("button", { name: "Zjedz: Kokos, sztuk: 1" })).toBeVisible();
   await page.locator("#sleep").click();
-  await expect(page.locator("#day")).toContainText("Dzień 2");
-  await expect(page.locator("#energy")).toContainText("4/4");
+  await expect(page.locator("#log")).toContainText("jeszcze raz");
+  await page.locator("#sleep").click();
+  await expect(page.locator("#day")).toContainText("Dzień 2", { timeout: 15_000 });
+  await expect(page.locator("#clock")).toHaveText("6:00");
   expect(errors).toEqual([]);
 });
 
@@ -83,7 +86,7 @@ test("przejście do dżungli i z powrotem", async ({ page }, info) => {
   await expect(page.locator("body")).toHaveAttribute("data-zone", "1", { timeout: 40_000 });
   await expect(page.locator("#fade")).not.toHaveClass("on");
   await expect(page.getByRole("heading", { name: zones[1]!.name })).toBeVisible();
-  await expect(page.locator("#energy")).toContainText("3/4");
+  await expect(page.locator("#clock")).toHaveText("6:20", { timeout: 15_000 });
   // Postać stoi przy zachodniej krawędzi, więc może od razu wrócić.
   expect((await position(page))[0]).toBeLessThan(-APOTHEM + 40);
   await page.waitForTimeout(1500);
@@ -100,12 +103,32 @@ test("woda i wąż w dżungli", async ({ page }) => {
   await open(page, `&heks=1&x=${pond.x + 18}&z=${pond.z}`);
   await expect(page.locator("#action")).toContainText("Pij");
   await page.locator("#sleep").click();
+  await page.locator("#sleep").click();
   await expect(page.locator("#thirst")).not.toContainText("100");
   await page.locator("#action").click();
-  await expect(page.locator("#thirst")).toContainText("100");
+  await expect(page.locator("#log")).toContainText("Napojenie +");
   const snake = things.find((o) => o.kind === "snake")!;
   await open(page, `&heks=1&x=${snake.x + 0.5}&z=${snake.z}`);
   await expect(page.locator("#log")).toContainText("Ukąsił cię wąż");
   await expect(page.locator("#health")).not.toContainText("100");
+  expect(errors).toEqual([]);
+});
+
+test("zmrok przerywa dzień, a sen zaczyna następny", async ({ page }, info) => {
+  const errors = collectErrors(page);
+  await open(page, "&godzina=19.98");
+  await expect(page.locator("#night")).toBeHidden();
+  await page.keyboard.down("KeyW");
+  await expect(page.locator("#night")).toBeVisible({ timeout: 40_000 });
+  await page.waitForTimeout(1500);
+  const stopped = await position(page);
+  await page.waitForTimeout(700);
+  expect(await position(page)).toEqual(stopped);
+  await page.keyboard.up("KeyW");
+  await page.screenshot({ path: `test-results/noc-${info.project.name}.png` });
+  await page.getByRole("button", { name: "Zjedz: Kokos, sztuk: 2" }).click();
+  await page.getByRole("button", { name: "Śpij do rana" }).click();
+  await expect(page.locator("#day")).toContainText("Dzień 2", { timeout: 15_000 });
+  await expect(page.locator("#night")).toBeHidden();
   expect(errors).toEqual([]);
 });

@@ -1,6 +1,7 @@
-import { AmbientLight, CircleGeometry, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer } from "three";
+import { AmbientLight, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer } from "three";
 import { createCastaway } from "../models/objects";
 import type { Walker } from "./walker";
+import { daylightAt, type Daylight } from "./daylight";
 import type { Field } from "./field";
 import type { FieldItem } from "./fieldItems";
 import { createGround } from "./ground";
@@ -22,6 +23,10 @@ export interface FieldView {
   enter(world: World, gathered: ReadonlySet<number>, player: Point, yaw: number): void;
   /** Rysuje klatkę. `moved` to droga przebyta od poprzedniej klatki. */
   render(now: number, dt: number, player: Point, moved: number): void;
+  /** Ustawia godzinę. Światło i zegar dochodzą do niej płynnie. */
+  setTime(minute: number): void;
+  /** Godzina widoczna teraz na ekranie. */
+  shownMinute(): number;
   resize(width: number, height: number): void;
   /** Obrót kamery w radianach. */
   look(yaw: number, pitch: number): void;
@@ -48,17 +53,21 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
   renderer.shadowMap.autoUpdate = false;
   const scene = new Scene();
   // Lekkie zamglenie działa dopiero za krawędzią heksu i łączy morze z niebem.
-  scene.fog = new Fog(palette.skyHorizon, 500, 2300);
+  const fog = new Fog(palette.skyHorizon, 500, 2300), horizon = new Color(palette.skyHorizon);
+  scene.fog = fog;
 
   const sun = new DirectionalLight(palette.sun, 2.5);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1536, 1536);
   Object.assign(sun.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: 220 });
   sun.shadow.normalBias = 0.08;
-  scene.add(new HemisphereLight(palette.skyLight, palette.groundLight, 1.5), new AmbientLight(0xffffff, 0.35), sun, sun.target);
+  const dome = new HemisphereLight(palette.skyLight, palette.groundLight, 1.5), ambient = new AmbientLight(0xffffff, 0.35);
+  scene.add(dome, ambient, sun, sun.target);
+  const light: Daylight = { sky: new Color(), sun: new Color(), sunPower: 0, ambient: 0, direction: { x: 0, y: 1, z: 0 } };
+  let minute = 0, shown = 0;
 
   const sky = createSky(7);
-  scene.add(sky);
+  scene.add(sky.object);
   let field: Field, walker: Walker, meshes: ItemMeshes, land: Group | null = null;
 
   const castaway = createCastaway();
@@ -76,7 +85,7 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
   const camera = new PerspectiveCamera(58, 1, 0.3, 5200);
   let yaw = 0, pitch = 0.24, stride = 0, reach = DISTANCE;
   let work: { item: FieldItem; time: number; tree: Mesh | null; axis: Vector3; done: () => void } | null = null;
-  const drawn = { x: Infinity, z: 0, yaw: 0 }, shaded = { x: Infinity, z: 0 };
+  const drawn = { x: Infinity, z: 0, yaw: 0 }, shaded = { x: Infinity, z: 0, minute: 0 };
   const eye = new Vector3(), look = new Vector3(), forward = new Vector3();
   const height = (p: Point) => Math.max(field.heightAt(p.x, p.z), -0.7);
   const turnTo = (angle: number, amount: number) => {
@@ -129,6 +138,15 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
     },
     render(now, dt, player, moved) {
       if (!reducedMotion()) waterTime.value = now;
+      // Ranek przychodzi od razu, bo zmiana dnia dzieje się za zasłoną.
+      shown = minute < shown + 0.5 || reducedMotion() ? minute : shown + (minute - shown) * Math.min(1, dt * 2.2);
+      daylightAt(shown, light);
+      sky.setTint(light.sky);
+      fog.color.copy(horizon).multiply(light.sky);
+      sun.color.copy(light.sun);
+      sun.intensity = light.sunPower;
+      dome.intensity = 1.5 * light.ambient;
+      ambient.intensity = 0.35 * light.ambient;
       const y = height(player);
       castaway.group.position.set(player.x, y, player.z);
       if (moved > 0.001) {
@@ -154,7 +172,7 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
       camera.position.copy(eye);
       look.y += 0.75;
       camera.lookAt(look);
-      sky.position.set(eye.x, 0, eye.z);
+      sky.object.position.set(eye.x, 0, eye.z);
 
       if (Math.hypot(player.x - drawn.x, player.z - drawn.z) > 1.5 || Math.abs(yaw - drawn.yaw) > 0.05) {
         Object.assign(drawn, { x: player.x, z: player.z, yaw });
@@ -162,15 +180,17 @@ export function createFieldView(canvas: HTMLCanvasElement, reducedMotion: () => 
         meshes.update(player, camera.position, camera.getWorldDirection(forward), halfWidth + 0.2);
       }
       // Cienie obejmują tylko okolicę gracza i odświeżają się co kilka kroków.
-      if (Math.hypot(player.x - shaded.x, player.z - shaded.z) > 4) {
-        Object.assign(shaded, { x: player.x, z: player.z });
+      if (Math.hypot(player.x - shaded.x, player.z - shaded.z) > 4 || Math.abs(shown - shaded.minute) > 10) {
+        Object.assign(shaded, { x: player.x, z: player.z, minute: shown });
         sun.target.position.set(player.x, y, player.z);
-        sun.position.set(player.x - 55, y + 85, player.z + 45);
+        sun.position.set(player.x + light.direction.x * 110, y + light.direction.y * 110, player.z + light.direction.z * 110);
         renderer.shadowMap.needsUpdate = true;
       }
       markerMaterial.opacity = reducedMotion() ? 0.85 : 0.65 + Math.sin(now * 4) * 0.25;
       renderer.render(scene, camera);
     },
+    setTime(next) { minute = next; },
+    shownMinute: () => shown,
     resize(width, heightPx) {
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       renderer.setSize(width, heightPx, false);

@@ -2,7 +2,6 @@ import type { ItemId } from "./items";
 
 /** Liczby do balansu, które nie należą do konkretnego przedmiotu, strefy ani pogody. */
 export const MAX_STAT = 100;
-export const MAX_ENERGY = 4;
 export const INVENTORY_SLOTS = 12;
 
 export const START = {
@@ -13,12 +12,30 @@ export const START = {
   ] satisfies { id: ItemId; quantity: number }[],
 };
 
-export const ENERGY_COST = { move: 1, rest: 2 };
+/**
+ * Zegar w minutach od północy. W dzień płynie podczas marszu, a każda czynność przesuwa go do przodu.
+ * Po zmroku można już tylko jeść i spać.
+ */
+export const CLOCK = {
+  dawn: 6 * 60,
+  dusk: 20 * 60,
+  /** Tyle minut gry mija w sekundę marszu. Dzień samego chodzenia to 28 minut. */
+  perWalkedSecond: 0.5,
+};
+
+/** Ile głodu i pragnienia zabiera godzina. Ciężka praca zabiera więcej. */
+export const PER_HOUR = {
+  light: { hunger: 2, thirst: 3 },
+  hard: { hunger: 6, thirst: 7 },
+};
+export type Effort = keyof typeof PER_HOUR;
+
+export const MINUTES = { move: 20, rest: 120, drink: 5, supplyRaft: 10 };
 
 export const SNAKE_BITE = { min: 5, max: 19 };
 export const DRINK_THIRST = 40;
 
-export const REST = { health: 10, healthInShelter: 20, hungerCost: 5, thirstCost: 5 };
+export const REST = { health: 10, healthInShelter: 20 };
 
 export const NIGHT = {
   hungerLoss: 15,

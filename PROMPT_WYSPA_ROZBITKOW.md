@@ -66,6 +66,8 @@ reference/
 
 Dokładne dane (przedmioty, receptury, szanse, opisy 25 stref) przepisz z `reference/wyspa_rozbitkow.html`. Skrót do kontroli:
 
+> Punkty energii i koszty w energii poniżej są nieaktualne od v0.6.0. Zastąpił je czas, patrz rozdział 7.
+
 - **Start:** dzień 1, strefa 0 (Plaża Rozbitków), energia 4/4, zdrowie, głód i pragnienie po 100, w ekwipunku 2 kokosy i 3 drewna. Ekwipunek ma 12 miejsc.
 - **Mapa:** 25 stref w siatce 5×5. `id = rząd * 5 + kolumna`. Ruch tylko na sąsiednie pole, bez skosów, koszt 1 energii.
 - **Szukanie** jedzenia albo materiałów: 1 energia. Każdy zasób z puli strefy losowany osobno, po 1-2 sztuki.
@@ -154,7 +156,7 @@ Od dnia 5 nocą przy plażach widać świecące punkty w wodzie. W finale potwó
 Ta decyzja ma pierwszeństwo przed opisem sterowania z rozdziału 6 i zmienia zakres kolejnych etapów:
 
 - Gracz jest naraz na jednym heksie i swobodnie po nim chodzi, jak w grze 3D. Samo chodzenie nic nie kosztuje.
-- Energię zabiera przejście na sąsiedni heks oraz konkretna praca, np. rąbanie drewna.
+- Czas zabiera przejście na sąsiedni heks oraz konkretna praca, np. rąbanie drewna.
 - Przejście na sąsiedni heks zmienia mapę.
 
 - Pola to prawdziwe sześciokąty. Każdy jest osobną, wielką mapą: przejście od krawędzi do krawędzi trwa parę minut (teraz 600 m, około 2,5 minuty).
@@ -164,11 +166,20 @@ Ta decyzja ma pierwszeństwo przed opisem sterowania z rozdziału 6 i zmienia za
 Zrobione w v0.5.0:
 
 - Mapa siedmiu heksów zamiast siatki 5×5: dżungla w środku, wokół cztery plaże i dwie dżungle (`src/game/data/zones.ts`). Mapa rośnie przez dopisanie heksu.
-- Przejście na sąsiedni heks kosztuje 1 energii.
+- Przejście na sąsiedni heks kosztuje (od v0.6.0 20 minut).
 - W dżungli jest słodka woda, jagody, liany i duże liście, ale też węże (5-19 obrażeń), które widać i można ominąć.
 - Rzeczy na mapie zastąpiły szukanie w strefie i losowe wydarzenia z rozdziału 4.
 
 Balans drewna (decyzja właściciela): liczba drewna ma wynikać z potrzeb craftingu. Tratwa z narzędziami to 26 sztuk, a ze schronieniem i ogniskiem 39. Palma daje 1-2, drzewo 2-3, topór dodaje 1. Dokładne strojenie po dodaniu craftingu do interfejsu.
+
+### Czas zamiast energii (decyzja właściciela, v0.6.0)
+
+- Punktów energii nie ma. Kosztem jest czas: każda czynność przesuwa zegar w stronę nocy.
+- Dzień trwa od 6:00 do 20:00. W marszu mija pół minuty gry na sekundę, a gdy gracz stoi, zegar stoi.
+- Upływ czasu zabiera głód i pragnienie, a ciężka praca (rąbanie, zrywanie lian) około trzy razy więcej głodu niż lekka. Przy głodzie albo pragnieniu 0 nie da się ciężko pracować, ale jedzenia szukać można.
+- Czasy: palma 35 min, drzewo 45, połów 60, liana 25, jagody i liście 15, przejście na heks 20, wytwarzanie 20-40, schronienie 180. Liczby są w `src/game/data/balance.ts`, `nodes.ts` i `recipes.ts`.
+- W nocy można tylko jeść i spać. Kto kładzie się wcześniej, przesypia resztę dnia i też głodnieje.
+- Pomysł na później: nocą atakują dzikie zwierzęta, jeśli gracz nie ma dobrego obozu.
 
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 

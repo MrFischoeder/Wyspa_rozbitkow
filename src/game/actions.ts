@@ -1,4 +1,4 @@
-import { DRINK_THIRST, ENERGY_COST, RAFT, REST, SNAKE_BITE } from "./data/balance";
+import { DRINK_THIRST, MINUTES, RAFT, REST, SNAKE_BITE } from "./data/balance";
 import { items, type ItemId } from "./data/items";
 import { gatherNodes, type NodeKind } from "./data/nodes";
 import { recipes, type RecipeId } from "./data/recipes";
@@ -7,9 +7,14 @@ import { biomes, isAdjacent, zoneAt } from "./data/zones";
 import type { GameState } from "./state";
 import { addItem, chance, changeStat, countItem, damage, randomInt, removeItem, takeTurn, type TurnResult } from "./turn";
 
-/** Przejście na sąsiedni heks. Chodzenie po heksie nie zmienia stanu gry. */
+/** Czas mijający podczas chodzenia po heksie. */
+export function walk(state: GameState, minutes: number): TurnResult {
+  return takeTurn(state, { minutes }, () => {});
+}
+
+/** Przejście na sąsiedni heks. */
 export function move(state: GameState, to: number): TurnResult {
-  return takeTurn(state, ENERGY_COST.move, (turn) => {
+  return takeTurn(state, { minutes: MINUTES.move }, (turn) => {
     const from = state.zone;
     if (!isAdjacent(from, to)) return "notAdjacent";
     turn.state.zone = to;
@@ -22,8 +27,8 @@ export function move(state: GameState, to: number): TurnResult {
 
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: { id: number; kind: NodeKind }): TurnResult {
-  const { energy, gives, min, max, chance: percent } = gatherNodes[node.kind];
-  return takeTurn(state, energy, (turn) => {
+  const { minutes, effort, gives, min, max, chance: percent } = gatherNodes[node.kind];
+  return takeTurn(state, { minutes, effort }, (turn) => {
     const taken = state.gathered[state.zone] ?? [];
     if (taken.includes(node.id)) return "alreadyGathered";
     const tools = (Object.keys(items) as ItemId[]).filter((id) => countItem(state, id) > 0).map((id) => items[id].gatherBonus);
@@ -40,9 +45,9 @@ export function gather(state: GameState, node: { id: number; kind: NodeKind }): 
   });
 }
 
-/** Picie prosto ze zbiornika. Nic nie kosztuje, bo wysiłkiem jest samo dojście do wody. */
+/** Picie prosto ze zbiornika. */
 export function drink(state: GameState): TurnResult {
-  return takeTurn(state, 0, (turn) => {
+  return takeTurn(state, { minutes: MINUTES.drink }, (turn) => {
     if (!biomes[zoneAt(state.zone).biome].freshWater) return "noFreshWater";
     turn.events.push({ type: "drank", thirst: changeStat(turn, "thirst", DRINK_THIRST) });
   });
@@ -50,7 +55,7 @@ export function drink(state: GameState): TurnResult {
 
 /** Gracz nadepnął na węża. Wąż po ukąszeniu ucieka, więc każdy kąsa tylko raz. */
 export function snakeBite(state: GameState, id: number): TurnResult {
-  return takeTurn(state, 0, (turn) => {
+  return takeTurn(state, { minutes: 0 }, (turn) => {
     const taken = state.gathered[state.zone] ?? [];
     if (taken.includes(id)) return "alreadyGathered";
     turn.state.gathered[state.zone] = [...taken, id];
@@ -59,18 +64,16 @@ export function snakeBite(state: GameState, id: number): TurnResult {
 }
 
 export function rest(state: GameState): TurnResult {
-  return takeTurn(state, ENERGY_COST.rest, (turn) => {
+  return takeTurn(state, { minutes: MINUTES.rest }, (turn) => {
     const inShelter = state.buildings.shelter !== null;
     const health = changeStat(turn, "health", inShelter ? REST.healthInShelter : REST.health);
-    changeStat(turn, "hunger", -REST.hungerCost);
-    changeStat(turn, "thirst", -REST.thirstCost);
     turn.events.push({ type: "rested", health, inShelter });
   });
 }
 
 /** Zjada lub wypija jedną sztukę. */
 export function consume(state: GameState, itemId: ItemId): TurnResult {
-  return takeTurn(state, 0, (turn) => {
+  return takeTurn(state, { minutes: 0 }, (turn) => {
     const { restores } = items[itemId];
     if (!restores) return "notFood";
     if (!removeItem(turn, itemId, 1)) return "missingItem";
@@ -83,7 +86,7 @@ export function consume(state: GameState, itemId: ItemId): TurnResult {
 }
 
 export function craft(state: GameState, recipeId: RecipeId): TurnResult {
-  return takeTurn(state, 0, (turn) => {
+  return takeTurn(state, { minutes: recipes[recipeId].minutes }, (turn) => {
     const { requirements, needsCampfire, result } = recipes[recipeId];
     if (result.kind === "building" && state.buildings[result.id] !== null) return "alreadyBuilt";
     if (needsCampfire && state.buildings.campfire === null) return "needsCampfire";
@@ -103,7 +106,7 @@ export function craft(state: GameState, recipeId: RecipeId): TurnResult {
 
 /** Odkłada na tratwę tyle materiału, ile jest w ekwipunku i ile jeszcze brakuje. */
 export function supplyRaft(state: GameState, itemId: "wood" | "rope"): TurnResult {
-  return takeTurn(state, 0, (turn) => {
+  return takeTurn(state, { minutes: MINUTES.supplyRaft }, (turn) => {
     const missing = RAFT.materials[itemId] - state.raft[itemId];
     if (missing <= 0) return "raftHasEnough";
     const quantity = Math.min(missing, countItem(state, itemId));
@@ -123,7 +126,7 @@ export function isRaftReady(state: GameState): boolean {
 }
 
 export function launchRaft(state: GameState): TurnResult {
-  return takeTurn(state, 0, (turn) => {
+  return takeTurn(state, { minutes: 0 }, (turn) => {
     if (!isRaftReady(state)) return "raftIncomplete";
     turn.state.status = "won";
     turn.events.push({ type: "gameWon" });

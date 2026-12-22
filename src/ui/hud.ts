@@ -1,4 +1,3 @@
-import { MAX_ENERGY } from "../game/data/balance";
 import { items, type ItemId } from "../game/data/items";
 import { weathers } from "../game/data/weather";
 import { zoneAt } from "../game/data/zones";
@@ -6,7 +5,9 @@ import type { GameState } from "../game/state";
 import type { GameEvent, Rejection } from "../game/turn";
 
 const rejections: Partial<Record<Rejection, string>> = {
-  noEnergy: "Brak sił. Prześpij się, żeby odzyskać energię.",
+  night: "Jest noc. Po ciemku nic nie zrobisz.",
+  tooHungry: "Nie masz siły z głodu. Najpierw coś zjedz.",
+  tooThirsty: "Nie masz siły z pragnienia. Najpierw się napij.",
   inventoryFull: "Ekwipunek jest pełny.",
   noFreshWater: "Tu nie ma słodkiej wody.",
 };
@@ -18,7 +19,7 @@ export function describe(event: GameEvent): string | null {
     case "actionRejected": return rejections[event.reason] ?? null;
     case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}`;
     case "nothingFound": return "Tym razem się nie udało.";
-    case "drank": return event.thirst > 0 ? `💧 Pragnienie +${event.thirst}` : "Nie chce ci się pić.";
+    case "drank": return event.thirst >= 1 ? `💧 Napojenie +${Math.round(event.thirst)}` : "Nie chce ci się pić.";
     case "moved": return event.firstVisit ? `Nowe miejsce: ${zoneAt(event.to).name}` : null;
     case "consumed": return `Zjedzone: ${items[event.itemId].name}`;
     case "damaged": return event.cause === "snake" ? `🐍 Ukąsił cię wąż! Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
@@ -27,7 +28,16 @@ export function describe(event: GameEvent): string | null {
   }
 }
 
+/** Od tej wartości głód i pragnienie świecą na czerwono. */
+const LOW = 25;
+
+/** Czas trwania dla gracza, np. „45 min” albo „3 godz.”. */
+export const duration = (minutes: number) => (minutes >= 60 ? `${(minutes / 60).toLocaleString("pl")} godz.` : `${minutes} min`);
+
 export interface Hud {
+  setClock(minute: number): void;
+  /** Pasek postępu czynności. Null go chowa. */
+  setWork(text: string | null): void;
   update(state: GameState): void;
   /** Napis na dużym przycisku: co zrobić i z czym. Null chowa przycisk. */
   setAction(label: { verb: string; detail: string } | null): void;
@@ -40,15 +50,20 @@ export interface Hud {
 
 export function createHud(find: (id: string) => HTMLElement, onEat: (id: ItemId) => void): Hud {
   const action = find("action") as HTMLButtonElement;
-  let shown: string | undefined;
+  let shown: string | undefined, bag = "";
   return {
     update(state) {
       find("place-name").textContent = zoneAt(state.zone).name;
-      find("day").textContent = `Dzień ${state.day} ${weathers[state.weather].icon}`;
-      find("energy").textContent = `⚡ ${state.energy}/${MAX_ENERGY}`;
+      find("date").textContent = `· Dzień ${state.day} ${weathers[state.weather].icon}`;
       find("health").textContent = `❤️ ${state.health}`;
-      find("hunger").textContent = `🍖 ${state.hunger}`;
-      find("thirst").textContent = `💧 ${state.thirst}`;
+      find("hunger").textContent = `🍖 ${Math.ceil(state.hunger)}`;
+      find("thirst").textContent = `💧 ${Math.ceil(state.thirst)}`;
+      find("hunger").classList.toggle("low", state.hunger < LOW);
+      find("thirst").classList.toggle("low", state.thirst < LOW);
+      // Ekwipunek odświeżamy tylko po zmianie, żeby nie podmieniać przycisku pod palcem.
+      const contents = JSON.stringify(state.inventory);
+      if (contents === bag) return;
+      bag = contents;
       find("bag").replaceChildren(...state.inventory.map(({ id, quantity }) => {
         const { name, icon, restores } = items[id];
         const slot = document.createElement(restores ? "button" : "span");
@@ -72,6 +87,14 @@ export function createHud(find: (id: string) => HTMLElement, onEat: (id: ItemId)
       if (!label) return;
       find("action-verb").textContent = label.verb;
       find("action-name").textContent = label.detail;
+    },
+    setClock(minute) {
+      const total = Math.floor(minute), text = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+      if (find("clock").textContent !== text) find("clock").textContent = text;
+    },
+    setWork(text) {
+      find("work").hidden = text === null;
+      if (text !== null) find("work-text").textContent = text;
     },
     flash() {
       const hurt = find("hurt");

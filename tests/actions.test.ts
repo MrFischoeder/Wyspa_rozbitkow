@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { consume, craft, drink, launchRaft, move, rest, snakeBite, supplyRaft } from "../src/game/actions";
+import { consume, craft, drink, gather, launchRaft, move, rest, snakeBite, supplyRaft, walk } from "../src/game/actions";
 import { isAdjacent, neighborOf, sides, zones } from "../src/game/data/zones";
+import { endDay } from "../src/game/night";
 import { newGame } from "../src/game/state";
 import { countItem } from "../src/game/turn";
 import { eventsOf, game, rejection, seeds } from "./helpers";
@@ -10,7 +11,7 @@ const tools = [{ id: "axe", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "
 describe("start", () => {
   it("zaczyna według zasad", () => {
     const state = newGame(7);
-    expect(state).toMatchObject({ day: 1, zone: 0, energy: 4, health: 100, hunger: 100, thirst: 100, status: "playing" });
+    expect(state).toMatchObject({ day: 1, zone: 0, minute: 360, health: 100, hunger: 100, thirst: 100, status: "playing" });
     expect(state.inventory).toEqual([{ id: "coconut", quantity: 2 }, { id: "wood", quantity: 3 }]);
     expect(state.discovered.filter(Boolean)).toHaveLength(1);
   });
@@ -36,9 +37,9 @@ describe("mapa heksów", () => {
 });
 
 describe("przejście na inny heks", () => {
-  it("na sąsiedni kosztuje 1 energii i go odkrywa", () => {
+  it("na sąsiedni zajmuje 20 minut i go odkrywa", () => {
     const result = move(game(), 1);
-    expect(result.state).toMatchObject({ zone: 1, energy: 3, stats: { distanceTraveled: 1 } });
+    expect(result.state).toMatchObject({ zone: 1, minute: 380, stats: { distanceTraveled: 1 } });
     expect(result.state.discovered[1]).toBe(true);
     expect(eventsOf(result, "moved")).toEqual([{ type: "moved", from: 0, to: 1, firstVisit: true }]);
   });
@@ -48,21 +49,51 @@ describe("przejście na inny heks", () => {
     expect(rejection(result)).toBe("notAdjacent");
     expect(result.state).toBe(state);
   });
-  it("bez energii jest niemożliwy", () => {
-    expect(rejection(move(game({ energy: 0 }), 1))).toBe("noEnergy");
+  it("w nocy jest niemożliwe", () => {
+    expect(rejection(move(game({ minute: 1200 }), 1))).toBe("night");
+  });
+});
+
+describe("zegar i głód", () => {
+  it("dzień marszu kończy się zmrokiem", () => {
+    const evening = walk(game({ minute: 1190 }), 9);
+    expect(eventsOf(evening, "nightFell")).toHaveLength(0);
+    const night = walk(evening.state, 1);
+    expect(eventsOf(night, "nightFell")).toHaveLength(1);
+    expect(rejection(walk(night.state, 1))).toBe("night");
+  });
+  it("w nocy wolno jeść i spać, ale nie pracować", () => {
+    const night = game({ minute: 1200, hunger: 50 });
+    expect(consume(night, "coconut").state.hunger).toBe(75);
+    expect(rejection(gather(night, { id: 1, kind: "stone" }))).toBe("night");
+    expect(rejection(craft(night, "axe"))).toBe("night");
+    expect(endDay(night).state).toMatchObject({ day: 2, minute: 360 });
+  });
+  it("rąbanie męczy bardziej niż marsz przez ten sam czas", () => {
+    const walked = walk(game(), 45).state, chopped = gather(game(), { id: 1, kind: "tree" }).state;
+    expect(walked).toMatchObject({ minute: 405, hunger: 98.5 });
+    expect(chopped).toMatchObject({ minute: 405, hunger: 95.5 });
+    expect(chopped.thirst).toBeLessThan(walked.thirst);
+  });
+  it("głodny ani spragniony nie da rady rąbać, ale może szukać jedzenia", () => {
+    const tree = { id: 1, kind: "tree" } as const;
+    expect(rejection(gather(game({ hunger: 0 }), tree))).toBe("tooHungry");
+    expect(rejection(gather(game({ thirst: 0 }), tree))).toBe("tooThirsty");
+    expect(rejection(gather(game({ hunger: 0, thirst: 0 }), { id: 2, kind: "berryBush" }))).toBeUndefined();
+    expect(rejection(gather(game({ hunger: 0, thirst: 0 }), { id: 3, kind: "fish" }))).toBeUndefined();
   });
 });
 
 describe("odpoczynek i jedzenie", () => {
   it("odpoczynek leczy 10, a ze schronieniem 20", () => {
     const tired = { health: 50, hunger: 60, thirst: 60 };
-    expect(rest(game(tired)).state).toMatchObject({ health: 60, hunger: 55, thirst: 55, energy: 2 });
+    expect(rest(game(tired)).state).toMatchObject({ health: 60, hunger: 56, thirst: 54, minute: 480 });
     expect(rest(game({ ...tired, buildings: { shelter: 0, campfire: null } })).state.health).toBe(70);
-    expect(rejection(rest(game({ energy: 1 })))).toBe("noEnergy");
+    expect(rejection(rest(game({ minute: 1200 })))).toBe("night");
   });
   it("jedzenie zużywa sztukę i nie przekracza 100", () => {
     const result = consume(game({ hunger: 90, thirst: 50 }), "coconut");
-    expect(result.state).toMatchObject({ hunger: 100, thirst: 60, energy: 4, stats: { foodEaten: 1 } });
+    expect(result.state).toMatchObject({ hunger: 100, thirst: 60, minute: 360, stats: { foodEaten: 1 } });
     expect(countItem(result.state, "coconut")).toBe(1);
   });
   it("nie da się zjeść drewna ani czegoś, czego nie ma", () => {
@@ -75,7 +106,7 @@ describe("crafting", () => {
   it("zużywa materiały i daje przedmiot", () => {
     const result = craft(game({ inventory: [{ id: "wood", quantity: 5 }, { id: "stone", quantity: 2 }] }), "axe");
     expect(result.state.inventory).toEqual([{ id: "wood", quantity: 2 }, { id: "axe", quantity: 1 }]);
-    expect(result.state.energy).toBe(4);
+    expect(result.state.minute).toBe(400);
   });
   it("bez materiałów nic nie zabiera", () => {
     const state = game();
@@ -109,7 +140,7 @@ describe("crafting", () => {
 describe("tratwa", () => {
   it("odłożenie materiałów zabiera je z ekwipunku, ale nie ponad potrzebę (błąd 4)", () => {
     const first = supplyRaft(game({ inventory: [{ id: "wood", quantity: 15 }] }), "wood");
-    expect(first.state).toMatchObject({ raft: { wood: 15, rope: 0 }, inventory: [], energy: 4 });
+    expect(first.state).toMatchObject({ raft: { wood: 15, rope: 0 }, inventory: [], minute: 370 });
     const second = supplyRaft(game({ raft: { wood: 15, rope: 0 }, inventory: [{ id: "wood", quantity: 15 }] }), "wood");
     expect(second.state).toMatchObject({ raft: { wood: 20 }, inventory: [{ id: "wood", quantity: 10 }] });
     expect(rejection(supplyRaft(second.state, "wood"))).toBe("raftHasEnough");
@@ -133,7 +164,7 @@ describe("tratwa", () => {
 
 describe("woda (błąd 8)", () => {
   it("w dżungli można pić, na plaży nie", () => {
-    expect(drink(game({ zone: 1, thirst: 30 })).state).toMatchObject({ thirst: 70, energy: 4 });
+    expect(drink(game({ zone: 1, thirst: 30 })).state).toMatchObject({ thirst: 69.75, minute: 365 });
     const state = game({ zone: 0, thirst: 30 });
     expect(rejection(drink(state))).toBe("noFreshWater");
     expect(drink(state).state).toBe(state);

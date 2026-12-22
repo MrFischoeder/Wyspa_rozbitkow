@@ -1,13 +1,13 @@
 import "./ui/style.css";
-import { consume, drink, gather, move, snakeBite } from "./game/actions";
-import { ENERGY_COST } from "./game/data/balance";
+import { consume, drink, gather, move, snakeBite, walk } from "./game/actions";
+import { CLOCK, MINUTES } from "./game/data/balance";
 import { gatherNodes } from "./game/data/nodes";
 import { neighborOf, sides, zoneAt, zones } from "./game/data/zones";
 import { endDay } from "./game/night";
 import { newGame } from "./game/state";
-import type { TurnResult } from "./game/turn";
+import { isNight, type TurnResult } from "./game/turn";
 import { createControls } from "./ui/controls";
-import { createHud, describe } from "./ui/hud";
+import { createHud, describe, duration } from "./ui/hud";
 import { createField, fieldOptions } from "./world/field";
 import { scatterField } from "./world/fieldItems";
 import { createFieldView, type World } from "./world/fieldView";
@@ -17,6 +17,8 @@ import { createWalker, WALK_SPEED, type Target } from "./world/walker";
 const DEFAULT_SEED = 7;
 /** Tak blisko krawędzi pojawia się przycisk przejścia. */
 const EDGE = 7;
+/** Od tylu minut czynność pokazuje pasek postępu. */
+const LONG_WORK = 15;
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -41,7 +43,8 @@ function start(): void {
   const params = new URLSearchParams(location.search);
   const number = (name: string, fallback: number) => { const n = Number(params.get(name) ?? NaN); return Number.isFinite(n) ? n : fallback; };
   let state = newGame(Math.trunc(number("seed", DEFAULT_SEED)));
-  // ?heks=..&x=..&z=..&kat=.. ustawia postać w dowolnym miejscu, do testów i zrzutów ekranu.
+  // ?heks=..&x=..&z=..&kat=..&godzina=.. ustawia postać w dowolnym miejscu i czasie, do testów i zrzutów ekranu.
+  state = { ...state, minute: Math.min(CLOCK.dusk, Math.max(CLOCK.dawn, number("godzina", CLOCK.dawn / 60) * 60)) };
   const startZone = number("heks", state.zone);
   if (zones[startZone]) state = { ...state, zone: startZone, discovered: state.discovered.map((known, id) => known || id === startZone) };
 
@@ -82,6 +85,11 @@ function start(): void {
       if (event.type === "damaged") hud.flash();
     }
     hud.update(state);
+    view.setTime(state.minute);
+    const night = isNight(state) && state.status === "playing";
+    element("night").hidden = !night;
+    element("sleep").hidden = night;
+    element("stick").hidden = night;
     if (state.status === "lost") {
       element("end-text").textContent = `Twoja przygoda skończyła się w ${state.day}. dniu.`;
       element("end").hidden = false;
@@ -109,6 +117,14 @@ function start(): void {
   async function work(item: Target): Promise<void> {
     if (item.kind === "water") return void apply(drink(state));
     const { id, kind } = item, result = gather(state, { id, kind });
+    // Zegar rusza razem z pracą, a nie dopiero po niej.
+    if (result.state !== state) view.setTime(result.state.minute);
+    const { action: verb, minutes } = gatherNodes[kind];
+    if (result.state !== state && minutes >= LONG_WORK && kind !== "palm" && kind !== "tree") {
+      hud.setWork(`${verb}… ${duration(minutes)}`);
+      await pause(motion.matches ? 30 : 1300);
+      hud.setWork(null);
+    }
     const taken = result.state.gathered[state.zone]?.includes(item.id) ?? false;
     if (taken) {
       if (item.kind === "palm" || item.kind === "tree") await view.chop(item, player);
@@ -130,14 +146,30 @@ function start(): void {
   }
   action.addEventListener("click", () => void act());
   window.addEventListener("keydown", (e) => { if ((e.code === "KeyE" || e.code === "Space") && !e.repeat && !(e.target instanceof HTMLButtonElement)) void act(); });
-  element("sleep").hidden = false;
-  element("sleep").addEventListener("click", () => { if (!busy) apply(endDay(state)); });
+  async function sleep(): Promise<void> {
+    if (busy || state.status !== "playing") return;
+    busy = true;
+    element("fade-text").textContent = "Noc na wyspie…";
+    fade.classList.add("on");
+    await pause(motion.matches ? 30 : 1500);
+    apply(endDay(state));
+    fade.classList.remove("on");
+    busy = false;
+  }
+  // W dzień sen zabiera resztę dnia, więc prosimy o drugie dotknięcie.
+  let sleepAsked = -Infinity;
+  element("sleep").addEventListener("click", () => {
+    if (performance.now() - sleepAsked < 4000) return void sleep();
+    sleepAsked = performance.now();
+    hud.say("Prześpisz resztę dnia. Dotknij jeszcze raz, żeby potwierdzić.");
+  });
+  element("night-sleep").addEventListener("click", () => void sleep());
   element("again").addEventListener("click", () => location.reload());
 
   const resize = () => view.resize(window.innerWidth, window.innerHeight);
   resize();
   window.addEventListener("resize", resize);
-  hud.update(state);
+  apply({ state, events: [] });
   const touch = window.matchMedia("(pointer: coarse)").matches;
   let hint = touch ? "Lewy kciuk: chodzenie. Przeciągnij po prawej stronie, żeby się rozejrzeć." : "WASD: chodzenie. Mysz: rozglądanie. E: akcja.";
 
@@ -148,11 +180,11 @@ function start(): void {
     target = world.walker.nearest(player);
     exit = beyond;
     view.setTarget(target);
-    if (target?.kind === "water") hud.setAction({ verb: "Pij", detail: "Słodka woda" });
+    if (target?.kind === "water") hud.setAction({ verb: "Pij", detail: `Słodka woda · ${duration(MINUTES.drink)}` });
     else if (target) {
-      const { action: verb, name, energy } = gatherNodes[target.kind];
-      hud.setAction({ verb, detail: energy > 0 ? `${name} · ⚡${energy}` : name });
-    } else hud.setAction(beyond === null ? null : { verb: "Idź dalej", detail: `⚡${ENERGY_COST.move}` });
+      const { action: verb, name, minutes } = gatherNodes[target.kind];
+      hud.setAction({ verb, detail: `${name} · ${duration(minutes)}` });
+    } else hud.setAction(beyond === null ? null : { verb: "Idź dalej", detail: duration(MINUTES.move) });
     const name = beyond === null ? "" : state.discovered[beyond] ? zoneAt(beyond).name : "nieznane miejsce";
     hud.setNotice(beyond === null ? hint : `Skraj mapy. Dalej na ${sides[side]}: ${name}.`);
     const snake = world.walker.snakeAt(player);
@@ -165,7 +197,7 @@ function start(): void {
 
   const debug = element("debug");
   debug.hidden = !params.has("debug");
-  let frames = 0, since = performance.now(), last = since, walked = 0;
+  let frames = 0, since = performance.now(), last = since, walked = 0, walkedMinutes = 0;
 
   const loop = (now: number) => {
     const dt = Math.min(0.4, Math.max(0.001, (now - last) / 1000));
@@ -173,7 +205,8 @@ function start(): void {
     const looked = controls.takeLook();
     view.look(-looked.x * 0.006, looked.y * 0.004);
     const wish = controls.direction(), from = player;
-    if (!busy && state.status === "playing" && (wish.x !== 0 || wish.y !== 0)) {
+    const awake = state.status === "playing" && !isNight(state);
+    if (!busy && awake && (wish.x !== 0 || wish.y !== 0)) {
       const direction = view.toWorld(wish.x, wish.y);
       // Krótkie kroki, żeby przy słabej płynności nie przeskakiwać przez przeszkody.
       for (let left = dt; left > 0; left -= 0.05) player = world.walker.step(player, direction, Math.min(left, 0.05));
@@ -181,10 +214,20 @@ function start(): void {
     const moved = Math.min(WALK_SPEED * dt, Math.hypot(player.x - from.x, player.z - from.z));
     walked += moved;
     if (walked > 12) hint = "";
-    if (busy) view.setTarget(null);
-    else if (state.status === "playing") lookAround();
+    // Zegar płynie tylko w marszu, więc można spokojnie stanąć i pomyśleć.
+    if (moved > 0) walkedMinutes += dt * CLOCK.perWalkedSecond;
+    if (walkedMinutes >= 1 && !busy) {
+      apply(walk(state, walkedMinutes));
+      walkedMinutes = 0;
+    }
+    if (!busy && awake) lookAround();
+    else {
+      view.setTarget(null);
+      if (!busy) { hud.setAction(null); hud.setNotice(""); }
+    }
 
     view.render(now / 1000, dt, player, moved);
+    hud.setClock(view.shownMinute());
     if (!document.body.dataset.ready) {
       document.body.dataset.ready = "true";
       fade.classList.remove("on");

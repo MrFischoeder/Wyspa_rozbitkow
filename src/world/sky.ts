@@ -5,7 +5,7 @@ import { smoothstep } from "./noise";
 import { palette } from "./palette";
 
 /** Niebo i chmury. Całość podąża za kamerą, więc nigdy się do nich nie dochodzi. */
-export function createSky(seed: number): Group {
+export function createSky(seed: number): { object: Group; setTint(color: Color): void } {
   const sky = new Group();
   const dome = new SphereGeometry(2400, 24, 20);
   const position = dome.getAttribute("position");
@@ -13,7 +13,8 @@ export function createSky(seed: number): Group {
   const top = new Color(palette.skyTop), horizon = new Color(palette.skyHorizon), color = new Color();
   for (let i = 0; i < position.count; i++) color.copy(horizon).lerp(top, smoothstep(0, 1000, position.getY(i))).toArray(colors, i * 3);
   dome.setAttribute("color", new BufferAttribute(colors, 3));
-  sky.add(new Mesh(dome, new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false })));
+  const air = new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false });
+  sky.add(new Mesh(dome, air));
 
   const rng = createRng(seed + 9), material = new MeshLambertMaterial({ vertexColors: true, fog: false });
   const clouds = Array.from({ length: 11 }, (_, i) => {
@@ -29,5 +30,5 @@ export function createSky(seed: number): Group {
   const mesh = new Mesh(merge(clouds), material);
   mesh.frustumCulled = false;
   sky.add(mesh);
-  return sky;
+  return { object: sky, setTint: (tint) => { air.color.copy(tint); } };
 }
