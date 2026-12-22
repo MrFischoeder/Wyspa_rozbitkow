@@ -1,12 +1,18 @@
-import { BufferAttribute, CircleGeometry, Color, Mesh, MeshLambertMaterial, PlaneGeometry } from "three";
-import { HALF, POND, type Field } from "./field";
+import { BufferAttribute, BufferGeometry, CircleGeometry, Color, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry } from "three";
+import { HALF, POND, type Ground } from "./field";
 import { palette } from "./palette";
 
 /** Wspólny zegar wody dla wszystkich shaderów. */
 export const waterTime = { value: 0 };
 
-export function createSea(field: Field): Mesh {
-  const segments = 110, near = HALF, far = 2600;
+/** Wysokość fal: przy brzegu małe, na otwartym morzu wyraźne. */
+const SWELL = { shore: 0.07, open: 0.22 };
+/** Poziom wody pod łodzią, ten sam wzór co w shaderze. */
+export const waveAt = (x: number, z: number, time: number) => (Math.sin(x * 0.16 + time * 0.9) + Math.sin(z * 0.2 + x * 0.06 - time * 0.7)) * SWELL.open;
+
+/** Morze wokół heksu albo, z większym zasięgiem, cały archipelag. */
+export function createSea(field: Ground, near = HALF, segments = 110): Mesh {
+  const far = Math.max(2600, near * 2), open = field.place === "sea";
   // Gęsta siatka przy wyspie, coraz rzadsza w stronę horyzontu.
   const spread = (u: number) => u * near + u ** 9 * (far - near);
   const plane = new PlaneGeometry(2, 2, segments, segments).rotateX(-Math.PI / 2);
@@ -16,7 +22,7 @@ export function createSea(field: Field): Mesh {
   for (let i = 0; i < position.count; i++) {
     const x = spread(position.getX(i)), z = spread(position.getZ(i));
     position.setXYZ(i, x, 0, z);
-    const depth = Math.abs(x) < HALF && Math.abs(z) < HALF ? -field.heightAt(x, z) : 9;
+    const depth = Math.abs(x) < near && Math.abs(z) < near ? -field.heightAt(x, z) : 9;
     color.copy(shallow).lerp(mid, Math.min(1, Math.max(0, depth / 3))).lerp(deep, Math.min(1, Math.max(0, (depth - 3) / 6)));
     color.toArray(colors, i * 3);
     depths[i] = depth;
@@ -30,7 +36,7 @@ export function createSea(field: Field): Mesh {
       "#include <begin_vertex>",
       `#include <begin_vertex>
       vDepth = depth;
-      transformed.y += (sin(position.x * 0.16 + uTime * 0.9) + sin(position.z * 0.2 + position.x * 0.06 - uTime * 0.7)) * 0.07;`,
+      transformed.y += (sin(position.x * 0.16 + uTime * 0.9) + sin(position.z * 0.2 + position.x * 0.06 - uTime * 0.7)) * ${open ? `mix(${SWELL.shore}, ${SWELL.open}, smoothstep(1.0, 3.0, depth))` : SWELL.shore};`,
     );
     shader.fragmentShader = `uniform float uTime; varying float vDepth;\n${shader.fragmentShader}`.replace(
       "#include <color_fragment>",
@@ -53,4 +59,45 @@ export function createPond({ x, z }: { x: number; z: number }): Mesh {
   const pond = new Mesh(new CircleGeometry(POND.radius + 6, 32).rotateX(-Math.PI / 2), new MeshLambertMaterial({ color: palette.pond, transparent: true, opacity: 0.78 }));
   pond.position.set(x, POND.level, z);
   return pond;
+}
+
+const FLECKS = 90, AREA = 150;
+export interface Spray {
+  object: Group;
+  /** Białe grzywy zostają w miejscu, a łódź je mija. Kilwater rośnie z prędkością. */
+  update(boat: { x: number; z: number; heading: number; speed: number }, time: number): void;
+  dispose(): void;
+}
+/** Grzywy fal i ślad za łodzią. Bez nich na gładkiej wodzie nie widać ruchu. */
+export function createSpray(): Spray {
+  const white = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false, side: DoubleSide }), trail = white.clone();
+  const fleck = new PlaneGeometry(2.4, 0.26).rotateX(-Math.PI / 2), flecks = new InstancedMesh(fleck, white, FLECKS), matrix = new Matrix4();
+  flecks.instanceMatrix.setUsage(DynamicDrawUsage);
+  flecks.frustumCulled = false;
+  const wake = new BufferGeometry();
+  // Dwie smugi rozchodzące się za rufą.
+  wake.setAttribute("position", new BufferAttribute(new Float32Array([-0.5, 0, 0, -3, 0, -11, -2.1, 0, -11, 0.5, 0, 0, 2.1, 0, -11, 3, 0, -11]), 3));
+  const streaks = new Mesh(wake, trail), object = new Group().add(flecks, streaks);
+  // Woda jest częściowo przezroczysta, więc piana musi rysować się po niej.
+  flecks.renderOrder = streaks.renderOrder = 1;
+  // Stały rozrzut na podstawie złotego podziału, bez losowania.
+  const spots = Array.from({ length: FLECKS }, (_, i) => ({ x: ((i * 0.618034) % 1) * AREA, z: ((i * 0.754878) % 1) * AREA }));
+  const wrap = (value: number, center: number) => center + ((((value - center) % AREA) + AREA * 1.5) % AREA) - AREA / 2;
+  return {
+    object,
+    update({ x, z, heading, speed }, time) {
+      spots.forEach((spot, i) => {
+        const fx = wrap(spot.x, x), fz = wrap(spot.z, z), life = Math.max(0.01, Math.sin(time * 0.5 + i * 2.4));
+        matrix.makeScale(life, 1, life).setPosition(fx, waveAt(fx, fz, time) + 0.3, fz);
+        flecks.setMatrixAt(i, matrix);
+      });
+      flecks.instanceMatrix.needsUpdate = true;
+      const power = Math.min(1, speed / 8);
+      streaks.position.set(x - Math.sin(heading) * 1.4, waveAt(x, z, time) + 0.14, z - Math.cos(heading) * 1.4);
+      streaks.rotation.y = heading;
+      streaks.scale.set(1, 1, 0.3 + power);
+      trail.opacity = power * 0.28;
+    },
+    dispose() { for (const thing of [fleck, wake, white, trail, flecks]) thing.dispose(); },
+  };
 }

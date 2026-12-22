@@ -1,10 +1,11 @@
-import { raftFoodNeeded } from "../game/actions";
-import { RAFT, raftMaterials, type RaftMaterial } from "../game/data/balance";
+import { boatTypes, type BoatId } from "../game/data/boats";
 import { items, type ItemId } from "../game/data/items";
 import { buildings, recipes, type Recipe, type RecipeId } from "../game/data/recipes";
-import { zoneAt } from "../game/data/zones";
+import { seaPosition, zoneAt } from "../game/data/zones";
+import { boatNearby, provisionsNeeded, yardHere } from "../game/sailing";
 import type { GameState } from "../game/state";
 import { countItem, type Rejection } from "../game/turn";
+import { createChart } from "./chart";
 import { duration, rejections, useVerb } from "./hud";
 
 /** Co panel może zlecić grze. */
@@ -12,12 +13,18 @@ export interface PanelActions {
   /** Powód, dla którego czegoś nie da się teraz zrobić, albo null. */
   craftProblem(id: RecipeId): Rejection | null;
   craft(id: RecipeId): void;
-  supply(id: RaftMaterial): void;
-  supplyProblem(id: RaftMaterial): Rejection | null;
+  startBoat(id: BoatId): void;
+  startProblem(id: BoatId): Rejection | null;
+  supply(id: ItemId): void;
+  supplyProblem(id: ItemId): Rejection | null;
+  dismantle(): void;
+  dismantleProblem(): Rejection | null;
+  repair(): void;
+  repairProblem(): Rejection | null;
   packFood(id: ItemId): void;
   packProblem(id: ItemId): Rejection | null;
-  launch(): void;
-  launchProblem(): Rejection | null;
+  sailHome(): void;
+  homeProblem(): Rejection | null;
   eat(id: ItemId): void;
   drop(id: ItemId): void;
   rest(): void;
@@ -34,7 +41,10 @@ export interface Panel {
   update(state: GameState): void;
 }
 
-type Tab = "craft" | "raft" | "bag";
+/** Gdzie szukać rzadkich materiałów. */
+const sources: Partial<Record<ItemId, string>> = { tar: " Smoły szukaj w jaskiniach i ruinach.", hardwood: " Rośnie na Wyspie Mahoniowej.", sailcloth: " Leży w hiszpańskich fortach." };
+
+type Tab = "craft" | "boats" | "bag";
 const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["building", "Obóz"], ["food", "Jedzenie"]];
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -105,26 +115,65 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       }
     }
   };
-  const drawRaft = (s: GameState) => {
-    body.append(make("p", "lead", s.raft.place
-      ? `Tratwa czeka: ${zoneAt(s.raft.place.zone).name}. Przynoś tam materiały i zapas jedzenia. Do odpłynięcia potrzebne są też trzy narzędzia.`
-      : "Tratwa to sposób, żeby wrócić do domu. Zacznij ją budować na plaży, przy samej wodzie. Materiały odkładasz po trochu."));
-    for (const id of raftMaterials) {
-      const problem = actions.supplyProblem(id);
-      const done = s.raft[id] >= RAFT.materials[id];
-      body.append(row(items[id].icon, `${items[id].name} ${s.raft[id]}/${RAFT.materials[id]}`, done ? "Gotowe." : `W ekwipunku: ${countItem(s, id)}.${id === "tar" ? " Smoły szukaj w jaskiniach i ruinach." : ""}`, [],
-        done ? [] : [button(`supply-${id}`, "Dołóż", () => actions.supply(id), problem)], done ? "" : reason(problem)));
+  const chart = createChart(true);
+  /** Cecha łodzi jako pasek, w porównaniu z najlepszą. */
+  const trait = (label: string, value: number, best: number) => {
+    const bar = make("i"), fill = make("b");
+    fill.style.width = `${Math.round((value / best) * 100)}%`;
+    bar.append(fill);
+    return make("div", "trait", make("span", "", label), bar);
+  };
+  const best = (pick: "hull" | "speed" | "turning") => Math.max(...Object.values(boatTypes).map((type) => type[pick]));
+  const drawBoats = (s: GameState) => {
+    const near = boatNearby(s);
+    if (s.boats.length + s.yards.filter((other) => other !== yardHere(s)).length > 0) body.append(make("h3", "", "Twoje łodzie"));
+    s.boats.forEach((boat, index) => {
+      const { name, icon, hull } = boatTypes[boat.id], here = near?.index === index, problem = here ? actions.repairProblem() : null;
+      const where = s.sailing === index ? "Właśnie nią płyniesz." : here ? "Stoi obok." : `Czeka: ${zoneAt(boat.zone).name}.`;
+      body.append(row(icon, name, `${where} Kadłub ${Math.ceil(boat.hull)}/${hull}.${here && boat.hull < hull ? " Naprawa zużywa 1 drewno." : ""}`, [], here && boat.hull < hull ? [button("repair", "Napraw", actions.repair, problem)] : [], problem === "missingItem" ? "Brakuje drewna." : ""));
+    });
+    for (const other of s.yards) if (other !== yardHere(s)) body.append(row("🚧", `${boatTypes[other.boat].name} w budowie`, `Czeka: ${zoneAt(other.place.zone).name}.`, [], []));
+    const ship = boatNearby(s, true);
+    if (ship) drawHome(s, ship.boat.food);
+    const yard = yardHere(s);
+    if (yard) {
+      const { boat, place, stored } = yard, type = boatTypes[boat];
+      body.append(make("h3", "", `W budowie: ${type.name}`), make("p", "lead", `Miejsce budowy: ${zoneAt(place.zone).name}. Przynoś tam materiały.`));
+      for (const [id, wanted] of Object.entries(type.materials) as [ItemId, number][]) {
+        const has = stored[id] ?? 0, done = has >= wanted, problem = actions.supplyProblem(id);
+        body.append(row(items[id].icon, `${items[id].name} ${has}/${wanted}`, done ? "Gotowe." : `W ekwipunku: ${countItem(s, id)}.${sources[id] ?? ""}`, [],
+          done ? [] : [button(`supply-${id}`, "Dołóż", () => actions.supply(id), problem)], done ? "" : reason(problem)));
+      }
+      const apart = careful("dismantle", "Rozbierz łódź", "Na pewno? Materiały wrócą do ciebie.", actions.dismantle), problem = actions.dismantleProblem();
+      apart.disabled = problem !== null;
+      apart.classList.add("wide");
+      body.append(apart);
+    } else {
+      body.append(make("h3", "", "Zbuduj łódź"), make("p", "lead", "Stań przy samej wodzie i wybierz łódź. Materiały dołożysz po trochu."));
+      for (const id of Object.keys(boatTypes) as BoatId[]) {
+        const { name, icon, purpose, materials, tools, hull, speed, turning } = boatTypes[id], problem = actions.startProblem(id);
+        const start = button(`boat-${id}`, "Zacznij", () => actions.startBoat(id), problem);
+        start.setAttribute("aria-label", `Zacznij: ${name}`);
+        const made = row(icon, name, purpose, (Object.entries(materials) as [ItemId, number][]).map(([item, wanted]) => need(item, countItem(s, item), wanted)).concat(tools.map((tool) => need(tool, countItem(s, tool), 1))), [start], reason(problem));
+        made.querySelector(".needs")!.before(make("div", "traits", trait("Wytrzymałość", hull, best("hull")), trait("Szybkość", speed, best("speed")), trait("Zwrotność", turning, best("turning"))));
+        body.append(made);
+      }
     }
-    const durable = (Object.keys(items) as ItemId[]).filter((id) => items[id].restores?.hunger && !items[id].spoils), held = durable.filter((id) => countItem(s, id) > 0);
-    const wantedFood = raftFoodNeeded(s), packed = s.raft.food >= wantedFood, far = held.map(actions.packProblem).find((problem) => problem !== null) ?? null;
-    body.append(row("🧺", `Zapas na drogę ${s.raft.food}/${wantedFood}`, packed ? "Gotowe." : `${durable.map((id) => `${items[id].name} daje ${items[id].restores!.hunger}`).join(", ")}. Świeże ryby i jagody się psują.`, [],
-      packed ? [] : held.map((id) => {
+    const { x, z } = s.sailing !== null && s.position ? s.position : seaPosition(s.zone);
+    chart.update(s, { x, z, heading: Math.PI });
+    body.append(make("h3", "", "Mapa morza"), chart.element);
+  };
+  /** Powrót do domu kutrem. */
+  const drawHome = (s: GameState, food: number) => {
+    const wanted = provisionsNeeded(s), packed = food >= wanted;
+    const durable = (Object.keys(items) as ItemId[]).filter((id) => items[id].restores?.hunger && !items[id].spoils);
+    body.append(row("🧺", `Zapas na powrót ${food}/${wanted}`, packed ? "Gotowe." : `${durable.map((id) => `${items[id].name} daje ${items[id].restores!.hunger}`).join(", ")}. Świeże ryby i jagody się psują.`, [],
+      packed ? [] : durable.filter((id) => countItem(s, id) > 0).map((id) => {
         const pack = button(`pack-${id}`, `${items[id].icon} Zapakuj`, () => actions.packFood(id), actions.packProblem(id));
         pack.setAttribute("aria-label", `Zapakuj: ${items[id].name}`);
         return pack;
-      }), packed ? "" : reason(far)));
-    body.append(row("🧰", "Narzędzia", "Muszą być w ekwipunku. Nie zużywają się.", RAFT.tools.map((id) => need(id, countItem(s, id), 1)), []));
-    const problem = actions.launchProblem(), go = button("launch", "⛵ Odpłyń z wyspy", actions.launch, problem);
+      })));
+    const problem = actions.homeProblem(), go = button("home", "🏠 Wróć do domu", actions.sailHome, problem);
     go.classList.add("wide");
     body.append(go);
     if (reason(problem)) body.append(make("p", "note", reason(problem)));
@@ -147,10 +196,10 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   function draw(): void {
     if (!state) return;
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.key : undefined, top = body.scrollTop;
-    for (const name of ["craft", "raft", "bag"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === tab));
+    for (const name of ["craft", "boats", "bag"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === tab));
     body.setAttribute("aria-labelledby", `tab-${tab}`);
     body.replaceChildren();
-    ({ craft: drawCraft, raft: drawRaft, bag: drawBag })[tab](state);
+    ({ craft: drawCraft, boats: drawBoats, bag: drawBag })[tab](state);
     body.scrollTop = top;
     if (focused) body.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
   }
@@ -160,7 +209,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     asked = null;
     find("craft-open").focus({ preventScroll: true });
   };
-  for (const name of ["craft", "raft", "bag"] as const) find(`tab-${name}`).addEventListener("click", () => {
+  for (const name of ["craft", "boats", "bag"] as const) find(`tab-${name}`).addEventListener("click", () => {
     tab = name;
     asked = null;
     body.scrollTop = 0;

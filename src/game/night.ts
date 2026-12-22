@@ -1,4 +1,4 @@
-import { CLOCK, NIGHT } from "./data/balance";
+import { CLOCK, NIGHT, SEA } from "./data/balance";
 import { animals, nightAnimals, PROTECTION, type AnimalId } from "./data/animals";
 import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
@@ -9,6 +9,8 @@ import { rollWeather } from "./weather";
 
 export interface NightRisk {
   animal: AnimalId;
+  /** Na wodzie zwierzęta nie zagrażają. */
+  atSea: boolean;
   /** Szansa ataku w procentach, z uwzględnieniem obozu. */
   chance: number;
   shelter: boolean;
@@ -19,13 +21,14 @@ export interface NightRisk {
 /** Co grozi graczowi, jeśli pójdzie spać tam, gdzie teraz stoi. */
 export function nightRisk(state: GameState): NightRisk {
   const animal = nightAnimals[zoneAt(state.zone).biome], shelter = hasNearby(state, "shelter"), campfire = hasNearby(state, "campfire");
-  const factor = shelter && campfire ? 0 : (shelter ? PROTECTION.shelterChance : 1) * (campfire ? PROTECTION.campfireChance : 1);
-  return { animal, chance: Math.round(animals[animal].chance * factor), shelter, campfire, spear: countItem(state, "spear") > 0 };
+  const atSea = state.sailing !== null, factor = atSea ? 0 : shelter && campfire ? 0 : (shelter ? PROTECTION.shelterChance : 1) * (campfire ? PROTECTION.campfireChance : 1);
+  return { animal, atSea, chance: Math.round(animals[animal].chance * factor), shelter, campfire, spear: countItem(state, "spear") > 0 };
 }
 
 /** Jeden rzut decyduje, czy zwierzę podeszło i czy obóz je zatrzymał. */
-function nightAttack(turn: TurnResult, { animal, chance, shelter, spear }: NightRisk): void {
+function nightAttack(turn: TurnResult, { animal, atSea, chance, shelter, spear }: NightRisk): void {
   const { chance: unprotected, minDamage, maxDamage } = animals[animal];
+  if (atSea) return;
   const roll = randomInt(turn, 1, 100), strength = randomInt(turn, minDamage, maxDamage);
   if (roll > unprotected) return;
   if (roll > chance) return void turn.events.push({ type: "attackAvoided", animal });
@@ -68,11 +71,14 @@ export function endDay(state: GameState): TurnResult {
     const hungerLost = -changeStat(turn, "hunger", -(sheltered ? NIGHT.hungerLossInShelter : NIGHT.hungerLoss));
     const thirstLoss = Math.round((sheltered ? NIGHT.thirstLossInShelter : NIGHT.thirstLoss) * weather.thirstMod);
     const thirstLost = -changeStat(turn, "thirst", -thirstLoss);
-    turn.events.push({ type: "nightPassed", sleptWell, sheltered, inside: state.site !== null, health, hungerLost, thirstLost });
+    turn.events.push({ type: "nightPassed", atSea: state.sailing !== null, sleptWell, sheltered, inside: state.site !== null, health, hungerLost, thirstLost });
 
     nightAttack(turn, nightRisk(state));
     // Pod skałą i w ruinach burza nie grozi, ale zwierzęta tam wchodzą.
     if (!sheltered && state.site === null) damage(turn, weather.nightDamageWithoutShelter, "storm");
+    // Kotwica trzyma, więc nocna burza uszkadza łódź, ale jej nie zatapia.
+    const boat = state.sailing === null ? undefined : next.boats[state.sailing];
+    if (boat && state.weather === "storm") boat.hull = Math.max(1, boat.hull - SEA.stormNight);
     if (next.hunger === 0) damage(turn, NIGHT.starvationDamage, "hunger");
     if (next.thirst === 0) damage(turn, NIGHT.dehydrationDamage, "thirst");
     if (next.status !== "playing") return;

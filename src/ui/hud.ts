@@ -1,10 +1,11 @@
 import { animals } from "../game/data/animals";
+import { boatTypes } from "../game/data/boats";
 import { items, type ItemId } from "../game/data/items";
 import { hazards, type HazardKind } from "../game/data/hazards";
 import { buildings } from "../game/data/recipes";
 import { siteAt } from "../game/data/sites";
 import { weathers } from "../game/data/weather";
-import { zoneAt } from "../game/data/zones";
+import { islands, zoneAt } from "../game/data/zones";
 import type { NightRisk } from "../game/night";
 import type { GameState } from "../game/state";
 import type { GameEvent, Rejection } from "../game/turn";
@@ -17,17 +18,24 @@ export const rejections: Partial<Record<Rejection, string>> = {
   missingMaterials: "Brakuje materiałów.",
   needsCampfire: "Stań przy ognisku.",
   alreadyBuilt: "To już stoi obok.",
-  notOnBeach: "Tratwę buduje się na plaży, przy samej wodzie.",
-  farFromRaft: "Trzeba stać przy tratwie.",
+  notOnBeach: "Łódź buduje się przy samej wodzie.",
+  farFromBoat: "Trzeba stać przy łodzi.",
+  missingTools: "Brakuje narzędzi.",
+  needsAxe: "Do tak twardego drewna potrzebny jest topór.",
+  yardBusy: "Najpierw dokończ albo rozbierz zaczętą łódź.",
+  boatHasEnough: "Więcej nie trzeba.",
+  notOceanGoing: "Ta łódź nie przepłynie oceanu.",
+  needsProvisions: "Za mały zapas jedzenia na drogę do domu.",
+  boatDamaged: "Kadłub jest zbyt uszkodzony. Najpierw go napraw.",
+  atSea: "Tego nie zrobisz na łodzi. Najpierw przybij do brzegu.",
   foodWouldSpoil: "Świeże jedzenie zepsuje się w drodze.",
-  raftIncomplete: "Tratwa nie jest jeszcze gotowa.",
   insideSite: "Tu się nie da. Najpierw wyjdź na zewnątrz.",
   tooDark: "Za ciemno, żeby czegoś szukać. Potrzebna pochodnia.",
   noFreshWater: "Tu nie ma słodkiej wody.",
 };
 export const causes = {
   snake: hazards.snake.name, spider: hazards.spider.name, dartTrap: hazards.dartTrap.name, brokenFloor: hazards.brokenFloor.name, mine: hazards.mine.name,
-  dark: "upadek w ciemności", animal: "dzikie zwierzę", storm: "burza", hunger: "głód", thirst: "pragnienie",
+  dark: "upadek w ciemności", animal: "dzikie zwierzę", sea: "zatonięcie łodzi", storm: "burza", hunger: "głód", thirst: "pragnienie",
 } as const;
 
 /** Tekst dla gracza albo null, gdy zdarzenia nie trzeba ogłaszać. */
@@ -51,15 +59,21 @@ export function describe(event: GameEvent): string | null {
     case "itemDropped": return `Wyrzucone: ${items[event.itemId].name}`;
     case "itemCrafted": return `${items[event.itemId].icon} Gotowe: ${items[event.itemId].name}`;
     case "buildingBuilt": return `${buildings[event.buildingId].icon} Gotowe: ${buildings[event.buildingId].name}`;
-    case "raftSupplied": return `Na tratwę: ${items[event.itemId].icon} ${event.quantity}`;
-    case "nightPassed": return `${event.inside ? "Noc w ciemności" : event.sheltered ? "Noc w schronieniu" : "Noc pod gołym niebem"}: ${event.health > 0 ? `zdrowie +${event.health}` : "wyspane"}`;
+    case "boatSupplied": return `Na łódź: ${items[event.itemId].icon} ${event.quantity}`;
+    case "boatBuilt": return `${boatTypes[event.boat].icon} ${boatTypes[event.boat].name}: gotowe! Możesz wypłynąć na inne wyspy.`;
+    case "boatRepaired": return `🔧 Kadłub: ${Math.ceil(event.hull)}`;
+    case "boatHit": return `💥 Uderzasz w skałę! Kadłub −${event.amount}`;
+    case "boatSunk": return `🌊 ${boatTypes[event.boat].name} tonie! Morze wyrzuca cię na brzeg.`;
+    case "landed": return event.newIsland ? `🏝️ Nowa wyspa: ${islands[zoneAt(event.zone).island]!.name}. ${islands[zoneAt(event.zone).island]!.about}` : null;
+    case "nightPassed": return `${event.atSea ? "Noc na kotwicy" : event.inside ? "Noc w ciemności" : event.sheltered ? "Noc w schronieniu" : "Noc pod gołym niebem"}: ${event.health > 0 ? `zdrowie +${event.health}` : "wyspane"}`;
     case "dayStarted": return `Dzień ${event.day}: ${weathers[event.weather].name.toLowerCase()}`;
     default: return null;
   }
 }
 
 /** Ostrzeżenie przed snem: kto grasuje, jak duże jest ryzyko i czego brakuje obozowi. */
-export function describeRisk({ animal, chance, shelter, campfire, spear }: NightRisk): string {
+export function describeRisk({ animal, atSea, chance, shelter, campfire, spear }: NightRisk): string {
+  if (atSea) return "Rzucasz kotwicę. Na wodzie zwierzęta ci nie grożą.";
   if (chance === 0) return "Ogień i schronienie odstraszą zwierzęta. Śpisz bezpiecznie.";
   const level = chance >= 50 ? "duże" : chance >= 20 ? "średnie" : "małe";
   const missing = shelter ? "Obok nie ma ogniska." : campfire ? "Obok nie ma schronienia." : "Obok nie ma schronienia ani ogniska.";
@@ -94,7 +108,7 @@ export function createHud(find: (id: string) => HTMLElement, onEat: (id: ItemId)
   let shown: string | undefined, bag = "";
   return {
     update(state) {
-      find("place-name").textContent = state.site === null ? zoneAt(state.zone).name : siteAt(state.site).name;
+      find("place-name").textContent = state.sailing !== null ? "Otwarte morze" : state.site === null ? zoneAt(state.zone).name : siteAt(state.site).name;
       find("date").textContent = `· Dzień ${state.day} ${weathers[state.weather].icon}`;
       find("health").textContent = `❤️ ${state.health}`;
       find("hunger").textContent = `🍖 ${Math.ceil(state.hunger)}`;

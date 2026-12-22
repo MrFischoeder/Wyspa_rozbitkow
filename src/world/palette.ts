@@ -16,5 +16,6 @@ export const palette = {
   darkness: 0x0b0a0d, temple: 0xb3a47c, templeDark: 0x847a5e, moss: 0x6f8f45, fort: 0xd2b48c, fortDark: 0xa17e5c, concrete: 0xa3a69c, concreteDark: 0x73776f,
   rust: 0x9a5230, sandbag: 0xb9a06c, army: 0x66753f, armyDark: 0x454f2e, caveFloor: 0x85756a, tar: 0x1c1920, tarShine: 0x4a4358, clay: 0xc4693c,
   obsidian: 0x2c2440, obsidianLight: 0x7a62b8, spider: 0x3a2d3f, bone: 0xece2c6, flashlight: 0xe8f0ff, torchLight: 0xffc48c, moonlight: 0x9fb4e0,
+  mahogany: 0x8e3f2a, mahoganyLeaf: 0x9c5a2e,
   flag: 0xe4572e, iron: 0x4d4a48, gold: 0xf2c14e, marker: 0xfff3b0,
 } as const;

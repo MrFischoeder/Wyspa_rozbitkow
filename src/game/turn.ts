@@ -1,6 +1,7 @@
 import { CAMP_RANGE, CLOCK, INVENTORY_SLOTS, LIGHT, MAX_STAT, PER_HOUR, type Effort } from "./data/balance";
 import type { AnimalId } from "./data/animals";
 import type { HazardKind } from "./data/hazards";
+import type { BoatId } from "./data/boats";
 import { items, type ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
 import type { WeatherId } from "./data/weather";
@@ -10,10 +11,11 @@ import type { GameState, Place } from "./state";
 export type Rejection =
   | "gameOver" | "night" | "tooHungry" | "tooThirsty" | "notAdjacent" | "noFreshWater" | "missingItem" | "notFood"
   | "missingMaterials" | "needsCampfire" | "alreadyBuilt" | "inventoryFull"
-  | "foodWouldSpoil" | "notOnBeach" | "farFromRaft" | "alreadyGathered" | "raftHasEnough" | "raftIncomplete"
+  | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
+  | "missingTools" | "needsAxe" | "yardBusy" | "noYard" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "notHere" | "insideSite" | "tooDark";
 
-export type DamageCause = HazardKind | "dark" | "animal" | "storm" | "hunger" | "thirst";
+export type DamageCause = HazardKind | "dark" | "sea" | "animal" | "storm" | "hunger" | "thirst";
 
 /** Co się wydarzyło. Grafika i interfejs tylko na to reagują. */
 export type GameEvent =
@@ -35,12 +37,18 @@ export type GameEvent =
   | { type: "consumed"; itemId: ItemId }
   | { type: "itemCrafted"; itemId: ItemId }
   | { type: "buildingBuilt"; buildingId: BuildingId; zone: number }
-  | { type: "raftSupplied"; itemId: ItemId; quantity: number }
+  | { type: "boatSupplied"; itemId: ItemId; quantity: number }
+  | { type: "boatBuilt"; boat: BoatId }
+  | { type: "boatRepaired"; hull: number }
+  | { type: "boatHit"; amount: number; hull: number }
+  | { type: "boatSunk"; boat: BoatId }
+  | { type: "embarked"; boat: BoatId }
+  | { type: "landed"; zone: number; newIsland: boolean }
   | { type: "damaged"; cause: DamageCause; amount: number }
   | { type: "attacked"; animal: AnimalId; amount: number }
   /** Zwierzę podeszło, ale obóz je zatrzymał. */
   | { type: "attackAvoided"; animal: AnimalId }
-  | { type: "nightPassed"; sleptWell: boolean; sheltered: boolean; inside: boolean; health: number; hungerLost: number; thirstLost: number }
+  | { type: "nightPassed"; sleptWell: boolean; sheltered: boolean; inside: boolean; atSea: boolean; health: number; hungerLost: number; thirstLost: number }
   | { type: "dayStarted"; day: number; weather: WeatherId; thirst: number }
   | { type: "nightFell" }
   | { type: "gameWon" }
@@ -94,8 +102,8 @@ export function burnLight(turn: TurnResult, minutes: number): void {
 }
 
 /** Czy gracz stoi blisko danego miejsca. */
-export function isNear({ zone, site, position }: GameState, place: Place | null): boolean {
-  return place !== null && site === null && position !== null && place.zone === zone && Math.hypot(place.x - position.x, place.z - position.z) <= CAMP_RANGE;
+export function isNear({ zone, site, sailing, position }: GameState, place: Place | null): boolean {
+  return place !== null && site === null && sailing === null && position !== null && place.zone === zone && Math.hypot(place.x - position.x, place.z - position.z) <= CAMP_RANGE;
 }
 
 export function hasNearby(state: GameState, id: BuildingId): boolean {

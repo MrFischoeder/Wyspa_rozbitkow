@@ -1,5 +1,5 @@
 import { sites } from "../game/data/sites";
-import { neighborOf, sides, zoneAt, type BiomeId } from "../game/data/zones";
+import { hasFreshWater, neighborOf, sides, zoneAt, type BiomeId, type Zone } from "../game/data/zones";
 import { createRng } from "../game/rng";
 import { APOTHEM, nearestSide, normals, type Point } from "./hex";
 import { createNoise, lerp, smoothstep } from "./noise";
@@ -15,6 +15,7 @@ export const WADE_DEPTH = -0.75;
 
 /** Podłoże, po którym chodzi postać: heks albo wnętrze jaskini. */
 export interface Ground {
+  place: "hex" | "site" | "sea";
   seed: number;
   start: Point;
   heightAt(x: number, z: number): number;
@@ -47,6 +48,9 @@ export interface FieldOptions {
   wrecked: boolean;
   /** Numery miejsc, do których prowadzą wejścia na tym heksie. */
   sites: readonly number[];
+  freshWater: boolean;
+  /** Czego jest tu wyjątkowo dużo. */
+  rich: Zone["rich"];
 }
 
 /** Opis heksu z mapy świata: każdy ma własny kształt wynikający z seeda gry. */
@@ -57,6 +61,8 @@ export function fieldOptions(seed: number, zone: number): FieldOptions {
     seaSides: sides.map((_, side) => side).filter((side) => neighborOf(zone, side) === null),
     wrecked: zone === 0,
     sites: sites.flatMap((site, id) => (site.zone === zone ? [id] : [])),
+    freshWater: hasFreshWater(zone),
+    rich: zoneAt(zone).rich,
   };
 }
 
@@ -75,16 +81,18 @@ export interface Field extends FieldOptions, Ground {
   /** Charakterystyczne miejsca, do których warto dojść. */
   hill: Point;
   stoneRing: Point;
+  /** Suche miejsce tuż nad wodą po podanej stronie heksu, gdzie przybija łódź. */
+  landingAt(angle: number): Point;
   /** Skały nad samym morzem. Brak w głębi wyspy. */
   cape: Point | null;
-  /** Jeziorko w dżungli. */
+  /** Jeziorko w dżungli albo źródło na wyspie bez dżungli. */
   pond: Point | null;
 }
 
 const COAST = APOTHEM * 0.7;
 
 export function createField(options: FieldOptions): Field {
-  const { seed, seaSides, biome, wrecked } = options;
+  const { seed, seaSides, wrecked } = options;
   const broad = createNoise(seed), fine = createNoise(seed + 11), grove = createNoise(seed + 22);
   const sea = seaSides.map((i) => normals[i]!), land = normals.filter((_, i) => !seaSides.includes(i));
 
@@ -109,7 +117,7 @@ export function createField(options: FieldOptions): Field {
   let hill: Point | null = null, stoneRing: Point | null = null;
   hill = spot(0, 165, 70);
   stoneRing = spot(2.1, 175, 60);
-  const pond = biome === "jungle" ? spot(4.2, 120, 70) : null;
+  const pond = options.freshWater ? spot(4.2, 120, 70) : null;
   const top = hill, circle = stoneRing;
 
   const wild = (x: number, z: number) => {
@@ -168,6 +176,13 @@ export function createField(options: FieldOptions): Field {
   const west = Math.atan2(out.z, out.x);
   return {
     ...options, place: "hex", heightAt, shoreAt, hill, stoneRing, pond, entrances,
+    landingAt(wish) {
+      for (let i = 0; i < 126; i++) {
+        const angle = wish + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.05, p = towardsSea(angle, 13);
+        if (shoreAt(p.x, p.z) <= 13 && nearestSide(p).distance > 24) return p;
+      }
+      return { x: 0, z: 0 };
+    },
     margin: (p) => nearestSide(p).distance,
     inset: 5,
     keep(p) {

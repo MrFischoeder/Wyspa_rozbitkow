@@ -1,0 +1,47 @@
+import { islands, SEA_HEX, seaPosition, zones } from "../game/data/zones";
+import type { GameState } from "../game/state";
+import { islandCenters, SEA_RADIUS, seaCenter } from "../world/ocean";
+
+const NS = "http://www.w3.org/2000/svg";
+const shape = <K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number>, text = ""): SVGElementTagNameMap[K] => {
+  const made = document.createElementNS(NS, tag);
+  for (const [name, value] of Object.entries(attributes)) made.setAttribute(name, String(value));
+  if (text) made.textContent = text;
+  return made;
+};
+const known = (state: GameState, island: number) => zones.some((zone, id) => zone.island === island && state.discovered[id]);
+
+export interface Chart {
+  element: SVGSVGElement;
+  /** Przesuwa strzałkę gracza i odkrywa wyspy. */
+  update(state: GameState, at: { x: number; z: number; heading: number }): void;
+}
+
+/** Mapa morza. Nieodwiedzone wyspy mają znak zapytania, a na dużej mapie widać też nazwy. */
+export function createChart(names: boolean): Chart {
+  const size = names ? 1100 : 1250, svg = shape("svg", { viewBox: `${seaCenter.x - size} ${seaCenter.z - size} ${size * 2} ${size * 2}`, class: names ? "chart big" : "chart", role: "img", "aria-label": "Mapa archipelagu" });
+  svg.append(shape("circle", { cx: seaCenter.x, cy: seaCenter.z, r: SEA_RADIUS, class: "sea" }));
+  const labels = islandCenters.map((center, island) => {
+    const lands = zones.flatMap((zone, id) => (zone.island === island ? [seaPosition(id)] : [])).map((o) => shape("circle", { cx: o.x, cy: o.z, r: SEA_HEX * 0.62 }));
+    const lowest = Math.max(...zones.flatMap((zone, id) => (zone.island === island ? [seaPosition(id).z] : [])));
+    const label = shape("text", { x: center.x, y: names ? lowest + 150 : center.z + 45, "font-size": names ? 76 : 150, "text-anchor": "middle" }), group = shape("g", {});
+    group.append(...lands, label);
+    svg.append(group);
+    return { group, label };
+  });
+  const arrow = shape("path", { d: names ? "M0 70 L42 -48 L0 -22 L-42 -48 Z" : "M0 130 L80 -90 L0 -40 L-80 -90 Z", class: "me" });
+  svg.append(arrow);
+  let shown = "";
+  return {
+    element: svg,
+    update(state, at) {
+      const now = islands.map((_, island) => Number(known(state, island))).join("");
+      if (now !== shown) labels.forEach(({ group, label }, island) => {
+        group.setAttribute("class", known(state, island) ? "known" : "");
+        label.textContent = known(state, island) ? (names ? islands[island]!.name : "") : "?";
+      });
+      shown = now;
+      arrow.setAttribute("transform", `translate(${at.x.toFixed(1)} ${at.z.toFixed(1)}) rotate(${((-at.heading * 180) / Math.PI).toFixed(1)})`);
+    },
+  };
+}

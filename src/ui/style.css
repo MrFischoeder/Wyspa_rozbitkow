@@ -101,3 +101,19 @@ button.slot { box-shadow: inset 0 0 0 2px #5a9b52; }
 .do.sure { background: var(--accent); color: #fff; }
 .do.wide { width: 100%; min-height: 52px; margin-top: 14px; }
 .cinematic :is(#action, #stick, #sleep, #craft-open, #notice) { display: none; }
+
+.chart .sea { fill: #2f86b8; }
+.chart circle { fill: #8fa3ab; }
+.chart .known circle { fill: #7fb35a; }
+.chart text { fill: #fff; font-weight: 800; paint-order: stroke; stroke: #16303d; stroke-width: 14px; }
+.chart .me { fill: #ffd257; stroke: #16303d; stroke-width: 14px; }
+.chart.big { display: block; width: min(100%, 400px); margin: 8px auto 0; }
+#minimap { position: fixed; left: var(--edge); top: calc(var(--top) + 134px); width: 118px; height: 118px; pointer-events: none; }
+#minimap svg { width: 100%; height: 100%; display: block; }
+.traits { display: grid; gap: 4px; margin-top: 7px; }
+.trait { display: grid; grid-template-columns: 96px 1fr; gap: 8px; align-items: center; font-size: 0.82rem; }
+.trait i { height: 8px; border-radius: 4px; background: #e3d9c0; overflow: hidden; }
+.trait b { display: block; height: 100%; background: var(--accent); }
+/* Na morzu horyzont musi być widoczny, więc komunikat stoi obok mapki. */
+body.at-sea #messages { left: calc(var(--edge) + 128px); right: var(--edge); top: calc(var(--top) + 140px); transform: none; width: auto; max-width: 420px; }
+.cinematic #minimap { display: none; }

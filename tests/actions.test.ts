@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { consume, craft, drink, drop, gather, launchRaft, move, packFood, rest, stepOn, supplyRaft, walk } from "../src/game/actions";
+import { consume, craft, drink, drop, gather, move, rest, stepOn, walk } from "../src/game/actions";
 import { isAdjacent, neighborOf, sides, zones } from "../src/game/data/zones";
 import { endDay } from "../src/game/night";
-import { newGame, type GameState } from "../src/game/state";
-import { INVENTORY_SLOTS, RAFT } from "../src/game/data/balance";
+import { newGame } from "../src/game/state";
+import { INVENTORY_SLOTS } from "../src/game/data/balance";
 import { countItem } from "../src/game/turn";
 import { eventsOf, game, nearby, rejection, seeds } from "./helpers";
 
-const tools = [{ id: "axe", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "fishingRod", quantity: 1 }] as const;
 
 describe("start", () => {
   it("zaczyna według zasad", () => {
@@ -25,10 +24,10 @@ describe("mapa heksów", () => {
       if (next !== null) expect(neighborOf(next, (side + 3) % 6)).toBe(id);
     }));
   });
-  it("na każdy heks da się dojść ze startu", () => {
+  it("na każdy heks pierwszej wyspy da się dojść ze startu", () => {
     const seen = new Set([0]);
     for (const id of seen) zones.forEach((_, to) => { if (isAdjacent(id, to)) seen.add(to); });
-    expect(seen.size).toBe(zones.length);
+    expect(seen.size).toBe(zones.filter((zone) => zone.island === 0).length);
   });
   it("środek wyspy ma sąsiadów ze wszystkich stron, a start z trzech", () => {
     const count = (id: number) => sides.filter((_, side) => neighborOf(id, side) !== null).length;
@@ -153,57 +152,6 @@ describe("ekwipunek", () => {
   });
 });
 
-describe("tratwa", () => {
-  const place = { zone: 0, x: 2, z: 2, turn: 0 };
-  it("powstaje tylko na plaży, a kolejne rzeczy trzeba przynieść w to samo miejsce", () => {
-    const inventory = [{ id: "wood" as const, quantity: 3 }];
-    expect(rejection(supplyRaft(game({ zone: 1, inventory }), "wood"))).toBe("notOnBeach");
-    const started = supplyRaft(game({ inventory }), "wood", { x: 4, z: 1, turn: 1 }).state;
-    expect(started.raft.place).toEqual({ zone: 0, x: 4, z: 1, turn: 1 });
-    expect(rejection(supplyRaft({ ...started, inventory, position: { x: 100, z: 0 } }, "wood"))).toBe("farFromRaft");
-    expect(rejection(supplyRaft({ ...started, inventory, zone: 2 }, "wood"))).toBe("farFromRaft");
-  });
-  it("odłożenie materiałów zabiera je z ekwipunku, ale nie ponad potrzebę (błąd 4)", () => {
-    const first = supplyRaft(game({ inventory: [{ id: "wood", quantity: 15 }] }), "wood");
-    expect(first.state).toMatchObject({ raft: { wood: 15, rope: 0, tar: 0, food: 0, place: { zone: 0, x: 0, z: 0 } }, inventory: [], minute: 370 });
-    const second = supplyRaft(game({ raft: { wood: 15, rope: 0, tar: 0, food: 0, place }, inventory: [{ id: "wood", quantity: 15 }] }), "wood");
-    expect(second.state).toMatchObject({ raft: { wood: 20 }, inventory: [{ id: "wood", quantity: 10 }] });
-    expect(rejection(supplyRaft(second.state, "wood"))).toBe("raftHasEnough");
-    expect(rejection(supplyRaft(game(), "rope"))).toBe("missingItem");
-  });
-  it("zapas na drogę: tylko jedzenie, które się nie psuje, i tylko przy tratwie", () => {
-    const raft = { wood: 1, rope: 0, tar: 0, food: 0, place };
-    const state = game({ raft, inventory: [{ id: "coconut", quantity: 2 }, { id: "cookedFish", quantity: 7 }, { id: "fish", quantity: 1 }, { id: "water", quantity: 1 }] });
-    expect(packFood(state, "coconut").state).toMatchObject({ raft: { food: 25 }, inventory: [{ id: "coconut", quantity: 1 }, {}, {}, {}] });
-    expect(rejection(packFood(state, "fish"))).toBe("foodWouldSpoil");
-    expect(rejection(packFood(state, "water"))).toBe("notFood");
-    expect(rejection(packFood(state, "wood"))).toBe("notFood");
-    expect(rejection(packFood(state, "berries"))).toBe("foodWouldSpoil");
-    expect(rejection(packFood({ ...state, position: { x: 90, z: 0 } }, "coconut"))).toBe("farFromRaft");
-    expect(rejection(packFood({ ...state, raft: { ...raft, place: null } }, "coconut"))).toBe("farFromRaft");
-    let full: GameState = state;
-    for (let i = 0; i < 6; i++) full = packFood(full, "cookedFish").state;
-    expect(full.raft.food).toBe(RAFT.food);
-    expect(rejection(packFood(full, "cookedFish"))).toBe("raftHasEnough");
-  });
-  it("lina z craftingu liczy się do tratwy (błąd 3)", () => {
-    const crafted = craft(game({ inventory: [{ id: "leaf", quantity: 5 }] }), "rope");
-    expect(supplyRaft(crafted.state, "rope").state.raft.rope).toBe(1);
-  });
-  it("trzy noże nie zastąpią topora, noża i wędki (błąd 2)", () => {
-    const raft = { wood: 20, rope: 5, tar: 4, food: RAFT.food, place };
-    const knives = Array.from({ length: 3 }, () => ({ id: "knife" as const, quantity: 1 }));
-    expect(rejection(launchRaft(game({ raft, inventory: knives })))).toBe("raftIncomplete");
-    expect(rejection(launchRaft(game({ raft: { wood: 19, rope: 5, tar: 4, food: RAFT.food, place }, inventory: [...tools] })))).toBe("raftIncomplete");
-    expect(rejection(launchRaft(game({ raft: { ...raft, food: RAFT.food - 1 }, inventory: [...tools] })))).toBe("raftIncomplete");
-    expect(rejection(launchRaft(game({ raft, inventory: [...tools], position: { x: 90, z: 0 } })))).toBe("farFromRaft");
-    const won = launchRaft(game({ raft, inventory: [...tools] }));
-    expect(won.state.status).toBe("won");
-    expect(won.state.inventory).toEqual(tools);
-    expect(won.events).toEqual([{ type: "gameWon" }]);
-  });
-});
-
 describe("woda (błąd 8)", () => {
   it("w dżungli można pić, na plaży nie", () => {
     expect(drink(game({ zone: 1, thirst: 30 })).state).toMatchObject({ thirst: 69.75, minute: 365 });
@@ -235,7 +183,7 @@ describe("burza i koniec gry", () => {
     const lost = move(game({ weather: "storm", health: 3 }), 1);
     expect(lost.state).toMatchObject({ health: 0, status: "lost" });
     expect(lost.events.at(-1)).toEqual({ type: "gameLost", cause: "storm" });
-    for (const result of [move(lost.state, 0), stepOn(lost.state, { id: 1, kind: "snake" }), consume(lost.state, "coconut"), launchRaft(lost.state)]) {
+    for (const result of [move(lost.state, 0), stepOn(lost.state, { id: 1, kind: "snake" }), consume(lost.state, "coconut")]) {
       expect(rejection(result)).toBe("gameOver");
     }
   });

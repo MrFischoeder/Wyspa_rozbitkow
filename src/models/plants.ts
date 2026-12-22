@@ -50,6 +50,17 @@ export function createJungleTree({ seed, height }: { seed: number; height: numbe
   return merge(parts);
 }
 
+/** Mahoń: gruby, czerwony pień z przyporami i szeroka, ruda korona, żeby było go widać z daleka. */
+export function createMahogany({ seed, height }: { seed: number; height: number }): BufferGeometry {
+  const parts = [part(new CylinderGeometry(0.16, 0.3, height, 6, 1, true), palette.mahogany, { at: [0, height / 2, 0] })];
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + 0.4;
+    parts.push(part(new ConeGeometry(0.16, 0.9, 3), palette.mahogany, { at: [Math.cos(a) * 0.27, 0.35, Math.sin(a) * 0.27], rotate: [0, -a, 0] }));
+    parts.push(part(roughen(new IcosahedronGeometry(0.8, 0), 0.16, seed + i), i % 2 ? palette.mahoganyLeaf : palette.jungleLeafLight, { at: [Math.cos(a) * 0.7, height + (i % 2) * 0.4, Math.sin(a) * 0.7], scale: [1.2, 0.6, 1.2] }));
+  }
+  return merge(parts);
+}
+
 export function createBamboo({ seed, height }: { seed: number; height: number }): BufferGeometry {
   const rng = createRng(seed);
   const parts: BufferGeometry[] = [];

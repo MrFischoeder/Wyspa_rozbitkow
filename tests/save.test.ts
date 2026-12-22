@@ -16,7 +16,7 @@ function memoryStore(): SaveStore {
 describe("zapis", () => {
   it("odtwarza grę co do joty, razem z losowością", () => {
     const store = memoryStore();
-    const state = move(game({ buildings: [nearby("campfire")], raft: { wood: 3, rope: 0, tar: 0, food: 25, place: { zone: 0, x: 1, z: 2.5, turn: 0.3 } } }), 1).state;
+    const state = move(game({ buildings: [nearby("campfire")], yards: [{ boat: "proa", place: { zone: 0, x: 1, z: 2.5, turn: 0.3 }, stored: { wood: 3 } }], boats: [{ id: "raft", hull: 41.5, food: 0, zone: 0, x: 9, z: 2, turn: 1 }] }), 1).state;
     expect(saveGame(store, state)).toBe(true);
     const loaded = loadGame(store);
     expect(loaded).toEqual(state);
@@ -47,17 +47,38 @@ describe("zapis", () => {
     expect(loadGame(store)).toBeNull();
     expect(store.getItem(SAVE_KEY)).toBeNull();
   });
-  it("gra zapisana w poprzedniej wersji nie przepada", () => {
+  /** Stan w kształcie sprzed archipelagu: siedem heksów i jedna tratwa. */
+  const old = (changes: Record<string, unknown>) => {
+    const { sailing: _, boats: _boats, yards: _yards, ...state } = JSON.parse(JSON.stringify(game({ day: 4 }))) as Record<string, unknown>;
+    return { ...state, discovered: [true, true, false, false, false, false, false], raft: { wood: 0, rope: 0, tar: 0, food: 0, place: null }, ...changes };
+  };
+  const load = (version: number, state: unknown) => {
     const store = memoryStore();
-    const { regrowing: _, site: _site, light: _light, raft: { food: __, tar: _tar, ...raft }, ...old } = game({ day: 4, gathered: { 0: [5, 9] }, buildings: [nearby("shelter")] });
-    store.setItem(SAVE_KEY, JSON.stringify({ version: 5, state: { ...old, raft } }));
-    expect(loadGame(store)).toEqual(game({ day: 4, buildings: [nearby("shelter")] }));
+    store.setItem(SAVE_KEY, JSON.stringify({ version, state }));
+    return loadGame(store);
+  };
+  const place = { zone: 0, x: 4, z: 1, turn: 1 }, discovered = [true, true, ...Array.from({ length: 15 }, () => false)];
+  it("gra z najstarszej obsługiwanej wersji nie przepada", () => {
+    const { regrowing: _, site: _site, light: _light, ...rest } = old({ gathered: { 0: [5, 9] }, buildings: [nearby("shelter")], raft: { wood: 0, rope: 0, place: null } }) as Record<string, unknown>;
+    expect(load(5, rest)).toEqual(game({ day: 4, discovered, buildings: [nearby("shelter")] }));
   });
-  it("gra z wersji 0.9 zachowuje zapas jedzenia na tratwie i dostaje pustą beczkę na smołę", () => {
-    const store = memoryStore();
-    const { site: _site, light: _light, raft: { tar: _tar, ...raft }, ...old } = game({ raft: { wood: 20, rope: 5, tar: 0, food: 100, place: null }, gathered: { 0: [3] }, regrowing: [{ zone: 0, id: 3, day: 5 }] });
-    store.setItem(SAVE_KEY, JSON.stringify({ version: 6, state: { ...old, raft } }));
-    expect(loadGame(store)).toEqual(game({ raft: { wood: 20, rope: 5, tar: 0, food: 100, place: null } }));
+  it("dawna tratwa staje się nową, a nadmiar materiałów i zapas wracają do gracza", () => {
+    const loaded = load(7, old({ raft: { wood: 20, rope: 5, tar: 4, food: 100, place }, inventory: [{ id: "wood", quantity: 1 }] }));
+    expect(loaded).toEqual(game({ day: 4, discovered, boats: [{ ...place, id: "raft", hull: 60, food: 0 }], inventory: [{ id: "wood", quantity: 7 }, { id: "rope", quantity: 2 }, { id: "tar", quantity: 4 }, { id: "coconut", quantity: 4 }] }));
+  });
+  it("niedokończona tratwa zostaje w budowie", () => {
+    expect(load(6, old({ raft: { wood: 6, rope: 0, food: 0, place } }))).toMatchObject({ boats: [], yards: [{ boat: "raft", place, stored: { wood: 6 } }] });
+  });
+  it("zapis z ruin, które przeniosły się na inną wyspę, budzi gracza na heksie", () => {
+    expect(load(7, old({ zone: 1, site: 1, light: 20 }))).toMatchObject({ zone: 1, site: null, position: null });
+    expect(load(7, old({ zone: 1, site: 2, light: 20, gathered: { 0: [4], 102: [3] } }))).toMatchObject({ site: 2, gathered: { 102: [3] } });
+  });
+  it("można zapisać grę na pełnym morzu", () => {
+    const store = memoryStore(), boats = [{ ...place, id: "canoe" as const, hull: 12.7, food: 0 }], state = game({ sailing: 0, boats, position: { x: 900, z: -870 } });
+    saveGame(store, state);
+    expect(loadGame(store)).toEqual(state);
+    saveGame(store, game({ sailing: 1, boats }));
+    expect(loadGame(store)).toBeNull();
   });
   it("można zapisać grę w środku jaskini", () => {
     const store = memoryStore(), state = game({ site: 0, light: 33.5, gathered: { 100: [2, 5] } });
@@ -74,17 +95,20 @@ describe("zapis", () => {
       null, 5, "tekst", [], {},
       { version: SAVE_VERSION },
       { version: SAVE_VERSION + 1, state: good },
-      { version: SAVE_VERSION, state: { ...good, zone: 7 } },
+      { version: SAVE_VERSION, state: { ...good, zone: 17 } },
       { version: SAVE_VERSION, state: { ...good, minute: null } },
       { version: SAVE_VERSION, state: { ...good, health: null } },
       { version: SAVE_VERSION, state: { ...good, weather: "toString" } },
       { version: SAVE_VERSION, state: { ...good, inventory: [{ id: "laser", quantity: 1 }] } },
-      { version: SAVE_VERSION, state: { ...good, raft: undefined } },
+      { version: SAVE_VERSION, state: { ...good, boats: undefined } },
       { version: 5, state: null },
       { version: 4, state: good },
+      { version: 7, state: good },
+      { version: SAVE_VERSION, state: { ...good, boats: [{ id: "ponton", hull: 1, food: 0, zone: 0, x: 0, z: 0, turn: 0 }] } },
+      { version: SAVE_VERSION, state: { ...good, yards: [{ boat: "raft", stored: { wood: 99 }, place: { zone: 0, x: 0, z: 0, turn: 0 } }] } },
       { version: SAVE_VERSION, state: { ...good, position: { x: "1", z: 0 } } },
       { version: SAVE_VERSION, state: { ...good, buildings: [{ id: "zamek", zone: 0, x: 0, z: 0, turn: 0 }] } },
-      { version: SAVE_VERSION, state: { ...good, raft: { wood: 1, rope: 0, tar: 0, food: 0, place: { zone: 9, x: 0, z: 0, turn: 0 } } } },
+      { version: SAVE_VERSION, state: { ...good, yards: [{ boat: "raft", stored: { wood: 1 }, place: { zone: 19, x: 0, z: 0, turn: 0 } }] } },
     ];
     for (const data of broken) {
       store.setItem(SAVE_KEY, JSON.stringify(data));

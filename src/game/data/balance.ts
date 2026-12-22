@@ -30,7 +30,7 @@ export const PER_HOUR = {
 };
 export type Effort = keyof typeof PER_HOUR;
 
-export const MINUTES = { move: 20, rest: 120, drink: 5, supplyRaft: 10, packFood: 2, site: 5 };
+export const MINUTES = { move: 20, rest: 120, drink: 5, supplyBoat: 10, packFood: 2, site: 5, repair: 15, embark: 5, land: 5 };
 
 /** Światło w jaskiniach i ruinach. */
 export const LIGHT = {
@@ -44,7 +44,7 @@ export const DARK = { chance: 14, minDamage: 3, maxDamage: 8 };
 
 export const DRINK_THIRST = 40;
 
-/** Z tylu metrów działa schronienie i ognisko oraz da się budować tratwę. */
+/** Z tylu metrów działa schronienie i ognisko oraz da się budować łódź. */
 export const CAMP_RANGE = 12;
 
 export const REST = { health: 10, healthInShelter: 20 };
@@ -63,13 +63,22 @@ export const NIGHT = {
   dehydrationDamage: 20,
 };
 
-export const RAFT = {
-  materials: { wood: 20, rope: 5, tar: 4 },
-  /** Zapas na drogę, liczony w sytości. To 6 gotowanych ryb albo 15 kokosów. */
-  food: 360,
-  /** Tyle wystarczy z kompasem. */
-  foodWithCompass: 240,
-  tools: ["axe", "knife", "fishingRod"] satisfies ItemId[],
+/** Zapas na powrót do domu, liczony w sytości. To 6 gotowanych ryb albo 15 kokosów, a z kompasem 4 ryby albo 10 kokosów. */
+export const VOYAGE = { food: 360, foodWithCompass: 240 };
+
+export const SEA = {
+  /** Tyle minut gry mija w sekundę żeglugi. */
+  perSailedSecond: 1,
+  /** Uszkodzenia kadłuba: uderzenie w skałę od lekkiego do bardzo mocnego. */
+  minHit: 4,
+  maxHit: 28,
+  /** Uderzenie przy tej prędkości jest najmocniejsze. */
+  hitSpeed: 13,
+  /** Burza na morzu niszczy kadłub: tyle na minutę żeglugi i tyle w nocy. */
+  stormPerMinute: 0.3,
+  stormNight: 20,
+  /** Obrażenia rozbitka, któremu zatonęła łódź. */
+  wreckDamage: 25,
+  /** Tyle kadłuba naprawia jedno drewno. */
+  repairPerWood: 15,
 };
-export type RaftMaterial = keyof typeof RAFT.materials;
-export const raftMaterials = Object.keys(RAFT.materials) as RaftMaterial[];

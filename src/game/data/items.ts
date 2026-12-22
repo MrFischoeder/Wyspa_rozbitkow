@@ -2,7 +2,7 @@ import type { NodeKind } from "./nodes";
 
 export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "cannedFood" | "medkit"
-  | "wood" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian"
+  | "wood" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth"
   | "axe" | "fishingRod" | "knife" | "torch" | "spear" | "flashlight" | "compass";
 
 export interface Item {
@@ -39,9 +39,11 @@ export const items: Record<ItemId, Item> = {
   rope: { name: "Lina", icon: "🪢", category: "material", stackable: true },
   leaf: { name: "Liść palmowy", icon: "🌿", category: "material", stackable: true },
   shell: { name: "Muszla", icon: "🐚", category: "material", stackable: true },
-  tar: { name: "Smoła", icon: "🛢️", category: "material", stackable: true, purpose: "Uszczelnia tratwę." },
+  tar: { name: "Smoła", icon: "🛢️", category: "material", stackable: true, purpose: "Uszczelnia łodzie." },
   obsidian: { name: "Obsydian", icon: "🔺", category: "material", stackable: true, purpose: "Ostrze włóczni." },
-  axe: { name: "Topór", icon: "🪓", category: "tool", stackable: false, gatherBonus: { quantity: { palm: 1, tree: 1 } } },
+  hardwood: { name: "Twarde drewno", icon: "🟫", category: "material", stackable: true, purpose: "Na szybkie i wytrzymałe łodzie." },
+  sailcloth: { name: "Płótno żaglowe", icon: "🏳️", category: "material", stackable: true, purpose: "Na żagle łodzi." },
+  axe: { name: "Topór", icon: "🪓", category: "tool", stackable: false, gatherBonus: { quantity: { palm: 1, tree: 1, mahogany: 1 } } },
   fishingRod: { name: "Wędka", icon: "🎣", category: "tool", stackable: false, gatherBonus: { chance: { fish: 25 } } },
   knife: { name: "Nóż", icon: "🔪", category: "tool", stackable: false, gatherBonus: { quantity: { leafPlant: 1, vine: 1 } } },
   torch: { name: "Pochodnia", icon: "🔥", category: "tool", stackable: true, purpose: "Oświetla jaskinie i ruiny. Zapala się sama przy wejściu." },

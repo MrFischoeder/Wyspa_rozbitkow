@@ -1,7 +1,9 @@
 import { type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight } from "three";
-import { CLOCK, RAFT } from "../game/data/balance";
-import type { Building, GameState, Place } from "../game/state";
-import { createCampfire, createFlames, createRaft, createShelter } from "../models/camp";
+import { CLOCK } from "../game/data/balance";
+import { boatTypes } from "../game/data/boats";
+import type { GameState, Place } from "../game/state";
+import { createBoat, createYard } from "../models/boats";
+import { createCampfire, createFlames, createShelter } from "../models/camp";
 import type { Ground } from "./field";
 import type { Point } from "./hex";
 import { palette } from "./palette";
@@ -10,12 +12,10 @@ export interface CampView {
   object: Group;
   /** Jedyne ruchome światło w grze: ognisko albo pochodnia gracza. */
   light: PointLight;
-  /** Ustawia budowle z bieżącego heksu. */
-  show(field: Ground, buildings: readonly Building[], raft: GameState["raft"], zone: number | null): void;
+  /** Ustawia budowle i łodzie z bieżącego heksu. */
+  show(field: Ground, state: GameState): void;
   /** Ogień migocze i po zmierzchu oświetla okolicę. */
   update(now: number, minute: number, player: Point, still: boolean): void;
-  /** Ustawia tratwę na wodzie podczas odpływania. Zwraca wysokość pokładu. */
-  float(at: Point, turn: number, now: number): number;
 }
 
 export function createCampView(): CampView {
@@ -25,7 +25,9 @@ export function createCampView(): CampView {
   // Światło istnieje cały czas, bo dodanie go później zmusiłoby telefon do przebudowy shaderów.
   const light = new PointLight(palette.flame, 0, 22, 1.4);
   object.add(standing, light);
-  let fires: Mesh[] = [], raftMesh: Mesh | null = null;
+  let fires: Mesh[] = [];
+  /** Siatki łodzi zależą od gry, więc powstają na nowo przy każdej zmianie. */
+  const hulls: BufferGeometry[] = [];
 
   const put = (geometry: BufferGeometry, place: Place, field: Ground, look: MeshLambertMaterial | MeshBasicMaterial = material) => {
     const mesh = new Mesh(geometry, look);
@@ -38,12 +40,13 @@ export function createCampView(): CampView {
   return {
     object,
     light,
-    show(field, buildings, raft, zone) {
+    show(field, state) {
       standing.clear();
-      raftMesh?.geometry.dispose();
-      raftMesh = null;
+      for (const old of hulls.splice(0)) old.dispose();
       fires = [];
-      for (const building of buildings) {
+      if (field.place !== "hex") return;
+      const { zone } = state;
+      for (const building of state.buildings) {
         if (building.zone !== zone) continue;
         if (building.id === "shelter") put(shelter, building, field);
         else {
@@ -51,7 +54,12 @@ export function createCampView(): CampView {
           fires.push(put(flames, building, field, glow));
         }
       }
-      if (raft.place?.zone === zone) raftMesh = put(createRaft({ wood: raft.wood / RAFT.materials.wood, rope: raft.rope / RAFT.materials.rope, food: Math.min(1, raft.food / RAFT.food) }), raft.place, field);
+      const add = (geometry: BufferGeometry, place: Place) => { hulls.push(geometry); put(geometry, place, field); };
+      for (const boat of state.boats) if (boat.zone === zone) add(createBoat(boat.id), boat);
+      for (const yard of state.yards) if (yard.place.zone === zone) {
+        const wanted = Object.entries(boatTypes[yard.boat].materials), done = wanted.reduce((sum, [id, count]) => sum + (yard.stored[id as keyof typeof yard.stored] ?? 0) / count, 0);
+        add(createYard(done / wanted.length), yard.place);
+      }
     },
     update(now, minute, player, still) {
       const distance = (fire: Mesh) => Math.hypot(fire.position.x - player.x, fire.position.z - player.z);
@@ -63,12 +71,6 @@ export function createCampView(): CampView {
       const dark = Math.min(1, Math.max(0.12, (minute - (CLOCK.dusk - 100)) / 100));
       light.position.copy(nearest.position).y += 1.3;
       light.intensity = 26 * dark * (1 + flicker);
-    },
-    float(at, turn, now) {
-      if (!raftMesh) return 0;
-      raftMesh.position.set(at.x, Math.max(raftMesh.position.y - 0.02, -0.12) + Math.sin(now * 1.6) * 0.004, at.z);
-      raftMesh.rotation.y = turn;
-      return raftMesh.position.y + 0.48;
     },
   };
 }

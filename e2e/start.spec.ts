@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { zones } from "../src/game/data/zones";
+import { seaPosition, zones } from "../src/game/data/zones";
 import { SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import { endDay } from "../src/game/night";
 import { newGame, type GameState } from "../src/game/state";
@@ -7,6 +7,7 @@ import { createField, fieldOptions } from "../src/world/field";
 import { scatterField } from "../src/world/fieldItems";
 import { APOTHEM } from "../src/world/hex";
 import { createWalker, doorstep } from "../src/world/walker";
+import { createOcean, launchPoint, nearestShore } from "../src/world/ocean";
 import { createInterior, furnish } from "../src/world/interior";
 import { collectErrors } from "./helpers";
 
@@ -220,39 +221,112 @@ test("narzędzia, obóz i powrót do zapisanej gry", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
-test("tratwa, wygrana i nowa gra", async ({ page }, info) => {
+test("budowa tratwy, rejs i przybicie do innej wyspy", async ({ page }, info) => {
   const errors = collectErrors(page);
-  await resume(page, { day: 9, inventory: [{ id: "wood", quantity: 20 }, { id: "rope", quantity: 5 }, { id: "tar", quantity: 4 }, { id: "axe", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "fishingRod", quantity: 1 }, { id: "cookedFish", quantity: 6 }] });
+  const shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
+  await resume(page, { inventory: [{ id: "wood", quantity: 14 }, { id: "rope", quantity: 3 }, { id: "axe", quantity: 1 }] });
   await page.getByRole("button", { name: "Twórz" }).click();
-  await page.getByRole("tab", { name: "Tratwa" }).click();
-  await expect(page.getByRole("button", { name: "Odpłyń z wyspy" })).toBeDisabled();
-  await page.locator('[data-key="supply-wood"]').click();
-  await expect(page.locator("#panel")).toContainText("Drewno 20/20", { timeout: 15_000 });
-  await page.screenshot({ path: `test-results/tratwa-panel-${info.project.name}.png` });
-  await page.getByRole("button", { name: "Zamknij" }).click();
-  for (const name of ["Lina", "Smoła"]) {
+  await page.getByRole("tab", { name: "Łodzie" }).click();
+  await expect(page.getByRole("button", { name: "Zacznij: Kuter" })).toBeDisabled();
+  for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
+  expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await shot("lodzie");
+  await page.getByRole("button", { name: "Zacznij: Tratwa" }).click();
+  for (const name of ["Drewno", "Lina"]) {
     await expect(page.locator("#action")).toContainText(name, { timeout: 15_000 });
     await page.locator("#action").click();
   }
-  // Na końcu przycisk proponuje spakowanie jedzenia, po jednej sztuce.
-  for (const packed of [0, 60, 120, 180, 240, 300]) {
-    await expect(page.locator("#action")).toContainText(`zapas ${packed}/360`, { timeout: 15_000 });
-    await page.locator("#action").click();
-  }
-  await expect(page.locator("#action")).toContainText("Odpłyń", { timeout: 15_000 });
+  await expect(page.locator("#action")).toContainText("Wypłyń", { timeout: 15_000 });
   await page.waitForTimeout(800);
-  await page.screenshot({ path: `test-results/tratwa-${info.project.name}.png` });
+  await shot("tratwa");
   await page.locator("#action").click();
-  await expect(page.locator("body")).toHaveClass("cinematic", { timeout: 10_000 });
+  await expect(page.locator("body")).toHaveAttribute("data-sailing", "0", { timeout: 40_000 });
+  await expect(page.locator("#fade")).not.toHaveClass("on");
+  await expect(page.getByRole("heading", { name: "Otwarte morze" })).toBeVisible();
+  await expect(page.locator("#notice")).toContainText("Kadłub 60/60");
+  // Tuż po wypłynięciu można od razu wrócić.
+  await expect(page.locator("#action")).toContainText("Przybij");
+  const from = await position(page);
+  await page.keyboard.down("KeyW");
+  await page.waitForTimeout(5000);
+  await shot("rejs");
+  await page.keyboard.up("KeyW");
+  const to = await position(page);
+  expect(Math.hypot(to[0] - from[0], to[1] - from[1])).toBeGreaterThan(8);
+  // Po odświeżeniu strony gracz nadal jest na morzu.
+  await page.goto("./?debug");
+  await expect(page.locator("body")).toHaveAttribute("data-sailing", "0", { timeout: 45_000 });
+
+  // Rejs jest długi, więc dalszą część zaczynamy tuż przy Żółwiej Plaży.
+  const at = launchPoint(createOcean(7).shoreAt, 16, { x: -1, z: 0.2 });
+  await resume(page, { sailing: 0, position: at, boats: [{ id: "raft", hull: 60, food: 0, zone: 0, x: 0, z: 0, turn: 0 }] });
+  await expect(page.locator("#action")).toContainText("Nieznany brzeg");
+  await shot("przy-brzegu");
+  await page.locator("#action").click();
+  await expect(page.locator("body")).toHaveAttribute("data-zone", "16", { timeout: 40_000 });
+  await expect(page.locator("#log")).toContainText("Nowa wyspa: Wyspa Żółwia");
+  await expect(page.locator("#fade")).not.toHaveClass("on");
+  await expect(page.locator("#minimap")).toBeHidden();
+  // Łódź stoi obok i czeka.
+  await expect(page.locator("#action")).toContainText(/Wypłyń|Podnieś/, { timeout: 15_000 });
+  await page.waitForTimeout(1200);
+  await shot("nowa-wyspa");
+  expect(errors).toEqual([]);
+});
+
+test("zderzenie ze skałą i zatonięcie", async ({ page }) => {
+  const errors = collectErrors(page);
+  const ocean = createOcean(7), rock = ocean.items.find((o) => o.radius > 0 && nearestShore(o) === 10)!, home = seaPosition(10), d = Math.hypot(rock.x - home.x, rock.z - home.z);
+  // Po wczytaniu łódź patrzy od lądu, więc stajemy między wyspą a skałą.
+  const away = rock.radius + 14, at = { x: rock.x - ((rock.x - home.x) / d) * away, z: rock.z - ((rock.z - home.z) / d) * away };
+  await resume(page, { sailing: 0, position: at, boats: [{ id: "proa", hull: 5, food: 0, zone: 0, x: 0, z: 0, turn: 0 }], inventory: [{ id: "tar", quantity: 2 }] });
+  await page.keyboard.down("KeyW");
+  await expect(page.locator("#log")).toContainText("Uderzasz w skałę", { timeout: 40_000 });
+  await page.keyboard.up("KeyW");
+  await expect(page.locator("body")).toHaveAttribute("data-sailing", "", { timeout: 20_000 });
+  await expect(page.locator("#fade")).not.toHaveClass("on", { timeout: 40_000 });
+  await expect(page.locator("#health")).toContainText("75");
+  await expect(page.locator('#bag [data-item="tar"]')).toBeVisible();
+  await expect(page.locator("#minimap")).toBeHidden();
+  const ashore = await position(page);
+  await page.keyboard.down("KeyS");
+  await page.waitForTimeout(2000);
+  await page.keyboard.up("KeyS");
+  const walked = await position(page);
+  expect(Math.hypot(walked[0] - ashore[0], walked[1] - ashore[1])).toBeGreaterThan(1);
+  expect(errors).toEqual([]);
+});
+
+test("noc na kotwicy", async ({ page }) => {
+  const at = launchPoint(createOcean(7).shoreAt, 8, { x: 0, z: -1 });
+  await resume(page, { sailing: 0, position: at, minute: 1200, boats: [{ id: "canoe", hull: 45, food: 0, zone: 0, x: 0, z: 0, turn: 0 }] });
+  await expect(page.locator("#night-text")).toContainText("Rzucasz kotwicę");
+  await page.getByRole("button", { name: "Śpij do rana" }).click();
+  await expect(page.locator("#log")).toContainText("Noc na kotwicy", { timeout: 20_000 });
+  await expect(page.locator("body")).toHaveAttribute("data-sailing", "0");
+});
+
+test("powrót do domu kutrem i nowa gra", async ({ page }, info) => {
+  const errors = collectErrors(page);
+  const spot = createWalker(field, items).clearSpot(beach, { x: -1, z: 0 }, 2.3)!;
+  await resume(page, { day: 9, boats: [{ id: "cutter", hull: 160, food: 300, zone: 0, ...spot, turn: -1.5 }], inventory: [{ id: "cookedFish", quantity: 2 }] });
+  await page.getByRole("button", { name: "Twórz" }).click();
+  await page.getByRole("tab", { name: "Łodzie" }).click();
+  await expect(page.getByRole("button", { name: "Wróć do domu" })).toBeDisabled();
+  await expect(page.locator("#panel")).toContainText("Zapas na powrót 300/360");
+  await page.getByRole("button", { name: "Zapakuj: Gotowana ryba" }).click();
+  await page.screenshot({ path: `test-results/kuter-panel-${info.project.name}.png` });
+  await page.getByRole("button", { name: "Wróć do domu" }).click();
+  await expect(page.locator("body")).toHaveClass(/cinematic/, { timeout: 10_000 });
   await expect(page.locator("#action")).toBeHidden();
-  await page.waitForTimeout(3500);
+  await page.waitForTimeout(3000);
   await page.screenshot({ path: `test-results/odplyniecie-${info.project.name}.png` });
   await expect(page.getByRole("heading", { name: "Udało się! Wracasz do domu" })).toBeVisible({ timeout: 20_000 });
   await expect(page.locator("#end")).toContainText("9. dniu");
+  await expect(page.locator("#end")).toContainText("Odkryte wyspy: 1 z 6");
   await page.locator("#again").click();
   await expect(page.locator("#date")).toContainText("Dzień 1", { timeout: 45_000 });
   await expect(page.locator("#end")).toBeHidden();
-  await expect(page.locator('#bag [data-item="axe"]')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

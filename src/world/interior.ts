@@ -31,7 +31,7 @@ interface Plan {
 export const plans: Record<SiteKind, Plan> = {
   cave: { nodes: 8, loops: 0.1, rooms: 3, height: 3.9, hazard: "spider", hazards: 9, treasure: "chest", loot: ["tar", "tar", "tar", "stone", "stone"], decor: "stalagmite" },
   temple: { nodes: 9, loops: 0.05, rooms: 3, height: 4.2, hazard: "dartTrap", hazards: 10, treasure: "altar", loot: ["urn", "urn", "urn", "urn"], decor: "statue" },
-  fort: { nodes: 8, loops: 0.14, rooms: 5, height: 3.8, hazard: "brokenFloor", hazards: 9, treasure: "strongbox", loot: ["barrel", "barrel", "barrel", "barrel"], decor: "cannon" },
+  fort: { nodes: 8, loops: 0.14, rooms: 5, height: 3.8, hazard: "brokenFloor", hazards: 9, treasure: "strongbox", loot: ["sailRoll", "sailRoll", "barrel", "barrel", "barrel"], decor: "cannon" },
   bunker: { nodes: 7, loops: 0.12, rooms: 5, height: 3.3, hazard: "mine", hazards: 6, treasure: "locker", loot: ["crate", "crate", "crate", "crate"], decor: "pipes" },
 };
 
@@ -153,7 +153,7 @@ export function furnish(interior: Interior): FieldItem[] {
     const cell = [5, 3, 1].flatMap((gap) => quiet.find((o) => o.depth >= 5 * TILE && apart(o, gap)) ?? [])[0];
     if (!cell) continue;
     used.add(cell);
-    add(loot, center(cell), loot === "tar" || loot === "stone" ? 0 : 0.5);
+    add(loot, center(cell), loot === "tar" || loot === "stone" || loot === "sailRoll" ? 0 : 0.5);
   }
 
   /** Punkt bliżej jednej ze ścian. Druga połowa korytarza zostaje wolna. */

@@ -86,6 +86,7 @@ export function scatterField(field: Field): FieldItem[] {
 
   place("rock", { count: 170, gap: 5, radius: 0.75, scale: [1.2, 3.6], fits: (p) => open(p) && shore(p) > -4 && grove(p) < 0.15 });
   place("spire", { count: 40, gap: 9, radius: 0.9, scale: [1.6, 3], fits: (p) => open(p) && shore(p) > 60 && grove(p) < -0.3 });
+  const food = field.rich === "food", hardwood = field.rich === "hardwood";
   const by = (p: Point, reach: number, ...kinds: ItemKind[]) => near(p, reach).some((o) => kinds.includes(o.kind));
   if (field.biome === "beach") {
     place("palm", { count: 620, gap: 4.2, radius: 0.35, scale: [1.8, 2.7], fits: (p) => open(p) && shore(p) > 14 && shore(p) < 170 && (grove(p) > 0.08 || rng() < 0.06) });
@@ -95,13 +96,14 @@ export function scatterField(field: Field): FieldItem[] {
     place("shell", { count: 60, gap: 2, radius: 0, scale: [0.9, 1.4], fits: (p) => shore(p) > -3 && shore(p) < 14 });
     place("stone", { count: 45, gap: 2, radius: 0, scale: [0.9, 1.3], fits: (p) => shore(p) > 20 && by(p, 9, "rock", "spire") });
     // Jedzenia jest mało i wolno odrasta. Kokosy leżą przy brzegu, żeby dało się je znaleźć, idąc wzdłuż plaży.
-    place("coconut", { count: 7, gap: 1.4, apart: 35, radius: 0, scale: [1.3, 1.6], fits: (p) => shore(p) < 60 && by(p, 4.5, "palm") });
-    place("fish", { count: 4, gap: 1.4, apart: 60, radius: 0, scale: [1, 1.3], y: 0, fits: (p) => shore(p) < -4 && shore(p) > -7.5 });
+    place("coconut", { count: food ? 10 : 7, gap: 1.4, apart: food ? 22 : 35, radius: 0, scale: [1.3, 1.6], fits: (p) => shore(p) < 60 && by(p, 4.5, "palm") });
+    place("fish", { count: food ? 5 : 4, gap: 1.4, apart: food ? 40 : 60, radius: 0, scale: [1, 1.3], y: 0, fits: (p) => shore(p) < -4 && shore(p) > -7.5 });
     place("leafPlant", { count: 5, gap: 1.4, apart: 14, radius: 0, scale: [1, 1.4], fits: (p) => open(p) && shore(p) > 60 && grove(p) > 0 });
     // Na końcu to, co może rosnąć w pozostałych miejscach.
     place("bush", { count: 520, gap: 2.6, radius: 0, scale: [1, 2.2], fits: (p) => open(p) && shore(p) > 30 && grove(p) > -0.1 });
     place("grass", { count: 9000, gap: 1, radius: 0, scale: [0.9, 1.7], fits: (p) => shore(p) > 24 + rng() * 25 });
   } else {
+    if (hardwood) place("mahogany", { count: 46, gap: 6, apart: 22, radius: 0.55, scale: [2.6, 3.6], fits: (p) => open(p) && shore(p) > 28 });
     place("tree", { count: 1450, gap: 4, radius: 0.4, scale: [2.2, 3.9], fits: (p) => open(p) && shore(p) > 22 && (grove(p) > -0.22 || rng() < 0.12) });
     place("palm", { count: 130, gap: 4.2, radius: 0.35, scale: [1.8, 2.7], fits: (p) => open(p) && (shore(p) < 45 ? shore(p) > 12 : !far(p, field.pond, 42)) });
     // Materiałów jest tu więcej niż na plaży, a jagód pilnują węże.

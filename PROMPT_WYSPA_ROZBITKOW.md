@@ -222,6 +222,25 @@ Balans drewna (decyzja właściciela): liczba drewna ma wynikać z potrzeb craft
 - Pomiar: automat, który zna mapę, wygrywa 3. dnia, a z obozem 4. dnia.
 - Do zrobienia później, na prośbę właściciela: rozbity samolot w dżungli, wraki statków i kontenery na plażach.
 
+### Archipelag, łodzie i nurkowanie (decyzja właściciela)
+
+Wyspa jest częścią archipelagu, a łódź buduje się po to, żeby docierać na inne wyspy. Każda wyspa ma inne skarby, więc nie wszystko jest w jednym miejscu. Zmiana jest podzielona na trzy etapy:
+
+**1. Wyspy i łodzie (v0.11.0, zrobione).**
+
+- Sześć wysp na wspólnej siatce heksów: Wyspa Rozbitków (7 heksów, jaskinie ze smołą), Mahoniowa (twarde drewno), Jaguara (świątynie, gęste rafy), Fortów (płótno na żagle, kompas), Bunkrów (konserwy, latarka) i Żółwia (najwięcej jedzenia). Ruiny z v0.10.0 przeniosły się na te wyspy.
+- Cztery łodzie: tratwa (tania i powolna), kanu (najbardziej zwrotne), proa (najszybsza), kuter (najbardziej wytrzymały). Tratwa z materiałów z pierwszej wyspy, kuter z twardego drewna i płótna.
+- Na morzu steruje się łodzią. Sekunda żeglugi to minuta gry. Skały i burza niszczą kadłub, a naprawia się go drewnem. Zatopiona łódź przepada, a gracz ląduje ranny na najbliższym brzegu. Nocą łódź stoi na kotwicy i zwierzęta nie atakują.
+- Na każdej wyspie da się zbudować nową łódź i jest słodka woda, więc rozbitek nie utknie. Liście, liany, ryby i owoce odrastają.
+- Wygrana to powrót do domu kutrem z zapasem 360 sytości (240 z kompasem). To założenie do potwierdzenia przez właściciela.
+- Pomiar: automat, który zna mapę, buduje tratwę 2.-3. dnia, kuter 4.-5. i zaraz potem wygrywa. Człowiek potrzebuje znacznie więcej.
+
+**2. Nurkowanie.** Skok do wody z łodzi, ograniczony oddech, zatopione wraki ze skarbami, rura do oddychania i butle tlenowe na dłuższe zejścia.
+
+**3. Zalane tunele.** W części jaskiń i bunkrów drogę przecina woda, którą da się pokonać tylko nurkując. Pochodnia gaśnie w wodzie, więc potrzebna jest latarka, a do niej baterie.
+
+Wraki na lądzie i kontenery (samolot w lesie, statki na plaży) są odłożone na później.
+
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 
 Gra ma zmierzać w stronę prawdziwej walki o przetrwanie: zaczyna brakować jedzenia, więc gracz ryzykuje i przeszukuje kolejne miejsca. Liczb z rozdziałów 4 i 5 na razie nie zmieniamy. Do ustalenia z właścicielem po etapie 3:

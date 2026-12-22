@@ -1,7 +1,8 @@
 import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
 import { createCairn, createChest, createCoconut, createDriftwood, createFishSchool, createRock, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
-import { createBerryBush, createBush, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createLeafPlant, createPalm, createStump, createVine } from "../models/plants";
+import { createBerryBush, createBush, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
 import { createAltar, createBarrel, createBones, createBrokenFloor, createBunker, createCannon, createCaveMouth, createCrate, createDartTrap, createExit, createFort, createLocker, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createTemple, createUrn } from "../models/sites";
+import { createSailRoll } from "../models/boats";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
 import { palette } from "./palette";
@@ -15,6 +16,8 @@ const NEAR = 55;
 const models: Record<ItemKind, () => Model[]> = {
   palm: () => [{ height: 2.9, bend: 0.8, seed: 1 }, { height: 3.5, bend: 0.4, seed: 2 }].map((p) => ({ near: createPalm(p), far: createFarPalm(p), range: Infinity })),
   tree: () => [{ height: 2.3, seed: 3 }, { height: 3.1, seed: 4 }].map((p) => ({ near: createJungleTree(p), far: createFarTree(p), range: Infinity })),
+  mahogany: () => [{ near: createMahogany({ height: 3.2, seed: 5 }), range: Infinity }],
+  sailRoll: () => [{ near: createSailRoll(), range: 60 }],
   bush: () => [{ near: createBush({ seed: 7 }), range: 130 }],
   grass: () => [{ near: createGrass({ seed: 8 }), range: 48 }],
   rock: () => [{ near: createRock({ seed: 10 }), range: Infinity }],
@@ -116,7 +119,7 @@ export function createItemMeshes(items: readonly FieldItem[], gathered: Readonly
     });
   }
 
-  const isTree = (item: FieldItem) => item.kind === "palm" || item.kind === "tree";
+  const isTree = (item: FieldItem) => item.kind === "palm" || item.kind === "tree" || item.kind === "mahogany";
   const stumpMesh = instanced(createStump(), Math.max(1, items.filter(isTree).length), true);
   const refreshStumps = () => {
     stumps.forEach((item, i) => { stumpMesh.setMatrixAt(i, place(item)); stumpMesh.setColorAt(i, color.setScalar(1)); });

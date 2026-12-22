@@ -68,8 +68,9 @@ describe.each(maps)("seed %i, heks %i", (seed, zone) => {
   });
 
   it("do każdej rzeczy w heksie da się dojść ze startu", () => {
-    const entry = normals[sides.findIndex((_, side) => neighborOf(zone, side) !== null)]!;
-    const from = options.wrecked ? field.start : walker.arrival({ x: entry.x * APOTHEM, z: entry.z * APOTHEM });
+    const entry = normals[sides.findIndex((_, side) => neighborOf(zone, side) !== null)];
+    // Na wyspę z jednego heksu można tylko przypłynąć.
+    const from = options.wrecked ? field.start : entry ? walker.arrival({ x: entry.x * APOTHEM, z: entry.z * APOTHEM }) : walker.arrival(field.landingAt(0));
     const start = { x: Math.round(from.x), z: Math.round(from.z) };
     const cell = 1, key = (p: Point) => `${Math.round(p.x / cell)},${Math.round(p.z / cell)}`;
     const solid = new Set<string>();

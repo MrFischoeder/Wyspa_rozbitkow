@@ -2,9 +2,9 @@ import type { Effort } from "./balance";
 import type { ItemId } from "./items";
 
 /** Rzeczy na mapie, które można zabrać. */
-export type NodeKind = "palm" | "tree" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
+export type NodeKind = "palm" | "tree" | "mahogany" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
   // Tylko we wnętrzach.
-  | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker";
+  | "sailRoll" | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker";
 
 export interface GatherNode {
   name: string;
@@ -14,6 +14,8 @@ export interface GatherNode {
   minutes: number;
   effort: Effort;
   /** Jeden z podanych przedmiotów, wylosowany. */
+  /** Bez tego narzędzia nic z tego nie będzie. */
+  needs?: ItemId;
   gives: readonly ItemId[];
   min: number;
   max: number;
@@ -24,12 +26,13 @@ export interface GatherNode {
 }
 
 /**
- * Drewno liczone pod crafting: tratwa z narzędziami to 26 sztuk, a ze schronieniem i ogniskiem 39.
- * Z toporem drzewo daje 3-4, czyli to około 7-11 ściętych drzew.
+ * Drewno liczone pod crafting: tratwa z narzędziami to 20 sztuk, a ze schronieniem i ogniskiem 33.
+ * Z toporem drzewo daje 3-4, czyli to około 5-9 ściętych drzew.
  */
 export const gatherNodes: Record<NodeKind, GatherNode> = {
   palm: { name: "Palma", action: "Rąb", minutes: 35, effort: "hard", gives: ["wood"], min: 1, max: 2 },
   tree: { name: "Drzewo", action: "Rąb", minutes: 45, effort: "hard", gives: ["wood"], min: 2, max: 3 },
+  mahogany: { name: "Mahoń", action: "Rąb", minutes: 60, effort: "hard", gives: ["hardwood"], min: 1, max: 2, needs: "axe" },
   driftwood: { name: "Drewno z morza", action: "Podnieś", minutes: 3, effort: "light", gives: ["wood"], min: 1, max: 1 },
   stone: { name: "Kamień", action: "Podnieś", minutes: 3, effort: "light", gives: ["stone"], min: 1, max: 1 },
   shell: { name: "Muszla", action: "Podnieś", minutes: 3, effort: "light", gives: ["shell"], min: 1, max: 1 },
@@ -37,8 +40,9 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   chest: { name: "Skrzynia", action: "Otwórz", minutes: 10, effort: "light", gives: ["rope", "knife", "water"], min: 1, max: 1 },
   fish: { name: "Ławica ryb", action: "Łów", minutes: 60, effort: "light", gives: ["fish"], min: 1, max: 1, chance: 45, regrowDays: 6 },
   berryBush: { name: "Jagody", action: "Zbierz", minutes: 15, effort: "light", gives: ["berries"], min: 2, max: 3, regrowDays: 6 },
-  leafPlant: { name: "Duże liście", action: "Zbierz", minutes: 15, effort: "light", gives: ["leaf"], min: 2, max: 3 },
-  vine: { name: "Liana", action: "Zerwij", minutes: 25, effort: "hard", gives: ["rope"], min: 1, max: 1 },
+  leafPlant: { name: "Duże liście", action: "Zbierz", minutes: 15, effort: "light", gives: ["leaf"], min: 2, max: 3, regrowDays: 4 },
+  vine: { name: "Liana", action: "Zerwij", minutes: 25, effort: "hard", gives: ["rope"], min: 1, max: 1, regrowDays: 6 },
+  sailRoll: { name: "Zwój płótna", action: "Zabierz", minutes: 5, effort: "light", gives: ["sailcloth"], min: 1, max: 1 },
   tar: { name: "Smoła", action: "Zbierz", minutes: 15, effort: "light", gives: ["tar"], min: 1, max: 1 },
   urn: { name: "Urna", action: "Zajrzyj", minutes: 5, effort: "light", gives: ["rope", "tar", "torch"], min: 1, max: 1 },
   altar: { name: "Ołtarz", action: "Zabierz", minutes: 10, effort: "light", gives: ["obsidian"], min: 1, max: 1 },

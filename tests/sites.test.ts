@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { craft, drink, enterSite, gather, isRaftReady, leaveSite, move, packFood, raftFoodNeeded, stepOn, supplyRaft, walk } from "../src/game/actions";
-import { CLOCK, DARK, LIGHT, RAFT } from "../src/game/data/balance";
+import { craft, drink, enterSite, gather, leaveSite, move, stepOn, walk } from "../src/game/actions";
+import { CLOCK, DARK, LIGHT } from "../src/game/data/balance";
 import { gatherNodes } from "../src/game/data/nodes";
 import { hazards, type HazardKind } from "../src/game/data/hazards";
+import { startBoat } from "../src/game/sailing";
+import { boatTypes } from "../src/game/data/boats";
 import { sites, type SiteKind } from "../src/game/data/sites";
 import { zones } from "../src/game/data/zones";
 import { endDay } from "../src/game/night";
@@ -67,7 +69,7 @@ describe("życie we wnętrzu", () => {
     expect(rejection(craft(inside, "shelter"))).toBe("insideSite");
     expect(rejection(move(inside, 0))).toBe("insideSite");
     expect(rejection(drink(inside))).toBe("noFreshWater");
-    expect(rejection(supplyRaft(game({ site: 0, light: 9, inventory: [{ id: "wood", quantity: 1 }] }), "wood"))).toBe("notOnBeach");
+    expect(rejection(startBoat(game({ site: 0, light: 9, inventory: [{ id: "axe", quantity: 1 }] }), "raft"))).toBe("notOnBeach");
   });
   it("obóz z heksu nie chroni w środku, za to burza nie sięga", () => {
     const camp = [nearby("shelter"), nearby("campfire")];
@@ -91,21 +93,11 @@ describe("znaleziska zmieniają grę", () => {
     expect(bitten.length).toBeGreaterThan(20);
     for (const rng of bitten) expect(wound(rng, true)).toBe(Math.round(wound(rng, false) * 0.5));
   });
-  it("z kompasem wystarczy mniejszy zapas, a bez smoły tratwa nie odpłynie", () => {
-    const place = { zone: 0, x: 0, z: 0, turn: 0 }, tools = RAFT.tools.map((id) => ({ id, quantity: 1 }));
-    const raft = { ...RAFT.materials, food: RAFT.foodWithCompass, place };
-    const without = game({ raft, inventory: [...tools, { id: "cannedFood", quantity: 1 }] }), withCompass = game({ raft, inventory: [...tools, { id: "compass", quantity: 1 }, { id: "cannedFood", quantity: 1 }] });
-    expect([raftFoodNeeded(without), raftFoodNeeded(withCompass)]).toEqual([RAFT.food, RAFT.foodWithCompass]);
-    expect([isRaftReady(without), isRaftReady(withCompass)]).toEqual([false, true]);
-    expect(packFood(without, "cannedFood").state.raft.food).toBe(RAFT.foodWithCompass + 50);
-    expect(rejection(packFood(withCompass, "cannedFood"))).toBe("raftHasEnough");
-    expect(isRaftReady({ ...withCompass, raft: { ...raft, tar: RAFT.materials.tar - 1 } })).toBe(false);
-  });
-  it("każdy rodzaj miejsca jest na mapie, a jedna jaskinia nie daje całej smoły", () => {
+  it("każdy rodzaj miejsca jest na mapie, a jedna jaskinia nie daje całej smoły na kuter", () => {
     for (const kind of Object.keys(plans) as SiteKind[]) expect(sites.some((site) => site.kind === kind)).toBe(true);
     expect(sites.every((site) => zones[site.zone])).toBe(true);
-    expect(plans.cave.loot.filter((kind) => kind === "tar").length).toBeLessThan(RAFT.materials.tar);
-    expect(sites.filter((site) => site.kind === "cave").length * 3).toBeGreaterThanOrEqual(RAFT.materials.tar * 2);
+    expect(plans.cave.loot.filter((kind) => kind === "tar").length).toBeLessThan(boatTypes.cutter.materials.tar!);
+    expect(sites.filter((site) => site.kind === "cave").length * 3).toBeGreaterThanOrEqual(boatTypes.cutter.materials.tar! * 2);
   });
 });
 
