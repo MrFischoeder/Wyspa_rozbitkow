@@ -1,3 +1,4 @@
+import type { ItemId } from "./data/items";
 import { isTrap, preys, TRAPPING, traps, type PreyId, type TrapId } from "./data/traps";
 import { zoneAt } from "./data/zones";
 import { chance, isNear, randomInt, type TurnResult } from "./effects";
@@ -35,6 +36,14 @@ export function springTraps(turn: TurnResult, stormy = false): void {
     delete trap.bait;
     if (state.site === null && isNear(state, one)) turn.events.push({ type: "trapSprung", trap: id, prey: trap.prey });
   }
+}
+
+/** Wyjmuje zdobycz z pułapki i losuje, co z niej jest. */
+export function takePrey(turn: TurnResult, trap: TrapState): [ItemId, number][] {
+  const { prey } = trap;
+  delete trap.prey;
+  delete trap.since;
+  return prey ? preys[prey].gives.map(({ id, min, max }) => [id, randomInt(turn, min, max)]) : [];
 }
 
 /** Zapis: czy stan pułapki ma sens. */

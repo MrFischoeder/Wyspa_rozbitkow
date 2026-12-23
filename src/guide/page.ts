@@ -21,6 +21,7 @@ import { weathers } from "../game/data/weather";
 import { wrecks } from "../game/data/wrecks";
 import { biomes, hasFreshWater, islands, zoneAt, zoneCenter, zones } from "../game/data/zones";
 import { captives, CAPTIVES, trades } from "../game/data/captives";
+import { CREW } from "../game/data/crew";
 import { MARKET, wanted, wares } from "../game/data/market";
 import { amends, gifts, TRIBE, VILLAGE_ZONE } from "../game/data/tribe";
 import { CRATER_ZONE } from "../game/eruption";
@@ -220,6 +221,9 @@ function tribe(): string {
 ${table(["Towar", "Cena", "Dziennie"], wares.map(({ id, count, price, daily }) => [`${items[id].icon} ${items[id].name} × ${count}`, `${price} 🪙`, String(daily)]))}
 <p>Osada kupuje też od ciebie, za najwyżej ${MARKET.purse} monet dziennie: ${(Object.entries(wanted) as [ItemId, number][]).map(([id, price]) => `${low(items[id].name)} (${price})`).join(", ")}.</p>
 <h3 id="jency">Wykup jeńców</h3><p>W zagrodzie za chatami osada trzyma ludzi, których odbiła wrogom albo złapała na swojej ziemi. Na początku jest ich ${CAPTIVES.first}, a następna osoba trafia tam co ${CAPTIVES.every} dni. Okup przyjmą tylko od przyjaciela. Wykupiony od razu jest wolny i czeka przy ognisku jako gość.</p><ul>${each(captives, ({ name, price, skill }) => `<li><strong>${name}.</strong> Okup ${price} 🪙, najlepiej zna się na ${trades[skill]}.</li>`)}</ul>
+<h3 id="pracownicy">Pracownicy i spichlerz</h3><p>Wolnych ludzi można zaprosić do bazy. Potrzebny jest spichlerz, wolne miejsce pod dachem do ${CREW.reach} m od niego (schronienie albo pokój na parterze) i jedzenie na dzień dla wszystkich. Zaproszona osoba przypływa o świcie.</p>
+<ul><li>Każdy zjada ze spichlerza ${CREW.eats} sytości na dobę. Sadzonki i surowe warzywa się nie liczą.</li><li>Kto głoduje albo nie ma gdzie spać, ten nie pracuje, a po ${CREW.patience} takich dniach z rzędu odchodzi do osady. Można wtedy zaprosić go znowu.</li><li>Pracują ${CREW.hours.length} razy dziennie, między ${CREW.hours[0]}:00 a ${CREW.hours.at(-1)}:00, także gdy cię nie ma. Biorą i odkładają rzeczy tylko w spichlerzu i w składziku. Narzędzia i wodę mają swoje.</li></ul>
+${table(["Praca", "Co daje", "Czego potrzebuje"], [["🌱 Ogród", "Podlewa, zbiera i sadzi od nowa", "Grządki, sadzonki w spichlerzu"], ["🪤 Pułapki", "Zabiera zdobycz, zakłada przynętę, naprawia", `Pułapki do ${CREW.traps} m od spichlerza`], ["🪓 Drewno", "Kłoda i gałąź za każdym razem", "Składzik"], ["🍲 Kuchnia", "Gotuje i wędzi to, co świeże", "Ogień, a do wędzenia kamienny piec i patyki"], ["🛠️ Warsztat", `Półprodukt, który wskażesz, do ${CREW.enough} sztuk`, "Stanowisko z receptury i materiały"]])}
 <h3>Gdy ich zaatakujesz</h3><p>Uderzenie albo strzał do kogokolwiek z osady obraża wszystkich. Bezbronni chowają się w chatach, a czterech wojowników rusza na ciebie. Nie gonią dalej niż do kamienia darów, który leży przed bramą od strony morza. Połóż na nim ${price}, a osada ci wybaczy, ale zaufanie zaczniesz od zera.</p>
 <p>Przed erupcją i gdy drapieżnik podejdzie do osady, mieszkańcy też chowają się w chatach. Wojownicy przepędzają zwierzęta, a dachy chat chronią także ciebie przed kamieniami z wulkanu.</p>`;
 }

@@ -1,3 +1,4 @@
+import { granaryOf } from "./crew";
 import { isTribal } from "./data/tribe";
 import { isHeavy } from "./armour";
 import { safeProblem, takeHeart, takePage } from "./journal";
@@ -279,6 +280,7 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
       turn.state.buildings.push({ id: result.id, ...placeFor(state, spot), ...(result.id === "well" && { water: WELL.start }), ...(isTrap(result.id) && { trap: { left: traps[result.id].uses } }) });
       turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });
     } else if (result.kind === "store") {
+      if (result.id === "granary" && granaryOf(state)) return "oneGranary";
       turn.state.stores.push({ kind: result.id, items: [], ...placeFor(state, spot) });
       turn.events.push({ type: "storeBuilt", kind: result.id });
     } else {

@@ -11,7 +11,7 @@ export interface Load { kind: "store" | "raft"; index: number }
 export function weightOf(state: GameState, { kind, index }: Load): number | null {
   if (kind === "store") {
     const store = state.stores[index];
-    return store && store.kind !== "cellar" ? (store.kind === "girder" ? HAUL.girder : HAUL.store * stores[store.kind].size) + slotsUsed(store.items) * HAUL.slot : null;
+    return store && store.kind !== "cellar" && store.kind !== "granary" && store.kind !== "woodshed" ? (store.kind === "girder" ? HAUL.girder : HAUL.store * stores[store.kind].size) + slotsUsed(store.items) * HAUL.slot : null;
   }
   const raft = state.boats[index];
   return raft && state.sailing !== index ? HAUL.raft + raft.built.length * HAUL.piece + slotsUsed(raft.cargo) * HAUL.slot + (raft.tow ?? 0) * HAUL.girder : null;

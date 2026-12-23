@@ -22,7 +22,7 @@ import type { GameState, InventorySlot, Place } from "./state";
 // Zdarzenia i drobne zmiany stanu, z których składają się akcje.
 
 export type Rejection =
-  | "tribalLand" | "tribeAngry" | "giftToday" | "fedToday" | "weaponOut" | "noTrust" | "notFriend" | "tooPoor" | "soldOut" | "emptyPurse"
+  | "tribalLand" | "tribeAngry" | "giftToday" | "fedToday" | "weaponOut" | "noTrust" | "notFriend" | "tooPoor" | "soldOut" | "emptyPurse" | "needsGranary" | "needsRoof" | "needsStock" | "oneGranary"
   | "gameOver" | "notWorn" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
   | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsVessel" | "needsCanister" | "wrongLiquid" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
@@ -39,7 +39,9 @@ export type GameEvent =
   | { type: "tribeTrust"; why: "greeting" | "gift"; gained: number }
   | { type: "bought"; itemId: ItemId; quantity: number }
   | { type: "sold"; itemId: ItemId; coins: number }
-  | { type: "captiveFreed"; who: number }
+  | { type: "captiveFreed" | "crewJoined"; who: number }
+  | { type: "crewLeft"; who: number; asked?: true }
+  | { type: "crewSulks"; who: number; why: "food" | "roof"; left: number }
   | { type: "tribeFriend" | "tribeFed" | "tribeAngered" | "tribePeace" }
   /** Gracz przeszedł na inny heks. Nic to nie kosztuje. */
   | { type: "moved"; from: number; to: number; firstVisit: boolean }
@@ -157,6 +159,8 @@ export function houseCover({ site, sailing, position, houses }: GameState): Cove
 }
 /** Co zastępuje prostsze stanowisko: trójnóg ma własne ognisko, a w kuchni jest i ogień, i garnek. */
 const better: Partial<Record<BuildingId, readonly BuildingId[]>> = { campfire: ["tripod", "kitchen"], tripod: ["kitchen"] };
+/** Czy wśród tych budowli jest to stanowisko albo lepsze. */
+export const standsIn = (list: readonly { id: BuildingId }[], id: BuildingId): boolean => list.some((one) => one.id === id || (better[id]?.includes(one.id) ?? false));
 /** Czy gracz stoi przy tym stanowisku albo przy lepszym. */
 export const atStation = (state: GameState, id: BuildingId): boolean => hasNearby(state, id) || (better[id] ?? []).some((one) => hasNearby(state, one));
 /** Budowle z otwartym ogniem: można przy nich gotować, a stworzenia je omijają. */

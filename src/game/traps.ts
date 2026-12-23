@@ -1,8 +1,8 @@
 import type { ItemId } from "./data/items";
 import { preys, TRAPPING, traps } from "./data/traps";
 import { needsList } from "./parts";
-import { bagRoom, countOwned, isNear, randomInt, spend, stow, takeTurn, type TurnResult } from "./turn";
-import { isSet } from "./trapping";
+import { bagRoom, countOwned, isNear, spend, stow, takeTurn, type TurnResult } from "./turn";
+import { isSet, takePrey } from "./trapping";
 import type { GameState } from "./state";
 
 // Akcje przy pułapkach: zabranie zdobyczy, przynęta i naprawa.
@@ -15,10 +15,8 @@ export function emptyTrap(state: GameState, index: number): TurnResult {
     const one = at(turn.state, index), prey = one?.trap.prey;
     if (!one || !prey) return "notHere";
     if (bagRoom(turn.state, preys[prey].gives[0]!.id) < 1) return "inventoryFull";
-    delete one.trap.prey;
-    delete one.trap.since;
-    for (const { id, min, max } of preys[prey].gives) {
-      const quantity = stow(turn, id, randomInt(turn, min, max));
+    for (const [id, count] of takePrey(turn, one.trap)) {
+      const quantity = stow(turn, id, count);
       if (quantity) turn.events.push({ type: "itemFound", itemId: id, quantity });
     }
   });

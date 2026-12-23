@@ -1,3 +1,5 @@
+import type { Trade } from "./data/captives";
+import type { Idle, Order } from "./data/crew";
 import type { PreyId } from "./data/traps";
 import type { MilestoneId } from "./data/milestones";
 import type { CropId } from "./data/crops";
@@ -87,6 +89,24 @@ export interface Building extends Place {
 }
 /** Ile zdobyczy pułapka jeszcze wytrzyma, czy ma przynętę i co w niej siedzi od którego dnia. */
 export interface TrapState { left: number; bait?: true; prey?: PreyId; since?: number }
+
+/** Ktoś, kto pracuje w bazie za jedzenie i dach nad głową. */
+export interface Worker {
+  /** Numer z `captives`. */
+  who: number;
+  job: Trade | null;
+  /** Co robi w warsztacie. */
+  order?: Order;
+  /** Dzień, od którego jest na miejscu. */
+  from: number;
+  /** Ile dni z rzędu czegoś mu brakuje i czego. */
+  sulk: number;
+  why?: "food" | "roof";
+  /** Dlaczego nie ma co robić. */
+  idle?: Idle;
+  /** Co zrobił dzisiaj. */
+  made: InventorySlot[];
+}
 
 /** Kosz albo skrzynia z zawartością. */
 export interface Store extends Place {
@@ -211,6 +231,8 @@ export interface GameState {
   tribe: { trust: number; met: boolean; angry: boolean; gave?: number; fed?: number; market?: { day: number; bought: Record<number, number>; earned: number } };
   /** Wykupieni jeńcy, numery z `captives`. */
   freed: number[];
+  /** Wolni ludzie, którzy mieszkają i pracują w bazie gracza. */
+  crew: Worker[];
   /** Tratwy gracza. */
   boats: Raft[];
   /** Budowle działają tylko w pobliżu, patrz `isNear`. */
@@ -271,6 +293,7 @@ export function newGame(seed: number): GameState {
     milestones: [],
     tribe: { trust: 0, met: false, angry: false },
     freed: [],
+    crew: [],
     gathered: {},
     regrowing: [],
     hunted: {},

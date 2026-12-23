@@ -1,4 +1,6 @@
-import { captives, trades } from "../game/data/captives";
+import { captives, trades, type Trade } from "../game/data/captives";
+import { CREW, orders, type Idle, type Order } from "../game/data/crew";
+import { foodIn, granaryOf, present, roofs } from "../game/crew";
 import { MARKET, wanted, wares } from "../game/data/market";
 import { leftOf, priceFor, purseOf } from "../game/trade";
 import { gifts, TRIBE } from "../game/data/tribe";
@@ -80,6 +82,11 @@ export interface PanelActions {
   sell(id: ItemId): void;
   ransomProblem(who: number): Rejection | null;
   ransom(who: number): void;
+  inviteProblem(who: number): Rejection | null;
+  invite(who: number): void;
+  assign(who: number, job: Trade | null, order?: Order): void;
+  sendAway(who: number): void;
+  crewHere(): boolean;
   callRescue(index: number): void;
   callProblem(index: number): Rejection | null;
   sailHome(): void;
@@ -117,7 +124,7 @@ export interface Panel {
 
 /** Radio nie ma własnej zakładki: otwiera się z plecaka albo przy radiostacji. */
 export type Opening = "wall" | "door" | "window";
-export type Tab = "craft" | "boats" | "bag" | "radio" | "cook" | "journal" | "tribe";
+export type Tab = "craft" | "boats" | "bag" | "radio" | "cook" | "journal" | "tribe" | "crew";
 const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["materials", "Materiały"], ["building", "Obóz"], ["stations", "Warsztaty"], ["storage", "Skrzynie i meble"], ["traps", "Pułapki"], ["food", "Jedzenie"]];
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -336,6 +343,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     const gulp = button("sip", "Napij się", () => actions.sip(ref));
     gulp.disabled = !box.items.some(({ id }) => id === "water" || id === "rawWater");
     const end = make("div", "ends", box.holds ? gulp : everything);
+    if (!raft && ["granary", "woodshed"].includes(s.stores[ref.index]!.kind)) end.append(button("crew", "👥 Ludzie", () => show("crew")));
     if (!raft && box.items.length === 0) end.append(careful("store-raze", "Rozbierz", "Na pewno?", () => actions.dismantleStore(ref.index)));
     body.append(end, make("h3", "", `Przy sobie ${bagUsed(s)}/${bagSlots(s)}`), make("p", "lead", "Dotknij rzeczy, żeby ją przełożyć."), tiles("in", s.inventory, (id, quantity) => actions.putAway(ref, id, quantity)), make("h3", "", "Użyj albo wyrzuć"));
   };
@@ -448,7 +456,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     body.append(again);
   };
 
-  const ofBag = () => tab === "radio" || tab === "cook" || tab === "journal" || tab === "tribe";
+  const ofBag = () => tab === "radio" || tab === "cook" || tab === "journal" || tab === "tribe" || tab === "crew";
   /** Rozmowa w osadzie: słowa, zaufanie, dary i gościna. */
   let words: { name: string; role: string; line: string; captive?: number } | null = null;
   const drawTribe = (s: GameState) => {
@@ -459,6 +467,11 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       go.classList.add("wide");
       go.classList.remove("plain");
       body.append(make("p", "lead", `Najlepiej zna się na ${trades[skill]}. Wykupiony od razu jest wolny.`), go, ...(problem ? [make("p", "note", problem === "notHere" ? "Podejdź bliżej." : reason(problem) ?? "")] : []), make("p", "lead", purse(s)));
+    }
+    if (words?.captive !== undefined && s.freed.includes(words.captive) && !s.crew.some(({ who }) => who === words!.captive)) {
+      const who = words.captive, { skill } = captives[who]!, problem = actions.inviteProblem(who), go = button("invite", "🏕️ Zaproś do bazy", () => actions.invite(who), problem);
+      go.classList.add("wide");
+      body.append(make("p", "lead", `Najlepiej zna się na ${trades[skill]}. Będzie pracować za jedzenie ze spichlerza i dach nad głową.`), go, ...(problem ? [make("p", "note", problem === "notHere" ? "Podejdź bliżej." : reason(problem))] : []));
     }
     const { trust, angry } = s.tribe, bar = make("div", "trust"), fill = make("i");
     fill.style.width = `${trust}%`;
@@ -479,6 +492,33 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     const goods = (Object.keys(wanted) as ItemId[]).filter((id) => countItem(s, id) > 0);
     body.append(make("h3", "", "Sprzedaj"), make("p", "lead", goods.length ? `Osada ma dziś jeszcze ${purseOf(s)} 🪙.` : "Kupią od ciebie dobre jedzenie, skóry, płótno, metal i apteczki."));
     for (const id of goods) body.append(row(items[id].icon, `${items[id].name} × ${countItem(s, id)}`, `Dostaniesz ${wanted[id]} 🪙`, [], [button(`sell-${id}`, "Sprzedaj", () => actions.sell(id), actions.sellProblem(id))]));
+  };
+  const jobs: readonly [Trade, string][] = [["garden", "🌱 Ogród"], ["traps", "🪤 Pułapki"], ["wood", "🪓 Drewno"], ["cook", "🍲 Kuchnia"], ["craft", "🛠️ Warsztat"]];
+  const idles: Record<Idle, string> = {
+    noBeds: "Nie ma tu żadnej grządki.", noSeeds: "Brakuje sadzonek. Włóż do spichlerza bataty, kukurydzę albo ananasy.", noTraps: "Nie ma pułapek w pobliżu.", noWoodshed: "Nie ma gdzie odkładać drewna. Zbuduj składzik.", full: "Nie ma już miejsca w spichlerzu albo w składziku.",
+    noFire: "Potrzebuje ogniska, trójnogu albo kuchni.", nothingToCook: "W spichlerzu nie ma nic do ugotowania.", noOrder: "Czeka, aż powiesz, co robić.", noStation: "Brakuje w bazie stanowiska do tej pracy.", noMaterials: "Brakuje materiałów w składziku i w spichlerzu.", enough: "Zapas jest już pełny.",
+  };
+  /** Ludzie w bazie: kto co robi, czego brakuje i co dziś powstało. */
+  const drawCrew = (s: GameState) => {
+    const heart = granaryOf(s), all = s.crew.length, days = heart && all ? Math.floor(foodIn(heart.items) / (CREW.eats * all)) : 0, here = actions.crewHere();
+    body.append(make("h3", "", `👥 Ludzie w bazie ${all}`));
+    if (!heart) return body.append(make("p", "lead", "Zbuduj spichlerz. To z niego jedzą pracownicy i on wyznacza środek bazy."));
+    body.append(make("div", "needs", make("span", all && days < 2 ? "need" : "need ok", all ? `🍽️ Jedzenie na ${days} ${days === 1 ? "dzień" : "dni"}` : `🍽️ Sytość w spichlerzu ${foodIn(heart.items)}`), make("span", roofs(s).length >= all ? "need ok" : "need", `🛖 Miejsca do spania ${roofs(s).length}`)));
+    body.append(make("p", "lead", all ? "Biorą i odkładają rzeczy tylko w spichlerzu i w składziku. Twoich skrzyń nie ruszają." : "Nikt tu jeszcze nie pracuje. Wykup jeńca w osadzie na Wyspie Ognia, a potem zaproś go do siebie."));
+    if (all && !here) body.append(make("p", "note", "Pracę rozdzielisz tylko w bazie."));
+    for (const one of s.crew) {
+      const { name, skill } = captives[one.who]!, there = present(s).includes(one);
+      const state = !there ? "Przypłynie o świcie." : one.sulk ? `⚠️ ${one.why === "food" ? "Głoduje" : "Nie ma gdzie spać"} i nie pracuje. Odejdzie za ${CREW.patience - one.sulk} dni.` : !one.job ? "Odpoczywa." : one.idle ? idles[one.idle] : "Pracuje.";
+      const chips = one.made.map(({ id, quantity }) => make("span", "need ok", `${items[id].icon} ${quantity}`)), card = row("🧑‍🌾", name, `Najlepiej zna się na ${trades[skill]}.`, chips, [], state);
+      if (there && !one.sulk && !one.idle) card.querySelector(".note")?.classList.add("fine");
+      body.append(card);
+      const pick = (key: string, title: string, on: boolean, run: () => void) => { const made = button(key, title, run); made.setAttribute("aria-pressed", String(on)); made.disabled = !here; return made; };
+      body.append(make("div", "groups", ...jobs.map(([job, title]) => pick(`job-${one.who}-${job}`, title, one.job === job, () => actions.assign(one.who, one.job === job ? null : job)))));
+      if (one.job === "craft") body.append(make("div", "groups", ...orders.filter((id) => knows(s, id)).map((id) => pick(`order-${one.who}-${id}`, `${madeBy(id).icon} ${recipeName(id)}`, one.order === id, () => actions.assign(one.who, "craft", id)))));
+      const away = careful(`away-${one.who}`, "Odeślij do osady", "Na pewno?", () => actions.sendAway(one.who));
+      away.disabled = !here;
+      body.append(make("div", "ends", away));
+    }
   };
   const purse = (s: GameState) => `Masz ${countItem(s, "gold")} 🪙 i ${countItem(s, "pearl")} ⚪. Perła jest warta ${MARKET.pearl} monet.`;
   /** Dziennik: strony według ludzi, którzy byli tu przed graczem. Czego nie umie przeczytać, widzi jako znaki albo po hiszpańsku. */
@@ -504,7 +544,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     for (const name of ["bag", "craft", "boats"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === (ofBag() ? "bag" : tab)));
     body.setAttribute("aria-labelledby", `tab-${ofBag() ? "bag" : tab}`);
     body.replaceChildren();
-    ({ craft: drawCraft, boats: drawBoats, bag: drawBag, radio: drawRadio, cook: drawCook, journal: drawJournal, tribe: drawTribe })[tab](state);
+    ({ craft: drawCraft, boats: drawBoats, bag: drawBag, radio: drawRadio, cook: drawCook, journal: drawJournal, tribe: drawTribe, crew: drawCrew })[tab](state);
     body.scrollTop = top;
     if (focused) body.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
   }

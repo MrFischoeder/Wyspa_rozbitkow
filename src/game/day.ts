@@ -1,9 +1,10 @@
-import { CELLAR, CLOCK, COLLECTOR, SEA } from "./data/balance";
+import { CELLAR, CLOCK, COLLECTOR, GRANARY, SEA } from "./data/balance";
 import { animals, nightAnimals, PROTECTION, type AnimalId } from "./data/animals";
 import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { zoneAt } from "./data/zones";
 import { armor, chance, changeStat, countIn, countItem, damage, hasLight, hasNearby, houseCover, isNight, isSheltered, randomInt, removeItem, softened, takeFrom, useTool, type TurnResult } from "./effects";
+import { crewMorning, crewWorks } from "./crew";
 import { stirVolcano } from "./eruption";
 import { growGarden } from "./growth";
 import { byLamp, flow, runPumps } from "./power";
@@ -87,12 +88,12 @@ function spoilFood(turn: TurnResult): void {
     if (quantity > 0 && removeItem(turn, itemId, quantity)) turn.events.push({ type: "foodSpoiled", itemId, quantity });
     if (!items[itemId].spoils) continue;
     // Skrzynia nie chłodzi, więc świeże jedzenie psuje się także w niej.
-    let stored = [...turn.state.stores.filter(({ kind }) => kind !== "cellar").map((store) => store.items), ...turn.state.boats.map((boat) => boat.cargo)].reduce((sum, list) => sum + takeFrom(list, itemId, countIn(list, itemId)), 0);
-    // W piwniczce psuje się tylko część.
+    let stored = [...turn.state.stores.filter(({ kind }) => kind !== "cellar" && kind !== "granary").map((store) => store.items), ...turn.state.boats.map((boat) => boat.cargo)].reduce((sum, list) => sum + takeFrom(list, itemId, countIn(list, itemId)), 0);
+    // W piwniczce i w spichlerzu psuje się tylko część.
     for (const { kind, items: list } of turn.state.stores) {
-      const cool = kind === "cellar" ? countIn(list, itemId) : 0;
+      const cool = kind === "cellar" || kind === "granary" ? countIn(list, itemId) : 0;
       let bad = 0;
-      for (let i = 0; i < cool; i++) if (chance(turn, CELLAR)) bad++;
+      for (let i = 0; i < cool; i++) if (chance(turn, kind === "cellar" ? CELLAR : GRANARY)) bad++;
       stored += bad ? takeFrom(list, itemId, bad) : 0;
     }
     if (stored > 0) turn.events.push({ type: "foodSpoiled", itemId, quantity: stored, stored: true });
@@ -119,6 +120,7 @@ function dawn(turn: TurnResult): void {
   if (next.status !== "playing") return;
   next.day++;
   next.bitten = false;
+  crewMorning(turn);
   spoilFood(turn);
   regrow(turn);
   for (const [key, list] of Object.entries(next.hunted)) {
@@ -145,8 +147,10 @@ export function moveClock(turn: TurnResult, minutes: number): void {
   // Ułamki minut się zaokrąglają, więc po świcie liczymy od równej godziny. Inaczej ten sam świt mógłby przyjść dwa razy.
   const morning = minutes >= left - 1e-6, night = nightMinutes(state, minutes);
   flow(state, minutes - night, night);
+  const before = state.minute;
   state.minute = morning ? (CLOCK.dawn + Math.max(0, minutes - left)) % DAY : (state.minute + minutes) % DAY;
   if (morning) dawn(turn);
+  if (state.status === "playing") crewWorks(turn, morning ? CLOCK.dawn : before, state.minute < before && !morning ? DAY : state.minute);
   if (!dark && isNight(state) && state.status === "playing") {
     turn.events.push({ type: "nightFell" });
     springTraps(turn);

@@ -18,12 +18,13 @@ import { shooters, SHOOTING } from "./data/ranged";
 import { isGoodTrap } from "./trapping";
 import { VILLAGE_ZONE } from "./data/tribe";
 import { captives } from "./data/captives";
+import { isGoodCrew } from "./crew";
 import { isGoodTribe } from "./tribe";
 import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 47;
+export const SAVE_VERSION = 48;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -52,7 +53,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -68,6 +69,8 @@ function withTribe(old: unknown): unknown {
 }
 /** Od wersji 47 można wykupić jeńców. */
 const withFreed = (old: unknown) => (isRecord(old) ? { ...old, freed: [] } : old);
+/** Od wersji 48 wolni ludzie mogą pracować w bazie. */
+const withCrew = (old: unknown) => (isRecord(old) ? { ...old, crew: [] } : old);
 /** Od wersji 9 można nurkować. */
 const withDiving = (old: unknown) => (isRecord(old) ? { ...old, dive: null, air: 0 } : null);
 
@@ -372,7 +375,7 @@ function isPlayableState(value: unknown): value is GameState {
     (value.heart === undefined || value.heart === "carried" || value.heart === "returned") &&
     (value.volcano === undefined || (isNumber(value.volcano, -ERUPTION.lasts, ERUPTION.pause[1] * 24 * 60) && value.heart !== "returned")) &&
     isGoodTribe(value.tribe) &&
-    Array.isArray(value.freed) && new Set(value.freed).size === value.freed.length && value.freed.every((who) => isInt(who, 0, captives.length - 1)) &&
+    Array.isArray(value.freed) && new Set(value.freed).size === value.freed.length && value.freed.every((who) => isInt(who, 0, captives.length - 1)) && isGoodCrew(value.crew, value.freed) &&
     (value.heirs === undefined || isInt(value.heirs, 0)) &&
     (value.adrift === undefined || isInt(value.adrift, 1, 20)) &&
     Array.isArray(houses) && houses.every(isHouse) &&

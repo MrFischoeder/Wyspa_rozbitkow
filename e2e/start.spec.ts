@@ -2019,3 +2019,21 @@ test("osada: handel i wykup jeńca", async ({ page }, info) => {
   await carries(page, "rope", 2);
   expect(errors).toEqual([]);
 });
+
+test("baza: pracownik dostaje zajęcie i chodzi po obozie", async ({ page }, info) => {
+  const errors = collectErrors(page), at = { x: zoneCenter(3).x + 66, z: zoneCenter(3).z - 30 }, spot = (dx: number, dz: number) => ({ zone: 3, x: at.x + dx, z: at.z + dz, turn: 0 }), panel = page.locator("#panel");
+  await resume(page, {
+    zone: 3, position: at, minute: 9 * 60, freed: [0], crew: [{ who: 0, job: null, from: 1, sulk: 0, made: [] }],
+    stores: [{ kind: "granary", items: [{ id: "smokedFish", quantity: 6 }], ...spot(0, -3) }, { kind: "woodshed", items: [], ...spot(4, -4) }], buildings: [{ id: "shelter", ...spot(-6, 4) }],
+  });
+  await page.locator("#bag-open").click();
+  await page.locator("[data-key=crew]").click();
+  await expect(panel).toContainText("Tomasz");
+  await expect(panel).toContainText("Odpoczywa");
+  await page.locator("[data-key=job-0-wood]").click();
+  await expect(page.locator("[data-key=job-0-wood]")).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: `test-results/baza-${info.project.name}.png` });
+  await page.locator("#panel-close").click();
+  await expect(page.locator("body")).toHaveAttribute("data-beasts", /villager/);
+  expect(errors).toEqual([]);
+});

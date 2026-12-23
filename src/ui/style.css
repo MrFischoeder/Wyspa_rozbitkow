@@ -112,7 +112,8 @@ body.waking #sleep, body.waking #bag-open, body.waking #notice, body.waking #sti
 .groups .do { min-height: 44px; padding: 6px 11px; background: #ece2c8; color: var(--ink, #17303c); }
 .groups .do[aria-pressed="true"] { background: #17303c; color: #fff; }
 .need { padding: 3px 7px; border-radius: 6px; font-size: 0.82rem; font-weight: 700; background: #fbdcd3; color: #8d2413; }
-.row .note.fine { color: #28541c; }
+#panel .row .note.fine { color: #28541c; }
+.row:has(+ .groups) { border-bottom: 0; padding-bottom: 4px; }
 .need.locked { background: #ece2c8; color: #5d5a4c; }
 .need.ok { background: #d9eccb; color: #28541c; }
 #panel .page { padding: 10px 0; border-top: 1px solid rgb(22 48 61 / 0.15); }

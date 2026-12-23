@@ -49,6 +49,10 @@ export const rejections: Partial<Record<Rejection, string>> = {
   tribeAngry: "Osada jest na ciebie zła. Połóż dary na kamieniu przed wejściem.",
   giftToday: "Dziś już dostali od ciebie dar. Przyjdź jutro.",
   fedToday: "Dzisiejsza miska już zjedzona. Przyjdź jutro.",
+  needsGranary: "Najpierw zbuduj spichlerz w swojej bazie.",
+  needsRoof: "Brakuje miejsca pod dachem: schronienia albo pokoju na parterze obok spichlerza.",
+  needsStock: "W spichlerzu jest za mało jedzenia, żeby kogoś zaprosić.",
+  oneGranary: "Spichlerz może stać tylko jeden.",
   noTrust: "Za mało ci ufają, żeby handlować. Przynieś im dar.",
   notFriend: "Wydadzą jeńca tylko przyjacielowi osady.",
   tooPoor: "Brakuje ci monet albo pereł.",
@@ -169,6 +173,9 @@ export function describe(event: GameEvent): string | null {
     case "bought": return `🪙 Kupione: ${items[event.itemId].name} × ${event.quantity}`;
     case "sold": return `🪙 Sprzedane: ${items[event.itemId].name}, ${event.coins} ${event.coins === 1 ? "moneta" : event.coins < 5 ? "monety" : "monet"}`;
     case "captiveFreed": return `🕊️ ${captives[event.who]!.name}: wolność! Poczeka przy ognisku w osadzie.`;
+    case "crewJoined": return `🛶 ${captives[event.who]!.name} przypłynie do ciebie o świcie.`;
+    case "crewLeft": return event.asked ? `👋 ${captives[event.who]!.name} wraca do osady.` : `😔 ${captives[event.who]!.name} odchodzi z bazy. Zabrakło jedzenia albo dachu.`;
+    case "crewSulks": return `⚠️ ${captives[event.who]!.name}: ${event.why === "food" ? "głoduję, w spichlerzu brakuje jedzenia" : "nie mam gdzie spać"}. ${event.left === 1 ? "Jutro odejdę" : `Zostanę jeszcze ${event.left} dni`}, jeśli to się nie zmieni.`;
     case "tribeFed": return "🍲 Miska gulaszu z osadą. Od razu lepiej.";
     case "tribeAngered": return "⚔️ Napaść na osadę! Teraz wszyscy są przeciwko tobie.";
     case "tribePeace": return "🕊️ Osada przyjęła przeprosiny. Zaufanie trzeba zbudować od nowa.";

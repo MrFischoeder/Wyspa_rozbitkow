@@ -13,7 +13,7 @@ import { WALK_SPEED, type Walker } from "./walker";
 // Stworzenia, które same się ruszają. Czysta matematyka, bez Three.js. Rany i śmierć liczy `src/game/fight.ts`.
 
 /** Skąd pochodzi stworzenie. Numer jest stały dla danego miejsca, więc zapis pamięta, kto został pokonany. */
-export interface Spawn extends Point { id: number; kind: CreatureId; zone?: number; /** Mieszkaniec osady z listy `people`. */ person?: number; /** Jeniec z listy `captives`. */ captive?: number }
+export interface Spawn extends Point { id: number; kind: CreatureId; zone?: number; /** Mieszkaniec osady z listy `people`. */ person?: number; /** Jeniec z listy `captives`. */ captive?: number; /** Mieszka przy spichlerzu, który stoi w tym miejscu. */ base?: string }
 
 /** Człowiek, którym rządzi osada, a nie zwykłe zachowanie zwierząt. */
 export const isPerson = ({ person, captive }: Spawn) => person !== undefined || captive !== undefined;

@@ -85,4 +85,23 @@ export function createGirder(): BufferGeometry {
   return merge(parts);
 }
 
-export const storeModels: Record<StoreKind, () => BufferGeometry> = { basket: createBasket, chest: createStoreChest, strongChest: createStrongChest, bunk: createBunk, girder: createGirder, cellar: createCellar, bundle: createBundle, woodBarrel: createWoodBarrel, metalBarrel: createMetalBarrel };
+/** Spichlerz na palach, z drabinką i strzechą, żeby nie dostały się do niego gryzonie. */
+export function createGranary(): BufferGeometry {
+  const parts = [part(new BoxGeometry(1.9, 0.12, 1.6), c.plankDark, { at: [0, 0.72, 0] }), part(new BoxGeometry(1.6, 1.05, 1.3), c.plank, { at: [0, 1.28, 0] }), part(new BoxGeometry(0.56, 0.7, 0.06), c.trunkDark, { at: [0, 1.18, 0.66] }), part(new BoxGeometry(0.46, 0.6, 0.08), c.plankLight, { at: [0, 1.18, 0.67] })];
+  for (const x of [-0.75, 0.75]) for (const z of [-0.6, 0.6]) parts.push(part(new CylinderGeometry(0.08, 0.1, 0.72, 6), c.trunk, { at: [x, 0.36, z] }), part(new CylinderGeometry(0.2, 0.2, 0.05, 7), c.rock, { at: [x, 0.6, z] }));
+  for (const y of [0.95, 1.25, 1.55]) for (const z of [-0.66, 0.66]) if (z < 0 || y > 1.5) parts.push(part(new BoxGeometry(1.64, 0.04, 0.05), c.plankDark, { at: [0, y, z] }));
+  for (const side of [-1, 1]) parts.push(part(new BoxGeometry(1.3, 0.12, 2), side > 0 ? c.thatch : c.thatchDark, { at: [side * 0.5, 2.08, 0], rotate: [0, 0, side * -0.62] }), part(new BoxGeometry(0.05, 0.8, 0.06), c.trunkDark, { at: [side * 0.2, 0.36, 0.98], rotate: [-0.35, 0, 0] }));
+  for (const y of [0.18, 0.4, 0.62]) parts.push(part(new BoxGeometry(0.42, 0.05, 0.05), c.trunk, { at: [0, y, 1.06 - y * 0.36] }));
+  parts.push(part(new CylinderGeometry(0.09, 0.09, 2.1, 6), c.thatchDark, { at: [0, 2.42, 0], rotate: [Math.PI / 2, 0, 0] }));
+  return merge(parts);
+}
+/** Składzik: daszek na słupach, a pod nim ułożone kłody i skrzynka. */
+export function createWoodshed(): BufferGeometry {
+  const parts = [part(new BoxGeometry(2, 0.09, 1.5), c.thatch, { at: [0, 1.72, 0], rotate: [0.2, 0, 0] }), part(new BoxGeometry(1.8, 0.08, 1.1), c.plankDark, { at: [0, 0.1, -0.05] })];
+  for (const x of [-0.85, 0.85]) parts.push(part(new CylinderGeometry(0.06, 0.07, 1.85, 6), c.trunk, { at: [x, 0.92, -0.6] }), part(new CylinderGeometry(0.06, 0.07, 1.55, 6), c.trunk, { at: [x, 0.78, 0.6] }));
+  for (let row = 0; row < 4; row++) for (let i = 0; i < 5 - (row % 2); i++) parts.push(part(new CylinderGeometry(0.12, 0.12, 0.95, 7), (i + row) % 3 ? c.trunk : c.trunkDark, { at: [-0.62 + i * 0.25 + (row % 2) * 0.12, 0.27 + row * 0.21, -0.05], rotate: [Math.PI / 2, 0, 0] }), part(new CylinderGeometry(0.085, 0.085, 0.97, 7), c.plankLight, { at: [-0.62 + i * 0.25 + (row % 2) * 0.12, 0.27 + row * 0.21, -0.05], rotate: [Math.PI / 2, 0, 0] }));
+  parts.push(part(new BoxGeometry(0.4, 0.34, 0.6), c.plank, { at: [0.66, 0.31, 0] }), part(new BoxGeometry(0.44, 0.05, 0.64), c.plankLight, { at: [0.66, 0.5, 0] }));
+  return merge(parts);
+}
+
+export const storeModels: Record<StoreKind, () => BufferGeometry> = { basket: createBasket, chest: createStoreChest, strongChest: createStrongChest, bunk: createBunk, girder: createGirder, cellar: createCellar, bundle: createBundle, woodBarrel: createWoodBarrel, metalBarrel: createMetalBarrel, granary: createGranary, woodshed: createWoodshed };
