@@ -24,13 +24,14 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           path: dist
-  # Testy w przeglądarce trwają najdłużej, więc telefon i komputer sprawdzają osobne maszyny.
+  # Testy w przeglądarce trwają najdłużej i zależą od płynności gry. Dlatego każdy układ sprawdzają trzy maszyny, a na każdej działa naraz tylko jeden test.
   e2e:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         project: [telefon, komputer]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -40,11 +41,11 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e -- --project ${{ matrix.project }} --trace off
+      - run: npm run e2e -- --project ${{ matrix.project }} --shard ${{ matrix.part }}/3 --workers 1 --trace off
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: zrzuty-ekranu-${{ matrix.project }}
+          name: zrzuty-ekranu-${{ matrix.project }}-${{ matrix.part }}
           path: test-results
           if-no-files-found: ignore
   deploy:
