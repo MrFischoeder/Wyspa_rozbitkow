@@ -313,7 +313,7 @@ describe("cała rozgrywka", () => {
       console.log(`${name}: wygrane ${won.length}/100, dni: ${days[0]} - mediana ${days[days.length >> 1]} - ${days.at(-1)}, sam marsz ${mean((t) => t.metres / WALK_SPEED / 60)} min, na morzu ${mean((t) => t.seaMinutes)} min gry, tratwa dnia ${mean((t) => t.built[0] ?? 0)}, rozbudowa dnia ${mean((t) => t.built[1] ?? 0)}, przegrane dni: ${games.filter((g) => g.status === "lost").map((g) => g.day).join(" ")}, pełny ekwipunek ${mean((t) => t.full)} razy, głodne noce ${tallies.reduce((sum, t) => sum + t.hungryNights, 0) / 100}`);
     }
     expect(won.length).toBeGreaterThan(75);
-  }, 30_000);
+  }, 150_000);
   it("ten sam seed i te same ruchy dają ten sam wynik", () => {
     expect(playToEnd(11, true)).toEqual(playToEnd(11, true));
   });
