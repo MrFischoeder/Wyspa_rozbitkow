@@ -1,17 +1,18 @@
-import { COLS, column, deckAt, emptyRaft, fits, raftCost, raftParts, raftPieces, raftProblem, raftTemplates, rowOf, ROWS, setDeck, setStrong, toggleTop, topKinds, traitsOf, type RaftPart, type RaftProblem, type TopKind } from "../game/raftPlan";
+import { COLS, column, deckAt, emptyRaft, fits, raftCost, raftParts, raftPieces, raftProblem, raftTemplates, rowOf, ROWS, setDeck, setStrong, toggleTop, topKinds, traitsOf, floorKind, type DeckKind, type RaftPart, type RaftProblem, type TopKind } from "../game/raftPlan";
 import type { Raft, RaftPlan } from "../game/state";
 import { CELL, PAD, type Sheet, type Touch } from "./planner";
 
 const hints: Record<RaftPart, string> = {
   deck: "Dotknij pola albo przeciągnij palcem. Dziób jest na górze. Większa tratwa więcej wytrzyma, ale płynie wolniej.",
   bamboo: "Lekki pokład z bambusa. Tratwa płynie szybciej, ale mniej wytrzyma i nie da się jej wzmocnić.",
+  shell: "Kadłub z desek i twardego drewna: lekki i najmocniejszy. Liczy się jak mocny pokład. Potrzebna piła.",
   strong: "Twarde drewno i smoła na pokładzie. Na drogę do domu potrzeba 6 takich pól.",
   oar: "Dotknij pola przy lewej albo prawej burcie. Wiosła są tanie, ale słabe.",
   sail: "Dotknij pola pokładu. Żagiel mocno przyspiesza.",
   palmSail: "Dotknij pola pokładu. Żagiel z plecionek jest słabszy od płóciennego i nie wytrzyma oceanu.",
   rudder: "Dotknij pola na rufie, czyli na dole. Ze sterem tratwa dużo lepiej skręca.",
   cabin: "Dotknij pola pokładu. W kajucie dobrze się śpi, na morzu i przy brzegu.",
-  engine: "Dotknij pola na rufie. Silnik jest najmocniejszy. Szukaj go w bunkrach.",
+  engine: "Dotknij pola na rufie. Silnik jest najmocniejszy, ale zużywa paliwo. Jest w bunkrach, a uszkodzony przy dużych wrakach. Potrzebny klucz.",
   chest: "Dotknij pola pokładu. Skrzynia ma 12 miejsc na rzeczy, ale tonie razem z tratwą.",
 };
 const problems: Record<RaftProblem, string> = {
@@ -19,8 +20,8 @@ const problems: Record<RaftProblem, string> = {
   noDrive: "Dodaj wiosło, żagiel albo silnik, inaczej nie popłyniesz.", noHelm: "Zostaw jedno pole bez kajuty, żagla, silnika i skrzyni. Tam stanie sternik.",
 };
 /** Krótsze napisy na przyciskach. */
-const short: Partial<Record<RaftPart, string>> = { deck: "Kłody", bamboo: "Bambus", strong: "Mocny", palmSail: "Plecionka" };
-const parts = ["deck", "bamboo", "strong", ...topKinds] as const;
+const short: Partial<Record<RaftPart, string>> = { deck: "Kłody", bamboo: "Bambus", shell: "Kadłub", strong: "Mocny", palmSail: "Plecionka" };
+const parts = ["deck", "bamboo", "shell", "strong", ...topKinds] as const;
 
 export interface RaftActions {
   /** Gotowy plan. Przy przebudowie `raft` to stojąca tratwa. */
@@ -34,7 +35,7 @@ export const speedText = (speed: number) => speed.toLocaleString("pl", { maximum
 export function raftSheets(actions: RaftActions): (standing: Raft | null) => Sheet {
   let plan = emptyRaft(), raft: Raft | null = null;
   const cellOf = ({ x, y }: Touch) => deckAt(Math.floor(x), Math.floor(y)), at = (n: number) => PAD + n * CELL;
-  const set = (tool: string, cell: number, on: boolean) => { if (cell >= 0) plan = tool === "strong" ? setStrong(plan, cell, on) : setDeck(plan, cell, on, tool === "bamboo"); };
+  const set = (tool: string, cell: number, on: boolean) => { if (cell >= 0) plan = tool === "strong" ? setStrong(plan, cell, on) : setDeck(plan, cell, on, tool as DeckKind); };
   return (standing) => {
     if (standing || raft) plan = standing?.plan ?? emptyRaft();
     raft = standing;
@@ -49,7 +50,7 @@ export function raftSheets(actions: RaftActions): (standing: Raft | null) => She
       draw(put, _, tool) {
         for (let cell = 0; cell < COLS * ROWS; cell++) {
           const x = at(column(cell)), y = at(rowOf(cell)), used = plan.deck.includes(cell), kind = plan.tops[cell];
-          put("rect", { x: x + 1, y: y + 1, width: CELL - 2, height: CELL - 2, rx: 4, class: plan.strong.includes(cell) ? "strong" : plan.bamboo?.includes(cell) ? "bamboo" : used ? "room" : "empty", "data-cell": cell });
+          put("rect", { x: x + 1, y: y + 1, width: CELL - 2, height: CELL - 2, rx: 4, class: plan.strong.includes(cell) ? "strong" : plan.bamboo?.includes(cell) ? "bamboo" : plan.shell?.includes(cell) ? "shell" : used ? "room" : "empty", "data-cell": cell });
           if (used) for (const i of [1, 2, 3]) put("path", { d: `M${x + i * 15} ${y + 5}V${y + CELL - 5}`, class: "log" });
           // Jasna ramka pokazuje, gdzie wybrana rzecz się zmieści.
           if (used && !kind && topKinds.includes(tool as TopKind) && fits(plan.deck, cell, tool as TopKind)) put("rect", { x: x + 5, y: y + 5, width: CELL - 10, height: CELL - 10, rx: 4, class: "free" });
@@ -60,10 +61,10 @@ export function raftSheets(actions: RaftActions): (standing: Raft | null) => She
       press(now, _, touch) {
         const cell = cellOf(touch);
         if (cell < 0) return;
-        if (now === "deck" || now === "bamboo" || now === "strong") {
+        if (now === "deck" || now === "bamboo" || now === "shell" || now === "strong") {
           if (now === "strong" && !plan.deck.includes(cell)) return;
           // Dotknięcie pola z innego materiału go zmienia, a z tego samego zdejmuje pokład.
-          const light = plan.bamboo?.includes(cell) ?? false, on = now === "strong" ? !plan.strong.includes(cell) : !plan.deck.includes(cell) || light !== (now === "bamboo");
+          const on = now === "strong" ? !plan.strong.includes(cell) : !plan.deck.includes(cell) || floorKind(plan, cell) !== now;
           set(now, cell, on);
           return on;
         }

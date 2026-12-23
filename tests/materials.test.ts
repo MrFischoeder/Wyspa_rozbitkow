@@ -90,7 +90,7 @@ describe("dom z różnych materiałów", () => {
 });
 
 describe("bambusowa tratwa i żagiel z plecionki", () => {
-  const { plan } = raftTemplates.small, light = plan.deck.reduce((made, cell) => setDeck(made, cell, true, true), plan);
+  const { plan } = raftTemplates.small, light = plan.deck.reduce((made, cell) => setDeck(made, cell, true, "bamboo"), plan);
   it("bambusowy pokład jest lżejszy, szybszy i słabszy", () => {
     const [log, bamboo] = [traitsOf(plan), traitsOf(light)];
     expect(light.bamboo).toEqual(plan.deck);
@@ -102,7 +102,7 @@ describe("bambusowa tratwa i żagiel z plecionki", () => {
   it("wzmocnić da się tylko kłody, a plan zawsze jest spójny", () => {
     const cell = plan.deck[0]!, strong = setStrong(light, cell, true);
     expect([strong.strong, strong.bamboo!.includes(cell)]).toEqual([[cell], false]);
-    expect(setDeck(strong, cell, true, true).strong).toEqual([]);
+    expect(setDeck(strong, cell, true, "bamboo").strong).toEqual([]);
     expect(setDeck(light, cell, true).bamboo).not.toContain(cell);
     expect(setDeck(light, cell, false).deck).not.toContain(cell);
     for (const one of [light, strong]) expect(tidyRaft(one)).toEqual(one);

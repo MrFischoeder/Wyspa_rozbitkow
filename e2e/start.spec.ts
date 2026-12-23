@@ -13,7 +13,7 @@ import { createOcean, launchPoint, seaward } from "../src/world/ocean";
 import { createUnderwater } from "../src/world/underwater";
 import { createInterior, furnish } from "../src/world/interior";
 import { fromHulk } from "../src/world/hulks";
-import { raftTemplates, traitsOf } from "../src/game/raftPlan";
+import { finished, raftTemplates, setDeck, toggleTop, traitsOf } from "../src/game/raftPlan";
 import { shoreProblem } from "../src/world/shore";
 import { raftOf, sleep as sleepThrough } from "../tests/helpers";
 import { collectErrors } from "./helpers";
@@ -1051,5 +1051,24 @@ test("metalowa siekiera z kuźni", async ({ page }, info) => {
   await page.locator("#tab-bag").click();
   await expect(panel).toContainText("Siekiera · stan 300, metal");
   await page.screenshot({ path: `test-results/kuznia-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});
+
+test("kadłub łodzi i silnik z paliwem", async ({ page }, info) => {
+  const errors = collectErrors(page), panel = page.locator("#panel"), { plan: small } = raftTemplates.small;
+  const plan = toggleTop(small.deck.reduce((made, cell) => setDeck(made, cell, true, "shell"), small), small.deck.at(-1)!, "engine");
+  const raft = { zone: 0, x: slipway.x, z: slipway.z, turn: 0, ...finished(plan), fuel: 0 };
+  await resume(page, { position: slipway, inventory: [{ id: "fuel", quantity: 2 }, { id: "axe", quantity: 1 }, { id: "hammer", quantity: 1 }], boats: [raft] });
+  await page.locator("#craft-open").click();
+  await page.locator("#tab-boats").click();
+  await expect(panel).toContainText("Bak jest pusty");
+  await page.getByRole("button", { name: "Przebuduj" }).click();
+  await expect(page.locator("#plan-board .shell")).toHaveCount(4);
+  await page.screenshot({ path: `test-results/kadlub-plan-${info.project.name}.png` });
+  await page.locator("#plan-close").click();
+  if (!(await panel.isVisible())) await page.locator("#craft-open").click();
+  await page.getByRole("button", { name: "Wypłyń" }).click();
+  await expect(page.locator("#notice")).toContainText("⛽", { timeout: 45_000 });
+  await page.screenshot({ path: `test-results/kadlub-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });

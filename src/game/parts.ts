@@ -7,6 +7,8 @@ export interface PartType {
   name: string;
   work: number;
   needs: Needs;
+  /** Narzędzie potrzebne poza młotkiem. */
+  tool?: ItemId;
 }
 export const needsList = (needs: Needs) => Object.entries(needs) as [ItemId, number][];
 

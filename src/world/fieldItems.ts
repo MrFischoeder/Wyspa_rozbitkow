@@ -1,6 +1,7 @@
 import type { HazardKind } from "../game/data/hazards";
 import { hulks, isHulk, type HulkKind } from "../game/data/hulks";
 import type { NodeKind } from "../game/data/nodes";
+import { zoneAt } from "../game/data/zones";
 import { siteAt, type SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
 import { VINE_ARM } from "./boughs";
@@ -203,19 +204,31 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   litter("wildCorn", wild ? 2 : 4, 45, anywhere, (p) => shore(p) > 24);
   // Odzysk z wraków: tuż przy kadłubie, na samym końcu, żeby nie zmienić numerów reszty. Skrzynka z narzędziami jest przy każdym wraku.
   const salvage = createRng(field.seed * 71 + 11);
-  for (const { kind, at } of wrecked) {
-    const { hull } = hulkShapes[kind], [scrap, plates] = SALVAGE[kind];
-    for (const one of ["toolbox", ...Array<"scrapPile">(scrap).fill("scrapPile"), ...Array<"plating">(plates).fill("plating")] as const) for (let attempt = 0; attempt < 900; attempt++) {
-      const side = hull[Math.floor(salvage() * hull.length)]!, angle = salvage() * Math.PI * 2, away = side.radius + 1 + salvage() * (attempt < 300 ? 2 : 6);
+  const beside = (rng: () => number, kind: HulkKind, at: Point & { turn: number }, one: NodeKind, radius: number) => {
+    const { hull } = hulkShapes[kind];
+    for (let attempt = 0; attempt < 900; attempt++) {
+      const side = hull[Math.floor(rng() * hull.length)]!, angle = rng() * Math.PI * 2, away = side.radius + 1 + rng() * (attempt < 300 ? 2 : 6);
       const p = fromHulk(at, { x: side.x + Math.cos(angle) * away, z: side.z + Math.sin(angle) * away });
-      if (!insideHex(p, 3) || shore(p) < 1.5 || field.heightAt(p.x, p.z) < 0.36 || near(p, 5).some((o) => o.kind !== "grass" && o.kind !== "flowers" && !isHulk(o.kind) && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 1.3)) continue;
-      add(one, p, 1, 0);
-      break;
+      if (!insideHex(p, 3) || shore(p) < 1.5 || field.heightAt(p.x, p.z) < 0.36 || near(p, 5).some((o) => o.kind !== "grass" && o.kind !== "flowers" && !isHulk(o.kind) && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius + 1.3)) continue;
+      return add(one, p, 1, radius);
     }
+  };
+  for (const { kind, at } of wrecked) {
+    const [scrap, plates] = SALVAGE[kind];
+    beside(salvage, kind, at, "toolbox", 0);
+    for (let i = 0; i < scrap; i++) beside(salvage, kind, at, "scrapPile", 0);
+    for (let i = 0; i < plates; i++) beside(salvage, kind, at, "plating", 0);
+  }
+  // Paliwo i uszkodzone silniki dołożyły się później, więc mają własną pętlę i własne losowanie.
+  const engineRoom = createRng(field.seed * 83 + 5);
+  for (const { kind, at } of wrecked) {
+    for (let i = 0; i < FUEL[kind]; i++) beside(engineRoom, kind, at, "fuelCan", 0);
+    if (kind === "ship" && zoneAt(zone).island !== 0) beside(engineRoom, kind, at, "wreckEngine", 0.5);
   }
   return items;
 }
 
+const FUEL: Record<HulkKind, number> = { plane: 1, ship: 3, container: 1 };
 /** Ile złomu i blach leży przy wraku. */
 const SALVAGE: Record<HulkKind, readonly [number, number]> = { plane: [5, 3], ship: [6, 3], container: [3, 2] };
 
@@ -232,7 +245,7 @@ export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | nu
 const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
-  "plane", "ship", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating",
+  "plane", "ship", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

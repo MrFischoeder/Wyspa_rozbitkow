@@ -118,7 +118,7 @@ describe("budowa tratwy", () => {
     // Stare pola nie ruszają się z miejsca.
     const spots = (state: GameState) => deckSpots(state.boats[0]!.plan, state.boats[0]!), old = spots(rich);
     for (const p of old) expect(spots(grown).some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 1e-6)).toBe(true);
-    const big = game({ inventory: tools, boats: [raftOf("big")] }), apart = dismantleRaft(big);
+    const big = game({ inventory: tools, boats: [raftOf("big", { fuel: 0 })] }), apart = dismantleRaft(big);
     expect(apart.state.boats).toEqual([]);
     expect([count(apart.state, "engine"), count(apart.state, "sailcloth")]).toEqual([1, 2]);
     expect(count(apart.state, "hardwood")).toBe(12);

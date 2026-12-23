@@ -6,7 +6,8 @@ import { isCrop } from "../game/data/crops";
 import { emptyBed } from "../game/garden";
 import { stores } from "../game/data/stores";
 import { zoneAt, zoneCenter } from "../game/data/zones";
-import { builtTraits, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
+import { SEA } from "../game/data/balance";
+import { builtTraits, hasEngine, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
 import { boatNearby, missingRaftPieces, provisionsNeeded } from "../game/sailing";
 import type { GameState, InventorySlot } from "../game/state";
 import { bagSlots, bagUsed, canHold, containersNearby, countItem, countOwned, atStation, slotsUsed, type ContainerRef, type Rejection } from "../game/turn";
@@ -180,7 +181,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       const here = near?.index === index, { hull, speed, turning } = builtTraits(raft), left = missingRaftPieces(raft).length, floats = seaworthy(raft), hurt = here && raft.hull < hull;
       const where = s.sailing === index ? "Właśnie nią płyniesz." : here ? "Stoi obok." : `Czeka: ${zoneAt(raft.zone).name}.`;
       const side = here ? [button("raft", "Przebuduj", actions.planRaft, problem), ...(floats ? [button("embark", "Wypłyń", actions.embark)] : []), ...(hurt ? [button("repair", "Napraw", actions.repair, actions.repairProblem())] : [])] : [];
-      const made = row("🛶", left ? `Tratwa ${raft.built.length}/${raft.built.length + left}` : "Tratwa", `${where} ${raft.built.length ? `Kadłub ${Math.ceil(raft.hull)}/${hull}.` : "Czeka na materiały."}${here && left ? " Stań obok i buduj dużym przyciskiem." : ""}`, [], side, !hurt ? "" : actions.repairProblem() ? "Do naprawy brakuje kłody." : "Naprawa zużywa 1 kłodę.");
+      const made = row("🛶", left ? `Tratwa ${raft.built.length}/${raft.built.length + left}` : "Tratwa", `${where} ${raft.built.length ? `Kadłub ${Math.ceil(raft.hull)}/${hull}.` : "Czeka na materiały."}${hasEngine(raft) ? ((raft.fuel ?? 0) > 0 ? ` Paliwo ${Math.ceil(((raft.fuel ?? 0) / SEA.tank) * 100)}%.` : " Bak jest pusty: weź kanister na pokład.") : ""}${here && left ? " Stań obok i buduj dużym przyciskiem." : ""}`, [], side, !hurt ? "" : actions.repairProblem() ? "Do naprawy brakuje kłody." : "Naprawa zużywa 1 kłodę.");
       if (floats) made.querySelector(".about")!.append(make("div", "traits", trait("Wytrzymałość", hull, 400), trait("Szybkość", speed, MAX_SPEED), trait("Zwrotność", turning, 2)));
       body.append(made);
     });
@@ -196,7 +197,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     body.append(make("h3", "", "Powrót do domu"));
     const list = homeNeeds(ship?.boat ?? { plan: { deck: [], strong: [], tops: {} }, built: [] }).map(({ kind, have, wanted }) => make("span", have >= wanted ? "need ok" : "need", `${raftParts[kind].icon} ${kind === "strong" ? "Mocny pokład" : raftParts[kind].name} ${Math.min(have, wanted)}/${wanted}`));
     if (!ship || !oceanGoing(ship.boat)) {
-      body.append(row("🏠", "Tratwa na ocean", "Mocny pokład wymaga twardego drewna z Wyspy Mahoniowej i smoły z jaskiń. Płótno na żagiel leży w hiszpańskich fortach i we wrakach.", list, []));
+      body.append(row("🏠", "Tratwa na ocean", "Mocny pokład albo kadłub łodzi wymaga twardego drewna z Wyspy Mahoniowej i smoły z jaskiń. Płótno na żagiel leży w hiszpańskich fortach i we wrakach.", list, []));
       return;
     }
     const { food } = ship.boat;

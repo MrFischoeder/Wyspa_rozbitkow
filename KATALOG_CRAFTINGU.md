@@ -76,7 +76,12 @@ Każdy krok to osobna wersja gry. Obecne materiały (drewno, liść, lina, kamie
    - Piła w warsztacie daje 3 deski z kłody zamiast 2. Osobny stół stolarski pominięty.
    - Przecinak, śrubokręt i śruby zastępują klucz i gwoździe, żeby nie zajmować miejsca w plecaku. Rudy pominięte, bo metal jest z wraków.
    - Łóżko obok śpiącego przyspiesza sen o ćwierć, ale tylko pod dachem.
-7. **K7. Kadłub łodzi i silnik.**
+7. **K7. Kadłub łodzi i silnik (v0.30.0, zrobione).** Trzeci rodzaj pokładu, naprawa silnika i paliwo.
+   - Pole kadłuba: 4 deski, twarde drewno, 4 gwoździe i smoła, a do tego piła. Waży połowę tego co kłody i wytrzymuje dwa razy tyle. Liczy się jak mocny pokład w drodze do domu.
+   - Rama, poszycie i kil z katalogu to jedna część, bo osobno dawałyby tylko więcej klikania. Osobny warsztat łodziowy pominięty: buduje się na brzegu, jak resztę tratwy.
+   - Sprawny silnik dalej leży w bunkrze. Uszkodzony jest przy każdym wraku statku poza pierwszą wyspą, a naprawia się go w kuźni za 3 metale, blachę i smołę.
+   - Kanister starcza na około trzy minuty rejsu, a bak mieści dwa. Paliwa nie da się zrobić, leży przy wrakach. Bez paliwa zostają żagle i wiosła.
+   - Koło sterowe, kotwice i pływaki z beczek pominięte, bo nic nie zmieniają: tratwa i tak stoi w miejscu, gdy nikt nie steruje.
 8. **K8. Prąd, radio i nawigacja.**
 
 

@@ -28,14 +28,15 @@ function squareSail(x: number, z: number, bottom: number, top: number, woven = f
 
 /** Tratwa z gotowych części. Z `stakes` widać też paliki tam, gdzie brakuje pokładu. */
 export function createRaft({ plan, built }: Pick<Raft, "plan" | "built">, stakes = false): BufferGeometry {
-  const parts: BufferGeometry[] = [], done = builtPlan({ plan, built }), { deck, strong, tops, bamboo = [] } = done;
+  const parts: BufferGeometry[] = [], done = builtPlan({ plan, built }), { deck, strong, tops, bamboo = [], shell = [] } = done;
   // Pola liczymy od środka całego planu, żeby tratwa nie przesuwała się w trakcie budowy.
-  const at = (cell: number) => deckCenter(plan, cell), floor = (cell: number) => (strong.includes(cell) ? BOARDS : LOG_TOP);
+  const at = (cell: number) => deckCenter(plan, cell), floor = (cell: number) => (strong.includes(cell) || shell.includes(cell) ? BOARDS : LOG_TOP);
 
   for (let col = 0; col < COLS; col++) {
     // Bale ciągną się przez wszystkie kolejne pola w kolumnie.
     for (let row = 0; row < ROWS; row++) {
-      const light = bamboo.includes(deckAt(col, row)), same = (r: number) => deck.includes(deckAt(col, r)) && bamboo.includes(deckAt(col, r)) === light;
+      if (shell.includes(deckAt(col, row))) continue;
+      const light = bamboo.includes(deckAt(col, row)), same = (r: number) => deck.includes(deckAt(col, r)) && !shell.includes(deckAt(col, r)) && bamboo.includes(deckAt(col, r)) === light;
       if (!same(row) || (row > 0 && same(row - 1))) continue;
       let rows = 1;
       while (row + rows < ROWS && same(row + rows)) rows++;
@@ -53,7 +54,32 @@ export function createRaft({ plan, built }: Pick<Raft, "plan" | "built">, stakes
       }
     }
   }
+  // Kadłub łodzi: gładki pokład, malowane burty i dziób tam, gdzie przed polem jest już woda.
+  for (const cell of shell) {
+    const { x, z } = at(cell), beyond = (dc: number, dr: number) => !shell.includes(deckAt(column(cell) + dc, rowOf(cell) + dr)), low = -0.42, rail = BOARDS + 0.42;
+    for (let i = 0; i < 5; i++) parts.push(box(DECK / 5 - 0.02, 0.07, DECK, i % 2 ? c.plankLight : c.plank, [x + (i - 2) * (DECK / 5), BOARDS - 0.035, z]));
+    parts.push(box(DECK, 0.5, DECK, c.wreckWoodDark, [x, BOARDS - 0.33, z]), box(DECK * 0.8, 0.3, DECK, c.tar, [x, low + 0.12, z]));
+    // Prawa strona planu to malejące x.
+    for (const side of [-1, 1]) if (beyond(-side, 0)) parts.push(box(0.1, rail - low - 0.15, DECK + 0.02, c.sail, [x + side * (HALF + 0.02), (rail + low + 0.15) / 2, z]), box(0.12, 0.12, DECK + 0.03, c.door, [x + side * (HALF + 0.03), rail - 0.24, z]), box(0.2, 0.06, DECK + 0.04, c.mahogany, [x + side * HALF, rail + 0.02, z]));
+    if (beyond(0, 1)) parts.push(box(DECK + 0.1, BOARDS - low, 0.1, c.sail, [x, (BOARDS + low) / 2, z - HALF - 0.02]), box(DECK + 0.12, 0.12, 0.12, c.door, [x, BOARDS - 0.1, z - HALF - 0.03]));
+    if (beyond(0, -1)) {
+      // Dziób zwęża się od burt do środka łodzi. Skrajne pola ścinają się ukośnie, a środkowe wystają najdalej.
+      const left = beyond(-1, 0), right = beyond(1, 0), tip = left && right ? 1.5 : left || right ? 1.1 : 1.1, front = z + HALF;
+      // Wysunięcie na obu krawędziach pola: od strony burty zero.
+      const a = left ? 0 : tip, b = right ? 0 : tip, xa = x + HALF, xb = x - HALF, top = BOARDS, point = left && right;
+      const corners: readonly [number, number][] = point ? [[xa, front], [x, front + tip], [xb, front]] : [[xa, front], [xa, front + a], [xb, front + b], [xb, front]];
+      for (let i = 1; i + 1 < corners.length; i++) { const [p, q, r] = [corners[0]!, corners[i]!, corners[i + 1]!]; parts.push(surface([p[0], top, p[1], r[0], top, r[1], q[0], top, q[1], p[0], top, p[1], q[0], top, q[1], r[0], top, r[1]], c.plankLight)); }
+      for (let i = 0; i + 1 < corners.length; i++) {
+        const [p, q] = [corners[i]!, corners[i + 1]!], wide = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        // Tylko ściany od strony wody, bez styku z sąsiednim polem.
+        if (wide < 0.01 || (Math.abs(p[0] - q[0]) < 0.01)) continue;
+        const turn = Math.atan2(-(q[1] - p[1]), q[0] - p[0]), cx = (p[0] + q[0]) / 2, cz = (p[1] + q[1]) / 2;
+        parts.push(box(wide + 0.08, rail - low - 0.15, 0.1, c.sail, [cx, (rail + low + 0.15) / 2, cz], [0, turn, 0]), box(wide + 0.09, 0.12, 0.13, c.door, [cx, rail - 0.24, cz], [0, turn, 0]), box(wide + 0.14, 0.06, 0.2, c.mahogany, [cx, rail + 0.02, cz], [0, turn, 0]));
+      }
+    }
+  }
   for (const cell of deck) {
+    if (shell.includes(cell)) continue;
     const { x, z } = at(cell);
     parts.push(pole(0.09, DECK, c.trunkDark, [x, 0.02, z], [0, 0, Math.PI / 2]));
     if (!strong.includes(cell)) for (const side of [-0.45, 0.45]) parts.push(box(DECK, 0.05, 0.1, c.vine, [x, LOG_TOP, z + side]));
