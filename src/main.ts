@@ -133,6 +133,10 @@ function start(): void {
   if (zones[startZone]) state = { ...state, zone: startZone, discovered: state.discovered.map((known, id) => known || id === startZone) };
   if (startSite) state = { ...state, zone: startSite.zone, site: sites.indexOf(startSite), light: params.has("ciemno") ? 0 : LIGHT.torch, hand: params.has("ciemno") ? null : "torch", inventory: [...state.inventory, { id: "torch", quantity: params.has("ciemno") ? 0 : 3 }].filter(({ quantity }) => quantity > 0) as typeof state.inventory };
 
+  // ?mam=spear daje rzecz do ręki.
+  const gift = params.get("mam") ?? "";
+  if (testing && Object.hasOwn(items, gift) && items[gift as ItemId].hold) state = { ...state, hand: gift as ItemId, inventory: [...state.inventory, { id: gift as ItemId, quantity: 1 }] };
+
   // ?morze=home zaczyna rejs tratwą z gotowego planu o tej nazwie.
   const testBoat = params.get("morze");
   const testRaft = (name: RaftTemplate): Raft => ({ ...finished(raftTemplates[name].plan), zone: state.zone, x: 0, z: 0, turn: 0 });
@@ -233,6 +237,8 @@ function start(): void {
   // ?stwor=wildBoar stawia kilka kroków przed graczem jedno stworzenie, do testów i zrzutów ekranu.
   let guest = Object.hasOwn(creatures, params.get("stwor") ?? "") ? (params.get("stwor") as CreatureId) : null;
   const invite = (spawns: Spawn[], zone?: number) => {
+    // Z &spokoj nie ma nikogo poza nim.
+    if (testing && params.has("spokoj")) spawns.length = 0;
     if (!guest) return;
     const angle = number("kat", state.site === null ? 200 : 0) * (Math.PI / 180) + Math.PI + number("obok", 0) * (Math.PI / 180), away = number("dalej", 7);
     spawns.push({ id: spawns.length, kind: guest, x: player.x + Math.sin(angle) * away, z: player.z + Math.cos(angle) * away, ...(zone !== undefined && { zone }) });
@@ -335,7 +341,7 @@ function start(): void {
     view.setTime(state.minute);
     view.setHand(state.hand, !dozing && (state.site !== null || isNight(state)) && hasLight(state));
     const diving = state.dive !== null;
-    element("sleep").hidden = element("craft-open").hidden = diving || state.swimming;
+    element("sleep").hidden = element("bag-open").hidden = diving || state.swimming;
     element("lift").hidden = !diving;
     element("minimap").hidden = state.sailing === null || diving;
     document.body.classList.toggle("at-sea", state.sailing !== null && !diving);
@@ -360,7 +366,7 @@ function start(): void {
     }
     return !result.events.some((e) => e.type === "actionRejected");
   };
-  const hud = createHud(element, (id) => { if (!busy) apply(consume(state, id)); }, (id) => { if (!busy) apply(hold(state, id)); });
+  const hud = createHud(element);
 
   const problemOf = (result: TurnResult): Rejection | null => result.events.find((e) => e.type === "actionRejected")?.reason ?? null;
   const distanceTo = (o: Point) => Math.hypot(o.x - player.x, o.z - player.z);
@@ -701,7 +707,7 @@ function start(): void {
     drop: (id) => { if (!busy) apply(drop(state, id)); },
     newGame: restart,
   });
-  element("craft-open").addEventListener("click", () => { if (!busy) { explained = true; panel.open(); } });
+  element("bag-open").addEventListener("click", () => { if (!busy) { explained = true; panel.open("bag"); } });
 
   /** Wejście do jaskini albo ruin i powrót na wyspę. */
   async function pass(item: Target): Promise<void> {
@@ -772,7 +778,7 @@ function start(): void {
     if (herd === wildlife) zones.forEach((_, zone) => {
       if (peopled.has(zone) || depthInZone(zone, player) < -SPAWN_NEAR) return;
       const spawns = spawnLand(isles, zone);
-      if (zone === state.zone) invite(spawns, zone);
+      if (zone === state.zone || params.has("spokoj")) invite(spawns, zone);
       peopled.set(zone, spawns);
       wildlife.add(spawns);
       countSlain();
@@ -892,7 +898,7 @@ function start(): void {
   const touch = window.matchMedia("(pointer: coarse)").matches;
   let hint = touch ? "Lewy kciuk: chodzenie. Przeciągnij po prawej stronie, żeby się rozejrzeć." : "WASD: chodzenie. Mysz: rozglądanie. E: akcja.";
 
-  const goal = "Zbieraj patyki, włókna i kamienie. Pod „Twórz” zrobisz z nich nóż i siekierę, a potem obóz i tratwę. Rozbudowana tratwa zabierze cię do domu.";
+  const goal = "Zbieraj patyki, włókna i kamienie. W plecaku jest księga receptur: zrobisz z nich nóż i siekierę, a potem obóz i tratwę. Rozbudowana tratwa zabierze cię do domu.";
   let explained = state.stats.itemsCrafted > 0;
 
   /** Praca przy budowli, obok której stoi gracz. */
@@ -1178,6 +1184,8 @@ function start(): void {
     document.body.dataset.pos = `${player.x.toFixed(1)},${player.z.toFixed(1)}`;
     document.body.dataset.indoors = String(houseCover(state) !== null);
     document.body.dataset.beasts = inSight(now / 1000).map(({ spawn, mood, x, y, z }) => `${spawn.kind}:${mood}:${x.toFixed(1)}:${z.toFixed(1)}:${y?.toFixed(1) ?? ""}`).join(" ");
+    document.body.dataset.bag = state.inventory.map(({ id, quantity }) => `${id}:${quantity}`).join(" ");
+    document.body.dataset.hand = state.hand ?? "";
     document.body.dataset.zone = String(state.zone);
     document.body.dataset.swimming = String(state.swimming);
     document.body.dataset.site = String(state.site ?? "");

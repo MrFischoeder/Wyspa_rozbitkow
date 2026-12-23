@@ -76,7 +76,7 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...
 
 export function createPanel(find: (id: string) => HTMLElement, actions: PanelActions): Panel {
   const root = find("panel"), body = find("panel-body");
-  let tab: Tab = "craft", group: Recipe["category"] = "tools", state: GameState | null = null;
+  let tab: Tab = "bag", group: Recipe["category"] = "tools", state: GameState | null = null;
   /** Przycisk, który czeka na drugie dotknięcie. */
   let asked: string | null = null;
 
@@ -268,8 +268,10 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       return tile;
     })), make("p", "lead", about === null || about === undefined ? "Weź broń albo światło. Naraz tylko jedną rzecz." : about === "light" ? "Świeci w ciemności i odstrasza zwierzęta. Broni wtedy nie trzymasz." : `Zwierzęta ranią cię słabiej o ${Math.round((1 - about) * 100)}%. Bez światła łatwiej cię znajdą.`));
   };
+  const show = (next: Tab) => { tab = next; asked = null; body.scrollTop = 0; draw(); };
   const drawBag = (s: GameState) => {
     drawHand(s);
+    body.append(row("📖", "Księga receptur", "Narzędzia, materiały, obóz i jedzenie.", [], [button("book", "Otwórz", () => show("craft"))]));
     drawStores(s);
     if (s.inventory.length === 0) body.append(make("p", "lead", "Nic nie masz przy sobie."));
     s.inventory.forEach(({ id, quantity, wear = 0 }, index) => {
@@ -289,7 +291,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   function draw(): void {
     if (!state) return;
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.key : undefined, top = body.scrollTop;
-    for (const name of ["craft", "boats", "bag"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === tab));
+    for (const name of ["bag", "craft", "boats"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === tab));
     body.setAttribute("aria-labelledby", `tab-${tab}`);
     body.replaceChildren();
     ({ craft: drawCraft, boats: drawBoats, bag: drawBag })[tab](state);
@@ -300,14 +302,9 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     if (root.hidden) return;
     root.hidden = true;
     asked = null;
-    find("craft-open").focus({ preventScroll: true });
+    find("bag-open").focus({ preventScroll: true });
   };
-  for (const name of ["craft", "boats", "bag"] as const) find(`tab-${name}`).addEventListener("click", () => {
-    tab = name;
-    asked = null;
-    body.scrollTop = 0;
-    draw();
-  });
+  for (const name of ["bag", "craft", "boats"] as const) find(`tab-${name}`).addEventListener("click", () => show(name));
   find("panel-close").addEventListener("click", close);
   root.addEventListener("click", (e) => { if (e.target === root) close(); });
   window.addEventListener("keydown", (e) => { if (e.code === "Escape") close(); });

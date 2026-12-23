@@ -186,7 +186,7 @@ Te zasady obowiązywały do v0.12.0. Od v0.13.0 jest energia, a zegar płynie sa
 
 ### Crafting, obóz i zapis (v0.7.0)
 
-- Przycisk „Twórz” otwiera panel z trzema zakładkami: Wytwarzanie, Tratwa, Ekwipunek (jedzenie, wyrzucanie, „Nowa gra”).
+- Od v0.34.0 na ekranie nie ma ikon sprzętu. Przycisk „Plecak” pokazuje zajęte miejsca i otwiera panel z zakładkami: Plecak (rzecz w ręce, jedzenie, wyrzucanie, „Nowa gra”), Receptury (księga receptur) i Tratwa.
 - Obóz to miejsce na mapie. Schronienie i ognisko stoją tam, gdzie gracz je zbudował, i działają do 12 m od nich. Na noc trzeba więc wrócić. Drugi obóz można postawić gdzie indziej.
 - Tratwa powstaje na plaży przy wodzie. Pierwszy odłożony materiał wyznacza miejsce, a resztę trzeba tam przynieść.
 - Gra zapisuje się sama w przeglądarce. „Nowa gra” losuje nową wyspę. Adres z parametrami testowymi (`heks`, `x`, `godzina` itd.) nie czyta ani nie zmienia zapisu.
@@ -327,7 +327,7 @@ Jak to działa od v0.15.0:
 
 - Każde drzewo ma własny, losowy układ konarów i inną smukłość. Układ wynika z numeru drzewa, więc jest zawsze ten sam.
 - Liany zwisają z konaru drzewa. Póki wiszą, najpierw zbiera się je, a dopiero potem można ściąć drzewo.
-- Gracz ma jedną rękę na rzeczy: bierze do niej broń (włócznia, topór, nóż) albo światło (pochodnia, latarka). Wybiera się ją w zakładce „Ekwipunek” albo dotknięciem na górnym pasku.
+- Gracz ma jedną rękę na rzeczy: bierze do niej broń (włócznia, topór, nóż) albo światło (pochodnia, latarka). Wybiera się ją w plecaku.
 - Światło działa tylko w ręce. Pochodnia zapala się sama, gdy jest ciemno, a po wypaleniu od razu zapala się następna. Przy wejściu do jaskini albo ruin gracz sam bierze światło, jeśli je ma.
 - Broń w ręce zmniejsza rany od zwierząt: włócznia o połowę, topór o 15%, nóż o 10%. Śpiący sięga po najlepszą broń, jaką ma przy sobie.
 - Z plaży można wejść do morza i popłynąć wpław, z płetwami szybciej. Sił starcza na około 400 metrów, w burzy na połowę. Kto opadnie z sił, tonie. Na inną wyspę dalej potrzebna jest tratwa.
@@ -386,7 +386,7 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
 
 ### Następne zmiany (decyzja właściciela, po v0.31.0, w tej kolejności)
 
-1. Ikony sprzętu znikają z ekranu. Pokazuje je dopiero przycisk „Plecak”, razem z tym, co gracz ma w rękach, i wejściem do księgi z recepturami.
+1. (Zrobione w v0.34.0.) Ikony sprzętu znikają z ekranu. Pokazuje je dopiero przycisk „Plecak”, razem z tym, co gracz ma w rękach, i wejściem do księgi z recepturami.
 2. Receptury odblokowują się krokami milowymi, a nie wszystkie od razu.
 3. Uporządkowanie wraków samolotów i statków.
 4. Co najmniej 8 typów terenu: plaża, dżungla, bagna, sawanna, góry, wzgórza, wulkan i coś jeszcze ciekawego.

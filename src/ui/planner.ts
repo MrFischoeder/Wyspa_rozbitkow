@@ -115,7 +115,7 @@ export function createPlanner(find: (id: string) => HTMLElement, owned: (id: Ite
     if (root.hidden) return;
     root.hidden = true;
     painting = null;
-    find("craft-open").focus({ preventScroll: true });
+    find("bag-open").focus({ preventScroll: true });
   };
   find("plan-close").addEventListener("click", close);
   window.addEventListener("keydown", (e) => { if (e.code === "Escape") close(); });

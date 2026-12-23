@@ -16,19 +16,11 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 h1 { font-size: 1rem; line-height: 1.2; font-weight: 800; }
 #day { font-size: 0.9rem; }
 #stats { display: flex; gap: 11px; white-space: nowrap; font-size: 0.9rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-#bag { display: flex; flex-wrap: wrap; gap: 5px; max-width: min(100%, 100vw - 2 * var(--edge) - 108px); }
-.slot { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 9px; background: var(--paper); font-size: 1.35rem; line-height: 1; pointer-events: auto; }
-button.slot { box-shadow: inset 0 0 0 2px #5a9b52; }
-.slot.held { background: #ffd257; box-shadow: inset 0 0 0 3px var(--ink); }
-.room-left { display: grid; place-items: center; height: 44px; padding: 0 8px; border-radius: 9px; background: var(--ink); color: #fff; font-size: 0.82rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.room-left.full { background: #b3341c; }
-.slot b { position: absolute; right: 3px; bottom: 2px; font-size: 0.72rem; }
-
 #version { position: fixed; pointer-events: none; right: calc(env(safe-area-inset-right) + var(--edge)); top: var(--top);
   font-size: 0.72rem; color: #fff; background: rgb(22 48 61 / 0.75); padding: 4px 8px; border-radius: 6px; }
-#sleep, #craft-open { position: fixed; right: calc(env(safe-area-inset-right) + var(--edge)); top: calc(var(--top) + 32px);
+#sleep, #bag-open { position: fixed; right: calc(env(safe-area-inset-right) + var(--edge)); top: calc(var(--top) + 148px);
   min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--ink); color: #fff; font-weight: 700; }
-#debug { position: fixed; right: var(--edge); top: calc(var(--top) + 134px); pointer-events: none;
+#debug { position: fixed; right: var(--edge); top: calc(var(--top) + 200px); pointer-events: none;
   font-size: 0.72rem; color: #fff; background: rgb(22 48 61 / 0.8); padding: 6px 9px; border-radius: 6px; text-align: right; }
 
 #messages { position: fixed; left: 50%; top: max(31%, var(--top) + 246px); transform: translateX(-50%); width: min(420px, 100% - 40px); pointer-events: none;
@@ -70,14 +62,16 @@ button.slot { box-shadow: inset 0 0 0 2px #5a9b52; }
   background: var(--ink); color: #fff; text-align: center; font-weight: 700; pointer-events: none; }
 #work i { display: block; height: 7px; margin-top: 7px; border-radius: 4px; background: #ffd257; transform-origin: left; }
 /* Śpiący może tylko wstać. */
-.asleep #sleep, .asleep #craft-open, .asleep #stick { display: none; }
+.asleep #sleep, .asleep #bag-open, .asleep #stick { display: none; }
 #bed { position: fixed; left: 50%; bottom: calc(var(--bottom) + 28px); transform: translateX(-50%); width: min(400px, 100% - 24px); padding: 18px; border-radius: 14px;
   background: #fffaee; display: grid; gap: 14px; }
 #bed p { margin-top: 4px; line-height: 1.4; }
 #bed button { min-height: 52px; border-radius: 10px; background: var(--ink); color: #fff; font-weight: 700; font-size: 1.05rem; }
 #bed #bed-close { background: #ece4cf; color: var(--ink); }
 
-#craft-open { top: calc(var(--top) + 82px); background: #ffd257; color: var(--ink); }
+#bag-open { top: calc(var(--top) + 98px); background: #ffd257; color: var(--ink); }
+#bag-open b { font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+#bag-open.full { background: #b3341c; color: #fff; }
 #end p { white-space: pre-line; }
 
 #panel { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; background: rgb(22 48 61 / 0.35); }
@@ -118,7 +112,7 @@ button.slot { box-shadow: inset 0 0 0 2px #5a9b52; }
 .do.plain { background: #ece4cf; }
 .do.sure { background: var(--accent); color: #fff; }
 .do.wide { width: 100%; min-height: 52px; margin-top: 14px; }
-.cinematic :is(#action, #stick, #sleep, #craft-open, #notice) { display: none; }
+.cinematic :is(#action, #stick, #sleep, #bag-open, #notice) { display: none; }
 
 .chart .sea { fill: #2f86b8; }
 .chart circle { fill: #8fa3ab; }
@@ -195,4 +189,4 @@ body.diving #messages { top: calc(var(--top) + 298px); left: 20px; right: 150px;
 #plan-end .do { flex: 1; min-height: 52px; }
 #placing { position: fixed; right: calc(env(safe-area-inset-right) + 22px); bottom: calc(var(--bottom) + 172px); width: 112px; display: grid; gap: 8px; }
 #placing button { min-height: 48px; border-radius: 10px; background: var(--paper); border: 2px solid var(--ink); font-weight: 700; }
-body.placing :is(#sleep, #craft-open) { display: none; }
+body.placing :is(#sleep, #bag-open) { display: none; }

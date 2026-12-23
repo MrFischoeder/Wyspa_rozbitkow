@@ -2,7 +2,7 @@ import { creatures, type CreatureId } from "../game/data/creatures";
 import { crops } from "../game/data/crops";
 import { animals } from "../game/data/animals";
 import { items, type ItemId } from "../game/data/items";
-import { DIVE, SLOTS } from "../game/data/balance";
+import { DIVE } from "../game/data/balance";
 import { hazards, type HazardKind } from "../game/data/hazards";
 import { buildings } from "../game/data/recipes";
 import { stores } from "../game/data/stores";
@@ -45,11 +45,11 @@ export const rejections: Partial<Record<Rejection, string>> = {
   notOnBeach: "Tratwę buduje się przy samej wodzie.",
   farFromBoat: "Trzeba stać przy tratwie.",
   missingTools: "Brakuje narzędzia.",
-  needsAxe: "Potrzebna jest siekiera. Zrobisz ją pod „Twórz”.",
+  needsAxe: "Potrzebna jest siekiera. Zrobisz ją w księdze receptur.",
   needsShovel: "Potrzebna jest łopata. Zrobisz ją w warsztacie.",
-  needsPickaxe: "Potrzebny jest kilof. Zrobisz go pod „Twórz”.",
-  needsKnife: "Potrzebny jest nóż. Zrobisz go pod „Twórz”.",
-  needsHammer: "Do budowania potrzebny jest młotek. Zrobisz go pod „Twórz”.",
+  needsPickaxe: "Potrzebny jest kilof. Zrobisz go w księdze receptur.",
+  needsKnife: "Potrzebny jest nóż. Zrobisz go w księdze receptur.",
+  needsHammer: "Do budowania potrzebny jest młotek. Zrobisz go w księdze receptur.",
   raftUnfinished: "Tratwa jeszcze nie pływa. Dokończ pokład i napęd.",
   boatHasEnough: "Więcej nie trzeba.",
   notOceanGoing: "Ta tratwa nie przepłynie oceanu.",
@@ -176,9 +176,9 @@ export interface Hud {
   setNotice(text: string): void;
 }
 
-export function createHud(find: (id: string) => HTMLElement, onUse: (id: ItemId) => void, onHold: (id: ItemId | null) => void): Hud {
+export function createHud(find: (id: string) => HTMLElement): Hud {
   const action = find("action") as HTMLButtonElement;
-  let shown: string | undefined, bag = "";
+  let shown: string | undefined;
   return {
     update(state) {
       find("place-name").textContent = state.dive ? wreckAt(state.dive.wreck).name : state.sailing !== null ? "Otwarte morze" : state.site === null ? zoneAt(state.zone).name : siteAt(state.site).name;
@@ -199,31 +199,10 @@ export function createHud(find: (id: string) => HTMLElement, onUse: (id: ItemId)
         find("breath").classList.toggle("low", seconds <= DIVE.low);
         find("breath").classList.toggle("tank", !lungs);
       }
-      // Ekwipunek odświeżamy tylko po zmianie, żeby nie podmieniać przycisku pod palcem.
-      const { hand } = state, contents = `${JSON.stringify(state.inventory)}${hand}`, used = bagUsed(state), slots = bagSlots(state);
-      if (contents === bag) return;
-      bag = contents;
-      const room = document.createElement("span");
-      room.className = used >= slots ? "room-left full" : "room-left";
-      room.textContent = `${slots > SLOTS.pockets ? "🎒" : "✋"} ${used}/${slots}`;
-      room.setAttribute("role", "img");
-      room.setAttribute("aria-label", `Zajęte miejsca: ${used} z ${slots}`);
-      // Ostatniej zapalonej pochodni nie ma już w ekwipunku, ale dalej jest w ręce.
-      const burning = hand === "torch" && countItem(state, "torch") === 0 ? [{ id: hand, quantity: 0 }] : [];
-      find("bag").replaceChildren(...[...burning, ...state.inventory.filter(({ id }) => id !== "backpack")].map(({ id, quantity }) => {
-        const { name, icon, restores, hold } = items[id], held = id === hand, verb = restores ? useVerb(id) : hold === undefined ? null : held ? "Opuść" : "Weź do ręki";
-        const slot = document.createElement(verb ? "button" : "span");
-        slot.className = held ? "slot held" : "slot";
-        slot.title = name;
-        slot.dataset.item = id;
-        slot.setAttribute("aria-label", `${verb ? `${verb}: ` : ""}${name}, sztuk: ${quantity}`);
-        if (!verb) slot.setAttribute("role", "img");
-        const count = document.createElement("b");
-        count.textContent = quantity > 0 ? String(quantity) : "";
-        slot.append(icon, count);
-        if (verb) slot.addEventListener("click", () => (hold === undefined ? onUse(id) : onHold(held ? null : id)));
-        return slot;
-      }), room);
+      // Rzeczy widać dopiero w plecaku, a na ekranie zostaje tylko, ile jest w nim miejsca.
+      const used = bagUsed(state), slots = bagSlots(state), text = `${used}/${slots}`;
+      if (find("bag-room").textContent !== text) find("bag-room").textContent = text;
+      find("bag-open").classList.toggle("full", used >= slots);
     },
     setAction(label) {
       const text = label ? `${label.verb}|${label.detail}` : "";
