@@ -22,7 +22,11 @@ const BUCKET = 8;
 
 export interface Block extends Point {
   radius: number;
+  /** Numer tratwy, do której należy. */
+  raft?: number;
 }
+
+export type Obstacle = Block & { tree?: boolean; building?: boolean };
 
 export interface Walker {
   /** Przesuwa punkt w zadanym kierunku. Ślizga się po przeszkodach i nie wychodzi na głęboką wodę. */
@@ -50,6 +54,8 @@ export interface Walker {
   footing(p: Position): number;
   /** Co przeszkadza w postawieniu domu. Numer pomija przebudowywany dom. */
   siteProblem(plan: HousePlan, place: Omit<Place, "zone">, except?: House): SiteProblem | null;
+  /** Drzewa, skały i budowle wokół miejsca, do sprawdzenia, czy coś się tam zmieści. */
+  obstacles(place: Point, except?: { house?: House; raft?: number }): Obstacle[];
   /** Budowle gracza, na które nie da się wejść. */
   setBlocks(blocks: readonly Block[]): void;
   /** Usuwa rzecz z mapy razem z jej kolizją. */
@@ -101,6 +107,11 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     const y = field.heightAt(to.x, to.z), rise = y - field.heightAt(from.x, from.z);
     return (y > WADE_DEPTH || rise > 0) && rise <= Math.hypot(to.x - from.x, to.z - from.z) * MAX_CLIMB + 1e-6;
   };
+  const obstacles: Walker["obstacles"] = (place, except = {}) => [
+    ...around(place, 3).filter((o) => o.radius > 0).map((o) => ({ x: o.x, z: o.z, radius: o.radius, tree: trees.has(o.kind) })),
+    ...blocks.filter((o) => o.raft === undefined || o.raft !== except.raft).map((o) => ({ ...o, building: true })),
+    ...homes.filter((home) => home.house !== except.house).flatMap(({ house }) => house.plan.rooms[0].map((cell) => ({ ...fromPlan(house.place, cellCenter(cell)), radius: ROOM * 0.75, building: true }))),
+  ];
   return {
     step(from, direction, dt) {
       const strength = Math.hypot(direction.x, direction.z);
@@ -185,11 +196,8 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     restore: (ids) => { for (const id of ids) removed.delete(id); },
     homes: () => homes,
     footing: (p) => floorAt(p) ?? field.heightAt(p.x, p.z),
-    siteProblem: (plan, place, except) => siteProblem(field, plan, place, [
-      ...around(place, 3).filter((o) => o.radius > 0).map((o) => ({ x: o.x, z: o.z, radius: o.radius, tree: trees.has(o.kind) })),
-      ...blocks.map((o) => ({ ...o, building: true })),
-      ...homes.filter((home) => home.house !== except).flatMap(({ house }) => house.plan.rooms[0].map((cell) => ({ ...fromPlan(house.place, cellCenter(cell)), radius: ROOM * 0.75, building: true }))),
-    ]),
+    siteProblem: (plan, place, except) => siteProblem(field, plan, place, obstacles(place, { house: except })),
+    obstacles,
     setBlocks: (next) => { blocks = next; },
     remove: (id) => { removed.add(id); },
   };

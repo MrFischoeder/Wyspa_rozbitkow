@@ -13,10 +13,10 @@ import { createLand } from "../src/world/field";
 import { createOcean, nearestShore, seaCenter, SEA_RADIUS } from "../src/world/ocean";
 import { BOARDING, createDiver, createUnderwater, DIVE_RADIUS, whereIs, type Point3, type Underwater } from "../src/world/underwater";
 import { isNode } from "../src/world/walker";
-import { eventsOf, game, rejection, seeds } from "./helpers";
+import { eventsOf, game, rejection, seeds, raftOf } from "./helpers";
 
 const FROM = { x: 300, z: 100 };
-const aboard = (changes: Partial<GameState> = {}) => game({ sailing: 0, position: FROM, boats: [{ id: "raft", hull: 60, food: 0, zone: 0, x: 0, z: 0, turn: 0 }], ...changes });
+const aboard = (changes: Partial<GameState> = {}) => game({ sailing: 0, position: FROM, boats: [raftOf()], ...changes });
 /** Gracz na danej głębokości. */
 const deep = (changes: Partial<GameState> = {}, y = -6, breath = DIVE.lungs) => aboard({ position: { x: 0, z: 0 }, dive: { wreck: 0, y, breath, from: FROM }, ...changes });
 

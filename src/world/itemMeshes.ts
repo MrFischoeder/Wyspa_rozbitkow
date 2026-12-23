@@ -1,7 +1,7 @@
 import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
 import { createChest, createCoconut, createDriftwood, createFishSchool, createRock, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
 import { createBerryBush, createBush, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
-import { createAltar, createBarrel, createBones, createBrokenFloor, createBunker, createCannon, createCaveMouth, createCrate, createDartTrap, createExit, createFort, createLocker, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createTemple, createUrn } from "../models/sites";
+import { createAltar, createBarrel, createBones, createBrokenFloor, createBunker, createCannon, createCaveMouth, createCrate, createDartTrap, createExit, createFort, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createTemple, createUrn } from "../models/sites";
 import { createSailRoll } from "../models/boats";
 import { createAirRack, createBuoy, createCoral, createDivingGear, createFunnel, createGoldChest, createKelp, createMast, createTimber } from "../models/sea";
 import type { FieldItem, ItemKind } from "./fieldItems";
@@ -12,6 +12,10 @@ export interface Model { near: BufferGeometry; far?: BufferGeometry; /** Dalej n
 
 /** Bliżej rysujemy pełne modele, dalej uproszczone. */
 export const NEAR = 55;
+/** Bliżej niż tyle metrów rzecz może rzucać cień w kadr, nawet gdy sama jest poza nim. */
+export const SHADED = 46;
+/** Te są za małe albo za płaskie, żeby ich cień było widać. */
+export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "flowers", "kelp", "coral", "shell", "stone", "coconut", "snake", "fish"]);
 
 /** Modele powstają dopiero, gdy na mapie jest dana rzecz. */
 export const itemModels: Record<ItemKind, () => Model[]> = {
@@ -48,6 +52,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   strongbox: () => [{ near: createStrongbox(), range: 60 }],
   crate: () => [{ near: createCrate(), range: 60 }],
   locker: () => [{ near: createLocker(), range: 60 }],
+  motor: () => [{ near: createMotor(), range: 60 }],
   spider: () => [{ near: createSpider(), range: 60 }],
   dartTrap: () => [{ near: createDartTrap(), range: 60 }],
   brokenFloor: () => [{ near: createBrokenFloor(), range: 60 }],
@@ -127,7 +132,7 @@ export function createItemMeshes(items: readonly FieldItem[], gathered: Readonly
       if (mine.length === 0) return;
       const batch: Batch = {
         items: mine, range: model.range, matrices: new Float32Array(mine.length * 16), tints: new Float32Array(mine.length * 3),
-        near: instanced(model.near, mine.length, kind !== "grass" && kind !== "flowers" && kind !== "kelp" && kind !== "coral"), far: model.far ? instanced(model.far, mine.length, false) : null,
+        near: instanced(model.near, mine.length, !shadowless.has(kind)), far: model.far ? instanced(model.far, mine.length, false) : null,
       };
       mine.forEach((item, i) => {
         place(item).toArray(batch.matrices, i * 16);

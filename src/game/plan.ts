@@ -1,4 +1,4 @@
-import type { ItemId } from "./data/items";
+import { total, type PartType } from "./parts";
 import type { House, HousePlan, Position } from "./state";
 
 // Plan domu: siatka pól, ściany na ich krawędziach i części, z których powstaje dom. Czysta geometria, bez zasad tury.
@@ -25,7 +25,7 @@ export interface Piece {
   edge?: string;
 }
 
-export const pieceTypes: Record<PieceKind, { name: string; minutes: number; needs: Partial<Record<ItemId, number>> }> = {
+export const pieceTypes: Record<PieceKind, PartType> = {
   floor: { name: "Podłoga", minutes: 10, needs: { wood: 1 } },
   wall: { name: "Ściana", minutes: 10, needs: { wood: 2 } },
   door: { name: "Drzwi", minutes: 15, needs: { wood: 2 } },
@@ -142,15 +142,7 @@ export function piecesOf(plan: HousePlan): Piece[] {
   return pieces;
 }
 
-export function costOf(pieces: readonly Piece[]): { needs: Partial<Record<ItemId, number>>; minutes: number } {
-  const needs: Partial<Record<ItemId, number>> = {};
-  let minutes = 0;
-  for (const { kind } of pieces) {
-    minutes += pieceTypes[kind].minutes;
-    for (const [id, count] of Object.entries(pieceTypes[kind].needs) as [ItemId, number][]) needs[id] = (needs[id] ?? 0) + count;
-  }
-  return { needs, minutes };
-}
+export const costOf = (pieces: readonly Piece[]) => total(pieces.map(({ kind }) => pieceTypes[kind]));
 
 type Spot = { level: Level; cell: number };
 /** Pola, na które można przejść z danego, gdy `open` przepuszcza przez krawędź. Schody łączą oba poziomy. */

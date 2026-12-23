@@ -2,12 +2,13 @@ import { AmbientLight, CircleGeometry, Color, DirectionalLight, Fog, Group, Hemi
 import { createCastaway, type DivingGear, type LightSource } from "../models/objects";
 import { doorstep, isEntrance, type Block, type Walker } from "./walker";
 import type { AnimalId } from "../game/data/animals";
-import type { GameState, HousePlan, Place, Position } from "../game/state";
+import type { GameState, HousePlan, Place, Position, Raft, RaftPlan } from "../game/state";
 import { standHouse, wholeHouse, type HouseMesh } from "./houseMesh";
 import { levelGround, type Home } from "./home";
 import { createAnimal } from "../models/animals";
-import type { BoatId } from "../game/data/boats";
-import { createBoat, helm } from "../models/boats";
+import { createRaft, helmOf, wholeRaft } from "../models/boats";
+import { builtTraits } from "../game/raftPlan";
+import { lie } from "./shore";
 import { createCampView } from "./campView";
 import { daylightAt, type Daylight } from "./daylight";
 import type { Land } from "./field";
@@ -43,15 +44,15 @@ export interface FieldView {
   /** Pokazuje budowle i usuwa spod nich trawę. */
   setCamp(state: GameState, blocks: readonly Block[]): void;
   /** Przezroczysty podgląd domu na ziemi: zielony, gdy można go tu postawić. Null go chowa. */
-  preview(plan: HousePlan | null, place?: Omit<Place, "zone">, ok?: boolean): void;
+  preview(plan: HousePlan | RaftPlan | null, place?: Omit<Place, "zone">, ok?: boolean): void;
   /** Obraca kamerę w stronę punktu. */
   lookAt(from: Point, to: Point): void;
   /** Gracz zszedł z łodzi na brzeg. */
   leaveBoat(): void;
   /** Łódź pod graczem, wołane co klatkę na morzu. */
-  sail(id: BoatId, voyage: Voyage): void;
+  sail(raft: Raft, voyage: Voyage): void;
   /** Sprzęt nurka i łódź czekająca na górze. Wołane przed `enter` i po każdej zmianie ekwipunku. */
-  setDiving(boat: BoatId, gear: DivingGear): void;
+  setDiving(boat: Raft, gear: DivingGear): void;
   /** Rysuje klatkę. Pod wodą `player.y` to głębokość. `moved` to droga przebyta od poprzedniej klatki. */
   render(now: number, dt: number, player: Position & { y?: number }, moved: number): void;
   /** Nocny atak: zwierzę wybiega z ciemności i skacze na gracza. */
@@ -122,9 +123,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   let carried: LightSource | null = null;
   const archipelago: LandView = createLandView(isles);
   scene.add(archipelago.object);
-  let deep: DiveMesh | null = null, diving: { boat: BoatId; gear: DivingGear } = { boat: "raft", gear: { snorkel: false, tank: false, fins: false } }, tilt = 0, depthBefore = 0;
+  let deep: DiveMesh | null = null, diving: { boat: Raft | null; gear: DivingGear } = { boat: null, gear: { snorkel: false, tank: false, fins: false } }, tilt = 0, depthBefore = 0;
   const domeAir = new Color(palette.skyLight), domeSea = new Color(palette.seaShallow), waterNear = new Color(palette.waterNear), waterFar = new Color(palette.waterFar);
-  let ship: { id: BoatId; mesh: Mesh; voyage: Voyage; lean: number; spray: Spray } | null = null;
+  let ship: { raft: Raft; helm: ReturnType<typeof helmOf>; size: number; mesh: Mesh; voyage: Voyage; lean: number; spray: Spray } | null = null;
   const hullMaterial = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const leaveShip = () => {
     if (!ship) return;
@@ -155,7 +156,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   const houses: { home: Home; made: HouseMesh }[] = [];
   const clearHouses = () => { for (const { made } of houses.splice(0)) { scene.remove(made.mesh); made.dispose(); } };
   const ghostMaterial = new MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false });
-  let ghost: { plan: HousePlan; made: HouseMesh } | null = null, stood = 0;
+  let ghost: { plan: HousePlan | RaftPlan; mesh: Mesh; dispose(): void } | null = null, stood = 0;
   const turnTo = (angle: number, amount: number) => {
     const turn = angle - castaway.group.rotation.y;
     castaway.group.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * amount;
@@ -227,7 +228,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         if (field.place === "site") land.add(createInteriorMesh(field));
         scene.add(land);
       }
-      deep = field.place === "dive" ? createDiveMesh(field, gathered, createBoat(diving.boat)) : null;
+      deep = field.place === "dive" ? createDiveMesh(field, gathered, createRaft(diving.boat ?? { plan: { deck: [], strong: [], tops: {} }, built: [] })) : null;
       if (deep) land!.add(deep.object);
       else castaway.dryOff();
       castaway.group.rotation.x = tilt = 0;
@@ -264,23 +265,34 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     },
     preview(plan, place, ok) {
       if (ghost && ghost.plan !== plan) {
-        scene.remove(ghost.made.mesh);
-        ghost.made.dispose();
+        scene.remove(ghost.mesh);
+        ghost.dispose();
         ghost = null;
       }
       if (!plan || !place) return;
       if (!ghost) {
-        const made = wholeHouse(plan);
-        made.reveal(null, 0);
-        (made.mesh.material as Material).dispose();
-        made.mesh.material = ghostMaterial;
-        made.mesh.castShadow = made.mesh.receiveShadow = false;
-        ghost = { plan, made };
-        scene.add(made.mesh);
+        if ("rooms" in plan) {
+          const made = wholeHouse(plan);
+          made.reveal(null, 0);
+          (made.mesh.material as Material).dispose();
+          ghost = { plan, mesh: made.mesh, dispose: () => made.dispose() };
+        } else {
+          const geometry = wholeRaft(plan);
+          ghost = { plan, mesh: new Mesh(geometry), dispose: () => geometry.dispose() };
+        }
+        ghost.mesh.material = ghostMaterial;
+        ghost.mesh.castShadow = ghost.mesh.receiveShadow = false;
+        scene.add(ghost.mesh);
       }
       ghostMaterial.color.set(ok ? palette.planOk : palette.planBad);
-      ghost.made.mesh.position.set(place.x, levelGround(field, plan, place).base, place.z);
-      ghost.made.mesh.rotation.y = place.turn;
+      if ("rooms" in plan) {
+        ghost.mesh.position.set(place.x, levelGround(field, plan, place).base, place.z);
+        ghost.mesh.rotation.y = place.turn;
+      } else {
+        const { y, pitch, roll } = lie(field, plan, place);
+        ghost.mesh.position.set(place.x, y, place.z);
+        ghost.mesh.rotation.set(pitch, place.turn, roll, "YXZ");
+      }
     },
     setDiving(boat, gear) { diving = { boat, gear }; },
     lookAt(from, to) { yaw = Math.atan2(from.x - to.x, from.z - to.z); },
@@ -291,14 +303,16 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     },
     restore(ids) { archipelago.restore(ids); drawn.x = Infinity; },
     leaveBoat: leaveShip,
-    sail(id, voyage) {
-      if (ship?.id !== id) {
+    sail(raft, voyage) {
+      // Stan gry kopiuje się przy każdej zmianie, a na morzu części nie przybywa.
+      if (!ship || (ship.raft !== raft && ship.raft.built.join() !== raft.built.join())) {
         leaveShip();
-        ship = { id, mesh: new Mesh(createBoat(id), hullMaterial), voyage, lean: 0, spray: createSpray() };
+        ship = { raft, helm: helmOf(raft), size: builtTraits(raft).radius, mesh: new Mesh(createRaft(raft), hullMaterial), voyage, lean: 0, spray: createSpray() };
         ship.mesh.castShadow = ship.mesh.receiveShadow = true;
         scene.add(ship.mesh, ship.spray.object);
         castaway.pose(null);
       }
+      ship.raft = raft;
       ship.voyage = voyage;
     },
     render(now, dt, player, moved) {
@@ -323,7 +337,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       stood = y;
       const sailor = { x: player.x, z: player.z };
       if (ship) {
-        const { voyage: { heading, speed }, mesh, id } = ship, { deck, along } = helm[id], still = reducedMotion();
+        const { voyage: { heading, speed }, mesh, helm: { deck, along, aside } } = ship, still = reducedMotion();
         const turned = heading - mesh.rotation.y;
         ship.lean += ((still ? 0 : Math.max(-0.22, Math.min(0.22, (Math.atan2(Math.sin(turned), Math.cos(turned)) / dt) * speed * 0.02))) - ship.lean) * Math.min(1, dt * 3);
         // Przy spychaniu i wciąganiu na brzeg łódź sunie po piasku.
@@ -331,8 +345,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         ship.spray.update({ x: player.x, z: player.z, heading, speed }, waterTime.value);
         mesh.rotation.set(still ? 0 : Math.sin(now * 1.2) * 0.025 - speed * 0.004, heading, ship.lean + (still ? 0 : Math.sin(now * 0.9) * 0.03), "YXZ");
         y = mesh.position.y + deck;
-        sailor.x += Math.sin(heading) * along;
-        sailor.z += Math.cos(heading) * along;
+        sailor.x += Math.sin(heading) * along + Math.cos(heading) * aside;
+        sailor.z += Math.cos(heading) * along - Math.sin(heading) * aside;
         castaway.group.rotation.y = heading;
         // Kamera sama ustawia się za rufą, tym szybciej, im szybciej płynie łódź.
         const behind = heading + Math.PI - yaw;
@@ -418,7 +432,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       // Gdy za plecami jest skała, kamera podjeżdża bliżej, a potem powoli wraca.
       // We wnętrzu może wjechać w ścianę, bo ściany z tyłu są przezroczyste. Bez tego postać zasłaniałaby cały ekran.
       const blocked = (d: number) => walker.insideRock(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d) || houses.some(({ home }) => home.cellAt(player) < 0 && home.solid(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d)), inside = field.place === "site";
-      const farthest = ship ? SEA_DISTANCE : DISTANCE;
+      const farthest = ship ? SEA_DISTANCE + ship.size * 0.7 : DISTANCE;
       let free = inside || under ? 0.6 : 1.6;
       while (free < farthest && !blocked(free + 0.3)) free += 0.3;
       // Za murem może być następny korytarz, a jego ściany już zasłaniają, więc nie wychodzimy na drugą stronę.

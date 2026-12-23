@@ -1,12 +1,12 @@
 import { CLOCK, MAX_STAT, START } from "./data/balance";
 import { insideKey } from "./data/sites";
 import { wreckKey } from "./data/wrecks";
-import type { BoatId } from "./data/boats";
 import type { ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
 import type { WeatherId } from "./data/weather";
 import { zones } from "./data/zones";
 import type { EdgeKind } from "./plan";
+import type { TopKind } from "./raftPlan";
 import { rollWeather } from "./weather";
 
 export interface InventorySlot {
@@ -47,19 +47,24 @@ export interface Building extends Place {
   id: BuildingId;
 }
 
-/** Gotowa łódź. Podczas żeglugi jej miejsce na brzegu jest nieaktualne. */
-export interface Boat extends Place {
-  id: BoatId;
+/** Plan tratwy na siatce pól, patrz `raftPlan.ts`. */
+export interface RaftPlan {
+  deck: number[];
+  /** Pola pokładu wzmocnione twardym drewnem i smołą. */
+  strong: number[];
+  /** Co stoi na polach pokładu. */
+  tops: Record<number, TopKind>;
+}
+
+/** Tratwa, także niedokończona. Podczas żeglugi jej miejsce na brzegu jest nieaktualne. */
+export interface Raft extends Place {
+  plan: RaftPlan;
+  /** Nazwy gotowych części. */
+  built: string[];
+  /** Stan kadłuba. Rośnie razem z pokładem. */
   hull: number;
   /** Zapakowany zapas na powrót do domu, w sytości. */
   food: number;
-}
-
-/** Łódź w budowie. Odłożonych materiałów nie ma już w ekwipunku. */
-export interface Yard {
-  boat: BoatId;
-  place: Place;
-  stored: Partial<Record<ItemId, number>>;
 }
 
 /** Gracz pod wodą. Jego miejsce przy wraku jest w `position`. */
@@ -109,9 +114,8 @@ export interface GameState {
   gathered: Record<number, number[]>;
   /** Zebrane jedzenie, które odrośnie podanego dnia. Do tego czasu jest też w `gathered`. */
   regrowing: { zone: number; id: number; day: number }[];
-  boats: Boat[];
-  /** Zaczęte łodzie, najwyżej jedna na wyspę. */
-  yards: Yard[];
+  /** Tratwy gracza. */
+  boats: Raft[];
   /** Budowle działają tylko w pobliżu, patrz `isNear`. */
   buildings: Building[];
   /** Domy gracza, także niedokończone. */
@@ -148,7 +152,6 @@ export function newGame(seed: number): GameState {
     gathered: {},
     regrowing: [],
     boats: [],
-    yards: [],
     buildings: [],
     houses: [],
     stats: { itemsCrafted: 0, distanceTraveled: 0, foodEaten: 0 },

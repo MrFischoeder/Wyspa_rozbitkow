@@ -2,7 +2,7 @@ import type { NodeKind } from "./nodes";
 
 export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "cannedFood" | "medkit"
-  | "wood" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold"
+  | "wood" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
   | "axe" | "fishingRod" | "knife" | "torch" | "spear" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "fins";
 
@@ -40,11 +40,12 @@ export const items: Record<ItemId, Item> = {
   rope: { name: "Lina", icon: "🪢", category: "material", stackable: true },
   leaf: { name: "Liść palmowy", icon: "🌿", category: "material", stackable: true },
   shell: { name: "Muszla", icon: "🐚", category: "material", stackable: true },
-  tar: { name: "Smoła", icon: "🛢️", category: "material", stackable: true, purpose: "Uszczelnia łodzie." },
+  tar: { name: "Smoła", icon: "🛢️", category: "material", stackable: true, purpose: "Uszczelnia wzmocniony pokład tratwy." },
   obsidian: { name: "Obsydian", icon: "🔺", category: "material", stackable: true, purpose: "Ostrze włóczni." },
-  hardwood: { name: "Twarde drewno", icon: "🟫", category: "material", stackable: true, purpose: "Na szybkie i wytrzymałe łodzie." },
-  sailcloth: { name: "Płótno żaglowe", icon: "🏳️", category: "material", stackable: true, purpose: "Na żagle łodzi." },
+  hardwood: { name: "Twarde drewno", icon: "🟫", category: "material", stackable: true, purpose: "Wzmacnia pokład tratwy." },
+  sailcloth: { name: "Płótno żaglowe", icon: "🏳️", category: "material", stackable: true, purpose: "Na żagle tratwy." },
   gold: { name: "Złote monety", icon: "🪙", category: "material", stackable: true, purpose: "Skarb z zatopionych statków. Zabierz go do domu." },
+  engine: { name: "Silnik", icon: "⚙️", category: "material", stackable: true, purpose: "Napędza tratwę, nawet bez wiatru." },
   axe: { name: "Topór", icon: "🪓", category: "tool", stackable: false, gatherBonus: { quantity: { palm: 1, tree: 1, mahogany: 1 } } },
   fishingRod: { name: "Wędka", icon: "🎣", category: "tool", stackable: false, gatherBonus: { chance: { fish: 25 } } },
   knife: { name: "Nóż", icon: "🔪", category: "tool", stackable: false, gatherBonus: { quantity: { leafPlant: 1, vine: 1 } } },

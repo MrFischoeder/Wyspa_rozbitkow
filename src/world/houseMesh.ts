@@ -2,6 +2,7 @@ import { BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshLam
 import { cellAt, cellCenter, edgeEnds, edgeParts, GRID, piecesOf, roofCells, ROOM, STOREY, toPlan, ways, type Level } from "../game/plan";
 import type { HousePlan, Position } from "../game/state";
 import { merge, part } from "../models/mesh";
+import { roofShape, roofTriangles } from "../models/roof";
 import { DOORWAY, type Home } from "./home";
 import { palette } from "./palette";
 
@@ -17,20 +18,6 @@ export interface HouseMesh {
 
 const LOW = 0.45, THICK = 0.13, HIGH = STOREY - 0.12;
 type Box = (color: number, size: [number, number, number], at: [number, number, number], rotate?: [number, number, number]) => void;
-
-/** Dach rośnie od krawędzi do środka, więc na każdym kształcie domu wychodzi czterospadowy. */
-function roofShape(cells: ReadonlySet<number>): (i: number, j: number) => [number, number, number] {
-  const size = GRID * 2, covered = (i: number, j: number) => i >= 0 && j >= 0 && i < size && j < size && cells.has(cellAt(i >> 1, j >> 1));
-  return (i, j) => {
-    let away = Infinity, dx = 0, dz = 0;
-    for (let a = -1; a <= size; a++) for (let b = -1; b <= size; b++) {
-      if (!covered(a, b)) away = Math.min(away, Math.max(a > i - 1 ? a - i : i - a - 1, b > j - 1 ? b - j : j - b - 1));
-    }
-    if (away === 0) for (const [a, b] of [[-1, -1], [0, -1], [-1, 0], [0, 0]] as const) if (!covered(i + a, j + b)) { dx += a * 2 + 1; dz += b * 2 + 1; }
-    const half = ROOM / 2;
-    return [(i - GRID) * half + Math.sign(dx) * 0.45, away === 0 ? -0.2 : away * half * 0.62, (j - GRID) * half + Math.sign(dz) * 0.45];
-  };
-}
 
 /** Siatka wszystkich gotowych części. `depth` to wysokość fundamentu, a `ground` podaje grunt względem podłogi. */
 export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, depth: number, ground: (p: Position) => number): HouseMesh {
@@ -59,7 +46,7 @@ export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, dep
   };
   const roofs = ([0, 1] as const).map((level) => {
     const cells = new Set(roofCells(plan, level).filter((cell) => built.has(`roof${level}:${cell}`)));
-    return roofShape(cells);
+    return roofShape((c, r) => cells.has(cellAt(c, r)), GRID, GRID, ROOM);
   });
   const half = ROOM / 2, frame = half - 0.07, gap = DOORWAY / 2;
 
@@ -87,13 +74,7 @@ export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, dep
       put(palette.plank, ROOM, 0.07, 0.07, 0, y + 0.5);
     });
     else if (kind === "roof") {
-      const start = total, vertex = roofs[level]!, positions: number[] = [], c = cell % GRID, r = Math.floor(cell / GRID), top = (level + 1) * STOREY;
-      for (let i = c * 2; i < c * 2 + 2; i++) for (let j = r * 2; j < r * 2 + 2; j++) {
-        const [a, b, d, e] = [vertex(i, j), vertex(i + 1, j), vertex(i, j + 1), vertex(i + 1, j + 1)];
-        // Załamanie dachu biegnie po przekątnej, na której różnica wysokości jest większa.
-        const triangles = Math.abs(a[1] - e[1]) >= Math.abs(b[1] - d[1]) ? [a, d, e, a, e, b] : [a, d, b, b, d, e];
-        for (const [x, high, z] of triangles) positions.push(x, high + top, z);
-      }
+      const start = total, c = cell % GRID, r = Math.floor(cell / GRID), positions = roofTriangles(roofs[level]!, c, r).flatMap(([x, high, z]) => [x, high + (level + 1) * STOREY, z]);
       const geometry = part(new BufferGeometry().setAttribute("position", new BufferAttribute(new Float32Array(positions), 3)), (c + r) % 2 ? palette.thatch : palette.thatchDark);
       total += positions.length / 3;
       parts.push(geometry);

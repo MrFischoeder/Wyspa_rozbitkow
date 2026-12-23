@@ -16,8 +16,8 @@ export interface Zone {
 
 /** Wyspy archipelagu. Każda ma coś, czego brakuje na innych. */
 export const islands: readonly { name: string; about: string }[] = [
-  { name: "Wyspa Rozbitków", about: "Największa. Są tu jaskinie i materiały na pierwszą łódź." },
-  { name: "Wyspa Mahoniowa", about: "Stary las z twardym drewnem na mocne łodzie." },
+  { name: "Wyspa Rozbitków", about: "Największa. Są tu jaskinie i materiały na pierwszą tratwę." },
+  { name: "Wyspa Mahoniowa", about: "Stary las z twardym drewnem na mocną tratwę." },
   { name: "Wyspa Jaguara", about: "Dżungla ze świątyniami, otoczona rafami." },
   { name: "Wyspa Fortów", about: "Hiszpańskie twierdze z płótnem na żagle." },
   { name: "Wyspa Bunkrów", about: "Daleka i zaminowana. Wojskowe zapasy i latarka." },
@@ -73,7 +73,7 @@ export function isAdjacent(from: number, to: number): boolean {
 
 /** Czy na heksie jest jeziorko ze słodką wodą. */
 export const hasFreshWater = (id: number): boolean => biomes[zoneAt(id).biome].freshWater || zoneAt(id).spring === true;
-/** Czy heks ma brzeg, przy którym da się budować łódź i przybić. */
+/** Czy heks ma brzeg, przy którym da się budować tratwę i przybić. */
 export const isCoastal = (id: number): boolean => sides.some((_, side) => neighborOf(id, side) === null);
 
 /** Szerokość heksu w metrach. Wszystkie wyspy leżą na jednej ciągłej mapie. */

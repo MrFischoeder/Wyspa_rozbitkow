@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { boatTypes, type BoatId } from "../src/game/data/boats";
+import { finished, raftTemplates, traitsOf, type RaftTemplate } from "../src/game/raftPlan";
+import { raftBlocks, shoreProblem } from "../src/world/shore";
 import { isCoastal, islands, zoneCenter, zones, zoneUnder } from "../src/game/data/zones";
 import type { Point } from "../src/world/hex";
 import { besideBoat, createOcean, DOCK, launchPoint, nearestShore, SEA_RADIUS, seaCenter, seaward, steer, type Ocean, type Voyage } from "../src/world/ocean";
@@ -74,8 +75,10 @@ describe.each([7, 42, 1234])("morze z seedem %i", (seed) => {
         const spot = land.landing(from(ocean, zone, { x: Math.cos(i * 1.05), z: Math.sin(i * 1.05) })), angle = seaward(ocean, spot);
         expect(isCoastal(zoneUnder(spot))).toBe(true);
         expect(land.shoreAt(spot.x, spot.z)).toBeLessThan(16);
-        const place = walker.clearSpot(spot, { x: Math.sin(angle), z: Math.cos(angle) }, 2.3) ?? spot;
-        walker.setBlocks([{ ...place, radius: 2.3 }]);
+        // Na przemian mała i największa tratwa.
+        const { plan } = raftTemplates[i % 2 ? "big" : "small"], raft = finished(plan);
+        const place = walker.clearSpot(spot, { x: Math.sin(angle), z: Math.cos(angle) }, Math.min(4, traitsOf(plan).radius)) ?? spot;
+        walker.setBlocks(raftBlocks({ ...raft, ...place, turn: angle }, 0));
         const player = besideBoat(walker, place, angle);
         expect(land.heightAt(player.x, player.z)).toBeGreaterThan(0.3);
         expect(Math.hypot(player.x - place.x, player.z - place.z)).toBeLessThan(12);
@@ -88,54 +91,73 @@ describe.each([7, 42, 1234])("morze z seedem %i", (seed) => {
   }, 60_000);
 });
 
+describe("miejsce na tratwę", () => {
+  it("przy każdym nadmorskim heksie da się wytyczyć małą i dużą tratwę, ale nie w głębi lądu ani na wodzie", () => {
+    const { land, walkerOn } = worldOf(7), ocean = createOcean(land);
+    for (const zone of coasts) for (const name of ["small", "big"] as const) {
+      const walker = walkerOn(zone), { plan } = raftTemplates[name];
+      let found = 0;
+      for (let i = 0; i < 24; i++) {
+        const spot = land.landing(from(ocean, zone, { x: Math.cos(i * 0.262), z: Math.sin(i * 0.262) })), place = { ...spot, turn: seaward(ocean, spot) };
+        if (shoreProblem(land, plan, place, walker.obstacles(place)) === null) found++;
+      }
+      expect(found, `${zones[zone]!.name} ${name}`).toBeGreaterThan(0);
+    }
+    const { plan } = raftTemplates.small, inland = { ...land.fields[1]!.start, turn: 0 };
+    expect(shoreProblem(land, plan, inland, [])).toBe("farFromSea");
+    expect(shoreProblem(land, plan, { ...from(ocean, 0, { x: -1, z: 0 }), turn: 0 }, [])).toBe("deep");
+  });
+});
+
 describe("sterowanie", () => {
   const ocean = createOcean(worldOf(7).land), open: Ocean = { ...ocean, items: [], shoreAt: () => -60 };
-  const run = (id: BoatId, wish: Point, seconds: number, boat: Voyage = { x: 0, z: 0, heading: 0, speed: 0 }, sea = open) => {
+  const traits = (name: RaftTemplate) => traitsOf(raftTemplates[name].plan);
+  const run = (name: RaftTemplate, wish: Point, seconds: number, boat: Voyage = { x: 0, z: 0, heading: 0, speed: 0 }, sea = open) => {
     let hit = 0;
-    for (let t = 0; t < seconds; t += 0.05) { const step = steer(boat, wish, 0.05, id, sea); boat = step.boat; hit = Math.max(hit, step.hit); }
+    for (let t = 0; t < seconds; t += 0.05) { const step = steer(boat, wish, 0.05, traits(name), sea); boat = step.boat; hit = Math.max(hit, step.hit); }
     return { boat, hit };
   };
-  it("proa jest najszybsza, kanu najszybciej zawraca, a kuter wytrzyma najwięcej", () => {
-    const ids = Object.keys(boatTypes) as BoatId[], ranked = (score: (id: BoatId) => number) => [...ids].sort((a, b) => score(b) - score(a))[0];
-    expect(ranked((id) => run(id, { x: 0, z: 1 }, 20).boat.z)).toBe("proa");
-    expect(ranked((id) => -Math.abs(Math.PI - Math.abs(run(id, { x: 0.05, z: -1 }, 1.8).boat.heading)))).toBe("canoe");
-    expect(ranked((id) => boatTypes[id].hull)).toBe("cutter");
+  it("mała tratwa szybciej zawraca, a duża z silnikiem szybciej płynie", () => {
+    const far = (name: RaftTemplate) => run(name, { x: 0, z: 1 }, 20).boat.z, turned = (name: RaftTemplate) => Math.abs(run(name, { x: 0.05, z: -1 }, 1.8).boat.heading);
+    expect(far("big")).toBeGreaterThan(far("home"));
+    expect(far("home")).toBeGreaterThan(far("small"));
+    expect(turned("small")).toBeGreaterThan(turned("big"));
   });
   it("bez żagla łódź powoli staje", () => {
-    const boat = run("cutter", { x: 0, z: 1 }, 10).boat;
-    expect(boat.speed).toBeGreaterThan(8);
-    expect(run("cutter", { x: 0, z: 0 }, 10, boat).boat.speed).toBeLessThan(0.1);
+    const boat = run("big", { x: 0, z: 1 }, 10).boat;
+    expect(boat.speed).toBeGreaterThan(traits("big").speed * 0.9);
+    expect(run("big", { x: 0, z: 0 }, 10, boat).boat.speed).toBeLessThan(0.1);
   });
   it("uderzenie dziobem w skałę boli i zatrzymuje, a otarcie nie", () => {
     const rock = { ...ocean.items.find((o) => o.radius > 0)!, x: 0, z: 40, radius: 3 }, sea = { ...open, items: [rock] };
-    const crash = run("proa", { x: 0, z: 1 }, 6, undefined, sea);
-    expect(crash.hit).toBeGreaterThan(6);
-    expect(run("proa", { x: 0, z: 1 }, 8, { x: 4.65, z: 0, heading: 0, speed: 0 }, sea)).toMatchObject({ hit: 0 });
+    const crash = run("home", { x: 0, z: 1 }, 12, undefined, sea);
+    expect(crash.hit).toBeGreaterThan(4);
+    expect(run("home", { x: 0, z: 1 }, 12, { x: 2.95 + traits("home").radius, z: 0, heading: 0, speed: 0 }, sea)).toMatchObject({ hit: 0 });
   });
   it("łódź nie wjeżdża na ląd ani poza mapę, a mimo to zawsze może odpłynąć", () => {
-    const start = from(ocean, 0, { x: -1, z: 0 }), ashore = run("proa", { x: 1, z: 0 }, 30, start, { ...ocean, items: [] }).boat;
+    const start = from(ocean, 0, { x: -1, z: 0 }), ashore = run("home", { x: 1, z: 0 }, 30, start, { ...ocean, items: [] }).boat;
     expect(ocean.shoreAt(ashore.x, ashore.z)).toBeLessThan(-5);
-    const back = run("proa", { x: -1, z: 0 }, 60, ashore, { ...ocean, items: [] }).boat;
+    const back = run("home", { x: -1, z: 0 }, 60, ashore, { ...ocean, items: [] }).boat;
     expect(back.x).toBeLessThan(start.x - 100);
-    const far = run("proa", { x: -1, z: 0 }, 200, start, { ...ocean, items: [] }).boat;
+    const far = run("home", { x: -1, z: 0 }, 200, start, { ...ocean, items: [] }).boat;
     expect(Math.hypot(far.x - seaCenter.x, far.z - seaCenter.z)).toBeLessThanOrEqual(SEA_RADIUS + 0.01);
   });
   it("w pobliżu lądu można przybić, zanim łódź stanie na mieliźnie", () => {
     for (const zone of coasts) {
       const boat = from(ocean, zone, { x: 0.7, z: 0.7 }), home = worldOf(7).land.landing(boat), length = Math.hypot(home.x - boat.x, home.z - boat.z);
-      const stuck = run("canoe", { x: (home.x - boat.x) / length, z: (home.z - boat.z) / length }, 12, boat, { ...ocean, items: [] }).boat;
+      const stuck = run("small", { x: (home.x - boat.x) / length, z: (home.z - boat.z) / length }, 12, boat, { ...ocean, items: [] }).boat;
       expect(ocean.shoreAt(stuck.x, stuck.z)).toBeGreaterThan(-DOCK);
       expect(zones[nearestShore(stuck)]!.island).toBe(zones[zone]!.island);
     }
   });
   it("autopilot dopływa każdą łodzią na najdalszą wyspę, omijając rafy", () => {
-    for (const id of Object.keys(boatTypes) as BoatId[]) {
+    for (const id of Object.keys(raftTemplates) as RaftTemplate[]) {
       let boat = from(ocean, 0, { x: -1, z: 0 }), next = 1, hits = 0;
       const path = route(ocean, boat, 14)!;
       for (let t = 0; t < 2400 && next < path.length; t += 0.05) {
         while (next < path.length && Math.hypot(path[next]!.x - boat.x, path[next]!.z - boat.z) < 9) next++;
         const goal = path[Math.min(next, path.length - 1)]!, d = Math.hypot(goal.x - boat.x, goal.z - boat.z);
-        const step = steer(boat, { x: ((goal.x - boat.x) / d) * 0.8, z: ((goal.z - boat.z) / d) * 0.8 }, 0.05, id, ocean);
+        const step = steer(boat, { x: ((goal.x - boat.x) / d) * 0.8, z: ((goal.z - boat.z) / d) * 0.8 }, 0.05, traits(id), ocean);
         boat = step.boat;
         if (step.hit) hits++;
       }

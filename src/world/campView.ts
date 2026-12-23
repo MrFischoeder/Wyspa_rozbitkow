@@ -1,11 +1,11 @@
 import { type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight } from "three";
-import { boatTypes } from "../game/data/boats";
 import type { GameState, Place } from "../game/state";
-import { createBoat, createYard } from "../models/boats";
+import { createRaft } from "../models/boats";
 import { createCampfire, createFlames, createShelter } from "../models/camp";
 import type { Ground } from "./field";
 import type { Point } from "./hex";
 import { palette } from "./palette";
+import { lie } from "./shore";
 
 export interface CampView {
   object: Group;
@@ -51,11 +51,12 @@ export function createCampView(): CampView {
           fires.push(put(flames, building, field, glow));
         }
       }
-      const add = (geometry: BufferGeometry, place: Place) => { hulls.push(geometry); put(geometry, place, field); };
-      for (const [index, boat] of state.boats.entries()) if (index !== state.sailing) add(createBoat(boat.id), boat);
-      for (const yard of state.yards) {
-        const wanted = Object.entries(boatTypes[yard.boat].materials), done = wanted.reduce((sum, [id, count]) => sum + (yard.stored[id as keyof typeof yard.stored] ?? 0) / count, 0);
-        add(createYard(done / wanted.length), yard.place);
+      for (const [index, raft] of state.boats.entries()) {
+        if (index === state.sailing) continue;
+        const geometry = createRaft(raft, true), mesh = put(geometry, raft, field), { y, pitch, roll } = lie(field, raft.plan, raft);
+        hulls.push(geometry);
+        mesh.position.y = y;
+        mesh.rotation.set(pitch, raft.turn, roll, "YXZ");
       }
     },
     update(now, darkness, player, still) {

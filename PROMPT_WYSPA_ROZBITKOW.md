@@ -279,7 +279,20 @@ Ta zmiana ma pierwszeństwo przed zalanymi tunelami. Zastępuje zasadę "czas za
 - Dach własnego domu działa jak schronienie. W zamkniętym pokoju z dachem zwierzęta w ogóle nie atakują, nawet bez ogniska.
 - W środku znika dach i ściany od strony kamery.
 
-**C. Modułowa tratwa (później).** Tak samo jak dom. Nie będzie osobnych typów łodzi: rozbudowuje się tratwę o pomieszczenia, żagle, wiosła, silnik i podobne części. Do ustalenia: co zastąpi kuter jako warunek powrotu do domu i co stanie się z łodziami w starych zapisach.
+**C. Modułowa tratwa (v0.16.0, zrobione).** Nie ma już osobnych typów łodzi. Buduje się tylko tratwę i rozbudowuje ją o kolejne części. Punkty o czterech łodziach i kutrze z v0.11.0 są nieaktualne.
+
+- Plan ma 5 na 6 pól po 1,6 metra, dziób jest u góry. Części: pokład, wzmocnienie, wiosło, żagiel, ster, kajuta i silnik. Są trzy gotowe plany: Mała, Do domu i Wielka.
+- Wiosła są tylko przy burtach, a ster i silnik tylko na rufie. Pokład musi być w jednym kawałku, mieć co najmniej 4 pola, jakiś napęd i wolne miejsce dla sternika.
+- Potem wybiera się miejsce na brzegu, do 16 m od wody. Dziób sam obraca się w stronę morza. Do wytyczenia potrzebny jest topór.
+- Koszt: pokład 3 drewna i lina, wzmocnienie 2 twarde drewna i smoła, wiosło 1 drewno, żagiel 2 drewna, lina i płótno, ster 2 drewna i lina, kajuta 4 drewna i 3 liście, silnik 1 drewno i silnik. Mała tratwa to 14 drewna i 4 liny.
+- Osiągi wynikają z części. Napęd przyspiesza, każde pole wzmacnia kadłub, ale spowalnia, a ster bardzo pomaga skręcać. Niedokończona tratwa też pływa, gdy ma dość pokładu i napęd.
+- W kajucie śpi się jak w schronieniu, na morzu i obok tratwy na brzegu.
+- Silnik jest jeden w każdym z dwóch bunkrów. Na razie nie potrzebuje paliwa.
+- Powrót do domu (założenie do potwierdzenia przez właściciela): 6 wzmocnionych pól, żagiel, ster i kajuta, kadłub sprawny co najmniej w połowie i zapas jedzenia jak dotąd.
+- Stojącą tratwę można przebudować. Ze zdjętych części wraca połowa materiałów, a płótno i silnik w całości.
+- W starych zapisach tratwa zostaje małą tratwą, kanu i proa dostają żagiel, a kuter staje się tratwą gotową do powrotu do domu. Materiały z niedokończonych łodzi idą w części albo wracają do ekwipunku.
+- Po pokładzie na razie się nie chodzi: postać stoi przy sterze.
+- Pomiar: automat, który zna mapę, wygrywa 80 gier na 100 (z obozem 86), najczęściej 10.-12. dnia.
 
 **D. Przechowywanie (w przyszłości).** Skrzynie i inne pojemniki w bazie i na łodzi oraz plecak.
 
@@ -296,10 +309,14 @@ Jak to działa od v0.15.0:
 
 - Wszystkie 17 heksów i morze między wyspami mają jeden układ współrzędnych w metrach. Morze ma teraz tę samą skalę co ląd, więc wyspy zbliżono do siebie: dzieli je zwykle jeden pusty heks.
 - Tereny sąsiednich heksów przenikają się na pasie 80 m. Wejście na nowy heks tylko zmienia nazwę miejsca i odkrywa je na mapie.
-- Teren i rośliny do około 170 m od gracza są dokładne, dalej uproszczone: rzadsza siatka i co trzecie, większe drzewo. Rzeczy na heksach liczą procesy w tle, od najbliższego heksu.
+- Teren i rośliny do około 150 m od gracza są dokładne, dalej uproszczone: rzadsza siatka i co trzecie, większe drzewo. Rzeczy na heksach liczą procesy w tle, od najbliższego heksu.
 - Łódź bez zasłony zsuwa się na wodę i przybija tam, gdzie dopłynie. Osobnymi miejscami zostają wnętrza jaskiń i ruin oraz nurkowanie.
 - Chodzenie w burzy nie rani, bo dawniej karą było samo przejście na inny heks. Burza nadal szkodzi nocą bez schronienia i niszczy łodzie.
 - W starych zapisach budowle, łodzie i ekwipunek zostają, a zebrane rzeczy na heksach odrastają.
+
+### Wielkie ruiny (decyzja właściciela, na przyszłość)
+
+Ruiny mają być dużo większe i dużo wyższe niż postać: 60-100 m długości i 20 m wysokości. Bunkry mogą być trochę mniejsze. Kolejność względem pojemników i plecaka do ustalenia z właścicielem.
 
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 

@@ -4,7 +4,7 @@ import { createStump } from "../models/plants";
 import { CELL, CHUNK, CHUNK_CELLS, POND, type Land } from "./field";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
-import { itemModels, itemTint, NEAR, type ItemMeshes, type Model } from "./itemMeshes";
+import { itemModels, itemTint, NEAR, SHADED, shadowless, type ItemMeshes, type Model } from "./itemMeshes";
 import { SEA_RADIUS, seaCenter } from "./ocean";
 import { smoothstep } from "./noise";
 import { palette } from "./palette";
@@ -13,7 +13,7 @@ import { createPond, createWaterMaterial, waterColor } from "./water";
 // Cały archipelag naraz. Blisko gracza są dokładne kawałki terenu i pełne rośliny, a dalej uproszczone, sklejone w duże płyty.
 
 /** Do tylu metrów powstają dokładne kawałki mapy, a znikają trochę dalej, żeby nie migały na granicy. */
-const DETAIL = 170, KEEP = 220;
+const DETAIL = 150, KEEP = 185;
 /** Co ile kratek siatki leżą węzły terenu widzianego z daleka. */
 const COARSE = 5;
 /** Tyle kawałków ma bok dużej płyty. */
@@ -21,7 +21,7 @@ const TILE = 8;
 /** Z daleka widać co trzecie drzewo, za to większe. */
 const THIN = 3, FULLER = 1.32;
 /** Od tylu metrów drzew na płycie ubywa, a na końcu zostaje ich podana część. Drobnych skał nie widać dalej niż `rocks`. */
-const FADE = { from: 300, to: 1800, least: 0.3, rocks: 1300 };
+const FADE = { from: 200, to: 1600, least: 0.25, rocks: 700 };
 /** Dno głębiej niż tyle metrów i tak zasłania woda. */
 const HIDDEN = -2.6;
 
@@ -189,7 +189,7 @@ export function createLandView(land: Land): LandView {
     if (batch) return batch;
     const model = variants[variant];
     if (!model) return null;
-    batch = { near: roomy(model.near, 1500, item.kind !== "grass" && item.kind !== "flowers"), far: model.far ? roomy(model.far, 4000, false) : null, range: model.range };
+    batch = { near: roomy(model.near, 1500, !shadowless.has(item.kind)), far: model.far ? roomy(model.far, 4000, false) : null, range: model.range };
     batches.set(key, batch);
     return batch;
   };
@@ -363,10 +363,10 @@ export function createLandView(land: Land): LandView {
           const cut = removed.has(item.id), distance = Math.hypot(item.x - player.x, item.z - player.z);
           if (cut) { if (isTree(item) && distance < 120) push(stumps, chunk, i); return; }
           if (distance > batch.range) return;
-          // Wszystko blisko gracza rysujemy zawsze, bo rzuca cień nawet spoza kadru.
-          if (distance < NEAR) return push(batch.near, chunk, i);
+          // To, co rzuca cień w kadr, rysujemy zawsze, nawet za plecami.
+          if (distance < SHADED) return push(batch.near, chunk, i);
           const dx = item.x - camera.x, dz = item.z - camera.z;
-          if ((dx * fx + dz * fz) / Math.hypot(dx, dz) > limit) push(batch.far ?? batch.near, chunk, i);
+          if ((dx * fx + dz * fz) / Math.hypot(dx, dz) > limit) push(distance < NEAR ? batch.near : batch.far ?? batch.near, chunk, i);
         });
       }
       for (const mesh of [stumps, ...[...batches.values()].flatMap(({ near, far }) => (far ? [near, far] : [near]))]) {

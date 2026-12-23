@@ -1,5 +1,4 @@
 import { animals } from "../game/data/animals";
-import { boatTypes } from "../game/data/boats";
 import { items, type ItemId } from "../game/data/items";
 import { DIVE } from "../game/data/balance";
 import { hazards, type HazardKind } from "../game/data/hazards";
@@ -22,29 +21,29 @@ export const rejections: Partial<Record<Rejection, string>> = {
   missingMaterials: "Brakuje materiałów.",
   needsCampfire: "Stań przy ognisku.",
   alreadyBuilt: "To już stoi obok.",
-  notOnBeach: "Łódź buduje się przy samej wodzie.",
-  farFromBoat: "Trzeba stać przy łodzi.",
+  notOnBeach: "Tratwę buduje się przy samej wodzie.",
+  farFromBoat: "Trzeba stać przy tratwie.",
   missingTools: "Brakuje narzędzi.",
   needsAxe: "Do tak twardego drewna potrzebny jest topór.",
-  yardBusy: "Najpierw dokończ albo rozbierz zaczętą łódź.",
+  raftUnfinished: "Tratwa jeszcze nie pływa. Dokończ pokład i napęd.",
   boatHasEnough: "Więcej nie trzeba.",
-  notOceanGoing: "Ta łódź nie przepłynie oceanu.",
+  notOceanGoing: "Ta tratwa nie przepłynie oceanu.",
   needsProvisions: "Za mały zapas jedzenia na drogę do domu.",
   boatDamaged: "Kadłub jest zbyt uszkodzony. Najpierw go napraw.",
-  atSea: "Tego nie zrobisz na łodzi. Najpierw przybij do brzegu.",
+  atSea: "Tego nie zrobisz na wodzie. Najpierw przybij do brzegu.",
   foodWouldSpoil: "Świeże jedzenie zepsuje się w drodze.",
   insideSite: "Tu się nie da. Najpierw wyjdź na zewnątrz.",
   tooDark: "Za ciemno, żeby czegoś szukać. Potrzebna pochodnia.",
-  underwater: "Tego nie zrobisz pod wodą. Najpierw wróć na łódź.",
-  tooDeep: "Łódź jest na górze. Najpierw wypłyń.",
+  underwater: "Tego nie zrobisz pod wodą. Najpierw wróć na tratwę.",
+  tooDeep: "Tratwa jest na górze. Najpierw wypłyń.",
   roughSea: "W burzy fale są za duże na nurkowanie.",
-  badPlan: "Ten plan nie ma wejścia do każdego pokoju.",
+  badPlan: "Tego planu nie da się zbudować.",
   farFromHouse: "Trzeba stać przy domu.",
   noFreshWater: "Tu nie ma słodkiej wody.",
 };
 export const causes = {
   snake: hazards.snake.name, spider: hazards.spider.name, dartTrap: hazards.dartTrap.name, brokenFloor: hazards.brokenFloor.name, mine: hazards.mine.name, jellyfish: hazards.jellyfish.name, shark: hazards.shark.name,
-  dark: "upadek w ciemności", animal: "dzikie zwierzę", sea: "zatonięcie łodzi", drowning: "utonięcie", storm: "burza", hunger: "głód", thirst: "pragnienie",
+  dark: "upadek w ciemności", animal: "dzikie zwierzę", sea: "zatonięcie tratwy", drowning: "utonięcie", storm: "burza", hunger: "głód", thirst: "pragnienie",
 } as const;
 
 /** Tekst dla gracza albo null, gdy zdarzenia nie trzeba ogłaszać. */
@@ -76,13 +75,15 @@ export function describe(event: GameEvent): string | null {
     case "housePlanned": return "📐 Dom wytyczony. Stań przy nim i buduj.";
     case "housePiecesBuilt": return event.left === 0 ? "🏠 Dom gotowy! W zamkniętym pokoju nic ci nie grozi." : `🔨 Gotowe części: ${event.count}. Zostało: ${event.left}.`;
     case "housePiecesTaken": return `Rozebrane części: ${event.count}.${event.wood ? ` Drewno +${event.wood}` : ""}`;
-    case "boatSupplied": return `Na łódź: ${items[event.itemId].icon} ${event.quantity}`;
-    case "boatBuilt": return `${boatTypes[event.boat].icon} ${boatTypes[event.boat].name}: gotowe! Możesz wypłynąć na inne wyspy.`;
+    case "boatSupplied": return `Na tratwę: ${items[event.itemId].icon} ${event.quantity}`;
+    case "raftPlanned": return "📐 Tratwa wytyczona. Stań przy niej i buduj.";
+    case "raftPiecesBuilt": return event.floats ? "🛶 Tratwa już pływa! Możesz wyruszyć na inne wyspy." : event.left === 0 ? "🛶 Tratwa gotowa!" : `🔨 Gotowe części: ${event.count}. Zostało: ${event.left}.`;
+    case "raftPiecesTaken": return `Rozebrane części: ${event.count}.${event.returned.length ? ` Wraca: ${event.returned.map(({ id, quantity }) => `${items[id].icon} ${quantity}`).join(" ")}` : ""}`;
     case "boatRepaired": return `🔧 Kadłub: ${Math.ceil(event.hull)}`;
     case "boatHit": return `💥 Uderzasz w skałę! Kadłub −${event.amount}`;
-    case "boatSunk": return `🌊 ${boatTypes[event.boat].name} tonie! Morze wyrzuca cię na brzeg.`;
+    case "boatSunk": return "🌊 Tratwa tonie! Morze wyrzuca cię na brzeg.";
     case "landed": return event.newIsland ? `🏝️ Nowa wyspa: ${islands[zoneAt(event.zone).island]!.name}. ${islands[zoneAt(event.zone).island]!.about}` : null;
-    case "slept": return `${event.atSea ? "Sen na kotwicy" : event.inside ? "Sen na zimnej podłodze" : event.sheltered ? "Sen w schronieniu" : "Sen pod gołym niebem"}${event.sleptWell ? "" : ", niespokojny z głodu"}: energia +${Math.round(event.energy)}${event.health >= 1 ? `, zdrowie +${Math.round(event.health)}` : ""}`;
+    case "slept": return `${event.atSea ? (event.sheltered ? "Sen w kajucie" : "Sen na kotwicy") : event.inside ? "Sen na zimnej podłodze" : event.sheltered ? "Sen w schronieniu" : "Sen pod gołym niebem"}${event.sleptWell ? "" : ", niespokojny z głodu"}: energia +${Math.round(event.energy)}${event.health >= 1 ? `, zdrowie +${Math.round(event.health)}` : ""}`;
     case "dayStarted": return `Dzień ${event.day}: ${weathers[event.weather].name.toLowerCase()}`;
     default: return null;
   }

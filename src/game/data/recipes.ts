@@ -22,7 +22,7 @@ export const recipes: Record<RecipeId, Recipe> = {
   axe: { category: "tools", purpose: "O 1 drewno więcej z każdego drzewa i palmy.", minutes: 40, requirements: { wood: 3, stone: 2 }, result: { kind: "item", id: "axe" } },
   fishingRod: { category: "tools", purpose: "Ryby biorą częściej.", minutes: 30, requirements: { wood: 2, rope: 1 }, result: { kind: "item", id: "fishingRod" } },
   knife: { category: "tools", purpose: "O 1 więcej liści i lian.", minutes: 25, requirements: { wood: 1, stone: 2 }, result: { kind: "item", id: "knife" } },
-  rope: { category: "tools", purpose: "Potrzebna do schronienia, wędki i łodzi.", minutes: 20, requirements: { leaf: 5 }, result: { kind: "item", id: "rope" } },
+  rope: { category: "tools", purpose: "Potrzebna do schronienia, wędki i tratwy.", minutes: 20, requirements: { leaf: 5 }, result: { kind: "item", id: "rope" } },
   torch: { category: "tools", purpose: "Światło na 2,5 godziny w jaskiniach, ruinach i nocą. Weź kilka.", minutes: 10, requirements: { wood: 1, leaf: 1 }, result: { kind: "item", id: "torch" } },
   spear: { category: "tools", purpose: "Nocne zwierzęta ranią o połowę słabiej. Obsydian leży w świątyniach.", minutes: 30, requirements: { wood: 2, rope: 1, obsidian: 1 }, result: { kind: "item", id: "spear" } },
   snorkel: { category: "tools", purpose: "Pod wodą oddychasz przez nią do 3 metrów głębokości. Dobra na początek nurkowania.", minutes: 30, requirements: { wood: 1, shell: 2, tar: 1 }, result: { kind: "item", id: "snorkel" } },

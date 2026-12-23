@@ -8,7 +8,7 @@ import { nightRisk, sleep, sleepMinutes, sleepsPastDawn } from "../src/game/nigh
 import type { GameState } from "../src/game/state";
 import { newGame } from "../src/game/state";
 import { rollWeather } from "../src/game/weather";
-import { eventsOf, game as morning, nearby, rejection, seeds } from "./helpers";
+import { eventsOf, game as morning, nearby, rejection, seeds, raftOf } from "./helpers";
 
 const evening = (changes: Partial<GameState> = {}) => morning({ minute: CLOCK.dusk, ...changes });
 /** Losowość, przy której żadne zwierzę nie podchodzi, żeby atak nie mieszał się do pozostałych zasad. */
@@ -182,7 +182,7 @@ describe("ataki na czuwającego", () => {
     for (const rng of seeds(200)) {
       expect(eventsOf(wait(morning({ rng, zone: 1 }), 700), "attacked")).toEqual([]);
       expect(eventsOf(walk(evening({ rng, zone: 0, site: 0, light: 900 }), 400), "attacked")).toEqual([]);
-      expect(eventsOf(wait(evening({ rng, sailing: 0, boats: [{ id: "raft", hull: 60, food: 0, zone: 0, x: 0, z: 0, turn: 0 }] }), 400), "attacked")).toEqual([]);
+      expect(eventsOf(wait(evening({ rng, sailing: 0, boats: [raftOf()] }), 400), "attacked")).toEqual([]);
     }
   });
 });

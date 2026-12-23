@@ -92,6 +92,12 @@ export const createCrate = (): BufferGeometry => merge([
 export const createLocker = (): BufferGeometry => merge([
   box(1, 1.9, 0.6, c.concreteDark, [0, 0.97, 0]), box(0.44, 1.7, 0.05, c.army, [-0.23, 0.97, 0.31]), box(0.44, 1.7, 0.05, c.army, [0.23, 0.97, 0.31]), box(0.06, 0.2, 0.08, c.gold, [0.06, 1, 0.36]), box(0.3, 0.04, 0.07, c.darkness, [-0.23, 1.6, 0.33]), box(0.3, 0.04, 0.07, c.darkness, [0.23, 1.6, 0.33]),
 ]);
+/** Silnik z ciężarówki na drewnianym koźle. */
+export const createMotor = (): BufferGeometry => merge([
+  box(1.1, 0.14, 0.12, c.plankDark, [0, 0.3, 0.28]), box(1.1, 0.14, 0.12, c.plankDark, [0, 0.3, -0.28]), ...[-0.45, 0.45].flatMap((x) => [-0.28, 0.28].map((z) => box(0.12, 0.3, 0.12, c.plankDark, [x, 0.15, z]))),
+  box(0.85, 0.42, 0.5, c.iron, [0, 0.58, 0]), box(0.75, 0.16, 0.34, c.rust, [0, 0.87, 0]), ...[-0.24, 0, 0.24].map((x) => box(0.1, 0.1, 0.4, c.concrete, [x, 0.97, 0])),
+  part(new CylinderGeometry(0.2, 0.2, 0.08, 10), c.concreteDark, { at: [0.48, 0.58, 0], rotate: [0, 0, Math.PI / 2] }), box(0.16, 0.22, 0.14, c.gold, [-0.2, 0.6, 0.3]),
+]);
 
 export const createSpider = (): BufferGeometry => merge([
   part(new IcosahedronGeometry(0.3, 1), c.spider, { at: [0, 0.32, -0.2], scale: [1, 0.85, 1.2] }), part(new IcosahedronGeometry(0.17, 0), c.spider, { at: [0, 0.27, 0.22] }), box(0.16, 0.05, 0.22, c.snake, [0, 0.58, -0.2]),

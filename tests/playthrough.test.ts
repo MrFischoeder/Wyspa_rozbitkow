@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { consume, craft, drink, drop, enterSite, enterZone, gather, leaveSite, lightTorch, rest, stepOn, wait, walk } from "../src/game/actions";
 import { CLOCK, INVENTORY_SLOTS, PER_HOUR } from "../src/game/data/balance";
-import { boatTypes, type BoatId } from "../src/game/data/boats";
 import { items, type ItemId } from "../src/game/data/items";
 import { hazards, type HazardKind } from "../src/game/data/hazards";
 import { sites } from "../src/game/data/sites";
@@ -14,14 +13,15 @@ import { emptyPlan, setRoom, templates } from "../src/game/plan";
 import { climbAboard, dive, swim } from "../src/game/diving";
 import { sleep } from "../src/game/night";
 import { loadGame, saveGame } from "../src/game/save";
-import { dismantleBoat, embark, hitRock, land, packFood, provisionsNeeded, repairBoat, sail, sailHome, startBoat, supplyBoat, yardHere } from "../src/game/sailing";
+import { buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaftPieces, packFood, placeRaft, provisionsNeeded, repairBoat, sail, sailHome } from "../src/game/sailing";
+import { builtTraits, oceanGoing, raftCost, raftPieces, raftTemplates, seaworthy, setDeck, setStrong, toggleTop, topKinds } from "../src/game/raftPlan";
 import { newGame, type GameState, type Position } from "../src/game/state";
 import { countItem, hasLight, hasNearby, isNear, isNight, type TurnResult } from "../src/game/turn";
 import { createRng } from "../src/game/rng";
 import { createLand, ENTRANCE } from "../src/world/field";
 import { idInZone, scatterField, type FieldItem } from "../src/world/fieldItems";
 import { doorstep, isNode, WALK_SPEED } from "../src/world/walker";
-import { eventsOf, freeze, rejection, seeds } from "./helpers";
+import { eventsOf, freeze, raftOf, rejection, seeds } from "./helpers";
 
 /** Wszystko, co leży na heksach jednego przykładowego archipelagu, z numerami liczonymi w heksie. */
 const isles = createLand(7), { fields } = isles;
@@ -44,7 +44,7 @@ function stepTowards(from: number, to: number): number {
 
 /**
  * Prosty gracz, który zna mapę. Korzysta tylko z akcji dostępnych dla człowieka.
- * Buduje tratwę, płynie nią po mahoń i płótno, a potem buduje kuter i wraca do domu.
+ * Buduje małą tratwę, płynie nią po mahoń i płótno, a potem ją rozbudowuje i wraca do domu.
  */
 function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
   const has = (id: ItemId) => countItem(state, id);
@@ -77,10 +77,11 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
       if (!boat) return sleep(state);
       if (boat.zone !== state.zone) return travel(boat.zone);
       if (!isNear(state, boat)) return goTo(boat);
+      if (!seaworthy(boat)) return sleep(state);
       const a = zoneCenter(state.zone), b = zoneCenter(to), metres = Math.hypot(a.x - b.x, a.z - b.z) * 1.15;
       let trip = embark(state, a);
       if (rejection(trip)) return sleep(state);
-      const minutes = (metres / boatTypes[boat.id].speed) * CLOCK.perSecond;
+      const minutes = (metres / builtTraits(boat).speed) * CLOCK.perSecond;
       tally.seaMinutes += minutes;
       for (let left = minutes; left > 0 && trip.state.status === "playing" && trip.state.sailing !== null; left -= 10) {
         trip = sail(trip.state, Math.min(10, left), to);
@@ -104,10 +105,11 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     if (state.hunger <= 15) tally.hungryNights++;
     return sleep(state);
   }
-  const { cutter } = boatTypes, yard = yardHere(state), afloat = state.boats.some((o) => islandOf(o.zone) === islandOf(state.zone)), wrecked = state.boats.length === 0 && islandOf(state.zone) !== 0;
-  const ready = state.boats.findIndex((o) => o.id === "cutter");
-  /** Ile jeszcze trzeba zebrać na kuter, a przed pierwszym rejsem także na tratwę. */
-  const missing = (id: ItemId) => (wrecked || ready >= 0 ? 0 : cutter.materials[id] ?? 0) - (yard?.boat === "cutter" ? yard.stored[id] ?? 0 : 0) - has(id) + (afloat ? 0 : (boatTypes.raft.materials[id] ?? 0) - (yard?.boat === "raft" ? yard.stored[id] ?? 0 : 0));
+  const { small, home: ocean } = raftTemplates, mine = state.boats.find((o) => islandOf(o.zone) === islandOf(state.zone)), raft = mine ?? state.boats[0], afloat = mine !== undefined && seaworthy(mine);
+  const wrecked = !raft && islandOf(state.zone) !== 0, ready = raft !== undefined && oceanGoing(raft) && missingRaftPieces(raft).length === 0;
+  /** Ile jeszcze trzeba zebrać: na tratwę, która dopłynie do domu, a po zatonięciu najpierw na małą. */
+  const rest = raftCost(raftPieces(wrecked || (mine && !afloat && islandOf(mine.zone) !== 0) ? small.plan : ocean.plan).filter(({ id }) => !raft?.built.includes(id))).needs;
+  const missing = (id: ItemId) => (rest[id] ?? 0) - has(id);
 
   if (state.site !== null) {
     const { maze, loot } = mazes[state.site]!, kind: NodeKind = sites[state.site]!.kind === "cave" ? "tar" : "sailRoll";
@@ -144,11 +146,11 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     const result = craft(state, goal);
     if (!rejection(result)) return result;
   }
-  const need = { wood: afloat ? 0 : missing("wood"), rope: missing("rope"), stone: -has("stone"), leaf: -has("leaf") };
+  const need = { wood: missing("wood"), rope: missing("rope"), stone: -has("stone"), leaf: missing("leaf") };
   for (const goal of goals) for (const [id, quantity] of Object.entries(recipes[goal].requirements)) need[id as keyof typeof need] += quantity;
   const wanted: NodeKind[] = ["coconut"];
   if (state.hunger < 60 && has("berries") === 0) wanted.push("berryBush");
-  if (need.rope > 0 && -need.leaf >= 5) return craft(state, "rope");
+  if (need.rope > 0 && has("leaf") >= 5) return craft(state, "rope");
   if (need.stone > 0) wanted.push("stone");
   if (need.rope > 0 || need.leaf > 0) wanted.push("leafPlant");
   if (need.rope > 0) wanted.push("vine");
@@ -164,6 +166,8 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     if (!inJungle && jungle >= 0) return travel(jungle);
     const greener = zones.findIndex((zone, id) => zone.island === islandOf(state.zone) && id !== state.zone && world[id]!.some((o) => o.kind === "leafPlant" && free(id, o.id)));
     if (greener >= 0) return travel(greener);
+    // Na małych wyspach nie ma wszystkiego, więc po resztę wraca na pierwszą.
+    if (afloat && islandOf(state.zone) !== 0) return travel(1);
     return sleep(state);
   }
 
@@ -178,22 +182,23 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
   };
   const cave = missing("tar") > 0 ? explore("cave", "tar") : null;
   if (cave) return cave;
-  const construct = (id: BoatId): TurnResult => {
-    if (!yard) return !isCoastal(state.zone) ? travel(zones.findIndex((zone, at) => zone.island === islandOf(state.zone) && isCoastal(at))) : distance(SHORES[state.zone]!) > 1 ? goTo(SHORES[state.zone]!) : startBoat(state, id);
-    if (yard.place.zone !== state.zone) return travel(yard.place.zone);
-    if (!isNear(state, yard.place)) return goTo(yard.place);
-    const { materials } = boatTypes[id], next = (Object.keys(materials) as ItemId[]).find((item) => (yard.stored[item] ?? 0) < materials[item]!)!, result = supplyBoat(state, next);
-    if (eventsOf(result, "boatBuilt").length) tally.built.push(state.day);
+  /** Podchodzi do tratwy i coś przy niej robi. */
+  const atRaft = (work: () => TurnResult): TurnResult => {
+    if (raft!.zone !== state.zone) return travel(raft!.zone);
+    if (!isNear(state, raft!)) return goTo(raft!);
+    const result = work(), done = eventsOf(result, "raftPiecesBuilt")[0];
+    if (done?.floats || (done && oceanGoing(result.state.boats.find((o) => o.zone === raft!.zone)!) && !oceanGoing(raft!))) tally.built.push(state.day);
     return result;
   };
-  if (!afloat) return construct(yard?.boat ?? "raft");
+  if (!mine && !raft) return !isCoastal(state.zone) ? travel(zones.findIndex((zone, at) => zone.island === islandOf(state.zone) && isCoastal(at))) : distance(SHORES[state.zone]!) > 1 ? goTo(SHORES[state.zone]!) : placeRaft(state, small.plan);
+  if (!afloat && mine) return atRaft(() => buildRaft(state));
   if (missing("hardwood") > 0) {
     const tree = find("mahogany");
     return tree ? take(tree) : travel(state.zone === 7 ? 9 : 7);
   }
   if (wantsCloth) return explore("fort", "sailRoll")!;
-  if (ready < 0) return construct("cutter");
-  const home = state.boats[ready]!;
+  if (!ready) return atRaft(() => (raft!.plan.deck.length < ocean.plan.deck.length ? changeRaft(state, ocean.plan) : buildRaft(state)));
+  const home = raft!;
   if (home.food < provisionsNeeded(state)) {
     const durable = (["cannedFood", "cookedFish", "coconut"] as const).find((id) => has(id) > 0);
     if (durable && has("coconut") * 25 >= provisionsNeeded(state) - home.food) {
@@ -246,13 +251,14 @@ describe("ile jedzenia daje wyspa", () => {
     expect(has("sailRoll")).toEqual([3]);
     expect(has("altar")).toEqual([2]);
     expect(has("locker")).toEqual([4]);
+    expect(has("motor")).toEqual([4]);
     // Na tratwę wystarcza to, co jest na pierwszej wyspie.
     for (const kind of ["tree", "leafPlant", "stone", "tar"] as const) expect(has(kind)).toContain(0);
   });
 });
 
 describe("cała rozgrywka", () => {
-  it.each([["prosto do kutra", false], ["z obozem", true]])("automatyczny gracz wygrywa zwykłymi akcjami: %s", (name, wantsCamp) => {
+  it.each([["prosto do domu", false], ["z obozem", true]])("automatyczny gracz wygrywa zwykłymi akcjami: %s", (name, wantsCamp) => {
     const tallies: Tally[] = [];
     const games = seeds(100).map((seed) => {
       const tally = newTally();
@@ -265,7 +271,7 @@ describe("cała rozgrywka", () => {
     if (process.env.BALANCE) {
       const days = won.map((g) => g.day).sort((a, b) => a - b);
       const mean = (pick: (t: Tally) => number) => Math.round(tallies.reduce((sum, t) => sum + pick(t), 0) / tallies.length);
-      console.log(`${name}: wygrane ${won.length}/100, dni: ${days[0]} - mediana ${days[days.length >> 1]} - ${days.at(-1)}, sam marsz ${mean((t) => t.metres / WALK_SPEED / 60)} min, na morzu ${mean((t) => t.seaMinutes)} min gry, tratwa dnia ${mean((t) => t.built[0] ?? 0)}, kuter dnia ${mean((t) => t.built[1] ?? 0)}, przegrane dni: ${games.filter((g) => g.status === "lost").map((g) => g.day).join(" ")}, głodne noce ${tallies.reduce((sum, t) => sum + t.hungryNights, 0) / 100}`);
+      console.log(`${name}: wygrane ${won.length}/100, dni: ${days[0]} - mediana ${days[days.length >> 1]} - ${days.at(-1)}, sam marsz ${mean((t) => t.metres / WALK_SPEED / 60)} min, na morzu ${mean((t) => t.seaMinutes)} min gry, tratwa dnia ${mean((t) => t.built[0] ?? 0)}, rozbudowa dnia ${mean((t) => t.built[1] ?? 0)}, przegrane dni: ${games.filter((g) => g.status === "lost").map((g) => g.day).join(" ")}, głodne noce ${tallies.reduce((sum, t) => sum + t.hungryNights, 0) / 100}`);
     }
     expect(won.length).toBeGreaterThan(75);
   }, 30_000);
@@ -276,12 +282,12 @@ describe("cała rozgrywka", () => {
     const zone = zones.findIndex((one, id) => one.island === island && isCoastal(id));
     for (const seed of seeds(10)) {
       let state: GameState = freeze({ ...newGame(seed), zone, position: SHORES[zone]!, health: 75, inventory: [{ id: "axe", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "tar", quantity: 6 }] });
-      for (let turn = 0; turn < 600 && state.status === "playing" && state.boats.length === 0; turn++) {
+      for (let turn = 0; turn < 600 && state.status === "playing" && !state.boats.some(seaworthy); turn++) {
         const tried = play(state, false, newTally()), result = rejection(tried) === "tooTired" ? sleep(state) : tried;
         expect(rejection(result)).toBeUndefined();
         state = freeze(result.state);
       }
-      expect(state.boats.map((boat) => boat.id), `seed ${seed}, dzień ${state.day}`).toEqual(["raft"]);
+      expect(state.boats.map(seaworthy), `seed ${seed}, dzień ${state.day}`).toEqual([true]);
     }
   });
   it("bierny gracz ginie", () => {
@@ -291,12 +297,13 @@ describe("cała rozgrywka", () => {
   });
 });
 
+const tools = (["axe", "knife"] as const).map((id) => ({ id, quantity: 1 }));
 it("przypadkowe klikanie nigdy nie psuje stanu", () => {
   for (const seed of seeds(150)) {
     const random = createRng(seed * 7919);
     const pick = <T>(list: readonly T[]) => list[Math.floor(random() * list.length)]!;
     // Połowa gier zaczyna z łodzią, żeby często trafiać na morze.
-    let state: GameState = freeze({ ...newGame(seed), position: { x: 0, z: 0 }, boats: seed % 2 ? [{ id: "raft" as const, hull: 60, food: 0, zone: 0, x: 0, z: 0, turn: 0 }] : [] });
+    let state: GameState = freeze({ ...newGame(seed), position: { x: 0, z: 0 }, boats: seed % 2 ? [raftOf()] : [] });
     for (let turn = 0; turn < 300 && state.status === "playing"; turn++) {
       const result = pick([
         () => enterZone(state, Math.floor(random() * 18)),
@@ -312,9 +319,11 @@ it("przypadkowe klikanie nigdy nie psuje stanu", () => {
         () => lightTorch(state),
         () => consume(state, pick(Object.keys(items) as ItemId[])),
         () => craft(state, pick(Object.keys(recipes) as RecipeId[])),
-        () => startBoat(state, pick(Object.keys(boatTypes) as BoatId[])),
-        () => supplyBoat(state, pick(["wood", "rope"])),
-        () => dismantleBoat(state),
+        () => (state.boats.length > 1 ? wait(state, 1) : placeRaft(state, pick(Object.values(raftTemplates)).plan)),
+        () => buildRaft(state),
+        () => { const plan = state.boats[0]?.plan ?? raftTemplates.small.plan, cell = Math.floor(random() * 30); return changeRaft(state, pick([setDeck(plan, cell, random() < 0.7), setStrong(plan, cell, random() < 0.7), toggleTop(plan, cell, pick(topKinds))])); },
+        () => (random() < 0.2 ? dismantleRaft(state) : wait(state, 1)),
+        () => (random() < 0.2 ? { state: { ...state, inventory: [...tools, ...(["wood", "rope", "leaf", "tar", "hardwood", "sailcloth"] as const).map((id) => ({ id, quantity: 9 }))] }, events: [] } : wait(state, 1)),
         () => repairBoat(state),
         () => embark(state, { x: random() * 900, z: random() * 900 }),
         () => sail(state, random() * 30, pick([0, 8, 16])),

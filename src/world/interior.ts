@@ -26,13 +26,15 @@ interface Plan {
   treasure: NodeKind;
   loot: readonly NodeKind[];
   decor: ItemKind;
+  /** Jedna cenna rzecz głęboko w środku, oprócz skarbu. */
+  extra?: NodeKind;
 }
 
 export const plans: Record<SiteKind, Plan> = {
   cave: { nodes: 8, loops: 0.1, rooms: 3, height: 3.9, hazard: "spider", hazards: 9, treasure: "chest", loot: ["tar", "tar", "tar", "stone", "stone"], decor: "stalagmite" },
   temple: { nodes: 9, loops: 0.05, rooms: 3, height: 4.2, hazard: "dartTrap", hazards: 10, treasure: "altar", loot: ["urn", "urn", "urn", "urn"], decor: "statue" },
   fort: { nodes: 8, loops: 0.14, rooms: 5, height: 3.8, hazard: "brokenFloor", hazards: 9, treasure: "strongbox", loot: ["sailRoll", "sailRoll", "barrel", "barrel", "barrel"], decor: "cannon" },
-  bunker: { nodes: 7, loops: 0.12, rooms: 5, height: 3.3, hazard: "mine", hazards: 6, treasure: "locker", loot: ["crate", "crate", "crate", "crate"], decor: "pipes" },
+  bunker: { nodes: 7, loops: 0.12, rooms: 5, height: 3.3, hazard: "mine", hazards: 6, treasure: "locker", loot: ["crate", "crate", "crate", "crate"], decor: "pipes", extra: "motor" },
 };
 
 export interface Cell { i: number; j: number }
@@ -172,6 +174,9 @@ export function furnish(interior: Interior): FieldItem[] {
   for (const cell of cells) {
     if (used.has(cell) || cell.depth < 2 * TILE || cell.exits === 4 || rng() > 0.3) continue;
     add(rng() < 0.3 ? "bones" : plan.decor, aside(cell, 1.5), 0.4);
+    used.add(cell);
   }
+  // Na końcu, żeby wcześniejsze rzeczy zachowały swoje numery z zapisów gry.
+  if (plan.extra) add(plan.extra, center([...quiet].sort((a, b) => b.depth - a.depth).find((cell) => !used.has(cell) && cell.exits < 3) ?? deepest), 0.6);
   return items;
 }

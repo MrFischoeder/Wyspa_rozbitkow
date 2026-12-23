@@ -1,81 +1,119 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry } from "three";
-import type { BoatId } from "../game/data/boats";
+import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry } from "three";
+import { builtPlan, column, COLS, DECK, deckAt, deckCenter, helmCell, openSides, raftPieces, rowOf, ROWS, type RaftPiece } from "../game/raftPlan";
+import type { Raft } from "../game/state";
 import { palette as c } from "../world/palette";
-import { createRaft } from "./camp";
 import { merge, part } from "./mesh";
+import { roofShape, roofTriangles } from "./roof";
 
-const box = (w: number, h: number, d: number, color: number, at: [number, number, number], rotate: [number, number, number] = [0, 0, 0]) => part(new BoxGeometry(w, h, d), color, { at, rotate });
-const pole = (radius: number, length: number, color: number, at: [number, number, number], rotate: [number, number, number] = [0, 0, 0]) => part(new CylinderGeometry(radius * 0.85, radius, length, 6), color, { at, rotate });
+type Spot = [number, number, number];
+const box = (w: number, h: number, d: number, color: number, at: Spot, rotate: Spot = [0, 0, 0]) => part(new BoxGeometry(w, h, d), color, { at, rotate });
+const pole = (radius: number, length: number, color: number, at: Spot, rotate: Spot = [0, 0, 0]) => part(new CylinderGeometry(radius * 0.85, radius, length, 6), color, { at, rotate });
+const surface = (points: number[], color: number) => part(new BufferGeometry().setAttribute("position", new BufferAttribute(new Float32Array(points), 3)), color);
 
-/** Kadłub z przekrojów wzdłuż osi z. Każdy przekrój: położenie, połowa szerokości, wysokość burty i dna. */
-function hull(sections: readonly [z: number, half: number, top: number, bottom: number][], color: number, inside: number): BufferGeometry[] {
-  const outer: number[] = [], deck: number[] = [];
-  for (let i = 0; i < sections.length - 1; i++) {
-    const [az, aw, at, ab] = sections[i]!, [bz, bw, bt, bb] = sections[i + 1]!;
-    for (const s of [-1, 1]) {
-      const quad = [[s * aw, at, az], [s * aw * 0.35, ab, az], [s * bw * 0.35, bb, bz], [s * bw, bt, bz]] as const;
-      const order = s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
-      for (const n of order) outer.push(...quad[n]!);
+const HALF = DECK / 2, LOGS = 4, THICK = DECK / LOGS;
+/** Wierzch bali i desek na wzmocnionym polu. */
+const LOG_TOP = 0.4, BOARDS = 0.5, WALL = 1.75;
+
+/** Prostokątny żagiel wydęty do przodu, widoczny z obu stron. */
+function squareSail(x: number, z: number, bottom: number, top: number): BufferGeometry[] {
+  const low = 1.25, high = 1, steps = 4, points: number[] = [], stripe: number[] = [];
+  const at = (t: number, side: number): Spot => [x + side * (low + (high - low) * t), bottom + (top - bottom) * t, z + Math.sin(t * Math.PI) * 0.42];
+  for (let i = 0; i < steps; i++) {
+    const [a, b, d, e] = [at(i / steps, -1), at(i / steps, 1), at((i + 1) / steps, 1), at((i + 1) / steps, -1)];
+    (i === 2 ? stripe : points).push(...a, ...b, ...d, ...a, ...d, ...e, ...a, ...d, ...b, ...a, ...e, ...d);
+  }
+  return [surface(points, c.sail), surface(stripe, c.flag)];
+}
+
+/** Tratwa z gotowych części. Z `stakes` widać też paliki tam, gdzie brakuje pokładu. */
+export function createRaft({ plan, built }: Pick<Raft, "plan" | "built">, stakes = false): BufferGeometry {
+  const parts: BufferGeometry[] = [], done = builtPlan({ plan, built }), { deck, strong, tops } = done;
+  // Pola liczymy od środka całego planu, żeby tratwa nie przesuwała się w trakcie budowy.
+  const at = (cell: number) => deckCenter(plan, cell), floor = (cell: number) => (strong.includes(cell) ? BOARDS : LOG_TOP);
+
+  for (let col = 0; col < COLS; col++) {
+    // Bale ciągną się przez wszystkie kolejne pola w kolumnie.
+    for (let row = 0; row < ROWS; row++) {
+      if (!deck.includes(deckAt(col, row)) || deck.includes(deckAt(col, row - 1))) continue;
+      let rows = 1;
+      while (deck.includes(deckAt(col, row + rows))) rows++;
+      const { x, z } = at(deckAt(col, row)), length = rows * DECK, middle = z + HALF - length / 2;
+      for (let i = 0; i < LOGS; i++) {
+        const uneven = ((col * LOGS + i * 7) % 3) * 0.12, log = new CylinderGeometry(THICK * 0.5, THICK * 0.52, length + 0.22 - uneven, 6);
+        parts.push(part(log, (col + i) % 2 ? c.trunk : c.plank, { at: [x + (i - 1.5) * THICK, LOG_TOP - THICK * 0.5, middle], rotate: [Math.PI / 2, 0, 0] }));
+      }
     }
-    const floor = [[-aw, at - 0.22, az], [aw, at - 0.22, az], [bw, bt - 0.22, bz], [-bw, bt - 0.22, bz]] as const;
-    for (const n of [0, 2, 1, 0, 3, 2]) deck.push(...floor[n]!);
   }
-  const mesh = (points: number[], tone: number) => {
-    const geometry = new BufferGeometry();
-    geometry.setAttribute("position", new BufferAttribute(new Float32Array(points), 3));
-    geometry.computeVertexNormals();
-    return part(geometry, tone);
-  };
-  return [mesh(outer, color), mesh(deck, inside)];
-}
-/** Trójkątny żagiel widoczny z obu stron. */
-function sail([a, b, d]: readonly [readonly number[], readonly number[], readonly number[]], color: number): BufferGeometry {
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new BufferAttribute(new Float32Array([...a, ...b, ...d, ...a, ...d, ...b]), 3));
-  return part(geometry, color);
-}
-
-const models: Record<BoatId, () => BufferGeometry> = {
-  raft: () => createRaft({ wood: 1, rope: 1, food: 0 }),
-  canoe: () => merge([
-    ...hull([[-2.5, 0.04, 0.95, 0.5], [-1.7, 0.45, 0.62, 0.05], [0, 0.62, 0.52, 0], [1.7, 0.45, 0.62, 0.05], [2.5, 0.04, 0.95, 0.5]], c.plank, c.plankDark),
-    box(1, 0.07, 0.28, c.trunk, [0, 0.5, 0.7]), box(1, 0.07, 0.28, c.trunk, [0, 0.5, -1.1]), box(0.1, 0.2, 0.5, c.flag, [0, 0.95, 2.35]),
-    pole(0.035, 2, c.trunkDark, [0.62, 0.72, 0.3], [1.3, 0, 0.2]), box(0.22, 0.04, 0.45, c.plank, [0.8, 0.45, 1.3], [0.25, 0, 0.1]),
-  ]),
-  proa: () => merge([
-    ...hull([[-3.2, 0.04, 1.1, 0.6], [-2, 0.5, 0.72, 0.05], [0, 0.66, 0.6, -0.05], [2, 0.5, 0.72, 0.05], [3.3, 0.04, 1.2, 0.65]], c.mahogany, c.plank),
-    // Pływak po lewej burcie.
-    part(new CylinderGeometry(0.19, 0.19, 3.4, 6), c.mahogany, { at: [-2.1, 0.12, 0], rotate: [Math.PI / 2, 0, 0] }), part(new ConeGeometry(0.19, 0.7, 6), c.mahogany, { at: [-2.1, 0.12, 2.05], rotate: [Math.PI / 2, 0, 0] }),
-    pole(0.05, 2.6, c.trunk, [-1, 0.62, 0.8], [0, 0, 1.45]), pole(0.05, 2.6, c.trunk, [-1, 0.62, -0.8], [0, 0, 1.45]),
-    pole(0.07, 4.6, c.trunkDark, [0, 2.8, 0.7]), pole(0.045, 4.4, c.trunk, [0.05, 2.7, -0.4], [-0.75, 0, 0]),
-    sail([[0.08, 5, 0.8], [0.35, 1.1, 1.9], [0.35, 1.15, -2.2]], c.sail), sail([[0.1, 3.4, 0.96], [0.4, 1.1, 1.9], [0.42, 1.12, 0.6]], c.flag),
-  ]),
-  cutter: () => merge([
-    ...hull([[-3.6, 1.05, 1.5, 0.35], [-2.4, 1.35, 1.25, 0], [0, 1.5, 1.05, -0.15], [2.2, 1.1, 1.25, 0], [3.9, 0.05, 1.75, 0.8]], c.mahogany, c.plank),
-    box(2.05, 1.05, 0.12, c.plankDark, [0, 0.95, -3.58]), box(0.12, 1, 0.5, c.plankDark, [0, 0.4, -3.85]),
-    box(1.6, 0.8, 1.5, c.plank, [0, 1.15, 1]), box(1.8, 0.12, 1.75, c.plankDark, [0, 1.6, 1]), box(0.3, 0.25, 0.04, c.pond, [-0.4, 1.25, 0.24]), box(0.3, 0.25, 0.04, c.pond, [0.4, 1.25, 0.24]),
-    pole(0.1, 6.4, c.trunkDark, [0, 4, 0.1]), pole(0.06, 3.6, c.trunk, [0, 1.95, -1.6], [Math.PI / 2, 0, 0]), pole(0.06, 2, c.trunk, [0, 1.9, 4.2], [1.3, 0, 0]),
-    sail([[0.05, 7, 0], [0.12, 2.1, -0.1], [0.4, 2.1, -3.3]], c.sail), sail([[0.02, 6.3, 0.25], [0.15, 1.9, 4.9], [0.35, 2, 0.6]], c.sail), sail([[0.03, 7.3, 0.1], [0.03, 6.9, 0.1], [0.05, 7.1, -0.9]], c.flag),
-    box(0.06, 0.18, 3.4, c.flag, [1.42, 0.95, -0.9]), box(0.06, 0.18, 3.4, c.flag, [-1.42, 0.95, -0.9]),
-  ]),
-};
-
-export const createBoat = (id: BoatId): BufferGeometry => models[id]();
-/** Gdzie na łodzi stoi żeglarz: wysokość pokładu i odległość od środka w stronę dziobu. */
-export const helm: Record<BoatId, { deck: number; along: number }> = {
-  raft: { deck: 0.42, along: -1.2 }, canoe: { deck: 0.2, along: -0.5 }, proa: { deck: 0.3, along: -1.4 }, cutter: { deck: 0.95, along: -2.4 },
-};
-
-/** Łódź w budowie: belki i wręgi przybywają razem z materiałami. */
-export function createYard(progress: number): BufferGeometry {
-  const ribs = Math.round(progress * 7), parts = [box(0.24, 0.24, 4.6, c.trunkDark, [0, 0.35, 0])];
-  for (const z of [-1.7, 0, 1.7]) parts.push(pole(0.12, 2.6, c.trunk, [0, 0.12, z], [0, 0, Math.PI / 2]));
-  for (let i = 0; i < ribs; i++) for (const s of [-1, 1]) {
-    const z = -1.9 + i * 0.63, wide = 1 - Math.abs(z) * 0.22;
-    parts.push(box(0.1, 1.15, 0.12, c.plank, [s * wide * 0.6, 0.85, z], [0, 0, -s * 0.55]));
+  for (const cell of deck) {
+    const { x, z } = at(cell);
+    parts.push(pole(0.09, DECK, c.trunkDark, [x, 0.02, z], [0, 0, Math.PI / 2]));
+    if (!strong.includes(cell)) for (const side of [-0.45, 0.45]) parts.push(box(DECK, 0.05, 0.1, c.vine, [x, LOG_TOP, z + side]));
   }
-  if (progress > 0.6) for (const s of [-1, 1]) parts.push(box(0.07, 0.26, 3.7, c.plankDark, [s * 0.82, 1.2, 0]), box(0.07, 0.26, 3.9, c.plankDark, [s * 0.6, 0.85, 0]));
-  return merge(parts);
+  for (const cell of strong) {
+    const { x, z } = at(cell);
+    for (let i = 0; i < 4; i++) parts.push(box(DECK - 0.02, 0.09, DECK / 4 - 0.035, i % 2 ? c.mahogany : c.wreckWoodDark, [x, BOARDS - 0.045, z + (i - 1.5) * (DECK / 4)]));
+    // Smołowana burta na skraju.
+    for (const side of openSides(deck, cell)) parts.push(box(0.12, 0.3, DECK + 0.04, c.tar, [x - side * (HALF + 0.02), BOARDS - 0.1, z]));
+    for (const [step, way] of [[-1, 1], [1, -1]] as const) if (!deck.includes(deckAt(column(cell), rowOf(cell) + step))) parts.push(box(DECK + 0.04, 0.3, 0.12, c.tar, [x, BOARDS - 0.1, z + way * (HALF + 0.05)]));
+  }
+
+  for (const [key, kind] of Object.entries(tops)) {
+    const cell = Number(key), { x, z } = at(cell), y = floor(cell);
+    if (kind === "oar") {
+      // Prawa strona planu to malejące x.
+      const side = -openSides(deck, cell)[0]!, edge = x + side * HALF;
+      parts.push(pole(0.05, 0.5, c.trunkDark, [edge - side * 0.12, y + 0.22, z]), pole(0.04, 2.9, c.plankLight, [edge + side * 0.35, y + 0.28, z - 0.15], [0.12, 0, side * 1.25]));
+      parts.push(box(0.55, 0.05, 0.3, c.plank, [edge + side * 1.75, y - 0.16, z - 0.18], [0, 0, -side * 0.32]));
+    }
+    if (kind === "sail") {
+      const top = y + 5.1;
+      parts.push(pole(0.1, 5.1, c.trunkDark, [x, y + 2.55, z]), pole(0.055, 2.3, c.trunk, [x, top - 0.45, z + 0.1], [0, 0, Math.PI / 2]), pole(0.055, 2.8, c.trunk, [x, y + 2.15, z + 0.1], [0, 0, Math.PI / 2]));
+      parts.push(...squareSail(x, z + 0.12, y + 2.18, top - 0.48), box(0.03, 0.26, 0.6, c.flag, [x, top - 0.05, z - 0.3]));
+      for (const side of [-1, 1]) parts.push(box(0.025, 3.7, 0.025, c.vine, [x + side * 0.38, y + 1.8, z - 0.32], [-0.17, 0, side * 0.2]));
+    }
+    if (kind === "rudder") {
+      parts.push(pole(0.07, 1.5, c.trunkDark, [x, y + 0.2, z - HALF - 0.1]), box(0.08, 0.75, 0.62, c.plankDark, [x, 0.02, z - HALF - 0.42]), pole(0.045, 1.15, c.plankLight, [x, y + 0.9, z - HALF + 0.42], [1.45, 0, 0]));
+    }
+    if (kind === "engine") {
+      parts.push(box(0.95, 0.16, 0.95, c.plankDark, [x, y + 0.08, z]), box(0.55, 0.5, 0.85, c.iron, [x, y + 0.42, z]), box(0.36, 0.16, 0.72, c.rust, [x, y + 0.74, z]), pole(0.07, 1.05, c.concreteDark, [x + 0.34, y + 0.85, z + 0.15]), box(0.2, 0.24, 0.16, c.gold, [x - 0.33, y + 0.4, z + 0.1]));
+      parts.push(pole(0.05, 1.2, c.iron, [x, y - 0.05, z - HALF - 0.1], [Math.PI / 2 - 0.45, 0, 0]));
+      for (const turn of [0, Math.PI / 2]) parts.push(box(0.62, 0.14, 0.05, c.gold, [x, y - 0.36, z - HALF - 0.68], [0, 0, turn]));
+    }
+    if (kind === "cabin") {
+      const is = (c: number, r: number) => tops[deckAt(c, r)] === "cabin" && deckAt(c, r) >= 0, col = column(cell), row = rowOf(cell);
+      // Ściany tylko na zewnątrz. Od rufy jest wejście, a z boków okna.
+      for (const [dc, dr] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
+        if (is(col + dc, row + dr)) continue;
+        const wx = x - dc * (HALF - 0.08), wz = z - dr * (HALF - 0.08), slab = (from: number, to: number, bottom: number, top: number, color: number) => {
+          const long = to - from, mid = (from + to) / 2;
+          parts.push(dr ? box(long, top - bottom, 0.09, color, [wx + mid, y + (bottom + top) / 2, wz]) : box(0.09, top - bottom, long, color, [wx, y + (bottom + top) / 2, wz + mid]));
+        };
+        const e = HALF - 0.08;
+        if (dr === 1) { slab(-e, -0.38, 0, WALL, c.plank); slab(0.38, e, 0, WALL, c.plank); slab(-0.38, 0.38, 1.5, WALL, c.plankDark); }
+        else if (dc) { slab(-e, e, 0, 0.85, c.plank); slab(-e, e, 1.35, WALL, c.plankLight); slab(-e, -0.3, 0.85, 1.35, c.plank); slab(0.3, e, 0.85, 1.35, c.plank); }
+        else { slab(-e, e, 0, 0.85, c.plank); slab(-e, e, 0.87, WALL, c.plankLight); }
+      }
+      for (const dx of [-1, 1]) for (const dz of [-1, 1]) parts.push(box(0.13, WALL + 0.05, 0.13, c.trunkDark, [x + dx * (HALF - 0.08), y + WALL / 2, z + dz * (HALF - 0.08)]));
+      // Siatka dachu ma zero w środku planu, a tratwa w środku pokładu. Oś x i z planu są odwrócone względem modelu.
+      const roof = roofShape(is, COLS, ROWS, DECK, 0.22), shift = { x: x + (col - (COLS - 1) / 2) * DECK, z: z + (row - (ROWS - 1) / 2) * DECK };
+      parts.push(surface(roofTriangles(roof, col, row).flatMap(([rx, high, rz]) => [shift.x - rx, y + WALL + 0.18 + high, shift.z - rz]), (col + row) % 2 ? c.thatch : c.thatchDark));
+    }
+  }
+
+  if (stakes) for (const cell of plan.deck) if (!deck.includes(cell)) {
+    const { x, z } = at(cell);
+    for (const dx of [-1, 1]) for (const dz of [-1, 1]) parts.push(box(0.09, 0.9, 0.09, c.trunk, [x + dx * (HALF - 0.05), 0.1, z + dz * (HALF - 0.05)]));
+    for (const side of [-1, 1]) parts.push(box(DECK, 0.045, 0.045, c.sail, [x, 0.42, z + side * (HALF - 0.05)]), box(0.045, 0.045, DECK, c.sail, [x + side * (HALF - 0.05), 0.42, z]));
+  }
+  return parts.length ? merge(parts) : new BufferGeometry().setAttribute("position", new BufferAttribute(new Float32Array(0), 3));
+}
+/** Cała tratwa według planu, do podglądu miejsca. */
+export const wholeRaft = (plan: Raft["plan"]): BufferGeometry => createRaft({ plan, built: raftPieces(plan).map(({ id }: RaftPiece) => id) });
+
+/** Gdzie na tratwie stoi sternik: wysokość pokładu oraz odległość od środka w stronę dziobu i w bok. */
+export function helmOf(raft: Pick<Raft, "plan" | "built">): { deck: number; along: number; aside: number } {
+  const done = builtPlan(raft), cell = helmCell(done), { x, z } = deckCenter(raft.plan, cell);
+  return { deck: done.strong.includes(cell) ? BOARDS : LOG_TOP, along: z + (done.tops[cell] === "rudder" ? 0.25 : 0), aside: x };
 }
 
 export const createSailRoll = (): BufferGeometry => merge([

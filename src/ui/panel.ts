@@ -1,8 +1,8 @@
-import { boatTypes, type BoatId } from "../game/data/boats";
 import { items, type ItemId } from "../game/data/items";
 import { buildings, recipes, type Recipe, type RecipeId } from "../game/data/recipes";
 import { zoneAt, zoneCenter } from "../game/data/zones";
-import { boatNearby, provisionsNeeded, yardHere } from "../game/sailing";
+import { builtTraits, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
+import { boatNearby, missingRaftPieces, provisionsNeeded } from "../game/sailing";
 import type { GameState } from "../game/state";
 import { countItem, type Rejection } from "../game/turn";
 import type { Point } from "../world/hex";
@@ -21,12 +21,11 @@ export interface PanelActions {
   planProblem(): Rejection | null;
   /** Dom, przy którym stoi gracz: ile części już stoi. */
   houseHere(): { built: number; all: number } | null;
-  startBoat(id: BoatId): void;
-  startProblem(id: BoatId): Rejection | null;
-  supply(id: ItemId): void;
-  supplyProblem(id: ItemId): Rejection | null;
-  dismantle(): void;
-  dismantleProblem(): Rejection | null;
+  /** Otwiera plan tratwy: nowej albo tej obok. */
+  planRaft(): void;
+  raftProblem(): Rejection | null;
+  /** Wypłynięcie, także niedokończoną tratwą. */
+  embark(): void;
   repair(): void;
   repairProblem(): Rejection | null;
   packFood(id: ItemId): void;
@@ -48,9 +47,6 @@ export interface Panel {
   /** Odświeża treść, jeśli panel jest otwarty. */
   update(state: GameState): void;
 }
-
-/** Gdzie szukać rzadkich materiałów. */
-const sources: Partial<Record<ItemId, string>> = { tar: " Smoły szukaj w jaskiniach i ruinach.", hardwood: " Rośnie na Wyspie Mahoniowej.", sailcloth: " Leży w hiszpańskich fortach i we wrakach." };
 
 type Tab = "craft" | "boats" | "bag";
 const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["building", "Obóz"], ["food", "Jedzenie"]];
@@ -134,48 +130,33 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     bar.append(fill);
     return make("div", "trait", make("span", "", label), bar);
   };
-  const best = (pick: "hull" | "speed" | "turning") => Math.max(...Object.values(boatTypes).map((type) => type[pick]));
   const drawBoats = (s: GameState) => {
-    const near = boatNearby(s);
-    if (s.boats.length + s.yards.filter((other) => other !== yardHere(s)).length > 0) body.append(make("h3", "", "Twoje łodzie"));
-    s.boats.forEach((boat, index) => {
-      const { name, icon, hull } = boatTypes[boat.id], here = near?.index === index, problem = here ? actions.repairProblem() : null;
-      const where = s.sailing === index ? "Właśnie nią płyniesz." : here ? "Stoi obok." : `Czeka: ${zoneAt(boat.zone).name}.`;
-      body.append(row(icon, name, `${where} Kadłub ${Math.ceil(boat.hull)}/${hull}.${here && boat.hull < hull ? " Naprawa zużywa 1 drewno." : ""}`, [], here && boat.hull < hull ? [button("repair", "Napraw", actions.repair, problem)] : [], problem === "missingItem" ? "Brakuje drewna." : ""));
+    const near = boatNearby(s), problem = actions.raftProblem();
+    if (s.boats.length) body.append(make("h3", "", s.boats.length > 1 ? "Twoje tratwy" : "Twoja tratwa"));
+    s.boats.forEach((raft, index) => {
+      const here = near?.index === index, { hull, speed, turning } = builtTraits(raft), left = missingRaftPieces(raft).length, floats = seaworthy(raft), hurt = here && raft.hull < hull;
+      const where = s.sailing === index ? "Właśnie nią płyniesz." : here ? "Stoi obok." : `Czeka: ${zoneAt(raft.zone).name}.`;
+      const side = here ? [button("raft", "Przebuduj", actions.planRaft, problem), ...(floats ? [button("embark", "Wypłyń", actions.embark)] : []), ...(hurt ? [button("repair", "Napraw", actions.repair, actions.repairProblem())] : [])] : [];
+      const made = row("🛶", left ? `Tratwa ${raft.built.length}/${raft.built.length + left}` : "Tratwa", `${where} ${raft.built.length ? `Kadłub ${Math.ceil(raft.hull)}/${hull}.` : "Czeka na materiały."}${here && left ? " Stań obok i buduj dużym przyciskiem." : ""}`, [], side, !hurt ? "" : actions.repairProblem() ? "Do naprawy brakuje drewna." : "Naprawa zużywa 1 drewno.");
+      if (floats) made.querySelector(".about")!.append(make("div", "traits", trait("Wytrzymałość", hull, 400), trait("Szybkość", speed, MAX_SPEED), trait("Zwrotność", turning, 2)));
+      body.append(made);
     });
-    for (const other of s.yards) if (other !== yardHere(s)) body.append(row("🚧", `${boatTypes[other.boat].name} w budowie`, `Czeka: ${zoneAt(other.place.zone).name}.`, [], []));
-    const ship = boatNearby(s, true);
-    if (ship) drawHome(s, ship.boat.food);
-    const yard = yardHere(s);
-    if (yard) {
-      const { boat, place, stored } = yard, type = boatTypes[boat];
-      body.append(make("h3", "", `W budowie: ${type.name}`), make("p", "lead", `Miejsce budowy: ${zoneAt(place.zone).name}. Przynoś tam materiały.`));
-      for (const [id, wanted] of Object.entries(type.materials) as [ItemId, number][]) {
-        const has = stored[id] ?? 0, done = has >= wanted, problem = actions.supplyProblem(id);
-        body.append(row(items[id].icon, `${items[id].name} ${has}/${wanted}`, done ? "Gotowe." : `W ekwipunku: ${countItem(s, id)}.${sources[id] ?? ""}`, [],
-          done ? [] : [button(`supply-${id}`, "Dołóż", () => actions.supply(id), problem)], done ? "" : reason(problem)));
-      }
-      const apart = careful("dismantle", "Rozbierz łódź", "Na pewno? Materiały wrócą do ciebie.", actions.dismantle), problem = actions.dismantleProblem();
-      apart.disabled = problem !== null;
-      apart.classList.add("wide");
-      body.append(apart);
-    } else {
-      body.append(make("h3", "", "Zbuduj łódź"), make("p", "lead", "Stań przy samej wodzie i wybierz łódź. Materiały dołożysz po trochu."));
-      for (const id of Object.keys(boatTypes) as BoatId[]) {
-        const { name, icon, purpose, materials, tools, hull, speed, turning } = boatTypes[id], problem = actions.startProblem(id);
-        const start = button(`boat-${id}`, "Zacznij", () => actions.startBoat(id), problem);
-        start.setAttribute("aria-label", `Zacznij: ${name}`);
-        const made = row(icon, name, purpose, (Object.entries(materials) as [ItemId, number][]).map(([item, wanted]) => need(item, countItem(s, item), wanted)).concat(tools.map((tool) => need(tool, countItem(s, tool), 1))), [start], reason(problem));
-        made.querySelector(".needs")!.before(make("div", "traits", trait("Wytrzymałość", hull, best("hull")), trait("Szybkość", speed, best("speed")), trait("Zwrotność", turning, best("turning"))));
-        body.append(made);
-      }
-    }
+    if (!near) body.append(make("h3", "", s.boats.length ? "Nowa tratwa" : "Zbuduj tratwę"), row("🛶", "Tratwa z części", "Narysuj pokład, wiosła, żagle i kajutę, a potem wybierz miejsce przy samej wodzie. Potrzebny topór.", [], [button("raft", "Narysuj plan", actions.planRaft, problem)], reason(problem)));
+    drawHome(s);
     const { x, z } = s.position && s.site === null && !s.dive ? s.position : zoneCenter(s.zone);
     chart.update(s, { x, z, heading: Math.PI });
-    body.append(make("h3", "", "Mapa morza"), make("p", "lead", "Krzyżyki to zatopione wraki. Podpłyń łodzią i zanurkuj."), chart.element);
+    body.append(make("h3", "", "Mapa morza"), make("p", "lead", "Krzyżyki to zatopione wraki. Podpłyń tratwą i zanurkuj."), chart.element);
   };
-  /** Powrót do domu kutrem. */
-  const drawHome = (s: GameState, food: number) => {
+  /** Droga do domu: czego brakuje tratwie, a potem zapas jedzenia. */
+  const drawHome = (s: GameState) => {
+    const ship = boatNearby(s, true) ?? boatNearby(s);
+    body.append(make("h3", "", "Powrót do domu"));
+    const list = homeNeeds(ship?.boat ?? { plan: { deck: [], strong: [], tops: {} }, built: [] }).map(({ kind, have, wanted }) => make("span", have >= wanted ? "need ok" : "need", `${raftParts[kind].icon} ${kind === "strong" ? "Mocny pokład" : raftParts[kind].name} ${Math.min(have, wanted)}/${wanted}`));
+    if (!ship || !oceanGoing(ship.boat)) {
+      body.append(row("🏠", "Tratwa na ocean", "Mocny pokład wymaga twardego drewna z Wyspy Mahoniowej i smoły z jaskiń. Płótno na żagiel leży w hiszpańskich fortach i we wrakach.", list, []));
+      return;
+    }
+    const { food } = ship.boat;
     const wanted = provisionsNeeded(s), packed = food >= wanted;
     const durable = (Object.keys(items) as ItemId[]).filter((id) => items[id].restores?.hunger && !items[id].spoils);
     body.append(row("🧺", `Zapas na powrót ${food}/${wanted}`, packed ? "Gotowe." : `${durable.map((id) => `${items[id].name} daje ${items[id].restores!.hunger}`).join(", ")}. Świeże ryby i jagody się psują.`, [],

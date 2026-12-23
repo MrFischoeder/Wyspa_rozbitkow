@@ -1,4 +1,4 @@
-import { boatTypes, type BoatId } from "../game/data/boats";
+import type { RaftTraits } from "../game/raftPlan";
 import { isCoastal, islands, zoneCenter, zones, zoneUnder } from "../game/data/zones";
 import { wrecks, type WreckKind } from "../game/data/wrecks";
 import { createRng } from "../game/rng";
@@ -17,7 +17,6 @@ export const DIVE_RANGE = 14;
 const markers: Record<WreckKind, ItemKind> = { sailer: "mast", steamer: "funnel", submarine: "buoy" };
 /** Tyle wody potrzebuje łódź. */
 const DRAFT = -7;
-const HULL = 1.7;
 /** Wolniejsze zetknięcie ze skałą to tylko otarcie, bez szkód. */
 const SCRAPE = 2;
 
@@ -125,8 +124,8 @@ export interface Voyage {
 }
 
 /** Jeden krok żeglugi. `hit` to prędkość uderzenia w skałę, 0 gdy żadnego nie było. */
-export function steer(boat: Voyage, wish: Point, dt: number, id: BoatId, ocean: Ocean): { boat: Voyage; hit: number } {
-  const type = boatTypes[id], power = Math.min(1, Math.hypot(wish.x, wish.z));
+export function steer(boat: Voyage, wish: Point, dt: number, type: Pick<RaftTraits, "speed" | "turning" | "radius">, ocean: Ocean): { boat: Voyage; hit: number } {
+  const power = Math.min(1, Math.hypot(wish.x, wish.z));
   let { x, z, heading, speed } = boat;
   if (power > 0.05) {
     const turn = Math.atan2(wish.x, wish.z) - heading, delta = Math.atan2(Math.sin(turn), Math.cos(turn));
@@ -139,7 +138,7 @@ export function steer(boat: Voyage, wish: Point, dt: number, id: BoatId, ocean: 
   const to = { x: x + Math.sin(heading) * speed * dt, z: z + Math.cos(heading) * speed * dt };
   for (const o of ocean.items) {
     if (o.radius === 0) continue;
-    const gap = o.radius + HULL, d = Math.hypot(to.x - o.x, to.z - o.z);
+    const gap = o.radius + type.radius, d = Math.hypot(to.x - o.x, to.z - o.z);
     if (d >= gap || d === 0) continue;
     const nx = (to.x - o.x) / d, nz = (to.z - o.z) / d;
     // Liczy się tylko ta część prędkości, która idzie prosto w skałę. Otarcie nic nie psuje.

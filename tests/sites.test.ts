@@ -3,8 +3,8 @@ import { craft, drink, enterSite, gather, leaveSite, enterZone, stepOn, walk } f
 import { CLOCK, DARK, LIGHT } from "../src/game/data/balance";
 import { gatherNodes } from "../src/game/data/nodes";
 import { hazards, type HazardKind } from "../src/game/data/hazards";
-import { startBoat } from "../src/game/sailing";
-import { boatTypes } from "../src/game/data/boats";
+import { placeRaft } from "../src/game/sailing";
+import { raftCost, raftPieces, raftTemplates } from "../src/game/raftPlan";
 import { sites, type SiteKind } from "../src/game/data/sites";
 import { zones } from "../src/game/data/zones";
 import { sleep } from "../src/game/night";
@@ -69,7 +69,7 @@ describe("życie we wnętrzu", () => {
     expect(rejection(craft(inside, "shelter"))).toBe("insideSite");
     expect(rejection(enterZone(inside, 0))).toBe("insideSite");
     expect(rejection(drink(inside))).toBe("noFreshWater");
-    expect(rejection(startBoat(game({ site: 0, light: 9, inventory: [{ id: "axe", quantity: 1 }] }), "raft"))).toBe("notOnBeach");
+    expect(rejection(placeRaft(game({ site: 0, light: 9, inventory: [{ id: "axe", quantity: 1 }] }), raftTemplates.small.plan))).toBe("notOnBeach");
   });
   it("obóz z heksu nie chroni w środku, za to burza nie sięga", () => {
     const camp = [nearby("shelter"), nearby("campfire")];
@@ -93,11 +93,12 @@ describe("znaleziska zmieniają grę", () => {
     expect(bitten.length).toBeGreaterThan(20);
     for (const rng of bitten) expect(wound(rng, true)).toBe(Math.round(wound(rng, false) * 0.5));
   });
-  it("każdy rodzaj miejsca jest na mapie, a jedna jaskinia nie daje całej smoły na kuter", () => {
+  it("każdy rodzaj miejsca jest na mapie, a jedna jaskinia nie daje całej smoły na drogę do domu", () => {
     for (const kind of Object.keys(plans) as SiteKind[]) expect(sites.some((site) => site.kind === kind)).toBe(true);
     expect(sites.every((site) => zones[site.zone])).toBe(true);
-    expect(plans.cave.loot.filter((kind) => kind === "tar").length).toBeLessThan(boatTypes.cutter.materials.tar!);
-    expect(sites.filter((site) => site.kind === "cave").length * 3).toBeGreaterThanOrEqual(boatTypes.cutter.materials.tar! * 2);
+    const tar = raftCost(raftPieces(raftTemplates.home.plan)).needs.tar!;
+    expect(plans.cave.loot.filter((kind) => kind === "tar").length).toBeLessThan(tar);
+    expect(sites.filter((site) => site.kind === "cave").length * 3).toBeGreaterThanOrEqual(tar * 2);
   });
 });
 

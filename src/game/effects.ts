@@ -1,11 +1,11 @@
 import { CAMP_RANGE, CLOCK, INVENTORY_SLOTS, MAX_STAT } from "./data/balance";
 import type { AnimalId } from "./data/animals";
 import type { HazardKind } from "./data/hazards";
-import type { BoatId } from "./data/boats";
 import { items, type ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
 import type { WeatherId } from "./data/weather";
 import { cellUnder, coverAt } from "./plan";
+import { hasCabin } from "./raftPlan";
 import { nextRandom } from "./rng";
 import type { GameState, Place } from "./state";
 
@@ -15,7 +15,7 @@ export type Rejection =
   | "gameOver" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
   | "missingMaterials" | "needsCampfire" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
-  | "missingTools" | "needsAxe" | "yardBusy" | "noYard" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
+  | "missingTools" | "needsAxe" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
   | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "notDark" | "alreadyLit";
 
@@ -46,11 +46,14 @@ export type GameEvent =
   | { type: "housePiecesBuilt"; count: number; left: number }
   | { type: "housePiecesTaken"; count: number; wood: number }
   | { type: "boatSupplied"; itemId: ItemId; quantity: number }
-  | { type: "boatBuilt"; boat: BoatId }
+  | { type: "raftPlanned" }
+  /** `floats`: od teraz da się nią pływać. */
+  | { type: "raftPiecesBuilt"; count: number; left: number; floats: boolean }
+  | { type: "raftPiecesTaken"; count: number; returned: { id: ItemId; quantity: number }[] }
   | { type: "boatRepaired"; hull: number }
   | { type: "boatHit"; amount: number; hull: number }
-  | { type: "boatSunk"; boat: BoatId }
-  | { type: "embarked"; boat: BoatId }
+  | { type: "boatSunk" }
+  | { type: "embarked" }
   | { type: "landed"; zone: number; newIsland: boolean }
   | { type: "dived"; wreck: number }
   | { type: "surfaced" }
@@ -90,8 +93,10 @@ export function houseCover({ site, sailing, position, houses }: GameState): "clo
   const covers = houses.map((house) => coverAt(house, position.level ?? 0, cellUnder(house.place, position)));
   return covers.find((cover) => cover === "closed") ?? covers.find((cover) => cover) ?? null;
 }
-/** Schronienie w pobliżu albo dach własnego domu nad głową. */
-export const isSheltered = (state: GameState) => hasNearby(state, "shelter") || houseCover(state) !== null;
+/** Kajuta tratwy, którą płynie gracz, albo stojącej obok na brzegu. */
+export const cabinNearby = (state: GameState) => state.boats.some((boat, index) => (state.sailing !== null ? index === state.sailing && !state.dive : isNear(state, boat)) && hasCabin(boat));
+/** Schronienie albo kajuta w pobliżu, albo dach własnego domu nad głową. */
+export const isSheltered = (state: GameState) => hasNearby(state, "shelter") || cabinNearby(state) || houseCover(state) !== null;
 
 // Pomocnicze funkcje poniżej zmieniają roboczą kopię z takeTurn, nigdy stan podany z zewnątrz.
 

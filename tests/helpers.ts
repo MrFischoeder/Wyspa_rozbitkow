@@ -1,5 +1,6 @@
 import type { BuildingId } from "../src/game/data/recipes";
-import { newGame, type Building, type GameState } from "../src/game/state";
+import { finished, raftTemplates, type RaftTemplate } from "../src/game/raftPlan";
+import { newGame, type Building, type GameState, type Raft } from "../src/game/state";
 import type { GameEvent, TurnResult } from "../src/game/turn";
 
 /** Zamrożony stan: każda próba zmiany zamiast kopiowania kończy się błędem. */
@@ -14,6 +15,9 @@ export function game(changes: Partial<GameState> = {}): GameState {
 
 /** Budowla kilka kroków od gracza z `game()`. */
 export const nearby = (id: BuildingId, zone = 0): Building => ({ id, zone, x: 3, z: 0, turn: 0 });
+
+/** Gotowa tratwa według jednego z planów. */
+export const raftOf = (name: RaftTemplate = "small", changes: Partial<Raft> = {}): Raft => ({ ...finished(raftTemplates[name].plan), zone: 0, x: 0, z: 0, turn: 0, ...changes });
 
 export function eventsOf<T extends GameEvent["type"]>(result: TurnResult, type: T) {
   return result.events.filter((e): e is Extract<GameEvent, { type: T }> => e.type === type);

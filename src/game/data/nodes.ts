@@ -4,7 +4,7 @@ import type { ItemId } from "./items";
 /** Rzeczy na mapie, które można zabrać. */
 export type NodeKind = "palm" | "tree" | "mahogany" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
   // Tylko we wnętrzach.
-  | "sailRoll" | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker"
+  | "sailRoll" | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker" | "motor"
   // Tylko na dnie morza.
   | "goldChest" | "airRack" | "divingGear" | "timber";
 
@@ -28,7 +28,7 @@ export interface GatherNode {
 }
 
 /**
- * Drewno liczone pod crafting: tratwa z narzędziami to 20 sztuk, a ze schronieniem i ogniskiem 33.
+ * Drewno liczone pod crafting: mała tratwa z narzędziami to 20 sztuk, a ze schronieniem i ogniskiem 33.
  * Z toporem drzewo daje 3-4, czyli to około 5-9 ściętych drzew.
  */
 export const gatherNodes: Record<NodeKind, GatherNode> = {
@@ -52,6 +52,7 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   strongbox: { name: "Skrzynia kapitana", action: "Otwórz", minutes: 10, effort: "light", gives: ["compass"], min: 1, max: 1 },
   crate: { name: "Skrzynka wojskowa", action: "Otwórz", minutes: 5, effort: "light", gives: ["cannedFood", "cannedFood", "medkit"], min: 1, max: 1 },
   locker: { name: "Szafka oficera", action: "Otwórz", minutes: 10, effort: "light", gives: ["flashlight"], min: 1, max: 1 },
+  motor: { name: "Silnik z ciężarówki", action: "Odkręć", minutes: 45, effort: "hard", gives: ["engine"], min: 1, max: 1 },
   goldChest: { name: "Skrzynia ze skarbem", action: "Otwórz", minutes: 5, effort: "light", gives: ["gold"], min: 8, max: 15 },
   airRack: { name: "Butla tlenowa", action: "Zabierz", minutes: 2, effort: "light", gives: ["airTank"], min: 1, max: 1 },
   divingGear: { name: "Płetwy nurka", action: "Zabierz", minutes: 2, effort: "light", gives: ["fins"], min: 1, max: 1 },
