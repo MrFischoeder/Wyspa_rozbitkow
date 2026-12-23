@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { countItem } from "../src/game/turn";
 import { gather } from "../src/game/actions";
 import { SLOTS } from "../src/game/data/balance";
 import { openSeaAt, wreckKey } from "../src/game/data/wrecks";
@@ -68,6 +69,8 @@ describe("tryb łowienia", () => {
     expect(good.state.regrowing[0]!.day).toBe(1 + FISHING.seaRegrow);
     expect(rejection(endFishing(good.state, sea, "fishingRod", true))).toBe("alreadyGathered");
     expect(rejection(endFishing(state, sea, "spear", true))).toBe("notHere");
+    // Z dużej tratwy sięga się do wody także włócznią.
+    expect(countItem(endFishing({ ...state, boats: [raftOf("home")] }, sea, "spear", true).state, "fish")).toBeGreaterThan(0);
     expect(rejection(endFishing(state, shoal, "fishingRod", true))).toBe("notHere");
   });
   it("granika pod wodą łapie się tylko włócznią", () => {

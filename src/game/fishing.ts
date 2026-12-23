@@ -1,9 +1,10 @@
+import { walkable } from "./coupling";
 import { gatherNodes } from "./data/nodes";
 import { items } from "./data/items";
 import { placeKey, type GameState } from "./state";
 import { addItem, bagRoom, chance, countItem, takeTurn, useTool, type TurnResult } from "./turn";
 
-// Tryb łowienia: wędka z brzegu i z tratwy, włócznia na płyciźnie. Ruch spławika to czyste liczenie, bez rysowania.
+// Tryb łowienia: wędka z brzegu i z tratwy, włócznia na płyciźnie i z pokładu dużej tratwy. Ruch spławika to czyste liczenie, bez rysowania.
 
 export type FishingTool = "fishingRod" | "spear";
 /** Czym gracz łowi. Włócznia w ręce wygrywa z wędką w plecaku. */
@@ -82,8 +83,10 @@ export const hasFish = (state: GameState, shoal: Shoal) => !(state.gathered[keyO
 
 /** Koniec łowienia. Złowiona ryba znika z łowiska na kilka dni, a spłoszona zostaje. */
 export function endFishing(state: GameState, shoal: Shoal, tool: FishingTool, caught: boolean): TurnResult {
+  // Włócznią sięga się do wody tylko z burty tratwy, po której da się chodzić.
+  const raft = state.sailing === null ? undefined : state.boats[state.sailing];
   return takeTurn(state, { work: FISHING.work }, (turn) => {
-    if (state.site !== null || (state.sailing !== null && (tool !== "fishingRod" || shoal.id !== SEA_SHOAL))) return "notHere";
+    if (state.site !== null || (raft && (shoal.id !== SEA_SHOAL || (tool === "spear" && !walkable(raft))))) return "notHere";
     if (countItem(state, tool) === 0) return "missingTools";
     if (!hasFish(state, shoal)) return "alreadyGathered";
     useTool(turn, tool, tool === "spear" ? items.spear.wear!.hit! / 2 : items.fishingRod.wear!.gather!);

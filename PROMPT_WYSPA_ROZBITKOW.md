@@ -437,7 +437,11 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
    - W gotową ścianę wstawia się drzwi albo okno bez otwierania planu, także między pokojami. Połowa materiałów wraca.
    - Zamówienie właściciela: Dom postawiony przy domu łączy się z nim i da się przejść z jednego do drugiego. Okna i drzwi można wstawić osobno w ścianę gotowej bryły, także między dwoma pokojami. Budynki mogą być wyższe niż jedno piętro, więc da się zbudować wieżę, a na górę prowadzą też drabiny.
    - **v0.48.1: pełny ekran na telefonie (zrobione).** Włącza go pierwsze dotknięcie gry, bo przeglądarki nie pozwalają wcześniej. Na iPhonie działa po dodaniu gry do ekranu początkowego.
-6. **v0.49.0: łączenie tratw i chodzenie po pokładzie.** Dwie tratwy ustawione obok siebie można połączyć w jedną większą. Po dużej tratwie chodzi się także na morzu, łowi z niej ryby i rzuca włócznią.
+6. **v0.49.0: łączenie tratw i chodzenie po pokładzie (zrobione).**
+   - Tratwa dołącza tą burtą, którą leży bliżej. Kosztuje to 2 liny. Kadłub, ładunek, paliwo i zapasy się sumują, a wiosła, które znalazłyby się w środku, wracają jako materiały. Największa tratwa ma 10 na 6 pól.
+   - Od 9 pól pokładu na morzu jest przycisk „Po pokładzie”. Tratwa bez sternika powoli staje.
+   - Z pokładu łowi się wędką albo włócznią i można celować. Rzucona włócznia jest na lince i wraca do ręki.
+   - Zamówienie właściciela: Dwie tratwy ustawione obok siebie można połączyć w jedną większą. Po dużej tratwie chodzi się także na morzu, łowi z niej ryby i rzuca włócznią.
    - **Zaraz potem: swobodne nurkowanie i obrona w wodzie (zamówienie właściciela).**
      - Nurkuje się bez przycisku „Nurkuj”: pływak schodzi pod wodę, gdy płynie i patrzy w dół.
      - Pod wodą nie ma strzałek góra i dół. Płynie się tam, gdzie patrzy gracz.

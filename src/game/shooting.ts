@@ -1,3 +1,4 @@
+import { walkable } from "./coupling";
 import { LIGHT } from "./data/balance";
 import type { HazardKind } from "./data/hazards";
 import { items } from "./data/items";
@@ -7,10 +8,15 @@ import { addItem, bagRoom, chance, countItem, put, removeItem, takeTurn, useTool
 
 // Strzelanie i rzucanie. Lot pocisku liczy świat, a tu jest to, co ubywa, trafia i zostaje na ziemi.
 
+/** Czy gracz stoi na pokładzie, z którego da się rzucać. Broń jest wtedy na lince i wraca do ręki. */
+export function onBigRaft(state: GameState): boolean {
+  const raft = state.sailing === null || state.dive ? undefined : state.boats[state.sailing];
+  return raft !== undefined && walkable(raft);
+}
 /** Broń w ręce, z której da się teraz strzelić albo którą da się rzucić. */
 export function readyShooter(state: GameState): Shooter | null {
   const shooter = state.hand && shooters[state.hand];
-  if (!shooter || (state.sailing !== null && !state.dive) || ((state.dive || state.swimming) && !shooter.water)) return null;
+  if (!shooter || (state.sailing !== null && !state.dive && !onBigRaft(state)) || ((state.dive || state.swimming) && !shooter.water)) return null;
   return countItem(state, shooter.ammo) > 0 || (shooter.fire && state.light > 0) ? shooter : null;
 }
 
@@ -23,10 +29,10 @@ export function shoot(state: GameState): TurnResult {
   return takeTurn(state, { work: 1, stamina: shooter?.stamina ?? 0, underwater: shooter?.water ?? false }, (turn) => {
     const { hand } = state;
     if (!shooter || !hand) return "cantHold";
-    if (state.sailing !== null && !state.dive) return "atSea";
+    if (state.sailing !== null && !state.dive && !onBigRaft(state)) return "atSea";
     if (!readyShooter(state)) return "noAmmo";
     const { ammo, rope, fire, wear } = shooter;
-    if (rope) return void turn.events.push({ type: "shot", itemId: ammo });
+    if (rope || (items[ammo].stack === 1 && onBigRaft(state))) return void turn.events.push({ type: "shot", itemId: ammo });
     if (fire) {
       // Zapalona pochodnia leci ta sama, a zgaszoną zapala się przed rzutem.
       const burns = Math.min(SHOOTING.burns, state.light > 0 ? state.light : LIGHT.torch);
@@ -51,6 +57,7 @@ export function landShot(state: GameState, shot: Dropped, { lost = false, struck
   return takeTurn(state, { underwater: true }, (turn) => {
     const { itemId } = shot, shooter = Object.values(shooters).find(({ ammo }) => ammo === itemId)!, single = items[itemId].stack === 1;
     if (shooter.rope) return void (struck && useTool(turn, itemId, items[itemId].wear?.hit ?? 0));
+    if (single && onBigRaft(state)) return void useTool(turn, itemId, struck ? items[itemId].wear?.hit ?? 0 : 1);
     if (lost) return void turn.events.push({ type: "shotLost", itemId });
     const one: Dropped = { ...shot };
     if (single) {

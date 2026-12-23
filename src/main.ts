@@ -3,7 +3,7 @@ import { crops, WELL } from "./game/data/crops";
 import { drinkFromWell, emptyBed, harvest, isThirsty, plant, plantable, waterBeds } from "./game/garden";
 import { daysLeft, isRipe } from "./game/growth";
 import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, leaveSite, paddle, drawWater, stepOn, wait, walk } from "./game/actions";
-import { POWER, CAMP_RANGE, CLOCK, COLLECTOR, DIVE, LIGHT, SEA, SLEEP, TIRED_SPEED, WORK, TOW } from "./game/data/balance";
+import { POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE, DIVE, LIGHT, SEA, SLEEP, TIRED_SPEED, WORK, TOW } from "./game/data/balance";
 import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores } from "./game/data/stores";
 import { insideKey, siteAt, sites } from "./game/data/sites";
@@ -16,11 +16,11 @@ import { planCraft } from "./game/crafting";
 import { recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
 import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
 import { boatNearby, buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaftPieces, nextRaftPieces, packFood, placeRaft, repairBoat, sail, sailHome } from "./game/sailing";
-import { DECK, deckSpots, hasEngine, builtTraits, finished, movedPlace, raftCost, raftParts, raftTemplates, seaworthy, type RaftTemplate } from "./game/raftPlan";
+import { DECK, deckCenter, deckSpots, hasEngine, helmCell, builtPlan, builtTraits, finished, movedPlace, raftCost, raftParts, raftTemplates, seaworthy, type RaftTemplate } from "./game/raftPlan";
 import { dismantleStore, putAway, putMaterials, takeOut } from "./game/storage";
 import { needsList, type Needs } from "./game/parts";
 import { buildHouse, changePlan, demolishHouse, houseCost, houseNearby, missingPieces, nextPieces, placeHouse, refit } from "./game/house";
-import { cellCenter, edgeParts, levelNames, materialOf, fromPlan, piecesOf, pieceType, wallsOf } from "./game/plan";
+import { cellCenter, edgeParts, levelNames, materialOf, fromPlan, toPlan, piecesOf, pieceType, wallsOf } from "./game/plan";
 import { newGame, placeKey, type HousePlan, type Place, type Position, type Raft, type RaftPlan, type Store } from "./game/state";
 import { containersNearby, countItem, countOwned, hasLight, houseCover, isNight, jobSeconds, slotsUsed, type Rejection, type TurnResult } from "./game/turn";
 import { outlineIsland } from "./world/outline";
@@ -943,8 +943,8 @@ function start(): void {
     element("angling").hidden = false;
     hud.setNotice("");
     // Kamera patrzy trochę z boku, żeby postać nie zasłaniała spławika.
-    const dx = at.x - player.x, dz = at.z - player.z;
-    view.lookAt(player, { x: player.x + dx * 0.94 + dz * 0.34, z: player.z + dz * 0.94 - dx * 0.34 });
+    const me = standing(), dx = at.x - me.x, dz = at.z - me.z;
+    view.lookAt(me, { x: me.x + dx * 0.94 + dz * 0.34, z: me.z + dz * 0.94 - dx * 0.34 });
     showFishing();
   }
   /** Pokazuje, co robi ryba, i kończy łowienie, gdy wszystko już wiadomo. */
@@ -977,7 +977,7 @@ function start(): void {
     if (!angling) return;
     const before = angling.now;
     angling.now = strikeFish(before, Math.random);
-    if (before.phase === "aim") view.strike(player, angling.at);
+    if (before.phase === "aim") view.strike(standing(), angling.at);
     if (before.phase === "wait" && before !== angling.now) hud.say("Za wcześnie. Ryba się spłoszyła, czekaj dalej.");
     showFishing();
   }
@@ -1026,7 +1026,10 @@ function start(): void {
   element("fish").addEventListener("click", () => fishAtSea());
   /** Miejsce na pokładzie, gdy gracz odszedł od steru dużej tratwy. Null, gdy steruje. */
   let onDeck: Position | null = null;
+  /** Gdzie naprawdę stoi postać: na morzu `player` to środek tratwy. */
+  const standing = (): Position => (onDeck && voyage ? fromPlan({ ...player, turn: voyage.heading }, onDeck) : player);
   const stroll = (on: boolean) => {
+    if (!on) takeAim(false);
     const raft = state.sailing === null ? undefined : state.boats[state.sailing];
     onDeck = on && raft && walkable(raft) ? deckCenter(raft.plan, helmCell(builtPlan(raft))) : null;
     element("stroll").setAttribute("aria-pressed", String(onDeck !== null));
@@ -1041,7 +1044,7 @@ function start(): void {
     if (!shoal || !voyage || busy || resting()) return;
     voyage = { ...voyage, speed: 0 };
     // Z pokładu łowi się przy tej burcie, bliżej której stoi gracz.
-    const side = onDeck && onDeck.x < 0 ? -1 : 1, from = onDeck ? fromPlan({ ...player, turn: voyage.heading }, onDeck) : player, aside = voyage.heading + (side * Math.PI) / 2;
+    const side = onDeck && onDeck.x < 0 ? -1 : 1, from = standing(), aside = voyage.heading + (side * Math.PI) / 2;
     goFishing(shoal, { x: from.x + Math.sin(aside) * 7, z: from.z + Math.cos(aside) * 7 });
   }
 
@@ -1085,7 +1088,7 @@ function start(): void {
   const flights: Flight[] = [];
   type Prey = Mark & { animal?: Animal; hazard?: { id: number; kind: HazardKind } };
   const takeAim = (on: boolean) => {
-    if (on === aiming || (on && (!readyShooter(state) || hauled))) return;
+    if (on === aiming || (on && (!readyShooter(state) || hauled || (state.sailing !== null && !state.dive && !onDeck)))) return;
     aiming = on;
     pullSince = null;
     document.body.classList.toggle("aiming", on);
@@ -1117,7 +1120,8 @@ function start(): void {
     return aimedAt(eye, way, all, range) ?? all.filter((one) => { const away = Math.hypot(one.x - player.x, one.z - player.z); return !under && away < 3.6 && (one.x - player.x) * way.x + (one.z - player.z) * way.z > away * 0.3; })[0] ?? null;
   };
   const solidAt = (x: number, y: number, z: number) => (under ? under.diver.solid({ x, y, z }) : world.walker.stopsShot(x, y, z));
-  const reachOf = (rope?: number) => rope ?? 45;
+  /** Harpun i włócznia rzucona z tratwy są na lince. */
+  const TETHER = 18, reachOf = (rope?: number) => rope ?? (onDeck && state.hand === "spear" ? TETHER : 45);
   /** Wypuszcza pocisk tam, gdzie patrzy celownik, albo w stworzenie tuż obok niego. */
   function release(): void {
     const draw = drawn(), shooter = readyShooter(state), now = performance.now() / 1000;
@@ -1130,7 +1134,7 @@ function start(): void {
     if (!apply(result) || !shot) return;
     loadedAt = now + shooter.load;
     const gravity = wet ? 0 : shooter.gravity;
-    flights.push({ ...from, ...launch(from, to, shooter.speed * pullOf(draw), gravity), itemId: shot.itemId, gravity, draw, gone: 0, range: shooter.rope ?? 200, wear: shot.wear, burns: shot.burns });
+    flights.push({ ...from, ...launch(from, to, shooter.speed * pullOf(draw), gravity), itemId: shot.itemId, gravity, draw, gone: 0, range: shooter.rope ?? (onDeck && shot.itemId === "spear" ? TETHER : 200), wear: shot.wear, burns: shot.burns });
     view.strike(player, to);
     if (!readyShooter(state)) takeAim(false);
   }
@@ -1731,7 +1735,7 @@ function start(): void {
     const movable = free && !busy && !placing && !aiming && loadNear();
     element("haul").hidden = !movable || hauled !== null || Boolean(herd?.hunters());
     document.body.dataset.haul = hauled ? `${hauled.kind}:${hauled.index}` : "";
-    element("aim").hidden = !aiming && (!free || busy || placing !== null || !readyShooter(state) || hauled !== null);
+    element("aim").hidden = !aiming && (!free || busy || placing !== null || !readyShooter(state) || hauled !== null || (state.sailing !== null && !state.dive && !onDeck));
     document.body.dataset.shots = `${flights.length}|${state.dropped.map(({ itemId }) => itemId).join(" ")}`;
     document.body.dataset.sneaking = String(sneaking);
     const aboard = state.sailing === null ? undefined : state.boats[state.sailing];

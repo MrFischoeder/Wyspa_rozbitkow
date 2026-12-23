@@ -17,6 +17,7 @@ import { createOcean, launchPoint, seaward } from "../src/world/ocean";
 import { createUnderwater } from "../src/world/underwater";
 import { createInterior, furnish } from "../src/world/interior";
 
+import { couple } from "../src/game/coupling";
 import { finished, raftTemplates, setDeck, toggleTop, traitsOf } from "../src/game/raftPlan";
 import { shoreProblem } from "../src/world/shore";
 import { raftOf, sleep as sleepThrough } from "../tests/helpers";
@@ -1414,18 +1415,20 @@ test("dzik goni gracza, a szkielet pada od ciosów", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
+/** Naciąga i wypuszcza strzał dużym przyciskiem. */
+const release = async (page: Page) => {
+  const action = page.locator("#action");
+  // Na wolnym komputerze przycisk pokazuje się dopiero po chwili.
+  await expect(action).toBeVisible({ timeout: 20_000 });
+  const { x, y, width, height } = (await action.boundingBox())!;
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(1100);
+  await page.mouse.up();
+};
 test("celowanie: łuk trafia dzika, a rzucona włócznia leży na ziemi", async ({ page }, info) => {
-  const errors = collectErrors(page), body = page.locator("body"), aim = page.locator("#aim"), action = page.locator("#action");
+  const errors = collectErrors(page), body = page.locator("body"), aim = page.locator("#aim");
   /** Naciąga i puszcza, aż coś poleci. */
-  const release = async () => {
-    // Na wolnym komputerze przycisk pokazuje się dopiero po chwili.
-    await expect(action).toBeVisible({ timeout: 20_000 });
-    const { x, y, width, height } = (await action.boundingBox())!;
-    await page.mouse.move(x + width / 2, y + height / 2);
-    await page.mouse.down();
-    await page.waitForTimeout(1100);
-    await page.mouse.up();
-  };
   await open(page, "&heks=1&x=95&z=128&kat=0&godzina=11&stwor=wildBoar&dalej=7&spokoj&mam=bow");
   await expect(aim).toBeVisible();
   expect((await aim.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -1434,13 +1437,13 @@ test("celowanie: łuk trafia dzika, a rzucona włócznia leży na ziemi", async 
   await expect(page.locator("#action-verb")).toHaveText("Strzel");
   await page.screenshot({ path: `test-results/celowanie-${info.project.name}.png` });
   await expect(async () => {
-    if ((await aim.getAttribute("aria-pressed")) === "true") await release();
+    if ((await aim.getAttribute("aria-pressed")) === "true") await release(page);
     expect(await page.locator("#log").textContent() + (await body.getAttribute("data-beasts"))!).toMatch(/dzik|dead/);
   }).toPass({ timeout: 60_000, intervals: [100] });
 
   await open(page, "&heks=1&x=95&z=128&kat=0&godzina=11&spokoj&mam=spear");
   await aim.click();
-  await release();
+  await release(page);
   await expect(body).toHaveAttribute("data-shots", "0|spear", { timeout: 30_000 });
   await expect(body).toHaveAttribute("data-hand", "");
   await expect(aim).toBeHidden();
@@ -1473,5 +1476,50 @@ test("krok milowy: nóż odkrywa nowe receptury", async ({ page }, info) => {
   for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
   expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.screenshot({ path: `test-results/kroki-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});
+
+test("dwie tratwy łączy się w jedną, a po pokładzie chodzi się na morzu", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body"), action = page.locator("#action"), stroll = page.locator("#stroll");
+  const shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
+  const spot = createWalker(field, items).clearSpot(beach, { x: -1, z: 0 }, 2)!, turn = -1.5;
+  const next = { x: spot.x + Math.cos(turn) * 5, z: spot.z - Math.sin(turn) * 5 };
+  await resume(page, { inventory: [{ id: "rope", quantity: 3 }, { id: "hammer", quantity: 1 }], boats: [raftOf("home", { ...spot, turn }), raftOf("home", { ...next, turn })] });
+  await page.locator("#bag-open").click();
+  await page.getByRole("tab", { name: "Tratwa" }).click();
+  await shot("dwie-tratwy");
+  await page.getByRole("button", { name: "Połącz tratwy" }).first().click();
+  await expect(page.locator("#log")).toContainText("Tratwy połączone. Razem mają 18 pól", { timeout: 60_000 });
+  await shot("polaczona-tratwa");
+
+  // Na morzu można zejść od steru, przejść się po pokładzie i łowić przy burcie.
+  const shore = launchPoint(ocean, { x: zoneCenter(16).x - 130, z: zoneCenter(16).z + 30 }), joined = couple(raftOf("home", { turn: 0 }), raftOf("home", { x: 5, turn: 0 }))!.raft;
+  await resume(page, { sailing: 0, position: shore, inventory: [{ id: "spear", quantity: 1 }], hand: "spear", boats: [joined] });
+  await expect(stroll).toBeVisible({ timeout: 45_000 });
+  await stroll.click();
+  await expect(stroll).toContainText("Do steru");
+  const from = await body.getAttribute("data-deck"), at = await position(page);
+  await page.keyboard.down("KeyW");
+  await expect.poll(() => body.getAttribute("data-deck"), { timeout: 20_000 }).not.toBe(from);
+  await page.keyboard.up("KeyW");
+  // Bez sternika tratwa stoi w miejscu.
+  expect(await position(page)).toEqual(at);
+  await shot("na-pokladzie");
+  await page.locator("#fish").click();
+  await expect(body).toHaveAttribute("data-fishing", /.+/);
+  await expect(action).toContainText("Rzuć");
+  await shot("wlocznia-z-tratwy");
+  await page.locator("#angling-stop").click();
+  // Rzucona włócznia jest na lince i wraca do ręki.
+  await page.locator("#aim").click();
+  await expect(page.locator("#aim")).toHaveAttribute("aria-pressed", "true");
+  await expect(action).toContainText("Rzuć");
+  await shot("celowanie-z-tratwy");
+  await release(page);
+  await expect(body).toHaveAttribute("data-hand", "spear");
+  await expect(stroll).toBeVisible();
+  await stroll.click();
+  await expect(page.locator("#aim")).toHaveAttribute("aria-pressed", "false");
+  await expect(stroll).toContainText("Po pokładzie");
   expect(errors).toEqual([]);
 });
