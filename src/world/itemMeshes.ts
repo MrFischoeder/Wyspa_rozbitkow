@@ -1,7 +1,7 @@
 import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
 import { createChest, createCoconut, createDriftwood, createFishSchool, createRock, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
 import { createBerryBush, createBush, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
-import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon, createCaveMouth, createCrate, createDartTrap, createExit, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createUrn } from "../models/sites";
+import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon, createCaveMouth, createBatteryBox, createCrate, createDartTrap, createExit, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createUrn } from "../models/sites";
 import { createRuinModel } from "../models/ruins";
 import { createSailRoll } from "../models/boats";
 import { createAirRack, createBuoy, createCoral, createDivingGear, createFunnel, createGoldChest, createKelp, createMast, createTimber } from "../models/sea";
@@ -17,7 +17,7 @@ export const NEAR = 55;
 /** Bliżej niż tyle metrów rzecz może rzucać cień w kadr, nawet gdy sama jest poza nim. */
 export const SHADED = 40;
 /** Te są za małe albo za płaskie, żeby ich cień było widać. */
-export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "flowers", "kelp", "coral", "shell", "stone", "coconut", "snake", "fish", "urn", "crate"]);
+export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "flowers", "kelp", "coral", "shell", "stone", "coconut", "snake", "fish", "urn", "crate", "batteryBox"]);
 
 /** Modele powstają dopiero, gdy na mapie jest dana rzecz. */
 export const itemModels: Record<ItemKind, () => Model[]> = {
@@ -53,6 +53,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   barrel: () => [{ near: createBarrel(), range: 60 }],
   strongbox: () => [{ near: createStrongbox(), range: 60 }],
   crate: () => [{ near: createCrate(), range: 60 }],
+  batteryBox: () => [{ near: createBatteryBox(), range: 40 }],
   locker: () => [{ near: createLocker(), range: 60 }],
   motor: () => [{ near: createMotor(), range: 60 }],
   spider: () => [{ near: createSpider(), range: 60 }],

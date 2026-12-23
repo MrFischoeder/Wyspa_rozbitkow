@@ -32,11 +32,14 @@ export type GameEvent =
   | { type: "siteLeft"; site: number }
   /** Zapala się następna pochodnia. */
   | { type: "torchLit"; left: number }
+  | { type: "batteryLoaded"; left: number }
   /** Woda zgasiła pochodnię. */
   | { type: "torchSoaked" }
   | { type: "held"; itemId: ItemId | null }
-  | { type: "lightLow"; minutes: number }
+  | { type: "lightLow"; minutes: number; flashlight?: true }
   | { type: "lightOut" }
+  /** Latarka bez baterii. */
+  | { type: "flashlightDead" }
   | { type: "itemFound"; itemId: ItemId; quantity: number; regrowDays?: number }
   | { type: "nothingFound" }
   | { type: "foodSpoiled"; itemId: ItemId; quantity: number; /** Zepsuło się w pojemniku, a nie przy graczu. */ stored?: boolean }
@@ -150,6 +153,10 @@ export function drain(turn: TurnResult, amount: number, cause: DamageCause): voi
 export const countIn = (list: readonly InventorySlot[], id: ItemId) => list.reduce((sum, slot) => (slot.id === id ? sum + slot.quantity : sum), 0);
 /** Ile sztuk gracz ma przy sobie. */
 export const countItem = (state: GameState, id: ItemId) => countIn(state.inventory, id);
+/** Czy latarka ma jeszcze prąd albo zapasową baterię. */
+export const canPower = (state: GameState) => state.charge > 0 || countItem(state, "battery") > 0;
+/** Czy gracz trzyma w ręce coś, co świeci. */
+export const hasLight = (state: GameState) => (state.hand === "flashlight" && state.charge > 0) || (state.hand === "torch" && state.light > 0);
 /** Ile miejsc zajmują rzeczy. Duży stos zajmuje kilka. */
 export const slotsUsed = (list: readonly InventorySlot[]) => list.reduce((sum, { id, quantity }) => sum + Math.ceil(quantity / items[id].stack), 0);
 /** Ile jeszcze sztuk zmieści się na liście, która ma podaną liczbę miejsc. */

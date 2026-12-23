@@ -9,7 +9,7 @@ import { weathers } from "../game/data/weather";
 import { islands, zoneAt } from "../game/data/zones";
 import type { NightRisk } from "../game/night";
 import type { GameState } from "../game/state";
-import { airLeft, bagSlots, bagUsed, canBreathe, canHold, countItem, hasLight, isNight, isSheltered, jobSeconds, type GameEvent, type Rejection } from "../game/turn";
+import { airLeft, bagSlots, bagUsed, canBreathe, canHold, canPower, countItem, hasLight, isNight, isSheltered, jobSeconds, type GameEvent, type Rejection } from "../game/turn";
 import { wreckAt } from "../game/data/wrecks";
 
 export const rejections: Partial<Record<Rejection, string>> = {
@@ -59,9 +59,11 @@ export function describe(event: GameEvent): string | null {
     case "tankOpened": return `🧯 Otwierasz butlę: ${DIVE.tank} s powietrza. ${event.left > 0 ? `Zostało butli: ${event.left}` : "To ostatnia!"}`;
     case "airLow": return `🫧 Powietrza na ${event.seconds} s. Wypływaj!`;
     case "torchLit": return `🔥 Zapalasz pochodnię. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatnia!"}`;
+    case "batteryLoaded": return `🔋 Wkładasz do latarki nową baterię. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatnia!"}`;
+    case "flashlightDead": return "🔦 Latarka nie świeci, brakuje baterii. Są w wojskowych skrzynkach.";
     case "torchSoaked": return "💦 Woda zgasiła pochodnię.";
     case "held": return event.itemId ? `✊ W ręce: ${items[event.itemId].icon} ${items[event.itemId].name.toLowerCase()}` : "Masz pustą rękę.";
-    case "lightLow": return `Pochodnia zaraz zgaśnie: ${event.minutes} min.`;
+    case "lightLow": return `${event.flashlight ? "Bateria zaraz się wyczerpie" : "Pochodnia zaraz zgaśnie"}: ${event.minutes} min.`;
     case "lightOut": return "🌑 Nie masz światła! Zrób pochodnię: 1 drewno i 1 liść.";
     case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}${event.regrowDays ? ` · ${event.itemId === "fish" ? "ryby wrócą" : "odrośnie"} za ${event.regrowDays} dni` : ""}`;
     case "foodSpoiled": return `${event.stored ? "W pojemnikach zepsuło się" : "Zepsuło się w nocy"}: ${items[event.itemId].icon} ${items[event.itemId].name} × ${event.quantity}`;
@@ -113,7 +115,7 @@ export const useVerb = (id: ItemId) => (items[id].restores?.hunger ? "Zjedz" : i
 const LOW = 25;
 
 /** Czy jest ciemno, a gracz ma przy sobie światło, którego nie trzyma. */
-export const canLight = (state: GameState) => (isNight(state) || state.site !== null) && !hasLight(state) && state.sailing === null && !state.swimming && (canHold(state, "torch") || canHold(state, "flashlight"));
+export const canLight = (state: GameState) => (isNight(state) || state.site !== null) && !hasLight(state) && state.sailing === null && !state.swimming && (canHold(state, "torch") || (canHold(state, "flashlight") && canPower(state)));
 
 /** Ile potrwa praca na ekranie, np. „10 s”. */
 export const duration = (work: number) => `${Math.max(1, Math.round(jobSeconds(work)))} s`;

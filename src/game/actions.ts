@@ -1,4 +1,4 @@
-import { DARK, DIVE, DRINK_THIRST, PADDLE, WORK } from "./data/balance";
+import { DARK, DIVE, DRINK_THIRST, LIGHT, PADDLE, WORK } from "./data/balance";
 import { hazards, type HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
 import { gatherNodes, type NodeKind } from "./data/nodes";
@@ -7,7 +7,7 @@ import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { addItem, burnLight, canHold, chance, changeStat, countItem, damage, energyCost, hasLight, hasNearby, keepsBackpack, randomInt, removeItem, spend, takeTurn, type TurnResult } from "./turn";
+import { addItem, burnLight, canHold, canPower, chance, changeStat, countItem, damage, energyCost, hasLight, hasNearby, keepsBackpack, randomInt, removeItem, spend, takeTurn, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number): TurnResult {
@@ -60,7 +60,7 @@ export function enterSite(state: GameState, site: number): TurnResult {
     turn.state.site = site;
     turn.events.push({ type: "siteEntered", site });
     // Do ciemnego wnętrza gracz sam bierze światło. Potem może je zamienić na broń.
-    if (!hasLight(state)) turn.state.hand = (["flashlight", "torch"] as const).find((id) => canHold(state, id)) ?? state.hand;
+    if (!hasLight(state)) turn.state.hand = (["flashlight", "torch"] as const).find((id) => canHold(state, id) && (id === "torch" || canPower(state))) ?? state.hand;
     burnLight(turn, 0);
     if (!hasLight(turn.state)) turn.events.push({ type: "lightOut" });
   });
@@ -111,6 +111,8 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     const bonus = tools.reduce((sum, tool) => sum + (tool?.quantity?.[node.kind] ?? 0), 0);
     const quantity = randomInt(turn, min, max) + bonus;
     if (!addItem(turn, itemId, quantity)) return "inventoryFull";
+    // Znaleziona latarka ma w środku świeżą baterię.
+    if (itemId === "flashlight") turn.state.charge = LIGHT.battery;
     turn.state.gathered[key] = [...taken, node.id];
     if (regrowDays !== undefined) turn.state.regrowing.push({ zone: key, id: node.id, day: turn.state.day + regrowDays });
     turn.events.push({ type: "itemFound", itemId, quantity, ...(regrowDays !== undefined && { regrowDays }) });

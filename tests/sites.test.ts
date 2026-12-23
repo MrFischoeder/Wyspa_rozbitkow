@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { craft, drink, enterSite, gather, leaveSite, enterZone, stepOn, walk } from "../src/game/actions";
+import { craft, drink, enterSite, gather, hold, leaveSite, enterZone, stepOn, walk } from "../src/game/actions";
 import { CLOCK, DARK, LIGHT } from "../src/game/data/balance";
 import { gatherNodes } from "../src/game/data/nodes";
 import { hazards, type HazardKind } from "../src/game/data/hazards";
@@ -43,10 +43,31 @@ describe("wchodzenie i światło", () => {
     expect(out.state.light).toBe(0);
     expect(eventsOf(out, "lightOut")).toHaveLength(1);
   });
-  it("latarka świeci bez końca i oszczędza pochodnie", () => {
-    const state = walk(game({ hand: "flashlight", site: 0, light: 20, inventory: [{ id: "flashlight", quantity: 1 }, ...torches(1)] }), 60).state;
-    expect(state.light).toBe(20);
+  const lamp = (batteries = 0) => [{ id: "flashlight" as const, quantity: 1 }, ...(batteries ? [{ id: "battery" as const, quantity: batteries }] : [])];
+  it("latarka oszczędza pochodnie, a baterię zużywa tylko w ciemności", () => {
+    const state = walk(game({ hand: "flashlight", site: 0, light: 20, charge: 100, inventory: [...lamp(), ...torches(1)] }), 60).state;
+    expect(state).toMatchObject({ light: 20, charge: 40 });
     expect(hasLight(state)).toBe(true);
+    expect(walk(game({ hand: "flashlight", charge: 100, inventory: lamp() }), 60).state.charge).toBe(100);
+    expect(LIGHT.battery).toBeGreaterThanOrEqual(LIGHT.torch * 3);
+  });
+  it("nowa bateria wchodzi sama, a bez niej latarka gaśnie", () => {
+    const next = walk(game({ hand: "flashlight", site: 0, charge: 10, inventory: lamp(1) }), 15);
+    expect(next.state).toMatchObject({ charge: LIGHT.battery - 5, inventory: lamp() });
+    expect(eventsOf(next, "batteryLoaded")).toEqual([{ type: "batteryLoaded", left: 0 }]);
+    expect(eventsOf(walk(game({ hand: "flashlight", site: 0, charge: LIGHT.low + 2, inventory: lamp() }), 5), "lightLow")).toHaveLength(1);
+    const dead = walk(game({ hand: "flashlight", site: 0, charge: 3, inventory: lamp() }), 5);
+    expect(hasLight(dead.state)).toBe(false);
+    expect(eventsOf(dead, "flashlightDead")).toHaveLength(1);
+    expect(eventsOf(walk(dead.state, 5), "flashlightDead")).toHaveLength(0);
+    expect(rejection(gather(dead.state, { id: 3, kind: "tar" }))).toBe("tooDark");
+    // Po włożeniu do ręki latarka od razu dostaje baterię.
+    expect(hold(game({ site: 0, inventory: lamp(1) }), "flashlight").state).toMatchObject({ charge: LIGHT.battery, inventory: lamp() });
+  });
+  it("znaleziona latarka ma baterię, a do ciemnego wnętrza gracz bierze to, co świeci", () => {
+    expect(gather(game({ hand: "torch", zone: 14, site: 3, light: 60, inventory: torches(1) }), { id: 1, kind: "locker" }).state.charge).toBe(LIGHT.battery);
+    expect(enterSite(game({ inventory: [...lamp(), ...torches(1)] }), 0).state.hand).toBe("torch");
+    expect(enterSite(game({ charge: 5, inventory: [...lamp(), ...torches(1)] }), 0).state.hand).toBe("flashlight");
   });
   it("po ciemku łatwo się potknąć, a ze światłem nie", () => {
     const falls = seeds(1000).map((rng) => eventsOf(walk(game({ site: 0, rng, inventory: [] }), 1), "damaged")).flat();

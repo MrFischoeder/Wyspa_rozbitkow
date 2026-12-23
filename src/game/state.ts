@@ -108,6 +108,8 @@ export interface GameState {
   air: number;
   /** Ile minut będzie się jeszcze palić zapalona pochodnia. */
   light: number;
+  /** Ile minut będzie jeszcze świecić bateria włożona do latarki. */
+  charge: number;
   /** Broń albo światło w ręce. Ręka jest jedna. */
   hand: ItemId | null;
   /** Gracz płynie wpław po morzu. */
@@ -160,6 +162,7 @@ export function newGame(seed: number): GameState {
     dive: null,
     air: 0,
     light: 0,
+    charge: 0,
     hand: null,
     swimming: false,
     tunnel: null,

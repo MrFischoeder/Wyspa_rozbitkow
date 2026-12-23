@@ -3,7 +3,7 @@ import { animals, nightAnimals, PROTECTION, type AnimalId } from "./data/animals
 import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { zoneAt } from "./data/zones";
-import { chance, changeStat, countIn, countItem, damage, hasNearby, houseCover, isNight, isSheltered, randomInt, removeItem, takeFrom, type TurnResult } from "./effects";
+import { chance, changeStat, countIn, countItem, damage, hasLight, hasNearby, houseCover, isNight, isSheltered, randomInt, removeItem, takeFrom, type TurnResult } from "./effects";
 import type { GameState } from "./state";
 import { rollWeather } from "./weather";
 
@@ -67,7 +67,7 @@ export function attackSleeper(turn: TurnResult, minutes: number): void {
 export function attackAwake(turn: TurnResult, before: GameState, minutes: number): void {
   const dark = nightMinutes(before, minutes), { state } = turn;
   if (dark === 0 || state.sailing !== null || state.swimming || state.site !== null || state.status !== "playing") return;
-  const risk = nightRisk(state, true), lit = state.hand === "flashlight" || (state.hand === "torch" && state.light > 0);
+  const risk = nightRisk(state, true), lit = hasLight(state);
   const whole = (risk.chance / 100) * (lit ? PROTECTION.lightChance : 1);
   if (whole > 0 && chance(turn, 100 * (1 - (1 - whole) ** ((dark / NIGHT_LENGTH) * PROTECTION.awakeFactor)))) strike(turn, risk);
 }

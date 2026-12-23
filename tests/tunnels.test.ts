@@ -4,7 +4,7 @@ import { DIVE, LIGHT } from "../src/game/data/balance";
 import { sites } from "../src/game/data/sites";
 import { holdBreath } from "../src/game/diving";
 import { loadGame, SAVE_VERSION } from "../src/game/save";
-import { airLeft, canBreathe } from "../src/game/turn";
+import { airLeft, canBreathe, hasLight } from "../src/game/turn";
 import { WADE_DEPTH } from "../src/world/field";
 import type { Point } from "../src/world/hex";
 import { createInterior, FLOOR, furnish, TILE } from "../src/world/interior";
@@ -21,7 +21,6 @@ describe("oddech w zalanym tunelu", () => {
     expect(eventsOf(result, "torchSoaked")).toHaveLength(1);
     expect(enterWater(result.state, false).state).toMatchObject({ swimming: false, tunnel: null });
     expect(enterWater(game(), true).state).toMatchObject({ swimming: true, tunnel: null });
-    expect(LIGHT.torch).toBeGreaterThan(0);
   });
   it("pod skałą ubywa powietrza, także z rurką, a przy powierzchni szybko wraca", () => {
     const under = holdBreath({ ...wet, inventory: [{ id: "snorkel", quantity: 1 }] }, 15, true).state;
@@ -35,8 +34,13 @@ describe("oddech w zalanym tunelu", () => {
     const saved = holdBreath({ ...wet, inventory: [{ id: "airTank", quantity: 1 }] }, DIVE.lungs + 3, true);
     expect(saved.state).toMatchObject({ health: 100, air: DIVE.tank - 3, inventory: [] });
   });
+  it("latarka świeci także w wodzie", () => {
+    const state = paddle({ ...wet, hand: "flashlight", charge: 60, inventory: [{ id: "flashlight", quantity: 1 }] }, 10, true).state;
+    expect(state.charge).toBe(50);
+    expect(hasLight(state)).toBe(true);
+  });
   it("w wodzie nic się nie zbiera, burza nie sięga, a poza tunelem nie ma wstrzymywania oddechu", () => {
-    expect(rejection(gather({ ...wet, hand: "flashlight", inventory: [{ id: "flashlight", quantity: 1 }] }, { id: 3, kind: "tar" }))).toBe("swimming");
+    expect(rejection(gather({ ...wet, hand: "flashlight", charge: 9, inventory: [{ id: "flashlight", quantity: 1 }] }, { id: 3, kind: "tar" }))).toBe("swimming");
     expect(paddle({ ...wet, weather: "storm" }, 10, true).state.energy).toBe(paddle({ ...wet, weather: "sunny" }, 10, true).state.energy);
     expect(rejection(holdBreath(inside, 1, true))).toBe("notHere");
   });
@@ -44,6 +48,9 @@ describe("oddech w zalanym tunelu", () => {
     const load = (state: unknown, version = SAVE_VERSION) => loadGame({ getItem: () => JSON.stringify({ version, state }), setItem: () => {}, removeItem: () => {} });
     const { tunnel: _tunnel, ...before } = game();
     expect(load(before, 17)?.tunnel).toBeNull();
+    const { charge: _charge, ...unpowered } = game();
+    expect(load(unpowered, 18)?.charge).toBe(0);
+    expect(load({ ...unpowered, inventory: [{ id: "flashlight", quantity: 1 }] }, 18)?.charge).toBe(LIGHT.battery);
     expect(load(wet)).toEqual(wet);
     for (const tunnel of [null, { breath: 99, under: false }, { breath: 5 }]) expect(load({ ...wet, tunnel })).toBeNull();
     expect(load({ ...inside, tunnel: { breath: 5, under: false } })).toBeNull();

@@ -12,7 +12,7 @@ import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -41,7 +41,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -74,6 +74,9 @@ const withBites = (old: unknown) => (isRecord(old) ? { ...old, bitten: false } :
 
 /** Od wersji 18 są zalane tunele. */
 const withTunnels = (old: unknown) => (isRecord(old) ? { ...old, tunnel: null } : null);
+
+/** Od wersji 19 latarka działa na baterie. Kto już ją ma, dostaje pełną. */
+const withBatteries = (old: unknown) => (isRecord(old) ? { ...old, charge: JSON.stringify(old).includes(`"flashlight"`) ? LIGHT.battery : 0 } : null);
 
 /** Dawne typy łodzi: wytrzymałość kadłuba i plan, w który się zamieniają. */
 const oneSail = toggleTop(raftTemplates.small.plan, deckAt(1, 4), "sail");
@@ -224,6 +227,7 @@ function isPlayableState(value: unknown): value is GameState {
     (value.dive === null || (value.sailing !== null && isRecord(value.dive) && isInt(value.dive.wreck, 0, wrecks.length - 1) && isNumber(value.dive.y, -100, 0) && isNumber(value.dive.breath, -1, DIVE.lungs) && isPosition(value.dive.from))) &&
     isNumber(value.air, 0, DIVE.tank) &&
     isNumber(value.light, 0, LIGHT.torch) &&
+    isNumber(value.charge, 0, LIGHT.battery) &&
     (value.hand === null || (typeof value.hand === "string" && Object.hasOwn(items, value.hand) && canHold(value as unknown as GameState, value.hand as ItemId))) &&
     typeof value.bitten === "boolean" &&
     (value.swimming === false || (value.swimming === true && value.sailing === null)) &&

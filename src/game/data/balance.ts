@@ -52,6 +52,8 @@ export const WORK = { drink: 5, packFood: 2, site: 5, repair: 15, embark: 5, lan
 export const LIGHT = {
   /** Tyle minut pali się jedna pochodnia, czyli trochę ponad dwie minuty marszu. W dzień na zewnątrz jest zgaszona. */
   torch: 150,
+  /** Bateria w latarce starcza na cztery pochodnie. */
+  battery: 600,
   /** Od tylu minut gra ostrzega, że światło się kończy. */
   low: 30,
 };

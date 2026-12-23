@@ -4,7 +4,7 @@ export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "cannedFood" | "medkit"
   | "wood" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
   | "axe" | "fishingRod" | "knife" | "torch" | "spear" | "flashlight" | "compass"
-  | "snorkel" | "airTank" | "fins" | "backpack";
+  | "snorkel" | "airTank" | "fins" | "backpack" | "battery";
 
 export interface Item {
   name: string;
@@ -53,10 +53,11 @@ export const items: Record<ItemId, Item> = {
   knife: { name: "Nóż", icon: "🔪", category: "tool", stack: 1, hold: 0.9, purpose: "Więcej lian i liści. Wystarczy mieć go przy sobie.", gatherBonus: { quantity: { leafPlant: 1, vine: 1 } } },
   torch: { name: "Pochodnia", icon: "🔥", category: "tool", stack: 6, hold: "light", purpose: "Trzymana w ręce świeci w ciemności: nocą, w jaskiniach i ruinach. Woda ją gasi." },
   spear: { name: "Włócznia", icon: "🔱", category: "tool", stack: 1, hold: 0.5, purpose: "Trzymana w ręce o połowę zmniejsza rany od zwierząt." },
-  flashlight: { name: "Latarka", icon: "🔦", category: "tool", stack: 1, hold: "light", purpose: "Trzymana w ręce świeci w ciemności i się nie wypala." },
+  flashlight: { name: "Latarka", icon: "🔦", category: "tool", stack: 1, hold: "light", purpose: "Trzymana w ręce świeci w ciemności, także pod wodą. Potrzebuje baterii." },
   compass: { name: "Kompas", icon: "🧭", category: "tool", stack: 1, purpose: "Znasz kurs, więc na drogę wystarczy mniej jedzenia." },
   snorkel: { name: "Rurka do nurkowania", icon: "🤿", category: "tool", stack: 1, purpose: "Oddychasz przez nią do 3 metrów pod wodą." },
   airTank: { name: "Butla tlenowa", icon: "🧯", category: "tool", stack: 3, purpose: "Daje 75 sekund powietrza. Otwiera się sama, gdy pod wodą skończy się wdech." },
   fins: { name: "Płetwy", icon: "🐸", category: "tool", stack: 1, purpose: "Pływasz szybciej o prawie połowę." },
   backpack: { name: "Plecak", icon: "🎒", category: "tool", stack: 1, purpose: "8 dodatkowych miejsc na rzeczy. Sam nie zajmuje miejsca." },
+  battery: { name: "Bateria", icon: "🔋", category: "material", stack: 6, purpose: "Do latarki. Wymienia się sama, gdy poprzednia się wyczerpie." },
 };

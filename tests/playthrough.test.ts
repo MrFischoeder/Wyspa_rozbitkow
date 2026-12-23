@@ -141,7 +141,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
 
   const goals: RecipeId[] = (["axe", "knife", "backpack"] as const).filter((id) => !has(id) && (id !== "backpack" || bagUsed(state) >= SLOTS.pockets - 2));
   const wantsCloth = afloat && missing("sailcloth") > 0;
-  if (goals.length === 0 && (missing("tar") > 0 || missing("sailcloth") > 0) && has("torch") < 3 && has("flashlight") === 0) goals.push("torch");
+  if (goals.length === 0 && (missing("tar") > 0 || missing("sailcloth") > 0) && has("torch") < 3 && (has("flashlight") === 0 || (state.charge < 200 && has("battery") === 0))) goals.push("torch");
   if (wantsCamp && !afloat && !state.buildings.some((b) => b.id === "shelter")) goals.push("shelter");
   if (wantsCamp && !afloat && !state.buildings.some((b) => b.id === "campfire")) goals.push("campfire");
   if (inJungle) for (const goal of goals) {

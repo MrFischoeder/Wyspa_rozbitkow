@@ -4,7 +4,7 @@ import type { ItemId } from "./items";
 /** Rzeczy na mapie, które można zabrać. */
 export type NodeKind = "palm" | "tree" | "mahogany" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
   // Tylko we wnętrzach.
-  | "sailRoll" | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker" | "motor"
+  | "sailRoll" | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker" | "motor" | "batteryBox"
   // Tylko na dnie morza.
   | "goldChest" | "airRack" | "divingGear" | "timber";
 
@@ -50,9 +50,10 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   altar: { name: "Ołtarz", action: "Zabierz", work: 10, effort: "light", gives: ["obsidian"], min: 1, max: 1 },
   barrel: { name: "Beczka", action: "Otwórz", work: 5, effort: "light", gives: ["rope", "tar", "water"], min: 1, max: 1 },
   strongbox: { name: "Skrzynia kapitana", action: "Otwórz", work: 10, effort: "light", gives: ["compass"], min: 1, max: 1 },
-  crate: { name: "Skrzynka wojskowa", action: "Otwórz", work: 5, effort: "light", gives: ["cannedFood", "cannedFood", "medkit"], min: 1, max: 1 },
+  crate: { name: "Skrzynka wojskowa", action: "Otwórz", work: 5, effort: "light", gives: ["cannedFood", "cannedFood", "medkit", "battery"], min: 1, max: 1 },
   locker: { name: "Szafka oficera", action: "Otwórz", work: 10, effort: "light", gives: ["flashlight"], min: 1, max: 1 },
   motor: { name: "Silnik z ciężarówki", action: "Odkręć", work: 45, effort: "hard", gives: ["engine"], min: 1, max: 1 },
+  batteryBox: { name: "Pudło baterii", action: "Otwórz", work: 5, effort: "light", gives: ["battery"], min: 2, max: 3 },
   goldChest: { name: "Skrzynia ze skarbem", action: "Otwórz", work: 5, effort: "light", gives: ["gold"], min: 8, max: 15 },
   airRack: { name: "Butla tlenowa", action: "Zabierz", work: 2, effort: "light", gives: ["airTank"], min: 1, max: 1 },
   divingGear: { name: "Płetwy nurka", action: "Zabierz", work: 2, effort: "light", gives: ["fins"], min: 1, max: 1 },

@@ -42,6 +42,11 @@ export const createStrongbox = (): BufferGeometry => merge([
 export const createCrate = (): BufferGeometry => merge([
   box(0.95, 0.55, 0.65, c.army, [0, 0.3, 0]), box(1, 0.12, 0.7, c.armyDark, [0, 0.62, 0]), box(0.3, 0.2, 0.02, c.sail, [0, 0.33, 0.335]), box(0.08, 0.6, 0.68, c.armyDark, [-0.36, 0.3, 0]), box(0.08, 0.6, 0.68, c.armyDark, [0.36, 0.3, 0]),
 ]);
+/** Otwarte pudełko z bateriami. */
+export const createBatteryBox = (): BufferGeometry => merge([
+  box(0.6, 0.06, 0.42, c.armyDark, [0, 0.03, 0]), box(0.6, 0.26, 0.05, c.army, [0, 0.16, 0.19]), box(0.6, 0.26, 0.05, c.army, [0, 0.16, -0.19]), box(0.05, 0.26, 0.42, c.army, [-0.28, 0.16, 0]), box(0.05, 0.26, 0.42, c.army, [0.28, 0.16, 0]),
+  ...[-0.17, 0, 0.17].flatMap((x) => [-0.09, 0.09].flatMap((z) => [part(new CylinderGeometry(0.065, 0.065, 0.26, 8), c.iron, { at: [x, 0.2, z] }), part(new CylinderGeometry(0.067, 0.067, 0.08, 8), c.gold, { at: [x, 0.31, z] })])),
+]);
 export const createLocker = (): BufferGeometry => merge([
   box(1, 1.9, 0.6, c.concreteDark, [0, 0.97, 0]), box(0.44, 1.7, 0.05, c.army, [-0.23, 0.97, 0.31]), box(0.44, 1.7, 0.05, c.army, [0.23, 0.97, 0.31]), box(0.06, 0.2, 0.08, c.gold, [0.06, 1, 0.36]), box(0.3, 0.04, 0.07, c.darkness, [-0.23, 1.6, 0.33]), box(0.3, 0.04, 0.07, c.darkness, [0.23, 1.6, 0.33]),
 ]);

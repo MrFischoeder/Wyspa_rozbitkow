@@ -212,7 +212,7 @@ describe("ataki na czuwającego", () => {
     for (const step of [1, 5, 60]) expect(Math.abs(awake({}, step) - expected(chance))).toBeLessThan(7);
   });
   it("światło w ręce pomaga, a pełny obóz chroni całkowicie", () => {
-    expect(Math.abs(awake({ hand: "flashlight", inventory: [{ id: "flashlight", quantity: 1 }] }) - expected(animals.panther.chance * PROTECTION.lightChance))).toBeLessThan(7);
+    expect(Math.abs(awake({ hand: "flashlight", charge: 600, inventory: [{ id: "flashlight", quantity: 1 }] }) - expected(animals.panther.chance * PROTECTION.lightChance))).toBeLessThan(7);
     // Latarka w plecaku nie pomaga.
     expect(Math.abs(awake({ inventory: [{ id: "flashlight", quantity: 1 }] }) - expected(animals.panther.chance))).toBeLessThan(7);
     expect(awake({ buildings: placed(1, "both") })).toBe(0);
