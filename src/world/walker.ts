@@ -192,6 +192,9 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
         if (!allowed(from, safe)) return from;
         Object.assign(to, safe);
       }
+      // Beczka przy ścianie podziemi nie może przepchnąć postaci na drugą stronę ściany.
+      const waist = field.heightAt(from.x, from.z) + 1;
+      if (field.solid(to.x, waist, to.z) && !field.solid(from.x, waist, from.z)) return from;
       if (homes.length === 0) return field.keep(to, BODY);
       const at = settle(to);
       return at.level ? at : field.keep(at, BODY);
