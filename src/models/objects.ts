@@ -214,6 +214,11 @@ export interface Castaway {
   lie(time: number): void;
   /** Koniec nurkowania albo snu. */
   dryOff(): void;
+  /**
+   * Widok z oczu postaci, wołany po ustawieniu pozy: głowy i tułowia nie widać, a ręce są tam, gdzie sięga wzrok.
+   * `spread` to odstęp rąk od środka ekranu, `pitch` pochylenie wzroku, a `rest` znaczy, że ręce nic teraz nie robią.
+   */
+  ownEyes(eyes: { spread: number; pitch: number; rest: boolean } | null): void;
   /** Koniec pracy: siekiera znika z ręki, a postać się prostuje. */
   relax(): void;
 }
@@ -237,7 +242,7 @@ export function createCastaway(): Castaway {
     ...[-0.15, 0.15].map((x) => part(new BoxGeometry(0.06, 0.62, 0.05), palette.trunkDark, { at: [x, 1.08, 0.27], rotate: [-0.08, 0, 0] })),
   ]);
   const torso = mesh(plain);
-  let bag = false, crouched = false;
+  let bag = false, crouched = false, inside = false;
   body.add(torso);
   const hat = mesh(merge([
     part(new CylinderGeometry(0.5, 0.54, 0.06, 8), palette.hat, { at: [0, 1.76, 0] }),
@@ -250,7 +255,8 @@ export function createCastaway(): Castaway {
     part(new IcosahedronGeometry(0.12, 0), palette.trunkDark, { at: [0.05, 1.9, -0.02] }),
   ]));
   hair.visible = false;
-  body.add(hat, hair);
+  const head = new Group().add(hat, hair);
+  body.add(head);
   const limb = (x: number, y: number, length: number, radius: number, color: number) => {
     const pivot = new Group();
     pivot.position.set(x, y, 0);
@@ -272,7 +278,8 @@ export function createCastaway(): Castaway {
     leg.add(flipper);
     return flipper;
   });
-  body.add(snorkel, tank);
+  head.add(snorkel);
+  body.add(tank);
   const wear = (gear: DivingGear) => {
     snorkel.visible = gear.snorkel;
     tank.visible = gear.tank;
@@ -421,6 +428,26 @@ export function createCastaway(): Castaway {
       for (const arm of arms) arm.rotation.set(-1.35, 0, 0);
       body.rotation.x = 0.3;
       if (armed) armed.mesh.visible = false;
+    },
+    ownEyes(eyes) {
+      const on = eyes !== null;
+      if (on !== inside) {
+        inside = on;
+        head.visible = torso.visible = !on;
+        tank.position.y = on ? -9 : 0;
+        for (const leg of legs) leg.visible = !on;
+        arms.forEach((arm, i) => { arm.position.set(i ? 0.33 : -0.33, 1.32, 0); arm.scale.setScalar(on ? 0.62 : 1); });
+      }
+      if (!eyes) return;
+      body.rotation.x = body.position.y = 0;
+      arms.forEach((arm, i) => {
+        // Pusta ręka zwisa poza kadrem, a trzymaną rzecz widać z boku.
+        if (eyes.rest) arm.rotation.set((i ? armed : held) ? arm.rotation.x + 0.12 : 0, 0, 0);
+        // Z oczu broń jest po prawej stronie ekranu, a światło po lewej.
+        arm.position.set((i ? -1 : 1) * eyes.spread, 1.3 - Math.sin(eyes.pitch) * 0.3, 0.34);
+        arm.rotation.z *= -1;
+        arm.rotation.x += eyes.pitch * 0.9;
+      });
     },
     crouch(on) {
       crouched = on;

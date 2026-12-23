@@ -259,7 +259,9 @@ body.placing :is(#sleep, #bag-open) { display: none; }
 /* Skradanie i walka. */
 #sneak { position: fixed; right: calc(env(safe-area-inset-right) + var(--edge)); top: calc(var(--top) + 198px); min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--paper); color: var(--ink); font-weight: 700; }
 #sneak[aria-pressed="true"] { background: var(--ink); color: #ffd257; }
+#own-eyes { position: fixed; right: calc(env(safe-area-inset-right) + var(--edge) + 90px); top: calc(var(--top) + 148px); width: 44px; height: 44px; border-radius: 10px; background: var(--paper); color: var(--ink); font-size: 1.15rem; }
+#own-eyes[aria-pressed="true"] { background: #ffd257; }
 #action.charged { background: #ff8a3c; }
-:is(.cinematic, .asleep, .placing, .fishing) :is(#sneak, #dodge, #aim, #sight, #haul, #stroll) { display: none; }
+:is(.cinematic, .asleep, .placing, .fishing) :is(#own-eyes, #sneak, #dodge, #aim, #sight, #haul, #stroll) { display: none; }
 
 #stroll[aria-pressed="true"] { background: var(--ink); color: #ffd257; }

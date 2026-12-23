@@ -116,6 +116,9 @@ const siteProblems: Record<SiteProblem | ShoreProblem, string> = { farFromSea: "
 /** Godzina ostrzeżenia przed nocą. */
 const EVENING = CLOCK.dusk - 60;
 
+/** Pod tą nazwą przeglądarka pamięta wybrany widok. */
+const VIEW_KEY = "wyspa-rozbitkow-widok";
+
 /** Sama próba sięgnięcia do localStorage może się nie udać, więc robimy to dopiero w środku funkcji. */
 const browserStore: SaveStore = {
   getItem: (key) => localStorage.getItem(key),
@@ -1206,6 +1209,20 @@ function start(): void {
     view.setSneaking(on);
   };
   element("sneak").addEventListener("click", () => sneak(!sneaking));
+  // Wybór widoku zostaje w przeglądarce, a nie w zapisie gry, bo to ustawienie, a nie część rozgrywki.
+  let ownEyes = false;
+  try { ownEyes = localStorage.getItem(VIEW_KEY) === "oczy"; } catch { /* Bez pamięci przeglądarki gra zaczyna zza pleców. */ }
+  if (params.has("oczy")) ownEyes = true;
+  const chooseView = (on: boolean) => {
+    ownEyes = on;
+    element("own-eyes").setAttribute("aria-pressed", String(on));
+  };
+  chooseView(ownEyes);
+  const switchView = () => {
+    chooseView(!ownEyes);
+    try { localStorage.setItem(VIEW_KEY, ownEyes ? "oczy" : "plecy"); } catch { /* Wybór przepadnie po zamknięciu gry. */ }
+  };
+  element("own-eyes").addEventListener("click", switchView);
 
   /** Celowanie: `pullSince` to chwila, od której gracz naciąga cięciwę albo bierze zamach. */
   let aiming = false, pullSince: number | null = null, loadedAt = 0;
@@ -1403,6 +1420,7 @@ function start(): void {
   window.addEventListener("keydown", (e) => {
     if (e.repeat || e.target instanceof HTMLButtonElement || resting()) return;
     if (e.code === "KeyC" && !under) sneak(!sneaking);
+    if (e.code === "KeyV" && !e.repeat) switchView();
     if (e.code === "KeyQ") takeAim(!aiming);
     if (e.code === "Escape") takeAim(false);
     if (aiming && (e.code === "KeyE" || e.code === "Space")) pullSince = performance.now() / 1000;
@@ -1505,7 +1523,7 @@ function start(): void {
   if (saved) hud.say(`Wracasz do gry. Dzień ${state.day}.`);
   const touch = window.matchMedia("(pointer: coarse)").matches;
   goFullscreen(hud.say);
-  let hint = touch ? "Lewy kciuk: chodzenie. Przeciągnij po prawej stronie, żeby się rozejrzeć." : "WASD: chodzenie. Mysz: rozglądanie. E: akcja.";
+  let hint = touch ? "Lewy kciuk: chodzenie. Przeciągnij po prawej stronie, żeby się rozejrzeć." : "WASD: chodzenie. Mysz: rozglądanie. E: akcja. V: widok.";
 
   const goal = "Zbieraj patyki, włókna i kamienie. W plecaku jest księga receptur: zrobisz z nich nóż i siekierę, a potem obóz i tratwę. Napraw radio, postaw maszt i zasilanie, a wezwiesz ratunek.";
   let explained = state.stats.itemsCrafted > 0;
@@ -1716,9 +1734,12 @@ function start(): void {
   async function wakeUp(): Promise<void> {
     const eyes = element("eyes");
     eyes.hidden = false;
-    await pause(motion.matches ? 1200 : 4900);
-    // Wstaje, gdy powieki są zamknięte.
+    // Powieki są jeszcze zamknięte, więc widok może przejść z zewnątrz do oczu rozbitka.
+    view.setWaking(true);
     view.setAsleep(false);
+    await pause(motion.matches ? 1200 : 4900);
+    // Wstaje, gdy powieki znów są zamknięte. Potem widok wraca za plecy, chyba że gracz wybrał inaczej.
+    view.setWaking(false);
     busy = false;
     document.body.classList.remove("waking");
     if (state.heirs) hud.say("Budzisz się na plaży. Ktoś już tu był i zostawił obóz.");
@@ -1925,12 +1946,17 @@ function start(): void {
       if (!busy) { hud.setAction(null); hud.setNotice(""); }
     }
 
+    // Przy sterze żagiel i ściany tratwy zasłaniałyby morze, więc żegluje się zawsze zza pleców.
+    const steering = state.sailing !== null && !state.dive && !onDeck;
+    view.setOwnEyes(ownEyes && !steering && !placing && !farewell && !document.body.classList.contains("cinematic"));
     view.render(now / 1000, dt, under ? under.at : ride ? { ...player, y: mix(ride.low, ride.high, rideAt()) } : player, farewell ? 0 : moved);
     hud.setClock(view.shownMinute());
     if (!document.body.dataset.ready) {
       document.body.dataset.ready = "true";
       fade.classList.remove("on");
     }
+    element("own-eyes").hidden = !free || steering;
+    document.body.dataset.view = ownEyes ? "oczy" : "plecy";
     element("sneak").hidden = !free || busy || !canSneak();
     element("dodge").hidden = !free || busy || !canSneak() || !herd?.hunters();
     const movable = free && !busy && !placing && !aiming && loadNear();

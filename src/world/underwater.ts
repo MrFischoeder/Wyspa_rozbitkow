@@ -289,7 +289,7 @@ export function whereIs(item: FieldItem, sea: Underwater, time: number): Point3 
 }
 
 /** Kamera, która patrzy na postać lekko z góry, to jeszcze płynięcie prosto. */
-const LEVEL = 0.2;
+export const LEVEL = 0.2;
 /** Od takiego pochylenia kamery pływak na powierzchni nurkuje. */
 export const DIVE_LOOK = 0.55;
 /** Płynięcie tam, gdzie patrzy gracz. `y` to drążek (-1 do przodu), a `pitch` pochylenie kamery. Zwraca drążek w poziomie i siłę w pionie. */

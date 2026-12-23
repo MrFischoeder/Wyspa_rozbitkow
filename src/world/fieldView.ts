@@ -29,7 +29,7 @@ import { palette } from "./palette";
 import type { Voyage } from "./ocean";
 import { createDiveMesh, type DiveMesh } from "./diveMesh";
 import { createSky } from "./sky";
-import type { Underwater } from "./underwater";
+import { LEVEL, type Underwater } from "./underwater";
 import { createShotView } from "./shotView";
 import type { Flight, Spot } from "./projectiles";
 import { createFishingLine } from "./fishingLine";
@@ -103,6 +103,10 @@ export interface FieldView {
   resize(width: number, height: number): void;
   /** Obrót kamery w radianach. */
   look(yaw: number, pitch: number): void;
+  /** Widok z oczu postaci zamiast zza jej pleców. Scenki i sen zawsze widać z zewnątrz. */
+  setOwnEyes(on: boolean): void;
+  /** Przebudzenie z oczu rozbitka: `true` kładzie go na piasku, a `false` powoli go podnosi. */
+  setWaking(on: boolean): void;
   /** Pochylenie kamery: dodatnie patrzy w dół. */
   pitch(): number;
   /** Kamera wraca do patrzenia prosto. */
@@ -230,10 +234,12 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   let aiming: { item: ItemId; draw: number } | null = null, blaze: Dropped | null = null;
 
   const camera = new PerspectiveCamera(58, 1, 0.3, 5200);
-  let yaw = 0, pitch = 0.24, stride = 0, reach = DISTANCE;
+  let yaw = 0, pitch = 0.24, eyeLine = 1.62, crouched = false, stride = 0, reach = DISTANCE;
   let work: { chopping: boolean; time: number } | null = null, asleep = false;
   let falling: { item: FieldItem; time: number; tree: Mesh; axis: Vector3; done: () => void } | null = null;
   const drawn = { x: Infinity, z: 0, yaw: 0 }, shaded = { x: Infinity, z: 0, minute: 0 };
+  /** Widok z oczu: włączony przez gracza, w tej klatce, kąt, w który obraca się praca albo cios, i wstawanie po przebudzeniu od 0 do 1. */
+  let ownEyes = false, first = false, facing: number | null = null, low = false, rising: number | null = null;
   const eye = new Vector3(), look = new Vector3(), forward = new Vector3();
   const height = (p: Position) => Math.max(walker.footing(p), (field.waterAt?.(p.x, p.z) ?? 0) - 0.7);
   const houses: { home: Home; made: HouseMesh }[] = [];
@@ -455,6 +461,17 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       dome.intensity = 1.5 * light.ambient;
       ambient.intensity = 0.35 * light.ambient;
       const under = field.place === "dive" ? field : null;
+      const eyesNow = (ownEyes || rising !== null) && !asleep && !beastAttack;
+      if (eyesNow !== first) {
+        first = eyesNow;
+        // Po wyjściu z oczu kamera odjeżdża od postaci, zamiast przeskoczyć.
+        if (!first) { castaway.ownEyes(null); castaway.group.visible = true; reach = 0.6; if (!floating && !under) castaway.group.rotation.x = tilt = 0; }
+        pitch = first ? Math.min(1, pitch - LEVEL) : pitch + LEVEL;
+        camera.near = first ? 0.12 : 0.3;
+        camera.updateProjectionMatrix();
+        drawn.x = Infinity;
+      }
+      if (first && facing !== null) yaw += Math.atan2(Math.sin(facing + Math.PI - yaw), Math.cos(facing + Math.PI - yaw)) * Math.min(1, dt * 7);
       let y = under ? player.y ?? -1 : player.y ?? height(player);
       const onRuin = !under && !ship && walker.footing(player) > field.heightAt(player.x, player.z) + 0.1;
       if ((houses.length || onRuin) && !under && !ship) {
@@ -464,7 +481,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         camp.upstairs(Boolean(player.level) || !houses.some(({ home }) => home.cellAt(player) >= 0 && home.floorAt(player) !== null));
         const inside = houses.find(({ home }) => home.cellAt(player) >= 0 && home.floorAt(player) !== null)?.home;
         // Połączone domy odsłaniają się razem.
-        for (const { home, made } of houses) made.reveal(inside && (home === inside || (inside.house.plan.joints && home.house.plan.joints && home.base === inside.base && home.distance(player) < 12)) ? player : null, yaw);
+        for (const { home, made } of houses) made.reveal(inside && (home === inside || (inside.house.plan.joints && home.house.plan.joints && home.base === inside.base && home.distance(player) < 12)) && !first ? player : null, yaw);
       }
       stood = y;
       // Na głębokiej wodzie postać płynie po powierzchni.
@@ -591,7 +608,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         castaway.swim(stride, sideways > 0.001 || Math.abs(lift) > 0.001, diving.gear);
         depthBefore = y;
         const behind = turned + Math.PI - yaw, turn = Math.atan2(Math.sin(behind), Math.cos(behind));
-        if (!aiming && sideways > 0.001 && Math.abs(turn) < 2.2) yaw += turn * Math.min(1, dt * 0.9) * Math.min(1, sideways / dt / 3);
+        if (!aiming && !first && sideways > 0.001 && Math.abs(turn) < 2.2) yaw += turn * Math.min(1, dt * 0.9) * Math.min(1, sideways / dt / 3);
       } else if ((moved > 0.001 || afloat) && !ship) {
         const facing = Math.atan2(player.x - last.x, player.z - last.z), moving = moved > 0.001;
         if (moving && !load && Number.isFinite(facing) && last.x !== Infinity) turnTo(facing, Math.min(1, dt * (afloat ? 6 : 12)));
@@ -610,7 +627,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         }
         // Kamera sama powoli wraca za plecy, więc da się grać jednym kciukiem.
         const behind = castaway.group.rotation.y + Math.PI - yaw, turn = Math.atan2(Math.sin(behind), Math.cos(behind));
-        if (!aiming && Math.abs(turn) < 2.2) yaw += turn * Math.min(1, dt * 0.9) * Math.min(1, moved / dt / 3);
+        if (!aiming && !first && Math.abs(turn) < 2.2) yaw += turn * Math.min(1, dt * 0.9) * Math.min(1, moved / dt / 3);
       } else if (ship && aboard && strolled && Math.hypot(aboard.x - strolled.x, aboard.z - strolled.z) > 0.001) {
         const dx = aboard.x - strolled.x, dz = aboard.z - strolled.z;
         turnTo(Math.atan2(dx, dz) + ship.voyage.heading, Math.min(1, dt * 12));
@@ -630,6 +647,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       if (blow < BLOW_SECONDS) {
         blow += dt;
         castaway.strike(Math.min(1, blow / BLOW_SECONDS));
+        if (blow >= BLOW_SECONDS && !work) facing = null;
       }
       beasts.update(animals, now, height, reducedMotion());
 
@@ -650,9 +668,22 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       const nearest = free;
       if (inside) while (free < WALL_VIEW && blocked(free + 0.6)) free += 0.3;
       reach = Math.min(free, farthest, Math.max(free > nearest ? free : under ? 0.6 : 1.6, reach + dt * 5));
-      eye.multiplyScalar(reach).add(look);
+      if (first) {
+        // Oczy są tuż przed środkiem głowy, a po przebudzeniu najpierw nisko nad piaskiem.
+        const up = rising === null ? 1 : rising * rising * (3 - 2 * rising), ahead = yaw + Math.PI;
+        const tall = under ? 0.15 : floating ? 0.32 : (load ? 1.45 : crouched ? 1.2 : 1.62) * up + 0.3 * (1 - up);
+        const bob = moved > 0.001 && !floating && !under && !reducedMotion() ? Math.abs(Math.cos(stride)) * 0.05 : 0;
+        eyeLine += (tall - eyeLine) * (rising === null ? Math.min(1, dt * 9) : 1);
+        eye.set(center.x + Math.sin(ahead) * 0.1, Math.min(roof - 0.2, y + eyeLine + bob), center.z + Math.cos(ahead) * 0.1);
+        castaway.group.visible = rising === null;
+        castaway.group.rotation.set(0, ahead, 0);
+        castaway.group.position.set(eye.x - Math.sin(ahead) * 0.1, eye.y - 1.62, eye.z - Math.cos(ahead) * 0.1);
+        const rest = !aiming && !work && blow >= BLOW_SECONDS && !load && !floating && !under;
+        castaway.ownEyes({ spread: Math.min(0.36, 0.06 + 0.25 * camera.aspect), pitch, rest });
+      } else eye.multiplyScalar(reach).add(look);
       const near = cave && Math.abs(cave.heightAt(eye.x, eye.z) - cave.heightAt(player.x, player.z)) > 5 ? player : eye;
-      if (under) eye.y = Math.min(-0.45, Math.max(eye.y, field.heightAt(eye.x, eye.z) + 0.6));
+      if (first) { /* Oczy są już tam, gdzie głowa. */ }
+      else if (under) eye.y = Math.min(-0.45, Math.max(eye.y, field.heightAt(eye.x, eye.z) + 0.6));
       else if (cave && player.y !== undefined) eye.y = Math.max(eye.y, cave.heightAt(player.x, player.z) + 0.7);
       // Kamera w ścianie między poziomami bunkra trzyma się poziomu, na którym jest gracz.
       else if (cave) eye.y = Math.min(cave.ceilingAt(near.x, near.z) - 0.35, Math.max(eye.y, cave.heightAt(near.x, near.z) + 0.7, sunken || !floating ? -Infinity : water + 0.25));
@@ -666,7 +697,16 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         camera.position.z += Math.sin(now * 53 + 2) * by;
       }
       look.y = Math.min(roof - 0.4, look.y + (under ? 0.3 : aiming ? 0.2 : 0.75));
-      camera.lookAt(look);
+      if (first) {
+        look.set(camera.position.x - Math.sin(yaw) * Math.cos(pitch), camera.position.y - Math.sin(pitch), camera.position.z - Math.cos(yaw) * Math.cos(pitch));
+        camera.lookAt(look);
+        if (rising !== null) {
+          // Leży z policzkiem na piasku, więc najpierw widzi świat bokiem.
+          if (!reducedMotion()) camera.rotateZ(1.1 * (1 - rising * rising * (3 - 2 * rising)));
+          if (!low) rising += dt / (reducedMotion() ? 0.01 : 2.4);
+          if (rising >= 1) rising = null;
+        }
+      } else camera.lookAt(look);
       sky.object.position.set(eye.x, 0, eye.z);
       fire.object.visible = open;
       if (open) fire.update(now, dt, volcano.phase, volcano.rocks, eye, height, reducedMotion());
@@ -718,10 +758,18 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     },
     look(dYaw, dPitch) {
       yaw += dYaw;
-      pitch = Math.min(1.1, Math.max(field.place === "dive" ? -1.1 : aiming ? -0.4 : -0.12, pitch + dPitch));
+      if (rising !== null) return;
+      if (first) pitch = Math.min(1.3, Math.max(-1.3, pitch + dPitch));
+      else pitch = Math.min(1.1, Math.max(field.place === "dive" ? -1.1 : aiming ? -0.4 : -0.12, pitch + dPitch));
     },
-    pitch: () => pitch,
-    level() { pitch = 0.24; },
+    setOwnEyes(on) { ownEyes = on; },
+    setWaking(on) {
+      low = on;
+      if (on) { rising = 0; pitch = LEVEL + 0.02; }
+    },
+    // Widok zza pleców patrzy w poziomie, gdy kamera jest trochę wyżej, a z oczu, gdy patrzy na wprost.
+    pitch: () => (first ? pitch + LEVEL : pitch),
+    level() { pitch = first ? 0 : 0.24; },
     toWorld: (x, y) => ({ x: x * Math.cos(yaw) + y * Math.sin(yaw), z: -x * Math.sin(yaw) + y * Math.cos(yaw) }),
     setTarget(item) {
       marker.visible = item !== null;
@@ -734,24 +782,26 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       work = next && { chopping: next.chopping, time: 0 };
       // W wodzie i na tratwie postać ma już swój kierunek.
       if (next && player && !ship && field.place !== "dive" && Math.hypot(next.at.x - player.x, next.at.z - player.z) > 0.1) castaway.group.rotation.y = Math.atan2(next.at.x - player.x, next.at.z - player.z);
+      facing = next && player && Math.hypot(next.at.x - player.x, next.at.z - player.z) > 0.1 ? Math.atan2(next.at.x - player.x, next.at.z - player.z) : null;
     },
     setFishing(next) {
       fishing.object.visible = next !== null;
       if (!next) return;
       const from = castaway.group.position, dx = next.at.x - from.x, dz = next.at.z - from.z, away = Math.hypot(dx, dz) || 1, way = { x: dx / away, z: dz / away };
       castaway.group.rotation.y = Math.atan2(dx, dz);
+      if (first) yaw = Math.atan2(dx, dz) + Math.PI;
       const reach = away + (1.8 - away) * next.near * 0.85, x = from.x + way.x * reach, z = from.z + way.z * reach;
       fishing.set({ x: from.x + way.x * 0.45, y: from.y + 1.15, z: from.z + way.z * 0.45 }, way, { x, y: waveAt(x, z, waterTime.value) - next.dip * 0.16 + 0.05, z }, next.dip);
     },
     setAiming(next) {
       // Przy celowaniu kamera patrzy prawie poziomo, a potem wraca trochę wyżej.
-      if (next && !aiming) pitch = 0.1;
-      if (!next && aiming) { pitch = Math.max(pitch, 0.24); castaway.pose(null); }
+      if (next && !aiming && !first) pitch = 0.1;
+      if (!next && aiming) { if (!first) pitch = Math.max(pitch, 0.24); castaway.pose(null); }
       aiming = next;
     },
     sight() {
       camera.getWorldDirection(forward);
-      return { eye: { ...camera.position }, way: { x: forward.x, y: forward.y, z: forward.z }, reach };
+      return { eye: { ...camera.position }, way: { x: forward.x, y: forward.y, z: forward.z }, reach: first ? 0 : reach };
     },
     muzzle() {
       const from = castaway.group.position, ahead = yaw + Math.PI;
@@ -766,9 +816,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     },
     strike(from, at) {
       blow = 0;
-      castaway.group.rotation.y = Math.atan2(at.x - from.x, at.z - from.z);
+      castaway.group.rotation.y = facing = Math.atan2(at.x - from.x, at.z - from.z);
     },
-    setSneaking: (on) => castaway.crouch(on),
+    setSneaking(on) { crouched = on; castaway.crouch(on); },
     setCreatures: (next, fighting) => { animals = next; shoulder = fighting ? (field.place === "site" ? 0.75 : SHOULDER) : 0; },
     setAsleep(on) {
       if (asleep === on) return;

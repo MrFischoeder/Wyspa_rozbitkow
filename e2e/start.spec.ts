@@ -1831,3 +1831,50 @@ test("stacja badawcza: sejsmograf mówi, kiedy będzie erupcja", async ({ page }
   await page.screenshot({ path: `test-results/stacja-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
+
+test("widok z oczu postaci: przełącza się, zapamiętuje i nie przeszkadza w pracy", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body"), eyes = page.locator("#own-eyes");
+  await open(page, `${at(0, beach)}&kat=0&godzina=11&spokoj&mam=spear`);
+  await expect(body).toHaveAttribute("data-view", "plecy");
+  const box = (await eyes.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  await eyes.click();
+  await expect(body).toHaveAttribute("data-view", "oczy");
+  await expect(eyes).toHaveAttribute("aria-pressed", "true");
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `test-results/oczy-${info.project.name}.png` });
+  await page.locator("#aim").click();
+  await expect(body).toHaveAttribute("data-view", "oczy");
+  await expect(page.locator("#sight")).not.toHaveAttribute("hidden");
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `test-results/oczy-celowanie-${info.project.name}.png` });
+  await page.locator("#aim").click();
+  // Wybór przetrwa ponowne otwarcie gry.
+  await open(page, `${at(0, beach)}&kat=0&godzina=11&spokoj`);
+  await expect(body).toHaveAttribute("data-view", "oczy");
+  const from = await position(page);
+  await page.keyboard.down("w");
+  await expect.poll(async () => { const [x, z] = await position(page); return Math.hypot(x - from[0], z - from[1]); }, { timeout: 20_000 }).toBeGreaterThan(1.5);
+  await page.keyboard.up("w");
+  await eyes.click();
+  await expect(body).toHaveAttribute("data-view", "plecy");
+  expect(errors).toEqual([]);
+});
+
+test("widok z oczu w domu i przy rąbaniu drzewa", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body"), { plan } = templates[1]!, place = { ...beach, zone: 0, turn: 0 };
+  await page.addInitScript(() => localStorage.setItem("wyspa-rozbitkow-widok", "oczy"));
+  await resume(page, { houses: [{ place, plan, built: piecesOf(plan).map(({ id }) => id) }] });
+  await expect(body).toHaveAttribute("data-view", "oczy");
+  await expect(body).toHaveAttribute("data-indoors", "true");
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `test-results/oczy-dom-${info.project.name}.png` });
+  const tree = items.find((o) => o.kind === "palm" && items.every((other) => other === o || Math.hypot(other.x - o.x, other.z - o.z) > 4))!;
+  await resume(page, { position: { x: tree.x + 1.5, z: tree.z }, inventory: [{ id: "axe", quantity: 1 }] });
+  await page.locator("#action").click();
+  await expect(page.locator("#work")).toBeVisible();
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `test-results/oczy-praca-${info.project.name}.png` });
+  await expect.poll(() => body.getAttribute("data-bag"), { timeout: 40_000 }).toMatch(/wood|log|coconut/);
+  expect(errors).toEqual([]);
+});
