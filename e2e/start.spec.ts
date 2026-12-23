@@ -1,7 +1,7 @@
 import { milestoneIds } from "../src/game/data/milestones";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { zoneCenter, zones } from "../src/game/data/zones";
-import { openSeaAt, wrecks } from "../src/game/data/wrecks";
+import { wrecks } from "../src/game/data/wrecks";
 import { sites } from "../src/game/data/sites";
 import type { BuildingId } from "../src/game/data/recipes";
 import { placeHouse } from "../src/game/house";
@@ -776,16 +776,20 @@ test("skok do wody z łodzi, oddech i powrót", async ({ page }, info) => {
   expect(triangles).toBeLessThan(150_000);
   expect(calls).toBeLessThan(100);
 
-  // Przycisk działa, dopóki się go trzyma.
-  const hold = async (name: string, until: () => Promise<boolean>) => {
-    const button = page.getByRole("button", { name }), box = (await button.boundingBox())!;
-    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  // Płynie się tam, gdzie patrzy gracz, więc nie ma strzałek w górę i w dół.
+  await expect(page.getByRole("button", { name: "W dół" })).toHaveCount(0);
+  const { width } = page.viewportSize()!;
+  /** Przesuwa palcem widok: w dół ekranu patrzy w dół. */
+  const swim = async (tilt: number, until: () => Promise<boolean>) => {
+    await page.mouse.move(width * 0.7, 420);
     await page.mouse.down();
-    await expect.poll(until, { timeout: 40_000 }).toBe(true);
+    await page.mouse.move(width * 0.7, 420 + tilt, { steps: 4 });
     await page.mouse.up();
+    await page.keyboard.down("KeyW");
+    await expect.poll(until, { timeout: 40_000 }).toBe(true);
+    await page.keyboard.up("KeyW");
   };
-  await hold("W dół", async () => (await depth(page)) < -3.2);
+  await swim(260, async () => (await depth(page)) < -3.2);
   const deepest = await depth(page);
   await expect.poll(() => breath(page), { timeout: 60_000 }).toBeLessThan(37);
   expect(Math.abs((await depth(page)) - deepest)).toBeLessThan(0.6);
@@ -795,8 +799,12 @@ test("skok do wody z łodzi, oddech i powrót", async ({ page }, info) => {
   await page.goto("./?debug");
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 45_000 });
   expect(Math.abs((await depth(page)) - deepest)).toBeLessThan(0.6);
-  await hold("W górę", async () => (await depth(page)) > -0.8);
+  await swim(-330, async () => (await depth(page)) > -0.8);
   await expect.poll(() => breath(page), { timeout: 60_000 }).toBe(40);
+  // Tratwa mogła zostać kawałek z tyłu.
+  await page.keyboard.down("KeyS");
+  await expect(page.locator("#action")).toContainText("Na tratwę", { timeout: 40_000 });
+  await page.keyboard.up("KeyS");
   await page.locator("#action").click();
   await expect(page.locator("body")).toHaveAttribute("data-dive", "", { timeout: 40_000 });
   await expect(page.getByRole("heading", { name: "Otwarte morze" })).toBeVisible();
@@ -946,10 +954,26 @@ test("łowienie wędką z brzegu i z tratwy", async ({ page }, info) => {
 
 test("wpław też można zanurkować i wypłynąć kawałek dalej", async ({ page }, info) => {
   const errors = collectErrors(page), from = launchPoint(ocean, zoneCenter(0)), action = page.locator("#action"), body = page.locator("body");
-  await resume(page, { swimming: true, position: from });
-  await expect(action).toContainText(/Nurkuj.*Dno, ok\. \d+ m/);
-  await action.click();
-  await expect(body).toHaveAttribute("data-dive", new RegExp(`^${openSeaAt(from)},`), { timeout: 40_000 });
+  await resume(page, { swimming: true, position: from, inventory: [{ id: "harpoon", quantity: 1 }] });
+  await expect(page.locator("#notice")).toContainText(/Popatrz w dół i płyń.*Dno, ok\. \d+ m/);
+  await expect(action).toBeHidden();
+  // Harpun z plecaka wyjmuje przycisk celowania, bo w wodzie plecaka nie da się otworzyć.
+  await expect(page.locator("#bag-open")).toBeHidden();
+  await page.locator("#aim").click();
+  await expect(body).toHaveAttribute("data-hand", "harpoon");
+  await page.screenshot({ path: `test-results/harpun-wplaw-${info.project.name}.png` });
+  await page.locator("#aim").click();
+  const x = page.viewportSize()!.width * 0.7, look = async (tilt: number) => {
+    await page.mouse.move(x, 420);
+    await page.mouse.down();
+    await page.mouse.move(x, 420 + tilt, { steps: 4 });
+    await page.mouse.up();
+  };
+  // Bez przycisku: wystarczy popatrzeć w dół i popłynąć.
+  await look(200);
+  await page.keyboard.down("KeyW");
+  await expect(body).toHaveAttribute("data-dive", /^\d{5},/, { timeout: 40_000 });
+  await page.keyboard.up("KeyW");
   await expect(page.locator("#fade")).not.toHaveClass("on");
   await expect(page.getByRole("heading", { name: "Dno morza" })).toBeVisible();
   await expect(action).toContainText("Wynurz się");
@@ -959,8 +983,11 @@ test("wpław też można zanurkować i wypłynąć kawałek dalej", async ({ pag
   expect(triangles).toBeLessThan(150_000);
   expect(calls).toBeLessThan(100);
   await page.screenshot({ path: `test-results/dno-${info.project.name}.png` });
-  await action.click();
+  // Popatrz w górę i płyń, a pływak sam się wynurzy.
+  await look(-330);
+  await page.keyboard.down("KeyW");
   await expect(body).toHaveAttribute("data-dive", "", { timeout: 40_000 });
+  await page.keyboard.up("KeyW");
   await expect(body).toHaveAttribute("data-swimming", "true");
   await expect(page.locator("#notice")).toContainText("Brzeg na");
   expect(errors).toEqual([]);

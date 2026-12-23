@@ -18,6 +18,7 @@ const models: Partial<Record<ItemId, (burning: boolean) => BufferGeometry>> = {
   bolt: () => shaft(0.45, 0.024, palette.trunkDark, palette.iron, palette.flag),
   spear: () => shaft(2.1, 0.032, palette.trunk, palette.obsidianLight),
   harpoon: () => shaft(1.9, 0.032, palette.trunkDark, palette.iron),
+  speargun: () => shaft(1.1, 0.022, palette.iron, palette.iron),
   stone: () => part(new IcosahedronGeometry(0.12, 0), palette.rock),
   torch: (burning) => merge([
     part(new CylinderGeometry(0.05, 0.035, 0.7, 5), palette.trunkDark, { rotate: [Math.PI / 2, 0, 0] }),
@@ -47,7 +48,8 @@ export function createShotView() {
         mesh.geometry = made.get(one.itemId)!;
         mesh.position.set(one.x, one.y, one.z);
         mesh.lookAt(way.set(one.x + one.vx, one.y + one.vy, one.z + one.vz));
-        if (one.itemId !== "harpoon") continue;
+        // Tylko broń na lince ma krótki zasięg.
+        if (one.range > 50) continue;
         rope.visible = true;
         points.setXYZ(0, hand.x, hand.y, hand.z);
         points.setXYZ(1, one.x, one.y, one.z);

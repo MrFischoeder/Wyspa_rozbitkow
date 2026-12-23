@@ -74,6 +74,8 @@ Każdy krok to osobna wersja gry. Obecne materiały (drewno, liść, lina, kamie
    - Metal i gwoździe robi się w warsztacie, a blachę i narzędzia w kuźni.
    - Metalowa siekiera, kilof, łopata i włócznia działają tak samo jak zwykłe, ale starczają na trzy razy dłużej.
    - Od v0.44.0 jest broń do strzelania. Łuk: 3 patyki i 2 sznurki. Cztery strzały: 2 patyki, kamień i liść. Harpun: 3 patyki, 2 liny i obsydian albo metal. Kusza (warsztat): 2 twarde drewna, 2 metale, lina i 2 sznurki. Sześć bełtów (kuźnia): metal i 2 patyki.
+   - Od v0.46.0 maszt radiowy wymaga też 3 stalowych segmentów, które holuje się tratwą. Od v0.47.0 są sól (2 patyki i woda morska w garnku), 3 słoiki (2 gliny i patyk w piecu), solona ryba i mięso (2 sztuki i sól), dżem (3 owoce i słoik), kiszonki (2 warzywa, sól i słoik), danie w słoiku oraz piwniczka: 12 kamieni, 4 gliny i 4 deski.
+   - Od v0.49.1 jest podwodna kusza (warsztat): twarde drewno, 2 metale, 2 liny i żywica.
    - Piła w warsztacie daje 3 deski z kłody zamiast 2. Osobny stół stolarski pominięty.
    - Przecinak, śrubokręt i śruby zastępują klucz i gwoździe, żeby nie zajmować miejsca w plecaku. Rudy pominięte, bo metal jest z wraków.
    - Łóżko obok śpiącego przyspiesza sen o ćwierć, ale tylko pod dachem.

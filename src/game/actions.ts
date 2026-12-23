@@ -2,6 +2,7 @@ import { knows } from "./milestones";
 import { DARK, DIVE, DRINK_THIRST, LIGHT, PADDLE, POT_WATER, WORK, STAMINA } from "./data/balance";
 import { WELL } from "./data/crops";
 import { hazards, type HazardKind } from "./data/hazards";
+import { shooters } from "./data/ranged";
 import { items, type ItemId } from "./data/items";
 import { gatherNodes, type NodeKind } from "./data/nodes";
 import { buildings, recipes, type BuildingId, type RecipeId } from "./data/recipes";
@@ -27,7 +28,8 @@ export function wait(state: GameState, minutes: number, working = false): TurnRe
 
 /** Bierze do ręki broń albo światło, a null opróżnia rękę. Pochodnia sama zapala się w ciemności. */
 export function hold(state: GameState, itemId: ItemId | null): TurnResult {
-  return takeTurn(state, {}, (turn) => {
+  // W wodzie da się sięgnąć tylko po broń, która tam działa.
+  return takeTurn(state, { underwater: itemId !== null && shooters[itemId]?.water === true }, (turn) => {
     if (itemId && items[itemId].hold === undefined) return "cantHold";
     if (itemId && !canHold(state, itemId)) return "missingItem";
     turn.state.hand = itemId;

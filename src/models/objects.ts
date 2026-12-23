@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry } from "three";
+import { SphereGeometry, BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry } from "three";
 import { createRng } from "../game/rng";
 import { palette } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
@@ -47,6 +47,15 @@ export function createShell(): BufferGeometry {
     part(new ConeGeometry(0.17, 0.3, 6), palette.shell, { at: [0, 0.12, 0], rotate: [1.25, 0, 0] }),
     part(new ConeGeometry(0.1, 0.2, 6), palette.foam, { at: [0, 0.13, -0.12], rotate: [-1.4, 0, 0] }),
   ]);
+}
+
+/** Otwarty małż: dwie karbowane muszle, jasne wnętrze i perła. */
+export function createClam(): BufferGeometry {
+  const lid = (tilt: number, y: number) => [
+    part(new SphereGeometry(0.42, 9, 4, 0, Math.PI * 2, 0, Math.PI / 2), palette.urchin, { at: [0, y, 0], rotate: [tilt, 0, 0], scale: [1.15, 0.5, 0.85] }),
+    part(new CylinderGeometry(0.4, 0.4, 0.03, 9), palette.shell, { at: [0, y, 0], rotate: [tilt, 0, 0], scale: [1.1, 1, 0.8] }),
+  ];
+  return merge([...lid(Math.PI, 0.2), ...lid(-0.75, 0.46), part(new IcosahedronGeometry(0.09, 1), palette.foam, { at: [0, 0.28, 0.12] })]);
 }
 
 export function createCoconut(): BufferGeometry {
@@ -154,6 +163,12 @@ const weapons = {
     part(new BoxGeometry(0.8, 0.05, 0.05), palette.iron, { at: [0, -1.02, 0.06] }),
     ...[-1, 1].map((side) => part(new CylinderGeometry(0.007, 0.007, 0.5, 3), palette.sail, { at: [side * 0.2, -0.88, 0.08], rotate: [0, 0, side * 0.95] })),
     part(new BoxGeometry(0.03, 0.5, 0.03), palette.trunk, { at: [0, -0.92, 0.1] }),
+  ]),
+  speargun: () => merge([
+    part(new BoxGeometry(0.07, 0.85, 0.08), palette.trunkDark, { at: [0, -0.78, 0.03] }),
+    part(new CylinderGeometry(0.02, 0.02, 1.15, 5), palette.iron, { at: [0, -1, 0.1] }),
+    part(new ConeGeometry(0.045, 0.16, 4), palette.iron, { at: [0, -1.64, 0.1], rotate: [Math.PI, 0, 0] }),
+    part(new CylinderGeometry(0.07, 0.07, 0.07, 7), palette.thatch, { at: [0, -0.6, -0.05], rotate: [0, 0, Math.PI / 2] }),
   ]),
   harpoon: () => merge([
     part(new CylinderGeometry(0.028, 0.032, 1.9, 5), palette.trunkDark, { at: [0, -0.64, 0.1], rotate: [Math.PI / 2, 0, 0] }),
@@ -277,7 +292,7 @@ export function createCastaway(): Castaway {
   const showHands = () => {
     for (const id of Object.keys(lights) as LightSource[]) lights[id].visible = id === held && !wet;
     // Harpun działa w wodzie, więc widać go także tam.
-    if (armed) armed.mesh.visible = (!wet || armed.id === "harpoon") && !hatchet.visible;
+    if (armed) armed.mesh.visible = (!wet || armed.id === "harpoon" || armed.id === "speargun") && !hatchet.visible;
   };
   for (const light of Object.values(lights)) { light.visible = false; arms[0]!.add(light); }
   group.add(body);

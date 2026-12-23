@@ -3,8 +3,8 @@ import type { NodeKind } from "./nodes";
 export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "meat" | "roastMeat" | "cannedFood" | "medkit"
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
-  | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
-  | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "flashlight" | "compass"
+  | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
+  | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "fins" | "backpack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map";
 
 export interface Item {
@@ -112,6 +112,7 @@ export const items: Record<ItemId, Item> = {
   hardwood: { name: "Twarde drewno", icon: "🟫", category: "material", stack: 8, purpose: "Wzmacnia pokład tratwy." },
   sailcloth: { name: "Płótno żaglowe", icon: "🏳️", category: "material", stack: 4, purpose: "Na żagle tratwy." },
   gold: { name: "Złote monety", icon: "🪙", category: "material", stack: 50, purpose: "Skarb z zatopionych statków. Zabierz go do domu." },
+  pearl: { name: "Perła", icon: "⚪", category: "material", stack: 20, purpose: "Skarb z małży na dnie morza. Zabierz go do domu." },
   engine: { name: "Silnik", icon: "⚙️", category: "material", stack: 1, purpose: "Napędza tratwę mocniej niż żagle, ale potrzebuje paliwa." },
   axe: { name: "Siekiera", icon: "🪓", category: "tool", stack: 1, hold: 0.85, strike: 24, swing: 0.8, purpose: "Ścina drzewa i robi deski. Wystarczy mieć ją przy sobie.", wear: { gather: 4, craft: 8, hit: 5 } },
   hammer: { name: "Młotek", icon: "🔨", category: "tool", stack: 1, purpose: "Potrzebny do budowania domu, tratwy, schronienia i skrzyń.", wear: { craft: 2 } },
@@ -123,7 +124,8 @@ export const items: Record<ItemId, Item> = {
   arrow: { name: "Strzała", icon: "➶", category: "tool", stack: 20, purpose: "Do łuku. Większość strzał da się podnieść i użyć znowu." },
   crossbow: { name: "Kusza", icon: "🎯", category: "tool", stack: 1, hold: 0.9, purpose: "Strzela zawsze z pełną siłą, ale długo się ładuje. Potrzebuje bełtów." },
   bolt: { name: "Bełt", icon: "📌", category: "tool", stack: 20, purpose: "Do kuszy. Większość bełtów da się podnieść i użyć znowu." },
-  harpoon: { name: "Harpun", icon: "🪝", category: "tool", stack: 1, hold: 0.6, strike: 28, swing: 0.85, lunge: 0.5, wear: { hit: 6 }, purpose: "Jedyna broń, która działa w wodzie. Jest na linie, więc po rzucie zawsze wraca." },
+  harpoon: { name: "Harpun", icon: "🪝", category: "tool", stack: 1, hold: 0.6, strike: 28, swing: 0.85, lunge: 0.5, wear: { hit: 6 }, purpose: "Działa też w wodzie. Jest na linie, więc po rzucie zawsze wraca." },
+  speargun: { name: "Podwodna kusza", icon: "🤿", category: "tool", stack: 1, hold: 0.8, wear: { hit: 4 }, purpose: "Strzela w wodzie dalej i mocniej niż harpun, ale długo się ładuje. Grot jest na lince." },
   flashlight: { name: "Latarka", icon: "🔦", category: "tool", stack: 1, hold: "light", purpose: "Trzymana w ręce świeci w ciemności, także pod wodą. Potrzebuje baterii." },
   map: { name: "Mapa archipelagu", icon: "🗺️", category: "tool", stack: 1, purpose: "Zaznacza jaskinie, ruiny i wraki na odkrytych terenach. Zobaczysz je w zakładce Tratwa." },
   compass: { name: "Kompas", icon: "🧭", category: "tool", stack: 1, purpose: "Znasz kurs, więc na drogę wystarczy mniej jedzenia." },

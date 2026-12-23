@@ -160,9 +160,6 @@ body.at-sea #messages { left: calc(var(--edge) + 128px); right: var(--edge); top
 #breath.tank b { background: #e0a21c; }
 #breath.low { color: #c21f12; }
 #breath.low b { background: #c21f12; }
-#lift { position: fixed; right: calc(env(safe-area-inset-right) + 22px); bottom: calc(var(--bottom) + 172px); width: 112px; display: grid; justify-items: center; gap: 10px; }
-#lift button { width: 68px; height: 68px; border-radius: 50%; background: var(--paper); border: 3px solid var(--ink); font-size: 1.5rem; line-height: 1; touch-action: none; }
-#lift button:active { background: #ffe9a8; }
 body.diving #messages { top: calc(var(--top) + 298px); left: 20px; right: 150px; width: auto; transform: none; max-width: 420px; }
 
 #planner { position: fixed; inset: 0; z-index: 2; overflow-y: auto; background: #fffaee; display: grid; align-content: start; justify-items: center; gap: 8px;

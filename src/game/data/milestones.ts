@@ -32,7 +32,7 @@ export const milestones: Record<MilestoneId, Milestone> = {
   kitchen: { icon: "🍲", goal: "Zbuduj kuchnię.", built: ["kitchen"], unlocks: ["stew", "fruitSalad", "compote", "soup", "fishSoup", "hunterStew", "jam", "pickles", "pottedMeal"] },
   garden: { icon: "🌱", goal: "Załóż grządkę.", built: ["bed"], unlocks: ["composter", "compost"] },
   scrap: { icon: "🔩", goal: "Znajdź złom albo narzędzia przy wraku.", own: ["scrap", "metal", "pliers", "wrench"], unlocks: ["metal", "nails", "wire", "pliers", "wrench", "forge"] },
-  forge: { icon: "⚒️", goal: "Zbuduj kuźnię.", built: ["forge"], unlocks: ["sheet", "metalAxe", "metalPickaxe", "metalShovel", "metalSpear", "saw", "sawnPlank", "strongChest", "bunk", "engine", "crossbow", "bolt"] },
+  forge: { icon: "⚒️", goal: "Zbuduj kuźnię.", built: ["forge"], unlocks: ["speargun", "sheet", "metalAxe", "metalPickaxe", "metalShovel", "metalSpear", "saw", "sawnPlank", "strongChest", "bunk", "engine", "crossbow", "bolt"] },
   power: { icon: "⚡", goal: "Znajdź elektronikę, uszkodzony panel albo radio.", own: ["electronics", "brokenPanel", "brokenRadio"], unlocks: ["solar", "lamp", "pump", "cable", "tower", "radio"] },
 };
 export const milestoneIds = Object.keys(milestones) as MilestoneId[];

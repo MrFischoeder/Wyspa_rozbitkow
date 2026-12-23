@@ -87,6 +87,10 @@ export interface FieldView {
   resize(width: number, height: number): void;
   /** Obrót kamery w radianach. */
   look(yaw: number, pitch: number): void;
+  /** Pochylenie kamery: dodatnie patrzy w dół. */
+  pitch(): number;
+  /** Kamera wraca do patrzenia prosto. */
+  level(): void;
   /** Zamienia wychylenie joysticka na kierunek na mapie. */
   toWorld(x: number, y: number): Point;
   setTarget(item: FieldItem | null): void;
@@ -651,8 +655,10 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     },
     look(dYaw, dPitch) {
       yaw += dYaw;
-      pitch = Math.min(1.1, Math.max(aiming ? -0.4 : -0.12, pitch + dPitch));
+      pitch = Math.min(1.1, Math.max(field.place === "dive" ? -1.1 : aiming ? -0.4 : -0.12, pitch + dPitch));
     },
+    pitch: () => pitch,
+    level() { pitch = 0.24; },
     toWorld: (x, y) => ({ x: x * Math.cos(yaw) + y * Math.sin(yaw), z: -x * Math.sin(yaw) + y * Math.cos(yaw) }),
     setTarget(item) {
       marker.visible = item !== null;

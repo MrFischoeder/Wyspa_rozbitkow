@@ -442,11 +442,11 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
    - Od 9 pól pokładu na morzu jest przycisk „Po pokładzie”. Tratwa bez sternika powoli staje.
    - Z pokładu łowi się wędką albo włócznią i można celować. Rzucona włócznia jest na lince i wraca do ręki.
    - Zamówienie właściciela: Dwie tratwy ustawione obok siebie można połączyć w jedną większą. Po dużej tratwie chodzi się także na morzu, łowi z niej ryby i rzuca włócznią.
-   - **Zaraz potem: swobodne nurkowanie i obrona w wodzie (zamówienie właściciela).**
-     - Nurkuje się bez przycisku „Nurkuj”: pływak schodzi pod wodę, gdy płynie i patrzy w dół.
+   - **v0.49.1: swobodne nurkowanie i obrona w wodzie (zrobione, zamówienie właściciela).**
+     - Pływak nurkuje bez przycisku: wystarczy popatrzeć w dół i płynąć. Wynurza się sam, gdy dopłynie do powierzchni. Z tratwy skacze się do wody przyciskiem, a „Wynurz się” zostaje jako skrót tuż pod powierzchnią.
      - Pod wodą nie ma strzałek góra i dół. Płynie się tam, gdzie patrzy gracz.
-     - Pływając wpław i pod wodą, można trzymać w ręku harpun albo podwodną kuszę i bronić się nimi przed rekinami.
-     - Na dnie leżą małże z perłami.
+     - Przycisk „Celuj” w wodzie sam wyjmuje z plecaka harpun albo podwodną kuszę. Kusza (kuźnia odblokowuje, robi się ją w warsztacie) strzela dalej i mocniej, ale długo się ładuje.
+     - Na dnie leżą małże. Otwiera się je nożem i mniej więcej w co drugim jest perła, czyli skarb jak złote monety.
 7. **v0.50.0: śmierć do wyboru.** Na początku nowej gry gracz wybiera zasadę (decyzja właściciela; utraty przytomności ma nie być):
    - **śmierć na stałe:** koniec gry, jak dotąd,
    - **kolejny rozbitek:** nowa postać pojawia się na plaży, a wyspa, budowle i zapasy zostają.

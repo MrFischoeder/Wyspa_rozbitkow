@@ -115,7 +115,7 @@ function timesTo(sea: Underwater): Map<number, number> {
     done.add(id);
     for (const { item, diver } of reach) if (!found.has(item.id) && Math.hypot(item.x - p.x, item.z - p.z) < 3 && diver.nearest(p) === item) found.set(item.id, t / 16);
     for (const [di, dj, dk] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const) {
-      const to = { x: p.x + di * CELL, y: Math.min(-0.6, p.y + dj * CELL), z: p.z + dk * CELL }, seconds = CELL / (dj ? 2.4 : 3.2), next = t + Math.round(seconds * 16);
+      const to = { x: p.x + di * CELL, y: Math.min(-0.6, p.y + dj * CELL), z: p.z + dk * CELL }, seconds = CELL / 3.2, next = t + Math.round(seconds * 16);
       const other = key(i + di, j + dj, k + dk);
       if (Math.abs(to.x - sea.center.x) > 25 || Math.abs(to.z - sea.center.z) > 11 || done.has(other) || (best.get(other) ?? Infinity) <= next) continue;
       const at = mover.step(p, { x: di, z: dk }, dj, seconds, false);

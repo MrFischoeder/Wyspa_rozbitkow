@@ -30,6 +30,7 @@ export const shooters: Partial<Record<ItemId, Shooter>> = {
   crossbow: { ammo: "bolt", power: 72, speed: 42, gravity: 5, pull: 0, load: 2.6, stamina: 4, wear: 1.5, lasts: 80 },
   spear: { ammo: "spear", power: 46, speed: 18, gravity: 9, pull: 0.6, load: 0.8, stamina: 12, lasts: 100 },
   harpoon: { ammo: "harpoon", power: 58, speed: 17, gravity: 8, pull: 0.6, load: 1.4, stamina: 12, lasts: 100, rope: 14, water: true },
+  speargun: { ammo: "speargun", power: 85, speed: 27, gravity: 5, pull: 0, load: 2.4, stamina: 4, lasts: 100, rope: 22, water: true },
   stone: { ammo: "stone", power: 14, speed: 19, gravity: 10, pull: 0.4, load: 0.6, stamina: 4, lasts: 100 },
   torch: { ammo: "torch", power: 16, speed: 14, gravity: 10, pull: 0.4, load: 0.8, stamina: 4, lasts: 100, fire: true },
 };

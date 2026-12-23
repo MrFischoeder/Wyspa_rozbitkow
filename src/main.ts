@@ -29,7 +29,7 @@ import { createControls } from "./ui/controls";
 import { creatures, FIGHT, SNEAK, type CreatureId } from "./game/data/creatures";
 import type { HazardKind } from "./game/data/hazards";
 import { shooters, SHOOTING } from "./game/data/ranged";
-import { harpoonHazard, landShot, lyingNear, pickUp, pullOf, readyShooter, shoot } from "./game/shooting";
+import { harpoonHazard, landShot, lyingNear, pickUp, pullOf, readyShooter, shoot, waterWeapon } from "./game/shooting";
 import { aimedAt, bodyOf, fly, launch, lineOfSight, type Flight, type Mark } from "./world/projectiles";
 import { endFishing, FISHING, fishingTool, fishOn, hasFish, SEA_SHOAL, startAngling, strikeFish, type Angling, type Shoal } from "./game/fishing";
 import { dodge, hitCreature, lungeOf, swingOf, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
@@ -54,7 +54,7 @@ import { hostOf, idInZone, scatterField, worldId, zoneOf, type FieldItem } from 
 import { createFieldView, type World } from "./world/fieldView";
 import type { Point } from "./world/hex";
 import { createInterior, furnish } from "./world/interior";
-import { bedDepth, createDiver, createUnderwater, type Diver, type Point3 } from "./world/underwater";
+import { atSurface, bedDepth, DIVE_LOOK, swimWay, createDiver, createUnderwater, type Diver, type Point3 } from "./world/underwater";
 import { createOcean, DIVE_RANGE, SWIM_DIVE, DOCK, islandCenters, launchPoint, nearestShore, besideBoat, seaward, steer, type Voyage } from "./world/ocean";
 import { scatterAll } from "./world/scatter";
 import { beachRaft, boxFits, isAfloat, raftFits } from "./world/hauling";
@@ -174,7 +174,7 @@ function start(): void {
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const canvas = element<HTMLCanvasElement>("scene");
   const view = createFieldView(canvas, isles, () => motion.matches);
-  const controls = createControls(canvas, element("stick"), element("knob"), element("rise"), element("sink"));
+  const controls = createControls(canvas, element("stick"), element("knob"));
   const action = element<HTMLButtonElement>("action"), fade = element("fade");
 
   /** Cały archipelag. Rzeczy dochodzą po kolei, heks za heksem. */
@@ -381,7 +381,6 @@ function start(): void {
     view.setHand(state.hand, !dozing && (state.site !== null || isNight(state)) && hasLight(state));
     const diving = state.dive !== null;
     element("sleep").hidden = element("bag-open").hidden = diving || state.swimming;
-    element("lift").hidden = !diving;
     element("minimap").hidden = state.sailing === null || diving;
     document.body.classList.toggle("at-sea", state.sailing !== null && !diving);
     document.body.classList.toggle("diving", diving);
@@ -672,6 +671,7 @@ function start(): void {
     await crossShore(state.swimming ? "Wypływasz na powierzchnię…" : "Wciągasz się na tratwę…", () => {
       apply(result);
       under = null;
+      view.level();
       world = load();
       if (state.sailing === null) {
         player = state.position!;
@@ -1088,6 +1088,9 @@ function start(): void {
   const flights: Flight[] = [];
   type Prey = Mark & { animal?: Animal; hazard?: { id: number; kind: HazardKind } };
   const takeAim = (on: boolean) => {
+    // W wodzie nie da się otworzyć plecaka, więc przycisk sam wyjmuje harpun albo podwodną kuszę.
+    const drawn = on ? waterWeapon(state) : null;
+    if (drawn) apply(hold(state, drawn));
     if (on === aiming || (on && (!readyShooter(state) || hauled || (state.sailing !== null && !state.dive && !onDeck)))) return;
     aiming = on;
     pullSince = null;
@@ -1489,10 +1492,22 @@ function start(): void {
       return hud.setNotice(state.tunnel?.under ? `🌊 Nad tobą jest skała. ${distanceTo(tunnel!.chamber) < distanceTo(tunnel!.mouth) ? "Bliżej jest na drugą stronę" : "Bliżej jest z powrotem"}.` : `🌊 Zalany tunel: ${describeTunnel(tunnel!.length)}`);
     }
     const deep = isles.shoreAt(player.x, player.z) < SWIM_DIVE, below = sea.wrecks.findIndex((spot) => distanceTo(spot) < DIVE_RANGE);
-    errand = deep ? () => void plunge(below >= 0 ? below : openSeaAt(player)) : null;
-    hud.setAction(deep ? { verb: "Nurkuj", detail: below >= 0 ? `${wreckAt(below).depth} m w dół${emptyWreck(below)}` : bedNote() } : null);
+    hud.setAction(null);
     const out = toSea(player), away = Math.max(5, Math.round(-isles.shoreAt(player.x, player.z) / 5) * 5);
-    hud.setNotice(`🏊 Brzeg na ${directionTo({ x: player.x - out.x, z: player.z - out.z })}, ${away} m${state.stamina <= 0 ? " · ⚠️ Toniesz z braku sił!" : state.stamina < 30 ? " · Zostało mało sił, wracaj!" : ""}`);
+    hud.setNotice(`🏊 Brzeg na ${directionTo({ x: player.x - out.x, z: player.z - out.z })}, ${away} m${state.stamina <= 0 ? " · ⚠️ Toniesz z braku sił!" : state.stamina < 30 ? " · Zostało mało sił, wracaj!" : ""}${deep ? ` · 🤿 Popatrz w dół i płyń, a zanurkujesz. ${below >= 0 ? `Wrak, ${wreckAt(below).depth} m w dół${emptyWreck(below)}` : bedNote()}` : ""}`);
+  };
+  /** Pływak, który płynie i patrzy w dół, po chwili sam schodzi pod wodę. */
+  let ducking = 0, warnedAt = -Infinity;
+  const duck = (dt: number, ahead: boolean) => {
+    const deep = state.swimming && world.field.place === "land" && isles.shoreAt(player.x, player.z) < SWIM_DIVE;
+    ducking = deep && ahead && view.pitch() > DIVE_LOOK ? ducking + dt : 0;
+    if (ducking < 0.35) return;
+    ducking = 0;
+    const below = sea.wrecks.findIndex((spot) => distanceTo(spot) < DIVE_RANGE), place = below >= 0 ? below : openSeaAt(player), now = performance.now();
+    // Odmowę, na przykład podczas burzy, wystarczy powiedzieć raz na jakiś czas.
+    if (problemOf(dive(state, place)) && now - warnedAt < 8000) return;
+    warnedAt = now;
+    void plunge(place);
   };
 
   /** Stan akumulatora, gdy gracz stoi przy panelu. */
@@ -1573,10 +1588,12 @@ function start(): void {
     const free = !busy && state.status === "playing" && !resting();
     if (under && state.dive) {
       if (free) {
-        const way = view.toWorld(wish.x, wish.y), lift = controls.lift(), fins = countItem(state, "fins") > 0;
+        const swim = swimWay(wish, view.pitch()), way = view.toWorld(swim.x, swim.y), lift = Math.max(-1, Math.min(1, swim.lift + controls.lift())), fins = countItem(state, "fins") > 0;
         for (let left = dt; left > 0; left -= 0.05) under.at = under.diver.step(under.at, way, lift, Math.min(left, 0.05), fins);
         player = { x: under.at.x, z: under.at.z };
         state = { ...state, position: player, dive: { ...state.dive, y: under.at.y } };
+        // Pływak wynurza się sam, gdy dopłynie do powierzchni i dalej płynie w górę.
+        if (state.sailing === null && lift > 0.2 && atSurface(under.at.y)) void surface();
       }
       // Oddech ucieka także przy pracy.
       if (free || job) swum += dt;
@@ -1616,6 +1633,7 @@ function start(): void {
       // Krótkie kroki, żeby przy słabej płynności nie przeskakiwać przez przeszkody.
       for (let left = dt; left > 0; left -= 0.05) player = world.walker.step(player, direction, Math.min(left, 0.05) * pace);
     }
+    if (free && !under && !voyage) duck(dt, wish.y < -0.4);
     if (onDeck && (!voyage || under || state.sailing === null)) stroll(false);
     if (evade) {
       for (let left = Math.min(dt, evade.left); left > 0; left -= 0.05) player = world.walker.step(player, evade.way, Math.min(left, 0.05) * FIGHT.dodge.speed);
@@ -1735,7 +1753,7 @@ function start(): void {
     const movable = free && !busy && !placing && !aiming && loadNear();
     element("haul").hidden = !movable || hauled !== null || Boolean(herd?.hunters());
     document.body.dataset.haul = hauled ? `${hauled.kind}:${hauled.index}` : "";
-    element("aim").hidden = !aiming && (!free || busy || placing !== null || !readyShooter(state) || hauled !== null || (state.sailing !== null && !state.dive && !onDeck));
+    element("aim").hidden = !aiming && (!free || busy || placing !== null || (!readyShooter(state) && !waterWeapon(state)) || hauled !== null || (state.sailing !== null && !state.dive && !onDeck));
     document.body.dataset.shots = `${flights.length}|${state.dropped.map(({ itemId }) => itemId).join(" ")}`;
     document.body.dataset.sneaking = String(sneaking);
     const aboard = state.sailing === null ? undefined : state.boats[state.sailing];

@@ -1,5 +1,5 @@
 import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
-import { createBoulder, createChest, createClayPit, createCoconut, createDriftwood, createStickPile, createFishSchool, createRock, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
+import { createBoulder, createChest, createClayPit, createCoconut, createDriftwood, createStickPile, createFishSchool, createRock, createClam, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
 import { createBamboo, createCornPlant, createPotatoPlant, createBananaPlant, createMangoTree, createPineapple, createBerryBush, createBush, createFallenLog, createReeds, createResinStump, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createFiberPlant, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
 import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon, createCaveMouth, createBatteryBox, createCrate, createDartTrap, createExit, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createUrn } from "../models/sites";
 import { createConsole, createWiring, createWreckPanel, createWreckRadio, createFuelCan, createWreckEngine, createPlating, createScrapPile, createToolbox, createContainer, createFreighter, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
@@ -46,6 +46,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   driftwood: () => [{ near: createDriftwood({ seed: 12 }), range: 120 }],
   stone: () => [{ near: createStone({ seed: 13 }), range: 60 }],
   shell: () => [{ near: createShell(), range: 60 }],
+  clam: () => [{ near: createClam(), range: 45 }],
   coconut: () => [{ near: createCoconut(), range: 60 }],
   berryBush: () => [{ near: createBerryBush({ seed: 14 }), range: 110 }],
   leafPlant: () => [{ near: createLeafPlant({ seed: 15 }), range: 90 }],

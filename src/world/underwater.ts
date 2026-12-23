@@ -28,7 +28,7 @@ export const BOARDING = 6.5;
 const TOP = -0.55;
 const BODY = 0.42;
 const SWIM_SPEED = 3.2;
-const CLIMB_SPEED = 2.4;
+const CLIMB_SPEED = SWIM_SPEED;
 const GRASP = 2.6;
 /** Z tak bliska parzy meduza i gryzie rekin. */
 const STING: Partial<Record<HazardKind, number>> = { jellyfish: 1.15, shark: 1.9, barracuda: 1.3, moray: 1.5 };
@@ -255,6 +255,8 @@ export function createUnderwater(seed: number, wreck: number, shore = -120): Und
   for (let i = 0; i < ground.stars; i++) add(i % 5 === 4 ? "octopus" : i % 2 ? "urchin" : "starfish", bottom(0.4), 0.8 + rng() * 0.6, 0);
   // Duże ryby stoją przy dnie. Złowi je tylko nurek z włócznią.
   for (let i = 0; i < (floor === "reef" ? 2 : floor === "sand" ? 0 : 1); i++) add("grouper", bottom(1.2), 1, 0);
+  // Małże z perłami.
+  for (let i = 0; i < (wild ? { reef: 3, sand: 4, boulders: 2, forest: 1 }[floor] : 2); i++) add("clam", bottom(1), 0.9 + rng() * 0.5, 0);
 
   return {
     place: "dive", seed, wreck, kind, floor, depth, center, length, width, boxes, items, heightAt,
@@ -285,6 +287,18 @@ export function whereIs(item: FieldItem, sea: Underwater, time: number): Point3 
   if (item.kind === "moray") return { x: item.x, y: item.y + 0.1 + Math.sin(time * 0.7 + item.turn) * 0.16, z: item.z, heading: item.turn + Math.sin(time * 0.5 + item.turn) * 0.5 };
   return { x: item.x + Math.sin(time * 0.3 + item.turn) * 0.5, y: item.y + Math.sin(time * 0.8 + item.turn) * 0.45, z: item.z + Math.cos(time * 0.24 + item.turn) * 0.5, heading: item.turn };
 }
+
+/** Kamera, która patrzy na postać lekko z góry, to jeszcze płynięcie prosto. */
+const LEVEL = 0.2;
+/** Od takiego pochylenia kamery pływak na powierzchni nurkuje. */
+export const DIVE_LOOK = 0.55;
+/** Płynięcie tam, gdzie patrzy gracz. `y` to drążek (-1 do przodu), a `pitch` pochylenie kamery. Zwraca drążek w poziomie i siłę w pionie. */
+export function swimWay({ x, y }: { x: number; y: number }, pitch: number): { x: number; y: number; lift: number } {
+  const tilt = pitch - LEVEL, angle = Math.abs(tilt) < 0.1 ? 0 : Math.max(-1.45, Math.min(1.45, tilt * 1.35));
+  return { x, y: y * Math.cos(angle), lift: y * Math.sin(angle) };
+}
+/** Tuż pod powierzchnią, skąd pływak sam się wynurza, gdy płynie w górę. */
+export const atSurface = (y: number) => y >= TOP - 0.05;
 
 export interface Diver {
   /** Płynie w poziomie w stronę `wish` i w pionie z siłą `lift` od -1 do 1. Ślizga się po ścianach. */

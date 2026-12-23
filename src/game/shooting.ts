@@ -1,7 +1,7 @@
 import { walkable } from "./coupling";
 import { LIGHT } from "./data/balance";
 import type { HazardKind } from "./data/hazards";
-import { items } from "./data/items";
+import { items, type ItemId } from "./data/items";
 import { shooters, SHOOTING, type Shooter } from "./data/ranged";
 import { placeKey, type Dropped, type GameState } from "./state";
 import { addItem, bagRoom, chance, countItem, put, removeItem, takeTurn, useTool, type TurnResult } from "./turn";
@@ -18,6 +18,12 @@ export function readyShooter(state: GameState): Shooter | null {
   const shooter = state.hand && shooters[state.hand];
   if (!shooter || (state.sailing !== null && !state.dive && !onBigRaft(state)) || ((state.dive || state.swimming) && !shooter.water)) return null;
   return countItem(state, shooter.ammo) > 0 || (shooter.fire && state.light > 0) ? shooter : null;
+}
+
+/** Broń z plecaka, po którą da się sięgnąć w wodzie, gdy w ręce jest coś, co tam nie działa. */
+export function waterWeapon(state: GameState): ItemId | null {
+  if ((!state.swimming && !state.dive) || readyShooter(state)) return null;
+  return (["speargun", "harpoon"] as const).find((id) => countItem(state, id) > 0) ?? null;
 }
 
 /** Siła i prędkość strzału zależą od naciągu od 0 do 1. */
