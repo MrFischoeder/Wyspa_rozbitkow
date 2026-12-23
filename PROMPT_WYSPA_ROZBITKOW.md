@@ -459,7 +459,7 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
 
 ### Podziemia na wspólnej mapie, paliwo i fabuła (zamówienie właściciela, po v0.49.1)
 
-Kolejność względem punktów 7-11 powyżej ustala właściciel. Każdy krok to osobna wersja.
+Decyzja właściciela: te kroki idą zaraz po nurkowaniu, przed punktami 7-11 powyżej. Każdy krok to osobna wersja.
 
 1. **Zejścia zamiast przenoszenia: świątynie i jaskinie.** Wejście nie przenosi do innej mapy. Schody świątyni prowadzą w głąb, a poniżej poziomu ziemi zaczyna się labirynt z potworami, pułapkami i skarbami. Do jaskini po prostu się wchodzi.
 2. **Bunkry.** Nad ziemię wystaje mała część, a duża jest pod spodem. Poziomy łączą schody, drabinki i windy. Winda wymaga prądu z generatora, a ten paliwa.

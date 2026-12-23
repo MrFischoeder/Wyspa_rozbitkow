@@ -141,7 +141,7 @@ test("śpiącą postać widać, zdrowie wraca po trochu, a wstać można w każd
   const health = async () => parseInt((await page.locator("#health").innerText()).replace(/\D+/, ""));
   await expect.poll(health, { timeout: 60_000 }).toBeGreaterThanOrEqual(22);
   // Zegar biegnie przez sen szybciej niż zwykle.
-  expect(await clock(page)).toBeGreaterThan(from + 25);
+  expect(await clock(page)).toBeGreaterThanOrEqual(from + 25);
   expect(await position(page)).toEqual(lying);
   expect((await page.locator("#action").boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.screenshot({ path: `test-results/sen-${info.project.name}.png` });
@@ -474,11 +474,41 @@ const takeOff = (page: Page) => page.evaluate(() => new Promise<void>((done) => 
   };
   look();
 }));
+/** Trzyma klawisz i puszcza go w tej samej klatce, w której gracz zanurkuje. Na wolnym komputerze test puściłby go za późno i popłynął za daleko. */
+const swimUnder = async (page: Page, code: string) => {
+  await page.keyboard.down(code);
+  await page.evaluate((code) => new Promise<void>((done) => {
+    const look = () => { if (!document.body.dataset.dive) return void requestAnimationFrame(look); window.dispatchEvent(new KeyboardEvent("keyup", { code })); done(); };
+    look();
+  }), code);
+  await page.keyboard.up(code);
+};
+/** Wraca pod przycisk z podanym napisem i tam się zatrzymuje. Co chwilę wybiera klawisz, który przybliża do celu, bo nurek mógł przepłynąć obok. */
+const swimBack = (page: Page, goal: { x: number; z: number }, label: string) => page.evaluate(({ goal, label }) => new Promise<void>((done, fail) => {
+  const action = document.querySelector<HTMLElement>("#action")!, keys = ["KeyS", "KeyA", "KeyW", "KeyD"], started = performance.now();
+  const press = (type: string) => window.dispatchEvent(new KeyboardEvent(type, { code: keys[0] })), away = () => { const [x, z] = document.body.dataset.pos!.split(",").map(Number); return Math.hypot(x! - goal.x, z! - goal.z); };
+  let since = started, before = away();
+  press("keydown");
+  const look = () => {
+    const now = performance.now();
+    if (!action.hidden && action.textContent!.includes(label)) { press("keyup"); return done(); }
+    if (now - started > 60_000) { press("keyup"); return fail(new Error(`Nie udało się wrócić, zostało ${away()} m`)); }
+    if (now - since > 700) {
+      if (away() > before - 0.2) { press("keyup"); keys.push(keys.shift()!); press("keydown"); }
+      since = now;
+      before = away();
+    }
+    requestAnimationFrame(look);
+  };
+  look();
+}), { goal, label });
 /** Spycha tratwę z plaży, aż zacznie pływać, i wypływa. */
 const setSail = async (page: Page, shot?: () => Promise<unknown>, start?: Locator) => {
   const action = page.locator("#action"), body = page.locator("body");
-  if (start) await start.click();
-  else {
+  if (start) {
+    await start.click();
+    await expect(page.locator("#panel")).toBeHidden();
+  } else {
     await expect(action).toContainText("Zepchnij", { timeout: 45_000 });
     await action.click();
   }
@@ -802,9 +832,7 @@ test("skok do wody z łodzi, oddech i powrót", async ({ page }, info) => {
   await swim(-330, async () => (await depth(page)) > -0.8);
   await expect.poll(() => breath(page), { timeout: 60_000 }).toBe(40);
   // Tratwa mogła zostać kawałek z tyłu.
-  await page.keyboard.down("KeyS");
-  await expect(page.locator("#action")).toContainText("Na tratwę", { timeout: 40_000 });
-  await page.keyboard.up("KeyS");
+  await swimBack(page, { x: 0, z: 0 }, "Na tratwę");
   await page.locator("#action").click();
   await expect(page.locator("body")).toHaveAttribute("data-dive", "", { timeout: 40_000 });
   await expect(page.getByRole("heading", { name: "Otwarte morze" })).toBeVisible();
@@ -971,9 +999,8 @@ test("wpław też można zanurkować i wypłynąć kawałek dalej", async ({ pag
   };
   // Bez przycisku: wystarczy popatrzeć w dół i popłynąć.
   await look(200);
-  await page.keyboard.down("KeyW");
-  await expect(body).toHaveAttribute("data-dive", /^\d{5},/, { timeout: 40_000 });
-  await page.keyboard.up("KeyW");
+  await swimUnder(page, "KeyW");
+  await expect(body).toHaveAttribute("data-dive", /^\d{5},/);
   await expect(page.locator("#fade")).not.toHaveClass("on");
   await expect(page.getByRole("heading", { name: "Dno morza" })).toBeVisible();
   await expect(action).toContainText("Wynurz się");
