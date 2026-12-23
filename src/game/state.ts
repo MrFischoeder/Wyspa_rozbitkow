@@ -1,3 +1,4 @@
+import type { MilestoneId } from "./data/milestones";
 import type { CropId } from "./data/crops";
 import { CLOCK, MAX_STAT, START } from "./data/balance";
 import { insideKey } from "./data/sites";
@@ -170,6 +171,8 @@ export interface GameState {
   regrowing: { zone: number; id: number; day: number }[];
   /** Ranne i pokonane stworzenia z miejsc jak w `gathered`. `day` to dzień, od którego stworzenie znów jest zdrowe. */
   hunted: Record<number, Hunted[]>;
+  /** Zrobione kroki milowe. Odkrywają receptury. */
+  milestones: MilestoneId[];
   /** Tratwy gracza. */
   boats: Raft[];
   /** Budowle działają tylko w pobliżu, patrz `isNear`. */
@@ -212,6 +215,7 @@ export function newGame(seed: number): GameState {
     energy: MAX_STAT,
     inventory: START.items.map((slot) => ({ ...slot })),
     weather,
+    milestones: [],
     gathered: {},
     regrowing: [],
     hunted: {},

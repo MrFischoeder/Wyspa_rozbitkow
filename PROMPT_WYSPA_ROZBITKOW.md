@@ -387,7 +387,7 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
 ### Następne zmiany (decyzja właściciela, po v0.31.0, w tej kolejności)
 
 1. (Zrobione w v0.34.0.) Ikony sprzętu znikają z ekranu. Pokazuje je dopiero przycisk „Plecak”, razem z tym, co gracz ma w rękach, i wejściem do księgi z recepturami.
-2. Receptury odblokowują się krokami milowymi, a nie wszystkie od razu.
+2. (Zrobione w v0.35.0.) Receptury odblokowują się krokami milowymi, a nie wszystkie od razu. Kroków jest 13: nóż, ognisko, siekiera, schronienie albo dom, wejście do jaskini, warsztat, krosno, piec, kuchnia, grządka, złom, kuźnia i elektronika. Na początku gracz zna nóż, ognisko, pochodnię i proste materiały. Zrobiony krok zostaje na zawsze, a zapis sprzed tej wersji zna wszystko.
 3. Uporządkowanie wraków samolotów i statków.
 4. Co najmniej 8 typów terenu: plaża, dżungla, bagna, sawanna, góry, wzgórza, wulkan i coś jeszcze ciekawego.
 5. Mapa nawigacyjna pokazuje wyspę jako jeden ląd z prawdziwym zarysem, a nie zestaw kółek.

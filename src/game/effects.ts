@@ -1,3 +1,4 @@
+import type { MilestoneId } from "./data/milestones";
 import type { CropId } from "./data/crops";
 import { BUNK, CAMP_RANGE, CLOCK, MAX_STAT, SLOTS } from "./data/balance";
 import type { AnimalId } from "./data/animals";
@@ -20,7 +21,7 @@ export type Rejection =
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
-  | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "swimming" | "cantHold"
+  | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "swimming" | "cantHold" | "unknownRecipe"
   | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse";
 
 export type DamageCause = HazardKind | CreatureId | "dark" | "sea" | "drowning" | "worn" | "animal" | "storm" | "hunger" | "thirst";
@@ -55,6 +56,7 @@ export type GameEvent =
   | { type: "bedsWatered"; count: number }
   | { type: "itemDropped"; itemId: ItemId; quantity: number }
   | { type: "consumed"; itemId: ItemId }
+  | { type: "milestoneReached"; id: MilestoneId }
   | { type: "itemCrafted"; itemId: ItemId; quantity: number }
   /** Narzędzie zużyło się do końca i przepadło. */
   | { type: "toolBroke"; itemId: ItemId }

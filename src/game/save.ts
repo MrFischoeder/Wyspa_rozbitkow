@@ -1,3 +1,4 @@
+import { milestoneIds, type MilestoneId } from "./data/milestones";
 import { COLLECTOR, DIVE, LIGHT, MAX_STAT, POWER, SEA, VOYAGE } from "./data/balance";
 import { WELL } from "./data/crops";
 import { isGoodCrop } from "./growth";
@@ -15,7 +16,7 @@ import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 27;
+export const SAVE_VERSION = 28;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -44,7 +45,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -55,6 +56,8 @@ export function loadGame(store: SaveStore): GameState | null {
 /** Od wersji 9 można nurkować. */
 const withDiving = (old: unknown) => (isRecord(old) ? { ...old, dive: null, air: 0 } : null);
 
+/** Od wersji 28 receptury odkrywa się krokami. Kto grał wcześniej, znał już wszystkie. */
+const withMilestones = (old: unknown) => (isRecord(old) ? { ...old, milestones: [...milestoneIds] } : null);
 /** Od wersji 27 po mapie chodzą stworzenia. */
 const withHunting = (old: unknown) => (isRecord(old) ? { ...old, hunted: {} } : null);
 /** Od wersji 25 silnik potrzebuje paliwa. Ten, który już stoi na tratwie, dostaje pełny bak. */
@@ -247,6 +250,7 @@ function isPlayableState(value: unknown): value is GameState {
     isNumber(value.charge, 0, LIGHT.battery) &&
     (value.hand === null || (typeof value.hand === "string" && Object.hasOwn(items, value.hand) && canHold(value as unknown as GameState, value.hand as ItemId))) &&
     typeof value.bitten === "boolean" &&
+    Array.isArray(value.milestones) && new Set(value.milestones).size === value.milestones.length && value.milestones.every((id) => milestoneIds.includes(id as MilestoneId)) &&
     isRecord(value.hunted) && Object.entries(value.hunted).every(([key, list]) => isKey(Number(key)) && Array.isArray(list) && list.every((one) => isRecord(one) && isInt(one.id, 0) && isNumber(one.hurt, 0, 10_000) && isInt(one.day, 1))) &&
     (value.swimming === false || (value.swimming === true && value.sailing === null)) &&
     // W jaskini płynie się tylko zalanym tunelem i zawsze z zapasem powietrza.

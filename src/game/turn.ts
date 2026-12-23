@@ -3,6 +3,7 @@ import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { attackAwake, moveClock } from "./day";
 import { changeStat, countItem, damage, drain, isNight, removeItem, type Rejection, type TurnResult } from "./effects";
+import { reachMilestones } from "./milestones";
 import type { GameState } from "./state";
 
 export * from "./effects";
@@ -39,6 +40,7 @@ export function takeTurn(state: GameState, { minutes = 0, work = 0, effort = "li
   if (reason) return reject(reason);
   // Rzecz, której gracz już nie ma, znika też z ręki.
   if (turn.state.hand && !canHold(turn.state, turn.state.hand)) turn.state.hand = null;
+  reachMilestones(turn);
   return turn;
 }
 

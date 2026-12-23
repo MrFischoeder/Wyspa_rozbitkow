@@ -1,3 +1,4 @@
+import { milestoneIds } from "../src/game/data/milestones";
 import { expect, test, type Page } from "@playwright/test";
 import { zoneCenter, zones } from "../src/game/data/zones";
 import { sites } from "../src/game/data/sites";
@@ -271,7 +272,7 @@ async function book(page: Page) {
 
 /** Wczytuje przygotowany zapis, tak jak po powrocie na stronę. */
 async function resume(page: Page, changes: Partial<GameState>) {
-  const state: GameState = { ...newGame(7), weather: "sunny", position: beach, ...changes };
+  const state: GameState = { ...newGame(7), weather: "sunny", position: beach, milestones: [...milestoneIds], ...changes };
   await page.goto("./?debug");
   // Ładowanie mogło już zacząć własną grę, więc podmieniamy zapis po jej starcie i blokujemy ostatni zapis starej strony.
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 45_000 });
@@ -400,7 +401,8 @@ test("plan, budowa i rozbudowa tratwy", async ({ page }, info) => {
   await expect(page.locator("#log")).toContainText("Tratwa już pływa", { timeout: 45_000 });
   await expect(page.locator("#action")).toContainText("Wypłyń", { timeout: 45_000 });
   // Rozbudowa o żagiel i dodatkowe pole.
-  await book(page);
+  await page.locator("#bag-open").click();
+  await page.locator("#tab-boats").click();
   await page.getByRole("button", { name: "Przebuduj" }).click();
   await expect(page.locator("#plan-title")).toHaveText("Przebudowa tratwy");
   await page.mouse.click(...(await cell(12)));
@@ -1081,7 +1083,8 @@ test("kadłub łodzi i silnik z paliwem", async ({ page }, info) => {
   await expect(page.locator("#plan-board .shell")).toHaveCount(4);
   await page.screenshot({ path: `test-results/kadlub-plan-${info.project.name}.png` });
   await page.locator("#plan-close").click();
-  if (!(await panel.isVisible())) await book(page);
+  if (!(await panel.isVisible())) await page.locator("#bag-open").click();
+  await page.locator("#tab-boats").click();
   await page.getByRole("button", { name: "Wypłyń" }).click();
   await expect(page.locator("#notice")).toContainText("⛽", { timeout: 45_000 });
   await page.screenshot({ path: `test-results/kadlub-${info.project.name}.png` });
@@ -1135,5 +1138,23 @@ test("rekin: płetwa ostrzega pływaka, a potem gryzie", async ({ page }, info) 
   await expect(page.locator("body")).toHaveAttribute("data-beasts", /reefShark:chase/, { timeout: 60_000 });
   await page.screenshot({ path: `test-results/rekin-${info.project.name}.png` });
   await expect(page.locator("#log")).toContainText("Ugryzł cię rekin", { timeout: 60_000 });
+  expect(errors).toEqual([]);
+});
+
+test("krok milowy: nóż odkrywa nowe receptury", async ({ page }, info) => {
+  const errors = collectErrors(page), panel = page.locator("#panel");
+  await resume(page, { milestones: [], inventory: [{ id: "stick", quantity: 1 }, { id: "blade", quantity: 1 }, { id: "twine", quantity: 1 }] });
+  await book(page);
+  await expect(page.locator('#panel [data-key="axe"]')).toHaveCount(0);
+  await expect(panel).toContainText("Nieodkryte");
+  await page.locator('#panel [data-key="knife"]').click();
+  await expect(page.locator("#log")).toContainText("Krok milowy!", { timeout: 45_000 });
+  if (!(await panel.isVisible())) await book(page);
+  await expect(page.locator('#panel [data-key="axe"]')).toBeVisible();
+  await page.locator('#panel [data-key="group-steps"]').click();
+  await expect(panel).toContainText("Kroki 1/13");
+  for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
+  expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: `test-results/kroki-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });

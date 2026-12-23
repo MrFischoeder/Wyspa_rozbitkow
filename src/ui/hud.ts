@@ -4,7 +4,8 @@ import { animals } from "../game/data/animals";
 import { items, type ItemId } from "../game/data/items";
 import { DIVE } from "../game/data/balance";
 import { hazards, type HazardKind } from "../game/data/hazards";
-import { buildings } from "../game/data/recipes";
+import { milestones } from "../game/data/milestones";
+import { buildings, recipes, type RecipeId } from "../game/data/recipes";
 import { stores } from "../game/data/stores";
 import { siteAt } from "../game/data/sites";
 import { weathers } from "../game/data/weather";
@@ -45,6 +46,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   notOnBeach: "Tratwę buduje się przy samej wodzie.",
   farFromBoat: "Trzeba stać przy tratwie.",
   missingTools: "Brakuje narzędzia.",
+  unknownRecipe: "Tej receptury jeszcze nie znasz. Zobacz kroki milowe w księdze.",
   needsAxe: "Potrzebna jest siekiera. Zrobisz ją w księdze receptur.",
   needsShovel: "Potrzebna jest łopata. Zrobisz ją w warsztacie.",
   needsPickaxe: "Potrzebny jest kilof. Zrobisz go w księdze receptur.",
@@ -107,6 +109,7 @@ export function describe(event: GameEvent): string | null {
     case "attackAvoided": return `Nocą krążyło tu zwierzę: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}. Obóz je odstraszył.`;
     case "damaged": return event.cause === "animal" ? null : event.cause === "worn" ? `Brak sił, toniesz! Zdrowie −${Math.ceil(event.amount)}` : event.cause === "drowning" ? `Brakuje ci powietrza! Zdrowie −${event.amount}` : event.cause === "dark" ? `Potykasz się w ciemności! Zdrowie −${event.amount}` : event.cause in creatures ? `${creatures[event.cause as CreatureId].icon} ${creatures[event.cause as CreatureId].threat!.message} Zdrowie −${event.amount}` : event.cause in hazards ? `${hazards[event.cause as HazardKind].icon} ${hazards[event.cause as HazardKind].message} Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
     case "itemDropped": return `Wyrzucone: ${items[event.itemId].name}`;
+    case "milestoneReached": return `🏁 Krok milowy! Nowe receptury w księdze: ${milestones[event.id].unlocks.map(recipeName).join(", ").toLowerCase()}.`;
     case "itemCrafted": return `${items[event.itemId].icon} Gotowe: ${items[event.itemId].name}${event.quantity > 1 ? ` × ${event.quantity}` : ""}`;
     case "toolBroke": return `💥 Zużyte do końca: ${items[event.itemId].name.toLowerCase()}. Zrób nowe narzędzie.`;
     case "toolWorn": return `⚠️ ${items[event.itemId].icon} ${items[event.itemId].name}: to narzędzie zaraz się zużyje.`;
@@ -143,6 +146,9 @@ export function describeRisk({ animal, atSea, chance, shelter, campfire, weapon,
 }
 
 /** Jak nazwać użycie rzeczy, która coś przywraca. */
+/** Nazwa i ikona tego, co powstaje z receptury. */
+export const madeBy = (id: RecipeId) => { const { result } = recipes[id]; return result.kind === "item" ? items[result.id] : result.kind === "store" ? stores[result.id] : buildings[result.id]; };
+export const recipeName = (id: RecipeId) => recipes[id].name ?? madeBy(id).name;
 export const useVerb = (id: ItemId) => (items[id].restores?.hunger ? "Zjedz" : items[id].restores?.thirst ? "Wypij" : "Użyj");
 
 /** Od tej wartości głód, pragnienie i energia świecą na czerwono. */

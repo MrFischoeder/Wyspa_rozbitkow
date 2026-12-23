@@ -1,10 +1,11 @@
 import { items, type ItemId } from "../game/data/items";
 import { buildings, recipes, type Recipe, type RecipeId } from "../game/data/recipes";
 import { AT_ONCE, inBulk, mostTimes, planCraft, stationOf } from "../game/crafting";
+import { milestoneIds, milestones, type MilestoneId } from "../game/data/milestones";
+import { knows, taughtBy } from "../game/milestones";
 import { needsList } from "../game/parts";
 import { isCrop } from "../game/data/crops";
 import { emptyBed } from "../game/garden";
-import { stores } from "../game/data/stores";
 import { zoneAt, zoneCenter } from "../game/data/zones";
 import { SEA } from "../game/data/balance";
 import { builtTraits, hasEngine, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
@@ -13,7 +14,7 @@ import type { GameState, InventorySlot } from "../game/state";
 import { bagSlots, bagUsed, canHold, containersNearby, countItem, countOwned, atStation, slotsUsed, type ContainerRef, type Rejection } from "../game/turn";
 import type { Point } from "../world/hex";
 import { createChart, type Landmark } from "./chart";
-import { duration, rejections, useVerb } from "./hud";
+import { duration, madeBy, recipeName, rejections, useVerb } from "./hud";
 
 /** Co panel może zlecić grze. */
 export interface PanelActions {
@@ -76,7 +77,7 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...
 
 export function createPanel(find: (id: string) => HTMLElement, actions: PanelActions): Panel {
   const root = find("panel"), body = find("panel-body");
-  let tab: Tab = "bag", group: Recipe["category"] = "tools", state: GameState | null = null;
+  let tab: Tab = "bag", group: Recipe["category"] | "steps" = "tools", state: GameState | null = null;
   /** Przycisk, który czeka na drugie dotknięcie. */
   let asked: string | null = null;
 
@@ -121,18 +122,29 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     const places = [...new Set(made.map(([id]) => stationOf(id)!))].map((station) => `${names(made.filter(([id]) => stationOf(id) === station))} (${buildings[station].icon} ${buildings[station].name.toLowerCase()})`);
     return [loose.length ? `Nazbieraj: ${names(loose)}.` : "", places.length ? `Najpierw zrób: ${places.join(", ")}.` : ""].filter(Boolean).join(" ");
   };
+  /** Kroki milowe: najpierw te do zrobienia, z ikonami tego, co odkryją. */
+  const drawSteps = (s: GameState) => {
+    const isDone = (id: MilestoneId) => s.milestones.includes(id);
+    body.append(make("p", "lead", "Każdy krok odkrywa nowe receptury."));
+    for (const id of [...milestoneIds].sort((a, b) => Number(isDone(a)) - Number(isDone(b)))) {
+      const { icon, goal, unlocks } = milestones[id], done = isDone(id);
+      const made = row(done ? "✅" : icon, goal, "", unlocks.map((recipe) => make("span", done ? "need ok" : "need locked", `${madeBy(recipe).icon} ${recipeName(recipe)}`)), []);
+      body.append(made);
+    }
+  };
   const drawCraft = (s: GameState) => {
     // Receptur jest dużo, więc widać jedną grupę naraz.
-    body.append(make("div", "groups", ...groups.map(([category, title]) => {
+    body.append(make("div", "groups", ...[...groups, ["steps", `🏁 Kroki ${s.milestones.length}/${milestoneIds.length}`] as const].map(([category, title]) => {
       const pick = button(`group-${category}`, title, () => { group = category; body.scrollTop = 0; draw(); });
       pick.setAttribute("aria-pressed", String(category === group));
       return pick;
     })));
+    if (group === "steps") return drawSteps(s);
     for (const category of [group]) {
       for (const id of Object.keys(recipes) as RecipeId[]) {
         const recipe = recipes[id];
-        if (recipe.category !== category) continue;
-        const { name, icon } = recipe.result.kind === "item" ? items[recipe.result.id] : recipe.result.kind === "store" ? stores[recipe.result.id] : buildings[recipe.result.id];
+        if (recipe.category !== category || !knows(s, id)) continue;
+        const { name, icon } = madeBy(id);
         const owned = recipe.result.kind === "item" ? countOwned(s, recipe.result.id) : 0, plan = planCraft(s, id), problem = actions.craftProblem(id);
         // Pokazujemy zestaw, który gracz ma w całości, a gdy nie ma żadnego, ten podstawowy.
         const sets = [recipe.requirements, ...(recipe.or ?? [])], shown = sets.find((set) => needsList(set).every(([item, wanted]) => countOwned(s, item) >= wanted)) ?? sets[0]!;
@@ -161,10 +173,14 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
         if (between.length && !problem) made.querySelector(".note")?.classList.add("fine");
         body.append(made);
       }
+      // Czego jeszcze nie ma w tej grupie i jaki krok to odkryje.
+      const hidden = (Object.keys(recipes) as RecipeId[]).filter((id) => recipes[id].category === category && !knows(s, id));
+      const steps = milestoneIds.map((step) => [step, hidden.filter((id) => taughtBy(id) === step).length] as const).filter(([, count]) => count > 0);
       if (category === "building") {
         const here = actions.houseHere(), blocked = actions.planProblem(), plan = button("house", here ? "Przebuduj" : "Narysuj plan", actions.planHouse, blocked);
         body.append(row("🏠", here ? `Twój dom ${here.built}/${here.all}` : "Dom", here ? (here.built < here.all ? "Stań obok i buduj dużym przyciskiem." : "Możesz dodać pokoje, ściany albo piętro.") : "Pokoje, ściany i piętro według twojego planu. W zamkniętym domu śpisz bezpiecznie.", [], [plan], reason(blocked)));
       }
+      if (hidden.length) body.append(row("🔒", `Nieodkryte: ${hidden.length}`, steps.map(([step]) => milestones[step].goal).join(" "), [], [button("steps", "Kroki", () => { group = "steps"; body.scrollTop = 0; draw(); })]));
     }
   };
   const chart = createChart(true);

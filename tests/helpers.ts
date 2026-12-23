@@ -1,4 +1,5 @@
 import type { SaveStore } from "../src/game/save";
+import { milestoneIds } from "../src/game/data/milestones";
 import type { BuildingId } from "../src/game/data/recipes";
 import { doze, wakesUp } from "../src/game/night";
 import { finished, raftTemplates, type RaftTemplate } from "../src/game/raftPlan";
@@ -12,7 +13,7 @@ export function freeze<T>(value: T): T {
 }
 
 export function game(changes: Partial<GameState> = {}): GameState {
-  return freeze({ ...newGame(1), weather: "cloudy" as const, position: { x: 0, z: 0 }, ...changes });
+  return freeze({ ...newGame(1), weather: "cloudy" as const, position: { x: 0, z: 0 }, milestones: [...milestoneIds], ...changes });
 }
 
 /** Nowe narzędzia, których wymaga większość robót. */

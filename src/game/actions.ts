@@ -1,3 +1,4 @@
+import { knows } from "./milestones";
 import { DARK, DIVE, DRINK_THIRST, LIGHT, PADDLE, POT_WATER, WORK } from "./data/balance";
 import { WELL } from "./data/crops";
 import { hazards, type HazardKind } from "./data/hazards";
@@ -214,6 +215,7 @@ export const placeFor = (state: GameState, spot?: Spot): Place => ({ zone: state
 export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times = 1): TurnResult {
   const plan = planCraft(state, recipeId, times);
   return takeTurn(state, { work: plan.work }, (turn) => {
+    if (!knows(state, recipeId)) return "unknownRecipe";
     const { station, result, count = 1, wear: spare } = recipes[recipeId];
     if (result.kind !== "item" && state.sailing !== null) return "atSea";
     if (result.kind !== "item" && state.site !== null) return "insideSite";
