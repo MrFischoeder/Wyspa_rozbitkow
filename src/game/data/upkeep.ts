@@ -4,7 +4,7 @@ import type { ItemId } from "./items";
 // Jak dbać o narzędzia i broń. Ostrzy się kamieniem wszędzie, a naprawia w warsztacie.
 
 export const UPKEEP = {
-  /** Od tylu punktów stanu w dół broń bije słabiej, a tuż przed złamaniem zostaje jej taka część siły. */
+  /** Od tylu punktów stanu w dół broń bije, a pancerz chroni słabiej. Tuż przed końcem zostaje im taka część siły. */
   dull: 40, weakest: 0.6,
   /** Jeden kamień dodaje tyle punktów, ale nie zaostrzy powyżej tego stanu. */
   stone: 1, hone: 25, honeTo: 60, honeWork: 9,
@@ -21,6 +21,7 @@ export const edged: ReadonlySet<ItemId> = new Set(["axe", "knife", "spear", "har
 export const mends: Partial<Record<ItemId, Needs>> = {
   axe: { stick: 1, twine: 1 }, hammer: { stick: 1, twine: 1 }, knife: { blade: 1 }, fishingRod: { twine: 1 }, shovel: { stick: 1, twine: 1 }, pickaxe: { stick: 1, blade: 1 },
   spear: { stick: 1, twine: 1 }, harpoon: { stick: 1, rope: 1 }, bow: { twine: 1 }, crossbow: { twine: 1, stick: 1 }, speargun: { rope: 1, resin: 1 },
+  barkArmor: { bark: 2 }, hideArmor: { hide: 1 }, hideCap: { twine: 1 }, plateArmor: { sheet: 1 }, helmet: { sheet: 1 },
   saw: { metal: 1 }, pliers: { metal: 1 }, wrench: { metal: 1 }, waterFilter: { charcoal: 1 },
 };
 /** Metalowe ostrze naprawia się metalem, dopóki całe się nie zetrze. */

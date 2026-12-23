@@ -1,7 +1,8 @@
+import { armourSlots, isArmour, isHeavy, protection } from "../game/armour";
 import { conditionOf, honeProblem, mendNeeds, mendProblem, wearsOut, worthMending } from "../game/upkeep";
 import { chapters, pageIds, pages, type ChapterId } from "../game/data/story";
 import { readPage } from "../game/journal";
-import { items, type ItemId } from "../game/data/items";
+import { items, type ArmourSlot, type ItemId } from "../game/data/items";
 import { buildings, recipes, type Recipe, type RecipeId } from "../game/data/recipes";
 import { AT_ONCE, inBulk, mostTimes, planCraft, stationOf } from "../game/crafting";
 import { milestoneIds, milestones, type MilestoneId } from "../game/data/milestones";
@@ -73,6 +74,8 @@ export interface PanelActions {
   plant(id: ItemId): void;
   /** Ostrzenie kamieniem i naprawa w warsztacie. Numer to miejsce w ekwipunku. */
   hone(index: number): void;
+  putOn(index: number): void;
+  takeOff(slot: ArmourSlot): void;
   mend(index: number): void;
   /** Bierze broń albo światło do ręki. Null opróżnia rękę. */
   hold(id: ItemId | null): void;
@@ -330,6 +333,14 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       return tile;
     })), make("p", "lead", about === null || about === undefined ? "Weź broń albo światło. Naraz tylko jedną rzecz." : about === "light" ? "Świeci w ciemności i odstrasza zwierzęta. Broni wtedy nie trzymasz." : `Zwierzęta ranią cię słabiej o ${Math.round((1 - about) * 100)}%. Bez światła łatwiej cię znajdą.`));
   };
+  const drawWorn = (s: GameState) => {
+    body.append(make("h3", "", "Na sobie"));
+    for (const slot of armourSlots) {
+      const one = s.worn?.[slot];
+      if (one) body.append(row(items[one.id].icon, `${items[one.id].name} · stan ${Math.max(1, Math.floor(conditionOf(one)))}/100`, "", [], [button(`off-${slot}`, "Zdejmij", () => actions.takeOff(slot))]));
+    }
+    body.append(make("p", "lead", s.worn ? `Rany są mniejsze o ${Math.round(protection(s))}%.${isHeavy(s) ? " Blacha jest ciężka, więc zdejmij ją przed pływaniem." : ""}` : "Nic. Pancerz zrobisz z kory, skór albo blachy."));
+  };
   /** Trzy budowle, które kończą grę. */
   const rescueNeeds = (s: GameState) => {
     const { panel, power, mast, radio } = rescueState(s), chip = (ok: boolean, text: string) => make("span", ok ? "need ok" : "need", text);
@@ -384,15 +395,17 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   const show = (next: Tab) => { tab = next; asked = null; body.scrollTop = 0; draw(); };
   const drawBag = (s: GameState) => {
     drawHand(s);
+    drawWorn(s);
     body.append(row("📖", "Księga receptur", "Narzędzia, materiały, obóz i jedzenie.", [], [button("book", "Otwórz", () => show("craft"))]), row("📻", "Ratunek przez radio", "Zbuduj zasilanie, maszt i radiostację, a wezwiesz pomoc.", rescueNeeds(s), [button("rescue", "Otwórz", () => show("radio"))]), row("📜", "Dziennik", s.journal.length ? `Strony: ${s.journal.length} z ${pageIds.length}.${s.heart === "carried" ? " Masz przy sobie Serce Góry." : ""}` : "Tu trafią zapiski tych, którzy byli na wyspach przed tobą.", [], [button("journal", "Otwórz", () => show("journal"))]));
     drawStores(s);
     if (s.inventory.length === 0) body.append(make("p", "lead", "Nic nie masz przy sobie."));
     s.inventory.forEach((slot, index) => {
       const { id, quantity, wear = 0 } = slot, mending = wearsOut(id) && worthMending(slot) ? mendNeeds(slot) : null;
-      const { name, icon, restores, stack, purpose, spoils } = items[id];
-      const gains = restores ? [restores.hunger && `sytość +${restores.hunger}`, restores.thirst && `napojenie +${restores.thirst}`, restores.health && `zdrowie +${restores.health}`].filter(Boolean).join(", ") + (spoils ? ". Zepsuje się w nocy." : "") : purpose ?? "";
+      const { name, icon, restores, stack, purpose, spoils, guard } = items[id];
+      const gains = restores ? [restores.hunger && `sytość +${restores.hunger}`, restores.thirst && `napojenie +${restores.thirst}`, restores.health && `zdrowie +${restores.health}`].filter(Boolean).join(", ") + (spoils ? ". Zepsuje się w nocy." : "") : guard ? `Rany mniejsze o ${guard.blocks}%.` : purpose ?? "";
       const side = [careful(`drop-${id}-${index}`, "Wyrzuć", "Na pewno?", () => actions.drop(id))];
       if (isCrop(id) && emptyBed(s) >= 0) side.unshift(button(`plant-${id}`, "Posadź", () => actions.plant(id)));
+      if (isArmour(id)) side.unshift(button(`on-${index}`, "Załóż", () => actions.putOn(index)));
       if (mending) {
         const go = button(`mend-${index}`, "Napraw", () => actions.mend(index));
         go.disabled = mendProblem(s, index) !== null;

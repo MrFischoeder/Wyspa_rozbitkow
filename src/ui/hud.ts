@@ -151,8 +151,9 @@ export function describe(event: GameEvent): string | null {
     case "damaged": return event.cause === "animal" ? null : event.cause === "worn" ? `Brak sił, toniesz! Zdrowie −${Math.ceil(event.amount)}` : event.cause === "drowning" ? `Brakuje ci powietrza! Zdrowie −${event.amount}` : event.cause === "dark" ? `Potykasz się w ciemności! Zdrowie −${event.amount}` : event.cause in creatures ? `${creatures[event.cause as CreatureId].icon} ${creatures[event.cause as CreatureId].threat!.message} Zdrowie −${event.amount}` : event.cause in hazards ? `${hazards[event.cause as HazardKind].icon} ${hazards[event.cause as HazardKind].message} Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
     case "itemDropped": return `Wyrzucone: ${items[event.itemId].name}`;
     case "milestoneReached": return `🏁 Krok milowy! Nowe receptury w księdze: ${milestones[event.id].unlocks.map(recipeName).join(", ").toLowerCase()}.`;
+    case "dressed": return `${items[event.itemId].icon} ${event.on ? "Zakładasz" : "Zdejmujesz"}: ${items[event.itemId].name.toLowerCase()}`;
     case "itemCrafted": return `${items[event.itemId].icon} Gotowe: ${items[event.itemId].name}${event.quantity > 1 ? ` × ${event.quantity}` : ""}`;
-    case "toolBroke": return `💥 Zużyte do końca: ${items[event.itemId].name.toLowerCase()}. Zrób nowe narzędzie.`;
+    case "toolBroke": return `💥 Zużyte do końca: ${items[event.itemId].name.toLowerCase()}. Zrób nowe.`;
     case "toolWorn": return `⚠️ ${items[event.itemId].icon} ${items[event.itemId].name}: zaraz się złamie. Naostrz albo napraw w warsztacie.`;
     case "toolMended": return `${event.honed ? "🪨 Naostrzone" : "🔧 Naprawione"}: ${items[event.itemId].name.toLowerCase()}, stan ${Math.floor(event.condition)}`;
     case "buildingBuilt": return `${buildings[event.buildingId].icon} Gotowe: ${buildings[event.buildingId].name}`;

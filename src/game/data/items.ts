@@ -5,7 +5,11 @@ export type ItemId =
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
   | "crude" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
   | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
-  | "snorkel" | "airTank" | "fins" | "backpack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map";
+  | "snorkel" | "airTank" | "fins" | "backpack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map"
+  | "hide" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet";
+
+/** Gdzie nosi się pancerz. */
+export type ArmourSlot = "body" | "head";
 
 export interface Item {
   name: string;
@@ -30,6 +34,8 @@ export interface Item {
   lunge?: number;
   /** O ile punktów ze 100 zużywa się narzędzie przy jednym zbieraniu, jednej robocie i jednym ciosie. Brak oznacza, że się nie zużywa. */
   wear?: { gather?: number; craft?: number; hit?: number };
+  /** Pancerz: ile procent rany zatrzymuje i o ile punktów ze 100 zużywa go jeden cios. Ciężki szybciej męczy pływaka. */
+  guard?: { slot: ArmourSlot; blocks: number; wear: number; heavy?: true };
   /** Premia do zbierania, gdy narzędzie jest w ekwipunku. */
   gatherBonus?: {
     /** Dodatkowe sztuki z danej rzeczy na mapie. */
@@ -109,6 +115,7 @@ export const items: Record<ItemId, Item> = {
   leaf: { name: "Liść palmowy", icon: "🌿", category: "material", stack: 20 },
   shell: { name: "Muszla", icon: "🐚", category: "material", stack: 20 },
   tar: { name: "Smoła", icon: "🛢️", category: "material", stack: 6, purpose: "Uszczelnia wzmocniony pokład tratwy. Zrobisz ją też z żywicy w warsztacie." },
+  hide: { name: "Skóra", icon: "🟫", category: "material", stack: 6, purpose: "Z dzików, jaguarów, krokodyli i waranów. Na pancerz i czapkę." },
   obsidian: { name: "Obsydian", icon: "🔺", category: "material", stack: 10, purpose: "Ostrze włóczni." },
   hardwood: { name: "Twarde drewno", icon: "🟫", category: "material", stack: 8, purpose: "Wzmacnia pokład tratwy." },
   sailcloth: { name: "Płótno żaglowe", icon: "🏳️", category: "material", stack: 4, purpose: "Na żagle tratwy." },
@@ -138,6 +145,11 @@ export const items: Record<ItemId, Item> = {
   pickaxe: { name: "Kilof", icon: "⛏️", category: "tool", stack: 1, purpose: "Rozbijesz nim skałki na kamienie.", wear: { gather: 8 } },
   needle: { name: "Igła", icon: "🪡", category: "tool", stack: 1, purpose: "Do szycia przy stole krawieckim.", wear: { craft: 8 } },
   pot: { name: "Naczynie gliniane", icon: "🏺", category: "tool", stack: 4, purpose: "Pijąc ze zbiornika, nabierasz do niego 2 porcje surowej wody na drogę." },
+  barkArmor: { name: "Pancerz z kory", icon: "🦺", category: "tool", stack: 1, guard: { slot: "body", blocks: 12, wear: 9 } },
+  hideArmor: { name: "Pancerz ze skóry", icon: "🥋", category: "tool", stack: 1, guard: { slot: "body", blocks: 22, wear: 5 } },
+  plateArmor: { name: "Pancerz z blachy", icon: "🛡️", category: "tool", stack: 1, guard: { slot: "body", blocks: 35, wear: 3, heavy: true } },
+  hideCap: { name: "Czapka ze skóry", icon: "🧢", category: "tool", stack: 1, guard: { slot: "head", blocks: 7, wear: 5 } },
+  helmet: { name: "Hełm z blachy", icon: "🪖", category: "tool", stack: 1, guard: { slot: "head", blocks: 13, wear: 3, heavy: true } },
   coat: { name: "Płaszcz", icon: "🧥", category: "tool", stack: 1, purpose: "Burza cię nie rani, nawet pod gołym niebem." },
   waterFilter: { name: "Filtr wody", icon: "🧪", category: "tool", stack: 1, purpose: "Woda nabierana do naczyń jest od razu czysta.", wear: { craft: 5 } },
   saw: { name: "Piła", icon: "🪚", category: "tool", stack: 1, purpose: "W warsztacie robi z kłody 3 deski zamiast 2.", wear: { craft: 3 } },

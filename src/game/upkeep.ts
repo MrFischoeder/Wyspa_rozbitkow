@@ -1,3 +1,4 @@
+import { bite, conditionOf } from "./armour";
 import type { ItemId } from "./data/items";
 import { items } from "./data/items";
 import { shooters } from "./data/ranged";
@@ -9,9 +10,8 @@ import { atStation, countOwned, spend, takeTurn, type Rejection, type TurnResult
 // Stan narzędzi i broni: ile jeszcze wytrzymają, jak mocno biją i jak o nie dbać. Samo zużycie liczy `useTool` w `effects.ts`.
 
 /** Czy rzecz się zużywa. */
-export const wearsOut = (id: ItemId) => items[id].wear !== undefined || shooters[id]?.wear !== undefined;
-/** Punkty stanu: 100 to nowe zwykłe narzędzie, 300 nowe metalowe, a 0 to złamane. */
-export const conditionOf = ({ wear = 0 }: Pick<InventorySlot, "wear">) => Math.max(0, UPKEEP.full - wear);
+export const wearsOut = (id: ItemId) => items[id].wear !== undefined || shooters[id]?.wear !== undefined || items[id].guard !== undefined;
+export { bite, conditionOf };
 const best = (slot: InventorySlot) => ((slot.wear ?? 0) < 0 ? UPKEEP.metal : UPKEEP.full);
 
 /** Trzymana rzecz, która się zużywa. Z kilku takich samych używa się najbardziej zniszczonej. */
@@ -21,9 +21,6 @@ export function heldTool(state: GameState): { id: ItemId; condition: number } | 
   const slots = state.inventory.filter(({ id }) => id === hand);
   return slots.length ? { id: hand, condition: Math.min(...slots.map(conditionOf)) } : null;
 }
-
-/** Jaka część siły ciosu została broni o tym stanie. */
-export const bite = (condition: number) => (condition >= UPKEEP.dull ? 1 : UPKEEP.weakest + (1 - UPKEEP.weakest) * (condition / UPKEEP.dull));
 
 /** Dlaczego tej rzeczy nie da się teraz naostrzyć. */
 export function honeProblem(state: GameState, index: number): Rejection | null {

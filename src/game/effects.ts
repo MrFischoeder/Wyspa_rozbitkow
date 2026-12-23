@@ -1,3 +1,4 @@
+import { armourSlots, protection } from "./armour";
 import type { PageId } from "./data/story";
 import type { MilestoneId } from "./data/milestones";
 import type { CropId } from "./data/crops";
@@ -70,6 +71,7 @@ export type GameEvent =
   | { type: "consumed"; itemId: ItemId }
   | { type: "milestoneReached"; id: MilestoneId }
   | { type: "itemCrafted"; itemId: ItemId; quantity: number }
+  | { type: "dressed"; itemId: ItemId; on: boolean }
   /** Narzędzie zużyło się do końca i przepadło. */
   | { type: "toolBroke"; itemId: ItemId }
   /** Narzędzie wytrzyma już tylko kilka użyć. */
@@ -179,8 +181,28 @@ export function changeStat({ state }: TurnResult, stat: "health" | "hunger" | "t
   return state[stat] - before;
 }
 
-export function damage(turn: TurnResult, amount: number, cause: DamageCause): void {
-  if (amount <= 0 || turn.state.status !== "playing") return;
+/** Od tylu punktów zużycia gra ostrzega. */
+const WORN = 80;
+/** Na to pancerz nie pomaga. */
+const PIERCING: ReadonlySet<DamageCause> = new Set(["sea", "drowning", "worn", "storm", "hunger", "thirst"]);
+/** Ile z tej rany zostanie po uderzeniu w pancerz. */
+export const softened = (state: GameState, amount: number, cause: DamageCause) => (amount <= 0 || PIERCING.has(cause) || !state.worn ? amount : Math.max(1, Math.round(amount * (1 - protection(state) / 100))));
+
+/** Rana. Pancerz ją zmniejsza i sam się przy tym zużywa. */
+export function damage(turn: TurnResult, strength: number, cause: DamageCause): void {
+  if (strength <= 0 || turn.state.status !== "playing") return;
+  const amount = softened(turn.state, strength, cause), { worn } = turn.state;
+  if (worn && !PIERCING.has(cause)) for (const slot of armourSlots) {
+    const one = worn[slot];
+    if (!one) continue;
+    const before = one.wear ?? 0;
+    one.wear = before + items[one.id].guard!.wear;
+    if (one.wear >= 100) {
+      delete worn[slot];
+      turn.events.push({ type: "toolBroke", itemId: one.id });
+    } else if (before < WORN && one.wear >= WORN) turn.events.push({ type: "toolWorn", itemId: one.id });
+  }
+  if (worn && Object.keys(worn).length === 0) delete turn.state.worn;
   turn.events.push({ type: "damaged", cause, amount: -changeStat(turn, "health", -amount) });
   if (turn.state.health === 0) {
     turn.state.status = "lost";
@@ -293,8 +315,6 @@ export function transfer(from: InventorySlot[], to: InventorySlot[], id: ItemId,
   }
 }
 
-/** Od tylu punktów zużycia gra ostrzega. */
-const WORN = 80;
 /** Zużywa najbardziej zniszczone narzędzie tego rodzaju, najpierw to przy graczu. Zwraca false, gdy żadnego nie ma w zasięgu. */
 export function useTool({ state, events }: TurnResult, id: ItemId, points: number): boolean {
   const list = [state.inventory, ...containersNearby(state).map((box) => box.items)].find((one) => countIn(one, id) > 0);

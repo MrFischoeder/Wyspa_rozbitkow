@@ -1,3 +1,4 @@
+import { isHeavy } from "./armour";
 import { safeProblem, takeHeart, takePage } from "./journal";
 import { takeHint, takeKey } from "./locks";
 import { knows } from "./milestones";
@@ -57,6 +58,7 @@ export function paddle(state: GameState, minutes: number, moving: boolean): Turn
   return takeTurn(state, { minutes, effort: moving ? "paddle" : "swim", underwater: true }, (turn) => {
     if (!state.swimming) return "notHere";
     if (state.site === null && weathers[turn.state.weather].moveDamage > 0) changeStat(turn, "stamina", STAMINA.perMinute.paddle * minutes * (PADDLE.storm - 1));
+    if (isHeavy(state)) changeStat(turn, "stamina", STAMINA.perMinute.paddle * minutes * PADDLE.armour);
     if (turn.state.stamina <= 0) damage(turn, PADDLE.drowning * minutes, "worn");
   });
 }

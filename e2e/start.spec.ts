@@ -1907,3 +1907,23 @@ test("stan broni w ręce, ostrzenie kamieniem i naprawa w warsztacie", async ({ 
   await expect(page.getByRole("button", { name: "Napraw", exact: true })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("pancerz: założenie, mniejsze rany i zdjęcie", async ({ page }, info) => {
+  const errors = collectErrors(page), bag = page.locator("#bag-open"), body = page.locator("#panel");
+  await resume(page, { inventory: [{ id: "hideArmor", quantity: 1 }, { id: "helmet", quantity: 1 }] });
+  await bag.click();
+  await expect(body).toContainText("Pancerz zrobisz z kory");
+  for (const left of [1, 0]) {
+    await page.getByRole("button", { name: "Załóż", exact: true }).first().click();
+    await expect(page.getByRole("button", { name: "Załóż", exact: true })).toHaveCount(left);
+  }
+  await expect(body).toContainText("Rany są mniejsze o 35%");
+  const off = page.getByRole("button", { name: "Zdejmij", exact: true });
+  await expect(off).toHaveCount(2);
+  expect((await off.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await off.first().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `test-results/pancerz-${info.project.name}.png` });
+  await off.first().click();
+  await expect(body).toContainText("Rany są mniejsze o 13%");
+  expect(errors).toEqual([]);
+});

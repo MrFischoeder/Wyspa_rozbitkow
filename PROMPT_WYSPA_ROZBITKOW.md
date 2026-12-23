@@ -455,7 +455,7 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
 8. **(gotowe, v0.60.0) Wulkan, stacja badawcza i erupcje.** Na jednej wyspie, nie na głównej, stoi wulkan, do którego trudno się dostać. Przy nim jest stacja geologiczna, częściowo zrujnowana i zasypana pyłem, do przeszukania. Co jakiś czas wulkan wybucha i na okoliczne wyspy losowo spadają kamienie, które mogą trafić także w dom gracza. Zasady równowagi: erupcje są rzadkie, wcześniej ostrzega drżenie ziemi i dym, kamienie widać przed upadkiem, a uszkodzoną część domu da się naprawić.
 9. **(gotowe, v0.61.0) Widok z oczu postaci i przebudzenie.** Grę można przełączać między widokiem zza pleców a widokiem z oczu postaci. Przebudzenie na plaży widać z oczu rozbitka: mruga, a rozmyte kształty i kolory powoli nabierają ostrości. Samo przebudzenie powstaje razem z leżącym rozbitkiem z punktu 7.
 10. **(gotowe, v0.62.0) Pełne zużywanie się narzędzi i broni.** Podstawa działa od v0.24.0. Dojdzie widoczny stan trzymanej rzeczy, słabsze ciosy zużytą bronią, ostrzeżenie przed złamaniem oraz ostrzenie i naprawa.
-11. **Pancerze.** Ze skór i innych materiałów. Nosi się je na sobie, zmniejszają rany i też się zużywają.
+11. **(gotowe, v0.63.0) Pancerze.** Ze skór i innych materiałów. Nosi się je na sobie, zmniejszają rany i też się zużywają.
 
 ### Podziemia na wspólnej mapie, paliwo i fabuła (zamówienie właściciela, po v0.49.1)
 

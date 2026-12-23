@@ -43,6 +43,10 @@ describe("poradnik", () => {
     for (const one of ["Drżenie ziemi", "czerwone kręgi", "Sejsmograf", "obsydian", ...ERUPTION.house.map(({ chance }) => `${chance}%`)]) expect(text).toContain(one);
     expect(html).toContain('data-layer="stacja"');
   });
+  it("podaje ochronę każdego pancerza", () => {
+    const text = html.slice(html.indexOf("<h3>Pancerze</h3>"));
+    for (const { name, guard } of Object.values(items)) if (guard) expect(text).toMatch(new RegExp(`${name}[^]{0,90}${guard.blocks}%`));
+  });
   it("mówi, jak ostrzyć i naprawiać każdą rzecz, która się zużywa", () => {
     const text = html.slice(html.indexOf("Ostrzenie i naprawa"), html.indexOf("<h3>Broń</h3>"));
     for (const id of Object.keys(mends) as (keyof typeof items)[]) expect(text).toContain(items[id].name);

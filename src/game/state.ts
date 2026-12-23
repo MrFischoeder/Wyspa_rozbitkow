@@ -3,7 +3,7 @@ import type { CropId } from "./data/crops";
 import { CLOCK, MAX_STAT, START } from "./data/balance";
 import { insideKey } from "./data/sites";
 import { wreckKey } from "./data/wrecks";
-import type { ItemId } from "./data/items";
+import type { ArmourSlot, ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
 import type { StoreKind } from "./data/stores";
 import type { WeatherId } from "./data/weather";
@@ -27,6 +27,9 @@ export interface Position {
   /** Piętro domu, na którym stoi gracz. Brak oznacza ziemię albo parter. */
   level?: 0 | 1 | 2 | 3;
 }
+
+/** Pancerz na sobie. Nie zajmuje miejsca w plecaku. */
+export type Worn = Partial<Record<ArmourSlot, InventorySlot>>;
 
 /** Coś dla każdego z czterech poziomów domu, od parteru. */
 export type Floors<T> = [T, T, T, T];
@@ -166,6 +169,8 @@ export interface GameState {
   charge: number;
   /** Broń albo światło w ręce. Ręka jest jedna. */
   hand: ItemId | null;
+  /** Pancerz na sobie. Brak oznacza, że gracz nic nie nosi. */
+  worn?: Worn;
   /** Gracz płynie wpław po morzu. */
   swimming: boolean;
   /** Zalany tunel w jaskini albo bunkrze: ile sekund zostało wdechu i czy nad głową jest tylko skała. */

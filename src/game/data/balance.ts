@@ -136,7 +136,7 @@ export const SEA = {
 };
 
 /** Pływanie wpław: obrażenia na minutę, gdy zabraknie sił, i ile razy bardziej męczy burza. */
-export const PADDLE = { drowning: 3, storm: 2 };
+export const PADDLE = { drowning: 3, storm: 2, /** O tyle szybciej męczy pływanie w blasze. */ armour: 0.6 };
 
 /** Nurkowanie. Oddech i butle liczymy w sekundach gry na ekranie, a głębokość w metrach. */
 export const DIVE = {

@@ -1,3 +1,4 @@
+import { putOn, takeOff as takeArmour } from "./game/dressing";
 import { hone, mend } from "./game/upkeep";
 import { UPKEEP } from "./game/data/upkeep";
 import "./ui/style.css";
@@ -176,6 +177,8 @@ function start(): void {
   if (testing && gifts.length) state = { ...state, hand: items[gift as ItemId].hold ? (gift as ItemId) : state.hand, inventory: [...state.inventory, ...gifts] };
 
   // ?morze=home zaczyna rejs tratwą z gotowego planu o tej nazwie.
+  // ?nosze=plateArmor,helmet zakłada pancerz.
+  for (const id of (params.get("nosze") ?? "").split(",")) if (Object.hasOwn(items, id) && items[id as ItemId].guard) state = { ...state, worn: { ...state.worn, [items[id as ItemId].guard!.slot]: { id: id as ItemId, quantity: 1 } } };
   const volcanoes: Record<string, number> = { drzenie: ERUPTION.warning + 1, erupcja: 1, spokoj: 5000 }, stirred = volcanoes[params.get("wulkan") ?? ""];
   if (stirred !== undefined) state = { ...state, volcano: stirred };
   const testBoat = params.get("morze");
@@ -443,6 +446,7 @@ function start(): void {
       hud.say("Nie udało się zapisać gry. Po zamknięciu strony zacznie się od nowa.");
     }
     view.setBackpack(countItem(state, "backpack") > 0);
+    view.setArmour(state.worn?.body?.id ?? null, state.worn?.head?.id ?? null);
     view.setTime(state.minute);
     view.setHand(state.hand, !dozing && (state.site !== null || isNight(state)) && hasLight(state));
     const diving = state.dive !== null;
@@ -1037,6 +1041,8 @@ function start(): void {
     mend: (index) => void fix("Naprawiasz…", UPKEEP.mendWork, () => mend(state, index)),
     plant: (id) => { const bed = emptyBed(state); if (busy || bed < 0) return; panel.close(); sow(bed, id); },
     drop: (id) => { if (!busy) apply(drop(state, id)); },
+    putOn: (index) => { if (!busy) apply(putOn(state, index)); },
+    takeOff: (slot) => { if (!busy) apply(takeArmour(state, slot)); },
     newGame: restart,
   });
   element("bag-open").addEventListener("click", () => { if (!busy) { explained = true; panel.open("bag"); } });

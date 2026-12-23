@@ -1,3 +1,4 @@
+import { isArmour } from "../game/armour";
 import { BUNK, CAMP_RANGE, CELLAR, CLOCK, COLLECTOR, DIVE, ERUPTION, LIGHT, POWER, SEA, SLOTS, TOW, VOYAGE } from "../game/data/balance";
 import { animals, nightAnimals } from "../game/data/animals";
 import { creatures, type CreatureId } from "../game/data/creatures";
@@ -147,7 +148,8 @@ function gear(atlas: Atlas): string {
 <p>Metalowa siekiera, kilof, łopata i włócznia starczają trzy razy dłużej.</p>
 <h3>Ostrzenie i naprawa</h3><p>Stan trzymanej rzeczy widać obok zdrowia i sytości. Poniżej ${UPKEEP.dull} punktów broń bije słabiej, a tuż przed złamaniem zostaje jej ${Math.round(UPKEEP.weakest * 100)}% siły. Ostrze poprawisz kamieniem w dowolnym miejscu, po ${UPKEEP.hone} punktów, ale tylko do ${UPKEEP.honeTo}. Naprawa w warsztacie dodaje ${UPKEEP.mend} punktów aż do pełnego stanu. Oba przyciski są w plecaku, przy zużytej rzeczy.</p>${table(["Rzecz", "Kamień", "Naprawa w warsztacie"], keys<ItemId>(mends).map((id) => [`${items[id].icon} ${items[id].name}`, edged.has(id) ? "tak" : "nie", chips(mends[id]!)]))}<p>Metalową siekierę, kilof, łopatę i włócznię naprawia się metalem, dopóki mają ponad ${UPKEEP.full} punktów stanu.</p>
 <h3>Broń</h3>${table(["Broń", "Cios", "Strzał albo rzut", "Rany od zwierząt"], arms.map((id) => { const { strike, swing, hold } = items[id], shot = shooters[id]; return [`${items[id].icon} ${items[id].name}`, strike ? `${strike} pkt${swing ? ` co ${number(swing, 2)} s` : ""}` : "nie bije", shot ? `${shot.power} pkt${shot.ammo !== id ? `, ${low(items[shot.ammo].name)}` : ""}${shot.water ? ", działa w wodzie" : ""}` : "nie", typeof hold === "number" && hold < 1 ? `mniejsze o ${Math.round((1 - hold) * 100)}%` : "bez zmian"]; }))}
-<p>Mocny cios (przytrzymaj przycisk) i cios z zaskoczenia biją dużo mocniej. Większość strzał i bełtów da się podnieść i użyć znowu.</p>`;
+<p>Mocny cios (przytrzymaj przycisk) i cios z zaskoczenia biją dużo mocniej. Większość strzał i bełtów da się podnieść i użyć znowu.</p>
+<h3>Pancerze</h3>${table(["Pancerz", "Gdzie", "Rany mniejsze o", "Wytrzyma ciosów"], keys<ItemId>(items).filter(isArmour).map((id) => { const { slot, blocks, wear, heavy } = items[id].guard!; return [`${items[id].icon} ${items[id].name}`, slot === "body" ? "tułów" : "głowa", `${blocks}%`, `${Math.ceil(100 / wear)}${heavy ? ", ciężki w wodzie" : ""}`]; }))}<p>Załóż pancerz w plecaku. Na sobie nie zajmuje miejsca, a osłony na tułów i głowę się sumują. Pomaga na ugryzienia, ciosy, pułapki i kamienie z wulkanu, ale nie na burzę, głód ani wodę. Zniszczony chroni słabiej. Naprawisz go w warsztacie, gdy masz go w plecaku.</p>`;
 }
 
 function structures(): string {

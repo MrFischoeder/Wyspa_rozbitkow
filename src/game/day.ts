@@ -3,7 +3,7 @@ import { animals, nightAnimals, PROTECTION, type AnimalId } from "./data/animals
 import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { zoneAt } from "./data/zones";
-import { armor, chance, changeStat, countIn, countItem, damage, hasLight, hasNearby, houseCover, isNight, isSheltered, randomInt, removeItem, takeFrom, useTool, type TurnResult } from "./effects";
+import { armor, chance, changeStat, countIn, countItem, damage, hasLight, hasNearby, houseCover, isNight, isSheltered, randomInt, removeItem, softened, takeFrom, useTool, type TurnResult } from "./effects";
 import { stirVolcano } from "./eruption";
 import { growGarden } from "./growth";
 import { byLamp, flow, runPumps } from "./power";
@@ -54,7 +54,7 @@ function strike(turn: TurnResult, { animal, shelter, weapon }: NightRisk): void 
   const { minDamage, maxDamage } = animals[animal], strength = randomInt(turn, minDamage, maxDamage);
   const amount = Math.round(strength * (shelter ? PROTECTION.shelterDamage : 1) * (weapon ? armor(weapon) : 1));
   if (weapon) useTool(turn, weapon, items[weapon].wear?.hit ?? 0);
-  turn.events.push({ type: "attacked", animal, amount: Math.min(amount, Math.ceil(turn.state.health)) });
+  turn.events.push({ type: "attacked", animal, amount: Math.min(softened(turn.state, amount, "animal"), Math.ceil(turn.state.health)) });
   damage(turn, amount, "animal");
 }
 

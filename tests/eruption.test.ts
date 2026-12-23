@@ -5,7 +5,7 @@ import { isCovered, rockLands } from "../src/game/rockfall";
 import { buildHouse, missingPieces } from "../src/game/house";
 import { returnHeart } from "../src/game/journal";
 import { cellCenter, fromPlan, piecesOf, templates } from "../src/game/plan";
-import { loadGame, SAVE_KEY, SAVE_VERSION, saveGame } from "../src/game/save";
+import { loadGame, SAVE_KEY, saveGame } from "../src/game/save";
 import type { GameState, House } from "../src/game/state";
 import { wait } from "../src/game/actions";
 import { createFallout, FALL, rockAt, type Sky } from "../src/world/fallout";
@@ -109,7 +109,7 @@ describe("spadające kamienie", () => {
 it("dawny zapis dostaje wulkan za kilka dni, a zakończona fabuła go nie budzi", () => {
   const old = (changes: Partial<GameState>) => {
     const { volcano: _, ...state } = game({ gathered: { 0: [1], [CRATER_ZONE]: [5] }, ...changes }), store = memoryStore();
-    store.setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION - 1, state }));
+    store.setItem(SAVE_KEY, JSON.stringify({ version: 39, state }));
     return loadGame(store)!;
   };
   expect(old({})).toMatchObject({ volcano: ERUPTION.migrated * day, gathered: { 0: [1] } });

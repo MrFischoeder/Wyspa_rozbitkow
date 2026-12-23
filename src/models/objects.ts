@@ -204,6 +204,8 @@ export interface Castaway {
   strike(progress: number): void;
   /** Co postać trzyma: światło w lewej ręce albo broń w prawej. Zgaszona pochodnia nie ma płomienia. */
   hold(id: string | null, lit: boolean): void;
+  /** Pancerz na tułowiu i głowie. Czego nie ma w modelach, tego nie widać. */
+  dress(chest: string | null, cap: string | null): void;
   /** Plecak na plecach. */
   carry(on: boolean): void;
   /** Pływanie i nurkowanie. Postać leży w wodzie, ma puste ręce, a sprzęt nurka widać tylko tu. */
@@ -223,17 +225,39 @@ export interface Castaway {
   relax(): void;
 }
 
+/** Osłona tułowia: płaszcz nad koszulą, naramienniki i to, czym różni się materiał. */
+const vest = (color: number, trim: number, extra: () => BufferGeometry[]) => () => [
+  part(new CylinderGeometry(0.29, 0.34, 0.6, 8), color, { at: [0, 1.07, 0] }),
+  part(new CylinderGeometry(0.345, 0.36, 0.08, 8), trim, { at: [0, 0.78, 0] }),
+  ...[-0.3, 0.3].map((x) => part(new IcosahedronGeometry(0.15, 0), trim, { at: [x, 1.36, 0], scale: [1, 0.6, 1.1] })),
+  ...extra(),
+];
+const vests = {
+  // Pasy kory związane liną.
+  barkArmor: vest(palette.trunk, palette.trunkDark, () => [0.92, 1.2].map((y) => part(new CylinderGeometry(0.335, 0.335, 0.05, 8), palette.thatch, { at: [0, y, 0] }))),
+  // Skóra ze szwem na środku i kołnierzem.
+  hideArmor: vest(palette.hide, palette.hideDark, () => [part(new BoxGeometry(0.05, 0.56, 0.05), palette.thatch, { at: [0, 1.07, 0.3] }), part(new CylinderGeometry(0.2, 0.27, 0.09, 8), palette.hideDark, { at: [0, 1.4, 0] })]),
+  // Napierśnik i plecy z blachy na nitach.
+  plateArmor: vest(palette.plate, palette.plateDark, () => [part(new BoxGeometry(0.42, 0.4, 0.1), palette.plate, { at: [0, 1.14, 0.28] }), ...[-0.16, 0.16].flatMap((x) => [1, 1.28].map((y) => part(new IcosahedronGeometry(0.03, 0), palette.plateDark, { at: [x, y, 0.34] })))]),
+};
+const caps = {
+  hideCap: () => [part(new IcosahedronGeometry(0.31, 1), palette.hide, { at: [0, 1.72, -0.02], scale: [1, 0.72, 1.02] }), part(new CylinderGeometry(0.31, 0.32, 0.08, 8), palette.hideDark, { at: [0, 1.7, -0.01] }), ...[-0.27, 0.27].map((x) => part(new BoxGeometry(0.06, 0.22, 0.16), palette.hideDark, { at: [x, 1.6, -0.02] }))],
+  helmet: () => [part(new IcosahedronGeometry(0.33, 1), palette.plate, { at: [0, 1.74, -0.02], scale: [1, 0.82, 1.05] }), part(new CylinderGeometry(0.36, 0.4, 0.06, 8), palette.plateDark, { at: [0, 1.7, 0] }), part(new BoxGeometry(0.05, 0.12, 0.5), palette.plateDark, { at: [0, 1.98, -0.02] })],
+};
+
 /** Prosta figurka. Właściwa, animowana postać powstanie w etapie 4. */
 export function createCastaway(): Castaway {
   const material = new MeshLambertMaterial({ vertexColors: true });
   const group = new Group(), body = new Group();
   const mesh = (geometry: BufferGeometry) => { const m = new Mesh(geometry, material); m.castShadow = false; return m; };
+  let plate: (() => BufferGeometry[]) | null = null;
   const person = () => [
     part(new CylinderGeometry(0.24, 0.3, 0.72, 6), palette.shirt, { at: [0, 1.02, 0] }),
     part(new IcosahedronGeometry(0.27, 1), palette.skin, { at: [0, 1.62, 0] }),
+    ...(plate?.() ?? []),
   ];
-  // Plecak jest w tej samej siatce co tułów, więc nie kosztuje dodatkowego rysowania.
-  const plain = merge(person()), loaded = merge([
+  // Plecak i pancerz są w tej samej siatce co tułów, więc nie kosztują dodatkowego rysowania.
+  const bagged = () => merge([
     ...person(),
     part(new BoxGeometry(0.46, 0.5, 0.24), palette.thatch, { at: [0, 1.06, -0.38] }),
     part(new BoxGeometry(0.5, 0.16, 0.29), palette.thatchDark, { at: [0, 1.29, -0.38] }),
@@ -241,14 +265,15 @@ export function createCastaway(): Castaway {
     part(new CylinderGeometry(0.075, 0.075, 0.54, 6), palette.hat, { at: [0, 1.44, -0.38], rotate: [0, 0, Math.PI / 2] }),
     ...[-0.15, 0.15].map((x) => part(new BoxGeometry(0.06, 0.62, 0.05), palette.trunkDark, { at: [x, 1.08, 0.27], rotate: [-0.08, 0, 0] })),
   ]);
+  let plain = merge(person()), loaded = bagged(), dressed = "", bag = false, crouched = false, inside = false;
   const torso = mesh(plain);
-  let bag = false, crouched = false, inside = false;
   body.add(torso);
-  const hat = mesh(merge([
+  const strawHat = () => merge([
     part(new CylinderGeometry(0.5, 0.54, 0.06, 8), palette.hat, { at: [0, 1.76, 0] }),
     part(new CylinderGeometry(0.26, 0.29, 0.1, 8), palette.hatBand, { at: [0, 1.82, 0] }),
     part(new CylinderGeometry(0.2, 0.26, 0.2, 8), palette.hat, { at: [0, 1.95, 0] }),
-  ]));
+  ]);
+  const hat = mesh(strawHat());
   // Włosy widać dopiero pod wodą, gdy nie ma kapelusza.
   const hair = mesh(merge([
     part(new IcosahedronGeometry(0.285, 1), palette.trunkDark, { at: [0, 1.68, -0.05], scale: [1, 0.86, 0.98] }),
@@ -305,6 +330,17 @@ export function createCastaway(): Castaway {
   group.add(body);
   return {
     group,
+    dress(chest, cap) {
+      if (dressed === `${chest} ${cap}`) return;
+      dressed = `${chest} ${cap}`;
+      const full = torso.geometry === loaded;
+      for (const old of [plain, loaded, hat.geometry]) old.dispose();
+      plate = chest !== null && chest in vests ? vests[chest as keyof typeof vests] : null;
+      plain = merge(person());
+      loaded = bagged();
+      torso.geometry = full ? loaded : plain;
+      hat.geometry = cap !== null && cap in caps ? merge(caps[cap as keyof typeof caps]()) : strawHat();
+    },
     carry(on) {
       bag = on;
       if (hat.visible) torso.geometry = on ? loaded : plain;
