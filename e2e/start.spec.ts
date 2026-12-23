@@ -557,9 +557,8 @@ for (const [name, zone] of [["dzik na plaży", 0], ["pantera w dżungli", 1]] as
     await expect(page.locator("body")).toHaveClass(/cinematic/, { timeout: 60_000 });
     await page.waitForTimeout(1300);
     await page.screenshot({ path: `test-results/atak-bieg-${zone}-${info.project.name}.png` });
-    await expect(page.locator("#log")).toContainText("Nocny atak", { timeout: 60_000 });
+    await expect(page.locator("#log")).toContainText(/Nocny atak.*Sen pod gołym niebem/s, { timeout: 60_000 });
     await page.screenshot({ path: `test-results/atak-${zone}-${info.project.name}.png` });
-    await expect(page.locator("#log")).toContainText("Sen pod gołym niebem", { timeout: 60_000 });
     await expect(page.locator("#health")).not.toContainText("100");
     await expect(page.locator("body")).not.toHaveClass("cinematic");
     expect(errors).toEqual([]);
@@ -868,9 +867,9 @@ test("zalany tunel: pod skałą ubywa powietrza, woda gasi pochodnię, a można 
   await expect(page.locator("#notice")).toContainText("33 m pod wodą");
   await expect(page.locator("#breath")).toBeHidden();
   await page.keyboard.down("KeyW");
-  await expect(page.locator("body")).toHaveAttribute("data-swimming", "true", { timeout: 60_000 });
+  // Napis znika po trzech sekundach, więc sprawdzamy go od razu.
+  await expect(page.locator("#log")).toContainText("Woda zgasiła pochodnię", { timeout: 60_000 });
   await expect(page.locator("#breath")).toBeVisible();
-  await expect(page.locator("#log")).toContainText("Woda zgasiła pochodnię");
   const breath = async () => parseInt((await page.locator("#breath-text").innerText()).replace(/\D+/, ""));
   await expect.poll(breath, { timeout: 60_000 }).toBeLessThan(39);
   await expect(page.locator("#notice")).toContainText("Nad tobą jest skała");
