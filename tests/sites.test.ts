@@ -133,7 +133,7 @@ describe.each(mazes)("labirynt: seed %i, miejsce %i", (seed, site) => {
     expect(Array.from({ length: interior.size }, (_, i) => interior.isOpen(i, 0)).filter(Boolean)).toHaveLength(interior.tunnel ? 1 : 0);
     expect(items.filter((o) => o.kind === "exit")).toHaveLength(1);
     expect(items.filter((o) => o.kind === plan.treasure)).toHaveLength(1);
-    expect(items.filter((o) => plan.loot.includes(o.kind as never)).length).toBe(plan.loot.length + (sites[site]!.tunnel?.loot ?? []).filter((kind) => plan.loot.includes(kind)).length);
+    expect(items.filter((o) => plan.loot.includes(o.kind as never) && !interior.isLow(o)).length).toBe(plan.loot.length + (sites[site]!.tunnel?.loot ?? []).filter((kind) => plan.loot.includes(kind)).length);
     expect(items.filter((o) => o.kind === plan.hazard).length).toBeGreaterThan(plan.hazards / 2);
     // Skarb leży daleko, ale jedna pochodnia wystarcza na drogę tam.
     const far = interior.wayOut(items.find((o) => o.kind === plan.treasure)!);
@@ -144,9 +144,10 @@ describe.each(mazes)("labirynt: seed %i, miejsce %i", (seed, site) => {
   it("do każdej rzeczy da się dojść, nie nadeptując na pułapkę", () => {
     const step = 0.4, key = (p: Point) => `${Math.round(p.x / step)},${Math.round(p.z / step)}`;
     const free = (p: Point) => interior.margin(p) >= 0.35 && !items.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < (Object.hasOwn(hazards, o.kind) ? HAZARD_REACH : o.radius > 0 ? o.radius + 0.35 : 0));
-    const start = { x: Math.round(interior.start.x / step) * step, z: Math.round(interior.start.z / step) * step };
-    const seen = new Set([key(start)]), queue = [start], reached = new Set<number>();
-    expect(free(start)).toBe(true);
+    // Na dolny poziom bunkra zjeżdża się windą.
+    const starts = [interior.start, ...(interior.basement ? [interior.basement.lift.lower] : [])].map((p) => ({ x: Math.round(p.x / step) * step, z: Math.round(p.z / step) * step }));
+    const seen = new Set(starts.map(key)), queue = [...starts], reached = new Set<number>();
+    expect(starts.every(free)).toBe(true);
     for (const p of queue) {
       const target = walker.nearest(p);
       if (target) reached.add(target.id);

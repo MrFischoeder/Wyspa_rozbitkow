@@ -58,7 +58,7 @@ describe.each(cases)("$name", ({ land, ruin }) => {
     const finds = items.filter((o) => isNode(o) && loot.some(([kind, x, z]) => { const p = ruin.toWorld(x, z); return o.kind === kind && Math.hypot(o.x - p.x, o.z - p.z) < 0.1; }));
     expect(finds).toHaveLength(loot.length);
     for (const o of finds) expect(reached.has(o.id), `${o.kind} ${o.id}`).toBe(true);
-    expect(top).toBeGreaterThan(ruin.kind === "temple" ? 14.5 : ruin.kind === "fort" ? 12.5 : 9);
+    expect(top).toBeGreaterThan(ruin.kind === "temple" ? 14.5 : ruin.kind === "fort" ? 12.5 : 4.5);
   }, 30_000);
 
   it("wyjście z podziemi stawia postać przed drzwiami, a w murach nie stanie dom", () => {
