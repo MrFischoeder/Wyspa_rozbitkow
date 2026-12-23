@@ -1468,10 +1468,11 @@ test("metalowa siekiera z kuźni", async ({ page }, info) => {
 
 test("rafineria robi paliwo z ropy", async ({ page }, info) => {
   const errors = collectErrors(page), panel = page.locator("#panel");
-  await resume(page, { position: slipway, inventory: [{ id: "crude", quantity: 3 }, { id: "charcoal", quantity: 1 }], buildings: [{ id: "refinery", zone: 0, x: slipway.x - 3.6, z: slipway.z - 1, turn: 1.2 }] });
+  await resume(page, { position: slipway, inventory: [{ id: "crude", quantity: 3 }, { id: "charcoal", quantity: 1 }], buildings: [{ id: "refinery", zone: 0, x: slipway.x + 0.4, z: slipway.z + 4, turn: 3.4 }] });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `test-results/rafineria-${info.project.name}.png` });
   await book(page);
+  await page.getByRole("button", { name: "Materiały" }).click();
   await page.getByRole("button", { name: "Zrób: Kanister paliwa" }).click();
   await carries(page, "fuel", undefined, 45_000);
   if (!(await panel.isVisible())) await page.locator("#bag-open").click();
