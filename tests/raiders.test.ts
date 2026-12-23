@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { zoneCenter } from "../src/game/data/zones";
-import { batter, joinRaid, pillage, wing } from "../src/game/defence";
+import { batter, catchRunaway, endRaid, joinRaid, pillage, wing } from "../src/game/defence";
 import { wound } from "../src/game/fight";
 import { fallen, raiderId } from "../src/game/raid";
 import type { Building, GameState, Position } from "../src/game/state";
@@ -16,18 +16,18 @@ import { game } from "./helpers";
 const land = createLand(7), dry = (p: { x: number; z: number }) => land.heightAt(p.x, p.z) > 0.2, center = zoneCenter(3);
 const items = scatterField(land, 3);
 /** Cała bitwa krok po kroku. Gracz stoi w miejscu i nie walczy, chyba że test powie inaczej. */
-function battle(more: { buildings?: Building[]; player?: Position; size?: number; seconds?: number; each?: (all: readonly Animal[], time: number, state: GameState) => GameState | void } = {}) {
+function battle(more: { buildings?: Building[]; player?: Position; size?: number; seconds?: number; runaway?: number; each?: (all: readonly Animal[], time: number, state: GameState) => GameState | void } = {}) {
   const walker = createWalker(land, items), heart = walker.arrival({ x: center.x + 66, z: center.z - 30 }), place = { zone: 3, turn: 0 };
   let state: GameState = structuredClone(game({
     zone: 3, day: 20, position: more.player ?? { x: heart.x + 2, z: heart.z + 2 }, buildings: [{ id: "workshop", ...place, x: heart.x + 5, z: heart.z }, ...(more.buildings ?? [])],
-    stores: [{ kind: "granary", items: [{ id: "smokedFish", quantity: 30 }], ...place, ...heart }], raid: { day: 20, zone: 3, phase: "ashore", left: 220, size: more.size ?? 5, loot: [] },
+    stores: [{ kind: "granary", items: [{ id: "smokedFish", quantity: 30 }], ...place, ...heart }], raid: { day: 20, zone: 3, phase: "ashore", left: 220, size: more.size ?? 5, loot: [], ...(more.runaway !== undefined && { runaway: more.runaway }) },
   })) as GameState;
   const block = () => walker.setBlocks([...state.stores.map(({ x, z }) => ({ x, z, radius: 1.1 })), ...state.buildings.flatMap((one) => (one.id === "workshop" ? [{ x: one.x, z: one.z, radius: 1.1 }] : fenceBlocks(one)))]);
   block();
   const landing = landingFor(land, heart), raiders = createRaiders(walker, dry, createCrew(walker, dry).route, 7);
   expect(raiders.spawns(state, landing)).toEqual([]);
   state = joinRaid(state).state;
-  const all = raiders.spawns(state, landing).map(wake), counts = { throw: 0, strike: 0, pillage: 0, batter: 0, spiked: 0 }, player = state.position!;
+  const all = raiders.spawns(state, landing).map(wake), counts = { throw: 0, strike: 0, pillage: 0, batter: 0, spiked: 0, caught: 0 }, player = state.position!;
   let hidden = 0, open = 0, jump = 0, slowest = 0;
   for (let time = 0; time < (more.seconds ?? 90); time += 0.05) {
     const before = all.map(({ x, z }) => ({ x, z })), started = performance.now();
@@ -42,6 +42,7 @@ function battle(more: { buildings?: Building[]; player?: Position; size?: number
     for (const event of raiders.events()) {
       counts[event.type]++;
       if (event.type === "batter") { state = batter(state, state.buildings.findIndex(({ x }) => x === event.at.x)).state; block(); }
+      if (event.type === "caught") state = catchRunaway(state).state;
       if (event.type === "pillage") state = pillage(state, 0).state;
       if (event.type === "spiked") state = wing(state, { id: event.one.spawn.id, kind: event.one.spawn.kind, zone: 3 }, "spikes").state;
     }
@@ -79,6 +80,31 @@ describe("napastnicy", () => {
       return turn.state;
     } });
     expect(all.filter((one) => one.mood !== "dead").every((one) => one.hidden)).toBe(true);
+  }, 30_000);
+  it("gonią uciekiniera: bez pomocy ginie z oczu, a odbity zostaje przy bazie", () => {
+    const runnerOf = (all: readonly Animal[]) => all.find(({ spawn }) => spawn.runner !== undefined)!;
+    const lost = battle({ size: 3, seconds: 80, runaway: 5 });
+    expect(lost.counts.caught).toBe(1);
+    expect(lost.state.raid).toMatchObject({ caught: true });
+    expect(runnerOf(lost.all).hidden).toBe(true);
+    expect(lost.all.every(({ hidden }) => hidden)).toBe(true);
+    // Każde trafienie w tego, kto go trzyma, uwalnia uciekiniera.
+    let grabbed = 0;
+    const saved = battle({ size: 3, seconds: 60, runaway: 5, each: (all, time, state) => {
+      const runner = runnerOf(all), captor = all.find((one) => one.spawn.raider !== undefined && one.mood !== "dead" && !one.hidden && Math.hypot(one.x - runner.x, one.z - runner.z) < 1);
+      if (!captor || time < 5 || fallen(state).length >= 2) return;
+      grabbed++;
+      captor.hurt = 1;
+      const turn = { state: structuredClone(state) as GameState, events: [] };
+      wound(turn, { id: captor.spawn.id, kind: captor.spawn.kind, zone: 3 }, 25);
+      return turn.state;
+    } });
+    expect(grabbed).toBeGreaterThan(2);
+    expect(saved.counts.caught).toBe(0);
+    const runner = runnerOf(saved.all), after = endRaid(saved.state);
+    expect(Math.hypot(runner.x - saved.heart.x, runner.z - saved.heart.z)).toBeLessThan(4);
+    expect(after.state.freed).toContain(5);
+    expect(after.events).toContainEqual({ type: "runawaySaved", who: 5, stays: false });
   }, 30_000);
   it("wyważają palisadę, która zagradza drogę", () => {
     const heart = createWalker(land, items).arrival({ x: center.x + 66, z: center.z - 30 });

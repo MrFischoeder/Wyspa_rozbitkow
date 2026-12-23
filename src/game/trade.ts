@@ -61,7 +61,7 @@ export function sell(state: GameState, id: ItemId): TurnResult {
 }
 
 /** Jeńcy, którzy są teraz w zagrodzie. */
-export const heldNow = (state: Pick<GameState, "day" | "freed">): number[] => captives.flatMap((_, who) => (who < CAPTIVES.first + Math.floor((state.day - 1) / CAPTIVES.every) && !state.freed.includes(who) ? [who] : []));
+export const heldNow = (state: Pick<GameState, "day" | "freed">): number[] => captives.flatMap(({ price }, who) => (price && who < CAPTIVES.first + Math.floor((state.day - 1) / CAPTIVES.every) && !state.freed.includes(who) ? [who] : []));
 /** Wykupiony jest od razu wolny. Zostaje w osadzie jako gość, dopóki gracz nie ma dla niego miejsca u siebie. */
 export function ransom(state: GameState, who: number): TurnResult {
   return takeTurn(state, { work: TRIBE.work }, (turn) => {

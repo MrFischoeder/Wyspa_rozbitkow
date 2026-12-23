@@ -48,7 +48,7 @@ export function bedOf(person: number): Point {
 /** Miejsce jeńca w zagrodzie: w dzień przy żerdziach, w nocy na macie. */
 export const penSpot = (who: number, night = false): Point => (night ? { x: PEN.x + (who % 2 ? 1.3 : -1.3), z: PEN.z - 1.35 } : { x: PEN.x + [-0.9, 0.9, 0, -1.5, 1.5][who % 5]!, z: PEN.z + PEN.half - 0.75 });
 /** Wykupiony czeka jako gość: w dzień na placu, w nocy śpi w ruinach kościoła. */
-const guestSpot = (who: number, night: boolean): Point => (night ? { x: -3.4 + (who % 3) * 1.5, z: -22.5 - Math.floor(who / 3) * 2.4 } : { x: [-6.8, 6.8, -5, 5, 7.6][who % 5]!, z: [5.4, 5, 8, 8, -3][who % 5]! });
+const guestSpot = (who: number, night: boolean): Point => (night ? { x: -3.4 + (who % 3) * 1.5, z: -22.5 - Math.floor(who / 3) * 2.4 } : { x: [-6.8, 6.8, -5, 5, 7.6][who % 5]!, z: [5.4, 5, 8, 8, -3][who % 5]! + Math.floor(who / 5) * 1.2 });
 
 const work: Record<Exclude<Role, "warrior" | "fisher" | "cook">, Task> = {
   chief: { x: 0, z: -8.5, look: FIRE, pose: "stand" },

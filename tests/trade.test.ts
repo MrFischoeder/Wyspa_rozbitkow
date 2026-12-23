@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { captives, CAPTIVES } from "../src/game/data/captives";
+import { captives, CAPTIVES, runaways } from "../src/game/data/captives";
 import { items, type ItemId } from "../src/game/data/items";
 import { MARKET, wanted, wares } from "../src/game/data/market";
 import { TRIBE, VILLAGE_ZONE } from "../src/game/data/tribe";
@@ -62,7 +62,7 @@ describe("wykup jeńców", () => {
   it("następni pojawiają się z czasem", () => {
     expect(heldNow({ day: 1, freed: [] })).toHaveLength(CAPTIVES.first);
     expect(heldNow({ day: 1 + CAPTIVES.every, freed: [0] })).toHaveLength(CAPTIVES.first);
-    expect(heldNow({ day: 200, freed: [] })).toHaveLength(captives.length);
+    expect(heldNow({ day: 200, freed: [] })).toHaveLength(captives.length - runaways.length);
   });
   it("zostaje w zapisie", () => {
     const store = memoryStore(), state = buy(visit(50, bag(["gold", 50]), { freed: [1] }), 0).state;

@@ -1,3 +1,4 @@
+import { captives } from "../src/game/data/captives";
 import { describe, expect, it } from "vitest";
 import { roofs } from "../src/game/crew";
 import { zoneCenter } from "../src/game/data/zones";
@@ -35,7 +36,7 @@ describe("pracownicy na mapie", () => {
   });
   it("chodzą cały dzień bez skoków, a w nocy śpią pod dachem", () => {
     const crew = createCrew(walker, dry), all = crew.spawns(state).map(wake);
-    expect(all).toHaveLength(5);
+    expect(all).toHaveLength(captives.length);
     expect(crew.spawns(state)).toEqual([]);
     const moved = [0, 0];
     // Minuta gry na sekundę, prawie jak w grze.

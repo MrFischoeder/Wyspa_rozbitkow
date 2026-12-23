@@ -1,3 +1,4 @@
+import { captives } from "../game/data/captives";
 import { creatures } from "../game/data/creatures";
 import { RAID } from "../game/data/raid";
 import { baseHeart, fallen, isRouted, loot, raiderId, raiderKindOf } from "../game/raid";
@@ -13,7 +14,9 @@ import { WALK_SPEED, type Walker } from "./walker";
 // Każdy ma swoją stronę, z której podchodzi, i biegnie od osłony do osłony. Biegnie najwyżej połowa naraz, a reszta w tym czasie rzuca.
 
 const RUN = 4.4, FLEE = 4.9, THROW = 24, WIND = 0.75, FROM = 56, CLOSE = 5;
-type Act = "run" | "hide" | "peek" | "throw" | "charge" | "swing" | "back" | "loot" | "flee";
+/** Uciekinier: krok, przewaga na starcie, a przy pogoni krok, czas łapania i ciągnięcia do łodzi. */
+const RUNNER = { pace: 3.9, ahead: 14, hunt: 4.3, grab: 1.6, haul: 2.5 };
+type Act = "run" | "hide" | "peek" | "throw" | "charge" | "swing" | "back" | "loot" | "hunt" | "haul" | "flee";
 interface Mind { act: Act; time: number; wait: number; cover: Point | null; goal: Point | null; throws: number; side: number; path: Point[]; sought: number; stuck: number; bash: number; spiked: Building[]; carries: boolean; tired: number; crouch: boolean }
 
 export type RaidEvent =
@@ -21,7 +24,8 @@ export type RaidEvent =
   | { type: "strike"; one: Animal }
   | { type: "pillage"; at: Point }
   | { type: "batter"; at: Point }
-  | { type: "spiked"; one: Animal };
+  | { type: "spiked"; one: Animal }
+  | { type: "caught" };
 
 export interface RaidScene {
   state: GameState;
@@ -70,10 +74,10 @@ export function createRaiders(walker: Walker, dry: (p: Point) => boolean, route:
   const enter = (mind: Mind, act: Act, wait = 0) => { mind.act = act; mind.time = 0; mind.wait = wait; mind.path = []; mind.stuck = 0; mind.crouch = false; };
   const turnTo = (one: Animal, to: Point, dt: number) => { const turn = Math.atan2(to.x - one.x, to.z - one.z) - one.heading; one.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 9); };
   /** Krok. Zwraca, jaką część drogi udało się przejść. */
-  const step = (one: Animal, to: Point, speed: number, dt: number, facing?: Point): number => {
+  const step = (one: Animal, to: Point, speed: number, dt: number, facing?: Point, stranger = true): number => {
     const away = distance(one, to);
     if (away < 0.05) return 1;
-    const from = { x: one.x, z: one.z }, wish = Math.min(speed * dt, away), next = walker.step(from, { x: (to.x - one.x) / away, z: (to.z - one.z) / away }, wish / WALK_SPEED, true);
+    const from = { x: one.x, z: one.z }, wish = Math.min(speed * dt, away), next = walker.step(from, { x: (to.x - one.x) / away, z: (to.z - one.z) / away }, wish / WALK_SPEED, stranger);
     turnTo(one, facing ?? to, dt);
     if (!dry(next)) return 0;
     const gone = distance(from, next);
@@ -83,10 +87,10 @@ export function createRaiders(walker: Walker, dry: (p: Point) => boolean, route:
     return Math.max(0, away - distance(one, to)) / wish;
   };
   /** Bieg z omijaniem przeszkód. Gdy drogę zagradza palisada albo brama, uderza w nią. Prawda oznacza, że jest na miejscu. */
-  const travel = (one: Animal, mind: Mind, to: Point, speed: number, dt: number, { state }: RaidScene, near = 0.35): boolean => {
+  const travel = (one: Animal, mind: Mind, to: Point, speed: number, dt: number, { state }: RaidScene, near = 0.35, stranger = true): boolean => {
     if (distance(one, to) < near) return true;
     const walls = state.buildings.filter(({ id }) => id === "palisade" || id === "gate");
-    if (mind.bash > 0) {
+    if (stranger && mind.bash > 0) {
       const wall = walls.map((o) => ({ o, away: awayFrom(o, one) })).sort((a, b) => a.away - b.away)[0];
       mind.bash -= dt;
       if (wall && wall.away < 1.6) {
@@ -103,13 +107,13 @@ export function createRaiders(walker: Walker, dry: (p: Point) => boolean, route:
     if (mind.path.length && distance(one, next) < 0.3) { mind.path.shift(); return false; }
     mind.sought -= dt;
     // Kto stoi w miejscu, ten szuka innej drogi, a gdy jej nie ma, wyważa mur.
-    if (step(one, next, speed, dt) > 0.35) { mind.stuck = Math.max(0, mind.stuck - dt * 0.5); return false; }
+    if (step(one, next, speed, dt, undefined, stranger) > 0.35) { mind.stuck = Math.max(0, mind.stuck - dt * 0.5); return false; }
     mind.stuck += dt;
     if (mind.stuck < 0.35 || mind.sought > 0) return false;
     mind.stuck = 0;
     mind.sought = 2.5;
     // Przez bramę szuka się drogi tak, jakby była otwarta, więc na końcu i tak trzeba ją wyważyć.
-    if (walls.some((o) => awayFrom(o, one) < 1.3)) { mind.path = []; mind.bash = 2.2; return false; }
+    if (stranger && walls.some((o) => awayFrom(o, one) < 1.3)) { mind.path = []; mind.bash = 2.2; return false; }
     mind.path = distance(one, to) < 34 ? route(one, to) ?? [] : [];
     if (!mind.path.length) { const angle = Math.atan2(to.x - one.x, to.z - one.z) + mind.side * 1.3; mind.path = [{ x: one.x + Math.sin(angle) * 3, z: one.z + Math.cos(angle) * 3 }]; }
     return false;
@@ -133,6 +137,31 @@ export function createRaiders(walker: Walker, dry: (p: Point) => boolean, route:
     return walker.arrival({ x: target.x + Math.sin(angle) * wanted, z: target.z + Math.cos(angle) * wanted });
   };
 
+  /** Uciekinier i napastnik, który go trzyma. */
+  let runner: Animal | null = null, captor: number | null = null;
+  const release = () => { captor = null; };
+  /** Biegnie do bazy, a tam kuca przy spichlerzu. Złapany idzie za napastnikiem, dopóki gracz go nie odbije. */
+  const run = (one: Animal, dt: number, { state }: RaidScene) => {
+    const mind = minds.get(one.spawn.id), heart = baseHeart(state);
+    one.peace = true;
+    one.aware = 0;
+    one.mood = "calm";
+    runner = one;
+    if (!mind || !heart || !state.raid || state.raid.caught || state.raid.day !== known) { one.hidden = true; runner = null; return; }
+    one.crouch = false;
+    if (captor !== null) {
+      const by = holder;
+      if (!by || by.mood === "dead" || by.hidden || minds.get(captor)?.act !== "haul") return release();
+      const from = { x: one.x, z: one.z }, to = { x: by.x - Math.sin(by.heading) * 0.8, z: by.z - Math.cos(by.heading) * 0.8 }, away = distance(from, to), share = Math.min(1, (dt * 5) / (away || 1));
+      one.x += (to.x - one.x) * share; one.z += (to.z - one.z) * share;
+      one.speed = (away * share) / dt; one.stride += away * share * 2.6;
+      turnTo(one, by, dt);
+      return;
+    }
+    if (travel(one, mind, heart, RUNNER.pace, dt, { state } as RaidScene, 2.2, false)) { one.crouch = true; turnTo(one, landing!, dt); }
+  };
+  let holder: Animal | null = null;
+
   return {
     events: () => happened.splice(0),
     active: (state, all) => (state.raid?.phase === "ashore" ? all.filter((one) => one.spawn.raider !== undefined && !one.hidden && one.mood !== "dead").length : 0),
@@ -144,16 +173,26 @@ export function createRaiders(walker: Walker, dry: (p: Point) => boolean, route:
       size = raid.size;
       rng = createRng(seed + raid.day * 31);
       minds.clear();
+      runner = null;
+      release();
       const start = Math.min(FROM, from.away - 1), late = raid.left < RAID.stays - 40;
-      return Array.from({ length: raid.size }, (_, nth) => {
+      const calm = (): Mind => ({ act: "run", time: 0, wait: 0, cover: null, goal: null, throws: 0, side: 0, path: [], sought: 0, stuck: 0, bash: 0, spiked: [], carries: false, tired: 0, crouch: false });
+      const chased: Spawn[] = [];
+      if (raid.runaway !== undefined && !raid.caught) {
+        const id = raiderId(raid, 9), reach = Math.max(8, (late ? start * 0.5 : start) - RUNNER.ahead), spot = walker.arrival({ x: heart.x + from.out.x * reach, z: heart.z + from.out.z * reach });
+        minds.set(id, calm());
+        chased.push({ id, kind: captives[raid.runaway]!.kind, zone: raid.zone, runner: raid.runaway, x: spot.x, z: spot.z });
+      }
+      return [...chased, ...Array.from({ length: raid.size }, (_, nth): Spawn => {
         // Im dalej od morza, tym szerzej obchodzą bazę.
         const id = raiderId(raid, nth), side = ((nth + 0.5) / raid.size - 0.5) * 2 * Math.min(1.5, from.away / 45), angle = Math.atan2(from.out.x, from.out.z) + side * (start / from.away < 0.9 ? 1 : 0.35);
         const reach = late ? start * 0.5 : start, spot = walker.arrival({ x: heart.x + Math.sin(angle) * reach, z: heart.z + Math.cos(angle) * reach });
-        minds.set(id, { act: "run", time: 0, wait: nth * 0.5, cover: null, goal: null, throws: 0, side, path: [], sought: 0, stuck: 0, bash: 0, spiked: [], carries: false, tired: 0, crouch: false });
+        minds.set(id, { ...calm(), wait: nth * 0.5, side });
         return { id, kind: raiderKindOf(id), zone: raid.zone, raider: nth, x: spot.x, z: spot.z };
-      });
+      })];
     },
     guide(one, dt, scene) {
+      if (one.spawn.runner !== undefined) return run(one, dt, scene);
       const { state, player } = scene, mind = minds.get(one.spawn.id), heart = baseHeart(state), { reach } = creatures[one.spawn.kind].threat!;
       const over = !state.raid || state.raid.day !== known || state.raid.phase !== "ashore";
       if (!mind || !landing || (over && mind.act !== "flee")) { if (!mind || !landing) { one.hidden = true; return; } enter(mind, "flee"); }
@@ -171,14 +210,18 @@ export function createRaiders(walker: Walker, dry: (p: Point) => boolean, route:
       const box = [...boxes].sort((a, b) => distance(a, one) - distance(b, one))[0], target: Point = fights ? player : box ?? heart ?? player, takes = box !== undefined && !mind.carries && ((one.spawn.raider! % 3 === 2 && distance(one, box) < 24) || (!fights && distance(one, box) < 30));
       const down = fallen(state).map((nth) => raiderId(state.raid!, nth)), others = [...minds].filter(([id]) => id !== one.spawn.id && !down.includes(id)).map(([, { act }]) => act);
       const busy = others.filter((act) => act === "run").length, mayRun = busy < Math.max(1, Math.ceil(size / 2));
+      // Najwyżej dwóch goni uciekiniera, a reszta zajmuje się graczem.
+      const hunts = runner !== null && captor === null && !routed && others.filter((act) => act === "hunt" || act === "haul").length < 2;
       // Wręcz walczy naraz najwyżej dwóch, a reszta ich osłania.
       const mayCharge = others.filter((act) => act === "charge" || act === "swing" || act === "back").length < 2;
+      if (one.hurt === 1 && captor === one.spawn.id) release();
       if (one.hurt === 1 && mind.act !== "flee" && mind.act !== "charge" && mind.act !== "swing" && !spike) { if (mayCharge && (brute || away < CLOSE)) enter(mind, "charge"); else { mind.goal = null; enter(mind, "run"); } }
       one.mood = "chase";
       one.aware = 1;
       switch (mind.act) {
         case "run": {
           if (mind.time < mind.wait) { one.mood = "calm"; one.aware = 0; return; }
+          if (hunts) { enter(mind, "hunt"); return; }
           if (takes) { enter(mind, "loot"); return; }
           if (fights && level && mayCharge && away < (brute ? 17 : CLOSE)) { enter(mind, "charge"); return; }
           if (!mind.goal) { mind.cover = coverFor(one, mind, target); mind.goal = mind.cover; mind.throws = 0; }
@@ -190,6 +233,7 @@ export function createRaiders(walker: Walker, dry: (p: Point) => boolean, route:
           one.aware = 0;
           mind.crouch = true;
           turnTo(one, target, dt);
+          if (hunts) { enter(mind, "hunt"); return; }
           if (takes) { enter(mind, "loot"); return; }
           if (fights && level && mayCharge && away < (brute ? 17 : CLOSE)) { enter(mind, "charge"); return; }
           if (mind.time < mind.wait) return;
@@ -250,6 +294,27 @@ export function createRaiders(walker: Walker, dry: (p: Point) => boolean, route:
           happened.push({ type: "pillage", at: { x: box.x, z: box.z } });
           mind.carries = true;
           enter(mind, "flee");
+          return;
+        }
+        case "hunt":
+          if (!runner || captor !== null) { mind.goal = null; enter(mind, "run"); return; }
+          if (distance(one, runner) > 1.15) { mind.wait = Math.max(0, mind.wait - dt); travel(one, mind, runner, RUNNER.hunt * slow, dt, scene, 1.1); return; }
+          // Złapanie trwa chwilę, więc gracz zdąży uderzyć albo strzelić.
+          turnTo(one, runner, dt);
+          one.mood = "alert";
+          one.time = 0;
+          mind.wait += dt;
+          if (mind.wait < RUNNER.grab) return;
+          captor = one.spawn.id;
+          holder = one;
+          enter(mind, "haul");
+          return;
+        case "haul": {
+          const boat = { x: landing.x - landing.out.x * 2, z: landing.z - landing.out.z * 2 };
+          travel(one, mind, boat, RUNNER.haul * slow, dt, scene, 2);
+          if (distance(one, boat) > 3 && mind.time < 40) return;
+          happened.push({ type: "caught" });
+          one.hidden = true;
           return;
         }
         case "flee": {

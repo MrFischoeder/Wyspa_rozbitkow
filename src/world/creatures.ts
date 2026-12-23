@@ -13,10 +13,10 @@ import { WALK_SPEED, type Walker } from "./walker";
 // Stworzenia, które same się ruszają. Czysta matematyka, bez Three.js. Rany i śmierć liczy `src/game/fight.ts`.
 
 /** Skąd pochodzi stworzenie. Numer jest stały dla danego miejsca, więc zapis pamięta, kto został pokonany. */
-export interface Spawn extends Point { id: number; kind: CreatureId; zone?: number; /** Mieszkaniec osady z listy `people`. */ person?: number; /** Jeniec z listy `captives`. */ captive?: number; /** Który to napastnik w najeździe (`raiders.ts`). */ raider?: number; /** Mieszka przy spichlerzu, który stoi w tym miejscu. */ base?: string }
+export interface Spawn extends Point { id: number; kind: CreatureId; zone?: number; /** Mieszkaniec osady z listy `people`. */ person?: number; /** Jeniec z listy `captives`. */ captive?: number; /** Który to napastnik w najeździe (`raiders.ts`). */ raider?: number; /** Uciekinier, którego gonią (numer z `captives`). */ runner?: number; /** Mieszka przy spichlerzu, który stoi w tym miejscu. */ base?: string }
 
 /** Człowiek, którym rządzi osada, a nie zwykłe zachowanie zwierząt. */
-export const isPerson = ({ person, captive, raider }: Spawn) => person !== undefined || captive !== undefined || raider !== undefined;
+export const isPerson = ({ person, captive, raider, runner }: Spawn) => person !== undefined || captive !== undefined || raider !== undefined || runner !== undefined;
 
 export type Mood = "calm" | "alert" | "chase" | "lunge" | "retreat" | "flee" | "tired" | "dead";
 
@@ -220,7 +220,7 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
       sinceLook += dt;
       if (sinceLook > 0.4) {
         sinceLook = 0;
-        const close = all.filter((one) => (one.spawn.raider !== undefined ? !one.hidden : distance(one, around.player) < ALIVE) && (one.mood !== "dead" || one.time < PACE.dead));
+        const close = all.filter((one) => (one.spawn.raider !== undefined || one.spawn.runner !== undefined ? !one.hidden : distance(one, around.player) < ALIVE) && (one.mood !== "dead" || one.time < PACE.dead));
         // Kto został daleko, przy następnym spotkaniu jest znowu u siebie.
         for (const one of near) if (one.mood !== "dead" && !close.includes(one)) Object.assign(one, wake(one.spawn));
         near = close;
@@ -268,7 +268,7 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
         else if (!down && one.mood === "dead") Object.assign(one, wake(one.spawn));
       }
     },
-    dismiss() { all = all.filter(({ spawn }) => spawn.raider === undefined); near = near.filter(({ spawn }) => spawn.raider === undefined); },
+    dismiss() { const stays = ({ spawn }: Animal) => spawn.raider === undefined && spawn.runner === undefined; all = all.filter(stays); near = near.filter(stays); },
     add(spawns) {
       all = [...all, ...spawns.map(wake)];
       this.setSlain(gone);

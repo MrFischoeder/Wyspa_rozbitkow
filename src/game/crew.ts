@@ -5,7 +5,7 @@ import { items, type ItemId } from "./data/items";
 import { recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { stores } from "./data/stores";
 import { traps } from "./data/traps";
-import { countIn, isHearth, put, roomIn, standsIn, takeFrom, type TurnResult } from "./effects";
+import { countIn, isHearth, put, roomIn, standsIn, takeFrom, type TurnResult, type Rejection } from "./effects";
 import { isRipe } from "./growth";
 import { coverAt } from "./joining";
 import { knows } from "./milestones";
@@ -36,6 +36,11 @@ export const present = (state: Pick<GameState, "crew" | "day">): Worker[] => sta
 /** Sytość w jedzeniu, które da się zjeść od razu. */
 const filling = (id: ItemId) => (id === "medkit" ? 0 : items[id].restores?.hunger ?? 0);
 export const foodIn = (list: readonly InventorySlot[]) => list.reduce((sum, { id, quantity }) => sum + filling(id) * quantity, 0);
+/** Czego brakuje w bazie, żeby ktoś chciał w niej zamieszkać. */
+export function hiringProblem(state: GameState): Rejection | null {
+  const heart = granaryOf(state);
+  return !heart ? "needsGranary" : roofs(state).length <= state.crew.length ? "needsRoof" : foodIn(heart.items) < CREW.eats * (state.crew.length + 1) ? "needsStock" : null;
+}
 
 /** Posiłek jednej osoby: najpierw to, co się zepsuje, potem to, czego najmniej szkoda. */
 function eat(box: Store): boolean {

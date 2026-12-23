@@ -175,8 +175,10 @@ export function describe(event: GameEvent): string | null {
     case "sold": return `🪙 Sprzedane: ${items[event.itemId].name}, ${event.coins} ${event.coins === 1 ? "moneta" : event.coins < 5 ? "monety" : "monet"}`;
     case "captiveFreed": return `🕊️ ${captives[event.who]!.name}: wolność! Poczeka przy ognisku w osadzie.`;
     case "crewJoined": return `🛶 ${captives[event.who]!.name} przypłynie do ciebie o świcie.`;
-    case "raidSighted": return `🔔 Łodzie kanibali na horyzoncie! Płynie ich ${event.size}. Przygotuj się do obrony.`;
-    case "raidLanded": return "⚔️ Kanibale są na brzegu! Podchodzą z kilku stron.";
+    case "raidSighted": return event.runaway !== undefined ? `🔔 Długie łodzie na horyzoncie! Kanibale kogoś gonią. ${captives[event.runaway]!.name} płynie prosto do twojej bazy.` : `🔔 Łodzie kanibali na horyzoncie! Płynie ich ${event.size}. Przygotuj się do obrony.`;
+    case "raidLanded": return event.runaway !== undefined ? `🆘 ${captives[event.runaway]!.name}: „${captives[event.runaway]!.plea}” Zatrzymaj pogoń!` : "⚔️ Kanibale są na brzegu! Podchodzą z kilku stron.";
+    case "runawaySaved": return event.stays ? `💚 ${captives[event.who]!.name} jest w bezpiecznym miejscu i zostaje w twojej bazie.` : `💚 ${captives[event.who]!.name} jest w bezpiecznym miejscu. U ciebie brakuje dachu albo jedzenia, więc popłynie do osady i tam poczeka na zaproszenie.`;
+    case "runawayLost": return `😢 Kanibale złapali uciekiniera (${captives[event.who]!.name}) i odpływają.`;
     case "raidLoot": return `🏃 Kanibal ukradł: ${items[event.itemId].icon} ${items[event.itemId].name} × ${event.quantity}. Dogoń go albo rozbij cały najazd!`;
     case "raidOver": return event.won ? "🏆 Najazd odparty! Kanibale uciekli w popłochu i porzucili zdobycz." : event.stolen.length ? `🛶 Kanibale odpłynęli i zabrali: ${taken(event.stolen)}.` : "🛶 Kanibale odpłynęli z pustymi rękami.";
     case "raidReport": return event.stolen.length ? `🛶 Pod twoją nieobecność bazę napadli kanibale. Zabrali: ${taken(event.stolen)}.` : "🛶 Pod twoją nieobecność kanibale próbowali napaść na bazę, ale obrona wytrzymała.";

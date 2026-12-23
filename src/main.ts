@@ -50,16 +50,16 @@ import { endFishing, FISHING, fishingTool, fishOn, hasFish, SEA_SHOAL, startAngl
 import { dodge, hitCreature, lungeOf, swingOf, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
 import { isLit } from "./game/power";
 import { captives } from "./game/data/captives";
-import { assign, hiringProblem, invite as hire, sendAway } from "./game/hiring";
+import { assign, invite as hire, sendAway } from "./game/hiring";
 import { isAtBase } from "./game/crew";
 import { createCrew } from "./world/crew";
 import { canoes, createRaiders, landingFor, type Landing } from "./world/raiders";
 import { awayFrom, fenceBlocks, fenceSpot, freeEnds } from "./world/fences";
 import { isFence, RAID, toughness } from "./game/data/raid";
-import { present } from "./game/crew";
+import { hiringProblem, present } from "./game/crew";
 import { knows } from "./game/milestones";
 import { baseHeart, fallen, isWarned, raiderId } from "./game/raid";
-import { batter, endRaid, joinRaid, mendFence, pillage, wing } from "./game/defence";
+import { batter, catchRunaway, endRaid, joinRaid, mendFence, pillage, wing } from "./game/defence";
 import { buy, heldNow, ransom, sell } from "./game/trade";
 import { amendsFor, apologize, feast, greet, isArmed, isFriend, lineOf, give } from "./game/tribe";
 import { isTribal, people, roles, TRIBE, VILLAGE_ZONE, welcome } from "./game/data/tribe";
@@ -226,7 +226,7 @@ function start(): void {
   if (testing && params.has("najazd") && baseHeart(state)) {
     const heart = baseHeart(state)!, late = number("najazd", 12), ring = Array.from({ length: 34 }, (_, i) => { const angle = (i / 34) * Math.PI * 2; return { id: i % 11 === 5 ? ("gate" as const) : ("palisade" as const), zone: state.zone, x: heart.x + Math.sin(angle) * 13, z: heart.z + 5 + Math.cos(angle) * 13, turn: angle }; });
     const extra = [{ id: "watchtower" as const, zone: state.zone, x: heart.x - 7, z: heart.z - 1, turn: 0 }, { id: "bell" as const, zone: state.zone, x: heart.x + 3, z: heart.z + 5, turn: 0 }];
-    state = { ...state, buildings: [...state.buildings, ...(params.has("mur") ? ring : []), ...extra], raid: { day: state.day, zone: heart.zone, phase: late > 0 ? "coming" : "ashore", left: late > 0 ? late * CLOCK.perSecond : RAID.stays, size: number("ilu", 5), loot: [] } };
+    state = { ...state, buildings: [...state.buildings, ...(params.has("mur") ? ring : []), ...extra], raid: { day: state.day, zone: heart.zone, phase: late > 0 ? "coming" : "ashore", left: late > 0 ? late * CLOCK.perSecond : RAID.stays, size: number("ilu", 5), loot: [], ...(params.has("uciekinier") && { runaway: 5 }) } };
   }
   // ?nurkuj=0 zaczyna pod wodą przy wraku o tym numerze, a od 10000 nad kwadratem dna.
   const testSpot = number("nurkuj", -1);
@@ -1387,7 +1387,7 @@ function start(): void {
   const prey = (): Prey[] => {
     if (under) return under.diver.prey(performance.now() / 1000).map((o) => ({ x: o.x, y: o.y, z: o.z, r: o.kind === "shark" ? 1.2 : 0.75, hazard: { id: o.id, kind: o.kind } }));
     const land = state.swimming ? [] : herd?.near() ?? [], sea = world.field.place === "land" ? seaLife.near() : [];
-    return [...land, ...sea].filter(({ spawn, mood, hidden }) => (creatures[spawn.kind].threat || creatures[spawn.kind].folk && !hidden) && mood !== "dead").map((animal) => {
+    return [...land, ...sea].filter(({ spawn, mood, hidden }) => (creatures[spawn.kind].threat || creatures[spawn.kind].folk && !hidden && spawn.base === undefined && spawn.runner === undefined) && mood !== "dead").map((animal) => {
       const [up, r] = bodyOf(animal.spawn.kind);
       return { x: animal.x, y: animal.y ?? world.walker.footing(animal) + animal.lift + up, z: animal.z, r, animal };
     });
@@ -1498,7 +1498,7 @@ function start(): void {
     const lit = isNight(state) && hasLight(state), havens = [...state.buildings.filter(({ id }) => isHearth(id)).map(({ x, z }) => ({ x, z, reach: HAVEN })), ...state.buildings.filter((one) => isLit(state, one)).map(({ x, z }) => ({ x, z, reach: CAMP_RANGE })), ...state.dropped.filter(({ burns, site }) => burns && site === null).map(({ x, z }) => ({ x, z, reach: SHOOTING.scares }))];
     const bites = herd.update(dt, {
       player, caution: lit && herd === wildlife ? 0.6 : 1,
-      folk: (one, step) => (one.spawn.raider !== undefined ? (raiders.guide(one, step, { state, player, prey: state.sailing === null && !state.swimming && state.site === null && state.status === "playing" }), true) : one.spawn.base ? (crew.guide(one, step, state, player), true) : folk.guide(one, step, {
+      folk: (one, step) => (one.spawn.raider !== undefined || one.spawn.runner !== undefined ? (raiders.guide(one, step, { state, player, prey: state.sailing === null && !state.swimming && state.site === null && state.status === "playing" }), true) : one.spawn.base ? (crew.guide(one, step, state, player), true) : folk.guide(one, step, {
         minute: state.minute, day: state.day, angry: state.tribe.angry, alarm: ["warning", "erupting"].includes(volcanoPhase(state)), player, prey: state.sailing === null && !state.swimming,
         beasts: wildlife.near().filter(({ spawn, mood }) => !isPerson(spawn) && creatures[spawn.kind].threat && mood !== "dead" && mood !== "tired"), scare: (beast) => wildlife.frighten(beast),
         captive: (who) => (state.crew.some((one) => one.who === who) ? "away" : state.freed.includes(who) ? "guest" : heldNow(state).includes(who) ? "held" : "away"),
@@ -1529,7 +1529,7 @@ function start(): void {
     const chip = element("raid"), warned = raid && heart && isWarned(state, heart);
     chip.hidden = !warned || state.status !== "playing";
     if (warned) {
-      const text = raid.phase === "coming" ? `🛶 Kanibale za ${Math.ceil(raid.left / CLOCK.perSecond)} s` : `⚔️ Kanibale: ${raid.size - fallen(state).length} z ${raid.size}`;
+      const text = raid.phase === "coming" ? `🛶 Kanibale za ${Math.ceil(raid.left / CLOCK.perSecond)} s` : `⚔️ Kanibale: ${raid.size - fallen(state).length} z ${raid.size}${raid.runaway === undefined || raid.caught ? "" : " · 🆘"}`;
       if (chip.textContent !== text) chip.textContent = text;
     }
     if (herd !== wildlife) return;
@@ -1538,7 +1538,8 @@ function start(): void {
     if (coming.length) { wildlife.dismiss(); wildlife.add(coming); countSlain(); joinAt = performance.now() / 1000; }
     for (const event of raiders.events()) {
       if (state.status !== "playing") return;
-      if (event.type === "throw") {
+      if (event.type === "caught") apply(catchRunaway(state));
+      else if (event.type === "throw") {
         const { one } = event, from = { x: one.x + Math.sin(one.heading) * 0.5, y: mainland.walker.footing(one) + 1.65, z: one.z + Math.cos(one.heading) * 0.5 }, away = distanceTo(one);
         // Z daleka trudno trafić w kogoś, kto się rusza. Kto stoi, ten jest łatwym celem.
         const miss = 0.25 + away * 0.028, to = { x: player.x + (Math.random() * 2 - 1) * miss, y: mainland.walker.footing(player) + 1.05, z: player.z + (Math.random() * 2 - 1) * miss };

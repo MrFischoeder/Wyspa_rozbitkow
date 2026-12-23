@@ -26,6 +26,8 @@ export const RAID = {
   stays: 220,
   /** Ilu ich jest i co tyle punktów bazy przybywa jeden. */
   size: [3, 7], grows: 10,
+  /** Szansa w procentach, że zamiast napadać, kogoś gonią, i ilu ich wtedy jest. */
+  chase: 40, chasers: 3,
   /** Gdy ubędzie taka część, reszta ucieka. */
   rout: 0.5,
   /** Tak blisko bazy gracz broni jej sam. */

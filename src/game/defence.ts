@@ -1,7 +1,7 @@
 import { RAID, toughness } from "./data/raid";
 import { wound, type Beast } from "./fight";
 import { needsList } from "./parts";
-import { closeRaid, fallen, giveBackLoot, grab, add, isRaider } from "./raid";
+import { loseRunaway, closeRaid, fallen, giveBackLoot, grab, add, isRaider } from "./raid";
 import { chance, countOwned, isNear, randomInt, spend, stow, takeTurn, type TurnResult } from "./turn";
 import type { GameState } from "./state";
 
@@ -19,6 +19,8 @@ export function pillage(state: GameState, index: number): TurnResult {
     turn.events.push({ type: "raidLoot", itemId: one.id, quantity: one.quantity });
   });
 }
+/** Napastnik dociągnął uciekiniera do łodzi. */
+export const catchRunaway = (state: GameState): TurnResult => takeTurn(state, {}, (turn) => { if (!ashore(state) || state.raid!.runaway === undefined || state.raid!.caught) return "notHere"; loseRunaway(turn); });
 /** Uderzenie w palisadę albo bramę. */
 export function batter(state: GameState, index: number): TurnResult {
   return takeTurn(state, {}, (turn) => {
@@ -38,7 +40,7 @@ export const wing = (state: GameState, beast: Beast, by: "spikes" | "tower"): Tu
 export function endRaid(state: GameState): TurnResult {
   return takeTurn(state, {}, (turn) => {
     if (!ashore(state)) return "notHere";
-    const { size, loot } = state.raid!, down = fallen(state).length, won = down >= Math.ceil(size * RAID.rout);
+    const { size, loot } = state.raid!, down = fallen(state).length, won = !state.raid!.caught && down >= Math.ceil(size * RAID.rout);
     // Kto ucieka w popłochu, ten rzuca zdobycz.
     if (won) giveBackLoot(turn);
     turn.events.push({ type: "raidOver", won, stolen: won ? [] : loot });

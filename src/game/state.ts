@@ -103,6 +103,9 @@ export interface Raid {
   size: number;
   /** Gracz broni bazy sam. */
   seen?: true;
+  /** Kogo gonią (numer z `captives`) i czy już go złapali. */
+  runaway?: number;
+  caught?: true;
   /** Co już zabrali. */
   loot: InventorySlot[];
 }

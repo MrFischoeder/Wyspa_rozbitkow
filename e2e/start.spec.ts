@@ -2054,3 +2054,17 @@ test("najazd: kanibale lądują, a palisadę dostawia się przyciskiem", async (
   await page.screenshot({ path: `test-results/najazd-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
+
+test("najazd: ścigany uciekinier dobiega do bazy i zostaje w niej", async ({ page }, info) => {
+  const errors = collectErrors(page), at = { x: zoneCenter(3).x + 66, z: zoneCenter(3).z - 30 }, spot = (dx: number, dz: number) => ({ zone: 3, x: at.x + dx, z: at.z + dz, turn: 0 });
+  await resume(page, {
+    zone: 3, position: at, day: 20, minute: 10 * 60, health: 100, stores: [{ kind: "granary", items: [{ id: "smokedFish", quantity: 12 }], ...spot(0, -5) }], buildings: [{ id: "shelter", ...spot(-6, 4) }],
+    raid: { day: 20, zone: 3, phase: "ashore", left: 12, size: 2, loot: [], runaway: 5 },
+  });
+  await expect(page.locator("#raid")).toContainText("🆘");
+  await expect(page.locator("body")).toHaveAttribute("data-beasts", /villagerWoman/);
+  await page.screenshot({ path: `test-results/uciekinier-${info.project.name}.png` });
+  // Łodzie odpływają po chwili, zanim ktokolwiek zdąży go złapać.
+  await expect.poll(() => page.evaluate((key) => (JSON.parse(localStorage.getItem(key)!).state as GameState).crew.map(({ who }) => who), SAVE_KEY), { timeout: 40_000 }).toEqual([5]);
+  expect(errors).toEqual([]);
+});

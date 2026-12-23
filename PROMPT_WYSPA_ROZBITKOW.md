@@ -492,7 +492,7 @@ Każdy krok to osobna wersja. Kolejność wynika z zależności: najpierw to, z 
    - Łodzie widać wcześniej, a ataki są rzadkie i zależą od rozwoju bazy.
    - Atakują z głową: podchodzą z kilku stron, chowają się za drzewami i skałami, zmieniają kryjówki, osłaniają się nawzajem i uciekają po stratach. Odsłaniają się przy przebiegnięciu i rzucie, więc gracz ma kiedy trafić.
    - Obrona: palisada, brama, zaostrzone pale, wieża strażnicza i dzwon alarmowy.
-10. **v0.73.0: uciekinierzy.** Kanibale czasem gonią bezbronnego tubylca. Uratowany dołącza do bazy jako pracownik.
+10. **(gotowe, v0.73.0) Uciekinierzy.** Kanibale czasem gonią bezbronnego tubylca. Uratowany dołącza do bazy jako pracownik.
 11. **Tryb dla wielu graczy.** Wymaga osobnych decyzji właściciela.
 
 ### Kierunek rozwoju: przetrwanie (po etapie 3)

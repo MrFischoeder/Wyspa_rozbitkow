@@ -1,17 +1,12 @@
 import type { Trade } from "./data/captives";
-import { CREW, orders, type Order } from "./data/crew";
-import { foodIn, granaryOf, isAtBase, roofs } from "./crew";
+import { orders, type Order } from "./data/crew";
+import { hiringProblem, isAtBase } from "./crew";
 import { inVillage } from "./tribe";
-import { takeTurn, type Rejection, type TurnResult } from "./turn";
+import { takeTurn, type TurnResult } from "./turn";
 import type { GameState } from "./state";
 
 // Zapraszanie wolnych ludzi do bazy i dzielenie pracy.
 
-/** Czego brakuje w bazie, żeby ktoś chciał w niej zamieszkać. */
-export function hiringProblem(state: GameState): Rejection | null {
-  const heart = granaryOf(state);
-  return !heart ? "needsGranary" : roofs(state).length <= state.crew.length ? "needsRoof" : foodIn(heart.items) < CREW.eats * (state.crew.length + 1) ? "needsStock" : null;
-}
 /** Zaproszony płynie łodzią osady i jest na miejscu o świcie. */
 export function invite(state: GameState, who: number, skill: Trade): TurnResult {
   return takeTurn(state, {}, (turn) => {

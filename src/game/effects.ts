@@ -41,8 +41,10 @@ export type GameEvent =
   | { type: "sold"; itemId: ItemId; coins: number }
   | { type: "captiveFreed" | "crewJoined"; who: number }
   | { type: "crewLeft"; who: number; asked?: true }
-  | { type: "raidSighted"; size: number; minutes: number }
-  | { type: "raidLanded"; size: number }
+  | { type: "raidSighted"; size: number; minutes: number; runaway?: number }
+  | { type: "raidLanded"; size: number; runaway?: number }
+  | { type: "runawaySaved"; who: number; stays: boolean }
+  | { type: "runawayLost"; who: number }
   | { type: "raidLoot"; itemId: ItemId; quantity: number }
   | { type: "raidOver"; won: boolean; stolen: InventorySlot[] }
   | { type: "raidReport"; stolen: InventorySlot[] }
