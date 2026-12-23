@@ -1,0 +1,30 @@
+import type { NodeKind } from "./nodes";
+
+/** Wrak na lądzie: rozbity samolot, statek wyrzucony na plażę albo kontener. */
+export type HulkKind = "plane" | "ship" | "container";
+
+export interface Hulk {
+  name: string;
+  kind: HulkKind;
+  /** Heks, na którym leży. Dokładne miejsce wynika z seeda. */
+  zone: number;
+  /** Co leży obok niego. */
+  loot: readonly NodeKind[];
+}
+
+/** Płótno i silniki zostają na swoich wyspach (Fortów i Bunkrów), więc tu ich nie ma. Kolejność i łupy ustalają numery rzeczy zapisane w grze, więc na danym heksie nowe dopisuj na końcu. */
+export const hulks: readonly Hulk[] = [
+  { name: "Rozbity samolot", kind: "plane", zone: 4, loot: ["shipBox", "suitcase", "suitcase", "suitcase", "crate", "batteryBox"] },
+  { name: "Kontener", kind: "container", zone: 2, loot: ["shipBox", "suitcase"] },
+  { name: "Kontener", kind: "container", zone: 3, loot: ["shipBox", "shipBox"] },
+  { name: "Wrak kutra", kind: "ship", zone: 5, loot: ["shipBox", "shipBox", "barrel", "barrel", "crate"] },
+  { name: "Wrak frachtowca", kind: "ship", zone: 8, loot: ["shipBox", "shipBox", "barrel", "crate", "barrel"] },
+  { name: "Rozbity samolot", kind: "plane", zone: 9, loot: ["suitcase", "suitcase", "crate", "crate", "shipBox", "batteryBox"] },
+  { name: "Kontener", kind: "container", zone: 13, loot: ["shipBox", "barrel"] },
+  { name: "Kontener", kind: "container", zone: 14, loot: ["crate", "shipBox"] },
+  { name: "Wrak kutra", kind: "ship", zone: 16, loot: ["shipBox", "barrel", "barrel", "crate"] },
+  { name: "Kontener", kind: "container", zone: 16, loot: ["shipBox", "suitcase"] },
+];
+
+export const isHulk = (kind: string): kind is HulkKind => kind === "plane" || kind === "ship" || kind === "container";
+export const hulkName = (zone: number, kind: string) => hulks.find((hulk) => hulk.zone === zone && hulk.kind === kind)?.name ?? "Wrak";

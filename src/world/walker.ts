@@ -77,7 +77,7 @@ const isTarget = (item: FieldItem): item is Target => item.kind === "water" || i
 export const doorstep = (item: Point & { turn: number; radius: number }, away = 0): Point => ({ x: item.x + Math.sin(item.turn) * (item.radius + away), z: item.z + Math.cos(item.turn) * (item.radius + away) });
 const trees: ReadonlySet<string> = new Set(["palm", "tree", "mahogany"]);
 /** Jak wysoko sięgają przeszkody, które zasłaniają kamerę. */
-const heights: Partial<Record<FieldItem["kind"], number>> = { rock: 0.9, spire: 2.6, cave: 4.6 };
+const heights: Partial<Record<FieldItem["kind"], number>> = { rock: 0.9, spire: 2.6, cave: 4.6, hull: 2.4 };
 export const isNode = (item: FieldItem): item is FieldItem & { kind: NodeKind } => Object.hasOwn(gatherNodes, item.kind);
 
 export function createWalker(field: Ground, items: readonly FieldItem[]): Walker {

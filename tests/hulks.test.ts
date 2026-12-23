@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { hulkName, hulks, isHulk } from "../src/game/data/hulks";
+import { fromHulk, hulkShapes } from "../src/world/hulks";
+import { isNode, isEntrance } from "../src/world/walker";
+import { worldOf } from "./world";
+
+it("każdy wrak ma dość miejsc na swoje łupy", () => {
+  for (const { kind, loot } of hulks) expect(loot.length).toBeLessThanOrEqual(hulkShapes[kind].spots.length);
+  expect(hulkName(4, "plane")).toBe("Rozbity samolot");
+});
+
+describe.each([1, 7, 42].flatMap((seed) => [...new Set(hulks.map(({ zone }) => zone))].map((zone) => [seed, zone] as const)))("wraki: seed %i, heks %i", (seed, zone) => {
+  const { land, itemsOf, walkerOn } = worldOf(seed), items = itemsOf(zone), walker = walkerOn(zone), found = items.filter(({ kind }) => isHulk(kind));
+  it("leżą wszystkie, na suchym i wolnym miejscu, z dala od reszty", () => {
+    expect(found.map(({ kind }) => kind)).toEqual(hulks.filter((hulk) => hulk.zone === zone).map(({ kind }) => kind));
+    for (const wreck of found) for (const { radius, ...p } of hulkShapes[wreck.kind as "plane"].hull) {
+      const at = fromHulk(wreck, p);
+      expect(land.heightAt(at.x, at.z)).toBeGreaterThan(-1.5);
+      expect(items.some((o) => o.kind !== "hull" && (o.radius > 0 || isNode(o) || isEntrance(o)) && Math.hypot(o.x - at.x, o.z - at.z) < o.radius + radius)).toBe(false);
+    }
+  });
+  it("do każdego łupu da się podejść i go zabrać, a przez kadłub nie da się przejść", () => {
+    for (const wreck of found) {
+      const { loot } = hulks.filter((hulk) => hulk.zone === zone)[found.indexOf(wreck)]!, first = items.indexOf(wreck) + 1 + hulkShapes[wreck.kind as "plane"].hull.length, mine = items.slice(first, first + loot.length);
+      expect(mine.map(({ kind }) => kind)).toEqual(loot);
+      for (const o of mine) {
+        const spots = Array.from({ length: 12 }, (_, i) => ({ x: o.x + Math.cos(i * 0.524) * (o.radius + 0.9), z: o.z + Math.sin(i * 0.524) * (o.radius + 0.9) }));
+        expect(spots.some((p) => walker.nearest(p)?.id === o.id && walker.arrival(p).x === p.x), o.kind).toBe(true);
+      }
+      const { x, z } = fromHulk(wreck, { x: 0, z: 6 });
+      let p = { x, z };
+      for (let i = 0; i < 100; i++) p = walker.step(p, { x: wreck.x - x, z: wreck.z - z }, 0.05);
+      expect(Math.hypot(p.x - wreck.x, p.z - wreck.z)).toBeGreaterThan(1.3);
+    }
+  });
+});

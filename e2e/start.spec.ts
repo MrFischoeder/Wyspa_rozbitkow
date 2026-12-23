@@ -12,6 +12,7 @@ import { createWalker, doorstep } from "../src/world/walker";
 import { createOcean, launchPoint, seaward } from "../src/world/ocean";
 import { createUnderwater } from "../src/world/underwater";
 import { createInterior, furnish } from "../src/world/interior";
+import { fromHulk } from "../src/world/hulks";
 import { raftTemplates, traitsOf } from "../src/game/raftPlan";
 import { shoreProblem } from "../src/world/shore";
 import { raftOf, sleep as sleepThrough } from "../tests/helpers";
@@ -883,5 +884,20 @@ test("zalany tunel: pod skałą ubywa powietrza, woda gasi pochodnię, a można 
   await open(page, `&miejsce=2&x=${interior.tunnel!.chamber.x}&z=${interior.tunnel!.chamber.z}`);
   await expect(page.locator("#notice")).toContainText("do wyjścia");
   await expect(page.locator("#breath")).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("wrak na lądzie widać z daleka, a łupy obok niego da się zabrać", async ({ page }, info) => {
+  const errors = collectErrors(page), land = createLand(7), things = scatterField(land, 5), ship = things.find((o) => o.kind === "ship")!, box = things.find((o) => o.kind === "shipBox")!;
+  const { x: cx, z: cz } = zoneCenter(5), front = fromHulk(ship, { x: -3.4, z: 6.4 });
+  await open(page, `&heks=5&x=${front.x - cx}&z=${front.z - cz}&godzina=11&kat=${(Math.atan2(front.x - ship.x, front.z - ship.z) * 180) / Math.PI}`);
+  await expect(page.locator("#log")).toContainText("coś leży: wrak kutra");
+  await expect(page.locator("#action")).toContainText("Skrzynia ładunkowa");
+  await page.screenshot({ path: `test-results/wrak-${info.project.name}.png` });
+  const before = await page.locator("#bag [data-item]").allInnerTexts();
+  await page.locator("#action").click();
+  await expect.poll(() => page.locator("#bag [data-item]").allInnerTexts(), { timeout: 45_000 }).not.toEqual(before);
+  await expect(page.locator("#action")).not.toContainText("Skrzynia ładunkowa");
+  expect(box.radius).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });

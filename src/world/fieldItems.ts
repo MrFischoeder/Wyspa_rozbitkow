@@ -1,13 +1,17 @@
 import type { HazardKind } from "../game/data/hazards";
+import { hulks, type HulkKind } from "../game/data/hulks";
 import type { NodeKind } from "../game/data/nodes";
 import { siteAt, type SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
 import { VINE_ARM } from "./boughs";
 import { ENTRANCE, POND, type Land } from "./field";
+import { fromHulk, hulkShapes } from "./hulks";
 import { ruinShape } from "./ruins";
 import { CORNER, nearestSide, type Point } from "./hex";
 
-export type ItemKind = NodeKind | HazardKind | SiteKind | "water" | "bush" | "grass" | "flowers" | "rock" | "spire" | "wreck"
+export type ItemKind = NodeKind | HazardKind | SiteKind | HulkKind | "water" | "bush" | "grass" | "flowers" | "rock" | "spire" | "wreck"
+  // Część wraku na lądzie, której nie widać, bo rysuje ją jeden model. Tylko zatrzymuje postać.
+  | "hull"
   // Tylko we wnętrzach.
   | "exit" | "bones" | "stalagmite" | "statue" | "cannon" | "pipes"
   // Na dnie morza oraz to, co z wraków wystaje nad wodę.
@@ -24,6 +28,9 @@ export interface FieldItem extends Point {
   /** Miejsce, do którego prowadzi to wejście. */
   site?: number;
 }
+
+/** Te rzeczy da się podnieść, więc wrak nie może ich przykryć. */
+const solidNodes: ReadonlySet<ItemKind> = new Set(["driftwood", "shell", "stone", "coconut", "fish", "leafPlant", "berryBush", "vine", "chest"]);
 
 interface Rule { count: number; /** Odstęp od wszystkiego. */ gap: number; /** Odstęp od rzeczy tego samego rodzaju. */ apart?: number; radius: number; scale: [number, number]; y?: number; fits(p: Point): boolean }
 
@@ -139,6 +146,27 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
     vine.z = tree.z + ((vine.z - tree.z) / away) * arm;
     vine.y = field.heightAt(vine.x, vine.z);
   }
+  // Wraki na lądzie są ostatnie, więc numery wcześniejszych rzeczy się nie zmieniają. Leżą tam, gdzie jest dość wolnego miejsca.
+  const lots = createRng(field.seed * 31 + 17), laid: Point[] = [];
+  for (const { kind, loot } of hulks.filter((hulk) => hulk.zone === zone)) {
+    const { hull, spots } = hulkShapes[kind], inland = kind === "plane";
+    const free = (p: Point, room: number) => !near(p, room + 3.5).some((o) => (o.radius > 0 || solidNodes.has(o.kind) || o.kind === "snake" || o.kind === "water") && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + room);
+    for (let attempt = 0; attempt < 30_000; attempt++) {
+      const p = { x: center.x + (lots() * 2 - 1) * CORNER, z: center.z + (lots() * 2 - 1) * CORNER, turn: lots() * Math.PI * 2 }, sea = shore(p);
+      if (!insideHex(p, 16) || (inland ? sea < 40 : kind === "ship" ? sea < 2 || sea > 9 : sea < 7 || sea > 26)) continue;
+      // Statek leży burtą do morza, a łupy wypadły od strony lądu.
+      if (kind === "ship") p.turn = Math.atan2(shore({ x: p.x + 2, z: p.z }) - shore({ x: p.x - 2, z: p.z }), shore({ x: p.x, z: p.z + 2 }) - shore({ x: p.x, z: p.z - 2 }));
+      if (!far(p, field.start, 60) || !far(p, field.wreck, 60) || !far(p, field.pond, POND.radius + 16) || !far(p, field.stoneRing, 30) || !far(p, field.hill, 30) || !far(p, field.cape, 24) || field.ruins.some((o) => o.within(p, 16)) || !field.entrances.every((o) => far(p, o, 24)) || !laid.every((o) => far(p, o, 60))) continue;
+      const y = field.heightAt(p.x, p.z), at = (o: Point) => fromHulk(p, o), level = (o: Point, step: number) => Math.abs(field.heightAt(o.x, o.z) - y) < step;
+      if (!hull.every((o) => level(at(o), kind === "ship" ? 1.6 : 0.8) && free(at(o), o.radius + 1)) || !spots.every((o) => { const spot = at(o); return level(spot, 1.6) && shore(spot) > 1.5 && field.heightAt(spot.x, spot.z) > 0.36 && free(spot, 2.2); })) continue;
+      laid.push(p);
+      add(kind, p, 1, 0, y);
+      items.at(-1)!.turn = p.turn;
+      for (const o of hull) add("hull", at(o), 1, o.radius);
+      loot.forEach((one, i) => add(one, at(spots[i]!), 1, one === "sailRoll" || one === "suitcase" ? 0 : 0.5));
+      break;
+    }
+  }
   return items;
 }
 
@@ -155,6 +183,7 @@ export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | nu
 const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
+  "plane", "ship", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

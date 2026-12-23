@@ -2,6 +2,7 @@ import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribu
 import { createChest, createCoconut, createDriftwood, createFishSchool, createRock, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
 import { createBerryBush, createBush, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
 import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon, createCaveMouth, createBatteryBox, createCrate, createDartTrap, createExit, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createUrn } from "../models/sites";
+import { createContainer, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
 import { createRuinModel } from "../models/ruins";
 import { createSailRoll } from "../models/boats";
 import { createAirRack, createBuoy, createCoral, createDivingGear, createFunnel, createGoldChest, createKelp, createMast, createTimber } from "../models/sea";
@@ -17,7 +18,7 @@ export const NEAR = 55;
 /** Bliżej niż tyle metrów rzecz może rzucać cień w kadr, nawet gdy sama jest poza nim. */
 export const SHADED = 40;
 /** Te są za małe albo za płaskie, żeby ich cień było widać. */
-export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "flowers", "kelp", "coral", "shell", "stone", "coconut", "snake", "fish", "urn", "crate", "batteryBox"]);
+export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "flowers", "kelp", "coral", "shell", "stone", "coconut", "snake", "fish", "urn", "crate", "batteryBox", "suitcase"]);
 
 /** Modele powstają dopiero, gdy na mapie jest dana rzecz. */
 export const itemModels: Record<ItemKind, () => Model[]> = {
@@ -56,6 +57,12 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   batteryBox: () => [{ near: createBatteryBox(), range: 40 }],
   locker: () => [{ near: createLocker(), range: 60 }],
   motor: () => [{ near: createMotor(), range: 60 }],
+  plane: () => [{ near: createPlane(), range: 420 }],
+  ship: () => [{ near: createShip(), range: 900 }],
+  container: () => [{ near: createContainer(), range: 420 }],
+  hull: () => [],
+  suitcase: () => [{ near: createSuitcase(), range: 60 }],
+  shipBox: () => [{ near: createShipBox(), range: 70 }],
   spider: () => [{ near: createSpider(), range: 60 }],
   dartTrap: () => [{ near: createDartTrap(), range: 60 }],
   brokenFloor: () => [{ near: createBrokenFloor(), range: 60 }],

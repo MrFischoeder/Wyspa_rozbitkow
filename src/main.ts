@@ -30,6 +30,7 @@ import { raftSheets } from "./ui/raftSheet";
 import type { SiteProblem } from "./world/home";
 import { clearRuins } from "./world/relocate";
 import { createLand, depthInZone, ENTRANCE, WADE_DEPTH } from "./world/field";
+import { hulkName, isHulk } from "./game/data/hulks";
 import { hostOf, idInZone, scatterField, worldId, zoneOf, type FieldItem } from "./world/fieldItems";
 import { createFieldView, type World } from "./world/fieldView";
 import type { Point } from "./world/hex";
@@ -169,7 +170,10 @@ function start(): void {
     mainland.walker.setBlocks(structures());
     mainland.walker.setHouses(state.houses);
   };
+  /** Wraki na lądzie, których gracz jeszcze nie zauważył. */
+  const unseen: FieldItem[] = [];
   const populate = (zone: number, found: readonly FieldItem[]) => {
+    unseen.push(...found.filter(({ kind }) => isHulk(kind)));
     const gathered = (state.gathered[zone] ?? []).map((id) => worldId(zone, id));
     // Liana, której drzewo ścięto jeszcze przed tym, jak zaczęły zwisać z drzew, spadła razem z nim.
     if (gathered.length) { const cut = new Set(gathered); for (const vine of found) if (vine.kind === "vine" && cut.has(hostOf(vine, found)?.id ?? -1)) gathered.push(vine.id); }
@@ -899,6 +903,12 @@ function start(): void {
       if (spotted.has(o.site) || distanceTo(o) > (siteAt(o.site).kind === "cave" ? SPOTTED : TOWERING)) continue;
       spotted.add(o.site);
       hud.say(`👀 Na ${directionTo(o)} coś widać: ${siteAt(o.site).name}`);
+    }
+    if (world.field.place === "land") for (const o of unseen) {
+      if (distanceTo(o) > (o.kind === "ship" ? TOWERING : SPOTTED)) continue;
+      unseen.splice(unseen.indexOf(o), 1);
+      hud.say(`👀 Na ${directionTo(o)} coś leży: ${hulkName(zoneOf(o.id), o.kind).toLowerCase()}`);
+      break;
     }
   };
 
