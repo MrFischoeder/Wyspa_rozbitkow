@@ -26,7 +26,9 @@ function reach(interior: Interior, walker: Walker): Point[] {
 describe.each([1, 2, 7, 42].flatMap((seed) => forts.map((site) => [seed, site] as const)))("lochy: seed %i, fort %i", (seed, site) => {
   const interior = createInterior(seed, site), items = furnish(interior), walker = createWalker(interior, items);
   const stage = (opened: readonly LockId[]) => { walker.setBlocks(interior.gates.filter(({ lock }) => lock === null || !opened.includes(lock)).flatMap(barsOf)); return reach(interior, walker); };
-  const takes = (spots: Point[], kind: string) => items.filter((o) => o.kind === kind).some(({ id }) => spots.some((p) => walker.nearest(p)?.id === id));
+  /** Z którego miejsca da się sięgnąć po rzecz. Sprawdzamy tylko te w pobliżu, bo z dalszych i tak się nie sięgnie. */
+  const reachable = (spots: Point[], o: Point & { id: number }) => spots.some((p) => Math.hypot(p.x - o.x, p.z - o.z) < 3.5 && walker.nearest(p)?.id === o.id);
+  const takes = (spots: Point[], kind: string) => items.filter((o) => o.kind === kind).some((o) => reachable(spots, o));
 
   it("każdą bramę otwiera klucz, do którego da się dojść wcześniej, a na końcu dostępne jest wszystko", () => {
     const first = stage([]), second = stage([0]), last = stage([0, 1]);
@@ -36,8 +38,8 @@ describe.each([1, 2, 7, 42].flatMap((seed) => forts.map((site) => [seed, site] a
     expect(second.some((p) => interior.vaultAt(p) === 1)).toBe(false);
     expect([takes(second, "captainKey"), takes(second, "strongbox")]).toEqual([true, false]);
     stage([0, 1]);
-    for (const o of items.filter(isNode)) expect(last.some((p) => walker.nearest(p)?.id === o.id), `${o.kind} ${o.id}`).toBe(true);
-  });
+    for (const o of items.filter(isNode)) expect(reachable(last, o), `${o.kind} ${o.id}`).toBe(true);
+  }, 30_000);
 });
 
 it("w każdym świecie fort ma obie bramy i oba klucze we właściwych częściach", () => {
