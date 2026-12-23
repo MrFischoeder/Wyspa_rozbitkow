@@ -369,7 +369,7 @@ Decyzja: ruiny mają być dużo większe i dużo wyższe niż postać, 60-100 m 
 
 Etapy idą po kolei, bez czekania na akceptację, każdy jako osobna wersja:
 
-1. Zalane tunele.
+1. Zalane tunele (v0.21.0, zrobione). Pięć miejsc: Jaskinia Nietoperzy 33 m pod wodą, Bunkier nad Zatoką 41 m, Jaskinia Przypływu i Leśny Bunkier 57 m, Głęboka Jaskinia 109 m. Wdech starcza na 40 sekund, czyli około 95 m, więc do najdłuższego tunelu trzeba płetw albo butli. Rurka nie pomaga, bo nad głową jest skała. Woda gasi pochodnię, a latarka świeci dalej. Za tunelem jest sucha komora z łupami.
 2. Baterie do latarki.
 3. Wraki na lądzie i kontenery na plażach. Przesunięte wyżej, bo z nich pochodzi pierwsza piła, szczypce i klucz.
 4. Nowy crafting według `KATALOG_CRAFTINGU.md`, kroki K1-K8. Zużywanie się narzędzi wchodzi w kroku K1. Tam jest kolejność i wartość każdego materiału oraz poprawki trzech zakleszczeń w recepturach.

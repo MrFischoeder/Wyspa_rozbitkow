@@ -1,7 +1,7 @@
-import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry } from "three";
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry } from "three";
 import type { SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
-import { FLOOR, TILE, type Interior } from "./interior";
+import { FLOOR, RAMP, TILE, type Cell, type Interior } from "./interior";
 import { createNoise } from "./noise";
 import { palette } from "./palette";
 
@@ -15,7 +15,7 @@ const looks: Record<SiteKind, Look> = {
 
 /** Ściany, podłoga i sufit jako jedna siatka. Trójkąty widać tylko od środka, więc kamera za ścianą nic nie zasłania. */
 export function createInteriorMesh(interior: Interior): Group {
-  const { size, isOpen, center, kind, height, start } = interior, look = looks[kind];
+  const { size, isOpen, isMaze, annex, bounds, tunnel, center, kind, height, start } = interior, look = looks[kind];
   const rng = createRng(interior.seed + 5), noise = [1, 2, 3].map((n) => createNoise(interior.seed + n * 101));
   const positions: number[] = [], colors: number[] = [], color = new Color(), other = new Color();
   type Vertex = [number, number, number];
@@ -33,24 +33,25 @@ export function createInteriorMesh(interior: Interior): Group {
       for (const v of triangle) { positions.push(...v); colors.push(color.r, color.g, color.b); }
     }
   };
-  const rows = Math.round(height), rise = height / rows, half = TILE / 2, block = () => (kind === "bunker" ? 0 : rng());
-  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    if (!isOpen(i, j)) continue;
+  const cells: Cell[] = [...annex];
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) if (isMaze(i, j)) cells.push({ i, j });
+  const rows = Math.round(height), half = TILE / 2, block = () => (kind === "bunker" ? 0 : rng());
+  for (const { i, j } of cells) {
     const { x, z } = center({ i, j });
     for (let s = 0; s < TILE; s++) for (let t = 0; t < TILE; t++) {
-      const l = x - half + s, n = z - half + t, top = FLOOR + height;
-      quad([[l, FLOOR, n], [l, FLOOR, n + 1], [l + 1, FLOOR, n + 1], [l + 1, FLOOR, n]], look.floor, look.floorAlt, kind === "fort" ? s % 2 : rng() * 0.7);
-      quad([[l, top, n], [l + 1, top, n], [l + 1, top, n + 1], [l, top, n + 1]], look.ceiling, look.ceiling, 0);
+      const l = x - half + s, n = z - half + t, floor = (u: number, v: number): Vertex => [u, bounds({ i, j }, u, v).floor, v], top = (u: number, v: number): Vertex => [u, bounds({ i, j }, u, v).ceiling, v];
+      quad([floor(l, n), floor(l, n + 1), floor(l + 1, n + 1), floor(l + 1, n)], look.floor, look.floorAlt, kind === "fort" ? s % 2 : rng() * 0.7);
+      quad([top(l, n), top(l + 1, n), top(l + 1, n + 1), top(l, n + 1)], look.ceiling, look.ceiling, 0);
     }
     for (const [di, dj] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
       if (isOpen(i + di, j + dj)) continue;
       // Kierunek wzdłuż ściany dobrany tak, żeby przód był od strony korytarza.
       const px = x + di * half, pz = z + dj * half, ax = -dj, az = di;
       for (let s = 0; s < TILE; s++) for (let row = 0; row < rows; row++) {
-        const from = -half + s, low = FLOOR + row * rise;
-        const at = (along: number, y: number): Vertex => [px + ax * along, y, pz + az * along];
+        const from = -half + s, low = row / rows, high = (row + 1) / rows;
+        const at = (along: number, up: number): Vertex => { const u = px + ax * along, v = pz + az * along, { floor, ceiling } = bounds({ i, j }, u, v); return [u, floor + (ceiling - floor) * up, v]; };
         const [base, alt] = row === 0 ? [look.low, look.wall] : [look.wall, look.wallAlt];
-        quad([at(from, low), at(from + 1, low), at(from + 1, low + rise), at(from, low + rise)], base, alt, block());
+        quad([at(from, low), at(from + 1, low), at(from + 1, high), at(from, high)], base, alt, block());
       }
     }
   }
@@ -63,5 +64,18 @@ export function createInteriorMesh(interior: Interior): Group {
   const door = center(interior.entry);
   day.position.set(door.x, FLOOR + 1.3, door.z + half - 0.12);
   day.rotation.y = Math.PI;
-  return new Group().add(new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true })), day);
+  const group = new Group().add(new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true })), day);
+  if (tunnel) {
+    // Tafla wody na obu pochylniach. Resztę zasłaniają podłoga i sufit.
+    const surface: number[] = [], long = RAMP * TILE, end = tunnel.path.at(-RAMP)!;
+    for (const [cx, z0] of [[tunnel.mouth.x, tunnel.mouth.z - long], [center(end).x, center(end).z + half - long]] as const) {
+      const l = cx - half, r = cx + half, z1 = z0 + long;
+      surface.push(l, 0, z0, l, 0, z1, r, 0, z1, l, 0, z0, r, 0, z1, r, 0, z0);
+    }
+    const water = new BufferGeometry();
+    water.setAttribute("position", new BufferAttribute(new Float32Array(surface), 3));
+    water.computeVertexNormals();
+    group.add(new Mesh(water, new MeshLambertMaterial({ color: palette.tunnelWater, transparent: true, opacity: 0.72, side: DoubleSide, depthWrite: false })));
+  }
+  return group;
 }

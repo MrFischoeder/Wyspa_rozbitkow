@@ -1,4 +1,4 @@
-import { DARK, DRINK_THIRST, PADDLE, WORK } from "./data/balance";
+import { DARK, DIVE, DRINK_THIRST, PADDLE, WORK } from "./data/balance";
 import { hazards, type HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
 import { gatherNodes, type NodeKind } from "./data/nodes";
@@ -32,11 +32,12 @@ export function hold(state: GameState, itemId: ItemId | null): TurnResult {
   });
 }
 
-/** Gracz wszedł na głęboką wodę albo z niej wyszedł. Woda gasi zapaloną pochodnię. */
+/** Gracz wszedł na głęboką wodę albo z niej wyszedł, w morzu lub w zalanym tunelu. Woda gasi zapaloną pochodnię. */
 export function enterWater(state: GameState, swimming: boolean): TurnResult {
   return takeTurn(state, { underwater: true }, (turn) => {
-    if (state.sailing !== null || state.site !== null || state.dive) return "notHere";
+    if (state.sailing !== null || state.dive) return "notHere";
     turn.state.swimming = swimming;
+    turn.state.tunnel = swimming && state.site !== null ? { breath: DIVE.lungs, under: false } : null;
     if (!swimming || state.light <= 0) return;
     turn.state.light = 0;
     turn.events.push({ type: "torchSoaked" });
@@ -47,7 +48,7 @@ export function enterWater(state: GameState, swimming: boolean): TurnResult {
 export function paddle(state: GameState, minutes: number, moving: boolean): TurnResult {
   return takeTurn(state, { minutes, effort: moving ? "paddle" : "swim", underwater: true }, (turn) => {
     if (!state.swimming) return "notHere";
-    if (weathers[turn.state.weather].moveDamage > 0) changeStat(turn, "energy", -energyCost(minutes, "paddle") * (PADDLE.storm - 1));
+    if (state.site === null && weathers[turn.state.weather].moveDamage > 0) changeStat(turn, "energy", -energyCost(minutes, "paddle") * (PADDLE.storm - 1));
     if (turn.state.energy <= 0) damage(turn, PADDLE.drowning * minutes, "worn");
   });
 }
@@ -97,6 +98,7 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
   return takeTurn(state, { work, effort, underwater: true }, (turn) => {
     const key = keyOf(state, node), taken = turn.state.gathered[key] ?? [];
     if (taken.includes(node.id)) return "alreadyGathered";
+    if (state.swimming) return "swimming";
     if (state.sailing !== null && !state.dive) return "atSea";
     if (state.site !== null && !hasLight(state)) return "tooDark";
     if (needs && countItem(state, needs) === 0) return "needsAxe";

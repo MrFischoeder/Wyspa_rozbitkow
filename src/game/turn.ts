@@ -91,14 +91,14 @@ export function comeUp({ state, events }: TurnResult): void {
   events.push({ type: "surfaced" });
 }
 
-/** Czy na tej głębokości da się oddychać: przy powierzchni zawsze, a z rurką trochę niżej. */
-export const canBreathe = (state: GameState) => state.dive !== null && state.dive.y >= -(countItem(state, "snorkel") > 0 ? DIVE.snorkel : DIVE.surface);
+/** Czy da się tu oddychać: przy powierzchni zawsze, a z rurką trochę niżej. W zalanym tunelu tylko tam, gdzie nad wodą jest powietrze. */
+export const canBreathe = (state: GameState) => state.tunnel ? !state.tunnel.under : state.dive !== null && state.dive.y >= -(countItem(state, "snorkel") > 0 ? DIVE.snorkel : DIVE.surface);
 /** Ile sekund powietrza zostało razem ze wszystkimi butlami. */
-export const airLeft = (state: GameState) => Math.max(0, state.dive?.breath ?? 0) + state.air + countItem(state, "airTank") * DIVE.tank;
+export const airLeft = (state: GameState) => Math.max(0, (state.dive ?? state.tunnel)?.breath ?? 0) + state.air + countItem(state, "airTank") * DIVE.tank;
 
 /** Zużywa powietrze: najpierw wdech, potem butle. Gdy nie ma już nic, gracz zaczyna tonąć. */
 export function breathe(turn: TurnResult, seconds: number): void {
-  const { state } = turn, { dive } = state;
+  const { state } = turn, dive = state.dive ?? state.tunnel;
   if (!dive) return;
   if (canBreathe(state)) return void (dive.breath = Math.min(DIVE.lungs, Math.max(0, dive.breath) + seconds * DIVE.refill));
   const before = airLeft(state), lungs = Math.min(seconds, Math.max(0, dive.breath));

@@ -108,10 +108,11 @@ describe.each(mazes)("labirynt: seed %i, miejsce %i", (seed, site) => {
 
   it("jest stały, zamknięty i ma wszystko, co trzeba", () => {
     expect(furnish(createInterior(seed, site))).toEqual(items);
-    for (let i = 0; i < interior.size; i++) for (const [a, b] of [[i, 0], [i, interior.size - 1], [0, i], [interior.size - 1, i]] as const) expect(interior.isOpen(a, b)).toBe(false);
+    for (let i = 0; i < interior.size; i++) for (const [a, b] of [[i, 0], [i, interior.size - 1], [0, i], [interior.size - 1, i]] as const) expect(interior.isMaze(a, b)).toBe(false);
+    expect(Array.from({ length: interior.size }, (_, i) => interior.isOpen(i, 0)).filter(Boolean)).toHaveLength(interior.tunnel ? 1 : 0);
     expect(items.filter((o) => o.kind === "exit")).toHaveLength(1);
     expect(items.filter((o) => o.kind === plan.treasure)).toHaveLength(1);
-    expect(items.filter((o) => plan.loot.includes(o.kind as never)).length).toBe(plan.loot.length);
+    expect(items.filter((o) => plan.loot.includes(o.kind as never)).length).toBe(plan.loot.length + (sites[site]!.tunnel?.loot ?? []).filter((kind) => plan.loot.includes(kind)).length);
     expect(items.filter((o) => o.kind === plan.hazard).length).toBeGreaterThan(plan.hazards / 2);
     // Skarb leży daleko, ale jedna pochodnia wystarcza na drogę tam.
     const far = interior.wayOut(items.find((o) => o.kind === plan.treasure)!);

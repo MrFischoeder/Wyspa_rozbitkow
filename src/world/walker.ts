@@ -11,6 +11,8 @@ import { createHome, siteProblem, THRESHOLD, type Home, type SiteProblem } from 
 
 /** Metry na sekundę przy pełnym wychyleniu. Jeden heks to około 2,5 minuty marszu. */
 export const WALK_SPEED = 4;
+/** W wodzie postać porusza się wolniej. */
+export const SWIM_PACE = 0.6;
 export const REACH = 2.4;
 /** Z tak bliska kąsa wąż i działa pułapka. */
 export const HAZARD_REACH = 1.3;
@@ -151,7 +153,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const strength = Math.hypot(direction.x, direction.z);
       if (strength < 0.05) return from;
       const speed = (WALK_SPEED * Math.min(1, strength)) / strength;
-      const slow = field.heightAt(from.x, from.z) < -0.15 ? 0.6 : 1;
+      const slow = field.heightAt(from.x, from.z) < -0.15 ? SWIM_PACE : 1;
       const dx = direction.x * speed * slow * dt, dz = direction.z * speed * slow * dt;
       const upstairs = from.level, ruins = ruinsAt(from), stood = ruins.length ? groundAt(from) : 0;
       const slide = (p: Position): Position => ruins.reduce<Position>((at, ruin) => ({ ...ruin.push(at, BODY, stood), level: upstairs }), p);

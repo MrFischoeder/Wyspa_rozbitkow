@@ -6,7 +6,7 @@ import { stores } from "./game/data/stores";
 import { siteAt, sites } from "./game/data/sites";
 import { islands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
 import { wreckAt, wrecks } from "./game/data/wrecks";
-import { climbAboard, dive, swim } from "./game/diving";
+import { climbAboard, dive, holdBreath, swim } from "./game/diving";
 import { doze, nightRisk, sleepMinutes, sleepQuality, sleepsAtNight, sleepsPastDawn, wakesUp } from "./game/night";
 import { items } from "./game/data/items";
 import { recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
@@ -38,7 +38,7 @@ import { createDiver, createUnderwater, type Diver, type Point3 } from "./world/
 import { createOcean, DIVE_RANGE, DOCK, islandCenters, launchPoint, nearestShore, besideBoat, seaward, steer, type Voyage } from "./world/ocean";
 import { scatterAll } from "./world/scatter";
 import { raftBlocks, shoreProblem, type ShoreProblem } from "./world/shore";
-import { createWalker, doorstep, isEntrance, WALK_SPEED, type Block, type Target } from "./world/walker";
+import { createWalker, doorstep, isEntrance, SWIM_PACE, WALK_SPEED, type Block, type Target } from "./world/walker";
 
 const directions = ["wschodzie", "południowym wschodzie", "południu", "południowym zachodzie", "zachodzie", "północnym zachodzie", "północy", "północnym wschodzie"] as const;
 const DEFAULT_SEED = 7;
@@ -282,6 +282,7 @@ function start(): void {
     element("minimap").hidden = state.sailing === null || diving;
     document.body.classList.toggle("at-sea", state.sailing !== null && !diving);
     document.body.classList.toggle("diving", diving);
+    document.body.classList.toggle("in-tunnel", state.tunnel !== null);
     if (diving || state.swimming) view.setDiving(state.boats[state.sailing ?? -1] ?? null, gear());
     if (state.status !== "playing") {
       endJob(false);
@@ -843,12 +844,19 @@ function start(): void {
     apply(stepOn(state, hazard));
   };
 
+  /** Długość zalanego tunelu, czas pod wodą i zapas powietrza. */
+  const describeTunnel = (length: number) => `${Math.round(length)} m pod wodą, ok. ${Math.ceil(length / (WALK_SPEED * SWIM_PACE * (countItem(state, "fins") > 0 ? DIVE.fins : 1)))} s. Powietrza na ${DIVE.lungs + Math.floor(state.air) + countItem(state, "airTank") * DIVE.tank} s.`;
+
   /** Wpław: jak daleko i w którą stronę jest brzeg. */
   const lookAfloat = () => {
     target = null;
     errand = null;
     view.setTarget(null);
     hud.setAction(null);
+    if (world.field.place === "site") {
+      const { tunnel } = world.field;
+      return hud.setNotice(state.tunnel?.under ? `🌊 Nad tobą jest skała. ${distanceTo(tunnel!.chamber) < distanceTo(tunnel!.mouth) ? "Bliżej jest na drugą stronę" : "Bliżej jest z powrotem"}.` : `🌊 Zalany tunel: ${describeTunnel(tunnel!.length)}`);
+    }
     const out = toSea(player), away = Math.max(5, Math.round(-isles.shoreAt(player.x, player.z) / 5) * 5);
     hud.setNotice(`🏊 Brzeg na ${directionTo({ x: player.x - out.x, z: player.z - out.z })}, ${away} m${state.energy <= 0 ? " · ⚠️ Toniesz z braku sił!" : state.energy < 30 ? " · Zostało mało sił, wracaj!" : ""}`);
   };
@@ -878,7 +886,8 @@ function start(): void {
     } else if (job) hud.setAction(job);
     else hud.setAction(null);
     const inside = world.field.place === "site" ? world.field : null;
-    if (inside) hud.setNotice(`${state.hand === "flashlight" ? "🔦 Latarka świeci" : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}`);
+    if (inside?.tunnel && distanceTo(inside.tunnel.mouth) < 7) hud.setNotice(`🌊 Zalany tunel: ${describeTunnel(inside.tunnel.length)}${state.hand === "torch" ? " Pochodnia w wodzie zgaśnie." : ""}`);
+    else if (inside) hud.setNotice(`${state.hand === "flashlight" ? "🔦 Latarka świeci" : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}`);
     else hud.setNotice(state.energy <= 0 ? "⚡ Brak sił. Prześpij się albo coś zjedz." : lacking() ?? (canLight(state) ? "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : hint));
     const hazard = world.walker.hazardAt(player);
     if (hazard) {
@@ -939,17 +948,19 @@ function start(): void {
       // Krótkie kroki, żeby przy słabej płynności nie przeskakiwać przez przeszkody.
       for (let left = dt; left > 0; left -= 0.05) player = world.walker.step(player, direction, Math.min(left, 0.05) * pace);
     }
+    if (state.tunnel && world.field.place === "site" && free) swum += dt;
     if (swum >= BREATH_STEP && (!busy || job)) {
-      apply(swim(state, swum));
+      if (state.dive) apply(swim(state, swum));
+      else if (state.tunnel && world.field.place === "site") apply(holdBreath(state, swum, world.field.isFlooded(player)));
       swum = 0;
     }
     const moved = voyage || under ? 0 : Math.min(WALK_SPEED * dt, Math.hypot(player.x - from.x, player.z - from.z));
     walked += moved;
     if (walked > 12) hint = explained ? "" : goal;
     if (moved > 0) state = { ...state, position: player };
-    if (free && world.field.place === "land" && !voyage) {
+    if (free && world.field.place !== "dive" && !voyage) {
       // Mały zapas, żeby na samej granicy głębokiej wody nic nie migało.
-      const bed = isles.heightAt(player.x, player.z);
+      const bed = world.field.heightAt(player.x, player.z);
       if (state.swimming ? bed > WADE_DEPTH + 0.08 : bed < WADE_DEPTH) {
         apply(enterWater(state, !state.swimming));
         if (state.swimming) stopPlacing();

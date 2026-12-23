@@ -12,7 +12,7 @@ import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 17;
+export const SAVE_VERSION = 18;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -41,7 +41,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -71,6 +71,9 @@ function withRuins(old: unknown): unknown {
 
 /** Od wersji 17 śpiącego widać, a po ataku można spać dalej. */
 const withBites = (old: unknown) => (isRecord(old) ? { ...old, bitten: false } : null);
+
+/** Od wersji 18 są zalane tunele. */
+const withTunnels = (old: unknown) => (isRecord(old) ? { ...old, tunnel: null } : null);
 
 /** Dawne typy łodzi: wytrzymałość kadłuba i plan, w który się zamieniają. */
 const oneSail = toggleTop(raftTemplates.small.plan, deckAt(1, 4), "sail");
@@ -223,7 +226,9 @@ function isPlayableState(value: unknown): value is GameState {
     isNumber(value.light, 0, LIGHT.torch) &&
     (value.hand === null || (typeof value.hand === "string" && Object.hasOwn(items, value.hand) && canHold(value as unknown as GameState, value.hand as ItemId))) &&
     typeof value.bitten === "boolean" &&
-    (value.swimming === false || (value.swimming === true && value.sailing === null && value.site === null)) &&
+    (value.swimming === false || (value.swimming === true && value.sailing === null)) &&
+    // W jaskini płynie się tylko zalanym tunelem i zawsze z zapasem powietrza.
+    (value.tunnel === null ? !(value.swimming && value.site !== null) : value.swimming === true && value.site !== null && isRecord(value.tunnel) && isNumber(value.tunnel.breath, -1, DIVE.lungs) && typeof value.tunnel.under === "boolean") &&
     (value.position === null || isPosition(value.position)) &&
     isNumber(value.minute, 0, 24 * 60) && value.minute !== 24 * 60 &&
     isNumber(value.health, 0, MAX_STAT) && value.health !== 0 &&

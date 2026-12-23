@@ -345,14 +345,15 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       }
       stood = y;
       // Na głębokiej wodzie postać płynie po powierzchni.
-      const afloat = field.place === "land" && !ship && field.heightAt(player.x, player.z) < WADE_DEPTH;
+      const cave = field.place === "site" ? field : null, sunken = cave?.isFlooded(player) ?? false;
+      const afloat = (field.place === "land" || cave !== null) && !ship && field.heightAt(player.x, player.z) < WADE_DEPTH;
       if (floating && !afloat) {
         castaway.dryOff();
         castaway.group.rotation.x = tilt = 0;
       }
       if (floating !== afloat) blob.visible = !afloat && field.place !== "dive";
       floating = afloat;
-      if (afloat) y = waveAt(player.x, player.z, waterTime.value) - 0.12;
+      if (afloat) y = cave ? Math.min(-0.12, cave.ceilingAt(player.x, player.z) - 1.4) : waveAt(player.x, player.z, waterTime.value) - 0.12;
       const sailor = { x: player.x, z: player.z };
       if (ship) {
         const { voyage: { heading, speed }, mesh, helm: { deck, along, aside } } = ship, still = reducedMotion();
@@ -394,11 +395,18 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         fog.color.set(palette.darkness);
         fog.near = glow.sight * 0.25;
         fog.far = glow.sight;
+        // Kamera pod wodą zalanego tunelu: woda jest mętna, więc widać tylko kilka metrów.
+        if (cave && floating && camera.position.y < 0.05) {
+          fog.color.set(palette.tunnelDeep);
+          fog.near = 0.5;
+          fog.far = carried ? 15 : 7;
+          dome.intensity = 0.3;
+        }
         camp.light.color.set(glow.color);
         camp.light.distance = glow.reach;
         camp.light.intensity = glow.power * flicker;
         // Trochę bliżej kamery, żeby oświetlało też postać i nie wchodziło w ścianę przed nią.
-        camp.light.position.set(player.x + Math.sin(yaw) * 1.5, y + 2.8, player.z + Math.cos(yaw) * 1.5);
+        camp.light.position.set(player.x + Math.sin(yaw) * 1.5, Math.min(y + 2.8, (cave?.ceilingAt(player.x, player.z) ?? 99) - 0.4), player.z + Math.cos(yaw) * 1.5);
       } else {
         const sight = ship ? NIGHT_SIGHT.sea : NIGHT_SIGHT.land, dark = light.dark ** 0.35;
         fog.near = 500 + (sight * 0.12 - 500) * dark;
@@ -463,7 +471,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       stepWork(dt);
       stepAttack(dt);
 
-      look.set(player.x, y + (under ? 0.35 : asleep ? 0.5 : EYE), player.z);
+      const roof = cave?.ceilingAt(player.x, player.z) ?? 99, bottom = cave ? field.heightAt(player.x, player.z) : 0;
+      look.set(player.x, Math.min(roof - 0.6, y + (under ? 0.35 : asleep ? 0.5 : EYE)), player.z);
       eye.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
       // Gdy za plecami jest skała, kamera podjeżdża bliżej, a potem powoli wraca.
       // We wnętrzu może wjechać w ścianę, bo ściany z tyłu są przezroczyste. Bez tego postać zasłaniałaby cały ekran.
@@ -477,9 +486,10 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       reach = Math.min(free, farthest, Math.max(free > nearest ? free : under ? 0.6 : 1.6, reach + dt * 5));
       eye.multiplyScalar(reach).add(look);
       if (under) eye.y = Math.min(-0.45, Math.max(eye.y, field.heightAt(eye.x, eye.z) + 0.6));
+      else if (cave) eye.y = Math.min(roof - 0.35, Math.max(eye.y, bottom + 0.7, sunken || !floating ? -9 : 0.25));
       else eye.y = Math.max(eye.y, Math.max(0, field.heightAt(eye.x, eye.z)) + 0.7);
       camera.position.copy(eye);
-      look.y += under ? 0.3 : 0.75;
+      look.y = Math.min(roof - 0.4, look.y + (under ? 0.3 : 0.75));
       camera.lookAt(look);
       sky.object.position.set(eye.x, 0, eye.z);
 

@@ -25,6 +25,15 @@ export function climbAboard(state: GameState): TurnResult {
   });
 }
 
+/** Kolejne sekundy w zalanym tunelu. `under` mówi, czy sufit jest pod wodą. Zegar i zmęczenie liczy `paddle`. */
+export function holdBreath(state: GameState, seconds: number, under: boolean): TurnResult {
+  return takeTurn(state, { underwater: true }, (turn) => {
+    if (!turn.state.tunnel) return "notHere";
+    turn.state.tunnel.under = under;
+    breathe(turn, seconds);
+  });
+}
+
 /** Czas mijający pod wodą, w sekundach. Bez rurki oddycha się tylko tuż pod powierzchnią. */
 export function swim(state: GameState, seconds: number): TurnResult {
   return takeTurn(state, { minutes: seconds * CLOCK.perSecond, effort: "swim", underwater: true }, (turn) => {

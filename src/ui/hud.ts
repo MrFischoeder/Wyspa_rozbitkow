@@ -154,7 +154,7 @@ export function createHud(find: (id: string) => HTMLElement, onUse: (id: ItemId)
       find("energy").classList.toggle("low", state.energy < LOW);
       find("hunger").classList.toggle("low", state.hunger < LOW);
       find("thirst").classList.toggle("low", state.thirst < LOW);
-      const { dive } = state;
+      const dive = state.dive ?? state.tunnel;
       find("breath").hidden = !dive;
       if (dive) {
         const seconds = Math.ceil(airLeft(state)), lungs = dive.breath > 0 || canBreathe(state), tanks = countItem(state, "airTank");

@@ -861,3 +861,28 @@ test("wielka świątynia: wejście po schodach na szczyt i zejście do podziemi"
   await expect(page.locator("body")).toHaveAttribute("data-site", String(ruin.site), { timeout: 45_000 });
   expect(errors).toEqual([]);
 });
+
+test("zalany tunel: pod skałą ubywa powietrza, woda gasi pochodnię, a można zawrócić", async ({ page }, info) => {
+  const errors = collectErrors(page), interior = createInterior(7, 2), { mouth } = interior.tunnel!;
+  await open(page, `&miejsce=2&x=${mouth.x}&z=${mouth.z - 1}&kat=0`);
+  await expect(page.locator("#notice")).toContainText("33 m pod wodą");
+  await expect(page.locator("#breath")).toBeHidden();
+  await page.keyboard.down("KeyW");
+  await expect(page.locator("body")).toHaveAttribute("data-swimming", "true", { timeout: 60_000 });
+  await expect(page.locator("#breath")).toBeVisible();
+  await expect(page.locator("#log")).toContainText("Woda zgasiła pochodnię");
+  const breath = async () => parseInt((await page.locator("#breath-text").innerText()).replace(/\D+/, ""));
+  await expect.poll(breath, { timeout: 60_000 }).toBeLessThan(39);
+  await expect(page.locator("#notice")).toContainText("Nad tobą jest skała");
+  await page.keyboard.up("KeyW");
+  await page.screenshot({ path: `test-results/tunel-${info.project.name}.png` });
+  await page.keyboard.down("KeyS");
+  await expect(page.locator("body")).toHaveAttribute("data-swimming", "false", { timeout: 60_000 });
+  await page.keyboard.up("KeyS");
+  await expect(page.locator("#breath")).toBeHidden();
+  // W komorze po drugiej stronie znowu jest sucho.
+  await open(page, `&miejsce=2&x=${interior.tunnel!.chamber.x}&z=${interior.tunnel!.chamber.z}`);
+  await expect(page.locator("#notice")).toContainText("do wyjścia");
+  await expect(page.locator("#breath")).toBeHidden();
+  expect(errors).toEqual([]);
+});

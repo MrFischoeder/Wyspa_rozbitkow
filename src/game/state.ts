@@ -112,6 +112,8 @@ export interface GameState {
   hand: ItemId | null;
   /** Gracz płynie wpław po morzu. */
   swimming: boolean;
+  /** Zalany tunel w jaskini albo bunkrze: ile sekund zostało wdechu i czy nad głową jest tylko skała. */
+  tunnel: { breath: number; under: boolean } | null;
   /** Zwierzę już tej nocy dopadło śpiącego. Spłoszone nie wróci do niego przed świtem. */
   bitten: boolean;
   /** Gdzie jest gracz: na mapie świata, a we wnętrzu i pod wodą względem środka tego miejsca. Null, gdy miejsce ma dopiero wskazać świat. */
@@ -160,6 +162,7 @@ export function newGame(seed: number): GameState {
     light: 0,
     hand: null,
     swimming: false,
+    tunnel: null,
     bitten: false,
     position: null,
     discovered: zones.map((_, id) => id === START.zone),
