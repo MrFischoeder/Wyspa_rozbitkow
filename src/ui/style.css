@@ -156,8 +156,9 @@ body.diving #messages { top: calc(var(--top) + 298px); left: 20px; right: 150px;
 #planner header { display: flex; justify-content: space-between; align-items: center; }
 #planner h2 { font-size: 1.15rem; }
 #plan-close { width: 46px; height: 44px; border-radius: 10px; background: var(--ink); color: #fff; }
-#plan-ready, #plan-levels, #plan-tools { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
-#plan-ready button, #plan-levels button, #plan-tools button { min-height: 44px; padding: 2px; border-radius: 10px; background: #ece4cf; font-weight: 700; font-size: 0.88rem; }
+#plan-ready, #plan-options, #plan-levels, #plan-tools { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+#plan-options span { margin-right: 5px; }
+#plan-ready button, #plan-options button, #plan-levels button, #plan-tools button { min-height: 44px; padding: 2px; border-radius: 10px; background: #ece4cf; font-weight: 700; font-size: 0.88rem; }
 #plan-tools button { min-height: 56px; display: grid; place-items: center; align-content: center; gap: 2px; font-size: 0.8rem; }
 #plan-tools span { font-size: 1.15rem; line-height: 1.1; }
 #planner button[aria-pressed="true"] { background: var(--ink); color: #fff; }
@@ -177,6 +178,7 @@ body.diving #messages { top: calc(var(--top) + 298px); left: 20px; right: 150px;
 #planner.raft #plan-board svg { background: #7cc9d6; }
 #planner.raft #plan-board .empty { fill: #a5dde4; }
 #plan-board .strong { fill: #a0563b; }
+#plan-board .bamboo { fill: #a9bd5a; }
 #plan-board .log { stroke: #7f5836; stroke-width: 2; opacity: 0.6; }
 #plan-board .free { fill: none; stroke: #fff; stroke-width: 3; stroke-dasharray: 6 5; }
 #plan-board text { text-anchor: middle; dominant-baseline: central; pointer-events: none; }

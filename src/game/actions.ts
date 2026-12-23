@@ -103,7 +103,7 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     if (state.swimming) return "swimming";
     if (state.sailing !== null && !state.dive) return "atSea";
     if (state.site !== null && !hasLight(state)) return "tooDark";
-    if (needs && countItem(state, needs) === 0) return "needsAxe";
+    if (needs && countItem(state, needs) === 0) return needs === "knife" ? "needsKnife" : "needsAxe";
     const helpers = (Object.keys(items) as ItemId[]).filter((id) => countItem(state, id) > 0 && (items[id].gatherBonus?.quantity?.[node.kind] || (percent !== undefined && items[id].gatherBonus?.chance?.[gives[0]!])));
     const tools = helpers.map((id) => items[id].gatherBonus);
     for (const id of needs ? [needs, ...helpers] : helpers) useTool(turn, id, items[id].wear?.gather ?? 0);

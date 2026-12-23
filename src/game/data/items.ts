@@ -2,7 +2,7 @@ import type { NodeKind } from "./nodes";
 
 export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "cannedFood" | "medkit"
-  | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
+  | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
   | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "fins" | "backpack" | "battery";
 
@@ -46,8 +46,12 @@ export const items: Record<ItemId, Item> = {
   fiber: { name: "Włókno", icon: "🌾", category: "material", stack: 20, purpose: "Z trzech włókien skręcisz sznurek." },
   twine: { name: "Sznurek", icon: "🧵", category: "material", stack: 10, purpose: "Wiąże narzędzia. Z trzech sznurków jest lina." },
   vine: { name: "Liana", icon: "➰", category: "material", stack: 12, purpose: "Z trzech lian jest lina, a z jednej 3 włókna." },
-  weave: { name: "Plecionka", icon: "🟩", category: "material", stack: 10, purpose: "Na kosz i plecak." },
+  weave: { name: "Plecionka", icon: "🟩", category: "material", stack: 10, purpose: "Na kosz, plecak i żagiel." },
   blade: { name: "Kamienne ostrze", icon: "🔻", category: "material", stack: 20, purpose: "Na nóż i siekierę." },
+  bamboo: { name: "Bambus", icon: "🎋", category: "material", stack: 20, purpose: "Na ściany, podłogi i lekki pokład tratwy." },
+  reed: { name: "Trzcina", icon: "🎍", category: "material", stack: 20, purpose: "Z czterech trzcin jest plecionka." },
+  bark: { name: "Kora", icon: "🟤", category: "material", stack: 20, purpose: "Na rozpałkę. Nożem zrobisz z niej 3 włókna." },
+  resin: { name: "Żywica", icon: "🍯", category: "material", stack: 8, purpose: "Dobrze się pali i uszczelnia. Na pochodnie i rurkę do nurkowania." },
   stone: { name: "Kamień", icon: "🪨", category: "material", stack: 10 },
   rope: { name: "Lina", icon: "🪢", category: "material", stack: 10 },
   leaf: { name: "Liść palmowy", icon: "🌿", category: "material", stack: 20 },

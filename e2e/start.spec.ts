@@ -355,6 +355,14 @@ test("plan, budowa i rozbudowa tratwy", async ({ page }, info) => {
   await expect(page.locator("#plan-board .free")).toHaveCount(4);
   for (const n of [16, 17]) await page.mouse.click(...(await cell(n)));
   await expect(page.locator("#plan-note")).toContainText("Kadłub 60");
+  // Pole z bambusa jest lżejsze i słabsze, a dotknięcie kłodami je przywraca.
+  await page.locator("#tool-bamboo").click();
+  await page.mouse.click(...(await cell(21)));
+  await expect(page.locator("#plan-board .bamboo")).toHaveCount(1);
+  await expect(page.locator("#plan-note")).toContainText("Kadłub 55");
+  await page.locator("#tool-deck").click();
+  await page.mouse.click(...(await cell(21)));
+  await expect(page.locator("#plan-note")).toContainText("Kadłub 60");
   for (const box of await page.locator("#planner button:visible").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(44);
   expect(await page.locator("#planner").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await shot("tratwa-plan");
@@ -771,7 +779,7 @@ test("dom: plan, wybór miejsca, budowa i bezpieczna noc", async ({ page }, info
     if ([-3, 0, 3].every((dx) => [-3, 0, 3].every((dz) => walker.siteProblem(plan, { x: x + dx, z: z + dz, turn: 0 }) === null)) && !walker.nearest(before({ x, z }))) { spot = { x, z }; break search; }
   }
   const position = before(spot);
-  await resume(page, { position, minute: 1080, energy: 50, weather: "sunny", inventory: [{ id: "plank", quantity: 20 }, { id: "stick", quantity: 5 }, { id: "leaf", quantity: 6 }, { id: "hammer", quantity: 1 }] });
+  await resume(page, { position, minute: 1080, energy: 50, weather: "sunny", inventory: [{ id: "bamboo", quantity: 22 }, { id: "twine", quantity: 6 }, { id: "stick", quantity: 5 }, { id: "leaf", quantity: 6 }, { id: "hammer", quantity: 1 }] });
   await page.locator("#craft-open").click();
   await page.getByRole("button", { name: "Obóz" }).click();
   await page.locator('[data-key="house"]').click();
@@ -790,7 +798,15 @@ test("dom: plan, wybór miejsca, budowa i bezpieczna noc", async ({ page }, info
   await expect(page.locator("#plan-go")).toBeEnabled();
   await page.screenshot({ path: `test-results/plan-${info.project.name}.png` });
   await page.getByRole("button", { name: "Chatka" }).click();
-  await expect(page.locator("#plan-cost")).toContainText("Deska 20/18");
+  // Ten sam plan można zbudować z desek, liści albo bambusa.
+  await expect(page.locator("#plan-cost")).toContainText("Deska 0/18");
+  await page.getByRole("button", { name: "Liście" }).click();
+  await expect(page.locator("#plan-note")).toContainText("Zwierzę czasem się przedrze");
+  await page.getByRole("button", { name: "Bambus" }).click();
+  await expect(page.locator("#plan-cost")).toContainText("Bambus 22/22");
+  await page.getByRole("button", { name: "Liście" }).click();
+  await expect(page.locator("#plan-cost")).not.toContainText("Bambus");
+  await page.getByRole("button", { name: "Bambus" }).click();
   await page.locator("#plan-go").click();
   const action = page.locator("#action");
   await expect(action).toContainText("Dom", { timeout: 60_000 });
@@ -803,7 +819,7 @@ test("dom: plan, wybór miejsca, budowa i bezpieczna noc", async ({ page }, info
   await expect(action).toBeEnabled();
   await action.click();
   await expect(page.locator("#log")).toContainText("Dom gotowy", { timeout: 60_000 });
-  await expect(page.locator('[data-item="plank"]')).toContainText("2");
+  await expect(page.locator('[data-item="bamboo"]')).toHaveCount(0);
   await expect(action).toBeHidden();
   await page.screenshot({ path: `test-results/dom-${info.project.name}.png` });
   // Drzwi są na wprost gracza.
@@ -946,4 +962,17 @@ test("pierwsze narzędzie powstaje z tego, co leży na ziemi", async ({ page }, 
   await expect(log).toContainText("Zużyte do końca: siekiera");
   await expect(page.locator('#bag [data-item="plank"]')).toContainText("12");
   expect(errors).toEqual([]);
+});
+
+test("bambus ścina się nożem", async ({ page }, info) => {
+  const walker = createWalker(field, items), spot = (o: { x: number; z: number }) => ({ x: o.x, z: o.z + 2 }), clump = items.find((o) => o.kind === "bambooClump" && walker.nearest(spot(o))?.id === o.id)!;
+  const action = page.locator("#action"), log = page.locator("#log");
+  await resume(page, { position: spot(clump), inventory: [] });
+  await expect(action).toContainText("potrzebny nóż");
+  await action.click();
+  await expect(log).toContainText("Potrzebny jest nóż");
+  await page.screenshot({ path: `test-results/bambus-${info.project.name}.png` });
+  await resume(page, { position: spot(clump), inventory: [{ id: "knife", quantity: 1 }] });
+  await action.click();
+  await expect(page.locator('#bag [data-item="bamboo"]')).toBeVisible({ timeout: 45_000 });
 });

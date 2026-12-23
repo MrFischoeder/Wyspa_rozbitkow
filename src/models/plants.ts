@@ -69,19 +69,6 @@ export function createMahogany({ seed, height }: { seed: number; height: number 
   return merge(parts);
 }
 
-export function createBamboo({ seed, height }: { seed: number; height: number }): BufferGeometry {
-  const rng = createRng(seed);
-  const parts: BufferGeometry[] = [];
-  for (let i = 0; i < 5; i++) {
-    const h = height * (0.7 + rng() * 0.45), x = (rng() - 0.5) * 0.9, z = (rng() - 0.5) * 0.9, tilt = (rng() - 0.5) * 0.16;
-    parts.push(part(new CylinderGeometry(0.05, 0.07, h, 4, 1, true), palette.bambooStem, { at: [x, h / 2, z], rotate: [0, 0, tilt] }));
-    for (let j = 0; j < 3; j++) {
-      parts.push(part(new ConeGeometry(0.13, 0.85, 3), palette.bambooLeaf, { at: [x - Math.sin(tilt) * h * 0.4 + (rng() - 0.5) * 0.4, h * (0.72 + j * 0.13), z + (rng() - 0.5) * 0.4], rotate: [rng() * 2 - 1, rng() * 6, 1.1 + rng() * 0.6] }));
-    }
-  }
-  return merge(parts);
-}
-
 /** Namorzyn: korona na szczudłowatych korzeniach. */
 export function createMangrove({ seed }: { seed: number }): BufferGeometry {
   const rng = createRng(seed);
@@ -171,6 +158,50 @@ export function createFiberPlant({ seed }: { seed: number }): BufferGeometry {
       ...(i % 3 === 0 ? [part(new OctahedronGeometry(0.1), palette.strawTip, { at: at(1), scale: [0.8, 2, 0.8] })] : []),
     ];
   }).flat());
+}
+
+/** Kępa wysokiego bambusa z kolankami i pękami liści. */
+export function createBamboo({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed), parts: BufferGeometry[] = [];
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2 + rng() * 0.6, out = i ? 0.22 + rng() * 0.3 : 0, height = 3 + rng() * 1.5, lean = 0.05 + rng() * 0.1;
+    const at = (t: number) => [Math.sin(angle) * (out + Math.sin(lean) * height * t), Math.cos(lean) * height * t, Math.cos(angle) * (out + Math.sin(lean) * height * t)] as [number, number, number];
+    const rotate = [Math.cos(angle) * lean, 0, -Math.sin(angle) * lean] as [number, number, number];
+    for (let k = 0; k < 3; k++) parts.push(part(new CylinderGeometry(0.05 - k * 0.008, 0.058 - k * 0.008, height / 3 - 0.03, 5, 1, true), (i + k) % 2 ? palette.bamboo : palette.bambooDark, { at: at((k + 0.5) / 3), rotate }));
+    for (const t of [0.72, 1]) parts.push(part(new ConeGeometry(0.3, 0.75, 4), t === 1 ? palette.jungleLeafLight : palette.palmLeaf, { at: at(t), rotate: [0.9 * Math.cos(angle + t), rng() * 3, -0.9 * Math.sin(angle + t)], scale: [1, 1, 0.35] }));
+  }
+  return merge(parts);
+}
+
+/** Trzciny z brązowymi pałkami. */
+export function createReeds({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge(Array.from({ length: 14 }, (_, i) => {
+    const angle = rng() * Math.PI * 2, out = Math.sqrt(rng()) * 0.6, height = 1.2 + rng() * 0.6, x = Math.sin(angle) * out, z = Math.cos(angle) * out, rotate = [(rng() - 0.5) * 0.2, 0, (rng() - 0.5) * 0.2] as [number, number, number];
+    return [part(new ConeGeometry(0.045, height, 3), i % 2 ? palette.reed : palette.bambooDark, { at: [x, height / 2, z], rotate }), ...(i % 2 ? [part(new CylinderGeometry(0.05, 0.05, 0.26, 5), palette.reedTip, { at: [x, height * 0.93, z] })] : [])];
+  }).flat());
+}
+
+/** Zwalony pień z odstającą korą i mchem. */
+export function createFallenLog({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge([
+    part(roughen(new CylinderGeometry(0.3, 0.36, 2.3, 7, 2), 0.04, seed), palette.trunkDark, { at: [0, 0.3, 0], rotate: [0, 0, Math.PI / 2] }),
+    ...[-1, 1].map((side) => part(new CylinderGeometry(0.25, 0.25, 0.03, 7), palette.plankLight, { at: [side * 1.17, 0.3, 0], rotate: [0, 0, Math.PI / 2] })),
+    ...[-0.7, 0, 0.6].map((x, i) => part(new BoxGeometry(0.5, 0.05, 0.34), palette.trunk, { at: [x, 0.5 + rng() * 0.08, i % 2 ? 0.26 : -0.24], rotate: [i % 2 ? 0.8 : -0.8, rng() * 0.4, 0] })),
+    part(new IcosahedronGeometry(0.2, 0), palette.moss, { at: [-0.35, 0.6, 0.02], scale: [1.7, 0.4, 1] }), part(new CylinderGeometry(0.05, 0.09, 0.5, 5), palette.trunk, { at: [0.5, 0.72, 0], rotate: [0.3, 0, -0.5] }),
+  ]);
+}
+
+/** Złamany pień, po którym ścieka jasna żywica. */
+export function createResinStump({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge([
+    part(roughen(new CylinderGeometry(0.2, 0.32, 1.7, 7, 2), 0.04, seed), palette.trunk, { at: [0, 0.85, 0] }),
+    part(new ConeGeometry(0.19, 0.55, 5), palette.trunkDark, { at: [0.03, 1.9, 0], rotate: [0.1, 0, -0.15] }),
+    part(new CylinderGeometry(0.05, 0.08, 0.7, 5), palette.trunkDark, { at: [0.35, 1.35, 0.1], rotate: [0, 0, -1] }),
+    ...Array.from({ length: 6 }, (_, i) => { const angle = (i / 6) * Math.PI * 2 + rng() * 0.5, y = 0.5 + rng() * 0.9; return part(new OctahedronGeometry(0.1 + rng() * 0.05), palette.amber, { at: [Math.sin(angle) * (0.34 - y * 0.06), y, Math.cos(angle) * (0.34 - y * 0.06)], scale: [0.8, 1.9, 0.8] }); }),
+  ]);
 }
 
 /** Liany zwisające z konaru. Środek modelu jest pod lianami, a pień stoi `arm` metrów za nimi, po stronie ujemnego z. */

@@ -25,12 +25,15 @@ export interface Position {
 }
 
 /** Plan domu na siatce pól, patrz `plan.ts`. Pierwsza pozycja to parter, druga piętro. */
+export type LightMaterial = "palm" | "bamboo";
 export interface HousePlan {
   rooms: [number[], number[]];
   /** Tylko krawędzie inne niż zwykle, czyli ściana na zewnątrz i przejście między pokojami. */
   edges: [Record<string, EdgeKind>, Record<string, EdgeKind>];
   /** Pole ze schodami i kierunek, w którym prowadzą do góry. */
   stairs: { cell: number; way: number } | null;
+  /** Z czego mają powstać ściany i podłogi. Brak oznacza deski. */
+  material?: LightMaterial;
 }
 
 export interface House {
@@ -38,6 +41,8 @@ export interface House {
   plan: HousePlan;
   /** Nazwy gotowych części. */
   built: string[];
+  /** Z czego są gotowe części, które nie są z desek. */
+  made?: Record<string, LightMaterial>;
 }
 
 /** Miejsce budowli na mapie świata. Kąt w radianach, `zone` to heks, na którym stoi. */
@@ -61,6 +66,8 @@ export interface RaftPlan {
   deck: number[];
   /** Pola pokładu wzmocnione twardym drewnem i smołą. */
   strong: number[];
+  /** Pola pokładu z bambusa zamiast z kłód. */
+  bamboo?: number[];
   /** Co stoi na polach pokładu. */
   tops: Record<number, TopKind>;
 }

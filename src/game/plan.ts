@@ -1,5 +1,5 @@
 import { total, type PartType } from "./parts";
-import type { House, HousePlan, Position } from "./state";
+import type { House, HousePlan, LightMaterial, Position } from "./state";
 
 // Plan domu: siatka pól, ściany na ich krawędziach i części, z których powstaje dom. Czysta geometria, bez zasad tury.
 
@@ -33,6 +33,40 @@ export const pieceTypes: Record<PieceKind, PartType> = {
   stairs: { name: "Schody", work: 30, needs: { plank: 6, wood: 1 } },
   rail: { name: "Balustrada", work: 5, needs: { stick: 4 } },
   roof: { name: "Dach", work: 10, needs: { stick: 3, leaf: 3 } },
+};
+
+/** Z czego buduje się dom, od najsłabszego. */
+export type HouseMaterial = LightMaterial | "wood";
+export const houseMaterials: Record<HouseMaterial, { name: string; icon: string; about: string }> = {
+  palm: { name: "Liście", icon: "🌿", about: "Najtańsze. Zwierzę czasem się przedrze." },
+  bamboo: { name: "Bambus", icon: "🎋", about: "Mocne i bez rąbania drzew." },
+  wood: { name: "Deski", icon: "📏", about: "Mocne, ale trzeba dużo kłód." },
+};
+export const materialIds = ["palm", "bamboo", "wood"] as const satisfies readonly HouseMaterial[];
+/** Części, które mogą być z liści albo z bambusa. Reszta kosztuje zawsze tyle samo. */
+const lightTypes: Record<LightMaterial, Partial<Record<PieceKind, PartType>>> = {
+  palm: {
+    floor: { name: "Podłoga", work: 10, needs: { stick: 4, leaf: 2 } },
+    wall: { name: "Ściana z liści", work: 10, needs: { stick: 4, leaf: 4, twine: 1 } },
+    door: { name: "Drzwi z liści", work: 12, needs: { stick: 3, leaf: 4, twine: 2 } },
+    window: { name: "Okno", work: 12, needs: { stick: 4, leaf: 3, twine: 1 } },
+  },
+  bamboo: {
+    floor: { name: "Podłoga z bambusa", work: 10, needs: { bamboo: 4, twine: 1 } },
+    wall: { name: "Ściana z bambusa", work: 10, needs: { bamboo: 5, twine: 1 } },
+    door: { name: "Drzwi z bambusa", work: 15, needs: { bamboo: 4, leaf: 2, twine: 2 } },
+    window: { name: "Okno", work: 15, needs: { bamboo: 4, twine: 1 } },
+  },
+};
+export const pieceType = (kind: PieceKind, material: HouseMaterial = "wood"): PartType => (material === "wood" ? undefined : lightTypes[material][kind]) ?? pieceTypes[kind];
+export const materialOf = (plan: HousePlan): HouseMaterial => plan.material ?? "wood";
+export const withMaterial = ({ material: _, ...plan }: HousePlan, material: HouseMaterial): HousePlan => (material === "wood" ? plan : { ...plan, material });
+/** Z czego jest gotowa część. */
+export const madeOf = (house: Pick<House, "made">, id: string): HouseMaterial => house.made?.[id] ?? "wood";
+/** Gotowa część ze słabszego materiału, niż chce plan. Stoi dalej, dopóki gracz jej nie wymieni. */
+export const isWeaker = (house: Pick<House, "plan" | "made">, { id, kind }: Piece) => {
+  const now = madeOf(house, id), next = materialOf(house.plan);
+  return pieceType(kind, now) !== pieceType(kind, next) && materialIds.indexOf(now) < materialIds.indexOf(next);
 };
 
 export const cellAt = (c: number, r: number) => (c < 0 || r < 0 || c >= GRID || r >= GRID ? -1 : r * GRID + c);
@@ -84,7 +118,7 @@ export function tidy(plan: HousePlan): HousePlan {
   const sorted = (cells: readonly number[]) => [...new Set(cells)].sort((a, b) => a - b);
   const ground = sorted(plan.rooms[0]), stairs = plan.stairs && stairsFit(plan, plan.stairs.cell, plan.stairs.way) ? { cell: plan.stairs.cell, way: plan.stairs.way } : null;
   const upper = sorted([...plan.rooms[1].filter((cell) => ground.includes(cell)), ...(stairs ? [stairs.cell, neighbour(stairs.cell, stairs.way)] : [])]);
-  const next: HousePlan = { rooms: [ground, upper], edges: [{}, {}], stairs };
+  const next: HousePlan = { rooms: [ground, upper], edges: [{}, {}], stairs, ...(plan.material && { material: plan.material }) };
   for (const level of [0, 1] as const) for (const edge of allEdges) {
     const kind = plan.edges[level][edge], usual = defaultEdge(next, level, edge);
     if (kind === undefined || usual === null || kind === usual) continue;
@@ -105,7 +139,7 @@ export function setRoom(plan: HousePlan, level: Level, cell: number, on: boolean
   const lost = !on && stairs && (cell === stairs.cell || (level === 1 && cell === neighbour(stairs.cell, stairs.way)));
   // Okno, za którym powstał pokój, staje się przejściem. Drzwi zostają.
   const edges = plan.edges.map((kinds, i) => Object.fromEntries(Object.entries(kinds).filter(([edge, kind]) => !(on && i === level && kind === "window" && [0, 1, 2, 3].some((way) => edgeOf(cell, way) === edge && inside(plan, level, neighbour(cell, way)) && !inside(plan, level, cell)))))) as HousePlan["edges"];
-  return tidy({ rooms, edges, stairs: lost ? null : stairs });
+  return tidy({ ...plan, rooms, edges, stairs: lost ? null : stairs });
 }
 
 /** Stawia ścianę, drzwi albo okno, a drugie dotknięcie to cofa. Na skraju piętra zamiast ściany może być balustrada. */
@@ -142,7 +176,7 @@ export function piecesOf(plan: HousePlan): Piece[] {
   return pieces;
 }
 
-export const costOf = (pieces: readonly Piece[]) => total(pieces.map(({ kind }) => pieceTypes[kind]));
+export const costOf = (pieces: readonly Piece[], material?: HouseMaterial) => total(pieces.map(({ kind }) => pieceType(kind, material)));
 
 type Spot = { level: Level; cell: number };
 /** Pola, na które można przejść z danego, gdy `open` przepuszcza przez krawędź. Schody łączą oba poziomy. */
@@ -191,8 +225,9 @@ export function cellUnder(place: Position & { turn: number }, p: Position): numb
   return cellAt(Math.floor(local.x / ROOM + GRID / 2), Math.floor(local.z / ROOM + GRID / 2));
 }
 
-/** Jak dobrze dom osłania miejsce: `closed` to pokój z dachem, do którego zwierzę nie wejdzie, `roofed` to sam dach nad głową. */
-export function coverAt(house: House, level: Level, cell: number): "closed" | "roofed" | null {
+/** Jak dobrze dom osłania miejsce: `closed` to pokój z dachem, do którego zwierzę nie wejdzie, `frail` to taki sam ze ścianą z liści, a `roofed` to sam dach nad głową. */
+export type Cover = "closed" | "frail" | "roofed";
+export function coverAt(house: House, level: Level, cell: number): Cover | null {
   const { plan } = house, built = new Set(house.built), has = (id: string) => built.has(id);
   const roofed = ({ level, cell }: Spot) => has(`roof1:${cell}`) || (level === 0 && (has(`roof0:${cell}`) || has(`floor1:${cell}`)));
   if (!inside(plan, level, cell) || !roofed({ level, cell })) return null;
@@ -200,7 +235,10 @@ export function coverAt(house: House, level: Level, cell: number): "closed" | "r
   const rooms = flood(plan, [{ level, cell }], (level, edge) => !barrier(level, edge));
   // Na piętro bez schodów i tak nic nie wskoczy, więc na zewnątrz liczą się tylko ściany parteru.
   const sealed = rooms.every((room) => roofed(room) && (room.level === 1 || [0, 1, 2, 3].every((way) => inside(plan, 0, neighbour(room.cell, way)) || barrier(0, edgeOf(room.cell, way)))));
-  return sealed ? "closed" : "roofed";
+  if (!sealed) return "roofed";
+  // Liczą się tylko ściany, za którymi jest dwór.
+  const weak = rooms.some((room) => room.level === 0 && [0, 1, 2, 3].some((way) => { const edge = edgeOf(room.cell, way); return !inside(plan, 0, neighbour(room.cell, way)) && madeOf(house, `${edgeKind(plan, 0, edge)}0:${edge}`) === "palm"; }));
+  return weak ? "frail" : "closed";
 }
 
 const cells = (left: number, top: number, width: number, height: number) => Array.from({ length: width * height }, (_, i) => cellAt(left + (i % width), top + Math.floor(i / width)));

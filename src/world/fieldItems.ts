@@ -169,11 +169,11 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   }
   // Patyki i włóknista trawa. Przy miejscu startu zawsze leży ich dość na pierwsze narzędzia.
   const loose = createRng(field.seed * 53 + 29);
-  const litter = (kind: "stickPile" | "fiberPlant" | "stone", count: number, apart: number, spot: () => Point) => {
-    for (let attempt = 0, placed = 0; attempt < 4000 && placed < count; attempt++) {
+  const litter = (kind: "stickPile" | "fiberPlant" | "stone" | "bambooClump" | "reedBed" | "fallenLog" | "resinStump", count: number, apart: number, spot: () => Point, fits = (_: Point) => true, radius = 0) => {
+    for (let attempt = 0, placed = 0; attempt < 6000 && placed < count; attempt++) {
       const p = spot();
-      if (!insideHex(p, 2) || !clear(p, false) || shore(p) < 9 || near(p, 1.6).some((o) => o.kind !== "grass" && o.kind !== "flowers") || near(p, 4).some((o) => o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 0.9) || near(p, apart).some((o) => o.kind === kind)) continue;
-      add(kind, p, 0.9 + loose() * 0.35, 0);
+      if (!insideHex(p, 2) || !clear(p, false) || shore(p) < (kind === "reedBed" ? 3 : 9) || !fits(p) || near(p, 1.6 + radius).some((o) => o.kind !== "grass" && o.kind !== "flowers") || near(p, 4).some((o) => o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 0.9 + radius) || near(p, apart).some((o) => o.kind === kind)) continue;
+      add(kind, p, 0.9 + loose() * 0.35, radius);
       placed++;
     }
   };
@@ -185,6 +185,12 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   const anywhere = () => ({ x: center.x + (loose() * 2 - 1) * CORNER, z: center.z + (loose() * 2 - 1) * CORNER });
   litter("stickPile", 16, 20, anywhere);
   litter("fiberPlant", 18, 18, anywhere);
+  // Do tego potrzebny jest już nóż. Bambus i żywica są głównie w dżungli, a trzcina przy wodzie.
+  const wild = field.biome === "jungle", wet = (p: Point) => field.heightAt(p.x, p.z) > 0.25 && (shore(p) < 14 || !far(p, field.pond, POND.radius + 9));
+  litter("bambooClump", wild ? 12 : 4, 20, anywhere, (p) => shore(p) > 24, 0.55);
+  litter("reedBed", wild ? 9 : 6, 14, anywhere, wet);
+  litter("fallenLog", wild ? 8 : 5, 30, anywhere, (p) => shore(p) > 24 && by(p, 9, "tree", "palm"), 0.5);
+  litter("resinStump", wild ? 6 : 2, 40, anywhere, (p) => shore(p) > 40, 0.35);
   return items;
 }
 
@@ -201,7 +207,7 @@ export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | nu
 const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
-  "plane", "ship", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant",
+  "plane", "ship", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

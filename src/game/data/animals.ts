@@ -23,6 +23,8 @@ export const nightAnimals: Record<BiomeId, AnimalId> = { beach: "boar", jungle: 
 export const PROTECTION = {
   campfireChance: 0.35,
   shelterChance: 0.6,
+  /** Przez ściany z liści coś czasem się przedrze. */
+  palmHouseChance: 0.12,
   /** Pochodnia albo latarka w ręce czuwającego gracza. */
   lightChance: 0.4,
   /** Kto nocą chodzi, ten zwraca na siebie uwagę częściej niż śpiący. */

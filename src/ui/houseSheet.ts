@@ -1,4 +1,4 @@
-import { allEdges, cellAt, costOf, edgeKind, edgeOf, edgeParts, emptyPlan, GRID, piecesOf, planProblem, setRoom, templates, toggleEdge, toggleStairs, type Level, type PlanProblem } from "../game/plan";
+import { allEdges, cellAt, costOf, edgeKind, edgeOf, edgeParts, emptyPlan, GRID, houseMaterials, isWeaker, materialIds, materialOf, piecesOf, planProblem, setRoom, templates, toggleEdge, toggleStairs, withMaterial, type Level, type PlanProblem } from "../game/plan";
 import type { House, HousePlan } from "../game/state";
 import { CELL, PAD, type Sheet, type Touch } from "./planner";
 
@@ -32,7 +32,8 @@ export function houseSheets(actions: HouseActions): (standing: House | null) => 
       rows: GRID,
       tools: [["room", "⬛", "Pokój"], ["wall", "🧱", "Ściana"], ["door", "🚪", "Drzwi"], ["window", "🪟", "Okno"], ["stairs", "🪜", "Schody"]],
       levels: ["Parter", "Piętro"],
-      templates: [...templates.map(({ name, plan: ready }) => ({ name, use: () => { plan = ready; } })), { name: "Wyczyść", use: () => { plan = emptyPlan(); } }],
+      choices: () => materialIds.map((id) => ({ ...houseMaterials[id], on: materialOf(plan) === id, use: () => { plan = withMaterial(plan, id); } })),
+      templates: [...templates.map(({ name, plan: ready }) => ({ name, use: () => { plan = withMaterial(ready, materialOf(plan)); } })), { name: "Wyczyść", use: () => { plan = withMaterial(emptyPlan(), materialOf(plan)); } }],
       hint: (tool, level) => (level === 1 && tool === "room" ? "Piętro może stać tylko nad parterem. Zaznacz pola nad jasnym obrysem." : hints[tool]!),
       draw(put, floor) {
         const level = floor as Level;
@@ -72,8 +73,10 @@ export function houseSheets(actions: HouseActions): (standing: House | null) => 
       },
       paint(_, level, touch, on) { const cell = cellOf(touch); if (cell >= 0) plan = setRoom(plan, level as Level, cell, on); },
       summary() {
-        const problem = planProblem(plan), pieces = piecesOf(plan).filter(({ id }) => !house?.built.includes(id));
-        return { ...costOf(pieces), left: pieces.length, problem: problem && problems[problem] };
+        const problem = planProblem(plan), material = materialOf(plan);
+        // Do wymiany idzie też to, co stoi ze słabszego materiału.
+        const pieces = piecesOf(plan).filter((piece) => !house?.built.includes(piece.id) || isWeaker({ ...house, plan }, piece));
+        return { ...costOf(pieces, material), note: houseMaterials[material].about, left: pieces.length, problem: problem && problems[problem] };
       },
       go: { label: house ? "Zapisz zmiany" : "Wybierz miejsce", run: () => actions.confirm(plan, house) },
       ...(house && { raze: { label: "Rozbierz dom", run: () => actions.demolish() } }),

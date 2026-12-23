@@ -47,7 +47,11 @@ Każdy krok to osobna wersja gry. Obecne materiały (drewno, liść, lina, kamie
    - Części domu i tratwy kosztują na razie tyle kłód co dawniej, tylko część w deskach i patykach. Nowe części z katalogu wchodzą w K2.
    - Zużycie w punktach na 100: ścięcie drzewa 4, deski z jednej kłody 8, część domu albo tratwy 2 punkty młotka, zbieranie nożem 2.
    - Bot wygrywa 98 na 100 gier, pierwszą tratwę ma 3. dnia, a do domu wraca około 13. dnia (przed zmianą 10.).
-2. **K2. Bambus i nowe części.** Bambus, trzcina, kora, żywica. Bambusowe i palmowe części domu oraz tratwy.
+2. **K2. Bambus i nowe części (v0.25.0, zrobione).** Bambus, trzcina, kora, żywica. Bambusowe i palmowe części domu oraz tratwy.
+   - Dom buduje się z liści, bambusa albo desek. Liście są najtańsze, ale zwierzę czasem się przez nie przedrze. Bambus chroni tak jak deski. Słabsze ściany można wymienić na mocniejsze bez rozbierania domu.
+   - Bambusowe pole pokładu ma 10 punktów kadłuba zamiast 15, ale tratwa płynie szybciej. Nie da się go wzmocnić. Żagiel z czterech plecionek (w katalogu z sześciu) jest słabszy od płóciennego i nie wystarczy na powrót do domu.
+   - Zamienniki: trzcina na plecionki, kora na włókna i rozpałkę, bambus na wędkę i schronienie. Klej i uszczelniacz wymagają warsztatu, więc wejdą w K3. Do tego czasu z żywicy robi się trzy pochodnie naraz albo rurkę do nurkowania.
+   - Jedna ściana kosztuje 1 sznurek zamiast 2 lin, bo dom z ośmiu ścian zjadałby 144 włókna.
 3. **K3. Warsztat i ziemia.** Warsztat, krosno, stół krawiecki, łopata, kilof, glina, piec i naczynia.
 4. **K4. Woda i kuchnia.** Deszczówka, filtr, owoce, kuchnia, suszarnia i wędzarnia.
 5. **K5. Uprawy i studnia.**

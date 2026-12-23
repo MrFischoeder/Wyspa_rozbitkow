@@ -16,6 +16,8 @@ export interface Sheet {
   rows: number;
   tools: readonly (readonly [id: string, icon: string, name: string])[];
   levels?: readonly string[];
+  /** Wybór materiału na cały plan. */
+  choices?(): readonly { name: string; icon: string; on: boolean; use(): void }[];
   templates: readonly { name: string; use(): void }[];
   hint(tool: string, level: number): string;
   draw(draw: Draw, level: number, tool: string): void;
@@ -64,6 +66,7 @@ export function createPlanner(find: (id: string) => HTMLElement, owned: (id: Ite
     svg.replaceChildren();
     sheet.draw(put, level, tool);
     for (const [id] of sheet.tools) find(`tool-${id}`).setAttribute("aria-pressed", String(id === tool));
+    find("plan-options").replaceChildren(...(sheet.choices?.() ?? []).map(({ name, icon, on, use }) => { const made = choice(name, icon, use); made.setAttribute("aria-pressed", String(on)); return made; }));
     sheet.levels?.forEach((_, i) => find(`level-${i}`).setAttribute("aria-pressed", String(i === level)));
     const { needs, work, left, problem, note } = sheet.summary();
     find("plan-hint").textContent = sheet.hint(tool, level);
@@ -135,6 +138,7 @@ export function createPlanner(find: (id: string) => HTMLElement, owned: (id: Ite
       svg.setAttribute("viewBox", `0 0 ${next.cols * CELL + PAD * 2} ${next.rows * CELL + PAD * 2}`);
       find("plan-ready").replaceChildren(...next.templates.map(({ name, use }) => choice(name, "", () => { use(); level = 0; })));
       find("plan-tools").replaceChildren(...next.tools.map(([id, icon, name]) => choice(name, icon, () => { tool = id; if (id === "stairs") level = 0; }, `tool-${id}`)));
+      find("plan-options").hidden = !next.choices;
       find("plan-levels").hidden = !next.levels;
       find("plan-levels").replaceChildren(...(next.levels ?? []).map((name, i) => choice(name, "", () => { level = i; if (tool === "stairs" && level === 1) tool = "room"; }, `level-${i}`)));
       root.hidden = false;

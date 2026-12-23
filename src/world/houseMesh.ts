@@ -1,5 +1,5 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshLambertMaterial } from "three";
-import { cellAt, cellCenter, edgeEnds, edgeParts, GRID, piecesOf, roofCells, ROOM, STOREY, toPlan, ways, type Level } from "../game/plan";
+import { cellAt, cellCenter, edgeEnds, edgeParts, GRID, materialOf, piecesOf, roofCells, ROOM, STOREY, madeOf as madeOfHouse, toPlan, ways, type HouseMaterial, type Level } from "../game/plan";
 import type { HousePlan, Position } from "../game/state";
 import { merge, part } from "../models/mesh";
 import { roofShape, roofTriangles } from "../models/roof";
@@ -20,7 +20,7 @@ const LOW = 0.45, THICK = 0.13, HIGH = STOREY - 0.12;
 type Box = (color: number, size: [number, number, number], at: [number, number, number], rotate?: [number, number, number]) => void;
 
 /** Siatka wszystkich gotowych części. `depth` to wysokość fundamentu, a `ground` podaje grunt względem podłogi. */
-export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, depth: number, ground: (p: Position) => number): HouseMesh {
+export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, depth: number, ground: (p: Position) => number, madeOf: (id: string) => HouseMaterial = () => "wood"): HouseMesh {
   const parts: BufferGeometry[] = [], chunks: Chunk[] = [];
   let total = 0;
   const chunk = (kind: Chunk["kind"], level: Level, draw: (box: Box) => void, edge?: string) => {
@@ -37,9 +37,23 @@ export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, dep
     const [a, b] = edgeEnds(edge), { across } = edgeParts(edge), x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
     return (color: number, length: number, high: number, thick: number, t: number, y: number, out = 0) => box(color, across ? [length, high, thick] : [thick, high, length], across ? [x + t, y, z + out] : [x + out, y, z + t]);
   };
-  const boards = (edge: string, floor: number, box: Box, spans: readonly (readonly [number, number, number, number])[]) => {
+  const half = ROOM / 2;
+  const boards = (edge: string, floor: number, box: Box, made: HouseMaterial, spans: readonly (readonly [number, number, number, number])[]) => {
     const put = along(edge, box);
     for (const [from, to, bottom, top] of spans) {
+      if (made === "bamboo") {
+        // Pionowe pędy obok siebie, związane u góry i na dole.
+        const count = Math.max(1, Math.round((to - from) / 0.29)), wide = (to - from) / count;
+        for (let i = 0; i < count; i++) put([palette.bamboo, palette.bambooDry, palette.bambooDark][(i + Math.round((from + half) / 0.29)) % 3]!, wide - 0.03, top - bottom, THICK, from + wide * (i + 0.5), floor + (bottom + top) / 2);
+        if (top - bottom > 0.8) for (const y of [bottom + 0.25, top - 0.25]) put(palette.trunkDark, to - from, 0.06, THICK + 0.05, (from + to) / 2, floor + y);
+        continue;
+      }
+      if (made === "palm") {
+        // Zachodzące na siebie maty z liści.
+        const rows = Math.max(1, Math.round((top - bottom) / 0.42)), high = (top - bottom) / rows;
+        for (let i = 0; i < rows; i++) put(i % 2 ? palette.thatch : palette.moss, to - from, high + 0.05, THICK - (i % 2) * 0.05, (from + to) / 2, floor + bottom + high * (i + 0.5));
+        continue;
+      }
       const rows = Math.max(1, Math.round((top - bottom) / 0.5)), high = (top - bottom) / rows;
       for (let i = 0; i < rows; i++) put(Math.round((floor + bottom) / 0.5 + i) % 2 ? palette.plank : palette.plankLight, to - from, high - 0.025, THICK, (from + to) / 2, floor + bottom + high * (i + 0.5));
     }
@@ -48,13 +62,13 @@ export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, dep
     const cells = new Set(roofCells(plan, level).filter((cell) => built.has(`roof${level}:${cell}`)));
     return roofShape((c, r) => cells.has(cellAt(c, r)), GRID, GRID, ROOM);
   });
-  const half = ROOM / 2, frame = half - 0.07, gap = DOORWAY / 2;
+  const frame = half - 0.07, gap = DOORWAY / 2;
 
   for (const { id, kind, level, cell, edge } of piecesOf(plan)) {
     if (!built.has(id)) continue;
-    const y = level * STOREY, o = cellCenter(cell);
+    const y = level * STOREY, o = cellCenter(cell), made = madeOf(id), [light, dark] = made === "bamboo" ? [palette.bambooDry, palette.bamboo] : made === "palm" ? [palette.driftwood, palette.thatchDark] : [palette.plank, palette.plankDark];
     if (kind === "floor") chunk("floor", level, (box) => {
-      for (let i = 0; i < 4; i++) box(i % 2 ? palette.plank : palette.plankDark, [ROOM, 0.08, ROOM / 4 - 0.03], [o.x, y - 0.04, o.z + (i - 1.5) * (ROOM / 4)]);
+      for (let i = 0; i < 4; i++) box(i % 2 ? light : dark, [ROOM, 0.08, ROOM / 4 - 0.03], [o.x, y - 0.04, o.z + (i - 1.5) * (ROOM / 4)]);
       if (level === 0) box(palette.rock, [ROOM - 0.1, depth, ROOM - 0.1], [o.x, -0.08 - depth / 2, o.z]);
       else box(palette.trunkDark, [ROOM, 0.1, ROOM], [o.x, y - 0.14, o.z]);
     });
@@ -86,26 +100,26 @@ export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, dep
       chunk("wall", level, (box) => {
         posts(box, HIGH);
         const put = along(edge!, box);
-        if (kind === "wall") boards(edge!, y, box, [[-frame, frame, 0, HIGH]]);
+        if (kind === "wall") boards(edge!, y, box, made, [[-frame, frame, 0, HIGH]]);
         if (kind === "window") {
-          boards(edge!, y, box, [[-frame, frame, 0, 1], [-frame, frame, 2, HIGH], [-frame, -0.6, 1, 2], [0.6, frame, 1, 2]]);
+          boards(edge!, y, box, made, [[-frame, frame, 0, 1], [-frame, frame, 2, HIGH], [-frame, -0.6, 1, 2], [0.6, frame, 1, 2]]);
           put(palette.trunkDark, 1.3, 0.09, 0.2, 0, y + 1);
           put(palette.trunkDark, 1.3, 0.09, 0.2, 0, y + 2);
           put(palette.trunkDark, 0.07, 1, 0.07, 0, y + 1.5);
           put(palette.trunkDark, 1.2, 0.07, 0.07, 0, y + 1.5);
         }
         if (kind === "door") {
-          boards(edge!, y, box, [[-frame, -gap, 0, HIGH], [gap, frame, 0, HIGH], [-gap, gap, 2.15, HIGH]]);
+          boards(edge!, y, box, made, [[-frame, -gap, 0, HIGH], [gap, frame, 0, HIGH], [-gap, gap, 2.15, HIGH]]);
           for (const t of [-gap, gap]) put(palette.trunkDark, 0.1, 2.15, 0.2, t, y + 1.07);
           put(palette.trunkDark, DOORWAY + 0.1, 0.1, 0.2, 0, y + 2.15);
           // Skrzydło jest uchylone do środka.
           const swing = 1.25, leaf = DOORWAY - 0.1, dx = Math.cos(swing) * leaf * 0.5, dz = Math.sin(swing) * leaf * 0.5 * inward;
-          box(palette.door, [leaf, 2.05, 0.07], across ? [middle.x - gap + 0.05 + dx, y + 1.05, middle.z + dz] : [middle.x + dz, y + 1.05, middle.z - gap + 0.05 + dx], [0, across ? -swing * inward : -Math.PI / 2 + swing * inward, 0]);
+          box(made === "wood" ? palette.door : made === "bamboo" ? palette.bambooDark : palette.thatchDark, [leaf, 2.05, 0.07], across ? [middle.x - gap + 0.05 + dx, y + 1.05, middle.z + dz] : [middle.x + dz, y + 1.05, middle.z - gap + 0.05 + dx], [0, across ? -swing * inward : -Math.PI / 2 + swing * inward, 0]);
         }
       }, edge);
       chunk("low", level, (box) => {
         posts(box, LOW);
-        boards(edge!, y, box, kind === "door" ? [[-frame, -gap, 0, LOW], [gap, frame, 0, LOW]] : [[-frame, frame, 0, LOW]]);
+        boards(edge!, y, box, made, kind === "door" ? [[-frame, -gap, 0, LOW], [gap, frame, 0, LOW]] : [[-frame, frame, 0, LOW]]);
       }, edge);
       if (kind === "door" && outer && level === 0) chunk("floor", level, (box) => {
         const at = (d: number): Position => (across ? { x: middle.x, z: middle.z - inward * d } : { x: middle.x - inward * d, z: middle.z });
@@ -165,11 +179,11 @@ export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, dep
 
 /** Siatka domu stojącego w świecie. */
 export function standHouse(home: Home, heightAt: (x: number, z: number) => number): HouseMesh {
-  const { house: { place, plan, built }, base, lowest } = home;
+  const { house, base, lowest } = home, { place, plan, built } = house;
   const ground = (p: Position) => { const sin = Math.sin(place.turn), cos = Math.cos(place.turn); return heightAt(place.x + p.x * cos + p.z * sin, place.z - p.x * sin + p.z * cos) - base; };
-  const made = createHouseMesh(plan, new Set(built), base - lowest + 0.4, ground);
+  const made = createHouseMesh(plan, new Set(built), base - lowest + 0.4, ground, (id) => madeOfHouse(house, id));
   made.mesh.position.set(place.x, base, place.z);
   made.mesh.rotation.y = place.turn;
   return { ...made, reveal: (p, yaw) => made.reveal(p && { ...toPlan(place, p), ...(p.level && { level: p.level }) }, yaw - place.turn) };
 }
-export const wholeHouse = (plan: HousePlan) => createHouseMesh(plan, new Set(piecesOf(plan).map(({ id }) => id)), 1.2, () => -0.3);
+export const wholeHouse = (plan: HousePlan) => createHouseMesh(plan, new Set(piecesOf(plan).map(({ id }) => id)), 1.2, () => -0.3, () => materialOf(plan));

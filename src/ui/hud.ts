@@ -29,6 +29,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   farFromBoat: "Trzeba stać przy tratwie.",
   missingTools: "Brakuje narzędzia.",
   needsAxe: "Potrzebna jest siekiera. Zrobisz ją pod „Twórz”.",
+  needsKnife: "Potrzebny jest nóż. Zrobisz go pod „Twórz”.",
   needsHammer: "Do budowania potrzebny jest młotek. Zrobisz go pod „Twórz”.",
   raftUnfinished: "Tratwa jeszcze nie pływa. Dokończ pokład i napęd.",
   boatHasEnough: "Więcej nie trzeba.",
@@ -102,9 +103,10 @@ export function describe(event: GameEvent): string | null {
 }
 
 /** Ostrzeżenie na noc: kto grasuje, jak duże jest ryzyko i czego brakuje obozowi. */
-export function describeRisk({ animal, atSea, chance, shelter, campfire, weapon, indoors }: NightRisk): string {
+export function describeRisk({ animal, atSea, chance, shelter, campfire, weapon, indoors, frail }: NightRisk): string {
   if (atSea) return "Na wodzie zwierzęta ci nie grożą.";
   if (indoors) return "Dom jest zamknięty. Nic tu nie wejdzie.";
+  if (frail) return chance === 0 ? "Dom jest zamknięty, a ogień odstrasza zwierzęta. Tu jest bezpiecznie." : "Ściany z liści są słabe. Zwierzę może się przedrzeć, ryzyko małe. Rozpal obok ognisko albo wzmocnij ściany.";
   if (chance === 0) return "Ogień i schronienie odstraszą zwierzęta. Tu jest bezpiecznie.";
   const level = chance >= 50 ? "duże" : chance >= 20 ? "średnie" : "małe";
   const missing = shelter ? "Obok nie ma ogniska." : campfire ? "Obok nie ma schronienia." : "Obok nie ma schronienia ani ogniska.";

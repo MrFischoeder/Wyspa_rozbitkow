@@ -16,29 +16,37 @@ const HALF = DECK / 2, LOGS = 4, THICK = DECK / LOGS;
 const LOG_TOP = 0.4, BOARDS = 0.5, WALL = 1.75;
 
 /** Prostokątny żagiel wydęty do przodu, widoczny z obu stron. */
-function squareSail(x: number, z: number, bottom: number, top: number): BufferGeometry[] {
+function squareSail(x: number, z: number, bottom: number, top: number, woven = false): BufferGeometry[] {
   const low = 1.25, high = 1, steps = 4, points: number[] = [], stripe: number[] = [];
   const at = (t: number, side: number): Spot => [x + side * (low + (high - low) * t), bottom + (top - bottom) * t, z + Math.sin(t * Math.PI) * 0.42];
   for (let i = 0; i < steps; i++) {
     const [a, b, d, e] = [at(i / steps, -1), at(i / steps, 1), at((i + 1) / steps, 1), at((i + 1) / steps, -1)];
     (i === 2 ? stripe : points).push(...a, ...b, ...d, ...a, ...d, ...e, ...a, ...d, ...b, ...a, ...e, ...d);
   }
-  return [surface(points, c.sail), surface(stripe, c.flag)];
+  return [surface(points, woven ? c.thatch : c.sail), surface(stripe, woven ? c.moss : c.flag)];
 }
 
 /** Tratwa z gotowych części. Z `stakes` widać też paliki tam, gdzie brakuje pokładu. */
 export function createRaft({ plan, built }: Pick<Raft, "plan" | "built">, stakes = false): BufferGeometry {
-  const parts: BufferGeometry[] = [], done = builtPlan({ plan, built }), { deck, strong, tops } = done;
+  const parts: BufferGeometry[] = [], done = builtPlan({ plan, built }), { deck, strong, tops, bamboo = [] } = done;
   // Pola liczymy od środka całego planu, żeby tratwa nie przesuwała się w trakcie budowy.
   const at = (cell: number) => deckCenter(plan, cell), floor = (cell: number) => (strong.includes(cell) ? BOARDS : LOG_TOP);
 
   for (let col = 0; col < COLS; col++) {
     // Bale ciągną się przez wszystkie kolejne pola w kolumnie.
     for (let row = 0; row < ROWS; row++) {
-      if (!deck.includes(deckAt(col, row)) || deck.includes(deckAt(col, row - 1))) continue;
+      const light = bamboo.includes(deckAt(col, row)), same = (r: number) => deck.includes(deckAt(col, r)) && bamboo.includes(deckAt(col, r)) === light;
+      if (!same(row) || (row > 0 && same(row - 1))) continue;
       let rows = 1;
-      while (deck.includes(deckAt(col, row + rows))) rows++;
+      while (row + rows < ROWS && same(row + rows)) rows++;
       const { x, z } = at(deckAt(col, row)), length = rows * DECK, middle = z + HALF - length / 2;
+      // Bambus to dwie warstwy cieńszych pędów.
+      if (light) {
+        const stems = 7, thick = DECK / stems;
+        for (let i = 0; i < stems; i++) parts.push(part(new CylinderGeometry(thick * 0.47, thick * 0.5, length + (i % 3) * 0.12, 5), i % 3 ? (i % 2 ? c.bamboo : c.bambooDry) : c.bambooDark, { at: [x + (i - 3) * thick, LOG_TOP - thick * 0.5, middle], rotate: [Math.PI / 2, 0, 0] }));
+        parts.push(box(DECK - 0.1, 0.16, length - 0.1, c.bambooDark, [x, LOG_TOP - thick - 0.06, middle]));
+        continue;
+      }
       for (let i = 0; i < LOGS; i++) {
         const uneven = ((col * LOGS + i * 7) % 3) * 0.12, log = new CylinderGeometry(THICK * 0.5, THICK * 0.52, length + 0.22 - uneven, 6);
         parts.push(part(log, (col + i) % 2 ? c.trunk : c.plank, { at: [x + (i - 1.5) * THICK, LOG_TOP - THICK * 0.5, middle], rotate: [Math.PI / 2, 0, 0] }));
@@ -66,10 +74,10 @@ export function createRaft({ plan, built }: Pick<Raft, "plan" | "built">, stakes
       parts.push(pole(0.05, 0.5, c.trunkDark, [edge - side * 0.12, y + 0.22, z]), pole(0.04, 2.9, c.plankLight, [edge + side * 0.35, y + 0.28, z - 0.15], [0.12, 0, side * 1.25]));
       parts.push(box(0.55, 0.05, 0.3, c.plank, [edge + side * 1.75, y - 0.16, z - 0.18], [0, 0, -side * 0.32]));
     }
-    if (kind === "sail") {
-      const top = y + 5.1;
+    if (kind === "sail" || kind === "palmSail") {
+      const woven = kind === "palmSail", top = y + 5.1;
       parts.push(pole(0.1, 5.1, c.trunkDark, [x, y + 2.55, z]), pole(0.055, 2.3, c.trunk, [x, top - 0.45, z + 0.1], [0, 0, Math.PI / 2]), pole(0.055, 2.8, c.trunk, [x, y + 2.15, z + 0.1], [0, 0, Math.PI / 2]));
-      parts.push(...squareSail(x, z + 0.12, y + 2.18, top - 0.48), box(0.03, 0.26, 0.6, c.flag, [x, top - 0.05, z - 0.3]));
+      parts.push(...squareSail(x, z + 0.12, y + 2.18, top - 0.48, woven), box(0.03, 0.26, 0.6, c.flag, [x, top - 0.05, z - 0.3]));
       for (const side of [-1, 1]) parts.push(box(0.025, 3.7, 0.025, c.vine, [x + side * 0.38, y + 1.8, z - 0.32], [-0.17, 0, side * 0.2]));
     }
     if (kind === "rudder") {

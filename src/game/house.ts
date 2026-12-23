@@ -1,8 +1,8 @@
 import type { ItemId } from "./data/items";
 import { WORK } from "./data/balance";
-import { cellCenter, cellUnder, costOf, piecesOf, pieceTypes, planProblem, ROOM, tidy, toPlan, type Piece } from "./plan";
+import { cellCenter, cellUnder, costOf, isWeaker, madeOf, materialOf, piecesOf, pieceType, planProblem, ROOM, tidy, toPlan, type Piece } from "./plan";
 import { craftWear } from "./crafting";
-import { needsList } from "./parts";
+import { needsList, total } from "./parts";
 import type { GameState, House, HousePlan, Place } from "./state";
 import { countOwned, spend, stow, takeTurn, useTool, type TurnResult } from "./turn";
 
@@ -25,12 +25,17 @@ export function houseNearby(state: GameState): number {
   return near.sort((a, b) => a.distance - b.distance)[0]?.index ?? -1;
 }
 
-export const missingPieces = (house: House): Piece[] => piecesOf(house.plan).filter(({ id }) => !house.built.includes(id));
+/** Czego brakuje według planu, a potem to, co jest ze słabszego materiału i czeka na wymianę. */
+export function missingPieces(house: House): Piece[] {
+  const pieces = piecesOf(house.plan);
+  return [...pieces.filter(({ id }) => !house.built.includes(id)), ...pieces.filter((piece) => house.built.includes(piece.id) && isWeaker(house, piece))];
+}
+export const houseCost = (house: House, pieces: readonly Piece[]) => costOf(pieces, materialOf(house.plan));
 /** Części, które gracz może teraz zbudować za jednym razem. */
 export function nextPieces(state: GameState, house: House): Piece[] {
   const left = new Map<ItemId, number>(), chosen: Piece[] = [];
   for (const piece of missingPieces(house).slice(0, AT_ONCE)) {
-    const needs = Object.entries(pieceTypes[piece.kind].needs) as [ItemId, number][], have = (id: ItemId) => left.get(id) ?? countOwned(state, id);
+    const needs = Object.entries(pieceType(piece.kind, materialOf(house.plan)).needs) as [ItemId, number][], have = (id: ItemId) => left.get(id) ?? countOwned(state, id);
     if (needs.some(([id, count]) => have(id) < count)) break;
     for (const [id, count] of needs) left.set(id, have(id) - count);
     chosen.push(piece);
@@ -52,13 +57,21 @@ export function placeHouse(state: GameState, plan: HousePlan, place: Omit<Place,
 /** Buduje kilka następnych części, na ile wystarczy materiałów. */
 export function buildHouse(state: GameState, index: number): TurnResult {
   const house = state.houses[index], pieces = house ? nextPieces(state, house) : [];
-  return takeTurn(state, { work: costOf(pieces).work }, (turn) => {
+  return takeTurn(state, { work: house ? houseCost(house, pieces).work : 0 }, (turn) => {
     if (!house || distanceToHouse(state, house) > BUILD_REACH) return "farFromHouse";
     if (pieces.length === 0) return missingPieces(house).length ? "missingMaterials" : "alreadyBuilt";
-    for (const [id, count] of Object.entries(costOf(pieces).needs) as [ItemId, number][]) if (!spend(turn, id, count)) return "missingMaterials";
+    for (const [id, count] of Object.entries(houseCost(house, pieces).needs) as [ItemId, number][]) if (!spend(turn, id, count)) return "missingMaterials";
     if (!useTool(turn, "hammer", craftWear("hammer", pieces.length))) return "needsHammer";
     const next = turn.state.houses[index]!;
-    next.built.push(...pieces.map(({ id }) => id));
+    // Wymieniona część oddaje połowę swoich materiałów.
+    salvage(turn, house, pieces.filter(({ id }) => house.built.includes(id)));
+    const material = materialOf(next.plan), made = { ...next.made };
+    for (const { id, kind } of pieces) {
+      if (!next.built.includes(id)) next.built.push(id);
+      delete made[id];
+      if (material !== "wood" && pieceType(kind, material) !== pieceType(kind)) made[id] = material;
+    }
+    remember(next, made);
     turn.events.push({ type: "housePiecesBuilt", count: pieces.length, left: missingPieces(next).length });
   });
 }
@@ -71,9 +84,15 @@ function settleStores({ state }: TurnResult, before: House, built: readonly stri
   }
 }
 
+/** Zapisuje, z czego są części. Dom z samych desek nie ma tego spisu. */
+function remember(house: House, made: NonNullable<House["made"]>): void {
+  if (Object.keys(made).length) house.made = made;
+  else delete house.made;
+}
+
 /** Połowa materiałów z rozebranych części wraca do gracza albo do skrzyni obok. Gdy nie ma na nie miejsca, przepada. */
-function salvage(turn: TurnResult, pieces: readonly Piece[]): void {
-  const returned = needsList(costOf(pieces).needs).map(([id, count]) => ({ id, quantity: stow(turn, id, Math.floor(count / 2)) })).filter(({ quantity }) => quantity > 0);
+function salvage(turn: TurnResult, house: House, pieces: readonly Piece[]): void {
+  const returned = needsList(total(pieces.map(({ id, kind }) => pieceType(kind, madeOf(house, id)))).needs).map(([id, count]) => ({ id, quantity: stow(turn, id, Math.floor(count / 2)) })).filter(({ quantity }) => quantity > 0);
   if (pieces.length) turn.events.push({ type: "housePiecesTaken", count: pieces.length, returned });
 }
 
@@ -84,9 +103,10 @@ export function changePlan(state: GameState, index: number, plan: HousePlan): Tu
     if (!house || distanceToHouse(state, house) > BUILD_REACH) return "farFromHouse";
     if (planProblem(plan)) return "badPlan";
     const before = piecesOf(house.plan), next = tidy(plan), kept = new Set(piecesOf(next).map(({ id }) => id));
-    salvage(turn, before.filter(({ id }) => house.built.includes(id) && !kept.has(id)));
+    salvage(turn, house, before.filter(({ id }) => house.built.includes(id) && !kept.has(id)));
     house.plan = next;
     house.built = house.built.filter((id) => kept.has(id));
+    remember(house, Object.fromEntries(Object.entries(house.made ?? {}).filter(([id]) => kept.has(id))));
     settleStores(turn, state.houses[index]!, house.built);
     turn.events.push({ type: "housePlanned" });
   });
@@ -96,7 +116,7 @@ export function demolishHouse(state: GameState, index: number): TurnResult {
   return takeTurn(state, { work: WORK.demolish }, (turn) => {
     const house = state.houses[index];
     if (!house || distanceToHouse(state, house) > BUILD_REACH) return "farFromHouse";
-    salvage(turn, piecesOf(house.plan).filter(({ id }) => house.built.includes(id)));
+    salvage(turn, house, piecesOf(house.plan).filter(({ id }) => house.built.includes(id)));
     turn.state.houses.splice(index, 1);
     settleStores(turn, house, []);
   });

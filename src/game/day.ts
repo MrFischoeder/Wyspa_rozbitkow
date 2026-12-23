@@ -32,6 +32,8 @@ export interface NightRisk {
   weapon: ItemId | null;
   /** Gracz jest w zamkniętym domu, do którego nic nie wejdzie. */
   indoors: boolean;
+  /** Dom jest zamknięty, ale ma ściany z liści. */
+  frail: boolean;
 }
 
 const armor = (id: ItemId) => { const { hold } = items[id]; return typeof hold === "number" ? hold : 1; };
@@ -39,9 +41,9 @@ const bestWeapon = (state: GameState): ItemId | null => state.inventory.map(({ i
 
 /** Co grozi nocą graczowi tam, gdzie teraz stoi. */
 export function nightRisk(state: GameState, awake = false): NightRisk {
-  const animal = nightAnimals[zoneAt(state.zone).biome], shelter = isSheltered(state), indoors = houseCover(state) === "closed", campfire = hasNearby(state, "campfire");
-  const atSea = state.sailing !== null, factor = atSea || indoors ? 0 : shelter && campfire ? 0 : (shelter ? PROTECTION.shelterChance : 1) * (campfire ? PROTECTION.campfireChance : 1);
-  return { animal, atSea, chance: Math.round(animals[animal].chance * factor), shelter, campfire, weapon: awake ? (state.hand && armor(state.hand) < 1 ? state.hand : null) : bestWeapon(state), indoors };
+  const animal = nightAnimals[zoneAt(state.zone).biome], shelter = isSheltered(state), cover = houseCover(state), indoors = cover === "closed", frail = cover === "frail", campfire = hasNearby(state, "campfire");
+  const atSea = state.sailing !== null, factor = atSea || indoors ? 0 : shelter && campfire ? 0 : frail ? PROTECTION.palmHouseChance : (shelter ? PROTECTION.shelterChance : 1) * (campfire ? PROTECTION.campfireChance : 1);
+  return { animal, atSea, chance: Math.round(animals[animal].chance * factor), shelter, campfire, weapon: awake ? (state.hand && armor(state.hand) < 1 ? state.hand : null) : bestWeapon(state), indoors, frail };
 }
 
 function strike(turn: TurnResult, { animal, shelter, weapon }: NightRisk): void {

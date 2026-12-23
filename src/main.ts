@@ -16,8 +16,8 @@ import { boatNearby, buildRaft, changeRaft, dismantleRaft, embark, hitRock, land
 import { builtTraits, finished, movedPlace, raftCost, raftParts, raftTemplates, seaworthy, type RaftTemplate } from "./game/raftPlan";
 import { dismantleStore, putAway, putMaterials, takeOut } from "./game/storage";
 import { needsList, type Needs } from "./game/parts";
-import { buildHouse, changePlan, demolishHouse, houseNearby, missingPieces, nextPieces, placeHouse } from "./game/house";
-import { cellCenter, costOf, edgeParts, fromPlan, piecesOf, pieceTypes, wallsOf } from "./game/plan";
+import { buildHouse, changePlan, demolishHouse, houseCost, houseNearby, missingPieces, nextPieces, placeHouse } from "./game/house";
+import { cellCenter, edgeParts, materialOf, fromPlan, piecesOf, pieceType, wallsOf } from "./game/plan";
 import { newGame, placeKey, type HousePlan, type Place, type Position, type Raft, type RaftPlan } from "./game/state";
 import { containersNearby, countItem, countOwned, hasLight, houseCover, isNight, jobSeconds, slotsUsed, type Rejection, type TurnResult } from "./game/turn";
 import { createChart } from "./ui/chart";
@@ -784,7 +784,7 @@ function start(): void {
     if (box) return { verb: "Otwórz", detail: `${box.name} ${slotsUsed(box.items)}/${box.slots}`, run: () => panel.open("bag") };
     const index = houseNearby(state), house = state.houses[index], pieces = house ? nextPieces(state, house) : [];
     if (pieces.length) {
-      const { work: effort } = costOf(pieces), { name } = pieceTypes[pieces[0]!.kind];
+      const { work: effort } = houseCost(house!, pieces), { name } = pieceType(pieces[0]!.kind, materialOf(house!.plan));
       return { verb: "Buduj", detail: `${name}${pieces.length > 1 ? ` i ${pieces.length - 1} dalej` : ""} · ${duration(effort)}`, run: () => void build("Budujesz dom", effort, () => buildHouse(state, index), house!.place) };
     }
     const fire = state.buildings.find((o) => o.id === "campfire" && distanceTo(o) <= SIZE.campfire + AT_HAND);
@@ -809,7 +809,7 @@ function start(): void {
       return rest.length === 0 || nextRaftPieces(state, near.boat).length ? null : `🛶 Tratwa ${near.boat.built.length}/${near.boat.built.length + rest.length}. ${wants(raftCost(rest).needs)}`;
     }
     if (!house || left.length === 0 || nextPieces(state, house).length) return null;
-    return `🏠 Dom ${house.built.length}/${house.built.length + left.length}. ${wants(costOf(left).needs)}`;
+    return `🏠 Dom ${house.built.length}/${house.built.length + left.length}. ${wants(houseCost(house, left).needs)}`;
   };
   const directionTo = (o: Point) => directions[(Math.round(Math.atan2(o.z - player.z, o.x - player.x) / (Math.PI / 4)) + 8) % 8]!;
   /** To samo na morzu: przybijanie, stan kadłuba i najbliższa wyspa. */
@@ -887,7 +887,7 @@ function start(): void {
     else if (target && isEntrance(target)) hud.setAction({ verb: "Wejdź", detail: siteAt(target.site).name });
     else if (target) {
       const { action: verb, name, work: effort, needs: tool } = gatherNodes[target.kind as NodeKind];
-      hud.setAction({ verb, detail: tool && countItem(state, tool) === 0 ? `${name} · potrzebna ${items[tool].name.toLowerCase()}` : timed(name, effort) });
+      hud.setAction({ verb, detail: tool && countItem(state, tool) === 0 ? `${name} · ${tool === "axe" ? "potrzebna" : "potrzebny"} ${items[tool].name.toLowerCase()}` : timed(name, effort) });
     } else if (job) hud.setAction(job);
     else hud.setAction(null);
     const inside = world.field.place === "site" ? world.field : null;

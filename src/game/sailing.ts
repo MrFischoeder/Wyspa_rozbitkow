@@ -5,7 +5,7 @@ import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { isCoastal, zoneAt, zones } from "./data/zones";
 import { needsList } from "./parts";
-import { affordable, builtPlan, builtTraits, cargoSlots, movedPlace, oceanGoing, precious, rarest, raftCost, raftPieces, raftProblem, seaworthy, tidyRaft, traitsOf, type RaftPiece } from "./raftPlan";
+import { affordable, builtPlan, builtTraits, cargoSlots, floorId, movedPlace, oceanGoing, precious, rarest, raftCost, raftPieces, raftProblem, seaworthy, tidyRaft, traitsOf, type RaftPiece } from "./raftPlan";
 import type { GameState, Raft, RaftPlan } from "./state";
 import { countItem, countOwned, damage, isNear, slotsUsed, spend, stow, takeTurn, useTool, type TurnResult } from "./turn";
 
@@ -73,7 +73,7 @@ export function changeRaft(state: GameState, plan: RaftPlan): TurnResult {
     const near = boatNearby(state);
     if (!near) return "farFromBoat";
     if (raftProblem(plan)) return "badPlan";
-    const raft = turn.state.boats[near.index]!, next = tidyRaft(plan), kept = new Set(raftPieces(next).map(({ id }) => id)), strength = traitsOf(builtPlan(raft)).hull;
+    const raft = turn.state.boats[near.index]!, next = tidyRaft(plan), floors = new Set(raftPieces(next).map(({ id }) => id).filter((id) => raft.built.includes(id))), kept = new Set(raftPieces(next).filter(({ id, cell }) => floors.has(id) && floors.has(floorId(next, cell))).map(({ id }) => id)), strength = traitsOf(builtPlan(raft)).hull;
     const taken = raftPieces(raft.plan).filter(({ id }) => raft.built.includes(id) && !kept.has(id));
     Object.assign(raft, movedPlace(raft.plan, next, raft));
     raft.plan = next;

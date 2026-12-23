@@ -13,7 +13,7 @@ import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 20;
+export const SAVE_VERSION = 21;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -83,9 +83,9 @@ const withBatteries = (old: unknown) => (isRecord(old) ? { ...old, charge: JSON.
 const withNewCrafting = (old: unknown) => old;
 
 /** Dawne koszty części tratwy, w drewnie i linach. */
-const oldNeeds: Record<RaftPart, Needs> = { deck: { wood: 3, rope: 1 }, strong: { hardwood: 2, tar: 1 }, oar: { wood: 1 }, sail: { wood: 2, rope: 1, sailcloth: 1 }, rudder: { wood: 2, rope: 1 }, cabin: { wood: 4, leaf: 3 }, engine: { wood: 1, engine: 1 }, chest: { wood: 6, rope: 1 } };
+const oldNeeds: Record<RaftPart, Needs> = { deck: { wood: 3, rope: 1 }, strong: { hardwood: 2, tar: 1 }, oar: { wood: 1 }, sail: { wood: 2, rope: 1, sailcloth: 1 }, rudder: { wood: 2, rope: 1 }, cabin: { wood: 4, leaf: 3 }, engine: { wood: 1, engine: 1 }, chest: { wood: 6, rope: 1 }, bamboo: raftParts.bamboo.needs, palmSail: raftParts.palmSail.needs };
 const oldPart = (kind: RaftPart): PartType => ({ ...raftParts[kind], needs: oldNeeds[kind] });
-const oldParts: Record<RaftPart, PartType> = { deck: oldPart("deck"), strong: oldPart("strong"), oar: oldPart("oar"), sail: oldPart("sail"), rudder: oldPart("rudder"), cabin: oldPart("cabin"), engine: oldPart("engine"), chest: oldPart("chest") };
+const oldParts: Record<RaftPart, PartType> = { deck: oldPart("deck"), bamboo: oldPart("bamboo"), palmSail: oldPart("palmSail"), strong: oldPart("strong"), oar: oldPart("oar"), sail: oldPart("sail"), rudder: oldPart("rudder"), cabin: oldPart("cabin"), engine: oldPart("engine"), chest: oldPart("chest") };
 
 /** Dawne typy łodzi: wytrzymałość kadłuba i plan, w który się zamieniają. */
 const oneSail = toggleTop(raftTemplates.small.plan, deckAt(1, 4), "sail");
@@ -204,7 +204,8 @@ function isPlayableState(value: unknown): value is GameState {
   /** Plan musi być dokładnie taki, jaki zostawia `tidy`, a gotowe części muszą do niego należeć. */
   const isHouse = (h: unknown) => {
     if (!isRecord(h) || !isPlace(h.place) || !isRecord(h.plan) || !Array.isArray(h.built)) return false;
-    const { rooms, edges, stairs } = h.plan;
+    const { rooms, edges, stairs, material } = h.plan, isLight = (one: unknown) => one === "palm" || one === "bamboo";
+    if (!(material === undefined || isLight(material)) || !(h.made === undefined || (isRecord(h.made) && Object.entries(h.made).every(([id, one]) => (h.built as unknown[]).includes(id) && isLight(one))))) return false;
     if (!Array.isArray(rooms) || rooms.length !== 2 || !rooms.every((level) => Array.isArray(level) && level.every((cell) => isInt(cell, 0, GRID * GRID - 1)))) return false;
     if (!Array.isArray(edges) || edges.length !== 2 || !edges.every((level) => isRecord(level) && Object.entries(level).every(([edge, kind]) => allEdges.includes(edge) && ["wall", "door", "window", "open", "rail"].includes(kind as string)))) return false;
     if (stairs !== null && !(isRecord(stairs) && isInt(stairs.cell, 0, GRID * GRID - 1) && isInt(stairs.way, 0, 3))) return false;
@@ -219,10 +220,10 @@ function isPlayableState(value: unknown): value is GameState {
   /** Tak samo jak dom: plan po `tidyRaft`, gotowe części z tego planu i kadłub nie mocniejszy, niż pozwala pokład. */
   const isRaft = (b: unknown) => {
     if (!isRecord(b) || !isPlace(b) || !isRecord(b.plan) || !Array.isArray(b.built)) return false;
-    const { deck, strong, tops } = b.plan, isCell = (cell: unknown) => isInt(cell, 0, COLS * ROWS - 1);
-    if (!Array.isArray(deck) || !deck.every(isCell) || !Array.isArray(strong) || !strong.every(isCell) || !isRecord(tops) || !Object.entries(tops).every(([cell, kind]) => isCell(Number(cell)) && topKinds.includes(kind as (typeof topKinds)[number]))) return false;
+    const { deck, strong, tops, bamboo } = b.plan, isCell = (cell: unknown) => isInt(cell, 0, COLS * ROWS - 1);
+    if (!Array.isArray(deck) || !deck.every(isCell) || !Array.isArray(strong) || !strong.every(isCell) || !(bamboo === undefined || (Array.isArray(bamboo) && bamboo.every(isCell))) || !isRecord(tops) || !Object.entries(tops).every(([cell, kind]) => isCell(Number(cell)) && topKinds.includes(kind as (typeof topKinds)[number]))) return false;
     const raft = b as unknown as Raft, ids = new Set(raftPieces(raft.plan).map(({ id }) => id));
-    return !raftProblem(raft.plan) && JSON.stringify(tidyRaft(raft.plan)) === JSON.stringify({ deck, strong, tops }) &&
+    return !raftProblem(raft.plan) && JSON.stringify(tidyRaft(raft.plan)) === JSON.stringify({ deck, strong, tops, bamboo }) &&
       new Set(raft.built).size === raft.built.length && raft.built.every((id) => ids.has(id)) && isNumber(b.hull, 0, traitsOf(raft.plan).hull) && isInt(b.food, 0, VOYAGE.food) && isItems(b.cargo, cargoSlots(raft));
   };
   return (
