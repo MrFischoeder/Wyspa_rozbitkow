@@ -1323,6 +1323,8 @@ test("celowanie: łuk trafia dzika, a rzucona włócznia leży na ziemi", async 
   const errors = collectErrors(page), body = page.locator("body"), aim = page.locator("#aim"), action = page.locator("#action");
   /** Naciąga i puszcza, aż coś poleci. */
   const release = async () => {
+    // Na wolnym komputerze przycisk pokazuje się dopiero po chwili.
+    await expect(action).toBeVisible({ timeout: 20_000 });
     const { x, y, width, height } = (await action.boundingBox())!;
     await page.mouse.move(x + width / 2, y + height / 2);
     await page.mouse.down();
