@@ -15,7 +15,7 @@ import type { GameState, InventorySlot, Place } from "./state";
 
 export type Rejection =
   | "gameOver" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
-  | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsSmokehouse" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsWrench" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
+  | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsSmokehouse" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsWrench" | "needsPliers" | "noPower" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
@@ -49,6 +49,7 @@ export type GameEvent =
   /** Kanister wlany do baku. */
   | { type: "refueled"; left: number }
   | { type: "fuelOut" }
+  | { type: "radioHeard"; weather: WeatherId; first: boolean }
   | { type: "planted"; kind: CropId; compost: boolean }
   | { type: "bedsWatered"; count: number }
   | { type: "itemDropped"; itemId: ItemId; quantity: number }

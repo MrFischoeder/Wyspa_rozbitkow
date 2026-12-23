@@ -26,6 +26,8 @@ import { containersNearby, countItem, countOwned, hasLight, houseCover, isNight,
 import { createChart } from "./ui/chart";
 import { createControls } from "./ui/controls";
 import type { AnimalId } from "./game/data/animals";
+import { listen } from "./game/radio";
+import { weathers } from "./game/data/weather";
 import { canLight, causes, createHud, describe, describeRisk, describeSleep, duration, timed } from "./ui/hud";
 import { createPanel } from "./ui/panel";
 import { houseSheets } from "./ui/houseSheet";
@@ -59,7 +61,7 @@ const AT_HAND = 4.5;
 /** Z tak bliska otwiera się skrzynię. */
 const OPENING = 1.8;
 /** Ile miejsca zajmują budowle, w metrach od środka. */
-const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, workshop: 1.1, loom: 1, tailor: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, smokehouse: 0.9, bed: 1, well: 1.1, composter: 0.9, forge: 1.2 };
+const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, workshop: 1.1, loom: 1, tailor: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, smokehouse: 0.9, bed: 1, well: 1.1, composter: 0.9, forge: 1.2, solar: 1.2, lamp: 0.45, pump: 0.8, tower: 1.5 };
 /** Większa tratwa i tak wjedzie na brzeg, najwyżej wystaje trochę nad wodę. */
 const LARGEST_SPOT = 4;
 /** Tyle wnętrz i wraków naraz trzymamy w pamięci. */
@@ -175,9 +177,10 @@ function start(): void {
     mainland.walker.setHouses(state.houses);
   };
   /** Wraki na lądzie, których gracz jeszcze nie zauważył. */
-  const unseen: FieldItem[] = [];
+  const unseen: FieldItem[] = [], landHulks: FieldItem[] = [];
   const populate = (zone: number, found: readonly FieldItem[]) => {
     unseen.push(...found.filter(({ kind }) => isHulk(kind)));
+    landHulks.push(...found.filter(({ kind }) => isHulk(kind)));
     const gathered = (state.gathered[zone] ?? []).map((id) => worldId(zone, id));
     // Liana, której drzewo ścięto jeszcze przed tym, jak zaczęły zwisać z drzew, spadła razem z nim.
     if (gathered.length) { const cut = new Set(gathered); for (const vine of found) if (vine.kind === "vine" && cut.has(hostOf(vine, found)?.id ?? -1)) gathered.push(vine.id); }
@@ -630,6 +633,7 @@ function start(): void {
     planProblem: () => (state.sailing !== null ? "atSea" : state.site !== null ? "insideSite" : null),
     houseHere: () => { const house = state.houses[houseNearby(state)]; return house ? { built: house.built.length, all: piecesOf(house.plan).length } : null; },
     wrecks: sea.wrecks,
+    landmarks: () => [...isles.entrances.map(({ x, z, site }) => ({ x, z, zone: siteAt(site).zone, icon: siteAt(site).kind === "cave" ? "🕳️" : "🏛️" })), ...landHulks.map(({ id, x, z }) => ({ x, z, zone: zoneOf(id), icon: "🔩" }))],
     craftProblem: (id) => problemOf(craft(state, id)),
     craft: (id, times) => void make(id, times),
     planRaft: () => { if (busy) return; panel.close(); planner.open(raftSheet(boatNearby(state)?.boat ?? null)); },
@@ -815,6 +819,8 @@ function start(): void {
     }
     const garden = gardenJob();
     if (garden) return garden;
+    const tower = state.buildings.findIndex((o) => o.id === "tower" && distanceTo(o) <= SIZE.tower + OPENING);
+    if (tower >= 0) return { verb: "Nasłuchuj", detail: state.forecast ? `Jutro ${weathers[state.forecast].name.toLowerCase()}` : timed("Radio", WORK.listen), run: () => void tend("Słuchasz radia", WORK.listen, tower, () => listen(state, tower)) };
     const barrel = state.buildings.findIndex((o) => o.id === "collector" && (o.water ?? 0) > 0 && distanceTo(o) <= SIZE.collector + OPENING);
     if (barrel >= 0) return { verb: "Nabierz", detail: `Deszczówka ${state.buildings[barrel]!.water}/${COLLECTOR.holds}`, run: () => void tend("Nabierasz wodę", WORK.drink, barrel, () => drawWater(state, barrel)) };
     const well = state.buildings.findIndex((o) => o.id === "well" && distanceTo(o) <= SIZE.well + OPENING);
@@ -860,7 +866,7 @@ function start(): void {
       if (wreck !== id) hud.say(`👀 Na ${directionTo(spot)} coś wystaje z wody. To wrak!`);
     });
     const here = zoneAt(zone).island, away = islandCenters.map((center, island) => ({ center, island, distance: distanceTo(center) })).filter(({ island }) => island !== here || !close);
-    const next = away.sort((a, b) => a.distance - b.distance)[0]!, seen = zones.some((one, id) => one.island === next.island && state.discovered[id]);
+    const next = away.sort((a, b) => a.distance - b.distance)[0]!, seen = state.charted || zones.some((one, id) => one.island === next.island && state.discovered[id]);
     hud.setNotice(`${hasEngine(boat) ? `⛽ ${Math.ceil(((boat.fuel ?? 0) / SEA.tank) * 100)}% · ` : ""}Kadłub ${Math.ceil(boat.hull)}/${builtTraits(boat).hull}${state.weather === "storm" ? " · ⛈️ burza niszczy tratwę!" : ""} · ${seen ? islands[next.island]!.name : "Nieznana wyspa"} na ${directionTo(next.center)}, ${Math.round(next.distance / 10) * 10} m`);
   };
 
@@ -900,6 +906,9 @@ function start(): void {
     hud.setNotice(`🏊 Brzeg na ${directionTo({ x: player.x - out.x, z: player.z - out.z })}, ${away} m${state.energy <= 0 ? " · ⚠️ Toniesz z braku sił!" : state.energy < 30 ? " · Zostało mało sił, wracaj!" : ""}`);
   };
 
+  /** Stan akumulatora, gdy gracz stoi przy panelu. */
+  const atPanel = () => { const panel = state.buildings.find((o) => o.id === "solar" && distanceTo(o) < SIZE.solar + 2.5); return panel ? `🔋 Akumulator ${Math.floor(panel.power ?? 0)}%` : null; };
+
   /** Sprawdza, co jest w zasięgu, i ustawia przycisk oraz podpowiedź. */
   const lookAround = (time: number) => {
     if (under) return lookUnder(under, time);
@@ -921,13 +930,13 @@ function start(): void {
     else if (target && isEntrance(target)) hud.setAction({ verb: "Wejdź", detail: siteAt(target.site).name });
     else if (target) {
       const { action: verb, name, work: effort, needs: tool } = gatherNodes[target.kind as NodeKind];
-      hud.setAction({ verb, detail: tool && countItem(state, tool) === 0 ? `${name} · ${tool === "axe" || tool === "shovel" ? "potrzebna" : "potrzebny"} ${items[tool].name.toLowerCase()}` : timed(name, effort) });
+      hud.setAction({ verb, detail: tool && countItem(state, tool) === 0 ? `${name} · ${tool === "axe" || tool === "shovel" ? "potrzebna" : tool === "pliers" ? "potrzebne" : "potrzebny"} ${items[tool].name.toLowerCase()}` : timed(name, effort) });
     } else if (job) hud.setAction(job);
     else hud.setAction(null);
     const inside = world.field.place === "site" ? world.field : null;
     if (inside?.tunnel && distanceTo(inside.tunnel.mouth) < 7) hud.setNotice(`🌊 Zalany tunel: ${describeTunnel(inside.tunnel.length)}${state.hand === "torch" ? " Pochodnia w wodzie zgaśnie." : ""}`);
     else if (inside) hud.setNotice(`${state.hand === "flashlight" && hasLight(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}`);
-    else hud.setNotice(state.energy <= 0 ? "⚡ Brak sił. Prześpij się albo coś zjedz." : lacking() ?? (canLight(state) ? "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : hint));
+    else hud.setNotice(state.energy <= 0 ? "⚡ Brak sił. Prześpij się albo coś zjedz." : lacking() ?? (canLight(state) ? "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? hint));
     const hazard = world.walker.hazardAt(player);
     if (hazard) {
       world.walker.remove(hazard.id);

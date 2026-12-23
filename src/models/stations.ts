@@ -127,6 +127,40 @@ function createForge(): BufferGeometry {
   ]);
 }
 
+/** Panel na stelażu i akumulatory w skrzynce. */
+function createSolar(): BufferGeometry {
+  const tilt = 0.6, on = (z: number) => 1.15 - z * Math.sin(tilt);
+  return merge([
+    box(2, 0.08, 1.2, c.wreckSteel, [0, 1.15, 0], [tilt, 0, 0]), ...[-0.72, -0.24, 0.24, 0.72].flatMap((x) => [-0.28, 0.28].map((z) => box(0.44, 0.05, 0.52, c.solar, [x, on(z) + 0.05, z * Math.cos(tilt) + 0.03], [tilt, 0, 0]))),
+    ...[-0.85, 0.85].flatMap((x) => [pole(0.05, 1.45, c.iron, [x, 0.72, -0.42]), pole(0.05, 0.85, c.iron, [x, 0.42, 0.42])]), box(1.8, 0.06, 0.06, c.iron, [0, 0.3, -0.42]),
+    box(0.8, 0.42, 0.5, c.army, [0, 0.21, -0.15]), box(0.86, 0.06, 0.56, c.iron, [0, 0.45, -0.15]), ...[-0.2, 0.2].map((x) => box(0.1, 0.08, 0.1, x < 0 ? c.flag : c.gold, [x, 0.51, 0]))
+  ]);
+}
+/** Słup z kloszem. Świecąca żarówka to osobna siatka. */
+function createLamp(): BufferGeometry {
+  return merge([
+    pole(0.09, 2.9, c.trunkDark, [0, 1.45, 0]), box(0.75, 0.08, 0.08, c.iron, [0.3, 2.78, 0]), box(0.28, 0.34, 0.2, c.wreckSteelDark, [0, 1.15, 0.13]), box(0.05, 0.05, 0.03, c.flag, [0, 1.22, 0.24]),
+    part(new ConeGeometry(0.3, 0.24, 8), c.army, { at: [0.6, 2.68, 0] }), part(new IcosahedronGeometry(0.11, 0), c.sail, { at: [0.6, 2.52, 0] }), ...[0, 1, 2, 3].map((i) => box(0.24, 0.16, 0.24, c.rock, [Math.cos(i * 1.6) * 0.2, 0.07, Math.sin(i * 1.6) * 0.2], [0, i, 0])),
+  ]);
+}
+export const createBulb = (): BufferGeometry => part(new IcosahedronGeometry(0.15, 1), c.flameCore, { at: [0.6, 2.52, 0] });
+function createPump(): BufferGeometry {
+  return merge([
+    box(1.1, 0.12, 0.7, c.plankDark, [0, 0.06, 0]), part(new CylinderGeometry(0.26, 0.26, 0.6, 9), c.door, { at: [-0.18, 0.42, 0], rotate: [0, 0, Math.PI / 2] }), box(0.36, 0.4, 0.36, c.iron, [0.32, 0.32, 0]),
+    pole(0.07, 0.9, c.wreckSteel, [0.32, 0.9, 0]), pole(0.07, 0.6, c.wreckSteel, [0.6, 1.3, 0], [0, 0, Math.PI / 2]), pole(0.07, 0.3, c.wreckSteel, [0.88, 1.17, 0]), pole(0.07, 0.8, c.wreckSteel, [0.32, 0.25, 0.4], [Math.PI / 2, 0, 0]), part(new CylinderGeometry(0.16, 0.16, 0.04, 8), c.flag, { at: [0.32, 0.75, 0.13], rotate: [Math.PI / 2, 0, 0] }),
+  ]);
+}
+/** Kratownica z bali, pomost i antena. */
+function createTower(): BufferGeometry {
+  const half = (y: number) => 0.95 - y * 0.075, tall = 6.4;
+  return merge([
+    ...[-1, 1].flatMap((x) => [-1, 1].map((z) => pole(0.1, tall + 0.05, c.trunkDark, [x * half(tall / 2), tall / 2, z * half(tall / 2)], [-z * 0.075, 0, x * 0.075]))),
+    ...[0.9, 2.7, 4.5].flatMap((y) => [0, 1, 2, 3].flatMap((side) => { const w = half(y), high = half(y + 0.9); return [box(w * 2, 0.1, 0.08, c.plank, [0, y, w]), box(Math.hypot(w * 2, 1.7), 0.08, 0.06, c.plankDark, [0, y + 0.9, high], [0, 0, (side % 2 ? 1 : -1) * Math.atan2(1.7, w * 2)])].map((one) => one.rotateY((side * Math.PI) / 2)); })),
+    box(1.5, 0.12, 1.5, c.plank, [0, tall, 0]), box(0.6, 0.4, 0.35, c.army, [0.3, tall + 0.26, 0]), pole(0.04, 2.6, c.iron, [-0.25, tall + 1.35, 0]), ...[0.9, 1.5, 2.1].map((y, i) => box(1.1 - i * 0.28, 0.04, 0.04, c.wreckSteel, [-0.25, tall + y + 0.3, 0])), part(new IcosahedronGeometry(0.09, 0), c.flag, { at: [-0.25, tall + 2.7, 0] }),
+    box(0.45, 0.6, 0.3, c.wreckSteelDark, [0, 1.1, 0.98]), box(0.25, 0.12, 0.03, c.pond, [0, 1.25, 1.14]), ...[-0.1, 0.1].map((x) => box(0.06, 0.06, 0.05, c.gold, [x, 1, 1.14])),
+  ]);
+}
+
 /** Roślina w grządce na każdym etapie: rządki sadzonek, podrośnięte i dojrzałe. */
 export function createCropRows(kind: CropId, stage: number): BufferGeometry {
   const one = stage === 0 ? merge([0, 1].map((i) => part(new ConeGeometry(0.05, 0.24, 3), c.jungleLeafLight, { at: [i ? 0.05 : -0.05, 0.1, 0], rotate: [0, 0, i ? -0.5 : 0.5] }))) : { sweetPotato: createPotatoPlant, corn: createCornPlant, pineapple: createPineapple }[kind]({ seed: 40 });
@@ -134,4 +168,4 @@ export function createCropRows(kind: CropId, stage: number): BufferGeometry {
   return merge([-0.5, 0, 0.5].flatMap((x) => [-0.32, 0.32].map((z) => one.clone().scale(size, size, size).rotateY(x * 7 + z * 3).translate(x, 0.27, z))));
 }
 
-export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, smokehouse: createSmokehouse, bed: createBed, well: createWell, composter: createComposter, forge: createForge };
+export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, smokehouse: createSmokehouse, bed: createBed, well: createWell, composter: createComposter, forge: createForge, solar: createSolar, lamp: createLamp, pump: createPump, tower: createTower };

@@ -8,7 +8,7 @@ export type NodeKind = "palm" | "tree" | "mahogany" | "driftwood" | "stone" | "s
   // Przy wrakach na lądzie.
   | "suitcase" | "shipBox"
   // Leżą i rosną na ziemi.
-  | "stickPile" | "fiberPlant" | "bambooClump" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn" | "toolbox" | "scrapPile" | "plating" | "fuelCan" | "wreckEngine"
+  | "stickPile" | "fiberPlant" | "bambooClump" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn" | "toolbox" | "scrapPile" | "plating" | "fuelCan" | "wreckEngine" | "wiring" | "console" | "wreckPanel" | "wreckRadio"
   // Tylko na dnie morza.
   | "goldChest" | "airRack" | "divingGear" | "timber";
 
@@ -69,6 +69,10 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   plating: { name: "Blacha z wraku", action: "Odkręć", work: 30, effort: "hard", gives: ["sheet"], min: 1, max: 2, needs: "wrench" },
   fuelCan: { name: "Kanister", action: "Zabierz", work: 5, effort: "light", gives: ["fuel"], min: 1, max: 2 },
   wreckEngine: { name: "Silnik z wraku", action: "Odkręć", work: 60, effort: "hard", gives: ["brokenEngine"], min: 1, max: 1, needs: "wrench" },
+  wiring: { name: "Przewody z wraku", action: "Wytnij", work: 15, effort: "light", gives: ["wire"], min: 3, max: 5, needs: "pliers" },
+  console: { name: "Konsola", action: "Rozbierz", work: 25, effort: "light", gives: ["electronics"], min: 2, max: 2, needs: "pliers" },
+  wreckPanel: { name: "Panel słoneczny z wraku", action: "Odkręć", work: 30, effort: "hard", gives: ["brokenPanel"], min: 1, max: 1, needs: "wrench" },
+  wreckRadio: { name: "Radio pokładowe", action: "Zabierz", work: 20, effort: "light", gives: ["brokenRadio"], min: 1, max: 1 },
   sailRoll: { name: "Zwój płótna", action: "Zabierz", work: 5, effort: "light", gives: ["sailcloth"], min: 1, max: 1 },
   tar: { name: "Smoła", action: "Zbierz", work: 15, effort: "light", gives: ["tar"], min: 1, max: 1 },
   urn: { name: "Urna", action: "Zajrzyj", work: 5, effort: "light", gives: ["rope", "tar", "torch"], min: 1, max: 1 },

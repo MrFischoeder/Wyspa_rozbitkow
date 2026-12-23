@@ -46,8 +46,23 @@ export const TIRED_SPEED = 0.5;
  * ścięcie drzewa (45) 10 sekund, a najdłuższa robota 15.
  */
 export const JOB = { perSecond: 4.5, longest: 15 };
-export const WORK = { drink: 5, packFood: 2, site: 5, repair: 15, embark: 5, land: 5, dive: 5, climbAboard: 5, stakeOut: 10, demolish: 30, takeApart: 10, garden: 8 };
+export const WORK = { listen: 20, drink: 5, packFood: 2, site: 5, repair: 15, embark: 5, land: 5, dive: 5, climbAboard: 5, stakeOut: 10, demolish: 30, takeApart: 10, garden: 8 };
 
+/** Prąd w procentach akumulatora. */
+export const POWER = {
+  holds: 100,
+  /** Tyle ładuje panel przez godzinę dnia. */
+  perHour: { sunny: 10, cloudy: 5, rain: 2.5, storm: 1 },
+  /** Zużycie: lampa na godzinę nocy, jedno podlewanie, jeden nasłuch i pełna latarka. */
+  lamp: 4,
+  pump: 12,
+  radio: 15,
+  flashlight: 25,
+  /** Tyle minut światła latarki przybywa na minutę przy panelu. */
+  charging: 10,
+  /** Długość przewodów w metrach. */
+  reach: 25,
+};
 /** Światło w jaskiniach i ruinach. */
 export const LIGHT = {
   /** Tyle minut pali się jedna pochodnia, czyli trochę ponad dwie minuty marszu. W dzień na zewnątrz jest zgaszona. */

@@ -225,9 +225,13 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
     for (let i = 0; i < FUEL[kind]; i++) beside(engineRoom, kind, at, "fuelCan", 0);
     if (kind === "ship" && zoneAt(zone).island !== 0) beside(engineRoom, kind, at, "wreckEngine", 0.5);
   }
+  // Części na prąd, jeszcze później.
+  const electric = createRng(field.seed * 97 + 3);
+  for (const { kind, at } of wrecked) for (const one of ELECTRIC[kind]) beside(electric, kind, at, one, 0);
   return items;
 }
 
+const ELECTRIC: Record<HulkKind, readonly NodeKind[]> = { plane: ["wiring", "console", "console", "wreckRadio"], ship: ["wiring", "wiring", "console", "wreckPanel"], container: ["wiring", "wreckPanel"] };
 const FUEL: Record<HulkKind, number> = { plane: 1, ship: 3, container: 1 };
 /** Ile złomu i blach leży przy wraku. */
 const SALVAGE: Record<HulkKind, readonly [number, number]> = { plane: [5, 3], ship: [6, 3], container: [3, 2] };
@@ -245,7 +249,7 @@ export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | nu
 const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
-  "plane", "ship", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine",
+  "plane", "ship", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

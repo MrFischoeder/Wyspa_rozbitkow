@@ -109,3 +109,24 @@ export const createWreckEngine = (): BufferGeometry => merge([
   box(1, 0.5, 0.55, c.wreckSteelDark, [0, 0.36, 0], [0, 0, 0.08]), box(0.8, 0.22, 0.4, c.rust, [0, 0.72, 0], [0, 0, 0.08]), ...[-0.27, 0, 0.27].map((x) => part(new CylinderGeometry(0.09, 0.1, 0.2, 7), c.iron, { at: [x, 0.9 + x * 0.08, 0] })),
   part(new CylinderGeometry(0.05, 0.05, 0.8, 6), c.iron, { at: [0.8, 0.3, 0], rotate: [0, 0, Math.PI / 2] }), ...[0, Math.PI / 2].map((turn) => box(0.06, 0.62, 0.16, c.gold, [1.18, 0.32, 0], [turn, 0.3, 0])), box(1.2, 0.08, 0.7, c.rust, [0, 0.06, 0]),
 ]);
+/** Zwój przewodów na kawałku blachy. */
+export const createWiring = (): BufferGeometry => merge([
+  box(0.6, 0.05, 0.45, c.wreckSteelDark, [0, 0.03, 0], [0, 0.4, 0]),
+  ...[c.flag, c.gold, c.door].flatMap((color, k) => Array.from({ length: 7 }, (_, i) => { const a = (i / 7) * Math.PI * 2, r = 0.2 + k * 0.05; return part(new CylinderGeometry(0.025, 0.025, r * 0.95, 4), color, { at: [Math.cos(a) * r, 0.09 + k * 0.04, Math.sin(a) * r], rotate: [Math.PI / 2, 0, a] }); })),
+  box(0.5, 0.03, 0.03, c.flag, [0.4, 0.05, 0.15], [0, 0.5, 0]), box(0.45, 0.03, 0.03, c.gold, [-0.35, 0.05, -0.2], [0, 0.8, 0]),
+]);
+/** Wyrwany pulpit z zegarami. */
+export const createConsole = (): BufferGeometry => merge([
+  box(0.95, 0.35, 0.45, c.wreckSteelDark, [0, 0.18, 0]), box(0.95, 0.42, 0.08, c.iron, [0, 0.5, -0.12], [-0.5, 0, 0]),
+  ...[-0.3, 0, 0.3].map((x, i) => part(new CylinderGeometry(0.1, 0.1, 0.03, 9), i === 1 ? c.pond : c.sail, { at: [x, 0.54, -0.06], rotate: [Math.PI / 2 - 0.5, 0, 0] })),
+  ...[-0.36, -0.18, 0.18, 0.36].map((x, i) => box(0.06, 0.05, 0.06, i % 2 ? c.flag : c.gold, [x, 0.37, 0.12])),
+]);
+/** Pęknięty panel oparty o ziemię. */
+export const createWreckPanel = (): BufferGeometry => merge([
+  box(1.3, 0.07, 0.9, c.wreckSteel, [0, 0.36, 0], [0.7, 0, 0]), ...[-0.42, 0, 0.42].flatMap((x) => [-0.2, 0.2].map((z) => box(0.38, 0.05, 0.36, c.solar, [x, 0.4 - z * 0.64, z * 0.76 + 0.03], [0.7, 0, 0]))), box(0.08, 0.5, 0.08, c.rust, [0.4, 0.25, -0.35]),
+]);
+/** Radio pokładowe z anteną. */
+export const createWreckRadio = (): BufferGeometry => merge([
+  box(0.62, 0.36, 0.3, c.army, [0, 0.18, 0]), box(0.26, 0.24, 0.03, c.iron, [-0.14, 0.18, 0.16]), box(0.2, 0.08, 0.03, c.sail, [0.17, 0.25, 0.16]), ...[0.1, 0.23].map((x) => box(0.05, 0.05, 0.05, c.gold, [x, 0.12, 0.17])),
+  box(0.03, 0.75, 0.03, c.iron, [0.25, 0.7, -0.08], [0, 0, -0.35]),
+]);
