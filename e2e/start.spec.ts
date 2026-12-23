@@ -15,6 +15,7 @@ import { APOTHEM } from "../src/world/hex";
 import { createWalker } from "../src/world/walker";
 import { createOcean, launchPoint, seaward } from "../src/world/ocean";
 import { createUnderwater } from "../src/world/underwater";
+import { spawnInside } from "../src/world/creatures";
 import { doorwaysOf, interiorBelow } from "../src/world/doors";
 import { createInterior, furnish } from "../src/world/interior";
 
@@ -821,10 +822,12 @@ test("bunkier: windą na dolny poziom, a drabiną z powrotem", async ({ page }, 
 
 test("lochy fortu: klucz otwiera bramę, a krata nie przepuszcza", async ({ page }, info) => {
   const errors = collectErrors(page), action = page.locator("#action"), maze = interiorBelow(field, 4), key = furnish(maze).find((o) => o.kind === "ironKey")!, gate = maze.gates.find(({ lock }) => lock === 0)!;
-  const fort: Partial<GameState> = { zone: 12, site: 4, light: 90, hand: "torch", inventory: [], minute: 600 }, walker = createWalker(maze, furnish(maze));
+  // Dziki, które pilnują gniazda, są już pokonane.
+  const hunted = { [insideKey(4)]: spawnInside(maze).filter((o) => o.kind === "wildBoar").map(({ id }) => ({ id, hurt: 999, day: 1 })) };
+  const fort: Partial<GameState> = { zone: 12, site: 4, light: 90, hunted, hand: "torch", inventory: [], minute: 600 }, walker = createWalker(maze, furnish(maze));
   const beside = Array.from({ length: 12 }, (_, i) => ({ x: key.x + Math.sin(i / 2) * 1.3, z: key.z + Math.cos(i / 2) * 1.3 })).find((p) => maze.margin(p) > 0.5 && walker.nearest(p)?.id === key.id)!;
   await resume(page, { ...fort, position: beside });
-  await expect(action).toContainText("Żelazny klucz");
+  await expect(action).toContainText("Gniazdo");
   await action.click();
   await expect(page.locator("#log")).toContainText("Poszukaj w tych lochach bramy", { timeout: 45_000 });
   await expect(page.locator("#notice")).toContainText("🗝️");
@@ -840,6 +843,19 @@ test("lochy fortu: klucz otwiera bramę, a krata nie przepuszcza", async ({ page
   await action.click();
   await expect(page.locator("#log")).toContainText("Otwarte", { timeout: 45_000 });
   await expect(action).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("gniazdo w świątyni: wskazówka prowadzi do skarbu", async ({ page }, info) => {
+  const errors = collectErrors(page), maze = createInterior(7, 1), things = furnish(maze), nest = things.find((o) => o.kind === "nest")!, walker = createWalker(maze, things);
+  const spot = Array.from({ length: 16 }, (_, i) => ({ x: nest.x + Math.sin(i / 2.5) * 1.7, z: nest.z + Math.cos(i / 2.5) * 1.7 })).find((p) => walker.nearest(p)?.id === nest.id && maze.margin(p) > 0.5 && !walker.hazardAt(p))!;
+  await open(page, `&miejsce=1&x=${spot.x}&z=${spot.z}&kat=${(Math.atan2(spot.x - nest.x, spot.z - nest.z) * 180) / Math.PI}&spokoj`);
+  await expect(page.locator("#action")).toContainText("Gniazdo");
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `test-results/gniazdo-${info.project.name}.png` });
+  await page.locator("#action").click();
+  await expect(page.locator("#notice")).toContainText(/skarb na .+, \d+ m/, { timeout: 60_000 });
+  await page.screenshot({ path: `test-results/wskazowka-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
 
