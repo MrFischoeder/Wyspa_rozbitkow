@@ -1,0 +1,182 @@
+import { describe, expect, it } from "vitest";
+import { gather, wait } from "../src/game/actions";
+import { creatures, dwellers, type CreatureId } from "../src/game/data/creatures";
+import { items } from "../src/game/data/items";
+import { sites } from "../src/game/data/sites";
+import { zoneAt, zones } from "../src/game/data/zones";
+import { hitCreature, hurtOf, slainAt, sufferBite, vigor } from "../src/game/fight";
+import { loadGame, saveGame } from "../src/game/save";
+import type { GameState, Position } from "../src/game/state";
+import { createHerd, PACE, spawnInside, spawnLand, type Animal, type Spawn, type Surroundings } from "../src/world/creatures";
+import { ENTRANCE } from "../src/world/field";
+import { createInterior, furnish, TILE } from "../src/world/interior";
+import { createWalker, WALK_SPEED } from "../src/world/walker";
+import { eventsOf, game, memoryStore, rejection, seeds } from "./helpers";
+import { worldOf } from "./world";
+
+const { land } = worldOf(7);
+const kinds = Object.keys(creatures) as CreatureId[], hostile = kinds.filter((id) => creatures[id].threat);
+const boar = { id: 3, kind: "wildBoar" as const, zone: 1 };
+/** Bije tak długo, aż stworzenie padnie. Zwraca stan i liczbę ciosów. */
+function slay(state: GameState, beast: { id: number; kind: CreatureId; zone?: number }) {
+  for (let blows = 1; blows < 100; blows++) {
+    const result = hitCreature(state, beast);
+    expect(rejection(result)).toBeUndefined();
+    if (eventsOf(result, "creatureSlain").length) return { result, blows };
+    state = result.state;
+  }
+  throw new Error("Nie padło");
+}
+
+describe("walka", () => {
+  it("włócznia bije najmocniej, a pięść najsłabiej", () => {
+    const blows = (["spear", "axe", "knife", null] as const).map((hand) => slay(game({ hand, inventory: hand ? [{ id: hand, quantity: 1 }] : [] }), boar).blows);
+    expect(blows).toEqual([...blows].sort((a, b) => a - b));
+    expect(blows[0]).toBeLessThanOrEqual(3);
+    expect(blows[3]).toBeGreaterThan(6);
+  });
+  it("cios nie zmienia zegara, męczy i zużywa broń", () => {
+    const before = game({ hand: "axe", inventory: [{ id: "axe", quantity: 1 }] }), { state } = hitCreature(before, boar);
+    expect(state.minute).toBe(before.minute);
+    expect(state.energy).toBeLessThan(100);
+    expect(state.inventory[0]!.wear).toBe(1);
+    expect(vigor(state, boar)).toBeLessThan(100);
+  });
+  it("niegroźnego stworzenia nie da się uderzyć, a pokonanego nie da się bić dalej", () => {
+    for (const kind of kinds.filter((id) => !creatures[id].threat)) expect(rejection(hitCreature(game(), { id: 0, kind }))).toBe("alreadyGathered");
+    const { result } = slay(game(), boar);
+    expect(rejection(hitCreature(result.state, boar))).toBe("alreadyGathered");
+    expect(eventsOf(result, "itemFound").map(({ itemId }) => itemId)).toEqual(["meat"]);
+  });
+  it("rana goi się do rana, a pokonane stworzenie wraca dopiero po kilku dniach", () => {
+    const wounded = hitCreature(game({ minute: 300 }), boar).state;
+    expect(hurtOf(wounded, boar)).toBeGreaterThan(0);
+    expect(hurtOf(wait(wounded, 120).state, boar)).toBe(0);
+    let { state } = slay(game({ minute: 300 }), boar).result;
+    const kindOf = () => boar.kind;
+    for (let day = 0; day < creatures.wildBoar.threat!.returnDays; day++) {
+      expect(slainAt(state, 1, kindOf)).toEqual([boar.id]);
+      state = wait({ ...state, minute: 300, health: 100, hunger: 100, thirst: 100, energy: 100, site: 0 }, 120).state;
+    }
+    expect(slainAt(state, 1, kindOf)).toEqual([]);
+    expect(state.hunted).toEqual({});
+  });
+  it("we wnętrzu liczy się osobno, a numery nie mylą się z rzeczami", () => {
+    const inside = game({ site: 0, light: 100, hand: "torch" }), { state } = slay(inside, { id: 0, kind: "skeleton" }).result;
+    expect(Object.keys(state.hunted)).not.toContain("0");
+    expect(state.gathered).toEqual({});
+    expect(rejection(gather(state, { id: 0, kind: "stone" }))).toBeUndefined();
+  });
+  it("broń w ręce osłabia ranę, a każda rana mieści się w granicach", () => {
+    for (const kind of hostile) for (const rng of seeds(20)) {
+      const { minDamage, maxDamage } = creatures[kind].threat!, bare = 100 - sufferBite(game({ rng }), kind).state.health, armed = 100 - sufferBite(game({ rng, hand: "spear", inventory: [{ id: "spear", quantity: 1 }] }), kind).state.health;
+      expect(bare).toBeGreaterThanOrEqual(minDamage);
+      expect(bare).toBeLessThanOrEqual(maxDamage);
+      expect(armed).toBeLessThan(bare);
+      // Nikt nie zabija zdrowego gracza trzema ugryzieniami.
+      expect(maxDamage * 3).toBeLessThan(100);
+    }
+    expect(eventsOf(sufferBite(game({ health: 1 }), "zombie"), "gameLost")[0]?.cause).toBe("zombie");
+  });
+  it("łupy istnieją, a zapis pamięta pokonanych", () => {
+    for (const kind of hostile) for (const { id } of creatures[kind].threat!.loot) expect(items[id]).toBeDefined();
+    const store = memoryStore(), { state } = slay(game(), boar).result;
+    saveGame(store, state);
+    expect(loadGame(store)?.hunted).toEqual(state.hunted);
+  });
+});
+
+describe("gdzie żyją", () => {
+  it("numery i miejsca są zawsze te same", () => expect(spawnLand(land, 1)).toEqual(spawnLand(land, 1)));
+  it.each(zones.map(({ name }, zone) => [name, zone] as const))("%s: stoją na suchym, z dala od wejść i startu", (_, zone) => {
+    const spawns = spawnLand(land, zone), threats = spawns.filter(({ kind }) => creatures[kind].threat);
+    expect(spawns.length - threats.length).toBeGreaterThan(15);
+    for (const o of spawns) expect(land.shapeAt(o.x, o.z)).toBeGreaterThan(0.2);
+    for (const o of threats) for (const door of land.entrances) expect(Math.hypot(o.x - door.x, o.z - door.z)).toBeGreaterThan(ENTRANCE + 20);
+    if (zone === 0) expect(threats).toEqual([]);
+    else expect(threats.length).toBeGreaterThan(2);
+    // Mięso to dodatek za ryzyko. Cały heks daje go mniej niż jedna czwarta dziennej potrzeby.
+    const perDay = threats.reduce((sum, { kind }) => { const { loot, returnDays } = creatures[kind].threat!; return sum + ((loot.find(({ id }) => id === "meat")?.chance ?? 0) / 100) * items.roastMeat.restores!.hunger! / returnDays; }, 0);
+    expect(perDay).toBeLessThan(71 / 4);
+  });
+  it("jaguary są tylko na dalszych wyspach", () => {
+    const withJaguar = zones.map((_, zone) => zone).filter((zone) => spawnLand(land, zone).some(({ kind }) => kind === "jaguar"));
+    expect(withJaguar.length).toBeGreaterThan(3);
+    for (const zone of withJaguar) expect(zoneAt(zone).island).toBeGreaterThan(0);
+  });
+  it.each(sites.map(({ name }, site) => [name, site] as const))("%s: potwory są w głębi, każdy w innym miejscu", (_, site) => {
+    const inside = createInterior(7, site), spawns = spawnInside(inside), allowed = dwellers[sites[site]!.kind].map(({ kind }) => kind);
+    expect(spawns.length).toBeGreaterThanOrEqual(site === 0 ? 4 : 5);
+    for (const o of spawns) {
+      expect(allowed).toContain(o.kind);
+      expect(inside.wayOut(o)).toBeGreaterThanOrEqual(6 * TILE);
+      expect(inside.isFlooded(o)).toBe(false);
+    }
+  });
+});
+
+describe("ruch", () => {
+  // Pusta równina: samo zachowanie, bez drzew i skał.
+  const start = land.fields[1]!.start, walker = createWalker(land, []), dry = () => true;
+  const meet = (kind: CreatureId, away: number) => createHerd(walker, dry, 1, [{ id: 0, kind, x: start.x + away, z: start.z, zone: 1 }]);
+  const around = (changes: Partial<Surroundings> = {}): Surroundings => ({ player: { x: start.x, z: start.z }, prey: true, isSafe: () => false, caution: 1, ...changes });
+  const run = (herd: ReturnType<typeof createHerd>, seconds: number, look: (t: number) => Surroundings) => {
+    const bites: Animal[] = [];
+    for (let t = 0; t < seconds; t += 0.05) bites.push(...herd.update(0.05, look(t)));
+    return bites;
+  };
+  it.each(hostile)("%s zauważa gracza, ostrzega, goni i gryzie z przerwami", (kind) => {
+    const herd = meet(kind, 5);
+    run(herd, 0.5, () => around());
+    expect(herd.near()[0]!.mood).toBe("alert");
+    const bites = run(herd, 12, () => around()).length;
+    expect(bites).toBeGreaterThan(1);
+    expect(bites).toBeLessThan(12 / (PACE.lunge + PACE.retreat) + 1);
+  });
+  it.each(kinds.filter((id) => !creatures[id].threat))("%s nigdy nie rani", (kind) => {
+    const herd = meet(kind, 2);
+    expect(run(herd, 20, () => around())).toEqual([]);
+    expect(herd.foe({ x: start.x, z: start.z })).toBeNull();
+  });
+  it("płochliwe zwierzęta uciekają, a papuga odlatuje", () => {
+    const herd = meet("parrot", 3), parrot = () => herd.near()[0]!;
+    run(herd, 4, () => around());
+    expect(parrot().lift).toBeGreaterThan(3);
+    expect(Math.hypot(parrot().x - start.x, parrot().z - start.z)).toBeGreaterThan(8);
+  });
+  it("przed dzikiem, zombi i krokodylem da się uciec", () => {
+    for (const kind of ["wildBoar", "zombie", "crocodile", "mummy"] as const) {
+      const herd = meet(kind, 8);
+      expect(run(herd, 12, (t) => around({ player: { x: start.x - t * WALK_SPEED, z: start.z } })).length).toBeLessThanOrEqual(1);
+    }
+  });
+  it("przy ognisku, na tratwie i podczas innego ataku nic nie rusza na gracza", () => {
+    const circle = (p: { x: number; z: number }) => Math.hypot(p.x - start.x, p.z - start.z) < 7;
+    for (const calm of [around({ prey: false }), around({ isSafe: circle })]) for (const kind of hostile) {
+      const herd = meet(kind, 9);
+      expect(run(herd, 15, () => calm)).toEqual([]);
+      if (calm.prey) expect(circle(herd.near()[0]!)).toBe(false);
+    }
+  });
+  it("cios odrzuca, a pokonane znika i nie gryzie", () => {
+    const herd = meet("skeleton", 3), player: Position = { x: start.x, z: start.z };
+    run(herd, 2, () => around());
+    const rival = herd.foe(player)!, before = Math.hypot(rival.x - start.x, rival.z - start.z);
+    herd.stagger(rival, player);
+    expect(Math.hypot(rival.x - start.x, rival.z - start.z)).toBeGreaterThan(before);
+    herd.setSlain((spawn: Spawn) => spawn.id === 0);
+    expect(herd.foe(player)).toBeNull();
+    expect(run(herd, 5, () => around())).toEqual([]);
+    expect(herd.near()).toEqual([]);
+    herd.setSlain(() => false);
+    run(herd, 0.5, () => around());
+    expect(herd.near()).toHaveLength(1);
+  });
+  it("w labiryncie potwór nie wchodzi w ściany i traci gracza z oczu za rogiem", () => {
+    const inside = createInterior(7, 4), maze = createWalker(inside, furnish(inside)), spawns = spawnInside(inside), herd = createHerd(maze, () => true, 1, spawns);
+    for (const { x, z } of spawns) for (let t = 0; t < 6; t += 0.1) {
+      herd.update(0.1, around({ player: { x: x + 3, z } }));
+      for (const one of herd.near()) expect(inside.margin(one)).toBeGreaterThan(0.2);
+    }
+  });
+});

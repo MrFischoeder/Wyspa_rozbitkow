@@ -116,6 +116,8 @@ export interface Dive {
   from: Position;
 }
 
+export interface Hunted { id: number; hurt: number; day: number }
+
 /** Cały stan gry. Zwykłe dane, które można zapisać jako JSON. */
 export interface GameState {
   /** Ziarno wyspy. Nie zmienia się w trakcie gry. */
@@ -166,6 +168,8 @@ export interface GameState {
   gathered: Record<number, number[]>;
   /** Zebrane jedzenie, które odrośnie podanego dnia. Do tego czasu jest też w `gathered`. */
   regrowing: { zone: number; id: number; day: number }[];
+  /** Ranne i pokonane stworzenia z miejsc jak w `gathered`. `day` to dzień, od którego stworzenie znów jest zdrowe. */
+  hunted: Record<number, Hunted[]>;
   /** Tratwy gracza. */
   boats: Raft[];
   /** Budowle działają tylko w pobliżu, patrz `isNear`. */
@@ -210,6 +214,7 @@ export function newGame(seed: number): GameState {
     weather,
     gathered: {},
     regrowing: [],
+    hunted: {},
     boats: [],
     buildings: [],
     houses: [],

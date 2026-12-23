@@ -376,6 +376,22 @@ Etapy idą po kolei, bez czekania na akceptację, każdy jako osobna wersja:
 
 Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
 
+### Żywe stworzenia (decyzja właściciela, po v0.31.0)
+
+1. **Ląd i podziemia (v0.32.0, zrobione).** Po wyspach chodzą stworzenia, które widać z daleka. Groźne: dzik i waran, na dalszych wyspach jaguar, a nad jeziorkami krokodyl. Niegroźne: kraby, żółwie, papugi, kapibary i małpy. Nie da się ich bić. W jaskiniach są szkielety, wielkie nietoperze i pająki olbrzymy, w świątyniach mumie, w fortach szkielety, a w bunkrach zombi.
+2. Groźne stworzenie najpierw ostrzega (stoi i patrzy), potem goni, bierze zamach i dopiero wtedy rani, więc da się odskoczyć albo uciec. Szybko się męczy. Do ogniska, lampy i domu nie podejdzie.
+3. Duży przycisk zmienia się wtedy w „Uderz”. Siła ciosu zależy od tego, co gracz trzyma: włócznia, siekiera, nóż albo pięść. Pokonane zwierzę daje mięso, a potwór czasem materiał. Zwierzęta wracają po 25 dniach, więc polowanie to jednorazowy zapas za ryzyko, a nie stałe jedzenie.
+4. Na plaży, na której zaczyna się gra, nic nie atakuje, a w Grocie Rozbitków jest mniej potworów. Nocne ataki z v0.8.0 zostają.
+5. **Morze (następne).** Rekiny przy pływaniu wpław, groźne i niegroźne stworzenia pod wodą, delfiny przy tratwie.
+
+### Następne zmiany (decyzja właściciela, po v0.31.0, w tej kolejności)
+
+1. Ikony sprzętu znikają z ekranu. Pokazuje je dopiero przycisk „Plecak”, razem z tym, co gracz ma w rękach, i wejściem do księgi z recepturami.
+2. Receptury odblokowują się krokami milowymi, a nie wszystkie od razu.
+3. Uporządkowanie wraków samolotów i statków.
+4. Co najmniej 8 typów terenu: plaża, dżungla, bagna, sawanna, góry, wzgórza, wulkan i coś jeszcze ciekawego.
+5. Mapa nawigacyjna pokazuje wyspę jako jeden ląd z prawdziwym zarysem, a nie zestaw kółek.
+
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 
 Gra ma zmierzać w stronę prawdziwej walki o przetrwanie: zaczyna brakować jedzenia, więc gracz ryzykuje i przeszukuje kolejne miejsca. Liczb z rozdziałów 4 i 5 na razie nie zmieniamy. Do ustalenia z właścicielem po etapie 3:

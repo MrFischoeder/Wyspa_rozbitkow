@@ -1,7 +1,7 @@
 import type { NodeKind } from "./nodes";
 
 export type ItemId =
-  | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "cannedFood" | "medkit"
+  | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "meat" | "roastMeat" | "cannedFood" | "medkit"
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
   | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "wire" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
   | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "flashlight" | "compass"
@@ -21,6 +21,8 @@ export interface Item {
   spoils?: boolean;
   /** Co daje w ręce: światło albo broń. Broń zmniejsza rany od zwierząt, podana liczba to ich mnożnik. */
   hold?: "light" | number;
+  /** Siła ciosu zadanego stworzeniu, gdy trzyma się to w ręce. */
+  strike?: number;
   /** O ile punktów ze 100 zużywa się narzędzie przy jednym zbieraniu, jednej robocie i jednym ciosie. Brak oznacza, że się nie zużywa. */
   wear?: { gather?: number; craft?: number; hit?: number };
   /** Premia do zbierania, gdy narzędzie jest w ekwipunku. */
@@ -37,6 +39,8 @@ export const items: Record<ItemId, Item> = {
   fish: { name: "Ryba", icon: "🐟", category: "food", stack: 6, restores: { hunger: 35, energy: 8 }, spoils: true },
   berries: { name: "Jagody", icon: "🫐", category: "food", stack: 12, restores: { hunger: 15, energy: 3 }, spoils: true },
   water: { name: "Woda pitna", icon: "💧", category: "food", stack: 5, restores: { thirst: 50 } },
+  meat: { name: "Surowe mięso", icon: "🥩", category: "food", stack: 6, restores: { hunger: 18, energy: 4 }, spoils: true },
+  roastMeat: { name: "Pieczone mięso", icon: "🍗", category: "food", stack: 8, restores: { hunger: 40, health: 5, energy: 15 } },
   cookedFish: { name: "Gotowana ryba", icon: "🍖", category: "food", stack: 8, restores: { hunger: 60, health: 5, energy: 15 } },
   cannedFood: { name: "Konserwa", icon: "🥫", category: "food", stack: 8, restores: { hunger: 50, energy: 12 } },
   banana: { name: "Banan", icon: "🍌", category: "food", stack: 12, restores: { hunger: 12, energy: 8 }, spoils: true },
@@ -92,12 +96,12 @@ export const items: Record<ItemId, Item> = {
   sailcloth: { name: "Płótno żaglowe", icon: "🏳️", category: "material", stack: 4, purpose: "Na żagle tratwy." },
   gold: { name: "Złote monety", icon: "🪙", category: "material", stack: 50, purpose: "Skarb z zatopionych statków. Zabierz go do domu." },
   engine: { name: "Silnik", icon: "⚙️", category: "material", stack: 1, purpose: "Napędza tratwę mocniej niż żagle, ale potrzebuje paliwa." },
-  axe: { name: "Siekiera", icon: "🪓", category: "tool", stack: 1, hold: 0.85, purpose: "Ścina drzewa i robi deski. Wystarczy mieć ją przy sobie.", wear: { gather: 4, craft: 8, hit: 5 } },
+  axe: { name: "Siekiera", icon: "🪓", category: "tool", stack: 1, hold: 0.85, strike: 24, purpose: "Ścina drzewa i robi deski. Wystarczy mieć ją przy sobie.", wear: { gather: 4, craft: 8, hit: 5 } },
   hammer: { name: "Młotek", icon: "🔨", category: "tool", stack: 1, purpose: "Potrzebny do budowania domu, tratwy, schronienia i skrzyń.", wear: { craft: 2 } },
   fishingRod: { name: "Wędka", icon: "🎣", category: "tool", stack: 1, wear: { gather: 4 }, gatherBonus: { chance: { fish: 25 } } },
-  knife: { name: "Nóż", icon: "🔪", category: "tool", stack: 1, hold: 0.9, purpose: "Więcej liści, włókien i lian. Potrzebny przy wielu robotach.", wear: { gather: 2, craft: 3, hit: 5 }, gatherBonus: { quantity: { leafPlant: 1, vine: 1, fiberPlant: 2 } } },
+  knife: { name: "Nóż", icon: "🔪", category: "tool", stack: 1, hold: 0.9, strike: 17, purpose: "Więcej liści, włókien i lian. Potrzebny przy wielu robotach.", wear: { gather: 2, craft: 3, hit: 5 }, gatherBonus: { quantity: { leafPlant: 1, vine: 1, fiberPlant: 2 } } },
   torch: { name: "Pochodnia", icon: "🔥", category: "tool", stack: 6, hold: "light", purpose: "Trzymana w ręce świeci w ciemności: nocą, w jaskiniach i ruinach. Woda ją gasi." },
-  spear: { name: "Włócznia", icon: "🔱", category: "tool", stack: 1, hold: 0.5, wear: { hit: 10 }, purpose: "Trzymana w ręce o połowę zmniejsza rany od zwierząt." },
+  spear: { name: "Włócznia", icon: "🔱", category: "tool", stack: 1, hold: 0.5, strike: 32, wear: { hit: 10 }, purpose: "Trzymana w ręce o połowę zmniejsza rany od zwierząt i najmocniej uderza." },
   flashlight: { name: "Latarka", icon: "🔦", category: "tool", stack: 1, hold: "light", purpose: "Trzymana w ręce świeci w ciemności, także pod wodą. Potrzebuje baterii." },
   map: { name: "Mapa archipelagu", icon: "🗺️", category: "tool", stack: 1, purpose: "Zaznacza jaskinie, ruiny i wraki na odkrytych terenach. Zobaczysz je w zakładce Tratwa." },
   compass: { name: "Kompas", icon: "🧭", category: "tool", stack: 1, purpose: "Znasz kurs, więc na drogę wystarczy mniej jedzenia." },

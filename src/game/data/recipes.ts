@@ -5,7 +5,7 @@ import type { StoreKind } from "./stores";
 export type StationId = "workshop" | "loom" | "tailor" | "kiln" | "collector" | "kitchen" | "dryer" | "smokehouse" | "bed" | "well" | "composter" | "forge" | "solar" | "lamp" | "pump" | "tower";
 export type BuildingId = "shelter" | "campfire" | StationId;
 export type MaterialRecipe = "stick" | "fiber" | "twine" | "rope" | "blade" | "weave" | "plank" | "canvas" | "sailcloth" | "sealant" | "brick" | "charcoal" | "compost" | "sawnPlank" | "metal" | "nails" | "sheet" | "metalAxe" | "metalPickaxe" | "metalShovel" | "metalSpear" | "strongChest" | "bunk" | "engine" | "wire" | "saw" | "pliers" | "wrench";
-export type RecipeId = MaterialRecipe | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "medkit" | "waterFilter" | "map" | "cookedFish" | "boiledWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup" | BuildingId | StoreKind;
+export type RecipeId = MaterialRecipe | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "medkit" | "waterFilter" | "map" | "cookedFish" | "roastMeat" | "boiledWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup" | BuildingId | StoreKind;
 
 export interface Recipe {
   category: "materials" | "tools" | "building" | "stations" | "storage" | "food";
@@ -117,6 +117,7 @@ export const recipes: Record<RecipeId, Recipe> = {
   basket: { category: "storage", purpose: "6 miejsc na rzeczy. Tani, wystarczą liście i sznurek.", work: 63, requirements: { weave: 4, twine: 2 }, tools: ["knife"], result: { kind: "store", id: "basket" } },
   chest: { category: "storage", purpose: "16 miejsc na rzeczy. Stanie na ziemi albo na podłodze domu.", work: 58, requirements: { plank: 4, rope: 2 }, tools: ["axe", "hammer"], result: { kind: "store", id: "chest" } },
   cookedFish: { category: "food", purpose: "Syci bardziej niż surowa, leczy i się nie psuje. Nadaje się na zapas.", work: 20, requirements: { fish: 1 }, station: "campfire", result: { kind: "item", id: "cookedFish" } },
+  roastMeat: { category: "food", purpose: "Syci dwa razy bardziej niż surowe i się nie psuje.", work: 20, requirements: { meat: 1 }, station: "campfire", result: { kind: "item", id: "roastMeat" } },
   boiledWater: { category: "food", purpose: "Poi dwa razy lepiej niż surowa.", work: 9, requirements: { rawWater: 1 }, tools: ["pot"], station: "campfire", result: { kind: "item", id: "water" } },
   smokedFish: { category: "food", purpose: "Syci najbardziej i się nie psuje.", work: 27, requirements: { fish: 1, stick: 1 }, tools: ["knife"], station: "smokehouse", result: { kind: "item", id: "smokedFish" } },
   driedFruit: { category: "food", purpose: "Świeże owoce psują się w nocy, a suszone nie.", work: 18, requirements: { banana: 2 }, or: [{ mango: 2 }, { pineapple: 2 }, { berries: 2 }], count: 2, tools: ["knife"], station: "dryer", result: { kind: "item", id: "driedFruit" } },

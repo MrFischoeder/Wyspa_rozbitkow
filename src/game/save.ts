@@ -15,7 +15,7 @@ import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 26;
+export const SAVE_VERSION = 27;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -44,7 +44,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -55,6 +55,8 @@ export function loadGame(store: SaveStore): GameState | null {
 /** Od wersji 9 można nurkować. */
 const withDiving = (old: unknown) => (isRecord(old) ? { ...old, dive: null, air: 0 } : null);
 
+/** Od wersji 27 po mapie chodzą stworzenia. */
+const withHunting = (old: unknown) => (isRecord(old) ? { ...old, hunted: {} } : null);
 /** Od wersji 25 silnik potrzebuje paliwa. Ten, który już stoi na tratwie, dostaje pełny bak. */
 const withFuel = (old: unknown) => (isRecord(old) && Array.isArray(old.boats) ? { ...old, boats: old.boats.map((boat) => (isRecord(boat) && Array.isArray(boat.built) && boat.built.some((id) => String(id).startsWith("engine:")) ? { ...boat, fuel: SEA.tank } : boat)) } : null);
 
@@ -245,6 +247,7 @@ function isPlayableState(value: unknown): value is GameState {
     isNumber(value.charge, 0, LIGHT.battery) &&
     (value.hand === null || (typeof value.hand === "string" && Object.hasOwn(items, value.hand) && canHold(value as unknown as GameState, value.hand as ItemId))) &&
     typeof value.bitten === "boolean" &&
+    isRecord(value.hunted) && Object.entries(value.hunted).every(([key, list]) => isKey(Number(key)) && Array.isArray(list) && list.every((one) => isRecord(one) && isInt(one.id, 0) && isNumber(one.hurt, 0, 10_000) && isInt(one.day, 1))) &&
     (value.swimming === false || (value.swimming === true && value.sailing === null)) &&
     // W jaskini płynie się tylko zalanym tunelem i zawsze z zapasem powietrza.
     (value.tunnel === null ? !(value.swimming && value.site !== null) : value.swimming === true && value.site !== null && isRecord(value.tunnel) && isNumber(value.tunnel.breath, -1, DIVE.lungs) && typeof value.tunnel.under === "boolean") &&

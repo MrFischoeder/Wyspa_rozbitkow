@@ -3,7 +3,7 @@ import { animals, nightAnimals, PROTECTION, type AnimalId } from "./data/animals
 import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { zoneAt } from "./data/zones";
-import { chance, changeStat, countIn, countItem, damage, hasLight, hasNearby, houseCover, isNight, isSheltered, randomInt, removeItem, takeFrom, useTool, type TurnResult } from "./effects";
+import { armor, chance, changeStat, countIn, countItem, damage, hasLight, hasNearby, houseCover, isNight, isSheltered, randomInt, removeItem, takeFrom, useTool, type TurnResult } from "./effects";
 import { growGarden } from "./growth";
 import { byLamp, flow, runPumps } from "./power";
 import type { GameState } from "./state";
@@ -40,7 +40,6 @@ export interface NightRisk {
   frail: boolean;
 }
 
-const armor = (id: ItemId) => { const { hold } = items[id]; return typeof hold === "number" ? hold : 1; };
 const bestWeapon = (state: GameState): ItemId | null => state.inventory.map(({ id }) => id).filter((id) => armor(id) < 1).sort((a, b) => armor(a) - armor(b))[0] ?? null;
 
 /** Co grozi nocą graczowi tam, gdzie teraz stoi. */
@@ -113,6 +112,11 @@ function dawn(turn: TurnResult): void {
   next.bitten = false;
   spoilFood(turn);
   regrow(turn);
+  for (const [key, list] of Object.entries(next.hunted)) {
+    const left = list.filter(({ day }) => day > next.day);
+    if (left.length) next.hunted[Number(key)] = left;
+    else delete next.hunted[Number(key)];
+  }
   const roll = next.forecast ? { weather: next.forecast, rng: next.rng } : rollWeather(next.rng);
   delete next.forecast;
   next.rng = roll.rng;

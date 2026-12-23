@@ -25,6 +25,10 @@ import { newGame, placeKey, type HousePlan, type Place, type Position, type Raft
 import { containersNearby, countItem, countOwned, hasLight, houseCover, isNight, jobSeconds, slotsUsed, type Rejection, type TurnResult } from "./game/turn";
 import { createChart } from "./ui/chart";
 import { createControls } from "./ui/controls";
+import { creatures, FIGHT, type CreatureId } from "./game/data/creatures";
+import { hitCreature, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
+import { isLit } from "./game/power";
+import { createHerd, SPAWN_NEAR, spawnInside, spawnLand, type Animal, type Herd, type Spawn } from "./world/creatures";
 import type { AnimalId } from "./game/data/animals";
 import { listen } from "./game/radio";
 import { weathers } from "./game/data/weather";
@@ -76,6 +80,8 @@ const WRECK_SPOTTED = 170;
 const BREATH_STEP = 0.4;
 /** Tak daleko od drzwi staje gracz po wyjściu, żeby kamera zmieściła się za plecami. */
 const OUTSIDE = 4.8;
+/** Bliżej ogniska niż tyle metrów zwierzęta nie podejdą. */
+const HAVEN = 7;
 const SAIL_SECONDS = 6;
 const siteProblems: Record<SiteProblem | ShoreProblem, string> = { farFromSea: "Za daleko od wody.", deep: "Za głęboko.", steep: "Za stromo.", water: "Za blisko wody.", edge: "Za blisko skraju mapy.", tree: "Drzewo przeszkadza. Zetnij je albo przejdź dalej.", rock: "Skała przeszkadza.", building: "Coś już tu stoi." };
 /** Godzina ostrzeżenia przed nocą. */
@@ -113,7 +119,7 @@ function start(): void {
   const params = new URLSearchParams(location.search);
   const number = (name: string, fallback: number) => { const n = Number(params.get(name) ?? NaN); return Number.isFinite(n) ? n : fallback; };
   // Adres testowy nie czyta ani nie psuje prawdziwego zapisu.
-  const testing = ["seed", "heks", "miejsce", "x", "z", "kat", "godzina", "morze", "nurkuj"].some((name) => params.has(name));
+  const testing = ["seed", "heks", "miejsce", "x", "z", "kat", "godzina", "morze", "nurkuj", "stwor"].some((name) => params.has(name));
   const store = testing ? noStore : browserStore;
   const saved = loadGame(store);
   let state = saved ?? newGame(Math.trunc(number("seed", DEFAULT_SEED)));
@@ -199,12 +205,46 @@ function start(): void {
   };
   const gear = () => ({ snorkel: countItem(state, "snorkel") > 0, tank: state.air > 0 || countItem(state, "airTank") > 0, fins: countItem(state, "fins") > 0 });
   const show = (yaw: number) => {
+    settleHerd();
     if (state.sailing !== null) view.setDiving(state.boats[state.sailing]!, gear());
     view.enter(world, new Set(state.gathered[placeKey(state)] ?? []), player, yaw);
     showCamp();
   };
 
   let world = load();
+  const isDry = (p: Point) => mainland.field.heightAt(p.x, p.z) > 0.2;
+  /** Stworzenia na wyspach. Każdy heks dostaje swoje, gdy gracz się zbliży. */
+  const wildlife = createHerd(mainland.walker, isDry, state.seed), peopled = new Map<number, Spawn[]>();
+  let herd: Herd | null = null, struck = -Infinity;
+  const beastOf = ({ spawn: { id, kind, zone } }: Animal): Beast => ({ id, kind, ...(zone !== undefined && { zone }) });
+  /** Uzgadnia ze stanem gry, kto jest pokonany. */
+  const countSlain = () => {
+    if (!herd) return;
+    const gone = new Map<number, Set<number>>();
+    const lists = herd === wildlife ? [...peopled] : [[placeKey(state), inmates] as const];
+    for (const [key, spawns] of lists) gone.set(key, new Set(slainAt(state, key, (id) => spawns[id]?.kind)));
+    herd.setSlain((spawn) => gone.get(spawn.zone ?? placeKey(state))?.has(spawn.id) ?? false);
+  };
+  let inmates: Spawn[] = [];
+  // ?stwor=wildBoar stawia kilka kroków przed graczem jedno stworzenie, do testów i zrzutów ekranu.
+  let guest = Object.hasOwn(creatures, params.get("stwor") ?? "") ? (params.get("stwor") as CreatureId) : null;
+  const invite = (spawns: Spawn[], zone?: number) => {
+    if (!guest) return;
+    const angle = number("kat", state.site === null ? 200 : 0) * (Math.PI / 180) + Math.PI + number("obok", 0) * (Math.PI / 180), away = number("dalej", 7);
+    spawns.push({ id: spawns.length, kind: guest, x: player.x + Math.sin(angle) * away, z: player.z + Math.cos(angle) * away, ...(zone !== undefined && { zone }) });
+    guest = null;
+  };
+  /** Stworzenia z miejsca, w którym jest teraz gracz. */
+  const settleHerd = () => {
+    if (world.field.place === "land") herd = wildlife;
+    else if (world.field.place === "site") {
+      const { field, walker } = world;
+      inmates = spawnInside(field);
+      invite(inmates);
+      herd = createHerd(walker, (p) => field.heightAt(p.x, p.z) > 0.2, field.seed, inmates);
+    } else herd = null;
+    countSlain();
+  };
   /** Punkt na wodzie przy heksie, na którym gracz był ostatnio. */
   const offshore = () => launchPoint(sea, isles.landing(zoneCenter(state.zone)));
   const origin = world.field.place === "land" ? zoneCenter(state.zone) : { x: 0, z: 0 };
@@ -264,8 +304,9 @@ function start(): void {
 
   const apply = (result: TurnResult): boolean => {
     if (state.minute < EVENING && result.state.minute >= EVENING && !isNight(result.state)) hud.say("Robi się późno. O 20:00 zapadnie noc i zaczną krążyć zwierzęta.");
-    const before = state.gathered;
+    const before = state.gathered, { hunted } = state;
     state = result.state;
+    if (state.hunted !== hunted && result.events.some((e) => e.type === "creatureSlain" || e.type === "dayStarted")) countSlain();
     for (const event of result.events) {
       const text = describe(event);
       if (text) hud.say(text);
@@ -703,10 +744,46 @@ function start(): void {
     busy = action.disabled = false;
   }
 
+  /** Groźne stworzenie w zasięgu ciosu. */
+  let foe: Animal | null = null;
+  function fight(rival: Animal): void {
+    const now = performance.now() / 1000;
+    if (now - struck < FIGHT.pause) return;
+    struck = now;
+    view.strike(player, rival);
+    if (apply(hitCreature(state, beastOf(rival)))) herd?.stagger(rival, player);
+  }
+  /** Rusza stworzeniami. Kto dosięgnie gracza, ten go rani i przerywa mu pracę. */
+  function stir(dt: number): void {
+    if (!herd) return;
+    if (herd === wildlife) zones.forEach((_, zone) => {
+      if (peopled.has(zone) || depthInZone(zone, player) < -SPAWN_NEAR) return;
+      const spawns = spawnLand(isles, zone);
+      if (zone === state.zone) invite(spawns, zone);
+      peopled.set(zone, spawns);
+      wildlife.add(spawns);
+      countSlain();
+    });
+    const lit = isNight(state) && hasLight(state), havens = [...state.buildings.filter(({ id }) => id === "campfire" || id === "kitchen").map(({ x, z }) => ({ x, z, reach: HAVEN })), ...state.buildings.filter((one) => isLit(state, one)).map(({ x, z }) => ({ x, z, reach: CAMP_RANGE }))];
+    const bites = herd.update(dt, {
+      player, caution: lit && herd === wildlife ? 0.6 : 1,
+      prey: state.sailing === null && !state.swimming && !(busy && !job && !dozing),
+      isSafe: (p) => herd === wildlife && (havens.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.reach) || mainland.walker.homes().some((home) => home.distance(p) < 1.2)),
+    });
+    for (const one of bites) {
+      if (state.status !== "playing") return;
+      endJob(false);
+      const result = sufferBite(state, one.spawn.kind);
+      apply(result);
+      if (dozing) getUp();
+    }
+  }
+
   async function act(): Promise<void> {
     if (dozing) return getUp();
     if (busy || resting() || state.status !== "playing") return;
     if (placing) return void settleProject();
+    if (foe) return fight(foe);
     if (!target && errand) return errand();
     if (!target) return;
     await work(target);
@@ -922,10 +999,12 @@ function start(): void {
       return;
     }
     target = world.walker.nearest(player);
-    view.setTarget(target);
+    foe = herd?.foe(player) ?? null;
+    view.setTarget(foe ? null : target);
     const job = target ? null : findErrand();
     errand = job?.run ?? null;
-    if (target?.kind === "water") hud.setAction({ verb: "Pij", detail: "Słodka woda" });
+    if (foe) hud.setAction({ verb: "Uderz", detail: `${creatures[foe.spawn.kind].name} ❤️ ${vigor(state, beastOf(foe))}%` });
+    else if (target?.kind === "water") hud.setAction({ verb: "Pij", detail: "Słodka woda" });
     else if (target?.kind === "exit") hud.setAction({ verb: "Wyjdź", detail: zoneAt(state.zone).name });
     else if (target && isEntrance(target)) hud.setAction({ verb: "Wejdź", detail: siteAt(target.site).name });
     else if (target) {
@@ -1067,6 +1146,9 @@ function start(): void {
       player = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
       view.sail(raft, { ...player, heading: turn, speed: 4 });
     }
+    foe = null;
+    if (!resting() && state.status === "playing") stir(dt);
+    view.setCreatures(herd?.near() ?? [], (herd?.hunters() ?? 0) > 0);
     if (free && !busy) lookAround(now / 1000);
     else {
       view.setTarget(null);
@@ -1081,6 +1163,7 @@ function start(): void {
     }
     document.body.dataset.pos = `${player.x.toFixed(1)},${player.z.toFixed(1)}`;
     document.body.dataset.indoors = String(houseCover(state) !== null);
+    document.body.dataset.beasts = (herd?.near() ?? []).map(({ spawn, mood, x, z }) => `${spawn.kind}:${mood}:${x.toFixed(1)}:${z.toFixed(1)}`).join(" ");
     document.body.dataset.zone = String(state.zone);
     document.body.dataset.swimming = String(state.swimming);
     document.body.dataset.site = String(state.site ?? "");

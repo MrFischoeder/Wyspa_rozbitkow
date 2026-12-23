@@ -1,6 +1,7 @@
 import type { CropId } from "./data/crops";
 import { BUNK, CAMP_RANGE, CLOCK, MAX_STAT, SLOTS } from "./data/balance";
 import type { AnimalId } from "./data/animals";
+import type { CreatureId } from "./data/creatures";
 import type { HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
@@ -22,7 +23,7 @@ export type Rejection =
   | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "swimming" | "cantHold"
   | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse";
 
-export type DamageCause = HazardKind | "dark" | "sea" | "drowning" | "worn" | "animal" | "storm" | "hunger" | "thirst";
+export type DamageCause = HazardKind | CreatureId | "dark" | "sea" | "drowning" | "worn" | "animal" | "storm" | "hunger" | "thirst";
 
 /** Co się wydarzyło. Grafika i interfejs tylko na to reagują. */
 export type GameEvent =
@@ -81,6 +82,9 @@ export type GameEvent =
   | { type: "tankOpened"; left: number }
   | { type: "airLow"; seconds: number }
   | { type: "damaged"; cause: DamageCause; amount: number }
+  /** Cios gracza. `left` to ile zdrowia zostało stworzeniu, w procentach. */
+  | { type: "creatureHit"; kind: CreatureId; left: number }
+  | { type: "creatureSlain"; kind: CreatureId }
   | { type: "attacked"; animal: AnimalId; amount: number }
   /** Zwierzę podeszło, ale obóz je zatrzymał. */
   | { type: "attackAvoided"; animal: AnimalId }
@@ -167,6 +171,9 @@ export function drain(turn: TurnResult, amount: number, cause: DamageCause): voi
   turn.state.status = "lost";
   turn.events.push({ type: "gameLost", cause });
 }
+
+/** Jaka część rany zostaje, gdy gracz trzyma tę rzecz w ręce. */
+export const armor = (id: ItemId) => { const { hold } = items[id]; return typeof hold === "number" ? hold : 1; };
 
 // Rzeczy: ile ich jest, ile miejsca zajmują i gdzie się jeszcze zmieszczą.
 

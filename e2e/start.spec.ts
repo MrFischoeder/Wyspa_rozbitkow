@@ -1094,3 +1094,21 @@ test("panel, lampa w nocy i radio z wieży", async ({ page }, info) => {
   await page.screenshot({ path: `test-results/mapa-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
+
+test("dzik goni gracza, a szkielet pada od ciosów", async ({ page }, info) => {
+  const errors = collectErrors(page);
+  await open(page, "&heks=0&x=0&z=0&kat=0&godzina=11&stwor=wildBoar&dalej=6&obok=-20");
+  await expect(page.locator("body")).toHaveAttribute("data-beasts", /wildBoar:(alert|chase|lunge|retreat)/);
+  await expect(page.locator("#action-verb")).toHaveText("Uderz", { timeout: 30_000 });
+  await page.screenshot({ path: `test-results/dzik-${info.project.name}.png` });
+  await expect.poll(async () => Number((await page.locator("#health").textContent())!.replace(/\D/g, "")), { timeout: 60_000 }).toBeLessThan(100);
+
+  await open(page, "&miejsce=4&stwor=skeleton&dalej=4&obok=-15");
+  await expect(page.locator("#action-verb")).toHaveText("Uderz", { timeout: 30_000 });
+  await page.screenshot({ path: `test-results/szkielet-${info.project.name}.png` });
+  await expect(async () => {
+    if (await page.locator("#action").isVisible()) await page.locator("#action").click({ timeout: 1000 });
+    expect(await page.locator("body").getAttribute("data-beasts")).toMatch(/skeleton:dead/);
+  }).toPass({ timeout: 90_000, intervals: [700] });
+  expect(errors).toEqual([]);
+});

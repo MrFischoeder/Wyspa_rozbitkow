@@ -155,6 +155,8 @@ export interface Castaway {
   pose(stride: number | null): void;
   /** Zamach siekierą, od 0 do 1. */
   swing(progress: number): void;
+  /** Cios trzymaną bronią albo pięścią, od 0 do 1. */
+  strike(progress: number): void;
   /** Co postać trzyma: światło w lewej ręce albo broń w prawej. Zgaszona pochodnia nie ma płomienia. */
   hold(id: string | null, lit: boolean): void;
   /** Plecak na plecach. */
@@ -264,6 +266,12 @@ export function createCastaway(): Castaway {
       }
       showHands();
       if (!wet) for (const arm of arms) arm.rotation.x = 0;
+    },
+    strike(progress) {
+      const lift = progress < 0.35 ? progress / 0.35 : 1 - (progress - 0.35) / 0.65;
+      arms[1]!.rotation.x = -0.9 - lift * 1.5;
+      body.rotation.x = 0.22 * (1 - lift);
+      if (progress >= 1) body.rotation.x = 0;
     },
     swing(progress) {
       hatchet.visible = true;

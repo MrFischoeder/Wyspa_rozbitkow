@@ -1,0 +1,275 @@
+import { CROCODILES, creatures, dwellers, FIGHT, habitats, JAGUARS, type CreatureId } from "../game/data/creatures";
+import { zoneAt } from "../game/data/zones";
+import { createRng } from "../game/rng";
+import type { Position } from "../game/state";
+import { depthInZone, ENTRANCE, POND, type Land } from "./field";
+import { APOTHEM, type Point } from "./hex";
+import { TILE, type Interior } from "./interior";
+import { WALK_SPEED, type Walker } from "./walker";
+
+// Stworzenia, które same się ruszają. Czysta matematyka, bez Three.js. Rany i śmierć liczy `src/game/fight.ts`.
+
+/** Skąd pochodzi stworzenie. Numer jest stały dla danego miejsca, więc zapis pamięta, kto został pokonany. */
+export interface Spawn extends Point { id: number; kind: CreatureId; zone?: number }
+
+export type Mood = "calm" | "alert" | "chase" | "lunge" | "retreat" | "flee" | "tired" | "dead";
+
+export interface Animal extends Position {
+  readonly spawn: Spawn;
+  mood: Mood;
+  /** Ile sekund trwa już obecny nastrój. */
+  time: number;
+  heading: number;
+  /** Faza kroku i to, jak szybko stworzenie teraz idzie. */
+  stride: number;
+  speed: number;
+  /** Wysokość nad ziemią, dla tych, które latają. */
+  lift: number;
+  goal: Point | null;
+  /** Ile sekund stoi w miejscu, zanim znów ruszy. */
+  rest: number;
+  stamina: number;
+  /** Gaśnie od 1 do 0 po ciosie gracza. */
+  hurt: number;
+}
+
+export interface Surroundings {
+  player: Position;
+  /** Czy gracza da się teraz zaatakować: nie na tratwie, nie w wodzie i nie w środku filmowego ataku. */
+  prey: boolean;
+  /** Miejsca, do których stworzenia nie podejdą: ogniska, lampy i domy. */
+  isSafe(p: Point): boolean;
+  /** Mnożnik wzroku. Światło w ręce odstrasza zwierzęta nocą. */
+  caution: number;
+}
+
+/** Tylko tak blisko gracza stworzenia żyją i widać je na ekranie. */
+export const ALIVE = 75;
+/** Tak daleko od swojego miejsca najwyżej pobiegnie za graczem. */
+const LEASH = 45;
+const WANDER = 10;
+/** Sekundy: ostrzeżenie przed pogonią, zamach, odskok po ataku i odpoczynek po nieudanej pogoni. */
+export const PACE = { alert: 0.9, lunge: 0.45, retreat: 1.5, tired: 7, dead: 2.6 };
+const FLY = 6;
+
+export interface Herd {
+  /** Stworzenia w pobliżu, także te, które właśnie padają. */
+  near(): readonly Animal[];
+  /** Rusza stworzeniami i zwraca te, które właśnie dosięgły gracza. */
+  update(dt: number, around: Surroundings): Animal[];
+  /** Najbliższe groźne stworzenie w zasięgu ciosu. */
+  foe(player: Position): Animal | null;
+  /** Czy ktoś właśnie goni gracza. */
+  hunters(): number;
+  /** Cios odrzuca stworzenie od gracza. */
+  stagger(animal: Animal, from: Point): void;
+  /** Uzgadnia z zapisem, kto nie żyje. Pozostali wracają do siebie. */
+  setSlain(gone: (spawn: Spawn) => boolean): void;
+  add(spawns: readonly Spawn[]): void;
+}
+
+const wake = (spawn: Spawn): Animal => ({
+  spawn, x: spawn.x, z: spawn.z, mood: "calm", time: 0, heading: (spawn.id * 2.4) % 6.28, stride: spawn.id, speed: 0,
+  lift: spawn.kind === "bat" ? 1.5 : 0, goal: null, rest: (spawn.id % 5) * 0.7, stamina: creatures[spawn.kind].threat?.stamina ?? 0, hurt: 0,
+});
+
+export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: number, first: readonly Spawn[] = []): Herd {
+  const rng = createRng(seed + 90_001);
+  let all: Animal[] = first.map(wake), near: Animal[] = [], sinceLook = Infinity, gone: (spawn: Spawn) => boolean = () => false;
+  const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
+  const turnTo = (one: Animal, angle: number, amount: number) => { const turn = angle - one.heading; one.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, amount); };
+  const enter = (one: Animal, mood: Mood) => { one.mood = mood; one.time = 0; one.goal = null; };
+
+  /** Krok w stronę punktu. Fałsz oznacza, że dalej się nie da. */
+  const go = (one: Animal, to: Point, speed: number, dt: number, around: Surroundings, backwards = false): boolean => {
+    const dx = to.x - one.x, dz = to.z - one.z, away = Math.hypot(dx, dz);
+    if (away < 0.05) return false;
+    const share = Math.min(1, away / (speed * dt)), direction = { x: dx / away, z: dz / away }, from = { x: one.x, z: one.z };
+    const next = one.lift > 2 ? { x: one.x + direction.x * speed * dt * share, z: one.z + direction.z * speed * dt * share } : walker.step(from, direction, (dt * share * speed) / WALK_SPEED);
+    if (!backwards) turnTo(one, Math.atan2(direction.x, direction.z), dt * 7);
+    if (!dry(next) || (around.isSafe(next) && !around.isSafe(from))) return false;
+    const gone = distance(from, next);
+    one.x = next.x;
+    one.z = next.z;
+    one.speed = gone / dt;
+    one.stride += gone * 2.6;
+    return gone > speed * dt * share * 0.25;
+  };
+
+  const stroll = (one: Animal, dt: number, around: Surroundings) => {
+    if (one.rest > 0) { one.rest -= dt; return; }
+    if (!one.goal) {
+      const angle = rng() * Math.PI * 2, away = 2 + rng() * WANDER;
+      one.goal = { x: one.spawn.x + Math.sin(angle) * away, z: one.spawn.z + Math.cos(angle) * away };
+    }
+    if (distance(one, one.goal) < 0.5 || one.time > 14 || !go(one, one.goal, creatures[one.spawn.kind].pace, dt, around)) {
+      one.goal = null;
+      one.time = 0;
+      one.rest = 1 + rng() * 5;
+    }
+  };
+
+  /** Prawda, gdy stworzenie właśnie dosięgło gracza. */
+  const live = (one: Animal, dt: number, around: Surroundings): boolean => {
+    const { player } = around, { shy, flies, threat, pace } = creatures[one.spawn.kind], away = distance(one, player), level = Math.abs(walker.footing(one) - walker.footing(player)) < 1.6;
+    one.time += dt;
+    one.hurt = Math.max(0, one.hurt - dt * 3);
+    one.speed = 0;
+    if (one.mood === "dead") return false;
+    if (!threat) {
+      if (one.mood === "flee") {
+        if (flies) one.lift += ((one.time < 6 ? FLY : 0) - one.lift) * Math.min(1, dt * (one.time < 6 ? 1.3 : 0.7));
+        const run = flies ? 5 : 4.6, angle = Math.atan2(one.x - player.x, one.z - player.z) + Math.sin(one.spawn.id * 7) * 0.6;
+        // Kapibara odchodzi tylko kawałek, a krab nie szybciej, niż umie.
+        if (one.time < (flies ? 6 : 2.5)) go(one, { x: one.x + Math.sin(angle) * 4, z: one.z + Math.cos(angle) * 4 }, one.spawn.kind === "crab" ? 2.6 : one.spawn.kind === "capybara" ? 2 : run, dt, around);
+        else if (one.lift < 0.15) { one.lift = 0; enter(one, "calm"); one.rest = 2; }
+        return false;
+      }
+      if (shy && away < shy) enter(one, "flee");
+      else stroll(one, dt, around);
+      return false;
+    }
+    const safe = !around.prey || around.isSafe(player), astray = distance(one, one.spawn);
+    const sees = !safe && level && away < threat.sight * around.caution * (one.mood === "chase" ? 1.7 : 1) && (away < 2 || walker.clearLine(one, player));
+    switch (one.mood) {
+      case "alert":
+        turnTo(one, Math.atan2(player.x - one.x, player.z - one.z), dt * 8);
+        if (one.time >= PACE.alert) { one.stamina = threat.stamina; enter(one, sees ? "chase" : "calm"); }
+        return false;
+      case "chase": {
+        one.stamina -= dt;
+        if (sees) one.goal = { x: player.x, z: player.z };
+        if (safe || one.stamina <= 0 || astray > LEASH) { enter(one, "tired"); return false; }
+        if (sees && away < threat.reach * 0.85) { enter(one, "lunge"); return false; }
+        // Gdy gracz zniknie za rogiem, biegnie tam, gdzie widział go ostatnio.
+        if (!one.goal || (!sees && distance(one, one.goal) < 0.8) || (!go(one, one.goal, threat.chase, dt, around) && !sees)) enter(one, "calm");
+        return false;
+      }
+      case "lunge":
+        turnTo(one, Math.atan2(player.x - one.x, player.z - one.z), dt * 4);
+        if (one.time < PACE.lunge) return false;
+        enter(one, "retreat");
+        // Kto w porę odskoczył, tego nie dosięgnie.
+        return !safe && level && away < threat.reach;
+      case "retreat":
+        if (one.time < PACE.retreat) go(one, { x: one.x * 2 - player.x, z: one.z * 2 - player.z }, pace * 1.3, dt, around, true);
+        else enter(one, sees ? "chase" : "calm");
+        return false;
+      case "tired":
+        if (one.time < PACE.tired) { if (astray > 3) go(one, one.spawn, pace * 1.6, dt, around); } else enter(one, "calm");
+        return false;
+      default:
+        if (sees) enter(one, "alert");
+        else if (astray > WANDER * 1.6 && !one.goal) { one.rest = 0; one.goal = { x: one.spawn.x, z: one.spawn.z }; }
+        else stroll(one, dt, around);
+        return false;
+    }
+  };
+
+  return {
+    near: () => near,
+    update(dt, around) {
+      sinceLook += dt;
+      if (sinceLook > 0.4) {
+        sinceLook = 0;
+        const close = all.filter((one) => distance(one, around.player) < ALIVE && (one.mood !== "dead" || one.time < PACE.dead));
+        // Kto został daleko, przy następnym spotkaniu jest znowu u siebie.
+        for (const one of near) if (one.mood !== "dead" && !close.includes(one)) Object.assign(one, wake(one.spawn));
+        near = close;
+      }
+      const bites: Animal[] = [];
+      for (let left = dt; left > 0; left -= 0.1) for (const one of near) if (live(one, Math.min(left, 0.1), around)) bites.push(one);
+      return bites;
+    },
+    foe(player) {
+      let best: Animal | null = null, closest = Infinity;
+      for (const one of near) {
+        const { threat } = creatures[one.spawn.kind];
+        if (!threat || one.mood === "dead" || Math.abs(walker.footing(one) - walker.footing(player)) > 1.6) continue;
+        const away = distance(one, player);
+        if (away < threat.reach + FIGHT.reach && away < closest) { closest = away; best = one; }
+      }
+      return best;
+    },
+    hunters: () => near.filter(({ mood }) => mood === "alert" || mood === "chase" || mood === "lunge" || mood === "retreat").length,
+    stagger(one, from) {
+      const away = Math.max(0.1, distance(one, from)), to = { x: (one.x - from.x) / away, z: (one.z - from.z) / away };
+      const next = walker.step({ x: one.x, z: one.z }, to, 0.6 / WALK_SPEED);
+      if (dry(next)) Object.assign(one, { x: next.x, z: next.z });
+      one.hurt = 1;
+      // Cios przerywa zamach, ale rozzłoszczone stworzenie zaraz wraca.
+      if (one.mood !== "retreat") { enter(one, "retreat"); one.time = PACE.retreat - 0.55; }
+      one.stamina = Math.max(one.stamina, 4);
+    },
+    setSlain(next) {
+      gone = next;
+      for (const one of all) {
+        const down = gone(one.spawn);
+        if (down && one.mood !== "dead") { enter(one, "dead"); if (!near.includes(one)) one.time = PACE.dead; }
+        else if (!down && one.mood === "dead") Object.assign(one, wake(one.spawn));
+      }
+    },
+    add(spawns) {
+      all = [...all, ...spawns.map(wake)];
+      this.setSlain(gone);
+      sinceLook = Infinity;
+    },
+  };
+}
+
+/** Gdy gracz jest tak blisko heksu, pojawiają się na nim stworzenia. */
+export const SPAWN_NEAR = 110;
+
+/** Stworzenia jednego heksu. Nie zmieniają numerów zwykłych rzeczy, bo są osobną listą. */
+export function spawnLand(land: Land, zone: number): Spawn[] {
+  const { biome, island } = zoneAt(zone), field = land.fields[zone]!, rng = createRng(land.seed * 13 + zone * 7717 + 5), spawns: Spawn[] = [];
+  const far = (p: Point, o: Point, away: number) => Math.hypot(p.x - o.x, p.z - o.z) > away;
+  const fits = (p: Point, hostile: boolean) => {
+    if (depthInZone(zone, p) < 4 || land.shapeAt(p.x, p.z) < 0.35 || land.ruins.some((ruin) => ruin.within(p, 6))) return false;
+    if (field.pond && !far(p, field.pond, POND.radius + 1)) return false;
+    return !hostile || (land.entrances.every((o) => far(p, o, ENTRANCE + 22)) && far(p, field.start, 60));
+  };
+  const add = (kind: CreatureId, p: Point) => spawns.push({ id: spawns.length, kind, zone, x: p.x, z: p.z });
+  const group = (kind: CreatureId, count: number, [low, high]: readonly [number, number]) => {
+    const hostile = creatures[kind].threat !== undefined;
+    for (let tries = 0; tries < 60; tries++) {
+      const p = { x: field.center.x + (rng() * 2 - 1) * APOTHEM, z: field.center.z + (rng() * 2 - 1) * APOTHEM * 1.15 };
+      if (depthInZone(zone, p) < 4) continue;
+      const shore = field.shoreAt(p.x, p.z);
+      if (shore < low || shore > high || !fits(p, hostile)) continue;
+      for (let n = 0; n < count; n++) {
+        const q = n === 0 ? p : { x: p.x + (rng() * 2 - 1) * 4, z: p.z + (rng() * 2 - 1) * 4 };
+        if (n === 0 || fits(q, hostile)) add(kind, q);
+      }
+      return;
+    }
+  };
+  for (const { kind, groups, size, shore } of habitats[biome]) {
+    // Na plaży, na której zaczyna się gra, nic nie atakuje.
+    if (field.wrecked && creatures[kind].threat) continue;
+    for (let n = 0; n < groups; n++) group(kind, size[0] + Math.floor(rng() * (size[1] - size[0] + 1)), shore);
+  }
+  if (island > 0 && biome === "jungle") for (let n = 0; n < JAGUARS; n++) group("jaguar", 1, [15, 1000]);
+  if (field.pond && !field.wrecked) for (let n = 0, angle = rng() * 6.28; n < CROCODILES; n++, angle += 2.6) {
+    const p = { x: field.pond.x + Math.sin(angle) * (POND.radius + 5), z: field.pond.z + Math.cos(angle) * (POND.radius + 5) };
+    if (fits(p, true)) add("crocodile", p);
+  }
+  return spawns;
+}
+
+/** Potwory z podziemi: każdy w innej części labiryntu i żaden tuż przy wejściu. */
+export function spawnInside(interior: Interior): Spawn[] {
+  const { size, isMaze, center, wayOut, kind, site } = interior, rng = createRng(interior.seed * 17 + 3), cells: Point[] = [], spawns: Spawn[] = [];
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) if (isMaze(i, j) && wayOut(center({ i, j })) >= 6 * TILE) cells.push(center({ i, j }));
+  for (const { kind: monster, count } of dwellers[kind]) for (let n = 0; n < count; n++) {
+    // W pierwszej jaskini jest ich mniej, bo trafia do niej gracz bez broni.
+    if (site === 0 && n * 2 >= count) break;
+    for (let tries = 0; tries < 40; tries++) {
+      const p = cells[Math.floor(rng() * cells.length)]!;
+      if (spawns.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < TILE * 2.5)) continue;
+      spawns.push({ id: spawns.length, kind: monster, x: p.x, z: p.z });
+      break;
+    }
+  }
+  return spawns;
+}

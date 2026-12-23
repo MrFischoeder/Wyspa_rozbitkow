@@ -17,6 +17,8 @@ import { createLandView, type LandView } from "./landMesh";
 import type { FieldItem } from "./fieldItems";
 import type { Interior } from "./interior";
 import { createInteriorMesh } from "./interiorMesh";
+import type { Animal } from "./creatures";
+import { createCreatureView } from "./creatureView";
 import type { Point } from "./hex";
 import { createItemMeshes, type ItemMeshes } from "./itemMeshes";
 import { palette } from "./palette";
@@ -74,6 +76,10 @@ export interface FieldView {
   setWork(work: { at: Point; chopping: boolean } | null, player?: Point): void;
   /** Przewraca ścięte drzewo i spełnia obietnicę, gdy upadnie. */
   fell(item: FieldItem, player: Point): Promise<void>;
+  /** Cios w stronę punktu. */
+  strike(from: Point, at: Point): void;
+  /** Stworzenia w pobliżu gracza, wołane co klatkę przed `render`. */
+  setCreatures(animals: readonly Animal[], fighting: boolean): void;
   /** Postać kładzie się spać albo wstaje. */
   setAsleep(on: boolean): void;
   remove(id: number): void;
@@ -87,6 +93,9 @@ const EYE = 1.7;
 /** Tak daleko kamera może się cofnąć w głąb ściany we wnętrzu. */
 const WALL_VIEW = 3.6;
 const CHOP_SECONDS = 0.55;
+/** W walce kamera przesuwa się w bok, żeby postać nie zasłaniała przeciwnika. */
+const SHOULDER = 1.15;
+const BLOW_SECONDS = 0.42;
 const FALL_SECONDS = 1.1;
 /** Sekundy kolejnych części nocnego ataku. */
 const ATTACK = { stare: 0.9, run: 1.5, retreat: 1.1 };
@@ -140,6 +149,10 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     ship.mesh.geometry.dispose();
     ship = null;
   };
+
+  const beasts = createCreatureView();
+  scene.add(beasts.object);
+  let animals: readonly Animal[] = [], blow = Infinity, shoulder = 0, leaning = 0;
 
   const castaway = createCastaway();
   castaway.group.scale.setScalar(0.92);
@@ -470,9 +483,17 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       last.x = player.x; last.z = player.z;
       stepWork(dt);
       stepAttack(dt);
+      if (blow < BLOW_SECONDS) {
+        blow += dt;
+        castaway.strike(Math.min(1, blow / BLOW_SECONDS));
+      }
+      beasts.update(animals, now, height, reducedMotion());
 
       const roof = cave?.ceilingAt(player.x, player.z) ?? 99, bottom = cave ? field.heightAt(player.x, player.z) : 0;
       look.set(player.x, Math.min(roof - 0.6, y + (under ? 0.35 : asleep ? 0.5 : EYE)), player.z);
+      leaning += (shoulder - leaning) * Math.min(1, dt * 3);
+      look.x += Math.cos(yaw) * leaning;
+      look.z -= Math.sin(yaw) * leaning;
       eye.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
       // Gdy za plecami jest skała, kamera podjeżdża bliżej, a potem powoli wraca.
       // We wnętrzu może wjechać w ścianę, bo ściany z tyłu są przezroczyste. Bez tego postać zasłaniałaby cały ekran.
@@ -555,6 +576,11 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       // W wodzie i na tratwie postać ma już swój kierunek.
       if (next && player && !ship && field.place !== "dive" && Math.hypot(next.at.x - player.x, next.at.z - player.z) > 0.1) castaway.group.rotation.y = Math.atan2(next.at.x - player.x, next.at.z - player.z);
     },
+    strike(from, at) {
+      blow = 0;
+      castaway.group.rotation.y = Math.atan2(at.x - from.x, at.z - from.z);
+    },
+    setCreatures: (next, fighting) => { animals = next; shoulder = fighting ? (field.place === "site" ? 0.75 : SHOULDER) : 0; },
     setAsleep(on) {
       if (asleep === on) return;
       asleep = on;

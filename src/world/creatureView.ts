@@ -1,0 +1,86 @@
+import { CircleGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, MeshBasicMaterial, MeshLambertMaterial, Object3D } from "three";
+import { creatures, type CreatureId } from "../game/data/creatures";
+import { creatureModels } from "../models/creatures";
+import { PACE, type Animal } from "./creatures";
+
+/** Najwyżej tylu przedstawicieli jednego gatunku widać naraz. */
+const MOST = 14;
+
+/** Wspólny materiał: kończyny ruszają się w shaderze, rany migają na czerwono, a oczy świecą. */
+function createSkin(): MeshLambertMaterial {
+  const skin = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  skin.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec4 limb;\nattribute float glow;\nattribute vec3 gait;\nvarying float vGlow;\nvarying float vHurt;")
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        vGlow = glow; vHurt = gait.z;
+        float bend = sin(gait.x) * limb.z * gait.y, co = cos(bend), si = sin(bend);
+        if (limb.w < 0.5) { vec2 arm = transformed.yz - limb.xy; transformed.yz = limb.xy + vec2(arm.x * co - arm.y * si, arm.x * si + arm.y * co); }
+        else { vec2 arm = transformed.xy - limb.xy; transformed.xy = limb.xy + vec2(arm.x * co - arm.y * si, arm.x * si + arm.y * co); }`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vGlow;\nvarying float vHurt;")
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow + vec3(0.75, 0.06, 0.03) * vHurt;");
+  };
+  return skin;
+}
+
+export interface CreatureView {
+  object: Group;
+  update(animals: readonly Animal[], now: number, heightOf: (animal: Animal) => number, still: boolean): void;
+}
+
+export function createCreatureView(): CreatureView {
+  const object = new Group(), skin = createSkin(), helper = new Object3D();
+  const flocks = new Map<CreatureId, { mesh: InstancedMesh; gait: InstancedBufferAttribute }>();
+  const shade = new InstancedMesh(new CircleGeometry(0.5, 12).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.26, depthWrite: false }), 60);
+  shade.frustumCulled = false;
+  shade.instanceMatrix.setUsage(DynamicDrawUsage);
+  object.add(shade);
+  const flockOf = (kind: CreatureId) => {
+    let flock = flocks.get(kind);
+    if (!flock) {
+      const geometry = creatureModels[kind](), gait = new InstancedBufferAttribute(new Float32Array(MOST * 3), 3).setUsage(DynamicDrawUsage) as InstancedBufferAttribute;
+      geometry.setAttribute("gait", gait);
+      const mesh = new InstancedMesh(geometry, skin, MOST);
+      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      flocks.set(kind, (flock = { mesh, gait }));
+      object.add(mesh);
+    }
+    return flock;
+  };
+  return {
+    object,
+    update(animals, now, heightOf, still) {
+      for (const { mesh } of flocks.values()) mesh.count = 0;
+      shade.count = 0;
+      for (const one of animals) {
+        const { kind } = one.spawn, { mesh, gait } = flockOf(kind), i = mesh.count;
+        if (i >= MOST) continue;
+        const ground = heightOf(one), { flies } = creatures[kind], fast = Math.min(1, one.speed / 2.5), dying = one.mood === "dead" ? Math.min(1, one.time / 0.6) : 0;
+        const bob = still ? 0 : flies && one.lift > 0.1 ? Math.sin(now * 3 + one.spawn.id) * 0.12 : Math.abs(Math.sin(one.stride)) * 0.05 * fast + (one.speed === 0 ? Math.sin(now * 1.8 + one.spawn.id) * 0.008 : 0);
+        // Zamach: najpierw cofnięcie, potem rzut do przodu.
+        const swing = one.mood === "lunge" ? one.time / PACE.lunge : 0, thrust = still ? 0 : swing < 0.6 ? -swing * 0.35 : (swing - 0.6) * 1.9;
+        helper.position.set(one.x + Math.sin(one.heading) * thrust, ground + one.lift * (1 - dying) + bob + dying * 0.12 - Math.max(0, one.mood === "dead" ? one.time - PACE.dead + 0.9 : 0) * 0.6, one.z + Math.cos(one.heading) * thrust);
+        // Pokonane przewraca się na bok i po chwili znika pod ziemią. Szkielet i mumia padają na twarz.
+        helper.rotation.set(one.mood === "alert" && !still ? -0.12 : swing > 0.6 ? 0.2 : 0, one.heading, dying * (Math.PI / 2) * (one.spawn.id % 2 ? 1 : -1), "YXZ");
+        helper.scale.setScalar(1);
+        helper.updateMatrix();
+        mesh.setMatrixAt(i, helper.matrix);
+        const wings = flies && one.lift > 0.1 && !still;
+        gait.setXYZ(i, wings ? now * 15 + one.spawn.id : one.stride, dying ? 0 : wings ? 0.8 : flies ? 0 : Math.min(1, one.speed / 0.8), one.hurt);
+        mesh.count++;
+        if (shade.count < 60 && !dying && !one.level) {
+          helper.position.set(one.x, ground + 0.06, one.z);
+          helper.rotation.set(0, 0, 0);
+          helper.scale.setScalar(kind === "crab" || kind === "parrot" ? 0.5 : kind === "crocodile" ? 1.9 : kind === "wildBoar" || kind === "jaguar" || kind === "giantSpider" ? 1.5 : 1);
+          helper.updateMatrix();
+          shade.setMatrixAt(shade.count++, helper.matrix);
+        }
+      }
+      for (const { mesh, gait } of flocks.values()) { mesh.visible = mesh.count > 0; mesh.instanceMatrix.needsUpdate = true; gait.needsUpdate = true; }
+      shade.instanceMatrix.needsUpdate = true;
+      shade.visible = shade.count > 0;
+    },
+  };
+}
