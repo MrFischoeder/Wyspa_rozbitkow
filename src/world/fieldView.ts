@@ -4,13 +4,14 @@ import { createCastaway, type DivingGear, type LightSource } from "../models/obj
 import { doorstep, isEntrance, type Block, type Walker } from "./walker";
 import type { ItemId } from "../game/data/items";
 import type { AnimalId } from "../game/data/animals";
-import type { Dropped, GameState, HousePlan, Place, Position, Raft, RaftPlan } from "../game/state";
+import type { Dropped, GameState, HousePlan, Place, Position, Raft, RaftPlan, Store } from "../game/state";
 import { standHouse, wholeHouse, type HouseMesh } from "./houseMesh";
 import { levelGround, type Home } from "./home";
 import { createAnimal } from "../models/animals";
 import { createRaft, helmOf, wholeRaft } from "../models/boats";
 import { builtTraits } from "../game/raftPlan";
 import { lie } from "./shore";
+import { storeModels } from "../models/stores";
 import { createCampView } from "./campView";
 import { daylightAt, type Daylight } from "./daylight";
 import { WADE_DEPTH, type Land } from "./field";
@@ -53,6 +54,8 @@ export interface FieldView {
   setBackpack(on: boolean): void;
   setCamp(state: GameState, blocks: readonly Block[]): void;
   /** Przezroczysty podgląd domu na ziemi: zielony, gdy można go tu postawić. Null go chowa. */
+  /** Rzecz, którą gracz właśnie pcha: osobna siatka zamiast tej w obozie. Null ją odkłada, a obóz trzeba potem pokazać od nowa. */
+  setLoad(thing: { store: Store } | { raft: Raft } | null): void;
   preview(plan: HousePlan | RaftPlan | null, place?: Omit<Place, "zone">, ok?: boolean): void;
   /** Obraca kamerę w stronę punktu. */
   lookAt(from: Point, to: Point): void;
@@ -159,7 +162,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   let deep: DiveMesh | null = null, diving: { boat: Raft | null; gear: DivingGear } = { boat: null, gear: { snorkel: false, tank: false, fins: false } }, tilt = 0, depthBefore = 0;
   const domeAir = new Color(palette.skyLight), domeSea = new Color(palette.seaShallow), waterNear = new Color(palette.waterNear), waterFar = new Color(palette.waterFar);
   let ship: { raft: Raft; helm: ReturnType<typeof helmOf>; size: number; mesh: Mesh; voyage: Voyage; lean: number; spray: Spray } | null = null;
-  let copter: Group | null = null;
+  let copter: Group | null = null, load: { mesh: Mesh; at: Place } | null = null;
   const hullMaterial = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const leaveShip = () => {
     if (!ship) return;
@@ -306,6 +309,23 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         scene.add(made.mesh);
       }
       drawn.x = shaded.x = Infinity;
+    },
+    setLoad(next) {
+      if (!next) {
+        if (load) { scene.remove(load.mesh); load.mesh.geometry.dispose(); load = null; castaway.relax(); shaded.x = Infinity; }
+        return;
+      }
+      const raft = "raft" in next ? next.raft : null, place = raft ?? (next as { store: Store }).store;
+      if (!load) {
+        load = { mesh: new Mesh(raft ? createRaft(raft, true) : storeModels[(place as Store).kind](), hullMaterial), at: place };
+        load.mesh.castShadow = load.mesh.receiveShadow = true;
+        scene.add(load.mesh);
+      }
+      if (load.at.x !== place.x || load.at.z !== place.z) shaded.x = Infinity;
+      load.at = place;
+      const laid = raft ? lie(field, raft.plan, raft) : null;
+      load.mesh.position.set(place.x, laid?.y ?? walker.footing(place), place.z);
+      load.mesh.rotation.set(laid?.pitch ?? 0, place.turn, laid?.roll ?? 0, "YXZ");
     },
     preview(plan, place, ok) {
       if (ghost && ghost.plan !== plan) {
@@ -513,7 +533,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         if (!aiming && sideways > 0.001 && Math.abs(turn) < 2.2) yaw += turn * Math.min(1, dt * 0.9) * Math.min(1, sideways / dt / 3);
       } else if ((moved > 0.001 || afloat) && !ship) {
         const facing = Math.atan2(player.x - last.x, player.z - last.z), moving = moved > 0.001;
-        if (moving && Number.isFinite(facing) && last.x !== Infinity) turnTo(facing, Math.min(1, dt * (afloat ? 6 : 12)));
+        if (moving && !load && Number.isFinite(facing) && last.x !== Infinity) turnTo(facing, Math.min(1, dt * (afloat ? 6 : 12)));
         if (afloat) {
           // W ruchu postać leży na wodzie, a w miejscu utrzymuje się na niej prawie pionowo, z głową nad powierzchnią.
           tilt += ((moving ? 1.3 : 0.25) - tilt) * Math.min(1, dt * 4);
@@ -531,6 +551,11 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         const behind = castaway.group.rotation.y + Math.PI - yaw, turn = Math.atan2(Math.sin(behind), Math.cos(behind));
         if (!aiming && Math.abs(turn) < 2.2) yaw += turn * Math.min(1, dt * 0.9) * Math.min(1, moved / dt / 3);
       } else if (!work) castaway.pose(null);
+      if (load && moved <= 0.001) castaway.pose(null);
+      if (load) {
+        turnTo(Math.atan2(load.at.x - player.x, load.at.z - player.z), Math.min(1, dt * 10));
+        castaway.shove();
+      }
       if (aiming) { castaway.group.rotation.y = yaw + Math.PI; castaway.aim(aiming.item, aiming.draw); }
       last.x = player.x; last.z = player.z;
       stepWork(dt);

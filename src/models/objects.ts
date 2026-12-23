@@ -177,6 +177,8 @@ export interface Castaway {
   group: Group;
   /** Faza kroku. `null` oznacza, że postać stoi. */
   pose(stride: number | null): void;
+  /** Pchanie: obie ręce przed sobą i tułów pochylony. Wołane po `pose`. */
+  shove(): void;
   /** Skradanie: ugięte nogi i pochylony tułów. */
   crouch(on: boolean): void;
   /** Zamach siekierą, od 0 do 1. */
@@ -399,6 +401,11 @@ export function createCastaway(): Castaway {
       legs[0]!.rotation.x = swing * 0.4 - 0.95; legs[1]!.rotation.x = -swing * 0.4 + 0.25;
       body.position.y = -0.2;
       body.rotation.x = 0.42;
+    },
+    shove() {
+      for (const arm of arms) arm.rotation.set(-1.35, 0, 0);
+      body.rotation.x = 0.3;
+      if (armed) armed.mesh.visible = false;
     },
     crouch(on) {
       crouched = on;

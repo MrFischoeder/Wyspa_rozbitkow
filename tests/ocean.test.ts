@@ -80,7 +80,7 @@ describe.each([7, 42, 1234])("morze z seedem %i", (seed) => {
         const place = walker.clearSpot(spot, { x: Math.sin(angle), z: Math.cos(angle) }, Math.min(4, traitsOf(plan).radius)) ?? spot;
         walker.setBlocks(raftBlocks({ ...raft, ...place, turn: angle }, 0));
         const player = besideBoat(walker, place, angle);
-        expect(land.heightAt(player.x, player.z)).toBeGreaterThan(0.3);
+        expect(land.heightAt(player.x, player.z)).toBeGreaterThan(-0.2);
         expect(Math.hypot(player.x - place.x, player.z - place.z)).toBeLessThan(12);
         // Kamera za plecami, zwrócona w głąb lądu, nie może wejść w żagiel.
         const eye = { x: player.x + Math.sin(angle) * 6.4, z: player.z + Math.cos(angle) * 6.4 };

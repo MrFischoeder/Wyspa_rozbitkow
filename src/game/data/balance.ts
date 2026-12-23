@@ -157,3 +157,6 @@ export const DIVE = {
   /** O tyle szybciej pływa się w płetwach. */
   fins: 1.4,
 };
+
+/** Pchanie: ciężar pojemnika, jednego zajętego miejsca, tratwy i jednej jej części. Stamina jest za metr. */
+export const HAUL = { store: 2.4, slot: 0.12, raft: 1, piece: 0.12, slows: 0.35, stamina: 1.1, most: 9 };

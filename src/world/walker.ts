@@ -42,7 +42,7 @@ export interface Walker {
   /** Wąż albo pułapka, na którą gracz właśnie nadepnął. */
   hazardAt(from: Position): (FieldItem & { kind: HazardKind }) | null;
   /** Suche miejsce bez przeszkód przy krawędzi, najbliżej podanego punktu. */
-  arrival(wish: Position): Position;
+  arrival(wish: Position, lowest?: number): Position;
   /** Czy punkt leży w dużej skale. Kamera nie może tam stanąć. */
   insideRock(x: number, y: number, z: number): boolean;
   /** Czy w tym punkcie zatrzymuje się pocisk: grunt, skała, mur, pień drzewa albo budowla. */
@@ -66,6 +66,8 @@ export interface Walker {
   siteProblem(plan: HousePlan, place: Omit<Place, "zone">, except?: House): SiteProblem | null;
   /** Drzewa, skały i budowle wokół miejsca, do sprawdzenia, czy coś się tam zmieści. */
   obstacles(place: Point, except?: { house?: House; raft?: number }): Obstacle[];
+  /** Czy w kole stoi inna budowla albo pojemnik z parteru. `counts` może pominąć część z nich. */
+  blockAt(p: Point, radius: number, counts?: (o: Point) => boolean): boolean;
   /** Budowle gracza, na które nie da się wejść. */
   setBlocks(blocks: readonly Block[]): void;
   /** Usuwa rzecz z mapy razem z jej kolizją. */
@@ -207,7 +209,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       return best;
     },
     hazardAt: (from) => (from.level ? [] : around(from)).filter(isHazard).find((o) => Math.hypot(o.x - from.x, o.z - from.z) < HAZARD_REACH) ?? null,
-    arrival(wish) {
+    arrival(wish, lowest = 0.3) {
       if (homes.some((home) => home.floorAt(wish) !== null)) return settle(wish);
       // Na ruinach wolno stanąć wszędzie, gdzie nie ma ściany.
       if (ruinTop(wish) !== null) return { x: wish.x, z: wish.z };
@@ -216,7 +218,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
         const count = Math.max(1, Math.round(r * 2));
         for (let i = 0; i < count; i++) {
           const angle = (i / count) * Math.PI * 2, p = { x: wish.x + Math.cos(angle) * r, z: wish.z + Math.sin(angle) * r };
-          if (field.margin(p) >= field.inset && field.heightAt(p.x, p.z) > 0.3 && !inHouse(p, BODY + 0.3) && ruinsAt(p).every((ruin) => ruin.distance(p) > BODY + 0.1) && ![...around(p).filter(isObstacle), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + BODY + 0.3)) return p;
+          if (field.margin(p) >= field.inset && field.heightAt(p.x, p.z) > lowest && !inHouse(p, BODY + 0.3) && ruinsAt(p).every((ruin) => ruin.distance(p) > BODY + 0.1) && ![...around(p).filter(isObstacle), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + BODY + 0.3)) return p;
         }
       }
       return { x: wish.x, z: wish.z };
@@ -259,6 +261,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     footing: (p) => floorAt(p) ?? groundAt(p),
     siteProblem: (plan, place, except) => siteProblem(field, plan, place, obstacles(place, { house: except })),
     obstacles,
+    blockAt: (p, radius, counts = () => true) => blocks.some((o) => !o.level && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius && counts(o)),
     setBlocks: (next) => { blocks = next; },
     remove: (id) => { removed.add(id); },
   };

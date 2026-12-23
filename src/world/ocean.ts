@@ -107,15 +107,17 @@ export function seaward({ shoreAt }: Pick<Ocean, "shoreAt">, p: Point): number {
   return Math.atan2(shoreAt(p.x - reach, p.z) - shoreAt(p.x + reach, p.z), shoreAt(p.x, p.z - reach) - shoreAt(p.x, p.z + reach));
 }
 
+/** Tratwa osiada tuż przy wodzie, więc gracz może stanąć po kostki w wodzie. */
+const SHALLOW = -0.15;
 /** Gdzie staje gracz po przybiciu: na lądzie, z boku łodzi, żeby żagiel nie zasłaniał kamery za plecami. `angle` to kierunek w stronę morza. */
 export function besideBoat(walker: Walker, boat: Point, angle: number, camera = 6.4): Point {
   const sin = Math.sin(angle), cos = Math.cos(angle);
   for (const inland of [4, 6, 2, 8]) for (const aside of [6.5, -6.5, 8, -8, 5, -5]) {
-    const wish = { x: boat.x - sin * inland + cos * aside, z: boat.z - cos * inland - sin * aside }, spot = walker.arrival(wish);
+    const wish = { x: boat.x - sin * inland + cos * aside, z: boat.z - cos * inland - sin * aside }, spot = walker.arrival(wish, SHALLOW);
     const eye = { x: spot.x + sin * camera, z: spot.z + cos * camera };
     if (Math.hypot(spot.x - wish.x, spot.z - wish.z) < 0.5 && Math.hypot(eye.x - boat.x, eye.z - boat.z) > 3.5 && !walker.insideRock(eye.x, 1.6, eye.z)) return spot;
   }
-  return walker.arrival({ x: boat.x - sin * 5, z: boat.z - cos * 5 });
+  return walker.arrival({ x: boat.x - sin * 5, z: boat.z - cos * 5 }, SHALLOW);
 }
 
 export interface Voyage {

@@ -415,13 +415,24 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
    - Harpun jest na linie, zawsze wraca i działa w wodzie: odgania rekina, zabija barakudy i mureny.
    - Rzucona pochodnia pali się 45 minut, oświetla miejsce i odstrasza zwierzęta. Spadający kamień ściąga uwagę wrogów, więc da się ich odciągnąć.
    - Niegroźnych zwierząt nie da się upolować: strzał tylko je płoszy.
-2. **v0.45.0: pchanie i przesuwanie rzeczy**, na przykład spychanie tratwy na wodę.
+2. **v0.45.0: pchanie i przesuwanie rzeczy (zrobione)**, na przykład spychanie tratwy na wodę.
+   - Przy koszu, skrzyni, łóżku i tratwie jest przycisk „Przesuń”. Złapana rzecz idzie razem z graczem: przodem się ją pcha, a tyłem ciągnie.
+   - Im cięższa rzecz, tym wolniej idzie i tym więcej bierze staminy. Pełna skrzynia i duża tratwa są cięższe.
+   - Tratwa nie wypływa już sama. Trzeba ją zepchnąć, aż cały pokład będzie na wodzie, i dopiero wtedy można wypłynąć. Po rejsie osiada tuż przy brzegu.
+   - Drzewa, skały i budowle zatrzymują pchaną rzecz, a skrzynia przechodzi przez drzwi domu.
 3. **v0.46.0: trudniejszy maszt radiowy.** Kable i ciężkie metalowe elementy konstrukcyjne, które trzeba holować z innych wysp.
 4. **v0.47.0: rozwinięte gotowanie i konserwowanie jedzenia.**
 5. **v0.48.0: łączenie i rozbudowa budynków.** Dom postawiony przy domu łączy się z nim i da się przejść z jednego do drugiego. Okna i drzwi można wstawić osobno w ścianę gotowej bryły, także między dwoma pokojami. Budynki mogą być wyższe niż jedno piętro, więc da się zbudować wieżę, a na górę prowadzą też drabiny.
 6. **v0.49.0: łączenie tratw i chodzenie po pokładzie.** Dwie tratwy ustawione obok siebie można połączyć w jedną większą. Po dużej tratwie chodzi się także na morzu, łowi z niej ryby i rzuca włócznią.
-7. **v0.50.0: co się dzieje, gdy postać padnie.** Dziś to koniec gry. Propozycja: postać traci przytomność i budzi się po kilku godzinach w swoim obozie (albo na plaży, gdy obozu nie ma), osłabiona. Część rzeczy zostaje w torbie tam, gdzie padła, i można po nią wrócić. To działa tak samo dla jednego gracza i dla wielu, bo nikt nie traci wyspy ani budowli. Śmierć na stałe może być osobnym, trudniejszym trybem do wyboru na początku gry. Ten etap jest przed erupcjami, żeby pechowy kamień nie kończył gry.
+7. **v0.50.0: śmierć do wyboru.** Na początku nowej gry gracz wybiera zasadę (decyzja właściciela; utraty przytomności ma nie być):
+   - **śmierć na stałe:** koniec gry, jak dotąd,
+   - **kolejny rozbitek:** nowa postać pojawia się na plaży, a wyspa, budowle i zapasy zostają.
+   - W obu trybach rozbitek zaczyna w pozycji leżącej na plaży, jakby morze go właśnie wyrzuciło, i dopiero wstaje.
+   - Ten etap jest przed erupcjami, a zasada kolejnego rozbitka ma pasować też do trybu dla wielu graczy.
 8. **v0.51.0: wulkan, stacja badawcza i erupcje.** Na jednej wyspie, nie na głównej, stoi wulkan, do którego trudno się dostać. Przy nim jest stacja geologiczna, częściowo zrujnowana i zasypana pyłem, do przeszukania. Co jakiś czas wulkan wybucha i na okoliczne wyspy losowo spadają kamienie, które mogą trafić także w dom gracza. Zasady równowagi: erupcje są rzadkie, wcześniej ostrzega drżenie ziemi i dym, kamienie widać przed upadkiem, a uszkodzoną część domu da się naprawić.
+9. **v0.52.0: widok z oczu postaci i przebudzenie.** Grę można przełączać między widokiem zza pleców a widokiem z oczu postaci. Przebudzenie na plaży widać z oczu rozbitka: mruga, a rozmyte kształty i kolory powoli nabierają ostrości. Samo przebudzenie powstaje razem z leżącym rozbitkiem z punktu 7.
+10. **v0.53.0: pełne zużywanie się narzędzi i broni.** Podstawa działa od v0.24.0. Dojdzie widoczny stan trzymanej rzeczy, słabsze ciosy zużytą bronią, ostrzeżenie przed złamaniem oraz ostrzenie i naprawa.
+11. **v0.54.0: pancerze.** Ze skór i innych materiałów. Nosi się je na sobie, zmniejszają rany i też się zużywają.
 
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 

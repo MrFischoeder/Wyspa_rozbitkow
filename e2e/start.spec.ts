@@ -1,5 +1,5 @@
 import { milestoneIds } from "../src/game/data/milestones";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { zoneCenter, zones } from "../src/game/data/zones";
 import { openSeaAt, wrecks } from "../src/game/data/wrecks";
 import { sites } from "../src/game/data/sites";
@@ -402,7 +402,7 @@ test("plan, budowa i rozbudowa tratwy", async ({ page }, info) => {
     await expect(page.locator("#work")).toBeHidden({ timeout: 45_000 });
   }
   await expect(page.locator("#log")).toContainText("Tratwa już pływa", { timeout: 45_000 });
-  await expect(page.locator("#action")).toContainText("Wypłyń", { timeout: 45_000 });
+  await expect(page.locator("#action")).toContainText("Zepchnij", { timeout: 45_000 });
   // Rozbudowa o żagiel i dodatkowe pole.
   await page.locator("#bag-open").click();
   await page.locator("#tab-boats").click();
@@ -458,13 +458,55 @@ test("plecak, skrzynia i przekładanie rzeczy", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
+/** Spycha tratwę z plaży, aż zacznie pływać, i wypływa. */
+const setSail = async (page: Page, shot?: () => Promise<unknown>, start?: Locator) => {
+  const action = page.locator("#action"), body = page.locator("body");
+  if (start) await start.click();
+  else {
+    await expect(action).toContainText("Zepchnij", { timeout: 45_000 });
+    await action.click();
+  }
+  await expect(body).toHaveAttribute("data-haul", "raft:0");
+  await expect(action).toContainText("Puść");
+  // Bez sił postać puszcza tratwę, więc czasem trzeba odpocząć i złapać ją znowu.
+  await expect(async () => {
+    if (await action.filter({ hasText: "Zepchnij" }).isVisible()) await action.click({ timeout: 1000 });
+    await page.keyboard.down("KeyW");
+    await page.waitForTimeout(1200);
+    await shot?.();
+    shot = undefined;
+    await page.keyboard.up("KeyW");
+    await expect(action).toContainText("Wypłyń", { timeout: 300 });
+  }).toPass({ timeout: 90_000, intervals: [100] });
+  await action.click();
+};
+test("skrzynię można złapać, przesunąć i puścić", async ({ page }, info) => {
+  const errors = collectErrors(page), haul = page.locator("#haul"), { x, z } = toLand(9), at = { x: slipway.x + x, z: slipway.z + z };
+  // Po wczytaniu gracz patrzy pod kątem 200 stopni.
+  const way = (200 * Math.PI) / 180 + Math.PI;
+  await resume(page, { position: at, stores: [{ kind: "chest", zone: 0, x: at.x + Math.sin(way) * 1.3, z: at.z + Math.cos(way) * 1.3, turn: 0, items: [{ id: "wood", quantity: 3 }] }] });
+  await expect(haul).toBeVisible();
+  expect((await haul.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await haul.click();
+  await expect(page.locator("body")).toHaveAttribute("data-haul", "store:0");
+  const from = await position(page), away = async () => { const to = await position(page); return Math.hypot(to[0] - from[0], to[1] - from[1]); };
+  await expect(async () => {
+    for (const key of ["KeyW", "KeyS", "KeyA"]) if ((await away()) < 1) { await page.keyboard.down(key); await page.waitForTimeout(1500); await page.keyboard.up(key); }
+    expect(await away()).toBeGreaterThan(1);
+  }).toPass({ timeout: 40_000 });
+  await page.screenshot({ path: `test-results/pchanie-skrzyni-${info.project.name}.png` });
+  // Skrzynia jest dalej tuż przy graczu, z zawartością.
+  await page.locator("#action").click();
+  await expect(page.locator("body")).toHaveAttribute("data-haul", "");
+  await expect(page.locator("#action")).toContainText("Skrzynia 1/16");
+  expect(errors).toEqual([]);
+});
 test("rejs tratwą i przybicie do innej wyspy", async ({ page }, info) => {
   const errors = collectErrors(page);
   const shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
   const spot = createWalker(field, items).clearSpot(beach, { x: -1, z: 0 }, 2)!;
   await resume(page, { boats: [raftOf("small", { ...spot, turn: -1.5 })] });
-  await expect(page.locator("#action")).toContainText("Wypłyń", { timeout: 45_000 });
-  await page.locator("#action").click();
+  await setSail(page, () => shot("pchanie-tratwy"));
   await expect(page.locator("body")).toHaveAttribute("data-sailing", "0", { timeout: 40_000 });
   await expect(page.locator("#fade")).not.toHaveClass("on");
   await expect(page.getByRole("heading", { name: "Otwarte morze" })).toBeVisible();
@@ -491,7 +533,7 @@ test("rejs tratwą i przybicie do innej wyspy", async ({ page }, info) => {
   await expect(page.locator("#fade")).not.toHaveClass("on");
   await expect(page.locator("#minimap")).toBeHidden();
   // Łódź stoi obok i czeka.
-  await expect(page.locator("#action")).toContainText(/Wypłyń|Podnieś/, { timeout: 45_000 });
+  await expect(page.locator("#action")).toContainText(/Zepchnij|Podnieś/, { timeout: 45_000 });
   await page.waitForTimeout(1200);
   await shot("nowa-wyspa");
   expect(errors).toEqual([]);
@@ -1208,7 +1250,7 @@ test("kadłub łodzi i silnik z paliwem", async ({ page }, info) => {
   await page.locator("#plan-close").click();
   if (!(await panel.isVisible())) await page.locator("#bag-open").click();
   await page.locator("#tab-boats").click();
-  await page.getByRole("button", { name: "Wypłyń" }).click();
+  await setSail(page, undefined, page.getByRole("button", { name: "Wypłyń" }));
   await expect(page.locator("#notice")).toContainText("⛽", { timeout: 45_000 });
   await page.screenshot({ path: `test-results/kadlub-${info.project.name}.png` });
   expect(errors).toEqual([]);

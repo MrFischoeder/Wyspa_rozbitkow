@@ -224,6 +224,7 @@ body.placing :is(#sleep, #bag-open) { display: none; }
 .fishing :is(#stick, #sleep, #bag-open, #minimap, #messages) { visibility: hidden; }
 /* Celowanie: krąg zwęża się razem z naciągiem, a na celu robi się czerwony. */
 #aim { position: fixed; right: calc(env(safe-area-inset-right) + 144px); bottom: calc(var(--bottom) + 46px); min-height: 48px; padding: 0 12px; border-radius: 10px; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); font-weight: 700; }
+#haul { position: fixed; right: calc(env(safe-area-inset-right) + 144px); bottom: calc(var(--bottom) + 104px); min-height: 48px; padding: 0 12px; border-radius: 10px; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); font-weight: 700; }
 #aim[aria-pressed="true"] { background: var(--ink); color: #ffd257; }
 #sight { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
 #sight::before { content: ""; position: absolute; left: -2.5px; top: -2.5px; width: 5px; height: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.65); }
@@ -234,4 +235,4 @@ body.placing :is(#sleep, #bag-open) { display: none; }
 #sneak { position: fixed; right: calc(env(safe-area-inset-right) + var(--edge)); top: calc(var(--top) + 198px); min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--paper); color: var(--ink); font-weight: 700; }
 #sneak[aria-pressed="true"] { background: var(--ink); color: #ffd257; }
 #action.charged { background: #ff8a3c; }
-:is(.cinematic, .asleep, .placing, .fishing) :is(#sneak, #dodge, #aim, #sight) { display: none; }
+:is(.cinematic, .asleep, .placing, .fishing) :is(#sneak, #dodge, #aim, #sight, #haul) { display: none; }
