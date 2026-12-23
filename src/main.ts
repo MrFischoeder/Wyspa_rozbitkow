@@ -3,7 +3,7 @@ import { crops, WELL } from "./game/data/crops";
 import { drinkFromWell, emptyBed, harvest, isThirsty, plant, plantable, waterBeds } from "./game/garden";
 import { daysLeft, isRipe } from "./game/growth";
 import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, leaveSite, paddle, drawWater, stepOn, wait, walk } from "./game/actions";
-import { POWER, CAMP_RANGE, CLOCK, COLLECTOR, DIVE, LIGHT, SEA, SLEEP, TIRED_SPEED, WORK } from "./game/data/balance";
+import { POWER, CAMP_RANGE, CLOCK, COLLECTOR, DIVE, LIGHT, SEA, SLEEP, TIRED_SPEED, WORK, TOW } from "./game/data/balance";
 import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores } from "./game/data/stores";
 import { insideKey, siteAt, sites } from "./game/data/sites";
@@ -57,6 +57,7 @@ import { bedDepth, createDiver, createUnderwater, type Diver, type Point3 } from
 import { createOcean, DIVE_RANGE, SWIM_DIVE, DOCK, islandCenters, launchPoint, nearestShore, besideBoat, seaward, steer, type Voyage } from "./world/ocean";
 import { scatterAll } from "./world/scatter";
 import { beachRaft, boxFits, isAfloat, raftFits } from "./world/hauling";
+import { castUp, hitch, segmentNearby, towedTraits, unhitch } from "./game/towing";
 import { haulPace, shiftLoad, strain, weightOf, type Load } from "./game/hauling";
 import { raftBlocks, shoreProblem, type ShoreProblem } from "./world/shore";
 import { createWalker, doorstep, isEmptied, isEntrance, SWIM_PACE, WALK_SPEED, type Block, type Target } from "./world/walker";
@@ -583,6 +584,19 @@ function start(): void {
     view.lookAt(player, { x: player.x + sin, z: player.z + cos });
     hud.say("💪 Pchaj tratwę w stronę wody.");
   }
+  /** Przywiązuje segment masztu do tratwy obok. */
+  async function tie(): Promise<void> {
+    const result = await toil("Wiążesz linę…", TOW.work, () => hitch(state), boatNearby(state)?.boat ?? player, true);
+    if (result && apply(result)) showCamp();
+  }
+  async function untie(): Promise<void> {
+    if (busy) return;
+    const spot = mainland.walker.storeSpot(player, inFront(), stores.girder.size);
+    panel.close();
+    if (!spot) return hud.say("Za ciasno. Stań tak, żeby przed tobą było wolne miejsce.");
+    const result = await toil("Odwiązujesz linę…", TOW.work, () => unhitch(state, { x: spot.x, z: spot.z, turn: Math.atan2(spot.x - player.x, spot.z - player.z) }), spot, true);
+    if (result && apply(result)) showCamp();
+  }
   async function putToSea(): Promise<void> {
     const near = boatNearby(state);
     if (busy || !near) return;
@@ -817,6 +831,7 @@ function start(): void {
     planRaft: () => { if (busy) return; panel.close(); planner.open(raftSheet(boatNearby(state)?.boat ?? null)); },
     raftProblem: () => (state.sailing !== null ? "atSea" : state.site !== null ? "insideSite" : null),
     embark: () => { panel.close(); void putToSea(); },
+    untie: () => void untie(),
     repairProblem: () => problemOf(repairBoat(state)),
     repair: () => void build("Naprawiasz kadłub", WORK.repair, () => repairBoat(state)),
     packProblem: (id) => problemOf(packFood(state, id)),
@@ -946,7 +961,7 @@ function start(): void {
       const result = await toil("Pijesz…", WORK.drink, () => drink(state), item);
       return void (result && apply(result));
     }
-    const kind = item.kind as NodeKind, node = inGame(item, kind), { action: verb, work: effort } = gatherNodes[kind];
+    const kind = item.kind as NodeKind, node = { ...inGame(item, kind), at: { x: item.x, z: item.z, turn: item.turn } }, { action: verb, work: effort } = gatherNodes[kind];
     const result = await toil(`${verb}: ${gatherNodes[kind].name}`, effort, () => gather(state, node), item, isTree(kind));
     if (!result) return;
     busy = action.disabled = true;
@@ -957,6 +972,7 @@ function start(): void {
       under?.diver.remove(item.id);
     }
     apply(result);
+    if (gatherNodes[kind].leaves) showCamp();
     busy = action.disabled = false;
   }
 
@@ -1278,6 +1294,8 @@ function start(): void {
       return store && stores[store.kind].slots > 0 && (store.level ?? 0) === (player.level ?? 0) && distanceTo(store) < stores[store.kind].size + OPENING;
     });
     if (box) return { verb: "Otwórz", detail: `${box.name} ${slotsUsed(box.items)}/${box.slots}`, run: () => panel.open("bag") };
+    const steel = segmentNearby(state);
+    if (steel >= 0 && distanceTo(state.stores[steel]!) < stores.girder.size + OPENING && !problemOf(hitch(state))) return { verb: "Przywiąż", detail: "Segment do tratwy · 1 lina", run: () => void tie() };
     const index = houseNearby(state), house = state.houses[index], pieces = house ? nextPieces(state, house) : [];
     if (pieces.length) {
       const { work: effort } = houseCost(house!, pieces), { name } = pieceType(pieces[0]!.kind, materialOf(house!.plan));
@@ -1465,7 +1483,7 @@ function start(): void {
     } else if (voyage && state.sailing !== null) {
       const way = free ? view.toWorld(wish.x, wish.y) : { x: 0, z: 0 }, raft = state.boats[state.sailing]!;
       if (free) {
-        const traits = builtTraits(raft);
+        const traits = towedTraits(raft);
         let hit = 0;
         for (let left = dt; left > 0; left -= 0.05) {
           const step = steer(voyage, way, Math.min(left, 0.05), traits, sea);
@@ -1561,6 +1579,12 @@ function start(): void {
     aim(now);
     if (outdated && !busy) refresh();
     // Łódź mogła zatonąć w tej klatce.
+    // Po zatonięciu holowane segmenty masztu lądują na brzegu obok rozbitka.
+    if (state.adrift && free && !busy && !voyage && state.sailing === null && state.site === null && !state.swimming) {
+      const spot = mainland.walker.clearSpot(player, inFront(), stores.girder.size + 0.6) ?? player;
+      state = castUp(state, { x: spot.x, z: spot.z, turn: 0.6 });
+      showCamp();
+    }
     if (voyage && state.sailing === null && !busy && state.status === "playing") void washAshore();
     if (farewell) {
       farewell.time = Math.min(1, farewell.time + dt / SAIL_SECONDS);

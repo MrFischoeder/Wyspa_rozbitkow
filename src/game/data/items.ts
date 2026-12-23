@@ -3,7 +3,7 @@ import type { NodeKind } from "./nodes";
 export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "meat" | "roastMeat" | "cannedFood" | "medkit"
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
-  | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "wire" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
+  | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
   | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "fins" | "backpack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map";
 
@@ -86,6 +86,7 @@ export const items: Record<ItemId, Item> = {
   brokenEngine: { name: "Uszkodzony silnik", icon: "🛞", category: "material", stack: 1, purpose: "Da się go naprawić w kuźni." },
   fuel: { name: "Kanister paliwa", icon: "⛽", category: "material", stack: 4, purpose: "Do silnika tratwy. Wlewa się sam, gdy bak jest pusty." },
   wire: { name: "Przewód", icon: "🔌", category: "material", stack: 20, purpose: "Na panel słoneczny, lampę, pompę, maszt i radiostację." },
+  cable: { name: "Gruby kabel", icon: "🧵", category: "material", stack: 6, purpose: "Na maszt radiowy. Skręcisz go z przewodów w warsztacie." },
   electronics: { name: "Elektronika", icon: "💾", category: "material", stack: 6, purpose: "Do urządzeń na prąd. Jest w konsolach przy wrakach. Na panel, maszt i radiostację razem trzeba 4." },
   brokenPanel: { name: "Uszkodzony panel", icon: "🔲", category: "material", stack: 1, purpose: "Po naprawie ładuje akumulator w obozie." },
   brokenRadio: { name: "Uszkodzone radio", icon: "📻", category: "material", stack: 1, purpose: "Po naprawie stanie się radiostacją i wezwie ratunek." },

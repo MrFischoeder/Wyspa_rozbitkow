@@ -11,10 +11,10 @@ export interface Load { kind: "store" | "raft"; index: number }
 export function weightOf(state: GameState, { kind, index }: Load): number | null {
   if (kind === "store") {
     const store = state.stores[index];
-    return store ? HAUL.store * stores[store.kind].size + slotsUsed(store.items) * HAUL.slot : null;
+    return store ? (store.kind === "girder" ? HAUL.girder : HAUL.store * stores[store.kind].size) + slotsUsed(store.items) * HAUL.slot : null;
   }
   const raft = state.boats[index];
-  return raft && state.sailing !== index ? HAUL.raft + raft.built.length * HAUL.piece + slotsUsed(raft.cargo) * HAUL.slot : null;
+  return raft && state.sailing !== index ? HAUL.raft + raft.built.length * HAUL.piece + slotsUsed(raft.cargo) * HAUL.slot + (raft.tow ?? 0) * HAUL.girder : null;
 }
 /** Jaka część zwykłego chodu zostaje przy takim ciężarze. */
 export const haulPace = (weight: number) => 1 / (1 + weight * HAUL.slows);

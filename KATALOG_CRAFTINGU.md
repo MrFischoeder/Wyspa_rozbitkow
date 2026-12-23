@@ -91,6 +91,7 @@ Każdy krok to osobna wersja gry. Obecne materiały (drewno, liść, lina, kamie
    - Radiostacja z masztem podaje pogodę na jutro i odkrywa na mapie morza wszystkie wyspy, ruiny i wraki. Mapa z płótna i węgla robi to samo dla odkrytych terenów.
    - Stoły elektryczny i mechaniczny, generator, lodówka, wciągarka i lornetka pominięte: nie dają nic, czego nie robi już coś innego.
    - Od v0.43.0 wieża to osobno maszt i radiostacja, a wezwanie pomocy przez radio kończy grę.
+   - Od v0.46.0 maszt potrzebuje 3 stalowych segmentów leżących obok, 3 grubych kabli (kabel: 3 przewody i smoła albo 2 żywice, w warsztacie), 4 metalu, 12 gwoździ, 4 lin, 4 desek i elektroniki.
 
 
 ## Etap 0 Rozbitek

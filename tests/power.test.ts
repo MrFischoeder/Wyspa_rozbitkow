@@ -102,7 +102,8 @@ describe("radio i mapa", () => {
     const consoles = { plane: 2, ship: 1, freighter: 1, container: 0 }, found = (home: boolean) => hulks.filter(({ zone }) => !home || zones[zone]!.island === 0).reduce((sum, { kind }) => sum + consoles[kind], 0);
     expect(found(false)).toBeGreaterThanOrEqual(all("electronics") + 2);
     expect(found(true)).toBeLessThan(all("electronics"));
-    expect(all("hardwood")).toBeGreaterThan(0);
+    // Stal na maszt leży tylko poza pierwszą wyspą, patrz `towing.test.ts`.
+    expect(recipes.tower.girders).toBeGreaterThan(0);
   });
   it("dawna wieża staje się masztem, a jej radio wraca do gracza", () => {
     const old = game({ inventory: [slot("electronics", 2)], buildings: [nearby("tower")] }), disk = memoryStore();

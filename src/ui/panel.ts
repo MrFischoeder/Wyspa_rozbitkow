@@ -9,10 +9,12 @@ import { isCrop } from "../game/data/crops";
 import { emptyBed } from "../game/garden";
 import { zoneAt, zoneCenter, biomes, zones, type BiomeId } from "../game/data/zones";
 import { POWER, SEA } from "../game/data/balance";
-import { builtTraits, hasEngine, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
+import { hasEngine, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
+import { stores } from "../game/data/stores";
+import { towedTraits } from "../game/towing";
 import { boatNearby, missingRaftPieces, provisionsNeeded } from "../game/sailing";
 import type { GameState, InventorySlot } from "../game/state";
-import { bagSlots, bagUsed, canHold, containersNearby, countItem, countOwned, atStation, slotsUsed, type ContainerRef, type Rejection } from "../game/turn";
+import { bagSlots, bagUsed, canHold, containersNearby, countItem, countOwned, atStation, girdersNearby, slotsUsed, type ContainerRef, type Rejection } from "../game/turn";
 import type { Point } from "../world/hex";
 import type { IslandOutline } from "../world/outline";
 import { createChart, type Landmark } from "./chart";
@@ -41,6 +43,8 @@ export interface PanelActions {
   /** Wypłynięcie, także niedokończoną tratwą. */
   embark(): void;
   repair(): void;
+  /** Odwiązuje segment masztu od tratwy obok. */
+  untie(): void;
   repairProblem(): Rejection | null;
   packFood(id: ItemId): void;
   packProblem(id: ItemId): Rejection | null;
@@ -142,6 +146,8 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       body.append(made);
     }
   };
+  /** Ile segmentów masztu leży obok gracza. */
+  const steelChip = (s: GameState, wanted: number) => { const have = girdersNearby(s).length; return make("span", have >= wanted ? "need ok" : "need", `${stores.girder.icon} ${stores.girder.name} ${have}/${wanted}`); };
   const drawCraft = (s: GameState) => {
     // Receptur jest dużo, więc widać jedną grupę naraz.
     body.append(make("div", "groups", ...[...groups, ["steps", `🏁 Kroki ${s.milestones.length}/${milestoneIds.length}`] as const].map(([category, title]) => {
@@ -166,6 +172,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
         });
         const tools = (recipe.tools ?? []).map((tool) => make("span", countOwned(s, tool) > 0 ? "need ok" : "need", `${items[tool].icon} ${items[tool].name}`));
         if (recipe.station) tools.push(make("span", atStation(s, recipe.station) ? "need ok" : "need", `${buildings[recipe.station].icon} ${buildings[recipe.station].name}`));
+        if (recipe.girders) tools.push(steelChip(s, recipe.girders));
         const label = recipe.result.kind !== "item" ? "Zbuduj" : recipe.category === "food" ? "Ugotuj" : "Zrób", go = button(id, label, () => actions.craft(id), problem);
         go.setAttribute("aria-label", `${label}: ${recipe.name ?? name}`);
         const side: Node[] = [go, make("small", "", duration(plan.work))], most = inBulk(id) && !problem ? mostTimes(s, id, AT_ONCE) : 0;
@@ -206,10 +213,10 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     const near = boatNearby(s), problem = actions.raftProblem();
     if (s.boats.length) body.append(make("h3", "", s.boats.length > 1 ? "Twoje tratwy" : "Twoja tratwa"));
     s.boats.forEach((raft, index) => {
-      const here = near?.index === index, { hull, speed, turning } = builtTraits(raft), left = missingRaftPieces(raft).length, floats = seaworthy(raft), hurt = here && raft.hull < hull;
+      const here = near?.index === index, { hull, speed, turning } = towedTraits(raft), left = missingRaftPieces(raft).length, floats = seaworthy(raft), hurt = here && raft.hull < hull;
       const where = s.sailing === index ? "Właśnie nią płyniesz." : here ? "Stoi obok." : `Czeka: ${zoneAt(raft.zone).name}.`;
-      const side = here ? [button("raft", "Przebuduj", actions.planRaft, problem), ...(floats ? [button("embark", "Wypłyń", actions.embark)] : []), ...(hurt ? [button("repair", "Napraw", actions.repair, actions.repairProblem())] : [])] : [];
-      const made = row("🛶", left ? `Tratwa ${raft.built.length}/${raft.built.length + left}` : "Tratwa", `${where} ${raft.built.length ? `Kadłub ${Math.ceil(raft.hull)}/${hull}.` : "Czeka na materiały."}${hasEngine(raft) ? ((raft.fuel ?? 0) > 0 ? ` Paliwo ${Math.ceil(((raft.fuel ?? 0) / SEA.tank) * 100)}%.` : " Bak jest pusty: weź kanister na pokład.") : ""}${here && left ? " Stań obok i buduj dużym przyciskiem." : ""}`, [], side, !hurt ? "" : actions.repairProblem() ? "Do naprawy brakuje kłody." : "Naprawa zużywa 1 kłodę.");
+      const side = here ? [button("raft", "Przebuduj", actions.planRaft, problem), ...(floats ? [button("embark", "Wypłyń", actions.embark)] : []), ...(raft.tow ? [button("untie", "Odwiąż", actions.untie)] : []), ...(hurt ? [button("repair", "Napraw", actions.repair, actions.repairProblem())] : [])] : [];
+      const made = row("🛶", left ? `Tratwa ${raft.built.length}/${raft.built.length + left}` : "Tratwa", `${where} ${raft.built.length ? `Kadłub ${Math.ceil(raft.hull)}/${hull}.` : "Czeka na materiały."}${hasEngine(raft) ? ((raft.fuel ?? 0) > 0 ? ` Paliwo ${Math.ceil(((raft.fuel ?? 0) / SEA.tank) * 100)}%.` : " Bak jest pusty: weź kanister na pokład.") : ""}${raft.tow ? ` Ciągnie segmenty masztu: ${raft.tow}.` : ""}${here && left ? " Stań obok i buduj dużym przyciskiem." : ""}`, [], side, !hurt ? "" : actions.repairProblem() ? "Do naprawy brakuje kłody." : "Naprawa zużywa 1 kłodę.");
       if (floats) made.querySelector(".about")!.append(make("div", "traits", trait("Wytrzymałość", hull, 400), trait("Szybkość", speed, MAX_SPEED), trait("Zwrotność", turning, 2)));
       body.append(made);
     });
@@ -307,11 +314,11 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   };
   const drawRadio = (s: GameState) => {
     const { station, panel, mast } = rescueState(s), at = Math.max(0, station);
-    body.append(row("📻", "Ratunek przez radio", "Panel z akumulatorem, maszt i radiostacja muszą stać do 25 m od siebie. Części leżą przy wrakach samolotów i statków, a twarde drewno na maszt rośnie na Wyspie Mahoniowej.", rescueNeeds(s), []));
+    body.append(row("📻", "Ratunek przez radio", "Panel z akumulatorem, maszt i radiostacja muszą stać do 25 m od siebie. Części leżą przy wrakach samolotów i statków, a trzy stalowe segmenty masztu trzeba przyholować tratwą z innych wysp: są przy frachtowcu w Zatoce Cieśli, przy kutrze na Żółwiej Plaży i przy kontenerach na Przylądku Santa Cruz i Betonowym Brzegu.", rescueNeeds(s), []));
     for (const [id, done] of [["solar", panel], ["tower", mast], ["radio", station >= 0]] as const) {
       if (done) continue;
-      const known = knows(s, id), { requirements } = recipes[id];
-      body.append(row(buildings[id].icon, buildings[id].name, known ? recipes[id].purpose ?? "" : `Receptura jest jeszcze nieodkryta. ${milestones.power.goal}`, known ? (Object.keys(requirements) as ItemId[]).map((one) => need(one, countOwned(s, one), requirements[one]!)) : [], []));
+      const known = knows(s, id), { requirements, girders } = recipes[id];
+      body.append(row(buildings[id].icon, buildings[id].name, known ? recipes[id].purpose ?? "" : `Receptura jest jeszcze nieodkryta. ${milestones.power.goal}`, known ? (Object.keys(requirements) as ItemId[]).map((one) => need(one, countOwned(s, one), requirements[one]!)).concat(girders ? [steelChip(s, girders)] : []) : [], []));
     }
     if (station >= 0) {
       const calling = actions.callProblem(at), listening = actions.listenProblem(at), call = careful("call", "📻 Wezwij pomoc", "To zakończy grę. Wzywasz?", () => actions.callRescue(at)), hear = button("listen", "📡 Posłuchaj pogody", () => actions.listen(at), listening);

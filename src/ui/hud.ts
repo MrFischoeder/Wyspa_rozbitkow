@@ -39,6 +39,10 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsPliers: "Potrzebne są szczypce. Są w skrzynkach z narzędziami przy wrakach.",
   weakPower: "Wołanie o pomoc bierze 60% akumulatora. Poczekaj, aż słońce go naładuje.",
   noAmmo: "Nie masz czym strzelać. Zrób strzały albo bełty.",
+  needsGirders: "Obok musi leżeć tyle segmentów masztu. Są przy wrakach na innych wyspach.",
+  needsRope: "Do holowania potrzebna jest lina.",
+  towFull: "Ta tratwa nie uciągnie więcej. Dwa segmenty ciągnie dopiero tratwa z 8 pól.",
+  stillTowing: "Najpierw odwiąż segmenty masztu.",
   needsMast: "Radiostacja nie ma anteny. Postaw maszt radiowy do 25 m od niej.",
   noPower: "Za mało prądu. Panel z akumulatorem musi stać do 25 m stąd i się naładować.",
   needsWrench: "Potrzebny jest klucz. Jest w skrzynkach z narzędziami przy wrakach.",
@@ -136,6 +140,9 @@ export function describe(event: GameEvent): string | null {
     case "raftPiecesTaken": return `Rozebrane części: ${event.count}.${event.returned.length ? ` Wraca: ${event.returned.map(({ id, quantity }) => `${items[id].icon} ${quantity}`).join(" ")}` : ""}`;
     case "boatRepaired": return `🔧 Kadłub: ${Math.ceil(event.hull)}`;
     case "boatHit": return `💥 Uderzasz w skałę! Kadłub −${event.amount}`;
+    case "girderFreed": return "🏗️ Segment masztu odkręcony. Przepchnij go do tratwy i przywiąż liną.";
+    case "hitched": return `🪢 Segment przywiązany do tratwy${event.tow > 1 ? ", razem dwa" : ""}. Popłynie za nią, ale wolniej.`;
+    case "unhitched": return "🏗️ Segment odwiązany. Lina wraca do ciebie.";
     case "boatSunk": return "🌊 Tratwa tonie! Morze wyrzuca cię na brzeg.";
     case "landed": return event.newIsland ? `🏝️ Nowa wyspa: ${islands[zoneAt(event.zone).island]!.name}. ${islands[zoneAt(event.zone).island]!.about}` : null;
     case "dayStarted": return `Dzień ${event.day}: ${weathers[event.weather].name.toLowerCase()}`;

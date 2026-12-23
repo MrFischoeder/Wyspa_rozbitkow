@@ -420,7 +420,11 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
    - Im cięższa rzecz, tym wolniej idzie i tym więcej bierze staminy. Pełna skrzynia i duża tratwa są cięższe.
    - Tratwa nie wypływa już sama. Trzeba ją zepchnąć, aż cały pokład będzie na wodzie, i dopiero wtedy można wypłynąć. Po rejsie osiada tuż przy brzegu.
    - Drzewa, skały i budowle zatrzymują pchaną rzecz, a skrzynia przechodzi przez drzwi domu.
-3. **v0.46.0: trudniejszy maszt radiowy.** Kable i ciężkie metalowe elementy konstrukcyjne, które trzeba holować z innych wysp.
+3. **v0.46.0: trudniejszy maszt radiowy (zrobione).** Kable i ciężkie metalowe elementy konstrukcyjne, które trzeba holować z innych wysp.
+   - Maszt składa się z trzech stalowych segmentów. Jest ich pięć, tylko poza pierwszą wyspą: dwa przy frachtowcu (Zatoka Cieśli) i po jednym przy kutrze (Żółwia Plaża) oraz przy kontenerach (Przylądek Santa Cruz, Betonowy Brzeg).
+   - Segment odkręca się kluczem i zostaje na ziemi. Nie mieści się w plecaku, więc trzeba go przepchnąć na plażę i przywiązać liną do tratwy.
+   - Tratwa ciągnie jeden segment, a od 8 pól pokładu dwa. Każdy spowalnia rejs. Gdy tratwa zatonie, segment ląduje na brzegu obok gracza, więc nie przepada.
+   - Do masztu trzeba też trzech grubych kabli z przewodów, metalu, gwoździ, lin, desek i elektroniki. Twarde drewno nie jest już potrzebne. Maszt, który stoi w starym zapisie, zostaje.
 4. **v0.47.0: rozwinięte gotowanie i konserwowanie jedzenia.**
 5. **v0.48.0: łączenie i rozbudowa budynków.** Dom postawiony przy domu łączy się z nim i da się przejść z jednego do drugiego. Okna i drzwi można wstawić osobno w ścianę gotowej bryły, także między dwoma pokojami. Budynki mogą być wyższe niż jedno piętro, więc da się zbudować wieżę, a na górę prowadzą też drabiny.
 6. **v0.49.0: łączenie tratw i chodzenie po pokładzie.** Dwie tratwy ustawione obok siebie można połączyć w jedną większą. Po dużej tratwie chodzi się także na morzu, łowi z niej ryby i rzuca włócznią.

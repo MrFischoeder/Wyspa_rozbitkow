@@ -159,4 +159,6 @@ export const DIVE = {
 };
 
 /** Pchanie: ciężar pojemnika, jednego zajętego miejsca, tratwy i jednej jej części. Stamina jest za metr. */
-export const HAUL = { store: 2.4, slot: 0.12, raft: 1, piece: 0.12, slows: 0.35, stamina: 1.1, most: 9 };
+export const HAUL = { store: 2.4, girder: 3.6, slot: 0.12, raft: 1, piece: 0.12, slows: 0.35, stamina: 1.1, most: 9 };
+/** Holowanie: `reach` od tratwy do segmentu, `bigDeck` to pola pokładu, od których tratwa ciągnie dwa segmenty, a `speed` i `turning` to strata na każdym. */
+export const TOW = { reach: 9, bigDeck: 8, speed: 0.78, turning: 0.8, work: 30 };

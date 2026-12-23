@@ -39,4 +39,21 @@ export function createBunk(): BufferGeometry {
   return merge(parts);
 }
 
-export const storeModels: Record<StoreKind, () => BufferGeometry> = { basket: createBasket, chest: createStoreChest, strongChest: createStrongChest, bunk: createBunk };
+/** Stalowa kratownica: cztery kątowniki spięte zastrzałami. Leży wzdłuż osi x. */
+export function createGirder(): BufferGeometry {
+  const long = 3, half = 0.26, parts = [];
+  const bar = (from: readonly [number, number, number], to: readonly [number, number, number], thick: number, color: number) => {
+    const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]] as const, length = Math.hypot(...d);
+    return part(new BoxGeometry(length, thick, thick), color, { at: [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2], rotate: [0, -Math.atan2(d[2], d[0]), Math.asin(d[1] / length)], });
+  };
+  const y = (side: number) => 0.34 + side * half;
+  for (const up of [-1, 1]) for (const side of [-1, 1]) parts.push(bar([-long / 2, y(up), side * half], [long / 2, y(up), side * half], 0.09, up > 0 ? c.wreckSteel : c.rust));
+  for (let i = 0; i < 4; i++) {
+    const a = -long / 2 + (i * long) / 4, b = a + long / 4, flip = i % 2 ? 1 : -1;
+    for (const side of [-1, 1]) parts.push(bar([a, y(flip), side * half], [b, y(-flip), side * half], 0.05, c.wreckSteelDark), bar([a, y(side), flip * half], [b, y(side), -flip * half], 0.05, c.wreckSteelDark));
+  }
+  for (const x of [-long / 2, long / 2]) parts.push(part(new BoxGeometry(0.06, 0.66, 0.66), c.rust, { at: [x, 0.34, 0] }));
+  return merge(parts);
+}
+
+export const storeModels: Record<StoreKind, () => BufferGeometry> = { basket: createBasket, chest: createStoreChest, strongChest: createStrongChest, bunk: createBunk, girder: createGirder };

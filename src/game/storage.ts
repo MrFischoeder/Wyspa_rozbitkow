@@ -62,6 +62,7 @@ export function dismantleStore(state: GameState, index: number): TurnResult {
     if (!box) return "farFromStore";
     if (box.items.length > 0) return "storeNotEmpty";
     const { kind } = turn.state.stores[index]!, returned: { id: ItemId; quantity: number }[] = [];
+    if (kind === "girder") return "farFromStore";
     turn.state.stores.splice(index, 1);
     for (const [id, count] of Object.entries(recipes[kind].requirements) as [ItemId, number][]) {
       const quantity = stow(turn, id, Math.floor(count / 2));

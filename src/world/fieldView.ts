@@ -384,7 +384,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     leaveBoat: leaveShip,
     sail(raft, voyage) {
       // Stan gry kopiuje się przy każdej zmianie, a na morzu części nie przybywa.
-      if (!ship || (ship.raft !== raft && ship.raft.built.join() !== raft.built.join())) {
+      if (!ship || (ship.raft !== raft && (ship.raft.built.join() !== raft.built.join() || ship.raft.tow !== raft.tow))) {
         leaveShip();
         ship = { raft, helm: helmOf(raft), size: builtTraits(raft).radius, mesh: new Mesh(createRaft(raft), hullMaterial), voyage, lean: 0, spray: createSpray() };
         ship.mesh.castShadow = ship.mesh.receiveShadow = true;

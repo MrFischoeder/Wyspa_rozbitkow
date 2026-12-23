@@ -5,6 +5,7 @@ import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon
 import { createConsole, createWiring, createWreckPanel, createWreckRadio, createFuelCan, createWreckEngine, createPlating, createScrapPile, createToolbox, createContainer, createFreighter, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
 import { createRuinModel } from "../models/ruins";
 import { createSailRoll } from "../models/boats";
+import { createGirder } from "../models/stores";
 import { createAirRack, createBuoy, createCoral, createDivingGear, createFunnel, createGoldChest, createKelp, createMast, createTimber, createGrouper, createSeaBoulder, createOctopus, createReefRock, createSeaFan, createSeaGrass, createStarfish, createTubeSponge, createUrchin } from "../models/sea";
 import { TRUNK, VINE_ARM } from "./boughs";
 import type { FieldItem, ItemKind } from "./fieldItems";
@@ -66,6 +67,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   plating: () => [{ near: createPlating(), range: 90 }],
   fuelCan: () => [{ near: createFuelCan(), range: 80 }],
   wreckEngine: () => [{ near: createWreckEngine(), range: 90 }],
+  mastPart: () => [{ near: createGirder(), range: 160 }],
   wiring: () => [{ near: createWiring(), range: 70 }],
   console: () => [{ near: createConsole(), range: 80 }],
   wreckPanel: () => [{ near: createWreckPanel(), range: 90 }],

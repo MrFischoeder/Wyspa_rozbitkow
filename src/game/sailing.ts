@@ -92,6 +92,7 @@ export function dismantleRaft(state: GameState): TurnResult {
     const near = boatNearby(state);
     if (!near) return "farFromBoat";
     if (near.boat.cargo.length > 0) return "storeNotEmpty";
+    if (near.boat.tow) return "stillTowing";
     turn.state.boats.splice(near.index, 1);
     if (!salvage(turn, raftPieces(near.boat.plan).filter(({ id }) => near.boat.built.includes(id)))) return "inventoryFull";
     const cans = Math.floor((near.boat.fuel ?? 0) / SEA.can);
@@ -183,6 +184,7 @@ function wear(turn: TurnResult, amount: number, shore: number): void {
   boat.hull = Math.max(0, boat.hull - amount);
   if (boat.hull > 0) return;
   next.boats.splice(index, 1);
+  if (boat.tow) next.adrift = (next.adrift ?? 0) + boat.tow;
   arrive(next, shore);
   // Miejsce na brzegu wskaże dopiero świat.
   next.position = null;

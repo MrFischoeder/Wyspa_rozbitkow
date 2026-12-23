@@ -17,7 +17,7 @@ import type { GameState, InventorySlot, Place } from "./state";
 
 export type Rejection =
   | "gameOver" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
-  | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsSmokehouse" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
+  | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsSmokehouse" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
@@ -82,6 +82,8 @@ export type GameEvent =
   | { type: "boatRepaired"; hull: number }
   | { type: "boatHit"; amount: number; hull: number }
   | { type: "boatSunk" }
+  | { type: "girderFreed" | "unhitched" }
+  | { type: "hitched"; tow: number }
   | { type: "embarked" }
   | { type: "landed"; zone: number; newIsland: boolean }
   | { type: "dived"; wreck: number }
@@ -235,11 +237,13 @@ export interface Container { ref: ContainerRef; name: string; icon: string; slot
 export function containersNearby(state: GameState): Container[] {
   const { position } = state, away = (place: Place) => (position ? Math.hypot(place.x - position.x, place.z - position.z) : 0);
   const found = [
-    ...state.stores.flatMap((store, index) => (isNear(state, store) ? [{ away: away(store), ref: { kind: "store" as const, index }, name: stores[store.kind].name, icon: stores[store.kind].icon, slots: stores[store.kind].slots, items: store.items }] : [])),
+    ...state.stores.flatMap((store, index) => (store.kind !== "girder" && isNear(state, store) ? [{ away: away(store), ref: { kind: "store" as const, index }, name: stores[store.kind].name, icon: stores[store.kind].icon, slots: stores[store.kind].slots, items: store.items }] : [])),
     ...state.boats.flatMap((boat, index) => (cargoSlots(boat) > 0 && (state.sailing !== null ? index === state.sailing && !state.dive : isNear(state, boat)) ? [{ away: away(boat), ref: { kind: "raft" as const, index }, name: "Skrzynia na tratwie", icon: "🛶", slots: cargoSlots(boat), items: boat.cargo }] : [])),
   ];
   return found.sort((a, b) => a.away - b.away).map(({ away: _, ...one }) => one);
 }
+/** Segmenty masztu leżące obok gracza, jako numery w `stores`. */
+export const girdersNearby = (state: GameState): number[] => state.stores.flatMap((one, index) => (one.kind === "girder" && isNear(state, one) ? [index] : []));
 /** Ile sztuk gracz może zużyć: przy sobie i w pojemnikach obok. */
 export const countOwned = (state: GameState, id: ItemId) => containersNearby(state).reduce((sum, box) => sum + countIn(box.items, id), countItem(state, id));
 

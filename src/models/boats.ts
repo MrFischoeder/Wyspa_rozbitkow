@@ -3,7 +3,7 @@ import { builtPlan, column, COLS, DECK, deckAt, deckCenter, helmCell, openSides,
 import type { Raft } from "../game/state";
 import { palette as c } from "../world/palette";
 import { merge, part } from "./mesh";
-import { createStoreChest } from "./stores";
+import { createGirder, createStoreChest } from "./stores";
 import { roofShape, roofTriangles } from "./roof";
 
 type Spot = [number, number, number];
@@ -27,11 +27,20 @@ function squareSail(x: number, z: number, bottom: number, top: number, woven = f
 }
 
 /** Tratwa z gotowych części. Z `stakes` widać też paliki tam, gdzie brakuje pokładu. */
-export function createRaft({ plan, built }: Pick<Raft, "plan" | "built">, stakes = false): BufferGeometry {
+export function createRaft({ plan, built, tow = 0 }: Pick<Raft, "plan" | "built" | "tow">, stakes = false): BufferGeometry {
   const parts: BufferGeometry[] = [], done = builtPlan({ plan, built }), { deck, strong, tops, bamboo = [], shell = [] } = done;
   // Pola liczymy od środka całego planu, żeby tratwa nie przesuwała się w trakcie budowy.
   const at = (cell: number) => deckCenter(plan, cell), floor = (cell: number) => (strong.includes(cell) || shell.includes(cell) ? BOARDS : LOG_TOP);
 
+  // Na brzegu segmenty leżą przy burtach, a na wodzie płyną za rufą na pniach.
+  const cells = plan.deck.map(at), edge = Math.max(...cells.map(({ x }) => Math.abs(x))) + HALF, stern = Math.min(...cells.map(({ z }) => z)) - HALF;
+  for (let i = 0; i < tow; i++) {
+    const side = i ? -1 : 1, x = stakes ? side * (edge + 0.55) : tow > 1 ? side * 0.75 : 0, z = stakes ? 0 : stern - 3.4, y = stakes ? LOG_TOP - 0.55 : 0.1;
+    parts.push(createGirder().rotateY(Math.PI / 2).translate(x, y, z));
+    if (stakes) continue;
+    for (const dx of [-0.42, 0.42]) parts.push(part(new CylinderGeometry(0.2, 0.2, 3.2, 6), c.trunk, { at: [x + dx, 0.05, z], rotate: [Math.PI / 2, 0, 0] }));
+    parts.push(part(new CylinderGeometry(0.03, 0.03, 1.95, 4), c.vine, { at: [x, 0.35, stern - 0.95], rotate: [Math.PI / 2, 0, 0] }));
+  }
   for (let col = 0; col < COLS; col++) {
     // Bale ciągną się przez wszystkie kolejne pola w kolumnie.
     for (let row = 0; row < ROWS; row++) {

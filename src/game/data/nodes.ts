@@ -1,5 +1,6 @@
 import type { Effort } from "./balance";
 import type { ItemId } from "./items";
+import type { StoreKind } from "./stores";
 
 /** Rzeczy na mapie, które można zabrać. */
 export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "pine" | "deadTree" | "giantMushroom" | "obsidianRock" | "oreVein" | "glowcap" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
@@ -9,6 +10,7 @@ export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "p
   | "suitcase" | "shipBox"
   // Leżą i rosną na ziemi.
   | "stickPile" | "fiberPlant" | "bambooClump" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn" | "toolbox" | "scrapPile" | "plating" | "fuelCan" | "wreckEngine" | "wiring" | "console" | "wreckPanel" | "wreckRadio"
+  | "mastPart"
   // Tylko na dnie morza.
   | "goldChest" | "airRack" | "divingGear" | "timber" | "grouper";
 
@@ -23,6 +25,8 @@ export interface GatherNode {
   /** Bez tego narzędzia nic z tego nie będzie. */
   needs?: ItemId;
   gives: readonly ItemId[];
+  /** Nic nie trafia do plecaka, a na ziemi zostaje ciężka rzecz do pchania. */
+  leaves?: StoreKind;
   /** Gracz dostaje po jednej sztuce wszystkiego z listy, a nie jedną wylosowaną. */
   all?: true;
   min: number;
@@ -85,6 +89,7 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   console: { name: "Konsola", action: "Rozbierz", work: 25, effort: "light", gives: ["electronics"], min: 2, max: 2, needs: "pliers" },
   wreckPanel: { name: "Panel słoneczny z wraku", action: "Odkręć", work: 30, effort: "hard", gives: ["brokenPanel"], min: 1, max: 1, needs: "wrench" },
   wreckRadio: { name: "Radio pokładowe", action: "Zabierz", work: 20, effort: "light", gives: ["brokenRadio"], min: 1, max: 1 },
+  mastPart: { name: "Segment masztu", action: "Odkręć", work: 70, effort: "hard", gives: [], leaves: "girder", min: 1, max: 1, needs: "wrench" },
   sailRoll: { name: "Zwój płótna", action: "Zabierz", work: 5, effort: "light", gives: ["sailcloth"], min: 1, max: 1 },
   tar: { name: "Smoła", action: "Zbierz", work: 15, effort: "light", gives: ["tar"], min: 1, max: 1 },
   urn: { name: "Urna", action: "Zajrzyj", work: 5, effort: "light", gives: ["rope", "tar", "torch"], min: 1, max: 1 },

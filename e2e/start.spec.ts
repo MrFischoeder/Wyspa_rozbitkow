@@ -1258,6 +1258,29 @@ test("kadłub łodzi i silnik z paliwem", async ({ page }, info) => {
 
 /** Punkt o tyle metrów od miejsca na tratwę w głąb lądu. */
 const toLand = (away: number) => { const angle = seaward(ocean, slipway) + Math.PI; return { x: Math.sin(angle) * away, z: Math.cos(angle) * away }; };
+test("segment masztu: przywiązanie do tratwy, rejs i odwiązanie", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body"), action = page.locator("#action"), panel = page.locator("#panel"), shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
+  const near = toLand(4.5), me = toLand(6.5), turn = seaward(ocean, slipway);
+  const steel = { kind: "girder" as const, zone: 0, x: slipway.x + near.x, z: slipway.z + near.z, turn, items: [] };
+  await resume(page, { position: { x: slipway.x + me.x, z: slipway.z + me.z }, inventory: [{ id: "rope", quantity: 2 }], boats: [raftOf("small", { ...slipway, turn })], stores: [steel] });
+  await expect(action).toContainText("Przywiąż", { timeout: 45_000 });
+  await shot("segment");
+  await action.click();
+  await expect(page.locator("#log")).toContainText("Segment przywiązany", { timeout: 45_000 });
+  await page.waitForTimeout(600);
+  await shot("segment-przy-tratwie");
+  await page.locator("#bag-open").click();
+  await page.locator("#tab-boats").click();
+  await expect(panel).toContainText("Ciągnie segmenty masztu: 1");
+  await page.getByRole("button", { name: "Odwiąż" }).click();
+  await expect(page.locator("#log")).toContainText("Segment odwiązany", { timeout: 45_000 });
+  // Na morzu segment płynie za rufą.
+  await resume(page, { sailing: 0, position: launchPoint(ocean, slipway), boats: [raftOf("small", { tow: 1 })] });
+  await expect(body).toHaveAttribute("data-sailing", "0", { timeout: 45_000 });
+  await page.waitForTimeout(1200);
+  await shot("holowanie");
+  expect(errors).toEqual([]);
+});
 test("radiostacja, maszt i prąd wzywają ratunek", async ({ page }, info) => {
   const errors = collectErrors(page), panel = page.locator("#panel"), near = (id: BuildingId, x: number, z: number) => ({ id, zone: 0, x: slipway.x + x, z: slipway.z + z, turn: 0 });
   const { x, z } = toLand(6);

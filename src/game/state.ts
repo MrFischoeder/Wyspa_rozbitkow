@@ -102,6 +102,8 @@ export interface Raft extends Place {
   fuel?: number;
   /** Zapakowany zapas na powrót do domu, w sytości. */
   food: number;
+  /** Ile segmentów masztu ciągnie na linie. Brak oznacza, że żadnego. */
+  tow?: number;
   /** Zawartość skrzyń na pokładzie. Tonie razem z tratwą. */
   cargo: InventorySlot[];
 }
@@ -195,6 +197,8 @@ export interface GameState {
   stores: Store[];
   /** Pociski i rzucona broń, które leżą na ziemi. */
   dropped: Dropped[];
+  /** Segmenty masztu z zatopionej tratwy, którym świat ma jeszcze wskazać miejsce na brzegu. */
+  adrift?: number;
   stats: { itemsCrafted: number; distanceTraveled: number; foodEaten: number };
 }
 

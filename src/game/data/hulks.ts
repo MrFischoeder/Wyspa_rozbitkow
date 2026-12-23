@@ -10,6 +10,8 @@ export interface Hulk {
   zone: number;
   /** Co leży obok niego. */
   loot: readonly NodeKind[];
+  /** Ile stalowych segmentów na maszt da się z niego odkręcić. Tylko poza pierwszą wyspą. */
+  girders?: number;
 }
 
 /** Płótno i silniki zostają na swoich wyspach (Fortów i Bunkrów), więc tu ich nie ma. Kolejność i łupy ustalają numery rzeczy zapisane w grze, więc na danym heksie nowe dopisuj na końcu. */
@@ -18,11 +20,11 @@ export const hulks: readonly Hulk[] = [
   { name: "Kontener", kind: "container", zone: 2, loot: ["shipBox", "suitcase"] },
   { name: "Kontener", kind: "container", zone: 4, loot: ["shipBox", "shipBox"] },
   { name: "Wrak kutra", kind: "ship", zone: 5, loot: ["shipBox", "shipBox", "barrel", "barrel", "crate"] },
-  { name: "Wrak frachtowca", kind: "freighter", zone: 8, loot: ["shipBox", "shipBox", "barrel", "crate", "barrel"] },
+  { name: "Wrak frachtowca", kind: "freighter", zone: 8, loot: ["shipBox", "shipBox", "barrel", "crate", "barrel"], girders: 2 },
   { name: "Rozbity samolot", kind: "plane", zone: 9, loot: ["suitcase", "suitcase", "crate", "crate", "shipBox", "batteryBox"] },
-  { name: "Kontener", kind: "container", zone: 13, loot: ["shipBox", "barrel"] },
-  { name: "Kontener", kind: "container", zone: 14, loot: ["crate", "shipBox"] },
-  { name: "Wrak kutra", kind: "ship", zone: 16, loot: ["shipBox", "barrel", "barrel", "crate"] },
+  { name: "Kontener", kind: "container", zone: 13, loot: ["shipBox", "barrel"], girders: 1 },
+  { name: "Kontener", kind: "container", zone: 14, loot: ["crate", "shipBox"], girders: 1 },
+  { name: "Wrak kutra", kind: "ship", zone: 16, loot: ["shipBox", "barrel", "barrel", "crate"], girders: 1 },
   { name: "Kontener", kind: "container", zone: 16, loot: ["shipBox", "suitcase"] },
 ];
 

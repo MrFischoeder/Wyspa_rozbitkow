@@ -11,7 +11,7 @@ import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { addItem, atStation, isNear, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
+import { addItem, atStation, girdersNearby, isNear, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number): TurnResult {
@@ -93,7 +93,7 @@ export function enterZone(state: GameState, to: number): TurnResult {
 }
 
 /** Rzecz na mapie: jej numer w heksie i sam heks, gdy to inny niż ten, na którym stoi gracz. */
-interface Thing<Kind> { id: number; kind: Kind; zone?: number }
+interface Thing<Kind> { id: number; kind: Kind; zone?: number; /** Gdzie leży. Potrzebne tylko ciężkim rzeczom, które zostają na ziemi. */ at?: Spot }
 const keyOf = (state: GameState, { zone }: Thing<unknown>) => (state.site !== null || state.dive ? placeKey(state) : zone ?? placeKey(state));
 
 const lacks: Partial<Record<ItemId, Rejection>> = { axe: "needsAxe", knife: "needsKnife", shovel: "needsShovel", pickaxe: "needsPickaxe", wrench: "needsWrench", pliers: "needsPliers", spear: "needsSpear" };
@@ -101,7 +101,7 @@ const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampf
 
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
-  const { work, effort, gives, min, max, chance: percent, regrowDays, needs, extra, all } = gatherNodes[node.kind];
+  const { work, effort, gives, min, max, chance: percent, regrowDays, needs, extra, all, leaves } = gatherNodes[node.kind];
   return takeTurn(state, { work, effort, underwater: true }, (turn) => {
     const key = keyOf(state, node), taken = turn.state.gathered[key] ?? [];
     if (taken.includes(node.id)) return "alreadyGathered";
@@ -115,6 +115,11 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     if (percent !== undefined) {
       const extra = tools.reduce((sum, tool) => sum + (tool?.chance?.[gives[0]!] ?? 0), 0);
       if (!chance(turn, percent + extra)) return void turn.events.push({ type: "nothingFound" });
+    }
+    if (leaves) {
+      turn.state.stores.push({ kind: leaves, items: [], ...placeFor(state, node.at) });
+      turn.state.gathered[key] = [...taken, node.id];
+      return void turn.events.push({ type: "girderFreed" });
     }
     if (all) {
       // Wszystko albo nic: gdy nie ma miejsca na całość, skrzynka czeka.
@@ -215,13 +220,15 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
   const plan = planCraft(state, recipeId, times);
   return takeTurn(state, { work: plan.work }, (turn) => {
     if (!knows(state, recipeId)) return "unknownRecipe";
-    const { station, result, count = 1, wear: spare } = recipes[recipeId];
+    const { station, result, count = 1, wear: spare, girders = 0 } = recipes[recipeId];
     if (result.kind !== "item" && state.sailing !== null) return "atSea";
     if (result.kind !== "item" && state.site !== null) return "insideSite";
     if (result.kind === "building" && state.buildings.filter((one) => one.id === result.id && isNear(state, one)).length >= (buildings[result.id].many ?? 1)) return "alreadyBuilt";
     if (station && !atStation(state, station)) return awayFrom[station] ?? "needsWorkshop";
     if (!Number.isInteger(times) || times < 1 || times > (inBulk(recipeId) ? AT_ONCE : 1)) return "missingMaterials";
     if (plan.tools.length > 0) return "missingTools";
+    const steel = girdersNearby(state).slice(0, girders);
+    if (steel.length < girders) return "needsGirders";
     if (needsList(plan.missing).length > 0) return "missingMaterials";
     for (const [id, quantity] of needsList(plan.spent)) if (!spend(turn, id, quantity)) return "missingMaterials";
     // Narzędzie może się złamać dopiero na końcu, więc zaczętą robotę zawsze da się skończyć.
@@ -229,6 +236,7 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
     for (const step of plan.steps) for (const tool of recipes[step.id].tools ?? []) wear.set(tool, (wear.get(tool) ?? 0) + craftWear(tool, step.times));
     for (const [tool, points] of wear) useTool(turn, tool, points);
     for (const [id, quantity] of needsList(plan.spare)) if (stow(turn, id, quantity) < quantity) return "inventoryFull";
+    turn.state.stores = turn.state.stores.filter((_, index) => !steel.includes(index));
     if (result.kind === "building") {
       turn.state.buildings.push({ id: result.id, ...placeFor(state, spot), ...(result.id === "well" && { water: WELL.start }) });
       turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });
