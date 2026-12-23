@@ -1270,13 +1270,24 @@ test("zalany tunel: pod skałą ubywa powietrza, woda gasi pochodnię, a można 
   expect(errors).toEqual([]);
 });
 
+/** Zapamiętuje wszystkie napisy od startu strony, bo każdy znika po trzech sekundach, a na wolnym komputerze test mógłby go przegapić. Wołaj przed otwarciem gry. */
+const recordLog = async (page: Page) => {
+  await page.addInitScript(() => {
+    const said: string[] = [];
+    Object.assign(window, { said });
+    document.addEventListener("DOMContentLoaded", () => { const log = document.querySelector("#log")!; new MutationObserver(() => said.push(log.textContent ?? "")).observe(log, { childList: true, subtree: true, characterData: true }); });
+  });
+  return () => page.evaluate(() => (window as unknown as { said: string[] }).said.join("\n"));
+};
+
 test("wrak na lądzie widać z daleka, a łupy obok niego da się zabrać", async ({ page }, info) => {
   const errors = collectErrors(page), land = createLand(7), things = scatterField(land, 5), ship = things.find((o) => o.kind === "ship")!, near = createWalker(land, things);
   // Miejsce, z którego skrzynia jest najbliżej, a nie złom obok.
   const [box, front] = things.filter((o) => o.kind === "shipBox").flatMap((o) => Array.from({ length: 24 }, (_, i) => [o, { x: o.x + Math.sin(i / 3.82) * 1.7, z: o.z + Math.cos(i / 3.82) * 1.7 }] as const)).find(([o, p]) => near.nearest(p)?.id === o.id && near.arrival(p).x === p.x)!;
   const { x: cx, z: cz } = zoneCenter(5);
+  const said = await recordLog(page);
   await open(page, `&heks=5&x=${front.x - cx}&z=${front.z - cz}&godzina=11&kat=${(Math.atan2(front.x - ship.x, front.z - ship.z) * 180) / Math.PI}`);
-  await expect(page.locator("#log")).toContainText("coś leży: wrak kutra", { timeout: 40_000 });
+  await expect.poll(said, { timeout: 40_000 }).toContain("coś leży: wrak kutra");
   await expect(page.locator("#action")).toContainText("Skrzynia ładunkowa");
   await page.screenshot({ path: `test-results/wrak-${info.project.name}.png` });
   const before = await page.locator("body").getAttribute("data-bag");
