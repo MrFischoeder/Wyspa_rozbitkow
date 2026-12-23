@@ -1,7 +1,8 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry } from "three";
+import type { LockId } from "../game/data/locks";
 import type { SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
-import { createGenerator, createHatchLid, createLiftCage, createShaftLadder, createSwitch } from "../models/machines";
+import { createGate, createGenerator, createHatchLid, createLiftCage, createShaftLadder, createSwitch } from "../models/machines";
 import { descents, DOORWAY, FLOOR, RAMP, TILE, type Cell, type Interior } from "./interior";
 import { createNoise } from "./noise";
 import { palette } from "./palette";
@@ -20,6 +21,8 @@ export interface InteriorView {
   update(day: number, outside: boolean, sky: Color): void;
   /** Winda w bunkrze: wysokość klatki od 0 na dole do 1 na górze, czy ma prąd i czy właz przy drabinie jest otwarty. */
   work(lift: number, powered: boolean, unbolted: boolean): void;
+  /** Które bramy w lochach są już otwarte. */
+  unlock(opened: (lock: LockId) => boolean): void;
   dispose(): void;
 }
 /** Światło dnia słabnie za drzwiami e razy na tyle metrów. */
@@ -27,7 +30,7 @@ const DUSK = 5;
 
 /** Ściany, podłoga i sufit jako jedna siatka. Trójkąty widać tylko od środka, więc kamera za ścianą nic nie zasłania. */
 export function createInteriorMesh(placed: Interior): InteriorView {
-  const { size, isOpen, isMaze, annex, stairs, bounds, tunnel, basement, center, kind, height, door } = placed.local, look = looks[kind], sill = placed.local.heightAt(door.x, door.z);
+  const { size, isOpen, isMaze, annex, stairs, bounds, tunnel, basement, gates, center, kind, height, door } = placed.local, look = looks[kind], sill = placed.local.heightAt(door.x, door.z);
   const rng = createRng(placed.seed + 5), noise = [1, 2, 3].map((n) => createNoise(placed.seed + n * 101));
   const positions: number[] = [], colors: number[] = [], color = new Color(), other = new Color();
   type Vertex = [number, number, number];
@@ -144,6 +147,14 @@ export function createInteriorMesh(placed: Interior): InteriorView {
     water.computeVertexNormals();
     group.add(new Mesh(water, new MeshLambertMaterial({ color: palette.tunnelWater, transparent: true, opacity: 0.72, side: DoubleSide, depthWrite: false })));
   }
+  const doorsOf = gates.map(({ x, z, turn, lock }) => {
+    // Zawias jest przy ścianie, więc otwarta brama staje wzdłuż korytarza.
+    const hinge = new Group(), leaf = new Mesh(createGate(TILE - 0.02, height - 0.02, lock === null ? null : lock ? palette.gold : palette.rust), new MeshLambertMaterial({ vertexColors: true }));
+    hinge.position.set(x - (Math.cos(turn) * TILE) / 2, FLOOR, z + (Math.sin(turn) * TILE) / 2);
+    hinge.rotation.y = turn;
+    leaf.position.x = TILE / 2;
+    return { lock, turn, hinge: hinge.add(leaf) };
+  });
   const wet = group.children[3], cage = new Group(), lid = new Group(), machines = new Group(), glow = new MeshBasicMaterial({ color: palette.redEyes });
   if (basement) {
     const { lift, hatch, generator, drop } = basement, steel = new MeshLambertMaterial({ vertexColors: true }), put = (model: BufferGeometry, x: number, y: number, z: number, turn = 0, into: Group = machines) => { const mesh = new Mesh(model, steel); mesh.position.set(x, y, z); mesh.rotation.y = turn; into.add(mesh); };
@@ -162,6 +173,7 @@ export function createInteriorMesh(placed: Interior): InteriorView {
     }
     group.add(machines.add(cage, lid));
   }
+  if (doorsOf.length) group.add(...doorsOf.map(({ hinge }) => hinge));
   const bright = new Color(palette.skyHorizon);
   return {
     object: group,
@@ -173,7 +185,9 @@ export function createInteriorMesh(placed: Interior): InteriorView {
       dark.visible = outside;
       if (wet && tunnel) wet.visible = !outside;
       machines.visible = !outside;
+      for (const { hinge } of doorsOf) hinge.visible = !outside;
     },
+    unlock(opened) { for (const { lock, turn, hinge } of doorsOf) hinge.rotation.y = turn + (lock !== null && opened(lock) ? Math.PI * 0.47 : 0); },
     work(lift, powered, unbolted) {
       cage.position.y = FLOOR - (1 - lift) * (basement?.drop ?? 0);
       glow.color.set(powered ? palette.ghostEyes : palette.redEyes);

@@ -1,3 +1,4 @@
+import { locks } from "../game/data/locks";
 import { creatures, type CreatureId } from "../game/data/creatures";
 import { crops } from "../game/data/crops";
 import { animals } from "../game/data/animals";
@@ -70,6 +71,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   atSea: "Tego nie zrobisz na wodzie. Najpierw przybij do brzegu.",
   foodWouldSpoil: "Świeże jedzenie zepsuje się w drodze.",
   insideSite: "Tu się nie da. Najpierw wyjdź na zewnątrz.",
+  needsKey: "Zamknięte. Klucz leży gdzieś w tych lochach.",
   noFuel: "Generator nie ma paliwa. Potrzebny jest kanister.",
   liftDead: "Winda nie ma prądu. Uruchom generator, stoi we wnęce obok.",
   hatchBolted: "Właz jest zaryglowany od dołu.",
@@ -92,6 +94,8 @@ export const causes = {
 export function describe(event: GameEvent): string | null {
   switch (event.type) {
     case "actionRejected": return rejections[event.reason] ?? null;
+    case "keyFound": return `${locks[event.lock]!.icon} ${locks[event.lock]!.key}! Poszukaj w tych lochach bramy, do której pasuje.`;
+    case "gateOpened": return `🔓 Otwarte: ${locks[event.lock]!.gate.toLowerCase()}.`;
     case "generatorStarted": return "⚙️ Generator ruszył. Winda ma prąd!";
     case "hatchOpened": return "🔓 Rygiel puścił. Drabiną można teraz chodzić w obie strony.";
     case "siteEntered": return null;

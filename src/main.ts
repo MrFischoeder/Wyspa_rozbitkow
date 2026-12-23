@@ -10,6 +10,8 @@ import { insideKey, siteAt, sites } from "./game/data/sites";
 import { islands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
 import { isDiveSpot, isOpenSea, openSeaAt, openSeaCenter, spotName, wreckAt, wreckKey } from "./game/data/wrecks";
 import { BUNKER_WORK, isRunning, isUnbolted, openHatch, startGenerator } from "./game/bunker";
+import { hasKey, isUnlocked, unlock, UNLOCK_WORK } from "./game/locks";
+import { locks, type LockId } from "./game/data/locks";
 import { climbAboard, dive, holdBreath, swim } from "./game/diving";
 import { doze, nightRisk, sleepMinutes, canDoze, sleepQuality, sleepsAtNight, sleepsPastDawn, wakesUp } from "./game/night";
 import { items, type ItemId } from "./game/data/items";
@@ -55,7 +57,7 @@ import { hulkName, isHulk, isStranded } from "./game/data/hulks";
 import { hostOf, idInZone, scatterField, worldId, zoneOf, type FieldItem } from "./world/fieldItems";
 import { createFieldView, type World } from "./world/fieldView";
 import type { Point } from "./world/hex";
-import { createInterior, furnish, type Interior, type Shaft } from "./world/interior";
+import { createInterior, furnish, barsOf, type Interior, type Shaft } from "./world/interior";
 import { atSurface, bedDepth, DIVE_LOOK, swimWay, createDiver, createUnderwater, type Diver, type Point3 } from "./world/underwater";
 import { createOcean, DIVE_RANGE, SWIM_DIVE, DOCK, islandCenters, launchPoint, nearestShore, besideBoat, seaward, steer, type Voyage } from "./world/ocean";
 import { scatterAll } from "./world/scatter";
@@ -203,6 +205,8 @@ function start(): void {
   const cellars = new Map<number, Interior>();
   const cellarOf = (site: number) => { let found = cellars.get(site); if (!found) cellars.set(site, (found = interiorBelow(isles, site))); return found; };
   const emptyWreck = (wreck: number) => emptied(wreckKey(wreck), () => createUnderwater(state.seed, wreck).items);
+  /** Generator i zamknięte kraty: przez nie nie da się przejść. */
+  const fences = ({ basement: works, gates }: Interior): Block[] => [...(works ? [{ ...works.generator, radius: 0.75 }] : []), ...gates.filter(({ lock }) => lock === null || !isUnlocked(state, lock)).flatMap(barsOf)];
   const load = (): World => {
     if (state.site === null && !state.dive) return mainland;
     const key = placeKey(state);
@@ -220,8 +224,7 @@ function start(): void {
     }
     const walker = createWalker(map.field, map.items);
     for (const id of state.gathered[key] ?? []) walker.remove(id);
-    const works = map.field.place === "site" && map.field.basement;
-    if (works) walker.setBlocks([{ ...works.generator, radius: 0.75 }]);
+    if (map.field.place === "site") walker.setBlocks(fences(map.field));
     return { ...map, walker };
   };
   /** Rzecz, którą gracz pcha albo ciągnie. Wtedy mu nie zagradza. */
@@ -818,6 +821,14 @@ function start(): void {
   const rideAt = () => { const t = Math.min(1, Math.max(0, (ride!.time / ride!.seconds - 0.2) / 0.6)), eased = t * t * (3 - 2 * t); return ride!.down ? 1 - eased : eased; };
   /** Generator, winda i właz obok gracza. */
   const findMachine = (): { verb: string; detail: string; run: () => void } | null => {
+    const here = world.field.place === "site" ? world.field : null, gate = here?.gates.find((one) => one.lock !== null && !isUnlocked(state, one.lock) && distanceTo(one) < 2);
+    if (here && gate) {
+      const lock = gate.lock!, inside = here.vaultAt(player) === lock, { gate: name, with: tool, key, icon } = locks[lock]!, open = async () => {
+        await build("Otwierasz bramę", UNLOCK_WORK, () => unlock(state, lock, inside), gate);
+        world.walker.setBlocks(fences(here));
+      };
+      return { verb: "Otwórz", detail: inside ? `${name} · rygiel od środka` : hasKey(state, lock) ? `${name} · ${tool.toLowerCase()}` : `${name} · potrzebny ${icon} ${key.toLowerCase()}`, run: () => void open() };
+    }
     const works = basement();
     if (!works) return null;
     const below = isBelow(), near = (shaft: Shaft) => distanceTo(below ? shaft.lower : shaft.upper) < 1.9;
@@ -1594,7 +1605,7 @@ function start(): void {
     else hud.setAction(null);
     const inside = world.field.place === "site" ? world.field : null;
     if (inside?.tunnel && distanceTo(inside.tunnel.mouth) < 7) hud.setNotice(`🌊 Zalany tunel: ${describeTunnel(inside.tunnel.length)}${state.hand === "torch" ? " Pochodnia w wodzie zgaśnie." : ""}`);
-    else if (inside) hud.setNotice(`${state.hand === "flashlight" && hasLight(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}`);
+    else if (inside) hud.setNotice(`${state.hand === "flashlight" && hasLight(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}${locks.map(({ icon }, lock) => (hasKey(state, lock as LockId) && !isUnlocked(state, lock as LockId) ? ` · ${icon}` : "")).join("")}`);
     else hud.setNotice(lacking() ?? (canLight(state) ? "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? nearDoor() ?? hint));
     // Skradający się widzi, na co uważać przy najbliższym groźnym stworzeniu.
     const threat = sneaking ? herd?.near().filter((one) => creatures[one.spawn.kind].threat && one.mood !== "dead" && distanceTo(one) < 18).sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined;
@@ -1679,6 +1690,7 @@ function start(): void {
     if (free && !under && !voyage) duck(dt, wish.y < -0.4);
     if (free && !voyage) crossDoor();
     stepRide(dt);
+    if (world.field.place === "site") view.setGates((lock) => isUnlocked(state, lock));
     if (basement()) view.setMachines(ride ? (ride.lift ? rideAt() : ride.down ? 1 : 0) : isBelow() ? 0 : 1, isRunning(state), isUnbolted(state));
     if (world.field.place === "land") {
       const door = doorways.reduce((best, one) => (distanceTo(one) < distanceTo(best) ? one : best)), away = distanceTo(door);

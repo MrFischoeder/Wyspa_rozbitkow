@@ -28,6 +28,8 @@ export interface Block extends Point {
   radius: number;
   /** Numer tratwy, do której należy. */
   raft?: number;
+  /** Kawałek kraty: nie da się przez niego sięgnąć po rzecz. */
+  bars?: boolean;
   /** Pojemnik gracza. Może stać w domu, także na piętrze. */
   store?: boolean;
   level?: Position["level"];
@@ -198,12 +200,14 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       let best: Target | null = null, bestDistance = REACH;
       // Z piętra nie sięga się do ziemi.
       if (from.level) return null;
+      const barred = blocks.filter((o) => o.bars && Math.hypot(o.x - from.x, o.z - from.z) < REACH + 1);
+      const behindBars = (a: Point, b: Point) => barred.some((o) => { const dx = b.x - a.x, dz = b.z - a.z, t = Math.min(1, Math.max(0, ((o.x - a.x) * dx + (o.z - a.z) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a.x + dx * t - o.x, a.z + dz * t - o.z) < o.radius; });
       const ruins = ruinsAt(from, REACH), stood = ruins.length ? groundAt(from) : 0;
       for (const item of around(from)) {
         if (!isTarget(item)) continue;
         const d = Math.hypot(item.x - from.x, item.z - from.z) - item.radius;
         if (ruins.length && Math.abs(item.y - stood) > 1.6) continue;
-        if (d < bestDistance) { bestDistance = d; best = item; }
+        if (d < bestDistance && !(barred.length && behindBars(from, item))) { bestDistance = d; best = item; }
       }
       // Póki z drzewa zwisa liana, najpierw zbiera się ją.
       if (best?.kind === "tree") { const tree = best, near = around(from); return near.find((o): o is Target => o.kind === "vine" && hostOf(o, near) === tree) ?? best; }

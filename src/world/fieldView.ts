@@ -1,3 +1,4 @@
+import type { LockId } from "../game/data/locks";
 import { createHelicopter, createRotor } from "../models/helicopter";
 import { AmbientLight, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer } from "three";
 import { createCastaway, type DivingGear, type LightSource } from "../models/objects";
@@ -55,6 +56,8 @@ export interface FieldView {
   approach(interior: Interior | null): void;
   /** Winda i właz w bunkrze, w którym jest gracz: patrz `InteriorView.work`. */
   setMachines(lift: number, powered: boolean, unbolted: boolean): void;
+  /** Otwarte bramy w lochach. */
+  setGates(opened: (lock: LockId) => boolean): void;
   /** Pokazuje budowle i usuwa spod nich trawę. */
   /** Czy postać nosi plecak. */
   setBackpack(on: boolean): void;
@@ -276,6 +279,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   const last = { x: Infinity, z: 0 };
   return {
     approach,
+    setGates: (opened) => cellar?.view.unlock(opened),
     setMachines: (lift, powered, unbolted) => cellar?.view.work(lift, powered, unbolted),
     enter(world, gathered, player, startYaw) {
       if (land) {

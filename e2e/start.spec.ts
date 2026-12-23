@@ -2,7 +2,7 @@ import { milestoneIds } from "../src/game/data/milestones";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { zoneCenter, zones } from "../src/game/data/zones";
 import { wrecks } from "../src/game/data/wrecks";
-import { sites } from "../src/game/data/sites";
+import { insideKey, sites } from "../src/game/data/sites";
 import type { BuildingId } from "../src/game/data/recipes";
 import { placeHouse } from "../src/game/house";
 import { piecesOf, templates } from "../src/game/plan";
@@ -816,6 +816,30 @@ test("bunkier: windą na dolny poziom, a drabiną z powrotem", async ({ page }, 
   await action.click();
   await expect(action).toContainText("Zejdź", { timeout: 60_000 });
   expect(await below()).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test("lochy fortu: klucz otwiera bramę, a krata nie przepuszcza", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action"), maze = interiorBelow(field, 4), key = furnish(maze).find((o) => o.kind === "ironKey")!, gate = maze.gates.find(({ lock }) => lock === 0)!;
+  const fort: Partial<GameState> = { zone: 12, site: 4, light: 90, hand: "torch", inventory: [], minute: 600 }, walker = createWalker(maze, furnish(maze));
+  const beside = Array.from({ length: 12 }, (_, i) => ({ x: key.x + Math.sin(i / 2) * 1.3, z: key.z + Math.cos(i / 2) * 1.3 })).find((p) => maze.margin(p) > 0.5 && walker.nearest(p)?.id === key.id)!;
+  await resume(page, { ...fort, position: beside });
+  await expect(action).toContainText("Żelazny klucz");
+  await action.click();
+  await expect(page.locator("#log")).toContainText("Poszukaj w tych lochach bramy", { timeout: 45_000 });
+  await expect(page.locator("#notice")).toContainText("🗝️");
+  // Ta sama brama najpierw bez klucza, a potem z kluczem.
+  const x = Math.sin(gate.turn), z = Math.cos(gate.turn), side = maze.vaultAt({ x: gate.x + x, z: gate.z + z }) === null ? 1 : -1, front = { x: gate.x + x * side * 1.3, z: gate.z + z * side * 1.3 };
+  await resume(page, { ...fort, position: front });
+  await expect(action).toContainText("potrzebny");
+  await action.click();
+  await expect(page.locator("#log")).toContainText("Zamknięte");
+  await resume(page, { ...fort, position: front, gathered: { [insideKey(4)]: [key.id, 9100] } });
+  await expect(action).toContainText("żelaznym kluczem");
+  await page.screenshot({ path: `test-results/brama-${info.project.name}.png` });
+  await action.click();
+  await expect(page.locator("#log")).toContainText("Otwarte", { timeout: 45_000 });
+  await expect(action).toBeHidden();
   expect(errors).toEqual([]);
 });
 

@@ -12,6 +12,7 @@ import { coverAt, type Cover } from "./joining";
 import { cellUnder, madeOf } from "./plan";
 import { cargoSlots, hasCabin } from "./raftPlan";
 import { nextRandom } from "./rng";
+import type { LockId } from "./data/locks";
 import type { GameState, InventorySlot, Place } from "./state";
 
 // Zdarzenia i drobne zmiany stanu, z których składają się akcje.
@@ -22,7 +23,7 @@ export type Rejection =
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
-  | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "noFuel" | "liftDead" | "hatchBolted" | "swimming" | "cantHold" | "unknownRecipe"
+  | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "noFuel" | "liftDead" | "hatchBolted" | "needsKey" | "swimming" | "cantHold" | "unknownRecipe"
   | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse";
 
 export type DamageCause = HazardKind | CreatureId | "dark" | "sea" | "drowning" | "worn" | "animal" | "storm" | "hunger" | "thirst";
@@ -34,6 +35,7 @@ export type GameEvent =
   | { type: "moved"; from: number; to: number; firstVisit: boolean }
   | { type: "siteEntered"; site: number }
   | { type: "siteLeft"; site: number }
+  | { type: "keyFound" | "gateOpened"; lock: LockId }
   | { type: "generatorStarted" | "hatchOpened" }
   /** Zapala się następna pochodnia. */
   | { type: "torchLit"; left: number }

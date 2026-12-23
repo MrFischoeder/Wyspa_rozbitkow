@@ -1,5 +1,6 @@
 import type { HazardKind } from "../game/data/hazards";
 import type { NodeKind } from "../game/data/nodes";
+import type { LockId } from "../game/data/locks";
 import { siteAt, type SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
 import type { Ground } from "./field";
@@ -72,6 +73,17 @@ export interface Tunnel {
 
 export interface Cell { i: number; j: number }
 
+/** Krata w korytarzu lochów, na granicy dwóch kratek. */
+export interface Gate extends Point {
+  /** Którego klucza potrzebuje. Null to krata, której nie da się otworzyć. */
+  lock: LockId | null;
+  /** Kąt, pod którym krata przecina korytarz: jej szerokość biegnie wzdłuż osi x obróconej o ten kąt. */
+  turn: number;
+}
+/** Połowa szerokości kraty i koła, które zatrzymują postać. */
+const BARS = [-1.6, -0.8, 0, 0.8, 1.6];
+export const barsOf = ({ x, z, turn }: Gate) => BARS.map((along) => ({ x: x + Math.cos(turn) * along, z: z - Math.sin(turn) * along, radius: 0.45, bars: true }));
+
 /** Pionowy szyb między poziomami. Wchodzi się do niego z boku: na górze od labiryntu, a na dole od dolnego poziomu. */
 export interface Shaft { cell: Cell; middle: Point; upper: Point; lower: Point }
 export interface Basement {
@@ -110,6 +122,10 @@ export interface Interior extends Ground {
   isMaze(i: number, j: number): boolean;
   tunnel: Tunnel | null;
   basement: Basement | null;
+  /** Kraty i bramy w lochach fortu. */
+  gates: readonly Gate[];
+  /** Za którą bramą jest punkt. Null oznacza część otwartą od początku. */
+  vaultAt(p: Point): LockId | null;
   /** Czy to dolny poziom bunkra. */
   isLow(p: Point): boolean;
   /** Kratki tunelu i komory oraz wnęka z generatorem. */
@@ -238,6 +254,43 @@ export function createInterior(seed: number, site: number): Interior {
     }
   }
 
+  // Lochy fortu: dwie części labiryntu odcięte kratami. W dalszej leży skarb, a w bliższej klucz do dalszej.
+  const vaults = new Map<number, LockId>(), gates: Gate[] = [];
+  if (kind === "fort") {
+    const maze: Cell[] = [];
+    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) if (isMaze(i, j)) maze.push({ i, j });
+    const near = ({ i, j }: Cell) => around.map((d) => ({ i: i + d.i, j: j + d.j })).filter((o) => isMaze(o.i, o.j)), id = ({ i, j }: Cell) => key(i, j), far = (cell: Cell) => steps.get(id(cell))!;
+    /** Kratki, do których da się dojść od podanej bez wchodzenia do zamkniętych, najwyżej na tyle kroków. */
+    const spread = (from: Cell, shut: (cell: Cell) => boolean, most = Infinity) => {
+      const found = new Map([[id(from), 0]]), line = [from];
+      for (const at of line) if (found.get(id(at))! < most) for (const next of near(at)) if (!found.has(id(next)) && !shut(next)) { found.set(id(next), found.get(id(at))! + 1); line.push(next); }
+      return found;
+    };
+    const { i: ti, j: tj } = shuffled(inner, size, isMaze, (cell) => far(cell) * TILE).deepest, treasury = { i: ti, j: tj };
+    for (const lock of [1, 0] as const) {
+      const free = maze.filter((cell) => !vaults.has(id(cell)));
+      // Skarb jest w najdalszej kratce, a bliższa część zaczyna się w najdalszym wolnym zaułku.
+      const seed = lock === 1 ? treasury : free.reduce((best, cell) => (far(cell) > far(best) ? cell : best));
+      let best: { cells: Set<number>; edges: number } | null = null;
+      for (let radius = 2; radius < 14; radius++) {
+        const ball = spread(seed, (cell) => vaults.has(id(cell)), radius);
+        // Wejście i jego okolica zostają otwarte.
+        if (free.some((cell) => ball.has(id(cell)) && far(cell) < 7)) break;
+        const open = spread(entry, (cell) => vaults.has(id(cell)) || ball.has(id(cell))), cells = new Set(free.map(id).filter((o) => !open.has(o)));
+        const edges = free.filter((cell) => cells.has(id(cell))).reduce((sum, cell) => sum + near(cell).filter((o) => open.has(id(o))).length, 0);
+        if (cells.size > maze.length * 0.32) break;
+        if (cells.size >= 6 && (!best || edges < best.edges || (edges === best.edges && cells.size > best.cells.size))) best = { cells, edges };
+      }
+      if (best) for (const cell of best.cells) vaults.set(cell, lock);
+    }
+    // Krata stoi na każdej granicy, a na jednej z nich jest brama z zamkiem.
+    const borders = maze.flatMap((cell) => near(cell).filter((o) => o.i > cell.i || o.j > cell.j).filter((o) => vaults.get(id(o)) !== vaults.get(id(cell))).map((other) => ({ cell, other })));
+    const locked = ([1, 0] as const).map((lock) => borders.filter(({ cell, other }) => [cell, other].some((o) => vaults.get(id(o)) === lock)).sort((a, b) => Number(vaults.has(id(a.cell)) && vaults.has(id(a.other))) - Number(vaults.has(id(b.cell)) && vaults.has(id(b.other))) || Math.min(far(a.cell), far(a.other)) - Math.min(far(b.cell), far(b.other)))[0]);
+    for (const border of borders) {
+      const a = center(border.cell), b = center(border.other), lock = border === locked[0] ? 1 : border === locked[1] ? 0 : null;
+      gates.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, turn: border.other.i > border.cell.i ? Math.PI / 2 : 0, lock });
+    }
+  }
   const cellAt = (x: number, z: number): Cell => ({ i: Math.floor((x + half) / TILE), j: Math.floor((z + half) / TILE) });
   /** Najbliższy punkt zamkniętej kratki w pobliżu. */
   const nearestWall = (x: number, z: number) => {
@@ -260,7 +313,7 @@ export function createInterior(seed: number, site: number): Interior {
   const fromDoor = ({ x, z }: Point) => (cellAt(x, z).j >= size - 1 ? doorZ - z : Infinity);
   const depth = (p: Point) => { const { i, j } = cellAt(p.x, p.z); return (steps.get(key(i, j)) ?? 0) * TILE; };
   const interior: Interior = {
-    place: "site", site, kind, size, seed: inner, height: plan.height, entry, isOpen, isMaze, center, tunnel, bounds, stairs, fromDoor, depth, basement, isLow,
+    place: "site", site, kind, size, seed: inner, height: plan.height, entry, isOpen, isMaze, center, tunnel, bounds, stairs, fromDoor, depth, basement, isLow, gates, vaultAt: ({ x, z }) => { const { i, j } = cellAt(x, z); return vaults.get(key(i, j)) ?? null; },
     local: undefined as unknown as Interior, spot: { x: 0, y: 0, z: 0, turn: 0 }, toWorld: (x, z) => ({ x, z }), door: { x: door.x, z: doorZ }, water: 0, waterAt: (x, z) => (basement !== null && x < -half + TILE && cellAt(x, z).j > 0 ? -Infinity : 0),
     annex: [...annex.values()].map(({ cell }) => cell),
     ceilingAt: (x, z) => (z > doorZ ? Infinity : bounds(cellAt(x, z), x, z).ceiling),
@@ -297,7 +350,8 @@ export function placeInterior(local: Interior, door: Point & { y: number; turn: 
   const over = (cell: Cell, x: number, z: number) => { const p = inside(x, z), { floor, ceiling } = local.bounds(cell, p.x, p.z); return { floor: floor + y0, ceiling: ceiling + y0 }; };
   return {
     ...local, spot: { x: x0, y: y0, z: z0, turn: door.turn }, toWorld, door: { x: door.x, z: door.z }, start: out(local.start), water: y0,
-    waterAt: (x, z) => { const p = inside(x, z); return local.waterAt(p.x, p.z) + y0; }, isLow: (p) => local.isLow(at(p)),
+    waterAt: (x, z) => { const p = inside(x, z); return local.waterAt(p.x, p.z) + y0; }, isLow: (p) => local.isLow(at(p)), vaultAt: (p) => local.vaultAt(at(p)),
+    gates: local.gates.map((gate) => ({ ...gate, ...out(gate), turn: gate.turn + door.turn })),
     basement: local.basement && { ...local.basement, lift: raise(local.basement.lift), hatch: raise(local.basement.hatch), generator: out(local.basement.generator) },
     tunnel: local.tunnel && { ...local.tunnel, mouth: out(local.tunnel.mouth), chamber: out(local.tunnel.chamber) },
     center: (cell) => out(local.center(cell)), bounds: over,
@@ -309,6 +363,19 @@ export function placeInterior(local: Interior, door: Point & { y: number; turn: 
   };
 }
 
+/** Kratki labiryntu w kolejności losowania rzeczy i najdalsza z nich, w której leży skarb. */
+function shuffled(seed: number, size: number, isOpen: Interior["isMaze"], depthOf: (cell: Cell) => number) {
+  const rng = createRng(seed * 31 + 7), cells: (Cell & { depth: number; exits: number })[] = [];
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    if (isOpen(i, j)) cells.push({ i, j, depth: depthOf({ i, j }), exits: around.filter((d) => isOpen(i + d.i, j + d.j)).length });
+  }
+  for (let n = cells.length - 1; n > 0; n--) {
+    const m = Math.floor(rng() * (n + 1));
+    [cells[n], cells[m]] = [cells[m]!, cells[n]!];
+  }
+  return { rng, cells, deepest: cells.reduce((best, cell) => (cell.depth > best.depth ? cell : best)) };
+}
+
 /** Wyjście, łupy, pułapki i ozdoby. Najcenniejsza rzecz leży najdalej od wejścia. */
 export function furnish(interior: Interior): FieldItem[] {
   const { spot, toWorld } = interior;
@@ -316,18 +383,10 @@ export function furnish(interior: Interior): FieldItem[] {
 }
 function arrange(interior: Interior): FieldItem[] {
   const { size, isMaze: isOpen, center, depth, kind, tunnel, site } = interior, plan = plans[kind];
-  const rng = createRng(interior.seed * 31 + 7), items: FieldItem[] = [];
+  const items: FieldItem[] = [], { rng, cells, deepest } = shuffled(interior.seed, size, isOpen, (cell) => depth(center(cell)));
   const add = (itemKind: ItemKind, p: Point, radius = 0, turn = rng() * Math.PI * 2, scale = 1) => {
     items.push({ id: items.length, kind: itemKind, x: p.x, z: p.z, y: FLOOR, scale, turn, tint: rng(), radius });
   };
-  const cells: (Cell & { depth: number; exits: number })[] = [];
-  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    if (isOpen(i, j)) cells.push({ i, j, depth: depth(center({ i, j })), exits: around.filter((d) => isOpen(i + d.i, j + d.j)).length });
-  }
-  for (let n = cells.length - 1; n > 0; n--) {
-    const m = Math.floor(rng() * (n + 1));
-    [cells[n], cells[m]] = [cells[m]!, cells[n]!];
-  }
   const used = new Set<Cell>();
   const apart = (cell: Cell, distance: number, from: Iterable<Cell> = used) => [...from].every((o) => Math.abs(o.i - cell.i) + Math.abs(o.j - cell.j) >= distance);
 
@@ -335,7 +394,6 @@ function arrange(interior: Interior): FieldItem[] {
   add("exit", interior.door, 0, Math.PI);
 
   // Łupy leżą głównie w ślepych zaułkach, każdy w innej części labiryntu.
-  const deepest = cells.reduce((best, cell) => (cell.depth > best.depth ? cell : best));
   used.add(deepest);
   add(plan.treasure, center(deepest), 0.7);
   const quiet = [...cells].sort((a, b) => Number(b.exits === 1) - Number(a.exits === 1));
@@ -371,6 +429,16 @@ function arrange(interior: Interior): FieldItem[] {
     const angle = (-0.75 + (n / Math.max(1, siteAt(site).tunnel!.loot.length - 1)) * 1.5) * (Math.PI / 1.5);
     add(loot, { x: tunnel.chamber.x + Math.sin(angle) * 3.9, z: tunnel.chamber.z - Math.cos(angle) * 3.9 }, loot === "tar" ? 0 : 0.5, -angle);
   });
+  // Klucze: pierwszy w otwartej części lochów, a drugi za pierwszą bramą.
+  if (interior.gates.length) {
+    const dice = createRng(interior.seed * 19 + 41);
+    for (const [kind, vault] of [["ironKey", null], ["captainKey", 0]] as const) {
+      const spots = cells.filter((cell) => !used.has(cell) && cell.depth >= 5 * TILE && interior.vaultAt(center(cell)) === vault).sort((a, b) => Number(b.exits === 1) - Number(a.exits === 1) || b.depth - a.depth), cell = spots[0]!;
+      used.add(cell);
+      const p = center(cell);
+      items.push({ id: items.length, kind, x: p.x, z: p.z, y: FLOOR, scale: 1, turn: dice() * Math.PI * 2, tint: dice(), radius: 0.35 });
+    }
+  }
   // Dolny poziom: kanister leży na górze przy generatorze, więc windę zawsze da się uruchomić, a reszta czeka na dole.
   if (interior.basement) {
     const { cells: below, generator, drop, lift, hatch } = interior.basement, dice = createRng(interior.seed * 13 + 71), isLow = (i: number, j: number) => interior.isLow(center({ i, j }));

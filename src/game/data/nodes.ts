@@ -1,11 +1,12 @@
 import type { Effort } from "./balance";
+import type { LockId } from "./locks";
 import type { ItemId } from "./items";
 import type { StoreKind } from "./stores";
 
 /** Rzeczy na mapie, które można zabrać. */
 export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "pine" | "deadTree" | "giantMushroom" | "obsidianRock" | "oreVein" | "glowcap" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
   // Tylko we wnętrzach.
-  | "sailRoll" | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker" | "motor" | "batteryBox" | "cableDrum"
+  | "sailRoll" | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker" | "motor" | "batteryBox" | "cableDrum" | "ironKey" | "captainKey"
   // Przy wrakach na lądzie.
   | "suitcase" | "shipBox"
   // Leżą i rosną na ziemi.
@@ -27,6 +28,8 @@ export interface GatherNode {
   gives: readonly ItemId[];
   /** Nic nie trafia do plecaka, a na ziemi zostaje ciężka rzecz do pchania. */
   leaves?: StoreKind;
+  /** Klucz do bramy w tych samych lochach. Nic nie trafia do plecaka. */
+  key?: LockId;
   /** Gracz dostaje po jednej sztuce wszystkiego z listy, a nie jedną wylosowaną. */
   all?: true;
   min: number;
@@ -99,6 +102,8 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   crate: { name: "Skrzynka wojskowa", action: "Otwórz", work: 5, effort: "light", gives: ["cannedFood", "cannedFood", "medkit", "battery"], min: 1, max: 1 },
   locker: { name: "Szafka oficera", action: "Otwórz", work: 10, effort: "light", gives: ["flashlight"], min: 1, max: 1 },
   motor: { name: "Silnik z ciężarówki", action: "Odkręć", work: 45, effort: "hard", gives: ["engine"], min: 1, max: 1 },
+  ironKey: { name: "Żelazny klucz", action: "Weź", work: 3, effort: "light", gives: [], key: 0, min: 1, max: 1 },
+  captainKey: { name: "Klucz kapitana", action: "Weź", work: 3, effort: "light", gives: [], key: 1, min: 1, max: 1 },
   cableDrum: { name: "Bęben z kablem", action: "Odwiń", work: 25, effort: "light", gives: ["cable"], min: 2, max: 2 },
   batteryBox: { name: "Pudło baterii", action: "Otwórz", work: 5, effort: "light", gives: ["battery"], min: 2, max: 3 },
   suitcase: { name: "Walizka", action: "Przeszukaj", work: 10, effort: "light", gives: ["medkit", "torch", "rope", "water"], min: 1, max: 1 },

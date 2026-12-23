@@ -43,3 +43,15 @@ export const createCableDrum = (): BufferGeometry => merge([
   ...[-0.38, 0.38].map((z) => part(new CylinderGeometry(0.62, 0.62, 0.09, 12), c.plankDark, { at: [0, 0.62, z], rotate: [Math.PI / 2, 0, 0] })),
   part(new CylinderGeometry(0.46, 0.46, 0.68, 12), c.darkness, { at: [0, 0.62, 0], rotate: [Math.PI / 2, 0, 0] }), ...[-0.2, 0, 0.2].map((z) => part(new TorusGeometry(0.47, 0.05, 5, 14), c.iron, { at: [0, 0.62, z] })),
 ]);
+
+/** Klucz zawieszony na kołku wbitym w skrzynkę, żeby było go widać z daleka. */
+export const createKeyStand = (color: number): BufferGeometry => merge([
+  box(0.5, 0.42, 0.5, c.plankDark, [0, 0.21, 0]), box(0.56, 0.06, 0.56, c.plank, [0, 0.45, 0]), box(0.07, 0.8, 0.07, c.iron, [0, 0.85, -0.14]), box(0.07, 0.07, 0.3, c.iron, [0, 1.22, 0]),
+  part(new TorusGeometry(0.13, 0.035, 5, 10), color, { at: [0, 1.08, 0.12] }), box(0.06, 0.42, 0.05, color, [0, 0.75, 0.12]), box(0.14, 0.05, 0.05, color, [0.08, 0.58, 0.12]), box(0.12, 0.05, 0.05, color, [0.07, 0.68, 0.12]),
+]);
+/** Krata na całą szerokość korytarza, stoi w płaszczyźnie z = 0. Brama ma zamek i okucia w swoim kolorze. */
+export const createGate = (width: number, height: number, lock: number | null): BufferGeometry => merge([
+  ...Array.from({ length: 11 }, (_, i) => part(new CylinderGeometry(0.05, 0.05, height, 5), c.iron, { at: [-width / 2 + 0.15 + (i * (width - 0.3)) / 10, height / 2, 0] })),
+  ...[0.35, height * 0.5, height - 0.3].map((y) => box(width, 0.12, 0.1, lock ?? c.iron, [0, y, 0])),
+  ...(lock === null ? [] : [box(0.5, 0.6, 0.22, lock, [0, 1.15, 0]), box(0.1, 0.2, 0.26, c.darkness, [0, 1.12, 0]), ...[-1, 1].map((side) => box(0.16, height, 0.16, lock, [(side * (width - 0.16)) / 2, height / 2, 0]))]),
+]);
