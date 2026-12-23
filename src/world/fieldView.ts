@@ -4,7 +4,7 @@ import { createCastaway, type DivingGear, type LightSource } from "../models/obj
 import { doorstep, isEntrance, type Block, type Walker } from "./walker";
 import type { ItemId } from "../game/data/items";
 import type { AnimalId } from "../game/data/animals";
-import type { GameState, HousePlan, Place, Position, Raft, RaftPlan } from "../game/state";
+import type { Dropped, GameState, HousePlan, Place, Position, Raft, RaftPlan } from "../game/state";
 import { standHouse, wholeHouse, type HouseMesh } from "./houseMesh";
 import { levelGround, type Home } from "./home";
 import { createAnimal } from "../models/animals";
@@ -27,6 +27,8 @@ import type { Voyage } from "./ocean";
 import { createDiveMesh, type DiveMesh } from "./diveMesh";
 import { createSky } from "./sky";
 import type { Underwater } from "./underwater";
+import { createShotView } from "./shotView";
+import type { Flight, Spot } from "./projectiles";
 import { createFishingLine } from "./fishingLine";
 import { waterTime, createSpray, waveAt, type Spray } from "./water";
 
@@ -64,6 +66,13 @@ export interface FieldView {
   setDiving(boat: Raft | null, gear: DivingGear): void;
   /** Wędka z żyłką i spławikiem. `dip` zanurza spławik, a `near` od 0 do 1 przyciąga go do gracza. */
   setFishing(line: { at: Point; dip: number; near: number } | null): void;
+  /** Celowanie: kamera zza ramienia i postać zwrócona w stronę celownika. `draw` to naciąg od 0 do 1, a null kończy. */
+  setAiming(hold: { item: ItemId; draw: number } | null): void;
+  /** Oko kamery i kierunek przez środek ekranu. */
+  sight(): { eye: Spot; way: Spot; reach: number };
+  /** Skąd wylatuje pocisk. */
+  muzzle(): Spot;
+  setShots(flights: readonly Flight[], dropped: readonly Dropped[], site: number | null): void;
   /** Rysuje klatkę. Pod wodą `player.y` to głębokość. `moved` to droga przebyta od poprzedniej klatki. */
   render(now: number, dt: number, player: Position & { y?: number }, moved: number): void;
   /** Nocny atak: zwierzę wybiega z ciemności i skacze na gracza. */
@@ -103,6 +112,8 @@ const CHOP_SECONDS = 0.55;
 /** W walce kamera przesuwa się w bok, żeby postać nie zasłaniała przeciwnika. */
 const SHOULDER = 1.15;
 const BLOW_SECONDS = 0.42;
+/** Kamera zza ramienia przy celowaniu, po tej stronie, po której postać trzyma broń. */
+const AIM = { distance: 3.1, shoulder: -0.85 };
 const FALL_SECONDS = 1.1;
 /** Sekundy kolejnych części nocnego ataku. */
 const ATTACK = { stare: 0.9, run: 1.5, retreat: 1.1 };
@@ -175,6 +186,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   scene.add(marker);
   const fishing = createFishingLine();
   scene.add(fishing.object);
+  const shots = createShotView();
+  scene.add(shots.object);
+  let aiming: { item: ItemId; draw: number } | null = null, blaze: Dropped | null = null;
 
   const camera = new PerspectiveCamera(58, 1, 0.3, 5200);
   let yaw = 0, pitch = 0.24, stride = 0, reach = DISTANCE;
@@ -444,7 +458,14 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         camp.light.distance = glow.reach;
         camp.light.intensity = glow.power * flicker;
         // Trochę bliżej kamery, żeby oświetlało też postać i nie wchodziło w ścianę przed nią.
-        camp.light.position.set(player.x + Math.sin(yaw) * 1.5, Math.min(y + 2.8, (cave?.ceilingAt(player.x, player.z) ?? 99) - 0.4), player.z + Math.cos(yaw) * 1.5);
+        if (blaze && !carried) {
+          camp.light.color.set(GLOW.torch.color);
+          camp.light.distance = GLOW.torch.reach;
+          camp.light.intensity = GLOW.torch.power;
+          fog.near = 4;
+          fog.far = 24;
+          camp.light.position.set(blaze.x, blaze.y + 1.4, blaze.z);
+        } else camp.light.position.set(player.x + Math.sin(yaw) * 1.5, Math.min(y + 2.8, (cave?.ceilingAt(player.x, player.z) ?? 99) - 0.4), player.z + Math.cos(yaw) * 1.5);
       } else {
         const sight = ship ? NIGHT_SIGHT.sea : NIGHT_SIGHT.land, dark = light.dark ** 0.35;
         fog.near = 500 + (sight * 0.12 - 500) * dark;
@@ -452,6 +473,11 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         camp.light.color.set(palette.flame);
         camp.light.distance = 22;
         const fire = camp.light.intensity > 0 ? Math.hypot(camp.light.position.x - player.x, camp.light.position.z - player.z) : Infinity;
+        // Rzucona pochodnia oświetla swoje miejsce.
+        if (blaze && !carried && fire > 13) {
+          camp.light.intensity = GLOW.torch.power * light.dark;
+          camp.light.position.set(blaze.x, blaze.y + 1.6, blaze.z);
+        }
         // Światło jest jedno, więc z dala od ogniska dostaje je pochodnia w ręce.
         if (carried && fire > 13) {
           const glow = GLOW[carried], flicker = carried === "torch" && !reducedMotion() ? 1 + Math.sin(now * 11) * 0.06 + Math.sin(now * 7.3) * 0.05 : 1;
@@ -484,7 +510,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         castaway.swim(stride, sideways > 0.001 || Math.abs(lift) > 0.001, diving.gear);
         depthBefore = y;
         const behind = turned + Math.PI - yaw, turn = Math.atan2(Math.sin(behind), Math.cos(behind));
-        if (sideways > 0.001 && Math.abs(turn) < 2.2) yaw += turn * Math.min(1, dt * 0.9) * Math.min(1, sideways / dt / 3);
+        if (!aiming && sideways > 0.001 && Math.abs(turn) < 2.2) yaw += turn * Math.min(1, dt * 0.9) * Math.min(1, sideways / dt / 3);
       } else if ((moved > 0.001 || afloat) && !ship) {
         const facing = Math.atan2(player.x - last.x, player.z - last.z), moving = moved > 0.001;
         if (moving && Number.isFinite(facing) && last.x !== Infinity) turnTo(facing, Math.min(1, dt * (afloat ? 6 : 12)));
@@ -503,8 +529,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         }
         // Kamera sama powoli wraca za plecy, więc da się grać jednym kciukiem.
         const behind = castaway.group.rotation.y + Math.PI - yaw, turn = Math.atan2(Math.sin(behind), Math.cos(behind));
-        if (Math.abs(turn) < 2.2) yaw += turn * Math.min(1, dt * 0.9) * Math.min(1, moved / dt / 3);
+        if (!aiming && Math.abs(turn) < 2.2) yaw += turn * Math.min(1, dt * 0.9) * Math.min(1, moved / dt / 3);
       } else if (!work) castaway.pose(null);
+      if (aiming) { castaway.group.rotation.y = yaw + Math.PI; castaway.aim(aiming.item, aiming.draw); }
       last.x = player.x; last.z = player.z;
       stepWork(dt);
       stepAttack(dt);
@@ -516,14 +543,14 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
 
       const roof = cave?.ceilingAt(player.x, player.z) ?? 99, bottom = cave ? field.heightAt(player.x, player.z) : 0;
       look.set(player.x, Math.min(roof - 0.6, y + (under ? 0.35 : asleep ? 0.5 : EYE)), player.z);
-      leaning += (shoulder - leaning) * Math.min(1, dt * 3);
+      leaning += ((aiming ? AIM.shoulder : shoulder) - leaning) * Math.min(1, dt * (aiming ? 7 : 3));
       look.x += Math.cos(yaw) * leaning;
       look.z -= Math.sin(yaw) * leaning;
       eye.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
       // Gdy za plecami jest skała, kamera podjeżdża bliżej, a potem powoli wraca.
       // We wnętrzu może wjechać w ścianę, bo ściany z tyłu są przezroczyste. Bez tego postać zasłaniałaby cały ekran.
       const blocked = (d: number) => walker.insideRock(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d) || houses.some(({ home }) => home.cellAt(player) < 0 && home.solid(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d)), inside = field.place === "site";
-      const farthest = ship ? SEA_DISTANCE + ship.size * 0.7 : DISTANCE;
+      const farthest = ship ? SEA_DISTANCE + ship.size * 0.7 : aiming ? AIM.distance : DISTANCE;
       let free = inside || under ? 0.6 : 1.6;
       while (free < farthest && !blocked(free + 0.3)) free += 0.3;
       // Za murem może być następny korytarz, a jego ściany już zasłaniają, więc nie wychodzimy na drugą stronę.
@@ -535,7 +562,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       else if (cave) eye.y = Math.min(roof - 0.35, Math.max(eye.y, bottom + 0.7, sunken || !floating ? -9 : 0.25));
       else eye.y = Math.max(eye.y, Math.max(0, field.heightAt(eye.x, eye.z)) + 0.7);
       camera.position.copy(eye);
-      look.y = Math.min(roof - 0.4, look.y + (under ? 0.3 : 0.75));
+      look.y = Math.min(roof - 0.4, look.y + (under ? 0.3 : aiming ? 0.2 : 0.75));
       camera.lookAt(look);
       sky.object.position.set(eye.x, 0, eye.z);
 
@@ -585,7 +612,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     },
     look(dYaw, dPitch) {
       yaw += dYaw;
-      pitch = Math.min(1.1, Math.max(-0.12, pitch + dPitch));
+      pitch = Math.min(1.1, Math.max(aiming ? -0.4 : -0.12, pitch + dPitch));
     },
     toWorld: (x, y) => ({ x: x * Math.cos(yaw) + y * Math.sin(yaw), z: -x * Math.sin(yaw) + y * Math.cos(yaw) }),
     setTarget(item) {
@@ -608,6 +635,27 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       castaway.group.rotation.y = Math.atan2(dx, dz);
       const reach = away + (1.8 - away) * next.near * 0.85, x = from.x + way.x * reach, z = from.z + way.z * reach;
       fishing.set({ x: from.x + way.x * 0.45, y: from.y + 1.15, z: from.z + way.z * 0.45 }, way, { x, y: waveAt(x, z, waterTime.value) - next.dip * 0.16 + 0.05, z }, next.dip);
+    },
+    setAiming(next) {
+      // Przy celowaniu kamera patrzy prawie poziomo, a potem wraca trochę wyżej.
+      if (next && !aiming) pitch = 0.1;
+      if (!next && aiming) { pitch = Math.max(pitch, 0.24); castaway.pose(null); }
+      aiming = next;
+    },
+    sight() {
+      camera.getWorldDirection(forward);
+      return { eye: { ...camera.position }, way: { x: forward.x, y: forward.y, z: forward.z }, reach };
+    },
+    muzzle() {
+      const from = castaway.group.position, ahead = yaw + Math.PI;
+      // Pływak wystawia nad wodę tylko głowę, a w wodzie środek postaci jest wyżej niż jej stopy.
+      return { x: from.x + Math.sin(ahead) * 0.5 - Math.cos(yaw) * 0.25, y: from.y + 1.5, z: from.z + Math.cos(ahead) * 0.5 + Math.sin(yaw) * 0.25 };
+    },
+    setShots(flights, dropped, site) {
+      const { x, y, z } = castaway.group.position;
+      shots.setFlying(flights, { x, y: y + 1.2, z });
+      shots.setLying(dropped, site);
+      blaze = dropped.find((one) => one.burns && one.site === site && Math.hypot(one.x - x, one.z - z) < 40) ?? null;
     },
     strike(from, at) {
       blow = 0;

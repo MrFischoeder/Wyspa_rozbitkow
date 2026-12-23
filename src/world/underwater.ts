@@ -293,6 +293,10 @@ export interface Diver {
   nearest(from: Point3): (FieldItem & { kind: NodeKind }) | null;
   /** Meduza albo rekin, których gracz właśnie dotknął. */
   hazardAt(from: Point3, time: number): (FieldItem & { kind: HazardKind }) | null;
+  /** Groźne zwierzęta w chwili `time`, w które da się trafić harpunem. */
+  prey(time: number): { id: number; kind: HazardKind; x: number; y: number; z: number }[];
+  /** Czy pocisk zatrzyma się na dnie, skale albo wraku. */
+  solid(p: Point3): boolean;
   /** Czy gracz może tu złapać się łodzi. */
   byTheBoat(from: Point3): boolean;
   remove(id: number): void;
@@ -333,6 +337,8 @@ export function createDiver(sea: Underwater, gathered: Iterable<number> = []): D
       return best;
     },
     hazardAt: (from, time) => moving.find((o) => !removed.has(o.id) && distance(from, whereIs(o, sea, time)) < STING[o.kind]!) ?? null,
+    prey: (time) => moving.filter(({ id }) => !removed.has(id)).map((o) => ({ ...whereIs(o, sea, time), id: o.id, kind: o.kind })),
+    solid: (p) => p.y <= sea.heightAt(p.x, p.z) || !fits(p),
     byTheBoat: (from) => from.y >= -DIVE.boarding && Math.hypot(from.x, from.z) < BOARDING,
     remove: (id) => { removed.add(id); },
   };

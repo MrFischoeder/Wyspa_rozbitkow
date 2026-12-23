@@ -406,6 +406,23 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
 4. Powrót do domu tratwą zostaje jako drugie zakończenie (założenie do potwierdzenia przez właściciela).
 5. Dawna wieża z zapisu staje się masztem, a jej radio i elektronika wracają do gracza.
 
+### Kolejne etapy (decyzja właściciela, po v0.43.0, w tej kolejności)
+
+1. **v0.44.0: strzelanie i rzucanie (zrobione).** Łuk, kusza, włócznie, harpuny, kamienie i rzucanie pochodniami.
+   - Przycisk „Celuj” pojawia się z taką bronią w ręce. Kamera patrzy zza ramienia, a tym samym palcem naciąga się, mierzy i strzela. Celownik robi się czerwony na celu i trochę pomaga.
+   - Im dłuższy naciąg, tym mocniejszy strzał. Kusza strzela od razu z pełną siłą, ale ładuje się 2,6 sekundy. Trafienie z zaskoczenia jest dwa razy silniejsze.
+   - Strzały, bełty i rzucona broń leżą na ziemi i same wracają do gracza, który po nich przejdzie. Część strzał się łamie, a w głębokiej wodzie przepadają.
+   - Harpun jest na linie, zawsze wraca i działa w wodzie: odgania rekina, zabija barakudy i mureny.
+   - Rzucona pochodnia pali się 45 minut, oświetla miejsce i odstrasza zwierzęta. Spadający kamień ściąga uwagę wrogów, więc da się ich odciągnąć.
+   - Niegroźnych zwierząt nie da się upolować: strzał tylko je płoszy.
+2. **v0.45.0: pchanie i przesuwanie rzeczy**, na przykład spychanie tratwy na wodę.
+3. **v0.46.0: trudniejszy maszt radiowy.** Kable i ciężkie metalowe elementy konstrukcyjne, które trzeba holować z innych wysp.
+4. **v0.47.0: rozwinięte gotowanie i konserwowanie jedzenia.**
+5. **v0.48.0: łączenie i rozbudowa budynków.** Dom postawiony przy domu łączy się z nim i da się przejść z jednego do drugiego. Okna i drzwi można wstawić osobno w ścianę gotowej bryły, także między dwoma pokojami. Budynki mogą być wyższe niż jedno piętro, więc da się zbudować wieżę, a na górę prowadzą też drabiny.
+6. **v0.49.0: łączenie tratw i chodzenie po pokładzie.** Dwie tratwy ustawione obok siebie można połączyć w jedną większą. Po dużej tratwie chodzi się także na morzu, łowi z niej ryby i rzuca włócznią.
+7. **v0.50.0: co się dzieje, gdy postać padnie.** Dziś to koniec gry. Propozycja: postać traci przytomność i budzi się po kilku godzinach w swoim obozie (albo na plaży, gdy obozu nie ma), osłabiona. Część rzeczy zostaje w torbie tam, gdzie padła, i można po nią wrócić. To działa tak samo dla jednego gracza i dla wielu, bo nikt nie traci wyspy ani budowli. Śmierć na stałe może być osobnym, trudniejszym trybem do wyboru na początku gry. Ten etap jest przed erupcjami, żeby pechowy kamień nie kończył gry.
+8. **v0.51.0: wulkan, stacja badawcza i erupcje.** Na jednej wyspie, nie na głównej, stoi wulkan, do którego trudno się dostać. Przy nim jest stacja geologiczna, częściowo zrujnowana i zasypana pyłem, do przeszukania. Co jakiś czas wulkan wybucha i na okoliczne wyspy losowo spadają kamienie, które mogą trafić także w dom gracza. Zasady równowagi: erupcje są rzadkie, wcześniej ostrzega drżenie ziemi i dym, kamienie widać przed upadkiem, a uszkodzoną część domu da się naprawić.
+
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 
 Gra ma zmierzać w stronę prawdziwej walki o przetrwanie: zaczyna brakować jedzenia, więc gracz ryzykuje i przeszukuje kolejne miejsca. Liczb z rozdziałów 4 i 5 na razie nie zmieniamy. Do ustalenia z właścicielem po etapie 3:

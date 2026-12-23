@@ -140,7 +140,31 @@ const weapons = {
     part(new BoxGeometry(0.055, 0.07, 0.2), palette.trunkDark, { at: [0, -0.64, 0.06] }),
     part(new BoxGeometry(0.03, 0.1, 0.34), palette.rock, { at: [0, -0.64, 0.32] }),
   ]),
+  // Łuk stoi pionowo przy wyciągniętej ręce: ramiona wzdłuż z, a brzuśce w stronę celu, czyli w -y.
+  bow: () => merge([
+    part(new CylinderGeometry(0.035, 0.035, 0.3, 5), palette.trunkDark, { at: [0, -0.7, 0], rotate: [Math.PI / 2, 0, 0] }),
+    ...[-1, 1].flatMap((side) => [
+      part(new CylinderGeometry(0.02, 0.032, 0.42, 5), palette.trunk, { at: [0, -0.66, side * 0.33], rotate: [Math.PI / 2 - side * 0.25, 0, 0] }),
+      part(new CylinderGeometry(0.012, 0.02, 0.34, 5), palette.trunk, { at: [0, -0.53, side * 0.66], rotate: [Math.PI / 2 - side * 0.6, 0, 0] }),
+    ]),
+    part(new CylinderGeometry(0.006, 0.006, 1.6, 3), palette.sail, { at: [0, -0.44, 0], rotate: [Math.PI / 2, 0, 0] }),
+  ]),
+  crossbow: () => merge([
+    part(new BoxGeometry(0.07, 0.8, 0.09), palette.trunkDark, { at: [0, -0.72, 0.03] }),
+    part(new BoxGeometry(0.8, 0.05, 0.05), palette.iron, { at: [0, -1.02, 0.06] }),
+    ...[-1, 1].map((side) => part(new CylinderGeometry(0.007, 0.007, 0.5, 3), palette.sail, { at: [side * 0.2, -0.88, 0.08], rotate: [0, 0, side * 0.95] })),
+    part(new BoxGeometry(0.03, 0.5, 0.03), palette.trunk, { at: [0, -0.92, 0.1] }),
+  ]),
+  harpoon: () => merge([
+    part(new CylinderGeometry(0.028, 0.032, 1.9, 5), palette.trunkDark, { at: [0, -0.64, 0.1], rotate: [Math.PI / 2, 0, 0] }),
+    part(new ConeGeometry(0.06, 0.34, 4), palette.iron, { at: [0, -0.64, 1.2], rotate: [Math.PI / 2, 0, 0] }),
+    ...[-1, 1].map((side) => part(new BoxGeometry(0.03, 0.03, 0.2), palette.iron, { at: [side * 0.07, -0.64, 1.03], rotate: [0, side * -0.7, 0] })),
+    part(new CylinderGeometry(0.075, 0.075, 0.16, 6), palette.thatch, { at: [0, -0.64, -0.55], rotate: [Math.PI / 2, 0, 0] }),
+  ]),
+  stone: () => part(new IcosahedronGeometry(0.11, 0), palette.rock, { at: [0, -0.68, 0.03] }),
 };
+/** Rzucana broń przy zamachu leży wzdłuż kierunku rzutu, a łuk i kusza patrzą na cel. */
+const thrown = new Set<string>(["spear", "harpoon", "stone", "torch"]);
 type Weapon = keyof typeof weapons;
 const isWeapon = (id: string): id is Weapon => Object.hasOwn(weapons, id);
 
@@ -157,6 +181,8 @@ export interface Castaway {
   crouch(on: boolean): void;
   /** Zamach siekierą, od 0 do 1. */
   swing(progress: number): void;
+  /** Celowanie: naciąg od 0 do 1, a null kończy. Wołane po `pose` albo `swim`. */
+  aim(id: string, draw: number): void;
   /** Cios trzymaną bronią albo pięścią, od 0 do 1. */
   strike(progress: number): void;
   /** Co postać trzyma: światło w lewej ręce albo broń w prawej. Zgaszona pochodnia nie ma płomienia. */
@@ -248,7 +274,8 @@ export function createCastaway(): Castaway {
   let held: LightSource | null = null, armed: { id: Weapon; mesh: Mesh } | null = null, wet = false;
   const showHands = () => {
     for (const id of Object.keys(lights) as LightSource[]) lights[id].visible = id === held && !wet;
-    if (armed) armed.mesh.visible = !wet && !hatchet.visible;
+    // Harpun działa w wodzie, więc widać go także tam.
+    if (armed) armed.mesh.visible = (!wet || armed.id === "harpoon") && !hatchet.visible;
   };
   for (const light of Object.values(lights)) { light.visible = false; arms[0]!.add(light); }
   group.add(body);
@@ -268,6 +295,24 @@ export function createCastaway(): Castaway {
       }
       showHands();
       if (!wet) for (const arm of arms) arm.rotation.x = 0;
+    },
+    aim(id, draw) {
+      if (!thrown.has(id)) {
+        // Lewa ręka ciągnie cięciwę do tyłu albo podtrzymuje kuszę.
+        arms[1]!.rotation.set(-1.52, 0, 0);
+        // Łuk trochę pochylony w bok, żeby nie chował się za postacią.
+        if (armed) armed.mesh.rotation.y = id === "bow" ? 0.45 : 0;
+        arms[0]!.rotation.set(-1.45 - draw * 0.15, 0, id === "bow" ? 0.55 - draw * 0.25 : 0.6);
+        return;
+      }
+      const lift = -1.9 - draw * 0.9;
+      arms[1]!.rotation.set(lift, 0, 0);
+      arms[0]!.rotation.set(-1.3, 0, 0);
+      // Broń obraca się w dłoni, więc przy każdym zamachu celuje do przodu.
+      if (armed && id !== "stone") {
+        armed.mesh.rotation.x = -lift;
+        armed.mesh.position.set(0, -0.64 + 0.64 * Math.cos(lift), -0.64 * Math.sin(lift));
+      }
     },
     strike(progress) {
       const lift = progress < 0.35 ? progress / 0.35 : 1 - (progress - 0.35) / 0.65;
@@ -343,6 +388,8 @@ export function createCastaway(): Castaway {
     },
     pose(stride) {
       const swing = stride === null ? 0 : Math.sin(stride) * 0.75;
+      if (armed && (armed.mesh.rotation.x !== 0 || armed.mesh.rotation.y !== 0)) { armed.mesh.rotation.set(0, 0, 0); armed.mesh.position.set(0, 0, 0); }
+      arms[0]!.rotation.z = arms[1]!.rotation.z = 0;
       legs[0]!.rotation.x = swing; legs[1]!.rotation.x = -swing;
       arms[0]!.rotation.x = -swing; arms[1]!.rotation.x = swing;
       if (held) arms[0]!.rotation.x = -1.25 + swing * 0.12;

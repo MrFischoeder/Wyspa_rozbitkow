@@ -73,6 +73,7 @@ Każdy krok to osobna wersja gry. Obecne materiały (drewno, liść, lina, kamie
    - Przy każdym wraku na lądzie leży skrzynka z piłą, szczypcami i kluczem, więc już pierwszy znaleziony otwiera dalszą drogę. Obok jest złom i blacha. Nic z tego nie odrasta.
    - Metal i gwoździe robi się w warsztacie, a blachę i narzędzia w kuźni.
    - Metalowa siekiera, kilof, łopata i włócznia działają tak samo jak zwykłe, ale starczają na trzy razy dłużej.
+   - Od v0.44.0 jest broń do strzelania. Łuk: 3 patyki i 2 sznurki. Cztery strzały: 2 patyki, kamień i liść. Harpun: 3 patyki, 2 liny i obsydian albo metal. Kusza (warsztat): 2 twarde drewna, 2 metale, lina i 2 sznurki. Sześć bełtów (kuźnia): metal i 2 patyki.
    - Piła w warsztacie daje 3 deski z kłody zamiast 2. Osobny stół stolarski pominięty.
    - Przecinak, śrubokręt i śruby zastępują klucz i gwoździe, żeby nie zajmować miejsca w plecaku. Rudy pominięte, bo metal jest z wraków.
    - Łóżko obok śpiącego przyspiesza sen o ćwierć, ale tylko pod dachem.

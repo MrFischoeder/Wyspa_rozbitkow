@@ -1,6 +1,7 @@
 import { randomInt, armor, bagRoom, chance, damage, put, useTool, type TurnResult } from "./effects";
 import { creatures, FIGHT, FIST, type CreatureId } from "./data/creatures";
 import { items, type ItemId } from "./data/items";
+import { shooters, SHOOTING } from "./data/ranged";
 import { placeKey, type GameState } from "./state";
 import { takeTurn } from "./turn";
 
@@ -20,7 +21,12 @@ export const slainAt = (state: GameState, key: number, kindOf: (id: number) => C
 export const NEVER = 1_000_000;
 
 /** Rodzaj ciosu: `heavy` to mocny cios po przytrzymaniu, a `ambush` cios z zaskoczenia. */
-export interface Blow { heavy?: boolean; ambush?: boolean }
+export interface Blow {
+  heavy?: boolean;
+  ambush?: boolean;
+  /** Trafienie z daleka: czym i z jaką częścią pełnej siły. */
+  shot?: { by: ItemId; pull: number };
+}
 /** Co ile sekund można uderzyć i o ile dalej sięga to, co jest w ręce. */
 export const swingOf = (hand: ItemId | null) => (hand && items[hand].swing) || FIGHT.pause;
 export const lungeOf = (hand: ItemId | null) => (hand && items[hand].lunge) || 0;
@@ -29,12 +35,12 @@ export const lungeOf = (hand: ItemId | null) => (hand && items[hand].lunge) || 0
 export const dodge = (state: GameState): TurnResult => takeTurn(state, { stamina: FIGHT.dodge.stamina }, () => (state.sailing !== null ? "atSea" : undefined));
 
 /** Gracz uderza tym, co trzyma, albo pięścią. Rany groźnych stworzeń goją się do rana, a pokonane na lądzie wracają po kilku dniach. */
-export function hitCreature(state: GameState, beast: Beast, { heavy = false, ambush = false }: Blow = {}): TurnResult {
+export function hitCreature(state: GameState, beast: Beast, { heavy = false, ambush = false, shot }: Blow = {}): TurnResult {
   const { threat } = creatures[beast.kind];
-  return takeTurn(state, { work: FIGHT.work, stamina: heavy ? FIGHT.heavyStamina : FIGHT.stamina, underwater: true }, (turn) => {
+  return takeTurn(state, shot ? { underwater: true } : { work: FIGHT.work, stamina: heavy ? FIGHT.heavyStamina : FIGHT.stamina, underwater: true }, (turn) => {
     if (!threat || hurtOf(state, beast) >= threat.health) return "alreadyGathered";
-    const next = turn.state, weapon = next.hand, power = ((weapon && items[weapon].strike) || FIST) * (heavy ? FIGHT.heavy : 1) * (ambush ? FIGHT.ambush : 1);
-    if (weapon && items[weapon].strike) useTool(turn, weapon, heavy ? 2 : 1);
+    const next = turn.state, weapon = next.hand, power = shot ? shooters[shot.by]!.power * shot.pull * (ambush ? SHOOTING.ambush : 1) : ((weapon && items[weapon].strike) || FIST) * (heavy ? FIGHT.heavy : 1) * (ambush ? FIGHT.ambush : 1);
+    if (!shot && weapon && items[weapon].strike && items[weapon].stack === 1) useTool(turn, weapon, heavy ? 2 : 1);
     if (ambush) turn.events.push({ type: "ambushed", kind: beast.kind });
     const list = (next.hunted[keyOf(next, beast)] ??= []), known = list.find(({ id }) => id === beast.id), one = known ?? { id: beast.id, hurt: 0, day: 0 };
     if (!known) list.push(one);

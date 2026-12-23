@@ -12,11 +12,12 @@ import { zoneCenter, zones } from "./data/zones";
 import { affordable, builtTraits, cargoSlots, COLS, deckAt, finished, raftCost, raftParts, raftPieces, raftProblem, raftTemplates, ROWS, seaworthy, tidyRaft, toggleTop, topKinds, traitsOf, type RaftPart } from "./raftPlan";
 import type { Needs, PartType } from "./parts";
 import { allEdges, GRID, piecesOf, planProblem, tidy } from "./plan";
+import { shooters, SHOOTING } from "./data/ranged";
 import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 32;
+export const SAVE_VERSION = 33;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -45,7 +46,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -71,6 +72,8 @@ function withStamina(old: unknown): unknown {
   const { energy: _, ...state } = old;
   return { ...state, stamina: MAX_STAT };
 }
+/** Od wersji 33 pociski i rzucona broń leżą na ziemi. */
+const withDropped = (old: unknown) => (isRecord(old) ? { ...old, dropped: [] } : null);
 /** Od wersji 32 radio stoi osobno, a dawna wieża jest masztem. Jej radio i elektronika wracają do gracza, na nową radiostację. */
 function withRadioStation(old: unknown): unknown {
   if (!isRecord(old) || !Array.isArray(old.buildings) || !Array.isArray(old.inventory)) return null;
@@ -298,6 +301,8 @@ function isPlayableState(value: unknown): value is GameState {
     Array.isArray(buildings) && buildings.every((b) => isPlace(b) && isRecord(b) && typeof b.id === "string" && Object.hasOwn(buildingTypes, b.id) && (b.crop === undefined || (b.id === "bed" && isGoodCrop(b.crop))) && (b.power === undefined || (b.id === "solar" && isNumber(b.power, 0, POWER.holds))) && (b.water === undefined || (Number.isInteger(b.water) && (b.water as number) >= 0 && (b.water as number) <= (b.id === "well" ? WELL : COLLECTOR).holds))) &&
     Array.isArray(houses) && houses.every(isHouse) &&
     Array.isArray(stores) && stores.every((s) => isPlace(s) && isRecord(s) && typeof s.kind === "string" && Object.hasOwn(storeTypes, s.kind) && isItems(s.items, storeTypes[s.kind as StoreKind].slots)) &&
+    Array.isArray(value.dropped) && value.dropped.length <= SHOOTING.lying && value.dropped.every((one) => isPosition(one) && isRecord(one) && isNumber(one.y, -100, 500) && Object.values(shooters).some(({ ammo }) => ammo === one.itemId) &&
+      (one.site === null || isInt(one.site, 0, sites.length - 1)) && (one.wear === undefined || isNumber(one.wear, -1000, 100)) && (one.burns === undefined || isNumber(one.burns, 0, SHOOTING.burns))) &&
     isRecord(stats) && [stats.itemsCrafted, stats.distanceTraveled, stats.foodEaten].every((n) => isInt(n, 0))
   );
 }

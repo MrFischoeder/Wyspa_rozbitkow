@@ -117,6 +117,18 @@ export interface Dive {
   from: Position;
 }
 
+/** Strzała, kamień albo rzucona broń, która leży na ziemi. */
+export interface Dropped {
+  itemId: ItemId;
+  site: number | null;
+  x: number;
+  y: number;
+  z: number;
+  wear?: number;
+  /** Ile minut będzie się jeszcze palić rzucona pochodnia. */
+  burns?: number;
+}
+
 export interface Hunted { id: number; hurt: number; day: number }
 
 /** Cały stan gry. Zwykłe dane, które można zapisać jako JSON. */
@@ -181,6 +193,8 @@ export interface GameState {
   houses: House[];
   /** Pojemniki stojące na mapie. */
   stores: Store[];
+  /** Pociski i rzucona broń, które leżą na ziemi. */
+  dropped: Dropped[];
   stats: { itemsCrafted: number; distanceTraveled: number; foodEaten: number };
 }
 
@@ -223,6 +237,7 @@ export function newGame(seed: number): GameState {
     buildings: [],
     houses: [],
     stores: [],
+    dropped: [],
     stats: { itemsCrafted: 0, distanceTraveled: 0, foodEaten: 0 },
   };
 }

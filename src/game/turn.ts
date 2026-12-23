@@ -95,6 +95,7 @@ export function passTime(turn: TurnResult, minutes: number, effort: Effort = "li
   if (state.hunger === 0) drain(turn, STARVING.hunger * hours, "hunger");
   if (state.thirst === 0) drain(turn, STARVING.thirst * hours, "thirst");
   if (state.status !== "playing") return;
+  if (state.dropped.some(({ burns }) => burns)) state.dropped = state.dropped.flatMap((one) => (!one.burns ? [one] : one.burns > minutes ? [{ ...one, burns: one.burns - minutes }] : []));
   if (effort !== "sleep" && effort !== "sleepInShelter") attackAwake(turn, before, minutes);
   if (turn.state.status === "playing") moveClock(turn, minutes);
 }

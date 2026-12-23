@@ -4,7 +4,7 @@ export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "meat" | "roastMeat" | "cannedFood" | "medkit"
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
   | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "wire" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
-  | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "flashlight" | "compass"
+  | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "fins" | "backpack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map";
 
 export interface Item {
@@ -89,7 +89,7 @@ export const items: Record<ItemId, Item> = {
   electronics: { name: "Elektronika", icon: "💾", category: "material", stack: 6, purpose: "Do urządzeń na prąd. Jest w konsolach przy wrakach. Na panel, maszt i radiostację razem trzeba 4." },
   brokenPanel: { name: "Uszkodzony panel", icon: "🔲", category: "material", stack: 1, purpose: "Po naprawie ładuje akumulator w obozie." },
   brokenRadio: { name: "Uszkodzone radio", icon: "📻", category: "material", stack: 1, purpose: "Po naprawie stanie się radiostacją i wezwie ratunek." },
-  stone: { name: "Kamień", icon: "🪨", category: "material", stack: 10 },
+  stone: { name: "Kamień", icon: "🪨", category: "material", stack: 10, hold: 1, strike: 9, purpose: "Na narzędzia i budowę. Wzięty do ręki nadaje się do rzucania." },
   rope: { name: "Lina", icon: "🪢", category: "material", stack: 10 },
   leaf: { name: "Liść palmowy", icon: "🌿", category: "material", stack: 20 },
   shell: { name: "Muszla", icon: "🐚", category: "material", stack: 20 },
@@ -103,8 +103,13 @@ export const items: Record<ItemId, Item> = {
   hammer: { name: "Młotek", icon: "🔨", category: "tool", stack: 1, purpose: "Potrzebny do budowania domu, tratwy, schronienia i skrzyń.", wear: { craft: 2 } },
   fishingRod: { name: "Wędka", icon: "🎣", category: "tool", stack: 1, wear: { gather: 4 }, gatherBonus: { chance: { fish: 25 } } },
   knife: { name: "Nóż", icon: "🔪", category: "tool", stack: 1, hold: 0.9, strike: 17, swing: 0.42, purpose: "Więcej liści, włókien i lian. Potrzebny przy wielu robotach.", wear: { gather: 2, craft: 3, hit: 5 }, gatherBonus: { quantity: { leafPlant: 1, vine: 1, fiberPlant: 2 } } },
-  torch: { name: "Pochodnia", icon: "🔥", category: "tool", stack: 6, hold: "light", purpose: "Trzymana w ręce świeci w ciemności: nocą, w jaskiniach i ruinach. Woda ją gasi." },
-  spear: { name: "Włócznia", icon: "🔱", category: "tool", stack: 1, hold: 0.5, strike: 32, swing: 0.75, lunge: 0.6, wear: { hit: 10 }, purpose: "Trzymana w ręce o połowę zmniejsza rany od zwierząt i najmocniej uderza." },
+  torch: { name: "Pochodnia", icon: "🔥", category: "tool", stack: 6, hold: "light", purpose: "Trzymana w ręce świeci w ciemności: nocą, w jaskiniach i ruinach. Woda ją gasi. Rzucona pali się na ziemi i odstrasza zwierzęta." },
+  spear: { name: "Włócznia", icon: "🔱", category: "tool", stack: 1, hold: 0.5, strike: 32, swing: 0.75, lunge: 0.6, wear: { hit: 10 }, purpose: "Trzymana w ręce o połowę zmniejsza rany od zwierząt i najmocniej uderza. Można nią też rzucić." },
+  bow: { name: "Łuk", icon: "🏹", category: "tool", stack: 1, hold: 0.95, purpose: "Przytrzymaj przycisk, żeby naciągnąć cięciwę. Potrzebuje strzał." },
+  arrow: { name: "Strzała", icon: "➶", category: "tool", stack: 20, purpose: "Do łuku. Większość strzał da się podnieść i użyć znowu." },
+  crossbow: { name: "Kusza", icon: "🎯", category: "tool", stack: 1, hold: 0.9, purpose: "Strzela zawsze z pełną siłą, ale długo się ładuje. Potrzebuje bełtów." },
+  bolt: { name: "Bełt", icon: "📌", category: "tool", stack: 20, purpose: "Do kuszy. Większość bełtów da się podnieść i użyć znowu." },
+  harpoon: { name: "Harpun", icon: "🪝", category: "tool", stack: 1, hold: 0.6, strike: 28, swing: 0.85, lunge: 0.5, wear: { hit: 6 }, purpose: "Jedyna broń, która działa w wodzie. Jest na linie, więc po rzucie zawsze wraca." },
   flashlight: { name: "Latarka", icon: "🔦", category: "tool", stack: 1, hold: "light", purpose: "Trzymana w ręce świeci w ciemności, także pod wodą. Potrzebuje baterii." },
   map: { name: "Mapa archipelagu", icon: "🗺️", category: "tool", stack: 1, purpose: "Zaznacza jaskinie, ruiny i wraki na odkrytych terenach. Zobaczysz je w zakładce Tratwa." },
   compass: { name: "Kompas", icon: "🧭", category: "tool", stack: 1, purpose: "Znasz kurs, więc na drogę wystarczy mniej jedzenia." },

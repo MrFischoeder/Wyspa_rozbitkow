@@ -1,0 +1,96 @@
+import { LIGHT } from "./data/balance";
+import type { HazardKind } from "./data/hazards";
+import { items } from "./data/items";
+import { shooters, SHOOTING, type Shooter } from "./data/ranged";
+import { placeKey, type Dropped, type GameState } from "./state";
+import { addItem, bagRoom, chance, countItem, put, removeItem, takeTurn, useTool, type TurnResult } from "./turn";
+
+// Strzelanie i rzucanie. Lot pocisku liczy świat, a tu jest to, co ubywa, trafia i zostaje na ziemi.
+
+/** Broń w ręce, z której da się teraz strzelić albo którą da się rzucić. */
+export function readyShooter(state: GameState): Shooter | null {
+  const shooter = state.hand && shooters[state.hand];
+  if (!shooter || (state.sailing !== null && !state.dive) || ((state.dive || state.swimming) && !shooter.water)) return null;
+  return countItem(state, shooter.ammo) > 0 || (shooter.fire && state.light > 0) ? shooter : null;
+}
+
+/** Siła i prędkość strzału zależą od naciągu od 0 do 1. */
+export const pullOf = (draw: number) => SHOOTING.weak + (1 - SHOOTING.weak) * Math.min(1, Math.max(0, draw));
+
+/** Strzał albo rzut. Zdarzenie `shot` mówi, co poleciało. */
+export function shoot(state: GameState): TurnResult {
+  const shooter = state.hand ? shooters[state.hand] : undefined;
+  return takeTurn(state, { work: 1, stamina: shooter?.stamina ?? 0, underwater: shooter?.water ?? false }, (turn) => {
+    const { hand } = state;
+    if (!shooter || !hand) return "cantHold";
+    if (state.sailing !== null && !state.dive) return "atSea";
+    if (!readyShooter(state)) return "noAmmo";
+    const { ammo, rope, fire, wear } = shooter;
+    if (rope) return void turn.events.push({ type: "shot", itemId: ammo });
+    if (fire) {
+      // Zapalona pochodnia leci ta sama, a zgaszoną zapala się przed rzutem.
+      const burns = Math.min(SHOOTING.burns, state.light > 0 ? state.light : LIGHT.torch);
+      if (state.light > 0) turn.state.light = 0;
+      else removeItem(turn, ammo, 1);
+      return void turn.events.push({ type: "shot", itemId: ammo, burns });
+    }
+    if (items[ammo].stack > 1) removeItem(turn, ammo, 1);
+    if (items[ammo].stack === 1) {
+      // Rzucona broń zabiera ze sobą swoje zużycie.
+      const [slot] = turn.state.inventory.splice(turn.state.inventory.findIndex(({ id }) => id === ammo), 1);
+      turn.events.push({ type: "shot", itemId: ammo, ...(slot?.wear !== undefined && { wear: slot.wear }) });
+      return;
+    }
+    turn.events.push({ type: "shot", itemId: ammo });
+    if (wear) useTool(turn, hand, wear);
+  });
+}
+
+/** Pocisk spadł. `lost` oznacza głęboką wodę, a `struck`, że trafił w stworzenie. */
+export function landShot(state: GameState, shot: Dropped, { lost = false, struck = false } = {}): TurnResult {
+  return takeTurn(state, { underwater: true }, (turn) => {
+    const { itemId } = shot, shooter = Object.values(shooters).find(({ ammo }) => ammo === itemId)!, single = items[itemId].stack === 1;
+    if (shooter.rope) return void (struck && useTool(turn, itemId, items[itemId].wear?.hit ?? 0));
+    if (lost) return void turn.events.push({ type: "shotLost", itemId });
+    const one: Dropped = { ...shot };
+    if (single) {
+      one.wear = (shot.wear ?? 0) + (struck ? items[itemId].wear?.hit ?? 0 : 1);
+      if (one.wear >= 100) return void turn.events.push({ type: "toolBroke", itemId });
+    } else if (!shooter.fire && !chance(turn, shooter.lasts)) return void turn.events.push({ type: "shotBroke", itemId });
+    turn.state.dropped = [...turn.state.dropped, one].slice(-SHOOTING.lying);
+  });
+}
+
+/** Numer rzeczy pod nogami, którą gracz może podnieść. Płonącej pochodni się nie podnosi. */
+export function lyingNear(state: GameState, y: number): number {
+  const { position, dropped, site } = state;
+  if (!position || state.sailing !== null || state.swimming) return -1;
+  return dropped.findIndex((one) => one.site === site && !one.burns && Math.hypot(one.x - position.x, one.z - position.z) < SHOOTING.pick && Math.abs(one.y - y) < 2 && bagRoom(state, one.itemId) > 0);
+}
+
+/** Podnosi rzecz po strzale. Rzucona broń wraca od razu do pustej ręki. */
+export function pickUp(state: GameState, index: number): TurnResult {
+  return takeTurn(state, {}, (turn) => {
+    const one = state.dropped[index];
+    if (!one || one.site !== state.site) return "missingItem";
+    if (bagRoom(state, one.itemId) < 1) return "inventoryFull";
+    if (one.wear !== undefined) turn.state.inventory.push({ id: one.itemId, quantity: 1, wear: one.wear });
+    else put(turn.state.inventory, one.itemId, 1);
+    turn.state.dropped.splice(index, 1);
+    if (!turn.state.hand && shooters[one.itemId]) turn.state.hand = one.itemId;
+    turn.events.push({ type: "itemFound", itemId: one.itemId, quantity: 1 });
+  });
+}
+
+/** Ryby, które zostają po trafionych drapieżnikach pod wodą. */
+const catches: Partial<Record<HazardKind, number>> = { barracuda: 1, moray: 1, shark: 2 };
+/** Harpun trafił zwierzę pod wodą. Nie wróci, tak samo jak po ugryzieniu. */
+export function harpoonHazard(state: GameState, { id, kind }: { id: number; kind: HazardKind }): TurnResult {
+  return takeTurn(state, { underwater: true }, (turn) => {
+    const key = placeKey(state), taken = state.gathered[key] ?? [], fish = Math.min(catches[kind] ?? 0, bagRoom(state, "fish"));
+    if (taken.includes(id)) return "alreadyGathered";
+    turn.state.gathered[key] = [...taken, id];
+    turn.events.push({ type: "hazardSlain", kind });
+    if (fish > 0 && addItem(turn, "fish", fish)) turn.events.push({ type: "itemFound", itemId: "fish", quantity: fish });
+  });
+}

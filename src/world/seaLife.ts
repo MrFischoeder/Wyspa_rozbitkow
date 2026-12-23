@@ -23,6 +23,8 @@ export interface SeaLife {
   near(): readonly Animal[];
   /** Prawda, gdy rekin właśnie ugryzł. */
   update(dt: number, sea: AtSea): boolean;
+  /** Trafiony harpunem rekin odpływa na dłużej. */
+  repel(): void;
   /** Czy rekin krąży albo atakuje. */
   threatened(): boolean;
 }
@@ -109,6 +111,7 @@ export function createSeaLife(seed: number): SeaLife {
       }
       return bitten;
     },
+    repel() { phase = "away"; time = -HUNT.back; },
     threatened: () => shark !== null && phase !== "away",
   };
 }

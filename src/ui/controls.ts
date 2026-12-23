@@ -5,6 +5,8 @@ export interface Controls {
   lift(): number;
   /** Obrót kamery w pikselach od poprzedniego wywołania. */
   takeLook(): { x: number; y: number };
+  /** Obrót kamery palcem, który trzyma przycisk strzału. */
+  nudge(x: number, y: number): void;
 }
 
 const RADIUS = 52;
@@ -83,6 +85,7 @@ export function createControls(surface: HTMLElement, stick: HTMLElement, knob: H
       for (const code of pressed) up += lifts[code] ?? 0;
       return Math.min(1, Math.max(-1, up));
     },
+    nudge(x, y) { look.x += x; look.y += y; },
     takeLook() {
       const taken = { ...look };
       look.x = look.y = 0;

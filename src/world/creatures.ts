@@ -60,6 +60,8 @@ const WANDER = 10;
 /** Sekundy: ostrzeżenie przed pogonią, zamach, odskok po ataku i odpoczynek po nieudanej pogoni. */
 export const PACE = { alert: 0.9, lunge: 0.45, retreat: 1.5, tired: 7, dead: 2.6 };
 const FLY = 6;
+/** Z tylu metrów stworzenia słyszą, że coś upadło. */
+const NOISE = 9;
 
 export interface Herd {
   /** Stworzenia w pobliżu, także te, które właśnie padają. */
@@ -72,6 +74,10 @@ export interface Herd {
   hunters(): number;
   /** Cios odrzuca stworzenie od gracza. */
   stagger(animal: Animal, from: Point): void;
+  /** Ogień: stworzenie odpuszcza i wraca do siebie. */
+  frighten(animal: Animal): void;
+  /** Coś upadło: płochliwe uciekają, a groźne odwracają się w tamtą stronę. */
+  noise(at: Point): void;
   /** Uzgadnia z zapisem, kto nie żyje. Pozostali wracają do siebie. */
   setSlain(gone: (spawn: Spawn) => boolean): void;
   add(spawns: readonly Spawn[]): void;
@@ -227,6 +233,14 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
       // Cios przerywa zamach, ale rozzłoszczone stworzenie zaraz wraca.
       if (one.mood !== "retreat") { enter(one, "retreat"); one.time = PACE.retreat - 0.55; }
       one.stamina = Math.max(one.stamina, 4);
+    },
+    frighten(one) { if (one.mood !== "dead") enter(one, "tired"); },
+    noise(at) {
+      for (const one of near) {
+        if (one.mood !== "calm" || distance(one, at) > NOISE) continue;
+        if (creatures[one.spawn.kind].shy) enter(one, "flee");
+        else if (creatures[one.spawn.kind].threat) { one.goal = { ...at }; one.rest = one.time = 0; }
+      }
     },
     setSlain(next) {
       gone = next;

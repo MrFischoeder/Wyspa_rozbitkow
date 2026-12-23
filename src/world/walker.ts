@@ -45,6 +45,8 @@ export interface Walker {
   arrival(wish: Position): Position;
   /** Czy punkt leży w dużej skale. Kamera nie może tam stanąć. */
   insideRock(x: number, y: number, z: number): boolean;
+  /** Czy w tym punkcie zatrzymuje się pocisk: grunt, skała, mur, pień drzewa albo budowla. */
+  stopsShot(x: number, y: number, z: number): boolean;
   /** Równe, wolne miejsce na budowlę, najbliżej wskazanego kierunku. Null, gdy w pobliżu jest za ciasno. */
   clearSpot(from: Point, direction: Point, radius: number): Point | null;
   /** Miejsce na pojemnik: w domu na tej samej podłodze, z dala od drzwi, a pod gołym niebem jak na inną budowlę. */
@@ -222,6 +224,9 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     insideRock: (x, y, z) => field.solid(x, y, z) || ruinsAt({ x, z }, 1).some((ruin) => ruin.solid(x, y, z)) || around({ x, z }).some((o) =>
       heights[o.kind] !== undefined && y < o.y + o.scale * heights[o.kind]! && Math.hypot(o.x - x, o.z - z) < o.radius + 0.35) ||
       blocks.some((o) => o.radius > 1 && y < Math.max(0, field.heightAt(o.x, o.z)) + 2.3 && Math.hypot(o.x - x, o.z - z) < o.radius + 0.2),
+    stopsShot: (x, y, z) => y <= (ruinsAt({ x, z }, 0).length ? groundAt({ x, z }) : field.heightAt(x, z)) || field.solid(x, y, z) || ruinsAt({ x, z }, 1).some((ruin) => ruin.solid(x, y, z)) || homes.some((home) => home.solid(x, y, z)) ||
+      around({ x, z }).some((o) => isObstacle(o) && y < o.y + o.scale * (heights[o.kind] ?? (treeKinds.has(o.kind) ? 5 : 1.1)) && Math.hypot(o.x - x, o.z - z) < o.radius * (treeKinds.has(o.kind) ? 0.75 : 1)) ||
+      blocks.some((o) => y < field.heightAt(o.x, o.z) + 1.6 && Math.hypot(o.x - x, o.z - z) < o.radius * 0.8),
     clearSpot: (from, direction, radius) => clearSpot(from, direction, radius),
     storeSpot(from, direction, radius) {
       const home = homes.find((one) => one.floorAt(from) !== null);

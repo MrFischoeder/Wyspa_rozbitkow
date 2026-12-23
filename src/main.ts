@@ -27,6 +27,10 @@ import { outlineIsland } from "./world/outline";
 import { createChart } from "./ui/chart";
 import { createControls } from "./ui/controls";
 import { creatures, FIGHT, SNEAK, type CreatureId } from "./game/data/creatures";
+import type { HazardKind } from "./game/data/hazards";
+import { shooters, SHOOTING } from "./game/data/ranged";
+import { harpoonHazard, landShot, lyingNear, pickUp, pullOf, readyShooter, shoot } from "./game/shooting";
+import { aimedAt, bodyOf, fly, launch, lineOfSight, type Flight, type Mark } from "./world/projectiles";
 import { endFishing, FISHING, fishingTool, fishOn, hasFish, SEA_SHOAL, startAngling, strikeFish, type Angling, type Shoal } from "./game/fishing";
 import { dodge, hitCreature, lungeOf, swingOf, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
 import { isLit } from "./game/power";
@@ -139,7 +143,9 @@ function start(): void {
 
   // ?mam=spear daje rzecz do plecaka, a broń i światło do ręki.
   const gift = params.get("mam") ?? "";
-  if (testing && Object.hasOwn(items, gift)) state = { ...state, hand: items[gift as ItemId].hold ? (gift as ItemId) : state.hand, inventory: [...state.inventory, { id: gift as ItemId, quantity: 1 }] };
+  // Do łuku i kuszy dochodzi zapas pocisków.
+  const ammo = shooters[gift as ItemId]?.ammo, gifts = Object.hasOwn(items, gift) ? [{ id: gift as ItemId, quantity: Math.min(items[gift as ItemId].stack, 6) }, ...(ammo && ammo !== gift ? [{ id: ammo, quantity: 8 }] : [])] : [];
+  if (testing && gifts.length) state = { ...state, hand: items[gift as ItemId].hold ? (gift as ItemId) : state.hand, inventory: [...state.inventory, ...gifts] };
 
   // ?morze=home zaczyna rejs tratwą z gotowego planu o tej nazwie.
   const testBoat = params.get("morze");
@@ -899,6 +905,100 @@ function start(): void {
     view.setSneaking(on);
   };
   element("sneak").addEventListener("click", () => sneak(!sneaking));
+
+  /** Celowanie: `pullSince` to chwila, od której gracz naciąga cięciwę albo bierze zamach. */
+  let aiming = false, pullSince: number | null = null, loadedAt = 0;
+  const flights: Flight[] = [];
+  type Prey = Mark & { animal?: Animal; hazard?: { id: number; kind: HazardKind } };
+  const takeAim = (on: boolean) => {
+    if (on === aiming || (on && !readyShooter(state))) return;
+    aiming = on;
+    pullSince = null;
+    document.body.classList.toggle("aiming", on);
+    element("aim").setAttribute("aria-pressed", String(on));
+    element("sight").hidden = !on;
+    if (!on) return view.setAiming(null);
+    // Kamera od razu patrzy na najbliższe groźne stworzenie przed graczem.
+    const way = inFront(), near = prey().filter((one) => { const away = Math.hypot(one.x - player.x, one.z - player.z); return away < 25 && (one.x - player.x) * way.x + (one.z - player.z) * way.z > away * 0.35; }).sort((a, b) => distanceTo(a) - distanceTo(b))[0];
+    view.setAiming({ item: state.hand!, draw: 0 });
+    if (!near) return;
+    // Kamera stoi z boku postaci, więc patrzy trochę obok, żeby cel wypadł pod celownikiem.
+    const away = distanceTo(near) || 1;
+    view.lookAt(player, { x: near.x - ((near.z - player.z) / away) * 0.85, z: near.z + ((near.x - player.x) / away) * 0.85 });
+  };
+  element("aim").addEventListener("click", () => { takeAim(!aiming); element("aim").blur(); });
+  const drawn = () => { const pull = readyShooter(state)?.pull ?? 0; return pullSince === null ? 0 : pull === 0 ? 1 : Math.min(1, (performance.now() / 1000 - pullSince) / pull); };
+  /** W co można teraz trafić. */
+  const prey = (): Prey[] => {
+    if (under) return under.diver.prey(performance.now() / 1000).map((o) => ({ x: o.x, y: o.y, z: o.z, r: o.kind === "shark" ? 1.2 : 0.75, hazard: { id: o.id, kind: o.kind } }));
+    const land = state.swimming ? [] : herd?.near() ?? [], sea = world.field.place === "land" ? seaLife.near() : [];
+    return [...land, ...sea].filter(({ spawn, mood }) => creatures[spawn.kind].threat && mood !== "dead").map((animal) => {
+      const [up, r] = bodyOf(animal.spawn.kind);
+      return { x: animal.x, y: animal.y ?? world.walker.footing(animal) + animal.lift + up, z: animal.z, r, animal };
+    });
+  };
+  /** Cel pod celownikiem, a gdy ktoś jest na wyciągnięcie ręki przed graczem, to on. */
+  const targetOf = (eye: Point3, way: Point3, range: number): Prey | null => {
+    const all = prey();
+    return aimedAt(eye, way, all, range) ?? all.filter((one) => { const away = Math.hypot(one.x - player.x, one.z - player.z); return !under && away < 3.6 && (one.x - player.x) * way.x + (one.z - player.z) * way.z > away * 0.3; })[0] ?? null;
+  };
+  const solidAt = (x: number, y: number, z: number) => (under ? under.diver.solid({ x, y, z }) : world.walker.stopsShot(x, y, z));
+  const reachOf = (rope?: number) => rope ?? 45;
+  /** Wypuszcza pocisk tam, gdzie patrzy celownik, albo w stworzenie tuż obok niego. */
+  function release(): void {
+    const draw = drawn(), shooter = readyShooter(state), now = performance.now() / 1000;
+    if (pullSince === null) return;
+    pullSince = null;
+    if (!shooter || !aiming || busy || resting() || now < loadedAt) return;
+    const { eye, way, reach } = view.sight(), from = view.muzzle(), range = reachOf(shooter.rope), wet = under !== null || state.swimming;
+    const mark = targetOf(eye, way, range + reach), to = mark ?? lineOfSight(eye, way, reach + 0.5, range + reach, solidAt);
+    const result = shoot(state), shot = result.events.find((e) => e.type === "shot");
+    if (!apply(result) || !shot) return;
+    loadedAt = now + shooter.load;
+    const gravity = wet ? 0 : shooter.gravity;
+    flights.push({ ...from, ...launch(from, to, shooter.speed * pullOf(draw), gravity), itemId: shot.itemId, gravity, draw, gone: 0, range: shooter.rope ?? 200, wear: shot.wear, burns: shot.burns });
+    view.strike(player, to);
+    if (!readyShooter(state)) takeAim(false);
+  }
+  /** Rusza pociskami i rozlicza trafienia. Kto zmienia miejsce, ten zostawia pociski za sobą. */
+  let shotsAt = NaN;
+  function flyShots(dt: number): void {
+    const here = state.site ?? (under ? -2 : -1);
+    if (here !== shotsAt) { shotsAt = here; flights.length = 0; }
+    for (const one of [...flights]) {
+      const struck = fly(one, dt, solidAt, prey());
+      if (!struck) continue;
+      flights.splice(flights.indexOf(one), 1);
+      const hit = struck === "stop" ? null : struck, shooter = Object.values(shooters).find(({ ammo }) => ammo === one.itemId)!;
+      if (hit?.hazard) {
+        if (apply(harpoonHazard(state, hit.hazard))) { under?.diver.remove(hit.hazard.id); view.remove(hit.hazard.id); }
+      } else if (hit?.animal) {
+        const { animal } = hit;
+        if (animal.spawn.kind === "reefShark") { seaLife.repel(); hud.say("🪝 Trafiony rekin odpływa."); }
+        else if (apply(hitCreature(state, beastOf(animal), { ambush: unaware(animal), shot: { by: one.itemId === "arrow" ? "bow" : one.itemId === "bolt" ? "crossbow" : one.itemId, pull: pullOf(shooter.ammo === "bolt" ? 1 : one.draw) } }))) {
+          herd?.stagger(animal, player);
+          if (shooter.fire) herd?.frighten(animal);
+        }
+      }
+      const wet = under !== null || state.swimming, ground = wet ? 0 : world.field.heightAt(one.x, one.z), lost = !wet && ground < WADE_DEPTH;
+      const y = wet || lost ? one.y : world.walker.stopsShot(one.x, one.y - 0.4, one.z) ? one.y : ground;
+      apply(landShot(state, { itemId: one.itemId, site: state.site, x: one.x, y, z: one.z, ...(one.wear !== undefined && { wear: one.wear }), ...(one.burns !== undefined && { burns: one.burns }) }, { lost, struck: hit !== null }));
+      if (!wet) herd?.noise(one);
+    }
+  }
+  /** Przycisk i celownik podczas celowania. */
+  function showAim(): void {
+    const shooter = readyShooter(state);
+    if (!shooter) return takeAim(false);
+    const { eye, way, reach } = view.sight(), mark = targetOf(eye, way, reachOf(shooter.rope) + reach), wait = loadedAt - performance.now() / 1000, left = countItem(state, shooter.ammo);
+    view.setTarget(null);
+    view.setAiming({ item: state.hand!, draw: drawn() });
+    element("sight").classList.toggle("locked", mark !== null);
+    element("sight").style.setProperty("--draw", drawn().toFixed(2));
+    hud.setAction(wait > 0 ? { verb: shooter.pull === 0 ? "Ładujesz" : "Chwila", detail: `${items[shooter.ammo].name} × ${left}` } : { verb: shooter.ammo === state.hand ? "Rzuć" : "Strzel", detail: pullSince !== null && shooter.pull > 0 ? (drawn() < 1 ? "Naciągasz…" : "Puść!") : shooter.rope ? "Na linie" : `${items[shooter.ammo].name} × ${left}` });
+    const animal = mark?.animal;
+    hud.setNotice(animal ? `${creatures[animal.spawn.kind].icon} ${creatures[animal.spawn.kind].name} ❤️ ${vigor(state, beastOf(animal))}% · ${Math.round(distanceTo(animal))} m` : shooter.pull === 0 ? "Przesuń palcem, żeby mierzyć. Dotknij, żeby strzelić." : "Przytrzymaj przycisk, mierz tym samym palcem i puść.");
+  }
   const unaware = (rival: Animal) => rival.mood === "calm" || rival.mood === "tired";
   /** Unik: szybki odskok tam, dokąd gracz idzie, a gdy stoi, do tyłu od wroga. */
   function evadeNow(): void {
@@ -937,7 +1037,7 @@ function start(): void {
       wildlife.add(spawns);
       countSlain();
     });
-    const lit = isNight(state) && hasLight(state), havens = [...state.buildings.filter(({ id }) => id === "campfire" || id === "kitchen").map(({ x, z }) => ({ x, z, reach: HAVEN })), ...state.buildings.filter((one) => isLit(state, one)).map(({ x, z }) => ({ x, z, reach: CAMP_RANGE }))];
+    const lit = isNight(state) && hasLight(state), havens = [...state.buildings.filter(({ id }) => id === "campfire" || id === "kitchen").map(({ x, z }) => ({ x, z, reach: HAVEN })), ...state.buildings.filter((one) => isLit(state, one)).map(({ x, z }) => ({ x, z, reach: CAMP_RANGE })), ...state.dropped.filter(({ burns, site }) => burns && site === null).map(({ x, z }) => ({ x, z, reach: SHOOTING.scares }))];
     const bites = herd.update(dt, {
       player, caution: lit && herd === wildlife ? 0.6 : 1,
       sneaking, moving: moving && !busy, lit: hasLight(state) || !(isNight(state) || state.site !== null),
@@ -959,6 +1059,7 @@ function start(): void {
   async function act(): Promise<void> {
     if (dozing) return getUp();
     if (angling) return tapFishing();
+    if (aiming) return;
     if (busy || resting() || state.status !== "playing") return;
     if (placing) return void settleProject();
     if (foe) return fight(foe);
@@ -970,23 +1071,44 @@ function start(): void {
   let spent = 0;
   const charged = () => performance.now() - pressed > FIGHT.charge * 1000;
   action.addEventListener("contextmenu", (e) => e.preventDefault());
+  let finger: Point | null = null;
+  action.addEventListener("pointermove", (e) => {
+    if (!aiming || !finger) return;
+    controls.nudge(e.clientX - finger.x, e.clientY - finger.z);
+    finger = { x: e.clientX, z: e.clientY };
+  });
   action.addEventListener("pointerup", () => {
+    if (aiming) { finger = null; spent = performance.now() + 350; return release(); }
     if (!charged() || !foe || busy) return;
     spent = performance.now() + 350;
     fight(foe, true);
   });
   action.addEventListener("click", () => { if (performance.now() > spent) void act(); });
   // Holowanie ryby: przycisk trzeba trzymać.
-  action.addEventListener("pointerdown", () => { pulling = true; pressed = performance.now(); });
+  action.addEventListener("pointerdown", (e) => {
+    pulling = true;
+    pressed = performance.now();
+    if (!aiming) return;
+    action.setPointerCapture(e.pointerId);
+    finger = { x: e.clientX, z: e.clientY };
+    pullSince = pressed / 1000;
+  });
   window.addEventListener("keydown", (e) => {
     if (e.repeat || e.target instanceof HTMLButtonElement || resting()) return;
-    if (e.code === "KeyC") sneak(!sneaking);
+    if (e.code === "KeyC" && !under) sneak(!sneaking);
+    if (e.code === "KeyQ") takeAim(!aiming);
+    if (e.code === "Escape") takeAim(false);
+    if (aiming && (e.code === "KeyE" || e.code === "Space")) pullSince = performance.now() / 1000;
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") evadeNow();
     if (e.code === "KeyF" && foe && !busy) fight(foe, true);
   });
-  for (const name of ["pointerup", "pointercancel", "blur"]) window.addEventListener(name, () => { pulling = false; pressed = Infinity; });
+  for (const name of ["pointerup", "pointercancel", "blur"]) window.addEventListener(name, () => { pulling = false; pressed = Infinity; if (name !== "pointerup") pullSince = finger = null; });
   window.addEventListener("keydown", (e) => { if (angling && (e.code === "KeyE" || e.code === "Space")) pulling = true; });
-  window.addEventListener("keyup", (e) => { if (e.code === "KeyE" || e.code === "Space") pulling = false; });
+  window.addEventListener("keyup", (e) => {
+    if (e.code !== "KeyE" && e.code !== "Space") return;
+    pulling = false;
+    if (aiming) release();
+  });
   window.addEventListener("keydown", (e) => { if ((e.code === "KeyE" || (e.code === "Space" && !under)) && !e.repeat && !(e.target instanceof HTMLButtonElement)) void act(); });
   /** Skąd wybiega zwierzę: z przodu, trochę z boku, żeby gracz go nie zasłaniał. */
   function ambush(): Point {
@@ -1286,7 +1408,7 @@ function start(): void {
       view.sail(raft, voyage);
       minimap.update(state, voyage);
     } else if (free && (wish.x !== 0 || wish.y !== 0)) {
-      const direction = view.toWorld(wish.x, wish.y), pace = (state.stamina > 0 ? 1 : TIRED_SPEED) * (state.swimming && countItem(state, "fins") > 0 ? DIVE.fins : 1) * (sneaking ? SNEAK.pace : 1);
+      const direction = view.toWorld(wish.x, wish.y), pace = (state.stamina > 0 ? 1 : TIRED_SPEED) * (state.swimming && countItem(state, "fins") > 0 ? DIVE.fins : 1) * (sneaking ? SNEAK.pace : 1) * (aiming ? 0.55 : 1);
       // Krótkie kroki, żeby przy słabej płynności nie przeskakiwać przez przeszkody.
       for (let left = dt; left > 0; left -= 0.05) player = world.walker.step(player, direction, Math.min(left, 0.05) * pace);
     }
@@ -1373,7 +1495,13 @@ function start(): void {
     foe = null;
     if (!rescue && !resting() && state.status === "playing") stir(dt);
     view.setCreatures(inSight(now / 1000), (herd?.hunters() ?? 0) > 0);
+    if (aiming && (!free || busy || resting())) takeAim(false);
+    if (!resting()) flyShots(dt);
+    const lying = free && !busy && !under && !voyage ? lyingNear(state, world.walker.footing(player)) : -1;
+    if (lying >= 0) apply(pickUp(state, lying));
+    view.setShots(flights, state.dropped, state.site);
     if (free && !busy) lookAround(now / 1000);
+    if (free && !busy) { if (aiming) showAim(); }
     else {
       view.setTarget(null);
       if (!busy) { hud.setAction(null); hud.setNotice(""); }
@@ -1387,6 +1515,8 @@ function start(): void {
     }
     element("sneak").hidden = !free || busy || !canSneak();
     element("dodge").hidden = !free || busy || !canSneak() || !herd?.hunters();
+    element("aim").hidden = !aiming && (!free || busy || placing !== null || !readyShooter(state));
+    document.body.dataset.shots = `${flights.length}|${state.dropped.map(({ itemId }) => itemId).join(" ")}`;
     document.body.dataset.sneaking = String(sneaking);
     element("fish").hidden = !free || busy || seaShoal() === null;
     document.body.dataset.pos = `${player.x.toFixed(1)},${player.z.toFixed(1)}`;

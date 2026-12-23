@@ -23,16 +23,16 @@ export interface Milestone {
 export const milestones: Record<MilestoneId, Milestone> = {
   knife: { icon: "🔪", goal: "Zrób nóż.", own: ["knife"], unlocks: ["axe", "hammer", "weave", "basket", "fishingRod", "needle"] },
   fire: { icon: "🔥", goal: "Rozpal ognisko.", built: ["campfire", "kitchen"], unlocks: ["cookedFish", "roastMeat", "bakedPotato", "roastedCorn", "charcoal", "resinTorch"] },
-  axe: { icon: "🪓", goal: "Zrób siekierę.", own: ["axe"], unlocks: ["plank", "shelter", "chest", "backpack"] },
+  axe: { icon: "🪓", goal: "Zrób siekierę.", own: ["axe"], unlocks: ["plank", "shelter", "chest", "backpack", "bow", "arrow"] },
   camp: { icon: "⛺", goal: "Postaw schronienie albo zacznij budować dom.", built: ["shelter"], house: true, unlocks: ["workshop", "loom", "collector", "dryer", "driedFruit"] },
-  explorer: { icon: "🕳️", goal: "Wejdź do jaskini albo ruin.", inside: true, unlocks: ["spear", "snorkel", "map"] },
+  explorer: { icon: "🕳️", goal: "Wejdź do jaskini albo ruin.", inside: true, unlocks: ["spear", "harpoon", "snorkel", "map"] },
   workshop: { icon: "🛠️", goal: "Zbuduj warsztat.", built: ["workshop"], unlocks: ["shovel", "pickaxe", "kiln", "bed", "smokehouse", "smokedFish", "sealant", "medkit"] },
   loom: { icon: "🧶", goal: "Zbuduj krosno.", built: ["loom"], unlocks: ["canvas", "tailor", "sailcloth", "coat", "waterFilter"] },
   kiln: { icon: "🧱", goal: "Zbuduj piec.", built: ["kiln"], unlocks: ["brick", "pot", "boiledWater", "kitchen", "well"] },
   kitchen: { icon: "🍲", goal: "Zbuduj kuchnię.", built: ["kitchen"], unlocks: ["stew", "fruitSalad", "compote", "soup"] },
   garden: { icon: "🌱", goal: "Załóż grządkę.", built: ["bed"], unlocks: ["composter", "compost"] },
   scrap: { icon: "🔩", goal: "Znajdź złom albo narzędzia przy wraku.", own: ["scrap", "metal", "pliers", "wrench"], unlocks: ["metal", "nails", "wire", "pliers", "wrench", "forge"] },
-  forge: { icon: "⚒️", goal: "Zbuduj kuźnię.", built: ["forge"], unlocks: ["sheet", "metalAxe", "metalPickaxe", "metalShovel", "metalSpear", "saw", "sawnPlank", "strongChest", "bunk", "engine"] },
+  forge: { icon: "⚒️", goal: "Zbuduj kuźnię.", built: ["forge"], unlocks: ["sheet", "metalAxe", "metalPickaxe", "metalShovel", "metalSpear", "saw", "sawnPlank", "strongChest", "bunk", "engine", "crossbow", "bolt"] },
   power: { icon: "⚡", goal: "Znajdź elektronikę, uszkodzony panel albo radio.", own: ["electronics", "brokenPanel", "brokenRadio"], unlocks: ["solar", "lamp", "pump", "tower", "radio"] },
 };
 export const milestoneIds = Object.keys(milestones) as MilestoneId[];
