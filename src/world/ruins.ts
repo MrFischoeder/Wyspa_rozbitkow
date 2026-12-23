@@ -159,7 +159,7 @@ function station(): Shape {
   return {
     slabs, bounds: { x: 3.4, z: 0.8, w: 31, d: 20 }, door: Infinity,
     gauge: { x: -6.6, z: -4.5 },
-    loot: [["console", -3.2, -4.7], ["stationLog", -7.7, 3.6], ["locker", -1.1, 4.7], ["toolbox", 7.6, -4.6], ["wiring", 1.6, 1.6], ["batteryBox", 1.3, 4.5], ["crate", 7.5, -1.4], ["stationLog", 11.6, -3.4], ["wreckPanel", 15.6, 4.2]],
+    loot: [["console", -3.2, -4.7], ["stationLog", -7.7, 3.6], ["crate", -1.1, 4.7], ["toolbox", 7.6, -4.6], ["wiring", 1.6, 1.6], ["batteryBox", 1.3, 4.5], ["crate", 7.5, -1.4], ["stationLog", 11.6, -3.4], ["wreckPanel", 15.6, 4.2]],
     props: [{ kind: "antenna", x: 11.6, z: 0.6, y: 0, turn: 0.3 }, { kind: "tank", x: -11.2, z: 6.6, y: 0, turn: 0.4 }, { kind: "sign", x: -7.6, z: 8.8, y: 0, turn: 0.15 }],
   };
 }
