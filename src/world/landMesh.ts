@@ -5,6 +5,7 @@ import { BufferAttribute, BufferGeometry, type Color, Color as Paint, DynamicDra
 import { createRng } from "../game/rng";
 import { createBough, createStump } from "../models/plants";
 import { boughsOf, stretchOf } from "./boughs";
+import { carvable } from "./carve";
 import { CELL, CHUNK, CHUNK_CELLS, POND, type Land } from "./field";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
@@ -67,7 +68,7 @@ export interface LandView extends ItemMeshes {
 
 export function createLandView(land: Land): LandView {
   const object = new Group(), helper = new Object3D(), color = new Paint();
-  const soil = new MeshLambertMaterial({ vertexColors: true }), leaves = new MeshLambertMaterial({ vertexColors: true }), glowing = new MeshBasicMaterial({ vertexColors: true });
+  const soil = carvable(new MeshLambertMaterial({ vertexColors: true })), leaves = carvable(new MeshLambertMaterial({ vertexColors: true })), glowing = new MeshBasicMaterial({ vertexColors: true });
   const shallows = createWaterMaterial(true), open = createWaterMaterial(false);
   const paint = createGroundPaint(land), rng = createRng(land.seed + 5);
   const chunks = new Map<number, Chunk>(), tiles = new Map<number, Tile>(), byId = new Map<number, FieldItem>();

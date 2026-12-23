@@ -12,9 +12,10 @@ import { newGame, type GameState } from "../src/game/state";
 import { createLand } from "../src/world/field";
 import { idInZone, scatterField } from "../src/world/fieldItems";
 import { APOTHEM } from "../src/world/hex";
-import { createWalker, doorstep } from "../src/world/walker";
+import { createWalker } from "../src/world/walker";
 import { createOcean, launchPoint, seaward } from "../src/world/ocean";
 import { createUnderwater } from "../src/world/underwater";
+import { doorwaysOf, interiorBelow } from "../src/world/doors";
 import { createInterior, furnish } from "../src/world/interior";
 
 import { couple } from "../src/game/coupling";
@@ -715,39 +716,53 @@ test("jedzenie psuje się w nocy, a zebrane odrasta na mapie", async ({ page }) 
   expect(errors).toEqual([]);
 });
 
-test("wejście do jaskini, światło, łupy i wyjście", async ({ page }, info) => {
-  const errors = collectErrors(page);
+/** Adres, który stawia gracza kilka kroków przed drzwiami podziemi, twarzą do nich. */
+const doorstepOf = (site: number, away: number) => {
+  const door = doorwaysOf(field).find((o) => o.site === site)!, { zone } = sites[site]!, center = zoneCenter(zone);
+  return { door, zone, url: `&heks=${zone}&x=${door.x + Math.sin(door.turn) * away - center.x}&z=${door.z + Math.cos(door.turn) * away - center.z}&kat=${(door.turn * 180) / Math.PI}&godzina=12&spokoj` };
+};
+test("do jaskini schodzi się pieszo i tak samo się wychodzi", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body"), { door, url } = doorstepOf(0, 6);
   const shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
-  const door = items.find((o) => o.kind === "cave")!, front = doorstep(door, 1.6);
-  await resume(page, { position: front, inventory: [{ id: "torch", quantity: 2 }] });
-  await expect(page.locator("#action")).toContainText("Grota Rozbitków");
+  await open(page, `${url}&mam=torch`);
+  await expect(page.locator("#notice")).toContainText("Grota Rozbitków");
+  await expect(page.locator("#action")).toBeHidden();
+  await page.waitForTimeout(1200);
   await shot("wejscie");
-  await page.getByRole("button", { name: "Wejdź" }).click();
-  await expect(page.locator("body")).toHaveAttribute("data-site", "0", { timeout: 40_000 });
-  await expect(page.getByRole("heading", { name: "Grota Rozbitków" })).toBeVisible();
-  await expect(page.locator("#notice")).toContainText(/Światło: 1[45]\d min/, { timeout: 45_000 });
-  await carries(page, "torch", 1);
-  const from = await position(page);
+  // Każdy krok to ta sama mapa: w chwili wejścia postać jest przy drzwiach, a nie gdzie indziej.
+  const crossed = page.evaluate(({ x, z }) => new Promise<number>((done) => {
+    const look = () => { if (document.body.dataset.site !== "0") return void requestAnimationFrame(look); const [a, b] = document.body.dataset.pos!.split(",").map(Number); done(Math.hypot(a! - x, b! - z)); };
+    look();
+  }), { x: door.x, z: door.z });
   await page.keyboard.down("KeyW");
-  await expect.poll(async () => { const to = await position(page); return Math.hypot(to[0] - from[0], to[1] - from[1]); }, { timeout: 60_000 }).toBeGreaterThan(3);
+  expect(await crossed).toBeLessThan(3);
+  await expect(page.getByRole("heading", { name: "Grota Rozbitków" })).toBeVisible();
+  await expect(page.locator("#fade")).not.toHaveClass("on");
+  await expect.poll(async () => { const at = await position(page); return Math.hypot(at[0] - door.x, at[1] - door.z); }, { timeout: 60_000 }).toBeGreaterThan(9);
   await page.keyboard.up("KeyW");
+  await expect(page.locator("#notice")).toContainText(/Światło: 1[34]\d min/, { timeout: 45_000 });
   await shot("jaskinia");
-  // Po odświeżeniu strony gracz nadal jest w jaskini.
-  await page.goto("./?debug");
-  await expect(page.locator("body")).toHaveAttribute("data-site", "0", { timeout: 45_000 });
-  const maze = createInterior(7, 0), tar = furnish(maze).find((o) => o.kind === "tar")!, exit = furnish(maze).find((o) => o.kind === "exit")!;
+  await page.keyboard.down("KeyS");
+  await expect(body).toHaveAttribute("data-site", "", { timeout: 60_000 });
+  await page.keyboard.up("KeyS");
+  await expect(page.getByRole("heading", { name: zones[0]!.name })).toBeVisible();
+  await shot("po-wyjsciu");
+  expect(errors).toEqual([]);
+});
+
+test("łupy w jaskini, a po odświeżeniu strony gracz jest w tym samym miejscu", async ({ page }) => {
+  const errors = collectErrors(page), maze = interiorBelow(field, 0), tar = furnish(maze).find((o) => o.kind === "tar")!;
   await resume(page, { site: 0, light: 30, hand: "torch", position: { x: tar.x, z: tar.z }, inventory: [] });
   await expect(page.locator("#action")).toContainText("Smoła");
   await page.locator("#action").click();
   await carries(page, "tar", undefined, 45_000);
-  await resume(page, { site: 0, light: 30, position: { x: exit.x, z: exit.z - 1.2 }, inventory: [] });
-  await page.getByRole("button", { name: "Wyjdź" }).click();
-  await expect(page.locator("body")).toHaveAttribute("data-site", "", { timeout: 40_000 });
-  await expect(page.locator("#fade")).not.toHaveClass("on");
-  const stand = doorstep(door, 4.8);
-  await expect.poll(async () => { const outside = await position(page); return Math.hypot(outside[0] - stand.x, outside[1] - stand.z); }, { timeout: 20_000 }).toBeLessThan(2);
-  await page.waitForTimeout(1200);
-  await shot("po-wyjsciu");
+  await page.goto("./?debug");
+  await expect(page.locator("body")).toHaveAttribute("data-site", "0", { timeout: 45_000 });
+  await expect.poll(async () => { const at = await position(page); return Math.hypot(at[0] - tar.x, at[1] - tar.z); }).toBeLessThan(0.5);
+  // Zapis sprzed wspólnej mapy miał miejsce liczone we wnętrzu.
+  const own = furnish(maze.local).find((o) => o.id === tar.id)!;
+  await resume(page, { site: 0, light: 30, hand: "torch", position: { x: own.x, z: own.z }, inventory: [] });
+  await expect.poll(async () => { const at = await position(page); return Math.hypot(at[0] - tar.x, at[1] - tar.z); }).toBeLessThan(0.5);
   expect(errors).toEqual([]);
 });
 
@@ -770,7 +785,7 @@ for (const [name, site] of [["świątynia", 1], ["bunkier", 3], ["fort", 4]] as 
 
 test("nocny atak w ciemnym labiryncie", async ({ page }, info) => {
   const errors = collectErrors(page);
-  const night: Partial<GameState> = { site: 0, position: createInterior(7, 0).start, minute: 1180, weather: "sunny", inventory: [] };
+  const night: Partial<GameState> = { site: 0, position: interiorBelow(field, 0).start, minute: 1180, weather: "sunny", inventory: [] };
   const rng = attackedAsleep(night);
   await resume(page, { ...night, rng });
   await sleep(page);
@@ -1186,10 +1201,11 @@ test("wielka świątynia: wejście po schodach na szczyt i zejście do podziemi"
   await page.waitForTimeout(1000);
   await page.screenshot({ path: `test-results/swiatynia-${info.project.name}.png` });
   await page.keyboard.down("KeyW");
-  await expect(page.locator("#action")).toContainText("Wejdź", { timeout: 40_000 });
+  // Z ziemi na szczyt i od razu przez drzwi w dół, bez puszczania klawisza.
+  await expect(page.locator("body")).toHaveAttribute("data-site", String(ruin.site), { timeout: 60_000 });
+  await expect(page.locator("#notice")).toContainText("do wyjścia 25 m", { timeout: 60_000 });
   await page.keyboard.up("KeyW");
-  await page.locator("#action").click();
-  await expect(page.locator("body")).toHaveAttribute("data-site", String(ruin.site), { timeout: 45_000 });
+  await page.screenshot({ path: `test-results/swiatynia-schody-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
 

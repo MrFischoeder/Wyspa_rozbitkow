@@ -447,21 +447,21 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
      - Pod wodą nie ma strzałek góra i dół. Płynie się tam, gdzie patrzy gracz.
      - Przycisk „Celuj” w wodzie sam wyjmuje z plecaka harpun albo podwodną kuszę. Kusza (kuźnia odblokowuje, robi się ją w warsztacie) strzela dalej i mocniej, ale długo się ładuje.
      - Na dnie leżą małże. Otwiera się je nożem i mniej więcej w co drugim jest perła, czyli skarb jak złote monety.
-7. **v0.50.0: śmierć do wyboru.** Na początku nowej gry gracz wybiera zasadę (decyzja właściciela; utraty przytomności ma nie być):
+7. **Śmierć do wyboru.** Na początku nowej gry gracz wybiera zasadę (decyzja właściciela; utraty przytomności ma nie być):
    - **śmierć na stałe:** koniec gry, jak dotąd,
    - **kolejny rozbitek:** nowa postać pojawia się na plaży, a wyspa, budowle i zapasy zostają.
    - W obu trybach rozbitek zaczyna w pozycji leżącej na plaży, jakby morze go właśnie wyrzuciło, i dopiero wstaje.
    - Ten etap jest przed erupcjami, a zasada kolejnego rozbitka ma pasować też do trybu dla wielu graczy.
-8. **v0.51.0: wulkan, stacja badawcza i erupcje.** Na jednej wyspie, nie na głównej, stoi wulkan, do którego trudno się dostać. Przy nim jest stacja geologiczna, częściowo zrujnowana i zasypana pyłem, do przeszukania. Co jakiś czas wulkan wybucha i na okoliczne wyspy losowo spadają kamienie, które mogą trafić także w dom gracza. Zasady równowagi: erupcje są rzadkie, wcześniej ostrzega drżenie ziemi i dym, kamienie widać przed upadkiem, a uszkodzoną część domu da się naprawić.
-9. **v0.52.0: widok z oczu postaci i przebudzenie.** Grę można przełączać między widokiem zza pleców a widokiem z oczu postaci. Przebudzenie na plaży widać z oczu rozbitka: mruga, a rozmyte kształty i kolory powoli nabierają ostrości. Samo przebudzenie powstaje razem z leżącym rozbitkiem z punktu 7.
-10. **v0.53.0: pełne zużywanie się narzędzi i broni.** Podstawa działa od v0.24.0. Dojdzie widoczny stan trzymanej rzeczy, słabsze ciosy zużytą bronią, ostrzeżenie przed złamaniem oraz ostrzenie i naprawa.
-11. **v0.54.0: pancerze.** Ze skór i innych materiałów. Nosi się je na sobie, zmniejszają rany i też się zużywają.
+8. **Wulkan, stacja badawcza i erupcje.** Na jednej wyspie, nie na głównej, stoi wulkan, do którego trudno się dostać. Przy nim jest stacja geologiczna, częściowo zrujnowana i zasypana pyłem, do przeszukania. Co jakiś czas wulkan wybucha i na okoliczne wyspy losowo spadają kamienie, które mogą trafić także w dom gracza. Zasady równowagi: erupcje są rzadkie, wcześniej ostrzega drżenie ziemi i dym, kamienie widać przed upadkiem, a uszkodzoną część domu da się naprawić.
+9. **Widok z oczu postaci i przebudzenie.** Grę można przełączać między widokiem zza pleców a widokiem z oczu postaci. Przebudzenie na plaży widać z oczu rozbitka: mruga, a rozmyte kształty i kolory powoli nabierają ostrości. Samo przebudzenie powstaje razem z leżącym rozbitkiem z punktu 7.
+10. **Pełne zużywanie się narzędzi i broni.** Podstawa działa od v0.24.0. Dojdzie widoczny stan trzymanej rzeczy, słabsze ciosy zużytą bronią, ostrzeżenie przed złamaniem oraz ostrzenie i naprawa.
+11. **Pancerze.** Ze skór i innych materiałów. Nosi się je na sobie, zmniejszają rany i też się zużywają.
 
 ### Podziemia na wspólnej mapie, paliwo i fabuła (zamówienie właściciela, po v0.49.1)
 
-Decyzja właściciela: te kroki idą zaraz po nurkowaniu, przed punktami 7-11 powyżej. Każdy krok to osobna wersja.
+Decyzja właściciela: te kroki idą zaraz po nurkowaniu, przed punktami 7-11 powyżej. Każdy krok to osobna wersja, licząc od v0.50.0.
 
-1. **Zejścia zamiast przenoszenia: świątynie i jaskinie.** Wejście nie przenosi do innej mapy. Schody świątyni prowadzą w głąb, a poniżej poziomu ziemi zaczyna się labirynt z potworami, pułapkami i skarbami. Do jaskini po prostu się wchodzi.
+1. **(gotowe, v0.50.0) Zejścia zamiast przenoszenia.** Dotyczy od razu wszystkich dziesięciu podziemi: jaskiń, świątyń, fortów i bunkrów. Wejście nie przenosi do innej mapy. Schody świątyni prowadzą w głąb, a poniżej poziomu ziemi zaczyna się labirynt z potworami, pułapkami i skarbami. Do jaskini po prostu się wchodzi. Nie ma przycisku ani zaciemnienia, a schody widać już sprzed drzwi.
 2. **Bunkry.** Nad ziemię wystaje mała część, a duża jest pod spodem. Poziomy łączą schody, drabinki i windy. Winda wymaga prądu z generatora, a ten paliwa.
 3. **Forty i lochy.** Na powierzchni jest tylko kilka pomieszczeń w ocalałych budynkach, a w każdym forcie jest zejście do lochów. Lochy dzielą wrota, bramy i kraty zamknięte na klucz. Klucze leżą albo zdobywa się je w ruinach. Każdy zamek musi dać się otworzyć kluczem, do którego da się dojść wcześniej (pilnuje tego test).
 4. **Gniazda.** Oprócz szkieletów, mumii i zombie w podziemiach gnieżdżą się dzikie zwierzęta. W gniazdach są wskazówki i klucze.

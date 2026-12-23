@@ -1,7 +1,7 @@
 import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
 import { createBoulder, createChest, createClayPit, createCoconut, createDriftwood, createStickPile, createFishSchool, createRock, createClam, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
 import { createBamboo, createCornPlant, createPotatoPlant, createBananaPlant, createMangoTree, createPineapple, createBerryBush, createBush, createFallenLog, createReeds, createResinStump, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createFiberPlant, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
-import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon, createCaveMouth, createBatteryBox, createCrate, createDartTrap, createExit, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createUrn } from "../models/sites";
+import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon, createCaveMouth, createBatteryBox, createCrate, createDartTrap, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createUrn } from "../models/sites";
 import { createConsole, createWiring, createWreckPanel, createWreckRadio, createFuelCan, createWreckEngine, createPlating, createScrapPile, createToolbox, createContainer, createFreighter, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
 import { createRuinModel } from "../models/ruins";
 import { createSailRoll } from "../models/boats";
@@ -110,7 +110,8 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   statue: () => [{ near: createStatue(), range: 60 }],
   cannon: () => [{ near: createCannon(), range: 60 }],
   pipes: () => [{ near: createPipes(), range: 60 }],
-  exit: () => [{ near: createExit(), range: 60 }],
+  // Drzwi na powierzchnię to otwór na końcu schodów, bez modelu.
+  exit: () => [],
   goldChest: () => [{ near: createGoldChest(), range: 60 }],
   airRack: () => [{ near: createAirRack(), range: 60 }],
   divingGear: () => [{ near: createDivingGear(), range: 60 }],

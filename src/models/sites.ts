@@ -97,7 +97,3 @@ export const createPipes = (): BufferGeometry => merge([
   part(new CylinderGeometry(0.3, 0.3, 0.9, 9), c.rust, { at: [0, 0.5, 0] }), part(new CylinderGeometry(0.32, 0.32, 0.06, 9), c.iron, { at: [0, 0.75, 0] }), part(new CylinderGeometry(0.09, 0.09, 2.6, 6), c.concreteDark, { at: [0.32, 1.35, -0.12] }), part(new CylinderGeometry(0.07, 0.07, 2.6, 6), c.rust, { at: [-0.32, 1.35, -0.16] }),
   part(new TorusGeometry(0.16, 0.03, 4, 8), c.snake, { at: [0.32, 1.3, 0.05] }),
 ]);
-/** Framuga wyjścia. Jasne światło dnia za nią dodaje samo wnętrze. */
-export const createExit = (): BufferGeometry => merge([
-  box(0.3, 2.7, 0.35, c.plankDark, [-1.05, 1.35, 0]), box(0.3, 2.7, 0.35, c.plankDark, [1.05, 1.35, 0]), box(2.6, 0.35, 0.4, c.plankDark, [0, 2.75, 0]),
-]);

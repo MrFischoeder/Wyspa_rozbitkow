@@ -6,11 +6,11 @@ import type { Ground } from "./field";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
 
-// Wnętrze jaskini albo ruin: labirynt na kwadratowej siatce. Czysta matematyka, bez Three.js.
+// Wnętrze jaskini albo ruin: labirynt na kwadratowej siatce i schody, które prowadzą do niego z powierzchni. Czysta matematyka, bez Three.js.
 
 /** Bok kratki w metrach. Korytarz ma szerokość jednej kratki. */
 export const TILE = 4;
-/** Podłoga leży nad poziomem morza, żeby chodzenie działało tak samo jak na wyspie. */
+/** Wysokość podłogi labiryntu we własnym układzie wnętrza. Woda w zalanym tunelu ma tam wysokość zero. */
 export const FLOOR = 1;
 
 interface Plan {
@@ -37,6 +37,19 @@ export const plans: Record<SiteKind, Plan> = {
   bunker: { nodes: 7, loops: 0.12, rooms: 5, height: 3.3, hazard: "mine", hazards: 6, treasure: "locker", loot: ["crate", "crate", "crate", "crate"], decor: "pipes", extra: "motor" },
 };
 
+/** Droga z powierzchni do labiryntu: ile kratek ma korytarz, o ile metrów schodzi i jak wysoki jest otwór drzwi. */
+export const descents: Record<SiteKind, { cells: number; drop: number; mouth: number }> = {
+  cave: { cells: 3, drop: 6, mouth: 3.1 },
+  // Drzwi świątyni są na szczycie piramidy, więc schody najpierw pokonują całą jej wysokość.
+  temple: { cells: 8, drop: 21, mouth: 3.2 },
+  fort: { cells: 4, drop: 7, mouth: 3.2 },
+  bunker: { cells: 4, drop: 6.5, mouth: 3.1 },
+};
+/** Tyle metrów za drzwiami i na dole schodów podłoga jest równa. */
+const LANDING = { top: 1.5, foot: 0.5 };
+/** Otwór drzwi jest węższy niż korytarz: połowa szerokości i grubość ściany z drzwiami. */
+export const DOORWAY = { half: 1.3, depth: 0.4 };
+
 /** Zalany tunel zaczyna się i kończy pochylnią tej długości w kratkach. W środku podłoga i sufit są pod wodą. */
 export const RAMP = 3;
 const DEEP = { floor: -3.4, ceiling: -0.6 };
@@ -57,6 +70,17 @@ export interface Cell { i: number; j: number }
 
 export interface Interior extends Ground {
   place: "site";
+  /** To samo wnętrze we własnym układzie: labirynt prosto, podłoga na wysokości `FLOOR`. */
+  local: Interior;
+  /** Położenie układu wnętrza na mapie. */
+  spot: { x: number; y: number; z: number; turn: number };
+  toWorld(x: number, z: number): Point;
+  /** Środek drzwi, przez które wychodzi się na powierzchnię. */
+  door: Point;
+  /** Kratki korytarza ze schodami. */
+  stairs: readonly Cell[];
+  /** Ile metrów za drzwiami jest punkt schodów. Na zewnątrz ujemne, a w labiryncie nieskończone. */
+  fromDoor(p: Point): number;
   site: number;
   kind: SiteKind;
   /** Liczba kratek wzdłuż boku. */
@@ -75,7 +99,9 @@ export interface Interior extends Ground {
   /** Czy w tym miejscu tunelu nie ma powietrza nad wodą. */
   isFlooded(p: Point): boolean;
   center(cell: Cell): Point;
-  /** Długość drogi do wyjścia w metrach. */
+  /** Długość drogi do schodów w metrach. */
+  depth(p: Point): number;
+  /** Długość drogi na powierzchnię w metrach. */
   wayOut(p: Point): number;
 }
 
@@ -131,8 +157,15 @@ export function createInterior(seed: number, site: number): Interior {
     const airless = (FLOOR + plan.height - DEEP.ceiling), extra = (RAMP * TILE * (HEADROOM - DEEP.ceiling)) / airless, start = center({ i: column, j: 0 });
     tunnel = { mouth: { x: start.x, z: start.z + TILE / 2 }, chamber: center(middle), length: flooded.cells * TILE + extra * 2, path };
   }
-  const isOpen = (i: number, j: number) => isMaze(i, j) || annex.has(key(i, j));
+  // Schody zaczynają się za labiryntem i kończą drzwiami. Kratka za drzwiami to już powierzchnia.
+  const { cells: flights, drop, mouth } = descents[kind], long = flights * TILE, doorZ = (size - 1 + flights) * TILE - half;
+  const stairs: Cell[] = Array.from({ length: flights }, (_, n) => ({ i: entry.i, j: size - 1 + n }));
+  const isOpen = (i: number, j: number) => isMaze(i, j) || annex.has(key(i, j)) || (i === entry.i && j >= size - 1 && j <= size - 1 + flights);
   const bounds = ({ i, j }: Cell, _x: number, z: number) => {
+    if (j >= size - 1) {
+      const down = Math.min(1, Math.max(0, (doorZ - z - LANDING.top) / (long - LANDING.top - LANDING.foot))), floor = FLOOR + drop * (1 - down);
+      return { floor, ceiling: floor + mouth + (plan.height - mouth) * down };
+    }
     const part = annex.get(key(i, j)), top = FLOOR + plan.height;
     if (!part || part.shape === "dry") return { floor: FLOOR, ceiling: top };
     if (part.shape === "deep") return DEEP;
@@ -144,7 +177,7 @@ export function createInterior(seed: number, site: number): Interior {
   const steps = new Map([[key(entry.i, entry.j), 0]]), queue = [entry];
   for (const { i, j } of queue) for (const d of around) {
     const next = { i: i + d.i, j: j + d.j };
-    if (!isOpen(next.i, next.j) || steps.has(key(next.i, next.j))) continue;
+    if (next.j >= size - 1 || !isOpen(next.i, next.j) || steps.has(key(next.i, next.j))) continue;
     steps.set(key(next.i, next.j), steps.get(key(i, j))! + 1);
     queue.push(next);
   }
@@ -160,13 +193,21 @@ export function createInterior(seed: number, site: number): Interior {
       const p = { x: Math.min(left + TILE, Math.max(left, x)), z: Math.min(top + TILE, Math.max(top, z)) }, distance = Math.hypot(p.x - x, p.z - z);
       if (distance < best.distance) best = { ...p, distance };
     }
+    // Mur po obu stronach drzwi jest węższy od korytarza.
+    if (z > doorZ - 2) for (const side of [-1, 1]) {
+      const p = { x: door.x + side * Math.max(DOORWAY.half, (x - door.x) * side), z: Math.min(doorZ, Math.max(doorZ - DOORWAY.depth, z)) }, distance = Math.hypot(p.x - x, p.z - z);
+      if (distance < best.distance) best = { ...p, distance };
+    }
     return best;
   };
   const door = center(entry);
-  return {
-    place: "site", site, kind, size, seed: inner, height: plan.height, entry, isOpen, isMaze, center, tunnel, bounds,
+  const fromDoor = ({ x, z }: Point) => (cellAt(x, z).j >= size - 1 ? doorZ - z : Infinity);
+  const depth = (p: Point) => { const { i, j } = cellAt(p.x, p.z); return (steps.get(key(i, j)) ?? 0) * TILE; };
+  const interior: Interior = {
+    place: "site", site, kind, size, seed: inner, height: plan.height, entry, isOpen, isMaze, center, tunnel, bounds, stairs, fromDoor, depth,
+    local: undefined as unknown as Interior, spot: { x: 0, y: 0, z: 0, turn: 0 }, toWorld: (x, z) => ({ x, z }), door: { x: door.x, z: doorZ }, water: 0,
     annex: [...annex.values()].map(({ cell }) => cell),
-    ceilingAt: (x, z) => bounds(cellAt(x, z), x, z).ceiling,
+    ceilingAt: (x, z) => (z > doorZ ? Infinity : bounds(cellAt(x, z), x, z).ceiling),
     isFlooded: ({ x, z }) => bounds(cellAt(x, z), x, z).ceiling < HEADROOM,
     start: { x: door.x, z: door.z - TILE * 0.75 },
     inset: 0.7,
@@ -182,21 +223,47 @@ export function createInterior(seed: number, site: number): Interior {
       }
       return p;
     },
-    solid: (x, y, z) => { const { i, j } = cellAt(x, z); const { floor, ceiling } = bounds({ i, j }, x, z); return !isOpen(i, j) || y > ceiling - 0.3 || y < floor; },
-    wayOut(p) { const { i, j } = cellAt(p.x, p.z); return (steps.get(key(i, j)) ?? 0) * TILE; },
+    solid: (x, y, z) => { if (z > doorZ) return false; const { i, j } = cellAt(x, z); const { floor, ceiling } = bounds({ i, j }, x, z); return !isOpen(i, j) || y > ceiling - 0.3 || y < floor; },
+    wayOut: (p) => (fromDoor(p) < Infinity ? Math.max(0, fromDoor(p)) : depth(p) + long),
+  };
+  interior.local = interior;
+  return interior;
+}
+
+/** Stawia wnętrze pod mapą tak, żeby jego drzwi wypadły w podanym miejscu, na podanej wysokości i w tę samą stronę. */
+export function placeInterior(local: Interior, door: Point & { y: number; turn: number }): Interior {
+  const sin = Math.sin(door.turn), cos = Math.cos(door.turn), { drop } = descents[local.kind];
+  const x0 = door.x - local.door.x * cos - local.door.z * sin, z0 = door.z + local.door.x * sin - local.door.z * cos, y0 = door.y - FLOOR - drop;
+  const toWorld = (x: number, z: number): Point => ({ x: x0 + x * cos + z * sin, z: z0 - x * sin + z * cos });
+  const inside = (x: number, z: number): Point => ({ x: (x - x0) * cos - (z - z0) * sin, z: (x - x0) * sin + (z - z0) * cos });
+  const out = ({ x, z }: Point) => toWorld(x, z), at = (p: Point) => inside(p.x, p.z);
+  const over = (cell: Cell, x: number, z: number) => { const p = inside(x, z), { floor, ceiling } = local.bounds(cell, p.x, p.z); return { floor: floor + y0, ceiling: ceiling + y0 }; };
+  return {
+    ...local, spot: { x: x0, y: y0, z: z0, turn: door.turn }, toWorld, door: { x: door.x, z: door.z }, start: out(local.start), water: y0,
+    tunnel: local.tunnel && { ...local.tunnel, mouth: out(local.tunnel.mouth), chamber: out(local.tunnel.chamber) },
+    center: (cell) => out(local.center(cell)), bounds: over,
+    fromDoor: (p) => local.fromDoor(at(p)), depth: (p) => local.depth(at(p)), wayOut: (p) => local.wayOut(at(p)), isFlooded: (p) => local.isFlooded(at(p)), margin: (p) => local.margin(at(p)),
+    ceilingAt: (x, z) => { const p = inside(x, z); return local.ceilingAt(p.x, p.z) + y0; },
+    heightAt: (x, z) => { const p = inside(x, z); return local.heightAt(p.x, p.z) + y0; },
+    keep: (p, body) => out(local.keep(at(p), body)),
+    solid: (x, y, z) => { const p = inside(x, z); return local.solid(p.x, y - y0, p.z); },
   };
 }
 
 /** Wyjście, łupy, pułapki i ozdoby. Najcenniejsza rzecz leży najdalej od wejścia. */
 export function furnish(interior: Interior): FieldItem[] {
-  const { size, isMaze: isOpen, center, wayOut, entry, kind, tunnel, site } = interior, plan = plans[kind];
+  const { spot, toWorld } = interior;
+  return arrange(interior.local).map((item) => ({ ...item, ...toWorld(item.x, item.z), y: item.y + spot.y, turn: item.turn + spot.turn }));
+}
+function arrange(interior: Interior): FieldItem[] {
+  const { size, isMaze: isOpen, center, depth, kind, tunnel, site } = interior, plan = plans[kind];
   const rng = createRng(interior.seed * 31 + 7), items: FieldItem[] = [];
   const add = (itemKind: ItemKind, p: Point, radius = 0, turn = rng() * Math.PI * 2, scale = 1) => {
     items.push({ id: items.length, kind: itemKind, x: p.x, z: p.z, y: FLOOR, scale, turn, tint: rng(), radius });
   };
   const cells: (Cell & { depth: number; exits: number })[] = [];
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    if (isOpen(i, j)) cells.push({ i, j, depth: wayOut(center({ i, j })), exits: around.filter((d) => isOpen(i + d.i, j + d.j)).length });
+    if (isOpen(i, j)) cells.push({ i, j, depth: depth(center({ i, j })), exits: around.filter((d) => isOpen(i + d.i, j + d.j)).length });
   }
   for (let n = cells.length - 1; n > 0; n--) {
     const m = Math.floor(rng() * (n + 1));
@@ -205,8 +272,8 @@ export function furnish(interior: Interior): FieldItem[] {
   const used = new Set<Cell>();
   const apart = (cell: Cell, distance: number, from: Iterable<Cell> = used) => [...from].every((o) => Math.abs(o.i - cell.i) + Math.abs(o.j - cell.j) >= distance);
 
-  const door = center(entry);
-  add("exit", { x: door.x, z: door.z + TILE / 2 - 0.15 }, 0, Math.PI);
+  // Numer zostaje po dawnych drzwiach, żeby reszta rzeczy pasowała do zapisów gry.
+  add("exit", interior.door, 0, Math.PI);
 
   // Łupy leżą głównie w ślepych zaułkach, każdy w innej części labiryntu.
   const deepest = cells.reduce((best, cell) => (cell.depth > best.depth ? cell : best));

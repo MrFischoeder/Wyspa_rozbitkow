@@ -15,6 +15,8 @@ import { lie } from "./shore";
 
 export interface CampView {
   object: Group;
+  /** Budowle widać, a pod ziemią zostaje samo światło. */
+  reveal(on: boolean): void;
   /** Jedyne ruchome światło w grze: ognisko albo pochodnia gracza. */
   light: PointLight;
   /** Ustawia budowle i łodzie z całej mapy. */
@@ -50,6 +52,7 @@ export function createCampView(): CampView {
   };
   return {
     object,
+    reveal(on) { standing.visible = on; },
     light,
     upstairs(visible) { stored?.geometry.setDrawRange(0, visible ? Infinity : stored.ground); },
     show(field, state, footing) {

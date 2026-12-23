@@ -124,8 +124,22 @@ function bunker(): Shape {
   return { slabs, bounds: { x: 9, z: 4, w: 62, d: 54 }, door: 0, loot: [["barrel", 15.5, -8], ["crate", 0, -9], ["crate", 16, 9]], props };
 }
 
-const shapes: Record<RuinKind, Shape> = { temple: temple(), fort: fort(), bunker: bunker() };
-export const ruinShape = (kind: RuinKind): Shape => shapes[kind];
+/** Skały wokół wejścia do jaskini. Model jest okrągły, a to są tylko bryły, które zatrzymują. */
+function mound(): Shape {
+  return { slabs: [span(-4, 4, -3.4, DOOR, 4.2, { stuff: "rubble" })], bounds: { x: 0, z: 0.5, w: 8, d: 7.8 }, door: 0, loot: [], props: [] };
+}
+
+const shapes: Record<SiteKind, Shape> = { temple: temple(), fort: fort(), bunker: bunker(), cave: mound() };
+export const ruinShape = (kind: SiteKind): Shape => shapes[kind];
+
+/** Przedsionek: tyle metrów za drzwiami da się wejść, zanim zacznie się wnętrze z własnym układem. */
+const PORCH = { half: 1.3, depth: 1.6 };
+/** Bryły do chodzenia. Ta, w której są drzwi, ma w nich wnękę. */
+const hollow = ({ slabs, door }: Shape): Slab[] => slabs.filter((o) => !o.over).flatMap((o) => {
+  const x0 = o.x - o.w / 2, x1 = o.x + o.w / 2, z0 = o.z - o.d / 2, z1 = o.z + o.d / 2, back = DOOR - PORCH.depth;
+  if (o.top < door + 1 || x0 > -PORCH.half || x1 < PORCH.half || z0 >= back || z1 < DOOR - 0.1) return [o];
+  return [{ ...o, z: (z0 + back) / 2, d: back - z0 }, { ...o, x: (x0 - PORCH.half) / 2, w: -PORCH.half - x0, z: (back + z1) / 2, d: z1 - back }, { ...o, x: (x1 + PORCH.half) / 2, w: x1 - PORCH.half, z: (back + z1) / 2, d: z1 - back }];
+});
 /** Tyle metrów wokół środka obrysu grunt pod ruiną jest równy. */
 export const levelRadius = (kind: RuinKind) => { const { w, d } = shapes[kind].bounds; return Math.hypot(w, d) * 0.46; };
 
@@ -133,7 +147,7 @@ export const levelRadius = (kind: RuinKind) => { const { w, d } = shapes[kind].b
 export const slabTop = (o: Slab, x: number, z: number) => o.top + o.gx * (x - o.x) + o.gz * (z - o.z);
 
 export interface Ruin extends Point {
-  kind: RuinKind;
+  kind: SiteKind;
   site: number;
   /** Poziom gruntu i kierunek drzwi. */
   y: number;
@@ -154,13 +168,13 @@ export interface Ruin extends Point {
 }
 
 /** Środek układu ruiny, której obrys ma środek w danym miejscu. */
-export function ruinOrigin(kind: RuinKind, middle: Point, turn: number): Point {
+export function ruinOrigin(kind: SiteKind, middle: Point, turn: number): Point {
   const { x, z } = shapes[kind].bounds, sin = Math.sin(turn), cos = Math.cos(turn);
   return { x: middle.x - x * cos - z * sin, z: middle.z + x * sin - z * cos };
 }
 
-export function createRuin(kind: RuinKind, site: number, { x: cx, z: cz }: Point, turn: number, y: number): Ruin {
-  const { slabs, bounds } = shapes[kind], sin = Math.sin(turn), cos = Math.cos(turn), firm = slabs.filter((o) => !o.over);
+export function createRuin(kind: SiteKind, site: number, { x: cx, z: cz }: Point, turn: number, y: number): Ruin {
+  const { bounds } = shapes[kind], sin = Math.sin(turn), cos = Math.cos(turn), firm = hollow(shapes[kind]), slabs = [...firm, ...shapes[kind].slabs.filter((o) => o.over)];
   const inside = ({ x, z }: Point): Point => ({ x: (x - cx) * cos - (z - cz) * sin, z: (x - cx) * sin + (z - cz) * cos });
   const toWorld = (x: number, z: number): Point => ({ x: cx + x * cos + z * sin, z: cz - x * sin + z * cos });
   const gap = (o: Slab, p: Point) => Math.hypot(Math.max(0, Math.abs(p.x - o.x) - o.w / 2), Math.max(0, Math.abs(p.z - o.z) - o.d / 2));

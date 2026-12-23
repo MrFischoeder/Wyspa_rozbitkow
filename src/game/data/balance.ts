@@ -57,7 +57,7 @@ export const TIRED_SPEED = 0.5;
  * ścięcie drzewa (45) 10 sekund, a najdłuższa robota 15.
  */
 export const JOB = { perSecond: 4.5, longest: 15 };
-export const WORK = { listen: 20, call: 45, drink: 5, packFood: 2, site: 5, repair: 15, embark: 5, land: 5, dive: 5, climbAboard: 5, stakeOut: 10, demolish: 30, takeApart: 10, garden: 8 };
+export const WORK = { listen: 20, call: 45, drink: 5, packFood: 2, repair: 15, embark: 5, land: 5, dive: 5, climbAboard: 5, stakeOut: 10, demolish: 30, takeApart: 10, garden: 8 };
 
 /** Prąd w procentach akumulatora. */
 export const POWER = {

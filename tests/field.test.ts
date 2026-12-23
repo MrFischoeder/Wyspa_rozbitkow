@@ -144,10 +144,9 @@ describe.each(maps)("seed %i, heks %i", (seed, zone) => {
     expect(entrances.map((o) => o.site)).toEqual(sites.flatMap((site, id) => (site.zone === zone ? [id] : [])));
     for (const o of entrances) {
       const front = doorstep(o, 1.6);
-      expect(walker.nearest(front)?.id).toBe(o.id);
       expect(walker.arrival(front)).toEqual(front);
-      // Z tyłu nie ma drzwi.
-      expect(walker.nearest({ x: o.x - Math.sin(o.turn) * 5.5, z: o.z - Math.cos(o.turn) * 5.5 })?.id).not.toBe(o.id);
+      // Przez drzwi się przechodzi, więc nie ma tu czego naciskać.
+      expect(walker.nearest(doorstep(o))).toBeNull();
       for (let i = 0; i < 8; i++) expect(Math.abs(land.heightAt(o.x + Math.cos(i) * 5, o.z + Math.sin(i) * 5) - o.y)).toBeLessThan(0.6);
       for (const p of [field.start, field.pond, field.stoneRing, field.hill]) if (p && Math.hypot(p.x - center.x, p.z - center.z) > 1) expect(Math.hypot(p.x - o.x, p.z - o.z)).toBeGreaterThan(20);
     }

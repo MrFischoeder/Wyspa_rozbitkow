@@ -59,9 +59,9 @@ export function paddle(state: GameState, minutes: number, moving: boolean): Turn
   });
 }
 
-/** Wejście do jaskini albo ruin na tym heksie. Światło bierze się do ręki samo. */
+/** Zejście do jaskini albo ruin na tym heksie. To zwykły krok przez drzwi, więc nic nie kosztuje, a światło bierze się do ręki samo. */
 export function enterSite(state: GameState, site: number): TurnResult {
-  return takeTurn(state, { work: WORK.site }, (turn) => {
+  return takeTurn(state, {}, (turn) => {
     if (state.sailing !== null || state.site !== null || sites[site]?.zone !== state.zone) return "notHere";
     turn.state.site = site;
     turn.events.push({ type: "siteEntered", site });
@@ -73,7 +73,7 @@ export function enterSite(state: GameState, site: number): TurnResult {
 }
 
 export function leaveSite(state: GameState): TurnResult {
-  return takeTurn(state, { work: WORK.site }, (turn) => {
+  return takeTurn(state, {}, (turn) => {
     if (state.site === null) return "notHere";
     turn.state.site = null;
     turn.events.push({ type: "siteLeft", site: state.site });

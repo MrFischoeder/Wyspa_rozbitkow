@@ -157,7 +157,7 @@ describe.each(mazes)("labirynt: seed %i, miejsce %i", (seed, site) => {
         queue.push(q);
       }
     }
-    for (const o of items) if (isNode(o) || o.kind === "exit") expect(reached.has(o.id), `${o.kind} ${o.id}`).toBe(true);
+    for (const o of items) if (isNode(o)) expect(reached.has(o.id), `${o.kind} ${o.id}`).toBe(true);
   });
 
   it("nie da się przejść przez ścianę, a kamera wie, gdzie one są", () => {
@@ -168,7 +168,7 @@ describe.each(mazes)("labirynt: seed %i, miejsce %i", (seed, site) => {
     }
     expect(walker.insideRock(interior.start.x, FLOOR + 1, interior.start.z)).toBe(false);
     expect(walker.insideRock(interior.start.x, FLOOR + interior.height, interior.start.z)).toBe(true);
-    expect(walker.insideRock(interior.start.x, FLOOR + 1, interior.start.z + TILE * 2)).toBe(true);
+    expect(walker.insideRock(interior.start.x + TILE, FLOOR + 1, interior.start.z + TILE * 2)).toBe(true);
   });
 });
 

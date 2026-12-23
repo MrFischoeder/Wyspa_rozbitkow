@@ -7,7 +7,8 @@ import type { Point } from "../src/world/hex";
 import { createLand } from "../src/world/field";
 import { scatterField } from "../src/world/fieldItems";
 import { inFrontOf, ruinShape, type Ruin } from "../src/world/ruins";
-import { createWalker, doorstep, isEntrance, isNode } from "../src/world/walker";
+import { doorwaysOf, goesIn } from "../src/world/doors";
+import { createWalker, doorstep, isNode } from "../src/world/walker";
 import { zoneUnder } from "../src/game/data/zones";
 
 const cases = [7, 42].flatMap((seed) => { const land = createLand(seed); return land.ruins.map((ruin) => ({ seed, land, ruin, name: `seed ${seed}, ${ruin.kind} ${ruin.site}` })); });
@@ -51,8 +52,8 @@ describe.each(cases)("$name", ({ land, ruin }) => {
         queue.push(q);
       }
     }
-    const door = items.find((o) => isEntrance(o) && o.site === ruin.site)!;
-    expect(reached.has(door.id)).toBe(true);
+    const door = doorwaysOf(land).find((o) => o.site === ruin.site)!;
+    expect(queue.some((p) => goesIn(door, p, walker.footing(p)))).toBe(true);
     const finds = items.filter((o) => isNode(o) && loot.some(([kind, x, z]) => { const p = ruin.toWorld(x, z); return o.kind === kind && Math.hypot(o.x - p.x, o.z - p.z) < 0.1; }));
     expect(finds).toHaveLength(loot.length);
     for (const o of finds) expect(reached.has(o.id), `${o.kind} ${o.id}`).toBe(true);
@@ -61,7 +62,7 @@ describe.each(cases)("$name", ({ land, ruin }) => {
 
   it("wyjście z podziemi stawia postać przed drzwiami, a w murach nie stanie dom", () => {
     const front = walker.arrival(doorstep({ ...ruin, radius: 4.4 }, 1.6));
-    expect(walker.nearest(front)?.kind).toBe(ruin.kind);
+    expect(walker.footing(front)).toBeCloseTo(ruin.y + ruinShape(ruin.kind).door, 1);
     expect(walker.insideRock(ruin.x, ruin.y + 2, ruin.z)).toBe(true);
     for (const o of ruin.guards) expect(ruin.distance(o)).toBeLessThan(3);
   });

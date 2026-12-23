@@ -35,6 +35,10 @@ export interface Ground {
   solid(x: number, y: number, z: number): boolean;
   /** Wielkie ruiny, po których da się chodzić. */
   ruins?: readonly Ruin[];
+  /** Skały wokół wejść do jaskiń. */
+  mounds?: readonly Ruin[];
+  /** Wysokość lustra wody. Morze ma zero, a zalane tunele leżą głęboko pod ziemią. */
+  water?: number;
 }
 
 /** Wejście do jaskini albo ruin. Kąt wskazuje, w którą stronę zwrócone są drzwi. */
@@ -94,6 +98,7 @@ export interface Field extends FieldOptions {
   start: Point;
   entrances: readonly Entrance[];
   ruins: readonly Ruin[];
+  mounds: readonly Ruin[];
   wreck: Point | null;
   /** Charakterystyczne miejsca, do których warto dojść. */
   hill: Point;
@@ -121,6 +126,7 @@ export interface Land extends Ground {
   groveAt(x: number, z: number): number;
   entrances: readonly Entrance[];
   ruins: readonly Ruin[];
+  mounds: readonly Ruin[];
   /** Najbliższe suche miejsce tuż nad wodą, gdzie przybija łódź. */
   landing(from: Point): Point;
 }
@@ -238,9 +244,10 @@ function createField(options: FieldOptions): Field {
   const out = seaSides.reduce((sum, i) => ({ x: sum.x + normals[i]!.x, z: sum.z + normals[i]!.z }), { x: 0, z: 0 });
   const west = Math.atan2(out.z, out.x);
   const center = zoneCenter(options.zone), world = (p: Point): Point => ({ x: p.x + center.x, z: p.z + center.z });
-  const ruins = grounds.map((o) => { const kind = siteAt(o.site).kind as Ruin["kind"]; return createRuin(kind, o.site, ruinOrigin(kind, world(o), o.turn), o.turn, o.y); });
+  const ruins = grounds.map((o) => { const { kind } = siteAt(o.site); return createRuin(kind, o.site, ruinOrigin(kind, world(o), o.turn), o.turn, o.y); });
   return {
     ...options, center, ruins,
+    mounds: entrances.map((o) => createRuin(siteAt(o.site).kind, o.site, world(o), o.turn, o.y)),
     shapeAt: (x, z) => shape(x - center.x, z - center.z),
     shoreAt: (x, z) => shoreAt(x - center.x, z - center.z),
     groveAt: (x, z) => grove((x - center.x) / 36, (z - center.z) / 36) * 0.75 + grove((x - center.x) / 13 + 7, (z - center.z) / 13) * 0.25,
@@ -317,6 +324,7 @@ export function createLand(seed: number): Land {
     start: fields.find((field) => field.wrecked)!.start,
     entrances: fields.flatMap((field) => field.entrances),
     ruins: fields.flatMap((field) => field.ruins),
+    mounds: fields.flatMap((field) => field.mounds),
     // Mapa kończy się dopiero na głębokiej wodzie.
     margin: () => Infinity,
     inset: 0,

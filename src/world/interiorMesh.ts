@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry } from "three";
 import type { SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
-import { FLOOR, RAMP, TILE, type Cell, type Interior } from "./interior";
+import { descents, DOORWAY, RAMP, TILE, type Cell, type Interior } from "./interior";
 import { createNoise } from "./noise";
 import { palette } from "./palette";
 
@@ -13,34 +13,54 @@ const looks: Record<SiteKind, Look> = {
   bunker: { wall: palette.concrete, wallAlt: palette.concrete, low: palette.army, floor: palette.concreteDark, floorAlt: palette.concreteDark, ceiling: palette.concreteDark, rough: 0 },
 };
 
+export interface InteriorView {
+  object: Group;
+  /** Z zewnątrz widać tylko schody, a światło dnia sięga kilka metrów w głąb. `day` to 1 na powierzchni i 0 głęboko pod ziemią. */
+  update(day: number, outside: boolean, sky: Color): void;
+  dispose(): void;
+}
+/** Światło dnia słabnie za drzwiami e razy na tyle metrów. */
+const DUSK = 5;
+
 /** Ściany, podłoga i sufit jako jedna siatka. Trójkąty widać tylko od środka, więc kamera za ścianą nic nie zasłania. */
-export function createInteriorMesh(interior: Interior): Group {
-  const { size, isOpen, isMaze, annex, bounds, tunnel, center, kind, height, start } = interior, look = looks[kind];
-  const rng = createRng(interior.seed + 5), noise = [1, 2, 3].map((n) => createNoise(interior.seed + n * 101));
+export function createInteriorMesh(placed: Interior): InteriorView {
+  const { size, isOpen, isMaze, annex, stairs, bounds, tunnel, center, kind, height, door } = placed.local, look = looks[kind], sill = placed.local.heightAt(door.x, door.z);
+  const rng = createRng(placed.seed + 5), noise = [1, 2, 3].map((n) => createNoise(placed.seed + n * 101));
   const positions: number[] = [], colors: number[] = [], color = new Color(), other = new Color();
   type Vertex = [number, number, number];
   /** Przesunięcie zależy tylko od miejsca, więc sąsiednie ściany zawsze się stykają. Podłoga zostaje prawie równa. */
   const bend = ([x, y, z]: Vertex): Vertex => {
-    const up = (y - FLOOR) / height, [a, b, c] = noise.map((n) => n(x * 0.55 + y * 0.7, z * 0.55 - y * 0.45)) as Vertex;
-    return [x + a * look.rough * 0.7, y + (up < 0.01 ? b * look.rough * 0.12 : b * look.rough), z + c * look.rough * 0.7];
+    // Przy drzwiach ściany są proste, żeby pasowały do otworu w murze albo w skale.
+    const rough = look.rough * Math.min(1, Math.max(0, (door.z - z - 1) / 4)), up = (y - bounds({ i: 0, j: Math.floor((z + (size * TILE) / 2) / TILE) }, x, z).floor) / height, [a, b, c] = noise.map((n) => n(x * 0.55 + y * 0.7, z * 0.55 - y * 0.45)) as Vertex;
+    return [x + a * rough * 0.7, y + (up < 0.01 ? b * rough * 0.12 : b * rough), z + c * rough * 0.7];
   };
   const quad = (corners: [Vertex, Vertex, Vertex, Vertex], base: number, alt: number, mix: number) => {
     const [a, b, c, d] = corners.map(bend) as [Vertex, Vertex, Vertex, Vertex];
     for (const triangle of [[a, b, c], [a, c, d]]) {
       color.set(base).lerp(other.set(alt), mix).multiplyScalar(0.9 + rng() * 0.2);
-      // Dzienne światło wpada przez wejście na kilka metrów.
-      color.multiplyScalar(1 + 5 * Math.exp(-Math.hypot(a[0] - start.x, a[2] - start.z - 4.5) / 2));
       for (const v of triangle) { positions.push(...v); colors.push(color.r, color.g, color.b); }
     }
   };
-  const cells: Cell[] = [...annex];
+  const cells: Cell[] = [...annex], flight = new Set(stairs);
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) if (isMaze(i, j)) cells.push({ i, j });
   const rows = Math.round(height), half = TILE / 2, block = () => (kind === "bunker" ? 0 : rng());
-  for (const { i, j } of cells) {
-    const { x, z } = center({ i, j });
+  // Schody są na początku siatki, bo z powierzchni rysuje się tylko je.
+  let shell = 0;
+  for (const cell of [...stairs, ...cells]) {
+    const { i, j } = cell, { x, z } = center({ i, j }), steps = flight.has(cell);
+    if (!steps && shell === 0) shell = positions.length / 3;
+    const treads = steps && kind !== "cave";
+    if (treads) for (let t = TILE * 2; t > 0; t--) {
+      // Stopnie co pół metra. Postać idzie po pochylni o tym samym nachyleniu.
+      const near = z - half + t / 2, far = near - 0.5, at = (v: number) => bounds({ i, j }, x, v - 0.25).floor, y = at(near), next = at(far);
+      for (const s of [-half, 0]) {
+        quad([[x + s, y, far], [x + s, y, near], [x + s + half, y, near], [x + s + half, y, far]], look.floor, look.floorAlt, rng() * 0.7);
+        if (y - next > 0.02) quad([[x + s + half, next, far], [x + s, next, far], [x + s, y, far], [x + s + half, y, far]], look.floorAlt, look.floor, rng() * 0.3);
+      }
+    }
     for (let s = 0; s < TILE; s++) for (let t = 0; t < TILE; t++) {
       const l = x - half + s, n = z - half + t, floor = (u: number, v: number): Vertex => [u, bounds({ i, j }, u, v).floor, v], top = (u: number, v: number): Vertex => [u, bounds({ i, j }, u, v).ceiling, v];
-      quad([floor(l, n), floor(l, n + 1), floor(l + 1, n + 1), floor(l + 1, n)], look.floor, look.floorAlt, kind === "fort" ? s % 2 : rng() * 0.7);
+      if (!treads) quad([floor(l, n), floor(l, n + 1), floor(l + 1, n + 1), floor(l + 1, n)], look.floor, look.floorAlt, kind === "fort" ? s % 2 : rng() * 0.7);
       quad([top(l, n), top(l + 1, n), top(l + 1, n + 1), top(l, n + 1)], look.ceiling, look.ceiling, 0);
     }
     for (const [di, dj] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
@@ -55,16 +75,47 @@ export function createInteriorMesh(interior: Interior): Group {
       }
     }
   }
+  // Ciemna skorupa tuż za ścianami schodów. Zasłania powierzchnię, gdy kamera otrze się o ścianę albo gdy między stopniami zostanie szpara.
+  const cased = positions.length / 3;
+  for (let z = door.z - (kind === "cave" ? 2.5 : DOORWAY.depth); z > 0.5 + door.z - stairs.length * TILE; z--) {
+    const near = z, far = z - 1, at = (v: number) => { const { floor, ceiling } = bounds(stairs[0]!, door.x, v); return [floor - 0.45, ceiling + 0.4] as const; }, [f0, c0] = at(near), [f1, c1] = at(far), l = door.x - half - 0.35, r = door.x + half + 0.35;
+    for (const [a, b, c, d] of [[[l, f1, far], [l, f0, near], [r, f0, near], [r, f1, far]], [[l, c1, far], [r, c1, far], [r, c0, near], [l, c0, near]], [[l, f0, near], [l, f1, far], [l, c1, far], [l, c0, near]], [[r, f1, far], [r, f0, near], [r, c0, near], [r, c1, far]]] as const) {
+      for (const v of [a, b, c, a, c, d]) { positions.push(...v); colors.push(0.012, 0.012, 0.014); }
+    }
+  }
+  // Mur z drzwiami widziany od środka.
+  {
+    const { half: opening, depth } = DOORWAY, z = door.z - depth, y = sill, top = bounds(stairs.at(-1)!, door.x, z).ceiling, [l, r, a, b] = [door.x - half, door.x + half, door.x - opening + 0.02, door.x + opening - 0.02];
+    for (const [from, to] of [[l, a], [b, r]] as const) quad([[to, y, z], [from, y, z], [from, top, z], [to, top, z]], look.wall, look.wallAlt, block());
+    // Framuga zasłania wycięte wnętrze kamiennych słupków, a w jaskini ich nie ma.
+    const edge = door.z + (kind === "cave" ? 0 : 0.44);
+    quad([[a, y, z], [a, y, edge], [a, top, edge], [a, top, z]], look.wallAlt, look.wall, block());
+    quad([[b, y, edge], [b, y, z], [b, top, z], [b, top, edge]], look.wallAlt, look.wall, block());
+  }
+  // Mur i skorupa muszą być w tej części siatki, którą widać z zewnątrz.
+  const front = positions.length / 3 - cased, tail = [positions.splice(cased * 3), colors.splice(cased * 3)] as const;
   const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute("color", new BufferAttribute(new Float32Array(colors), 3));
+  geometry.setAttribute("position", new BufferAttribute(new Float32Array([...tail[0], ...positions]), 3));
+  geometry.setAttribute("color", new BufferAttribute(new Float32Array([...tail[1], ...colors]), 3));
   geometry.computeVertexNormals();
-  // Światło dnia w wyjściu widać z daleka, więc nie znika w ciemności.
-  const day = new Mesh(new PlaneGeometry(1.9, 2.6), new MeshBasicMaterial({ color: palette.skyHorizon, fog: false }));
-  const door = center(interior.entry);
-  day.position.set(door.x, FLOOR + 1.3, door.z + half - 0.12);
+  const dusk = { value: 0 }, material = new MeshLambertMaterial({ vertexColors: true });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uDay = dusk;
+    shader.vertexShader = `uniform float uDay;\n${shader.vertexShader}`.replace("#include <color_vertex>", `#include <color_vertex>
+      float inward = distance(position, vec3(${[door.x, sill + 1, door.z].map((v) => v.toFixed(3)).join(", ")}));
+      vColor.rgb *= mix(1.0 + 4.0 * exp(-inward / 3.0), exp(-inward / ${DUSK.toFixed(1)}), uDay);`);
+  };
+  material.customProgramCacheKey = () => `interior${placed.site}`;
+  // Głęboko pod ziemią powierzchni się nie rysuje, a dzień w drzwiach widać z daleka, więc nie znika w ciemności.
+  const day = new Mesh(new PlaneGeometry(DOORWAY.half * 2, 3.2), new MeshBasicMaterial({ color: palette.skyHorizon, fog: false }));
+  day.position.set(door.x, sill + 1.6, door.z);
   day.rotation.y = Math.PI;
-  const group = new Group().add(new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true })), day);
+  // Z zewnątrz korytarz kończy się ciemnością, bo labiryntu się wtedy nie rysuje.
+  const dark = new Mesh(new PlaneGeometry(TILE + 2, height + 2), new MeshBasicMaterial({ color: palette.darkness, fog: false }));
+  dark.position.set(door.x, sill - descents[kind].drop + height / 2, door.z - stairs.length * TILE);
+  const group = new Group().add(new Mesh(geometry, material), day, dark), { spot } = placed;
+  group.position.set(spot.x, spot.y, spot.z);
+  group.rotation.y = spot.turn;
   if (tunnel) {
     // Tafla wody na obu pochylniach. Resztę zasłaniają podłoga i sufit.
     const surface: number[] = [], long = RAMP * TILE, end = tunnel.path.at(-RAMP)!;
@@ -77,5 +128,17 @@ export function createInteriorMesh(interior: Interior): Group {
     water.computeVertexNormals();
     group.add(new Mesh(water, new MeshLambertMaterial({ color: palette.tunnelWater, transparent: true, opacity: 0.72, side: DoubleSide, depthWrite: false })));
   }
-  return group;
+  const wet = group.children[3], bright = new Color(palette.skyHorizon);
+  return {
+    object: group,
+    update(now, outside, sky) {
+      dusk.value = now;
+      geometry.setDrawRange(0, outside ? shell + front : Infinity);
+      day.visible = now <= 0;
+      (day.material as MeshBasicMaterial).color.copy(bright).multiply(sky);
+      dark.visible = outside;
+      if (wet) wet.visible = !outside;
+    },
+    dispose() { group.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); (o.material as MeshLambertMaterial).dispose(); } }); },
+  };
 }

@@ -18,8 +18,8 @@ export const REACH = 2.4;
 /** Z tak bliska kąsa wąż i działa pułapka. */
 export const HAZARD_REACH = 1.3;
 
-/** Rzecz, z którą można coś zrobić: zabrać ją, napić się albo wejść i wyjść. */
-export type Target = FieldItem & { kind: NodeKind | SiteKind | "water" | "exit" };
+/** Rzecz, z którą można coś zrobić: zabrać ją albo napić się. */
+export type Target = FieldItem & { kind: NodeKind | "water" };
 const BODY = 0.35;
 const MAX_CLIMB = 1.1;
 const BUCKET = 8;
@@ -77,11 +77,11 @@ export interface Walker {
 
 const isHazard = (item: FieldItem): item is FieldItem & { kind: HazardKind } => Object.hasOwn(hazards, item.kind);
 export const isEntrance = (item: FieldItem): item is FieldItem & { kind: SiteKind; site: number } => item.site !== undefined;
-const isTarget = (item: FieldItem): item is Target => item.kind === "water" || item.kind === "exit" || isEntrance(item) || isNode(item);
+const isTarget = (item: FieldItem): item is Target => item.kind === "water" || isNode(item);
 /** Punkt przed drzwiami wejścia. */
 export const doorstep = (item: Point & { turn: number; radius: number }, away = 0): Point => ({ x: item.x + Math.sin(item.turn) * (item.radius + away), z: item.z + Math.cos(item.turn) * (item.radius + away) });
 /** Jak wysoko sięgają przeszkody, które zasłaniają kamerę. */
-const heights: Partial<Record<FieldItem["kind"], number>> = { rock: 0.9, spire: 2.6, cave: 4.6, hull: 2.4, lava: 0.1 };
+const heights: Partial<Record<FieldItem["kind"], number>> = { rock: 0.9, spire: 2.6, hull: 2.4, lava: 0.1 };
 /** Rzecz, która jest łupem: raz zabrana nie wraca. Muszle i drewno z dna się nie liczą. */
 export const isLoot = (item: FieldItem) => isNode(item) && gatherNodes[item.kind].regrowDays === undefined && item.kind !== "shell" && item.kind !== "driftwood";
 /** Czy z tego miejsca zabrano już wszystkie łupy. */
@@ -110,14 +110,15 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     return found;
   };
   const floorAt = (p: Position) => { for (const home of homes) { const y = home.floorAt(p); if (y !== null) return y; } return null; };
-  const ruinsAt = (p: Point, pad = 2) => (field.ruins ?? []).filter((ruin) => ruin.within(p, pad));
+  const walls = [...(field.ruins ?? []), ...(field.mounds ?? [])], water = field.water ?? 0;
+  const ruinsAt = (p: Point, pad = 2) => walls.filter((ruin) => ruin.within(p, pad));
   /** Góra ruiny, na której stoi postać. */
   const ruinTop = (p: Point) => { for (const ruin of ruinsAt(p, 0)) { const y = ruin.topAt(p); if (y !== null) return y; } return null; };
   const groundAt = (p: Point) => ruinTop(p) ?? field.heightAt(p.x, p.z);
   /** Czy przeszkoda jest na tej samej wysokości. Mury są wysokie, więc beczka pod nimi nie zatrzymuje kogoś na górze. */
   const level = (item: FieldItem, y: number) => ruinsAt(item).length === 0 || Math.abs(item.y - y) < 2;
-  /** Bryła ruin zatrzymuje sama, więc wejście do nich nie ma własnego koła. */
-  const isObstacle = (item: FieldItem) => item.radius > 0 && !isRuin(item.kind);
+  /** Bryła ruin i skały jaskini zatrzymują same, więc wejście do nich nie ma własnego koła. */
+  const isObstacle = (item: FieldItem) => item.radius > 0 && !isEntrance(item);
   const inHouse = (p: Point, pad: number) => homes.some((home) => home.distance(p) < pad);
   /** Wypycha ze ścian i ustala piętro. */
   const settle = (p: Position): Position => {
@@ -133,7 +134,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     }
     if (ruinsAt(from).length || ruinsAt(to).length) return climbable(groundAt(from), groundAt(to), Math.hypot(to.x - from.x, to.z - from.z));
     // Kto płynie, ten jest przy powierzchni, więc nierówności dna mu nie przeszkadzają.
-    const rise = Math.max(WADE_DEPTH, field.heightAt(to.x, to.z)) - Math.max(WADE_DEPTH, field.heightAt(from.x, from.z));
+    const rise = Math.max(water + WADE_DEPTH, field.heightAt(to.x, to.z)) - Math.max(water + WADE_DEPTH, field.heightAt(from.x, from.z));
     return rise <= Math.hypot(to.x - from.x, to.z - from.z) * MAX_CLIMB + 1e-6;
   };
   const obstacles: Walker["obstacles"] = (place, except = {}) => [
@@ -164,7 +165,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const strength = Math.hypot(direction.x, direction.z);
       if (strength < 0.05) return from;
       const speed = (WALK_SPEED * Math.min(1, strength)) / strength;
-      const slow = field.heightAt(from.x, from.z) < -0.15 ? SWIM_PACE : 1;
+      const slow = field.heightAt(from.x, from.z) < water - 0.15 ? SWIM_PACE : 1;
       const dx = direction.x * speed * slow * dt, dz = direction.z * speed * slow * dt;
       const upstairs = from.level, ruins = ruinsAt(from), stood = ruins.length ? groundAt(from) : 0;
       const slide = (p: Position): Position => ruins.reduce<Position>((at, ruin) => ({ ...ruin.push(at, BODY, stood), level: upstairs }), p);
@@ -200,9 +201,8 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const ruins = ruinsAt(from, REACH), stood = ruins.length ? groundAt(from) : 0;
       for (const item of around(from)) {
         if (!isTarget(item)) continue;
-        // Do środka wchodzi się tylko od strony drzwi.
-        const door = isEntrance(item) ? doorstep(item) : item, d = Math.hypot(door.x - from.x, door.z - from.z) - (isEntrance(item) ? 0 : item.radius);
-        if (ruins.length && Math.abs((isEntrance(item) ? groundAt(doorstep(item, 0.5)) : item.y) - stood) > 1.6) continue;
+        const d = Math.hypot(item.x - from.x, item.z - from.z) - item.radius;
+        if (ruins.length && Math.abs(item.y - stood) > 1.6) continue;
         if (d < bestDistance) { bestDistance = d; best = item; }
       }
       // Póki z drzewa zwisa liana, najpierw zbiera się ją.
@@ -219,7 +219,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
         const count = Math.max(1, Math.round(r * 2));
         for (let i = 0; i < count; i++) {
           const angle = (i / count) * Math.PI * 2, p = { x: wish.x + Math.cos(angle) * r, z: wish.z + Math.sin(angle) * r };
-          if (field.margin(p) >= field.inset && field.heightAt(p.x, p.z) > lowest && !inHouse(p, BODY + 0.3) && ruinsAt(p).every((ruin) => ruin.distance(p) > BODY + 0.1) && ![...around(p).filter(isObstacle), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + BODY + 0.3)) return p;
+          if (field.margin(p) >= field.inset && field.heightAt(p.x, p.z) > water + lowest && !inHouse(p, BODY + 0.3) && ruinsAt(p).every((ruin) => ruin.distance(p) > BODY + 0.1) && ![...around(p).filter(isObstacle), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + BODY + 0.3)) return p;
         }
       }
       return { x: wish.x, z: wish.z };
@@ -247,7 +247,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 0.7);
       for (let i = 1; i <= steps; i++) {
         const p = { x: from.x + ((to.x - from.x) * i) / steps, z: from.z + ((to.z - from.z) * i) / steps };
-        if (field.heightAt(p.x, p.z) < WADE_DEPTH || field.solid(p.x, 1.5, p.z) || inHouse(p, 0.5) || (ruinsAt(p).length > 0 && !climbable(groundAt(from), groundAt(p), 0.7)) || [...around(p).filter(isObstacle), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 0.5)) return false;
+        if (field.heightAt(p.x, p.z) < water + WADE_DEPTH || field.solid(p.x, field.heightAt(p.x, p.z) + 0.5, p.z) || inHouse(p, 0.5) || (ruinsAt(p).length > 0 && !climbable(groundAt(from), groundAt(p), 0.7)) || [...around(p).filter(isObstacle), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 0.5)) return false;
       }
       return true;
     },
