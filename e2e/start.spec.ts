@@ -1081,7 +1081,11 @@ test("wpław też można zanurkować i wypłynąć kawałek dalej", async ({ pag
   await page.locator("#aim").click();
   await expect(body).toHaveAttribute("data-hand", "harpoon");
   await page.screenshot({ path: `test-results/harpun-wplaw-${info.project.name}.png` });
-  await page.locator("#aim").click();
+  // Gra mogła już sama przerwać celowanie, a wtedy drugie kliknięcie włączyłoby je od nowa.
+  await expect(async () => {
+    if (await page.locator("#aim").getAttribute("aria-pressed") === "true") await page.locator("#aim").click();
+    await expect(page.locator("#aim")).toHaveAttribute("aria-pressed", "false", { timeout: 500 });
+  }).toPass({ timeout: 15_000 });
   const x = page.viewportSize()!.width * 0.7, look = async (tilt: number) => {
     await page.mouse.move(x, 420);
     await page.mouse.down();
