@@ -196,6 +196,8 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
     },
     hunters: () => near.filter(({ mood }) => mood === "alert" || mood === "chase" || mood === "lunge" || mood === "retreat").length,
     stagger(one, from) {
+      // Ostatni cios: pokonany już nie wstaje.
+      if (one.mood === "dead") return;
       const away = Math.max(0.1, distance(one, from)), to = { x: (one.x - from.x) / away, z: (one.z - from.z) / away };
       const next = walker.step({ x: one.x, z: one.z }, to, 0.6 / WALK_SPEED);
       if (dry(next)) Object.assign(one, { x: next.x, z: next.z });

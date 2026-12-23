@@ -158,7 +158,7 @@ export interface GameState {
   hunger: number;
   thirst: number;
   /** Siły postaci. Spadają zawsze, a przy pracy szybciej. */
-  energy: number;
+  stamina: number;
   inventory: InventorySlot[];
   weather: WeatherId;
   /** Pogoda na jutro, jeśli gracz usłyszał ją przez radio. */
@@ -212,7 +212,7 @@ export function newGame(seed: number): GameState {
     health: MAX_STAT,
     hunger: MAX_STAT,
     thirst: MAX_STAT,
-    energy: MAX_STAT,
+    stamina: MAX_STAT,
     inventory: START.items.map((slot) => ({ ...slot })),
     weather,
     milestones: [],

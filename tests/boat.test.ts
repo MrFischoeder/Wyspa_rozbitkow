@@ -40,7 +40,7 @@ describe("kadłub łodzi", () => {
     const start = (...own: ItemId[]) => game({ inventory: [...goods, ...own.map((id) => slot(id))], boats: [raftOf("small", { plan, built: [], hull: 0 })] });
     expect(rejection(buildRaft(start("hammer")))).toBe("missingMaterials");
     let state = start("hammer", "saw");
-    for (let i = 0; i < 10 && missingRaftPieces(state.boats[0]!).length; i++) state = { ...buildRaft(state).state, energy: 100 };
+    for (let i = 0; i < 10 && missingRaftPieces(state.boats[0]!).length; i++) state = { ...buildRaft(state).state, stamina: 100 };
     expect(missingRaftPieces(state.boats[0]!)).toEqual([]);
     expect(state.boats[0]!.hull).toBe(traitsOf(plan).hull);
   });

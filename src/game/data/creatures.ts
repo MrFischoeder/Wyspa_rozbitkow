@@ -74,6 +74,8 @@ export const FIST = 7;
 export const FIGHT = {
   /** Wysiłek jednego ciosu. */
   work: 2,
+  /** Tyle staminy zabiera cios, więc kto bije bez opamiętania, ten musi złapać oddech. */
+  stamina: 9,
   /** Tyle sekund mija między ciosami. */
   pause: 0.65,
   /** Zasięg ciosu ponad odległość, z której gryzie samo stworzenie. */

@@ -14,7 +14,7 @@ import { createWalker, doorstep } from "../src/world/walker";
 import { createOcean, launchPoint, seaward } from "../src/world/ocean";
 import { createUnderwater } from "../src/world/underwater";
 import { createInterior, furnish } from "../src/world/interior";
-import { fromHulk } from "../src/world/hulks";
+
 import { finished, raftTemplates, setDeck, toggleTop, traitsOf } from "../src/game/raftPlan";
 import { shoreProblem } from "../src/world/shore";
 import { raftOf, sleep as sleepThrough } from "../tests/helpers";
@@ -82,7 +82,7 @@ test("rąbanie, jedzenie i sen", async ({ page }, info) => {
   // Palma, przy której nic innego nie leży bliżej.
   const walker = createWalker(field, items);
   const palm = items.find((o) => o.kind === "palm" && field.shoreAt(o.x, o.z) < 60 && walker.nearest({ x: o.x, z: o.z + 1.6 })?.id === o.id)!;
-  await resume(page, { position: { x: palm.x, z: palm.z + 1.6 }, inventory: [{ id: "coconut", quantity: 2 }, { id: "wood", quantity: 3 }, { id: "axe", quantity: 1 }] });
+  await resume(page, { health: 97, position: { x: palm.x, z: palm.z + 1.6 }, inventory: [{ id: "coconut", quantity: 2 }, { id: "wood", quantity: 3 }, { id: "axe", quantity: 1 }] });
   await carries(page, "wood", 3);
   await expect(page.locator("#action")).toContainText("Rąb");
   // Praca trwa kilka sekund i nie przesuwa zegara. Płynie on swoim tempem, trochę ponad minutę na sekundę.
@@ -95,7 +95,9 @@ test("rąbanie, jedzenie i sen", async ({ page }, info) => {
   await carries(page, "wood", 3);
   await expect(page.locator("body")).toHaveAttribute("data-bag", /\bwood:[56]\b/, { timeout: 60_000 });
   expect((await clock(page)) - before).toBeLessThanOrEqual(((Date.now() - start) / 1000) * 1.2 + 3);
-  await expect(page.locator("#energy")).not.toContainText("100");
+  // Rąbanie zabiera staminę, a ta sama wraca.
+  await expect(page.locator("#stamina")).not.toContainText("100");
+  await expect(page.locator("#stamina")).toContainText("100", { timeout: 60_000 });
 
   // Ikon rzeczy nie ma na ekranie. Widać je dopiero w plecaku.
   await expect(page.locator("#top")).not.toContainText("🥥");
@@ -119,31 +121,31 @@ test("rąbanie, jedzenie i sen", async ({ page }, info) => {
   await expect(page.locator("#log")).toContainText("Sen pod gołym niebem", { timeout: 60_000 });
   // Wyspany w dzień budzi się sam.
   await expect(page.locator("body")).not.toHaveClass(/asleep/);
-  await expect(page.locator("#energy")).toContainText("100");
+  await expect(page.locator("#health")).toContainText("100");
   await expect.poll(() => clock(page), { timeout: 45_000 }).toBeGreaterThanOrEqual(paused + 30);
   expect(errors).toEqual([]);
 });
 
-test("śpiącą postać widać, siły wracają po trochu, a wstać można w każdej chwili", async ({ page }, info) => {
+test("śpiącą postać widać, zdrowie wraca po trochu, a wstać można w każdej chwili", async ({ page }, info) => {
   const errors = collectErrors(page);
-  await resume(page, { minute: 600, energy: 20 });
+  await resume(page, { minute: 600, health: 20 });
   const from = await clock(page), lying = await position(page);
   await sleep(page);
   await expect(page.locator("body")).toHaveClass(/asleep/);
   await expect(page.locator("#action")).toContainText("Wstań");
   await expect(page.locator("#fade")).not.toHaveClass("on");
   await expect(page.locator("#sleep")).toBeHidden();
-  const energy = async () => parseInt((await page.locator("#energy").innerText()).replace(/\D+/, ""));
-  await expect.poll(energy, { timeout: 60_000 }).toBeGreaterThanOrEqual(26);
+  const health = async () => parseInt((await page.locator("#health").innerText()).replace(/\D+/, ""));
+  await expect.poll(health, { timeout: 60_000 }).toBeGreaterThanOrEqual(22);
   // Zegar biegnie przez sen szybciej niż zwykle.
   expect(await clock(page)).toBeGreaterThan(from + 25);
   expect(await position(page)).toEqual(lying);
   expect((await page.locator("#action").boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.screenshot({ path: `test-results/sen-${info.project.name}.png` });
   await page.locator("#action").click();
-  await expect(page.locator("#log")).toContainText("Sen pod gołym niebem: energia +");
+  await expect(page.locator("#log")).toContainText("Sen pod gołym niebem: zdrowie +");
   await expect(page.locator("body")).not.toHaveClass(/asleep/);
-  expect(await energy()).toBeLessThan(80);
+  expect(await health()).toBeLessThan(80);
   await page.keyboard.down("KeyS");
   await expect.poll(async () => (await position(page)).join(), { timeout: 60_000 }).not.toBe(lying.join());
   await page.keyboard.up("KeyS");
@@ -195,7 +197,7 @@ test("woda i wąż w dżungli", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("zegar i energia płyną także na postoju", async ({ page }) => {
+test("zegar płynie także na postoju", async ({ page }) => {
   await open(page, "&godzina=9");
   const from = await clock(page), before = await position(page);
   await expect.poll(() => clock(page), { timeout: 60_000 }).toBeGreaterThan(from + 5);
@@ -215,7 +217,7 @@ test("przed nocą jest ostrzeżenie", async ({ page }) => {
 test("noc jest grywalna: zmrok, pochodnia, chodzenie i sen", async ({ page }, info) => {
   const errors = collectErrors(page);
   // Pełny obóz tuż obok, żeby żadne zwierzę nie przerwało testu.
-  await resume(page, { minute: 1198, energy: 30, inventory: [{ id: "torch", quantity: 2 }], buildings: (["shelter", "campfire"] as const).map((id, i) => ({ id, zone: 0, x: beach.x + 5 - i * 9, z: beach.z + 3, turn: 0 })) });
+  await resume(page, { minute: 1198, inventory: [{ id: "torch", quantity: 2 }], buildings: (["shelter", "campfire"] as const).map((id, i) => ({ id, zone: 0, x: beach.x + 5 - i * 9, z: beach.z + 3, turn: 0 })) });
   await expect(page.locator("#log")).toContainText("Zapadła noc", { timeout: 40_000 });
   await expect(page.locator("#log")).toContainText("Tu jest bezpiecznie");
   await page.locator("#bag-open").click();
@@ -228,7 +230,7 @@ test("noc jest grywalna: zmrok, pochodnia, chodzenie i sen", async ({ page }, in
   await expect.poll(async () => { const to = await position(page); return Math.hypot(to[0] - from[0], to[1] - from[1]); }, { timeout: 60_000 }).toBeGreaterThan(2);
   await page.keyboard.up("KeyW");
   await page.locator("#sleep").click();
-  await expect(page.locator("#bed-text")).toContainText(/Energia \d+ → 100/);
+  await expect(page.locator("#bed-text")).toContainText(/Zdrowie \d+ → \d+/);
   for (const box of await page.locator("#bed button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(44);
   await page.screenshot({ path: `test-results/noc-${info.project.name}.png` });
   await page.locator("#bed-sleep").click();
@@ -239,12 +241,12 @@ test("noc jest grywalna: zmrok, pochodnia, chodzenie i sen", async ({ page }, in
   expect(errors).toEqual([]);
 });
 
-test("bez energii postać ledwo idzie i nie pracuje", async ({ page }) => {
+test("bez staminy trzeba odpocząć przed ciężką pracą", async ({ page }) => {
   const tree = createWalker(field, items), palm = items.find((o) => o.kind === "palm" && tree.nearest({ x: o.x, z: o.z + 1.6 })?.id === o.id)!;
-  await resume(page, { position: { x: palm.x, z: palm.z + 1.6 }, energy: 0, inventory: [] });
-  await expect(page.locator("#energy")).toHaveClass("low");
+  await resume(page, { position: { x: palm.x, z: palm.z + 1.6 }, stamina: 0, inventory: [{ id: "axe", quantity: 1 }] });
+  await expect(page.locator("#stamina")).toHaveClass("low");
   await page.locator("#action").click();
-  await expect(page.locator("#log")).toContainText("Nie masz już sił");
+  await expect(page.locator("#log")).toContainText("Brak tchu");
   await carries(page, "wood", 0);
 });
 
@@ -554,7 +556,7 @@ test("powrót do domu rozbudowaną tratwą i nowa gra", async ({ page }, info) =
   await page.screenshot({ path: `test-results/odplyniecie-${info.project.name}.png` });
   await expect(page.getByRole("heading", { name: "Udało się! Wracasz do domu" })).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("#end")).toContainText("9. dniu");
-  await expect(page.locator("#end")).toContainText("Odkryte wyspy: 1 z 6");
+  await expect(page.locator("#end")).toContainText("Odkryte wyspy: 1 z 7");
   await page.locator("#again").click();
   await expect(page.locator("#date")).toContainText("Dzień 1", { timeout: 45_000 });
   await expect(page.locator("#end")).toBeHidden();
@@ -582,7 +584,7 @@ for (const [name, zone] of [["dzik na plaży", 0], ["pantera w dżungli", 1]] as
   test(`nocny atak: ${name}`, async ({ page }, info) => {
     const errors = collectErrors(page);
     const place = zone === 0 ? beach : createWalker(field, jungleItems).arrival({ x: zoneCenter(1).x + 20, z: zoneCenter(1).z + 60 });
-    const night: Partial<GameState> = { zone, position: place, minute: 1180, energy: 20, weather: "sunny" };
+    const night: Partial<GameState> = { zone, position: place, minute: 1180, weather: "sunny" };
     const rng = attackedAsleep(night);
     await resume(page, { ...night, rng });
     await page.locator("#sleep").click();
@@ -680,7 +682,7 @@ for (const [name, site] of [["świątynia", 1], ["bunkier", 3], ["fort", 4]] as 
 
 test("nocny atak w ciemnym labiryncie", async ({ page }, info) => {
   const errors = collectErrors(page);
-  const night: Partial<GameState> = { site: 0, position: createInterior(7, 0).start, minute: 1180, energy: 20, weather: "sunny", inventory: [] };
+  const night: Partial<GameState> = { site: 0, position: createInterior(7, 0).start, minute: 1180, weather: "sunny", inventory: [] };
   const rng = attackedAsleep(night);
   await resume(page, { ...night, rng });
   await sleep(page);
@@ -797,7 +799,7 @@ test("dom: plan, wybór miejsca, budowa i bezpieczna noc", async ({ page }, info
     if ([-3, 0, 3].every((dx) => [-3, 0, 3].every((dz) => walker.siteProblem(plan, { x: x + dx, z: z + dz, turn: 0 }) === null)) && !walker.nearest(before({ x, z }))) { spot = { x, z }; break search; }
   }
   const position = before(spot);
-  await resume(page, { position, minute: 1080, energy: 50, weather: "sunny", inventory: [{ id: "bamboo", quantity: 22 }, { id: "twine", quantity: 6 }, { id: "stick", quantity: 5 }, { id: "leaf", quantity: 6 }, { id: "hammer", quantity: 1 }] });
+  await resume(page, { position, minute: 1080, weather: "sunny", inventory: [{ id: "bamboo", quantity: 22 }, { id: "twine", quantity: 6 }, { id: "stick", quantity: 5 }, { id: "leaf", quantity: 6 }, { id: "hammer", quantity: 1 }] });
   await book(page);
   await page.getByRole("button", { name: "Obóz" }).click();
   await page.locator('[data-key="house"]').click();
@@ -929,8 +931,10 @@ test("zalany tunel: pod skałą ubywa powietrza, woda gasi pochodnię, a można 
 });
 
 test("wrak na lądzie widać z daleka, a łupy obok niego da się zabrać", async ({ page }, info) => {
-  const errors = collectErrors(page), land = createLand(7), things = scatterField(land, 5), ship = things.find((o) => o.kind === "ship")!, box = things.find((o) => o.kind === "shipBox")!;
-  const { x: cx, z: cz } = zoneCenter(5), front = fromHulk(ship, { x: -3.4, z: 6.4 });
+  const errors = collectErrors(page), land = createLand(7), things = scatterField(land, 5), ship = things.find((o) => o.kind === "ship")!, near = createWalker(land, things);
+  // Miejsce, z którego skrzynia jest najbliżej, a nie złom obok.
+  const [box, front] = things.filter((o) => o.kind === "shipBox").flatMap((o) => Array.from({ length: 24 }, (_, i) => [o, { x: o.x + Math.sin(i / 3.82) * 1.7, z: o.z + Math.cos(i / 3.82) * 1.7 }] as const)).find(([o, p]) => near.nearest(p)?.id === o.id && near.arrival(p).x === p.x)!;
+  const { x: cx, z: cz } = zoneCenter(5);
   await open(page, `&heks=5&x=${front.x - cx}&z=${front.z - cz}&godzina=11&kat=${(Math.atan2(front.x - ship.x, front.z - ship.z) * 180) / Math.PI}`);
   await expect(page.locator("#log")).toContainText("coś leży: wrak kutra");
   await expect(page.locator("#action")).toContainText("Skrzynia ładunkowa");

@@ -301,7 +301,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     if (s.inventory.length === 0) body.append(make("p", "lead", "Nic nie masz przy sobie."));
     s.inventory.forEach(({ id, quantity, wear = 0 }, index) => {
       const { name, icon, restores, stack, purpose, spoils } = items[id];
-      const gains = restores ? [restores.hunger && `sytość +${restores.hunger}`, restores.thirst && `napojenie +${restores.thirst}`, restores.health && `zdrowie +${restores.health}`, restores.energy && `energia +${restores.energy}`].filter(Boolean).join(", ") + (spoils ? ". Zepsuje się w nocy." : "") : purpose ?? "";
+      const gains = restores ? [restores.hunger && `sytość +${restores.hunger}`, restores.thirst && `napojenie +${restores.thirst}`, restores.health && `zdrowie +${restores.health}`].filter(Boolean).join(", ") + (spoils ? ". Zepsuje się w nocy." : "") : purpose ?? "";
       const side = [careful(`drop-${id}-${index}`, "Wyrzuć", "Na pewno?", () => actions.drop(id))];
       if (isCrop(id) && emptyBed(s) >= 0) side.unshift(button(`plant-${id}`, "Posadź", () => actions.plant(id)));
       if (restores) side.unshift(button(`eat-${id}`, useVerb(id), () => actions.eat(id)));

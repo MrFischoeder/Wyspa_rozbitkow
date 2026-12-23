@@ -32,7 +32,7 @@ describe("archipelag", () => {
 const stock = (quantity = 60) => (["wood", "plank", "stick", "twine", "rope", "leaf", "hardwood", "tar", "sailcloth", "engine"] as const).map((id) => ({ id, quantity }));
 const count = (state: GameState, id: ItemId) => state.inventory.find((slot) => slot.id === id)?.quantity ?? 0;
 /** Buduje do końca i zwraca wszystkie wyniki po kolei. */
-const finish = (state: GameState) => { const all: TurnResult[] = []; while (missingRaftPieces(state.boats[0]!).length && all.length < 40) { const result = buildRaft({ ...state, energy: 100, minute: 600, hunger: 100, thirst: 100 }); all.push(result); state = result.state; } return all; };
+const finish = (state: GameState) => { const all: TurnResult[] = []; while (missingRaftPieces(state.boats[0]!).length && all.length < 40) { const result = buildRaft({ ...state, stamina: 100, minute: 600, hunger: 100, thirst: 100 }); all.push(result); state = result.state; } return all; };
 
 describe("plan tratwy", () => {
   it("gotowe plany są poprawne, a tylko dwa większe nadają się na ocean", () => {
@@ -80,7 +80,7 @@ describe("plan tratwy", () => {
 });
 
 /** Buduje, dopóki starcza materiałów. */
-const finishWhile = (state: GameState) => { for (;;) { const result = buildRaft({ ...state, energy: 100, minute: 600, hunger: 100, thirst: 100 }); if (rejection(result)) return state; state = result.state; } };
+const finishWhile = (state: GameState) => { for (;;) { const result = buildRaft({ ...state, stamina: 100, minute: 600, hunger: 100, thirst: 100 }); if (rejection(result)) return state; state = result.state; } };
 
 describe("budowa tratwy", () => {
   const { small, home } = raftTemplates;

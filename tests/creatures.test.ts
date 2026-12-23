@@ -41,7 +41,7 @@ describe("walka", () => {
   it("cios nie zmienia zegara, męczy i zużywa broń", () => {
     const before = game({ hand: "axe", inventory: [{ id: "axe", quantity: 1 }] }), { state } = hitCreature(before, boar);
     expect(state.minute).toBe(before.minute);
-    expect(state.energy).toBeLessThan(100);
+    expect(state.stamina).toBeLessThan(100);
     expect(state.inventory[0]!.wear).toBe(1);
     expect(vigor(state, boar)).toBeLessThan(100);
   });
@@ -59,7 +59,7 @@ describe("walka", () => {
     const kindOf = () => boar.kind;
     for (let day = 0; day < creatures.wildBoar.threat!.returnDays; day++) {
       expect(slainAt(state, 1, kindOf)).toEqual([boar.id]);
-      state = wait({ ...state, minute: 300, health: 100, hunger: 100, thirst: 100, energy: 100, site: 0 }, 120).state;
+      state = wait({ ...state, minute: 300, health: 100, hunger: 100, thirst: 100, stamina: 100, site: 0 }, 120).state;
     }
     expect(slainAt(state, 1, kindOf)).toEqual([]);
     expect(state.hunted).toEqual({});
@@ -122,6 +122,14 @@ describe("ruch", () => {
   // Pusta równina: samo zachowanie, bez drzew i skał.
   const start = land.fields[1]!.start, walker = createWalker(land, []), dry = () => true;
   const meet = (kind: CreatureId, away: number) => createHerd(walker, dry, 1, [{ id: 0, kind, x: start.x + away, z: start.z, zone: 1 }]);
+  it("pokonany po ostatnim ciosie już nie wstaje", () => {
+    const herd = meet("wildBoar", 2), around = { player: start, prey: true, caution: 1, isSafe: () => false } as unknown as Parameters<typeof herd.update>[1];
+    herd.update(0.1, around);
+    const boar = herd.near()[0]!;
+    herd.setSlain(() => true);
+    herd.stagger(boar, start);
+    expect(boar.mood).toBe("dead");
+  });
   const around = (changes: Partial<Surroundings> = {}): Surroundings => ({ player: { x: start.x, z: start.z }, prey: true, isSafe: () => false, caution: 1, ...changes });
   const run = (herd: ReturnType<typeof createHerd>, seconds: number, look: (t: number) => Surroundings) => {
     const bites: Animal[] = [];

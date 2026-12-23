@@ -41,7 +41,7 @@ describe("oddech w zalanym tunelu", () => {
   });
   it("w wodzie nic się nie zbiera, burza nie sięga, a poza tunelem nie ma wstrzymywania oddechu", () => {
     expect(rejection(gather({ ...wet, hand: "flashlight", charge: 9, inventory: [{ id: "flashlight", quantity: 1 }] }, { id: 3, kind: "tar" }))).toBe("swimming");
-    expect(paddle({ ...wet, weather: "storm" }, 10, true).state.energy).toBe(paddle({ ...wet, weather: "sunny" }, 10, true).state.energy);
+    expect(paddle({ ...wet, weather: "storm" }, 10, true).state.stamina).toBe(paddle({ ...wet, weather: "sunny" }, 10, true).state.stamina);
     expect(rejection(holdBreath(inside, 1, true))).toBe("notHere");
   });
   it("zapis w tunelu działa, a uszkodzony nie", () => {

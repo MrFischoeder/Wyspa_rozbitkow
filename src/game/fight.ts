@@ -19,7 +19,7 @@ export const slainAt = (state: GameState, key: number, kindOf: (id: number) => C
 /** Gracz uderza tym, co trzyma, albo pięścią. Rany groźnych stworzeń goją się do rana, a pokonane wracają po kilku dniach. */
 export function hitCreature(state: GameState, beast: Beast): TurnResult {
   const { threat } = creatures[beast.kind];
-  return takeTurn(state, { work: FIGHT.work, underwater: true }, (turn) => {
+  return takeTurn(state, { work: FIGHT.work, stamina: FIGHT.stamina, underwater: true }, (turn) => {
     if (!threat || hurtOf(state, beast) >= threat.health) return "alreadyGathered";
     const next = turn.state, weapon = next.hand, power = (weapon && items[weapon].strike) || FIST;
     if (weapon && items[weapon].strike) useTool(turn, weapon, 1);

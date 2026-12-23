@@ -98,7 +98,7 @@ describe("budowanie", () => {
     const total = missingPieces(state.houses[0]!).length;
     let steps = 0;
     while (missingPieces(state.houses[0]!).length > 0) {
-      const result = buildHouse({ ...state, energy: 100, hunger: 100 }, 0);
+      const result = buildHouse({ ...state, stamina: 100, hunger: 100 }, 0);
       expect(rejection(result)).toBeUndefined();
       state = result.state;
       steps++;
@@ -166,10 +166,10 @@ describe("dom chroni", () => {
     expect(nightRisk(night(full, { x: 5, z: 0 }))).toMatchObject({ indoors: false, shelter: false });
   });
   it("w burzy dach chroni, a sen w domu jest lepszy", () => {
-    const house = finished(hut), indoors = game({ houses: [house], health: 50, energy: 20, weather: "storm", minute: 355 }), outside = { ...indoors, position: { x: 20, z: 0 } };
+    const house = finished(hut), indoors = game({ houses: [house], health: 50, weather: "storm", minute: 355 }), outside = { ...indoors, position: { x: 20, z: 0 } };
     expect(eventsOf(wait(indoors, 10), "damaged")).toEqual([]);
     expect(eventsOf(wait(outside, 10), "damaged").filter(({ cause }) => cause === "storm")).toHaveLength(1);
-    expect(doze({ ...indoors, minute: 600 }).state.energy).toBeGreaterThan(doze({ ...outside, minute: 600 }).state.energy);
+    expect(doze({ ...indoors, minute: 600 }).state.health).toBeGreaterThan(doze({ ...outside, minute: 600 }).state.health);
   });
   it("na piętrze liczy się też parter i schody", () => {
     const house = finished(tall), up = inCell(house, cellAt(3, 2), 1);

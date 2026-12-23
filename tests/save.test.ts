@@ -46,7 +46,7 @@ describe("zapis", () => {
   const home = { position: zoneCenter(0) };
   /** Stan w kształcie sprzed archipelagu: siedem heksów i jedna tratwa. */
   const old = (changes: Record<string, unknown>) => {
-    const { sailing: _, boats: _boats, energy: _energy, houses: _houses, dive: _dive, air: _air, ...state } = JSON.parse(JSON.stringify(game({ day: 4 }))) as Record<string, unknown>;
+    const { sailing: _, boats: _boats, stamina: _stamina, houses: _houses, dive: _dive, air: _air, ...state } = JSON.parse(JSON.stringify(game({ day: 4 }))) as Record<string, unknown>;
     return { ...state, yards: [], discovered: [true, true, false, false, false, false, false], raft: { wood: 0, rope: 0, tar: 0, food: 0, place: null }, ...changes };
   };
   const load = (version: number, state: unknown) => {
@@ -110,10 +110,10 @@ describe("zapis", () => {
     expect(load(9, before)).toBeNull();
   });
   it("zapis sprzed energii zaczyna wypoczęty, a zapis z nocy budzi się o tej samej godzinie", () => {
-    const { energy: _, ...now } = JSON.parse(JSON.stringify(game({ minute: 1200, day: 6 }))) as Record<string, unknown>, before = { ...now, yards: [] };
-    expect(load(9, before)).toEqual({ ...now, ...home, energy: 100 });
+    const { stamina: _, ...now } = JSON.parse(JSON.stringify(game({ minute: 1200, day: 6 }))) as Record<string, unknown>, before = { ...now, yards: [] };
+    expect(load(9, before)).toEqual({ ...now, ...home, stamina: 100 });
     expect(load(9, { ...before, minute: 1440 })).toMatchObject({ minute: 0, day: 6 });
-    expect(load(10, before)).toBeNull();
+    expect(load(10, before)).not.toBeNull();
   });
   it("zapis sprzed domów działa dalej, a dom z graczem na piętrze zapisuje się w całości", () => {
     const { houses: _, ...now } = JSON.parse(JSON.stringify(game({ day: 6 }))) as Record<string, unknown>, before = { ...now, yards: [] };

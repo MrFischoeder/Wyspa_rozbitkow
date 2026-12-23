@@ -91,7 +91,7 @@ export type GameEvent =
   /** Zwierzę podeszło, ale obóz je zatrzymał. */
   | { type: "attackAvoided"; animal: AnimalId }
   /** Wskaźnik właśnie spadł do zera. */
-  | { type: "exhausted"; stat: "hunger" | "thirst" | "energy" }
+  | { type: "exhausted"; stat: "hunger" | "thirst" | "stamina" }
   | { type: "dayStarted"; day: number; weather: WeatherId; thirst: number }
   | { type: "nightFell" }
   | { type: "gameWon" }
@@ -150,7 +150,7 @@ export function randomInt({ state }: TurnResult, min: number, max: number): numb
 }
 
 /** Zmienia wskaźnik w granicach 0-100 i zwraca faktyczną zmianę. */
-export function changeStat({ state }: TurnResult, stat: "health" | "hunger" | "thirst" | "energy", delta: number): number {
+export function changeStat({ state }: TurnResult, stat: "health" | "hunger" | "thirst" | "stamina", delta: number): number {
   const before = state[stat];
   state[stat] = Math.min(MAX_STAT, Math.max(0, before + delta));
   return state[stat] - before;

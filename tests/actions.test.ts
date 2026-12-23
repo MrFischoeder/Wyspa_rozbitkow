@@ -63,19 +63,21 @@ describe("przejście na inny heks", () => {
   });
 });
 
-describe("zegar, głód i energia", () => {
-  it("czas płynie także na postoju, ale energia spada wtedy wolniej", () => {
-    const idle = wait(game(), 60).state, walked = walk(game(), 60).state, chopped = gather(game({ inventory: tools }), { id: 1, kind: "tree" }).state;
-    expect(idle).toMatchObject({ minute: 420, energy: 98, hunger: 97 });
-    expect(walked).toMatchObject({ minute: 420, energy: 96, hunger: 96.5 });
-    expect(chopped).toMatchObject({ minute: 360, energy: 89.5, hunger: 92.5 });
+describe("zegar, głód i stamina", () => {
+  it("czas płynie także na postoju, a stojąc najszybciej wracają siły", () => {
+    const idle = wait(game({ stamina: 0 }), 10).state, walked = walk(game({ stamina: 0 }), 10).state, working = wait(game({ stamina: 0 }), 10, true).state, chopped = gather(game({ inventory: tools }), { id: 1, kind: "tree" }).state;
+    expect(idle).toMatchObject({ minute: 370, stamina: 35, hunger: 99.5 });
+    expect(walked).toMatchObject({ minute: 370, stamina: 20 });
+    expect(chopped).toMatchObject({ minute: 360, stamina: 73, hunger: 92.5 });
+    expect(working.stamina).toBe(0);
+    // Głodny odpoczywa wolniej.
+    expect(wait(game({ stamina: 0, hunger: 0 }), 10).state.stamina).toBeCloseTo(14);
   });
   it("praca nie przesuwa zegara, tylko męczy, a na ekranie trwa kilka sekund", () => {
     const inventory = [...tools, { id: "stick" as const, quantity: 20 }, { id: "stone" as const, quantity: 9 }, { id: "fiber" as const, quantity: 20 }];
     for (const result of [gather(game({ inventory }), { id: 1, kind: "tree" }), craft(game({ inventory }), "axe"), craft(game({ inventory }), "campfire"), drink(game({ zone: 1 }))]) {
       expect(rejection(result)).toBeUndefined();
       expect(result.state.minute).toBe(360);
-      expect(result.state.energy).toBeLessThan(100);
     }
     expect(jobSeconds(gatherNodes.tree.work)).toBe(10);
     expect(jobSeconds(recipes.shelter.work)).toBeCloseTo(13, 0);
@@ -85,14 +87,12 @@ describe("zegar, głód i energia", () => {
     const night = gather(game({ zone: 1, minute: 1300, hand: "torch", light: 20, inventory: tools }), { id: 1, kind: "tree" });
     expect([night.state.light, eventsOf(night, "attacked").length]).toEqual([20, 0]);
   });
-  it("bez energii można chodzić i podnieść coś z ziemi, ale nie pracować", () => {
-    const tired = game({ energy: 1, zone: 1 });
+  it("bez staminy można chodzić, zbierać i łowić, ale nie rąbać", () => {
+    const tired = game({ stamina: 1, zone: 1 });
     expect(rejection(gather(tired, { id: 1, kind: "tree" }))).toBe("tooTired");
-    expect(rejection(gather(tired, { id: 2, kind: "fish" }))).toBe("tooTired");
-    expect(rejection(craft(game({ energy: 0, inventory: [{ id: "wood", quantity: 3 }, { id: "stone", quantity: 2 }] }), "axe"))).toBe("tooTired");
+    expect(rejection(gather(tired, { id: 2, kind: "fish" }))).toBeUndefined();
     for (const result of [walk(tired, 60), drink(tired), gather(tired, { id: 3, kind: "coconut" }), gather(tired, { id: 4, kind: "berryBush" })]) expect(rejection(result)).toBeUndefined();
-    expect(eventsOf(walk(tired, 60), "exhausted")).toEqual([{ type: "exhausted", stat: "energy" }]);
-    expect(eventsOf(walk(walk(tired, 60).state, 60), "exhausted")).toEqual([]);
+    expect(rejection(gather({ ...wait(tired, 30).state, inventory: tools }, { id: 1, kind: "tree" }))).toBeUndefined();
   });
   it("pusty żołądek i brak wody powoli zabierają zdrowie, a w końcu życie", () => {
     expect(wait(game({ hunger: 0 }), 60).state.health).toBe(98);
@@ -111,9 +111,6 @@ describe("zegar, głód i energia", () => {
 });
 
 describe("jedzenie", () => {
-  it("jedzenie dodaje trochę energii", () => {
-    expect(consume(game({ energy: 40, inventory: [{ id: "cookedFish", quantity: 1 }] }), "cookedFish").state.energy).toBeGreaterThan(45);
-  });
   it("jedzenie zużywa sztukę i nie przekracza 100", () => {
     const result = consume(game({ hunger: 90, thirst: 50 }), "coconut");
     expect(result.state).toMatchObject({ hunger: 100, thirst: 60, minute: 360, stats: { foodEaten: 1 } });

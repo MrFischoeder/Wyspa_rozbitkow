@@ -79,9 +79,9 @@ describe("murowany dom", () => {
     return { place: { zone: 0, x: 0, z: 0, turn: 0 }, plan: withMaterial(plan, material), built: pieces.map(({ id }) => id), ...(material !== "wood" && { made }) };
   };
   it("jest bezpieczny, a sen przywraca siły szybciej", () => {
-    const [wood, brick] = (["wood", "brick"] as const).map((material) => game({ minute: 1300, energy: 20, houses: [house(material)] })) as [ReturnType<typeof game>, ReturnType<typeof game>];
+    const [wood, brick] = (["wood", "brick"] as const).map((material) => game({ minute: 1300, houses: [house(material)] })) as [ReturnType<typeof game>, ReturnType<typeof game>];
     expect(nightRisk(brick)).toMatchObject({ chance: 0, indoors: true, frail: false });
-    expect(sleepQuality(brick).energy).toBeCloseTo(sleepQuality(wood).energy * BRICK_SLEEP);
-    expect(sleepQuality({ ...brick, position: { x: 30, z: 0 } }).energy).toBe(sleepQuality({ ...wood, position: { x: 30, z: 0 } }).energy);
+    expect(sleepQuality(brick).health).toBeCloseTo(sleepQuality(wood).health * BRICK_SLEEP);
+    expect(sleepQuality({ ...brick, position: { x: 30, z: 0 } }).health).toBe(sleepQuality({ ...wood, position: { x: 30, z: 0 } }).health);
   });
 });

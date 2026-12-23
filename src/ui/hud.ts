@@ -18,7 +18,7 @@ import { wreckAt } from "../game/data/wrecks";
 export const rejections: Partial<Record<Rejection, string>> = {
   tooHungry: "Nie masz siły z głodu. Najpierw coś zjedz.",
   tooThirsty: "Nie masz siły z pragnienia. Najpierw się napij.",
-  tooTired: "Nie masz już sił. Prześpij się albo coś zjedz.",
+  tooTired: "⚡ Brak tchu! Odpocznij chwilę, siły same wrócą.",
   swimming: "Tego nie zrobisz w wodzie. Najpierw wyjdź na brzeg.",
   inventoryFull: "Nie masz na to miejsca. Schowaj coś do skrzyni, zrób plecak albo wyrzuć.",
   farFromStore: "Trzeba stać przy pojemniku.",
@@ -93,7 +93,7 @@ export function describe(event: GameEvent): string | null {
     case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}${event.regrowDays ? ` · ${event.itemId === "fish" ? "ryby wrócą" : "odrośnie"} za ${event.regrowDays} dni` : ""}`;
     case "foodSpoiled": return `${event.stored ? "W pojemnikach zepsuło się" : "Zepsuło się w nocy"}: ${items[event.itemId].icon} ${items[event.itemId].name} × ${event.quantity}`;
     case "nightFell": return "🌙 Zapadła noc.";
-    case "exhausted": return event.stat === "energy" ? "⚡ Opadasz z sił! Idziesz powoli i nie dasz rady pracować." : event.stat === "hunger" ? "🍖 Głodujesz! Tracisz zdrowie." : "💧 Usychasz z pragnienia! Tracisz zdrowie.";
+    case "exhausted": return event.stat === "stamina" ? "⚡ Opadasz z sił!" : event.stat === "hunger" ? "🍖 Głodujesz! Tracisz zdrowie." : "💧 Usychasz z pragnienia! Tracisz zdrowie.";
     case "nothingFound": return "Tym razem się nie udało.";
     case "radioHeard": return `📡 Jutro: ${weathers[event.weather].icon} ${weathers[event.weather].name.toLowerCase()}.${event.first ? " Na mapie morza są teraz wszystkie wyspy, wraki i ruiny!" : ""}`;
     case "refueled": return `⛽ Wlewasz kanister paliwa. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatni!"}`;
@@ -151,7 +151,7 @@ export const madeBy = (id: RecipeId) => { const { result } = recipes[id]; return
 export const recipeName = (id: RecipeId) => recipes[id].name ?? madeBy(id).name;
 export const useVerb = (id: ItemId) => (items[id].restores?.hunger ? "Zjedz" : items[id].restores?.thirst ? "Wypij" : "Użyj");
 
-/** Od tej wartości głód, pragnienie i energia świecą na czerwono. */
+/** Od tej wartości głód, pragnienie i stamina świecą na czerwono. */
 const LOW = 25;
 
 /** Czy jest ciemno, a gracz ma przy sobie światło, którego nie trzyma. */
@@ -162,10 +162,10 @@ export const duration = (work: number) => `${Math.max(1, Math.round(jobSeconds(w
 /** To samo jako dopisek do nazwy. Drobne czynności są prawie od razu, więc nic nie dopisujemy. */
 export const timed = (name: string, work: number) => (jobSeconds(work) < 2 ? name : `${name} · ${duration(work)}`);
 /** Podsumowanie snu po wstaniu. */
-export function describeSleep(state: GameState, before: { energy: number; health: number }): string {
+export function describeSleep(state: GameState, before: { health: number }): string {
   const place = state.sailing !== null ? (isSheltered(state) ? "Sen w kajucie" : "Sen na kotwicy") : state.site !== null ? "Sen na zimnej podłodze" : isSheltered(state) ? "Sen w schronieniu" : "Sen pod gołym niebem";
-  const energy = Math.max(0, Math.round(state.energy - before.energy)), health = Math.round(state.health - before.health);
-  return `${place}: energia +${energy}${health >= 1 ? `, zdrowie +${health}` : ""}`;
+  const health = Math.round(state.health - before.health);
+  return `${place}: ${health >= 1 ? `zdrowie +${health}` : "odpoczynek"}`;
 }
 
 export interface Hud {
@@ -192,8 +192,9 @@ export function createHud(find: (id: string) => HTMLElement): Hud {
       find("health").textContent = `❤️ ${Math.ceil(state.health)}`;
       find("hunger").textContent = `🍖 ${Math.ceil(state.hunger)}`;
       find("thirst").textContent = `💧 ${Math.ceil(state.thirst)}`;
-      find("energy").textContent = `⚡ ${Math.ceil(state.energy)}`;
-      find("energy").classList.toggle("low", state.energy < LOW);
+      find("stamina").textContent = `⚡ ${Math.ceil(state.stamina)}`;
+      find("stamina").style.setProperty("--left", `${Math.round(state.stamina)}%`);
+      find("stamina").classList.toggle("low", state.stamina < LOW);
       find("hunger").classList.toggle("low", state.hunger < LOW);
       find("thirst").classList.toggle("low", state.thirst < LOW);
       const dive = state.dive ?? state.tunnel;

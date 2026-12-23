@@ -88,7 +88,7 @@ describe("zużywanie się narzędzi", () => {
   it("siekiera zużywa się przy rąbaniu i deskach, ostrzega, a na końcu pęka", () => {
     let state: GameState = game({ inventory: [slot("axe")] }), worn = 0, broke = 0, trees = 0;
     while (broke === 0) {
-      const result = gather({ ...state, energy: 100, hunger: 100, thirst: 100, inventory: state.inventory.filter(({ id }) => id === "axe") }, { id: trees++, kind: "tree" });
+      const result = gather({ ...state, stamina: 100, hunger: 100, thirst: 100, inventory: state.inventory.filter(({ id }) => id === "axe") }, { id: trees++, kind: "tree" });
       worn += eventsOf(result, "toolWorn").length;
       broke += eventsOf(result, "toolBroke").length;
       expect(countItem(result.state, "wood")).toBeGreaterThan(0);

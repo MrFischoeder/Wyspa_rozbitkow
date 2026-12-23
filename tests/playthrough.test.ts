@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { consume, craft, drink, drop, enterSite, enterWater, enterZone, gather, hold, leaveSite, paddle, stepOn, wait, walk } from "../src/game/actions";
-import { CLOCK, PER_HOUR, WORK, SLOTS } from "../src/game/data/balance";
+import { CLOCK, PER_HOUR, WORK, SLOTS, STAMINA } from "../src/game/data/balance";
 import { items, type ItemId } from "../src/game/data/items";
 import { hazards, type HazardKind } from "../src/game/data/hazards";
 import { sites } from "../src/game/data/sites";
@@ -66,7 +66,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     const arrived = goTo(o), result = toil(gather(arrived.state, { id: o.id, kind: o.kind }), gatherNodes[o.kind].work);
     // Kto doszedł na miejsce bez sił, ten najpierw musi się przespać.
     if (rejection(result) === "inventoryFull") return makeRoom(arrived.state, tally);
-    if (rejection(result)) return rejection(result) === "tooTired" ? sleep(arrived.state) : arrived;
+    if (rejection(result)) return arrived;
     tally.hardwood += countItem(result.state, "hardwood") - has("hardwood");
     return result;
   };
@@ -104,7 +104,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     if (food) return consume(state, food);
   }
   if (state.health < 60 && has("medkit")) return consume(state, "medkit");
-  if (isNight(state) || state.energy < 12) {
+  if (isNight(state)) {
     if (state.hunger <= 15) tally.hungryNights++;
     return sleep(state);
   }
@@ -135,6 +135,8 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
   // Do jeziorka trzeba dojść, więc bot pije tylko wtedy, gdy naprawdę musi.
   if (hasFreshWater(state.zone) && state.thirst < 60) return distance(ponds[state.zone]!) < 25 ? toil(drink(state), WORK.drink) : goTo(ponds[state.zone]!);
   if (state.thirst < 50 && has("water")) return consume(state, "water");
+  // Praca zajmuje chwilę, a przed następną trzeba złapać oddech.
+  if (state.stamina < STAMINA.most) return wait(state, 5);
 
   const fresh = zones.findIndex((zone, id) => hasFreshWater(id) && zone.island === islandOf(state.zone));
   if (state.thirst < 25) return travel(fresh);
@@ -241,7 +243,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
 /** Praca nie przesuwa zegara, ale na ekranie trwa kilka sekund, a wtedy zegar idzie zwykłym tempem. */
 function toil(result: TurnResult, work: number): TurnResult {
   if (rejection(result)) return result;
-  const after = wait(result.state, jobSeconds(work) * CLOCK.perSecond);
+  const after = wait(result.state, jobSeconds(work) * CLOCK.perSecond, true);
   return { state: after.state, events: [...result.events, ...after.events] };
 }
 

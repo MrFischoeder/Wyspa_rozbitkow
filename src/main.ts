@@ -10,7 +10,7 @@ import { siteAt, sites } from "./game/data/sites";
 import { islands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
 import { wreckAt, wrecks } from "./game/data/wrecks";
 import { climbAboard, dive, holdBreath, swim } from "./game/diving";
-import { doze, nightRisk, sleepMinutes, sleepQuality, sleepsAtNight, sleepsPastDawn, wakesUp } from "./game/night";
+import { doze, nightRisk, sleepMinutes, canDoze, sleepQuality, sleepsAtNight, sleepsPastDawn, wakesUp } from "./game/night";
 import { items, type ItemId } from "./game/data/items";
 import { planCraft } from "./game/crafting";
 import { recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
@@ -379,7 +379,7 @@ function start(): void {
   /** Trwająca praca. Mierzy ją pętla gry, więc zegar idzie w tym czasie zwykłym tempem i zwierzę może ją przerwać. */
   let job: { text: string; time: number; seconds: number; done: (finished: boolean) => void } | null = null;
   /** Śpiąca postać: z czym się położyła i ile czasu minęło od ostatniego kawałka snu. */
-  let dozing: { energy: number; health: number; time: number } | null = null;
+  let dozing: { health: number; time: number } | null = null;
   const endJob = (finished: boolean) => {
     if (!job) return;
     const { done } = job;
@@ -844,7 +844,7 @@ function start(): void {
     if (busy || state.status !== "playing") return;
     stopPlacing();
     busy = true;
-    dozing = { energy: state.energy, health: state.health, time: 0 };
+    dozing = { health: state.health, time: 0 };
     document.body.classList.add("asleep");
     view.setAsleep(true);
     apply({ state, events: [] });
@@ -874,9 +874,10 @@ function start(): void {
   const bed = element("bed");
   element("sleep").addEventListener("click", () => {
     if (busy || state.status !== "playing") return;
-    const minutes = sleepMinutes(state), { energy, sleptWell, sheltered } = sleepQuality(state);
+    if (!canDoze(state)) return hud.say("Nie chce ci się spać. Połóż się po 18:00 albo gdy masz rany do wyleczenia.");
+    const minutes = sleepMinutes(state), { health, sleptWell, sheltered } = sleepQuality(state);
     element("bed-text").textContent = [
-      `Energia ${Math.ceil(state.energy)} → ${Math.min(100, Math.ceil(state.energy + (energy * minutes) / 60))}.`,
+      `Zdrowie ${Math.ceil(state.health)} → ${Math.min(100, Math.ceil(state.health + (health * minutes) / 60))}.`,
       "Wstać możesz w każdej chwili.",
       !sleptWell ? "Głód albo pragnienie nie dadzą ci się wyspać." : sheltered || state.sailing !== null ? "" : "W schronieniu sen jest lepszy.",
       sleepsAtNight(state) ? describeRisk(nightRisk(state)) : "",
@@ -1003,7 +1004,7 @@ function start(): void {
       return hud.setNotice(state.tunnel?.under ? `🌊 Nad tobą jest skała. ${distanceTo(tunnel!.chamber) < distanceTo(tunnel!.mouth) ? "Bliżej jest na drugą stronę" : "Bliżej jest z powrotem"}.` : `🌊 Zalany tunel: ${describeTunnel(tunnel!.length)}`);
     }
     const out = toSea(player), away = Math.max(5, Math.round(-isles.shoreAt(player.x, player.z) / 5) * 5);
-    hud.setNotice(`🏊 Brzeg na ${directionTo({ x: player.x - out.x, z: player.z - out.z })}, ${away} m${state.energy <= 0 ? " · ⚠️ Toniesz z braku sił!" : state.energy < 30 ? " · Zostało mało sił, wracaj!" : ""}`);
+    hud.setNotice(`🏊 Brzeg na ${directionTo({ x: player.x - out.x, z: player.z - out.z })}, ${away} m${state.stamina <= 0 ? " · ⚠️ Toniesz z braku sił!" : state.stamina < 30 ? " · Zostało mało sił, wracaj!" : ""}`);
   };
 
   /** Stan akumulatora, gdy gracz stoi przy panelu. */
@@ -1038,7 +1039,7 @@ function start(): void {
     const inside = world.field.place === "site" ? world.field : null;
     if (inside?.tunnel && distanceTo(inside.tunnel.mouth) < 7) hud.setNotice(`🌊 Zalany tunel: ${describeTunnel(inside.tunnel.length)}${state.hand === "torch" ? " Pochodnia w wodzie zgaśnie." : ""}`);
     else if (inside) hud.setNotice(`${state.hand === "flashlight" && hasLight(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}`);
-    else hud.setNotice(state.energy <= 0 ? "⚡ Brak sił. Prześpij się albo coś zjedz." : lacking() ?? (canLight(state) ? "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? hint));
+    else hud.setNotice(lacking() ?? (canLight(state) ? "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? hint));
     const hazard = world.walker.hazardAt(player);
     if (hazard) {
       world.walker.remove(hazard.id);
@@ -1100,7 +1101,7 @@ function start(): void {
       view.sail(raft, voyage);
       minimap.update(state, voyage);
     } else if (free && (wish.x !== 0 || wish.y !== 0)) {
-      const direction = view.toWorld(wish.x, wish.y), pace = (state.energy > 0 ? 1 : TIRED_SPEED) * (state.swimming && countItem(state, "fins") > 0 ? DIVE.fins : 1);
+      const direction = view.toWorld(wish.x, wish.y), pace = (state.stamina > 0 ? 1 : TIRED_SPEED) * (state.swimming && countItem(state, "fins") > 0 ? DIVE.fins : 1);
       // Krótkie kroki, żeby przy słabej płynności nie przeskakiwać przez przeszkody.
       for (let left = dt; left > 0; left -= 0.05) player = world.walker.step(player, direction, Math.min(left, 0.05) * pace);
     }
@@ -1135,7 +1136,7 @@ function start(): void {
       if (moved > 0 || (voyage && voyage.speed > 0.4)) active += dt * CLOCK.perSecond;
       else idle += dt * CLOCK.perSecond;
       if (active + idle >= 1 && (!busy || job)) {
-        const minutes = active + idle, result = state.swimming ? paddle(state, minutes, active >= idle) : active < idle ? wait(state, minutes) : voyage ? sail(state, minutes, nearestShore(player)) : walk(state, minutes);
+        const minutes = active + idle, result = state.swimming ? paddle(state, minutes, active >= idle) : job ? wait(state, minutes, true) : active < idle ? wait(state, minutes) : voyage ? sail(state, minutes, nearestShore(player)) : walk(state, minutes);
         active = idle = 0;
         if (result.events.some((e) => e.type === "attacked")) {
           endJob(false);
@@ -1155,7 +1156,7 @@ function start(): void {
         if (wakesUp(result)) getUp();
       }
       if (dozing) {
-        hud.setAction({ verb: "Wstań", detail: `Energia ${Math.floor(state.energy)}` });
+        hud.setAction({ verb: "Wstań", detail: `Zdrowie ${Math.floor(state.health)}` });
         hud.setNotice("💤 Śpisz. Zegar płynie teraz szybciej.");
       }
     }

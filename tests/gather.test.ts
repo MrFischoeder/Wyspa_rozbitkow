@@ -11,7 +11,7 @@ describe("zbieranie rzeczy z mapy", () => {
   it("rąbanie męczy i daje drewno, a podnoszenie prawie nic", () => {
     const state = { ...newGame(1), inventory: tools }, chopped = gather(state, palm).state, picked = gather(state, shell).state;
     expect(chopped.minute).toBe(state.minute);
-    expect(chopped.energy).toBeLessThan(picked.energy - 5);
+    expect(chopped.stamina).toBeLessThan(picked.stamina - 5);
     expect(countItem(chopped, "wood")).toBeGreaterThanOrEqual(2);
     expect(picked.minute).toBe(state.minute);
     expect(countItem(picked, "shell")).toBe(1);

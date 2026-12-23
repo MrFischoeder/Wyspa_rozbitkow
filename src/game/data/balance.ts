@@ -21,24 +21,33 @@ export const CLOCK = {
   perSecond: 1.2,
 };
 
-/** Ile sytości, napojenia i energii zabiera godzina. Stanie męczy najmniej, ciężka praca najbardziej. */
+/** Ile sytości i napojenia zabiera godzina. Stanie męczy najmniej, ciężka praca najbardziej. */
 export const PER_HOUR = {
-  idle: { hunger: 3, thirst: 2.6, energy: 2 },
-  walk: { hunger: 3.5, thirst: 3, energy: 4 },
-  swim: { hunger: 4, thirst: 3, energy: 8 },
-  /** Pływanie wpław. Sił starcza na około 500 metrów. */
-  paddle: { hunger: 6, thirst: 4, energy: 24 },
-  light: { hunger: 4, thirst: 3, energy: 5 },
-  hard: { hunger: 10, thirst: 7, energy: 14 },
-  sleep: { hunger: 1.5, thirst: 2, energy: 0 },
-  sleepInShelter: { hunger: 1, thirst: 1.5, energy: 0 },
+  idle: { hunger: 3, thirst: 2.6 },
+  busy: { hunger: 3, thirst: 2.6 },
+  walk: { hunger: 3.5, thirst: 3 },
+  swim: { hunger: 4, thirst: 3 },
+  /** Pływanie wpław. */
+  paddle: { hunger: 6, thirst: 4 },
+  light: { hunger: 4, thirst: 3 },
+  hard: { hunger: 10, thirst: 7 },
+  sleep: { hunger: 1.5, thirst: 2 },
+  sleepInShelter: { hunger: 1, thirst: 1.5 },
 };
 export type Effort = keyof typeof PER_HOUR;
-/** Na czynność tańszą niż tyle energii zawsze starczy sił, żeby wyczerpany gracz mógł coś podnieść i się napić. */
-export const SMALL_JOB = 2;
+/** Stamina wraca sama. Zabierają ją tylko ciężka praca, walka i pływanie. */
+export const STAMINA = {
+  /** Tyle przybywa (albo ubywa) przez minutę na zegarze. Stojąc odpoczywa się najszybciej: od zera do pełna w 24 sekundy. Pływając, starcza jej na około 500 metrów. */
+  perMinute: { idle: 3.5, busy: 0, walk: 2, light: 2, hard: 0, swim: -0.13, paddle: -0.4, sleep: 3.5, sleepInShelter: 3.5 } satisfies Record<Effort, number>,
+  /** Koszt minuty ciężkiej pracy i najdroższej czynności. */
+  work: 0.6,
+  most: 45,
+  /** Głodny albo spragniony odzyskuje siły tyle razy wolniej. */
+  starved: 0.4,
+};
 /** Tyle zdrowia zabiera godzina z pustym żołądkiem albo bez wody. */
 export const STARVING = { hunger: 2, thirst: 3 };
-/** Bez energii postać ledwo idzie. */
+/** Bez sił postać ledwo płynie. */
 export const TIRED_SPEED = 0.5;
 
 /**
@@ -84,21 +93,22 @@ export const DRINK_THIRST = 40;
 /** Z tylu metrów działa schronienie i ognisko oraz da się budować tratwę. */
 export const CAMP_RANGE = 12;
 
-/** Sen: ile energii i zdrowia przywraca godzina. */
-/** Tyle razy szybciej wracają siły w murowanym domu. */
+/** Tyle razy szybciej wraca zdrowie we śnie w murowanym domu. */
 export const BRICK_SLEEP = 1.25;
-/** Łóżko: z ilu metrów działa i ile razy szybciej wracają siły. */
+/** Łóżko: z ilu metrów działa i ile razy szybciej wraca zdrowie. */
 export const BUNK = { reach: 3, sleep: 1.25 };
 export const SLEEP = {
   /** Tyle minut gry mija w sekundę snu, więc cała noc trwa około minuty. */
   perSecond: 10,
   /** Co tyle minut sprawdzamy, co się stało ze śpiącym. */
   step: 5,
+  /** Od tej godziny można się położyć spać do rana. Wcześniej śpi się tylko po to, żeby wyleczyć rany. */
+  evening: 18 * 60,
   /** Dobry sen wymaga sytości i napojenia powyżej tego progu. */
   goodAbove: 30,
-  outside: { energy: 8, health: 1 },
-  inShelter: { energy: 11, health: 1.5 },
-  hungry: { energy: 5, health: 0.5 },
+  outside: { health: 2 },
+  inShelter: { health: 4 },
+  hungry: { health: 0.5 },
 };
 
 /** Zapas na powrót do domu, liczony w sytości. To 6 gotowanych ryb albo 15 kokosów, a z kompasem 4 ryby albo 10 kokosów. */

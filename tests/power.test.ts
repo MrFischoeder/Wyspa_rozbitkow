@@ -14,7 +14,7 @@ import { worldOf } from "./world";
 
 const slot = (id: ItemId, quantity = 1) => ({ id, quantity });
 const solar = (power: number): Building => ({ ...nearby("solar"), power });
-const fed = { hunger: 100, thirst: 100, energy: 100 };
+const fed = { hunger: 100, thirst: 100, stamina: 100 };
 /** Czeka tyle minut po kawałku, bez głodu. */
 const pass = (state: GameState, minutes: number) => { for (let left = minutes; left > 0; left -= 10) state = { ...wait(state, Math.min(10, left)).state, ...fed }; return state; };
 

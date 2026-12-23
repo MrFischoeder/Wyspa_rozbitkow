@@ -1,4 +1,4 @@
-import { DIVE, JOB, LIGHT, PER_HOUR, SMALL_JOB, STARVING, type Effort } from "./data/balance";
+import { DIVE, JOB, LIGHT, PER_HOUR, STAMINA, STARVING, type Effort } from "./data/balance";
 import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { attackAwake, moveClock } from "./day";
@@ -10,8 +10,8 @@ export * from "./effects";
 
 /** Ile sekund na ekranie trwa praca. */
 export const jobSeconds = (work: number) => Math.min(JOB.longest, work / JOB.perSecond);
-/** Ile energii zabiera czynność. */
-export const energyCost = (minutes: number, effort: Effort) => (PER_HOUR[effort].energy * minutes) / 60;
+/** Ile staminy zabiera praca. Lekka nie męczy. */
+export const staminaCost = (work: number, effort: Effort) => (effort === "hard" ? Math.min(STAMINA.most, work * STAMINA.work) : 0);
 
 /**
  * `minutes` to czas, który mija na zegarze: chodzenie, czekanie, żegluga. `work` to praca, która tylko męczy.
@@ -19,20 +19,20 @@ export const energyCost = (minutes: number, effort: Effort) => (PER_HOUR[effort]
  * wtedy stan zostaje bez zmian i nic nie kosztuje.
  *
  * Pod wodą i wpław wolno tylko to, co ma znacznik `underwater`.
- * Ciężkiej pracy nie da się zacząć o pustym żołądku ani bez wody, a żadnej większej bez energii.
+ * Ciężkiej pracy nie da się zacząć o pustym żołądku ani bez wody, a ani ciężkiej pracy, ani ciosu bez staminy.
  */
-export function takeTurn(state: GameState, { minutes = 0, work = 0, effort = "light", underwater = false }: { minutes?: number; work?: number; effort?: Effort; underwater?: boolean }, action: (turn: TurnResult) => Rejection | void): TurnResult {
+export function takeTurn(state: GameState, { minutes = 0, work = 0, effort = "light", stamina = staminaCost(work, effort), underwater = false }: { minutes?: number; work?: number; effort?: Effort; stamina?: number; underwater?: boolean }, action: (turn: TurnResult) => Rejection | void): TurnResult {
   const reject = (reason: Rejection): TurnResult => ({ state, events: [{ type: "actionRejected", reason }] });
   if (state.status !== "playing") return reject("gameOver");
   if (state.dive && !underwater) return reject("underwater");
   if (state.swimming && !underwater) return reject("swimming");
   if (effort === "hard" && state.hunger <= 0) return reject("tooHungry");
   if (effort === "hard" && state.thirst <= 0) return reject("tooThirsty");
-  const cost = energyCost(work, effort);
-  if ((effort === "light" || effort === "hard") && cost >= SMALL_JOB && state.energy < cost) return reject("tooTired");
+  if (stamina > 0 && state.stamina < stamina) return reject("tooTired");
   const turn: TurnResult = { state: structuredClone(state), events: [] };
   passTime(turn, minutes, effort);
   tire(turn, work, effort);
+  changeStat(turn, "stamina", -stamina);
   burnLight(turn, minutes);
   // Głód, burza albo zwierzę mogły zakończyć grę, zanim gracz skończył.
   if (turn.state.status !== "playing") return turn;
@@ -75,21 +75,23 @@ function drainBattery(turn: TurnResult, minutes: number): void {
   else if (before > LIGHT.low && state.charge <= LIGHT.low && countItem(state, "battery") === 0) turn.events.push({ type: "lightLow", minutes: Math.ceil(state.charge), flashlight: true });
 }
 
-/** Zabiera sytość, napojenie i energię za tyle minut wysiłku. */
+/** Zabiera sytość i napojenie za tyle minut wysiłku. */
 function tire(turn: TurnResult, minutes: number, effort: Effort): void {
   if (minutes <= 0) return;
   const { state } = turn, before = { ...state }, hours = minutes / 60, rate = PER_HOUR[effort];
   changeStat(turn, "hunger", -rate.hunger * hours);
   changeStat(turn, "thirst", -rate.thirst * hours * weathers[state.weather].thirstMod);
-  changeStat(turn, "energy", -rate.energy * hours);
-  for (const stat of ["hunger", "thirst", "energy"] as const) if (before[stat] > 0 && state[stat] === 0) turn.events.push({ type: "exhausted", stat });
+  for (const stat of ["hunger", "thirst"] as const) if (before[stat] > 0 && state[stat] === 0) turn.events.push({ type: "exhausted", stat });
 }
 
-/** Upływ czasu: zegar, głód, pragnienie, energia i to, co przynosi noc. */
+/** Upływ czasu: zegar, głód, pragnienie, stamina i to, co przynosi noc. */
 export function passTime(turn: TurnResult, minutes: number, effort: Effort = "light"): void {
   if (minutes <= 0) return;
   const { state } = turn, before = { ...state }, hours = minutes / 60;
   tire(turn, minutes, effort);
+  const pace = STAMINA.perMinute[effort], starved = state.hunger === 0 || state.thirst === 0;
+  changeStat(turn, "stamina", pace * minutes * (pace > 0 && starved ? STAMINA.starved : 1));
+  if (before.stamina > 0 && state.stamina === 0) turn.events.push({ type: "exhausted", stat: "stamina" });
   if (state.hunger === 0) drain(turn, STARVING.hunger * hours, "hunger");
   if (state.thirst === 0) drain(turn, STARVING.thirst * hours, "thirst");
   if (state.status !== "playing") return;

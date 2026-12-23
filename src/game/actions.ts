@@ -1,5 +1,5 @@
 import { knows } from "./milestones";
-import { DARK, DIVE, DRINK_THIRST, LIGHT, PADDLE, POT_WATER, WORK } from "./data/balance";
+import { DARK, DIVE, DRINK_THIRST, LIGHT, PADDLE, POT_WATER, WORK, STAMINA } from "./data/balance";
 import { WELL } from "./data/crops";
 import { hazards, type HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
@@ -11,7 +11,7 @@ import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { addItem, atStation, isNear, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, energyCost, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
+import { addItem, atStation, isNear, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number): TurnResult {
@@ -20,9 +20,9 @@ export function walk(state: GameState, minutes: number): TurnResult {
   });
 }
 
-/** Czas mija także wtedy, gdy gracz stoi albo siedzi na zakotwiczonej łodzi. */
-export function wait(state: GameState, minutes: number): TurnResult {
-  return takeTurn(state, { minutes, effort: "idle" }, () => {});
+/** Czas mija także wtedy, gdy gracz stoi, pracuje albo siedzi na zakotwiczonej łodzi. Przy pracy siły nie wracają. */
+export function wait(state: GameState, minutes: number, working = false): TurnResult {
+  return takeTurn(state, { minutes, effort: working ? "busy" : "idle" }, () => {});
 }
 
 /** Bierze do ręki broń albo światło, a null opróżnia rękę. Pochodnia sama zapala się w ciemności. */
@@ -52,8 +52,8 @@ export function enterWater(state: GameState, swimming: boolean): TurnResult {
 export function paddle(state: GameState, minutes: number, moving: boolean): TurnResult {
   return takeTurn(state, { minutes, effort: moving ? "paddle" : "swim", underwater: true }, (turn) => {
     if (!state.swimming) return "notHere";
-    if (state.site === null && weathers[turn.state.weather].moveDamage > 0) changeStat(turn, "energy", -energyCost(minutes, "paddle") * (PADDLE.storm - 1));
-    if (turn.state.energy <= 0) damage(turn, PADDLE.drowning * minutes, "worn");
+    if (state.site === null && weathers[turn.state.weather].moveDamage > 0) changeStat(turn, "stamina", STAMINA.perMinute.paddle * minutes * (PADDLE.storm - 1));
+    if (turn.state.stamina <= 0) damage(turn, PADDLE.drowning * minutes, "worn");
   });
 }
 
@@ -191,7 +191,6 @@ export function consume(state: GameState, itemId: ItemId): TurnResult {
     changeStat(turn, "hunger", restores.hunger ?? 0);
     changeStat(turn, "thirst", restores.thirst ?? 0);
     changeStat(turn, "health", restores.health ?? 0);
-    changeStat(turn, "energy", restores.energy ?? 0);
     turn.state.stats.foodEaten++;
     turn.events.push({ type: "consumed", itemId });
   });

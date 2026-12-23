@@ -62,7 +62,7 @@ describe("metal", () => {
     expect([planks([]), planks(at("workshop"))]).toEqual([4, 3]);
   });
   it("metalowe narzędzia wytrzymują trzy razy dłużej i dobrze się zapisują", () => {
-    const uses = (inventory: GameState["inventory"]) => { let state = game({ inventory }), count = 0; while (countItem(state, "axe") > 0) { state = { ...gather({ ...state, energy: 100, hunger: 100, thirst: 100, gathered: {} }, { id: 1, kind: "tree" }).state, day: 1 }; state = { ...state, inventory: state.inventory.filter(({ id }) => id === "axe") }; count++; } return count; };
+    const uses = (inventory: GameState["inventory"]) => { let state = game({ inventory }), count = 0; while (countItem(state, "axe") > 0) { state = { ...gather({ ...state, stamina: 100, hunger: 100, thirst: 100, gathered: {} }, { id: 1, kind: "tree" }).state, day: 1 }; state = { ...state, inventory: state.inventory.filter(({ id }) => id === "axe") }; count++; } return count; };
     const forged = craft(game({ inventory: [...kit.filter(({ id }) => id !== "axe"), slot("metal", 2), slot("stick")], buildings: at("forge") }), "metalAxe").state;
     const axe = forged.inventory.filter(({ id }) => id === "axe");
     expect(axe).toEqual([{ id: "axe", quantity: 1, wear: -200 }]);
@@ -76,10 +76,10 @@ describe("metal", () => {
       const inventory = [...kit, ...Object.entries(recipes[id].requirements).map(([item, count]) => slot(item as ItemId, count))];
       expect(craft(game({ inventory }), id).state.stores.map(({ kind }) => kind)).toEqual([id]);
     }
-    const bunk = (x: number) => [{ kind: "bunk" as const, items: [], zone: 0, x, z: 0, turn: 0 }], energy = (changes: Partial<GameState>) => sleepQuality(game(changes)).energy;
-    const plain = energy({ buildings: at("shelter") });
-    expect(energy({ buildings: at("shelter"), stores: bunk(1) })).toBeCloseTo(plain * BUNK.sleep);
-    expect(energy({ buildings: at("shelter"), stores: bunk(6) })).toBe(plain);
-    expect(energy({ stores: bunk(1) })).toBe(energy({}));
+    const bunk = (x: number) => [{ kind: "bunk" as const, items: [], zone: 0, x, z: 0, turn: 0 }], rest = (changes: Partial<GameState>) => sleepQuality(game(changes)).health;
+    const plain = rest({ buildings: at("shelter") });
+    expect(rest({ buildings: at("shelter"), stores: bunk(1) })).toBeCloseTo(plain * BUNK.sleep);
+    expect(rest({ buildings: at("shelter"), stores: bunk(6) })).toBe(plain);
+    expect(rest({ stores: bunk(1) })).toBe(rest({}));
   });
 });
