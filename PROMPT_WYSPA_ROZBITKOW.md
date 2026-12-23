@@ -473,6 +473,28 @@ Decyzja właściciela: te kroki idą zaraz po nurkowaniu, przed punktami 7-11 po
 
 Kable są już konieczne do masztu: receptura wymaga 3 kabli (od v0.46.0). Ten warunek zostaje.
 
+### Tubylcy, kanibale i pracownicy (zamówienie właściciela, po v0.63.0)
+
+Każdy krok to osobna wersja. Kolejność wynika z zależności: najpierw to, z czego korzystają następne kroki.
+
+1. **(gotowe, v0.64.0) Postęp tylko przez technologie.** Nowe receptury odkrywa wyłącznie zrobione narzędzie albo postawiona budowla, nigdy samo znalezisko. Metal wytapia się w piecu samym młotkiem, kuźnia nie wymaga już kombinerek z wraku, a elektryki uczy nowa budowla, stół elektryka. Materiałów nadal trzeba szukać w świecie.
+2. **v0.65.0: dziewięć wysp w losowym układzie.** Dochodzą dwie wyspy. Położenie wysp losuje świat, ale według zasad: Wyspa Rozbitków jest mniej więcej w środku, bliższe wyspy mają to, co potrzebne wcześniej, między wyspami jest miejsce na rejs, a żadna się nie styka. Dawne zapisy zachowują swój układ.
+3. **v0.66.0: rozwinięte gotowanie.** Trzy stopnie: ognisko z kijkiem (pieczenie po jednej rzeczy), trójnóg z garnkiem (zupy i gulasze) i kamienny piec (pieczenie i wędzenie na zapas).
+4. **v0.67.0: zbiorniki na płyny.** Pusty kokos, wiadro, kanister, beczka drewniana i metalowa. Każdy ma pojemność i trzyma wodę albo paliwo, nigdy jedno na drugim.
+5. **v0.68.0: pułapki.** Na lądzie wnyki i wilcze doły, w morzu klatki na homary i sieci. Łapią z czasem, trzeba je sprawdzać i naprawiać.
+6. **v0.69.0: osada tubylców na Wyspie Ognia.** Chaty, ogniska i ruiny kościoła polskich misjonarzy, dlatego mieszkańcy mówią po polsku.
+   - Mają rytm dnia: jedzą, gotują, łowią, śpią w chatach. W niebezpieczeństwie bezbronni chowają się w chatach, a wojownicy bronią osady.
+   - Na ich wyspie nie wolno budować, ale odwiedzać można.
+   - Kto jest miły (schowana broń, przywitanie, podarunek), z tym chcą handlować. Kto zaatakuje, ma przeciwko sobie całą osadę. Pojednanie jest możliwe, ale drogie.
+7. **v0.70.0: handel i wykup jeńców.** Płaci się perłami, złotem i skarbami. Osada przetrzymuje jeńców, których gracz może wykupić. Wykupiony jest od razu wolny i sam decyduje się pracować za jedzenie i dach.
+8. **v0.71.0: pracownicy i wspólny spichlerz.** Pracownik potrzebuje jedzenia ze spichlerza i miejsca do spania pod dachem, inaczej po ostrzeżeniu odchodzi. Zadania: uprawa, sprawdzanie pułapek i sieci, rąbanie drewna do składziku, gotowanie, doglądanie warsztatów. Chodzą i pracują na oczach gracza.
+9. **v0.72.0: kanibale i obrona bazy.** Osobne, zawsze wrogie plemię, które przypływa łodziami, czasem także na inne wyspy.
+   - Łodzie widać wcześniej, a ataki są rzadkie i zależą od rozwoju bazy.
+   - Atakują z głową: podchodzą z kilku stron, chowają się za drzewami i skałami, zmieniają kryjówki, osłaniają się nawzajem i uciekają po stratach. Odsłaniają się przy przebiegnięciu i rzucie, więc gracz ma kiedy trafić.
+   - Obrona: palisada, brama, zaostrzone pale, wieża strażnicza i dzwon alarmowy.
+10. **v0.73.0: uciekinierzy.** Kanibale czasem gonią bezbronnego tubylca. Uratowany dołącza do bazy jako pracownik.
+11. **Tryb dla wielu graczy.** Wymaga osobnych decyzji właściciela.
+
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 
 Gra ma zmierzać w stronę prawdziwej walki o przetrwanie: zaczyna brakować jedzenia, więc gracz ryzykuje i przeszukuje kolejne miejsca. Liczb z rozdziałów 4 i 5 na razie nie zmieniamy. Do ustalenia z właścicielem po etapie 3:

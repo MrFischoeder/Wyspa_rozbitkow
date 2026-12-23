@@ -31,20 +31,21 @@ test("nieznanej receptury nie da się użyć, a nóż odkrywa następne", () => 
   expect(eventsOf(wait(made.state, 1), "milestoneReached")).toEqual([]);
 });
 
-test("kroki z budowli, wejścia do jaskini i znalezionych rzeczy", () => {
+test("kroki dają budowle i zrobione narzędzia, ale nie znaleziska", () => {
   const reached = (changes: Parameters<typeof game>[0]) => wait(game({ milestones: [], inventory: [], ...changes }), 1).state.milestones;
   expect(reached({})).toEqual([]);
   expect(reached({ buildings: [nearby("campfire")] })).toEqual(["fire"]);
-  expect(reached({ site: 0, light: 60 })).toEqual(["explorer"]);
-  expect(reached({ inventory: [slot("scrap")] })).toEqual(["scrap"]);
-  expect(reached({ inventory: [...tools] })).toEqual(["knife", "axe"]);
+  expect(reached({ buildings: [nearby("forge"), nearby("tailor")] })).toEqual(["tailor", "forge"]);
+  expect(reached({ site: 0, light: 60 })).toEqual([]);
+  expect(reached({ inventory: [...tools, slot("scrap"), slot("hide"), slot("electronics"), slot("crude")] })).toEqual([]);
+  expect(milestoneIds.filter((id) => { const { made, built, house } = milestones[id]; return !made && !built && !house; })).toEqual([]);
 });
 
-test("od nowej gry da się dojść do każdego kroku", () => {
-  // Rzeczy bez receptury leżą w świecie. Włókno i patyki też, a narzędzia do złomu są przy wrakach.
+test("od nowej gry da się dojść do każdego kroku bez znalezionych narzędzi", () => {
+  // Rzeczy bez receptury leżą w świecie. Włókno i patyki też.
   const makes = new Map<ItemId, RecipeId[]>();
   for (const id of all) { const { result } = recipes[id]; if (result.kind === "item") makes.set(result.id, [...(makes.get(result.id) ?? []), id]); }
-  const has = new Set((Object.keys(items) as ItemId[]).filter((id) => !makes.has(id) || ["pliers", "wrench", "fiber", "stick"].includes(id))), stands = new Set<BuildingId>(), done = new Set<MilestoneId>(["explorer"]);
+  const has = new Set((Object.keys(items) as ItemId[]).filter((id) => !makes.has(id) || ["fiber", "stick"].includes(id))), stands = new Set<BuildingId>(), done = new Set<MilestoneId>();
   for (let round = 0; round < 40; round++) {
     for (const id of all) {
       const { requirements, or = [], tools: kit = [], station, result } = recipes[id], step = taughtBy(id);
@@ -53,10 +54,18 @@ test("od nowej gry da się dojść do każdego kroku", () => {
       if (result.kind === "item") has.add(result.id);
       else if (result.kind === "building") stands.add(result.id);
     }
-    for (const id of milestoneIds) if (milestones[id].own?.some((item) => has.has(item)) || milestones[id].built?.some((one) => stands.has(one))) done.add(id);
+    for (const id of milestoneIds) if (milestones[id].made?.some((item) => has.has(item)) || milestones[id].built?.some((one) => stands.has(one))) done.add(id);
   }
   expect(milestoneIds.filter((id) => !done.has(id))).toEqual([]);
   expect((Object.keys(items) as ItemId[]).filter((id) => !has.has(id))).toEqual([]);
+});
+
+test("zapis z dawnymi krokami zachowuje poznane receptury", () => {
+  const store = memoryStore();
+  store.setItem(SAVE_KEY, JSON.stringify({ version: 41, state: { ...newGame(3), milestones: ["knife", "axe", "explorer", "loom", "scrap", "oil"] } }));
+  const state = loadGame(store)!;
+  for (const id of ["spear", "snorkel", "map", "coat", "metal", "wire", "pliers", "forge", "refinery", "fuel"] as const) expect(knows(state, id), id).toBe(true);
+  expect(knows(state, "solar")).toBe(false);
 });
 
 test("zapis sprzed kroków zna wszystkie receptury, a nowa gra żadnego kroku", () => {

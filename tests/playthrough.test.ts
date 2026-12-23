@@ -323,7 +323,7 @@ describe("cała rozgrywka", () => {
     const zone = zones.findIndex((one, id) => one.island === island && isCoastal(id));
     let mauled = 0;
     for (const seed of seeds(10)) {
-      let state: GameState = freeze({ ...newGame(seed), zone, position: SHORES[zone]!, health: 75, inventory: [{ id: "axe", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "tar", quantity: 6 }] });
+      let state: GameState = freeze({ ...newGame(seed), zone, position: SHORES[zone]!, health: 75, milestones: ["knife", "axe"], inventory: [{ id: "axe", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "tar", quantity: 6 }] });
       for (let turn = 0; turn < 600 && state.status === "playing" && !state.boats.some(seaworthy); turn++) {
         const tried = play(state, false, newTally()), result = rejection(tried) === "tooTired" ? sleep(state) : tried;
         expect(rejection(result)).toBeUndefined();

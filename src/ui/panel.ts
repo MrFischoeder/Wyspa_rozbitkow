@@ -158,7 +158,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   /** Kroki milowe: najpierw te do zrobienia, z ikonami tego, co odkryją. */
   const drawSteps = (s: GameState) => {
     const isDone = (id: MilestoneId) => s.milestones.includes(id);
-    body.append(make("p", "lead", "Każdy krok odkrywa nowe receptury."));
+    body.append(make("p", "lead", "Każdy krok to nowe narzędzie albo budowla i odkrywa następne receptury. Rzeczy ze znalezisk się nie liczą."));
     for (const id of [...milestoneIds].sort((a, b) => Number(isDone(a)) - Number(isDone(b)))) {
       const { icon, goal, unlocks } = milestones[id], done = isDone(id);
       const made = row(done ? "✅" : icon, goal, "", unlocks.map((recipe) => make("span", done ? "need ok" : "need locked", `${madeBy(recipe).icon} ${recipeName(recipe)}`)), []);
@@ -352,7 +352,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     for (const [id, done] of [["solar", panel], ["tower", mast], ["radio", station >= 0]] as const) {
       if (done) continue;
       const known = knows(s, id), { requirements, girders } = recipes[id];
-      body.append(row(buildings[id].icon, buildings[id].name, known ? recipes[id].purpose ?? "" : `Receptura jest jeszcze nieodkryta. ${milestones.power.goal}`, known ? (Object.keys(requirements) as ItemId[]).map((one) => need(one, countOwned(s, one), requirements[one]!)).concat(girders ? [steelChip(s, girders)] : []) : [], []));
+      body.append(row(buildings[id].icon, buildings[id].name, known ? recipes[id].purpose ?? "" : `Receptura jest jeszcze nieodkryta. ${milestones.electrics.goal}`, known ? (Object.keys(requirements) as ItemId[]).map((one) => need(one, countOwned(s, one), requirements[one]!)).concat(girders ? [steelChip(s, girders)] : []) : [], []));
     }
     if (station >= 0) {
       const calling = actions.callProblem(at), listening = actions.listenProblem(at), call = careful("call", "📻 Wezwij pomoc", "To zakończy grę. Wzywasz?", () => actions.callRescue(at)), hear = button("listen", "📡 Posłuchaj pogody", () => actions.listen(at), listening);

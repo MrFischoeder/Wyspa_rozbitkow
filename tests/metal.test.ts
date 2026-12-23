@@ -47,13 +47,13 @@ describe("odzysk z wraków", () => {
 describe("metal", () => {
   it("od złomu do blachy, każdy krok przy swoim stanowisku", () => {
     const inventory = [...kit, slot("scrap", 8)];
-    expect(rejection(craft(game({ inventory }), "metal"))).toBe("needsWorkshop");
+    expect(rejection(craft(game({ inventory }), "metal"))).toBe("needsKiln");
     expect(rejection(craft(game({ inventory, buildings: at("workshop") }), "sheet"))).toBe("needsForge");
-    expect(countItem(craft(game({ inventory, buildings: at("workshop") }), "nails").state, "nails")).toBe(6);
+    expect(countItem(craft(game({ inventory, buildings: at("workshop", "kiln") }), "nails").state, "nails")).toBe(6);
     // Przy obu stanowiskach gra sama przetopi złom.
-    const { state } = craft(game({ inventory, buildings: at("workshop", "forge") }), "sheet");
+    const { state } = craft(game({ inventory, buildings: at("kiln", "forge") }), "sheet");
     expect([countItem(state, "sheet"), countItem(state, "scrap")]).toEqual([1, 4]);
-    expect([stationOf("metal"), stationOf("sheet"), stationOf("plank")]).toEqual(["workshop", "forge", undefined]);
+    expect([stationOf("metal"), stationOf("sheet"), stationOf("plank")]).toEqual(["kiln", "forge", undefined]);
   });
   it("piła w warsztacie daje więcej desek, a bez niej zostaje siekiera", () => {
     const logs = (inventory: ReturnType<typeof slot>[], buildings: GameState["buildings"] = []) => planCraft(game({ inventory: [...inventory, slot("wood", 9)], buildings }), "chest").spent.wood;

@@ -64,7 +64,8 @@ test("chodzenie, czytelny ekran i budżet wydajności", async ({ page }, info) =
     await send("touchEnd", 0, 0);
   } else {
     await page.keyboard.down("KeyW");
-    await page.waitForTimeout(4000);
+    // Wolny komputer rysuje mało klatek, więc czekamy na drogę, a nie na czas.
+    await expect.poll(async () => { const now = await position(page); return Math.hypot(now[0] - from[0], now[1] - from[1]); }, { timeout: 40_000 }).toBeGreaterThan(5);
     await page.keyboard.up("KeyW");
   }
   await page.waitForTimeout(700);
@@ -198,7 +199,7 @@ test("woda i wąż w dżungli", async ({ page }) => {
   await resume(page, { zone: 1, position: { x: pond.x + 18, z: pond.z }, thirst: 40 });
   await expect(page.locator("#action")).toContainText("Pij");
   await page.locator("#action").click();
-  await expect(page.locator("#log")).toContainText("Napojenie +");
+  await expect(page.locator("#log")).toContainText("Napojenie +", { timeout: 45_000 });
   const snake = things.find((o) => o.kind === "snake")!;
   await open(page, at(1, { x: snake.x + 0.5, z: snake.z }));
   await expect(page.locator("#log")).toContainText("Ukąsił cię wąż");
@@ -1014,9 +1015,11 @@ test("nocny atak na kogoś, kto nie śpi", async ({ page }, info) => {
     return state.health < 85;
   })!;
   await resume(page, { zone: 1, position: place, minute: 1260, rng });
+  // Komunikat znika po chwili, więc czekamy na niego od razu, a nie dopiero po zrzucie ekranu.
+  const said = expect(page.locator("#log")).toContainText("Nocny atak", { timeout: 100_000 });
   await expect(page.locator("body")).toHaveClass(/cinematic/, { timeout: 40_000 });
   await page.screenshot({ path: `test-results/atak-na-jawie-${info.project.name}.png` });
-  await expect(page.locator("#log")).toContainText("Nocny atak", { timeout: 60_000 });
+  await said;
   await expect(page.locator("#health")).not.toContainText("100");
   await expect(page.locator("body")).not.toHaveClass(/cinematic/, { timeout: 60_000 });
   expect(errors).toEqual([]);
@@ -1507,9 +1510,9 @@ test("grządka: sadzenie, podlewanie i zbiory", async ({ page }, info) => {
 test("metalowa siekiera z kuźni", async ({ page }, info) => {
   const errors = collectErrors(page), panel = page.locator("#panel");
   const inventory: GameState["inventory"] = [{ id: "scrap", quantity: 4 }, { id: "stick", quantity: 1 }, { id: "hammer", quantity: 1 }, { id: "pliers", quantity: 1 }];
-  await resume(page, { position: slipway, inventory, buildings: [{ id: "forge", zone: 0, x: slipway.x + 4, z: slipway.z, turn: 0 }, { id: "workshop", zone: 0, x: slipway.x - 4, z: slipway.z, turn: 0 }] });
+  await resume(page, { position: slipway, inventory, buildings: [{ id: "forge", zone: 0, x: slipway.x + 4, z: slipway.z, turn: 0 }, { id: "kiln", zone: 0, x: slipway.x - 4, z: slipway.z, turn: 0 }] });
   await book(page);
-  // Złom przetapia się po drodze, bo warsztat stoi obok.
+  // Złom przetapia się po drodze, bo piec stoi obok.
   await expect(panel).toContainText("Po drodze zrobisz: ⬛ metal 2.");
   await page.getByRole("button", { name: "Zrób: Metalowa siekiera" }).click();
   await carries(page, "axe", undefined, 45_000);

@@ -101,8 +101,8 @@ function rescue(atlas: Atlas): string {
   const steps: [string, string][] = [
     ["Zrób pierwsze narzędzia", `Zbierz patyki, włókna i kamienie. Najpierw zrób ${recipeLink("knife", "nóż")}, potem ${recipeLink("axe", "siekierę")} i ${recipeLink("hammer", "młotek")}. Każde z nich odkrywa następne receptury.`],
     ["Wybierz miejsce blisko plaży", `Panel, maszt i radiostacja muszą stać do ${POWER.reach} m od siebie, a ciężkie segmenty masztu przypłyną morzem. Obóz przy brzegu oszczędzi ci pchania ich przez dżunglę.`],
-    ["Zbuduj warsztat i odwiedź wrak", `${recipeLink("workshop")} wymaga desek i lin. Przy każdym wraku na lądzie leży skrzynka, a w niej piła, kombinerki i klucz. Bez nich nie rozbierzesz konsoli i nie odkręcisz panelu.`],
-    ["Postaw piec i kuźnię", `${recipeLink("kiln")} wypala cegły na kuźnię. ${recipeLink("forge")} robi blachę i metalowe narzędzia, a metal i gwoździe powstają w warsztacie.`],
+    ["Zbuduj warsztat i odwiedź wrak", `${recipeLink("workshop")} wymaga desek i lin. Przy każdym wraku na lądzie leży skrzynka, a w niej piła, kombinerki i klucz. Bez nich nie rozbierzesz konsoli i nie odkręcisz panelu, ale zrobisz je też później w kuźni.`],
+    ["Postaw piec i kuźnię", `${recipeLink("kiln")} wypala cegły na kuźnię i wytapia metal ze złomu. ${recipeLink("forge")} robi blachę i metalowe narzędzia. Potem postaw ${recipeLink("electrics")}: dopiero on uczy, jak zbudować panel, maszt i radiostację.`],
     ["Zbierz elektronikę", `Uszkodzone radio jest tylko w rozbitych samolotach, a uszkodzony panel przy kutrach, frachtowcu i kontenerach. Na wszystkie trzy urządzenia trzeba ${needs.electronics} sztuk elektroniki, a z jednej konsoli są 2.`],
     ["Zbuduj tratwę i przypłyń po stal", `Maszt składa się z ${girders} stalowych segmentów. Nie ma ich na pierwszej wyspie. Odkręć segment kluczem, zepchnij go na plażę i przywiąż liną. Tratwa ciągnie jeden, a od ${TOW.bigDeck} pól pokładu dwa. Każdy spowalnia ją o ${Math.round((1 - TOW.speed) * 100)}%.`],
     ["Postaw panel, maszt i radiostację", "Segmenty muszą leżeć obok miejsca, w którym budujesz maszt. Resztę materiałów możesz mieć przy sobie albo w skrzyni obok."],

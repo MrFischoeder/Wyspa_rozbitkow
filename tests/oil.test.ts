@@ -6,7 +6,7 @@ import { zones } from "../src/game/data/zones";
 import { createLand } from "../src/world/field";
 import { scatterField } from "../src/world/fieldItems";
 import { createInterior, furnish } from "../src/world/interior";
-import { game, nearby, rejection } from "./helpers";
+import { eventsOf, game, nearby, rejection } from "./helpers";
 
 const slot = (id: ItemId, quantity = 1) => ({ id, quantity });
 
@@ -16,7 +16,8 @@ describe("ropa i paliwo", () => {
     expect(rejection(gather(game({ zone: 6 }), seep))).toBe("needsPot");
     const { state, events } = gather(game({ zone: 6, inventory: [slot("pot")], milestones: [] }), seep);
     expect(state.inventory.find(({ id }) => id === "crude")!.quantity).toBeGreaterThanOrEqual(3);
-    expect(events.some((e) => JSON.stringify(e).includes(`"oil"`))).toBe(true);
+    // Samo znalezisko niczego nie uczy.
+    expect(eventsOf({ state, events }, "milestoneReached")).toEqual([]);
     const mine = [slot("crude", 3), slot("charcoal")];
     expect(rejection(craft(game({ inventory: mine }), "fuel"))).toBe("needsRefinery");
     const made = craft(game({ inventory: mine, buildings: [nearby("refinery")] }), "fuel").state;

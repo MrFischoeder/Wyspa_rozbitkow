@@ -140,6 +140,19 @@ function createRefinery(): BufferGeometry {
   ]);
 }
 
+/** Stół z cewkami, zegarami i zwojem kabla. */
+function createElectrics(): BufferGeometry {
+  return merge([
+    ...table(1.8, 0.85, c.plankDark), box(1.6, 0.7, 0.07, c.wreckSteelDark, [0, 1.35, -0.38]),
+    // Zegary i przełączniki na tablicy.
+    ...[-0.5, 0, 0.5].flatMap((x, i) => [pole(0.15, 0.05, c.plankLight, [x, 1.45, -0.33], [Math.PI / 2, 0, 0]), box(0.02, 0.13, 0.02, c.flag, [x, 1.48, -0.29], [0, 0, 0.5 - i * 0.5]), box(0.07, 0.12, 0.06, c.rust, [x, 1.14, -0.32])]),
+    // Cewka, akumulator i zwój przewodu.
+    pole(0.12, 0.34, c.rust, [-0.55, 1.08, 0.1]), pole(0.16, 0.04, c.iron, [-0.55, 0.93, 0.1]), pole(0.16, 0.04, c.iron, [-0.55, 1.25, 0.1]),
+    box(0.36, 0.24, 0.24, c.iron, [0.05, 1.02, 0.08]), ...[-0.08, 0.18].map((x) => pole(0.03, 0.08, c.gold, [x, 1.17, 0.08])),
+    pole(0.2, 0.1, c.trunkDark, [0.58, 0.95, 0.08]), pole(0.08, 0.16, c.wreckSteel, [0.58, 0.98, 0.08]),
+  ]);
+}
+
 /** Panel na stelażu i akumulatory w skrzynce. */
 function createSolar(): BufferGeometry {
   const tilt = 0.6, on = (z: number) => 1.15 - z * Math.sin(tilt);
@@ -195,4 +208,4 @@ export function createCropRows(kind: CropId, stage: number): BufferGeometry {
   return merge([-0.5, 0, 0.5].flatMap((x) => [-0.32, 0.32].map((z) => one.clone().scale(size, size, size).rotateY(x * 7 + z * 3).translate(x, 0.27, z))));
 }
 
-export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, smokehouse: createSmokehouse, bed: createBed, well: createWell, composter: createComposter, forge: createForge, refinery: createRefinery, solar: createSolar, lamp: createLamp, pump: createPump, tower: createTower, radio: createRadio };
+export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, smokehouse: createSmokehouse, bed: createBed, well: createWell, composter: createComposter, forge: createForge, electrics: createElectrics, refinery: createRefinery, solar: createSolar, lamp: createLamp, pump: createPump, tower: createTower, radio: createRadio };
