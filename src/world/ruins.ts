@@ -52,7 +52,7 @@ interface Shape {
   /** Gdzie stoi sejsmograf. */
   gauge?: Point;
   /** Działa i inne ozdoby, które zajmują miejsce. */
-  props: readonly { kind: "cannon" | "gun" | "well" | "tooth" | "antenna" | "tank" | "sign" | "hut" | "hearth" | "loom" | "rack" | "block" | "garden" | "bell" | "cross" | "seat" | "giftStone" | "torch"; x: number; z: number; y: number; turn: number }[];
+  props: readonly { kind: "cannon" | "gun" | "well" | "tooth" | "antenna" | "tank" | "sign" | "hut" | "hearth" | "loom" | "rack" | "block" | "garden" | "bell" | "cross" | "seat" | "giftStone" | "torch" | "pen"; x: number; z: number; y: number; turn: number }[];
 }
 
 const slab = (x: number, z: number, w: number, d: number, top: number, more: Partial<Slab> = {}): Slab => ({ x, z, w, d, top, base: 0, gx: 0, gz: 0, stuff: "stone", ...more });
@@ -174,6 +174,8 @@ export const huts: readonly (Point & { way: 0 | 1 | 2 | 3 })[] = [
   { x: -15, z: 0, way: 1 }, { x: -15, z: 8, way: 1 }, { x: 15, z: 8, way: 3 }, { x: 15, z: 0, way: 3 },
 ];
 export const HUT = 2.5;
+/** Zagroda, w której siedzą jeńcy. */
+export const PEN = { x: -14, z: -21, half: 2.6 };
 /** Miejsce na ziemi, na którym leżą dary i przeprosiny, i koniec ścieżki od bramy. */
 export const GIFT_STONE = { x: 3.4, z: 30 };
 const waysOut = [[0, 1], [1, 0], [0, -1], [-1, 0]] as const;
@@ -191,8 +193,11 @@ function village(): Shape {
     }
     return [...walls, slab(x, z, 6.4, 6.4, high + 1.2, { base: high, over: true, ...bare })];
   };
+  const [px, pz] = [PEN.x, PEN.z], pole = { bare: true };
   const slabs: Slab[] = [
     ...huts.flatMap(hut),
+    // Zagroda dla jeńców za chatami.
+    ...[-1, 1].flatMap((side) => [slab(px + side * PEN.half, pz, 0.24, PEN.half * 2 + 0.24, 1.7, pole), slab(px, pz + side * PEN.half, PEN.half * 2 + 0.24, 0.24, 1.7, pole)]),
     // Kościół: nawa z wyrwami w murach, prezbiterium z ołtarzem i kikut dzwonnicy.
     span(-5.5, 5.5, -33, -16, 0.2, { stuff: "steps" }),
     span(-5.5, -1.3, -16.8, -16, 5.4), span(1.3, 5.5, -16.8, -16, 4), span(-1.3, 1.3, -16.8, -16, 5, { base: 3.4, over: true }),
@@ -211,6 +216,7 @@ function village(): Shape {
       ...huts.map(({ x, z, way }) => ({ kind: "hut" as const, x, z, y: 0, turn: (way * Math.PI) / 2 })),
       { kind: "hearth", x: 0, z: 0, y: 0, turn: 0 }, { kind: "loom", x: -9.6, z: -4.1, y: 0, turn: 0 }, { kind: "block", x: 10.2, z: 4.1, y: 0, turn: 0 }, { kind: "rack", x: -14, z: 16, y: 0, turn: 0 },
       { kind: "garden", x: 15.2, z: 15.8, y: 0, turn: 0 }, { kind: "bell", x: 8.4, z: -12.6, y: 0, turn: 0.4 }, { kind: "cross", x: 0, z: -32, y: 0, turn: 0 }, { kind: "seat", x: 0, z: -9.6, y: 0, turn: 0 },
+      { kind: "pen", x: PEN.x, z: PEN.z, y: 0, turn: 0 },
       { kind: "giftStone", ...GIFT_STONE, y: 0, turn: 0 },
       ...([[-3.4, 21], [3.4, 21], [-5.4, -11], [5.4, -11]] as const).map(([x, z]) => ({ kind: "torch" as const, x, z, y: 0, turn: 0 })),
     ],

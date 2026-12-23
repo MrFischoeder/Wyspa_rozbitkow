@@ -486,7 +486,7 @@ Każdy krok to osobna wersja. Kolejność wynika z zależności: najpierw to, z 
    - Mają rytm dnia: jedzą, gotują, łowią, śpią w chatach. W niebezpieczeństwie bezbronni chowają się w chatach, a wojownicy bronią osady.
    - Na ich wyspie nie wolno budować, ale odwiedzać można.
    - Kto jest miły (schowana broń, przywitanie, podarunek), z tym chcą handlować. Kto zaatakuje, ma przeciwko sobie całą osadę. Pojednanie jest możliwe, ale drogie.
-7. **v0.70.0: handel i wykup jeńców.** Płaci się perłami, złotem i skarbami. Osada przetrzymuje jeńców, których gracz może wykupić. Wykupiony jest od razu wolny i sam decyduje się pracować za jedzenie i dach.
+7. **(gotowe, v0.70.0) Handel i wykup jeńców.** Płaci się perłami, złotem i skarbami. Osada przetrzymuje jeńców, których gracz może wykupić. Wykupiony jest od razu wolny i sam decyduje się pracować za jedzenie i dach.
 8. **v0.71.0: pracownicy i wspólny spichlerz.** Pracownik potrzebuje jedzenia ze spichlerza i miejsca do spania pod dachem, inaczej po ostrzeżeniu odchodzi. Zadania: uprawa, sprawdzanie pułapek i sieci, rąbanie drewna do składziku, gotowanie, doglądanie warsztatów. Chodzą i pracują na oczach gracza.
 9. **v0.72.0: kanibale i obrona bazy.** Osobne, zawsze wrogie plemię, które przypływa łodziami, czasem także na inne wyspy.
    - Łodzie widać wcześniej, a ataki są rzadkie i zależą od rozwoju bazy.

@@ -23,7 +23,7 @@ import { spawnInside } from "../src/world/creatures";
 import { doorwaysOf, interiorBelow } from "../src/world/doors";
 import { createInterior, furnish } from "../src/world/interior";
 import { CRATER_ZONE } from "../src/game/eruption";
-import { gaugeOf } from "../src/world/ruins";
+import { gaugeOf, PEN } from "../src/world/ruins";
 import { placeMurals } from "../src/world/murals";
 
 import { couple } from "../src/game/coupling";
@@ -2001,5 +2001,21 @@ test("osada: przywitanie, dar i zakaz budowania", async ({ page }, info) => {
   await book(page);
   await page.locator("[data-key=group-building]").click();
   await expect(page.locator("[data-key=campfire]")).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test("osada: handel i wykup jeńca", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action"), village = field.stations.find(({ kind }) => kind === "village")!, panel = page.locator("#panel");
+  await resume(page, { zone: VILLAGE_ZONE, position: village.toWorld(PEN.x - 0.9, PEN.z + PEN.half + 0.7), minute: 600, tribe: { met: true, trust: 60, angry: false }, inventory: [{ id: "gold", quantity: 40 }] });
+  await expect(action).toContainText("Tomasz");
+  await action.click();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `test-results/jeniec-${info.project.name}.png` });
+  await page.locator("[data-key=ransom]").click();
+  await page.locator("[data-key=ransom]").click();
+  await carries(page, "gold", 10);
+  await expect(panel).toContainText("wolny człowiek", { ignoreCase: true });
+  await page.locator("[data-key=buy-5]").click();
+  await carries(page, "rope", 2);
   expect(errors).toEqual([]);
 });

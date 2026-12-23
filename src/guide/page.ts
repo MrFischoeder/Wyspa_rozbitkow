@@ -20,6 +20,8 @@ import { edged, mends, UPKEEP } from "../game/data/upkeep";
 import { weathers } from "../game/data/weather";
 import { wrecks } from "../game/data/wrecks";
 import { biomes, hasFreshWater, islands, zoneAt, zoneCenter, zones } from "../game/data/zones";
+import { captives, CAPTIVES, trades } from "../game/data/captives";
+import { MARKET, wanted, wares } from "../game/data/market";
 import { amends, gifts, TRIBE, VILLAGE_ZONE } from "../game/data/tribe";
 import { CRATER_ZONE } from "../game/eruption";
 import { needsList, total, type Needs } from "../game/parts";
@@ -214,6 +216,10 @@ function tribe(): string {
   return `<p>Osada stoi na terenie ${place(VILLAGE_ZONE)}, przodem do morza: osiem chat wokół ogniska i ruiny kościoła. Zbudowali go polscy misjonarze, dlatego mieszkańcy mówią po polsku. Mają swój dzień: gotują, łowią, tkają, uprawiają ogród i rąbią drewno, w południe i wieczorem jedzą przy ognisku, a nocą śpią. Co siódmy dzień rano spotykają się w kościele.</p>
 <ol class="steps"><li><h3>Schowaj broń</h3><p>Kto trzyma w ręce broń, siekierę albo nóż, z tym nikt nie porozmawia. Potem podejdź do kogokolwiek i się przywitaj (zaufanie +${TRIBE.greeting}).</p></li><li><h3>Przynoś dary</h3><p>Osada przyjmuje jeden dar dziennie. Od zaufania ${TRIBE.friend} uznają cię za przyjaciela i raz dziennie dostaniesz miskę gulaszu.</p></li><li><h3>Nie buduj</h3><p>Na całej Wyspie Ognia tubylcy nie pozwalają stawiać budowli, domów ani pojemników. Tratwę możesz tam naprawić i zbudować.</p></li></ol>
 <h3>Dary i zaufanie</h3><ul class="columns">${each((Object.entries(gifts) as [ItemId, number][]).sort((a, b) => b[1] - a[1]), ([id, worth]) => `<li>${items[id].icon} ${items[id].name}: +${worth}</li>`)}</ul>
+<h3 id="handel">Handel</h3><p>Od zaufania ${MARKET.from} osada handluje. Płacisz złotymi monetami albo perłami (perła to ${MARKET.pearl} monet), a przyjaciel płaci ${MARKET.friend}% ceny. Każdego dnia towar jest od nowa.</p>
+${table(["Towar", "Cena", "Dziennie"], wares.map(({ id, count, price, daily }) => [`${items[id].icon} ${items[id].name} × ${count}`, `${price} 🪙`, String(daily)]))}
+<p>Osada kupuje też od ciebie, za najwyżej ${MARKET.purse} monet dziennie: ${(Object.entries(wanted) as [ItemId, number][]).map(([id, price]) => `${low(items[id].name)} (${price})`).join(", ")}.</p>
+<h3 id="jency">Wykup jeńców</h3><p>W zagrodzie za chatami osada trzyma ludzi, których odbiła wrogom albo złapała na swojej ziemi. Na początku jest ich ${CAPTIVES.first}, a następna osoba trafia tam co ${CAPTIVES.every} dni. Okup przyjmą tylko od przyjaciela. Wykupiony od razu jest wolny i czeka przy ognisku jako gość.</p><ul>${each(captives, ({ name, price, skill }) => `<li><strong>${name}.</strong> Okup ${price} 🪙, najlepiej zna się na ${trades[skill]}.</li>`)}</ul>
 <h3>Gdy ich zaatakujesz</h3><p>Uderzenie albo strzał do kogokolwiek z osady obraża wszystkich. Bezbronni chowają się w chatach, a czterech wojowników rusza na ciebie. Nie gonią dalej niż do kamienia darów, który leży przed bramą od strony morza. Połóż na nim ${price}, a osada ci wybaczy, ale zaufanie zaczniesz od zera.</p>
 <p>Przed erupcją i gdy drapieżnik podejdzie do osady, mieszkańcy też chowają się w chatach. Wojownicy przepędzają zwierzęta, a dachy chat chronią także ciebie przed kamieniami z wulkanu.</p>`;
 }

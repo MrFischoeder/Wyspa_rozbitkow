@@ -1,3 +1,6 @@
+import { captives, trades } from "../game/data/captives";
+import { MARKET, wanted, wares } from "../game/data/market";
+import { leftOf, priceFor, purseOf } from "../game/trade";
 import { gifts, TRIBE } from "../game/data/tribe";
 import { giftsOf, isFriend } from "../game/tribe";
 import { armourSlots, isArmour, isHeavy, protection } from "../game/armour";
@@ -71,6 +74,12 @@ export interface PanelActions {
   give(id: ItemId): void;
   feastProblem(): Rejection | null;
   feast(): void;
+  buyProblem(ware: number): Rejection | null;
+  buy(ware: number): void;
+  sellProblem(id: ItemId): Rejection | null;
+  sell(id: ItemId): void;
+  ransomProblem(who: number): Rejection | null;
+  ransom(who: number): void;
   callRescue(index: number): void;
   callProblem(index: number): Rejection | null;
   sailHome(): void;
@@ -100,7 +109,7 @@ export interface Panel {
   /** Z podaną zakładką albo tą, która była ostatnio. */
   open(tab?: Tab): void;
   /** Co mówi osoba, z którą gracz rozmawia. */
-  speak(words: { name: string; role: string; line: string }): void;
+  speak(words: { name: string; role: string; line: string; captive?: number }): void;
   close(): void;
   /** Odświeża treść, jeśli panel jest otwarty. */
   update(state: GameState): void;
@@ -441,9 +450,16 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
 
   const ofBag = () => tab === "radio" || tab === "cook" || tab === "journal" || tab === "tribe";
   /** Rozmowa w osadzie: słowa, zaufanie, dary i gościna. */
-  let words: { name: string; role: string; line: string } | null = null;
+  let words: { name: string; role: string; line: string; captive?: number } | null = null;
   const drawTribe = (s: GameState) => {
     if (words) body.append(make("h3", "", `🛖 ${words.name}`), make("p", "lead", `${words.role.charAt(0).toUpperCase()}${words.role.slice(1)}`), make("article", "page", make("blockquote", "polish", words.line)));
+    if (words?.captive !== undefined && !s.freed.includes(words.captive)) {
+      const who = words.captive, { price, skill } = captives[who]!, problem = actions.ransomProblem(who), go = careful("ransom", `🕊️ Wykup za ${price} monet`, "Na pewno?", () => actions.ransom(who));
+      go.disabled = problem !== null;
+      go.classList.add("wide");
+      go.classList.remove("plain");
+      body.append(make("p", "lead", `Najlepiej zna się na ${trades[skill]}. Wykupiony od razu jest wolny.`), go, ...(problem ? [make("p", "note", problem === "notHere" ? "Podejdź bliżej." : reason(problem) ?? "")] : []), make("p", "lead", purse(s)));
+    }
     const { trust, angry } = s.tribe, bar = make("div", "trust"), fill = make("i");
     fill.style.width = `${trust}%`;
     bar.append(fill);
@@ -456,7 +472,15 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     if (!list.length) body.append(make("p", "lead", "Nie masz przy sobie nic, co by ich ucieszyło. Lubią perły, złoto, skóry, tkaniny, owoce i dobre jedzenie."));
     else if (actions.giveProblem(list[0]!) === "giftToday") body.append(make("p", "lead", "Dzisiejszy dar już przyjęli. Wróć jutro."));
     else for (const id of list) body.append(row(items[id].icon, `${items[id].name} × ${countItem(s, id)}`, `Zaufanie +${gifts[id]}`, [], [button(`give-${id}`, "Podaruj", () => actions.give(id), actions.giveProblem(id))]));
+    body.append(make("h3", "", "🪙 Handel"));
+    if (trust < MARKET.from) return void body.append(make("p", "lead", `Osada handluje od zaufania ${MARKET.from}.`));
+    body.append(make("p", "lead", `${purse(s)}${isFriend(s) ? " Przyjaciele płacą mniej." : ""}`));
+    wares.forEach(({ id, count, price }, ware) => { const left = leftOf(s, ware); body.append(row(items[id].icon, `${items[id].name} × ${count}`, `Cena ${priceFor(s, price)} 🪙 · ${left ? `zostało ${left}` : "na dziś koniec"}`, [], [button(`buy-${ware}`, "Kup", () => actions.buy(ware), actions.buyProblem(ware))])); });
+    const goods = (Object.keys(wanted) as ItemId[]).filter((id) => countItem(s, id) > 0);
+    body.append(make("h3", "", "Sprzedaj"), make("p", "lead", goods.length ? `Osada ma dziś jeszcze ${purseOf(s)} 🪙.` : "Kupią od ciebie dobre jedzenie, skóry, płótno, metal i apteczki."));
+    for (const id of goods) body.append(row(items[id].icon, `${items[id].name} × ${countItem(s, id)}`, `Dostaniesz ${wanted[id]} 🪙`, [], [button(`sell-${id}`, "Sprzedaj", () => actions.sell(id), actions.sellProblem(id))]));
   };
+  const purse = (s: GameState) => `Masz ${countItem(s, "gold")} 🪙 i ${countItem(s, "pearl")} ⚪. Perła jest warta ${MARKET.pearl} monet.`;
   /** Dziennik: strony według ludzi, którzy byli tu przed graczem. Czego nie umie przeczytać, widzi jako znaki albo po hiszpańsku. */
   const drawJournal = (s: GameState) => {
     body.append(make("p", "lead", s.journal.length ? `Znalezione strony: ${s.journal.length} z ${pageIds.length}.` : "Na razie pusty. Ślady tych, którzy byli tu wcześniej, leżą na plażach, w świątyniach, w fortach, w bunkrach i pod wulkanem."));

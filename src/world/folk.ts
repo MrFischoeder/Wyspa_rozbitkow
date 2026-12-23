@@ -3,7 +3,7 @@ import type { Position } from "../game/state";
 import type { Animal } from "./creatures";
 import type { Land } from "./field";
 import type { Point } from "./hex";
-import { HUT, huts, wayOutOf, type Ruin } from "./ruins";
+import { HUT, huts, PEN, wayOutOf, type Ruin } from "./ruins";
 
 // Życie osady: kto gdzie jest o danej godzinie, którędy tam idzie i co robi w niebezpieczeństwie. Bez Three.js.
 // Walkę wojowników z graczem prowadzi zwykłe stado z `creatures.ts`, a tu tylko dobiegają oni na odległość wzroku.
@@ -23,6 +23,8 @@ export interface Scene {
   /** Groźne zwierzęta w pobliżu. */
   beasts: readonly Animal[];
   scare(beast: Animal): void;
+  /** Gdzie jest ten jeniec: w zagrodzie, wolny w osadzie, albo go tu nie ma. */
+  captive(who: number): "held" | "guest" | "away";
 }
 
 /** Tak daleko od ogniska wojownicy gonią napastnika. Kamień darów leży dalej, więc przy nim można się pogodzić. */
@@ -42,6 +44,11 @@ export function bedOf(person: number): Point {
   const { hut } = people[person]!, mates = people.flatMap((one, i) => (one.hut === hut ? [i] : []));
   return inHut(hut, mates.indexOf(person) ? 1.35 : -1.35, -1.1);
 }
+
+/** Miejsce jeńca w zagrodzie: w dzień przy żerdziach, w nocy na macie. */
+export const penSpot = (who: number, night = false): Point => (night ? { x: PEN.x + (who % 2 ? 1.3 : -1.3), z: PEN.z - 1.35 } : { x: PEN.x + [-0.9, 0.9, 0, -1.5, 1.5][who % 5]!, z: PEN.z + PEN.half - 0.75 });
+/** Wykupiony czeka jako gość: w dzień na placu, w nocy śpi w ruinach kościoła. */
+const guestSpot = (who: number, night: boolean): Point => (night ? { x: -3.4 + (who % 3) * 1.5, z: -22.5 - Math.floor(who / 3) * 2.4 } : { x: [-6.8, 6.8, -5, 5, 7.6][who % 5]!, z: [5.4, 5, 8, 8, -3][who % 5]! });
 
 const work: Record<Exclude<Role, "warrior" | "fisher" | "cook">, Task> = {
   chief: { x: 0, z: -8.5, look: FIRE, pose: "stand" },
@@ -103,7 +110,7 @@ export function createFolk(ruin: Ruin, land: Pick<Land, "shoreAt">): Folk {
   // Punkty, przez które prowadzą drogi: progi chat, krąg wokół ogniska, brama i drzwi kościoła.
   const nodes = [
     ...huts.flatMap((_, i) => [inHut(i, 0, HUT - 1), inHut(i, 0, HUT + 1.1)]), ...Array.from({ length: 10 }, (_, i) => around(i, 10, 5.4)),
-    { x: 0, z: 13 }, { x: 0, z: 22 }, { x: 0, z: -14 }, { x: 0, z: -18 }, { x: 0, z: -28 }, { x: -11, z: 4 }, { x: 11, z: -4 }, { x: -11, z: 12.4 }, { x: 11, z: 12 }, { x: -11, z: -12.4 }, { x: 11, z: -12.4 }, { x: -20, z: 21 }, { x: 20, z: 21 }, { x: -20, z: -13 }, { x: 20, z: -13 },
+    { x: 0, z: 13 }, { x: 0, z: 22 }, { x: 0, z: -14 }, { x: 0, z: -18 }, { x: 0, z: -28 }, { x: -11, z: 4 }, { x: 11, z: -4 }, { x: -11, z: 12.4 }, { x: 11, z: 12 }, { x: -11, z: -12.4 }, { x: 11, z: -12.4 }, { x: -20, z: 21 }, { x: 20, z: 21 }, { x: -20, z: -13 }, { x: -9.6, z: -19 }, { x: -9.6, z: -15 }, { x: 20, z: -13 },
   ].map(world);
   const links: number[][] = nodes.map(() => []);
   let linked = false;
@@ -149,9 +156,33 @@ export function createFolk(ruin: Ruin, land: Pick<Land, "shoreAt">): Folk {
     return false;
   };
 
+  /** Jeńcy i goście. Nie walczą i nie boją się, bo nikt na nich nie poluje. */
+  const guideCaptive = (one: Animal, who: number, dt: number, scene: Scene): boolean => {
+    const place = scene.captive(who), night = scene.minute < 6 * 60 || scene.minute >= 21 * 60;
+    one.peace = true;
+    one.mood = "calm";
+    one.aware = 0;
+    one.asleep = false;
+    one.hidden = place === "away";
+    if (one.hidden) return true;
+    const spot = place === "held" ? penSpot(who, night) : guestSpot(who, night), key = `${place}${spot.x},${spot.z}`, to = world(spot);
+    let plan = plans.get(one.spawn.id);
+    if (!plan || Math.hypot(plan.x - one.x, plan.z - one.z) > 4) { plans.set(one.spawn.id, (plan = { key, route: [], x: to.x, z: to.z, since: 0, fury: 0 })); one.x = to.x; one.z = to.z; }
+    // Z zagrody wychodzi się prosto na plac, bo bramkę otwierają strażnicy.
+    if (plan.key !== key) { const leaving = plan.key.startsWith("held") && place === "guest"; plan.key = key; plan.route = leaving ? [world({ x: PEN.x + PEN.half + 1, z: PEN.z + 1 }), ...route(world({ x: PEN.x + PEN.half + 1, z: PEN.z + 1 }), to)] : route(one, to); }
+    if (follow(one, plan, 1.3, dt)) {
+      one.asleep = night;
+      if (night) one.heading = ruin.turn; else turn(one, distance(one, scene.player) < 5 ? scene.player : place === "held" ? ruin.toWorld(PEN.x, PEN.z + 50) : middle, dt);
+    }
+    plan.x = one.x;
+    plan.z = one.z;
+    return true;
+  };
+
   return {
     away: (p) => distance(p, middle), route,
     guide(one, dt, scene) {
+      if (one.spawn.captive !== undefined) return guideCaptive(one, one.spawn.captive, dt, scene);
       const person = one.spawn.person!, { kind, role } = people[person]!, warrior = role === "warrior", { player } = scene;
       let plan = plans.get(one.spawn.id);
       // Kto dopiero się pojawił albo wrócił z daleka, od razu jest tam, gdzie powinien o tej porze.

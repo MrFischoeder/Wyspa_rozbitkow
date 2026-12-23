@@ -1,3 +1,4 @@
+import { captives } from "../game/data/captives";
 import { preys } from "../game/data/traps";
 import { heldTool } from "../game/upkeep";
 import { pages } from "../game/data/story";
@@ -48,6 +49,11 @@ export const rejections: Partial<Record<Rejection, string>> = {
   tribeAngry: "Osada jest na ciebie zła. Połóż dary na kamieniu przed wejściem.",
   giftToday: "Dziś już dostali od ciebie dar. Przyjdź jutro.",
   fedToday: "Dzisiejsza miska już zjedzona. Przyjdź jutro.",
+  noTrust: "Za mało ci ufają, żeby handlować. Przynieś im dar.",
+  notFriend: "Wydadzą jeńca tylko przyjacielowi osady.",
+  tooPoor: "Brakuje ci monet albo pereł.",
+  soldOut: "Na dziś to już wszystko. Przyjdź jutro.",
+  emptyPurse: "Osada nie ma już dziś monet.",
   weaponOut: "Z bronią w ręce nikt z tobą nie porozmawia. Schowaj ją.",
   needsVessel: "Nie masz wolnego naczynia na wodę. Zrób wiadro albo zjedz kokos i zachowaj skorupę.",
   needsCanister: "Nie masz pustego kanistra. Zrobisz go w kuźni.",
@@ -160,6 +166,9 @@ export function describe(event: GameEvent): string | null {
     case "attacked": return `Nocny atak: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}! Zdrowie −${event.amount}`;
     case "tribeTrust": return `🤝 ${event.why === "greeting" ? "Przywitanie" : "Dar przyjęty"}. Zaufanie osady +${event.gained}`;
     case "tribeFriend": return "🛖 Osada uważa cię za przyjaciela!";
+    case "bought": return `🪙 Kupione: ${items[event.itemId].name} × ${event.quantity}`;
+    case "sold": return `🪙 Sprzedane: ${items[event.itemId].name}, ${event.coins} ${event.coins === 1 ? "moneta" : event.coins < 5 ? "monety" : "monet"}`;
+    case "captiveFreed": return `🕊️ ${captives[event.who]!.name}: wolność! Poczeka przy ognisku w osadzie.`;
     case "tribeFed": return "🍲 Miska gulaszu z osadą. Od razu lepiej.";
     case "tribeAngered": return "⚔️ Napaść na osadę! Teraz wszyscy są przeciwko tobie.";
     case "tribePeace": return "🕊️ Osada przyjęła przeprosiny. Zaufanie trzeba zbudować od nowa.";

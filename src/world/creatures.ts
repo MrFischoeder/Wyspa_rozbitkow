@@ -3,7 +3,8 @@ import { zoneAt } from "../game/data/zones";
 import { createRng } from "../game/rng";
 import type { Position } from "../game/state";
 import { people } from "../game/data/tribe";
-import { bedOf } from "./folk";
+import { captives } from "../game/data/captives";
+import { bedOf, penSpot } from "./folk";
 import { depthInZone, ENTRANCE, POND, type Land } from "./field";
 import { APOTHEM, type Point } from "./hex";
 import { furnish, nestOf, TILE, type Interior } from "./interior";
@@ -12,7 +13,10 @@ import { WALK_SPEED, type Walker } from "./walker";
 // Stworzenia, które same się ruszają. Czysta matematyka, bez Three.js. Rany i śmierć liczy `src/game/fight.ts`.
 
 /** Skąd pochodzi stworzenie. Numer jest stały dla danego miejsca, więc zapis pamięta, kto został pokonany. */
-export interface Spawn extends Point { id: number; kind: CreatureId; zone?: number; /** Mieszkaniec osady z listy `people`. */ person?: number }
+export interface Spawn extends Point { id: number; kind: CreatureId; zone?: number; /** Mieszkaniec osady z listy `people`. */ person?: number; /** Jeniec z listy `captives`. */ captive?: number }
+
+/** Człowiek, którym rządzi osada, a nie zwykłe zachowanie zwierząt. */
+export const isPerson = ({ person, captive }: Spawn) => person !== undefined || captive !== undefined;
 
 export type Mood = "calm" | "alert" | "chase" | "lunge" | "retreat" | "flee" | "tired" | "dead";
 
@@ -41,6 +45,8 @@ export interface Animal extends Position {
   /** Mieszkaniec osady, który nie chce walczyć. */
   peace?: boolean;
   asleep?: boolean;
+  /** Teraz go tu nie ma. */
+  hidden?: boolean;
 }
 
 export interface Surroundings {
@@ -148,7 +154,7 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
     one.hurt = Math.max(0, one.hurt - dt * 3);
     one.speed = 0;
     if (one.mood === "dead") return false;
-    if (one.spawn.person !== undefined && (!around.folk || around.folk(one, dt))) return false;
+    if (isPerson(one.spawn) && (!around.folk || around.folk(one, dt))) return false;
     if (!threat) {
       if (one.mood === "flee") {
         if (flies) one.lift += ((one.time < 6 ? FLY : 0) - one.lift) * Math.min(1, dt * (one.time < 6 ? 1.3 : 0.7));
@@ -245,7 +251,7 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
     frighten(one) { if (one.mood !== "dead") enter(one, "tired"); },
     noise(at) {
       for (const one of near) {
-        if (one.mood !== "calm" || one.spawn.person !== undefined || distance(one, at) > NOISE) continue;
+        if (one.mood !== "calm" || isPerson(one.spawn) || distance(one, at) > NOISE) continue;
         if (creatures[one.spawn.kind].shy) enter(one, "flee");
         else if (creatures[one.spawn.kind].threat) { one.goal = { ...at }; one.rest = one.time = 0; }
       }
@@ -306,6 +312,7 @@ export function spawnLand(land: Land, zone: number): Spawn[] {
   // Mieszkańcy osady, na końcu listy.
   const village = field.stations.find((ruin) => ruin.kind === "village");
   if (village) people.forEach(({ kind }, person) => { const bed = bedOf(person); spawns.push({ id: spawns.length, kind, zone, person, ...village.toWorld(bed.x, bed.z) }); });
+  if (village) captives.forEach(({ kind }, captive) => { const at = penSpot(captive); spawns.push({ id: spawns.length, kind, zone, captive, ...village.toWorld(at.x, at.z) }); });
   return spawns;
 }
 

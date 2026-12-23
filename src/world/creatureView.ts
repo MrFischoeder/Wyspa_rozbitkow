@@ -64,6 +64,7 @@ export function createCreatureView(): CreatureView {
       for (const { mesh } of flocks.values()) mesh.count = 0;
       shade.count = signs.count = 0;
       for (const one of animals) {
+        if (one.hidden) continue;
         const { kind } = one.spawn, { mesh, gait } = flockOf(kind), i = mesh.count;
         if (i >= MOST) continue;
         const ground = one.y ?? heightOf(one), { flies, swims } = creatures[kind], fast = Math.min(1, one.speed / 2.5), dying = one.mood === "dead" ? Math.min(1, one.time / 0.6) : 0;

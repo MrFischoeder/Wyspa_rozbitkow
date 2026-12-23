@@ -14,7 +14,8 @@ import { createLand } from "../src/world/field";
 import { scatterField } from "../src/world/fieldItems";
 import { createFolk, GUARDED, shoreSpot, taskOf, type Scene } from "../src/world/folk";
 import { spawnLand, wake, type Animal } from "../src/world/creatures";
-import { GIFT_STONE, huts } from "../src/world/ruins";
+import { captives } from "../src/game/data/captives";
+import { GIFT_STONE, huts, PEN } from "../src/world/ruins";
 import { game, memoryStore, rejection } from "./helpers";
 
 const bag = (...list: [ItemId, number][]) => list.map(([id, quantity]) => ({ id, quantity }));
@@ -97,7 +98,7 @@ describe("osada na wyspie", () => {
     const land = createLand(seed), village = land.stations.find(({ kind }) => kind === "village")!;
     return { land, village, folk: createFolk(village, land) };
   };
-  const scene = (land: ReturnType<typeof settle>, more: Partial<Scene> = {}): Scene => ({ minute: 600, day: 2, angry: false, alarm: false, player: { ...land.village.toWorld(0, 200) }, prey: true, beasts: [], scare: () => {}, ...more });
+  const scene = (land: ReturnType<typeof settle>, more: Partial<Scene> = {}): Scene => ({ minute: 600, day: 2, angry: false, alarm: false, player: { ...land.village.toWorld(0, 200) }, prey: true, beasts: [], scare: () => {}, captive: () => "held", ...more });
 
   it.each([1, 2, 7, 23, 104])("mieści się na suchym, równym gruncie i ma drogę do morza (świat %i)", (seed) => {
     const { land, village } = settle(seed), sea = shoreSpot(village, land);
@@ -113,6 +114,15 @@ describe("osada na wyspie", () => {
   it("prowadzi wszystkich przez cały dzień, a nikt nie przechodzi przez ściany", () => {
     const home = settle(7), { land, village, folk } = home, all = spawnLand(land, VILLAGE_ZONE).filter(({ person }) => person !== undefined).map(wake);
     expect(all).toHaveLength(people.length);
+    const guests = spawnLand(land, VILLAGE_ZONE).filter(({ captive }) => captive !== undefined).map(wake);
+    expect(guests).toHaveLength(captives.length);
+    for (const [minute, place] of [[600, "held"], [600, "guest"], [1400, "guest"], [600, "guest"]] as const) for (let t = 0; t < 90; t += 0.2) for (const one of guests) {
+      const jumped = { x: one.x, z: one.z };
+      folk.guide(one, 0.2, scene(home, { minute, captive: () => place }));
+      const out = village.push(one, 0.2, village.topAt(one) ?? village.y), leaving = Math.hypot(one.x - village.toWorld(PEN.x, PEN.z).x, one.z - village.toWorld(PEN.x, PEN.z).z) < 4.5;
+      if (t > 1) expect(Math.hypot(one.x - jumped.x, one.z - jumped.z)).toBeLessThan(0.5);
+      if (!leaving) expect(Math.hypot(out.x - one.x, out.z - one.z), captives[one.spawn.captive!]!.name).toBeLessThan(0.06);
+    }
     for (const day of [2, 7]) for (let minute = 300; minute < 1430; minute += 15) for (let t = 0; t < 40; t++) for (const one of all) {
       folk.guide(one, 0.4, scene(home, { minute: minute + t * 0.4, day }));
       const y = village.topAt(one) ?? village.y, out = village.push(one, 0.25, y);

@@ -1,6 +1,6 @@
 import { BoxGeometry, type BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
 import { palette as c } from "../world/palette";
-import { HUT, ruinShape } from "../world/ruins";
+import { HUT, PEN, ruinShape } from "../world/ruins";
 import { createFlames } from "./camp";
 import { merge, part } from "./mesh";
 import { stationModels } from "./stations";
@@ -46,7 +46,17 @@ const giftStone = () => [
   box(c.rockDark, 1.5, 0.5, 1.1, [0, 0.25, 0]), box(c.rock, 1.7, 0.16, 1.25, [0, 0.58, 0], [0, 0.05, 0]), ball(c.shell, 0.1, [-0.5, 0.7, 0.2]), ball(c.mango, 0.12, [0.35, 0.72, -0.1]), rod(c.trunk, 0.05, 0.06, 2.1, [-1.1, 1.05, 0]), box(c.sail, 0.7, 0.4, 0.03, [-0.75, 1.85, 0]),
 ];
 const torch = () => [rod(c.trunkDark, 0.05, 0.07, 2, [0, 1, 0]), rod(c.hideDark, 0.12, 0.08, 0.28, [0, 2.05, 0])];
-const models = { hut, hearth, loom: () => [stationModels.loom()], rack, block, garden, bell, cross, seat, giftStone, torch } as const;
+/** Zagroda z żerdzi, z daszkiem w rogu i matami. */
+const pen = () => {
+  const half = PEN.half, posts = Array.from({ length: 9 }, (_, i) => -half + (i * half) / 4);
+  return [
+    ...posts.flatMap((at, i) => [[at, half], [at, -half], [half, at], [-half, at]].map(([x, z], k) => rod((i + k) % 2 ? c.trunk : c.trunkDark, 0.05, 0.07, 1.75, [x!, 0.87, z!]))),
+    ...[-1, 1].flatMap((side) => [0.55, 1.35].flatMap((y) => [rod(c.bambooDry, 0.04, 0.04, half * 2, [0, y, side * half], [0, 0, Math.PI / 2]), rod(c.bambooDry, 0.04, 0.04, half * 2, [side * half, y, 0], [Math.PI / 2, 0, 0])])),
+    box(c.thatch, half * 2, 0.1, 2.1, [0, 2.05, -half + 0.9], [0.18, 0, 0]), ...[-1, 1].map((x) => rod(c.trunkDark, 0.06, 0.07, 2.1, [x * (half - 0.2), 1.05, -0.8])),
+    ...[-1.3, 1.3].map((x) => box(c.straw, 1, 0.14, 1.9, [x, 0.08, -1.35])),
+  ];
+};
+const models = { hut, hearth, loom: () => [stationModels.loom()], rack, block, garden, bell, cross, seat, giftStone, torch, pen } as const;
 export type VillageProp = keyof typeof models;
 export const isVillageProp = (kind: string): kind is VillageProp => Object.hasOwn(models, kind);
 export const villageProp = (kind: VillageProp): BufferGeometry[] => models[kind]();

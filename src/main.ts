@@ -49,10 +49,12 @@ import { aimedAt, bodyOf, fly, launch, lineOfSight, type Flight, type Mark } fro
 import { endFishing, FISHING, fishingTool, fishOn, hasFish, SEA_SHOAL, startAngling, strikeFish, type Angling, type Shoal } from "./game/fishing";
 import { dodge, hitCreature, lungeOf, swingOf, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
 import { isLit } from "./game/power";
+import { captives } from "./game/data/captives";
+import { buy, heldNow, ransom, sell } from "./game/trade";
 import { amendsFor, apologize, feast, greet, isArmed, isFriend, lineOf, give } from "./game/tribe";
 import { isTribal, people, roles, TRIBE, VILLAGE_ZONE, welcome } from "./game/data/tribe";
 import { createFolk } from "./world/folk";
-import { createHerd, SPAWN_NEAR, spawnInside, spawnLand, type Animal, type Herd, type Spawn } from "./world/creatures";
+import { createHerd, isPerson, SPAWN_NEAR, spawnInside, spawnLand, type Animal, type Herd, type Spawn } from "./world/creatures";
 import { createSeaLife, visitorsOf } from "./world/seaLife";
 import { waterTime, waveAt } from "./world/water";
 import type { AnimalId } from "./game/data/animals";
@@ -311,10 +313,16 @@ function start(): void {
   const folk = createFolk(village, isles), giftStone = village.toWorld(GIFT_STONE.x, GIFT_STONE.z);
   /** Z kim gracz może teraz porozmawiać. */
   const neighbour = (reach = 2.6): Animal | null => (herd !== wildlife || state.sailing !== null || state.swimming ? null
-    : wildlife.near().filter((one) => one.spawn.person !== undefined && one.peace && !one.asleep && one.mood !== "dead" && distanceTo(one) < reach).sort((a, b) => distanceTo(a) - distanceTo(b))[0] ?? null);
+    : wildlife.near().filter((one) => isPerson(one.spawn) && one.peace && !one.hidden && !one.asleep && one.mood !== "dead" && distanceTo(one) < reach).sort((a, b) => distanceTo(a) - distanceTo(b))[0] ?? null);
   const said = new Map<number, number>();
   /** Rozmowa: najpierw przywitanie, potem każdy ma swoje słowa. Zakładka z osadą otwiera się razem z nimi. */
-  function talk(person: number): void {
+  function talk({ person, captive }: Spawn): void {
+    if (captive !== undefined) {
+      const { name, plea, thanks } = captives[captive]!, held = !state.freed.includes(captive);
+      panel.speak({ name, role: held ? "jeniec" : "wolny człowiek", line: held ? plea : thanks, ...(held && { captive }) });
+      return panel.open("tribe");
+    }
+    if (person === undefined) return;
     const { name, role } = people[person]!;
     if (!state.tribe.met) {
       if (!apply(greet(state))) return;
@@ -1043,6 +1051,12 @@ function start(): void {
     planProblem: () => (state.sailing !== null ? "atSea" : state.site !== null ? "insideSite" : isTribal(state.zone) && houseNearby(state) < 0 ? "tribalLand" : null),
     giveProblem: (id) => (neighbour(6) ? problemOf(give(state, id)) : "notHere"),
     give: (id) => { if (!busy && neighbour(6)) apply(give(state, id)); },
+    buyProblem: (ware) => (neighbour(6) ? problemOf(buy(state, ware)) : "notHere"),
+    buy: (ware) => { if (!busy && neighbour(6)) apply(buy(state, ware)); },
+    sellProblem: (id) => (neighbour(6) ? problemOf(sell(state, id)) : "notHere"),
+    sell: (id) => { if (!busy && neighbour(6)) apply(sell(state, id)); },
+    ransomProblem: (who) => (neighbour(6) ? problemOf(ransom(state, who)) : "notHere"),
+    ransom: (who) => { if (busy || !neighbour(6) || !apply(ransom(state, who))) return; const { name, thanks } = captives[who]!; panel.speak({ name, role: "wolny człowiek", line: thanks }); panel.open("tribe"); },
     feastProblem: () => (neighbour(6) ? problemOf(feast(state)) : "notHere"),
     feast: () => { if (!busy && neighbour(6)) apply(feast(state)); },
     houseHere: () => { const house = state.houses[houseNearby(state)]; return house ? { built: house.built.length, all: piecesOf(house.plan).length } : null; },
@@ -1318,7 +1332,7 @@ function start(): void {
   const prey = (): Prey[] => {
     if (under) return under.diver.prey(performance.now() / 1000).map((o) => ({ x: o.x, y: o.y, z: o.z, r: o.kind === "shark" ? 1.2 : 0.75, hazard: { id: o.id, kind: o.kind } }));
     const land = state.swimming ? [] : herd?.near() ?? [], sea = world.field.place === "land" ? seaLife.near() : [];
-    return [...land, ...sea].filter(({ spawn, mood }) => (creatures[spawn.kind].threat || creatures[spawn.kind].folk) && mood !== "dead").map((animal) => {
+    return [...land, ...sea].filter(({ spawn, mood, hidden }) => (creatures[spawn.kind].threat || creatures[spawn.kind].folk && !hidden) && mood !== "dead").map((animal) => {
       const [up, r] = bodyOf(animal.spawn.kind);
       return { x: animal.x, y: animal.y ?? world.walker.footing(animal) + animal.lift + up, z: animal.z, r, animal };
     });
@@ -1429,7 +1443,8 @@ function start(): void {
       player, caution: lit && herd === wildlife ? 0.6 : 1,
       folk: (one, step) => folk.guide(one, step, {
         minute: state.minute, day: state.day, angry: state.tribe.angry, alarm: ["warning", "erupting"].includes(volcanoPhase(state)), player, prey: state.sailing === null && !state.swimming,
-        beasts: wildlife.near().filter(({ spawn, mood }) => spawn.person === undefined && creatures[spawn.kind].threat && mood !== "dead" && mood !== "tired"), scare: (beast) => wildlife.frighten(beast),
+        beasts: wildlife.near().filter(({ spawn, mood }) => !isPerson(spawn) && creatures[spawn.kind].threat && mood !== "dead" && mood !== "tired"), scare: (beast) => wildlife.frighten(beast),
+        captive: (who) => (state.freed.includes(who) ? "guest" : heldNow(state).includes(who) ? "held" : "away"),
       }),
       sneaking, moving: moving && !busy, lit: hasLight(state) || !(isNight(state) || state.site !== null),
       prey: state.sailing === null && !state.swimming && !(busy && !job && !angling && !stove && !dozing),
@@ -1611,7 +1626,7 @@ function start(): void {
     if (state.site !== null) return findMachine();
     if (state.tribe.angry && distanceTo(giftStone) < 2.4) return { verb: "Przeproś", detail: amendsFor(state) ? "Połóż dary na kamieniu" : "4 perły albo 20 monet", run: () => void apply(apologize(state)) };
     const local = neighbour();
-    if (local && !state.tribe.angry) { const person = local.spawn.person!; return { verb: state.tribe.met ? "Porozmawiaj" : "Przywitaj się", detail: people[person]!.name, run: () => talk(person) }; }
+    if (local && !state.tribe.angry) { const { person, captive } = local.spawn; return { verb: state.tribe.met || captive !== undefined ? "Porozmawiaj" : "Przywitaj się", detail: captive !== undefined ? captives[captive]!.name : people[person!]!.name, run: () => talk(local.spawn) }; }
     // Serce Góry wrzuca się z brzegu krateru.
     const lava = isles.fields[state.zone]!.lava;
     if (state.heart === "carried" && lava && distanceTo(lava) < VOLCANO.rim + 8) return { verb: "Oddaj Serce", detail: "Wrzuć kamień do krateru", run: () => void giveBack(lava) };

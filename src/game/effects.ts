@@ -22,7 +22,7 @@ import type { GameState, InventorySlot, Place } from "./state";
 // Zdarzenia i drobne zmiany stanu, z których składają się akcje.
 
 export type Rejection =
-  | "tribalLand" | "tribeAngry" | "giftToday" | "fedToday" | "weaponOut"
+  | "tribalLand" | "tribeAngry" | "giftToday" | "fedToday" | "weaponOut" | "noTrust" | "notFriend" | "tooPoor" | "soldOut" | "emptyPurse"
   | "gameOver" | "notWorn" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
   | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsVessel" | "needsCanister" | "wrongLiquid" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
@@ -37,6 +37,9 @@ export type DamageCause = HazardKind | CreatureId | "dark" | "sea" | "drowning" 
 export type GameEvent =
   | { type: "actionRejected"; reason: Rejection }
   | { type: "tribeTrust"; why: "greeting" | "gift"; gained: number }
+  | { type: "bought"; itemId: ItemId; quantity: number }
+  | { type: "sold"; itemId: ItemId; coins: number }
+  | { type: "captiveFreed"; who: number }
   | { type: "tribeFriend" | "tribeFed" | "tribeAngered" | "tribePeace" }
   /** Gracz przeszedł na inny heks. Nic to nie kosztuje. */
   | { type: "moved"; from: number; to: number; firstVisit: boolean }
