@@ -1,4 +1,4 @@
-import { CircleGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, MeshBasicMaterial, MeshLambertMaterial, Object3D } from "three";
+import { CircleGeometry, Color, OctahedronGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, MeshBasicMaterial, MeshLambertMaterial, Object3D } from "three";
 import { creatures, type CreatureId } from "../game/data/creatures";
 import { creatureModels } from "../models/creatures";
 import { PACE, type Animal } from "./creatures";
@@ -36,6 +36,12 @@ export function createCreatureView(): CreatureView {
   shade.frustumCulled = false;
   shade.instanceMatrix.setUsage(DynamicDrawUsage);
   object.add(shade);
+  // Kryształ nad głową pokazuje czujność: rośnie i czerwienieje, a pełny oznacza, że stworzenie widzi gracza.
+  const signs = new InstancedMesh(new OctahedronGeometry(0.16), new MeshBasicMaterial({ color: 0xffffff }), 40), calm = new Color(0xffe08a), wild = new Color(0xe0301e), tone = new Color();
+  signs.frustumCulled = false;
+  signs.instanceMatrix.setUsage(DynamicDrawUsage);
+  signs.setColorAt(0, calm);
+  object.add(signs);
   const flockOf = (kind: CreatureId) => {
     let flock = flocks.get(kind);
     if (!flock) {
@@ -54,7 +60,7 @@ export function createCreatureView(): CreatureView {
     object,
     update(animals, now, heightOf, still) {
       for (const { mesh } of flocks.values()) mesh.count = 0;
-      shade.count = 0;
+      shade.count = signs.count = 0;
       for (const one of animals) {
         const { kind } = one.spawn, { mesh, gait } = flockOf(kind), i = mesh.count;
         if (i >= MOST) continue;
@@ -72,6 +78,15 @@ export function createCreatureView(): CreatureView {
         if (swims) gait.setXYZ(i, now * (kind === "dolphin" ? 9 : 2.6) + one.spawn.id, still ? 0 : 1, one.hurt);
         else gait.setXYZ(i, wings ? now * 15 + one.spawn.id : one.stride, dying ? 0 : wings ? 0.8 : flies ? 0 : Math.min(1, one.speed / 0.8), one.hurt);
         mesh.count++;
+        if (one.aware > 0.02 && one.mood !== "dead" && one.y === undefined && signs.count < 40) {
+          helper.position.set(one.x, ground + one.lift + (kind === "skeleton" || kind === "zombie" || kind === "mummy" ? 2.35 : 1.65), one.z);
+          helper.rotation.set(0, now * 2, 0);
+          helper.scale.setScalar(0.5 + one.aware * 0.9);
+          helper.scale.y *= 1.5;
+          helper.updateMatrix();
+          signs.setColorAt(signs.count, tone.copy(calm).lerp(wild, one.aware >= 1 ? 1 : one.aware * 0.6));
+          signs.setMatrixAt(signs.count++, helper.matrix);
+        }
         if (shade.count < 60 && !dying && !one.level && one.y === undefined) {
           helper.position.set(one.x, ground + 0.06, one.z);
           helper.rotation.set(0, 0, 0);
@@ -81,6 +96,8 @@ export function createCreatureView(): CreatureView {
         }
       }
       for (const { mesh, gait } of flocks.values()) { mesh.visible = mesh.count > 0; mesh.instanceMatrix.needsUpdate = true; gait.needsUpdate = true; }
+      signs.instanceMatrix.needsUpdate = signs.instanceColor!.needsUpdate = true;
+      signs.visible = signs.count > 0;
       shade.instanceMatrix.needsUpdate = true;
       shade.visible = shade.count > 0;
     },

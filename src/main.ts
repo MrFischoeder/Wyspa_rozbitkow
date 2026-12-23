@@ -26,9 +26,9 @@ import { containersNearby, countItem, countOwned, hasLight, houseCover, isNight,
 import { outlineIsland } from "./world/outline";
 import { createChart } from "./ui/chart";
 import { createControls } from "./ui/controls";
-import { creatures, FIGHT, type CreatureId } from "./game/data/creatures";
+import { creatures, FIGHT, SNEAK, type CreatureId } from "./game/data/creatures";
 import { endFishing, FISHING, fishingTool, fishOn, hasFish, SEA_SHOAL, startAngling, strikeFish, type Angling, type Shoal } from "./game/fishing";
-import { hitCreature, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
+import { dodge, hitCreature, lungeOf, swingOf, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
 import { isLit } from "./game/power";
 import { createHerd, SPAWN_NEAR, spawnInside, spawnLand, type Animal, type Herd, type Spawn } from "./world/creatures";
 import { createSeaLife, visitorsOf } from "./world/seaLife";
@@ -858,12 +858,34 @@ function start(): void {
 
   /** Groźne stworzenie w zasięgu ciosu. */
   let foe: Animal | null = null;
-  function fight(rival: Animal): void {
+  /** Skradanie: wolniejszy, cichy chód. Nie da się skradać w wodzie ani na tratwie. */
+  let moving = false, sneaking = false, pressed = Infinity, evade: { left: number; way: Point } | null = null, safeUntil = 0;
+  const canSneak = () => state.sailing === null && !state.swimming && !state.dive;
+  const sneak = (on: boolean) => {
+    if (on && !canSneak()) return;
+    sneaking = on;
+    element("sneak").setAttribute("aria-pressed", String(on));
+    view.setSneaking(on);
+  };
+  element("sneak").addEventListener("click", () => sneak(!sneaking));
+  const unaware = (rival: Animal) => rival.mood === "calm" || rival.mood === "tired";
+  /** Unik: szybki odskok tam, dokąd gracz idzie, a gdy stoi, do tyłu od wroga. */
+  function evadeNow(): void {
+    if (busy || evade || resting() || !canSneak() || state.status !== "playing") return;
+    const wish = controls.direction(), rival = herd?.foe(player, 4), way = wish.x || wish.y ? view.toWorld(wish.x, wish.y) : rival ? { x: player.x - rival.x, z: player.z - rival.z } : null;
+    if (!way) return;
+    const result = dodge(state), length = Math.hypot(way.x, way.z) || 1;
+    if (!apply(result)) return;
+    evade = { left: FIGHT.dodge.time, way: { x: way.x / length, z: way.z / length } };
+    safeUntil = performance.now() / 1000 + FIGHT.dodge.safe;
+  }
+  element("dodge").addEventListener("click", evadeNow);
+  function fight(rival: Animal, heavy = false): void {
     const now = performance.now() / 1000;
-    if (now - struck < FIGHT.pause) return;
+    if (now - struck < swingOf(state.hand)) return;
     struck = now;
     view.strike(player, rival);
-    if (apply(hitCreature(state, beastOf(rival)))) herd?.stagger(rival, player);
+    if (apply(hitCreature(state, beastOf(rival), { heavy, ambush: unaware(rival) }))) herd?.stagger(rival, player);
   }
   /** Kogo widać w tej klatce. */
   const inSight = (time: number): readonly Animal[] => (visitors ? visitors(time) : world.field.place === "land" ? [...herd!.near(), ...seaLife.near()] : herd?.near() ?? []);
@@ -887,11 +909,14 @@ function start(): void {
     const lit = isNight(state) && hasLight(state), havens = [...state.buildings.filter(({ id }) => id === "campfire" || id === "kitchen").map(({ x, z }) => ({ x, z, reach: HAVEN })), ...state.buildings.filter((one) => isLit(state, one)).map(({ x, z }) => ({ x, z, reach: CAMP_RANGE }))];
     const bites = herd.update(dt, {
       player, caution: lit && herd === wildlife ? 0.6 : 1,
+      sneaking, moving: moving && !busy, lit: hasLight(state) || !(isNight(state) || state.site !== null),
       prey: state.sailing === null && !state.swimming && !(busy && !job && !angling && !dozing),
       isSafe: (p) => herd === wildlife && (havens.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.reach) || mainland.walker.homes().some((home) => home.distance(p) < 1.2)),
     });
     for (const one of bites) {
       if (state.status !== "playing") return;
+      // Unik w porę: cios trafia w powietrze.
+      if (performance.now() / 1000 < safeUntil) { hud.say("💨 Unik!"); continue; }
       maul(one.spawn.kind);
     }
     if (herd !== wildlife) return;
@@ -910,10 +935,25 @@ function start(): void {
     if (!target) return;
     await work(target);
   }
-  action.addEventListener("click", () => void act());
+  // Telefon po długim przytrzymaniu nie zawsze wysyła kliknięcie, więc mocny cios pada już przy puszczeniu przycisku.
+  let spent = 0;
+  const charged = () => performance.now() - pressed > FIGHT.charge * 1000;
+  action.addEventListener("contextmenu", (e) => e.preventDefault());
+  action.addEventListener("pointerup", () => {
+    if (!charged() || !foe || busy) return;
+    spent = performance.now() + 350;
+    fight(foe, true);
+  });
+  action.addEventListener("click", () => { if (performance.now() > spent) void act(); });
   // Holowanie ryby: przycisk trzeba trzymać.
-  action.addEventListener("pointerdown", () => { pulling = true; });
-  for (const name of ["pointerup", "pointercancel", "blur"]) window.addEventListener(name, () => { pulling = false; });
+  action.addEventListener("pointerdown", () => { pulling = true; pressed = performance.now(); });
+  window.addEventListener("keydown", (e) => {
+    if (e.repeat || e.target instanceof HTMLButtonElement || resting()) return;
+    if (e.code === "KeyC") sneak(!sneaking);
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight") evadeNow();
+    if (e.code === "KeyF" && foe && !busy) fight(foe, true);
+  });
+  for (const name of ["pointerup", "pointercancel", "blur"]) window.addEventListener(name, () => { pulling = false; pressed = Infinity; });
   window.addEventListener("keydown", (e) => { if (angling && (e.code === "KeyE" || e.code === "Space")) pulling = true; });
   window.addEventListener("keyup", (e) => { if (e.code === "KeyE" || e.code === "Space") pulling = false; });
   window.addEventListener("keydown", (e) => { if ((e.code === "KeyE" || (e.code === "Space" && !under)) && !e.repeat && !(e.target instanceof HTMLButtonElement)) void act(); });
@@ -1132,11 +1172,13 @@ function start(): void {
       return;
     }
     target = world.walker.nearest(player);
-    foe = herd?.foe(player) ?? null;
+    foe = herd?.foe(player, lungeOf(state.hand)) ?? null;
     view.setTarget(foe ? null : target);
     const job = target ? null : findErrand();
     errand = job?.run ?? null;
-    if (foe) hud.setAction({ verb: "Uderz", detail: `${creatures[foe.spawn.kind].name} ❤️ ${vigor(state, beastOf(foe))}%` });
+    const ready = foe !== null && charged();
+    action.classList.toggle("charged", ready);
+    if (foe) hud.setAction({ verb: ready ? "Mocny cios" : unaware(foe) ? "Zaskocz" : "Uderz", detail: `${creatures[foe.spawn.kind].name} ❤️ ${vigor(state, beastOf(foe))}%` });
     else if (target?.kind === "water") hud.setAction({ verb: "Pij", detail: "Słodka woda" });
     else if (target?.kind === "exit") hud.setAction({ verb: "Wyjdź", detail: zoneAt(state.zone).name });
     else if (target && isEntrance(target)) hud.setAction({ verb: "Wejdź", detail: `${siteAt(target.site).name}${emptySite(target.site)}` });
@@ -1149,6 +1191,9 @@ function start(): void {
     if (inside?.tunnel && distanceTo(inside.tunnel.mouth) < 7) hud.setNotice(`🌊 Zalany tunel: ${describeTunnel(inside.tunnel.length)}${state.hand === "torch" ? " Pochodnia w wodzie zgaśnie." : ""}`);
     else if (inside) hud.setNotice(`${state.hand === "flashlight" && hasLight(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}`);
     else hud.setNotice(lacking() ?? (canLight(state) ? "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? hint));
+    // Skradający się widzi, na co uważać przy najbliższym groźnym stworzeniu.
+    const threat = sneaking ? herd?.near().filter((one) => creatures[one.spawn.kind].threat && one.mood !== "dead" && distanceTo(one) < 18).sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined;
+    if (threat) { const { icon, name, threat: danger } = creatures[threat.spawn.kind]; hud.setNotice(`${icon} ${name}: ${unaware(threat) ? danger!.habit : "zauważa cię!"}`); }
     const hazard = world.walker.hazardAt(player);
     if (hazard) {
       world.walker.remove(hazard.id);
@@ -1210,10 +1255,17 @@ function start(): void {
       view.sail(raft, voyage);
       minimap.update(state, voyage);
     } else if (free && (wish.x !== 0 || wish.y !== 0)) {
-      const direction = view.toWorld(wish.x, wish.y), pace = (state.stamina > 0 ? 1 : TIRED_SPEED) * (state.swimming && countItem(state, "fins") > 0 ? DIVE.fins : 1);
+      const direction = view.toWorld(wish.x, wish.y), pace = (state.stamina > 0 ? 1 : TIRED_SPEED) * (state.swimming && countItem(state, "fins") > 0 ? DIVE.fins : 1) * (sneaking ? SNEAK.pace : 1);
       // Krótkie kroki, żeby przy słabej płynności nie przeskakiwać przez przeszkody.
       for (let left = dt; left > 0; left -= 0.05) player = world.walker.step(player, direction, Math.min(left, 0.05) * pace);
     }
+    if (evade) {
+      for (let left = Math.min(dt, evade.left); left > 0; left -= 0.05) player = world.walker.step(player, evade.way, Math.min(left, 0.05) * FIGHT.dodge.speed);
+      evade.left -= dt;
+      if (evade.left <= 0) evade = null;
+    }
+    moving = free && !under && !voyage && (wish.x !== 0 || wish.y !== 0);
+    if (sneaking && !canSneak()) sneak(false);
     if (state.tunnel && world.field.place === "site" && free) swum += dt;
     if (swum >= BREATH_STEP && (!busy || job)) {
       if (state.dive) apply(swim(state, swum));
@@ -1298,6 +1350,9 @@ function start(): void {
       document.body.dataset.ready = "true";
       fade.classList.remove("on");
     }
+    element("sneak").hidden = !free || busy || !canSneak();
+    element("dodge").hidden = !free || busy || !canSneak() || !herd?.hunters();
+    document.body.dataset.sneaking = String(sneaking);
     element("fish").hidden = !free || busy || seaShoal() === null;
     document.body.dataset.pos = `${player.x.toFixed(1)},${player.z.toFixed(1)}`;
     document.body.dataset.indoors = String(houseCover(state) !== null);

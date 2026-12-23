@@ -18,8 +18,16 @@ export interface Threat {
   health: number;
   minDamage: number;
   maxDamage: number;
-  /** Z tylu metrów zauważa gracza. */
+  /** Z tylu metrów widzi gracza, który stoi przed nim. */
   sight: number;
+  /** Połowa kąta widzenia w radianach. */
+  view: number;
+  /** Z tylu metrów słyszy kroki, także za plecami. Skradanie prawie je wycisza, a kto stoi, tego nie słychać. */
+  hearing: number;
+  /** Bez światła w ręce gracza widzi tylko z tylu metrów. */
+  darkSight?: number;
+  /** Podpowiedź, jak go podejść. */
+  habit: string;
   /** Tak szybko goni, w metrach na sekundę. Postać chodzi 4 m/s. */
   chase: number;
   /** Po tylu sekundach pogoni opada z sił i odpuszcza. */
@@ -49,26 +57,37 @@ export interface Creature {
 }
 
 export const creatures: Record<CreatureId, Creature> = {
-  wildBoar: { name: "Dzik", icon: "🐗", pace: 0.9, threat: { health: 60, minDamage: 7, maxDamage: 13, sight: 9, chase: 5, stamina: 5, reach: 2.2, message: "Dzik uderzył cię szablami!", loot: [{ id: "meat", chance: 100 }], returnDays: 25 } },
-  jaguar: { name: "Jaguar", icon: "🐆", pace: 1.1, threat: { health: 85, minDamage: 12, maxDamage: 20, sight: 13, chase: 5.4, stamina: 6, reach: 2.5, message: "Jaguar rzucił się na ciebie!", loot: [{ id: "meat", chance: 100 }], returnDays: 25 } },
-  crocodile: { name: "Krokodyl", icon: "🐊", pace: 0.5, threat: { health: 110, minDamage: 14, maxDamage: 24, sight: 8, chase: 3.7, stamina: 5, reach: 3, message: "Krokodyl kłapnął paszczą!", loot: [{ id: "meat", chance: 100 }], returnDays: 25 } },
-  monitor: { name: "Waran", icon: "🦎", pace: 0.8, threat: { health: 40, minDamage: 5, maxDamage: 9, sight: 7, chase: 4.3, stamina: 4, reach: 2.1, message: "Ugryzł cię waran!", loot: [{ id: "meat", chance: 50 }], returnDays: 25 } },
+  wildBoar: { name: "Dzik", icon: "🐗", pace: 0.9, threat: { health: 60, minDamage: 7, maxDamage: 13, sight: 9, view: 1.1, hearing: 11, habit: "Ma słaby wzrok i dobry słuch.", chase: 5, stamina: 5, reach: 2.2, message: "Dzik uderzył cię szablami!", loot: [{ id: "meat", chance: 100 }], returnDays: 25 } },
+  jaguar: { name: "Jaguar", icon: "🐆", pace: 1.1, threat: { health: 85, minDamage: 12, maxDamage: 20, sight: 13, view: 1.5, hearing: 9, habit: "Widzi szeroko i daleko. Podchodź tylko od tyłu.", chase: 5.4, stamina: 6, reach: 2.5, message: "Jaguar rzucił się na ciebie!", loot: [{ id: "meat", chance: 100 }], returnDays: 25 } },
+  crocodile: { name: "Krokodyl", icon: "🐊", pace: 0.5, threat: { health: 110, minDamage: 14, maxDamage: 24, sight: 8, view: 3.2, hearing: 4, habit: "Leży i widzi wszystko dookoła. Obejdź go z daleka.", chase: 3.7, stamina: 5, reach: 3, message: "Krokodyl kłapnął paszczą!", loot: [{ id: "meat", chance: 100 }], returnDays: 25 } },
+  monitor: { name: "Waran", icon: "🦎", pace: 0.8, threat: { health: 40, minDamage: 5, maxDamage: 9, sight: 7, view: 1.2, hearing: 6, habit: "Czujny, ale tylko z bliska.", chase: 4.3, stamina: 4, reach: 2.1, message: "Ugryzł cię waran!", loot: [{ id: "meat", chance: 50 }], returnDays: 25 } },
   crab: { name: "Krab", icon: "🦀", pace: 0.7, shy: 3 },
   turtle: { name: "Żółw", icon: "🐢", pace: 0.25 },
   parrot: { name: "Papuga", icon: "🦜", pace: 0.4, shy: 6, flies: true },
   capybara: { name: "Kapibara", icon: "🦫", pace: 0.6, shy: 2.2 },
   monkey: { name: "Małpa", icon: "🐒", pace: 1.4, shy: 4.5 },
-  skeleton: { name: "Szkielet", icon: "💀", pace: 0.7, threat: { health: 45, minDamage: 7, maxDamage: 12, sight: 11, chase: 3.3, stamina: 14, reach: 1.8, message: "Szkielet ciął cię zardzewiałym ostrzem!", loot: [{ id: "scrap", chance: 35 }], returnDays: 8 } },
-  zombie: { name: "Zombi", icon: "🧟", pace: 0.4, threat: { health: 80, minDamage: 9, maxDamage: 15, sight: 9, chase: 2.3, stamina: 30, reach: 1.7, message: "Zombi cię podrapał!", loot: [{ id: "canvas", chance: 40 }, { id: "battery", chance: 15 }], returnDays: 8 } },
-  mummy: { name: "Mumia", icon: "🧻", pace: 0.4, threat: { health: 95, minDamage: 10, maxDamage: 17, sight: 9, chase: 2.6, stamina: 24, reach: 1.8, message: "Mumia zacisnęła na tobie bandaże!", loot: [{ id: "canvas", chance: 70 }], returnDays: 8 } },
-  bat: { name: "Wielki nietoperz", icon: "🦇", pace: 1.6, flies: true, threat: { health: 14, minDamage: 3, maxDamage: 6, sight: 9, chase: 4.6, stamina: 6, reach: 1.4, message: "Ugryzł cię nietoperz!", loot: [], returnDays: 5 } },
-  giantSpider: { name: "Pająk olbrzym", icon: "🕷️", pace: 0.8, threat: { health: 55, minDamage: 8, maxDamage: 14, sight: 8, chase: 3.8, stamina: 7, reach: 2.2, message: "Pająk olbrzym wbił w ciebie kły!", loot: [{ id: "twine", chance: 60 }], returnDays: 8 } },
-  reefShark: { name: "Rekin", icon: "🦈", pace: 2.2, swims: true, threat: { health: 90, minDamage: 13, maxDamage: 21, sight: 30, chase: 5.2, stamina: 8, reach: 2.2, message: "Ugryzł cię rekin!", loot: [], returnDays: 25 } },
+  skeleton: { name: "Szkielet", icon: "💀", pace: 0.7, threat: { health: 45, minDamage: 7, maxDamage: 12, sight: 11, view: 0.9, hearing: 6, habit: "Widzi tylko to, co ma przed sobą.", chase: 3.3, stamina: 14, reach: 1.8, message: "Szkielet ciął cię zardzewiałym ostrzem!", loot: [{ id: "scrap", chance: 35 }], returnDays: 8 } },
+  zombie: { name: "Zombi", icon: "🧟", pace: 0.4, threat: { health: 80, minDamage: 9, maxDamage: 15, sight: 3, view: 1, hearing: 12, habit: "Prawie nie widzi, ale słyszy każdy krok.", chase: 2.3, stamina: 30, reach: 1.7, message: "Zombi cię podrapał!", loot: [{ id: "canvas", chance: 40 }, { id: "battery", chance: 15 }], returnDays: 8 } },
+  mummy: { name: "Mumia", icon: "🧻", pace: 0.4, threat: { health: 95, minDamage: 10, maxDamage: 17, sight: 9, view: 1.2, hearing: 5, darkSight: 3.5, habit: "Idzie do światła. Po ciemku widzi tylko z bliska.", chase: 2.6, stamina: 24, reach: 1.8, message: "Mumia zacisnęła na tobie bandaże!", loot: [{ id: "canvas", chance: 70 }], returnDays: 8 } },
+  bat: { name: "Wielki nietoperz", icon: "🦇", pace: 1.6, flies: true, threat: { health: 14, minDamage: 3, maxDamage: 6, sight: 2.5, view: 3.2, hearing: 10, habit: "Ślepy. Słyszy ruch, więc zastygnij.", chase: 4.6, stamina: 6, reach: 1.4, message: "Ugryzł cię nietoperz!", loot: [], returnDays: 5 } },
+  giantSpider: { name: "Pająk olbrzym", icon: "🕷️", pace: 0.8, threat: { health: 55, minDamage: 8, maxDamage: 14, sight: 4, view: 3.2, hearing: 9, habit: "Czuje drgania ziemi. Skradaj się powoli.", chase: 3.8, stamina: 7, reach: 2.2, message: "Pająk olbrzym wbił w ciebie kły!", loot: [{ id: "twine", chance: 60 }], returnDays: 8 } },
+  reefShark: { name: "Rekin", icon: "🦈", pace: 2.2, swims: true, threat: { health: 90, minDamage: 13, maxDamage: 21, sight: 30, view: 3.2, hearing: 30, habit: "Czuje ruch w wodzie.", chase: 5.2, stamina: 8, reach: 2.2, message: "Ugryzł cię rekin!", loot: [], returnDays: 25 } },
   dolphin: { name: "Delfin", icon: "🐬", pace: 4, swims: true },
   manta: { name: "Manta", icon: "🌊", pace: 1.2, swims: true },
   seaTurtle: { name: "Żółw morski", icon: "🐢", pace: 0.8, swims: true },
 };
 
+/** Skradanie i czujność stworzeń. Czujność rośnie od 0 do 1, a pełna oznacza pogoń. */
+export const SNEAK = {
+  /** Tempo chodu, zasięg wzroku i głośność kroków skradającego się. */
+  pace: 0.45, seen: 0.6, noise: 0.22, shy: 0.45,
+  /** Sekundy do zauważenia z bliska i dodatkowo na skraju zasięgu. */
+  fast: 0.35, slow: 1.5,
+  /** O tyle czujność opada w sekundę, gdy nic nie widać i nie słychać. */
+  calm: 0.3,
+  /** Z tak bliska wyczuje każdego, kto nie stanął za jego plecami. */
+  touch: 1.2,
+};
 /** Gołe pięści. Siłę broni podaje `strike` w `items.ts`. */
 export const FIST = 7;
 export const FIGHT = {
@@ -80,6 +99,12 @@ export const FIGHT = {
   pause: 0.65,
   /** Zasięg ciosu ponad odległość, z której gryzie samo stworzenie. */
   reach: 0.9,
+  /** Mocny cios: tyle sekund trzeba trzymać przycisk, ile razy jest silniejszy i ile zabiera staminy. */
+  charge: 0.6, heavy: 1.6, heavyStamina: 20,
+  /** Cios w stworzenie, które nie zauważyło gracza. */
+  ambush: 2.5,
+  /** Unik: stamina, sekundy odskoku, ile razy szybszy od chodu i przez ile sekund nic nie rani. */
+  dodge: { stamina: 14, time: 0.3, speed: 3.4, safe: 0.5 },
 };
 
 /** Skąd biorą się stworzenia na heksie: ile grup, ile sztuk w grupie i jak daleko od morza. */

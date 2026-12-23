@@ -212,7 +212,7 @@ body.diving #messages { top: calc(var(--top) + 298px); left: 20px; right: 150px;
 body.placing :is(#sleep, #bag-open) { display: none; }
 
 /* Łowienie: naprężenie żyłki albo cień ryby na górnym pasku, a na dolnym droga ryby do brzegu. */
-#fish { position: fixed; right: calc(env(safe-area-inset-right) + 22px); bottom: calc(var(--bottom) + 172px); min-width: 112px; min-height: 48px; padding: 0 12px; border-radius: 10px; background: var(--paper); border: 2px solid var(--ink); font-weight: 700; }
+#fish, #dodge { position: fixed; right: calc(env(safe-area-inset-right) + 22px); bottom: calc(var(--bottom) + 172px); min-width: 112px; min-height: 48px; padding: 0 12px; border-radius: 10px; background: var(--paper); border: 2px solid var(--ink); font-weight: 700; }
 #angling { position: fixed; left: 50%; top: calc(var(--top) + 98px); transform: translateX(-50%); width: min(300px, 100% - 40px); padding: 11px 14px 12px; border-radius: 12px; background: var(--ink); color: #fff; text-align: center; font-weight: 700; }
 #angling.bite { background: #b3341c; }
 #angling-bar, #angling-way { position: relative; height: 16px; margin-top: 9px; border-radius: 8px; background: rgb(255 255 255 / 0.2); overflow: hidden; }
@@ -222,3 +222,8 @@ body.placing :is(#sleep, #bag-open) { display: none; }
 #angling-done { display: block; height: 100%; background: #57b86b; }
 #angling-stop { min-height: 44px; margin-top: 10px; padding: 0 18px; border-radius: 10px; background: rgb(255 255 255 / 0.16); color: #fff; font-weight: 700; }
 .fishing :is(#stick, #sleep, #bag-open, #minimap, #messages) { visibility: hidden; }
+/* Skradanie i walka. */
+#sneak { position: fixed; right: calc(env(safe-area-inset-right) + var(--edge)); top: calc(var(--top) + 198px); min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--paper); color: var(--ink); font-weight: 700; }
+#sneak[aria-pressed="true"] { background: var(--ink); color: #ffd257; }
+#action.charged { background: #ff8a3c; }
+:is(.cinematic, .asleep, .placing) :is(#sneak, #dodge) { display: none; }

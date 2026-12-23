@@ -45,6 +45,7 @@ export type GameEvent =
   | { type: "flashlightDead" }
   | { type: "itemFound"; itemId: ItemId; quantity: number; regrowDays?: number }
   | { type: "nothingFound" }
+  | { type: "ambushed"; kind: CreatureId }
   | { type: "fishLost"; tool: ItemId }
   | { type: "foodSpoiled"; itemId: ItemId; quantity: number; /** Zepsuło się w pojemniku, a nie przy graczu. */ stored?: boolean }
   | { type: "foodRegrown"; zones: number[] }

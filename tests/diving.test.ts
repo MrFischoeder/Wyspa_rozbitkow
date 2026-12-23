@@ -12,7 +12,7 @@ import { zoneCenter, zones } from "../src/game/data/zones";
 import { createLand } from "../src/world/field";
 import { createOcean, nearestShore, seaCenter, SEA_RADIUS } from "../src/world/ocean";
 import { bedDepth, BOARDING, createDiver, createUnderwater, DIVE_RADIUS, whereIs, type Point3, type Underwater } from "../src/world/underwater";
-import { isNode } from "../src/world/walker";
+import { isLoot, isNode } from "../src/world/walker";
 import { eventsOf, game, rejection, seeds, raftOf, sleep } from "./helpers";
 
 const FROM = { x: 300, z: 100 };
@@ -105,7 +105,7 @@ describe("wraki na mapie morza", () => {
 const CELL = 0.6;
 /** Najkrótszy czas dopłynięcia do każdej rzeczy we wraku, w sekundach. Szuka drogi zwykłym ruchem nurka. */
 function timesTo(sea: Underwater): Map<number, number> {
-  const mover = createDiver(sea), loot = sea.items.filter((o) => isNode(o) && o.kind !== "shell" && o.kind !== "driftwood");
+  const mover = createDiver(sea), loot = sea.items.filter(isLoot);
   const reach = loot.map((item) => ({ item, diver: createDiver(sea, sea.items.filter((o) => o !== item).map((o) => o.id)) }));
   const start: Point3 = { ...sea.start, y: -0.6 }, key = (i: number, j: number, k: number) => `${i},${j},${k}`;
   const best = new Map([[key(0, 0, 0), 0]]), queue: { i: number; j: number; k: number; p: Point3 }[][] = [[{ i: 0, j: 0, k: 0, p: start }]], found = new Map<number, number>(), done = new Set<string>();
@@ -168,13 +168,13 @@ describe("nurkowanie w całym morzu", () => {
     });
   });
   it("do rzeczy w małych wrakach da się dopłynąć", () => {
-    for (const sea of beds.filter(({ kind }) => kind)) expect(timesTo(sea).size).toBe(sea.items.filter((o) => isNode(o) && o.kind !== "shell" && o.kind !== "driftwood").length);
+    for (const sea of beds.filter(({ kind }) => kind)) expect(timesTo(sea).size).toBe(sea.items.filter(isLoot).length);
   }, 40_000);
 });
 
 describe("dno z wrakiem", () => {
   it.each(wrecks.map(({ name }, id) => [name, id] as const))("%s: do każdej rzeczy jest droga", (name, id) => {
-    const sea = createUnderwater(7, id), loot = sea.items.filter((o) => isNode(o) && o.kind !== "shell" && o.kind !== "driftwood"), times = timesTo(sea);
+    const sea = createUnderwater(7, id), loot = sea.items.filter(isLoot), times = timesTo(sea);
     const need = (item: number) => times.get(item)! * 2 + jobSeconds(gatherNodes[loot.find((o) => o.id === item)!.kind as NodeKind].work);
     if (process.env.BALANCE) console.log(name, loot.map((o) => `${o.kind} ${need(o.id).toFixed(0)}s`).join(", "));
     expect([...times.keys()].sort((a, b) => a - b)).toEqual(loot.map((o) => o.id));

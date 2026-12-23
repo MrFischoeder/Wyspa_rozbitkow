@@ -395,8 +395,8 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
 7. (Zrobione w v0.40.0.) Nurkowanie w dowolnym miejscu morza i ciekawsze dno: głazy, rafy koralowe, morskie stworzenia i więcej wraków na dnie.
 8. (Zrobione w v0.41.0.) Tryb łowienia ryb, dostępny z odpowiednim narzędziem.
 9. (Zrobione w v0.41.0.) Przeszukane wraki i ruiny zostają puste: nic nowego się w nich nie pojawia.
-10. Rozwinięta, ale niezbyt skomplikowana walka.
-11. Skradanie się i wykrywanie gracza przez różnych wrogów.
+10. (Zrobione w v0.42.0.) Rozwinięta, ale niezbyt skomplikowana walka.
+11. (Zrobione w v0.42.0.) Skradanie się i wykrywanie gracza przez różnych wrogów.
 
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 

@@ -1,4 +1,4 @@
-import { CROCODILES, creatures, dwellers, FIGHT, habitats, JAGUARS, type CreatureId } from "../game/data/creatures";
+import { CROCODILES, creatures, dwellers, FIGHT, habitats, JAGUARS, SNEAK, type CreatureId } from "../game/data/creatures";
 import { zoneAt } from "../game/data/zones";
 import { createRng } from "../game/rng";
 import type { Position } from "../game/state";
@@ -29,6 +29,8 @@ export interface Animal extends Position {
   /** Ile sekund stoi w miejscu, zanim znów ruszy. */
   rest: number;
   stamina: number;
+  /** Czujność od 0 do 1. Pełna oznacza, że stworzenie zauważyło gracza. */
+  aware: number;
   /** Gaśnie od 1 do 0 po ciosie gracza. */
   hurt: number;
   /** Dla morskich: wysokość środka ciała i pochylenie przodu w górę. */
@@ -44,6 +46,10 @@ export interface Surroundings {
   isSafe(p: Point): boolean;
   /** Mnożnik wzroku. Światło w ręce odstrasza zwierzęta nocą. */
   caution: number;
+  /** Gracz się skrada, idzie i ma światło w ręce. Bez tego liczy się zwykły chód ze światłem. */
+  sneaking?: boolean;
+  moving?: boolean;
+  lit?: boolean;
 }
 
 /** Tylko tak blisko gracza stworzenia żyją i widać je na ekranie. */
@@ -61,7 +67,7 @@ export interface Herd {
   /** Rusza stworzeniami i zwraca te, które właśnie dosięgły gracza. */
   update(dt: number, around: Surroundings): Animal[];
   /** Najbliższe groźne stworzenie w zasięgu ciosu. */
-  foe(player: Position): Animal | null;
+  foe(player: Position, further?: number): Animal | null;
   /** Czy ktoś właśnie goni gracza. */
   hunters(): number;
   /** Cios odrzuca stworzenie od gracza. */
@@ -73,7 +79,7 @@ export interface Herd {
 
 export const wake = (spawn: Spawn): Animal => ({
   spawn, x: spawn.x, z: spawn.z, mood: "calm", time: 0, heading: (spawn.id * 2.4) % 6.28, stride: spawn.id, speed: 0,
-  lift: spawn.kind === "bat" ? 1.5 : 0, goal: null, rest: (spawn.id % 5) * 0.7, stamina: creatures[spawn.kind].threat?.stamina ?? 0, hurt: 0,
+  lift: spawn.kind === "bat" ? 1.5 : 0, goal: null, rest: (spawn.id % 5) * 0.7, stamina: creatures[spawn.kind].threat?.stamina ?? 0, hurt: 0, aware: 0,
 });
 
 export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: number, first: readonly Spawn[] = []): Herd {
@@ -81,7 +87,7 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
   let all: Animal[] = first.map(wake), near: Animal[] = [], sinceLook = Infinity, gone: (spawn: Spawn) => boolean = () => false;
   const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
   const turnTo = (one: Animal, angle: number, amount: number) => { const turn = angle - one.heading; one.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, amount); };
-  const enter = (one: Animal, mood: Mood) => { one.mood = mood; one.time = 0; one.goal = null; };
+  const enter = (one: Animal, mood: Mood) => { one.mood = mood; one.time = 0; one.goal = null; if (mood === "calm") one.aware = Math.min(one.aware, 0.4); };
 
   /** Krok w stronę punktu. Fałsz oznacza, że dalej się nie da. */
   const go = (one: Animal, to: Point, speed: number, dt: number, around: Surroundings, backwards = false): boolean => {
@@ -112,6 +118,16 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
     }
   };
 
+  /** Jak mocno stworzenie wyczuwa gracza: 0 to wcale, 1 to z samego bliska. Każdy gatunek ma inny wzrok i słuch. */
+  const senses = (one: Animal, away: number, around: Surroundings): number => {
+    const { player, sneaking = false, moving = true, lit = true } = around, { sight, view, hearing, darkSight } = creatures[one.spawn.kind].threat!;
+    const off = Math.atan2(player.x - one.x, player.z - one.z) - one.heading, ahead = Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < view;
+    if (away < SNEAK.touch && (ahead || !sneaking)) return 1;
+    const eyes = ahead ? (lit ? sight : darkSight ?? sight) * around.caution * (sneaking ? SNEAK.seen : 1) : 0, ears = moving ? hearing * (sneaking ? SNEAK.noise : 1) : 0;
+    const clear = walker.clearLine(one, player), seen = clear && away < eyes ? 1 - away / eyes : 0, heard = away < ears * (clear ? 1 : 0.5) ? 1 - away / (ears * (clear ? 1 : 0.5)) : 0;
+    return Math.max(seen, heard, seen + heard > 0 ? 0.05 : 0);
+  };
+
   /** Prawda, gdy stworzenie właśnie dosięgło gracza. */
   const live = (one: Animal, dt: number, around: Surroundings): boolean => {
     const { player } = around, { shy, flies, threat, pace } = creatures[one.spawn.kind], away = distance(one, player), level = Math.abs(walker.footing(one) - walker.footing(player)) < 1.6;
@@ -128,12 +144,16 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
         else if (one.lift < 0.15) { one.lift = 0; enter(one, "calm"); one.rest = 2; }
         return false;
       }
-      if (shy && away < shy) enter(one, "flee");
+      if (shy && away < shy * (around.sneaking ? SNEAK.shy : 1)) enter(one, "flee");
       else stroll(one, dt, around);
       return false;
     }
     const safe = !around.prey || around.isSafe(player), astray = distance(one, one.spawn);
-    const sees = !safe && level && away < threat.sight * around.caution * (one.mood === "chase" ? 1.7 : 1) && (away < 2 || walker.clearLine(one, player));
+    const sees = !safe && level && away < Math.max(threat.sight, threat.hearing) * around.caution * (one.mood === "chase" ? 1.7 : 1) && (away < 2 || walker.clearLine(one, player));
+    // Spokojne stworzenie musi najpierw gracza zauważyć. Z bliska trwa to chwilę, z daleka dłużej.
+    const felt = safe || !level ? 0 : senses(one, away, around);
+    if (one.mood === "calm") one.aware = Math.max(0, Math.min(1, one.aware + (felt > 0 ? dt / (SNEAK.fast + (1 - felt) * SNEAK.slow) : -dt * SNEAK.calm)));
+    else one.aware = one.mood === "tired" ? 0 : 1;
     switch (one.mood) {
       case "alert":
         turnTo(one, Math.atan2(player.x - one.x, player.z - one.z), dt * 8);
@@ -162,7 +182,9 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
         if (one.time < PACE.tired) { if (astray > 3) go(one, one.spawn, pace * 1.6, dt, around); } else enter(one, "calm");
         return false;
       default:
-        if (sees) enter(one, "alert");
+        if (one.aware >= 1) enter(one, "alert");
+        // Coś usłyszało, więc odwraca się w tę stronę.
+        else if (one.aware > 0.45) turnTo(one, Math.atan2(player.x - one.x, player.z - one.z), dt * 1.6);
         else if (astray > WANDER * 1.6 && !one.goal) { one.rest = 0; one.goal = { x: one.spawn.x, z: one.spawn.z }; }
         else stroll(one, dt, around);
         return false;
@@ -184,13 +206,13 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
       for (let left = dt; left > 0; left -= 0.1) for (const one of near) if (live(one, Math.min(left, 0.1), around)) bites.push(one);
       return bites;
     },
-    foe(player) {
+    foe(player, further = 0) {
       let best: Animal | null = null, closest = Infinity;
       for (const one of near) {
         const { threat } = creatures[one.spawn.kind];
         if (!threat || one.mood === "dead" || Math.abs(walker.footing(one) - walker.footing(player)) > 1.6) continue;
         const away = distance(one, player);
-        if (away < threat.reach + FIGHT.reach && away < closest) { closest = away; best = one; }
+        if (away < threat.reach + FIGHT.reach + further && away < closest) { closest = away; best = one; }
       }
       return best;
     },
@@ -201,7 +223,7 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
       const away = Math.max(0.1, distance(one, from)), to = { x: (one.x - from.x) / away, z: (one.z - from.z) / away };
       const next = walker.step({ x: one.x, z: one.z }, to, 0.6 / WALK_SPEED);
       if (dry(next)) Object.assign(one, { x: next.x, z: next.z });
-      one.hurt = 1;
+      one.hurt = one.aware = 1;
       // Cios przerywa zamach, ale rozzłoszczone stworzenie zaraz wraca.
       if (one.mood !== "retreat") { enter(one, "retreat"); one.time = PACE.retreat - 0.55; }
       one.stamina = Math.max(one.stamina, 4);

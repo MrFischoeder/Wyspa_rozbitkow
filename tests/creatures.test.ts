@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { gather, wait } from "../src/game/actions";
-import { creatures, dwellers, type CreatureId } from "../src/game/data/creatures";
+import { creatures, dwellers, FIGHT, SNEAK, type CreatureId } from "../src/game/data/creatures";
 import { items } from "../src/game/data/items";
 import { hulks } from "../src/game/data/hulks";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
 import { insideKey, sites } from "../src/game/data/sites";
 import { zoneAt, zones } from "../src/game/data/zones";
-import { hitCreature, hurtOf, slainAt, sufferBite, vigor } from "../src/game/fight";
+import { dodge, hitCreature, hurtOf, lungeOf, slainAt, sufferBite, swingOf, vigor } from "../src/game/fight";
 import { loadGame, saveGame } from "../src/game/save";
 import type { GameState, Position } from "../src/game/state";
 import { createHerd, PACE, spawnInside, spawnLand, type Animal, type Spawn, type Surroundings } from "../src/world/creatures";
@@ -87,6 +87,24 @@ describe("walka", () => {
     expect(state.gathered).toEqual({});
     expect(rejection(gather(state, { id: 0, kind: "stone" }))).toBeUndefined();
   });
+  it("mocny cios i cios z zaskoczenia biją mocniej, ale mocny bardziej męczy", () => {
+    const hurt = (blow: Parameters<typeof hitCreature>[2], rng: number, hand: "spear" | null = null) => hurtOf(hitCreature(game({ rng, hand, inventory: hand ? [{ id: hand, quantity: 1 }] : [] }), { ...boar, kind: "crocodile" }, blow).state, boar);
+    const mean = (blow: Parameters<typeof hitCreature>[2]) => seeds(60).reduce((sum, rng) => sum + hurt(blow, rng), 0) / 60;
+    expect(mean({ heavy: true }) / mean({})).toBeCloseTo(FIGHT.heavy, 0.5);
+    expect(mean({ ambush: true }) / mean({})).toBeCloseTo(FIGHT.ambush, 0);
+    expect(hitCreature(game(), boar, { heavy: true }).state.stamina).toBe(100 - FIGHT.heavyStamina);
+    expect(rejection(hitCreature(game({ stamina: 15 }), boar, { heavy: true }))).toBe("tooTired");
+    expect(eventsOf(hitCreature(game(), boar, { ambush: true }), "ambushed")).toHaveLength(1);
+    // Nóż jest najszybszy, a włócznia sięga najdalej.
+    expect(swingOf("knife")).toBeLessThan(swingOf(null));
+    expect(swingOf("axe")).toBeGreaterThan(swingOf("spear"));
+    expect(lungeOf("spear")).toBeGreaterThan(lungeOf("knife"));
+  });
+  it("unik kosztuje staminę i nie działa na tratwie", () => {
+    expect(dodge(game()).state.stamina).toBe(100 - FIGHT.dodge.stamina);
+    expect(rejection(dodge(game({ stamina: 5 })))).toBe("tooTired");
+    expect(rejection(dodge(game({ sailing: 0 })))).toBe("atSea");
+  });
   it("broń w ręce osłabia ranę, a każda rana mieści się w granicach", () => {
     for (const kind of hostile) for (const rng of seeds(20)) {
       const { minDamage, maxDamage } = creatures[kind].threat!, bare = 100 - sufferBite(game({ rng }), kind).state.health, armed = 100 - sufferBite(game({ rng, hand: "spear", inventory: [{ id: "spear", quantity: 1 }] }), kind).state.health;
@@ -154,8 +172,8 @@ describe("ruch", () => {
     return bites;
   };
   it.each(hostile)("%s zauważa gracza, ostrzega, goni i gryzie z przerwami", (kind) => {
-    const herd = meet(kind, 5);
-    run(herd, 0.5, () => around());
+    const herd = meet(kind, 3.4);
+    for (let i = 0; i < 80 && herd.near()[0]?.mood !== "alert"; i++) run(herd, 0.05, () => around());
     expect(herd.near()[0]!.mood).toBe("alert");
     const bites = run(herd, 12, () => around()).length;
     expect(bites).toBeGreaterThan(1);
@@ -165,6 +183,52 @@ describe("ruch", () => {
     const herd = meet(kind, 2);
     expect(run(herd, 20, () => around())).toEqual([]);
     expect(herd.foe({ x: start.x, z: start.z })).toBeNull();
+  });
+  /** Po ilu sekundach stworzenie zauważy gracza, który jest `away` metrów od niego, przed nim albo za plecami. */
+  const noticed = (kind: CreatureId, away: number, behind: boolean, changes: Partial<Surroundings>, limit = 6) => {
+    const herd = meet(kind, away);
+    herd.update(0.001, around({ prey: false }));
+    const one = herd.near()[0]!, heading = -Math.PI / 2 + (behind ? Math.PI : 0);
+    for (let t = 0; t < limit; t += 0.05) {
+      if (one.mood === "calm") Object.assign(one, { heading, rest: 9, goal: null, x: start.x + away, z: start.z });
+      herd.update(0.05, around(changes));
+      if (one.mood === "alert") return t;
+    }
+    return Infinity;
+  };
+  it("skradający się podejdzie od tyłu prawie każdego, a idący zwyczajnie nie", () => {
+    for (const kind of hostile) {
+      const { hearing, view } = creatures[kind].threat!;
+      expect(noticed(kind, 3, true, {}), kind).toBeLessThan(3);
+      if (view < 3) expect(noticed(kind, Math.max(2.6, hearing * SNEAK.noise + 0.2), true, { sneaking: true }), kind).toBe(Infinity);
+      // Kto stoi za plecami bez ruchu, tego nie słychać.
+      if (view < 3) expect(noticed(kind, 3, true, { sneaking: true, moving: false }), kind).toBe(Infinity);
+    }
+  });
+  it("każdy wróg ma inne zmysły", () => {
+    const still = { moving: false };
+    // Zombi nie widzi, ale słyszy, a szkielet odwrotnie.
+    expect(noticed("zombie", 6, false, still)).toBe(Infinity);
+    expect(noticed("zombie", 6, false, {})).toBeLessThan(2);
+    expect(noticed("skeleton", 7, false, still)).toBeLessThan(2);
+    expect(noticed("skeleton", 7, true, {})).toBe(Infinity);
+    // Nietoperz jest ślepy, a mumia idzie do światła.
+    expect(noticed("bat", 4, false, still)).toBe(Infinity);
+    expect(noticed("mummy", 6, false, { ...still, lit: true })).toBeLessThan(2);
+    expect(noticed("mummy", 6, false, { ...still, lit: false })).toBe(Infinity);
+    // Jaguar widzi z daleka, a skradanie daje więcej czasu.
+    expect(noticed("jaguar", 5, false, { sneaking: true })).toBeGreaterThan(noticed("jaguar", 5, false, {}));
+  });
+  it("kto zniknie z oczu i ucichnie, o tym stworzenie zapomina", () => {
+    const herd = meet("skeleton", 7);
+    herd.update(0.001, around({ prey: false }));
+    const one = herd.near()[0]!;
+    one.aware = 0.8;
+    one.rest = 99;
+    one.heading = Math.PI / 2;
+    run(herd, 3, () => around({ sneaking: true, moving: false }));
+    expect(one.aware).toBe(0);
+    expect(one.mood).toBe("calm");
   });
   it("płochliwe zwierzęta uciekają, a papuga odlatuje", () => {
     const herd = meet("parrot", 3), parrot = () => herd.near()[0]!;
@@ -188,7 +252,8 @@ describe("ruch", () => {
   });
   it("cios odrzuca, a pokonane znika i nie gryzie", () => {
     const herd = meet("skeleton", 3), player: Position = { x: start.x, z: start.z };
-    run(herd, 2, () => around());
+    run(herd, 1, () => around());
+    for (let i = 0; i < 100 && !herd.foe(player); i++) run(herd, 0.05, () => around());
     const rival = herd.foe(player)!, before = Math.hypot(rival.x - start.x, rival.z - start.z);
     herd.stagger(rival, player);
     expect(Math.hypot(rival.x - start.x, rival.z - start.z)).toBeGreaterThan(before);

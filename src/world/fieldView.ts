@@ -82,6 +82,7 @@ export interface FieldView {
   /** Cios w stronę punktu. */
   strike(from: Point, at: Point): void;
   /** Stworzenia w pobliżu gracza, wołane co klatkę przed `render`. */
+  setSneaking(on: boolean): void;
   setCreatures(animals: readonly Animal[], fighting: boolean): void;
   /** Postać kładzie się spać albo wstaje. */
   setAsleep(on: boolean): void;
@@ -593,6 +594,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       blow = 0;
       castaway.group.rotation.y = Math.atan2(at.x - from.x, at.z - from.z);
     },
+    setSneaking: (on) => castaway.crouch(on),
     setCreatures: (next, fighting) => { animals = next; shoulder = fighting ? (field.place === "site" ? 0.75 : SHOULDER) : 0; },
     setAsleep(on) {
       if (asleep === on) return;

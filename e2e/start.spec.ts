@@ -790,6 +790,50 @@ test("nocny atak na kogoś, kto nie śpi", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
+/** Chodzi w miejscu, aż wróg to usłyszy i podejdzie na odległość ciosu. */
+const rouse = async (page: Page) => {
+  await expect(async () => {
+    for (const key of ["KeyW", "KeyS"]) if (!/Uderz|Mocny/.test((await page.locator("#action-verb").textContent())!)) { await page.keyboard.down(key); await page.waitForTimeout(350); await page.keyboard.up(key); }
+    expect(await page.locator("#action-verb").textContent()).toMatch(/Uderz|Mocny/);
+  }).toPass({ timeout: 60_000, intervals: [100] });
+};
+
+test("skradanie, mocny cios i unik", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body"), beasts = () => page.evaluate(() => document.body.dataset.beasts ?? "");
+  await page.goto("?heks=1&x=95&z=128&kat=0&godzina=11&stwor=wildBoar&dalej=7&spokoj&mam=spear");
+  await expect(body).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  const sneak = page.getByRole("button", { name: "Skradaj się" });
+  expect((await sneak.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await sneak.click();
+  await expect(sneak).toHaveAttribute("aria-pressed", "true");
+  await expect(body).toHaveAttribute("data-sneaking", "true");
+  await expect(page.locator("#notice")).toContainText("Dzik");
+  await page.screenshot({ path: `test-results/skradanie-${info.project.name}.png` });
+  await expect.poll(beasts, { timeout: 60_000 }).toMatch(/wildBoar:(alert|chase|lunge|retreat)/);
+  const dodge = page.getByRole("button", { name: "Unik" });
+  await expect(dodge).toBeVisible();
+  const before = await position(page);
+  await page.evaluate(() => document.getElementById("dodge")!.click());
+  await expect.poll(async () => { const now = await position(page); return Math.hypot(now[0] - before[0], now[1] - before[1]); }, { timeout: 30_000 }).toBeGreaterThan(1.2);
+  await sneak.click();
+  await rouse(page);
+  // Przytrzymany przycisk to mocny cios.
+  await page.evaluate(() => {
+    const button = document.getElementById("action")!;
+    const turn = () => {
+      if (document.body.dataset.bag?.includes("meat:")) return;
+      button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      setTimeout(() => { button.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); setTimeout(turn, 400); }, 800);
+    };
+    turn();
+  });
+  await expect(async () => {
+    for (const key of ["KeyW", "KeyS"]) { await page.keyboard.down(key); await page.waitForTimeout(200); await page.keyboard.up(key); }
+    expect(await body.getAttribute("data-bag")).toContain("meat:");
+  }).toPass({ timeout: 90_000, intervals: [100] });
+  expect(errors).toEqual([]);
+});
+
 test("łowienie wędką z brzegu i z tratwy", async ({ page }, info) => {
   const errors = collectErrors(page), walker = createWalker(field, items), body = page.locator("body"), action = page.locator("#action");
   const [shoal, spot] = items.filter((o) => o.kind === "fish").flatMap((o) => Array.from({ length: 24 }, (_, i) => [o, { x: o.x + Math.sin(i / 3.82) * 1.6, z: o.z + Math.cos(i / 3.82) * 1.6 }] as const)).find(([o, p]) => walker.nearest(p)?.id === o.id && walker.arrival(p).x === p.x)!;
@@ -1194,7 +1238,8 @@ test("dzik goni gracza, a szkielet pada od ciosów", async ({ page }, info) => {
   await expect.poll(async () => Number((await page.locator("#health").textContent())!.replace(/\D/g, "")), { timeout: 60_000 }).toBeLessThan(100);
 
   await open(page, "&miejsce=4&stwor=skeleton&dalej=4&obok=-15&mam=spear&spokoj");
-  await expect(page.locator("#action-verb")).toHaveText("Uderz", { timeout: 30_000 });
+  // Szkielet stoi tyłem, więc najpierw musi usłyszeć kroki.
+  await rouse(page);
   await page.screenshot({ path: `test-results/szkielet-${info.project.name}.png` });
   await expect(async () => {
     if (await page.locator("#action").isVisible()) await page.locator("#action").click({ timeout: 1000 });

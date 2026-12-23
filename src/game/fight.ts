@@ -1,6 +1,6 @@
 import { randomInt, armor, bagRoom, chance, damage, put, useTool, type TurnResult } from "./effects";
 import { creatures, FIGHT, FIST, type CreatureId } from "./data/creatures";
-import { items } from "./data/items";
+import { items, type ItemId } from "./data/items";
 import { placeKey, type GameState } from "./state";
 import { takeTurn } from "./turn";
 
@@ -19,13 +19,23 @@ export const slainAt = (state: GameState, key: number, kindOf: (id: number) => C
 /** Dzień, który nigdy nie przyjdzie. */
 export const NEVER = 1_000_000;
 
+/** Rodzaj ciosu: `heavy` to mocny cios po przytrzymaniu, a `ambush` cios z zaskoczenia. */
+export interface Blow { heavy?: boolean; ambush?: boolean }
+/** Co ile sekund można uderzyć i o ile dalej sięga to, co jest w ręce. */
+export const swingOf = (hand: ItemId | null) => (hand && items[hand].swing) || FIGHT.pause;
+export const lungeOf = (hand: ItemId | null) => (hand && items[hand].lunge) || 0;
+
+/** Unik: odskok, przy którym przez chwilę nic nie rani. Ruch robi świat. */
+export const dodge = (state: GameState): TurnResult => takeTurn(state, { stamina: FIGHT.dodge.stamina }, () => (state.sailing !== null ? "atSea" : undefined));
+
 /** Gracz uderza tym, co trzyma, albo pięścią. Rany groźnych stworzeń goją się do rana, a pokonane na lądzie wracają po kilku dniach. */
-export function hitCreature(state: GameState, beast: Beast): TurnResult {
+export function hitCreature(state: GameState, beast: Beast, { heavy = false, ambush = false }: Blow = {}): TurnResult {
   const { threat } = creatures[beast.kind];
-  return takeTurn(state, { work: FIGHT.work, stamina: FIGHT.stamina, underwater: true }, (turn) => {
+  return takeTurn(state, { work: FIGHT.work, stamina: heavy ? FIGHT.heavyStamina : FIGHT.stamina, underwater: true }, (turn) => {
     if (!threat || hurtOf(state, beast) >= threat.health) return "alreadyGathered";
-    const next = turn.state, weapon = next.hand, power = (weapon && items[weapon].strike) || FIST;
-    if (weapon && items[weapon].strike) useTool(turn, weapon, 1);
+    const next = turn.state, weapon = next.hand, power = ((weapon && items[weapon].strike) || FIST) * (heavy ? FIGHT.heavy : 1) * (ambush ? FIGHT.ambush : 1);
+    if (weapon && items[weapon].strike) useTool(turn, weapon, heavy ? 2 : 1);
+    if (ambush) turn.events.push({ type: "ambushed", kind: beast.kind });
     const list = (next.hunted[keyOf(next, beast)] ??= []), known = list.find(({ id }) => id === beast.id), one = known ?? { id: beast.id, hurt: 0, day: 0 };
     if (!known) list.push(one);
     one.hurt += randomInt(turn, Math.round(power * 0.8), Math.round(power * 1.2));

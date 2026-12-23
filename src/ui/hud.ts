@@ -95,6 +95,7 @@ export function describe(event: GameEvent): string | null {
     case "foodSpoiled": return `${event.stored ? "W pojemnikach zepsuło się" : "Zepsuło się w nocy"}: ${items[event.itemId].icon} ${items[event.itemId].name} × ${event.quantity}`;
     case "nightFell": return "🌙 Zapadła noc.";
     case "exhausted": return event.stat === "stamina" ? "⚡ Opadasz z sił!" : event.stat === "hunger" ? "🍖 Głodujesz! Tracisz zdrowie." : "💧 Usychasz z pragnienia! Tracisz zdrowie.";
+    case "ambushed": return `🎯 Cios z zaskoczenia: ${creatures[event.kind].name.toLowerCase()}!`;
     case "fishLost": return event.tool === "spear" ? "🔱 Ryba uciekła." : "🎣 Ryba zerwała się z haczyka.";
     case "nothingFound": return "Tym razem się nie udało.";
     case "radioHeard": return `📡 Jutro: ${weathers[event.weather].icon} ${weathers[event.weather].name.toLowerCase()}.${event.first ? " Na mapie morza są teraz wszystkie wyspy, wraki i ruiny!" : ""}`;

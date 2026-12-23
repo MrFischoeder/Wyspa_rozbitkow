@@ -153,6 +153,8 @@ export interface Castaway {
   group: Group;
   /** Faza kroku. `null` oznacza, że postać stoi. */
   pose(stride: number | null): void;
+  /** Skradanie: ugięte nogi i pochylony tułów. */
+  crouch(on: boolean): void;
   /** Zamach siekierą, od 0 do 1. */
   swing(progress: number): void;
   /** Cios trzymaną bronią albo pięścią, od 0 do 1. */
@@ -192,7 +194,7 @@ export function createCastaway(): Castaway {
     ...[-0.15, 0.15].map((x) => part(new BoxGeometry(0.06, 0.62, 0.05), palette.trunkDark, { at: [x, 1.08, 0.27], rotate: [-0.08, 0, 0] })),
   ]);
   const torso = mesh(plain);
-  let bag = false;
+  let bag = false, crouched = false;
   body.add(torso);
   const hat = mesh(merge([
     part(new CylinderGeometry(0.5, 0.54, 0.06, 8), palette.hat, { at: [0, 1.76, 0] }),
@@ -346,6 +348,14 @@ export function createCastaway(): Castaway {
       if (held) arms[0]!.rotation.x = -1.25 + swing * 0.12;
       if (armed) arms[1]!.rotation.x = -1.2 + swing * 0.1;
       body.position.y = stride === null ? 0 : Math.abs(Math.cos(stride)) * 0.1;
+      if (!crouched) return;
+      legs[0]!.rotation.x = swing * 0.4 - 0.95; legs[1]!.rotation.x = -swing * 0.4 + 0.25;
+      body.position.y = -0.2;
+      body.rotation.x = 0.42;
+    },
+    crouch(on) {
+      crouched = on;
+      if (!on) body.rotation.x = 0;
     },
   };
 }
