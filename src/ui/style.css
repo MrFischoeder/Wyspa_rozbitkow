@@ -265,3 +265,6 @@ body.placing :is(#sleep, #bag-open) { display: none; }
 :is(.cinematic, .asleep, .placing, .fishing) :is(#own-eyes, #sneak, #dodge, #aim, #sight, #haul, #stroll) { display: none; }
 
 #stroll[aria-pressed="true"] { background: var(--ink); color: #ffd257; }
+
+.trust { height: 14px; margin: 6px 0 10px; border-radius: 7px; background: rgb(0 0 0 / 0.18); overflow: hidden; }
+.trust i { display: block; height: 100%; border-radius: 7px; background: #3f9a5a; }

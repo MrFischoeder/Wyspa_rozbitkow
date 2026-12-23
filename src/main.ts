@@ -20,7 +20,7 @@ import { heirsAllowed, nextCastaway } from "./game/castaway";
 import { CRATER_ZONE, fromCrater, rockPause, seismograph, volcanoPhase } from "./game/eruption";
 import { rockLands } from "./game/rockfall";
 import { createFallout } from "./world/fallout";
-import { gaugeOf } from "./world/ruins";
+import { gaugeOf, GIFT_STONE } from "./world/ruins";
 import { HEART_WORK, isAtRest, returnHeart, truth } from "./game/journal";
 import { hasHint, hasKey, isUnlocked, unlock, UNLOCK_WORK } from "./game/locks";
 import { locks, type LockId } from "./game/data/locks";
@@ -49,6 +49,9 @@ import { aimedAt, bodyOf, fly, launch, lineOfSight, type Flight, type Mark } fro
 import { endFishing, FISHING, fishingTool, fishOn, hasFish, SEA_SHOAL, startAngling, strikeFish, type Angling, type Shoal } from "./game/fishing";
 import { dodge, hitCreature, lungeOf, swingOf, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
 import { isLit } from "./game/power";
+import { amendsFor, apologize, feast, greet, isArmed, isFriend, lineOf, give } from "./game/tribe";
+import { isTribal, people, roles, TRIBE, VILLAGE_ZONE, welcome } from "./game/data/tribe";
+import { createFolk } from "./world/folk";
 import { createHerd, SPAWN_NEAR, spawnInside, spawnLand, type Animal, type Herd, type Spawn } from "./world/creatures";
 import { createSeaLife, visitorsOf } from "./world/seaLife";
 import { waterTime, waveAt } from "./world/water";
@@ -158,7 +161,7 @@ function start(): void {
   const params = new URLSearchParams(location.search);
   const number = (name: string, fallback: number) => { const n = Number(params.get(name) ?? NaN); return Number.isFinite(n) ? n : fallback; };
   // Adres testowy nie czyta ani nie psuje prawdziwego zapisu.
-  const testing = ["seed", "heks", "miejsce", "x", "z", "kat", "godzina", "morze", "nurkuj", "stwor"].some((name) => params.has(name));
+  const testing = ["seed", "heks", "miejsce", "x", "z", "kat", "godzina", "morze", "nurkuj", "stwor", "osada"].some((name) => params.has(name));
   const store = testing ? noStore : browserStore;
   const saved = loadGame(store);
   // Każda nowa gra to inny świat. Tylko adresy do testów i podglądu mają stały.
@@ -167,7 +170,10 @@ function start(): void {
   const fresh = !testing && !params.has("debug") && state.position === null && state.site === null && state.sailing === null;
   // ?heks=..&x=..&z=..&kat=..&godzina=.. ustawia postać w dowolnym miejscu i czasie, do testów i zrzutów ekranu.
   if (testing) state = { ...state, minute: (((number("godzina", CLOCK.dawn / 60) * 60) % 1440) + 1440) % 1440 };
-  const startZone = number("heks", state.zone);
+  // ?osada stawia postać w osadzie tubylców: `x`, `z` i `kat` liczą się w jej układzie. ?osada=gniew zaczyna od jej gniewu, a ?osada=przyjazn od przyjaźni.
+  const settling = params.get("osada");
+  if (settling === "gniew" || settling === "przyjazn") state = { ...state, tribe: { met: true, trust: settling === "gniew" ? 0 : 60, angry: settling === "gniew" } };
+  const startZone = number("heks", settling === null ? state.zone : VILLAGE_ZONE);
   // ?miejsce=.. zaczyna od razu we wnętrzu, z kilkoma pochodniami.
   const startSite = sites[number("miejsce", -1)];
   if (zones[startZone]) state = { ...state, zone: startZone, discovered: state.discovered.map((known, id) => known || id === startZone) };
@@ -263,7 +269,7 @@ function start(): void {
   /** Wraki na lądzie, których gracz jeszcze nie zauważył. */
   const unseen: FieldItem[] = [], landHulks: FieldItem[] = [];
   const populate = (zone: number, found: readonly FieldItem[]) => {
-    unseen.push(...found.filter(({ kind }) => isHulk(kind) || kind === "station"));
+    unseen.push(...found.filter(({ kind }) => isHulk(kind) || kind === "station" || kind === "village"));
     landHulks.push(...found.filter(({ kind }) => isHulk(kind)));
     const gathered = (state.gathered[zone] ?? []).map((id) => worldId(zone, id));
     // Liana, której drzewo ścięto jeszcze przed tym, jak zaczęły zwisać z drzew, spadła razem z nim.
@@ -299,7 +305,27 @@ function start(): void {
   const isDry = (p: Point) => mainland.field.heightAt(p.x, p.z) > 0.2;
   /** Stworzenia na wyspach. Każdy heks dostaje swoje, gdy gracz się zbliży. */
   const wildlife = createHerd(mainland.walker, isDry, state.seed), peopled = new Map<number, Spawn[]>();
+  const village = isles.stations.find((o) => o.kind === "village")!;
   const seaLife = createSeaLife(state.seed);
+  /** Mieszkańcy osady. */
+  const folk = createFolk(village, isles), giftStone = village.toWorld(GIFT_STONE.x, GIFT_STONE.z);
+  /** Z kim gracz może teraz porozmawiać. */
+  const neighbour = (reach = 2.6): Animal | null => (herd !== wildlife || state.sailing !== null || state.swimming ? null
+    : wildlife.near().filter((one) => one.spawn.person !== undefined && one.peace && !one.asleep && one.mood !== "dead" && distanceTo(one) < reach).sort((a, b) => distanceTo(a) - distanceTo(b))[0] ?? null);
+  const said = new Map<number, number>();
+  /** Rozmowa: najpierw przywitanie, potem każdy ma swoje słowa. Zakładka z osadą otwiera się razem z nimi. */
+  function talk(person: number): void {
+    const { name, role } = people[person]!;
+    if (!state.tribe.met) {
+      if (!apply(greet(state))) return;
+      panel.speak({ name, role: roles[role], line: welcome });
+    } else {
+      const turn = said.get(person) ?? 0;
+      said.set(person, turn + 1);
+      panel.speak({ name, role: roles[role], line: lineOf(state, person, turn) });
+    }
+    panel.open("tribe");
+  }
   let visitors: ((time: number) => readonly Animal[]) | null = null;
   let herd: Herd | null = null, struck = -Infinity;
   const beastOf = ({ spawn: { id, kind, zone } }: Animal): Beast => ({ id, kind, ...(zone !== undefined && { zone }) });
@@ -340,7 +366,7 @@ function start(): void {
   const offshore = () => launchPoint(sea, isles.landing(zoneCenter(state.zone)));
   const origin = world.field.place === "land" ? zoneCenter(state.zone) : { x: 0, z: 0 };
   const begins: Point = world.field.place !== "land" ? world.field.start : state.sailing !== null ? offshore() : isles.fields[state.zone]!.start;
-  let player: Position = testing && world.field.place === "site" ? world.field.toWorld(number("x", world.field.local.start.x), number("z", world.field.local.start.z)) : testing ? { x: origin.x + number("x", begins.x - origin.x), z: origin.z + number("z", begins.z - origin.z) } : state.position ?? begins;
+  let player: Position = testing && world.field.place === "site" ? world.field.toWorld(number("x", world.field.local.start.x), number("z", world.field.local.start.z)) : testing ? settling !== null ? village.toWorld(number("x", 0), number("z", 26)) : { x: origin.x + number("x", begins.x - origin.x), z: origin.z + number("z", begins.z - origin.z) } : state.position ?? begins;
   {
     // Najbliższe heksy od razu, reszta w tle, od najbliższej.
     const near = world.field.place === "land" ? player : zoneCenter(state.zone), away = (zone: number) => -depthInZone(zone, near);
@@ -374,7 +400,7 @@ function start(): void {
   const minimap = createChart(false, outlines);
   minimap.mark(sea.wrecks);
   element("minimap").append(minimap.element);
-  show(voyage && !params.has("kat") ? (voyage as Voyage).heading + Math.PI : number("kat", state.site === null && !state.dive ? 200 : 0) * (Math.PI / 180) + facing());
+  show(settling !== null ? (number("kat", 0) * Math.PI) / 180 + village.turn : voyage && !params.has("kat") ? (voyage as Voyage).heading + Math.PI : number("kat", state.site === null && !state.dive ? 200 : 0) * (Math.PI / 180) + facing());
   let target: Target | null = null;
   /** Wejścia, o których gracz już wie. */
   const spotted = new Set<number>(), spottedWrecks = new Set<number>();
@@ -1014,7 +1040,11 @@ function start(): void {
   });
   const panel = createPanel(element, {
     planHouse: () => { if (busy) return; panel.close(); planner.open(houseSheet(state.houses[houseNearby(state)] ?? null)); },
-    planProblem: () => (state.sailing !== null ? "atSea" : state.site !== null ? "insideSite" : null),
+    planProblem: () => (state.sailing !== null ? "atSea" : state.site !== null ? "insideSite" : isTribal(state.zone) && houseNearby(state) < 0 ? "tribalLand" : null),
+    giveProblem: (id) => (neighbour(6) ? problemOf(give(state, id)) : "notHere"),
+    give: (id) => { if (!busy && neighbour(6)) apply(give(state, id)); },
+    feastProblem: () => (neighbour(6) ? problemOf(feast(state)) : "notHere"),
+    feast: () => { if (!busy && neighbour(6)) apply(feast(state)); },
     houseHere: () => { const house = state.houses[houseNearby(state)]; return house ? { built: house.built.length, all: piecesOf(house.plan).length } : null; },
     wallHere: () => {
       const index = houseNearby(state), house = state.houses[index], wall = house && wallBeside(house, player);
@@ -1028,7 +1058,7 @@ function start(): void {
     },
     wrecks: sea.wrecks,
     outlines,
-    landmarks: () => [...isles.entrances.map(({ x, z, site }) => ({ x, z, zone: siteAt(site).zone, icon: siteAt(site).kind === "cave" ? "🕳️" : "🏛️" })), ...landHulks.map(({ id, x, z }) => ({ x, z, zone: zoneOf(id), icon: "🔩" })), ...isles.stations.map(({ x, z }) => ({ x, z, zone: CRATER_ZONE, icon: "🔬" }))],
+    landmarks: () => [...isles.entrances.map(({ x, z, site }) => ({ x, z, zone: siteAt(site).zone, icon: siteAt(site).kind === "cave" ? "🕳️" : "🏛️" })), ...(state.discovered[VILLAGE_ZONE] ? [{ x: village.x, z: village.z, zone: VILLAGE_ZONE, icon: "🛖" }] : []), ...landHulks.map(({ id, x, z }) => ({ x, z, zone: zoneOf(id), icon: "🔩" })), ...isles.stations.map(({ x, z }) => ({ x, z, zone: CRATER_ZONE, icon: "🔬" }))],
     craftProblem: (id) => problemOf(craft(state, id)),
     craft: (id, times) => void make(id, times),
     planRaft: () => { if (busy) return; panel.close(); planner.open(raftSheet(boatNearby(state)?.boat ?? null)); },
@@ -1288,7 +1318,7 @@ function start(): void {
   const prey = (): Prey[] => {
     if (under) return under.diver.prey(performance.now() / 1000).map((o) => ({ x: o.x, y: o.y, z: o.z, r: o.kind === "shark" ? 1.2 : 0.75, hazard: { id: o.id, kind: o.kind } }));
     const land = state.swimming ? [] : herd?.near() ?? [], sea = world.field.place === "land" ? seaLife.near() : [];
-    return [...land, ...sea].filter(({ spawn, mood }) => creatures[spawn.kind].threat && mood !== "dead").map((animal) => {
+    return [...land, ...sea].filter(({ spawn, mood }) => (creatures[spawn.kind].threat || creatures[spawn.kind].folk) && mood !== "dead").map((animal) => {
       const [up, r] = bodyOf(animal.spawn.kind);
       return { x: animal.x, y: animal.y ?? world.walker.footing(animal) + animal.lift + up, z: animal.z, r, animal };
     });
@@ -1397,6 +1427,10 @@ function start(): void {
     const lit = isNight(state) && hasLight(state), havens = [...state.buildings.filter(({ id }) => isHearth(id)).map(({ x, z }) => ({ x, z, reach: HAVEN })), ...state.buildings.filter((one) => isLit(state, one)).map(({ x, z }) => ({ x, z, reach: CAMP_RANGE })), ...state.dropped.filter(({ burns, site }) => burns && site === null).map(({ x, z }) => ({ x, z, reach: SHOOTING.scares }))];
     const bites = herd.update(dt, {
       player, caution: lit && herd === wildlife ? 0.6 : 1,
+      folk: (one, step) => folk.guide(one, step, {
+        minute: state.minute, day: state.day, angry: state.tribe.angry, alarm: ["warning", "erupting"].includes(volcanoPhase(state)), player, prey: state.sailing === null && !state.swimming,
+        beasts: wildlife.near().filter(({ spawn, mood }) => spawn.person === undefined && creatures[spawn.kind].threat && mood !== "dead" && mood !== "tired"), scare: (beast) => wildlife.frighten(beast),
+      }),
       sneaking, moving: moving && !busy, lit: hasLight(state) || !(isNight(state) || state.site !== null),
       prey: state.sailing === null && !state.swimming && !(busy && !job && !angling && !stove && !dozing),
       isSafe: (p) => herd === wildlife && (havens.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.reach) || mainland.walker.homes().some((home) => home.distance(p) < 1.2)),
@@ -1438,9 +1472,11 @@ function start(): void {
   });
   action.addEventListener("pointerup", () => {
     if (aiming) { finger = null; spent = performance.now() + 350; return release(); }
-    if (!charged() || !foe || busy) return;
+    // Mieszkańca osady nie da się uderzyć przypadkiem: trzeba mieć broń w ręce i przytrzymać przycisk.
+    const victim = foe ?? (isArmed(state) ? neighbour() : null);
+    if (!charged() || !victim || busy) return;
     spent = performance.now() + 350;
-    fight(foe, true);
+    fight(victim, true);
   });
   action.addEventListener("click", () => { if (performance.now() > spent) void act(); });
   // Holowanie ryby: przycisk trzeba trzymać.
@@ -1563,9 +1599,19 @@ function start(): void {
   const goal = "Zbieraj patyki, włókna i kamienie. W plecaku jest księga receptur: zrobisz z nich nóż i siekierę, a potem obóz i tratwę. Napraw radio, postaw maszt i zasilanie, a wezwiesz ratunek.";
   let explained = state.stats.itemsCrafted > 0;
 
+  /** Nastrój osady, gdy gracz w niej jest. */
+  const atVillage = (): string | null => {
+    if (world.field.place !== "land" || state.zone !== VILLAGE_ZONE || folk.away(player) > 42) return null;
+    if (state.tribe.angry) return "⚔️ Osada jest na ciebie zła. Uciekaj albo połóż dary na kamieniu przed bramą.";
+    if (isArmed(state)) return "🛖 Strażnicy patrzą na twoją broń. Schowaj ją.";
+    return state.tribe.met ? `🛖 Osada · zaufanie ${Math.round(state.tribe.trust)}/${TRIBE.most}${isFriend(state) ? " · przyjaciel" : ""}` : "🛖 Osada tubylców. Podejdź do kogoś i się przywitaj.";
+  };
   /** Praca przy budowli, obok której stoi gracz. */
   const findErrand = (): { verb: string; detail: string; run: () => void } | null => {
     if (state.site !== null) return findMachine();
+    if (state.tribe.angry && distanceTo(giftStone) < 2.4) return { verb: "Przeproś", detail: amendsFor(state) ? "Połóż dary na kamieniu" : "4 perły albo 20 monet", run: () => void apply(apologize(state)) };
+    const local = neighbour();
+    if (local && !state.tribe.angry) { const person = local.spawn.person!; return { verb: state.tribe.met ? "Porozmawiaj" : "Przywitaj się", detail: people[person]!.name, run: () => talk(person) }; }
     // Serce Góry wrzuca się z brzegu krateru.
     const lava = isles.fields[state.zone]!.lava;
     if (state.heart === "carried" && lava && distanceTo(lava) < VOLCANO.rim + 8) return { verb: "Oddaj Serce", detail: "Wrzuć kamień do krateru", run: () => void giveBack(lava) };
@@ -1744,7 +1790,7 @@ function start(): void {
     const inside = world.field.place === "site" ? world.field : null;
     if (inside?.tunnel && distanceTo(inside.tunnel.mouth) < 7) hud.setNotice(`🌊 Zalany tunel: ${describeTunnel(inside.tunnel.length)}${state.hand === "torch" ? " Pochodnia w wodzie zgaśnie." : ""}`);
     else if (inside) hud.setNotice(`${state.hand === "flashlight" && hasLight(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}${locks.map(({ icon }, lock) => (hasKey(state, lock as LockId) && !isUnlocked(state, lock as LockId) ? ` · ${icon}` : "")).join("")}${clue(inside)}`);
-    else hud.setNotice(lacking() ?? (volcanoPhase(state) === "erupting" ? (houseCover(state) !== null || isles.stations.some((o) => o.covers(player)) ? "🌋 Erupcja! Pod dachem nic ci nie grozi." : "🌋 Erupcja! Uciekaj z czerwonych kręgów.") : null) ?? (canLight(state) ? "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? nearDoor() ?? hint));
+    else hud.setNotice(lacking() ?? (volcanoPhase(state) === "erupting" ? (houseCover(state) !== null || isles.stations.some((o) => o.covers(player)) ? "🌋 Erupcja! Pod dachem nic ci nie grozi." : "🌋 Erupcja! Uciekaj z czerwonych kręgów.") : null) ?? (canLight(state) ? "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? nearDoor() ?? atVillage() ?? hint));
     // Skradający się widzi, na co uważać przy najbliższym groźnym stworzeniu.
     const threat = sneaking ? herd?.near().filter((one) => creatures[one.spawn.kind].threat && one.mood !== "dead" && distanceTo(one) < 18).sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined;
     if (threat) { const { icon, name, threat: danger } = creatures[threat.spawn.kind]; hud.setNotice(`${icon} ${name}: ${unaware(threat) ? danger!.habit : "zauważa cię!"}`); }
@@ -1762,7 +1808,7 @@ function start(): void {
     if (world.field.place === "land") for (const o of unseen) {
       if (distanceTo(o) > (isStranded(o.kind) ? TOWERING : SPOTTED)) continue;
       unseen.splice(unseen.indexOf(o), 1);
-      hud.say(o.kind === "station" ? `👀 Na ${directionTo(o)} coś widać: stacja badawcza` : `👀 Na ${directionTo(o)} coś leży: ${hulkName(zoneOf(o.id), o.kind).toLowerCase()}`);
+      hud.say(o.kind === "village" ? `👀 Na ${directionTo(o)} widać dym i strzechy: osada!` : o.kind === "station" ? `👀 Na ${directionTo(o)} coś widać: stacja badawcza` : `👀 Na ${directionTo(o)} coś leży: ${hulkName(zoneOf(o.id), o.kind).toLowerCase()}`);
       break;
     }
   };

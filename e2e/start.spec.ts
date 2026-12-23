@@ -1,5 +1,6 @@
 import { DIVE } from "../src/game/data/balance";
 import { TRAPPING } from "../src/game/data/traps";
+import { VILLAGE_ZONE } from "../src/game/data/tribe";
 import { milestoneIds } from "../src/game/data/milestones";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { placeIslands, zoneCenter, zones } from "../src/game/data/zones";
@@ -1976,5 +1977,29 @@ test("pancerz: założenie, mniejsze rany i zdjęcie", async ({ page }, info) =>
   await page.screenshot({ path: `test-results/pancerz-${info.project.name}.png` });
   await off.first().click();
   await expect(body).toContainText("Rany są mniejsze o 13%");
+  expect(errors).toEqual([]);
+});
+
+test("osada: przywitanie, dar i zakaz budowania", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action"), village = field.stations.find(({ kind }) => kind === "village")!;
+  // Jadwiga gotuje przy ognisku od rana do wieczora.
+  await resume(page, { zone: VILLAGE_ZONE, position: village.toWorld(-2.4, 1), minute: 600, hand: "spear", inventory: [{ id: "spear", quantity: 1 }, { id: "pearl", quantity: 1 }, { id: "stick", quantity: 12 }, { id: "stone", quantity: 12 }] });
+  await expect(action).toContainText("Jadwiga");
+  await action.click();
+  await expect(page.locator("body")).toContainText("Schowaj ją");
+  await page.getByRole("button", { name: /Plecak/ }).first().click();
+  await page.locator("[data-key=hold-none]").click();
+  await page.locator("#panel-close").click();
+  await action.click();
+  await expect(page.locator("#panel")).toContainText("Szczęść Boże");
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `test-results/osada-${info.project.name}.png` });
+  await page.locator("[data-key=give-pearl]").click();
+  await carries(page, "pearl", 0);
+  await expect(page.locator("#panel")).toContainText("Zaufanie 35/100");
+  await page.locator("#panel-close").click();
+  await book(page);
+  await page.locator("[data-key=group-building]").click();
+  await expect(page.locator("[data-key=campfire]")).toBeDisabled();
   expect(errors).toEqual([]);
 });

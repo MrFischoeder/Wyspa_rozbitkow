@@ -6,6 +6,7 @@ import { createBamboo, createCornPlant, createPotatoPlant, createBananaPlant, cr
 import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon, createCaveMouth, createBatteryBox, createCrate, createDartTrap, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createUrn } from "../models/sites";
 import { createConsole, createWiring, createWreckPanel, createWreckRadio, createFuelCan, createFuelDrum, createOilSeep, createWashedCan, createWreckEngine, createPlating, createScrapPile, createToolbox, createContainer, createFreighter, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
 import { createRuinModel } from "../models/ruins";
+import { createVillageFlames } from "../models/village";
 import { createSailRoll } from "../models/boats";
 import { createGirder } from "../models/stores";
 import { createAirRack, createBuoy, createCoral, createDivingGear, createFunnel, createGoldChest, createKelp, createMast, createTimber, createGrouper, createSeaBoulder, createOctopus, createReefRock, createSeaFan, createSeaGrass, createStarfish, createTubeSponge, createUrchin } from "../models/sea";
@@ -93,6 +94,8 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   temple: () => [{ near: createRuinModel("temple"), range: Infinity }],
   fort: () => [{ near: createRuinModel("fort"), range: Infinity }],
   bunker: () => [{ near: createRuinModel("bunker"), range: Infinity }],
+  villageFire: () => [{ near: createVillageFlames(), range: 260 }],
+  village: () => [{ near: createRuinModel("village"), range: Infinity }],
   station: () => [{ near: createRuinModel("station"), range: Infinity }],
   seismograph: () => [{ near: createSeismograph(), range: 60 }],
   stationLog: () => [{ near: createStationLog(), range: 60 }],

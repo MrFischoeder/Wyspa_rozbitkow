@@ -20,6 +20,7 @@ import { edged, mends, UPKEEP } from "../game/data/upkeep";
 import { weathers } from "../game/data/weather";
 import { wrecks } from "../game/data/wrecks";
 import { biomes, hasFreshWater, islands, zoneAt, zoneCenter, zones } from "../game/data/zones";
+import { amends, gifts, TRIBE, VILLAGE_ZONE } from "../game/data/tribe";
 import { CRATER_ZONE } from "../game/eruption";
 import { needsList, total, type Needs } from "../game/parts";
 import { houseMaterials, materialIds, pieceType, pieceTypes, type PieceKind } from "../game/plan";
@@ -71,6 +72,7 @@ const layers = [
   { id: "woda", name: "Słodka woda", icon: "💧", zones: zones.flatMap((_, id) => (hasFreshWater(id) ? [id] : [])) },
   { id: "posagi", name: "Posągi", icon: "🗿", zones: zones.flatMap(({ statues }, id) => (statues ? [id] : [])) },
   { id: "stacja", name: "Stacja badawcza", icon: "🔬", zones: [CRATER_ZONE] },
+  { id: "osada", name: "Osada tubylców", icon: "🛖", zones: [VILLAGE_ZONE] },
   { id: "dziennik", name: "Strony dziennika", icon: "📜", zones: pageIds.map((id) => pages[id].zone ?? siteAt(pages[id].site!).zone) },
 ] as const;
 
@@ -90,7 +92,7 @@ function zoneCard(id: number, atlas: Atlas): string {
   return `<article class="zone" id="teren-${id}"><h4>${name}</h4><p>${biomes[biome].name}, ${islandOf(id)}</p><dl>${
     line("Podziemia", doors.map((site) => `${siteIcon[site.kind]} <a href="#podziemia-${sites.indexOf(site)}">${site.name}</a>`).join(", "))}${
     line("Wraki", here.map((hulk) => `${hulk.name}: ${nodeList(hulk.loot)}${hulk.girders ? `, <strong>segmenty masztu × ${hulk.girders}</strong>` : ""}`).join("; "))}${
-    line("Wyróżnia się", [rich === "hardwood" && "dużo mahoniu", rich === "food" && "dużo jedzenia", oil && "złoża ropy", statues === "tiki" && "posąg strażnika", statues === "moai" && "rząd kamiennych głów", id === CRATER_ZONE && '<a href="#wulkan">wulkan i stacja badawcza</a>', hasFreshWater(id) && "słodka woda"].filter(Boolean).join(", "))}${
+    line("Wyróżnia się", [rich === "hardwood" && "dużo mahoniu", rich === "food" && "dużo jedzenia", oil && "złoża ropy", statues === "tiki" && "posąg strażnika", statues === "moai" && "rząd kamiennych głów", id === CRATER_ZONE && '<a href="#wulkan">wulkan i stacja badawcza</a>', id === VILLAGE_ZONE && '<a href="#osada">osada tubylców</a>', hasFreshWater(id) && "słodka woda"].filter(Boolean).join(", "))}${
     line("Rzeczy (średnio)", own.map((kind) => `${low(gatherNodes[kind].name)} ${Math.round(things[kind]!)}`).join(", "))}${
     line("Stworzenia", foes.map((kind) => `${creatures[kind].icon} ${low(creatures[kind].name)}${creatures[kind].threat ? " ⚠️" : ""}`).join(", "))}${
     line("Dziennik", tale.map((page) => `<a href="#strona-${page}">${gatherNodes[pages[page].kind].name}</a>`).join(", "))}</dl></article>`;
@@ -206,11 +208,21 @@ function beasts(atlas: Atlas): string {
 <p>Nocą do śpiących podchodzi ${night}. Ognisko razem ze schronieniem chroni całkowicie, a w świetle lampy nie zaatakuje cię żadne zwierzę.</p>`;
 }
 
+/** Osada tubylców: jak się zachować, co przynieść i co grozi za napaść. */
+function tribe(): string {
+  const price = amends.map((set) => needsList(set).map(([id, count]) => `${low(items[id].name)} × ${count}`).join(", ")).join(" albo ");
+  return `<p>Osada stoi na terenie ${place(VILLAGE_ZONE)}, przodem do morza: osiem chat wokół ogniska i ruiny kościoła. Zbudowali go polscy misjonarze, dlatego mieszkańcy mówią po polsku. Mają swój dzień: gotują, łowią, tkają, uprawiają ogród i rąbią drewno, w południe i wieczorem jedzą przy ognisku, a nocą śpią. Co siódmy dzień rano spotykają się w kościele.</p>
+<ol class="steps"><li><h3>Schowaj broń</h3><p>Kto trzyma w ręce broń, siekierę albo nóż, z tym nikt nie porozmawia. Potem podejdź do kogokolwiek i się przywitaj (zaufanie +${TRIBE.greeting}).</p></li><li><h3>Przynoś dary</h3><p>Osada przyjmuje jeden dar dziennie. Od zaufania ${TRIBE.friend} uznają cię za przyjaciela i raz dziennie dostaniesz miskę gulaszu.</p></li><li><h3>Nie buduj</h3><p>Na całej Wyspie Ognia tubylcy nie pozwalają stawiać budowli, domów ani pojemników. Tratwę możesz tam naprawić i zbudować.</p></li></ol>
+<h3>Dary i zaufanie</h3><ul class="columns">${each((Object.entries(gifts) as [ItemId, number][]).sort((a, b) => b[1] - a[1]), ([id, worth]) => `<li>${items[id].icon} ${items[id].name}: +${worth}</li>`)}</ul>
+<h3>Gdy ich zaatakujesz</h3><p>Uderzenie albo strzał do kogokolwiek z osady obraża wszystkich. Bezbronni chowają się w chatach, a czterech wojowników rusza na ciebie. Nie gonią dalej niż do kamienia darów, który leży przed bramą od strony morza. Połóż na nim ${price}, a osada ci wybaczy, ale zaufanie zaczniesz od zera.</p>
+<p>Przed erupcją i gdy drapieżnik podejdzie do osady, mieszkańcy też chowają się w chatach. Wojownicy przepędzają zwierzęta, a dachy chat chronią także ciebie przed kamieniami z wulkanu.</p>`;
+}
+
 function volcano(): string {
   const { first, pause, warning, last, lasts, house, roof, hit } = ERUPTION, real = (minutes: number) => lasting(minutes / CLOCK.perSecond);
   const reach = (within: number, before: number) => (within === Infinity ? `dalej niż ${number(before / 1000)} km` : before ? `do ${number(within / 1000)} km` : `do ${number(within / 1000)} km, czyli na samej wyspie wulkanu`);
   return `<p>Wulkan stoi na terenie ${place(CRATER_ZONE)}. Pierwsza erupcja przychodzi po ${first[0]}-${first[1]} dniach, a następne co ${pause[0]}-${pause[1]} dni.</p>
-<ol class="steps"><li><h3>Drżenie ziemi</h3><p>${warning / 60} godziny przed erupcją (około ${real(warning)}) ziemia drży, a dym nad kraterem ciemnieje. Drugi, mocniejszy wstrząs jest ${last} minut przed wybuchem. Wstrząs budzi śpiących.</p></li><li><h3>Erupcja</h3><p>Trwa ${lasts} minut na zegarze gry, czyli około ${real(lasts)}. Na ziemi pojawiają się czerwone kręgi: tam za chwilę spadnie kamień. Wyjdź z kręgu. Trafienie zabiera ${hit.direct.damage} zdrowia, a upadek tuż obok ${hit.near.damage}. W pracującego kamienie nie celują.</p></li><li><h3>Schowaj się</h3><p>Pod dachem domu, pod dachem stacji, w podziemiach i pod wodą nic ci nie grozi. Na morzu kamienie mogą uszkodzić tratwę, ale jej nie zatopią.</p></li><li><h3>Sprawdź dach</h3><p>Jeden kamień na erupcję może trafić w dom i zerwać od 1 do ${roof} części dachu najwyższego poziomu. Odbudujesz je jak każdą inną część. Reszta domu i skrzynie są bezpieczne.</p></li></ol>
+<ol class="steps"><li><h3>Drżenie ziemi</h3><p>${warning / 60} godziny przed erupcją (około ${real(warning)}) ziemia drży, a dym nad kraterem ciemnieje. Drugi, mocniejszy wstrząs jest ${last} minut przed wybuchem. Wstrząs budzi śpiących.</p></li><li><h3>Erupcja</h3><p>Trwa ${lasts} minut na zegarze gry, czyli około ${real(lasts)}. Na ziemi pojawiają się czerwone kręgi: tam za chwilę spadnie kamień. Wyjdź z kręgu. Trafienie zabiera ${hit.direct.damage} zdrowia, a upadek tuż obok ${hit.near.damage}. W pracującego kamienie nie celują.</p></li><li><h3>Schowaj się</h3><p>Pod dachem domu, chaty i stacji, w podziemiach i pod wodą nic ci nie grozi. Na morzu kamienie mogą uszkodzić tratwę, ale jej nie zatopią.</p></li><li><h3>Sprawdź dach</h3><p>Jeden kamień na erupcję może trafić w dom i zerwać od 1 do ${roof} części dachu najwyższego poziomu. Odbudujesz je jak każdą inną część. Reszta domu i skrzynie są bezpieczne.</p></li></ol>
 <h3>Szansa, że kamień trafi w dom</h3>${table(["Odległość od krateru", "Szansa na erupcję"], house.map(({ within, chance }, i) => [reach(within, house[i - 1]?.within ?? 0), `${chance}%`]))}
 <p>Część kamieni zostaje na ziemi: to zwykły kamień albo obsydian. Oddanie Serca Góry kończy erupcje na zawsze (${"<a href=\"#fabula\">fabuła</a>"}).</p>
 <h3>Stacja badawcza</h3><p>Zrujnowany budynek u stóp wulkanu, w połowie zasypany popiołem. Wejdziesz do niego po hałdzie popiołu. W środku są: ${nodeList(ruinShape("station").loot.map(([kind]) => kind).filter((kind) => !gatherNodes[kind].page))} oraz dwie strony dziennika. Sejsmograf dalej działa: odczytaj go, a powie, ile dni zostało do erupcji.</p>`;
@@ -240,6 +252,7 @@ ${section("jedzenie", "Jedzenie i woda", `Doba trwa ${minutes} minut, a dzień $
 ${section("podziemia", "Podziemia i zatopione wraki", "Do środka po prostu się wchodzi. Weź światło, broń i coś do jedzenia.", undergrounds(atlas))}
 ${section("stworzenia", "Stworzenia i zagrożenia", `Pogoda też szkodzi: ${low(weathers.storm.name)} zdarza się w ${weathers.storm.chance}% dni i bez dachu zabiera nocą ${weathers.storm.nightDamageWithoutShelter} zdrowia.`, beasts(atlas))}
 ${section("wulkan", "Wulkan i stacja badawcza", "Erupcje są rzadkie i zawsze zapowiada je drżenie ziemi.", volcano())}
+${section("osada", "Osada tubylców", "Można ją odwiedzać i się z nią zaprzyjaźnić.", tribe())}
 ${section("fabula", "Fabuła: Serce Góry", "", story())}
 </main><footer><p>Poradnik powstaje z danych gry przy każdej publikacji. Wersja ${safe(version)}.</p><p><a href="../">Wróć do gry</a></p></footer>`;
 }

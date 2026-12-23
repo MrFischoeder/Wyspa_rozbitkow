@@ -1,4 +1,4 @@
-import { type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight } from "three";
+import { type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PointLight } from "three";
 import type { BuildingId } from "../game/data/recipes";
 import type { GameState, Place, Position } from "../game/state";
 import { createRaft } from "../models/boats";
@@ -34,14 +34,16 @@ export interface CampView {
 const lookOf = ({ prey, left, bait }: TrapState): TrapLook => prey ?? (left <= 0 ? "broken" : bait ? "baited" : "set");
 const buildingModels: Record<BuildingId, () => BufferGeometry> = { shelter: createShelter, campfire: createCampfire, ...stationModels, ...trapModels };
 
-export function createCampView(): CampView {
+export function createCampView(hearths: readonly { x: number; y: number; z: number }[] = []): CampView {
   const object = new Group(), standing = new Group();
   const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true }), glow = new MeshBasicMaterial({ vertexColors: true });
   const flames = createFlames(), bulb = createBulb();
   // Światło istnieje cały czas, bo dodanie go później zmusiłoby telefon do przebudowy shaderów.
   const light = new PointLight(palette.flame, 0, 22, 1.4);
   object.add(standing, light);
-  let fires: Mesh[] = [], bulbs: Mesh[] = [];
+  let fires: Object3D[] = [], bulbs: Object3D[] = [], outdoors = true;
+  /** Ogniska, które palą się zawsze, na przykład w osadzie. Rysuje je mapa, a stąd biorą tylko światło. */
+  const steady = hearths.map(({ x, y, z }) => { const spot = new Object3D(); spot.position.set(x, y, z); return spot; });
   /** Siatki łodzi zależą od gry, więc powstają na nowo przy każdej zmianie. */
   const hulls: BufferGeometry[] = [];
   let stored: { geometry: BufferGeometry; ground: number } | null = null;
@@ -66,7 +68,8 @@ export function createCampView(): CampView {
       for (const old of hulls.splice(0)) old.dispose();
       fires = [];
       bulbs = [];
-      if (field.place !== "land") return;
+      outdoors = field.place === "land";
+      if (!outdoors) return;
       // Wszystkie budowle to jedna siatka, bo rozbudowany obóz ma ich kilkanaście. Osobno są tylko płomienie, bo się ruszają.
       if (state.buildings.length > 0) {
         const placed = (geometry: BufferGeometry, { x, z, turn }: Place) => geometry.clone().rotateY(turn).translate(x, Math.max(0, field.heightAt(x, z)), z);
@@ -102,9 +105,9 @@ export function createCampView(): CampView {
       }
     },
     update(now, darkness, player, still) {
-      const distance = (fire: Mesh) => Math.hypot(fire.position.x - player.x, fire.position.z - player.z);
+      const distance = (fire: Object3D) => Math.hypot(fire.position.x - player.x, fire.position.z - player.z);
       for (const one of bulbs) one.visible = darkness > 0.35;
-      const nearest = [...fires, ...bulbs.filter((one) => one.visible)].reduce<Mesh | null>((best, fire) => (!best || distance(fire) < distance(best) ? fire : best), null);
+      const nearest = [...fires, ...(outdoors ? steady : []), ...bulbs.filter((one) => one.visible)].reduce<Object3D | null>((best, fire) => (!best || distance(fire) < distance(best) ? fire : best), null);
       const flicker = still ? 0 : Math.sin(now * 11) * 0.08 + Math.sin(now * 7.3) * 0.06;
       for (const fire of fires) fire.scale.set(1 - flicker * 0.5, 1 + flicker, 1 - flicker * 0.5);
       light.intensity = 0;

@@ -1,3 +1,4 @@
+import { isTribal } from "./data/tribe";
 import { isHeavy } from "./armour";
 import { safeProblem, takeHeart, takePage } from "./journal";
 import { takeHint, takeKey } from "./locks";
@@ -258,6 +259,7 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
     const { station, result, count = 1, wear: spare, girders = 0 } = recipes[recipeId];
     if (result.kind !== "item" && state.sailing !== null) return "atSea";
     if (result.kind !== "item" && state.site !== null) return "insideSite";
+    if (result.kind !== "item" && isTribal(state.zone)) return "tribalLand";
     if (result.kind === "building" && state.buildings.filter((one) => one.id === result.id && isNear(state, one)).length >= (buildings[result.id].many ?? 1)) return "alreadyBuilt";
     if (station && !atStation(state, station)) return awayFrom[station] ?? "needsWorkshop";
     if (!Number.isInteger(times) || times < 1 || times > (inBulk(recipeId) ? AT_ONCE : 1)) return "missingMaterials";

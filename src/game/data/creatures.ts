@@ -11,7 +11,9 @@ export type CreatureId =
   // Potwory z podziemi.
   | "skeleton" | "zombie" | "mummy" | "bat" | "giantSpider"
   // Morze: rekin poluje na pływających wpław, reszta jest niegroźna.
-  | "reefShark" | "dolphin" | "manta" | "seaTurtle";
+  | "reefShark" | "dolphin" | "manta" | "seaTurtle"
+  // Tubylcy z osady. Kto nie ma `threat`, ten nie walczy, tylko się chowa.
+  | "villager" | "villagerWoman" | "warrior" | "chief";
 
 /** To, co mają tylko stworzenia, które atakują gracza. */
 export interface Threat {
@@ -52,6 +54,8 @@ export interface Creature {
   /** Lata albo zrywa się do lotu. */
   flies?: true;
   swims?: true;
+  /** Człowiek z osady, a nie zwierzę. Rozmawia, a nie ucieka (`tribe.ts`). */
+  folk?: true;
   /** Brak oznacza stworzenie bezpieczne dla gracza. */
   threat?: Threat;
 }
@@ -75,6 +79,10 @@ export const creatures: Record<CreatureId, Creature> = {
   dolphin: { name: "Delfin", icon: "🐬", pace: 4, swims: true },
   manta: { name: "Manta", icon: "🌊", pace: 1.2, swims: true },
   seaTurtle: { name: "Żółw morski", icon: "🐢", pace: 0.8, swims: true },
+  villager: { name: "Mieszkaniec osady", icon: "🧑🏽", pace: 1.1, folk: true },
+  villagerWoman: { name: "Mieszkanka osady", icon: "👩🏽", pace: 1.1, folk: true },
+  warrior: { name: "Wojownik z osady", icon: "🛡️", pace: 1.2, folk: true, threat: { health: 100, minDamage: 11, maxDamage: 19, sight: 24, view: 3.2, hearing: 14, habit: "Zostawia w spokoju każdego, kto nie krzywdzi osady.", chase: 4.4, stamina: 12, reach: 2.6, message: "Wojownik pchnął cię włócznią!", loot: [], returnDays: 3 } },
+  chief: { name: "Wódz osady", icon: "👑", pace: 0.9, folk: true },
 };
 
 /** Skradanie i czujność stworzeń. Czujność rośnie od 0 do 1, a pełna oznacza pogoń. */

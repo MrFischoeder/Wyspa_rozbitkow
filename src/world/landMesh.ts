@@ -1,3 +1,4 @@
+import { troddenAt } from "./ruins";
 import type { BiomeId } from "../game/data/zones";
 import { createNoise } from "./noise";
 import { treeKinds } from "../game/data/nodes";
@@ -34,7 +35,7 @@ const POOLED = 250, STEPS = 12;
 const HIDDEN = -2.6;
 
 /** Budowle i wraki widać z każdej odległości. */
-const landmarks: ReadonlySet<ItemKind> = new Set(["cave", "temple", "fort", "bunker", "station", "wreck", "mast", "funnel", "buoy"]);
+const landmarks: ReadonlySet<ItemKind> = new Set(["cave", "temple", "fort", "bunker", "station", "village", "wreck", "mast", "funnel", "buoy"]);
 const isTree = ({ kind }: FieldItem) => treeKinds.has(kind);
 /** Co widać z daleka i czym to rysować. */
 const distantKind = (item: FieldItem): "palm" | "tree" | "spire" | "rock" | "acacia" | "mangrove" | "pine" | "deadTree" | "giantMushroom" | null =>
@@ -202,7 +203,7 @@ export function createLandView(land: Land): LandView {
     if (batch) return batch;
     const model = variants[variant];
     if (!model) return null;
-    batch = { near: roomy(model.near, 1500, !shadowless.has(item.kind), item.kind === "glowcap" || item.kind === "vent" ? glowing : undefined), far: model.far ? roomy(model.far, 4000, false) : null, range: model.range };
+    batch = { near: roomy(model.near, 1500, !shadowless.has(item.kind), item.kind === "glowcap" || item.kind === "villageFire" || item.kind === "vent" ? glowing : undefined), far: model.far ? roomy(model.far, 4000, false) : null, range: model.range };
     batches.set(key, batch);
     return batch;
   };
@@ -502,6 +503,7 @@ function createGroundPaint(land: Land): (color: Color, x: number, y: number, z: 
   const bank = (mine: Color, shore: number, edge: Color, from = 12, to = 26) => mine.lerp(edge, 1 - smoothstep(from, to, shore));
   const [savanna, savannaDry, savannaShade, moss, swampFloor, mud, hill, hillDark, alpine, scree, snow, ash, ashDark, ashSand, lava, glowMoss, glowFloor] =
     [palette.savannaGrass, palette.savannaDry, palette.savannaShade, palette.swampMoss, palette.swampFloor, palette.swampMud, palette.hillGrass, palette.hillGrassDark, palette.alpine, palette.scree, palette.snow, palette.ash, palette.ashDark, palette.ashSand, palette.lavaDark, palette.glowMoss, palette.glowFloor].map(c) as Color[];
+  const villages = land.stations.filter(({ kind }) => kind === "village"), dirt = c(palette.trodden);
   const volcano = land.fields.find((field) => field.lava)?.lava, streams = createNoise(land.seed + 5);
   const wilds: Partial<Record<BiomeId, (mine: Color, y: number, shore: number, grove: number, x: number, z: number) => void>> = {
     savanna: (mine, _, shore, grove) => bank(mine.copy(savanna!).lerp(savannaDry!, smoothstep(0, -0.5, grove)).lerp(savannaShade!, smoothstep(0, 0.4, grove)), shore + grove * 14, sand, 16, 38),
@@ -539,6 +541,8 @@ function createGroundPaint(land: Land): (color: Color, x: number, y: number, z: 
       if (shore < 5) color.lerp(wet, 0.85);
       if (pond) color.copy(pondBed);
     }
+    // Plac osady i ścieżka do morza są udeptane.
+    for (const village of villages) { const trodden = troddenAt(village, { x, z }); if (trodden > 0) color.lerp(dirt, trodden); }
     if (slope > 0.62 && y > 3 && !snowy(x, y, z)) color.lerp(rock, 0.85);
   };
 }

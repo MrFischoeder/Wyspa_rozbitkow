@@ -8,10 +8,10 @@ import { createRng } from "../game/rng";
 import { VINE_ARM } from "./boughs";
 import { ENTRANCE, POND, type Land } from "./field";
 import { fromHulk, hulkShapes } from "./hulks";
-import { gaugeOf, ruinShape } from "./ruins";
+import { gaugeOf, onPath, ruinShape, type Outpost } from "./ruins";
 import { CORNER, nearestSide, type Point } from "./hex";
 
-export type ItemKind = NodeKind | HazardKind | SiteKind | HulkKind | "station" | "seismograph" | "water" | "bush" | "grass" | "flowers" | "rock" | "spire" | "wreck"
+export type ItemKind = NodeKind | HazardKind | SiteKind | HulkKind | "station" | "village" | "villageFire" | "seismograph" | "water" | "bush" | "grass" | "flowers" | "rock" | "spire" | "wreck"
   // Część wraku na lądzie, której nie widać, bo rysuje ją jeden model. Tylko zatrzymuje postać.
   | "hull"
   // Jezioro lawy: zatrzymuje postać, a rysuje je `landMesh.ts`.
@@ -97,7 +97,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
     add(kind, p, 1, kind === "chest" ? 0.7 : 0.5, ruin.topAt(p) ?? field.heightAt(p.x, p.z));
   }
   const structures = [...field.ruins, ...field.stations];
-  for (const { x, z, y, turn } of field.stations) { add("station", { x, z }, 1, 0, y); items.at(-1)!.turn = turn; }
+  for (const { x, z, y, turn, kind } of field.stations) { add(kind as Outpost, { x, z }, 1, 0, y); items.at(-1)!.turn = turn; if (kind === "village") { add("villageFire", { x, z }, 1, 0, y); items.at(-1)!.turn = turn; } }
   // Trzy kryjówki ze skrzyniami, widoczne z daleka dzięki skałom.
   ring(field.stoneRing, 11, 11, 0.8, "spire", 2.4, 0.9);
   if (field.cape) ring(field.cape, 8, 7, 0.2, "spire", 1.9, 0.9);
@@ -110,7 +110,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   const insideHex = (p: Point, margin: number) => nearestSide({ x: p.x - center.x, z: p.z - center.z }).distance >= margin;
   const far = (p: Point, from: Point | null, distance: number) => !from || Math.hypot(p.x - from.x, p.z - from.z) > distance;
   /** W ruinach rosną tylko trawa, krzaki i kwiaty. */
-  const clear = (p: Point, wild: boolean) => far(p, field.wreck && field.start, 5) && far(p, field.wreck, 9) && far(p, field.pond, POND.radius + 2) && structures.every((o) => !o.within(p, 3) || (wild && o.distance(p) > 0.4)) && field.entrances.every((o) => far(p, o, 9.5));
+  const clear = (p: Point, wild: boolean) => far(p, field.wreck && field.start, 5) && far(p, field.wreck, 9) && far(p, field.pond, POND.radius + 2) && structures.every((o) => !onPath(o, p) && (!o.within(p, 3) || (wild && o.distance(p) > 0.4 && o.kind !== "village"))) && field.entrances.every((o) => far(p, o, 9.5));
   const open = (p: Point) => far(p, field.stoneRing, 16) && far(p, field.hill, 9) && far(p, field.cape, 12);
   const shore = (p: Point) => field.shoreAt(p.x, p.z);
   const grove = (p: Point) => field.groveAt(p.x, p.z);
@@ -300,8 +300,9 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   // Rzeczy w stacji badawczej: papiery, przyrządy i to, czego nie zdążono zabrać.
   for (const ruin of field.stations) {
     const lay = (kind: ItemKind, p: Point, radius: number) => { add(kind, p, 1, radius, ruin.topAt(p) ?? field.heightAt(p.x, p.z)); items.at(-1)!.turn = ruin.turn; };
-    for (const [kind, x, z] of ruinShape("station").loot) lay(kind, ruin.toWorld(x, z), kind === "locker" || kind === "crate" ? 0.45 : 0);
-    lay("seismograph", gaugeOf(ruin)!, 0.45);
+    for (const [kind, x, z] of ruinShape(ruin.kind).loot) lay(kind, ruin.toWorld(x, z), kind === "locker" || kind === "crate" ? 0.45 : 0);
+    const gauge = gaugeOf(ruin);
+    if (gauge) lay("seismograph", gauge, 0.45);
   }
   return items;
 }
@@ -324,7 +325,7 @@ export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | nu
 const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "acacia", "mangrove", "pine", "deadTree", "giantMushroom", "obsidianRock", "oreVein", "glowcap", "vent", "lava", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
-  "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes", "station", "seismograph", "stationLog",
+  "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes", "station", "seismograph", "stationLog", "village", "villageFire",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

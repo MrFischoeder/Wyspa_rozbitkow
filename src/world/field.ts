@@ -2,7 +2,8 @@ import { siteAt, sites } from "../game/data/sites";
 import { hasFreshWater, neighborOf, sides, zoneAt, zoneCenter, zones, zoneUnder, type BiomeId, type Zone } from "../game/data/zones";
 import { createRng } from "../game/rng";
 import { APOTHEM, CORNER, nearestSide, normals, type Point } from "./hex";
-import { createRuin, inFrontOf, isRuin, levelRadius, ruinOrigin, ruinShape, type Ruin } from "./ruins";
+import { createRuin, inFrontOf, isRuin, levelRadius, ruinOrigin, ruinShape, type Ruin, type Outpost } from "./ruins";
+import { VILLAGE_ZONE } from "../game/data/tribe";
 import { createNoise, lerp, smoothstep } from "./noise";
 
 // Kształt wysp: czysta matematyka, bez Three.js. Każdy heks ma własny teren, a na granicach sąsiednie tereny płynnie się przenikają.
@@ -234,6 +235,22 @@ function createField(options: FieldOptions): Field {
   }
   // Stacja badawcza stoi u stóp wulkanu, przodem do morza. Ma własne losowanie, więc nie przesuwa wejść.
   const post: (Point & { y: number; turn: number })[] = [];
+  const outpost: Outpost | null = cone ? "station" : options.zone === VILLAGE_ZONE ? "village" : null;
+  if (outpost === "village") {
+    // Osada stoi przodem do morza, na tyle blisko, żeby rybacy widzieli wodę z bramy.
+    const draw = createRng(seed + 57), half = levelRadius("village");
+    let best: Point | null = null, score = -Infinity;
+    for (let attempt = 0; attempt < 1500; attempt++) {
+      const p = { x: (draw() * 2 - 1) * APOTHEM, z: (draw() * 2 - 1) * APOTHEM }, shore = shoreAt(p.x, p.z);
+      const clear = Math.min(nearestSide(p).distance - half - 6, shore - half - 6, half + 26 - shore, ...[...entrances, stoneRing, hill, ...(pond ? [pond] : [])].map((o) => Math.hypot(o.x - p.x, o.z - p.z) - half - 22), ...grounds.map((o) => Math.hypot(o.x - p.x, o.z - p.z) - o.level - half - 10));
+      if (clear > score) { score = clear; best = p; }
+      if (score > 8) break;
+    }
+    if (best) {
+      const { x, z } = best, down = (dx: number, dz: number) => shoreAt(x - dx, z - dz) - shoreAt(x + dx, z + dz);
+      post.push({ x, z, y: Math.max(2.4, wild(x, z)), turn: Math.atan2(down(30, 0), down(0, 30)) });
+    }
+  }
   if (cone) {
     const draw = createRng(seed + 55), half = levelRadius("station");
     let best: Point | null = null, score = -Infinity;
@@ -248,7 +265,7 @@ function createField(options: FieldOptions): Field {
   const shape = (x: number, z: number) => {
     const y = entrances.reduce((y, o) => lerp(o.y, y, smoothstep(10, 26, Math.hypot(x - o.x, z - o.z))), wild(x, z));
     const flat = grounds.reduce((y, o) => lerp(o.y, y, smoothstep(o.level, o.level + 32, Math.hypot(x - o.x, z - o.z))), y);
-    return post.reduce((y, o) => { const r = levelRadius("station"); return lerp(o.y, y, smoothstep(r, r + 26, Math.hypot(x - o.x, z - o.z))); }, flat);
+    return post.reduce((y, o) => { const r = levelRadius(outpost!); return lerp(o.y, y, smoothstep(r, r + 26, Math.hypot(x - o.x, z - o.z))); }, flat);
   };
 
   /** Pierwszy punkt w podanej odległości od brzegu, licząc od środka w stronę morza. */
@@ -265,7 +282,7 @@ function createField(options: FieldOptions): Field {
   const ruins = grounds.map((o) => { const { kind } = siteAt(o.site); return createRuin(kind, o.site, ruinOrigin(kind, world(o), o.turn), o.turn, o.y); });
   return {
     ...options, center, ruins,
-    stations: post.map((o) => createRuin("station", -1, ruinOrigin("station", world(o), o.turn), o.turn, o.y)),
+    stations: post.map((o) => createRuin(outpost!, -1, ruinOrigin(outpost!, world(o), o.turn), o.turn, o.y)),
     mounds: entrances.map((o) => createRuin(siteAt(o.site).kind, o.site, world(o), o.turn, o.y)),
     shapeAt: (x, z) => shape(x - center.x, z - center.z),
     shoreAt: (x, z) => shoreAt(x - center.x, z - center.z),

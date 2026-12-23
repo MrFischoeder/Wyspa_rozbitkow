@@ -44,6 +44,11 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsRefinery: "Stań przy rafinerii.",
   needsCode: "Sejf ma zamek szyfrowy. Szyfr zna wojsko, poszukaj go w papierach z bunkrów.",
   needsPot: "Potrzebne jest gliniane naczynie, wiadro albo kanister.",
+  tribalLand: "Tubylcy nie pozwalają niczego budować na swojej wyspie.",
+  tribeAngry: "Osada jest na ciebie zła. Połóż dary na kamieniu przed wejściem.",
+  giftToday: "Dziś już dostali od ciebie dar. Przyjdź jutro.",
+  fedToday: "Dzisiejsza miska już zjedzona. Przyjdź jutro.",
+  weaponOut: "Z bronią w ręce nikt z tobą nie porozmawia. Schowaj ją.",
   needsVessel: "Nie masz wolnego naczynia na wodę. Zrób wiadro albo zjedz kokos i zachowaj skorupę.",
   needsCanister: "Nie masz pustego kanistra. Zrobisz go w kuźni.",
   wrongLiquid: "Do beczki wejdzie tylko jeden rodzaj płynu naraz.",
@@ -153,6 +158,11 @@ export function describe(event: GameEvent): string | null {
     case "moved": return event.firstVisit ? `Nowe miejsce: ${zoneAt(event.to).name}` : null;
     case "consumed": return `${items[event.itemId].restores?.hunger ? "Zjedzone" : "Użyte"}: ${items[event.itemId].name}`;
     case "attacked": return `Nocny atak: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}! Zdrowie −${event.amount}`;
+    case "tribeTrust": return `🤝 ${event.why === "greeting" ? "Przywitanie" : "Dar przyjęty"}. Zaufanie osady +${event.gained}`;
+    case "tribeFriend": return "🛖 Osada uważa cię za przyjaciela!";
+    case "tribeFed": return "🍲 Miska gulaszu z osadą. Od razu lepiej.";
+    case "tribeAngered": return "⚔️ Napaść na osadę! Teraz wszyscy są przeciwko tobie.";
+    case "tribePeace": return "🕊️ Osada przyjęła przeprosiny. Zaufanie trzeba zbudować od nowa.";
     case "creatureHit": return null;
     case "creatureSlain": return `${creatures[event.kind].icon} Pokonane: ${creatures[event.kind].name.toLowerCase()}`;
     case "attackAvoided": return `Nocą krążyło tu zwierzę: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}. Obóz je odstraszył.`;

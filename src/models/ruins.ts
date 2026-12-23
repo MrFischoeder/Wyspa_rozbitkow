@@ -1,18 +1,20 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry } from "three";
 import { createRng } from "../game/rng";
 import { palette as c } from "../world/palette";
-import { debrisOf, DOOR, ruinShape, slabTop, type RuinKind, type Slab, type Stuff } from "../world/ruins";
+import { debrisOf, DOOR, ruinShape, slabTop, type Outpost, type RuinKind, type Slab, type Stuff } from "../world/ruins";
 import { merge, part } from "./mesh";
 import { createCannon } from "./sites";
+import { isVillageProp, villageProp } from "./village";
 
 /** Kolory: ściana, jej ciemniejsza odmiana i góra bryły. */
 type Tones = readonly [wall: number, alt: number, top: number];
-const drift: Tones = [c.ash, c.ashDark, c.ashSand], plate: Tones = [c.rust, c.wreckSteel, c.ash];
-const tones: Record<RuinKind | "station", Record<Stuff, Tones>> = {
-  station: { stone: [c.concrete, c.concreteDark, c.ashSand], stoneDark: [c.concreteDark, c.concrete, c.ashSand], steps: [c.concrete, c.concreteDark, c.concrete], rubble: [c.concreteDark, c.ash, c.ashSand], metal: plate, ash: drift },
-  temple: { stone: [c.temple, c.templeDark, c.moss], stoneDark: [c.templeDark, c.temple, c.moss], steps: [c.temple, c.templeDark, c.temple], rubble: [c.templeDark, c.moss, c.moss], metal: plate, ash: drift },
-  fort: { stone: [c.fort, c.fortDark, c.fortDark], stoneDark: [c.fortDark, c.fort, c.fort], steps: [c.fort, c.fortDark, c.fort], rubble: [c.fortDark, c.fort, c.moss], metal: plate, ash: drift },
-  bunker: { stone: [c.concrete, c.concreteDark, c.moss], stoneDark: [c.concreteDark, c.concrete, c.concreteDark], steps: [c.concrete, c.concreteDark, c.concrete], rubble: [c.concreteDark, c.concrete, c.moss], metal: plate, ash: drift },
+const drift: Tones = [c.ash, c.ashDark, c.ashSand], plate: Tones = [c.rust, c.wreckSteel, c.ash], reed: Tones = [c.bambooDry, c.thatchDark, c.thatchDark];
+const tones: Record<RuinKind | Outpost, Record<Stuff, Tones>> = {
+  station: { stone: [c.concrete, c.concreteDark, c.ashSand], stoneDark: [c.concreteDark, c.concrete, c.ashSand], steps: [c.concrete, c.concreteDark, c.concrete], rubble: [c.concreteDark, c.ash, c.ashSand], metal: plate, ash: drift, wicker: reed },
+  village: { stone: [c.sail, c.fort, c.moss], stoneDark: [c.fortDark, c.fort, c.fort], steps: [c.fortDark, c.fort, c.fortDark], rubble: [c.fort, c.fortDark, c.moss], metal: plate, ash: drift, wicker: reed },
+  temple: { stone: [c.temple, c.templeDark, c.moss], stoneDark: [c.templeDark, c.temple, c.moss], steps: [c.temple, c.templeDark, c.temple], rubble: [c.templeDark, c.moss, c.moss], metal: plate, ash: drift, wicker: reed },
+  fort: { stone: [c.fort, c.fortDark, c.fortDark], stoneDark: [c.fortDark, c.fort, c.fort], steps: [c.fort, c.fortDark, c.fort], rubble: [c.fortDark, c.fort, c.moss], metal: plate, ash: drift, wicker: reed },
+  bunker: { stone: [c.concrete, c.concreteDark, c.moss], stoneDark: [c.concreteDark, c.concrete, c.concreteDark], steps: [c.concrete, c.concreteDark, c.concrete], rubble: [c.concreteDark, c.concrete, c.moss], metal: plate, ash: drift, wicker: reed },
 };
 /** Bok płyty, na jakie dzielą się ściany, w metrach. */
 const PANEL = 5, COURSE = 3.4;
@@ -20,7 +22,7 @@ const PANEL = 5, COURSE = 3.4;
 const box = (w: number, h: number, d: number, color: number, at: [number, number, number], turn = 0) => part(new BoxGeometry(w, h, d), color, { at, rotate: [0, turn, 0] });
 
 /** Cała ruina jako jedna siatka. Bryły są te same, po których chodzi postać. */
-export function createRuinModel(kind: RuinKind | "station"): BufferGeometry {
+export function createRuinModel(kind: RuinKind | Outpost): BufferGeometry {
   const { slabs, props, door } = ruinShape(kind), look = tones[kind], rng = createRng(kind.length * 31 + 7);
   const positions: number[] = [], colors: number[] = [], color = new Color(), other = new Color();
   type Vertex = [number, number, number];
@@ -30,8 +32,9 @@ export function createRuinModel(kind: RuinKind | "station"): BufferGeometry {
     for (const v of [a, b, d, a, d, e]) { positions.push(...v); colors.push(color.r, color.g, color.b); }
   };
   /** Czy punkt chowa się w innej bryle, więc płyty i tak by nie było widać. */
-  const buried = (self: Slab, x: number, y: number, z: number) => slabs.some((o) => o !== self && Math.abs(x - o.x) < o.w / 2 && Math.abs(z - o.z) < o.d / 2 && y > o.base && y < slabTop(o, x, z));
+  const buried = (self: Slab, x: number, y: number, z: number) => slabs.some((o) => o !== self && !o.bare && Math.abs(x - o.x) < o.w / 2 && Math.abs(z - o.z) < o.d / 2 && y > o.base && y < slabTop(o, x, z));
   for (const o of slabs) {
+    if (o.bare) continue;
     const [wall, alt, roof] = look[o.stuff], x0 = o.x - o.w / 2, x1 = o.x + o.w / 2, z0 = o.z - o.d / 2, z1 = o.z + o.d / 2, sloped = o.gx !== 0 || o.gz !== 0;
     // Boki, płyta po płycie. Dolny rząd jest ciemniejszy od wilgoci.
     for (const [ax, az, bx, bz] of [[x0, z1, x1, z1], [x1, z1, x1, z0], [x1, z0, x0, z0], [x0, z0, x0, z1]] as const) {
@@ -79,7 +82,8 @@ export function createRuinModel(kind: RuinKind | "station"): BufferGeometry {
   for (const stone of debrisOf(kind)) parts.push(box(stone.size * 1.5, stone.size, stone.size * 1.2, rng() < 0.5 ? wall : alt, [stone.x, stone.size * 0.4, stone.z], stone.turn));
   for (const prop of props) {
     const at: [number, number, number] = [prop.x, prop.y, prop.z], rotate: [number, number, number] = [0, prop.turn, 0];
-    if (prop.kind === "cannon") parts.push(createCannon().scale(1.7, 1.7, 1.7).rotateY(prop.turn).translate(...at));
+    if (isVillageProp(prop.kind)) parts.push(...villageProp(prop.kind).map((one) => one.rotateY(prop.turn).translate(...at)));
+    else if (prop.kind === "cannon") parts.push(createCannon().scale(1.7, 1.7, 1.7).rotateY(prop.turn).translate(...at));
     else if (prop.kind === "gun") parts.push(part(new CylinderGeometry(0.42, 0.55, 8, 8), c.iron, { at: [prop.x, prop.y + 0.3, prop.z + 3.4], rotate: [Math.PI / 2 - 0.1, 0, 0] }), box(6, 1.5, 0.2, c.darkness, [prop.x, prop.y, prop.z + 1.02]));
     else if (prop.kind === "well") parts.push(part(new CylinderGeometry(0.9, 0.9, 0.06, 10), c.waterFar, { at: [prop.x, prop.y + 0.02, prop.z], rotate }));
     else if (prop.kind === "antenna") {

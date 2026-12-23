@@ -7,11 +7,13 @@ import type { Point } from "./hex";
 
 export type RuinKind = Exclude<SiteKind, "cave">;
 /** Wszystko, co jest zbudowane z brył. Stacja badawcza nie ma podziemi, więc nie jest miejscem z listy `sites`. */
-export type Structure = SiteKind | "station";
+export type Structure = SiteKind | "station" | "village";
+/** Bryły bez podziemi, każda z własnym losowaniem miejsca. */
+export type Outpost = "station" | "village";
 export const isRuin = (kind: string): kind is RuinKind => kind === "temple" || kind === "fort" || kind === "bunker";
 
 /** Z jakiego materiału jest bryła. Kolor dobiera model. */
-export type Stuff = "stone" | "stoneDark" | "steps" | "rubble" | "metal" | "ash";
+export type Stuff = "stone" | "stoneDark" | "steps" | "rubble" | "metal" | "ash" | "wicker";
 
 /**
  * Prostopadłościan w układzie ruiny: x w prawo, z w stronę wyjścia, y od poziomu gruntu.
@@ -30,6 +32,8 @@ export interface Slab extends Point {
   stuff: Stuff;
   /** Wisi nad głową, więc nie da się na to wejść ani w to uderzyć. */
   over?: boolean;
+  /** Tylko zatrzymuje. Wygląd dodaje model, bo to nie jest zwykła bryła. */
+  bare?: boolean;
 }
 
 /** Jak daleko od środka układu są drzwi. Tyle samo co przy wejściach do jaskiń. */
@@ -48,7 +52,7 @@ interface Shape {
   /** Gdzie stoi sejsmograf. */
   gauge?: Point;
   /** Działa i inne ozdoby, które zajmują miejsce. */
-  props: readonly { kind: "cannon" | "gun" | "well" | "tooth" | "antenna" | "tank" | "sign"; x: number; z: number; y: number; turn: number }[];
+  props: readonly { kind: "cannon" | "gun" | "well" | "tooth" | "antenna" | "tank" | "sign" | "hut" | "hearth" | "loom" | "rack" | "block" | "garden" | "bell" | "cross" | "seat" | "giftStone" | "torch"; x: number; z: number; y: number; turn: number }[];
 }
 
 const slab = (x: number, z: number, w: number, d: number, top: number, more: Partial<Slab> = {}): Slab => ({ x, z, w, d, top, base: 0, gx: 0, gz: 0, stuff: "stone", ...more });
@@ -164,7 +168,56 @@ function station(): Shape {
   };
 }
 
-const shapes: Record<Structure, Shape> = { station: station(),  temple: temple(), fort: fort(), bunker: bunker(), cave: mound() };
+/** Chaty w osadzie: środek i kierunek drzwi (0 to +z, 1 to +x, 2 to -z, 3 to -x). Numery chat są w `tribe.ts`. */
+export const huts: readonly (Point & { way: 0 | 1 | 2 | 3 })[] = [
+  { x: 15, z: -8, way: 3 }, { x: -7, z: 15, way: 2 }, { x: 7, z: 15, way: 2 }, { x: -15, z: -8, way: 1 },
+  { x: -15, z: 0, way: 1 }, { x: -15, z: 8, way: 1 }, { x: 15, z: 8, way: 3 }, { x: 15, z: 0, way: 3 },
+];
+export const HUT = 2.5;
+/** Miejsce na ziemi, na którym leżą dary i przeprosiny, i koniec ścieżki od bramy. */
+export const GIFT_STONE = { x: 3.4, z: 30 };
+const waysOut = [[0, 1], [1, 0], [0, -1], [-1, 0]] as const;
+export const wayOutOf = (hut: number) => waysOut[huts[hut]!.way];
+
+/** Osada tubylców: osiem chat wokół ogniska, a za nimi ruiny kościoła misjonarzy. Przód jest od strony morza. */
+function village(): Shape {
+  const reed = { stuff: "wicker" as const }, high = 2.1, thin = 0.24, gap = 0.85, bare = { bare: true };
+  const hut = ({ x, z, way }: (typeof huts)[number]): Slab[] => {
+    const [ox, oz] = waysOut[way], walls: Slab[] = [];
+    for (const [wx, wz] of waysOut) {
+      const across = wz !== 0, at = HUT - thin / 2;
+      const wall = (from: number, to: number) => (across ? span(x + from, x + to, z + wz * at - thin / 2, z + wz * at + thin / 2, high, reed) : span(x + wx * at - thin / 2, x + wx * at + thin / 2, z + from, z + to, high, reed));
+      if (wx === ox && wz === oz) walls.push(wall(-HUT, -gap), wall(gap, HUT)); else walls.push(wall(-HUT, HUT));
+    }
+    return [...walls, slab(x, z, 6.4, 6.4, high + 1.2, { base: high, over: true, ...bare })];
+  };
+  const slabs: Slab[] = [
+    ...huts.flatMap(hut),
+    // Kościół: nawa z wyrwami w murach, prezbiterium z ołtarzem i kikut dzwonnicy.
+    span(-5.5, 5.5, -33, -16, 0.2, { stuff: "steps" }),
+    span(-5.5, -1.3, -16.8, -16, 5.4), span(1.3, 5.5, -16.8, -16, 4), span(-1.3, 1.3, -16.8, -16, 5, { base: 3.4, over: true }),
+    span(-5.5, -4.8, -21, -16.8, 4.4), span(-5.5, -4.8, -23.5, -21, 1.5), span(-5.5, -4.8, -29, -23.5, 3.6), span(-5.5, -4.8, -33, -29, 5),
+    span(4.8, 5.5, -19, -16.8, 3.2), span(4.8, 5.5, -24, -19, 1), span(4.8, 5.5, -28, -24, 4.2), span(4.8, 5.5, -33, -28, 5.4),
+    span(-4.8, 4.8, -33, -32.2, 6.6), span(-1.3, 1.3, -31.2, -30.2, 1.2, { stuff: "stoneDark" }),
+    span(5.5, 9, -19.6, -16, 6.8), span(6.1, 8.4, -19, -16.6, 7.6, { stuff: "stoneDark" }),
+    slab(7.6, -23, 3, 2.4, 0.9, { stuff: "rubble" }), slab(-7.4, -22, 2.4, 2.8, 0.7, { stuff: "rubble" }), slab(2.8, -26, 1.8, 1.4, 0.75, { stuff: "rubble" }),
+    // Plac: ognisko, krosno, pieniek, suszarka na ryby, dzwon, siedzisko wodza i kamień darów.
+    slab(0, 0, 1.7, 1.7, 0.7, bare), slab(-9.6, -4.1, 1.9, 0.5, 1.7, bare), slab(10.2, 4.1, 0.8, 0.8, 0.65, bare), slab(-14, 16, 3, 0.5, 1.8, bare),
+    slab(8.4, -12.6, 1.2, 1.2, 1.1, bare), slab(0, -9.6, 1.1, 0.8, 1.1, bare), slab(GIFT_STONE.x, GIFT_STONE.z, 1.5, 1.1, 0.75, bare),
+  ];
+  return {
+    slabs, bounds: { x: 0, z: -1, w: 42, d: 66 }, door: Infinity, loot: [],
+    props: [
+      ...huts.map(({ x, z, way }) => ({ kind: "hut" as const, x, z, y: 0, turn: (way * Math.PI) / 2 })),
+      { kind: "hearth", x: 0, z: 0, y: 0, turn: 0 }, { kind: "loom", x: -9.6, z: -4.1, y: 0, turn: 0 }, { kind: "block", x: 10.2, z: 4.1, y: 0, turn: 0 }, { kind: "rack", x: -14, z: 16, y: 0, turn: 0 },
+      { kind: "garden", x: 15.2, z: 15.8, y: 0, turn: 0 }, { kind: "bell", x: 8.4, z: -12.6, y: 0, turn: 0.4 }, { kind: "cross", x: 0, z: -32, y: 0, turn: 0 }, { kind: "seat", x: 0, z: -9.6, y: 0, turn: 0 },
+      { kind: "giftStone", ...GIFT_STONE, y: 0, turn: 0 },
+      ...([[-3.4, 21], [3.4, 21], [-5.4, -11], [5.4, -11]] as const).map(([x, z]) => ({ kind: "torch" as const, x, z, y: 0, turn: 0 })),
+    ],
+  };
+}
+
+const shapes: Record<Structure, Shape> = { station: station(), village: village(), temple: temple(), fort: fort(), bunker: bunker(), cave: mound() };
 export const ruinShape = (kind: Structure): Shape => shapes[kind];
 
 /** Przedsionek: tyle metrów za drzwiami da się wejść, zanim zacznie się wnętrze z własnym układem. */
@@ -176,7 +229,7 @@ const hollow = ({ slabs, door }: Shape): Slab[] => slabs.filter((o) => !o.over).
   return [{ ...o, z: (z0 + back) / 2, d: back - z0 }, { ...o, x: (x0 - PORCH.half) / 2, w: -PORCH.half - x0, z: (back + z1) / 2, d: z1 - back }, { ...o, x: (x1 + PORCH.half) / 2, w: x1 - PORCH.half, z: (back + z1) / 2, d: z1 - back }];
 });
 /** Tyle metrów wokół środka obrysu grunt pod ruiną jest równy. */
-export const levelRadius = (kind: RuinKind | "station") => { const { w, d } = shapes[kind].bounds; return Math.hypot(w, d) * 0.46; };
+export const levelRadius = (kind: RuinKind | Outpost) => { const { w, d } = shapes[kind].bounds; return Math.hypot(w, d) * 0.46; };
 
 /** Wysokość góry bryły w punkcie, w układzie ruiny. */
 export const slabTop = (o: Slab, x: number, z: number) => o.top + o.gx * (x - o.x) + o.gz * (z - o.z);
@@ -263,6 +316,15 @@ export function createRuin(kind: Structure, site: number, { x: cx, z: cz }: Poin
 }
 /** Miejsce sejsmografu w stacji badawczej. */
 export const gaugeOf = ({ kind, toWorld }: Ruin): Point | null => { const { gauge } = shapes[kind]; return gauge ? toWorld(gauge.x, gauge.z) : null; };
+/** Miejsce w układzie osady: `along` w stronę morza, `side` w bok. */
+const inVillage = ({ x, z, turn }: Ruin, p: Point) => { const dx = p.x - x, dz = p.z - z; return { along: dx * Math.sin(turn) + dz * Math.cos(turn), side: dx * Math.cos(turn) - dz * Math.sin(turn) }; };
+/** Ścieżka z bramy osady do morza. Nic na niej nie rośnie. */
+export const onPath = (ruin: Ruin, p: Point) => { const { along, side } = inVillage(ruin, p); return ruin.kind === "village" && Math.abs(side) < 2.4 && along > 20 && along < 90; };
+/** Jak bardzo udeptana jest ziemia: 1 na placu i ścieżce, 0 w lesie. */
+export function troddenAt(ruin: Ruin, p: Point): number {
+  const { along, side } = inVillage(ruin, p), fade = (away: number, soft: number) => Math.max(0, Math.min(1, 1 - away / soft));
+  return Math.max(fade(Math.hypot(side * 0.95, along + 1) - 19, 7), along > 0 && along < 75 ? fade(Math.abs(side) - 1.6, 2) : 0) * 0.9;
+}
 /** Miejsce na ziemi tuż przed ruiną. */
 export const inFrontOf = ({ kind, toWorld }: Ruin): Point => { const { x, z, d } = shapes[kind].bounds; return toWorld(x, z + d / 2 + 6); };
 
@@ -288,11 +350,11 @@ export function stranded(ruin: Ruin, p: Point): boolean {
 }
 
 /** Porozrzucane kamienie wokół murów, tylko do oglądania. */
-export function debrisOf(kind: RuinKind | "station"): { x: number; z: number; size: number; turn: number }[] {
+export function debrisOf(kind: RuinKind | Outpost): { x: number; z: number; size: number; turn: number }[] {
   const { slabs, bounds } = shapes[kind], rng = createRng(kind.length * 97 + 3), found: { x: number; z: number; size: number; turn: number }[] = [];
   for (let attempt = 0; attempt < 400 && found.length < 34; attempt++) {
     const x = bounds.x + (rng() - 0.5) * bounds.w, z = bounds.z + (rng() - 0.5) * bounds.d, size = 0.25 + rng() * 0.35;
-    const close = Math.min(...slabs.filter((o) => !o.over && o.top > 2).map((o) => Math.hypot(Math.max(0, Math.abs(x - o.x) - o.w / 2), Math.max(0, Math.abs(z - o.z) - o.d / 2))));
+    const close = Math.min(...slabs.filter((o) => !o.over && o.top > 2 && o.stuff !== "wicker").map((o) => Math.hypot(Math.max(0, Math.abs(x - o.x) - o.w / 2), Math.max(0, Math.abs(z - o.z) - o.d / 2))));
     if (close > 0.3 && close < 3 && !(Math.abs(x) < 5 && z > 0)) found.push({ x, z, size, turn: rng() * 3 });
   }
   return found;

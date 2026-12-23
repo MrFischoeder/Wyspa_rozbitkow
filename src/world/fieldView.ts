@@ -191,7 +191,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   };
   let field: Land | Interior | Underwater, walker: Walker, meshes: ItemMeshes, land: Group | null = null;
 
-  const camp = createCampView();
+  const camp = createCampView(isles.stations.filter(({ kind }) => kind === "village").map(({ x, y, z }) => ({ x, y: y + 0.6, z })));
   scene.add(camp.object);
   let carried: LightSource | null = null, inHand = "", floating = false;
   const archipelago: LandView = createLandView(isles);

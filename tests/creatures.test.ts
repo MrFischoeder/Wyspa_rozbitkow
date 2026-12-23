@@ -48,7 +48,7 @@ describe("walka", () => {
     expect(vigor(state, boar)).toBeLessThan(100);
   });
   it("niegroźnego stworzenia nie da się uderzyć, a pokonanego nie da się bić dalej", () => {
-    for (const kind of kinds.filter((id) => !creatures[id].threat)) expect(rejection(hitCreature(game(), { id: 0, kind }))).toBe("alreadyGathered");
+    for (const kind of kinds.filter((id) => !creatures[id].threat && !creatures[id].folk)) expect(rejection(hitCreature(game(), { id: 0, kind }))).toBe("alreadyGathered");
     const { result } = slay(game(), boar);
     expect(rejection(hitCreature(result.state, boar))).toBe("alreadyGathered");
     expect(eventsOf(result, "itemFound").map(({ itemId }) => itemId)).toEqual(["meat", "hide"]);

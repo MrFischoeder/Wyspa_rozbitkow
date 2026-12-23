@@ -1,3 +1,5 @@
+import { gifts, TRIBE } from "../game/data/tribe";
+import { giftsOf, isFriend } from "../game/tribe";
 import { armourSlots, isArmour, isHeavy, protection } from "../game/armour";
 import { conditionOf, honeProblem, mendNeeds, mendProblem, wearsOut, worthMending } from "../game/upkeep";
 import { chapters, pageIds, pages, type ChapterId } from "../game/data/story";
@@ -64,6 +66,11 @@ export interface PanelActions {
   /** Radiostacja o tym numerze: nasłuch i wezwanie pomocy, które kończy grę. */
   listen(index: number): void;
   listenProblem(index: number): Rejection | null;
+  /** Dary i gościna w osadzie tubylców. */
+  giveProblem(id: ItemId): Rejection | null;
+  give(id: ItemId): void;
+  feastProblem(): Rejection | null;
+  feast(): void;
   callRescue(index: number): void;
   callProblem(index: number): Rejection | null;
   sailHome(): void;
@@ -92,6 +99,8 @@ export interface Panel {
   isOpen(): boolean;
   /** Z podaną zakładką albo tą, która była ostatnio. */
   open(tab?: Tab): void;
+  /** Co mówi osoba, z którą gracz rozmawia. */
+  speak(words: { name: string; role: string; line: string }): void;
   close(): void;
   /** Odświeża treść, jeśli panel jest otwarty. */
   update(state: GameState): void;
@@ -99,7 +108,7 @@ export interface Panel {
 
 /** Radio nie ma własnej zakładki: otwiera się z plecaka albo przy radiostacji. */
 export type Opening = "wall" | "door" | "window";
-export type Tab = "craft" | "boats" | "bag" | "radio" | "cook" | "journal";
+export type Tab = "craft" | "boats" | "bag" | "radio" | "cook" | "journal" | "tribe";
 const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["materials", "Materiały"], ["building", "Obóz"], ["stations", "Warsztaty"], ["storage", "Skrzynie i meble"], ["traps", "Pułapki"], ["food", "Jedzenie"]];
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -430,7 +439,24 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     body.append(again);
   };
 
-  const ofBag = () => tab === "radio" || tab === "cook" || tab === "journal";
+  const ofBag = () => tab === "radio" || tab === "cook" || tab === "journal" || tab === "tribe";
+  /** Rozmowa w osadzie: słowa, zaufanie, dary i gościna. */
+  let words: { name: string; role: string; line: string } | null = null;
+  const drawTribe = (s: GameState) => {
+    if (words) body.append(make("h3", "", `🛖 ${words.name}`), make("p", "lead", `${words.role.charAt(0).toUpperCase()}${words.role.slice(1)}`), make("article", "page", make("blockquote", "polish", words.line)));
+    const { trust, angry } = s.tribe, bar = make("div", "trust"), fill = make("i");
+    fill.style.width = `${trust}%`;
+    bar.append(fill);
+    bar.setAttribute("role", "img");
+    bar.setAttribute("aria-label", `Zaufanie osady ${Math.round(trust)} na ${TRIBE.most}`);
+    body.append(make("h3", "", `🤝 Zaufanie ${Math.round(trust)}/${TRIBE.most}`), bar, make("p", "lead", angry ? "Osada jest na ciebie zła." : isFriend(s) ? "Uważają cię za przyjaciela." : `Od ${TRIBE.friend} uznają cię za przyjaciela. Przynoś dary, jeden dziennie.`));
+    if (isFriend(s)) body.append(row("🍲", "Zjedz z nami", "Miska gulaszu z garnka na placu, raz dziennie.", [], [button("feast", "Zjedz", () => actions.feast(), actions.feastProblem())]));
+    const list = giftsOf(s);
+    body.append(make("h3", "", "🎁 Dar"));
+    if (!list.length) body.append(make("p", "lead", "Nie masz przy sobie nic, co by ich ucieszyło. Lubią perły, złoto, skóry, tkaniny, owoce i dobre jedzenie."));
+    else if (actions.giveProblem(list[0]!) === "giftToday") body.append(make("p", "lead", "Dzisiejszy dar już przyjęli. Wróć jutro."));
+    else for (const id of list) body.append(row(items[id].icon, `${items[id].name} × ${countItem(s, id)}`, `Zaufanie +${gifts[id]}`, [], [button(`give-${id}`, "Podaruj", () => actions.give(id), actions.giveProblem(id))]));
+  };
   /** Dziennik: strony według ludzi, którzy byli tu przed graczem. Czego nie umie przeczytać, widzi jako znaki albo po hiszpańsku. */
   const drawJournal = (s: GameState) => {
     body.append(make("p", "lead", s.journal.length ? `Znalezione strony: ${s.journal.length} z ${pageIds.length}.` : "Na razie pusty. Ślady tych, którzy byli tu wcześniej, leżą na plażach, w świątyniach, w fortach, w bunkrach i pod wulkanem."));
@@ -454,7 +480,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     for (const name of ["bag", "craft", "boats"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === (ofBag() ? "bag" : tab)));
     body.setAttribute("aria-labelledby", `tab-${ofBag() ? "bag" : tab}`);
     body.replaceChildren();
-    ({ craft: drawCraft, boats: drawBoats, bag: drawBag, radio: drawRadio, cook: drawCook, journal: drawJournal })[tab](state);
+    ({ craft: drawCraft, boats: drawBoats, bag: drawBag, radio: drawRadio, cook: drawCook, journal: drawJournal, tribe: drawTribe })[tab](state);
     body.scrollTop = top;
     if (focused) body.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
   }
@@ -470,6 +496,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   window.addEventListener("keydown", (e) => { if (e.code === "Escape") close(); });
   return {
     isOpen: () => !root.hidden,
+    speak(next) { words = next; },
     open(next) {
       if (next && next !== tab) { tab = next; body.scrollTop = 0; }
       root.hidden = false;

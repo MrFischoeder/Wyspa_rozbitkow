@@ -5,6 +5,8 @@ import { PACE, type Animal } from "./creatures";
 
 /** Najwyżej tylu przedstawicieli jednego gatunku widać naraz. */
 const MOST = 14;
+/** Człowiek leży na wznak, a nie jak pokonane zwierzę. */
+const LYING = { pitch: -Math.PI / 2, up: 0.32 };
 
 /** Wspólny materiał: kończyny ruszają się w shaderze, rany migają na czerwono, a oczy świecą. */
 function createSkin(): MeshLambertMaterial {
@@ -71,6 +73,7 @@ export function createCreatureView(): CreatureView {
         helper.position.set(one.x + Math.sin(one.heading) * thrust, ground + one.lift * (1 - dying) + bob + dying * 0.12 - Math.max(0, one.mood === "dead" ? one.time - PACE.dead + 0.9 : 0) * 0.6, one.z + Math.cos(one.heading) * thrust);
         // Pokonane przewraca się na bok i po chwili znika pod ziemią. Szkielet i mumia padają na twarz.
         helper.rotation.set(one.mood === "alert" && !still ? -0.12 : swing > 0.6 ? 0.2 : -(one.pitch ?? 0) - (one.y !== undefined && one.mood === "chase" ? 0.12 : 0), one.heading, dying * (Math.PI / 2) * (one.spawn.id % 2 ? 1 : -1), "YXZ");
+        if (one.asleep) { helper.position.y = ground + LYING.up; helper.position.x += Math.sin(one.heading) * 0.85; helper.position.z += Math.cos(one.heading) * 0.85; helper.rotation.set(LYING.pitch, one.heading, 0, "YXZ"); }
         helper.scale.setScalar(kind === "reefShark" ? 1.55 : kind === "dolphin" ? 1.25 : 1);
         helper.updateMatrix();
         mesh.setMatrixAt(i, helper.matrix);
@@ -79,7 +82,7 @@ export function createCreatureView(): CreatureView {
         else gait.setXYZ(i, wings ? now * 15 + one.spawn.id : one.stride, dying ? 0 : wings ? 0.8 : flies ? 0 : Math.min(1, one.speed / 0.8), one.hurt);
         mesh.count++;
         if (one.aware > 0.02 && one.mood !== "dead" && one.y === undefined && signs.count < 40) {
-          helper.position.set(one.x, ground + one.lift + (kind === "skeleton" || kind === "zombie" || kind === "mummy" ? 2.35 : 1.65), one.z);
+          helper.position.set(one.x, ground + one.lift + (kind === "skeleton" || kind === "zombie" || kind === "mummy" || creatures[kind].folk ? 2.35 : 1.65), one.z);
           helper.rotation.set(0, now * 2, 0);
           helper.scale.setScalar(0.5 + one.aware * 0.9);
           helper.scale.y *= 1.5;

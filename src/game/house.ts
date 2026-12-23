@@ -1,3 +1,4 @@
+import { isTribal } from "./data/tribe";
 import type { ItemId } from "./data/items";
 import { WORK } from "./data/balance";
 import { cellCenter, cellUnder, costOf, edgeKind, isWeaker, LEVELS, madeOf, materialOf, piecesOf, pieceType, planProblem, ROOM, tidy, toPlan, type Level, type Piece } from "./plan";
@@ -49,6 +50,7 @@ export function placeHouse(state: GameState, plan: HousePlan, place: Omit<Place,
   return takeTurn(state, { work: WORK.stakeOut }, (turn) => {
     if (state.sailing !== null) return "atSea";
     if (state.site !== null) return "insideSite";
+    if (isTribal(state.zone)) return "tribalLand";
     if (planProblem(plan)) return "badPlan";
     turn.state.houses.push({ place: { zone: state.zone, x: place.x, z: place.z, turn: place.turn }, plan: tidy(plan), built: [] });
     join(turn.state.houses, turn.state.houses.length - 1);

@@ -482,7 +482,7 @@ Każdy krok to osobna wersja. Kolejność wynika z zależności: najpierw to, z 
 3. **(gotowe, v0.66.0) Rozwinięte gotowanie.** Trzy stopnie: ognisko z kijkiem (pieczenie po jednej rzeczy), trójnóg z garnkiem (zupy i gulasze) i kamienny piec (pieczenie i wędzenie na zapas).
 4. **(gotowe, v0.67.0) Zbiorniki na płyny.** Pusty kokos, wiadro, kanister, beczka drewniana i metalowa. Każdy ma pojemność i trzyma wodę albo paliwo, nigdy jedno na drugim.
 5. **(gotowe, v0.68.0) Pułapki.** Na lądzie wnyki i wilcze doły, w morzu klatki na homary i sieci. Łapią z czasem, trzeba je sprawdzać i naprawiać.
-6. **v0.69.0: osada tubylców na Wyspie Ognia.** Chaty, ogniska i ruiny kościoła polskich misjonarzy, dlatego mieszkańcy mówią po polsku.
+6. **(gotowe, v0.69.0) Osada tubylców na Wyspie Ognia.** Chaty, ogniska i ruiny kościoła polskich misjonarzy, dlatego mieszkańcy mówią po polsku.
    - Mają rytm dnia: jedzą, gotują, łowią, śpią w chatach. W niebezpieczeństwie bezbronni chowają się w chatach, a wojownicy bronią osady.
    - Na ich wyspie nie wolno budować, ale odwiedzać można.
    - Kto jest miły (schowana broń, przywitanie, podarunek), z tym chcą handlować. Kto zaatakuje, ma przeciwko sobie całą osadę. Pojednanie jest możliwe, ale drogie.

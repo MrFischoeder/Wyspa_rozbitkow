@@ -207,6 +207,8 @@ export interface GameState {
   hunted: Record<number, Hunted[]>;
   /** Zrobione kroki milowe. Odkrywają receptury. */
   milestones: MilestoneId[];
+  /** Stosunki z osadą na Wyspie Ognia. `gave` i `fed` to dzień ostatniego daru i ostatniej gościny. */
+  tribe: { trust: number; met: boolean; angry: boolean; gave?: number; fed?: number };
   /** Tratwy gracza. */
   boats: Raft[];
   /** Budowle działają tylko w pobliżu, patrz `isNear`. */
@@ -265,6 +267,7 @@ export function newGame(seed: number): GameState {
     inventory: START.items.map((slot) => ({ ...slot })),
     weather,
     milestones: [],
+    tribe: { trust: 0, met: false, angry: false },
     gathered: {},
     regrowing: [],
     hunted: {},

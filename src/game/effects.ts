@@ -22,6 +22,7 @@ import type { GameState, InventorySlot, Place } from "./state";
 // Zdarzenia i drobne zmiany stanu, z których składają się akcje.
 
 export type Rejection =
+  | "tribalLand" | "tribeAngry" | "giftToday" | "fedToday" | "weaponOut"
   | "gameOver" | "notWorn" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
   | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsVessel" | "needsCanister" | "wrongLiquid" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
@@ -35,6 +36,8 @@ export type DamageCause = HazardKind | CreatureId | "dark" | "sea" | "drowning" 
 /** Co się wydarzyło. Grafika i interfejs tylko na to reagują. */
 export type GameEvent =
   | { type: "actionRejected"; reason: Rejection }
+  | { type: "tribeTrust"; why: "greeting" | "gift"; gained: number }
+  | { type: "tribeFriend" | "tribeFed" | "tribeAngered" | "tribePeace" }
   /** Gracz przeszedł na inny heks. Nic to nie kosztuje. */
   | { type: "moved"; from: number; to: number; firstVisit: boolean }
   | { type: "siteEntered"; site: number }

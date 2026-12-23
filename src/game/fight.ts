@@ -39,6 +39,11 @@ export const dodge = (state: GameState): TurnResult => takeTurn(state, { stamina
 export function hitCreature(state: GameState, beast: Beast, { heavy = false, ambush = false, shot }: Blow = {}): TurnResult {
   const { threat } = creatures[beast.kind];
   return takeTurn(state, shot ? { underwater: true } : { work: FIGHT.work, stamina: heavy ? FIGHT.heavyStamina : FIGHT.stamina, underwater: true }, (turn) => {
+    if (creatures[beast.kind].folk) {
+      // Napaść na kogokolwiek z osady obraża całą osadę. Bezbronnych nie da się zranić: uciekają do chat.
+      if (!turn.state.tribe.angry) { turn.state.tribe = { ...turn.state.tribe, trust: 0, met: true, angry: true }; turn.events.push({ type: "tribeAngered" }); }
+      if (!threat) return;
+    }
     if (!threat || hurtOf(state, beast) >= threat.health) return "alreadyGathered";
     const next = turn.state, weapon = next.hand, power = shot ? shooters[shot.by]!.power * shot.pull * (ambush ? SHOOTING.ambush : 1) : ((weapon && items[weapon].strike) || FIST) * bite(heldTool(next)?.condition ?? 100) * (heavy ? FIGHT.heavy : 1) * (ambush ? FIGHT.ambush : 1);
     if (!shot && weapon && items[weapon].strike && items[weapon].stack === 1) useTool(turn, weapon, heavy ? 2 : 1);

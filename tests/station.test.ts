@@ -11,7 +11,7 @@ describe.each(seeds(8))("stacja badawcza, świat %i", (seed) => {
   const land = createLand(seed), [ruin] = land.stations, items = scatterField(land, CRATER_ZONE), walker = createWalker(land, items);
   const { bounds, loot } = ruinShape("station"), middle = ruin!.toWorld(bounds.x, bounds.z);
   it("stoi u stóp wulkanu, na lądzie i na równym", () => {
-    expect(land.stations).toHaveLength(1);
+    expect(land.stations.map(({ kind }) => kind)).toEqual(["station", "village"]);
     const away = Math.hypot(middle.x - crater.x, middle.z - crater.z);
     expect(away).toBeGreaterThan(VOLCANO.rim + 80);
     expect(depthInZone(CRATER_ZONE, middle)).toBeGreaterThan(20);
