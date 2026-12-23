@@ -1,8 +1,9 @@
 import { type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight } from "three";
-import type { StationId } from "../game/data/recipes";
+import type { BuildingId } from "../game/data/recipes";
 import type { GameState, Place, Position } from "../game/state";
 import { createRaft } from "../models/boats";
-import { stationModels } from "../models/stations";
+import { stageOf } from "../game/growth";
+import { createCropRows, stationModels } from "../models/stations";
 import { storeModels } from "../models/stores";
 import { merge } from "../models/mesh";
 import { createCampfire, createFlames, createShelter } from "../models/camp";
@@ -23,10 +24,12 @@ export interface CampView {
   update(now: number, dark: number, player: Point, still: boolean): void;
 }
 
+const buildingModels: Record<BuildingId, () => BufferGeometry> = { shelter: createShelter, campfire: createCampfire, ...stationModels };
+
 export function createCampView(): CampView {
   const object = new Group(), standing = new Group();
   const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true }), glow = new MeshBasicMaterial({ vertexColors: true });
-  const shelter = createShelter(), campfire = createCampfire(), flames = createFlames();
+  const flames = createFlames();
   // Światło istnieje cały czas, bo dodanie go później zmusiłoby telefon do przebudowy shaderów.
   const light = new PointLight(palette.flame, 0, 22, 1.4);
   object.add(standing, light);
@@ -34,7 +37,7 @@ export function createCampView(): CampView {
   /** Siatki łodzi zależą od gry, więc powstają na nowo przy każdej zmianie. */
   const hulls: BufferGeometry[] = [];
   let stored: { geometry: BufferGeometry; ground: number } | null = null;
-  const stations: Partial<Record<StationId, BufferGeometry>> = {}, boxes = { basket: storeModels.basket(), chest: storeModels.chest() };
+  const shapes: Partial<Record<BuildingId, BufferGeometry>> = {}, rows: Record<string, BufferGeometry> = {}, boxes = { basket: storeModels.basket(), chest: storeModels.chest() };
 
   const put = (geometry: BufferGeometry, place: Place, field: Ground, look: MeshLambertMaterial | MeshBasicMaterial = material) => {
     const mesh = new Mesh(geometry, look);
@@ -54,13 +57,19 @@ export function createCampView(): CampView {
       for (const old of hulls.splice(0)) old.dispose();
       fires = [];
       if (field.place !== "land") return;
-      for (const building of state.buildings) {
-        if (building.id === "shelter") put(shelter, building, field);
-        else if (building.id !== "campfire") put(stations[building.id] ??= stationModels[building.id](), building, field);
-        else {
-          put(campfire, building, field);
-          fires.push(put(flames, building, field, glow));
-        }
+      // Wszystkie budowle to jedna siatka, bo rozbudowany obóz ma ich kilkanaście. Osobno są tylko płomienie, bo się ruszają.
+      if (state.buildings.length > 0) {
+        const placed = (geometry: BufferGeometry, { x, z, turn }: Place) => geometry.clone().rotateY(turn).translate(x, Math.max(0, field.heightAt(x, z)), z);
+        const geometry = merge(state.buildings.flatMap((building) => {
+          const { id, crop } = building;
+          if (id === "campfire") fires.push(put(flames, building, field, glow));
+          const parts = [placed(shapes[id] ??= buildingModels[id](), building)];
+          if (crop) parts.push(placed(rows[`${crop.kind}${stageOf(crop)}`] ??= createCropRows(crop.kind, stageOf(crop)), building));
+          return parts;
+        })), mesh = new Mesh(geometry, material);
+        mesh.castShadow = mesh.receiveShadow = true;
+        hulls.push(geometry);
+        standing.add(mesh);
       }
       // Wszystkie pojemniki to jedna siatka. Te z piętra są na końcu, więc wystarczy ich nie dorysować.
       if (state.stores.length > 0) {

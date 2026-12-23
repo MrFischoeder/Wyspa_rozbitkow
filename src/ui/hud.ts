@@ -1,3 +1,4 @@
+import { crops } from "../game/data/crops";
 import { animals } from "../game/data/animals";
 import { items, type ItemId } from "../game/data/items";
 import { DIVE, SLOTS } from "../game/data/balance";
@@ -31,6 +32,9 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsKitchen: "Stań przy kuchni.",
   needsDryer: "Stań przy suszarni.",
   needsSmokehouse: "Stań przy wędzarni.",
+  needsComposter: "Stań przy kompostowniku.",
+  needsWater: "Nie masz wody. Nabierz jej do naczynia albo wykop studnię obok.",
+  wellEmpty: "Studnia jest pusta. Woda przybywa o świcie.",
   collectorEmpty: "Zbieracz jest pusty. Woda przybywa o świcie.",
   alreadyBuilt: "To już stoi obok.",
   notOnBeach: "Tratwę buduje się przy samej wodzie.",
@@ -82,6 +86,8 @@ export function describe(event: GameEvent): string | null {
     case "nightFell": return "🌙 Zapadła noc.";
     case "exhausted": return event.stat === "energy" ? "⚡ Opadasz z sił! Idziesz powoli i nie dasz rady pracować." : event.stat === "hunger" ? "🍖 Głodujesz! Tracisz zdrowie." : "💧 Usychasz z pragnienia! Tracisz zdrowie.";
     case "nothingFound": return "Tym razem się nie udało.";
+    case "planted": return `🌱 Posadzone: ${crops[event.kind].name.toLowerCase()}${event.compost ? " z kompostem" : ""}. Podlewaj codziennie.`;
+    case "bedsWatered": return "💧 Grządki podlane do rana.";
     case "drank": return event.thirst >= 1 ? `💧 Napojenie +${Math.round(event.thirst)}` : "Nie chce ci się pić.";
     case "moved": return event.firstVisit ? `Nowe miejsce: ${zoneAt(event.to).name}` : null;
     case "consumed": return `${items[event.itemId].restores?.hunger ? "Zjedzone" : "Użyte"}: ${items[event.itemId].name}`;

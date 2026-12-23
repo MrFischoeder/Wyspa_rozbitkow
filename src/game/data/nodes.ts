@@ -8,7 +8,7 @@ export type NodeKind = "palm" | "tree" | "mahogany" | "driftwood" | "stone" | "s
   // Przy wrakach na lądzie.
   | "suitcase" | "shipBox"
   // Leżą i rosną na ziemi.
-  | "stickPile" | "fiberPlant" | "bambooClump" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant"
+  | "stickPile" | "fiberPlant" | "bambooClump" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn"
   // Tylko na dnie morza.
   | "goldChest" | "airRack" | "divingGear" | "timber";
 
@@ -58,6 +58,9 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   bananaPlant: { name: "Bananowiec", action: "Zbierz", work: 15, effort: "light", gives: ["banana"], min: 2, max: 3, regrowDays: 10 },
   mangoTree: { name: "Drzewko mango", action: "Zbierz", work: 15, effort: "light", gives: ["mango"], min: 2, max: 3, regrowDays: 10 },
   pineapplePlant: { name: "Ananas", action: "Zerwij", work: 10, effort: "light", gives: ["pineapple"], min: 1, max: 2, regrowDays: 10 },
+  // Dzikie uprawy nie odrastają: dalej rosną już tylko w grządkach.
+  wildPotato: { name: "Dziki batat", action: "Wykop", work: 20, effort: "hard", gives: ["sweetPotato"], min: 2, max: 3, needs: "shovel" },
+  wildCorn: { name: "Dzika kukurydza", action: "Zerwij", work: 12, effort: "light", gives: ["corn"], min: 1, max: 2 },
   sailRoll: { name: "Zwój płótna", action: "Zabierz", work: 5, effort: "light", gives: ["sailcloth"], min: 1, max: 1 },
   tar: { name: "Smoła", action: "Zbierz", work: 15, effort: "light", gives: ["tar"], min: 1, max: 1 },
   urn: { name: "Urna", action: "Zajrzyj", work: 5, effort: "light", gives: ["rope", "tar", "torch"], min: 1, max: 1 },

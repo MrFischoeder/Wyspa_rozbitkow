@@ -4,6 +4,7 @@ import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { zoneAt } from "./data/zones";
 import { chance, changeStat, countIn, countItem, damage, hasLight, hasNearby, houseCover, isNight, isSheltered, randomInt, removeItem, takeFrom, useTool, type TurnResult } from "./effects";
+import { growGarden } from "./growth";
 import type { GameState } from "./state";
 import { rollWeather } from "./weather";
 
@@ -112,7 +113,9 @@ function dawn(turn: TurnResult): void {
   const roll = rollWeather(next.rng);
   next.rng = roll.rng;
   next.weather = roll.weather;
-  for (const one of next.buildings) if (one.id === "collector") one.water = Math.min(COLLECTOR.holds, (one.water ?? 0) + (roll.weather === "rain" || roll.weather === "storm" ? COLLECTOR.rain : COLLECTOR.dew));
+  const rainy = roll.weather === "rain" || roll.weather === "storm";
+  for (const one of next.buildings) if (one.id === "collector") one.water = Math.min(COLLECTOR.holds, (one.water ?? 0) + (rainy ? COLLECTOR.rain : COLLECTOR.dew));
+  growGarden(next.buildings, rainy);
   const thirst = changeStat(turn, "thirst", weathers[roll.weather].thirstBonus);
   turn.events.push({ type: "dayStarted", day: next.day, weather: roll.weather, thirst });
 }

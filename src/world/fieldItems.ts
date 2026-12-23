@@ -169,7 +169,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   }
   // Patyki i włóknista trawa. Przy miejscu startu zawsze leży ich dość na pierwsze narzędzia.
   const loose = createRng(field.seed * 53 + 29);
-  const litter = (kind: "stickPile" | "fiberPlant" | "stone" | "bambooClump" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant", count: number, apart: number, spot: () => Point, fits = (_: Point) => true, radius = 0) => {
+  const litter = (kind: "stickPile" | "fiberPlant" | "stone" | "bambooClump" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn", count: number, apart: number, spot: () => Point, fits = (_: Point) => true, radius = 0) => {
     for (let attempt = 0, placed = 0; attempt < 6000 && placed < count; attempt++) {
       const p = spot();
       if (!insideHex(p, 2) || !clear(p, false) || shore(p) < (kind === "reedBed" ? 3 : 9) || !fits(p) || near(p, 1.6 + radius).some((o) => o.kind !== "grass" && o.kind !== "flowers") || near(p, 4).some((o) => o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 0.9 + radius) || near(p, apart).some((o) => o.kind === kind)) continue;
@@ -197,6 +197,9 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   if (wild) litter("bananaPlant", 3, 60, anywhere, (p) => shore(p) > 24, 0.35);
   if (wild) litter("mangoTree", 3, 60, anywhere, (p) => shore(p) > 24, 0.4);
   litter("pineapplePlant", wild ? 2 : 3, 50, anywhere, (p) => shore(p) > 18);
+  // Sadzonki. W dżungli są bataty, na plaży kukurydza, a po trochu jest wszędzie.
+  litter("wildPotato", wild ? 4 : 2, 45, anywhere, (p) => shore(p) > 20);
+  litter("wildCorn", wild ? 2 : 4, 45, anywhere, (p) => shore(p) > 24);
   return items;
 }
 
@@ -213,7 +216,7 @@ export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | nu
 const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
-  "plane", "ship", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant",
+  "plane", "ship", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

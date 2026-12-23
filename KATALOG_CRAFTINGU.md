@@ -63,7 +63,12 @@ Każdy krok to osobna wersja gry. Obecne materiały (drewno, liść, lina, kamie
    - Zbieracz mieści 6 porcji. O świcie przybywają 4 w deszczowy dzień, a 1 w suchy. Dzięki niemu da się mieszkać na plaży.
    - Na początek są trzy owoce: banan, mango i ananas. Jest ich mało i psują się w nocy, więc warto je suszyć albo gotować.
    - Destylator, sól i garbarnia pominięte, bo zbieracz i wędzarnia dają to samo prościej.
-5. **K5. Uprawy i studnia.**
+5. **K5. Uprawy i studnia (v0.28.0, zrobione).** Grządka, podlewanie, kompost i studnia.
+   - Trzy uprawy: bataty, kukurydza i ananasy. Dzikie bataty i kukurydza nie odrastają, więc służą głównie jako sadzonki.
+   - Cztery grządki w obozie to najwyżej tyle jedzenia, ile gracz zjada, i tylko gdy podlewa je codziennie. To nagroda za rozbudowany obóz, a nie sposób na początek gry.
+   - Jedna porcja wody podlewa wszystkie grządki obok. Deszcz podlewa sam. Sucha ziemia spowalnia wzrost, ale roślina nie ginie.
+   - Studnia mieści 12 porcji i musi stać co najmniej 35 m od morza. Pompy, rynny i zraszacze czekają na metal i prąd (K6 i K8).
+   - Szklarnia, zagrody i pozostałe rośliny z katalogu odłożone, bo na razie nie dają niczego nowego w rozgrywce.
 6. **K6. Wraki na lądzie i metal.** Najpierw wraki z piłą, szczypcami i kluczem, potem metal, kuźnia, gwoździe, skrzynie i lepsze domy.
 7. **K7. Kadłub łodzi i silnik.**
 8. **K8. Prąd, radio i nawigacja.**

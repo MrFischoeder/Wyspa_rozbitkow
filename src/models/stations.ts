@@ -1,6 +1,8 @@
 import { BoxGeometry, type BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
+import type { CropId } from "../game/data/crops";
 import type { StationId } from "../game/data/recipes";
 import { palette as c } from "../world/palette";
+import { createCornPlant, createPineapple, createPotatoPlant } from "./plants";
 import { merge, part, roughen } from "./mesh";
 
 // Stanowiska pracy. Przód jest od strony +z, tak jak w skrzyniach.
@@ -89,4 +91,37 @@ function createSmokehouse(): BufferGeometry {
   ]);
 }
 
-export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, smokehouse: createSmokehouse };
+function createBed(): BufferGeometry {
+  return merge([
+    box(1.7, 0.2, 1.3, c.soil, [0, 0.14, 0]), ...[-0.4, 0, 0.4].map((z) => box(1.6, 0.09, 0.2, c.soilDark, [0, 0.27, z])),
+    ...[-1, 1].flatMap((side) => [box(1.84, 0.28, 0.07, c.plank, [0, 0.16, side * 0.68]), box(0.07, 0.28, 1.3, c.plankDark, [side * 0.88, 0.16, 0])]),
+    ...[-1, 1].flatMap((x) => [-1, 1].map((z) => box(0.1, 0.36, 0.1, c.trunkDark, [x * 0.88, 0.18, z * 0.68]))),
+  ]);
+}
+
+function createWell(): BufferGeometry {
+  return merge([
+    ...[0, 1, 2].flatMap((row) => Array.from({ length: 10 }, (_, i) => { const angle = ((i + (row % 2) / 2) / 10) * Math.PI * 2; return part(new BoxGeometry(0.5, 0.25, 0.26), (i + row) % 3 ? c.rock : c.rockDark, { at: [Math.sin(angle) * 0.78, 0.13 + row * 0.26, Math.cos(angle) * 0.78], rotate: [0, angle, 0] }); })),
+    part(new CylinderGeometry(0.68, 0.68, 0.04, 10), c.pond, { at: [0, 0.42, 0] }),
+    ...[-1, 1].map((x) => box(0.12, 2, 0.12, c.trunkDark, [x * 0.8, 1, 0])), pole(0.07, 1.7, c.trunk, [0, 1.45, 0], [0, 0, Math.PI / 2]), pole(0.12, 0.5, c.vine, [0, 1.45, 0], [0, 0, Math.PI / 2]), box(0.06, 0.32, 0.06, c.trunkDark, [0.98, 1.33, 0]),
+    ...[-1, 1].map((side) => box(2, 0.07, 0.75, c.thatch, [0, 2.12, side * 0.3], [side * 0.6, 0, 0])),
+    pole(0.015, 0.5, c.vine, [0.05, 1.2, 0]), part(new CylinderGeometry(0.16, 0.12, 0.24, 7), c.plank, { at: [0.05, 0.9, 0] }),
+  ]);
+}
+
+function createComposter(): BufferGeometry {
+  return merge([
+    ...[0.18, 0.45, 0.72].flatMap((y, i) => [-1, 1].flatMap((side) => [box(1.3, 0.17, 0.06, i % 2 ? c.plank : c.plankDark, [0, y, side * 0.6]), box(0.06, 0.17, 1.2, i % 2 ? c.plankDark : c.plank, [side * 0.64, y, 0])])),
+    ...[-1, 1].flatMap((x) => [-1, 1].map((z) => box(0.1, 0.95, 0.1, c.trunkDark, [x * 0.62, 0.47, z * 0.58]))),
+    part(roughen(new IcosahedronGeometry(0.6, 1), 0.08, 95), c.soil, { at: [0, 0.6, 0], scale: [0.95, 0.5, 0.88] }), ...[[0.2, 0.1], [-0.25, -0.12], [0, 0.32], [-0.1, 0.1]].map(([x, z], i) => box(0.24, 0.03, 0.12, i % 2 ? c.straw : c.palmLeaf, [x!, 0.89 - Math.hypot(x!, z!) * 0.3, z!], [0.2, i * 1.3, 0.2])),
+  ]);
+}
+
+/** Roślina w grządce na każdym etapie: rządki sadzonek, podrośnięte i dojrzałe. */
+export function createCropRows(kind: CropId, stage: number): BufferGeometry {
+  const one = stage === 0 ? merge([0, 1].map((i) => part(new ConeGeometry(0.05, 0.24, 3), c.jungleLeafLight, { at: [i ? 0.05 : -0.05, 0.1, 0], rotate: [0, 0, i ? -0.5 : 0.5] }))) : { sweetPotato: createPotatoPlant, corn: createCornPlant, pineapple: createPineapple }[kind]({ seed: 40 });
+  const size = stage === 0 ? 1 : (stage === 1 ? 0.5 : 0.85) * (kind === "corn" ? 0.8 : 0.85);
+  return merge([-0.5, 0, 0.5].flatMap((x) => [-0.32, 0.32].map((z) => one.clone().scale(size, size, size).rotateY(x * 7 + z * 3).translate(x, 0.27, z))));
+}
+
+export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, smokehouse: createSmokehouse, bed: createBed, well: createWell, composter: createComposter };

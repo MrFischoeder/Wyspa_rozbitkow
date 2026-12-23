@@ -1,4 +1,7 @@
 import "./ui/style.css";
+import { crops, WELL } from "./game/data/crops";
+import { drinkFromWell, emptyBed, harvest, isThirsty, plant, plantable, waterBeds } from "./game/garden";
+import { daysLeft, isRipe } from "./game/growth";
 import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, leaveSite, paddle, drawWater, stepOn, wait, walk } from "./game/actions";
 import { CAMP_RANGE, CLOCK, COLLECTOR, DIVE, LIGHT, SLEEP, TIRED_SPEED, WORK } from "./game/data/balance";
 import { gatherNodes, type NodeKind } from "./game/data/nodes";
@@ -8,7 +11,7 @@ import { islands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones
 import { wreckAt, wrecks } from "./game/data/wrecks";
 import { climbAboard, dive, holdBreath, swim } from "./game/diving";
 import { doze, nightRisk, sleepMinutes, sleepQuality, sleepsAtNight, sleepsPastDawn, wakesUp } from "./game/night";
-import { items } from "./game/data/items";
+import { items, type ItemId } from "./game/data/items";
 import { planCraft } from "./game/crafting";
 import { recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
 import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
@@ -56,7 +59,7 @@ const AT_HAND = 4.5;
 /** Z tak bliska otwiera się skrzynię. */
 const OPENING = 1.8;
 /** Ile miejsca zajmują budowle, w metrach od środka. */
-const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, workshop: 1.1, loom: 1, tailor: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, smokehouse: 0.9 };
+const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, workshop: 1.1, loom: 1, tailor: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, smokehouse: 0.9, bed: 1, well: 1.1, composter: 0.9 };
 /** Większa tratwa i tak wjedzie na brzeg, najwyżej wystaje trochę nad wodę. */
 const LARGEST_SPOT = 4;
 /** Tyle wnętrz i wraków naraz trzymamy w pamięci. */
@@ -265,6 +268,7 @@ function start(): void {
       if (text) hud.say(text);
       if (event.type === "damaged") hud.flash();
       if (event.type === "nightFell") hud.say(describeRisk(nightRisk(state)));
+      if (event.type === "dayStarted" && state.buildings.some(({ crop }) => crop)) showCamp();
       if (event.type === "foodRegrown") for (const key of event.zones) {
         if (!zones[key]) { outdated ||= key === placeKey(state); continue; }
         const left = new Set(state.gathered[key]), back = (before[key] ?? []).filter((id) => !left.has(id)).map((id) => worldId(key, id));
@@ -373,6 +377,7 @@ function start(): void {
       const way = inFront(), found = made.kind === "store" ? world.walker.storeSpot(player, way, stores[made.id].size) : world.walker.clearSpot(player, way, SIZE[made.id]);
       panel.close();
       if (!found) return hud.say("Za ciasno na budowę. Znajdź równe, wolne miejsce.");
+      if (made.id === "well" && isles.shoreAt(found.x, found.z) < WELL.inland) return hud.say("Za blisko morza, woda byłaby słona. Odejdź dalej w głąb wyspy.");
       // Wejście jest zwrócone do gracza.
       spot = { ...found, turn: Math.atan2(player.x - found.x, player.z - found.z) };
     }
@@ -388,11 +393,25 @@ function start(): void {
     view.lookAt(player, { x: player.x + x * Math.cos(aside) + z * Math.sin(aside), z: player.z + z * Math.cos(aside) - x * Math.sin(aside) });
   }
 
-  async function draw(index: number): Promise<void> {
+  /** Praca przy zbieraczu, studni albo grządce. */
+  async function tend(text: string, effort: number, index: number, run: () => TurnResult): Promise<void> {
     if (busy) return;
-    const result = await toil("Nabierasz wodę…", WORK.drink, () => drawWater(state, index), state.buildings[index]!);
-    if (result) apply(result);
+    const result = await toil(`${text}…`, effort, run, state.buildings[index]!);
+    if (result && apply(result)) showCamp();
   }
+  const sow = (index: number, kind: ItemId) => void tend("Sadzisz", WORK.garden, index, () => plant(state, index, kind));
+  /** Grządka, przy której stoi gracz: zbiory, podlewanie albo sadzenie. */
+  const gardenJob = (): { verb: string; detail: string; run: () => void } | null => {
+    const near = state.buildings.map((bed, index) => ({ bed, index, away: distanceTo(bed) })).filter(({ bed, away }) => bed.id === "bed" && away < SIZE.bed + OPENING).sort((a, b) => a.away - b.away)[0];
+    if (!near) return null;
+    const { bed, index } = near, { crop } = bed;
+    if (!crop) {
+      const seeds = plantable(state), [first] = seeds;
+      return first ? { verb: "Posadź", detail: seeds.length > 1 ? "Wybierz, co ma rosnąć" : crops[first].name, run: () => (seeds.length > 1 ? panel.open("bag") : sow(index, first)) } : null;
+    }
+    if (isRipe(crop)) return { verb: "Zbierz", detail: `${crops[crop.kind].name} × ${crops[crop.kind].yields}`, run: () => void tend("Zbierasz", WORK.garden, index, () => harvest(state, index)) };
+    return isThirsty(bed) ? { verb: "Podlej", detail: "Wszystkie grządki obok", run: () => void tend("Podlewasz", WORK.garden, index, () => waterBeds(state)) } : null;
+  };
 
   async function build(text: string, effort: number, run: () => TurnResult, at?: Point): Promise<void> {
     if (busy) return;
@@ -628,6 +647,7 @@ function start(): void {
     putMaterials: (ref) => { if (!busy) apply(putMaterials(state, ref)); },
     dismantleStore: (index) => { panel.close(); void build("Rozbierasz pojemnik", WORK.takeApart, () => dismantleStore(state, index)); },
     hold: (id) => { if (!busy) apply(hold(state, id)); },
+    plant: (id) => { const bed = emptyBed(state); if (busy || bed < 0) return; panel.close(); sow(bed, id); },
     drop: (id) => { if (!busy) apply(drop(state, id)); },
     newGame: restart,
   });
@@ -793,8 +813,12 @@ function start(): void {
       const { work: effort } = houseCost(house!, pieces), { name } = pieceType(pieces[0]!.kind, materialOf(house!.plan));
       return { verb: "Buduj", detail: `${name}${pieces.length > 1 ? ` i ${pieces.length - 1} dalej` : ""} · ${duration(effort)}`, run: () => void build("Budujesz dom", effort, () => buildHouse(state, index), house!.place) };
     }
+    const garden = gardenJob();
+    if (garden) return garden;
     const barrel = state.buildings.findIndex((o) => o.id === "collector" && (o.water ?? 0) > 0 && distanceTo(o) <= SIZE.collector + OPENING);
-    if (barrel >= 0) return { verb: "Nabierz", detail: `Deszczówka ${state.buildings[barrel]!.water}/${COLLECTOR.holds}`, run: () => void draw(barrel) };
+    if (barrel >= 0) return { verb: "Nabierz", detail: `Deszczówka ${state.buildings[barrel]!.water}/${COLLECTOR.holds}`, run: () => void tend("Nabierasz wodę", WORK.drink, barrel, () => drawWater(state, barrel)) };
+    const well = state.buildings.findIndex((o) => o.id === "well" && distanceTo(o) <= SIZE.well + OPENING);
+    if (well >= 0) return { verb: "Pij", detail: `Studnia ${state.buildings[well]!.water ?? 0}/${WELL.holds}`, run: () => void tend("Pijesz", WORK.drink, well, () => drinkFromWell(state, well)) };
     const fire = state.buildings.find((o) => (o.id === "campfire" || o.id === "kitchen") && distanceTo(o) <= SIZE[o.id] + AT_HAND);
     if (fire && countItem(state, "fish") > 0) return { verb: "Ugotuj", detail: `Ryba · ${duration(recipes.cookedFish.work)}`, run: () => void make("cookedFish") };
     const near = boatNearby(state);
@@ -810,6 +834,8 @@ function start(): void {
 
   /** Czego brakuje do dokończenia domu albo tratwy, przy której stoi gracz. */
   const lacking = (): string | null => {
+    const bed = state.buildings.find((o) => o.id === "bed" && distanceTo(o) < SIZE.bed + OPENING);
+    if (bed) return bed.crop ? `🌱 ${crops[bed.crop.kind].name}: ${isRipe(bed.crop) ? "można zbierać" : `${bed.crop.watered ? "podlane" : "sucho"}, zbiory za ${daysLeft(bed.crop)} dni`}.` : plantable(state).length ? null : "🌱 Pusta grządka. Poszukaj dzikich batatów, kukurydzy albo ananasów.";
     const wants = (needs: Needs) => `Potrzeba: ${needsList(needs).map(([id, count]) => `${items[id].icon} ${count}`).join(" ")}.`, near = boatNearby(state);
     const house = state.houses[houseNearby(state)], left = house ? missingPieces(house) : [];
     if (!house && near) {

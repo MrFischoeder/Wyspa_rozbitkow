@@ -2,6 +2,8 @@ import { items, type ItemId } from "../game/data/items";
 import { buildings, recipes, type Recipe, type RecipeId } from "../game/data/recipes";
 import { AT_ONCE, inBulk, mostTimes, planCraft, stationOf } from "../game/crafting";
 import { needsList } from "../game/parts";
+import { isCrop } from "../game/data/crops";
+import { emptyBed } from "../game/garden";
 import { stores } from "../game/data/stores";
 import { zoneAt, zoneCenter } from "../game/data/zones";
 import { builtTraits, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
@@ -38,6 +40,8 @@ export interface PanelActions {
   homeProblem(): Rejection | null;
   eat(id: ItemId): void;
   drop(id: ItemId): void;
+  /** Sadzi w wolnej grządce obok. */
+  plant(id: ItemId): void;
   /** Bierze broń albo światło do ręki. Null opróżnia rękę. */
   hold(id: ItemId | null): void;
   /** Przekładanie rzeczy między graczem a pojemnikiem obok. */
@@ -264,6 +268,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       const { name, icon, restores, stack, purpose, spoils } = items[id];
       const gains = restores ? [restores.hunger && `sytość +${restores.hunger}`, restores.thirst && `napojenie +${restores.thirst}`, restores.health && `zdrowie +${restores.health}`, restores.energy && `energia +${restores.energy}`].filter(Boolean).join(", ") + (spoils ? ". Zepsuje się w nocy." : "") : purpose ?? "";
       const side = [careful(`drop-${id}-${index}`, "Wyrzuć", "Na pewno?", () => actions.drop(id))];
+      if (isCrop(id) && emptyBed(s) >= 0) side.unshift(button(`plant-${id}`, "Posadź", () => actions.plant(id)));
       if (restores) side.unshift(button(`eat-${id}`, useVerb(id), () => actions.eat(id)));
       body.append(row(icon, stack === 1 ? `${name}${items[id].wear ? ` · stan ${100 - Math.floor(wear)}/100` : ""}` : `${name} × ${quantity}`, gains, [], side));
     });

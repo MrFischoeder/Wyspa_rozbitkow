@@ -2,8 +2,8 @@ import type { NodeKind } from "./nodes";
 
 export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "cannedFood" | "medkit"
-  | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote"
-  | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
+  | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
+  | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
   | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "fins" | "backpack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "waterFilter";
 
@@ -48,6 +48,9 @@ export const items: Record<ItemId, Item> = {
   fruitSalad: { name: "Sałatka owocowa", icon: "🥗", category: "food", stack: 6, restores: { hunger: 25, thirst: 25, energy: 15 }, spoils: true },
   stew: { name: "Gulasz rybny", icon: "🍲", category: "food", stack: 6, restores: { hunger: 55, thirst: 20, health: 8, energy: 20 }, spoils: true },
   compote: { name: "Kompot", icon: "🧃", category: "food", stack: 6, restores: { thirst: 60, energy: 8 }, purpose: "Nie psuje się." },
+  bakedPotato: { name: "Pieczony batat", icon: "🥔", category: "food", stack: 8, restores: { hunger: 28, energy: 12 }, spoils: true },
+  roastedCorn: { name: "Pieczona kukurydza", icon: "🍿", category: "food", stack: 8, restores: { hunger: 24, energy: 10 }, spoils: true },
+  soup: { name: "Zupa warzywna", icon: "🥣", category: "food", stack: 6, restores: { hunger: 40, thirst: 25, health: 4, energy: 15 }, spoils: true },
   medkit: { name: "Apteczka", icon: "🩹", category: "food", stack: 5, restores: { health: 40 } },
   wood: { name: "Kłoda", icon: "🪵", category: "material", stack: 10, purpose: "Prosto z drzewa. Siekierą zrobisz z niej deski." },
   stick: { name: "Patyk", icon: "🥢", category: "material", stack: 20, purpose: "Na uchwyty narzędzi, ognisko i lekkie ściany." },
@@ -66,6 +69,9 @@ export const items: Record<ItemId, Item> = {
   brick: { name: "Cegła", icon: "🧱", category: "material", stack: 20, purpose: "Na murowany dom, w którym najlepiej się śpi." },
   canvas: { name: "Płótno", icon: "⬜", category: "material", stack: 10, purpose: "Prosto z krosna. Na żagiel, płaszcz i apteczkę." },
   charcoal: { name: "Węgiel drzewny", icon: "⚫", category: "material", stack: 20, purpose: "Oczyszcza wodę w filtrze." },
+  compost: { name: "Kompost", icon: "🌑", category: "material", stack: 10, purpose: "Trafia do grządki przy sadzeniu, a rośliny rosną o połowę szybciej." },
+  sweetPotato: { name: "Batat", icon: "🍠", category: "material", stack: 12, purpose: "Upiecz go albo posadź w grządce. Nie psuje się." },
+  corn: { name: "Kukurydza", icon: "🌽", category: "material", stack: 12, purpose: "Upiecz ją albo posadź w grządce. Nie psuje się." },
   stone: { name: "Kamień", icon: "🪨", category: "material", stack: 10 },
   rope: { name: "Lina", icon: "🪢", category: "material", stack: 10 },
   leaf: { name: "Liść palmowy", icon: "🌿", category: "material", stack: 20 },

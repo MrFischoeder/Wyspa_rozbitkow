@@ -1,3 +1,4 @@
+import type { CropId } from "./data/crops";
 import { CLOCK, MAX_STAT, START } from "./data/balance";
 import { insideKey } from "./data/sites";
 import { wreckKey } from "./data/wrecks";
@@ -51,10 +52,21 @@ export interface Place extends Position {
   turn: number;
 }
 
+/** Roślina w grządce. */
+export interface Crop {
+  kind: CropId;
+  /** Ile dobrych dni już ma za sobą. */
+  grown: number;
+  watered: boolean;
+  compost?: boolean;
+}
+
 export interface Building extends Place {
   id: BuildingId;
-  /** Porcje deszczówki w zbieraczu. */
+  /** Porcje wody w zbieraczu albo studni. */
   water?: number;
+  /** Co rośnie w grządce. */
+  crop?: Crop;
 }
 
 /** Kosz albo skrzynia z zawartością. */

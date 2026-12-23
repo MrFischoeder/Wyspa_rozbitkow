@@ -257,3 +257,26 @@ export function createPineapple({ seed }: { seed: number }): BufferGeometry {
   const rng = createRng(seed), blade = (count: number, y: number, length: number, spread: number, color: number) => Array.from({ length: count }, (_, i) => { const angle = (i / count) * Math.PI * 2 + rng() * 0.3; return part(new ConeGeometry(0.05, length, 3), color, { at: [Math.sin(angle) * Math.sin(spread) * length * 0.5, y + Math.cos(spread) * length * 0.5, Math.cos(angle) * Math.sin(spread) * length * 0.5], rotate: [Math.cos(angle) * spread, 0, -Math.sin(angle) * spread] }); });
   return merge([...blade(9, 0, 0.75, 1, palette.palmLeaf), part(new CylinderGeometry(0.14, 0.16, 0.36, 7, 2), palette.pineapple, { at: [0, 0.42, 0] }), ...blade(6, 0.58, 0.34, 0.4, palette.jungleLeafLight)]);
 }
+
+/** Płożący krzaczek batatów z fioletowymi kwiatami i bulwą wystającą z ziemi. */
+export function createPotatoPlant({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge([
+    ...Array.from({ length: 9 }, (_, i) => { const angle = (i / 9) * Math.PI * 2 + rng() * 0.4, out = 0.16 + (i % 3) * 0.12; return part(new IcosahedronGeometry(0.17, 0), i % 2 ? palette.jungleLeafLight : palette.palmLeaf, { at: [Math.cos(angle) * out, 0.16 + rng() * 0.1, Math.sin(angle) * out], scale: [1.2, 0.45, 1.2], rotate: [rng() * 0.6, 0, rng() * 0.6] }); }),
+    ...[[0.2, 0.1], [-0.18, 0.2], [0, -0.24]].map(([x, z]) => part(new ConeGeometry(0.06, 0.1, 5), palette.petals[3], { at: [x!, 0.33, z!], rotate: [Math.PI, 0, 0] })),
+    part(new IcosahedronGeometry(0.11, 0), palette.berry, { at: [0.4, 0.04, 0.12], scale: [1.6, 0.8, 0.9] }),
+  ]);
+}
+
+/** Kilka łodyg kukurydzy z żółtymi kolbami. */
+export function createCornPlant({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge(Array.from({ length: 4 }, (_, i) => {
+    const x = (i % 2 ? 0.2 : -0.18) + rng() * 0.08, z = (i < 2 ? 0.17 : -0.2) + rng() * 0.08, height = 1.35 + rng() * 0.35, turn = rng() * Math.PI;
+    return [
+      part(new CylinderGeometry(0.025, 0.04, height, 4, 1, true), palette.bambooDark, { at: [x, height / 2, z] }), part(new ConeGeometry(0.05, 0.28, 4), palette.straw, { at: [x, height + 0.1, z] }),
+      ...[0.35, 0.55, 0.75].map((t, k) => part(new ConeGeometry(0.07, 0.6, 3), k % 2 ? palette.jungleLeafLight : palette.palmLeaf, { at: [x + Math.cos(turn + k * 2.4) * 0.2, height * t + 0.12, z - Math.sin(turn + k * 2.4) * 0.2], rotate: [0, turn + k * 2.4, -1], scale: [1, 1, 0.4] })),
+      part(new CylinderGeometry(0.035, 0.055, 0.24, 6), palette.banana, { at: [x + 0.07, height * 0.58, z + 0.03], rotate: [0, 0, -0.35] }),
+    ];
+  }).flat());
+}

@@ -1017,3 +1017,23 @@ test("deszczówka ze zbieracza i gulasz w kuchni", async ({ page }, info) => {
   await expect(bag("stew")).toContainText("2", { timeout: 45_000 });
   expect(errors).toEqual([]);
 });
+
+test("grządka: sadzenie, podlewanie i zbiory", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action"), bag = (id: string) => page.locator(`#bag [data-item="${id}"]`);
+  const beds: GameState["buildings"] = [{ id: "bed", zone: 0, x: slipway.x + 1.6, z: slipway.z, turn: 0 }];
+  await resume(page, { position: slipway, inventory: [{ id: "corn", quantity: 1 }, { id: "sweetPotato", quantity: 1 }, { id: "rawWater", quantity: 1 }], buildings: beds });
+  // Dwie różne sadzonki, więc wybiera się w ekwipunku.
+  await expect(action).toContainText("Posadź");
+  await action.click();
+  await page.locator('#panel [data-key="plant-corn"]').click();
+  await expect(action).toContainText("Podlej", { timeout: 20_000 });
+  await action.click();
+  await expect(bag("rawWater")).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.locator("body")).toContainText("Kukurydza: podlane, zbiory za 4 dni");
+  await page.screenshot({ path: `test-results/grzadka-${info.project.name}.png` });
+  await resume(page, { position: slipway, inventory: [{ id: "stick", quantity: 1 }], buildings: [{ ...beds[0]!, crop: { kind: "corn", grown: 4, watered: false } }, { id: "well", zone: 0, x: slipway.x - 5, z: slipway.z, turn: 0, water: 4 }] });
+  await expect(action).toContainText("Zbierz");
+  await action.click();
+  await expect(bag("corn")).toContainText("4", { timeout: 20_000 });
+  expect(errors).toEqual([]);
+});

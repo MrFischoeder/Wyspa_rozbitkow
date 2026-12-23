@@ -1,15 +1,16 @@
 import { DARK, DIVE, DRINK_THIRST, LIGHT, PADDLE, POT_WATER, WORK } from "./data/balance";
+import { WELL } from "./data/crops";
 import { hazards, type HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
 import { gatherNodes, type NodeKind } from "./data/nodes";
-import { recipes, type BuildingId, type RecipeId } from "./data/recipes";
+import { buildings, recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { AT_ONCE, craftWear, inBulk, planCraft } from "./crafting";
 import { needsList } from "./parts";
 import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { addItem, atStation, isNear, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, energyCost, hasLight, hasNearby, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
+import { addItem, atStation, isNear, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, energyCost, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number): TurnResult {
@@ -95,7 +96,7 @@ interface Thing<Kind> { id: number; kind: Kind; zone?: number }
 const keyOf = (state: GameState, { zone }: Thing<unknown>) => (state.site !== null || state.dive ? placeKey(state) : zone ?? placeKey(state));
 
 const lacks: Partial<Record<ItemId, Rejection>> = { axe: "needsAxe", knife: "needsKnife", shovel: "needsShovel", pickaxe: "needsPickaxe" };
-const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampfire", workshop: "needsWorkshop", loom: "needsLoom", tailor: "needsTailor", kiln: "needsKiln", kitchen: "needsKitchen", dryer: "needsDryer", smokehouse: "needsSmokehouse" };
+const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampfire", workshop: "needsWorkshop", loom: "needsLoom", tailor: "needsTailor", kiln: "needsKiln", kitchen: "needsKitchen", dryer: "needsDryer", smokehouse: "needsSmokehouse", composter: "needsComposter" };
 
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
@@ -130,16 +131,22 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
   });
 }
 
+/** Napełnia puste naczynia i zwraca, ile porcji weszło. Z filtrem woda jest od razu czysta. */
+export function fillPots(turn: TurnResult, limit = Infinity): number {
+  const { state } = turn, clean = countItem(state, "waterFilter") > 0, kind = clean ? "water" : "rawWater";
+  const filled = Math.min(limit, countItem(state, "pot") * POT_WATER - countItem(state, "water") - countItem(state, "rawWater"), bagRoom(state, kind));
+  if (filled <= 0 || !addItem(turn, kind, filled)) return 0;
+  turn.events.push({ type: "itemFound", itemId: kind, quantity: filled });
+  if (clean) useTool(turn, "waterFilter", items.waterFilter.wear!.craft!);
+  return filled;
+}
+
 /** Picie prosto ze zbiornika. */
 export function drink(state: GameState): TurnResult {
   return takeTurn(state, { work: WORK.drink }, (turn) => {
     if (state.sailing !== null || state.site !== null || !hasFreshWater(state.zone)) return "noFreshWater";
     turn.events.push({ type: "drank", thirst: changeStat(turn, "thirst", DRINK_THIRST) });
-    // Przy okazji napełnia naczynia.
-    const clean = countItem(state, "waterFilter") > 0, kind = clean ? "water" : "rawWater", filled = Math.min(countItem(state, "pot") * POT_WATER - countItem(state, "water") - countItem(state, "rawWater"), bagRoom(state, kind));
-    if (filled <= 0 || !addItem(turn, kind, filled)) return;
-    turn.events.push({ type: "itemFound", itemId: kind, quantity: filled });
-    if (clean) useTool(turn, "waterFilter", items.waterFilter.wear!.craft!);
+    fillPots(turn);
   });
 }
 
@@ -204,7 +211,7 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
     const { station, result, count = 1 } = recipes[recipeId];
     if (result.kind !== "item" && state.sailing !== null) return "atSea";
     if (result.kind !== "item" && state.site !== null) return "insideSite";
-    if (result.kind === "building" && hasNearby(state, result.id)) return "alreadyBuilt";
+    if (result.kind === "building" && state.buildings.filter((one) => one.id === result.id && isNear(state, one)).length >= (buildings[result.id].many ?? 1)) return "alreadyBuilt";
     if (station && !atStation(state, station)) return awayFrom[station] ?? "needsWorkshop";
     if (!Number.isInteger(times) || times < 1 || times > (inBulk(recipeId) ? AT_ONCE : 1)) return "missingMaterials";
     if (plan.tools.length > 0) return "missingTools";
@@ -216,7 +223,7 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
     for (const [tool, points] of wear) useTool(turn, tool, points);
     for (const [id, quantity] of needsList(plan.spare)) if (stow(turn, id, quantity) < quantity) return "inventoryFull";
     if (result.kind === "building") {
-      turn.state.buildings.push({ id: result.id, ...placeFor(state, spot) });
+      turn.state.buildings.push({ id: result.id, ...placeFor(state, spot), ...(result.id === "well" && { water: WELL.start }) });
       turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });
     } else if (result.kind === "store") {
       turn.state.stores.push({ kind: result.id, items: [], ...placeFor(state, spot) });
