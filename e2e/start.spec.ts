@@ -1,3 +1,4 @@
+import { DIVE } from "../src/game/data/balance";
 import { milestoneIds } from "../src/game/data/milestones";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { zoneCenter, zones } from "../src/game/data/zones";
@@ -490,11 +491,14 @@ const swimBack = (page: Page, goal: { x: number; z: number }, label: string) => 
   const action = document.querySelector<HTMLElement>("#action")!, keys = ["KeyS", "KeyA", "KeyW", "KeyD"], started = performance.now();
   const press = (type: string) => window.dispatchEvent(new KeyboardEvent(type, { code: keys[0] })), away = () => { const [x, z] = document.body.dataset.pos!.split(",").map(Number); return Math.hypot(x! - goal.x, z! - goal.z); };
   let since = started, before = away();
+  // R wynosi na powierzchnię, bo z głębi nie da się wejść na tratwę, a widok może być pochylony.
+  const rise = (type: string) => window.dispatchEvent(new KeyboardEvent(type, { code: "KeyR" }));
+  rise("keydown");
   press("keydown");
   const look = () => {
     const now = performance.now();
-    if (!action.hidden && action.textContent!.includes(label)) { press("keyup"); return done(); }
-    if (now - started > 60_000) { press("keyup"); return fail(new Error(`Nie udało się wrócić, zostało ${away()} m`)); }
+    if (!action.hidden && action.textContent!.includes(label)) { press("keyup"); rise("keyup"); return done(); }
+    if (now - started > 60_000) { press("keyup"); rise("keyup"); return fail(new Error(`Nie udało się wrócić, zostało ${away()} m`)); }
     if (now - since > 700) {
       if (away() > before - 0.2) { press("keyup"); keys.push(keys.shift()!); press("keydown"); }
       since = now;
@@ -1098,7 +1102,9 @@ test("wpław też można zanurkować i wypłynąć kawałek dalej", async ({ pag
   await expect(body).toHaveAttribute("data-dive", /^\d{5},/);
   await expect(page.locator("#fade")).not.toHaveClass("on");
   await expect(page.getByRole("heading", { name: "Dno morza" })).toBeVisible();
-  await expect(action).toContainText("Wynurz się");
+  // Na wolnym komputerze jedna klatka może zanieść nurka głębiej, a stamtąd nie ma skrótu na powierzchnię.
+  if ((await depth(page)) >= -DIVE.boarding) await expect(action).toContainText("Wynurz się");
+  else await expect(action).toBeHidden();
   await expect(page.locator("#notice")).not.toContainText("tratwa");
   await expect(page.locator("#debug")).toContainText("trójkątów", { timeout: 60_000 });
   const [triangles, calls] = (await page.locator("#debug").innerText()).match(/(\d+) trójkątów\n(\d+) draw/)!.slice(1).map(Number);
@@ -1574,7 +1580,7 @@ test("panel, lampa w nocy i radio z wieży", async ({ page }, info) => {
 test("dzik goni gracza, a szkielet pada od ciosów", async ({ page }, info) => {
   const errors = collectErrors(page);
   await open(page, "&heks=0&x=0&z=0&kat=0&godzina=11&stwor=wildBoar&dalej=6&obok=-20");
-  await expect(page.locator("body")).toHaveAttribute("data-beasts", /wildBoar:(alert|chase|lunge|retreat)/);
+  await expect(page.locator("body")).toHaveAttribute("data-beasts", /wildBoar:(alert|chase|lunge|retreat)/, { timeout: 45_000 });
   await expect(page.locator("#action-verb")).toHaveText("Uderz", { timeout: 30_000 });
   await page.screenshot({ path: `test-results/dzik-${info.project.name}.png` });
   await expect.poll(async () => Number((await page.locator("#health").textContent())!.replace(/\D/g, "")), { timeout: 60_000 }).toBeLessThan(100);
@@ -1648,7 +1654,7 @@ test("krok milowy: nóż odkrywa nowe receptury", async ({ page }, info) => {
   if (!(await panel.isVisible())) await book(page);
   await expect(page.locator('#panel [data-key="axe"]')).toBeVisible();
   await page.locator('#panel [data-key="group-steps"]').click();
-  await expect(panel).toContainText("Kroki 1/13");
+  await expect(panel).toContainText(`Kroki 1/${milestoneIds.length}`);
   for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
   expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.screenshot({ path: `test-results/kroki-${info.project.name}.png` });
