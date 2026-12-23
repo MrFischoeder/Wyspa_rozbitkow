@@ -112,7 +112,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     return found;
   };
   const floorAt = (p: Position) => { for (const home of homes) { const y = home.floorAt(p); if (y !== null) return y; } return null; };
-  const walls = [...(field.ruins ?? []), ...(field.mounds ?? [])], waterAt = field.waterAt ?? (() => 0);
+  const walls = [...(field.ruins ?? []), ...(field.mounds ?? []), ...(field.stations ?? [])], waterAt = field.waterAt ?? (() => 0);
   const ruinsAt = (p: Point, pad = 2) => walls.filter((ruin) => ruin.within(p, pad));
   /** Góra ruiny, na której stoi postać. */
   const ruinTop = (p: Point) => { for (const ruin of ruinsAt(p, 0)) { const y = ruin.topAt(p); if (y !== null) return y; } return null; };

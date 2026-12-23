@@ -1,4 +1,5 @@
 import type { SaveStore } from "../src/game/save";
+import { ERUPTION } from "../src/game/data/balance";
 import { milestoneIds } from "../src/game/data/milestones";
 import type { BuildingId } from "../src/game/data/recipes";
 import { doze, wakesUp } from "../src/game/night";
@@ -12,8 +13,9 @@ export function freeze<T>(value: T): T {
   return Object.freeze(value);
 }
 
+/** Wulkan stoi tak, jak po wczytaniu dawnego zapisu. */
 export function game(changes: Partial<GameState> = {}): GameState {
-  return freeze({ ...newGame(1), weather: "cloudy" as const, position: { x: 0, z: 0 }, milestones: [...milestoneIds], ...changes });
+  return freeze({ ...newGame(1), weather: "cloudy" as const, position: { x: 0, z: 0 }, milestones: [...milestoneIds], volcano: ERUPTION.migrated * 24 * 60, ...changes });
 }
 
 /** Nowe narzędzia, których wymaga większość robót. */

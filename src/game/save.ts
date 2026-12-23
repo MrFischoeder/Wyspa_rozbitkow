@@ -1,6 +1,7 @@
 import { milestoneIds, type MilestoneId } from "./data/milestones";
-import { COLLECTOR, DIVE, LIGHT, MAX_STAT, POWER, SEA, VOYAGE } from "./data/balance";
+import { COLLECTOR, DIVE, ERUPTION, LIGHT, MAX_STAT, POWER, SEA, VOYAGE } from "./data/balance";
 import { WELL } from "./data/crops";
+import { CRATER_ZONE } from "./eruption";
 import { isGoodCrop } from "./growth";
 import { items, type ItemId } from "./data/items";
 import { buildings as buildingTypes } from "./data/recipes";
@@ -18,7 +19,7 @@ import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 39;
+export const SAVE_VERSION = 40;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -47,7 +48,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -90,6 +91,12 @@ const withTowers = (old: unknown) => {
 };
 /** Od wersji 39 jest dziennik. */
 const withJournal = (old: unknown) => (isRecord(old) ? { ...old, journal: [] } : null);
+/** Od wersji 40 wulkan wybucha, a pod nim stoi stacja badawcza, więc rzeczy na jego heksie mają nowe numery i wracają. */
+function withEruptions(old: unknown): unknown {
+  if (!isRecord(old) || !isRecord(old.gathered) || !Array.isArray(old.regrowing)) return old;
+  const { [CRATER_ZONE]: _, ...gathered } = old.gathered;
+  return { ...old, gathered, regrowing: old.regrowing.filter((one) => isRecord(one) && one.zone !== CRATER_ZONE), ...(old.heart !== "returned" && { volcano: ERUPTION.migrated * 24 * 60 }) };
+}
 /** Od wersji 35 jest ciepły posiłek i piwniczka. */
 const withCooking = (old: unknown) => old;
 /** Od wersji 34 są segmenty masztu i holowanie. Maszt, który już stoi, zostaje. */
@@ -326,11 +333,12 @@ function isPlayableState(value: unknown): value is GameState {
     (value.hearty === undefined || (isNumber(value.hearty, 0, 600) && value.hearty !== 0)) &&
     Array.isArray(value.journal) && new Set(value.journal).size === value.journal.length && value.journal.every((id) => pageIds.includes(id as PageId)) &&
     (value.heart === undefined || value.heart === "carried" || value.heart === "returned") &&
+    (value.volcano === undefined || (isNumber(value.volcano, -ERUPTION.lasts, ERUPTION.pause[1] * 24 * 60) && value.heart !== "returned")) &&
     (value.heirs === undefined || isInt(value.heirs, 0)) &&
     (value.adrift === undefined || isInt(value.adrift, 1, 20)) &&
     Array.isArray(houses) && houses.every(isHouse) &&
     Array.isArray(stores) && stores.every((s) => isPlace(s) && isRecord(s) && typeof s.kind === "string" && Object.hasOwn(storeTypes, s.kind) && isItems(s.items, storeTypes[s.kind as StoreKind].slots)) &&
-    Array.isArray(value.dropped) && value.dropped.length <= SHOOTING.lying && value.dropped.every((one) => isPosition(one) && isRecord(one) && isNumber(one.y, -100, 500) && Object.values(shooters).some(({ ammo }) => ammo === one.itemId) &&
+    Array.isArray(value.dropped) && value.dropped.length <= SHOOTING.lying && value.dropped.every((one) => isPosition(one) && isRecord(one) && isNumber(one.y, -100, 500) && (one.itemId === "obsidian" || Object.values(shooters).some(({ ammo }) => ammo === one.itemId)) &&
       (one.site === null || isInt(one.site, 0, sites.length - 1)) && (one.wear === undefined || isNumber(one.wear, -1000, 100)) && (one.burns === undefined || isNumber(one.burns, 0, SHOOTING.burns))) &&
     isRecord(stats) && [stats.itemsCrafted, stats.distanceTraveled, stats.foodEaten].every((n) => isInt(n, 0))
   );

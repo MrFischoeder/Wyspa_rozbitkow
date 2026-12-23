@@ -7,10 +7,12 @@ import { createCannon } from "./sites";
 
 /** Kolory: ściana, jej ciemniejsza odmiana i góra bryły. */
 type Tones = readonly [wall: number, alt: number, top: number];
-const tones: Record<RuinKind, Record<Stuff, Tones>> = {
-  temple: { stone: [c.temple, c.templeDark, c.moss], stoneDark: [c.templeDark, c.temple, c.moss], steps: [c.temple, c.templeDark, c.temple], rubble: [c.templeDark, c.moss, c.moss] },
-  fort: { stone: [c.fort, c.fortDark, c.fortDark], stoneDark: [c.fortDark, c.fort, c.fort], steps: [c.fort, c.fortDark, c.fort], rubble: [c.fortDark, c.fort, c.moss] },
-  bunker: { stone: [c.concrete, c.concreteDark, c.moss], stoneDark: [c.concreteDark, c.concrete, c.concreteDark], steps: [c.concrete, c.concreteDark, c.concrete], rubble: [c.concreteDark, c.concrete, c.moss] },
+const drift: Tones = [c.ash, c.ashDark, c.ashSand], plate: Tones = [c.rust, c.wreckSteel, c.ash];
+const tones: Record<RuinKind | "station", Record<Stuff, Tones>> = {
+  station: { stone: [c.concrete, c.concreteDark, c.ashSand], stoneDark: [c.concreteDark, c.concrete, c.ashSand], steps: [c.concrete, c.concreteDark, c.concrete], rubble: [c.concreteDark, c.ash, c.ashSand], metal: plate, ash: drift },
+  temple: { stone: [c.temple, c.templeDark, c.moss], stoneDark: [c.templeDark, c.temple, c.moss], steps: [c.temple, c.templeDark, c.temple], rubble: [c.templeDark, c.moss, c.moss], metal: plate, ash: drift },
+  fort: { stone: [c.fort, c.fortDark, c.fortDark], stoneDark: [c.fortDark, c.fort, c.fort], steps: [c.fort, c.fortDark, c.fort], rubble: [c.fortDark, c.fort, c.moss], metal: plate, ash: drift },
+  bunker: { stone: [c.concrete, c.concreteDark, c.moss], stoneDark: [c.concreteDark, c.concrete, c.concreteDark], steps: [c.concrete, c.concreteDark, c.concrete], rubble: [c.concreteDark, c.concrete, c.moss], metal: plate, ash: drift },
 };
 /** Bok płyty, na jakie dzielą się ściany, w metrach. */
 const PANEL = 5, COURSE = 3.4;
@@ -18,7 +20,7 @@ const PANEL = 5, COURSE = 3.4;
 const box = (w: number, h: number, d: number, color: number, at: [number, number, number], turn = 0) => part(new BoxGeometry(w, h, d), color, { at, rotate: [0, turn, 0] });
 
 /** Cała ruina jako jedna siatka. Bryły są te same, po których chodzi postać. */
-export function createRuinModel(kind: RuinKind): BufferGeometry {
+export function createRuinModel(kind: RuinKind | "station"): BufferGeometry {
   const { slabs, props, door } = ruinShape(kind), look = tones[kind], rng = createRng(kind.length * 31 + 7);
   const positions: number[] = [], colors: number[] = [], color = new Color(), other = new Color();
   type Vertex = [number, number, number];
@@ -73,13 +75,20 @@ export function createRuinModel(kind: RuinKind): BufferGeometry {
 
   const parts: BufferGeometry[] = [body], [wall, alt] = look.stone;
   // Drzwi do podziemi: ciemny otwór w kamiennej ramie.
-  parts.push(box(2.6, 3.4, 0.16, c.darkness, [0, door + 1.7, DOOR + 0.02]), box(0.7, 3.9, 0.7, alt, [-1.65, door + 1.95, DOOR + 0.1]), box(0.7, 3.9, 0.7, alt, [1.65, door + 1.95, DOOR + 0.1]), box(4.6, 0.8, 0.9, alt, [0, door + 4.2, DOOR + 0.1]));
+  if (Number.isFinite(door)) parts.push(box(2.6, 3.4, 0.16, c.darkness, [0, door + 1.7, DOOR + 0.02]), box(0.7, 3.9, 0.7, alt, [-1.65, door + 1.95, DOOR + 0.1]), box(0.7, 3.9, 0.7, alt, [1.65, door + 1.95, DOOR + 0.1]), box(4.6, 0.8, 0.9, alt, [0, door + 4.2, DOOR + 0.1]));
   for (const stone of debrisOf(kind)) parts.push(box(stone.size * 1.5, stone.size, stone.size * 1.2, rng() < 0.5 ? wall : alt, [stone.x, stone.size * 0.4, stone.z], stone.turn));
   for (const prop of props) {
     const at: [number, number, number] = [prop.x, prop.y, prop.z], rotate: [number, number, number] = [0, prop.turn, 0];
     if (prop.kind === "cannon") parts.push(createCannon().scale(1.7, 1.7, 1.7).rotateY(prop.turn).translate(...at));
     else if (prop.kind === "gun") parts.push(part(new CylinderGeometry(0.42, 0.55, 8, 8), c.iron, { at: [prop.x, prop.y + 0.3, prop.z + 3.4], rotate: [Math.PI / 2 - 0.1, 0, 0] }), box(6, 1.5, 0.2, c.darkness, [prop.x, prop.y, prop.z + 1.02]));
     else if (prop.kind === "well") parts.push(part(new CylinderGeometry(0.9, 0.9, 0.06, 10), c.waterFar, { at: [prop.x, prop.y + 0.02, prop.z], rotate }));
+    else if (prop.kind === "antenna") {
+      // Kratownicowy maszt z wiatromierzem, lekko przechylony.
+      for (const [x, z] of [[-0.35, -0.3], [0.35, -0.3], [0, 0.35]] as const) parts.push(part(new CylinderGeometry(0.05, 0.07, 9, 5), c.iron, { at: [prop.x + x, 4.5, prop.z + z], rotate: [0.03, 0, -0.05] }));
+      for (let i = 1; i < 8; i++) parts.push(box(0.9, 0.05, 0.8, i % 2 ? c.rust : c.iron, [prop.x + (i - 4) * 0.055, i * 1.12, prop.z], i));
+      parts.push(box(1.5, 0.05, 0.05, c.iron, [prop.x + 0.25, 9, prop.z], prop.turn), ...[-0.7, 0.7].map((x) => part(new ConeGeometry(0.14, 0.2, 6), c.flag, { at: [prop.x + 0.25 + x, 9.1, prop.z - x * 0.3] })));
+    } else if (prop.kind === "tank") parts.push(part(new CylinderGeometry(1, 1, 2.6, 10), c.rust, { at: [prop.x, 0.75, prop.z], rotate: [Math.PI / 2, 0, prop.turn] }), part(new CylinderGeometry(1.02, 1.02, 0.3, 10), c.wreckSteelDark, { at: [prop.x, 0.75, prop.z], rotate: [Math.PI / 2, 0, prop.turn] }));
+    else if (prop.kind === "sign") parts.push(box(0.1, 1.9, 0.1, c.iron, [prop.x - 0.7, 0.9, prop.z]), box(0.1, 1.9, 0.1, c.iron, [prop.x + 0.7, 0.9, prop.z]), box(1.9, 0.8, 0.06, c.sail, [prop.x, 1.6, prop.z + 0.06], 0), box(0.5, 0.5, 0.05, c.flag, [prop.x - 0.6, 1.6, prop.z + 0.1]), ...[1.75, 1.6, 1.45].map((y, i) => box(0.9 - i * 0.2, 0.06, 0.05, c.iron, [prop.x + 0.35 - i * 0.1, y, prop.z + 0.1])));
   }
   if (kind === "temple") {
     // Maska jaguara nad drzwiami, złote oczy i głowy węży u stóp schodów.

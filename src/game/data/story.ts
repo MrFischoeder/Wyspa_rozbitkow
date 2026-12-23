@@ -2,7 +2,7 @@ import type { NodeKind } from "./nodes";
 
 // Fabuła „Serce Góry”. Pełny szkic: `FABULA.md`. Każda strona dziennika to jedno znalezisko w stałym miejscu.
 
-export type PageId = "helenaBook" | "tablet1" | "tablet2" | "tablet3" | "tablet4" | "friarBook" | "letter1" | "letter2" | "report1" | "report2" | "report3" | "notes1" | "notes2";
+export type PageId = "helenaBook" | "tablet1" | "tablet2" | "tablet3" | "tablet4" | "friarBook" | "letter1" | "letter2" | "report1" | "report2" | "report3" | "notes1" | "notes2" | "log1" | "log2";
 /** Rozdziały, czyli grupy ludzi, którzy byli na wyspach przed graczem. */
 export const chapters = {
   islanders: { name: "Lud wysp", icon: "🗿", about: "Zbudował świątynie i posągi." },
@@ -90,6 +90,14 @@ export const pages: Record<PageId, Page> = {
   notes2: {
     title: "Szkic krateru", chapter: "helena", kind: "fieldNotes", zone: 17,
     text: "30 sierpnia 1978. Wiem już, dokąd należy kamień. Na szkicu zaznaczam ścieżkę na brzeg krateru. Szyfr do sejfu musi być w papierach z bunkra nad zatoką, wracam tam jutro. Jeśli ktoś to czyta, a góra dalej dymi, to znaczy, że mi się nie udało. Proszę dokończyć.",
+  },
+  log1: {
+    title: "Dziennik stacji", chapter: "helena", kind: "stationLog", zone: 17,
+    text: "2 września 1978. Ludzie odpłynęli wczoraj, zostałam sama z sejsmografem. Zostawiam go włączonego. Najpierw drży ziemia, kilka godzin później leci w górę popiół, a na koniec kamienie, nawet na sąsiednie wyspy. Kto usłyszy drżenie, niech szuka dachu. Mój już się zawalił.",
+  },
+  log2: {
+    title: "Ostatni wykres", chapter: "helena", kind: "stationLog", zone: 17,
+    text: "Taśma z sejsmografu, na niej ołówkiem: „Policzyłam wszystkie wstrząsy od 1687 roku. Góra nie wybucha ze złości. Ona szuka tego, co jej zabrano. Kiedy serce wróci do krateru, linia będzie prosta. Biorę plecak i idę po szyfr”.",
   },
 };
 export const pageIds = Object.keys(pages) as PageId[];

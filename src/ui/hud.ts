@@ -91,7 +91,7 @@ const beastNames = Object.fromEntries((Object.keys(creatures) as CreatureId[]).m
 export const causes = {
   ...beastNames,
   snake: hazards.snake.name, spider: hazards.spider.name, dartTrap: hazards.dartTrap.name, brokenFloor: hazards.brokenFloor.name, mine: hazards.mine.name, vent: hazards.vent.name, jellyfish: hazards.jellyfish.name, shark: hazards.shark.name, barracuda: hazards.barracuda.name, moray: hazards.moray.name,
-  dark: "upadek w ciemności", animal: "dzikie zwierzę", sea: "zatonięcie tratwy", drowning: "utonięcie", worn: "utonięcie z braku sił", storm: "burza", hunger: "głód", thirst: "pragnienie",
+  dark: "upadek w ciemności", animal: "dzikie zwierzę", sea: "zatonięcie tratwy", drowning: "utonięcie", worn: "utonięcie z braku sił", storm: "burza", eruption: "kamień z wulkanu", hunger: "głód", thirst: "pragnienie",
 } as const;
 
 /** Tekst dla gracza albo null, gdy zdarzenia nie trzeba ogłaszać. */
@@ -121,6 +121,10 @@ export function describe(event: GameEvent): string | null {
     case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}${event.regrowDays ? ` · ${event.itemId === "fish" ? "ryby wrócą" : "odrośnie"} za ${event.regrowDays} dni` : ""}`;
     case "foodSpoiled": return `${event.stored ? "W pojemnikach zepsuło się" : "Zepsuło się w nocy"}: ${items[event.itemId].icon} ${items[event.itemId].name} × ${event.quantity}`;
     case "nightFell": return "🌙 Zapadła noc.";
+    case "tremor": return event.minutes > 60 ? "🌋 Ziemia drży, a nad wulkanem rośnie czarny dym. Za kilka godzin będzie erupcja." : "🌋 Ziemia drży coraz mocniej! Poszukaj dachu nad głową.";
+    case "eruptionStarted": return "🌋 Erupcja! Z nieba lecą kamienie. Uciekaj z czerwonych kręgów albo schowaj się pod dachem.";
+    case "eruptionOver": return "🌋 Wulkan cichnie.";
+    case "houseStruck": return `🪨 Kamień z wulkanu trafił w twój dom! Zerwany dach: ${event.count} ${event.count === 1 ? "część" : "części"}. Podejdź i dotknij „Buduj”.`;
     case "exhausted": return event.stat === "stamina" ? "⚡ Opadasz z sił!" : event.stat === "hunger" ? "🍖 Głodujesz! Tracisz zdrowie." : "💧 Usychasz z pragnienia! Tracisz zdrowie.";
     case "ambushed": return `🎯 Z zaskoczenia: ${creatures[event.kind].name.toLowerCase()}!`;
     case "fishLost": return event.tool === "spear" ? "🔱 Ryba uciekła." : "🎣 Ryba zerwała się z haczyka.";

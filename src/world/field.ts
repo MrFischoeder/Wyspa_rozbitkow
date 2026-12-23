@@ -37,6 +37,8 @@ export interface Ground {
   ruins?: readonly Ruin[];
   /** Skały wokół wejść do jaskiń. */
   mounds?: readonly Ruin[];
+  /** Budowle z brył, które nie mają podziemi: stacja badawcza. */
+  stations?: readonly Ruin[];
   /** Wysokość lustra wody. Morze ma zero, a zalane tunele leżą głęboko pod ziemią. Tam, gdzie wody nie ma wcale, minus nieskończoność. */
   waterAt?(x: number, z: number): number;
 }
@@ -99,6 +101,7 @@ export interface Field extends FieldOptions {
   entrances: readonly Entrance[];
   ruins: readonly Ruin[];
   mounds: readonly Ruin[];
+  stations: readonly Ruin[];
   wreck: Point | null;
   /** Charakterystyczne miejsca, do których warto dojść. */
   hill: Point;
@@ -127,6 +130,7 @@ export interface Land extends Ground {
   entrances: readonly Entrance[];
   ruins: readonly Ruin[];
   mounds: readonly Ruin[];
+  stations: readonly Ruin[];
   /** Najbliższe suche miejsce tuż nad wodą, gdzie przybija łódź. */
   landing(from: Point): Point;
 }
@@ -228,9 +232,23 @@ function createField(options: FieldOptions): Field {
     }
     grounds.push({ ...best, y: Math.max(2.2, wild(best.x, best.z)), level, turn: Math.atan2(-best.x, -best.z), site });
   }
+  // Stacja badawcza stoi u stóp wulkanu, przodem do morza. Ma własne losowanie, więc nie przesuwa wejść.
+  const post: (Point & { y: number; turn: number })[] = [];
+  if (cone) {
+    const draw = createRng(seed + 55), half = levelRadius("station");
+    let best: Point | null = null, score = -Infinity;
+    for (let attempt = 0; attempt < 600; attempt++) {
+      const angle = draw() * Math.PI * 2, away = VOLCANO.foot - 25 + draw() * 90, p = { x: Math.cos(angle) * away, z: Math.sin(angle) * away };
+      const clear = Math.min(nearestSide(p).distance - half - 10, shoreAt(p.x, p.z) - half - 14, ...[...entrances, stoneRing, ...(pond ? [pond] : [])].map((o) => Math.hypot(o.x - p.x, o.z - p.z) - half - 40), ...grounds.map((o) => Math.hypot(o.x - p.x, o.z - p.z) - half - o.level - 34));
+      if (clear > score) { score = clear; best = p; }
+      if (score > 10) break;
+    }
+    if (best) post.push({ ...best, y: Math.max(2.4, wild(best.x, best.z)), turn: Math.atan2(best.x, best.z) });
+  }
   const shape = (x: number, z: number) => {
     const y = entrances.reduce((y, o) => lerp(o.y, y, smoothstep(10, 26, Math.hypot(x - o.x, z - o.z))), wild(x, z));
-    return grounds.reduce((y, o) => lerp(o.y, y, smoothstep(o.level, o.level + 32, Math.hypot(x - o.x, z - o.z))), y);
+    const flat = grounds.reduce((y, o) => lerp(o.y, y, smoothstep(o.level, o.level + 32, Math.hypot(x - o.x, z - o.z))), y);
+    return post.reduce((y, o) => { const r = levelRadius("station"); return lerp(o.y, y, smoothstep(r, r + 26, Math.hypot(x - o.x, z - o.z))); }, flat);
   };
 
   /** Pierwszy punkt w podanej odległości od brzegu, licząc od środka w stronę morza. */
@@ -247,6 +265,7 @@ function createField(options: FieldOptions): Field {
   const ruins = grounds.map((o) => { const { kind } = siteAt(o.site); return createRuin(kind, o.site, ruinOrigin(kind, world(o), o.turn), o.turn, o.y); });
   return {
     ...options, center, ruins,
+    stations: post.map((o) => createRuin("station", -1, ruinOrigin("station", world(o), o.turn), o.turn, o.y)),
     mounds: entrances.map((o) => createRuin(siteAt(o.site).kind, o.site, world(o), o.turn, o.y)),
     shapeAt: (x, z) => shape(x - center.x, z - center.z),
     shoreAt: (x, z) => shoreAt(x - center.x, z - center.z),
@@ -325,6 +344,7 @@ export function createLand(seed: number): Land {
     entrances: fields.flatMap((field) => field.entrances),
     ruins: fields.flatMap((field) => field.ruins),
     mounds: fields.flatMap((field) => field.mounds),
+    stations: fields.flatMap((field) => field.stations),
     // Mapa kończy się dopiero na głębokiej wodzie.
     margin: () => Infinity,
     inset: 0,

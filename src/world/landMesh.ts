@@ -31,7 +31,7 @@ const FADE = { from: 60, to: 800, least: 0.2, rocks: 400 };
 const HIDDEN = -2.6;
 
 /** Budowle i wraki widać z każdej odległości. */
-const landmarks: ReadonlySet<ItemKind> = new Set(["cave", "temple", "fort", "bunker", "wreck", "mast", "funnel", "buoy"]);
+const landmarks: ReadonlySet<ItemKind> = new Set(["cave", "temple", "fort", "bunker", "station", "wreck", "mast", "funnel", "buoy"]);
 const isTree = ({ kind }: FieldItem) => treeKinds.has(kind);
 /** Co widać z daleka i czym to rysować. */
 const distantKind = (item: FieldItem): "palm" | "tree" | "spire" | "rock" | "acacia" | "mangrove" | "pine" | "deadTree" | "giantMushroom" | null =>

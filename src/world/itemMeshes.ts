@@ -1,4 +1,4 @@
-import { createCamp, createHeartSafe, createLetter, createOldBook, createReport, createStoryCase, createTablet } from "../models/story";
+import { createCamp, createHeartSafe, createLetter, createOldBook, createReport, createSeismograph, createStationLog, createStoryCase, createTablet } from "../models/story";
 import { createCableDrum, createKeyStand, createNest } from "../models/machines";
 import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
 import { createBoulder, createChest, createClayPit, createCoconut, createDriftwood, createStickPile, createFishSchool, createRock, createClam, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
@@ -93,6 +93,9 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   temple: () => [{ near: createRuinModel("temple"), range: Infinity }],
   fort: () => [{ near: createRuinModel("fort"), range: Infinity }],
   bunker: () => [{ near: createRuinModel("bunker"), range: Infinity }],
+  station: () => [{ near: createRuinModel("station"), range: Infinity }],
+  seismograph: () => [{ near: createSeismograph(), range: 60 }],
+  stationLog: () => [{ near: createStationLog(), range: 60 }],
   tar: () => [{ near: createTar(), range: 60 }],
   urn: () => [{ near: createUrn(), range: 60 }],
   altar: () => [{ near: createAltar(), range: 60 }],

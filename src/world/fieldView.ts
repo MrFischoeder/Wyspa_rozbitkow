@@ -33,6 +33,9 @@ import type { Underwater } from "./underwater";
 import { createShotView } from "./shotView";
 import type { Flight, Spot } from "./projectiles";
 import { createFishingLine } from "./fishingLine";
+import { createVolcanoView } from "./volcanoView";
+import type { VolcanoPhase } from "../game/eruption";
+import type { Rock } from "./fallout";
 import { waterTime, createSpray, waveAt, type Spray } from "./water";
 
 /** Cały archipelag, wnętrze albo dno morza. */
@@ -70,6 +73,10 @@ export interface FieldView {
   lookAt(from: Point, to: Point): void;
   /** Helikopter ratunkowy nadlatuje nad podane miejsce. `time` idzie od 0 do 1. */
   setRescue(at: Point & { y: number }, from: Point, time: number): void;
+  /** Wulkan i spadające kamienie, wołane co klatkę. `gloom` od 0 do 1 mówi, jak bardzo popiół zasłania słońce. */
+  setVolcano(phase: VolcanoPhase, rocks: readonly Rock[], gloom: number): void;
+  /** Drżenie ziemi, od 0 do 1. Z `spot` także odłamki kamienia, który tam spadł. */
+  quake(strength: number, spot?: Point & { y: number }): void;
   /** Gracz zszedł z łodzi na brzeg. */
   leaveBoat(): void;
   /** Łódź pod graczem, wołane co klatkę na morzu. */
@@ -217,6 +224,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   scene.add(fishing.object);
   const shots = createShotView();
   scene.add(shots.object);
+  const fire = createVolcanoView(), haze = new Color(), volcano: { phase: VolcanoPhase; rocks: readonly Rock[]; gloom: number } = { phase: "calm", rocks: [], gloom: 0 };
+  scene.add(fire.object);
+  let shaking = 0, dimmed = 0;
   let aiming: { item: ItemId; draw: number } | null = null, blaze: Dropped | null = null;
 
   const camera = new PerspectiveCamera(58, 1, 0.3, 5200);
@@ -404,6 +414,11 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       copter.rotation.set(-left * 0.2, Math.atan2(-dx, -dz) + (1 - left) ** 6 * 1.35, 0, "YXZ");
       copter.children[1]!.rotation.y = reducedMotion() ? 0.4 : time * 160;
     },
+    setVolcano(phase, rocks, gloom) { Object.assign(volcano, { phase, rocks, gloom }); },
+    quake(strength, spot) {
+      shaking = Math.max(shaking, strength);
+      if (spot) fire.burst(spot);
+    },
     lookAt(from, to) { yaw = Math.atan2(from.x - to.x, from.z - to.z); },
     populate(items, gathered) {
       for (const id of gathered) archipelago.remove(id);
@@ -430,6 +445,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       // Pierwsza godzina i cofnięcie zegara przychodzą od razu. O północy zegar wraca do zera.
       shown = minute < shown + 0.5 || reducedMotion() ? minute : shown + (minute - shown) * Math.min(1, dt * 2.2);
       daylightAt(shown, light);
+      dimmed += (volcano.gloom - dimmed) * Math.min(1, reducedMotion() ? 1 : dt * 0.8);
+      light.sky.multiply(haze.setRGB(1 - dimmed * 0.28, 1 - dimmed * 0.52, 1 - dimmed * 0.62));
+      light.sunPower *= 1 - dimmed * 0.55;
       sky.setTint(light.sky, light.dark);
       fog.color.copy(horizon).multiply(light.sky);
       sun.color.copy(light.sun);
@@ -640,9 +658,18 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       else if (cave) eye.y = Math.min(cave.ceilingAt(near.x, near.z) - 0.35, Math.max(eye.y, cave.heightAt(near.x, near.z) + 0.7, sunken || !floating ? -Infinity : water + 0.25));
       else eye.y = Math.max(eye.y, Math.max(0, field.heightAt(eye.x, eye.z)) + 0.7);
       camera.position.copy(eye);
+      shaking = Math.max(0, shaking - dt * 0.55);
+      if (shaking > 0 && !reducedMotion()) {
+        const by = shaking ** 2 * 0.16;
+        camera.position.x += Math.sin(now * 47) * by;
+        camera.position.y += Math.sin(now * 61 + 1) * by * 0.7;
+        camera.position.z += Math.sin(now * 53 + 2) * by;
+      }
       look.y = Math.min(roof - 0.4, look.y + (under ? 0.3 : aiming ? 0.2 : 0.75));
       camera.lookAt(look);
       sky.object.position.set(eye.x, 0, eye.z);
+      fire.object.visible = open;
+      if (open) fire.update(now, dt, volcano.phase, volcano.rocks, eye, height, reducedMotion());
 
       if (field.place === "land" && archipelago.stream(player, false)) drawn.x = Infinity;
       if (Math.hypot(player.x - drawn.x, player.z - drawn.z) > 1.5 || Math.abs(yaw - drawn.yaw) > 0.05) {

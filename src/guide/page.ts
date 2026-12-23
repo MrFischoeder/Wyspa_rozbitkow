@@ -1,4 +1,4 @@
-import { BUNK, CAMP_RANGE, CELLAR, CLOCK, COLLECTOR, DIVE, LIGHT, POWER, SEA, SLOTS, TOW, VOYAGE } from "../game/data/balance";
+import { BUNK, CAMP_RANGE, CELLAR, CLOCK, COLLECTOR, DIVE, ERUPTION, LIGHT, POWER, SEA, SLOTS, TOW, VOYAGE } from "../game/data/balance";
 import { animals, nightAnimals } from "../game/data/animals";
 import { creatures, type CreatureId } from "../game/data/creatures";
 import { crops, GROWTH, WELL } from "../game/data/crops";
@@ -16,11 +16,13 @@ import { chapters, HEART, pageIds, pages, type ChapterId } from "../game/data/st
 import { weathers } from "../game/data/weather";
 import { wrecks } from "../game/data/wrecks";
 import { biomes, hasFreshWater, islands, zoneAt, zoneCenter, zones } from "../game/data/zones";
+import { CRATER_ZONE } from "../game/eruption";
 import { needsList, total, type Needs } from "../game/parts";
 import { houseMaterials, materialIds, pieceType, pieceTypes, type PieceKind } from "../game/plan";
 import { homeNeeds, raftCost, raftParts, raftPieces, raftTemplates, traitsOf, type RaftPart, type RaftTemplate } from "../game/raftPlan";
 import { jobSeconds } from "../game/turn";
 import { TILE } from "../world/interior";
+import { ruinShape } from "../world/ruins";
 import { cargo } from "../world/underwater";
 import type { Atlas } from "./atlas";
 import { haunts, itemIds, makersOf, rawNeeds, recipeIds, sourcesOf, usedIn } from "./sources";
@@ -46,6 +48,7 @@ const recipeIcon = (id: RecipeId) => { const { result } = recipes[id]; return re
 const recipeLink = (id: RecipeId, text = recipeName(id)) => `<a href="#przepis-${id}">${safe(text)}</a>`;
 /** Od receptur znanych na początku do tych, które odkrywa się najpóźniej. */
 const order = (id: RecipeId) => milestoneIds.findIndex((one) => milestones[one].unlocks.includes(id));
+const lasting = (value: number) => (value < 90 ? `${Math.round(value)} s` : `${number(value / 60)} min`);
 const learned = (id: RecipeId) => { const step = milestoneIds.find((one) => milestones[one].unlocks.includes(id)); return step ? `po kroku „${safe(milestones[step].goal.replace(/\.$/, ""))}”` : "od początku gry"; };
 const categories = { tools: "Narzędzia i broń", materials: "Materiały", building: "Obóz", stations: "Warsztaty i urządzenia", storage: "Skrzynie i meble", food: "Jedzenie" } as const;
 
@@ -63,6 +66,7 @@ const layers = [
   { id: "ropa", name: "Ropa", icon: "🛢️", zones: zones.flatMap(({ oil }, id) => (oil ? [id] : [])) },
   { id: "woda", name: "Słodka woda", icon: "💧", zones: zones.flatMap((_, id) => (hasFreshWater(id) ? [id] : [])) },
   { id: "posagi", name: "Posągi", icon: "🗿", zones: zones.flatMap(({ statues }, id) => (statues ? [id] : [])) },
+  { id: "stacja", name: "Stacja badawcza", icon: "🔬", zones: [CRATER_ZONE] },
   { id: "dziennik", name: "Strony dziennika", icon: "📜", zones: pageIds.map((id) => pages[id].zone ?? siteAt(pages[id].site!).zone) },
 ] as const;
 
@@ -82,7 +86,7 @@ function zoneCard(id: number, atlas: Atlas): string {
   return `<article class="zone" id="teren-${id}"><h4>${name}</h4><p>${biomes[biome].name}, ${islandOf(id)}</p><dl>${
     line("Podziemia", doors.map((site) => `${siteIcon[site.kind]} <a href="#podziemia-${sites.indexOf(site)}">${site.name}</a>`).join(", "))}${
     line("Wraki", here.map((hulk) => `${hulk.name}: ${nodeList(hulk.loot)}${hulk.girders ? `, <strong>segmenty masztu × ${hulk.girders}</strong>` : ""}`).join("; "))}${
-    line("Wyróżnia się", [rich === "hardwood" && "dużo mahoniu", rich === "food" && "dużo jedzenia", oil && "złoża ropy", statues === "tiki" && "posąg strażnika", statues === "moai" && "rząd kamiennych głów", hasFreshWater(id) && "słodka woda"].filter(Boolean).join(", "))}${
+    line("Wyróżnia się", [rich === "hardwood" && "dużo mahoniu", rich === "food" && "dużo jedzenia", oil && "złoża ropy", statues === "tiki" && "posąg strażnika", statues === "moai" && "rząd kamiennych głów", id === CRATER_ZONE && '<a href="#wulkan">wulkan i stacja badawcza</a>', hasFreshWater(id) && "słodka woda"].filter(Boolean).join(", "))}${
     line("Rzeczy (średnio)", own.map((kind) => `${low(gatherNodes[kind].name)} ${Math.round(things[kind]!)}`).join(", "))}${
     line("Stworzenia", foes.map((kind) => `${creatures[kind].icon} ${low(creatures[kind].name)}${creatures[kind].threat ? " ⚠️" : ""}`).join(", "))}${
     line("Dziennik", tale.map((page) => `<a href="#strona-${page}">${gatherNodes[pages[page].kind].name}</a>`).join(", "))}</dl></article>`;
@@ -196,14 +200,24 @@ function beasts(atlas: Atlas): string {
 <p>Nocą do śpiących podchodzi ${night}. Ognisko razem ze schronieniem chroni całkowicie, a w świetle lampy nie zaatakuje cię żadne zwierzę.</p>`;
 }
 
+function volcano(): string {
+  const { first, pause, warning, last, lasts, house, roof, hit } = ERUPTION, real = (minutes: number) => lasting(minutes / CLOCK.perSecond);
+  const reach = (within: number, before: number) => (within === Infinity ? `dalej niż ${number(before / 1000)} km` : before ? `do ${number(within / 1000)} km` : `do ${number(within / 1000)} km, czyli na samej wyspie wulkanu`);
+  return `<p>Wulkan stoi na terenie ${place(CRATER_ZONE)}. Pierwsza erupcja przychodzi po ${first[0]}-${first[1]} dniach, a następne co ${pause[0]}-${pause[1]} dni.</p>
+<ol class="steps"><li><h3>Drżenie ziemi</h3><p>${warning / 60} godziny przed erupcją (około ${real(warning)}) ziemia drży, a dym nad kraterem ciemnieje. Drugi, mocniejszy wstrząs jest ${last} minut przed wybuchem. Wstrząs budzi śpiących.</p></li><li><h3>Erupcja</h3><p>Trwa ${lasts} minut na zegarze gry, czyli około ${real(lasts)}. Na ziemi pojawiają się czerwone kręgi: tam za chwilę spadnie kamień. Wyjdź z kręgu. Trafienie zabiera ${hit.direct.damage} zdrowia, a upadek tuż obok ${hit.near.damage}. W pracującego kamienie nie celują.</p></li><li><h3>Schowaj się</h3><p>Pod dachem domu, pod dachem stacji, w podziemiach i pod wodą nic ci nie grozi. Na morzu kamienie mogą uszkodzić tratwę, ale jej nie zatopią.</p></li><li><h3>Sprawdź dach</h3><p>Jeden kamień na erupcję może trafić w dom i zerwać od 1 do ${roof} części dachu najwyższego poziomu. Odbudujesz je jak każdą inną część. Reszta domu i skrzynie są bezpieczne.</p></li></ol>
+<h3>Szansa, że kamień trafi w dom</h3>${table(["Odległość od krateru", "Szansa na erupcję"], house.map(({ within, chance }, i) => [reach(within, house[i - 1]?.within ?? 0), `${chance}%`]))}
+<p>Część kamieni zostaje na ziemi: to zwykły kamień albo obsydian. Oddanie Serca Góry kończy erupcje na zawsze (${"<a href=\"#fabula\">fabuła</a>"}).</p>
+<h3>Stacja badawcza</h3><p>Zrujnowany budynek u stóp wulkanu, w połowie zasypany popiołem. Wejdziesz do niego po hałdzie popiołu. W środku są: ${nodeList(ruinShape("station").loot.map(([kind]) => kind).filter((kind) => !gatherNodes[kind].page))} oraz dwie strony dziennika. Sejsmograf dalej działa: odczytaj go, a powie, ile dni zostało do erupcji.</p>`;
+}
+
 function story(): string {
   return `<div class="spoiler"><p><strong>Ta część zdradza całą fabułę.</strong> Fabuły nie trzeba kończyć, żeby wrócić do domu.</p></div>
 <h3>O co chodzi</h3><p>Na archipelag od wieków ktoś przypływa i nikt nie wraca. Przyczyną jest Serce Góry: kamień, który lud wysp trzymał w kraterze, żeby wulkan spał. Każda kolejna grupa zabierała go dalej od wulkanu, a wtedy góra się budziła i zmarli przestawali odpoczywać. Dlatego w podziemiach chodzą szkielety, mumie i zombi.</p>
-<h3>Jak przejść wątek</h3><ol class="steps"><li><h3>Znajdź dwa słowniki</h3><p>${pages.helenaBook.title}: ${pagePlace("helenaBook")}. ${pages.friarBook.title}: ${pagePlace("friarBook")}. Razem tłumaczą tablice wyspiarzy na polski.</p></li><li><h3>Zdobądź szyfr do sejfu</h3><p>Jest na stronie „${pages[HEART.code].title}”: ${pagePlace(HEART.code)}.</p></li><li><h3>Otwórz sejf</h3><p>${siteAt(HEART.site).name} (${islandOf(siteAt(HEART.site).zone)}), dolny poziom. W środku leży Serce Góry.</p></li><li><h3>Oddaj Serce górze</h3><p>Popłyń na ${islands[zoneAt(HEART.zone).island]!.name.replace("Wyspa", "Wyspę")}, wejdź na brzeg krateru na terenie ${zoneAt(HEART.zone).name} i wybierz „Oddaj Serce”. Zmarli w podziemiach zasypiają na zawsze, a napis na końcu gry o tym wspomina.</p></li></ol>
+<h3>Jak przejść wątek</h3><ol class="steps"><li><h3>Znajdź dwa słowniki</h3><p>${pages.helenaBook.title}: ${pagePlace("helenaBook")}. ${pages.friarBook.title}: ${pagePlace("friarBook")}. Razem tłumaczą tablice wyspiarzy na polski.</p></li><li><h3>Zdobądź szyfr do sejfu</h3><p>Jest na stronie „${pages[HEART.code].title}”: ${pagePlace(HEART.code)}.</p></li><li><h3>Otwórz sejf</h3><p>${siteAt(HEART.site).name} (${islandOf(siteAt(HEART.site).zone)}), dolny poziom. W środku leży Serce Góry.</p></li><li><h3>Oddaj Serce górze</h3><p>Popłyń na ${islands[zoneAt(HEART.zone).island]!.name.replace("Wyspa", "Wyspę")}, wejdź na brzeg krateru na terenie ${zoneAt(HEART.zone).name} i wybierz „Oddaj Serce”. Wulkan gaśnie, zmarli w podziemiach zasypiają na zawsze, a napis na końcu gry o tym wspomina.</p></li></ol>
 <h3>Strony dziennika</h3><p>Możesz je zbierać w dowolnej kolejności. Tablice widać jako znaki, a listy po hiszpańsku, dopóki nie masz słowników.</p>${each(keys<ChapterId>(chapters), (id) => `<h4 class="chapter">${chapters[id].icon} ${chapters[id].name}</h4>${each(pageIds.filter((page) => pages[page].chapter === id), (page) => `<details id="strona-${page}"><summary><span>${pages[page].title}</span><em>${pagePlace(page)}</em></summary><blockquote>${safe(pages[page].text)}</blockquote></details>`)}`)}`;
 }
 
-const chapterList = [["maszt", "Ratunek"], ["mapa", "Gdzie co jest"], ["wytwarzanie", "Receptury"], ["zasoby", "Zasoby"], ["narzedzia", "Narzędzia"], ["budowle", "Budynki"], ["tratwy", "Tratwy"], ["jedzenie", "Jedzenie"], ["podziemia", "Podziemia i wraki"], ["stworzenia", "Stworzenia"], ["fabula", "Fabuła"]] as const;
+const chapterList = [["maszt", "Ratunek"], ["mapa", "Gdzie co jest"], ["wytwarzanie", "Receptury"], ["zasoby", "Zasoby"], ["narzedzia", "Narzędzia"], ["budowle", "Budynki"], ["tratwy", "Tratwy"], ["jedzenie", "Jedzenie"], ["podziemia", "Podziemia i wraki"], ["stworzenia", "Stworzenia"], ["wulkan", "Wulkan"], ["fabula", "Fabuła"]] as const;
 
 export function renderGuide(atlas: Atlas, version: string): string {
   const day = CLOCK.dusk / 60 - CLOCK.dawn / 60, minutes = Math.round((24 * 60) / CLOCK.perSecond / 60);
@@ -219,6 +233,7 @@ ${section("tratwy", "Pojazdy: tratwy", "", rafts())}
 ${section("jedzenie", "Jedzenie i woda", `Doba trwa ${minutes} minut, a dzień ${day} godzin na zegarze gry, od ${CLOCK.dawn / 60}:00 do ${CLOCK.dusk / 60}:00. Głód i pragnienie rosną cały czas, a szybciej przy ciężkiej pracy.`, food(atlas))}
 ${section("podziemia", "Podziemia i zatopione wraki", "Do środka po prostu się wchodzi. Weź światło, broń i coś do jedzenia.", undergrounds(atlas))}
 ${section("stworzenia", "Stworzenia i zagrożenia", `Pogoda też szkodzi: ${low(weathers.storm.name)} zdarza się w ${weathers.storm.chance}% dni i bez dachu zabiera nocą ${weathers.storm.nightDamageWithoutShelter} zdrowia.`, beasts(atlas))}
+${section("wulkan", "Wulkan i stacja badawcza", "Erupcje są rzadkie i zawsze zapowiada je drżenie ziemi.", volcano())}
 ${section("fabula", "Fabuła: Serce Góry", "", story())}
 </main><footer><p>Poradnik powstaje z danych gry przy każdej publikacji. Wersja ${safe(version)}.</p><p><a href="../">Wróć do gry</a></p></footer>`;
 }

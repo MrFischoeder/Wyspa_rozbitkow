@@ -8,7 +8,7 @@ export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "p
   // Tylko we wnętrzach.
   | "sailRoll" | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker" | "motor" | "batteryBox" | "cableDrum" | "ironKey" | "captainKey" | "nest" | "oilSeep" | "washedCan" | "fuelDrum"
   // Fabuła: strony dziennika i sejf z Sercem Góry.
-  | "helenaCase" | "tablet" | "friarBook" | "letter" | "report" | "fieldNotes" | "heartSafe"
+  | "helenaCase" | "tablet" | "friarBook" | "letter" | "report" | "fieldNotes" | "stationLog" | "heartSafe"
   // Przy wrakach na lądzie.
   | "suitcase" | "shipBox"
   // Leżą i rosną na ziemi.
@@ -121,6 +121,7 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   friarBook: { name: "Księga zakonnika", action: "Zabierz", work: 5, effort: "light", gives: [], page: true, min: 1, max: 1 },
   letter: { name: "Stary list", action: "Zabierz", work: 5, effort: "light", gives: [], page: true, min: 1, max: 1 },
   report: { name: "Wojskowe papiery", action: "Zabierz", work: 5, effort: "light", gives: [], page: true, min: 1, max: 1 },
+  stationLog: { name: "Papiery ze stacji", action: "Zabierz", work: 8, effort: "light", gives: [], page: true, min: 1, max: 1 },
   fieldNotes: { name: "Obóz Heleny", action: "Przeszukaj", work: 12, effort: "light", gives: [], page: true, min: 1, max: 1 },
   heartSafe: { name: "Sejf", action: "Otwórz", work: 20, effort: "light", gives: [], heart: true, min: 1, max: 1 },
   cableDrum: { name: "Bęben z kablem", action: "Odwiń", work: 25, effort: "light", gives: ["cable"], min: 2, max: 2 },

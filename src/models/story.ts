@@ -32,6 +32,18 @@ export const createCamp = (): BufferGeometry => merge([
   ...[-1, 1].map((side) => box(1.5, 0.07, 1.9, side < 0 ? c.flag : c.amber, [side * 0.5, 0.62, -0.5], [0, 0, side * -0.95])), box(0.07, 1.25, 0.07, c.plankDark, [0, 0.62, 0.42]), box(0.07, 1.25, 0.07, c.plankDark, [0, 0.62, -1.42]),
   box(0.6, 0.42, 0.42, c.plank, [0.95, 0.21, 0.75], [0, 0.4, 0]), box(0.34, 0.03, 0.26, c.bone, [0.95, 0.44, 0.75], [0, 0.7, 0]), box(0.05, 2.1, 0.05, c.iron, [-0.95, 1.05, 0.7]), box(0.42, 0.24, 0.03, c.bone, [-0.73, 1.95, 0.7]), box(0.42, 0.12, 0.035, c.flag, [-0.73, 1.89, 0.7]),
 ]);
+/** Teczki i segregator na zakurzonym biurku polowym. */
+export const createStationLog = (): BufferGeometry => merge([
+  box(1.1, 0.06, 0.6, c.wreckSteel, [0, 0.72, 0]), ...[-0.48, 0.48].map((x) => box(0.05, 0.7, 0.5, c.iron, [x, 0.35, 0])), box(0.34, 0.07, 0.44, c.flag, [-0.25, 0.79, 0.02], [0, 0.2, 0]),
+  box(0.3, 0.02, 0.4, c.bone, [0.2, 0.76, 0.03], [0, -0.3, 0]), box(0.28, 0.02, 0.38, c.bone, [0.3, 0.78, -0.02], [0, 0.4, 0]), part(new ConeGeometry(0.3, 0.12, 6), c.ash, { at: [0.42, 0.78, -0.18] }),
+]);
+/** Sejsmograf: bęben z papierem, igła i skrzynka z lampką, która dalej świeci. */
+export const createSeismograph = (): BufferGeometry => merge([
+  box(1.3, 0.08, 0.7, c.wreckSteel, [0, 0.76, 0]), ...[-0.55, 0.55].flatMap((x) => [-0.26, 0.26].map((z) => box(0.07, 0.74, 0.07, c.iron, [x, 0.37, z]))),
+  part(new CylinderGeometry(0.2, 0.2, 0.62, 10), c.bone, { at: [-0.16, 1.02, 0], rotate: [0, 0, Math.PI / 2] }), ...[-0.5, 0.18].map((x) => box(0.05, 0.42, 0.3, c.iron, [x, 0.98, 0])),
+  ...Array.from({ length: 7 }, (_, i) => box(0.05, 0.012, [0.05, 0.12, 0.2, 0.08, 0.26, 0.14, 0.06][i]!, c.flag, [-0.4 + i * 0.08, 1.222, 0])), box(0.03, 0.03, 0.4, c.gold, [0.02, 1.26, 0.16], [0.2, 0, 0]),
+  box(0.34, 0.36, 0.44, c.army, [0.42, 0.98, 0]), box(0.2, 0.12, 0.02, c.darkness, [0.42, 1.04, 0.23]), part(new IcosahedronGeometry(0.035, 0), c.flameCore, { at: [0.52, 0.88, 0.23] }),
+]);
 /** Uchylony sejf, z którego bije czerwony blask. */
 export const createHeartSafe = (): BufferGeometry => merge([
   box(1.1, 1.3, 0.12, c.armyDark, [0, 0.65, -0.4]), ...[-0.5, 0.5].map((x) => box(0.12, 1.3, 0.9, c.armyDark, [x, 0.65, 0])), ...[0.06, 1.24].map((y) => box(1.1, 0.12, 0.9, c.armyDark, [0, y, 0])),

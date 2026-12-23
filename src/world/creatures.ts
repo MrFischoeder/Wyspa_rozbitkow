@@ -266,7 +266,7 @@ export function spawnLand(land: Land, zone: number): Spawn[] {
   const { biome, island } = zoneAt(zone), field = land.fields[zone]!, rng = createRng(land.seed * 13 + zone * 7717 + 5), spawns: Spawn[] = [];
   const far = (p: Point, o: Point, away: number) => Math.hypot(p.x - o.x, p.z - o.z) > away;
   const fits = (p: Point, hostile: boolean) => {
-    if (depthInZone(zone, p) < 4 || land.shapeAt(p.x, p.z) < 0.35 || land.ruins.some((ruin) => ruin.within(p, 6))) return false;
+    if (depthInZone(zone, p) < 4 || land.shapeAt(p.x, p.z) < 0.35 || [...land.ruins, ...land.stations].some((ruin) => ruin.within(p, 6))) return false;
     if (field.pond && !far(p, field.pond, POND.radius + 1)) return false;
     return !hostile || (land.entrances.every((o) => far(p, o, ENTRANCE + 22)) && far(p, field.start, 60));
   };

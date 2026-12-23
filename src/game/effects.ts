@@ -27,7 +27,7 @@ export type Rejection =
   | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "noFuel" | "liftDead" | "hatchBolted" | "needsKey" | "needsCode" | "swimming" | "cantHold" | "unknownRecipe"
   | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse";
 
-export type DamageCause = HazardKind | CreatureId | "dark" | "sea" | "drowning" | "worn" | "animal" | "storm" | "hunger" | "thirst";
+export type DamageCause = HazardKind | CreatureId | "dark" | "sea" | "drowning" | "worn" | "eruption" | "animal" | "storm" | "hunger" | "thirst";
 
 /** Co się wydarzyło. Grafika i interfejs tylko na to reagują. */
 export type GameEvent =
@@ -109,6 +109,11 @@ export type GameEvent =
   | { type: "exhausted"; stat: "hunger" | "thirst" | "stamina" }
   | { type: "dayStarted"; day: number; weather: WeatherId; thirst: number }
   | { type: "nightFell" }
+  /** Ziemia drży, a za tyle minut wybuchnie wulkan. */
+  | { type: "tremor"; minutes: number }
+  | { type: "eruptionStarted" | "eruptionOver" }
+  /** Kamień z wulkanu zerwał kawałek dachu. */
+  | { type: "houseStruck"; count: number; at: { x: number; z: number }; level: 0 | 1 | 2 | 3 }
   /** Koniec gry: rejs do domu albo ratunek wezwany przez radio. */
   | { type: "gameWon"; by: "raft" | "radio" }
   | { type: "gameLost"; cause: DamageCause };

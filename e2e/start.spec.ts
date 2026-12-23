@@ -18,6 +18,8 @@ import { createUnderwater } from "../src/world/underwater";
 import { spawnInside } from "../src/world/creatures";
 import { doorwaysOf, interiorBelow } from "../src/world/doors";
 import { createInterior, furnish } from "../src/world/interior";
+import { CRATER_ZONE } from "../src/game/eruption";
+import { gaugeOf } from "../src/world/ruins";
 import { placeMurals } from "../src/world/murals";
 
 import { couple } from "../src/game/coupling";
@@ -1804,5 +1806,28 @@ test("zdobienia: malowidła i napisy w podziemiach rysują się bez błędów", 
     await open(page, `&miejsce=${site}&x=${spot.x}&z=${spot.z}&kat=${(Math.atan2(-side[0], -side[1]) * 180) / Math.PI}&spokoj`);
     await page.screenshot({ path: `test-results/zdobienia-${name}-${info.project.name}.png` });
   }
+  expect(errors).toEqual([]);
+});
+
+test("erupcja: drżenie, czerwone kręgi, kamienie i zerwany dach", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body");
+  const { plan } = templates[0]!, built = piecesOf(plan).map(({ id }) => id), place = { ...beach, zone: 0, turn: 0, x: beach.x + 25 };
+  await resume(page, { volcano: 2, houses: [{ place, plan, built }] });
+  await expect(body).toHaveAttribute("data-volcano", /warning|erupting/);
+  await expect(body).toHaveAttribute("data-volcano", "erupting", { timeout: 30_000 });
+  await expect(page.locator("#notice")).toContainText("Erupcja!");
+  await expect.poll(async () => Number(await body.getAttribute("data-rocks")), { timeout: 45_000, intervals: [200] }).toBeGreaterThan(0);
+  await page.screenshot({ path: `test-results/erupcja-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});
+
+test("stacja badawcza: sejsmograf mówi, kiedy będzie erupcja", async ({ page }, info) => {
+  const errors = collectErrors(page), station = createLand(7).stations[0]!, spot = station.toWorld(-6.6, -3.2), gauge = gaugeOf(station)!, middle = zoneCenter(CRATER_ZONE);
+  await open(page, `&heks=${CRATER_ZONE}&x=${spot.x - middle.x}&z=${spot.z - middle.z}&kat=${(Math.atan2(spot.x - gauge.x, spot.z - gauge.z) * 180) / Math.PI}&godzina=11&spokoj&wulkan=spokoj`);
+  const action = page.locator("#action");
+  await expect(action).toContainText("Odczytaj");
+  await action.click();
+  await expect(page.locator("#messages")).toContainText("📈");
+  await page.screenshot({ path: `test-results/stacja-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });

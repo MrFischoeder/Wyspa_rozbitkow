@@ -20,6 +20,7 @@ const models: Partial<Record<ItemId, (burning: boolean) => BufferGeometry>> = {
   harpoon: () => shaft(1.9, 0.032, palette.trunkDark, palette.iron),
   speargun: () => shaft(1.1, 0.022, palette.iron, palette.iron),
   stone: () => part(new IcosahedronGeometry(0.12, 0), palette.rock),
+  obsidian: () => part(new IcosahedronGeometry(0.15, 0), palette.obsidianLight, { scale: [1, 0.7, 1.3] }),
   torch: (burning) => merge([
     part(new CylinderGeometry(0.05, 0.035, 0.7, 5), palette.trunkDark, { rotate: [Math.PI / 2, 0, 0] }),
     ...(burning ? [part(new ConeGeometry(0.17, 0.5, 5), palette.flame, { at: [0, 0.2, 0.34] }), part(new ConeGeometry(0.1, 0.36, 5), palette.flameCore, { at: [0.03, 0.2, 0.38] })] : []),
@@ -68,7 +69,7 @@ export function createShotView() {
       const mid = here[0]!;
       lying = new Mesh(merge(here.map((one, i) => {
         // Strzały i włócznie wbijają się skosem, a kamienie i pochodnie leżą.
-        const geometry = models[one.itemId]!(Boolean(one.burns)), flat = one.itemId === "stone" || one.itemId === "torch", length = one.itemId === "spear" ? 0.75 : one.itemId === "bolt" ? 0.14 : 0.28;
+        const geometry = models[one.itemId]!(Boolean(one.burns)), flat = one.itemId === "stone" || one.itemId === "obsidian" || one.itemId === "torch", length = one.itemId === "spear" ? 0.75 : one.itemId === "bolt" ? 0.14 : 0.28;
         if (!flat) geometry.rotateX(1.05);
         geometry.rotateY(i * 2.4 + one.x);
         return geometry.translate(one.x - mid.x, one.y - mid.y + (flat ? 0.07 : length), one.z - mid.z);

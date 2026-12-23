@@ -4,6 +4,7 @@ import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { zoneAt } from "./data/zones";
 import { armor, chance, changeStat, countIn, countItem, damage, hasLight, hasNearby, houseCover, isNight, isSheltered, randomInt, removeItem, takeFrom, useTool, type TurnResult } from "./effects";
+import { stirVolcano } from "./eruption";
 import { growGarden } from "./growth";
 import { byLamp, flow, runPumps } from "./power";
 import type { GameState } from "./state";
@@ -145,4 +146,5 @@ export function moveClock(turn: TurnResult, minutes: number): void {
   state.minute = morning ? (CLOCK.dawn + Math.max(0, minutes - left)) % DAY : (state.minute + minutes) % DAY;
   if (morning) dawn(turn);
   if (!dark && isNight(state) && state.status === "playing") turn.events.push({ type: "nightFell" });
+  if (state.status === "playing") stirVolcano(turn, minutes);
 }

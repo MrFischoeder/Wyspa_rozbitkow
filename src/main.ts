@@ -3,7 +3,7 @@ import { crops, WELL } from "./game/data/crops";
 import { drinkFromWell, emptyBed, harvest, isThirsty, plant, plantable, waterBeds } from "./game/garden";
 import { daysLeft, isRipe } from "./game/growth";
 import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, leaveSite, paddle, drawWater, stepOn, wait, walk } from "./game/actions";
-import { POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE, DIVE, LIGHT, SEA, SLEEP, TIRED_SPEED, WORK, TOW } from "./game/data/balance";
+import { POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE, DIVE, ERUPTION, LIGHT, SEA, SLEEP, TIRED_SPEED, WORK, TOW } from "./game/data/balance";
 import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores } from "./game/data/stores";
 import { insideKey, siteAt, sites } from "./game/data/sites";
@@ -11,6 +11,10 @@ import { islands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones
 import { isDiveSpot, isOpenSea, openSeaAt, openSeaCenter, spotName, wreckAt, wreckKey } from "./game/data/wrecks";
 import { BUNKER_WORK, isRunning, isUnbolted, openHatch, startGenerator } from "./game/bunker";
 import { heirsAllowed, nextCastaway } from "./game/castaway";
+import { CRATER_ZONE, fromCrater, rockPause, seismograph, volcanoPhase } from "./game/eruption";
+import { rockLands } from "./game/rockfall";
+import { createFallout } from "./world/fallout";
+import { gaugeOf } from "./world/ruins";
 import { HEART_WORK, isAtRest, returnHeart, truth } from "./game/journal";
 import { hasHint, hasKey, isUnlocked, unlock, UNLOCK_WORK } from "./game/locks";
 import { locks, type LockId } from "./game/data/locks";
@@ -25,7 +29,7 @@ import { DECK, deckCenter, deckSpots, hasEngine, helmCell, builtPlan, builtTrait
 import { dismantleStore, putAway, putMaterials, takeOut } from "./game/storage";
 import { needsList, type Needs } from "./game/parts";
 import { buildHouse, changePlan, demolishHouse, houseCost, houseNearby, missingPieces, nextPieces, placeHouse, refit } from "./game/house";
-import { cellCenter, edgeParts, levelNames, materialOf, fromPlan, toPlan, piecesOf, pieceType, wallsOf } from "./game/plan";
+import { cellCenter, edgeParts, levelNames, materialOf, fromPlan, toPlan, piecesOf, pieceType, STOREY, wallsOf } from "./game/plan";
 import { newGame, placeKey, type GameState, type HousePlan, type Place, type Position, type Raft, type RaftPlan, type Store } from "./game/state";
 import { containersNearby, countItem, countOwned, hasLight, houseCover, isNight, jobSeconds, slotsUsed, type Rejection, type TurnResult } from "./game/turn";
 import { outlineIsland } from "./world/outline";
@@ -167,6 +171,8 @@ function start(): void {
   if (testing && gifts.length) state = { ...state, hand: items[gift as ItemId].hold ? (gift as ItemId) : state.hand, inventory: [...state.inventory, ...gifts] };
 
   // ?morze=home zaczyna rejs tratwą z gotowego planu o tej nazwie.
+  const volcanoes: Record<string, number> = { drzenie: ERUPTION.warning + 1, erupcja: 1, spokoj: 5000 }, stirred = volcanoes[params.get("wulkan") ?? ""];
+  if (stirred !== undefined) state = { ...state, volcano: stirred };
   const testBoat = params.get("morze");
   const testRaft = (name: RaftTemplate): Raft => ({ ...finished(raftTemplates[name].plan), zone: state.zone, x: 0, z: 0, turn: 0 });
   if (testBoat && Object.hasOwn(raftTemplates, testBoat)) state = { ...state, sailing: 0, boats: [testRaft(testBoat as RaftTemplate)] };
@@ -243,7 +249,7 @@ function start(): void {
   /** Wraki na lądzie, których gracz jeszcze nie zauważył. */
   const unseen: FieldItem[] = [], landHulks: FieldItem[] = [];
   const populate = (zone: number, found: readonly FieldItem[]) => {
-    unseen.push(...found.filter(({ kind }) => isHulk(kind)));
+    unseen.push(...found.filter(({ kind }) => isHulk(kind) || kind === "station"));
     landHulks.push(...found.filter(({ kind }) => isHulk(kind)));
     const gathered = (state.gathered[zone] ?? []).map((id) => worldId(zone, id));
     // Liana, której drzewo ścięto jeszcze przed tym, jak zaczęły zwisać z drzew, spadła razem z nim.
@@ -376,6 +382,28 @@ function start(): void {
   /** Odpłynięcie do domu na końcu gry. */
   let farewell: { from: Point; to: Point; turn: number; raft: Raft; time: number } | null = null;
 
+  const fallout = createFallout();
+  /** Kamienie z wulkanu lecą także przy pracy i na morzu, ale nie wtedy, gdy gra stoi. */
+  const stepVolcano = (dt: number) => {
+    const phase = volcanoPhase(state), outside = state.site === null && !state.dive && state.status === "playing";
+    // Kto stoi pod dachem stacji albo domu, tego kamienie nie szukają, ale obok dalej spadają.
+    const sheltered = isles.stations.some((o) => o.covers(player));
+    const landed = resting() ? [] : fallout.step(dt, {
+      at: player, pause: phase === "erupting" && outside ? rockPause(player) : null, random: Math.random, idle: busy,
+      ground: (p) => (mainland.walker.homes().some((home) => home.distance(p) < 1) || isles.stations.some((o) => o.covers(p)) ? null : Math.max(0, mainland.walker.footing(p))),
+    });
+    for (const rock of landed) {
+      const away = distanceTo(rock);
+      view.quake(rock.house ? 1 : Math.max(0, 0.75 - away / 24), rock);
+      if (rock.house) { showCamp(); continue; }
+      if (outside && state.status === "playing") apply(rockLands(state, sheltered ? Infinity : away, rock.y > 0.3 ? { site: null, x: rock.x, y: rock.y, z: rock.z } : null));
+    }
+    const near = fromCrater(player) < 2600 ? 1 : 0.55;
+    view.setVolcano(phase, fallout.rocks(), phase === "erupting" ? near : phase === "warning" ? near * 0.3 : 0);
+    document.body.dataset.volcano = phase;
+    document.body.dataset.rocks = String(fallout.rocks().length);
+  };
+
   /** Kto budzi się po śmierci obecnego rozbitka. */
   let heir: GameState | null = null;
   const apply = (result: TurnResult): boolean => {
@@ -387,6 +415,13 @@ function start(): void {
       const text = describe(event);
       if (text) hud.say(text);
       if (event.type === "damaged") hud.flash();
+      if (event.type === "tremor" || event.type === "eruptionStarted") view.quake(event.type === "tremor" ? 0.8 : 1);
+      if (event.type === "houseStruck") {
+        // Gdy gracz to widzi, dach znika dopiero wtedy, gdy kamień doleci.
+        const home = mainland.walker.homes().find((one) => one.distance(event.at) < 1);
+        if (home && state.site === null && !state.dive && distanceTo(event.at) < 150) fallout.strike({ ...event.at, y: home.base + (event.level + 1) * STOREY });
+        else showCamp();
+      }
       if (event.type === "nightFell") hud.say(describeRisk(nightRisk(state)));
       if (event.type === "dayStarted" && state.buildings.some(({ crop }) => crop)) showCamp();
       if (event.type === "foodRegrown") for (const key of event.zones) {
@@ -960,7 +995,7 @@ function start(): void {
     },
     wrecks: sea.wrecks,
     outlines,
-    landmarks: () => [...isles.entrances.map(({ x, z, site }) => ({ x, z, zone: siteAt(site).zone, icon: siteAt(site).kind === "cave" ? "🕳️" : "🏛️" })), ...landHulks.map(({ id, x, z }) => ({ x, z, zone: zoneOf(id), icon: "🔩" }))],
+    landmarks: () => [...isles.entrances.map(({ x, z, site }) => ({ x, z, zone: siteAt(site).zone, icon: siteAt(site).kind === "cave" ? "🕳️" : "🏛️" })), ...landHulks.map(({ id, x, z }) => ({ x, z, zone: zoneOf(id), icon: "🔩" })), ...isles.stations.map(({ x, z }) => ({ x, z, zone: CRATER_ZONE, icon: "🔬" }))],
     craftProblem: (id) => problemOf(craft(state, id)),
     craft: (id, times) => void make(id, times),
     planRaft: () => { if (busy) return; panel.close(); planner.open(raftSheet(boatNearby(state)?.boat ?? null)); },
@@ -1481,6 +1516,8 @@ function start(): void {
     // Serce Góry wrzuca się z brzegu krateru.
     const lava = isles.fields[state.zone]!.lava;
     if (state.heart === "carried" && lava && distanceTo(lava) < VOLCANO.rim + 8) return { verb: "Oddaj Serce", detail: "Wrzuć kamień do krateru", run: () => void giveBack(lava) };
+    const gauge = isles.stations.map(gaugeOf).find((o) => o && distanceTo(o) < 1.9);
+    if (gauge) return { verb: "Odczytaj", detail: "Sejsmograf", run: () => hud.say(`📈 ${seismograph(state)}`) };
     const ladder = ladderHere(), byLadder = ladder && { verb: ladder.up ? "Wejdź" : "Zejdź", detail: `Na ${levelNames[ladder.level].toLowerCase()}`, run: () => climb(ladder.level) };
     if (byLadder && ladder.away < 0.75) return byLadder;
     const box = containersNearby(state).find(({ ref }) => {
@@ -1652,7 +1689,7 @@ function start(): void {
     const inside = world.field.place === "site" ? world.field : null;
     if (inside?.tunnel && distanceTo(inside.tunnel.mouth) < 7) hud.setNotice(`🌊 Zalany tunel: ${describeTunnel(inside.tunnel.length)}${state.hand === "torch" ? " Pochodnia w wodzie zgaśnie." : ""}`);
     else if (inside) hud.setNotice(`${state.hand === "flashlight" && hasLight(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}${locks.map(({ icon }, lock) => (hasKey(state, lock as LockId) && !isUnlocked(state, lock as LockId) ? ` · ${icon}` : "")).join("")}${clue(inside)}`);
-    else hud.setNotice(lacking() ?? (canLight(state) ? "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? nearDoor() ?? hint));
+    else hud.setNotice(lacking() ?? (volcanoPhase(state) === "erupting" ? (houseCover(state) !== null || isles.stations.some((o) => o.covers(player)) ? "🌋 Erupcja! Pod dachem nic ci nie grozi." : "🌋 Erupcja! Uciekaj z czerwonych kręgów.") : null) ?? (canLight(state) ? "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? nearDoor() ?? hint));
     // Skradający się widzi, na co uważać przy najbliższym groźnym stworzeniu.
     const threat = sneaking ? herd?.near().filter((one) => creatures[one.spawn.kind].threat && one.mood !== "dead" && distanceTo(one) < 18).sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined;
     if (threat) { const { icon, name, threat: danger } = creatures[threat.spawn.kind]; hud.setNotice(`${icon} ${name}: ${unaware(threat) ? danger!.habit : "zauważa cię!"}`); }
@@ -1670,7 +1707,7 @@ function start(): void {
     if (world.field.place === "land") for (const o of unseen) {
       if (distanceTo(o) > (isStranded(o.kind) ? TOWERING : SPOTTED)) continue;
       unseen.splice(unseen.indexOf(o), 1);
-      hud.say(`👀 Na ${directionTo(o)} coś leży: ${hulkName(zoneOf(o.id), o.kind).toLowerCase()}`);
+      hud.say(o.kind === "station" ? `👀 Na ${directionTo(o)} coś widać: stacja badawcza` : `👀 Na ${directionTo(o)} coś leży: ${hulkName(zoneOf(o.id), o.kind).toLowerCase()}`);
       break;
     }
   };
@@ -1850,6 +1887,7 @@ function start(): void {
         hud.setNotice("💤 Śpisz. Zegar płynie teraz szybciej.");
       }
     }
+    stepVolcano(dt);
     aim(now);
     if (outdated && !busy) refresh();
     // Łódź mogła zatonąć w tej klatce.

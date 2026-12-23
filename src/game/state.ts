@@ -9,6 +9,7 @@ import type { StoreKind } from "./data/stores";
 import type { WeatherId } from "./data/weather";
 import type { PageId } from "./data/story";
 import { zones } from "./data/zones";
+import { firstEruption } from "./eruption";
 import type { EdgeKind } from "./plan";
 import type { TopKind } from "./raftPlan";
 import { rollWeather } from "./weather";
@@ -208,6 +209,8 @@ export interface GameState {
   journal: PageId[];
   /** Serce Góry: przy graczu albo oddane górze. Brak oznacza, że leży w sejfie. */
   heart?: "carried" | "returned";
+  /** Za ile minut wybuchnie wulkan. Zero i mniej oznacza, że właśnie wybucha, a brak, że śpi na zawsze. */
+  volcano?: number;
   /** Ilu rozbitków zginęło już przed obecnym. Brak oznacza, że śmierć kończy grę. */
   heirs?: number;
   /** Ile minut działa jeszcze ciepły posiłek. */
@@ -258,6 +261,7 @@ export function newGame(seed: number): GameState {
     stores: [],
     dropped: [],
     journal: [],
+    volcano: firstEruption(seed >>> 0),
     stats: { itemsCrafted: 0, distanceTraveled: 0, foodEaten: 0 },
   };
 }

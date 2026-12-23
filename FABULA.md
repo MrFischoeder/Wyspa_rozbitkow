@@ -24,7 +24,7 @@ Na archipelag od wieków ktoś przypływa i nikt nie wraca. Przyczyną jest **Se
 | 4 | dziennik gracza | dwa słowniki razem tłumaczą tablice na polski | gdzie było Serce i po co |
 | 5 | lochy fortów | listy kapitana de Luny | Serce trafiło do fortu |
 | 6 | bunkry | meldunki wojskowe i szyfr do sejfu | Serce zabrano do bunkra |
-| 7 | obozy Heleny w górach i pod wulkanem (stacja dojdzie razem z erupcjami) | notatki i szkic krateru | Serce trzeba oddać górze |
+| 7 | obozy Heleny w górach i pod wulkanem oraz stacja badawcza u stóp wulkanu (od v0.60.0) | notatki, szkic krateru, dziennik stacji i ostatni wykres | Serce trzeba oddać górze |
 | 8 | sejf na dolnym poziomie Leśnego Bunkra | Serce Góry | można je zanieść do krateru |
 
 Znaleziska można zbierać w dowolnej kolejności. Każde trafia do **dziennika**, a tekst, którego gracz nie umie przeczytać, widać jako znaki albo po hiszpańsku. Przełożone tablice podpowiadają też, gdzie są ukryte komnaty.

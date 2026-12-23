@@ -67,7 +67,7 @@ describe("strony na mapie", () => {
   it.each(seeds(12))("w świecie %i każda leży tam, gdzie mówi opis", (seed) => {
     const land = createLand(seed);
     const wanted = (match: (id: PageId) => boolean) => pageIds.filter(match).map((id) => pages[id].kind as NodeKind).sort();
-    for (const zone of new Set(pageIds.flatMap((id) => pages[id].zone ?? []))) expect(scatterField(land, zone).filter((o) => o.kind === "helenaCase" || o.kind === "fieldNotes").map((o) => o.kind), `heks ${zone}`).toEqual(wanted((id) => pages[id].zone === zone));
+    for (const zone of new Set(pageIds.flatMap((id) => pages[id].zone ?? []))) expect(scatterField(land, zone).filter((o) => o.kind === "helenaCase" || o.kind === "fieldNotes" || o.kind === "stationLog").map((o) => o.kind), `heks ${zone}`).toEqual(wanted((id) => pages[id].zone === zone));
     sites.forEach((_, site) => {
       const interior = createInterior(seed, site), items = furnish(interior), tale = items.filter((o) => ["tablet", "friarBook", "letter", "report", "heartSafe"].includes(o.kind));
       expect(tale.map((o) => o.kind).sort(), `miejsce ${site}`).toEqual([...wanted((id) => pages[id].site === site), ...(site === HEART.site ? ["heartSafe"] : [])].sort());

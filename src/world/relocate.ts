@@ -14,7 +14,7 @@ const ROOMY = 1.2;
  * Nowy obóz nigdy nie stoi w murach, więc dla nowych zapisów nic się nie zmienia.
  */
 export function clearRuins(state: GameState, land: Land, itemsOf: (zone: number) => FieldItem[]): GameState {
-  for (const ruin of land.ruins) {
+  for (const ruin of [...land.ruins, ...land.stations]) {
     const zone = zoneUnder(ruin.toWorld(ruinShape(ruin.kind).bounds.x, ruinShape(ruin.kind).bounds.z)), mine = (p: Point) => ruin.within(p, 12);
     const houses = state.houses.filter((house) => mine(house.place)), loose = [...state.buildings, ...state.stores.filter((one) => !one.level)].filter(mine);
     if (houses.length + loose.length === 0) continue;
@@ -40,7 +40,7 @@ export function clearRuins(state: GameState, land: Land, itemsOf: (zone: number)
     };
   }
   // Kto stałby na dachu, z którego nie ma zejścia, budzi się przed ruiną.
-  const under = state.position && state.site === null && !state.dive && state.sailing === null ? land.ruins.find((ruin) => ruin.within(state.position!, 0)) : undefined;
+  const under = state.position && state.site === null && !state.dive && state.sailing === null ? [...land.ruins, ...land.stations].find((ruin) => ruin.within(state.position!, 0)) : undefined;
   if (under && stranded(under, state.position!)) state = { ...state, position: inFrontOf(under) };
   return state;
 }

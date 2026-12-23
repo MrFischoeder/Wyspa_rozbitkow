@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
+import { ERUPTION } from "../src/game/data/balance";
 import { creatures } from "../src/game/data/creatures";
 import { items } from "../src/game/data/items";
 import { gatherNodes } from "../src/game/data/nodes";
@@ -35,6 +36,11 @@ describe("poradnik", () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect([...new Set(links)].filter((id) => !ids.includes(id))).toEqual([]);
     expect(html).not.toMatch(/undefined|NaN|\[object/);
+  });
+  it("opisuje erupcje i stację badawczą", () => {
+    const text = html.slice(html.indexOf('<section id="wulkan">'), html.indexOf('<section id="fabula">'));
+    for (const one of ["Drżenie ziemi", "czerwone kręgi", "Sejsmograf", "obsydian", ...ERUPTION.house.map(({ chance }) => `${chance}%`)]) expect(text).toContain(one);
+    expect(html).toContain('data-layer="stacja"');
   });
   it("rozkłada koszt na surowce, licząc całe partie", () => {
     expect(rawNeeds({ nails: 12, rope: 1 })).toEqual({ scrap: 4, fiber: 9 });

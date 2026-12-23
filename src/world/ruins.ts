@@ -6,10 +6,12 @@ import type { Point } from "./hex";
 // Wielkie ruiny na heksach: bryły, po których się chodzi, i ściany, które zatrzymują. Czysta matematyka, bez Three.js.
 
 export type RuinKind = Exclude<SiteKind, "cave">;
+/** Wszystko, co jest zbudowane z brył. Stacja badawcza nie ma podziemi, więc nie jest miejscem z listy `sites`. */
+export type Structure = SiteKind | "station";
 export const isRuin = (kind: string): kind is RuinKind => kind === "temple" || kind === "fort" || kind === "bunker";
 
 /** Z jakiego materiału jest bryła. Kolor dobiera model. */
-export type Stuff = "stone" | "stoneDark" | "steps" | "rubble";
+export type Stuff = "stone" | "stoneDark" | "steps" | "rubble" | "metal" | "ash";
 
 /**
  * Prostopadłościan w układzie ruiny: x w prawo, z w stronę wyjścia, y od poziomu gruntu.
@@ -43,8 +45,10 @@ interface Shape {
   door: number;
   /** Rzeczy do znalezienia, każda na swojej wysokości. */
   loot: readonly (readonly [NodeKind, number, number])[];
+  /** Gdzie stoi sejsmograf. */
+  gauge?: Point;
   /** Działa i inne ozdoby, które zajmują miejsce. */
-  props: readonly { kind: "cannon" | "gun" | "well" | "tooth"; x: number; z: number; y: number; turn: number }[];
+  props: readonly { kind: "cannon" | "gun" | "well" | "tooth" | "antenna" | "tank" | "sign"; x: number; z: number; y: number; turn: number }[];
 }
 
 const slab = (x: number, z: number, w: number, d: number, top: number, more: Partial<Slab> = {}): Slab => ({ x, z, w, d, top, base: 0, gx: 0, gz: 0, stuff: "stone", ...more });
@@ -129,8 +133,39 @@ function mound(): Shape {
   return { slabs: [span(-4, 4, -3.4, DOOR, 4.2, { stuff: "rubble" })], bounds: { x: 0, z: 0.5, w: 8, d: 7.8 }, door: 0, loot: [], props: [] };
 }
 
-const shapes: Record<SiteKind, Shape> = { temple: temple(), fort: fort(), bunker: bunker(), cave: mound() };
-export const ruinShape = (kind: SiteKind): Shape => shapes[kind];
+/** Stacja badawcza: betonowy pawilon pod wulkanem. Nad tyłem lewej sali został dach, a prawą zasypał popiół, po którym też da się wejść. */
+function station(): Shape {
+  const wall = 3.9, inner = { stuff: "stoneDark" as const }, ash = { stuff: "ash" as const };
+  /** Ściana z oknem: niski mur, a nad nim nadproże. */
+  const window = (x0: number, x1: number, z0: number, z1: number) => [span(x0, x1, z0, z1, 1.1), span(x0, x1, z0, z1, wall, { base: 2.4, over: true })];
+  const slabs: Slab[] = [
+    span(-9, 9, -6, 6, 0.25, inner),
+    span(-9, -7, -6, -5.6, wall), ...window(-7, -4, -6, -5.6), span(-4, 4.5, -6, -5.6, wall), span(4.5, 9, -6, -5.6, 2.2),
+    span(-9, -8.6, -5.6, -1.5, wall), ...window(-9, -8.6, -1.5, 1.5), span(-9, -8.6, 1.5, 3, 2.6), span(-9, -8.6, 3, 6, 1.4),
+    // Drzwi, a za nimi wyrwa zasypana popiołem.
+    span(-8.6, -5.4, 5.6, 6, 1.2), span(-3.2, 0.2, 5.6, 6, 1.5), span(0.2, 2.6, 5.6, 6, 1.9), span(2.6, 4, 5.6, 6, 0.9),
+    span(8.6, 9, -5.6, -0.5, 2.6), span(8.6, 9, -0.5, 2.5, 1.3),
+    span(-0.2, 0.2, -5.6, -1.4, wall, inner), span(-0.2, 0.2, 1, 2.6, 3, inner), span(-0.2, 0.2, 2.6, 5.6, 1.6, inner), span(-0.2, 0.2, -1.4, 1, wall, { base: 2.7, over: true, ...inner }),
+    span(-9.5, 0.7, -6.5, 1.8, wall + 0.35, { base: wall, over: true, stuff: "metal" }),
+    // Zapadnięta druga połowa dachu.
+    rampX(1.4, 5.2, -5.4, -2.2, 2.2, 0.3, "metal"),
+    // Hałda popiołu, którą wchodzi się przez wyrwę i schodzi do środka.
+    rampZ(4.2, 9.4, 6, 10.5, 1.4, 0, "ash"), rampZ(4.2, 8.6, 2.4, 6, 0.3, 1.4, "ash"),
+    rampX(-12, -9, -5, 3.4, 0, 1.1, "ash"), rampZ(-8, 3.5, -9, -6, 0, 0.9, "ash"), slab(-1.6, 7.4, 3, 1.7, 0.4, ash),
+    // Szopa z agregatem, zamknięta na głucho.
+    span(14, 18, -5, -1, 2.7), span(13.6, 18.4, -5.4, -0.6, 2.95, { base: 2.7, over: true, stuff: "metal" }), rampZ(13.5, 18.4, -1, 2, 1.2, 0, "ash"),
+    slab(12.4, 6.5, 2.2, 1.6, 0.8, { stuff: "rubble" }), slab(6.6, -3.6, 1.1, 0.9, 0.7, { stuff: "rubble" }),
+  ];
+  return {
+    slabs, bounds: { x: 3.4, z: 0.8, w: 31, d: 20 }, door: Infinity,
+    gauge: { x: -6.6, z: -4.5 },
+    loot: [["console", -3.2, -4.7], ["stationLog", -7.7, 3.6], ["locker", -1.1, 4.7], ["toolbox", 7.6, -4.6], ["wiring", 1.6, 1.6], ["batteryBox", 1.3, 4.5], ["crate", 7.5, -1.4], ["stationLog", 11.6, -3.4], ["wreckPanel", 15.6, 4.2]],
+    props: [{ kind: "antenna", x: 11.6, z: 0.6, y: 0, turn: 0.3 }, { kind: "tank", x: -11.2, z: 6.6, y: 0, turn: 0.4 }, { kind: "sign", x: -7.6, z: 8.8, y: 0, turn: 0.15 }],
+  };
+}
+
+const shapes: Record<Structure, Shape> = { station: station(),  temple: temple(), fort: fort(), bunker: bunker(), cave: mound() };
+export const ruinShape = (kind: Structure): Shape => shapes[kind];
 
 /** Przedsionek: tyle metrów za drzwiami da się wejść, zanim zacznie się wnętrze z własnym układem. */
 const PORCH = { half: 1.3, depth: 1.6 };
@@ -141,13 +176,14 @@ const hollow = ({ slabs, door }: Shape): Slab[] => slabs.filter((o) => !o.over).
   return [{ ...o, z: (z0 + back) / 2, d: back - z0 }, { ...o, x: (x0 - PORCH.half) / 2, w: -PORCH.half - x0, z: (back + z1) / 2, d: z1 - back }, { ...o, x: (x1 + PORCH.half) / 2, w: x1 - PORCH.half, z: (back + z1) / 2, d: z1 - back }];
 });
 /** Tyle metrów wokół środka obrysu grunt pod ruiną jest równy. */
-export const levelRadius = (kind: RuinKind) => { const { w, d } = shapes[kind].bounds; return Math.hypot(w, d) * 0.46; };
+export const levelRadius = (kind: RuinKind | "station") => { const { w, d } = shapes[kind].bounds; return Math.hypot(w, d) * 0.46; };
 
 /** Wysokość góry bryły w punkcie, w układzie ruiny. */
 export const slabTop = (o: Slab, x: number, z: number) => o.top + o.gx * (x - o.x) + o.gz * (z - o.z);
 
 export interface Ruin extends Point {
-  kind: SiteKind;
+  kind: Structure;
+  /** Numer podziemi, a przy stacji badawczej -1. */
   site: number;
   /** Poziom gruntu i kierunek drzwi. */
   y: number;
@@ -162,18 +198,20 @@ export interface Ruin extends Point {
   push(p: Point, body: number, footing: number): Point;
   /** Czy w tym punkcie jest mur. Do kamery i cienia. */
   solid(x: number, y: number, z: number): boolean;
+  /** Czy nad punktem na ziemi wisi dach. Chroni przed kamieniami z wulkanu. */
+  covers(p: Point): boolean;
   toWorld(x: number, z: number): Point;
   /** Koła, które razem zakrywają bryły. Na nich nie stanie dom ani obóz, ale na dziedzińcu już tak. */
   guards: readonly (Point & { radius: number })[];
 }
 
 /** Środek układu ruiny, której obrys ma środek w danym miejscu. */
-export function ruinOrigin(kind: SiteKind, middle: Point, turn: number): Point {
+export function ruinOrigin(kind: Structure, middle: Point, turn: number): Point {
   const { x, z } = shapes[kind].bounds, sin = Math.sin(turn), cos = Math.cos(turn);
   return { x: middle.x - x * cos - z * sin, z: middle.z + x * sin - z * cos };
 }
 
-export function createRuin(kind: SiteKind, site: number, { x: cx, z: cz }: Point, turn: number, y: number): Ruin {
+export function createRuin(kind: Structure, site: number, { x: cx, z: cz }: Point, turn: number, y: number): Ruin {
   const { bounds } = shapes[kind], sin = Math.sin(turn), cos = Math.cos(turn), firm = hollow(shapes[kind]), slabs = [...firm, ...shapes[kind].slabs.filter((o) => o.over)];
   const inside = ({ x, z }: Point): Point => ({ x: (x - cx) * cos - (z - cz) * sin, z: (x - cx) * sin + (z - cz) * cos });
   const toWorld = (x: number, z: number): Point => ({ x: cx + x * cos + z * sin, z: cz - x * sin + z * cos });
@@ -215,6 +253,7 @@ export function createRuin(kind: SiteKind, site: number, { x: cx, z: cz }: Point
       }
       return toWorld(q.x, q.z);
     },
+    covers(p) { const q = inside(p); return slabs.some((o) => o.over && gap(o, q) === 0); },
     solid(x, height, z) {
       if (!within({ x, z }, 1)) return false;
       const q = inside({ x, z }), up = height - y;
@@ -222,6 +261,8 @@ export function createRuin(kind: SiteKind, site: number, { x: cx, z: cz }: Point
     },
   };
 }
+/** Miejsce sejsmografu w stacji badawczej. */
+export const gaugeOf = ({ kind, toWorld }: Ruin): Point | null => { const { gauge } = shapes[kind]; return gauge ? toWorld(gauge.x, gauge.z) : null; };
 /** Miejsce na ziemi tuż przed ruiną. */
 export const inFrontOf = ({ kind, toWorld }: Ruin): Point => { const { x, z, d } = shapes[kind].bounds; return toWorld(x, z + d / 2 + 6); };
 
@@ -247,7 +288,7 @@ export function stranded(ruin: Ruin, p: Point): boolean {
 }
 
 /** Porozrzucane kamienie wokół murów, tylko do oglądania. */
-export function debrisOf(kind: RuinKind): { x: number; z: number; size: number; turn: number }[] {
+export function debrisOf(kind: RuinKind | "station"): { x: number; z: number; size: number; turn: number }[] {
   const { slabs, bounds } = shapes[kind], rng = createRng(kind.length * 97 + 3), found: { x: number; z: number; size: number; turn: number }[] = [];
   for (let attempt = 0; attempt < 400 && found.length < 34; attempt++) {
     const x = bounds.x + (rng() - 0.5) * bounds.w, z = bounds.z + (rng() - 0.5) * bounds.d, size = 0.25 + rng() * 0.35;

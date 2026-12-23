@@ -40,11 +40,12 @@ export function takeHeart(turn: TurnResult): void {
 }
 
 export const HEART_WORK = 30;
-/** Oddaje Serce górze. Że gracz stoi na brzegu krateru, sprawdza `main.ts`, bo zasady nie znają kształtu terenu. */
+/** Oddaje Serce górze i kończy erupcje. Że gracz stoi na brzegu krateru, sprawdza `main.ts`, bo zasady nie znają kształtu terenu. */
 export function returnHeart(state: GameState): TurnResult {
   return takeTurn(state, { work: HEART_WORK, effort: "light" }, (turn) => {
     if (state.heart !== "carried" || state.zone !== HEART.zone || state.site !== null || state.sailing !== null || state.swimming) return "notHere";
     turn.state.heart = "returned";
+    delete turn.state.volcano;
     turn.events.push({ type: "heartReturned" });
   });
 }

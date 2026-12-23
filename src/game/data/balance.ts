@@ -168,3 +168,21 @@ export const TOW = { reach: 9, bigDeck: 8, speed: 0.78, turning: 0.8, work: 30 }
 export const CELLAR = 25;
 /** Łączenie tratw: tyle metrów może je dzielić, tyle lin to kosztuje, i od ilu pól po pokładzie da się chodzić na morzu. */
 export const COUPLE = { reach: 6, rope: 2, work: 60, walk: 9 };
+
+/**
+ * Erupcje wulkanu. Dni to przedział losowania, a minuty liczy zegar gry (1,2 na sekundę), więc deszcz kamieni trwa niewiele ponad minutę.
+ * `house` to szansa trafienia w dom, a `rocks` przerwa w sekundach między kamieniami wokół gracza, zależnie od odległości od krateru.
+ */
+export const ERUPTION = {
+  first: [5, 7], pause: [6, 9], migrated: 4,
+  /** Ziemia drży tyle minut wcześniej i drugi raz tuż przed wybuchem. */
+  warning: 180, last: 45,
+  lasts: 90, strikeAt: 30,
+  house: [{ within: 900, chance: 70 }, { within: 2400, chance: 50 }, { within: Infinity, chance: 35 }],
+  /** Najwyżej tyle części dachu ginie za jednym razem. */
+  roof: 3,
+  rocks: [{ within: 700, pause: 2.4 }, { within: 2400, pause: 5 }, { within: Infinity, pause: 8 }],
+  hit: { direct: { within: 1.7, damage: 12 }, near: { within: 3.2, damage: 5 } },
+  /** Szansa, że po kamieniu coś zostanie, i że będzie to obsydian. */
+  leaves: 40, obsidian: 35,
+} as const;
