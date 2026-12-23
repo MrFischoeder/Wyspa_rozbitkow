@@ -33,6 +33,8 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsDryer: "Stań przy suszarni.",
   needsSmokehouse: "Stań przy wędzarni.",
   needsForge: "Stań przy kuźni.",
+  needsPliers: "Potrzebne są szczypce. Są w skrzynkach z narzędziami przy wrakach.",
+  noPower: "Za mało prądu. Panel z akumulatorem musi stać do 25 m stąd i się naładować.",
   needsWrench: "Potrzebny jest klucz. Jest w skrzynkach z narzędziami przy wrakach.",
   needsComposter: "Stań przy kompostowniku.",
   needsWater: "Nie masz wody. Nabierz jej do naczynia albo wykop studnię obok.",
@@ -88,6 +90,7 @@ export function describe(event: GameEvent): string | null {
     case "nightFell": return "🌙 Zapadła noc.";
     case "exhausted": return event.stat === "energy" ? "⚡ Opadasz z sił! Idziesz powoli i nie dasz rady pracować." : event.stat === "hunger" ? "🍖 Głodujesz! Tracisz zdrowie." : "💧 Usychasz z pragnienia! Tracisz zdrowie.";
     case "nothingFound": return "Tym razem się nie udało.";
+    case "radioHeard": return `📡 Jutro: ${weathers[event.weather].icon} ${weathers[event.weather].name.toLowerCase()}.${event.first ? " Na mapie morza są teraz wszystkie wyspy, wraki i ruiny!" : ""}`;
     case "refueled": return `⛽ Wlewasz kanister paliwa. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatni!"}`;
     case "fuelOut": return "⛽ Bak jest pusty, silnik nie działa. Kanistry leżą przy wrakach.";
     case "planted": return `🌱 Posadzone: ${crops[event.kind].name.toLowerCase()}${event.compost ? " z kompostem" : ""}. Podlewaj codziennie.`;
@@ -123,8 +126,9 @@ export function describe(event: GameEvent): string | null {
 }
 
 /** Ostrzeżenie na noc: kto grasuje, jak duże jest ryzyko i czego brakuje obozowi. */
-export function describeRisk({ animal, atSea, chance, shelter, campfire, weapon, indoors, frail }: NightRisk): string {
+export function describeRisk({ animal, atSea, chance, shelter, campfire, weapon, indoors, frail, lamp }: NightRisk): string {
   if (atSea) return "Na wodzie zwierzęta ci nie grożą.";
+  if (lamp) return "Lampa odstrasza zwierzęta, dopóki ma prąd.";
   if (indoors) return "Dom jest zamknięty. Nic tu nie wejdzie.";
   if (frail) return chance === 0 ? "Dom jest zamknięty, a ogień odstrasza zwierzęta. Tu jest bezpiecznie." : "Ściany z liści są słabe. Zwierzę może się przedrzeć, ryzyko małe. Rozpal obok ognisko albo wzmocnij ściany.";
   if (chance === 0) return "Ogień i schronienie odstraszą zwierzęta. Tu jest bezpiecznie.";

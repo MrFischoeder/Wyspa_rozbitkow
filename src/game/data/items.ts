@@ -3,9 +3,9 @@ import type { NodeKind } from "./nodes";
 export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "cannedFood" | "medkit"
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
-  | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
+  | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "wire" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
   | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "flashlight" | "compass"
-  | "snorkel" | "airTank" | "fins" | "backpack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench";
+  | "snorkel" | "airTank" | "fins" | "backpack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map";
 
 export interface Item {
   name: string;
@@ -78,6 +78,10 @@ export const items: Record<ItemId, Item> = {
   sheet: { name: "Blacha", icon: "🪟", category: "material", stack: 10, purpose: "Na wzmocnioną skrzynię." },
   brokenEngine: { name: "Uszkodzony silnik", icon: "🛞", category: "material", stack: 1, purpose: "Da się go naprawić w kuźni." },
   fuel: { name: "Kanister paliwa", icon: "⛽", category: "material", stack: 4, purpose: "Do silnika tratwy. Wlewa się sam, gdy bak jest pusty." },
+  wire: { name: "Przewód", icon: "🔌", category: "material", stack: 20, purpose: "Na panel słoneczny, lampę, pompę i wieżę radiową." },
+  electronics: { name: "Elektronika", icon: "💾", category: "material", stack: 6, purpose: "Do urządzeń na prąd. Jest w konsolach przy wrakach." },
+  brokenPanel: { name: "Uszkodzony panel", icon: "🔲", category: "material", stack: 1, purpose: "Po naprawie ładuje akumulator w obozie." },
+  brokenRadio: { name: "Uszkodzone radio", icon: "📻", category: "material", stack: 1, purpose: "Do wieży radiowej." },
   stone: { name: "Kamień", icon: "🪨", category: "material", stack: 10 },
   rope: { name: "Lina", icon: "🪢", category: "material", stack: 10 },
   leaf: { name: "Liść palmowy", icon: "🌿", category: "material", stack: 20 },
@@ -95,6 +99,7 @@ export const items: Record<ItemId, Item> = {
   torch: { name: "Pochodnia", icon: "🔥", category: "tool", stack: 6, hold: "light", purpose: "Trzymana w ręce świeci w ciemności: nocą, w jaskiniach i ruinach. Woda ją gasi." },
   spear: { name: "Włócznia", icon: "🔱", category: "tool", stack: 1, hold: 0.5, wear: { hit: 10 }, purpose: "Trzymana w ręce o połowę zmniejsza rany od zwierząt." },
   flashlight: { name: "Latarka", icon: "🔦", category: "tool", stack: 1, hold: "light", purpose: "Trzymana w ręce świeci w ciemności, także pod wodą. Potrzebuje baterii." },
+  map: { name: "Mapa archipelagu", icon: "🗺️", category: "tool", stack: 1, purpose: "Zaznacza jaskinie, ruiny i wraki na odkrytych terenach. Zobaczysz je w zakładce Tratwa." },
   compass: { name: "Kompas", icon: "🧭", category: "tool", stack: 1, purpose: "Znasz kurs, więc na drogę wystarczy mniej jedzenia." },
   snorkel: { name: "Rurka do nurkowania", icon: "🤿", category: "tool", stack: 1, purpose: "Oddychasz przez nią do 3 metrów pod wodą." },
   airTank: { name: "Butla tlenowa", icon: "🧯", category: "tool", stack: 3, purpose: "Daje 75 sekund powietrza. Otwiera się sama, gdy pod wodą skończy się wdech." },

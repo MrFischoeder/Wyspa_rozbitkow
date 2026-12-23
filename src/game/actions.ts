@@ -95,7 +95,7 @@ export function enterZone(state: GameState, to: number): TurnResult {
 interface Thing<Kind> { id: number; kind: Kind; zone?: number }
 const keyOf = (state: GameState, { zone }: Thing<unknown>) => (state.site !== null || state.dive ? placeKey(state) : zone ?? placeKey(state));
 
-const lacks: Partial<Record<ItemId, Rejection>> = { axe: "needsAxe", knife: "needsKnife", shovel: "needsShovel", pickaxe: "needsPickaxe", wrench: "needsWrench" };
+const lacks: Partial<Record<ItemId, Rejection>> = { axe: "needsAxe", knife: "needsKnife", shovel: "needsShovel", pickaxe: "needsPickaxe", wrench: "needsWrench", pliers: "needsPliers" };
 const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampfire", workshop: "needsWorkshop", loom: "needsLoom", tailor: "needsTailor", kiln: "needsKiln", kitchen: "needsKitchen", dryer: "needsDryer", smokehouse: "needsSmokehouse", composter: "needsComposter", forge: "needsForge" };
 
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */

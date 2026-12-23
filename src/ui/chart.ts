@@ -1,5 +1,6 @@
 import { HEX, islands, zoneCenter, zones } from "../game/data/zones";
 import type { GameState } from "../game/state";
+import { countItem } from "../game/turn";
 import type { Point } from "../world/hex";
 import { islandCenters, SEA_RADIUS, seaCenter } from "../world/ocean";
 
@@ -10,14 +11,17 @@ const shape = <K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<
   if (text) made.textContent = text;
   return made;
 };
-const known = (state: GameState, island: number) => zones.some((zone, id) => zone.island === island && state.discovered[id]);
+const known = (state: GameState, island: number) => state.charted || zones.some((zone, id) => zone.island === island && state.discovered[id]);
+
+/** Jaskinia, ruiny albo wrak na lądzie. */
+export interface Landmark extends Point { zone: number; icon: string }
 
 export interface Chart {
   element: SVGSVGElement;
   /** Zaznacza miejsca nad wrakami. */
   mark(spots: readonly Point[]): void;
   /** Przesuwa strzałkę gracza i odkrywa wyspy. */
-  update(state: GameState, at: { x: number; z: number; heading: number }): void;
+  update(state: GameState, at: { x: number; z: number; heading: number }, landmarks?: readonly Landmark[]): void;
 }
 
 /** Mapa morza. Nieodwiedzone wyspy mają znak zapytania, a na dużej mapie widać też nazwy. Krzyżyki to zatopione wraki. */
@@ -34,6 +38,8 @@ export function createChart(names: boolean): Chart {
   });
   const crosses = shape("g", { class: "wreck" });
   svg.append(crosses);
+  const marks = shape("g", { class: "marks" });
+  svg.append(marks);
   const arrow = shape("path", { d: names ? "M0 70 L42 -48 L0 -22 L-42 -48 Z" : "M0 130 L80 -90 L0 -40 L-80 -90 Z", class: "me" });
   svg.append(arrow);
   let shown = "";
@@ -43,7 +49,10 @@ export function createChart(names: boolean): Chart {
       const r = (names ? 26 : 38) * unit;
       crosses.replaceChildren(...spots.map(({ x, z }) => shape("path", { d: `M${x - r} ${z - r} L${x + r} ${z + r} M${x + r} ${z - r} L${x - r} ${z + r}` })));
     },
-    update(state, at) {
+    update(state, at, landmarks = []) {
+      // Z radia znane są wszystkie miejsca, a mapa pokazuje tylko te z odkrytych terenów.
+      const seen = landmarks.filter(({ zone }) => state.charted || (countItem(state, "map") > 0 && state.discovered[zone]));
+      marks.replaceChildren(...seen.map(({ x, z, icon }) => shape("text", { x, y: z, "font-size": 64 * unit, "text-anchor": "middle", "dominant-baseline": "central" }, icon)));
       const now = islands.map((_, island) => Number(known(state, island))).join("");
       if (now !== shown) labels.forEach(({ group, label }, island) => {
         group.setAttribute("class", known(state, island) ? "known" : "");

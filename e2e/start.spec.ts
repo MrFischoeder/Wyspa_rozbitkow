@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { zoneCenter, zones } from "../src/game/data/zones";
 import { sites } from "../src/game/data/sites";
+import type { BuildingId } from "../src/game/data/recipes";
 import { templates } from "../src/game/plan";
 import { SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import { wait } from "../src/game/actions";
@@ -1070,5 +1071,26 @@ test("kadłub łodzi i silnik z paliwem", async ({ page }, info) => {
   await page.getByRole("button", { name: "Wypłyń" }).click();
   await expect(page.locator("#notice")).toContainText("⛽", { timeout: 45_000 });
   await page.screenshot({ path: `test-results/kadlub-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});
+
+/** Punkt o tyle metrów od miejsca na tratwę w głąb lądu. */
+const toLand = (away: number) => { const angle = seaward(ocean, slipway) + Math.PI; return { x: Math.sin(angle) * away, z: Math.cos(angle) * away }; };
+test("panel, lampa w nocy i radio z wieży", async ({ page }, info) => {
+  const errors = collectErrors(page), panel = page.locator("#panel"), near = (id: BuildingId, x: number, z: number) => ({ id, zone: 0, x: slipway.x + x, z: slipway.z + z, turn: 0 });
+  const { x, z } = toLand(6);
+  await resume(page, { position: slipway, minute: 1290, inventory: [{ id: "map", quantity: 1 }], buildings: [near("tower", x * 0.42, z * 0.42), near("lamp", x * -0.2 + 3, z * 0.3), { ...near("solar", x - 3, z), power: 80 }] });
+  await page.getByRole("button", { name: "Nasłuchuj" }).click();
+  await expect(page.locator("#log")).toContainText("Jutro:", { timeout: 45_000 });
+  await expect(page.locator("#action")).toContainText("Jutro");
+  await page.screenshot({ path: `test-results/radio-${info.project.name}.png` });
+  await page.locator("#sleep").click();
+  await expect(page.locator("#bed-text")).toContainText("Lampa odstrasza zwierzęta");
+  await page.locator("#bed-close").click();
+  await page.locator("#craft-open").click();
+  await page.locator("#tab-boats").click();
+  await expect(panel.locator(".marks text")).not.toHaveCount(0);
+  await panel.locator(".chart").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `test-results/mapa-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });

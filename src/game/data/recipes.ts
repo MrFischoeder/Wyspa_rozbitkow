@@ -2,10 +2,10 @@ import type { ItemId } from "./items";
 import type { StoreKind } from "./stores";
 
 /** Stanowiska pracy. Trzeba stać obok, żeby z nich korzystać. */
-export type StationId = "workshop" | "loom" | "tailor" | "kiln" | "collector" | "kitchen" | "dryer" | "smokehouse" | "bed" | "well" | "composter" | "forge";
+export type StationId = "workshop" | "loom" | "tailor" | "kiln" | "collector" | "kitchen" | "dryer" | "smokehouse" | "bed" | "well" | "composter" | "forge" | "solar" | "lamp" | "pump" | "tower";
 export type BuildingId = "shelter" | "campfire" | StationId;
-export type MaterialRecipe = "stick" | "fiber" | "twine" | "rope" | "blade" | "weave" | "plank" | "canvas" | "sailcloth" | "sealant" | "brick" | "charcoal" | "compost" | "sawnPlank" | "metal" | "nails" | "sheet" | "metalAxe" | "metalPickaxe" | "metalShovel" | "metalSpear" | "strongChest" | "bunk" | "engine" | "saw" | "pliers" | "wrench";
-export type RecipeId = MaterialRecipe | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "medkit" | "waterFilter" | "cookedFish" | "boiledWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup" | BuildingId | StoreKind;
+export type MaterialRecipe = "stick" | "fiber" | "twine" | "rope" | "blade" | "weave" | "plank" | "canvas" | "sailcloth" | "sealant" | "brick" | "charcoal" | "compost" | "sawnPlank" | "metal" | "nails" | "sheet" | "metalAxe" | "metalPickaxe" | "metalShovel" | "metalSpear" | "strongChest" | "bunk" | "engine" | "wire" | "saw" | "pliers" | "wrench";
+export type RecipeId = MaterialRecipe | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "medkit" | "waterFilter" | "map" | "cookedFish" | "boiledWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup" | BuildingId | StoreKind;
 
 export interface Recipe {
   category: "materials" | "tools" | "building" | "stations" | "storage" | "food";
@@ -43,6 +43,10 @@ export const buildings: Record<BuildingId, { name: string; icon: string; /** Ile
   well: { name: "Studnia", icon: "⛲" },
   composter: { name: "Kompostownik", icon: "♻️" },
   forge: { name: "Kuźnia", icon: "⚒️" },
+  solar: { name: "Panel z akumulatorem", icon: "🔆" },
+  lamp: { name: "Lampa", icon: "💡" },
+  pump: { name: "Pompa", icon: "🚿" },
+  tower: { name: "Wieża radiowa", icon: "📡" },
 };
 
 export const recipes: Record<RecipeId, Recipe> = {
@@ -64,7 +68,9 @@ export const recipes: Record<RecipeId, Recipe> = {
   metal: { category: "materials", purpose: "Na gwoździe, blachę i narzędzia.", work: 27, requirements: { scrap: 2 }, tools: ["hammer", "pliers"], station: "workshop", result: { kind: "item", id: "metal" } },
   nails: { category: "materials", purpose: "Na wzmocnioną skrzynię i łóżko.", work: 18, requirements: { metal: 1 }, count: 6, tools: ["hammer"], station: "workshop", result: { kind: "item", id: "nails" } },
   sheet: { category: "materials", purpose: "Można ją też odkręcić z wraku.", work: 36, requirements: { metal: 2 }, tools: ["hammer", "pliers"], station: "forge", result: { kind: "item", id: "sheet" } },
+  wire: { category: "materials", purpose: "Przewody są też przy wrakach.", work: 27, requirements: { metal: 1, resin: 1 }, count: 3, tools: ["pliers"], station: "workshop", result: { kind: "item", id: "wire" } },
   engine: { category: "materials", purpose: "Naprawiony silnik z wraku. Do tratwy, na rufę.", work: 63, requirements: { brokenEngine: 1, metal: 3, sheet: 1, tar: 1 }, tools: ["wrench", "pliers"], station: "forge", result: { kind: "item", id: "engine" } },
+  map: { category: "tools", purpose: "Zaznacza jaskinie, ruiny i wraki na odkrytych terenach.", work: 22, requirements: { canvas: 1, charcoal: 1 }, result: { kind: "item", id: "map" } },
   knife: { category: "tools", purpose: "Pierwsze narzędzie. Więcej liści, włókien i lian.", work: 31, requirements: { blade: 1, stick: 1, twine: 1 }, result: { kind: "item", id: "knife" } },
   axe: { category: "tools", purpose: "Bez niej nie zetniesz drzewa i nie zrobisz desek.", work: 40, requirements: { blade: 1, stick: 2, rope: 1 }, tools: ["knife"], result: { kind: "item", id: "axe" } },
   hammer: { category: "tools", purpose: "Potrzebny do budowania domu, tratwy, schronienia i skrzyń.", work: 36, requirements: { stone: 2, stick: 1, rope: 1 }, tools: ["knife"], result: { kind: "item", id: "hammer" } },
@@ -101,6 +107,10 @@ export const recipes: Record<RecipeId, Recipe> = {
   composter: { category: "stations", purpose: "Zamienia liście, korę i trawę w kompost.", work: 45, requirements: { plank: 6, rope: 2 }, tools: ["axe", "hammer"], result: { kind: "building", id: "composter" } },
   well: { category: "stations", purpose: "Woda do picia i podlewania. Kop z dala od morza, bo blisko brzegu jest słona.", work: 90, requirements: { stone: 16, clay: 6, plank: 6, rope: 2 }, tools: ["shovel", "pickaxe", "hammer"], result: { kind: "building", id: "well" } },
   forge: { category: "stations", purpose: "Tu powstają metalowe narzędzia i blacha.", work: 90, requirements: { brick: 12, stone: 8, metal: 2 }, tools: ["hammer", "pliers"], result: { kind: "building", id: "forge" } },
+  solar: { category: "stations", purpose: "W dzień ładuje akumulator. Zasila wszystko w promieniu 25 m, a latarka ładuje się obok niego sama.", work: 90, requirements: { brokenPanel: 1, battery: 2, electronics: 1, wire: 3, sheet: 1 }, tools: ["pliers", "wrench"], result: { kind: "building", id: "solar" } },
+  lamp: { category: "stations", purpose: "Świeci w nocy, a w jej świetle nie zaatakuje cię żadne zwierzę. Potrzebuje prądu z panelu.", work: 45, requirements: { electronics: 1, wire: 2, metal: 1, wood: 1 }, tools: ["pliers", "hammer"], result: { kind: "building", id: "lamp" } },
+  pump: { category: "stations", purpose: "Co rano podlewa grządki wodą ze studni. Potrzebuje prądu z panelu.", work: 63, requirements: { electronics: 1, wire: 2, metal: 3 }, tools: ["pliers", "wrench"], result: { kind: "building", id: "pump" } },
+  tower: { category: "stations", purpose: "Radio poda pogodę na jutro i położenie wszystkich wysp. Potrzebuje prądu z panelu.", work: 90, requirements: { brokenRadio: 1, electronics: 1, wire: 4, wood: 6, plank: 6, rope: 4 }, tools: ["saw", "pliers", "hammer"], result: { kind: "building", id: "tower" } },
   strongChest: { category: "storage", purpose: "28 miejsc na rzeczy, prawie dwa razy więcej niż w zwykłej skrzyni.", work: 63, requirements: { plank: 8, sheet: 2, nails: 8 }, tools: ["saw", "hammer"], result: { kind: "store", id: "strongChest" } },
   bunk: { category: "storage", purpose: "Sen obok łóżka przywraca siły o ćwierć szybciej, ale tylko pod dachem.", work: 63, requirements: { plank: 4, weave: 4, nails: 4 }, tools: ["saw", "hammer"], result: { kind: "store", id: "bunk" } },
   backpack: { category: "storage", purpose: "8 dodatkowych miejsc na rzeczy, które nosisz.", work: 63, requirements: { weave: 4, rope: 2 }, tools: ["knife"], result: { kind: "item", id: "backpack" } },

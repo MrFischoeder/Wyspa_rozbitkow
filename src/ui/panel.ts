@@ -12,13 +12,15 @@ import { boatNearby, missingRaftPieces, provisionsNeeded } from "../game/sailing
 import type { GameState, InventorySlot } from "../game/state";
 import { bagSlots, bagUsed, canHold, containersNearby, countItem, countOwned, atStation, slotsUsed, type ContainerRef, type Rejection } from "../game/turn";
 import type { Point } from "../world/hex";
-import { createChart } from "./chart";
+import { createChart, type Landmark } from "./chart";
 import { duration, rejections, useVerb } from "./hud";
 
 /** Co panel może zlecić grze. */
 export interface PanelActions {
   /** Miejsca nad wrakami na mapie morza. */
   wrecks: readonly Point[];
+  /** Miejsca na lądzie, które pokazuje mapa albo radio. */
+  landmarks(): readonly Landmark[];
   /** Powód, dla którego czegoś nie da się teraz zrobić, albo null. */
   craftProblem(id: RecipeId): Rejection | null;
   /** `times`: ile razy pod rząd, tylko dla materiałów. */
@@ -188,8 +190,8 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     if (!near) body.append(make("h3", "", s.boats.length ? "Nowa tratwa" : "Zbuduj tratwę"), row("🛶", "Tratwa z części", "Narysuj pokład, wiosła, żagle i kajutę, a potem wybierz miejsce przy samej wodzie. Potrzebna siekiera i młotek.", [], [button("raft", "Narysuj plan", actions.planRaft, problem)], reason(problem)));
     drawHome(s);
     const { x, z } = s.position && s.site === null && !s.dive ? s.position : zoneCenter(s.zone);
-    chart.update(s, { x, z, heading: Math.PI });
-    body.append(make("h3", "", "Mapa morza"), make("p", "lead", "Krzyżyki to zatopione wraki. Podpłyń tratwą i zanurkuj."), chart.element);
+    chart.update(s, { x, z, heading: Math.PI }, actions.landmarks());
+    body.append(make("h3", "", "Mapa morza"), make("p", "lead", "Krzyżyki to zatopione wraki. Podpłyń tratwą i zanurkuj."+(countItem(s, "map") || s.charted ? " 🕳️ to jaskinie, 🏛️ ruiny, a 🔩 wraki na lądzie." : " Mapa archipelagu zaznaczy tu jaskinie, ruiny i wraki na lądzie.")), chart.element);
   };
   /** Droga do domu: czego brakuje tratwie, a potem zapas jedzenia. */
   const drawHome = (s: GameState) => {

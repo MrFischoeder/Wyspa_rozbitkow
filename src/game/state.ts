@@ -65,6 +65,8 @@ export interface Building extends Place {
   id: BuildingId;
   /** Porcje wody w zbieraczu albo studni. */
   water?: number;
+  /** Prąd w akumulatorze panelu, 0-100. */
+  power?: number;
   /** Co rośnie w grządce. */
   crop?: Crop;
 }
@@ -156,6 +158,10 @@ export interface GameState {
   energy: number;
   inventory: InventorySlot[];
   weather: WeatherId;
+  /** Pogoda na jutro, jeśli gracz usłyszał ją przez radio. */
+  forecast?: WeatherId;
+  /** Czy gracz zna z radia całą mapę. */
+  charted?: boolean;
   /** Numery rzeczy zabranych lub ściętych na mapie, osobno dla każdego heksu i wnętrza, patrz `placeKey`. */
   gathered: Record<number, number[]>;
   /** Zebrane jedzenie, które odrośnie podanego dnia. Do tego czasu jest też w `gathered`. */

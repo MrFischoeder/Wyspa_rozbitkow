@@ -3,7 +3,8 @@ import type { BuildingId } from "../game/data/recipes";
 import type { GameState, Place, Position } from "../game/state";
 import { createRaft } from "../models/boats";
 import { stageOf } from "../game/growth";
-import { createCropRows, stationModels } from "../models/stations";
+import { sourceFor } from "../game/power";
+import { createBulb, createCropRows, stationModels } from "../models/stations";
 import { storeModels } from "../models/stores";
 import { merge } from "../models/mesh";
 import { createCampfire, createFlames, createShelter } from "../models/camp";
@@ -29,11 +30,11 @@ const buildingModels: Record<BuildingId, () => BufferGeometry> = { shelter: crea
 export function createCampView(): CampView {
   const object = new Group(), standing = new Group();
   const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true }), glow = new MeshBasicMaterial({ vertexColors: true });
-  const flames = createFlames();
+  const flames = createFlames(), bulb = createBulb();
   // Światło istnieje cały czas, bo dodanie go później zmusiłoby telefon do przebudowy shaderów.
   const light = new PointLight(palette.flame, 0, 22, 1.4);
   object.add(standing, light);
-  let fires: Mesh[] = [];
+  let fires: Mesh[] = [], bulbs: Mesh[] = [];
   /** Siatki łodzi zależą od gry, więc powstają na nowo przy każdej zmianie. */
   const hulls: BufferGeometry[] = [];
   let stored: { geometry: BufferGeometry; ground: number } | null = null;
@@ -56,6 +57,7 @@ export function createCampView(): CampView {
       standing.clear();
       for (const old of hulls.splice(0)) old.dispose();
       fires = [];
+      bulbs = [];
       if (field.place !== "land") return;
       // Wszystkie budowle to jedna siatka, bo rozbudowany obóz ma ich kilkanaście. Osobno są tylko płomienie, bo się ruszają.
       if (state.buildings.length > 0) {
@@ -63,6 +65,8 @@ export function createCampView(): CampView {
         const geometry = merge(state.buildings.flatMap((building) => {
           const { id, crop } = building;
           if (id === "campfire") fires.push(put(flames, building, field, glow));
+          // Żarówka świeci tylko w nocy, a widać ją, dopóki lampa ma prąd.
+          if (id === "lamp" && sourceFor(state.buildings, building)) bulbs.push(put(bulb, building, field, glow));
           const parts = [placed(shapes[id] ??= buildingModels[id](), building)];
           if (crop) parts.push(placed(rows[`${crop.kind}${stageOf(crop)}`] ??= createCropRows(crop.kind, stageOf(crop)), building));
           return parts;
@@ -91,14 +95,16 @@ export function createCampView(): CampView {
     },
     update(now, darkness, player, still) {
       const distance = (fire: Mesh) => Math.hypot(fire.position.x - player.x, fire.position.z - player.z);
-      const nearest = fires.reduce<Mesh | null>((best, fire) => (!best || distance(fire) < distance(best) ? fire : best), null);
+      for (const one of bulbs) one.visible = darkness > 0.35;
+      const nearest = [...fires, ...bulbs.filter((one) => one.visible)].reduce<Mesh | null>((best, fire) => (!best || distance(fire) < distance(best) ? fire : best), null);
       const flicker = still ? 0 : Math.sin(now * 11) * 0.08 + Math.sin(now * 7.3) * 0.06;
       for (const fire of fires) fire.scale.set(1 - flicker * 0.5, 1 + flicker, 1 - flicker * 0.5);
       light.intensity = 0;
       if (!nearest) return;
       const dark = Math.max(0.12, darkness);
-      light.position.copy(nearest.position).y += 1.3;
-      light.intensity = 26 * dark * (1 + flicker);
+      const electric = bulbs.includes(nearest);
+      light.position.copy(nearest.position).y += electric ? 2.4 : 1.3;
+      light.intensity = electric ? 40 * dark : 26 * dark * (1 + flicker);
     },
   };
 }

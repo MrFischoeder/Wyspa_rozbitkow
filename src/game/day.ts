@@ -5,6 +5,7 @@ import { weathers } from "./data/weather";
 import { zoneAt } from "./data/zones";
 import { chance, changeStat, countIn, countItem, damage, hasLight, hasNearby, houseCover, isNight, isSheltered, randomInt, removeItem, takeFrom, useTool, type TurnResult } from "./effects";
 import { growGarden } from "./growth";
+import { byLamp, flow, runPumps } from "./power";
 import type { GameState } from "./state";
 import { rollWeather } from "./weather";
 
@@ -29,6 +30,8 @@ export interface NightRisk {
   chance: number;
   shelter: boolean;
   campfire: boolean;
+  /** Gracz jest w świetle lampy, do której nic nie podejdzie. */
+  lamp: boolean;
   /** Broń, która osłabi atak: śpiący sięga po najlepszą, jaką ma, a czuwający broni się tym, co trzyma. */
   weapon: ItemId | null;
   /** Gracz jest w zamkniętym domu, do którego nic nie wejdzie. */
@@ -42,9 +45,9 @@ const bestWeapon = (state: GameState): ItemId | null => state.inventory.map(({ i
 
 /** Co grozi nocą graczowi tam, gdzie teraz stoi. */
 export function nightRisk(state: GameState, awake = false): NightRisk {
-  const animal = nightAnimals[zoneAt(state.zone).biome], shelter = isSheltered(state), cover = houseCover(state), indoors = cover === "closed", frail = cover === "frail", campfire = hasNearby(state, "campfire");
-  const atSea = state.sailing !== null, factor = atSea || indoors ? 0 : shelter && campfire ? 0 : frail ? PROTECTION.palmHouseChance : (shelter ? PROTECTION.shelterChance : 1) * (campfire ? PROTECTION.campfireChance : 1);
-  return { animal, atSea, chance: Math.round(animals[animal].chance * factor), shelter, campfire, weapon: awake ? (state.hand && armor(state.hand) < 1 ? state.hand : null) : bestWeapon(state), indoors, frail };
+  const animal = nightAnimals[zoneAt(state.zone).biome], shelter = isSheltered(state), cover = houseCover(state), indoors = cover === "closed", frail = cover === "frail", campfire = hasNearby(state, "campfire"), lamp = byLamp(state);
+  const atSea = state.sailing !== null, factor = atSea || indoors || lamp ? 0 : shelter && campfire ? 0 : frail ? PROTECTION.palmHouseChance : (shelter ? PROTECTION.shelterChance : 1) * (campfire ? PROTECTION.campfireChance : 1);
+  return { animal, atSea, chance: Math.round(animals[animal].chance * factor), shelter, campfire, lamp, weapon: awake ? (state.hand && armor(state.hand) < 1 ? state.hand : null) : bestWeapon(state), indoors, frail };
 }
 
 function strike(turn: TurnResult, { animal, shelter, weapon }: NightRisk): void {
@@ -110,12 +113,14 @@ function dawn(turn: TurnResult): void {
   next.bitten = false;
   spoilFood(turn);
   regrow(turn);
-  const roll = rollWeather(next.rng);
+  const roll = next.forecast ? { weather: next.forecast, rng: next.rng } : rollWeather(next.rng);
+  delete next.forecast;
   next.rng = roll.rng;
   next.weather = roll.weather;
   const rainy = roll.weather === "rain" || roll.weather === "storm";
   for (const one of next.buildings) if (one.id === "collector") one.water = Math.min(COLLECTOR.holds, (one.water ?? 0) + (rainy ? COLLECTOR.rain : COLLECTOR.dew));
   growGarden(next.buildings, rainy);
+  runPumps(next);
   const thirst = changeStat(turn, "thirst", weathers[roll.weather].thirstBonus);
   turn.events.push({ type: "dayStarted", day: next.day, weather: roll.weather, thirst });
 }
@@ -124,7 +129,8 @@ function dawn(turn: TurnResult): void {
 export function moveClock(turn: TurnResult, minutes: number): void {
   const { state } = turn, dark = isNight(state), left = untilDawn(state);
   // Ułamki minut się zaokrąglają, więc po świcie liczymy od równej godziny. Inaczej ten sam świt mógłby przyjść dwa razy.
-  const morning = minutes >= left - 1e-6;
+  const morning = minutes >= left - 1e-6, night = nightMinutes(state, minutes);
+  flow(state, minutes - night, night);
   state.minute = morning ? (CLOCK.dawn + Math.max(0, minutes - left)) % DAY : (state.minute + minutes) % DAY;
   if (morning) dawn(turn);
   if (!dark && isNight(state) && state.status === "playing") turn.events.push({ type: "nightFell" });
