@@ -41,6 +41,7 @@ import type { AnimalId } from "./game/data/animals";
 import { callRescue, listen, rescueState } from "./game/radio";
 import { weathers } from "./game/data/weather";
 import { canLight, causes, createHud, describe, describeRisk, describeSleep, duration, timed } from "./ui/hud";
+import { goFullscreen } from "./ui/fullscreen";
 import { createPanel } from "./ui/panel";
 import { houseSheets } from "./ui/houseSheet";
 import { createPlanner } from "./ui/planner";
@@ -1348,6 +1349,7 @@ function start(): void {
   apply({ state, events: [] });
   if (saved) hud.say(`Wracasz do gry. Dzień ${state.day}.`);
   const touch = window.matchMedia("(pointer: coarse)").matches;
+  goFullscreen(hud.say);
   let hint = touch ? "Lewy kciuk: chodzenie. Przeciągnij po prawej stronie, żeby się rozejrzeć." : "WASD: chodzenie. Mysz: rozglądanie. E: akcja.";
 
   const goal = "Zbieraj patyki, włókna i kamienie. W plecaku jest księga receptur: zrobisz z nich nóż i siekierę, a potem obóz i tratwę. Napraw radio, postaw maszt i zasilanie, a wezwiesz ratunek.";

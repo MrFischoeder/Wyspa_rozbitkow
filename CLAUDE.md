@@ -41,6 +41,7 @@ Przeglądarkowa gra survivalowa 3D low-poly. Pełny plan, zasady gry i etapy: `P
 - Holowanie: segment masztu (`girder`) to pojemnik bez miejsc, który powstaje z rzeczy `mastPart` (`leaves` w `nodes.ts`), a ile ich jest przy wraku, mówi `girders` w `hulks.ts`. Wiązanie, `tow` tratwy i wolniejszy rejs (`towedTraits`) są w `towing.ts`. Segmenty z zatopionej tratwy czekają w `adrift`, aż świat wskaże im miejsce na brzegu. Receptura prosi o nie przez `girders`.
 - Gotowanie: `src/game/cooking.ts` rozpoznaje danie po składnikach z receptur `food` przy ognisku i w kuchni (`dishOf`), liczy ogień (`stoveOn`, `verdict`) i wynik (`cook`). Nowe danie wystarczy dopisać do `recipes.ts`. Pokazuje je `startCooking` w `main.ts`, a składniki wybiera się w zakładce `cook` panelu. Recepturę z wodą morską oznacza `sea`, a piwniczkę chłodzi `CELLAR` w `day.ts`.
 - Modele powstają z kodu. Nie renderuj SDF na żywo w shaderze.
+- Pełny ekran na telefonie włącza `src/ui/fullscreen.ts` przy pierwszym dotknięciu palcem, a grę na ekranie początkowym opisuje `public/manifest.webmanifest`.
 - Najpierw telefon (380 px, pion, przyciski min. 44 px), potem komputer.
 - Nie zmieniaj plików w `reference/`. Repo jest publiczne: żadnych haseł ani kluczy.
 - Po każdym etapie podnieś `version` w `package.json`.

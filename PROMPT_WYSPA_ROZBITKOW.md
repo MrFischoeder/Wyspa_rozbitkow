@@ -436,6 +436,7 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
    - Nowy dom stawiany obok stojącego dosuwa się do jego ściany. Wspólna ściana jest jedna, w planie są w niej drzwi, a podłogi obu domów są równe. Połączone domy liczą się razem jako schronienie.
    - W gotową ścianę wstawia się drzwi albo okno bez otwierania planu, także między pokojami. Połowa materiałów wraca.
    - Zamówienie właściciela: Dom postawiony przy domu łączy się z nim i da się przejść z jednego do drugiego. Okna i drzwi można wstawić osobno w ścianę gotowej bryły, także między dwoma pokojami. Budynki mogą być wyższe niż jedno piętro, więc da się zbudować wieżę, a na górę prowadzą też drabiny.
+   - **v0.48.1: pełny ekran na telefonie (zrobione).** Włącza go pierwsze dotknięcie gry, bo przeglądarki nie pozwalają wcześniej. Na iPhonie działa po dodaniu gry do ekranu początkowego.
 6. **v0.49.0: łączenie tratw i chodzenie po pokładzie.** Dwie tratwy ustawione obok siebie można połączyć w jedną większą. Po dużej tratwie chodzi się także na morzu, łowi z niej ryby i rzuca włócznią.
 7. **v0.50.0: śmierć do wyboru.** Na początku nowej gry gracz wybiera zasadę (decyzja właściciela; utraty przytomności ma nie być):
    - **śmierć na stałe:** koniec gry, jak dotąd,

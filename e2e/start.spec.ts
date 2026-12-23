@@ -965,6 +965,22 @@ test("wpław też można zanurkować i wypłynąć kawałek dalej", async ({ pag
   expect(errors).toEqual([]);
 });
 
+test("na telefonie pierwsze dotknięcie włącza pełny ekran, a mysz go nie rusza", async ({ page }, info) => {
+  await resume(page, {});
+  const full = () => page.evaluate(() => document.fullscreenElement !== null);
+  await page.mouse.click(190, 400);
+  expect(await full()).toBe(false);
+  if (info.project.name !== "telefon") return;
+  await page.touchscreen.tap(190, 400);
+  await expect.poll(full).toBe(true);
+  // Kto sam wyjdzie z pełnego ekranu, temu gra go nie narzuca.
+  await page.evaluate(() => document.exitFullscreen());
+  await expect.poll(full).toBe(false);
+  await page.touchscreen.tap(190, 400);
+  await page.waitForTimeout(500);
+  expect(await full()).toBe(false);
+});
+
 test("wieża z drabinami i dwa połączone domy", async ({ page }, info) => {
   const errors = collectErrors(page), shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
   const walker = createWalker(field, items), tower = templates[3]!.plan, hut = templates[0]!.plan;
