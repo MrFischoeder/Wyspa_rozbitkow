@@ -1,3 +1,4 @@
+import { heldTool } from "../game/upkeep";
 import { pages } from "../game/data/story";
 import { locks } from "../game/data/locks";
 import { creatures, type CreatureId } from "../game/data/creatures";
@@ -29,6 +30,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   backpackInUse: "Najpierw opróżnij plecak. Bez niego tyle nie uniesiesz.",
   missingMaterials: "Brakuje materiałów.",
   needsCampfire: "Stań przy ognisku.",
+  notWorn: "Jest jeszcze w dobrym stanie.",
   needsWorkshop: "Stań przy warsztacie.",
   needsLoom: "Stań przy krośnie.",
   needsTailor: "Stań przy stole krawieckim.",
@@ -151,7 +153,8 @@ export function describe(event: GameEvent): string | null {
     case "milestoneReached": return `🏁 Krok milowy! Nowe receptury w księdze: ${milestones[event.id].unlocks.map(recipeName).join(", ").toLowerCase()}.`;
     case "itemCrafted": return `${items[event.itemId].icon} Gotowe: ${items[event.itemId].name}${event.quantity > 1 ? ` × ${event.quantity}` : ""}`;
     case "toolBroke": return `💥 Zużyte do końca: ${items[event.itemId].name.toLowerCase()}. Zrób nowe narzędzie.`;
-    case "toolWorn": return `⚠️ ${items[event.itemId].icon} ${items[event.itemId].name}: to narzędzie zaraz się zużyje.`;
+    case "toolWorn": return `⚠️ ${items[event.itemId].icon} ${items[event.itemId].name}: zaraz się złamie. Naostrz albo napraw w warsztacie.`;
+    case "toolMended": return `${event.honed ? "🪨 Naostrzone" : "🔧 Naprawione"}: ${items[event.itemId].name.toLowerCase()}, stan ${Math.floor(event.condition)}`;
     case "buildingBuilt": return `${buildings[event.buildingId].icon} Gotowe: ${buildings[event.buildingId].name}`;
     case "storeBuilt": return `${stores[event.kind].icon} Gotowe: ${stores[event.kind].name}. Podejdź i dotknij „Otwórz”.`;
     case "storeTaken": return `Rozebrane: ${stores[event.kind].name}.${event.returned.length ? ` Wraca: ${event.returned.map(({ id, quantity }) => `${items[id].icon} ${quantity}`).join(" ")}` : ""}`;
@@ -234,6 +237,13 @@ export function createHud(find: (id: string) => HTMLElement): Hud {
       find("date").textContent = `· Dzień ${state.day} ${state.weather === "sunny" && isNight(state) ? "🌙" : weathers[state.weather].icon}`;
       find("health").textContent = `❤️ ${Math.ceil(state.health)}`;
       find("hunger").textContent = `🍖 ${Math.ceil(state.hunger)}`;
+      const tool = heldTool(state);
+      find("tool").hidden = tool === null;
+      if (tool) {
+        find("tool").textContent = `${items[tool.id].icon} ${Math.max(1, Math.floor(tool.condition))}`;
+        find("tool").title = `${items[tool.id].name}: stan`;
+      }
+      find("tool").classList.toggle("low", tool !== null && tool.condition <= LOW);
       find("thirst").textContent = `💧 ${Math.ceil(state.thirst)}`;
       find("stamina").textContent = `⚡ ${Math.ceil(state.stamina)}`;
       find("stamina").style.setProperty("--left", `${Math.round(state.stamina)}%`);

@@ -1886,3 +1886,24 @@ test("widok z oczu w domu i przy rąbaniu drzewa", async ({ page }, info) => {
   await expect.poll(() => body.getAttribute("data-bag"), { timeout: 40_000 }).toMatch(/wood|log|coconut/);
   expect(errors).toEqual([]);
 });
+
+test("stan broni w ręce, ostrzenie kamieniem i naprawa w warsztacie", async ({ page }, info) => {
+  const errors = collectErrors(page), tool = page.locator("#tool");
+  await resume(page, { hand: "spear", inventory: [{ id: "spear", quantity: 1, wear: 90 }, { id: "stone", quantity: 2 }, { id: "stick", quantity: 1 }, { id: "twine", quantity: 1 }], buildings: [{ id: "workshop", zone: 0, turn: 0, x: beach.x + 3, z: beach.z }] });
+  await expect(tool).toHaveText("🔱 10");
+  await expect(tool).toHaveClass(/low/);
+  const stats = (await page.locator("#stats").boundingBox())!;
+  expect(stats.x + stats.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await page.locator("#bag-open").click();
+  await page.screenshot({ path: `test-results/naprawa-${info.project.name}.png` });
+  for (const name of ["Naostrz", "Napraw"]) expect((await page.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.getByRole("button", { name: "Naostrz", exact: true }).click();
+  await expect(tool).toHaveText("🔱 35", { timeout: 45_000 });
+  await expect(tool).not.toHaveClass(/low/);
+  await page.locator("#bag-open").click();
+  await page.getByRole("button", { name: "Napraw", exact: true }).click();
+  await expect(tool).toHaveText("🔱 95", { timeout: 45_000 });
+  await page.locator("#bag-open").click();
+  await expect(page.getByRole("button", { name: "Napraw", exact: true })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

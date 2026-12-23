@@ -1,0 +1,27 @@
+import type { Needs } from "../parts";
+import type { ItemId } from "./items";
+
+// Jak dbać o narzędzia i broń. Ostrzy się kamieniem wszędzie, a naprawia w warsztacie.
+
+export const UPKEEP = {
+  /** Od tylu punktów stanu w dół broń bije słabiej, a tuż przed złamaniem zostaje jej taka część siły. */
+  dull: 40, weakest: 0.6,
+  /** Jeden kamień dodaje tyle punktów, ale nie zaostrzy powyżej tego stanu. */
+  stone: 1, hone: 25, honeTo: 60, honeWork: 9,
+  /** Naprawa w warsztacie dodaje tyle punktów, aż do pełnego stanu. */
+  mend: 60, mendWork: 27,
+  /** Najlepszy stan zwykłego i metalowego narzędzia. */
+  full: 100, metal: 300,
+} as const;
+
+/** Ma ostrze, które da się poprawić kamieniem. */
+export const edged: ReadonlySet<ItemId> = new Set(["axe", "knife", "spear", "harpoon", "shovel", "pickaxe"]);
+
+/** Materiały na jedną naprawę. Zwykle około połowy tego, co na nową rzecz. */
+export const mends: Partial<Record<ItemId, Needs>> = {
+  axe: { stick: 1, twine: 1 }, hammer: { stick: 1, twine: 1 }, knife: { blade: 1 }, fishingRod: { twine: 1 }, shovel: { stick: 1, twine: 1 }, pickaxe: { stick: 1, blade: 1 },
+  spear: { stick: 1, twine: 1 }, harpoon: { stick: 1, rope: 1 }, bow: { twine: 1 }, crossbow: { twine: 1, stick: 1 }, speargun: { rope: 1, resin: 1 },
+  saw: { metal: 1 }, pliers: { metal: 1 }, wrench: { metal: 1 }, waterFilter: { charcoal: 1 },
+};
+/** Metalowe ostrze naprawia się metalem, dopóki całe się nie zetrze. */
+export const metalMend: Needs = { metal: 1 };

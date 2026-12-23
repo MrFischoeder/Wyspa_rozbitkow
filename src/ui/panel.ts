@@ -1,3 +1,4 @@
+import { conditionOf, honeProblem, mendNeeds, mendProblem, wearsOut, worthMending } from "../game/upkeep";
 import { chapters, pageIds, pages, type ChapterId } from "../game/data/story";
 import { readPage } from "../game/journal";
 import { items, type ItemId } from "../game/data/items";
@@ -70,6 +71,9 @@ export interface PanelActions {
   drop(id: ItemId): void;
   /** Sadzi w wolnej grządce obok. */
   plant(id: ItemId): void;
+  /** Ostrzenie kamieniem i naprawa w warsztacie. Numer to miejsce w ekwipunku. */
+  hone(index: number): void;
+  mend(index: number): void;
   /** Bierze broń albo światło do ręki. Null opróżnia rękę. */
   hold(id: ItemId | null): void;
   /** Przekładanie rzeczy między graczem a pojemnikiem obok. */
@@ -383,13 +387,21 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     body.append(row("📖", "Księga receptur", "Narzędzia, materiały, obóz i jedzenie.", [], [button("book", "Otwórz", () => show("craft"))]), row("📻", "Ratunek przez radio", "Zbuduj zasilanie, maszt i radiostację, a wezwiesz pomoc.", rescueNeeds(s), [button("rescue", "Otwórz", () => show("radio"))]), row("📜", "Dziennik", s.journal.length ? `Strony: ${s.journal.length} z ${pageIds.length}.${s.heart === "carried" ? " Masz przy sobie Serce Góry." : ""}` : "Tu trafią zapiski tych, którzy byli na wyspach przed tobą.", [], [button("journal", "Otwórz", () => show("journal"))]));
     drawStores(s);
     if (s.inventory.length === 0) body.append(make("p", "lead", "Nic nie masz przy sobie."));
-    s.inventory.forEach(({ id, quantity, wear = 0 }, index) => {
+    s.inventory.forEach((slot, index) => {
+      const { id, quantity, wear = 0 } = slot, mending = wearsOut(id) && worthMending(slot) ? mendNeeds(slot) : null;
       const { name, icon, restores, stack, purpose, spoils } = items[id];
       const gains = restores ? [restores.hunger && `sytość +${restores.hunger}`, restores.thirst && `napojenie +${restores.thirst}`, restores.health && `zdrowie +${restores.health}`].filter(Boolean).join(", ") + (spoils ? ". Zepsuje się w nocy." : "") : purpose ?? "";
       const side = [careful(`drop-${id}-${index}`, "Wyrzuć", "Na pewno?", () => actions.drop(id))];
       if (isCrop(id) && emptyBed(s) >= 0) side.unshift(button(`plant-${id}`, "Posadź", () => actions.plant(id)));
+      if (mending) {
+        const go = button(`mend-${index}`, "Napraw", () => actions.mend(index));
+        go.disabled = mendProblem(s, index) !== null;
+        side.unshift(go);
+      }
+      if (honeProblem(s, index) === null) side.unshift(button(`hone-${index}`, "Naostrz", () => actions.hone(index)));
       if (restores) side.unshift(button(`eat-${id}`, useVerb(id), () => actions.eat(id)));
-      body.append(row(icon, stack === 1 ? `${name}${items[id].wear ? ` · stan ${100 - Math.floor(wear)}${wear < 0 ? ", metal" : "/100"}` : ""}` : `${name} × ${quantity}`, gains, [], side));
+      body.append(row(icon, stack === 1 ? `${name}${wearsOut(id) ? ` · stan ${Math.max(1, Math.floor(conditionOf(slot)))}${wear < 0 ? ", metal" : "/100"}` : ""}` : `${name} × ${quantity}`, gains,
+        mending ? needsList(mending).map(([one, count]) => need(one, countOwned(s, one), count)) : [], side, mending && mendProblem(s, index) === "needsWorkshop" ? "Naprawisz w warsztacie." : ""));
     });
     body.append(make("h3", "", "Gra"), make("p", "lead", "Gra zapisuje się sama w tej przeglądarce. Możesz zamknąć stronę i wrócić później."));
     const guide = make("a", "do wide", "📘 Poradnik: receptury, mapa i fabuła");

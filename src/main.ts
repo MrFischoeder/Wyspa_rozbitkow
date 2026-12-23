@@ -1,3 +1,5 @@
+import { hone, mend } from "./game/upkeep";
+import { UPKEEP } from "./game/data/upkeep";
 import "./ui/style.css";
 import { crops, WELL } from "./game/data/crops";
 import { drinkFromWell, emptyBed, harvest, isThirsty, plant, plantable, waterBeds } from "./game/garden";
@@ -570,6 +572,13 @@ function start(): void {
     const result = await toil(`${text}…`, effort, run, state.buildings[index]!);
     if (result && apply(result)) showCamp();
   }
+  /** Ostrzenie i naprawa. Rzecz jest w rękach, więc postać nigdzie się nie obraca. */
+  async function fix(text: string, work: number, act: () => TurnResult): Promise<void> {
+    if (busy) return;
+    panel.close();
+    const result = await toil(text, work, act, player);
+    if (result) apply(result);
+  }
   const sow = (index: number, kind: ItemId) => void tend("Sadzisz", WORK.garden, index, () => plant(state, index, kind));
   /** Grządka, przy której stoi gracz: zbiory, podlewanie albo sadzenie. */
   const gardenJob = (): { verb: string; detail: string; run: () => void } | null => {
@@ -1024,6 +1033,8 @@ function start(): void {
     putMaterials: (ref) => { if (!busy) apply(putMaterials(state, ref)); },
     dismantleStore: (index) => { panel.close(); void build("Rozbierasz pojemnik", WORK.takeApart, () => dismantleStore(state, index)); },
     hold: (id) => { if (!busy) apply(hold(state, id)); },
+    hone: (index) => void fix("Ostrzysz kamieniem…", UPKEEP.honeWork, () => hone(state, index)),
+    mend: (index) => void fix("Naprawiasz…", UPKEEP.mendWork, () => mend(state, index)),
     plant: (id) => { const bed = emptyBed(state); if (busy || bed < 0) return; panel.close(); sow(bed, id); },
     drop: (id) => { if (!busy) apply(drop(state, id)); },
     newGame: restart,

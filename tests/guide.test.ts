@@ -7,6 +7,7 @@ import { gatherNodes } from "../src/game/data/nodes";
 import { buildings, recipes } from "../src/game/data/recipes";
 import { sites } from "../src/game/data/sites";
 import { pages } from "../src/game/data/story";
+import { mends } from "../src/game/data/upkeep";
 import { wrecks } from "../src/game/data/wrecks";
 import { islands, zones } from "../src/game/data/zones";
 import { raftParts } from "../src/game/raftPlan";
@@ -41,6 +42,10 @@ describe("poradnik", () => {
     const text = html.slice(html.indexOf('<section id="wulkan">'), html.indexOf('<section id="fabula">'));
     for (const one of ["Drżenie ziemi", "czerwone kręgi", "Sejsmograf", "obsydian", ...ERUPTION.house.map(({ chance }) => `${chance}%`)]) expect(text).toContain(one);
     expect(html).toContain('data-layer="stacja"');
+  });
+  it("mówi, jak ostrzyć i naprawiać każdą rzecz, która się zużywa", () => {
+    const text = html.slice(html.indexOf("Ostrzenie i naprawa"), html.indexOf("<h3>Broń</h3>"));
+    for (const id of Object.keys(mends) as (keyof typeof items)[]) expect(text).toContain(items[id].name);
   });
   it("rozkłada koszt na surowce, licząc całe partie", () => {
     expect(rawNeeds({ nails: 12, rope: 1 })).toEqual({ scrap: 4, fiber: 9 });

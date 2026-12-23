@@ -13,6 +13,7 @@ import { buildings, recipes, type BuildingId, type RecipeId } from "../game/data
 import { siteAt, sites, type SiteKind } from "../game/data/sites";
 import { RAFT_CHEST, stores, type StoreKind } from "../game/data/stores";
 import { chapters, HEART, pageIds, pages, type ChapterId } from "../game/data/story";
+import { edged, mends, UPKEEP } from "../game/data/upkeep";
 import { weathers } from "../game/data/weather";
 import { wrecks } from "../game/data/wrecks";
 import { biomes, hasFreshWater, islands, zoneAt, zoneCenter, zones } from "../game/data/zones";
@@ -144,6 +145,7 @@ function gear(atlas: Atlas): string {
   const arms = itemIds.filter((id) => items[id].strike || shooters[id]);
   return `${table(["Rzecz", "Do czego", "Skąd", "Na ile starcza"], list.map((id) => [`<span id="rzecz-${id}">${items[id].icon} ${safe(items[id].name)}</span>`, safe(items[id].purpose ?? recipes[makersOf(id)[0]!].purpose), [...makersOf(id).map((one) => recipeLink(one)), ...sourcesOf(id, atlas).map(({ text, where }) => `${low(safe(text.split(":")[0]!))}${where ? ` <em>${where}</em>` : ""}`)].join("<br>"), uses(id)]))}
 <p>Metalowa siekiera, kilof, łopata i włócznia starczają trzy razy dłużej.</p>
+<h3>Ostrzenie i naprawa</h3><p>Stan trzymanej rzeczy widać obok zdrowia i sytości. Poniżej ${UPKEEP.dull} punktów broń bije słabiej, a tuż przed złamaniem zostaje jej ${Math.round(UPKEEP.weakest * 100)}% siły. Ostrze poprawisz kamieniem w dowolnym miejscu, po ${UPKEEP.hone} punktów, ale tylko do ${UPKEEP.honeTo}. Naprawa w warsztacie dodaje ${UPKEEP.mend} punktów aż do pełnego stanu. Oba przyciski są w plecaku, przy zużytej rzeczy.</p>${table(["Rzecz", "Kamień", "Naprawa w warsztacie"], keys<ItemId>(mends).map((id) => [`${items[id].icon} ${items[id].name}`, edged.has(id) ? "tak" : "nie", chips(mends[id]!)]))}<p>Metalową siekierę, kilof, łopatę i włócznię naprawia się metalem, dopóki mają ponad ${UPKEEP.full} punktów stanu.</p>
 <h3>Broń</h3>${table(["Broń", "Cios", "Strzał albo rzut", "Rany od zwierząt"], arms.map((id) => { const { strike, swing, hold } = items[id], shot = shooters[id]; return [`${items[id].icon} ${items[id].name}`, strike ? `${strike} pkt${swing ? ` co ${number(swing, 2)} s` : ""}` : "nie bije", shot ? `${shot.power} pkt${shot.ammo !== id ? `, ${low(items[shot.ammo].name)}` : ""}${shot.water ? ", działa w wodzie" : ""}` : "nie", typeof hold === "number" && hold < 1 ? `mniejsze o ${Math.round((1 - hold) * 100)}%` : "bez zmian"]; }))}
 <p>Mocny cios (przytrzymaj przycisk) i cios z zaskoczenia biją dużo mocniej. Większość strzał i bełtów da się podnieść i użyć znowu.</p>`;
 }
