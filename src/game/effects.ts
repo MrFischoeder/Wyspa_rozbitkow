@@ -17,7 +17,7 @@ import type { GameState, InventorySlot, Place } from "./state";
 
 export type Rejection =
   | "gameOver" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
-  | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsSmokehouse" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
+  | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsSmokehouse" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
@@ -49,6 +49,7 @@ export type GameEvent =
   | { type: "itemFound"; itemId: ItemId; quantity: number; regrowDays?: number }
   | { type: "nothingFound" }
   | { type: "ambushed"; kind: CreatureId }
+  | { type: "cooked"; itemId: ItemId; quantity: number; quality: "good" | "best" | "burnt" }
   | { type: "fishLost"; tool: ItemId }
   | { type: "foodSpoiled"; itemId: ItemId; quantity: number; /** Zepsuło się w pojemniku, a nie przy graczu. */ stored?: boolean }
   | { type: "foodRegrown"; zones: number[] }

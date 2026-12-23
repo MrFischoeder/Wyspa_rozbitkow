@@ -197,6 +197,8 @@ export interface GameState {
   stores: Store[];
   /** Pociski i rzucona broń, które leżą na ziemi. */
   dropped: Dropped[];
+  /** Ile minut działa jeszcze ciepły posiłek. */
+  hearty?: number;
   /** Segmenty masztu z zatopionej tratwy, którym świat ma jeszcze wskazać miejsce na brzegu. */
   adrift?: number;
   stats: { itemsCrafted: number; distanceTraveled: number; foodEaten: number };

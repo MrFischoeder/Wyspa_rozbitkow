@@ -39,6 +39,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsPliers: "Potrzebne są szczypce. Są w skrzynkach z narzędziami przy wrakach.",
   weakPower: "Wołanie o pomoc bierze 60% akumulatora. Poczekaj, aż słońce go naładuje.",
   noAmmo: "Nie masz czym strzelać. Zrób strzały albo bełty.",
+  needsSeaWater: "Sól jest z wody morskiej. Zrób ją przy ognisku na heksie z brzegiem.",
   needsGirders: "Obok musi leżeć tyle segmentów masztu. Są przy wrakach na innych wyspach.",
   needsRope: "Do holowania potrzebna jest lina.",
   towFull: "Ta tratwa nie uciągnie więcej. Dwa segmenty ciągnie dopiero tratwa z 8 pól.",
@@ -108,6 +109,7 @@ export function describe(event: GameEvent): string | null {
     case "shotLost": return `🌊 ${items[event.itemId].name}: przepadło w wodzie.`;
     case "shotBroke": return `💥 ${items[event.itemId].name}: połamało się przy upadku.`;
     case "hazardSlain": return `🪝 Trafione: ${hazards[event.kind].name.toLowerCase()}`;
+    case "cooked": return `${items[event.itemId].icon} ${event.quality === "best" ? "Wyszło idealnie" : event.quality === "burnt" ? "Przypalone! Zostały resztki" : "Gotowe"}${event.quality === "burnt" ? "." : `: ${items[event.itemId].name}${event.quantity > 1 ? ` × ${event.quantity}` : ""}`}`;
     case "nothingFound": return "Tym razem się nie udało.";
     case "radioHeard": return `📡 Jutro: ${weathers[event.weather].icon} ${weathers[event.weather].name.toLowerCase()}.${event.first ? " Na mapie morza są teraz wszystkie wyspy, wraki i ruiny!" : ""}`;
     case "refueled": return `⛽ Wlewasz kanister paliwa. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatni!"}`;

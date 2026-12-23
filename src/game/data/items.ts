@@ -3,7 +3,7 @@ import type { NodeKind } from "./nodes";
 export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "meat" | "roastMeat" | "cannedFood" | "medkit"
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
-  | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
+  | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
   | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "fins" | "backpack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map";
 
@@ -14,6 +14,8 @@ export interface Item {
   /** Ile sztuk mieści się w jednym miejscu ekwipunku albo skrzyni. */
   stack: number;
   /** Ile przywraca po zjedzeniu lub wypiciu. */
+  /** Ciepły posiłek: przez tyle minut na zegarze stamina wraca szybciej. */
+  hearty?: number;
   restores?: { hunger?: number; thirst?: number; health?: number };
   /** Do czego służy, jeśli nie widać tego gdzie indziej. */
   purpose?: string;
@@ -53,11 +55,20 @@ export const items: Record<ItemId, Item> = {
   driedFruit: { name: "Suszone owoce", icon: "🌰", category: "food", stack: 16, restores: { hunger: 14 }, purpose: "Lekki zapas, nie psuje się." },
   smokedFish: { name: "Wędzona ryba", icon: "🥓", category: "food", stack: 12, restores: { hunger: 70, health: 5 }, purpose: "Najlepszy zapas na drogę." },
   fruitSalad: { name: "Sałatka owocowa", icon: "🥗", category: "food", stack: 6, restores: { hunger: 25, thirst: 25 }, spoils: true },
-  stew: { name: "Gulasz rybny", icon: "🍲", category: "food", stack: 6, restores: { hunger: 55, thirst: 20, health: 8 }, spoils: true },
+  stew: { name: "Gulasz rybny", icon: "🍲", category: "food", stack: 6, restores: { hunger: 55, thirst: 20, health: 8 }, hearty: 180, spoils: true },
   compote: { name: "Kompot", icon: "🧃", category: "food", stack: 6, restores: { thirst: 60 }, purpose: "Nie psuje się." },
   bakedPotato: { name: "Pieczony batat", icon: "🥔", category: "food", stack: 8, restores: { hunger: 28 }, spoils: true },
   roastedCorn: { name: "Pieczona kukurydza", icon: "🍿", category: "food", stack: 8, restores: { hunger: 24 }, spoils: true },
-  soup: { name: "Zupa warzywna", icon: "🥣", category: "food", stack: 6, restores: { hunger: 40, thirst: 25, health: 4 }, spoils: true },
+  soup: { name: "Zupa warzywna", icon: "🥣", category: "food", stack: 6, restores: { hunger: 40, thirst: 25, health: 4 }, hearty: 150, spoils: true },
+  saltedFish: { name: "Solona ryba", icon: "🐠", category: "food", stack: 12, restores: { hunger: 45, thirst: -10 }, purpose: "Nie psuje się, ale chce się po niej pić." },
+  saltedMeat: { name: "Suszone mięso", icon: "🥓", category: "food", stack: 12, restores: { hunger: 32, thirst: -6 }, purpose: "Lekki zapas, nie psuje się." },
+  jam: { name: "Dżem", icon: "🍯", category: "food", stack: 8, restores: { hunger: 20 }, purpose: "Owoce w słoiku, nie psują się." },
+  pickles: { name: "Warzywa w słoiku", icon: "🥒", category: "food", stack: 8, restores: { hunger: 24 }, purpose: "Nie psują się." },
+  fishSoup: { name: "Zupa rybna", icon: "🍜", category: "food", stack: 6, restores: { hunger: 45, thirst: 25, health: 6 }, hearty: 180, spoils: true },
+  hunterStew: { name: "Gulasz myśliwski", icon: "🥘", category: "food", stack: 6, restores: { hunger: 50, thirst: 15, health: 10 }, hearty: 240, spoils: true },
+  pottedMeal: { name: "Danie w słoiku", icon: "🏺", category: "food", stack: 6, restores: { hunger: 45, thirst: 10, health: 4 }, purpose: "Ugotowane na zapas, nie psuje się." },
+  mush: { name: "Breja", icon: "🫕", category: "food", stack: 6, restores: { hunger: 18 }, spoils: true },
+  burntMeal: { name: "Przypalone resztki", icon: "🍘", category: "food", stack: 6, restores: { hunger: 8, health: -3 }, spoils: true },
   medkit: { name: "Apteczka", icon: "🩹", category: "food", stack: 5, restores: { health: 40 } },
   wood: { name: "Kłoda", icon: "🪵", category: "material", stack: 10, purpose: "Prosto z drzewa. Siekierą zrobisz z niej deski." },
   stick: { name: "Patyk", icon: "🥢", category: "material", stack: 20, purpose: "Na uchwyty narzędzi, ognisko i lekkie ściany." },
@@ -87,6 +98,8 @@ export const items: Record<ItemId, Item> = {
   fuel: { name: "Kanister paliwa", icon: "⛽", category: "material", stack: 4, purpose: "Do silnika tratwy. Wlewa się sam, gdy bak jest pusty." },
   wire: { name: "Przewód", icon: "🔌", category: "material", stack: 20, purpose: "Na panel słoneczny, lampę, pompę, maszt i radiostację." },
   cable: { name: "Gruby kabel", icon: "🧵", category: "material", stack: 6, purpose: "Na maszt radiowy. Skręcisz go z przewodów w warsztacie." },
+  salt: { name: "Sól", icon: "🧂", category: "material", stack: 20, purpose: "Z wody morskiej. Solone ryby i mięso się nie psują." },
+  jar: { name: "Gliniany słoik", icon: "🫙", category: "material", stack: 10, purpose: "Na dżem, warzywa i gotowe dania na zapas." },
   electronics: { name: "Elektronika", icon: "💾", category: "material", stack: 6, purpose: "Do urządzeń na prąd. Jest w konsolach przy wrakach. Na panel, maszt i radiostację razem trzeba 4." },
   brokenPanel: { name: "Uszkodzony panel", icon: "🔲", category: "material", stack: 1, purpose: "Po naprawie ładuje akumulator w obozie." },
   brokenRadio: { name: "Uszkodzone radio", icon: "📻", category: "material", stack: 1, purpose: "Po naprawie stanie się radiostacją i wezwie ratunek." },

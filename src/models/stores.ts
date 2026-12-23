@@ -39,6 +39,14 @@ export function createBunk(): BufferGeometry {
   return merge(parts);
 }
 
+/** Piwniczka: krąg kamieni i uchylona klapa z desek. */
+export function createCellar(): BufferGeometry {
+  const parts = Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2; return part(new BoxGeometry(0.44, 0.26 + (i % 3) * 0.05, 0.3), i % 2 ? c.rock : c.rockDark, { at: [Math.cos(a) * 0.68, 0.13, Math.sin(a) * 0.68], rotate: [0, -a + Math.PI / 2, 0] }); });
+  parts.push(part(new CylinderGeometry(0.6, 0.6, 0.04, 10), c.trunkDark, { at: [0, 0.05, 0] }));
+  for (const x of [-0.36, -0.12, 0.12, 0.36]) parts.push(part(new BoxGeometry(0.22, 0.05, 1.1), x < 0 === Math.abs(x) > 0.2 ? c.plank : c.plankLight, { at: [x, 0.34, -0.1], rotate: [0.22, 0, 0] }));
+  parts.push(part(new BoxGeometry(0.9, 0.05, 0.12), c.plankDark, { at: [0, 0.4, -0.06], rotate: [0.22, 0, 0] }), part(new TorusGeometry(0.09, 0.02, 4, 7), c.vine, { at: [0, 0.44, 0.34] }));
+  return merge(parts);
+}
 /** Stalowa kratownica: cztery kątowniki spięte zastrzałami. Leży wzdłuż osi x. */
 export function createGirder(): BufferGeometry {
   const long = 3, half = 0.26, parts = [];
@@ -56,4 +64,4 @@ export function createGirder(): BufferGeometry {
   return merge(parts);
 }
 
-export const storeModels: Record<StoreKind, () => BufferGeometry> = { basket: createBasket, chest: createStoreChest, strongChest: createStrongChest, bunk: createBunk, girder: createGirder };
+export const storeModels: Record<StoreKind, () => BufferGeometry> = { basket: createBasket, chest: createStoreChest, strongChest: createStrongChest, bunk: createBunk, girder: createGirder, cellar: createCellar };

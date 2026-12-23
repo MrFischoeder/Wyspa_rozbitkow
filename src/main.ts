@@ -58,6 +58,7 @@ import { createOcean, DIVE_RANGE, SWIM_DIVE, DOCK, islandCenters, launchPoint, n
 import { scatterAll } from "./world/scatter";
 import { beachRaft, boxFits, isAfloat, raftFits } from "./world/hauling";
 import { castUp, hitch, segmentNearby, towedTraits, unhitch } from "./game/towing";
+import { canCook, cook, COOKING, lightStove, stoveOn, verdict, type Stove } from "./game/cooking";
 import { haulPace, shiftLoad, strain, weightOf, type Load } from "./game/hauling";
 import { raftBlocks, shoreProblem, type ShoreProblem } from "./world/shore";
 import { createWalker, doorstep, isEmptied, isEntrance, SWIM_PACE, WALK_SPEED, type Block, type Target } from "./world/walker";
@@ -71,6 +72,8 @@ const CROSSED = 3;
 /** Tyle sekund łódź zsuwa się na wodę albo wjeżdża na brzeg. */
 const GLIDE_SECONDS = 1.6;
 
+/** Do tego miejsca sięga pasek gotowania. Tu danie spada z ognia samo. */
+const STOVE_END = 1.15;
 /** Z tylu metrów duży przycisk proponuje pracę przy ognisku i łodzi. */
 const AT_HAND = 4.5;
 /** Z tak bliska otwiera się skrzynię. */
@@ -413,6 +416,7 @@ function start(): void {
   let dozing: { health: number; time: number } | null = null;
   const endJob = (finished: boolean) => {
     stopFishing();
+    stopCooking();
     if (!job) return;
     const { done } = job;
     job = null;
@@ -832,6 +836,7 @@ function start(): void {
     raftProblem: () => (state.sailing !== null ? "atSea" : state.site !== null ? "insideSite" : null),
     embark: () => { panel.close(); void putToSea(); },
     untie: () => void untie(),
+    cook: startCooking,
     repairProblem: () => problemOf(repairBoat(state)),
     repair: () => void build("Naprawiasz kadłub", WORK.repair, () => repairBoat(state)),
     packProblem: (id) => problemOf(packFood(state, id)),
@@ -942,6 +947,47 @@ function start(): void {
     if (before.phase === "wait" && before !== angling.now) hud.say("Za wcześnie. Ryba się spłoszyła, czekaj dalej.");
     showFishing();
   }
+  /** Danie na ogniu: czeka, aż gracz je zdejmie. Czas płynie jak przy pracy. */
+  let stove: { now: Stove; pot: readonly ItemId[] } | null = null;
+  const stopCooking = () => {
+    if (!stove) return;
+    stove = null;
+    busy = action.disabled = false;
+    element("stove").hidden = true;
+    document.body.dataset.stove = "";
+    document.body.classList.remove("fishing");
+  };
+  function startCooking(pot: readonly ItemId[]): void {
+    if (busy) return;
+    const trial = cook(state, pot, "good");
+    if (problemOf(trial)) return void apply(trial);
+    panel.close();
+    busy = true;
+    stove = { now: lightStove(Math.random), pot };
+    document.body.classList.add("fishing");
+    element("stove").hidden = false;
+    hud.setNotice("");
+    const fire = state.buildings.filter(({ id }) => id === "campfire" || id === "kitchen").sort((a, b) => distanceTo(a) - distanceTo(b))[0];
+    if (fire) view.lookAt(player, fire);
+    showCooking();
+  }
+  function showCooking(): void {
+    if (!stove) return;
+    const { now } = stove, state = verdict(now);
+    document.body.dataset.stove = state ?? "raw";
+    element("stove-text").textContent = state === null ? "Jeszcze surowe…" : state === "good" ? "Gotowe, możesz zdejmować." : state === "best" ? "Teraz! Idealnie!" : "Przypala się!";
+    element("stove-mark").style.left = `${Math.min(100, (now.done / STOVE_END) * 100).toFixed(1)}%`;
+    hud.setAction({ verb: "Zdejmij", detail: "Z ognia" });
+    if (now.done >= STOVE_END) takeOff();
+  }
+  function takeOff(): void {
+    if (!stove) return;
+    const quality = verdict(stove.now), { pot } = stove;
+    if (!quality) return hud.say("Jeszcze surowe. Poczekaj chwilę.");
+    stopCooking();
+    apply(cook(state, pot, quality));
+  }
+  for (const [name, from, to] of [["ready", COOKING.ready, COOKING.burnt], ["best", ...COOKING.best], ["burnt", COOKING.burnt, STOVE_END]] as const) Object.assign(document.querySelector<HTMLElement>(`#stove-bar .${name}`)!.style, { left: `${(from! / STOVE_END) * 100}%`, width: `${((to! - from!) / STOVE_END) * 100}%` });
   element("angling-stop").addEventListener("click", stopFishing);
   element("fish").addEventListener("click", () => fishAtSea());
   /** Łowisko pod tratwą. Null, gdy gracz nie ma wędki albo ryby jeszcze nie wróciły. */
@@ -1124,7 +1170,7 @@ function start(): void {
     const bites = herd.update(dt, {
       player, caution: lit && herd === wildlife ? 0.6 : 1,
       sneaking, moving: moving && !busy, lit: hasLight(state) || !(isNight(state) || state.site !== null),
-      prey: state.sailing === null && !state.swimming && !(busy && !job && !angling && !dozing),
+      prey: state.sailing === null && !state.swimming && !(busy && !job && !angling && !stove && !dozing),
       isSafe: (p) => herd === wildlife && (havens.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.reach) || mainland.walker.homes().some((home) => home.distance(p) < 1.2)),
     });
     for (const one of bites) {
@@ -1141,6 +1187,7 @@ function start(): void {
 
   async function act(): Promise<void> {
     if (dozing) return getUp();
+    if (stove) return takeOff();
     if (angling) return tapFishing();
     if (aiming) return;
     if (busy || resting() || state.status !== "playing") return;
@@ -1310,7 +1357,7 @@ function start(): void {
     const well = state.buildings.findIndex((o) => o.id === "well" && distanceTo(o) <= SIZE.well + OPENING);
     if (well >= 0) return { verb: "Pij", detail: `Studnia ${state.buildings[well]!.water ?? 0}/${WELL.holds}`, run: () => void tend("Pijesz", WORK.drink, well, () => drinkFromWell(state, well)) };
     const fire = state.buildings.find((o) => (o.id === "campfire" || o.id === "kitchen") && distanceTo(o) <= SIZE[o.id] + AT_HAND);
-    if (fire && countItem(state, "fish") > 0) return { verb: "Ugotuj", detail: `Ryba · ${duration(recipes.cookedFish.work)}`, run: () => void make("cookedFish") };
+    if (fire && canCook(state)) return { verb: "Ugotuj", detail: "Wybierz składniki", run: () => panel.open("cook") };
     const near = boatNearby(state);
     if (!near || distanceTo(near.boat) > CAMP_RANGE - 0.5) return null;
     const next = nextRaftPieces(state, near.boat);
@@ -1544,15 +1591,19 @@ function start(): void {
       job.time += dt;
       hud.setWork(job.text, Math.min(1, job.time / job.seconds));
     }
+    if (stove && !resting()) {
+      stove.now = stoveOn(stove.now, dt, Math.random);
+      showCooking();
+    }
     if (angling && !resting()) {
       angling.now = fishOn(angling.now, dt, pulling, Math.random);
       showFishing();
     }
-    if ((free || job || angling) && !under) {
+    if ((free || job || angling || stove) && !under) {
       if (moved > 0 || (voyage && voyage.speed > 0.4)) active += dt * CLOCK.perSecond;
       else idle += dt * CLOCK.perSecond;
-      if (active + idle >= 1 && (!busy || job || angling)) {
-        const minutes = active + idle, result = state.swimming ? paddle(state, minutes, active >= idle) : job || angling ? wait(state, minutes, true) : active < idle ? wait(state, minutes) : voyage ? sail(state, minutes, nearestShore(player)) : walk(state, minutes);
+      if (active + idle >= 1 && (!busy || job || angling || stove)) {
+        const minutes = active + idle, result = state.swimming ? paddle(state, minutes, active >= idle) : job || angling || stove ? wait(state, minutes, true) : active < idle ? wait(state, minutes) : voyage ? sail(state, minutes, nearestShore(player)) : walk(state, minutes);
         active = idle = 0;
         if (result.events.some((e) => e.type === "attacked")) {
           endJob(false);

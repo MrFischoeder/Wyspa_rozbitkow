@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import { consume, craft, wait } from "../src/game/actions";
+import { canCook, cook, cookProblem, COOKING, dishOf, ingredients, lightStove, stoveOn, verdict } from "../src/game/cooking";
+import { items, type ItemId } from "../src/game/data/items";
+import { recipes } from "../src/game/data/recipes";
+import { stores } from "../src/game/data/stores";
+import { createRng } from "../src/game/rng";
+import { loadGame, saveGame } from "../src/game/save";
+import type { GameState, Store } from "../src/game/state";
+import { countItem } from "../src/game/turn";
+import { eventsOf, game, memoryStore, rejection } from "./helpers";
+
+const slot = (id: ItemId, quantity = 1) => ({ id, quantity });
+const kitchen = [{ id: "kitchen" as const, zone: 0, x: 0, z: 0, turn: 0 }], fire = [{ ...kitchen[0]!, id: "campfire" as const }], here = { x: 1, z: 0 };
+const camp = (inventory: { id: ItemId; quantity: number }[], buildings: typeof kitchen | typeof fire = kitchen) => game({ position: here, inventory, buildings });
+
+/** Kilka minut przed świtem i zaraz po nim. */
+const dawn = (state: GameState) => { const after = wait({ ...state, minute: 355 }, 10).state; expect(after.day).toBe(state.day + 1); return after; };
+
+describe("tryb gotowania", () => {
+  it("rozpoznaje danie po składnikach, w dowolnej kolejności", () => {
+    expect(dishOf(["fish"])?.id).toBe("cookedFish");
+    expect(dishOf(["water", "corn", "fish"])?.id).toBe("fishSoup");
+    expect(dishOf(["rawWater", "sweetPotato", "meat"])?.id).toBe("hunterStew");
+    expect(dishOf(["berries", "berries", "berries"])?.id).toBe("jam");
+    expect(dishOf(["fish", "fish"])).toBeNull();
+    for (const id of ingredients) expect(items[id].category === "food" || ["sweetPotato", "corn", "salt"].includes(id)).toBe(true);
+  });
+  it("dobra chwila daje danie, najlepsza dodatkową porcję, a za późna resztki", () => {
+    const state = camp([slot("knife"), slot("pot"), slot("fish"), slot("corn"), slot("water")]), pot = ["fish", "corn", "water"] as const;
+    expect(countItem(cook(state, pot, "good").state, "fishSoup")).toBe(2);
+    expect(countItem(cook(state, pot, "best").state, "fishSoup")).toBe(3);
+    const burnt = cook(state, pot, "burnt").state;
+    expect([countItem(burnt, "burntMeal"), countItem(burnt, "fishSoup"), countItem(burnt, "fish")]).toEqual([1, 0, 0]);
+    expect(burnt.stats.itemsCrafted).toBe(1);
+  });
+  it("pojedyncza rzecz tylko czasem wychodzi podwójnie, a woda nigdy", () => {
+    let lucky = 0;
+    for (let rng = 0; rng < 200; rng++) lucky += countItem(cook({ ...camp([slot("fish")], fire), rng }, ["fish"], "best").state, "cookedFish") - 1;
+    expect(lucky).toBeGreaterThan(30);
+    expect(lucky).toBeLessThan(95);
+    expect(countItem(cook(camp([slot("pot"), slot("rawWater")], fire), ["rawWater"], "best").state, "water")).toBe(1);
+  });
+  it("kuchnia, garnek i składniki są potrzebne, a zła mieszanka to breja", () => {
+    const bag = [slot("knife"), slot("fish"), slot("corn"), slot("water")];
+    expect(cookProblem(camp([...bag, slot("pot")], fire), ["fish", "corn", "water"])).toBe("needsKitchen");
+    expect(cookProblem(camp(bag), ["fish", "corn", "water"])).toBe("missingTools");
+    expect(cookProblem(camp([slot("fish")]), ["fish", "fish"])).toBe("missingTools");
+    expect(cookProblem(camp([slot("pot"), slot("fish")]), ["fish", "fish"])).toBe("missingMaterials");
+    expect(cookProblem(game({ inventory: [slot("fish")] }), ["fish"])).toBe("needsCampfire");
+    expect(rejection(cook(camp([]), [], "good"))).toBe("missingMaterials");
+    expect(countItem(cook(camp([slot("pot"), slot("fish", 2)]), ["fish", "fish"], "best").state, "mush")).toBe(1);
+    expect(canCook(camp([slot("fish")], fire))).toBe(true);
+    expect(canCook(camp([slot("water")], fire))).toBe(false);
+  });
+  it("ogień nierówno grzeje, ale na zdjęcie dania zawsze jest ponad sekunda", () => {
+    for (let seed = 0; seed < 50; seed++) {
+      const rng = createRng(seed);
+      let stove = lightStove(rng), ready = 0, seconds = 0;
+      while (verdict(stove) !== "burnt") { stove = stoveOn(stove, 0.05, rng); seconds += 0.05; if (verdict(stove)) ready += 0.05; }
+      expect(ready).toBeGreaterThan(1.2);
+      expect(seconds).toBeGreaterThan(3.5);
+      expect(seconds).toBeLessThan(13);
+    }
+  });
+});
+
+describe("zapasy", () => {
+  it("sól powstaje tylko nad morzem", () => {
+    const state = camp([slot("pot"), slot("stick", 2)], fire), inland = game({ ...state, zone: 1, buildings: [{ ...fire[0]!, zone: 1 }] });
+    expect(countItem(craft(state, "salt").state, "salt")).toBe(3);
+    expect(rejection(craft(inland, "salt"))).toBe("needsSeaWater");
+  });
+  it("solone, słoiki i dżem przetrwają noc, a zupa nie", () => {
+    for (const id of ["saltedFish", "saltedMeat", "jam", "pickles", "pottedMeal"] as const) expect(items[id].spoils, id).toBeUndefined();
+    const state = camp([slot("soup"), slot("jam"), slot("saltedFish")]), after = dawn(state);
+    expect([countItem(after, "soup"), countItem(after, "jam"), countItem(after, "saltedFish")]).toEqual([0, 1, 1]);
+  });
+  it("w piwniczce psuje się tylko część jedzenia", () => {
+    const box = (kind: Store["kind"], x: number): Store => ({ kind, zone: 0, x, z: 3, turn: 0, items: Array.from({ length: 10 }, () => slot("fish", 6)) });
+    const after = dawn(game({ stores: [box("cellar", 0), box("strongChest", 2)] })), left = after.stores.map((one) => countItem({ ...after, inventory: one.items }, "fish"));
+    expect(left[1]).toBe(0);
+    expect(left[0]).toBeGreaterThan(30);
+    expect(left[0]).toBeLessThan(58);
+    expect(stores.cellar.slots).toBeLessThan(stores.chest.slots);
+  });
+  it("przetwory nie dają więcej sytości, niż zjedzone od razu składniki, o ponad cztery piąte", () => {
+    const fed = (id: ItemId) => items[id].restores?.hunger ?? 0;
+    for (const id of ["jam", "saltedMeat", "driedFruit"] as const) {
+      const { requirements, or = [], count = 1, result } = recipes[id];
+      for (const needs of [requirements, ...or]) expect(fed(result.id as ItemId) * count).toBeLessThanOrEqual(1.8 * Object.entries(needs).reduce((sum, [item, quantity]) => sum + fed(item as ItemId) * quantity, 0));
+    }
+  });
+  it("po ciepłym posiłku stamina wraca szybciej, aż minie jego czas", () => {
+    const eaten = consume(game({ inventory: [slot("hunterStew")], hunger: 40, stamina: 10 }), "hunterStew").state;
+    expect(eaten.hearty).toBe(items.hunterStew.hearty);
+    const { hearty: _, ...plain } = eaten, warm = wait(eaten, 10).state;
+    expect(warm.stamina - 10).toBeGreaterThan((wait(plain, 10).state.stamina - 10) * 1.2);
+    expect(warm.hearty).toBe(items.hunterStew.hearty! - 10);
+    expect(wait({ ...eaten, hearty: 5 }, 10).state.hearty).toBeUndefined();
+    const disk = memoryStore();
+    saveGame(disk, warm);
+    expect(loadGame(disk)?.hearty).toBe(warm.hearty);
+    expect(eventsOf(cook(camp([slot("fish")], fire), ["fish"], "good"), "cooked")).toHaveLength(1);
+    expect(COOKING.pot).toBe(4);
+  });
+});

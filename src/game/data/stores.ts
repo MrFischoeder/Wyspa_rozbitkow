@@ -1,5 +1,5 @@
 /** Pojemniki, które gracz stawia na ziemi albo w domu. */
-export type StoreKind = "basket" | "chest" | "strongChest" | "bunk" | "girder";
+export type StoreKind = "basket" | "chest" | "strongChest" | "bunk" | "girder" | "cellar";
 
 export const stores: Record<StoreKind, { name: string; icon: string; slots: number; /** Ile miejsca zajmuje, w metrach od środka. */ size: number }> = {
   basket: { name: "Kosz", icon: "🧺", slots: 6, size: 0.45 },
@@ -7,6 +7,8 @@ export const stores: Record<StoreKind, { name: string; icon: string; slots: numb
   strongChest: { name: "Wzmocniona skrzynia", icon: "🧳", slots: 28, size: 0.7 },
   /** Mebel, w którym nic się nie trzyma. */
   bunk: { name: "Łóżko", icon: "🛏️", slots: 0, size: 0.75 },
+  /** Dół wyłożony kamieniami. Chłodzi, ale nie da się go przesunąć. */
+  cellar: { name: "Piwniczka", icon: "🧊", slots: 12, size: 0.8 },
   /** Stalowa kratownica z wraku. Nie da się jej nosić, tylko pchać i holować. */
   girder: { name: "Segment masztu", icon: "🏗️", slots: 0, size: 0.8 },
 };

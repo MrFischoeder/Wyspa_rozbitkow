@@ -1,4 +1,4 @@
-import { CLOCK, COLLECTOR, SEA } from "./data/balance";
+import { CELLAR, CLOCK, COLLECTOR, SEA } from "./data/balance";
 import { animals, nightAnimals, PROTECTION, type AnimalId } from "./data/animals";
 import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
@@ -85,7 +85,14 @@ function spoilFood(turn: TurnResult): void {
     if (quantity > 0 && removeItem(turn, itemId, quantity)) turn.events.push({ type: "foodSpoiled", itemId, quantity });
     if (!items[itemId].spoils) continue;
     // Skrzynia nie chłodzi, więc świeże jedzenie psuje się także w niej.
-    const stored = [...turn.state.stores.map((store) => store.items), ...turn.state.boats.map((boat) => boat.cargo)].reduce((sum, list) => sum + takeFrom(list, itemId, countIn(list, itemId)), 0);
+    let stored = [...turn.state.stores.filter(({ kind }) => kind !== "cellar").map((store) => store.items), ...turn.state.boats.map((boat) => boat.cargo)].reduce((sum, list) => sum + takeFrom(list, itemId, countIn(list, itemId)), 0);
+    // W piwniczce psuje się tylko część.
+    for (const { kind, items: list } of turn.state.stores) {
+      const cool = kind === "cellar" ? countIn(list, itemId) : 0;
+      let bad = 0;
+      for (let i = 0; i < cool; i++) if (chance(turn, CELLAR)) bad++;
+      stored += bad ? takeFrom(list, itemId, bad) : 0;
+    }
     if (stored > 0) turn.events.push({ type: "foodSpoiled", itemId, quantity: stored, stored: true });
   }
 }

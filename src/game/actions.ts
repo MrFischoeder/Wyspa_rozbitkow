@@ -9,7 +9,7 @@ import { AT_ONCE, craftWear, inBulk, planCraft } from "./crafting";
 import { needsList } from "./parts";
 import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
-import { hasFreshWater, zones } from "./data/zones";
+import { isCoastal, hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
 import { addItem, atStation, girdersNearby, isNear, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
@@ -196,6 +196,7 @@ export function consume(state: GameState, itemId: ItemId): TurnResult {
     changeStat(turn, "hunger", restores.hunger ?? 0);
     changeStat(turn, "thirst", restores.thirst ?? 0);
     changeStat(turn, "health", restores.health ?? 0);
+    if (items[itemId].hearty) turn.state.hearty = Math.max(turn.state.hearty ?? 0, items[itemId].hearty);
     turn.state.stats.foodEaten++;
     turn.events.push({ type: "consumed", itemId });
   });
@@ -227,6 +228,7 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
     if (station && !atStation(state, station)) return awayFrom[station] ?? "needsWorkshop";
     if (!Number.isInteger(times) || times < 1 || times > (inBulk(recipeId) ? AT_ONCE : 1)) return "missingMaterials";
     if (plan.tools.length > 0) return "missingTools";
+    if (plan.steps.some(({ id }) => recipes[id].sea) && !isCoastal(state.zone)) return "needsSeaWater";
     const steel = girdersNearby(state).slice(0, girders);
     if (steel.length < girders) return "needsGirders";
     if (needsList(plan.missing).length > 0) return "missingMaterials";

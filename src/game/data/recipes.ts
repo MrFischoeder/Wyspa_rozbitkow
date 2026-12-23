@@ -4,8 +4,8 @@ import type { StoreKind } from "./stores";
 /** Stanowiska pracy. Trzeba stać obok, żeby z nich korzystać. */
 export type StationId = "workshop" | "loom" | "tailor" | "kiln" | "collector" | "kitchen" | "dryer" | "smokehouse" | "bed" | "well" | "composter" | "forge" | "solar" | "lamp" | "pump" | "tower" | "radio";
 export type BuildingId = "shelter" | "campfire" | StationId;
-export type MaterialRecipe = "stick" | "fiber" | "twine" | "rope" | "blade" | "weave" | "plank" | "canvas" | "sailcloth" | "sealant" | "brick" | "charcoal" | "compost" | "sawnPlank" | "metal" | "nails" | "sheet" | "metalAxe" | "metalPickaxe" | "metalShovel" | "metalSpear" | "strongChest" | "bunk" | "engine" | "wire" | "cable" | "saw" | "pliers" | "wrench";
-export type RecipeId = MaterialRecipe | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "medkit" | "waterFilter" | "map" | "cookedFish" | "roastMeat" | "boiledWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup" | BuildingId | Exclude<StoreKind, "girder">;
+export type MaterialRecipe = "stick" | "fiber" | "twine" | "rope" | "blade" | "weave" | "plank" | "canvas" | "sailcloth" | "sealant" | "brick" | "charcoal" | "compost" | "sawnPlank" | "metal" | "nails" | "sheet" | "metalAxe" | "metalPickaxe" | "metalShovel" | "metalSpear" | "strongChest" | "bunk" | "engine" | "wire" | "cable" | "salt" | "jar" | "saw" | "pliers" | "wrench";
+export type RecipeId = MaterialRecipe | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "medkit" | "waterFilter" | "map" | "cookedFish" | "roastMeat" | "boiledWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | BuildingId | Exclude<StoreKind, "girder">;
 
 export interface Recipe {
   category: "materials" | "tools" | "building" | "stations" | "storage" | "food";
@@ -25,6 +25,8 @@ export interface Recipe {
   wear?: number;
   /** Tyle segmentów masztu musi leżeć obok. */
   girders?: number;
+  /** Potrzebna woda morska, więc tylko na heksie z brzegiem. */
+  sea?: true;
   /** Przy czym trzeba stać. */
   station?: BuildingId;
   result: { kind: "item"; id: ItemId } | { kind: "building"; id: BuildingId } | { kind: "store"; id: StoreKind };
@@ -72,6 +74,8 @@ export const recipes: Record<RecipeId, Recipe> = {
   nails: { category: "materials", purpose: "Na wzmocnioną skrzynię i łóżko.", work: 18, requirements: { metal: 1 }, count: 6, tools: ["hammer"], station: "workshop", result: { kind: "item", id: "nails" } },
   sheet: { category: "materials", purpose: "Można ją też odkręcić z wraku.", work: 36, requirements: { metal: 2 }, tools: ["hammer", "pliers"], station: "forge", result: { kind: "item", id: "sheet" } },
   wire: { category: "materials", purpose: "Przewody są też przy wrakach.", work: 27, requirements: { metal: 1, resin: 1 }, count: 3, tools: ["pliers"], station: "workshop", result: { kind: "item", id: "wire" } },
+  salt: { category: "materials", purpose: "Odparowana woda morska. Tylko na heksie z brzegiem.", work: 24, requirements: { stick: 2 }, count: 3, tools: ["pot"], station: "campfire", sea: true, result: { kind: "item", id: "salt" } },
+  jar: { category: "materials", purpose: "Na przetwory, które się nie psują.", work: 30, requirements: { clay: 2, stick: 1 }, count: 3, station: "kiln", result: { kind: "item", id: "jar" } },
   cable: { category: "materials", purpose: "Łączy antenę na maszcie z radiostacją.", work: 36, requirements: { wire: 3, tar: 1 }, or: [{ wire: 3, resin: 2 }], tools: ["pliers"], station: "workshop", result: { kind: "item", id: "cable" } },
   engine: { category: "materials", purpose: "Naprawiony silnik z wraku. Do tratwy, na rufę.", work: 63, requirements: { brokenEngine: 1, metal: 3, sheet: 1, tar: 1 }, tools: ["wrench", "pliers"], station: "forge", result: { kind: "item", id: "engine" } },
   map: { category: "tools", purpose: "Zaznacza jaskinie, ruiny i wraki na odkrytych terenach.", work: 22, requirements: { canvas: 1, charcoal: 1 }, result: { kind: "item", id: "map" } },
@@ -125,6 +129,7 @@ export const recipes: Record<RecipeId, Recipe> = {
   bunk: { category: "storage", purpose: "Sen obok łóżka przywraca siły o ćwierć szybciej, ale tylko pod dachem.", work: 63, requirements: { plank: 4, weave: 4, nails: 4 }, tools: ["saw", "hammer"], result: { kind: "store", id: "bunk" } },
   backpack: { category: "storage", purpose: "8 dodatkowych miejsc na rzeczy, które nosisz.", work: 63, requirements: { weave: 4, rope: 2 }, tools: ["knife"], result: { kind: "item", id: "backpack" } },
   basket: { category: "storage", purpose: "6 miejsc na rzeczy. Tani, wystarczą liście i sznurek.", work: 63, requirements: { weave: 4, twine: 2 }, tools: ["knife"], result: { kind: "store", id: "basket" } },
+  cellar: { category: "storage", purpose: "12 miejsc w chłodnym dole. Świeże jedzenie psuje się tu cztery razy wolniej. Nie da się jej przesunąć.", work: 81, requirements: { stone: 12, clay: 4, plank: 4 }, tools: ["shovel", "hammer"], result: { kind: "store", id: "cellar" } },
   chest: { category: "storage", purpose: "16 miejsc na rzeczy. Stanie na ziemi albo na podłodze domu.", work: 58, requirements: { plank: 4, rope: 2 }, tools: ["axe", "hammer"], result: { kind: "store", id: "chest" } },
   cookedFish: { category: "food", purpose: "Syci bardziej niż surowa, leczy i się nie psuje. Nadaje się na zapas.", work: 20, requirements: { fish: 1 }, station: "campfire", result: { kind: "item", id: "cookedFish" } },
   roastMeat: { category: "food", purpose: "Syci dwa razy bardziej niż surowe i się nie psuje.", work: 20, requirements: { meat: 1 }, station: "campfire", result: { kind: "item", id: "roastMeat" } },
@@ -137,4 +142,11 @@ export const recipes: Record<RecipeId, Recipe> = {
   bakedPotato: { category: "food", purpose: "Z jednej grządki są 4 bataty.", work: 14, requirements: { sweetPotato: 1 }, station: "campfire", result: { kind: "item", id: "bakedPotato" } },
   roastedCorn: { category: "food", purpose: "Z jednej grządki są 4 kolby.", work: 11, requirements: { corn: 1 }, station: "campfire", result: { kind: "item", id: "roastedCorn" } },
   soup: { category: "food", purpose: "Syci i poi.", work: 27, requirements: { sweetPotato: 1, corn: 1, water: 1 }, or: [{ sweetPotato: 1, corn: 1, rawWater: 1 }], count: 2, tools: ["knife", "pot"], station: "kitchen", result: { kind: "item", id: "soup" } },
+  fishSoup: { category: "food", purpose: "Rozgrzewa: stamina wraca po niej szybciej.", work: 32, requirements: { fish: 1, sweetPotato: 1, water: 1 }, or: [{ fish: 1, sweetPotato: 1, rawWater: 1 }, { fish: 1, corn: 1, water: 1 }, { fish: 1, corn: 1, rawWater: 1 }], count: 2, tools: ["knife", "pot"], station: "kitchen", result: { kind: "item", id: "fishSoup" } },
+  hunterStew: { category: "food", purpose: "Najbardziej rozgrzewa i leczy. Stamina wraca po nim szybciej.", work: 40, requirements: { meat: 1, sweetPotato: 1, water: 1 }, or: [{ meat: 1, sweetPotato: 1, rawWater: 1 }, { meat: 1, corn: 1, water: 1 }, { meat: 1, corn: 1, rawWater: 1 }], count: 2, tools: ["knife", "pot"], station: "kitchen", result: { kind: "item", id: "hunterStew" } },
+  saltedFish: { category: "food", purpose: "Zapas bez ognia: ryba w soli się nie psuje.", work: 18, requirements: { fish: 2, salt: 1 }, count: 2, tools: ["knife"], result: { kind: "item", id: "saltedFish" } },
+  saltedMeat: { category: "food", purpose: "Mięso w soli, wysuszone na wietrze. Nie psuje się.", work: 24, requirements: { meat: 2, salt: 1 }, count: 2, tools: ["knife"], station: "dryer", result: { kind: "item", id: "saltedMeat" } },
+  jam: { category: "food", purpose: "Owoce na zapas, syci bardziej niż suszone.", work: 32, requirements: { berries: 3, jar: 1 }, or: [{ banana: 3, jar: 1 }, { mango: 3, jar: 1 }, { pineapple: 3, jar: 1 }], count: 2, tools: ["pot"], station: "kitchen", result: { kind: "item", id: "jam" } },
+  pickles: { category: "food", purpose: "Warzywa z grządki na długą drogę.", work: 20, requirements: { corn: 2, salt: 1, jar: 1 }, or: [{ sweetPotato: 2, salt: 1, jar: 1 }], count: 2, tools: ["knife"], result: { kind: "item", id: "pickles" } },
+  pottedMeal: { category: "food", purpose: "Zupa albo gulasz zamknięte w słoiku się nie psują.", work: 14, requirements: { stew: 1, jar: 1 }, or: [{ hunterStew: 1, jar: 1 }, { fishSoup: 1, jar: 1 }, { soup: 1, jar: 1 }], station: "kitchen", result: { kind: "item", id: "pottedMeal" } },
 };

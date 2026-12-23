@@ -425,7 +425,12 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
    - Segment odkręca się kluczem i zostaje na ziemi. Nie mieści się w plecaku, więc trzeba go przepchnąć na plażę i przywiązać liną do tratwy.
    - Tratwa ciągnie jeden segment, a od 8 pól pokładu dwa. Każdy spowalnia rejs. Gdy tratwa zatonie, segment ląduje na brzegu obok gracza, więc nie przepada.
    - Do masztu trzeba też trzech grubych kabli z przewodów, metalu, gwoździ, lin, desek i elektroniki. Twarde drewno nie jest już potrzebne. Maszt, który stoi w starym zapisie, zostaje.
-4. **v0.47.0: rozwinięte gotowanie i konserwowanie jedzenia.**
+4. **v0.47.0: rozwinięte gotowanie i konserwowanie jedzenia (zrobione).**
+   - Przy ognisku i w kuchni jest tryb gotowania: gracz sam dobiera do 4 składników, stawia je na ogniu i zdejmuje w dobrej chwili. Najlepsza chwila daje dodatkową porcję, za późna tylko przypalone resztki, a zła mieszanka breję. Pojedyncza rzecz wychodzi podwójnie z szansą 30%.
+   - Można odkryć danie, którego przepisu jeszcze nie ma w księdze. Spokojne gotowanie z księgi dalej działa, bez ryzyka i bez premii.
+   - Nowe dania to zupa rybna i gulasz myśliwski. Po ciepłym posiłku stamina przez kilka godzin wraca o ponad jedną trzecią szybciej.
+   - Zapasy: sól z wody morskiej (tylko na heksie z brzegiem), solona ryba, suszone mięso, dżem, warzywa i dania w glinianych słoikach.
+   - Piwniczka to pojemnik na 12 miejsc, w którym świeże jedzenie psuje się cztery razy wolniej.
 5. **v0.48.0: łączenie i rozbudowa budynków.** Dom postawiony przy domu łączy się z nim i da się przejść z jednego do drugiego. Okna i drzwi można wstawić osobno w ścianę gotowej bryły, także między dwoma pokojami. Budynki mogą być wyższe niż jedno piętro, więc da się zbudować wieżę, a na górę prowadzą też drabiny.
 6. **v0.49.0: łączenie tratw i chodzenie po pokładzie.** Dwie tratwy ustawione obok siebie można połączyć w jedną większą. Po dużej tratwie chodzi się także na morzu, łowi z niej ryby i rzuca włócznią.
 7. **v0.50.0: śmierć do wyboru.** Na początku nowej gry gracz wybiera zasadę (decyzja właściciela; utraty przytomności ma nie być):

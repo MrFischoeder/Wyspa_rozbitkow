@@ -90,7 +90,9 @@ export function passTime(turn: TurnResult, minutes: number, effort: Effort = "li
   const { state } = turn, before = { ...state }, hours = minutes / 60;
   tire(turn, minutes, effort);
   const pace = STAMINA.perMinute[effort], starved = state.hunger === 0 || state.thirst === 0;
-  changeStat(turn, "stamina", pace * minutes * (pace > 0 && starved ? STAMINA.starved : 1));
+  changeStat(turn, "stamina", pace * minutes * (pace <= 0 ? 1 : starved ? STAMINA.starved : state.hearty ? STAMINA.hearty : 1));
+  if (state.hearty) state.hearty -= minutes;
+  if ((state.hearty ?? 1) <= 0) delete state.hearty;
   if (before.stamina > 0 && state.stamina === 0) turn.events.push({ type: "exhausted", stat: "stamina" });
   if (state.hunger === 0) drain(turn, STARVING.hunger * hours, "hunger");
   if (state.thirst === 0) drain(turn, STARVING.thirst * hours, "thirst");

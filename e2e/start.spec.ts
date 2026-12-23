@@ -316,6 +316,12 @@ test("narzędzia, obóz i powrót do zapisanej gry", async ({ page }, info) => {
   // Przy ognisku duży przycisk sam proponuje gotowanie.
   await expect(page.locator("#action")).toContainText("Ugotuj");
   await page.locator("#action").click();
+  await page.getByRole("button", { name: "Do garnka: Ryba" }).click();
+  await expect(page.locator("#panel")).toContainText("Wyjdzie: Gotowana ryba");
+  await shot("gotowanie-wybor");
+  await page.getByRole("button", { name: "Na ogień" }).click();
+  await expect(page.locator("#stove")).toBeVisible();
+  await takeOff(page);
   await carries(page, "cookedFish", undefined, 45_000);
 
   await page.locator("#bag-open").click();
@@ -458,6 +464,14 @@ test("plecak, skrzynia i przekładanie rzeczy", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
+/** Zdejmuje danie z ognia. Patrzy na nie sama strona, klatka po klatce, bo na wolnym komputerze test nie trafiłby w chwilę. */
+const takeOff = (page: Page) => page.evaluate(() => new Promise<void>((done) => {
+  const look = () => {
+    if (document.body.dataset.stove === "good" || document.body.dataset.stove === "best") { document.querySelector<HTMLElement>("#action")!.click(); return done(); }
+    requestAnimationFrame(look);
+  };
+  look();
+}));
 /** Spycha tratwę z plaży, aż zacznie pływać, i wypływa. */
 const setSail = async (page: Page, shot?: () => Promise<unknown>, start?: Locator) => {
   const action = page.locator("#action"), body = page.locator("body");

@@ -42,6 +42,8 @@ export const STAMINA = {
   /** Koszt minuty ciężkiej pracy i najdroższej czynności. */
   work: 0.6,
   most: 45,
+  /** Po ciepłym posiłku siły wracają tyle razy szybciej. */
+  hearty: 1.35,
   /** Głodny albo spragniony odzyskuje siły tyle razy wolniej. */
   starved: 0.4,
 };
@@ -162,3 +164,5 @@ export const DIVE = {
 export const HAUL = { store: 2.4, girder: 3.6, slot: 0.12, raft: 1, piece: 0.12, slows: 0.35, stamina: 1.1, most: 9 };
 /** Holowanie: `reach` od tratwy do segmentu, `bigDeck` to pola pokładu, od których tratwa ciągnie dwa segmenty, a `speed` i `turning` to strata na każdym. */
 export const TOW = { reach: 9, bigDeck: 8, speed: 0.78, turning: 0.8, work: 30 };
+/** Szansa, że sztuka świeżego jedzenia zepsuje się w piwniczce przez noc, w procentach. */
+export const CELLAR = 25;

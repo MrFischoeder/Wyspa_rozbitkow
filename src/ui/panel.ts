@@ -10,6 +10,7 @@ import { emptyBed } from "../game/garden";
 import { zoneAt, zoneCenter, biomes, zones, type BiomeId } from "../game/data/zones";
 import { POWER, SEA } from "../game/data/balance";
 import { hasEngine, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
+import { COOKING, cookProblem, dishOf, pantry } from "../game/cooking";
 import { stores } from "../game/data/stores";
 import { towedTraits } from "../game/towing";
 import { boatNearby, missingRaftPieces, provisionsNeeded } from "../game/sailing";
@@ -45,6 +46,8 @@ export interface PanelActions {
   repair(): void;
   /** Odwiązuje segment masztu od tratwy obok. */
   untie(): void;
+  /** Stawia wybrane składniki na ogniu. */
+  cook(pot: readonly ItemId[]): void;
   repairProblem(): Rejection | null;
   packFood(id: ItemId): void;
   packProblem(id: ItemId): Rejection | null;
@@ -79,7 +82,7 @@ export interface Panel {
 }
 
 /** Radio nie ma własnej zakładki: otwiera się z plecaka albo przy radiostacji. */
-export type Tab = "craft" | "boats" | "bag" | "radio";
+export type Tab = "craft" | "boats" | "bag" | "radio" | "cook";
 const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["materials", "Materiały"], ["building", "Obóz"], ["stations", "Warsztaty"], ["storage", "Skrzynie i meble"], ["food", "Jedzenie"]];
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -330,6 +333,34 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     }
     body.append(make("p", "lead", "Możesz też wrócić sam, dużą tratwą z zapasem jedzenia."));
   };
+  /** Składniki wybrane do garnka. */
+  let pot: ItemId[] = [];
+  const drawCook = (s: GameState) => {
+    const owned = new Map(pantry(s)), left = (id: ItemId) => (owned.get(id) ?? 0) - pot.filter((one) => one === id).length;
+    // Czego już nie ma, to wypada z garnka.
+    for (const id of [...new Set(pot)]) while (left(id) < 0) pot.splice(pot.lastIndexOf(id), 1);
+    const tile = (key: string, id: ItemId, count: number, label: string, run: () => void) => {
+      const one = button(key, "", () => { run(); draw(); });
+      one.className = "tile";
+      one.append(make("span", "icon", items[id].icon), make("b", "", count > 1 ? String(count) : ""), make("small", "", items[id].name));
+      one.setAttribute("aria-label", `${label}: ${items[id].name}`);
+      return one;
+    };
+    const dish = dishOf(pot), known = dish && knows(s, dish.id), problem = cookProblem(s, pot);
+    body.append(make("h3", "", `🍲 Na ogniu ${pot.length}/${COOKING.pot}`));
+    body.append(pot.length ? make("div", "tiles pot", ...pot.map((id, i) => tile(`pot-${i}`, id, 1, "Wyjmij z garnka", () => pot.splice(i, 1)))) : make("p", "lead", "Dotknij składników, które chcesz ugotować. Jedna rzecz się upiecze, a z kilku wyjdzie danie."));
+    if (pot.length) {
+      const name = dish ? (known ? `${madeBy(dish.id).icon} Wyjdzie: ${recipeName(dish.id)}` : "🤔 Wygląda na przepis, którego jeszcze nie znasz.") : pot.length > 1 ? "🫕 Z tego wyjdzie tylko breja." : "Dołóż coś jeszcze.", go = button("cook-go", "Na ogień", () => { const chosen = pot; pot = []; actions.cook(chosen); }, problem);
+      go.classList.add("wide");
+      const extra = dish ? needsList(dish.needs).filter(([id]) => !pot.includes(id)).map(([id, count]) => need(id, countOwned(s, id), count)) : [];
+      body.append(make("p", "lead", name), ...extra, go);
+      if (reason(problem)) body.append(make("p", "note", reason(problem)));
+      else if (problem === "missingTools") body.append(make("p", "note", "Brakuje garnka albo noża."));
+    }
+    const free = [...owned.keys()].filter((id) => left(id) > 0);
+    body.append(make("h3", "", "Składniki"), free.length ? make("div", "tiles", ...free.map((id) => tile(`add-${id}`, id, left(id), "Do garnka", () => { if (pot.length < COOKING.pot) pot.push(id); }))) : make("p", "lead", "Nie masz nic więcej do ugotowania."));
+    body.append(make("p", "lead", "Zdejmij danie, gdy znacznik jest na zielonym polu. Na żółtym wyjdzie dodatkowa porcja, a na czerwonym się przypali."));
+  };
   const show = (next: Tab) => { tab = next; asked = null; body.scrollTop = 0; draw(); };
   const drawBag = (s: GameState) => {
     drawHand(s);
@@ -353,10 +384,10 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   function draw(): void {
     if (!state) return;
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.key : undefined, top = body.scrollTop;
-    for (const name of ["bag", "craft", "boats"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === (tab === "radio" ? "bag" : tab)));
-    body.setAttribute("aria-labelledby", `tab-${tab === "radio" ? "bag" : tab}`);
+    for (const name of ["bag", "craft", "boats"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === (tab === "radio" || tab === "cook" ? "bag" : tab)));
+    body.setAttribute("aria-labelledby", `tab-${tab === "radio" || tab === "cook" ? "bag" : tab}`);
     body.replaceChildren();
-    ({ craft: drawCraft, boats: drawBoats, bag: drawBag, radio: drawRadio })[tab](state);
+    ({ craft: drawCraft, boats: drawBoats, bag: drawBag, radio: drawRadio, cook: drawCook })[tab](state);
     body.scrollTop = top;
     if (focused) body.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
   }
