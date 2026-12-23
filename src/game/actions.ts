@@ -103,7 +103,7 @@ interface Thing<Kind> { id: number; kind: Kind; zone?: number; /** Gdzie leży. 
 const keyOf = (state: GameState, { zone }: Thing<unknown>) => (state.site !== null || state.dive ? placeKey(state) : zone ?? placeKey(state));
 
 const lacks: Partial<Record<ItemId, Rejection>> = { axe: "needsAxe", knife: "needsKnife", shovel: "needsShovel", pickaxe: "needsPickaxe", wrench: "needsWrench", pliers: "needsPliers", spear: "needsSpear", pot: "needsPot" };
-const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampfire", workshop: "needsWorkshop", loom: "needsLoom", tailor: "needsTailor", kiln: "needsKiln", kitchen: "needsKitchen", dryer: "needsDryer", smokehouse: "needsSmokehouse", composter: "needsComposter", forge: "needsForge", refinery: "needsRefinery" };
+const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampfire", workshop: "needsWorkshop", loom: "needsLoom", tailor: "needsTailor", kiln: "needsKiln", kitchen: "needsKitchen", dryer: "needsDryer", tripod: "needsTripod", oven: "needsOven", composter: "needsComposter", forge: "needsForge", refinery: "needsRefinery" };
 
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {

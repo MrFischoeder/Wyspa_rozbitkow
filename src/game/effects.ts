@@ -21,7 +21,7 @@ import type { GameState, InventorySlot, Place } from "./state";
 
 export type Rejection =
   | "gameOver" | "notWorn" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
-  | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsSmokehouse" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
+  | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
@@ -144,8 +144,14 @@ export function houseCover({ site, sailing, position, houses }: GameState): Cove
   const covers = houses.map((house) => coverAt(house, position.level ?? 0, cellUnder(house.place, position), houses));
   return covers.find((cover) => cover === "closed") ?? covers.find((cover) => cover === "frail") ?? covers.find((cover) => cover) ?? null;
 }
-/** Czy gracz stoi przy tym stanowisku. W kuchni da się zrobić wszystko, co przy ognisku. */
-export const atStation = (state: GameState, id: BuildingId): boolean => hasNearby(state, id) || (id === "campfire" && hasNearby(state, "kitchen"));
+/** Co zastępuje prostsze stanowisko: trójnóg ma własne ognisko, a w kuchni jest i ogień, i garnek. */
+const better: Partial<Record<BuildingId, readonly BuildingId[]>> = { campfire: ["tripod", "kitchen"], tripod: ["kitchen"] };
+/** Czy gracz stoi przy tym stanowisku albo przy lepszym. */
+export const atStation = (state: GameState, id: BuildingId): boolean => hasNearby(state, id) || (better[id] ?? []).some((one) => hasNearby(state, one));
+/** Budowle z otwartym ogniem: można przy nich gotować, a stworzenia je omijają. */
+export const isHearth = (id: BuildingId): boolean => id === "campfire" || (better.campfire?.includes(id) ?? false);
+/** Czy jest czym pracować. Przy trójnogu i w kuchni garnek wisi już nad ogniem. */
+export const hasTool = (state: GameState, id: ItemId): boolean => countOwned(state, id) > 0 || (id === "pot" && atStation(state, "tripod"));
 /** Czy gracz jest w zamkniętym, murowanym pokoju. */
 export function inBrickHouse(state: GameState): boolean {
   const { position, houses } = state;

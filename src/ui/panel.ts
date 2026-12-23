@@ -19,7 +19,7 @@ import { stores } from "../game/data/stores";
 import { towedTraits } from "../game/towing";
 import { boatNearby, missingRaftPieces, provisionsNeeded } from "../game/sailing";
 import type { GameState, InventorySlot } from "../game/state";
-import { bagSlots, bagUsed, canHold, containersNearby, countItem, countOwned, atStation, girdersNearby, slotsUsed, type ContainerRef, type Rejection } from "../game/turn";
+import { bagSlots, bagUsed, canHold, containersNearby, countItem, countOwned, atStation, hasTool, girdersNearby, slotsUsed, type ContainerRef, type Rejection } from "../game/turn";
 import type { Point } from "../world/hex";
 import type { IslandOutline } from "../world/outline";
 import { createChart, type Landmark } from "./chart";
@@ -199,7 +199,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
           if (needsList(plan.missing).length === 0) chip.classList.add("ok");
           return chip;
         });
-        const tools = (recipe.tools ?? []).map((tool) => make("span", countOwned(s, tool) > 0 ? "need ok" : "need", `${items[tool].icon} ${items[tool].name}`));
+        const tools = (recipe.tools ?? []).map((tool) => make("span", hasTool(s, tool) ? "need ok" : "need", `${items[tool].icon} ${items[tool].name}`));
         if (recipe.station) tools.push(make("span", atStation(s, recipe.station) ? "need ok" : "need", `${buildings[recipe.station].icon} ${buildings[recipe.station].name}`));
         if (recipe.girders) tools.push(steelChip(s, recipe.girders));
         const label = recipe.result.kind !== "item" ? "Zbuduj" : recipe.category === "food" ? "Ugotuj" : "Zrób", go = button(id, label, () => actions.craft(id), problem);

@@ -2,7 +2,7 @@ import type { NodeKind } from "./nodes";
 
 export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "meat" | "roastMeat" | "cannedFood" | "medkit"
-  | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
+  | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
   | "crude" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
   | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "fins" | "backpack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map"
@@ -60,6 +60,9 @@ export const items: Record<ItemId, Item> = {
   rawWater: { name: "Woda surowa", icon: "🚰", category: "food", stack: 5, restores: { thirst: 25 }, purpose: "Przegotowana przy ognisku poi dwa razy lepiej." },
   driedFruit: { name: "Suszone owoce", icon: "🌰", category: "food", stack: 16, restores: { hunger: 14 }, purpose: "Lekki zapas, nie psuje się." },
   smokedFish: { name: "Wędzona ryba", icon: "🥓", category: "food", stack: 12, restores: { hunger: 70, health: 5 }, purpose: "Najlepszy zapas na drogę." },
+  smokedMeat: { name: "Wędzone mięso", icon: "🍢", category: "food", stack: 12, restores: { hunger: 46, health: 5 }, purpose: "Dobry zapas na drogę, nie psuje się." },
+  cornBread: { name: "Chleb kukurydziany", icon: "🍞", category: "food", stack: 12, restores: { hunger: 26 }, purpose: "Nie psuje się." },
+  roast: { name: "Pieczeń z batatami", icon: "🍛", category: "food", stack: 6, restores: { hunger: 42, health: 6 }, hearty: 200, spoils: true },
   fruitSalad: { name: "Sałatka owocowa", icon: "🥗", category: "food", stack: 6, restores: { hunger: 25, thirst: 25 }, spoils: true },
   stew: { name: "Gulasz rybny", icon: "🍲", category: "food", stack: 6, restores: { hunger: 55, thirst: 20, health: 8 }, hearty: 180, spoils: true },
   compote: { name: "Kompot", icon: "🧃", category: "food", stack: 6, restores: { thirst: 60 }, purpose: "Nie psuje się." },

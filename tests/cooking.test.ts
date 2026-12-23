@@ -43,9 +43,11 @@ describe("tryb gotowania", () => {
   });
   it("kuchnia, garnek i składniki są potrzebne, a zła mieszanka to breja", () => {
     const bag = [slot("knife"), slot("fish"), slot("corn"), slot("water")];
-    expect(cookProblem(camp([...bag, slot("pot")], fire), ["fish", "corn", "water"])).toBe("needsKitchen");
-    expect(cookProblem(camp(bag), ["fish", "corn", "water"])).toBe("missingTools");
-    expect(cookProblem(camp([slot("fish")]), ["fish", "fish"])).toBe("missingTools");
+    expect(cookProblem(camp([...bag, slot("pot")], fire), ["fish", "corn", "water"])).toBe("needsTripod");
+    // W kuchni i na trójnogu garnek już jest, a nóż trzeba mieć.
+    expect(cookProblem(camp(bag), ["fish", "corn", "water"])).toBeNull();
+    expect(cookProblem(camp(bag.slice(1)), ["fish", "corn", "water"])).toBe("missingTools");
+    expect(cookProblem(camp([slot("rawWater")], fire), ["rawWater"])).toBe("missingTools");
     expect(cookProblem(camp([slot("pot"), slot("fish")]), ["fish", "fish"])).toBe("missingMaterials");
     expect(cookProblem(game({ inventory: [slot("fish")] }), ["fish"])).toBe("needsCampfire");
     expect(rejection(cook(camp([]), [], "good"))).toBe("missingMaterials");

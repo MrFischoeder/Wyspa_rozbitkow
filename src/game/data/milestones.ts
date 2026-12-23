@@ -1,7 +1,7 @@
 import type { ItemId } from "./items";
 import type { BuildingId, RecipeId } from "./recipes";
 
-export type MilestoneId = "knife" | "fire" | "axe" | "hammer" | "camp" | "workshop" | "loom" | "tailor" | "kiln" | "kitchen" | "garden" | "forge" | "electrics" | "refinery";
+export type MilestoneId = "knife" | "fire" | "axe" | "hammer" | "camp" | "workshop" | "loom" | "tailor" | "kiln" | "tripod" | "oven" | "kitchen" | "garden" | "forge" | "electrics" | "refinery";
 
 export interface Milestone {
   icon: string;
@@ -23,15 +23,17 @@ export interface Milestone {
  */
 export const milestones: Record<MilestoneId, Milestone> = {
   knife: { icon: "🔪", goal: "Zrób nóż.", made: ["knife"], unlocks: ["axe", "hammer", "weave", "basket", "fishingRod", "needle"] },
-  fire: { icon: "🔥", goal: "Rozpal ognisko.", built: ["campfire", "kitchen"], unlocks: ["cookedFish", "roastMeat", "bakedPotato", "roastedCorn", "charcoal", "resinTorch"] },
+  fire: { icon: "🔥", goal: "Rozpal ognisko.", built: ["campfire", "tripod", "kitchen"], unlocks: ["cookedFish", "roastMeat", "bakedPotato", "roastedCorn", "charcoal", "resinTorch"] },
   axe: { icon: "🪓", goal: "Zrób siekierę.", made: ["axe"], unlocks: ["plank", "shelter", "chest", "backpack", "bow", "arrow"] },
   hammer: { icon: "🔨", goal: "Zrób młotek.", made: ["hammer"], unlocks: ["spear"] },
   camp: { icon: "⛺", goal: "Postaw schronienie albo zacznij budować dom.", built: ["shelter"], house: true, unlocks: ["workshop", "loom", "collector", "dryer", "driedFruit", "barkArmor"] },
-  workshop: { icon: "🛠️", goal: "Zbuduj warsztat.", built: ["workshop"], unlocks: ["shovel", "pickaxe", "harpoon", "snorkel", "kiln", "bed", "smokehouse", "smokedFish", "sealant", "medkit"] },
+  workshop: { icon: "🛠️", goal: "Zbuduj warsztat.", built: ["workshop"], unlocks: ["shovel", "pickaxe", "harpoon", "snorkel", "kiln", "bed", "oven", "sealant", "medkit"] },
   loom: { icon: "🧶", goal: "Zbuduj krosno.", built: ["loom"], unlocks: ["canvas", "tailor", "waterFilter", "map"] },
   tailor: { icon: "✂️", goal: "Zbuduj stół krawiecki.", built: ["tailor"], unlocks: ["sailcloth", "coat", "hideCap", "hideArmor"] },
-  kiln: { icon: "🧱", goal: "Zbuduj piec.", built: ["kiln"], unlocks: ["brick", "pot", "boiledWater", "kitchen", "well", "jar", "salt", "saltedFish", "saltedMeat", "cellar", "metal", "forge"] },
-  kitchen: { icon: "🍲", goal: "Zbuduj kuchnię.", built: ["kitchen"], unlocks: ["stew", "fruitSalad", "compote", "soup", "fishSoup", "hunterStew", "jam", "pickles", "pottedMeal"] },
+  kiln: { icon: "🧱", goal: "Zbuduj piec.", built: ["kiln"], unlocks: ["brick", "pot", "boiledWater", "tripod", "well", "jar", "salt", "saltedFish", "saltedMeat", "cellar", "metal", "forge"] },
+  tripod: { icon: "🫕", goal: "Postaw trójnóg z garnkiem.", built: ["tripod", "kitchen"], unlocks: ["stew", "compote", "soup", "fishSoup", "hunterStew", "kitchen"] },
+  oven: { icon: "💨", goal: "Zbuduj kamienny piec.", built: ["oven"], unlocks: ["smokedFish", "smokedMeat", "cornBread", "roast"] },
+  kitchen: { icon: "🍲", goal: "Zbuduj kuchnię.", built: ["kitchen"], unlocks: ["fruitSalad", "jam", "pickles", "pottedMeal"] },
   garden: { icon: "🌱", goal: "Załóż grządkę.", built: ["bed"], unlocks: ["composter", "compost"] },
   forge: { icon: "⚒️", goal: "Zbuduj kuźnię.", built: ["forge"], unlocks: ["pliers", "wrench", "nails", "wire", "sheet", "saw", "sawnPlank", "metalAxe", "metalPickaxe", "metalShovel", "metalSpear", "helmet", "plateArmor", "crossbow", "bolt", "speargun", "strongChest", "bunk", "engine", "electrics", "refinery"] },
   electrics: { icon: "🔌", goal: "Zbuduj stół elektryka.", built: ["electrics"], unlocks: ["cable", "solar", "lamp", "pump", "tower", "radio"] },

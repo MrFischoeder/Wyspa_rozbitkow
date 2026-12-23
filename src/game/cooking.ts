@@ -1,8 +1,8 @@
 import { items, type ItemId } from "./data/items";
-import { recipes, type RecipeId } from "./data/recipes";
+import { recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { needsList, type Needs } from "./parts";
 import type { GameState } from "./state";
-import { addItem, atStation, bagRoom, chance, countItem, countOwned, spend, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
+import { addItem, atStation, bagRoom, chance, countOwned, hasTool, spend, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
 // Tryb gotowania: gracz sam dobiera składniki, a potem zdejmuje garnek z ognia w dobrej chwili. Ruch ognia to czyste liczenie, bez rysowania.
 
@@ -19,7 +19,9 @@ export const COOKING = {
 export type Quality = "good" | "best" | "burnt";
 
 const isFood = (id: ItemId) => items[id].category === "food" || id === "sweetPotato" || id === "corn" || id === "salt";
-const cooked = (Object.keys(recipes) as RecipeId[]).filter((id) => recipes[id].category === "food" && (recipes[id].station === "campfire" || recipes[id].station === "kitchen"));
+/** Przy tych stanowiskach gotuje się samemu. Kamienny piec pracuje bez pilnowania, więc robi z receptur. */
+const hearths: ReadonlySet<BuildingId | undefined> = new Set(["campfire", "tripod", "kitchen"]);
+const cooked = (Object.keys(recipes) as RecipeId[]).filter((id) => recipes[id].category === "food" && hearths.has(recipes[id].station));
 const sets = cooked.flatMap((id) => [recipes[id].requirements, ...(recipes[id].or ?? [])].map((needs) => ({ id, needs, food: needsList(needs).filter(([item]) => isFood(item)) })));
 /** Co w ogóle można włożyć do garnka. */
 export const ingredients: readonly ItemId[] = [...new Set(sets.flatMap(({ food }) => food.map(([id]) => id)))];
@@ -33,11 +35,11 @@ export function dishOf(pot: readonly ItemId[]): { id: RecipeId; needs: Needs } |
 
 /** Czego brakuje, żeby postawić to na ogniu. */
 export function cookProblem(state: GameState, pot: readonly ItemId[]): Rejection | null {
-  const dish = dishOf(pot), { station = "campfire", tools = ["pot"] as const } = dish ? { station: recipes[dish.id].station, tools: recipes[dish.id].tools ?? [] } : {};
+  const dish = dishOf(pot), { station = "tripod", tools = [] } = dish ? { station: recipes[dish.id].station, tools: recipes[dish.id].tools ?? [] } : {};
   if (pot.length === 0 || pot.length > COOKING.pot || (!dish && pot.length < 2)) return "missingMaterials";
   if (state.sailing !== null || state.site !== null) return "notHere";
-  if (!atStation(state, station)) return station === "kitchen" ? "needsKitchen" : "needsCampfire";
-  if (tools.some((id) => countOwned(state, id) === 0)) return "missingTools";
+  if (!atStation(state, station)) return station === "kitchen" ? "needsKitchen" : station === "tripod" ? "needsTripod" : "needsCampfire";
+  if (tools.some((id) => !hasTool(state, id))) return "missingTools";
   return needsList(dish?.needs ?? tally(pot)).some(([id, count]) => countOwned(state, id) < count) ? "missingMaterials" : null;
 }
 
@@ -48,7 +50,7 @@ export function cook(state: GameState, pot: readonly ItemId[], quality: Quality)
     const problem = cookProblem(state, pot);
     if (problem) return problem;
     for (const [id, count] of needsList(dish?.needs ?? tally(pot))) if (!spend(turn, id, count)) return "missingMaterials";
-    for (const tool of recipe?.tools ?? []) useTool(turn, tool, items[tool].wear?.craft ?? 0);
+    for (const tool of recipe?.tools ?? []) if (countOwned(turn.state, tool) > 0) useTool(turn, tool, items[tool].wear?.craft ?? 0);
     const made = quality === "burnt" ? "burntMeal" : recipe?.result.kind === "item" ? recipe.result.id : "mush", count = quality === "burnt" ? 1 : recipe?.count ?? 1;
     if (!addItem(turn, made, count)) return "inventoryFull";
     // Woda i breja nie wychodzą lepiej, choćby stały na ogniu idealnie długo.
@@ -60,7 +62,7 @@ export function cook(state: GameState, pot: readonly ItemId[], quality: Quality)
 /** Składniki, które gracz ma przy sobie i w pojemnikach obok. */
 export const pantry = (state: GameState): [ItemId, number][] => ingredients.map((id): [ItemId, number] => [id, countOwned(state, id)]).filter(([, count]) => count > 0);
 /** Czy przy ogniu jest co robić. */
-export const canCook = (state: GameState) => state.sailing === null && state.site === null && atStation(state, "campfire") && pantry(state).some(([id]) => cookProblem(state, [id]) === null || (id !== "water" && id !== "rawWater" && countItem(state, "pot") > 0));
+export const canCook = (state: GameState) => state.sailing === null && state.site === null && atStation(state, "campfire") && pantry(state).some(([id]) => cookProblem(state, [id]) === null || (id !== "water" && id !== "rawWater" && atStation(state, "tripod")));
 
 type Rng = () => number;
 export interface Stove { done: number; gust: number; left: number }

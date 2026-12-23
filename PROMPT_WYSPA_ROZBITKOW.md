@@ -479,7 +479,7 @@ Każdy krok to osobna wersja. Kolejność wynika z zależności: najpierw to, z 
 
 1. **(gotowe, v0.64.0) Postęp tylko przez technologie.** Nowe receptury odkrywa wyłącznie zrobione narzędzie albo postawiona budowla, nigdy samo znalezisko. Metal wytapia się w piecu samym młotkiem, kuźnia nie wymaga już kombinerek z wraku, a elektryki uczy nowa budowla, stół elektryka. Materiałów nadal trzeba szukać w świecie.
 2. **(gotowe, v0.65.0) Dziewięć wysp w losowym układzie.** Dochodzą dwie wyspy. Położenie wysp losuje świat, ale według zasad: Wyspa Rozbitków jest mniej więcej w środku, bliższe wyspy mają to, co potrzebne wcześniej, między wyspami jest miejsce na rejs, a żadna się nie styka. Dawne zapisy zachowują swój układ.
-3. **v0.66.0: rozwinięte gotowanie.** Trzy stopnie: ognisko z kijkiem (pieczenie po jednej rzeczy), trójnóg z garnkiem (zupy i gulasze) i kamienny piec (pieczenie i wędzenie na zapas).
+3. **(gotowe, v0.66.0) Rozwinięte gotowanie.** Trzy stopnie: ognisko z kijkiem (pieczenie po jednej rzeczy), trójnóg z garnkiem (zupy i gulasze) i kamienny piec (pieczenie i wędzenie na zapas).
 4. **v0.67.0: zbiorniki na płyny.** Pusty kokos, wiadro, kanister, beczka drewniana i metalowa. Każdy ma pojemność i trzyma wodę albo paliwo, nigdy jedno na drugim.
 5. **v0.68.0: pułapki.** Na lądzie wnyki i wilcze doły, w morzu klatki na homary i sieci. Łapią z czasem, trzeba je sprawdzać i naprawiać.
 6. **v0.69.0: osada tubylców na Wyspie Ognia.** Chaty, ogniska i ruiny kościoła polskich misjonarzy, dlatego mieszkańcy mówią po polsku.

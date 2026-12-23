@@ -67,7 +67,7 @@ export function createCampView(): CampView {
         const placed = (geometry: BufferGeometry, { x, z, turn }: Place) => geometry.clone().rotateY(turn).translate(x, Math.max(0, field.heightAt(x, z)), z);
         const geometry = merge(state.buildings.flatMap((building) => {
           const { id, crop } = building;
-          if (id === "campfire") fires.push(put(flames, building, field, glow));
+          if (id === "campfire" || id === "tripod") fires.push(put(flames, building, field, glow));
           // Żarówka świeci tylko w nocy, a widać ją, dopóki lampa ma prąd.
           if (id === "lamp" && sourceFor(state.buildings, building)) bulbs.push(put(bulb, building, field, glow));
           const parts = [placed(shapes[id] ??= buildingModels[id](), building)];

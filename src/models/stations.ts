@@ -82,12 +82,31 @@ function createDryer(): BufferGeometry {
   ]);
 }
 
-function createSmokehouse(): BufferGeometry {
+/** Trzy żerdzie nad ogniskiem i garnek na lince. Płomienie rysuje osobno `campView.ts`. */
+function createTripod(): BufferGeometry {
+  const legs = [0, 1, 2].map((i) => { const turn = (i / 3) * Math.PI * 2 + 0.5; return part(new CylinderGeometry(0.035, 0.05, 2.05, 5).rotateX(-0.42).translate(0, 0.93, 0.4).rotateY(turn), i ? c.trunk : c.trunkDark); });
   return merge([
-    ...Array.from({ length: 8 }, (_, i) => part(roughen(new IcosahedronGeometry(0.26, 0), 0.07, 90 + i), i % 2 ? c.rock : c.rockDark, { at: [Math.sin((i * Math.PI) / 4) * 0.6, 0.15, Math.cos((i * Math.PI) / 4) * 0.6] })),
-    ...[-0.34, 0, 0.34].flatMap((x, i) => [box(0.32, 1.5, 0.06, i % 2 ? c.plank : c.plankDark, [x, 1, -0.48]), box(0.06, 1.5, 0.32, i % 2 ? c.plank : c.plankDark, [-0.48, 1, x]), box(0.06, 1.5, 0.32, i % 2 ? c.plankDark : c.plank, [0.48, 1, x])]),
-    ...[-0.34, 0.34].map((x) => box(0.28, 1.5, 0.06, c.plank, [x, 1, 0.48])), box(0.42, 1.2, 0.04, c.tar, [0, 0.9, 0.44]), box(0.4, 0.3, 0.06, c.plank, [0, 1.6, 0.48]), box(0.24, 0.08, 0.06, c.flame, [0, 0.36, 0.48]),
-    ...[-1, 1].map((side) => box(1.3, 0.07, 0.85, c.trunkDark, [0, 1.95, side * 0.33], [side * 0.6, 0, 0])), ...[-0.1, 0.1].map((x) => box(0.09, 0.32, 0.04, c.fish, [x, 1.2, 0.48])),
+    ...Array.from({ length: 8 }, (_, i) => part(roughen(new IcosahedronGeometry(0.17, 0), 0.2, 120 + i), i % 2 ? c.rock : c.rockDark, { at: [Math.cos((i * Math.PI) / 4) * 0.56, 0.09, Math.sin((i * Math.PI) / 4) * 0.56] })),
+    ...[0, 1, 2].map((i) => pole(0.06, 0.8, c.trunkDark, [0, 0.14, 0], [0, i * 2.1, 1.2])),
+    ...legs, part(new IcosahedronGeometry(0.09, 0), c.straw, { at: [0, 1.8, 0] }), pole(0.015, 0.55, c.straw, [0, 1.52, 0]),
+    // Garnek z pałąkiem i zupą.
+    part(new CylinderGeometry(0.27, 0.2, 0.32, 9), c.brickDark, { at: [0, 1.02, 0] }), part(new CylinderGeometry(0.3, 0.3, 0.05, 9), c.clay, { at: [0, 1.19, 0] }), part(new CylinderGeometry(0.24, 0.24, 0.02, 9), c.mango, { at: [0, 1.215, 0] }),
+    ...[-1, 1].map((x) => pole(0.015, 0.3, c.trunkDark, [x * 0.14, 1.3, 0], [0, 0, x * 1.05])),
+  ]);
+}
+
+/** Kopuła z kamieni na podmurówce: w dole ogień, wyżej otwór na chleb i mięso. */
+function createOven(): BufferGeometry {
+  const ring = (count: number, radius: number, y: number, size: number, from: number) => Array.from({ length: count }, (_, i) => {
+    const angle = ((i + (from % 2) / 2) / count) * Math.PI * 2, front = Math.cos(angle) > 0.86 && y > 0.45 && y < 0.95;
+    return front ? [] : [part(roughen(new IcosahedronGeometry(size, 0), 0.06, from + i), (i + from) % 3 ? c.rock : c.rockDark, { at: [Math.sin(angle) * radius, y, Math.cos(angle) * radius] })];
+  }).flat();
+  return merge([
+    ...ring(10, 0.72, 0.18, 0.27, 131), ...ring(9, 0.66, 0.55, 0.25, 142), ...ring(8, 0.55, 0.92, 0.24, 153), ...ring(5, 0.32, 1.2, 0.23, 164),
+    part(new CylinderGeometry(0.45, 0.66, 1.15, 9), c.clay, { at: [0, 0.6, -0.04] }), part(new CylinderGeometry(0.15, 0.2, 0.6, 7), c.brickDark, { at: [0, 1.5, -0.2] }),
+    box(0.46, 0.4, 0.2, c.tar, [0, 0.72, 0.6]), box(0.34, 0.12, 0.1, c.flame, [0, 0.58, 0.68]), box(0.17, 0.1, 0.1, c.flameCore, [0, 0.59, 0.7]), box(0.72, 0.09, 0.4, c.rockDark, [0, 0.46, 0.74]),
+    // Drążek z rybami, które się wędzą.
+    ...[-0.8, 0.8].map((x) => pole(0.04, 1.75, c.trunkDark, [x, 0.87, 0.1])), pole(0.03, 1.8, c.trunk, [0, 1.72, 0.1], [0, 0, Math.PI / 2]), ...[-0.5, 0.45, 0.62].map((x) => box(0.09, 0.3, 0.04, c.fish, [x, 1.54, 0.1])),
   ]);
 }
 
@@ -208,4 +227,4 @@ export function createCropRows(kind: CropId, stage: number): BufferGeometry {
   return merge([-0.5, 0, 0.5].flatMap((x) => [-0.32, 0.32].map((z) => one.clone().scale(size, size, size).rotateY(x * 7 + z * 3).translate(x, 0.27, z))));
 }
 
-export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, smokehouse: createSmokehouse, bed: createBed, well: createWell, composter: createComposter, forge: createForge, electrics: createElectrics, refinery: createRefinery, solar: createSolar, lamp: createLamp, pump: createPump, tower: createTower, radio: createRadio };
+export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, tripod: createTripod, oven: createOven, bed: createBed, well: createWell, composter: createComposter, forge: createForge, electrics: createElectrics, refinery: createRefinery, solar: createSolar, lamp: createLamp, pump: createPump, tower: createTower, radio: createRadio };

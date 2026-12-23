@@ -28,6 +28,9 @@ export function createCampfire(): BufferGeometry {
   for (let i = 0; i < 4; i++) {
     parts.push(part(new CylinderGeometry(0.06, 0.07, 0.85, 5), palette.trunkDark, { at: [0, 0.2, 0], rotate: [0, (i / 4) * Math.PI * 2, 0.95] }));
   }
+  // Kijek do pieczenia, oparty na dwóch widełkach.
+  for (const x of [-0.8, 0.8]) parts.push(part(new CylinderGeometry(0.03, 0.04, 0.95, 5), palette.trunk, { at: [x, 0.47, 0] }));
+  parts.push(part(new CylinderGeometry(0.022, 0.022, 1.9, 5), palette.trunkDark, { at: [0, 0.95, 0], rotate: [0, 0, Math.PI / 2] }));
   return merge(parts);
 }
 

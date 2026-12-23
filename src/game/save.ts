@@ -19,7 +19,7 @@ import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 43;
+export const SAVE_VERSION = 44;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -48,7 +48,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -113,6 +113,12 @@ function withRadioStation(old: unknown): unknown {
     else inventory.push({ id, quantity: towers });
   }
   return { ...old, inventory };
+}
+/** Od wersji 44 zupy gotuje trójnóg, a wędzarnię zastąpił kamienny piec. Kto znał ich receptury, zna je dalej. */
+function withHearths(old: unknown): unknown {
+  if (!isRecord(old) || !Array.isArray(old.milestones) || !Array.isArray(old.buildings)) return old;
+  const known = old.milestones as string[], knew = new Set([...known, ...(known.includes("kiln") || known.includes("kitchen") ? ["tripod"] : []), ...(known.includes("workshop") ? ["oven"] : [])]);
+  return { ...old, milestones: milestoneIds.filter((id) => knew.has(id)), buildings: old.buildings.map((one) => (isRecord(one) && one.id === "smokehouse" ? { ...one, id: "oven" } : one)) };
 }
 /** Od wersji 43 jest dziewięć wysp. Dawna gra zachowuje swój układ, a dwie nowe wyspy stają tam na pustym morzu, więc tratwa z tego miejsca musi się odsunąć. */
 function withNewIslands(old: unknown): unknown {

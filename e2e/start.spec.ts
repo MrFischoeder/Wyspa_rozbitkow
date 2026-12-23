@@ -916,10 +916,12 @@ test("nocny atak w ciemnym labiryncie", async ({ page }, info) => {
   const rng = attackedAsleep(night);
   await resume(page, { ...night, rng });
   await sleep(page);
+  // Napis szybko znika, więc czekamy na niego od początku, a nie dopiero po zrzucie ekranu.
+  const attacked = expect(page.locator("#log")).toContainText("Nocny atak", { timeout: 120_000 });
   await expect(page.locator("body")).toHaveClass(/cinematic/, { timeout: 60_000 });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `test-results/atak-jaskinia-${info.project.name}.png` });
-  await expect(page.locator("#log")).toContainText("Nocny atak", { timeout: 60_000 });
+  await attacked;
   await expect(page.locator("#log")).toContainText("Sen na zimnej podłodze", { timeout: 60_000 });
   await expect(page.locator("body")).toHaveAttribute("data-site", "0");
   expect(errors).toEqual([]);
