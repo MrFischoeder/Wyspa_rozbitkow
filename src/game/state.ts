@@ -148,6 +148,8 @@ export interface Hunted { id: number; hurt: number; day: number }
 export interface GameState {
   /** Ziarno wyspy. Nie zmienia się w trakcie gry. */
   seed: number;
+  /** Położenie wysp wynika z seeda. Brak oznacza dawny, stały układ. */
+  scattered?: true;
   /** Bieżący stan generatora losowego. */
   rng: number;
   status: "playing" | "won" | "lost";
@@ -233,6 +235,7 @@ export function newGame(seed: number): GameState {
   const { weather, rng } = rollWeather(seed >>> 0);
   return {
     seed: seed >>> 0,
+    scattered: true,
     rng,
     status: "playing",
     day: 1,

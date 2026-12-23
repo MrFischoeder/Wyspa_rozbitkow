@@ -1,3 +1,4 @@
+import { archipelago } from "../src/game/data/zones";
 import { describe, expect, it } from "vitest";
 import { consume, craft, gather, stepOn } from "../src/game/actions";
 import { CLOCK, DIVE } from "../src/game/data/balance";
@@ -10,7 +11,7 @@ import type { GameState } from "../src/game/state";
 import { jobSeconds, airLeft } from "../src/game/turn";
 import { zoneCenter, zones } from "../src/game/data/zones";
 import { createLand } from "../src/world/field";
-import { createOcean, nearestShore, seaCenter, SEA_RADIUS } from "../src/world/ocean";
+import { createOcean, nearestShore, seaCenter } from "../src/world/ocean";
 import { bedDepth, BOARDING, createDiver, createUnderwater, DIVE_RADIUS, whereIs, type Point3, type Underwater } from "../src/world/underwater";
 import { isLoot, isNode } from "../src/world/walker";
 import { eventsOf, game, rejection, seeds, raftOf, sleep } from "./helpers";
@@ -94,7 +95,7 @@ describe("wraki na mapie morza", () => {
       const home = zones[nearestShore(spot)]!;
       expect(home.island).toBe(wrecks[i]!.island);
       expect(ocean.shoreAt(spot.x, spot.z)).toBeLessThan(-30);
-      expect(Math.hypot(spot.x - seaCenter.x, spot.z - seaCenter.z)).toBeLessThan(SEA_RADIUS);
+      expect(Math.hypot(spot.x - seaCenter.x, spot.z - seaCenter.z)).toBeLessThan(archipelago.radius);
       expect(ocean.items.filter((o) => o.radius > 0 && Math.hypot(o.x - spot.x, o.z - spot.z) < 18)).toEqual([]);
       const shore = zoneCenter(nearestShore(spot));
       expect(Math.hypot(spot.x - shore.x, spot.z - shore.z)).toBeLessThan(520);
@@ -130,7 +131,7 @@ function timesTo(sea: Underwater): Map<number, number> {
 describe("nurkowanie w całym morzu", () => {
   const spots = Array.from({ length: 60 }, (_, i) => 10_000 + 3000 + i * 131), beds = spots.map((spot, i) => createUnderwater(7, spot, -14 - i * 4));
   it("każdy punkt morza ma swój kwadrat dna", () => {
-    for (const p of [{ x: 0, z: 0 }, { x: -1234, z: 987 }, { x: SEA_RADIUS + 900, z: -SEA_RADIUS }]) {
+    for (const p of [{ x: 0, z: 0 }, { x: -1234, z: 987 }, { x: archipelago.radius + 900, z: -archipelago.radius }]) {
       const spot = openSeaAt(p), middle = openSeaCenter(spot);
       expect(isOpenSea(spot) && isDiveSpot(spot)).toBe(true);
       expect(Math.max(Math.abs(middle.x - p.x), Math.abs(middle.z - p.z))).toBeLessThanOrEqual(42);

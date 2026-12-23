@@ -1,9 +1,10 @@
+import { archipelago } from "../src/game/data/zones";
 import { describe, expect, it } from "vitest";
 import { finished, raftTemplates, traitsOf, type RaftTemplate } from "../src/game/raftPlan";
 import { raftBlocks, shoreProblem } from "../src/world/shore";
 import { isCoastal, islands, zoneCenter, zones, zoneUnder } from "../src/game/data/zones";
 import type { Point } from "../src/world/hex";
-import { besideBoat, createOcean, DOCK, launchPoint, nearestShore, SEA_RADIUS, seaCenter, seaward, steer, type Ocean, type Voyage } from "../src/world/ocean";
+import { besideBoat, createOcean, DOCK, launchPoint, nearestShore, seaCenter, seaward, steer, type Ocean, type Voyage } from "../src/world/ocean";
 import { worldOf } from "./world";
 
 const coasts = zones.map((_, id) => id).filter(isCoastal);
@@ -30,7 +31,7 @@ function route(ocean: Ocean, start: Point, zone: number): Point[] | null {
     }
     for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
       const next: [number, number] = [i + di, j + dj], q = { x: start.x + next[0] * cell, z: start.z + next[1] * cell };
-      if (seen.has(key(...next)) || rocks.has(key(...next)) || ocean.shoreAt(q.x, q.z) > -9.5 || Math.hypot(q.x - seaCenter.x, q.z - seaCenter.z) > SEA_RADIUS) continue;
+      if (seen.has(key(...next)) || rocks.has(key(...next)) || ocean.shoreAt(q.x, q.z) > -9.5 || Math.hypot(q.x - seaCenter.x, q.z - seaCenter.z) > archipelago.radius) continue;
       seen.set(key(...next), [i, j]);
       queue.push(next);
     }
@@ -140,7 +141,7 @@ describe("sterowanie", () => {
     const back = run("home", { x: -1, z: 0 }, 60, ashore, { ...ocean, items: [] }).boat;
     expect(back.x).toBeLessThan(start.x - 100);
     const far = run("home", { x: -1, z: 0 }, 200, start, { ...ocean, items: [] }).boat;
-    expect(Math.hypot(far.x - seaCenter.x, far.z - seaCenter.z)).toBeLessThanOrEqual(SEA_RADIUS + 0.01);
+    expect(Math.hypot(far.x - seaCenter.x, far.z - seaCenter.z)).toBeLessThanOrEqual(archipelago.radius + 0.01);
   });
   it("w pobliżu lądu można przybić, zanim łódź stanie na mieliźnie", () => {
     for (const zone of coasts) {

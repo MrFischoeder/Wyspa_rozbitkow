@@ -10,7 +10,7 @@ import { POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE, DIVE, ERUPTION, LIGHT, SEA
 import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores } from "./game/data/stores";
 import { insideKey, siteAt, sites } from "./game/data/sites";
-import { islands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
+import { islands, placeIslands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
 import { isDiveSpot, isOpenSea, openSeaAt, openSeaCenter, spotName, wreckAt, wreckKey } from "./game/data/wrecks";
 import { BUNKER_WORK, isRunning, isUnbolted, openHatch, startGenerator } from "./game/bunker";
 import { heirsAllowed, nextCastaway } from "./game/castaway";
@@ -61,6 +61,7 @@ import { raftSheets } from "./ui/raftSheet";
 import type { SiteProblem } from "./world/home";
 import { clearRuins } from "./world/relocate";
 import { beforeDoor, doorwaysOf, goesIn, goesOut, interiorBelow, moveBelow } from "./world/doors";
+import { rollLayout } from "./game/layout";
 import { createLand, depthInZone, VOLCANO, WADE_DEPTH } from "./world/field";
 import { hulkName, isHulk, isStranded } from "./game/data/hulks";
 import { hostOf, idInZone, scatterField, worldId, zoneOf, type FieldItem } from "./world/fieldItems";
@@ -157,7 +158,8 @@ function start(): void {
   const testing = ["seed", "heks", "miejsce", "x", "z", "kat", "godzina", "morze", "nurkuj", "stwor"].some((name) => params.has(name));
   const store = testing ? noStore : browserStore;
   const saved = loadGame(store);
-  let state = saved ?? newGame(Math.trunc(number("seed", DEFAULT_SEED)));
+  // Każda nowa gra to inny świat. Tylko adresy do testów i podglądu mają stały.
+  let state = saved ?? newGame(testing || params.has("debug") ? Math.trunc(number("seed", DEFAULT_SEED)) : Math.floor(Math.random() * 1_000_000));
   // Rozbitek, który nie zrobił jeszcze ani kroku, dopiero się budzi. Adresy do testów i podglądu to pomijają.
   const fresh = !testing && !params.has("debug") && state.position === null && state.site === null && state.sailing === null;
   // ?heks=..&x=..&z=..&kat=..&godzina=.. ustawia postać w dowolnym miejscu i czasie, do testów i zrzutów ekranu.
@@ -185,6 +187,7 @@ function start(): void {
   const testRaft = (name: RaftTemplate): Raft => ({ ...finished(raftTemplates[name].plan), zone: state.zone, x: 0, z: 0, turn: 0 });
   if (testBoat && Object.hasOwn(raftTemplates, testBoat)) state = { ...state, sailing: 0, boats: [testRaft(testBoat as RaftTemplate)] };
 
+  placeIslands(state.scattered ? rollLayout(state.seed) : null);
   const isles = createLand(state.seed), sea = createOcean(isles);
   if (saved) state = clearRuins(state, isles, (zone) => scatterField(isles, zone));
   // ?nurkuj=0 zaczyna pod wodą przy wraku o tym numerze, a od 10000 nad kwadratem dna.

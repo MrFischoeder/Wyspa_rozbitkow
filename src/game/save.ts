@@ -19,7 +19,7 @@ import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 42;
+export const SAVE_VERSION = 43;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -48,7 +48,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -113,6 +113,18 @@ function withRadioStation(old: unknown): unknown {
     else inventory.push({ id, quantity: towers });
   }
   return { ...old, inventory };
+}
+/** Od wersji 43 jest dziewięć wysp. Dawna gra zachowuje swój układ, a dwie nowe wyspy stają tam na pustym morzu, więc tratwa z tego miejsca musi się odsunąć. */
+function withNewIslands(old: unknown): unknown {
+  if (!isRecord(old) || !Array.isArray(old.discovered)) return null;
+  const known = old.discovered as unknown[], fresh = zones.flatMap(({ island }, id) => (island >= 7 ? [zoneCenter(id)] : [])), afloat = old.sailing !== null || old.swimming === true;
+  const clear = (p: unknown): unknown => {
+    if (!isRecord(p) || typeof p.x !== "number" || typeof p.z !== "number") return p;
+    const { x, z } = p, near = fresh.find((o) => Math.hypot(o.x - x, o.z - z) < 420);
+    // Od środka obu nowych heksów na zewnątrz, więc nie trafi na drugi.
+    return near ? clear({ ...p, x: x + (x >= near.x ? 60 : -60), z: z + (z >= near.z ? 60 : -60) }) : p;
+  };
+  return { ...old, discovered: zones.map((_, id) => known[id] ?? false), ...(afloat && { position: clear(old.position), ...(isRecord(old.dive) && { dive: { ...old.dive, from: clear(old.dive.from) } }) }) };
 }
 /** Od wersji 42 kroki to tylko zrobione narzędzia i budowle. Kto poznał receptury w dawnym kroku, zna je dalej. */
 const OLD_STEPS: Record<string, readonly MilestoneId[]> = { axe: ["axe", "hammer"], explorer: ["hammer", "workshop", "loom"], hunt: ["tailor"], loom: ["loom", "tailor"], scrap: ["kiln", "forge"], power: ["electrics"], oil: ["forge", "refinery"] };
@@ -302,6 +314,7 @@ function isPlayableState(value: unknown): value is GameState {
   return (
     value.status === "playing" &&
     isInt(value.seed, 0, 0xffffffff) &&
+    (value.scattered === undefined || value.scattered === true) &&
     isInt(value.rng, 0, 0xffffffff) &&
     isInt(value.day, 1) &&
     isZone(value.zone) &&

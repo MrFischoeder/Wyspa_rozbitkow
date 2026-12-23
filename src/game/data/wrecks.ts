@@ -23,6 +23,8 @@ export const wrecks: readonly Wreck[] = [
   { name: "Kuter „Foka”", kind: "cutter", island: 5, depth: 13 },
   { name: "Bombowiec „Grom”", kind: "plane", island: 2, depth: 17 },
   { name: "Bryg „Nawałnica”", kind: "sailer", island: 6, depth: 16 },
+  { name: "Łódź poławiaczy „Perła”", kind: "cutter", island: 7, depth: 11 },
+  { name: "Parowiec „Mgła”", kind: "steamer", island: 8, depth: 19 },
 ];
 
 /**

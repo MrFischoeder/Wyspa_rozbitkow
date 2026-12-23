@@ -10,7 +10,8 @@ import { CELL, CHUNK, CHUNK_CELLS, POND, type Land } from "./field";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
 import { itemModels, itemTint, NEAR, SHADED, shadowless, type ItemMeshes, type Model } from "./itemMeshes";
-import { SEA_RADIUS, seaCenter } from "./ocean";
+import { archipelago } from "../game/data/zones";
+import { seaCenter } from "./ocean";
 import { smoothstep } from "./noise";
 import { palette } from "./palette";
 import { createLava, createPond, createWaterMaterial, waterColor } from "./water";
@@ -27,6 +28,8 @@ const TILE = 12;
 const THIN = 3, FULLER = 1.32;
 /** Od tylu metrów drzew na płycie ubywa, a na końcu zostaje ich podana część. Drobnych skał nie widać dalej niż `rocks`. */
 const FADE = { from: 60, to: 800, least: 0.2, rocks: 400 };
+/** Drzewa z płyt dalszych niż tyle metrów są w jednej siatce na gatunek, bo każda siatka to osobny draw call. Ile ich ubywa, zmienia się skokami, żeby nie układać ich od nowa w każdej klatce. */
+const POOLED = 250, STEPS = 12;
 /** Dno głębiej niż tyle metrów i tak zasłania woda. */
 const HIDDEN = -2.6;
 
@@ -136,7 +139,7 @@ export function createLandView(land: Land): LandView {
     object.add(mesh);
     return mesh;
   };
-  const [left, right, top, bottom] = [seaCenter.x - SEA_RADIUS, seaCenter.x + SEA_RADIUS, seaCenter.z - SEA_RADIUS, seaCenter.z + SEA_RADIUS].map((v) => Math.floor(v / (CHUNK * TILE))) as [number, number, number, number];
+  const [left, right, top, bottom] = [seaCenter.x - archipelago.radius, seaCenter.x + archipelago.radius, seaCenter.z - archipelago.radius, seaCenter.z + archipelago.radius].map((v) => Math.floor(v / (CHUNK * TILE))) as [number, number, number, number];
   for (let tx = left; tx <= right; tx++) for (let tz = top; tz <= bottom; tz++) {
     const tile: Tile = { chunks: [], ground: null, distant: new Map(), dirty: true, old: [], center: { x: (tx + 0.5) * TILE * CHUNK, z: (tz + 0.5) * TILE * CHUNK } };
     const soilAt: number[] = [], soilColors: number[] = [];
@@ -265,6 +268,8 @@ export function createLandView(land: Land): LandView {
     chunk.close = chunk.matrices = chunk.tints = chunk.boughs = chunk.boughAt = null;
     markTile(chunk);
   };
+  /** Które płyty są teraz w `pools`. Kreska każe ułożyć je od nowa. */
+  let pooled = "-";
   const reindex = (mesh: Mesh, among: Iterable<Chunk>, part: "ground" | "water") => {
     const index = mesh.geometry.index!;
     let n = 0;
@@ -279,6 +284,7 @@ export function createLandView(land: Land): LandView {
   /** Płyta pokazuje tylko te kawałki, które nie mają teraz dokładnej wersji. */
   const refresh = (tile: Tile) => {
     tile.dirty = false;
+    pooled = "-";
     for (const group of tile.old.splice(0)) {
       object.remove(group);
       for (const mesh of group.children) if (mesh instanceof Mesh) mesh.geometry.dispose();
@@ -308,6 +314,43 @@ export function createLandView(land: Land): LandView {
       tile.distant.set(key, { mesh, count: items.length });
       mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true;
       mesh.boundingSphere = new Sphere(new Vector3(tile.center.x, 15, tile.center.z), CHUNK * TILE * 0.75);
+    }
+  };
+
+  /** Drzewa z dalekich płyt, które widać: jedna siatka na gatunek. */
+  const pools = new Map<string, InstancedMesh>();
+  const fillPools = (seen: readonly { tile: Tile; share: number; rocks: boolean }[]) => {
+    const parts = new Map<string, { mesh: InstancedMesh; count: number }[]>();
+    for (const { tile, share, rocks } of seen) for (const [kind, { mesh, count }] of tile.distant) {
+      if (!count || (!rocks && (kind === "rock" || kind === "spire"))) continue;
+      const part = { mesh, count: Math.ceil(count * share) }, list = parts.get(kind);
+      if (list) list.push(part);
+      else parts.set(kind, [part]);
+    }
+    for (const [kind, pool] of pools) if (!parts.has(kind)) pool.visible = false;
+    for (const [kind, list] of parts) {
+      const count = list.reduce((sum, one) => sum + one.count, 0);
+      let pool = pools.get(kind);
+      if (!pool || pool.instanceMatrix.count < count) {
+        if (pool) { object.remove(pool); pool.dispose(); }
+        const model = modelsOf(kind as ItemKind)[0]!;
+        pool = roomy(model.far ?? model.near, Math.ceil(count * 1.4) + 60, false);
+        pool.receiveShadow = false;
+        pools.set(kind, pool);
+      }
+      let at = 0;
+      for (const { mesh, count: n } of list) {
+        pool.instanceMatrix.array.set((mesh.instanceMatrix.array as Float32Array).subarray(0, n * 16), at * 16);
+        pool.instanceColor!.array.set((mesh.instanceColor!.array as Float32Array).subarray(0, n * 3), at * 3);
+        at += n;
+      }
+      pool.count = count;
+      pool.visible = true;
+      for (const [attribute, size] of [[pool.instanceMatrix, 16], [pool.instanceColor!, 3]] as const) {
+        attribute.clearUpdateRanges();
+        attribute.addUpdateRange(0, count * size);
+        attribute.needsUpdate = true;
+      }
     }
   };
 
@@ -383,13 +426,27 @@ export function createLandView(land: Land): LandView {
       const flat = Math.hypot(forward.x, forward.z) || 1, fx = forward.x / flat, fz = forward.z / flat, limit = Math.cos(Math.min(Math.PI, halfAngle));
       for (const { near, far } of batches.values()) { near.count = 0; if (far) far.count = 0; }
       stumps.count = boughs.count = 0;
-      for (const { center, distant } of tiles.values()) {
+      const far: { tile: Tile; share: number; rocks: boolean }[] = [];
+      let shape = "";
+      for (const [id, tile] of tiles) {
+        const { center, distant } = tile;
+        if (!distant.size) continue;
         const away = Math.max(0, Math.hypot(center.x - player.x, center.z - player.z) - CHUNK * TILE * 0.5), share = 1 - (1 - FADE.least) * smoothstep(FADE.from, FADE.to, away);
+        if (away > POOLED) {
+          for (const { mesh } of distant.values()) mesh.visible = false;
+          const dx = center.x - camera.x, dz = center.z - camera.z, depth = Math.hypot(dx, dz), wide = halfAngle + Math.asin(Math.min(1, (CHUNK * TILE * 0.75) / depth));
+          if (wide < Math.PI && (dx * fx + dz * fz) / depth < Math.cos(wide)) continue;
+          const step = Math.ceil(share * STEPS), rocks = away <= FADE.rocks;
+          far.push({ tile, share: step / STEPS, rocks });
+          shape += `${id}:${step}${rocks ? "r" : ""},`;
+          continue;
+        }
         for (const [kind, { mesh, count }] of distant) {
           mesh.count = (kind === "rock" || kind === "spire") && away > FADE.rocks ? 0 : Math.ceil(count * share);
           mesh.visible = mesh.count > 0;
         }
       }
+      if (shape !== pooled) { fillPools(far); pooled = shape; }
       for (const chunk of close) {
         const away = distanceTo(chunk, player);
         chunk.items.forEach((item, i) => {

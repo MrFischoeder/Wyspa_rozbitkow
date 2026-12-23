@@ -1,3 +1,4 @@
+import { currentShifts } from "../game/data/zones";
 import type { Land } from "./field";
 import { packItems, scatterField, unpackItems, type FieldItem } from "./fieldItems";
 
@@ -26,7 +27,7 @@ export function scatterAll(land: Land, zones: readonly number[], done: (zone: nu
     } catch {
       return alone();
     }
-    const ask = () => { const zone = left.shift(); if (zone === undefined) worker.terminate(); else worker.postMessage({ seed: land.seed, zone }); };
+    const ask = () => { const zone = left.shift(); if (zone === undefined) worker.terminate(); else worker.postMessage({ seed: land.seed, zone, shifts: currentShifts() }); };
     worker.onmessage = ({ data }: MessageEvent<{ zone: number; data: Float32Array }>) => { ask(); finish(data.zone, data.data); };
     worker.onerror = () => { worker.terminate(); alone(); };
     ask();

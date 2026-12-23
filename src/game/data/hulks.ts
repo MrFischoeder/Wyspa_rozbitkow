@@ -26,6 +26,8 @@ export const hulks: readonly Hulk[] = [
   { name: "Kontener", kind: "container", zone: 14, loot: ["crate", "shipBox"], girders: 1 },
   { name: "Wrak kutra", kind: "ship", zone: 16, loot: ["shipBox", "barrel", "barrel", "crate"], girders: 1 },
   { name: "Kontener", kind: "container", zone: 16, loot: ["shipBox", "suitcase"] },
+  { name: "Kontener", kind: "container", zone: 20, loot: ["shipBox", "barrel"], girders: 1 },
+  { name: "Rozbity samolot", kind: "plane", zone: 22, loot: ["suitcase", "suitcase", "crate", "shipBox"] },
 ];
 
 export const isHulk = (kind: string): kind is HulkKind => kind === "plane" || kind === "ship" || kind === "freighter" || kind === "container";

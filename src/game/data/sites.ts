@@ -24,6 +24,7 @@ export const sites: readonly Site[] = [
   { name: "Jaskinia Przypływu", kind: "cave", zone: 16, tunnel: { cells: 13, loot: ["goldChest", "airRack", "tar"] } },
   { name: "Fort Santa Cruz", kind: "fort", zone: 13 },
   { name: "Świątynia Węża", kind: "temple", zone: 11 },
+  { name: "Mglista Jaskinia", kind: "cave", zone: 23, tunnel: { cells: 13, loot: ["goldChest", "airRack", "tar"] } },
 ];
 
 /** Od tego numeru zaczynają się wnętrza w `gathered`, żeby nie myliły się z heksami. */

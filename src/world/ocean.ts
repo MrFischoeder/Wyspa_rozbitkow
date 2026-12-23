@@ -1,5 +1,5 @@
 import type { RaftTraits } from "../game/raftPlan";
-import { isCoastal, islands, zoneCenter, zones, zoneUnder } from "../game/data/zones";
+import { archipelago, isCoastal, islands, zoneCenter, zones, zoneUnder } from "../game/data/zones";
 import { wrecks, type WreckKind } from "../game/data/wrecks";
 import { createRng } from "../game/rng";
 import type { Land } from "./field";
@@ -22,15 +22,10 @@ const DRAFT = -7;
 /** Wolniejsze zetknięcie ze skałą to tylko otarcie, bez szkód. */
 const SCRAPE = 2;
 
-const centers = zones.map((zone, id) => ({ ...zoneCenter(id), id, island: zone.island }));
+const centersNow = () => zones.map((zone, id) => ({ ...zoneCenter(id), id, island: zone.island }));
 /** Środek archipelagu. */
-export const seaCenter: Point = { x: centers.reduce((sum, o) => sum + o.x, 0) / centers.length, z: centers.reduce((sum, o) => sum + o.z, 0) / centers.length };
-/** Dalej niż tyle metrów od środka archipelagu łódź nie popłynie. */
-export const SEA_RADIUS = Math.max(...centers.map((o) => Math.hypot(o.x - seaCenter.x, o.z - seaCenter.z))) + 800;
-export const islandCenters: readonly Point[] = islands.map((_, island) => {
-  const mine = centers.filter((o) => o.island === island);
-  return { x: mine.reduce((sum, o) => sum + o.x, 0) / mine.length, z: mine.reduce((sum, o) => sum + o.z, 0) / mine.length };
-});
+export const seaCenter: Readonly<Point> = archipelago.center;
+export const islandCenters: readonly Readonly<Point>[] = archipelago.islands;
 
 /** To, co jest na morzu między wyspami. */
 export interface Ocean {
@@ -43,7 +38,7 @@ export interface Ocean {
 /** Heks z brzegiem, do którego jest najbliżej. */
 export function nearestShore(p: Point): number {
   let best = 0, distance = Infinity;
-  for (const o of centers) {
+  for (const o of centersNow()) {
     const d = Math.hypot(o.x - p.x, o.z - p.z);
     if (d < distance && isCoastal(o.id)) { distance = d; best = o.id; }
   }
@@ -54,7 +49,7 @@ export function nearestShore(p: Point): number {
 const SEA_IDS = 1_000_000;
 
 export function createOcean(land: Land): Ocean {
-  const { shoreAt } = land, rng = createRng(land.seed + 73), items: FieldItem[] = [];
+  const { shoreAt } = land, rng = createRng(land.seed + 73), items: FieldItem[] = [], centers = centersNow();
   const add = (kind: ItemKind, p: Point, scale: number, radius: number, y: number, turn = rng() * Math.PI * 2) => items.push({ id: SEA_IDS + items.length, kind, x: p.x, z: p.z, y, scale, turn, tint: rng(), radius: radius * scale });
   const rock = (p: Point) => {
     // Przy samym brzegu i między skałami zostaje miejsce na przepłynięcie.
@@ -73,7 +68,7 @@ export function createOcean(land: Land): Ocean {
   };
   islands.forEach((_, island) => reef(island, [22, 22, 90, 22, 50, 14][island] ?? 14));
   for (let placed = 0; placed < 150;) {
-    const angle = rng() * Math.PI * 2, r = Math.sqrt(rng()) * SEA_RADIUS;
+    const angle = rng() * Math.PI * 2, r = Math.sqrt(rng()) * archipelago.radius;
     if (rock({ x: seaCenter.x + Math.cos(angle) * r, z: seaCenter.z + Math.sin(angle) * r })) placed++;
   }
   // Wraki leżą na głębokiej wodzie, z dala od skał, żeby dało się nad nimi stanąć.
@@ -154,9 +149,9 @@ export function steer(boat: Voyage, wish: Point, dt: number, type: Pick<RaftTrai
   }
   if (ocean.shoreAt(to.x, to.z) > DRAFT && ocean.shoreAt(to.x, to.z) > ocean.shoreAt(x, z)) return { boat: { x, z, heading, speed: speed * 0.5 }, hit: 0 };
   const out = Math.hypot(to.x - seaCenter.x, to.z - seaCenter.z);
-  if (out > SEA_RADIUS) {
-    to.x = seaCenter.x + ((to.x - seaCenter.x) * SEA_RADIUS) / out;
-    to.z = seaCenter.z + ((to.z - seaCenter.z) * SEA_RADIUS) / out;
+  if (out > archipelago.radius) {
+    to.x = seaCenter.x + ((to.x - seaCenter.x) * archipelago.radius) / out;
+    to.z = seaCenter.z + ((to.z - seaCenter.z) * archipelago.radius) / out;
   }
   ({ x, z } = to);
   return { boat: { x, z, heading, speed }, hit: hit > SCRAPE ? hit : 0 };

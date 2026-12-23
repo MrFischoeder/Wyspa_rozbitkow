@@ -1,7 +1,7 @@
 import { DIVE } from "../src/game/data/balance";
 import { milestoneIds } from "../src/game/data/milestones";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { zoneCenter, zones } from "../src/game/data/zones";
+import { placeIslands, zoneCenter, zones } from "../src/game/data/zones";
 import { wrecks } from "../src/game/data/wrecks";
 import { insideKey, sites } from "../src/game/data/sites";
 import type { BuildingId } from "../src/game/data/recipes";
@@ -10,6 +10,7 @@ import { piecesOf, templates } from "../src/game/plan";
 import { SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import { wait } from "../src/game/actions";
 import { newGame, type GameState } from "../src/game/state";
+import { rollLayout } from "../src/game/layout";
 import { createLand } from "../src/world/field";
 import { idInZone, scatterField } from "../src/world/fieldItems";
 import { APOTHEM } from "../src/world/hex";
@@ -33,6 +34,7 @@ import { collectErrors } from "./helpers";
 test.use({ deviceScaleFactor: 1 });
 test.setTimeout(180_000);
 
+placeIslands(rollLayout(7));
 const field = createLand(7), ocean = createOcean(field);
 const items = scatterField(field, 0), jungleItems = scatterField(field, 1);
 /** Adres testowy liczy miejsce od środka heksu, a świat od środka mapy. */
@@ -655,7 +657,7 @@ test("powrót do domu rozbudowaną tratwą i nowa gra", async ({ page }, info) =
   await page.screenshot({ path: `test-results/odplyniecie-${info.project.name}.png` });
   await expect(page.getByRole("heading", { name: "Udało się! Wracasz do domu" })).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("#end")).toContainText("9. dniu");
-  await expect(page.locator("#end")).toContainText("Odkryte wyspy: 1 z 7");
+  await expect(page.locator("#end")).toContainText("Odkryte wyspy: 1 z 9");
   await page.locator("#again").click();
   await expect(page.locator("#date")).toContainText("Dzień 1", { timeout: 45_000 });
   await expect(page.locator("#end")).toBeHidden();

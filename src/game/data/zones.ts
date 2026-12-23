@@ -27,9 +27,11 @@ export const islands: readonly { name: string; about: string }[] = [
   { name: "Wyspa Bunkrów", about: "Daleka i zaminowana. Wojskowe zapasy i latarka." },
   { name: "Wyspa Żółwia", about: "Mała, ale pełna kokosów i ryb." },
   { name: "Wyspa Ognia", about: "Wulkan z obsydianem, góry z rudą i las świecących grzybów." },
+  { name: "Wyspa Pereł", about: "Ciepła laguna i namorzyny. Wokół są małże z perłami i wrak łodzi poławiaczy." },
+  { name: "Wyspa Mgieł", about: "Wzgórza i góry daleko od domu. Dużo zwierzyny, gliny i rudy." },
 ];
 
-/** Wszystkie wyspy leżą na jednej siatce heksów. Mapa rośnie przez dopisanie heksu. Bok, za którym nic nie ma, to morze. */
+/** Wszystkie wyspy leżą na jednej siatce heksów. Położenie wysp to dawny, stały układ: nowa gra przesuwa całe wyspy (`layout.ts`). Mapa rośnie przez dopisanie heksu. Bok, za którym nic nie ma, to morze. */
 export const zones: readonly Zone[] = [
   { name: "Plaża Rozbitków", biome: "beach", island: 0, q: -1, r: 0 },
   { name: "Centrum Wyspy", biome: "jungle", island: 0, q: 0, r: 0 },
@@ -51,6 +53,10 @@ export const zones: readonly Zone[] = [
   { name: "Wulkan Popielny", biome: "volcano", island: 6, q: 0, r: -4 },
   { name: "Szare Szczyty", biome: "mountains", island: 6, oil: true, statues: "tiki", q: 1, r: -4 },
   { name: "Świecący Las", biome: "glowwood", island: 6, q: 0, r: -3 },
+  { name: "Perłowa Laguna", biome: "beach", island: 7, spring: true, statues: "tiki", q: 3, r: 2 },
+  { name: "Namorzyny", biome: "swamp", island: 7, q: 2, r: 3 },
+  { name: "Mgliste Wzgórza", biome: "hills", island: 8, statues: "tiki", q: -2, r: -3 },
+  { name: "Skalny Grzbiet", biome: "mountains", island: 8, q: -3, r: -3 },
 ];
 
 /** `lush`: rośnie tu to, co w dżungli, i tyle samo jest jedzenia. Inaczej jak na plaży. */
@@ -93,14 +99,43 @@ export const isCoastal = (id: number): boolean => sides.some((_, side) => neighb
 
 /** Szerokość heksu w metrach. Wszystkie wyspy leżą na jednej ciągłej mapie. */
 export const HEX = 600;
-/** Środek heksu na mapie świata. Oś x to wschód, oś z to południe. */
-export function zoneCenter(id: number): { x: number; z: number } {
-  const { q, r } = zoneAt(id);
-  return { x: (q + r / 2) * HEX, z: ((r * Math.sqrt(3)) / 2) * HEX };
+/** Przesunięcie całej wyspy na siatce heksów. */
+export interface Shift { q: number; r: number }
+interface Spot { x: number; z: number }
+
+// Świat na raz jest jeden, więc układ wysp jest wspólny dla całej gry. Obiekty zostają te same, zmieniają się tylko liczby.
+const centers: Spot[] = zones.map(() => ({ x: 0, z: 0 }));
+/** Środek i promień morza oraz środki wysp w obecnym układzie. */
+export const archipelago = { center: { x: 0, z: 0 } as Spot, radius: 0, islands: islands.map((): Spot => ({ x: 0, z: 0 })) };
+
+let shifted: readonly Shift[] | null = null;
+/** Obecny układ, żeby przekazać go procesowi w tle. */
+export const currentShifts = () => shifted;
+/** Ustawia układ wysp, zanim powstanie świat. `null` to dawny, stały układ. */
+export function placeIslands(shifts: readonly Shift[] | null): void {
+  shifted = shifts;
+  const middle = (list: readonly Spot[]): Spot => ({ x: list.reduce((sum, o) => sum + o.x, 0) / list.length, z: list.reduce((sum, o) => sum + o.z, 0) / list.length });
+  zones.forEach((zone, id) => {
+    const { q, r } = shifts?.[zone.island] ?? { q: 0, r: 0 };
+    centers[id]!.x = (zone.q + q + (zone.r + r) / 2) * HEX;
+    centers[id]!.z = (((zone.r + r) * Math.sqrt(3)) / 2) * HEX;
+  });
+  archipelago.islands.forEach((spot, island) => Object.assign(spot, middle(centers.filter((_, id) => zones[id]!.island === island))));
+  const { center } = Object.assign(archipelago, { center: Object.assign(archipelago.center, middle(centers)) });
+  // Dalej niż tyle metrów od środka archipelagu łódź nie popłynie.
+  archipelago.radius = Math.max(...centers.map((o) => Math.hypot(o.x - center.x, o.z - center.z))) + 800;
 }
-const centers = zones.map((_, id) => zoneCenter(id));
+placeIslands(null);
+
+/** Środek heksu na mapie świata. Oś x to wschód, oś z to południe. */
+export function zoneCenter(id: number): Spot {
+  zoneAt(id);
+  return { ...centers[id]! };
+}
+/** Ten sam środek jako obiekt, który nadąża za układem wysp. */
+export const liveCenter = (id: number): Readonly<Spot> => centers[id]!;
 /** Heks, którego środek jest najbliżej. Na lądzie to zawsze ten, na którym stoi gracz. */
-export function zoneUnder({ x, z }: { x: number; z: number }): number {
+export function zoneUnder({ x, z }: Spot): number {
   let best = 0, distance = Infinity;
   centers.forEach((o, id) => { const d = (o.x - x) ** 2 + (o.z - z) ** 2; if (d < distance) { distance = d; best = id; } });
   return best;

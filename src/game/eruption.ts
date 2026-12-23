@@ -1,5 +1,5 @@
 import { ERUPTION } from "./data/balance";
-import { zoneCenter, zones } from "./data/zones";
+import { liveCenter, zones } from "./data/zones";
 import { chance, randomInt, type TurnResult } from "./effects";
 import { cellCenter, fromPlan, LEVELS, neighbour, piecesOf, type Piece } from "./plan";
 import { createRng } from "./rng";
@@ -10,7 +10,7 @@ import type { GameState, House, Position } from "./state";
 const DAY = 24 * 60;
 /** Heks z kraterem i jego środek. */
 export const CRATER_ZONE = zones.findIndex(({ biome }) => biome === "volcano");
-export const crater = zoneCenter(CRATER_ZONE);
+export const crater = liveCenter(CRATER_ZONE);
 
 /** Za ile minut będzie pierwsza erupcja. Zależy tylko od świata. */
 export const firstEruption = (seed: number) => Math.round((ERUPTION.first[0] + createRng(seed + 1783)() * (ERUPTION.first[1] - ERUPTION.first[0])) * DAY);
