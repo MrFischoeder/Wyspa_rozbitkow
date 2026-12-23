@@ -1,5 +1,5 @@
 import type { HazardKind } from "../game/data/hazards";
-import { hulks, isHulk, type HulkKind } from "../game/data/hulks";
+import { hulks, isHulk, isStranded, type HulkKind } from "../game/data/hulks";
 import type { NodeKind } from "../game/data/nodes";
 import { zoneAt } from "../game/data/zones";
 import { siteAt, type SiteKind } from "../game/data/sites";
@@ -150,19 +150,21 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   // Wraki na lądzie są ostatnie, więc numery wcześniejszych rzeczy się nie zmieniają. Leżą tam, gdzie jest dość wolnego miejsca.
   const lots = createRng(field.seed * 31 + 17), laid: Point[] = [], wrecked: { kind: HulkKind; at: Point & { turn: number } }[] = [];
   for (const { kind, loot } of hulks.filter((hulk) => hulk.zone === zone)) {
-    const { hull, spots } = hulkShapes[kind], inland = kind === "plane";
+    const { hull, spots, trail = [] } = hulkShapes[kind], inland = kind === "plane", stranded = isStranded(kind);
     const free = (p: Point, room: number) => !near(p, room + 3.5).some((o) => (o.radius > 0 || solidNodes.has(o.kind) || o.kind === "snake" || o.kind === "water") && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + room);
     for (let attempt = 0; attempt < 30_000; attempt++) {
       const p = { x: center.x + (lots() * 2 - 1) * CORNER, z: center.z + (lots() * 2 - 1) * CORNER, turn: lots() * Math.PI * 2 }, sea = shore(p);
-      if (!insideHex(p, 16) || (inland ? sea < 40 : kind === "ship" ? sea < 2 || sea > 9 : sea < 7 || sea > 26)) continue;
+      if (!insideHex(p, 16) || (inland ? sea < 40 : stranded ? sea < -1 || sea > 7 : sea < 7 || sea > 26)) continue;
       // Statek leży burtą do morza, a łupy wypadły od strony lądu.
-      if (kind === "ship") p.turn = Math.atan2(shore({ x: p.x + 2, z: p.z }) - shore({ x: p.x - 2, z: p.z }), shore({ x: p.x, z: p.z + 2 }) - shore({ x: p.x, z: p.z - 2 }));
+      if (stranded) p.turn = Math.atan2(shore({ x: p.x + 2, z: p.z }) - shore({ x: p.x - 2, z: p.z }), shore({ x: p.x, z: p.z + 2 }) - shore({ x: p.x, z: p.z - 2 }));
       if (!far(p, field.start, 60) || !far(p, field.wreck, 60) || !far(p, field.pond, POND.radius + 16) || !far(p, field.stoneRing, 30) || !far(p, field.hill, 30) || !far(p, field.cape, 24) || field.ruins.some((o) => o.within(p, 16)) || !field.entrances.every((o) => far(p, o, 24)) || !laid.every((o) => far(p, o, 60))) continue;
       const y = field.heightAt(p.x, p.z), at = (o: Point) => fromHulk(p, o), level = (o: Point, step: number) => Math.abs(field.heightAt(o.x, o.z) - y) < step;
-      if (!hull.every((o) => level(at(o), kind === "ship" ? 1.6 : 0.8) && free(at(o), o.radius + 1)) || !spots.every((o) => { const spot = at(o); return level(spot, 1.6) && shore(spot) > 1.5 && field.heightAt(spot.x, spot.z) > 0.36 && free(spot, 2.2); })) continue;
+      if (!hull.every((o) => level(at(o), stranded ? 1.9 : 0.8) && free(at(o), o.radius + 1)) || !spots.every((o) => { const spot = at(o); return level(spot, 1.9) && shore(spot) > 1.5 && field.heightAt(spot.x, spot.z) > 0.36 && free(spot, 2.2); })) continue;
+      if (!trail.every((o) => level(at(o), 1.6) && free(at(o), o.radius))) continue;
       laid.push(p);
       wrecked.push({ kind, at: p });
-      add(kind, p, 1, 0, y);
+      // Statek jest do połowy zasypany piaskiem i zalany wodą.
+      add(kind, p, 1, 0, stranded ? Math.min(y, 0.3) - 0.35 : y);
       items.at(-1)!.turn = p.turn;
       for (const o of hull) add("hull", at(o), 1, o.radius);
       loot.forEach((one, i) => add(one, at(spots[i]!), 1, one === "sailRoll" || one === "suitcase" ? 0 : 0.5));
@@ -174,7 +176,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   const litter = (kind: "stickPile" | "fiberPlant" | "stone" | "bambooClump" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn", count: number, apart: number, spot: () => Point, fits = (_: Point) => true, radius = 0) => {
     for (let attempt = 0, placed = 0; attempt < 6000 && placed < count; attempt++) {
       const p = spot();
-      if (!insideHex(p, 2) || !clear(p, false) || shore(p) < (kind === "reedBed" ? 3 : 9) || !fits(p) || near(p, 1.6 + radius).some((o) => o.kind !== "grass" && o.kind !== "flowers") || near(p, 4).some((o) => o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 0.9 + radius) || near(p, apart).some((o) => o.kind === kind)) continue;
+      if (!insideHex(p, 2) || wrecked.some((o) => !far(p, o.at, hulkShapes[o.kind].room)) || !clear(p, false) || shore(p) < (kind === "reedBed" ? 3 : 9) || !fits(p) || near(p, 1.6 + radius).some((o) => o.kind !== "grass" && o.kind !== "flowers") || near(p, 4).some((o) => o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 0.9 + radius) || near(p, apart).some((o) => o.kind === kind)) continue;
       add(kind, p, 0.9 + loose() * 0.35, radius);
       placed++;
     }
@@ -213,28 +215,25 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
       return add(one, p, 1, radius);
     }
   };
+  // Każda rzecz ma swoje miejsce. Gdy akurat jest tam woda albo skała, szukamy wolnego obok kadłuba.
   for (const { kind, at } of wrecked) {
-    const [scrap, plates] = SALVAGE[kind];
-    beside(salvage, kind, at, "toolbox", 0);
-    for (let i = 0; i < scrap; i++) beside(salvage, kind, at, "scrapPile", 0);
-    for (let i = 0; i < plates; i++) beside(salvage, kind, at, "plating", 0);
+    const { salvage: places } = hulkShapes[kind], [scrap, plates] = SALVAGE[kind], used = new Map<NodeKind, number>();
+    const parts: NodeKind[] = ["toolbox", ...Array<NodeKind>(scrap).fill("scrapPile"), ...Array<NodeKind>(plates).fill("plating"), ...Array<NodeKind>(FUEL[kind]).fill("fuelCan"), ...ELECTRIC[kind]];
+    if (isStranded(kind) && zoneAt(zone).island !== 0) parts.push("wreckEngine");
+    for (const one of parts) {
+      const n = used.get(one) ?? 0, radius = one === "wreckEngine" ? 0.5 : 0, own = places[one]?.[n], p = own && fromHulk(at, own);
+      used.set(one, n + 1);
+      if (p && insideHex(p, 3) && shore(p) > 1.2 && field.heightAt(p.x, p.z) > 0.3 && !near(p, 5).some((o) => o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius + 0.6)) add(one, p, 1, radius);
+      else beside(salvage, kind, at, one, radius);
+    }
   }
-  // Paliwo i uszkodzone silniki dołożyły się później, więc mają własną pętlę i własne losowanie.
-  const engineRoom = createRng(field.seed * 83 + 5);
-  for (const { kind, at } of wrecked) {
-    for (let i = 0; i < FUEL[kind]; i++) beside(engineRoom, kind, at, "fuelCan", 0);
-    if (kind === "ship" && zoneAt(zone).island !== 0) beside(engineRoom, kind, at, "wreckEngine", 0.5);
-  }
-  // Części na prąd, jeszcze później.
-  const electric = createRng(field.seed * 97 + 3);
-  for (const { kind, at } of wrecked) for (const one of ELECTRIC[kind]) beside(electric, kind, at, one, 0);
   return items;
 }
 
-const ELECTRIC: Record<HulkKind, readonly NodeKind[]> = { plane: ["wiring", "console", "console", "wreckRadio"], ship: ["wiring", "wiring", "console", "wreckPanel"], container: ["wiring", "wreckPanel"] };
-const FUEL: Record<HulkKind, number> = { plane: 1, ship: 3, container: 1 };
+const ELECTRIC: Record<HulkKind, readonly NodeKind[]> = { plane: ["wiring", "console", "console", "wreckRadio"], ship: ["wiring", "wiring", "console", "wreckPanel"], freighter: ["wiring", "wiring", "console", "wreckPanel"], container: ["wiring", "wreckPanel"] };
+const FUEL: Record<HulkKind, number> = { plane: 1, ship: 3, freighter: 3, container: 1 };
 /** Ile złomu i blach leży przy wraku. */
-const SALVAGE: Record<HulkKind, readonly [number, number]> = { plane: [5, 3], ship: [6, 3], container: [3, 2] };
+const SALVAGE: Record<HulkKind, readonly [number, number]> = { plane: [5, 3], ship: [6, 3], freighter: [6, 3], container: [3, 2] };
 
 /** Drzewo, z którego zwisa liana. */
 export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | null {
@@ -249,7 +248,7 @@ export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | nu
 const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
-  "plane", "ship", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio",
+  "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

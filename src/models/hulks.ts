@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry } from "three";
+import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry } from "three";
 import { createRng } from "../game/rng";
 import { palette as c } from "../world/palette";
 import { merge, part } from "./mesh";
@@ -35,11 +35,18 @@ export function createPlane(): BufferGeometry {
     // Jedno skrzydło sterczy z ziemi, drugie leży oderwane obok.
     box(1.9, 0.18, 5.2, c.sail, [-1.2, 0.95, 3.3], [0.14, 0, 0]), box(1.95, 0.2, 0.7, c.flag, [-1.2, 0.6, 5.7], [0.14, 0, 0]),
     part(new CylinderGeometry(0.42, 0.5, 1.7, 8), c.armyDark, { at: [-2, 0.95, 3.1], rotate: [0, 0, Math.PI / 2] }), box(0.08, 2, 0.2, c.iron, [-2.95, 0.95, 3.1], [0.6, 0, 0]), box(0.08, 1.5, 0.2, c.iron, [-2.95, 0.95, 3.1], [2.1, 0, 0]),
-    box(1.8, 0.14, 4, c.concrete, [-4.8, 0.14, -4.6], [0.03, 0.7, 0]),
+    box(1.8, 0.14, 4, c.concrete, [-8.6, 0.2, -5.2], [0.03, 0.7, 0.06]),
+    // Bruzda wyorana przy lądowaniu: wały ziemi po bokach i złamane pnie.
+    ...Array.from({ length: 16 }, (_, i) => { const side = i % 2 ? 1 : -1, x = 11.5 + i * 0.95; return box(1.7, 0.75 - i * 0.02, 0.95, i % 3 ? c.soil : c.soilDark, [x, 0.02, 2.1 + side * (1.7 + (i % 4) * 0.12)], [side * 0.5, i * 0.7, 0.2]); }),
+    ...[[-9.2, 1.4], [-9.5, -0.9], [-8.4, -1.9]].map(([x, z], i) => box(1.5, 0.8, 1.2, i % 2 ? c.soilDark : c.soil, [x!, 0.05, z!], [0.3, i, 0.3])),
+    ...[[13.5, -0.9], [18, 5], [22, -0.4]].flatMap(([x, z], i) => [part(new CylinderGeometry(0.26, 0.34, 1.1, 7), c.trunk, { at: [x!, 0.4, z!] }), part(new CylinderGeometry(0.2, 0.26, 3.6, 7), c.trunk, { at: [x! + 0.6, 0.25, z! + (i % 2 ? 1.9 : -1.9)], rotate: [Math.PI / 2 - 0.05, 0.2 + i * 0.3, 0] })]),
     ...loft([{ x: 6.2, points: circle(1.05, 0.95, 0.8) }, { x: 8, points: circle(0.8, 0.95, 1.4) }, { x: 10.4, points: circle(0.35, 1.2, 2.2) }], skin, true),
     box(1.5, 2.1, 0.12, c.flag, [9.8, 2.4, 2.05], [0.12, -0.32, -0.25]), box(1, 0.1, 3.4, c.sail, [9.8, 1.35, 2.05], [0.12, -0.32, 0]),
   ]);
 }
+
+/** Zaspy piasku po obu stronach kadłuba. */
+const drift = (xs: readonly number[], z: number, high: number): BufferGeometry[] => xs.flatMap((x, i) => [-1, 1].map((side) => part(new ConeGeometry(2.1, high + (i % 3) * 0.14, 6), i % 2 ? c.sand : c.wetSand, { at: [x, 0.35, side * z], rotate: [0, i * 1.1, 0], scale: [1.35, 1, 0.8] })));
 
 /** Zardzewiały statek leżący na boku. Dziób jest z lewej. */
 export function createShip(): BufferGeometry {
@@ -56,6 +63,38 @@ export function createShip(): BufferGeometry {
     part(new CylinderGeometry(0.5, 0.55, 1.8, 8), c.rust, { at: [6, ...tip([5.7, 0])] as V, rotate: [lean, 0, 0] }), deck(-4.4, 0.18, 0.18, 4.7, 4.4, c.iron), deck(-3.2, 2.6, 0.12, 5.6, 0.12, c.iron),
     // Dziura w burcie od strony lądu i wyrwane blachy.
     deck(-1.6, 1.9, 0.08, 1.1, 1.2, c.darkness, 2.42), box(1.3, 0.05, 0.9, c.rust, [-1.4, 0.2, 3.5], [0.3, 0.4, 0.1]), box(0.9, 0.05, 1.1, c.wreckSteel, [1.6, 0.15, 3.7], [0.2, -0.5, 0.1]),
+    // Kotwica i nawiany piasek.
+    ...drift([-11, -8.5, -5.5, 3, 6, 9.4], 2.6, 0.9), box(0.12, 1.3, 0.12, c.iron, [-12.6, 0.75, 1.6], [0.5, 0, 0.3]), box(0.12, 0.12, 0.95, c.iron, [-12.4, 0.45, 1.9], [0.5, 0, 0]),
+  ]);
+}
+
+/** Frachtowiec pęknięty na pół, z kontenerami na pokładzie. Dziób jest z lewej, a rufa z nadbudówką przechyliła się w drugą stronę. */
+export function createFreighter(): BufferGeometry {
+  const half = (lean: number, lift: number) => {
+    const tip = ([y, z]: [number, number]): [number, number] => [y * Math.cos(lean) - z * Math.sin(lean) + lift, y * Math.sin(lean) + z * Math.cos(lean)];
+    return {
+      section: (x: number, wide: number, high: number) => ({ x, points: ([[high, -wide], [high * 0.45, -wide * 0.95], [-0.6, -wide * 0.6], [-0.6, wide * 0.6], [high * 0.45, wide * 0.95], [high, wide]] as [number, number][]).map(tip) }),
+      on: (x: number, w: number, d: number, y: number, h: number, color: number, z = 0, turn = 0): BufferGeometry => { const [ty, tz] = tip([y, z]); return box(w, h, d, color, [x, ty, tz], [lean, turn, 0]); },
+      tip,
+    };
+  };
+  const paint = (_: number, side: number) => (side === 0 || side === 4 ? c.door : side === 2 ? c.wreckSteelDark : c.rust);
+  const bow = half(0.13, 0.2), stern = half(-0.09, 0);
+  return merge([
+    ...loft([bow.section(-18.6, 0.15, 7), bow.section(-15, 2, 6), bow.section(-10.5, 3.2, 5.1), bow.section(-1.9, 3.3, 4.7)], paint, false),
+    ...loft([stern.section(2.6, 3.3, 4.7), stern.section(9, 3.3, 4.8), stern.section(14.6, 2.7, 5.4)], paint, false),
+    // Przełom: ciemne wnętrze, pokłady i postrzępione blachy.
+    bow.on(-3, 0.1, 6, 2.2, 4.6, c.darkness), stern.on(3.6, 0.1, 6, 2.2, 4.6, c.darkness), ...[1.2, 2.9].flatMap((y) => [bow.on(-2.2, 1.4, 5.9, y, 0.12, c.rust), stern.on(2.9, 1.3, 5.9, y, 0.12, c.rust)]),
+    ...[-2.6, -0.9, 0.9, 2.5].flatMap((z, i) => [bow.on(-1.6, 0.9, 0.5, 4.2 - (i % 2) * 1.5, 0.08, c.wreckSteel, z, 0.4), stern.on(2.3, 0.9, 0.5, 3.9 - (i % 3), 0.08, c.wreckSteel, z, -0.5)]),
+    box(2.6, 0.14, 2, c.rust, [0.2, 0.55, -0.6], [0.3, 0.6, 0.25]), box(1.6, 1.1, 1.3, c.wreckSteelDark, [-0.3, 0.5, -0.8], [0.2, 0.4, 0.3]), box(0.16, 0.16, 3.4, c.iron, [0.6, 1, 0], [0.4, 0.3, 0]),
+    // Pokład dziobowy, luki i kontenery.
+    bow.on(-9, 14, 5.9, 4.5, 0.14, c.plankDark), bow.on(-14.5, 0.9, 0.9, 5.2, 1.1, c.iron), bow.on(-12.6, 0.2, 0.2, 7.4, 5.8, c.iron), bow.on(-11.2, 3, 0.14, 8.8, 0.14, c.iron),
+    ...([[-9.4, -1.3, c.buoy, 0], [-9.4, 1.35, c.pond, 0], [-5, -1.3, c.gold, 0], [-9.2, -1.2, c.door, 1]] as const).flatMap(([x, z, color, row]) => [bow.on(x, 4, 2.3, 5.75 + row * 2.3, 2.2, color, z), ...[-1.3, 0, 1.3].map((dx) => bow.on(x + dx, 0.14, 2.38, 5.75 + row * 2.3, 2.1, c.wreckSteelDark, z))]),
+    // Nadbudówka z mostkiem i komin.
+    stern.on(8.6, 11.6, 5.9, 4.6, 0.14, c.plankDark), stern.on(14.4, 0.12, 5, 2.5, 5, c.wreckSteelDark), stern.on(10, 5, 5, 6, 2.6, c.sail), stern.on(9.7, 3.8, 5.6, 8.4, 2.2, c.sail), stern.on(9.7, 4.3, 6, 9.6, 0.2, c.rust),
+    stern.on(7.78, 0.06, 4.9, 8.7, 0.8, c.darkness), ...[-1, 1].flatMap((side) => [stern.on(9.7, 3, 0.06, 8.7, 0.7, c.darkness, side * 2.82), ...[8.4, 9.8, 11.2].map((x) => stern.on(x, 0.55, 0.06, 6.2, 0.55, c.darkness, side * 2.52))]),
+    part(new CylinderGeometry(0.85, 0.95, 3, 9), c.buoy, { at: [12.6, ...stern.tip([7.4, 0])] as V, rotate: [-0.09, 0, 0] }), part(new CylinderGeometry(0.9, 0.9, 0.5, 9), c.darkness, { at: [12.6, ...stern.tip([8.9, 0])] as V, rotate: [-0.09, 0, 0] }),
+    ...drift([-17, -14, -10.6, -7, 6, 9.6, 13], 3.6, 1.1),
   ]);
 }
 

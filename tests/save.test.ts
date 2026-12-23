@@ -198,10 +198,10 @@ describe("zapis", () => {
     // Rzecz, której gracz nie ma, psuje zapis nowej wersji.
     expect(loadGame({ ...memoryStore(), getItem: () => JSON.stringify({ version: SAVE_VERSION, state: game({ hand: "spear", inventory: [] }) }) })).toBeNull();
   });
-  it("na heksach z wielkimi ruinami zebrane rzeczy ze starego zapisu wracają, a na innych nie", () => {
+  it("na heksach zebrane rzeczy ze starego zapisu wracają, a we wnętrzach nie", () => {
     const before = game({ gathered: { 0: [3], 12: [5, 6], [insideKey(4)]: [1] }, regrowing: [{ zone: 0, id: 3, day: 9 }, { zone: 12, id: 5, day: 9 }] });
     const load = (version: number) => loadGame({ ...memoryStore(), getItem: () => JSON.stringify({ version, state: before }) });
-    expect(load(15)).toMatchObject({ gathered: { 0: [3], [insideKey(4)]: [1] }, regrowing: [{ zone: 0, id: 3, day: 9 }] });
+    expect(load(15)).toMatchObject({ gathered: { [insideKey(4)]: [1] }, regrowing: [] });
     expect(load(15)?.gathered[12]).toBeUndefined();
     expect(load(SAVE_VERSION)?.gathered[12]).toEqual([5, 6]);
   });

@@ -42,7 +42,7 @@ import { raftSheets } from "./ui/raftSheet";
 import type { SiteProblem } from "./world/home";
 import { clearRuins } from "./world/relocate";
 import { createLand, depthInZone, ENTRANCE, WADE_DEPTH } from "./world/field";
-import { hulkName, isHulk } from "./game/data/hulks";
+import { hulkName, isHulk, isStranded } from "./game/data/hulks";
 import { hostOf, idInZone, scatterField, worldId, zoneOf, type FieldItem } from "./world/fieldItems";
 import { createFieldView, type World } from "./world/fieldView";
 import type { Point } from "./world/hex";
@@ -1048,7 +1048,7 @@ function start(): void {
       hud.say(`👀 Na ${directionTo(o)} coś widać: ${siteAt(o.site).name}`);
     }
     if (world.field.place === "land") for (const o of unseen) {
-      if (distanceTo(o) > (o.kind === "ship" ? TOWERING : SPOTTED)) continue;
+      if (distanceTo(o) > (isStranded(o.kind) ? TOWERING : SPOTTED)) continue;
       unseen.splice(unseen.indexOf(o), 1);
       hud.say(`👀 Na ${directionTo(o)} coś leży: ${hulkName(zoneOf(o.id), o.kind).toLowerCase()}`);
       break;

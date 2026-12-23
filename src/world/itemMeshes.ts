@@ -2,7 +2,7 @@ import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribu
 import { createBoulder, createChest, createClayPit, createCoconut, createDriftwood, createStickPile, createFishSchool, createRock, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
 import { createBamboo, createCornPlant, createPotatoPlant, createBananaPlant, createMangoTree, createPineapple, createBerryBush, createBush, createFallenLog, createReeds, createResinStump, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createFiberPlant, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
 import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon, createCaveMouth, createBatteryBox, createCrate, createDartTrap, createExit, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createUrn } from "../models/sites";
-import { createConsole, createWiring, createWreckPanel, createWreckRadio, createFuelCan, createWreckEngine, createPlating, createScrapPile, createToolbox, createContainer, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
+import { createConsole, createWiring, createWreckPanel, createWreckRadio, createFuelCan, createWreckEngine, createPlating, createScrapPile, createToolbox, createContainer, createFreighter, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
 import { createRuinModel } from "../models/ruins";
 import { createSailRoll } from "../models/boats";
 import { createAirRack, createBuoy, createCoral, createDivingGear, createFunnel, createGoldChest, createKelp, createMast, createTimber } from "../models/sea";
@@ -81,6 +81,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   motor: () => [{ near: createMotor(), range: 60 }],
   plane: () => [{ near: createPlane(), range: 420 }],
   ship: () => [{ near: createShip(), range: 900 }],
+  freighter: () => [{ near: createFreighter(), range: 1200 }],
   container: () => [{ near: createContainer(), range: 420 }],
   hull: () => [],
   suitcase: () => [{ near: createSuitcase(), range: 60 }],

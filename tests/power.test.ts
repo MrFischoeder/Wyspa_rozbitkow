@@ -91,7 +91,7 @@ describe("radio i mapa", () => {
     for (const bad of [{ forecast: "śnieg" }, { charted: 1 }, { buildings: [solar(101)] }, { buildings: [{ ...nearby("lamp"), power: 5 }] }]) expect(load({ ...state, ...bad })).toBeNull();
   });
   it.each([1, 7, 42])("części na każde urządzenie leżą przy wrakach (seed %i)", (seed) => {
-    const { itemsOf } = worldOf(seed), wanted = { plane: { wiring: 1, console: 2, wreckRadio: 1, wreckPanel: 0 }, ship: { wiring: 2, console: 1, wreckRadio: 0, wreckPanel: 1 }, container: { wiring: 1, console: 0, wreckRadio: 0, wreckPanel: 1 } };
+    const { itemsOf } = worldOf(seed), wanted = { plane: { wiring: 1, console: 2, wreckRadio: 1, wreckPanel: 0 }, ship: { wiring: 2, console: 1, wreckRadio: 0, wreckPanel: 1 }, freighter: { wiring: 2, console: 1, wreckRadio: 0, wreckPanel: 1 }, container: { wiring: 1, console: 0, wreckRadio: 0, wreckPanel: 1 } };
     for (const zone of new Set(hulks.map((hulk) => hulk.zone))) for (const part of ["wiring", "console", "wreckRadio", "wreckPanel"] as const) {
       const all = hulks.filter((hulk) => hulk.zone === zone).reduce((sum, { kind }) => sum + wanted[kind][part], 0);
       expect(itemsOf(zone).filter((o) => o.kind === part).length, `${part} ${zone}`).toBe(all);
