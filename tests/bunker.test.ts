@@ -23,6 +23,8 @@ function reach(interior: Interior, walker: Walker, from: Point): Point[] {
     if (seen.has(key(p)) || interior.fromDoor(p) < 1) continue;
     seen.add(key(p));
     queue.push(p);
+    // Kto wydostanie się poza ściany, chodziłby bez końca.
+    if (queue.length > 20_000) throw new Error("wyjście przez ścianę");
   }
   return queue;
 }
