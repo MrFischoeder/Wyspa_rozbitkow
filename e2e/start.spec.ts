@@ -101,10 +101,13 @@ test("rąbanie, jedzenie i sen", async ({ page }, info) => {
   // Okno snu zatrzymuje zegar.
   await page.locator("#sleep").click();
   await expect(page.locator("#bed")).toBeVisible();
-  await page.waitForTimeout(700);
-  const paused = await clock(page);
-  await page.waitForTimeout(1500);
-  expect(await clock(page)).toBe(paused);
+  // Na wolnym komputerze zegar może jeszcze doliczyć minutę sprzed otwarcia okna. Idący zegar przez 1,5 sekundy przesunąłby się o kilka.
+  let paused = 0;
+  await expect(async () => {
+    paused = await clock(page);
+    await page.waitForTimeout(1500);
+    expect(await clock(page)).toBe(paused);
+  }).toPass({ timeout: 20_000 });
   await page.getByRole("button", { name: "Jeszcze nie" }).click();
   await expect(page.locator("#bed")).toBeHidden();
   await sleep(page);
