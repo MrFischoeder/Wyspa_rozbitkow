@@ -3,7 +3,7 @@ import { gatherNodes, type NodeKind } from "../game/data/nodes";
 import { cellCenter, edgeEnds, fromPlan, ROOM, wallsOf } from "../game/plan";
 import type { SiteKind } from "../game/data/sites";
 import { WADE_DEPTH, type Ground } from "./field";
-import type { FieldItem } from "./fieldItems";
+import { hostOf, type FieldItem } from "./fieldItems";
 import type { House, HousePlan, Place, Position } from "../game/state";
 import type { Point } from "./hex";
 import { createHome, siteProblem, THRESHOLD, type Home, type SiteProblem } from "./home";
@@ -32,7 +32,7 @@ export interface Block extends Point {
 export type Obstacle = Block & { tree?: boolean; building?: boolean };
 
 export interface Walker {
-  /** Przesuwa punkt w zadanym kierunku. Ślizga się po przeszkodach i nie wychodzi na głęboką wodę. */
+  /** Przesuwa punkt w zadanym kierunku. Ślizga się po przeszkodach. Na głębokiej wodzie postać płynie. */
   step(from: Position, direction: Point, dt: number): Position;
   /** Najbliższa rzecz w zasięgu ręki, z którą da się coś zrobić. */
   nearest(from: Position): Target | null;
@@ -109,8 +109,9 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       // Wejście na próg i zejście z niego. W środku o tym, dokąd wolno, decydują ściany.
       if (a !== null || b !== null) return Math.abs((a ?? field.heightAt(from.x, from.z)) - (b ?? field.heightAt(to.x, to.z))) < THRESHOLD;
     }
-    const y = field.heightAt(to.x, to.z), rise = y - field.heightAt(from.x, from.z);
-    return (y > WADE_DEPTH || rise > 0) && rise <= Math.hypot(to.x - from.x, to.z - from.z) * MAX_CLIMB + 1e-6;
+    // Kto płynie, ten jest przy powierzchni, więc nierówności dna mu nie przeszkadzają.
+    const rise = Math.max(WADE_DEPTH, field.heightAt(to.x, to.z)) - Math.max(WADE_DEPTH, field.heightAt(from.x, from.z));
+    return rise <= Math.hypot(to.x - from.x, to.z - from.z) * MAX_CLIMB + 1e-6;
   };
   const obstacles: Walker["obstacles"] = (place, except = {}) => [
     ...around(place, 3).filter((o) => o.radius > 0).map((o) => ({ x: o.x, z: o.z, radius: o.radius, tree: trees.has(o.kind) })),
@@ -167,6 +168,8 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
         const door = isEntrance(item) ? doorstep(item) : item, d = Math.hypot(door.x - from.x, door.z - from.z) - (isEntrance(item) ? 0 : item.radius);
         if (d < bestDistance) { bestDistance = d; best = item; }
       }
+      // Póki z drzewa zwisa liana, najpierw zbiera się ją.
+      if (best?.kind === "tree") { const tree = best, near = around(from); return near.find((o): o is Target => o.kind === "vine" && hostOf(o, near) === tree) ?? best; }
       return best;
     },
     hazardAt: (from) => (from.level ? [] : around(from)).filter(isHazard).find((o) => Math.hypot(o.x - from.x, o.z - from.z) < HAZARD_REACH) ?? null,

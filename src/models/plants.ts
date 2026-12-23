@@ -42,12 +42,20 @@ function frond(length: number, drop: number): BufferGeometry {
 export function createJungleTree({ seed, height }: { seed: number; height: number }): BufferGeometry {
   const rng = createRng(seed);
   const parts = [part(new CylinderGeometry(0.13, 0.24, height, 5, 1, true), palette.trunkDark, { at: [0, height / 2, 0] })];
-  for (let i = 0; i < 3; i++) {
-    parts.push(part(roughen(new IcosahedronGeometry(0.95 - i * 0.12, 0), 0.18, seed + i), i === 1 ? palette.jungleLeafLight : palette.jungleLeaf, {
-      at: [(rng() - 0.5) * 0.9, height + i * 0.45, (rng() - 0.5) * 0.9], scale: [1.25, 0.75, 1.25],
+  for (let i = 0; i < 2; i++) {
+    parts.push(part(roughen(new IcosahedronGeometry(1 - i * 0.14, 0), 0.18, seed + i), i === 1 ? palette.jungleLeafLight : palette.jungleLeaf, {
+      at: [(rng() - 0.5) * 0.9, height + i * 0.6, (rng() - 0.5) * 0.9], scale: [1.25, 0.8, 1.25],
     }));
   }
   return merge(parts);
+}
+
+/** Konar o długości 1, który rośnie w górę od punktu zaczepienia i kończy się kępą liści. */
+export function createBough(): BufferGeometry {
+  return merge([
+    part(new CylinderGeometry(0.035, 0.08, 1, 3, 1, true), palette.trunkDark, { at: [0, 0.5, 0] }),
+    part(roughen(new OctahedronGeometry(0.42), 0.12, 31), palette.jungleLeafLight, { at: [0.04, 1.02, 0], scale: [1.15, 0.8, 1.15], rotate: [0.5, 0, 0.3] }),
+  ]);
 }
 
 /** Mahoń: gruby, czerwony pień z przyporami i szeroka, ruda korona, żeby było go widać z daleka. */
@@ -152,11 +160,29 @@ export function createLeafPlant({ seed }: { seed: number }): BufferGeometry {
     part(frond(0.95 + rng() * 0.25, 0.12 + rng() * 0.2), palette.bigLeaf, { at: [0, 0.12, 0], rotate: [0, (i / 6) * Math.PI * 2 + rng() * 0.3, 0.45], scale: [1, 1, 1.7] })));
 }
 
-/** Zwinięta liana, która zwisa z niskiego słupka uschniętego drzewa. */
-export function createVine(): BufferGeometry {
-  return merge([
-    part(new CylinderGeometry(0.09, 0.14, 1.7, 5), palette.trunkDark, { at: [0, 0.8, 0], rotate: [0, 0, 0.08] }),
-    ...[0, 1, 2].map((i) => part(new TorusGeometry(0.24 + i * 0.05, 0.045, 4, 9), palette.vine, { at: [0, 1.05 + i * 0.1, 0], rotate: [Math.PI / 2 + 0.25 - i * 0.2, 0, 0] })),
-    part(new CylinderGeometry(0.035, 0.035, 0.8, 4), palette.vine, { at: [0.25, 0.65, 0.08] }),
-  ]);
+/** Liany zwisające z konaru. Środek modelu jest pod lianami, a pień stoi `arm` metrów za nimi, po stronie ujemnego z. */
+export function createVine(arm: number): BufferGeometry {
+  const rng = createRng(18), top = 3.3, parts: BufferGeometry[] = [];
+  const beam = (from: readonly [number, number, number], to: readonly [number, number, number], thick: number, thin: number, color: number, sides: number) => {
+    const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2], length = Math.hypot(dx, dy, dz);
+    // Walec stoi wzdłuż osi y, więc najpierw pochylamy go do przodu, a potem obracamy w stronę końca.
+    const geometry = new CylinderGeometry(thin, thick, length + 0.04, sides, 1, true).rotateX(Math.acos(dy / length)).rotateY(Math.atan2(dx, dz));
+    parts.push(part(geometry, color, { at: [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2] }));
+  };
+  beam([0, top - 0.55, -arm], [0, top, 0.1], 0.17, 0.11, palette.trunkDark, 5);
+  beam([0, top, 0.1], [0.25, top + 0.3, 1], 0.11, 0.05, palette.trunkDark, 4);
+  parts.push(part(roughen(new IcosahedronGeometry(0.62, 0), 0.14, 19), palette.jungleLeafLight, { at: [0.28, top + 0.4, 1.15], scale: [1.25, 0.75, 1.25] }));
+  // Każda liana lekko się wygina i kończy na innej wysokości.
+  for (const [x, z, end] of [[-0.1, -0.5, 1.1], [0.06, -0.15, 0.35], [-0.05, 0.2, 0.7], [0.14, 0.55, 1.3]] as const) {
+    let from: [number, number, number] = [x * 0.4, top + 0.05 + Math.min(0, z) * 0.3 + Math.max(0, z) * 0.3, z];
+    for (let i = 1; i <= 3; i++) {
+      const to: [number, number, number] = [x + (rng() - 0.5) * 0.3, from[1] + (end - from[1]) * (i / 3), z + (rng() - 0.5) * 0.3];
+      beam(from, to, 0.08, 0.07, palette.vine, 3);
+      if (i > 1) parts.push(part(new OctahedronGeometry(0.19), palette.vine, { at: [to[0] + 0.07, to[1] + 0.12, to[2]], scale: [1, 1.5, 0.45], rotate: [0, rng() * 3, 0.5] }));
+      from = to;
+    }
+  }
+  // Pętla liany przerzucona przez konar, żeby było widać, że da się ją zdjąć.
+  parts.push(part(new TorusGeometry(0.36, 0.05, 3, 8), palette.vine, { at: [0, top - 0.3, -0.05], rotate: [0, Math.PI / 2, 0], scale: [1, 1.3, 1] }));
+  return merge(parts);
 }

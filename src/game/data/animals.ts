@@ -29,5 +29,4 @@ export const PROTECTION = {
   awakeFactor: 1.5,
   /** Przez ściany szałasu zwierzę rani słabiej. */
   shelterDamage: 0.5,
-  spearDamage: 0.5,
 };

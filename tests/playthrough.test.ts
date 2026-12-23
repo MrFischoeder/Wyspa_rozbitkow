@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { consume, craft, drink, drop, enterSite, enterZone, gather, leaveSite, lightTorch, rest, stepOn, wait, walk } from "../src/game/actions";
+import { consume, craft, drink, drop, enterSite, enterWater, enterZone, gather, hold, leaveSite, paddle, rest, stepOn, wait, walk } from "../src/game/actions";
 import { CLOCK, PER_HOUR, SLOTS } from "../src/game/data/balance";
 import { items, type ItemId } from "../src/game/data/items";
 import { hazards, type HazardKind } from "../src/game/data/hazards";
@@ -336,7 +336,9 @@ it("przypadkowe klikanie nigdy nie psuje stanu", () => {
         () => rest(state),
         () => walk(state, random() * 40),
         () => wait(state, random() * 40),
-        () => lightTorch(state),
+        () => hold(state, pick(["torch", "flashlight", "spear", "axe", null] as const)),
+        () => enterWater(state, random() < 0.3),
+        () => paddle(state, random() * 20, random() < 0.5),
         () => consume(state, pick(Object.keys(items) as ItemId[])),
         () => craft(state, pick(Object.keys(recipes) as RecipeId[])),
         () => (state.boats.length > 1 ? wait(state, 1) : placeRaft(state, pick(Object.values(raftTemplates)).plan)),
@@ -346,7 +348,7 @@ it("przypadkowe klikanie nigdy nie psuje stanu", () => {
         () => (random() < 0.2 ? dismantleStore(state, 0) : wait(state, 1)),
         () => { const plan = state.boats[0]?.plan ?? raftTemplates.small.plan, cell = Math.floor(random() * 30); return changeRaft(state, pick([setDeck(plan, cell, random() < 0.7), setStrong(plan, cell, random() < 0.7), toggleTop(plan, cell, pick(topKinds))])); },
         () => (random() < 0.2 ? dismantleRaft(state) : wait(state, 1)),
-        () => (random() < 0.2 ? { state: { ...state, inventory: [...tools, ...(["wood", "rope", "leaf", "tar", "hardwood", "sailcloth"] as const).map((id) => ({ id, quantity: 9 }))] }, events: [] } : wait(state, 1)),
+        () => (random() < 0.2 ? { state: { ...state, hand: null, inventory: [...tools, ...(["wood", "rope", "leaf", "tar", "hardwood", "sailcloth"] as const).map((id) => ({ id, quantity: 9 }))] }, events: [] } : wait(state, 1)),
         () => repairBoat(state),
         () => embark(state, { x: random() * 900, z: random() * 900 }),
         () => sail(state, random() * 30, pick([0, 8, 16])),

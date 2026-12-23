@@ -108,6 +108,10 @@ export interface GameState {
   air: number;
   /** Ile minut będzie się jeszcze palić zapalona pochodnia. */
   light: number;
+  /** Broń albo światło w ręce. Ręka jest jedna. */
+  hand: ItemId | null;
+  /** Gracz płynie wpław po morzu. */
+  swimming: boolean;
   /** Gdzie jest gracz: na mapie świata, a we wnętrzu i pod wodą względem środka tego miejsca. Null, gdy miejsce ma dopiero wskazać świat. */
   position: Position | null;
   discovered: boolean[];
@@ -152,6 +156,8 @@ export function newGame(seed: number): GameState {
     dive: null,
     air: 0,
     light: 0,
+    hand: null,
+    swimming: false,
     position: null,
     discovered: zones.map((_, id) => id === START.zone),
     health: MAX_STAT,

@@ -5,7 +5,7 @@ import { zoneAt, zoneCenter } from "../game/data/zones";
 import { builtTraits, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
 import { boatNearby, missingRaftPieces, provisionsNeeded } from "../game/sailing";
 import type { GameState, InventorySlot } from "../game/state";
-import { bagSlots, bagUsed, containersNearby, countItem, countOwned, slotsUsed, type ContainerRef, type Rejection } from "../game/turn";
+import { bagSlots, bagUsed, canHold, containersNearby, countItem, countOwned, slotsUsed, type ContainerRef, type Rejection } from "../game/turn";
 import type { Point } from "../world/hex";
 import { createChart } from "./chart";
 import { duration, rejections, useVerb } from "./hud";
@@ -35,6 +35,8 @@ export interface PanelActions {
   homeProblem(): Rejection | null;
   eat(id: ItemId): void;
   drop(id: ItemId): void;
+  /** Bierze broń albo światło do ręki. Null opróżnia rękę. */
+  hold(id: ItemId | null): void;
   /** Przekładanie rzeczy między graczem a pojemnikiem obok. */
   putAway(ref: ContainerRef, id: ItemId, quantity: number): void;
   takeOut(ref: ContainerRef, id: ItemId, quantity: number): void;
@@ -210,7 +212,23 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     if (!raft && box.items.length === 0) end.append(careful("store-raze", "Rozbierz", "Na pewno?", () => actions.dismantleStore(ref.index)));
     body.append(end, make("h3", "", `Przy sobie ${bagUsed(s)}/${bagSlots(s)}`), make("p", "lead", "Dotknij rzeczy, żeby ją przełożyć."), tiles("in", s.inventory, (id, quantity) => actions.putAway(ref, id, quantity)), make("h3", "", "Użyj albo wyrzuć"));
   };
+  /** Ręka jest jedna: broń albo światło. */
+  const drawHand = (s: GameState) => {
+    const ids = (Object.keys(items) as ItemId[]).filter((id) => canHold(s, id));
+    body.append(make("h3", "", "W ręce"));
+    if (ids.length === 0) return body.append(make("p", "lead", "Nie masz nic, co warto trzymać. Zrób pochodnię albo włócznię."));
+    const about = s.hand ? items[s.hand].hold : null;
+    body.append(make("div", "tiles hands", ...[null, ...ids].map((id) => {
+      const tile = button(`hold-${id ?? "none"}`, "", () => actions.hold(id)), count = id ? countItem(s, id) : 0;
+      tile.className = "tile";
+      tile.append(make("span", "icon", id ? items[id].icon : "✋"), make("b", "", count > 1 ? String(count) : ""), make("small", "", id ? items[id].name : "Nic"));
+      tile.setAttribute("aria-pressed", String(s.hand === id));
+      tile.setAttribute("aria-label", id ? `Weź do ręki: ${items[id].name}` : "Opróżnij rękę");
+      return tile;
+    })), make("p", "lead", about === null || about === undefined ? "Weź broń albo światło. Naraz tylko jedną rzecz." : about === "light" ? "Świeci w ciemności i odstrasza zwierzęta. Broni wtedy nie trzymasz." : `Zwierzęta ranią cię słabiej o ${Math.round((1 - about) * 100)}%. Bez światła łatwiej cię znajdą.`));
+  };
   const drawBag = (s: GameState) => {
+    drawHand(s);
     drawStores(s);
     if (s.inventory.length === 0) body.append(make("p", "lead", "Nic nie masz przy sobie."));
     s.inventory.forEach(({ id, quantity }, index) => {

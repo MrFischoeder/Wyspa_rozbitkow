@@ -1,6 +1,7 @@
-import { BufferAttribute, BufferGeometry, type Color, Color as Paint, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Sphere, Vector3 } from "three";
+import { BufferAttribute, BufferGeometry, type Color, Color as Paint, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Object3D, Sphere, Vector3 } from "three";
 import { createRng } from "../game/rng";
-import { createStump } from "../models/plants";
+import { createBough, createStump } from "../models/plants";
+import { boughsOf, stretchOf } from "./boughs";
 import { CELL, CHUNK, CHUNK_CELLS, POND, type Land } from "./field";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
@@ -21,7 +22,7 @@ const TILE = 12;
 /** Z daleka widać co trzecie drzewo, za to większe. */
 const THIN = 3, FULLER = 1.32;
 /** Od tylu metrów drzew na płycie ubywa, a na końcu zostaje ich podana część. Drobnych skał nie widać dalej niż `rocks`. */
-const FADE = { from: 150, to: 900, least: 0.2, rocks: 400 };
+const FADE = { from: 60, to: 800, least: 0.2, rocks: 400 };
 /** Dno głębiej niż tyle metrów i tak zasłania woda. */
 const HIDDEN = -2.6;
 
@@ -40,6 +41,9 @@ interface Chunk {
   close: Group | null;
   matrices: Float32Array | null;
   tints: Float32Array | null;
+  /** Konary drzew: położenia i to, od którego zaczynają się konary każdej rzeczy. */
+  boughs: Float32Array | null;
+  boughAt: Uint16Array | null;
   /** Położenie w dużych siatkach płyty: początek i liczba wierzchołków. */
   ground: [number, number] | null;
   water: [number, number] | null;
@@ -133,7 +137,7 @@ export function createLandView(land: Land): LandView {
     const soilAt: number[] = [], soilColors: number[] = [];
     for (let i = 0; i < TILE; i++) for (let j = 0; j < TILE; j++) {
       const cx = tx * TILE + i, cz = tz * TILE + j, x = cx * CHUNK, z = cz * CHUNK;
-      const chunk: Chunk = { cx, cz, items: [], close: null, matrices: null, tints: null, ground: null, water: null };
+      const chunk: Chunk = { cx, cz, items: [], close: null, matrices: null, tints: null, boughs: null, boughAt: null, ground: null, water: null };
       const near = [0, 0.5, 1].some((u) => [0, 0.5, 1].some((v) => land.blend(x + u * CHUNK, z + v * CHUNK).length > 0));
       let lowest = -9;
       if (near) {
@@ -193,20 +197,40 @@ export function createLandView(land: Land): LandView {
     batches.set(key, batch);
     return batch;
   };
-  const stumps = roomy(createStump(), 600, true);
+  // Cień korony wystarcza, a konary jest drogo liczyć dwa razy.
+  const stumps = roomy(createStump(), 600, true), boughs = roomy(createBough(), 3000, false);
   const place = (item: FieldItem, grow = 1) => {
     helper.position.set(item.x, item.y - 0.05, item.z);
     helper.rotation.set(0, item.turn, 0);
     helper.scale.setScalar(item.scale * grow);
+    if (item.kind === "tree") helper.scale.y *= stretchOf(item.id);
     helper.updateMatrix();
     return helper.matrix;
   };
+  const limb = new Object3D(), whole = new Matrix4();
+  /** Położenia konarów względem drzewa. */
+  const limbsOf = (tree: FieldItem) => boughsOf(tree.id).map(({ height, length, angle, lean }) => {
+    limb.position.set(0, height, 0);
+    limb.rotation.set(lean, angle, 0, "YXZ");
+    limb.scale.setScalar(length);
+    limb.updateMatrix();
+    return limb.matrix.clone();
+  });
   const gone = (item: FieldItem) => removed.has(item.id) || covered.has(item.id);
 
   const prepare = (chunk: Chunk) => {
     chunk.matrices = new Float32Array(chunk.items.length * 16);
     chunk.tints = new Float32Array(chunk.items.length * 3);
-    chunk.items.forEach((item, i) => { place(item).toArray(chunk.matrices!, i * 16); itemTint(item, color).toArray(chunk.tints!, i * 3); });
+    chunk.boughAt = new Uint16Array(chunk.items.length + 1);
+    const found: number[] = [];
+    chunk.items.forEach((item, i) => {
+      const matrix = place(item);
+      matrix.toArray(chunk.matrices!, i * 16);
+      itemTint(item, color).toArray(chunk.tints!, i * 3);
+      if (item.kind === "tree") for (const one of limbsOf(item)) found.push(...whole.multiplyMatrices(matrix, one).elements);
+      chunk.boughAt![i + 1] = found.length / 16;
+    });
+    chunk.boughs = new Float32Array(found);
   };
   const markTile = ({ cx, cz }: Chunk) => { const tile = tiles.get(tileOf(cx, cz)); if (tile) tile.dirty = true; };
   const build = (chunk: Chunk) => {
@@ -232,7 +256,7 @@ export function createLandView(land: Land): LandView {
   };
   const discard = (chunk: Chunk) => {
     tiles.get(tileOf(chunk.cx, chunk.cz))!.old.push(chunk.close!);
-    chunk.close = chunk.matrices = chunk.tints = null;
+    chunk.close = chunk.matrices = chunk.tints = chunk.boughs = chunk.boughAt = null;
     markTile(chunk);
   };
   const reindex = (mesh: Mesh, among: Iterable<Chunk>, part: "ground" | "water") => {
@@ -298,6 +322,12 @@ export function createLandView(land: Land): LandView {
     mesh.instanceMatrix.array.set(chunk.matrices!.subarray(i * 16, i * 16 + 16), to * 16);
     mesh.instanceColor!.array.set(chunk.tints!.subarray(i * 3, i * 3 + 3), to * 3);
   };
+  const pushBoughs = (chunk: Chunk, i: number) => {
+    const start = chunk.boughAt![i]!, end = chunk.boughAt![i + 1]!, room = boughs.instanceMatrix.count - boughs.count;
+    if (end === start || room < end - start) return;
+    boughs.instanceMatrix.array.set(chunk.boughs!.subarray(start * 16, end * 16), boughs.count * 16);
+    for (let n = start; n < end; n++) boughs.instanceColor!.array.set(chunk.tints!.subarray(i * 3, i * 3 + 3), boughs.count++ * 3);
+  };
   return {
     object,
     add(items) {
@@ -346,7 +376,7 @@ export function createLandView(land: Land): LandView {
     update(player, camera, forward, halfAngle) {
       const flat = Math.hypot(forward.x, forward.z) || 1, fx = forward.x / flat, fz = forward.z / flat, limit = Math.cos(Math.min(Math.PI, halfAngle));
       for (const { near, far } of batches.values()) { near.count = 0; if (far) far.count = 0; }
-      stumps.count = 0;
+      stumps.count = boughs.count = 0;
       for (const { center, distant } of tiles.values()) {
         const away = Math.max(0, Math.hypot(center.x - player.x, center.z - player.z) - CHUNK * TILE * 0.5), share = 1 - (1 - FADE.least) * smoothstep(FADE.from, FADE.to, away);
         for (const [kind, { mesh, count }] of distant) {
@@ -363,13 +393,15 @@ export function createLandView(land: Land): LandView {
           const cut = removed.has(item.id), distance = Math.hypot(item.x - player.x, item.z - player.z);
           if (cut) { if (isTree(item) && distance < 120) push(stumps, chunk, i); return; }
           if (distance > batch.range) return;
-          // To, co rzuca cień w kadr, rysujemy zawsze, nawet za plecami.
-          if (distance < SHADED) return push(batch.near, chunk, i);
-          const dx = item.x - camera.x, dz = item.z - camera.z;
-          if ((dx * fx + dz * fz) / Math.hypot(dx, dz) > limit) push(distance < NEAR ? batch.near : batch.far ?? batch.near, chunk, i);
+          const dx = item.x - camera.x, dz = item.z - camera.z, depth = Math.hypot(dx, dz);
+          // Korona wystaje daleko poza pień, więc blisko kamery bierzemy szerszy kadr.
+          const seen = depth < 14 || (dx * fx + dz * fz) / depth > limit;
+          // To, co rzuca cień w kadr, rysujemy zawsze, nawet za plecami. Konary cienia nie rzucają.
+          if (distance < NEAR) { if (seen || distance < SHADED) push(batch.near, chunk, i); if (seen) pushBoughs(chunk, i); }
+          else if (seen) push(batch.far ?? batch.near, chunk, i);
         });
       }
-      for (const mesh of [stumps, ...[...batches.values()].flatMap(({ near, far }) => (far ? [near, far] : [near]))]) {
+      for (const mesh of [stumps, boughs, ...[...batches.values()].flatMap(({ near, far }) => (far ? [near, far] : [near]))]) {
         mesh.visible = mesh.count > 0;
         // Do karty wysyłamy tylko użytą część bufora.
         for (const [attribute, size] of [[mesh.instanceMatrix, 16], [mesh.instanceColor!, 3]] as const) {
@@ -388,6 +420,11 @@ export function createLandView(land: Land): LandView {
     single(item) {
       const variants = modelsOf(item.kind), mesh = new Mesh(variants[item.id % variants.length]!.near, leaves);
       place(item).decompose(mesh.position, mesh.quaternion, mesh.scale);
+      if (item.kind === "tree") {
+        const limbs = limbsOf(item), twigs = new InstancedMesh(boughs.geometry, leaves, limbs.length);
+        limbs.forEach((one, i) => twigs.setMatrixAt(i, one));
+        mesh.add(twigs);
+      }
       return mesh;
     },
   };

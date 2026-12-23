@@ -18,10 +18,10 @@ export type Rejection =
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "missingTools" | "needsAxe" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
-  | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "notDark" | "alreadyLit"
+  | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "swimming" | "cantHold"
   | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse";
 
-export type DamageCause = HazardKind | "dark" | "sea" | "drowning" | "animal" | "storm" | "hunger" | "thirst";
+export type DamageCause = HazardKind | "dark" | "sea" | "drowning" | "worn" | "animal" | "storm" | "hunger" | "thirst";
 
 /** Co się wydarzyło. Grafika i interfejs tylko na to reagują. */
 export type GameEvent =
@@ -32,6 +32,9 @@ export type GameEvent =
   | { type: "siteLeft"; site: number }
   /** Zapala się następna pochodnia. */
   | { type: "torchLit"; left: number }
+  /** Woda zgasiła pochodnię. */
+  | { type: "torchSoaked" }
+  | { type: "held"; itemId: ItemId | null }
   | { type: "lightLow"; minutes: number }
   | { type: "lightOut" }
   | { type: "itemFound"; itemId: ItemId; quantity: number; regrowDays?: number }

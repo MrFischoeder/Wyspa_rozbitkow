@@ -1,4 +1,5 @@
 import { DIVE, LIGHT, PER_HOUR, SMALL_JOB, STARVING, type Effort } from "./data/balance";
+import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { attackAwake, moveClock } from "./day";
 import { changeStat, countItem, damage, drain, isNight, removeItem, type Rejection, type TurnResult } from "./effects";
@@ -13,13 +14,14 @@ export const energyCost = (minutes: number, effort: Effort) => (PER_HOUR[effort]
  * Wykonuje akcję na kopii stanu. Akcja może zwrócić powód odmowy:
  * wtedy stan zostaje bez zmian i nic nie kosztuje.
  *
- * Pod wodą wolno tylko to, co ma znacznik `underwater`.
+ * Pod wodą i wpław wolno tylko to, co ma znacznik `underwater`.
  * Ciężkiej pracy nie da się zacząć o pustym żołądku ani bez wody, a żadnej większej bez energii.
  */
 export function takeTurn(state: GameState, { minutes, effort = "light", underwater = false }: { minutes: number; effort?: Effort; underwater?: boolean }, action: (turn: TurnResult) => Rejection | void): TurnResult {
   const reject = (reason: Rejection): TurnResult => ({ state, events: [{ type: "actionRejected", reason }] });
   if (state.status !== "playing") return reject("gameOver");
   if (state.dive && !underwater) return reject("underwater");
+  if (state.swimming && !underwater) return reject("swimming");
   if (effort === "hard" && state.hunger <= 0) return reject("tooHungry");
   if (effort === "hard" && state.thirst <= 0) return reject("tooThirsty");
   const cost = energyCost(minutes, effort);
@@ -31,18 +33,22 @@ export function takeTurn(state: GameState, { minutes, effort = "light", underwat
   if (turn.state.status !== "playing") return turn;
   const reason = action(turn);
   if (reason) return reject(reason);
+  // Rzecz, której gracz już nie ma, znika też z ręki.
+  if (turn.state.hand && !canHold(turn.state, turn.state.hand)) turn.state.hand = null;
   return turn;
 }
 
-/** Czy w ciemnym wnętrzu cokolwiek widać. */
-export const hasLight = (state: GameState) => state.light > 0 || countItem(state, "flashlight") > 0;
+/** Czy gracz ma tę rzecz i może ją trzymać. Zapalonej pochodni nie ma już w ekwipunku. */
+export const canHold = (state: GameState, id: ItemId) => items[id].hold !== undefined && (countItem(state, id) > 0 || (id === "torch" && state.light > 0));
+/** Czy gracz trzyma w ręce coś, co świeci. */
+export const hasLight = (state: GameState) => state.hand === "flashlight" || (state.hand === "torch" && state.light > 0);
 
-/** Pochodnia pali się we wnętrzach, a nocą także pod gołym niebem. We wnętrzu po zgaśnięciu od razu zapala się następna. */
+/** Pochodnia w ręce pali się tylko w ciemności: we wnętrzach i nocą na lądzie. Po zgaśnięciu od razu zapala się następna. */
 export function burnLight(turn: TurnResult, minutes: number): void {
   const { state } = turn, before = state.light;
-  if ((state.site === null && (!isNight(state) || state.sailing !== null || state.light <= 0)) || countItem(state, "flashlight") > 0) return;
+  if (state.hand !== "torch" || state.swimming || (state.site === null && (!isNight(state) || state.sailing !== null))) return;
   state.light -= minutes;
-  while (state.site !== null && state.light <= 0 && removeItem(turn, "torch", 1)) {
+  while (state.light <= 0 && removeItem(turn, "torch", 1)) {
     state.light += LIGHT.torch;
     turn.events.push({ type: "torchLit", left: countItem(state, "torch") });
   }

@@ -9,15 +9,14 @@ import { weathers } from "../game/data/weather";
 import { islands, zoneAt } from "../game/data/zones";
 import type { NightRisk } from "../game/night";
 import type { GameState } from "../game/state";
-import { airLeft, bagSlots, bagUsed, canBreathe, countItem, hasLight, isNight, type GameEvent, type Rejection } from "../game/turn";
+import { airLeft, bagSlots, bagUsed, canBreathe, canHold, countItem, hasLight, isNight, type GameEvent, type Rejection } from "../game/turn";
 import { wreckAt } from "../game/data/wrecks";
 
 export const rejections: Partial<Record<Rejection, string>> = {
   tooHungry: "Nie masz siły z głodu. Najpierw coś zjedz.",
   tooThirsty: "Nie masz siły z pragnienia. Najpierw się napij.",
   tooTired: "Nie masz już sił. Prześpij się, odpocznij albo coś zjedz.",
-  notDark: "Jest jasno, szkoda pochodni.",
-  alreadyLit: "Masz już światło.",
+  swimming: "Tego nie zrobisz w wodzie. Najpierw wyjdź na brzeg.",
   inventoryFull: "Nie masz na to miejsca. Schowaj coś do skrzyni, zrób plecak albo wyrzuć.",
   farFromStore: "Trzeba stać przy pojemniku.",
   storeFull: "Pojemnik jest pełny.",
@@ -48,7 +47,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
 };
 export const causes = {
   snake: hazards.snake.name, spider: hazards.spider.name, dartTrap: hazards.dartTrap.name, brokenFloor: hazards.brokenFloor.name, mine: hazards.mine.name, jellyfish: hazards.jellyfish.name, shark: hazards.shark.name,
-  dark: "upadek w ciemności", animal: "dzikie zwierzę", sea: "zatonięcie tratwy", drowning: "utonięcie", storm: "burza", hunger: "głód", thirst: "pragnienie",
+  dark: "upadek w ciemności", animal: "dzikie zwierzę", sea: "zatonięcie tratwy", drowning: "utonięcie", worn: "utonięcie z braku sił", storm: "burza", hunger: "głód", thirst: "pragnienie",
 } as const;
 
 /** Tekst dla gracza albo null, gdy zdarzenia nie trzeba ogłaszać. */
@@ -60,6 +59,8 @@ export function describe(event: GameEvent): string | null {
     case "tankOpened": return `🧯 Otwierasz butlę: ${DIVE.tank} s powietrza. ${event.left > 0 ? `Zostało butli: ${event.left}` : "To ostatnia!"}`;
     case "airLow": return `🫧 Powietrza na ${event.seconds} s. Wypływaj!`;
     case "torchLit": return `🔥 Zapalasz pochodnię. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatnia!"}`;
+    case "torchSoaked": return "💦 Woda zgasiła pochodnię.";
+    case "held": return event.itemId ? `✊ W ręce: ${items[event.itemId].icon} ${items[event.itemId].name.toLowerCase()}` : "Masz pustą rękę.";
     case "lightLow": return `Pochodnia zaraz zgaśnie: ${event.minutes} min.`;
     case "lightOut": return "🌑 Nie masz światła! Zrób pochodnię: 1 drewno i 1 liść.";
     case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}${event.regrowDays ? ` · ${event.itemId === "fish" ? "ryby wrócą" : "odrośnie"} za ${event.regrowDays} dni` : ""}`;
@@ -72,7 +73,7 @@ export function describe(event: GameEvent): string | null {
     case "consumed": return `${items[event.itemId].restores?.hunger ? "Zjedzone" : "Użyte"}: ${items[event.itemId].name}`;
     case "attacked": return `Nocny atak: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}! Zdrowie −${event.amount}`;
     case "attackAvoided": return `Nocą krążyło tu zwierzę: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}. Obóz je odstraszył.`;
-    case "damaged": return event.cause === "animal" ? null : event.cause === "drowning" ? `Brakuje ci powietrza! Zdrowie −${event.amount}` : event.cause === "dark" ? `Potykasz się w ciemności! Zdrowie −${event.amount}` : event.cause in hazards ? `${hazards[event.cause as HazardKind].icon} ${hazards[event.cause as HazardKind].message} Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
+    case "damaged": return event.cause === "animal" ? null : event.cause === "worn" ? `Brak sił, toniesz! Zdrowie −${Math.ceil(event.amount)}` : event.cause === "drowning" ? `Brakuje ci powietrza! Zdrowie −${event.amount}` : event.cause === "dark" ? `Potykasz się w ciemności! Zdrowie −${event.amount}` : event.cause in hazards ? `${hazards[event.cause as HazardKind].icon} ${hazards[event.cause as HazardKind].message} Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
     case "rested": return `💤 Odpoczynek: energia +${Math.round(event.energy)}${event.health >= 1 ? `, zdrowie +${Math.round(event.health)}` : ""}`;
     case "itemDropped": return `Wyrzucone: ${items[event.itemId].name}`;
     case "itemCrafted": return `${items[event.itemId].icon} Gotowe: ${items[event.itemId].name}`;
@@ -98,13 +99,13 @@ export function describe(event: GameEvent): string | null {
 }
 
 /** Ostrzeżenie na noc: kto grasuje, jak duże jest ryzyko i czego brakuje obozowi. */
-export function describeRisk({ animal, atSea, chance, shelter, campfire, spear, indoors }: NightRisk): string {
+export function describeRisk({ animal, atSea, chance, shelter, campfire, weapon, indoors }: NightRisk): string {
   if (atSea) return "Na wodzie zwierzęta ci nie grożą.";
   if (indoors) return "Dom jest zamknięty. Nic tu nie wejdzie.";
   if (chance === 0) return "Ogień i schronienie odstraszą zwierzęta. Tu jest bezpiecznie.";
   const level = chance >= 50 ? "duże" : chance >= 20 ? "średnie" : "małe";
   const missing = shelter ? "Obok nie ma ogniska." : campfire ? "Obok nie ma schronienia." : "Obok nie ma schronienia ani ogniska.";
-  return `${missing} ${animals[animal].icon} ${animals[animal].name} może zaatakować, ryzyko ${level}.${spear ? " Masz włócznię, więc zrani słabiej." : ""}`;
+  return `${missing} ${animals[animal].icon} ${animals[animal].name} może zaatakować, ryzyko ${level}.${weapon ? ` Masz broń (${items[weapon].icon} ${items[weapon].name.toLowerCase()}), więc zrani słabiej.` : ""}`;
 }
 
 /** Jak nazwać użycie rzeczy, która coś przywraca. */
@@ -113,8 +114,8 @@ export const useVerb = (id: ItemId) => (items[id].restores?.hunger ? "Zjedz" : i
 /** Od tej wartości głód, pragnienie i energia świecą na czerwono. */
 const LOW = 25;
 
-/** Czy pochodnię z ekwipunku można teraz zapalić dotknięciem. We wnętrzach zapala się sama. */
-export const canLight = (state: GameState) => isNight(state) && !hasLight(state) && state.site === null && state.sailing === null && countItem(state, "torch") > 0;
+/** Czy jest ciemno, a gracz ma przy sobie światło, którego nie trzyma. */
+export const canLight = (state: GameState) => (isNight(state) || state.site !== null) && !hasLight(state) && state.sailing === null && !state.swimming && (canHold(state, "torch") || canHold(state, "flashlight"));
 
 /** Czas trwania dla gracza, np. „45 min” albo „3 godz.”. */
 export const duration = (minutes: number) => (minutes >= 60 ? `${(Math.round(minutes / 30) / 2).toLocaleString("pl")} godz.` : `${minutes} min`);
@@ -133,7 +134,7 @@ export interface Hud {
   setNotice(text: string): void;
 }
 
-export function createHud(find: (id: string) => HTMLElement, onUse: (id: ItemId) => void): Hud {
+export function createHud(find: (id: string) => HTMLElement, onUse: (id: ItemId) => void, onHold: (id: ItemId | null) => void): Hud {
   const action = find("action") as HTMLButtonElement;
   let shown: string | undefined, bag = "";
   return {
@@ -157,7 +158,7 @@ export function createHud(find: (id: string) => HTMLElement, onUse: (id: ItemId)
         find("breath").classList.toggle("tank", !lungs);
       }
       // Ekwipunek odświeżamy tylko po zmianie, żeby nie podmieniać przycisku pod palcem.
-      const torch = canLight(state), contents = `${JSON.stringify(state.inventory)}${torch}`, used = bagUsed(state), slots = bagSlots(state);
+      const { hand } = state, contents = `${JSON.stringify(state.inventory)}${hand}`, used = bagUsed(state), slots = bagSlots(state);
       if (contents === bag) return;
       bag = contents;
       const room = document.createElement("span");
@@ -165,18 +166,20 @@ export function createHud(find: (id: string) => HTMLElement, onUse: (id: ItemId)
       room.textContent = `${slots > SLOTS.pockets ? "🎒" : "✋"} ${used}/${slots}`;
       room.setAttribute("role", "img");
       room.setAttribute("aria-label", `Zajęte miejsca: ${used} z ${slots}`);
-      find("bag").replaceChildren(...state.inventory.filter(({ id }) => id !== "backpack").map(({ id, quantity }) => {
-        const { name, icon, restores } = items[id], verb = restores ? useVerb(id) : id === "torch" && torch ? "Zapal" : null;
+      // Ostatniej zapalonej pochodni nie ma już w ekwipunku, ale dalej jest w ręce.
+      const burning = hand === "torch" && countItem(state, "torch") === 0 ? [{ id: hand, quantity: 0 }] : [];
+      find("bag").replaceChildren(...[...burning, ...state.inventory.filter(({ id }) => id !== "backpack")].map(({ id, quantity }) => {
+        const { name, icon, restores, hold } = items[id], held = id === hand, verb = restores ? useVerb(id) : hold === undefined ? null : held ? "Opuść" : "Weź do ręki";
         const slot = document.createElement(verb ? "button" : "span");
-        slot.className = "slot";
+        slot.className = held ? "slot held" : "slot";
         slot.title = name;
         slot.dataset.item = id;
         slot.setAttribute("aria-label", `${verb ? `${verb}: ` : ""}${name}, sztuk: ${quantity}`);
         if (!verb) slot.setAttribute("role", "img");
         const count = document.createElement("b");
-        count.textContent = String(quantity);
+        count.textContent = quantity > 0 ? String(quantity) : "";
         slot.append(icon, count);
-        if (verb) slot.addEventListener("click", () => onUse(id));
+        if (verb) slot.addEventListener("click", () => (hold === undefined ? onUse(id) : onHold(held ? null : id)));
         return slot;
       }), room);
     },

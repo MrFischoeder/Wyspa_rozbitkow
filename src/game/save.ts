@@ -8,11 +8,11 @@ import { wreckKey, wrecks } from "./data/wrecks";
 import { zoneCenter, zones } from "./data/zones";
 import { affordable, builtTraits, cargoSlots, COLS, deckAt, finished, raftCost, raftPieces, raftProblem, raftTemplates, ROWS, seaworthy, tidyRaft, toggleTop, topKinds, traitsOf } from "./raftPlan";
 import { allEdges, GRID, piecesOf, planProblem, tidy } from "./plan";
-import { slotsUsed } from "./effects";
+import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -41,7 +41,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -54,6 +54,13 @@ const withDiving = (old: unknown) => (isRecord(old) ? { ...old, dive: null, air:
 
 /** Od wersji 14 są pojemniki i ładunek na tratwie. Kto miał więcej, niż teraz uniesie, zachowuje wszystko, ale nic nowego nie podniesie. */
 const withStores = (old: unknown) => (isRecord(old) && Array.isArray(old.boats) ? { ...old, stores: [], boats: old.boats.map((boat) => (isRecord(boat) ? { ...boat, cargo: [] } : boat)) } : null);
+
+/** Od wersji 15 światło i broń trzeba trzymać w ręce. Gracz dostaje do ręki to, co działało dotąd samo. */
+function withHand(old: unknown): unknown {
+  if (!isRecord(old) || !Array.isArray(old.inventory)) return null;
+  const has = (id: ItemId) => (old.inventory as unknown[]).some((slot) => isRecord(slot) && slot.id === id);
+  return { ...old, swimming: false, hand: has("flashlight") ? "flashlight" : Number(old.light) > 0 ? "torch" : has("spear") ? "spear" : null };
+}
 
 /** Dawne typy łodzi: wytrzymałość kadłuba i plan, w który się zamieniają. */
 const oneSail = toggleTop(raftTemplates.small.plan, deckAt(1, 4), "sail");
@@ -204,6 +211,8 @@ function isPlayableState(value: unknown): value is GameState {
     (value.dive === null || (value.sailing !== null && isRecord(value.dive) && isInt(value.dive.wreck, 0, wrecks.length - 1) && isNumber(value.dive.y, -100, 0) && isNumber(value.dive.breath, -1, DIVE.lungs) && isPosition(value.dive.from))) &&
     isNumber(value.air, 0, DIVE.tank) &&
     isNumber(value.light, 0, LIGHT.torch) &&
+    (value.hand === null || (typeof value.hand === "string" && Object.hasOwn(items, value.hand) && canHold(value as unknown as GameState, value.hand as ItemId))) &&
+    (value.swimming === false || (value.swimming === true && value.sailing === null && value.site === null)) &&
     (value.position === null || isPosition(value.position)) &&
     isNumber(value.minute, 0, 24 * 60) && value.minute !== 24 * 60 &&
     isNumber(value.health, 0, MAX_STAT) && value.health !== 0 &&

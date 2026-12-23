@@ -35,16 +35,16 @@ describe("wchodzenie i światło", () => {
   it("pochodnia pali się tylko w środku, a po niej od razu następna", () => {
     const outside = walk(game({ light: 40, inventory: torches(1) }), 30).state;
     expect(outside).toMatchObject({ light: 40, inventory: torches(1) });
-    const next = walk(game({ site: 0, light: 10, inventory: torches(1) }), 15);
+    const next = walk(game({ hand: "torch", site: 0, light: 10, inventory: torches(1) }), 15);
     expect(next.state).toMatchObject({ light: LIGHT.torch - 5, inventory: [] });
     expect(eventsOf(next, "torchLit")).toEqual([{ type: "torchLit", left: 0 }]);
-    expect(eventsOf(walk(game({ site: 0, light: LIGHT.low + 2, inventory: [] }), 5), "lightLow")).toEqual([{ type: "lightLow", minutes: LIGHT.low - 3 }]);
-    const out = walk(game({ site: 0, light: 3, inventory: [] }), 5);
+    expect(eventsOf(walk(game({ hand: "torch", site: 0, light: LIGHT.low + 2, inventory: [] }), 5), "lightLow")).toEqual([{ type: "lightLow", minutes: LIGHT.low - 3 }]);
+    const out = walk(game({ hand: "torch", site: 0, light: 3, inventory: [] }), 5);
     expect(out.state.light).toBe(0);
     expect(eventsOf(out, "lightOut")).toHaveLength(1);
   });
   it("latarka świeci bez końca i oszczędza pochodnie", () => {
-    const state = walk(game({ site: 0, light: 20, inventory: [{ id: "flashlight", quantity: 1 }, ...torches(1)] }), 60).state;
+    const state = walk(game({ hand: "flashlight", site: 0, light: 20, inventory: [{ id: "flashlight", quantity: 1 }, ...torches(1)] }), 60).state;
     expect(state.light).toBe(20);
     expect(hasLight(state)).toBe(true);
   });
@@ -53,12 +53,12 @@ describe("wchodzenie i światło", () => {
     expect(falls.length / 1000).toBeGreaterThan((DARK.chance - 4) / 100);
     expect(falls.length / 1000).toBeLessThan((DARK.chance + 4) / 100);
     expect(falls.every((f) => f.cause === "dark" && f.amount >= DARK.minDamage && f.amount <= DARK.maxDamage)).toBe(true);
-    for (const rng of seeds(50)) expect(walk(game({ site: 0, light: 60, rng }), 1).state.health).toBe(100);
+    for (const rng of seeds(50)) expect(walk(game({ hand: "torch", site: 0, light: 60, rng }), 1).state.health).toBe(100);
   });
 });
 
 describe("życie we wnętrzu", () => {
-  const inside = game({ zone: 1, site: 1, light: 60, inventory: [{ id: "wood", quantity: 30 }, { id: "leaf", quantity: 20 }, { id: "rope", quantity: 5 }, { id: "stone", quantity: 5 }] });
+  const inside = game({ hand: "torch", zone: 1, site: 1, light: 60, inventory: [{ id: "wood", quantity: 30 }, { id: "leaf", quantity: 20 }, { id: "rope", quantity: 5 }, { id: "stone", quantity: 5 }] });
   it("rzeczy z wnętrza nie mylą się z rzeczami na heksie", () => {
     const state = gather(inside, { id: 4, kind: "altar" }).state;
     expect(state.gathered).toEqual({ 101: [4] });
@@ -69,7 +69,7 @@ describe("życie we wnętrzu", () => {
     expect(rejection(craft(inside, "shelter"))).toBe("insideSite");
     expect(rejection(enterZone(inside, 0))).toBe("insideSite");
     expect(rejection(drink(inside))).toBe("noFreshWater");
-    expect(rejection(placeRaft(game({ site: 0, light: 9, inventory: [{ id: "axe", quantity: 1 }] }), raftTemplates.small.plan))).toBe("notOnBeach");
+    expect(rejection(placeRaft(game({ hand: "torch", site: 0, light: 9, inventory: [{ id: "axe", quantity: 1 }] }), raftTemplates.small.plan))).toBe("notOnBeach");
   });
   it("obóz z heksu nie chroni w środku, za to burza nie sięga", () => {
     const camp = [nearby("shelter"), nearby("campfire")];

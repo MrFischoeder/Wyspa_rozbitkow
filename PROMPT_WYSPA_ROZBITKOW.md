@@ -323,6 +323,21 @@ Jak to działa od v0.15.0:
 - Chodzenie w burzy nie rani, bo dawniej karą było samo przejście na inny heks. Burza nadal szkodzi nocą bez schronienia i niszczy łodzie.
 - W starych zapisach budowle, łodzie i ekwipunek zostają, a zebrane rzeczy na heksach odrastają.
 
+### Konary, liany, rzecz w ręce i pływanie (decyzja właściciela, v0.18.0, zrobione)
+
+- Każde drzewo ma własny, losowy układ konarów i inną smukłość. Układ wynika z numeru drzewa, więc jest zawsze ten sam.
+- Liany zwisają z konaru drzewa. Póki wiszą, najpierw zbiera się je, a dopiero potem można ściąć drzewo.
+- Gracz ma jedną rękę na rzeczy: bierze do niej broń (włócznia, topór, nóż) albo światło (pochodnia, latarka). Wybiera się ją w zakładce „Ekwipunek” albo dotknięciem na górnym pasku.
+- Światło działa tylko w ręce. Pochodnia zapala się sama, gdy jest ciemno, a po wypaleniu od razu zapala się następna. Przy wejściu do jaskini albo ruin gracz sam bierze światło, jeśli je ma.
+- Broń w ręce zmniejsza rany od zwierząt: włócznia o połowę, topór o 15%, nóż o 10%. Śpiący sięga po najlepszą broń, jaką ma przy sobie.
+- Z plaży można wejść do morza i popłynąć wpław, z płetwami szybciej. Sił starcza na około 400 metrów, w burzy na połowę. Kto opadnie z sił, tonie. Na inną wyspę dalej potrzebna jest tratwa.
+- W wodzie pochodnia gaśnie, nie da się jeść, pracować ani spać, a zwierzęta nie atakują.
+- Pomiar: automat, który zna mapę, wygrywa 90 gier na 100 (z obozem 94), najczęściej 10.-12. dnia.
+
+### Zużywanie się narzędzi (decyzja właściciela, na przyszłość)
+
+Narzędzia mają się zużywać. Do ustalenia: ile wytrzymuje każde z nich i czy da się je naprawić.
+
 ### Wielkie ruiny (decyzja właściciela, na przyszłość)
 
 Ruiny mają być dużo większe i dużo wyższe niż postać: 60-100 m długości i 20 m wysokości. Bunkry mogą być trochę mniejsze. Kolejność względem pojemników i plecaka do ustalenia z właścicielem.

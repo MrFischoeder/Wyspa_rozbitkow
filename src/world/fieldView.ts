@@ -1,6 +1,7 @@
 import { AmbientLight, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer } from "three";
 import { createCastaway, type DivingGear, type LightSource } from "../models/objects";
 import { doorstep, isEntrance, type Block, type Walker } from "./walker";
+import type { ItemId } from "../game/data/items";
 import type { AnimalId } from "../game/data/animals";
 import type { GameState, HousePlan, Place, Position, Raft, RaftPlan } from "../game/state";
 import { standHouse, wholeHouse, type HouseMesh } from "./houseMesh";
@@ -11,7 +12,7 @@ import { builtTraits } from "../game/raftPlan";
 import { lie } from "./shore";
 import { createCampView } from "./campView";
 import { daylightAt, type Daylight } from "./daylight";
-import type { Land } from "./field";
+import { WADE_DEPTH, type Land } from "./field";
 import { createLandView, type LandView } from "./landMesh";
 import type { FieldItem } from "./fieldItems";
 import type { Interior } from "./interior";
@@ -33,8 +34,8 @@ export interface World {
 }
 
 export interface FieldView {
-  /** Światło w ręce gracza. Świeci tylko we wnętrzach. */
-  setLight(light: LightSource | null): void;
+  /** Co gracz trzyma w ręce i czy to teraz świeci. */
+  setHand(id: ItemId | null, lit: boolean): void;
   /** Dokłada rzeczy z kolejnego heksu i chowa te już zebrane. */
   populate(items: readonly FieldItem[], gathered: readonly number[]): void;
   /** Przywraca rzeczy, które odrosły. */
@@ -54,7 +55,7 @@ export interface FieldView {
   /** Łódź pod graczem, wołane co klatkę na morzu. */
   sail(raft: Raft, voyage: Voyage): void;
   /** Sprzęt nurka i łódź czekająca na górze. Wołane przed `enter` i po każdej zmianie ekwipunku. */
-  setDiving(boat: Raft, gear: DivingGear): void;
+  setDiving(boat: Raft | null, gear: DivingGear): void;
   /** Rysuje klatkę. Pod wodą `player.y` to głębokość. `moved` to droga przebyta od poprzedniej klatki. */
   render(now: number, dt: number, player: Position & { y?: number }, moved: number): void;
   /** Nocny atak: zwierzę wybiega z ciemności i skacze na gracza. */
@@ -122,7 +123,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
 
   const camp = createCampView();
   scene.add(camp.object);
-  let carried: LightSource | null = null;
+  let carried: LightSource | null = null, inHand = "", floating = false;
   const archipelago: LandView = createLandView(isles);
   scene.add(archipelago.object);
   let deep: DiveMesh | null = null, diving: { boat: Raft | null; gear: DivingGear } = { boat: null, gear: { snorkel: false, tank: false, fins: false } }, tilt = 0, depthBefore = 0;
@@ -234,6 +235,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       if (deep) land!.add(deep.object);
       else castaway.dryOff();
       castaway.group.rotation.x = tilt = 0;
+      floating = false;
       if (field.place !== "land") leaveShip();
       sky.object.visible = field.place !== "site" && field.place !== "dive";
       blob.visible = field.place !== "dive";
@@ -246,10 +248,12 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       Object.assign(last, player);
     },
     setBackpack: (on) => castaway.carry(on),
-    setLight(light) {
-      if (light === carried) return;
-      carried = light;
-      castaway.hold(light);
+    setHand(id, lit) {
+      const now = `${id}${lit}`;
+      if (now === inHand) return;
+      inHand = now;
+      carried = lit && (id === "torch" || id === "flashlight") ? id : null;
+      castaway.hold(id, lit);
     },
     setCamp(state, blocks) {
       camp.show(field, state, walker.footing);
@@ -339,6 +343,15 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         for (const { home, made } of houses) made.reveal(home.cellAt(player) >= 0 && home.floorAt(player) !== null ? player : null, yaw);
       }
       stood = y;
+      // Na głębokiej wodzie postać płynie po powierzchni.
+      const afloat = field.place === "land" && !ship && field.heightAt(player.x, player.z) < WADE_DEPTH;
+      if (floating && !afloat) {
+        castaway.dryOff();
+        castaway.group.rotation.x = tilt = 0;
+      }
+      if (floating !== afloat) blob.visible = !afloat && field.place !== "dive";
+      floating = afloat;
+      if (afloat) y = waveAt(player.x, player.z, waterTime.value) - 0.12;
       const sailor = { x: player.x, z: player.z };
       if (ship) {
         const { voyage: { heading, speed }, mesh, helm: { deck, along, aside } } = ship, still = reducedMotion();
@@ -418,11 +431,22 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         depthBefore = y;
         const behind = turned + Math.PI - yaw, turn = Math.atan2(Math.sin(behind), Math.cos(behind));
         if (sideways > 0.001 && Math.abs(turn) < 2.2) yaw += turn * Math.min(1, dt * 0.9) * Math.min(1, sideways / dt / 3);
-      } else if (moved > 0.001 && !ship) {
-        const facing = Math.atan2(player.x - last.x, player.z - last.z);
-        if (Number.isFinite(facing) && last.x !== Infinity) turnTo(facing, Math.min(1, dt * 12));
-        stride += moved * 2.6;
-        castaway.pose(stride);
+      } else if ((moved > 0.001 || afloat) && !ship) {
+        const facing = Math.atan2(player.x - last.x, player.z - last.z), moving = moved > 0.001;
+        if (moving && Number.isFinite(facing) && last.x !== Infinity) turnTo(facing, Math.min(1, dt * (afloat ? 6 : 12)));
+        if (afloat) {
+          // W ruchu postać leży na wodzie, a w miejscu utrzymuje się na niej prawie pionowo, z głową nad powierzchnią.
+          tilt += ((moving ? 1.3 : 0.25) - tilt) * Math.min(1, dt * 4);
+          const turned = castaway.group.rotation.y, sunk = 1.12 * Math.cos(tilt) - 0.17 * Math.sin(tilt);
+          castaway.group.rotation.order = "YXZ";
+          castaway.group.rotation.x = tilt;
+          castaway.group.position.set(player.x - Math.sin(turned) * Math.sin(tilt) * 0.95, y - sunk, player.z - Math.cos(turned) * Math.sin(tilt) * 0.95);
+          stride += Math.max(dt * 1.6, moved * 2.6);
+          castaway.swim(stride, moving, diving.gear);
+        } else {
+          stride += moved * 2.6;
+          castaway.pose(stride);
+        }
         // Kamera sama powoli wraca za plecy, więc da się grać jednym kciukiem.
         const behind = castaway.group.rotation.y + Math.PI - yaw, turn = Math.atan2(Math.sin(behind), Math.cos(behind));
         if (Math.abs(turn) < 2.2) yaw += turn * Math.min(1, dt * 0.9) * Math.min(1, moved / dt / 3);

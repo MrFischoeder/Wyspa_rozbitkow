@@ -18,6 +18,8 @@ export interface Item {
   purpose?: string;
   /** Świeże jedzenie psuje się w nocy. */
   spoils?: boolean;
+  /** Co daje w ręce: światło albo broń. Broń zmniejsza rany od zwierząt, podana liczba to ich mnożnik. */
+  hold?: "light" | number;
   /** Premia do zbierania, gdy narzędzie jest w ekwipunku. */
   gatherBonus?: {
     /** Dodatkowe sztuki z danej rzeczy na mapie. */
@@ -46,12 +48,12 @@ export const items: Record<ItemId, Item> = {
   sailcloth: { name: "Płótno żaglowe", icon: "🏳️", category: "material", stack: 4, purpose: "Na żagle tratwy." },
   gold: { name: "Złote monety", icon: "🪙", category: "material", stack: 50, purpose: "Skarb z zatopionych statków. Zabierz go do domu." },
   engine: { name: "Silnik", icon: "⚙️", category: "material", stack: 1, purpose: "Napędza tratwę, nawet bez wiatru." },
-  axe: { name: "Topór", icon: "🪓", category: "tool", stack: 1, gatherBonus: { quantity: { palm: 1, tree: 1, mahogany: 1 } } },
+  axe: { name: "Topór", icon: "🪓", category: "tool", stack: 1, hold: 0.85, purpose: "Więcej drewna z każdego drzewa. Wystarczy mieć go przy sobie.", gatherBonus: { quantity: { palm: 1, tree: 1, mahogany: 1 } } },
   fishingRod: { name: "Wędka", icon: "🎣", category: "tool", stack: 1, gatherBonus: { chance: { fish: 25 } } },
-  knife: { name: "Nóż", icon: "🔪", category: "tool", stack: 1, gatherBonus: { quantity: { leafPlant: 1, vine: 1 } } },
-  torch: { name: "Pochodnia", icon: "🔥", category: "tool", stack: 6, purpose: "Oświetla jaskinie i ruiny, gdzie zapala się sama. Nocą zapal ją dotknięciem." },
-  spear: { name: "Włócznia", icon: "🔱", category: "tool", stack: 1, purpose: "Nocne zwierzęta ranią o połowę słabiej." },
-  flashlight: { name: "Latarka", icon: "🔦", category: "tool", stack: 1, purpose: "Świeci w ciemności i się nie wypala." },
+  knife: { name: "Nóż", icon: "🔪", category: "tool", stack: 1, hold: 0.9, purpose: "Więcej lian i liści. Wystarczy mieć go przy sobie.", gatherBonus: { quantity: { leafPlant: 1, vine: 1 } } },
+  torch: { name: "Pochodnia", icon: "🔥", category: "tool", stack: 6, hold: "light", purpose: "Trzymana w ręce świeci w ciemności: nocą, w jaskiniach i ruinach. Woda ją gasi." },
+  spear: { name: "Włócznia", icon: "🔱", category: "tool", stack: 1, hold: 0.5, purpose: "Trzymana w ręce o połowę zmniejsza rany od zwierząt." },
+  flashlight: { name: "Latarka", icon: "🔦", category: "tool", stack: 1, hold: "light", purpose: "Trzymana w ręce świeci w ciemności i się nie wypala." },
   compass: { name: "Kompas", icon: "🧭", category: "tool", stack: 1, purpose: "Znasz kurs, więc na drogę wystarczy mniej jedzenia." },
   snorkel: { name: "Rurka do nurkowania", icon: "🤿", category: "tool", stack: 1, purpose: "Oddychasz przez nią do 3 metrów pod wodą." },
   airTank: { name: "Butla tlenowa", icon: "🧯", category: "tool", stack: 3, purpose: "Daje 75 sekund powietrza. Otwiera się sama, gdy pod wodą skończy się wdech." },

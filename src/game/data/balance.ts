@@ -26,6 +26,8 @@ export const PER_HOUR = {
   idle: { hunger: 3, thirst: 2.6, energy: 2 },
   walk: { hunger: 3.5, thirst: 3, energy: 4 },
   swim: { hunger: 4, thirst: 3, energy: 8 },
+  /** Pływanie wpław. Sił starcza na około 500 metrów. */
+  paddle: { hunger: 6, thirst: 4, energy: 24 },
   light: { hunger: 4, thirst: 3, energy: 5 },
   hard: { hunger: 10, thirst: 7, energy: 14 },
   rest: { hunger: 3, thirst: 2.6, energy: 0 },
@@ -87,6 +89,9 @@ export const SEA = {
   /** Tyle kadłuba naprawia jedno drewno. */
   repairPerWood: 15,
 };
+
+/** Pływanie wpław: obrażenia na minutę, gdy zabraknie sił, i ile razy bardziej męczy burza. */
+export const PADDLE = { drowning: 3, storm: 2 };
 
 /** Nurkowanie. Oddech i butle liczymy w sekundach gry na ekranie, a głębokość w metrach. */
 export const DIVE = {

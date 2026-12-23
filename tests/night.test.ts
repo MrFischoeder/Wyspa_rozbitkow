@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { craft, gather, lightTorch, wait, walk } from "../src/game/actions";
+import { craft, drop, gather, hold, wait, walk } from "../src/game/actions";
 import { animals, PROTECTION } from "../src/game/data/animals";
 import { CLOCK, LIGHT, SLEEP } from "../src/game/data/balance";
 import { gatherNodes } from "../src/game/data/nodes";
@@ -7,6 +7,7 @@ import { weathers } from "../src/game/data/weather";
 import { nightRisk, sleep, sleepMinutes, sleepsPastDawn } from "../src/game/night";
 import type { GameState } from "../src/game/state";
 import { newGame } from "../src/game/state";
+import { hasLight } from "../src/game/turn";
 import { rollWeather } from "../src/game/weather";
 import { eventsOf, game as morning, nearby, rejection, seeds, raftOf } from "./helpers";
 
@@ -70,18 +71,30 @@ describe("noc jest grywalna", () => {
       expect(state.day).toBe(2);
     }
   }, 30_000);
-  it("pochodnię zapala się nocą pod gołym niebem i nie gaśnie sama do końca", () => {
+  it("pochodnia w ręce świeci nocą, a schowana się nie pali", () => {
     const torch = [{ id: "torch" as const, quantity: 2 }];
-    expect(rejection(lightTorch(morning({ inventory: torch })))).toBe("notDark");
-    expect(rejection(lightTorch(game({ inventory: [] })))).toBe("missingItem");
-    const lit = lightTorch(game({ inventory: torch }));
-    expect(lit.state).toMatchObject({ light: LIGHT.torch, inventory: [{ id: "torch", quantity: 1 }] });
-    expect(rejection(lightTorch(lit.state))).toBe("alreadyLit");
-    expect(wait(lit.state, 30).state.light).toBe(LIGHT.torch - 30);
-    // Na zewnątrz następna nie zapala się sama, żeby nie zmarnować zapasu.
-    const out = wait(lit.state, LIGHT.torch);
-    expect(out.state).toMatchObject({ light: 0, inventory: [{ id: "torch", quantity: 1 }] });
+    // W dzień można ją trzymać, ale się nie zapala.
+    expect(hold(morning({ inventory: torch }), "torch").state).toMatchObject({ hand: "torch", light: 0, inventory: torch });
+    expect(rejection(hold(game({ inventory: [] }), "torch"))).toBe("missingItem");
+    expect(rejection(hold(game({ inventory: [{ id: "wood", quantity: 1 }] }), "wood"))).toBe("cantHold");
+    const lit = hold(game({ inventory: torch }), "torch");
+    expect(lit.state).toMatchObject({ hand: "torch", light: LIGHT.torch, inventory: [{ id: "torch", quantity: 1 }] });
+    expect(hasLight(lit.state)).toBe(true);
+    const burnt = wait(lit.state, 30).state, away = hold(burnt, null).state;
+    expect(burnt.light).toBe(LIGHT.torch - 30);
+    expect(hasLight(away)).toBe(false);
+    expect(wait(away, 30).state.light).toBe(LIGHT.torch - 30);
+    // Po wypaleniu zapala się następna, a po ostatniej ręka jest pusta.
+    const second = wait(burnt, LIGHT.torch - 30);
+    expect(second.state).toMatchObject({ hand: "torch", light: LIGHT.torch, inventory: [] });
+    const out = wait(second.state, LIGHT.torch);
+    expect(out.state).toMatchObject({ hand: null, light: 0 });
     expect(eventsOf(out, "lightOut")).toHaveLength(1);
+  });
+  it("wyrzucona albo schowana broń znika też z ręki", () => {
+    const armed = hold(game({ inventory: [{ id: "spear", quantity: 1 }] }), "spear").state;
+    expect(armed.hand).toBe("spear");
+    expect(drop(armed, "spear").state.hand).toBeNull();
   });
 });
 
@@ -175,7 +188,9 @@ describe("ataki na czuwającego", () => {
     for (const step of [1, 5, 60]) expect(Math.abs(awake({}, step) - expected(chance))).toBeLessThan(7);
   });
   it("światło w ręce pomaga, a pełny obóz chroni całkowicie", () => {
-    expect(Math.abs(awake({ inventory: [{ id: "flashlight", quantity: 1 }] }) - expected(animals.panther.chance * PROTECTION.lightChance))).toBeLessThan(7);
+    expect(Math.abs(awake({ hand: "flashlight", inventory: [{ id: "flashlight", quantity: 1 }] }) - expected(animals.panther.chance * PROTECTION.lightChance))).toBeLessThan(7);
+    // Latarka w plecaku nie pomaga.
+    expect(Math.abs(awake({ inventory: [{ id: "flashlight", quantity: 1 }] }) - expected(animals.panther.chance))).toBeLessThan(7);
     expect(awake({ buildings: placed(1, "both") })).toBe(0);
   });
   it("w dzień, we wnętrzach i na morzu nikt nie atakuje", () => {

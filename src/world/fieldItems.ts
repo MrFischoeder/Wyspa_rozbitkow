@@ -2,6 +2,7 @@ import type { HazardKind } from "../game/data/hazards";
 import type { NodeKind } from "../game/data/nodes";
 import { siteAt, type SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
+import { VINE_ARM } from "./boughs";
 import { ENTRANCE, POND, type Land } from "./field";
 import { CORNER, nearestSide, type Point } from "./hex";
 
@@ -121,8 +122,27 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
     place("flowers", { count: 500, gap: 1.5, radius: 0, scale: [1, 1.7], fits: (p) => shore(p) > 25 && grove(p) < 0 });
     place("grass", { count: 8000, gap: 1, radius: 0, scale: [1, 2], fits: (p) => shore(p) > 18 + rng() * 15 });
   }
-
+  // Liany zwisają z najbliższego drzewa, od tej strony, po której wyrosły. Przesuwamy je na końcu, żeby nie zmienić miejsc innych rzeczy.
+  for (const vine of items) {
+    const tree = vine.kind === "vine" ? hostOf(vine, near(vine, 5)) : null;
+    if (!tree) continue;
+    const away = Math.hypot(vine.x - tree.x, vine.z - tree.z), arm = VINE_ARM * vine.scale;
+    vine.turn = Math.atan2(vine.x - tree.x, vine.z - tree.z);
+    vine.x = tree.x + ((vine.x - tree.x) / away) * arm;
+    vine.z = tree.z + ((vine.z - tree.z) / away) * arm;
+    vine.y = field.heightAt(vine.x, vine.z);
+  }
   return items;
+}
+
+/** Drzewo, z którego zwisa liana. */
+export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | null {
+  let best: FieldItem | null = null, distance = 5;
+  for (const o of among) {
+    const d = o.kind === "tree" ? Math.hypot(o.x - vine.x, o.z - vine.z) : Infinity;
+    if (d < distance) { distance = d; best = o; }
+  }
+  return best;
 }
 
 const kinds: readonly ItemKind[] = [

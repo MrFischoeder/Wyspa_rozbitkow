@@ -28,21 +28,25 @@ export interface NightRisk {
   chance: number;
   shelter: boolean;
   campfire: boolean;
-  spear: boolean;
+  /** Broń, która osłabi atak: śpiący sięga po najlepszą, jaką ma, a czuwający broni się tym, co trzyma. */
+  weapon: ItemId | null;
   /** Gracz jest w zamkniętym domu, do którego nic nie wejdzie. */
   indoors: boolean;
 }
 
+const armor = (id: ItemId) => { const { hold } = items[id]; return typeof hold === "number" ? hold : 1; };
+const bestWeapon = (state: GameState): ItemId | null => state.inventory.map(({ id }) => id).filter((id) => armor(id) < 1).sort((a, b) => armor(a) - armor(b))[0] ?? null;
+
 /** Co grozi nocą graczowi tam, gdzie teraz stoi. */
-export function nightRisk(state: GameState): NightRisk {
+export function nightRisk(state: GameState, awake = false): NightRisk {
   const animal = nightAnimals[zoneAt(state.zone).biome], shelter = isSheltered(state), indoors = houseCover(state) === "closed", campfire = hasNearby(state, "campfire");
   const atSea = state.sailing !== null, factor = atSea || indoors ? 0 : shelter && campfire ? 0 : (shelter ? PROTECTION.shelterChance : 1) * (campfire ? PROTECTION.campfireChance : 1);
-  return { animal, atSea, chance: Math.round(animals[animal].chance * factor), shelter, campfire, spear: countItem(state, "spear") > 0, indoors };
+  return { animal, atSea, chance: Math.round(animals[animal].chance * factor), shelter, campfire, weapon: awake ? (state.hand && armor(state.hand) < 1 ? state.hand : null) : bestWeapon(state), indoors };
 }
 
-function strike(turn: TurnResult, { animal, shelter, spear }: NightRisk): void {
+function strike(turn: TurnResult, { animal, shelter, weapon }: NightRisk): void {
   const { minDamage, maxDamage } = animals[animal], strength = randomInt(turn, minDamage, maxDamage);
-  const amount = Math.round(strength * (shelter ? PROTECTION.shelterDamage : 1) * (spear ? PROTECTION.spearDamage : 1));
+  const amount = Math.round(strength * (shelter ? PROTECTION.shelterDamage : 1) * (weapon ? armor(weapon) : 1));
   turn.events.push({ type: "attacked", animal, amount: Math.min(amount, Math.ceil(turn.state.health)) });
   damage(turn, amount, "animal");
 }
@@ -60,8 +64,8 @@ export function attackSleeper(turn: TurnResult, minutes: number): void {
 /** Atak na kogoś, kto w nocy chodzi albo pracuje pod gołym niebem. Światło odstrasza. */
 export function attackAwake(turn: TurnResult, before: GameState, minutes: number): void {
   const dark = nightMinutes(before, minutes), { state } = turn;
-  if (dark === 0 || state.sailing !== null || state.site !== null || state.status !== "playing") return;
-  const risk = nightRisk(state), lit = state.light > 0 || countItem(state, "flashlight") > 0;
+  if (dark === 0 || state.sailing !== null || state.swimming || state.site !== null || state.status !== "playing") return;
+  const risk = nightRisk(state, true), lit = state.hand === "flashlight" || (state.hand === "torch" && state.light > 0);
   const whole = (risk.chance / 100) * (lit ? PROTECTION.lightChance : 1);
   if (whole > 0 && chance(turn, 100 * (1 - (1 - whole) ** ((dark / NIGHT_LENGTH) * PROTECTION.awakeFactor)))) strike(turn, risk);
 }

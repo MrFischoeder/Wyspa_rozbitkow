@@ -109,15 +109,6 @@ describe.each(maps)("seed %i, heks %i", (seed, zone) => {
     expect(HEX / WALK_SPEED).toBeCloseTo(150);
   });
 
-  it("nie da się odpłynąć wpław", () => {
-    for (let a = 0; a < 12; a++) {
-      const dir = { x: Math.cos((a * Math.PI) / 6), z: Math.sin((a * Math.PI) / 6) };
-      let p: Point = walker.arrival(spot(20, 20));
-      for (let i = 0; i < 4000; i++) p = walker.step(p, dir, 0.05);
-      expect(land.heightAt(p.x, p.z)).toBeGreaterThan(WADE_DEPTH - 0.2);
-    }
-  });
-
   it("do każdej rzeczy w heksie da się dojść ze startu", () => {
     const from = options.wrecked ? field.start : walker.arrival(isCoastal(zone) ? land.landing(center) : center);
     const start = { x: Math.round(from.x), z: Math.round(from.z) };

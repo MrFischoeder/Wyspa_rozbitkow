@@ -1,12 +1,13 @@
-import { DARK, DIVE, DRINK_THIRST, LIGHT, MINUTES, REST } from "./data/balance";
+import { DARK, DIVE, DRINK_THIRST, MINUTES, PADDLE, REST } from "./data/balance";
 import { hazards, type HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
 import { gatherNodes, type NodeKind } from "./data/nodes";
 import { recipes, type RecipeId } from "./data/recipes";
 import { sites } from "./data/sites";
+import { weathers } from "./data/weather";
 import { hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { addItem, breathe, burnLight, chance, changeStat, countItem, damage, hasLight, hasNearby, isNight, isSheltered, keepsBackpack, randomInt, removeItem, spend, takeTurn, type TurnResult } from "./turn";
+import { addItem, breathe, burnLight, canHold, chance, changeStat, countItem, damage, energyCost, hasLight, hasNearby, isSheltered, keepsBackpack, randomInt, removeItem, spend, takeTurn, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number): TurnResult {
@@ -20,24 +21,45 @@ export function wait(state: GameState, minutes: number): TurnResult {
   return takeTurn(state, { minutes, effort: "idle" }, () => {});
 }
 
-/** Zapala pochodnię nocą pod gołym niebem. We wnętrzach zapala się sama. */
-export function lightTorch(state: GameState): TurnResult {
+/** Bierze do ręki broń albo światło, a null opróżnia rękę. Pochodnia sama zapala się w ciemności. */
+export function hold(state: GameState, itemId: ItemId | null): TurnResult {
   return takeTurn(state, { minutes: 0 }, (turn) => {
-    if (hasLight(state)) return "alreadyLit";
-    if (state.sailing !== null) return "atSea";
-    if (state.site === null && !isNight(state)) return "notDark";
-    if (!removeItem(turn, "torch", 1)) return "missingItem";
-    turn.state.light = LIGHT.torch;
-    turn.events.push({ type: "torchLit", left: countItem(turn.state, "torch") });
+    if (itemId && items[itemId].hold === undefined) return "cantHold";
+    if (itemId && !canHold(state, itemId)) return "missingItem";
+    turn.state.hand = itemId;
+    turn.events.push({ type: "held", itemId });
+    burnLight(turn, 0);
   });
 }
 
-/** Wejście do jaskini albo ruin na tym heksie. Pochodnia zapala się sama. */
+/** Gracz wszedł na głęboką wodę albo z niej wyszedł. Woda gasi zapaloną pochodnię. */
+export function enterWater(state: GameState, swimming: boolean): TurnResult {
+  return takeTurn(state, { minutes: 0, underwater: true }, (turn) => {
+    if (state.sailing !== null || state.site !== null || state.dive) return "notHere";
+    turn.state.swimming = swimming;
+    if (!swimming || state.light <= 0) return;
+    turn.state.light = 0;
+    turn.events.push({ type: "torchSoaked" });
+  });
+}
+
+/** Czas mijający podczas pływania wpław. Kto opadnie z sił, ten zaczyna tonąć. */
+export function paddle(state: GameState, minutes: number, moving: boolean): TurnResult {
+  return takeTurn(state, { minutes, effort: moving ? "paddle" : "swim", underwater: true }, (turn) => {
+    if (!state.swimming) return "notHere";
+    if (weathers[turn.state.weather].moveDamage > 0) changeStat(turn, "energy", -energyCost(minutes, "paddle") * (PADDLE.storm - 1));
+    if (turn.state.energy <= 0) damage(turn, PADDLE.drowning * minutes, "worn");
+  });
+}
+
+/** Wejście do jaskini albo ruin na tym heksie. Światło bierze się do ręki samo. */
 export function enterSite(state: GameState, site: number): TurnResult {
   return takeTurn(state, { minutes: MINUTES.site }, (turn) => {
     if (state.sailing !== null || state.site !== null || sites[site]?.zone !== state.zone) return "notHere";
     turn.state.site = site;
     turn.events.push({ type: "siteEntered", site });
+    // Do ciemnego wnętrza gracz sam bierze światło. Potem może je zamienić na broń.
+    if (!hasLight(state)) turn.state.hand = (["flashlight", "torch"] as const).find((id) => canHold(state, id)) ?? state.hand;
     burnLight(turn, 0);
     if (!hasLight(turn.state)) turn.events.push({ type: "lightOut" });
   });
@@ -53,7 +75,7 @@ export function leaveSite(state: GameState): TurnResult {
 
 /** Gracz przeszedł na inny heks. Mapa jest ciągła, więc to tylko odnotowanie, gdzie jest. */
 export function enterZone(state: GameState, to: number): TurnResult {
-  return takeTurn(state, { minutes: 0 }, (turn) => {
+  return takeTurn(state, { minutes: 0, underwater: true }, (turn) => {
     const from = state.zone;
     if (state.site !== null) return "insideSite";
     if (state.sailing !== null) return "atSea";

@@ -193,6 +193,16 @@ describe("zapis", () => {
     store.setItem(SAVE_KEY, "{uszkodzony");
     expect(loadGame(store)).toBeNull();
   });
+  it("ze starego zapisu do ręki trafia to, co dotąd działało samo", () => {
+    const { hand: _hand, swimming: _swimming, ...before } = game({ light: 12, inventory: [{ id: "spear", quantity: 1 }] });
+    const load = (state: object) => loadGame({ ...memoryStore(), getItem: () => JSON.stringify({ version: 14, state }) });
+    expect(load(before)).toMatchObject({ hand: "torch", light: 12, swimming: false });
+    expect(load({ ...before, light: 0 })?.hand).toBe("spear");
+    expect(load({ ...before, inventory: [{ id: "flashlight", quantity: 1 }] })?.hand).toBe("flashlight");
+    expect(load({ ...before, light: 0, inventory: [] })?.hand).toBeNull();
+    // Rzecz, której gracz nie ma, psuje zapis nowej wersji.
+    expect(loadGame({ ...memoryStore(), getItem: () => JSON.stringify({ version: SAVE_VERSION, state: game({ hand: "spear", inventory: [] }) }) })).toBeNull();
+  });
   it("brak miejsca lub dostępu do pamięci nie wywala gry", () => {
     const fail = () => { throw new Error("brak dostępu"); };
     const store: SaveStore = { getItem: fail, setItem: fail, removeItem: fail };

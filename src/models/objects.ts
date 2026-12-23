@@ -104,6 +104,22 @@ function createHatchet(): BufferGeometry {
   ]);
 }
 
+/** Broń w ręce, w układzie ramienia: dłoń jest w punkcie [0, -0.62, 0], a góra przy wyciągniętej ręce to dodatnie z. */
+const weapons = {
+  axe: createHatchet,
+  spear: () => merge([
+    part(new CylinderGeometry(0.028, 0.032, 2.1, 5), palette.trunk, { at: [0, -0.64, 0.15], rotate: [Math.PI / 2, 0, 0] }),
+    part(new ConeGeometry(0.075, 0.36, 4), palette.obsidianLight, { at: [0, -0.64, 1.36], rotate: [Math.PI / 2, 0, 0] }),
+    part(new CylinderGeometry(0.05, 0.05, 0.12, 5), palette.thatch, { at: [0, -0.64, 1.16], rotate: [Math.PI / 2, 0, 0] }),
+  ]),
+  knife: () => merge([
+    part(new BoxGeometry(0.055, 0.07, 0.2), palette.trunkDark, { at: [0, -0.64, 0.06] }),
+    part(new BoxGeometry(0.03, 0.1, 0.34), palette.rock, { at: [0, -0.64, 0.32] }),
+  ]),
+};
+type Weapon = keyof typeof weapons;
+const isWeapon = (id: string): id is Weapon => Object.hasOwn(weapons, id);
+
 export type LightSource = "torch" | "flashlight";
 
 /** Co z ekwipunku nurka ma na sobie gracz. */
@@ -115,11 +131,11 @@ export interface Castaway {
   pose(stride: number | null): void;
   /** Zamach toporem, od 0 do 1. */
   swing(progress: number): void;
-  /** Co postać trzyma w lewej ręce. */
-  hold(light: LightSource | null): void;
+  /** Co postać trzyma: światło w lewej ręce albo broń w prawej. Zgaszona pochodnia nie ma płomienia. */
+  hold(id: string | null, lit: boolean): void;
   /** Plecak na plecach. */
   carry(on: boolean): void;
-  /** Pływanie. Postać leży w wodzie, a sprzęt nurka widać tylko tu. */
+  /** Pływanie i nurkowanie. Postać leży w wodzie, ma puste ręce, a sprzęt nurka widać tylko tu. */
   swim(stride: number, moving: boolean, gear: DivingGear): void;
   /** Koniec nurkowania. */
   dryOff(): void;
@@ -197,7 +213,11 @@ export function createCastaway(): Castaway {
   const flashlight = new Group().add(mesh(part(new CylinderGeometry(0.06, 0.05, 0.36, 7), palette.armyDark, { at: [0, -0.72, 0], rotate: [0, 0, 0] })),
     new Mesh(part(new CylinderGeometry(0.075, 0.075, 0.05, 7), palette.flashlight, { at: [0, -0.92, 0] }), new MeshBasicMaterial({ vertexColors: true, fog: false })));
   const lights = { torch, flashlight };
-  let held: LightSource | null = null;
+  let held: LightSource | null = null, armed: { id: Weapon; mesh: Mesh } | null = null, wet = false;
+  const showHands = () => {
+    for (const id of Object.keys(lights) as LightSource[]) lights[id].visible = id === held && !wet;
+    if (armed) armed.mesh.visible = !wet && !hatchet.visible;
+  };
   for (const light of Object.values(lights)) { light.visible = false; arms[0]!.add(light); }
   group.add(body);
   return {
@@ -206,13 +226,20 @@ export function createCastaway(): Castaway {
       bag = on;
       if (hat.visible) torso.geometry = on ? loaded : plain;
     },
-    hold(light) {
-      held = light;
-      for (const id of Object.keys(lights) as LightSource[]) lights[id].visible = id === light;
-      arms[0]!.rotation.x = 0;
+    hold(id, lit) {
+      held = id === "torch" || id === "flashlight" ? id : null;
+      for (const light of Object.values(lights)) light.children[1]!.visible = lit;
+      if (armed?.id !== id) {
+        if (armed) { arms[1]!.remove(armed.mesh); armed.mesh.geometry.dispose(); }
+        armed = id && isWeapon(id) ? { id, mesh: mesh(weapons[id]()) } : null;
+        if (armed) arms[1]!.add(armed.mesh);
+      }
+      showHands();
+      if (!wet) for (const arm of arms) arm.rotation.x = 0;
     },
     swing(progress) {
       hatchet.visible = true;
+      showHands();
       // Wolny zamach w górę i szybkie uderzenie w dół.
       const lift = progress < 0.65 ? progress / 0.65 : 1 - (progress - 0.65) / 0.35;
       arms[1]!.rotation.x = -0.7 - lift * 1.9;
@@ -222,9 +249,12 @@ export function createCastaway(): Castaway {
     relax() {
       hatchet.visible = false;
       body.rotation.x = 0;
+      showHands();
     },
     swim(stride, moving, gear) {
       hat.visible = false;
+      wet = true;
+      showHands();
       // Pod wodą na plecach jest miejsce na butlę.
       torso.geometry = plain;
       hair.visible = true;
@@ -239,6 +269,8 @@ export function createCastaway(): Castaway {
     },
     dryOff() {
       hat.visible = true;
+      wet = false;
+      showHands();
       torso.geometry = bag ? loaded : plain;
       hair.visible = false;
       wear({ snorkel: false, tank: false, fins: false });
@@ -249,6 +281,7 @@ export function createCastaway(): Castaway {
       legs[0]!.rotation.x = swing; legs[1]!.rotation.x = -swing;
       arms[0]!.rotation.x = -swing; arms[1]!.rotation.x = swing;
       if (held) arms[0]!.rotation.x = -1.25 + swing * 0.12;
+      if (armed) arms[1]!.rotation.x = -1.2 + swing * 0.1;
       body.position.y = stride === null ? 0 : Math.abs(Math.cos(stride)) * 0.1;
     },
   };

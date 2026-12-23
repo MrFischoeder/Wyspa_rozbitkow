@@ -4,6 +4,7 @@ import { createBerryBush, createBush, createFarPalm, createFarTree, createFlower
 import { createAltar, createBarrel, createBones, createBrokenFloor, createBunker, createCannon, createCaveMouth, createCrate, createDartTrap, createExit, createFort, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createTemple, createUrn } from "../models/sites";
 import { createSailRoll } from "../models/boats";
 import { createAirRack, createBuoy, createCoral, createDivingGear, createFunnel, createGoldChest, createKelp, createMast, createTimber } from "../models/sea";
+import { TRUNK, VINE_ARM } from "./boughs";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
 import { palette } from "./palette";
@@ -20,7 +21,7 @@ export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "flowers", "k
 /** Modele powstają dopiero, gdy na mapie jest dana rzecz. */
 export const itemModels: Record<ItemKind, () => Model[]> = {
   palm: () => [{ height: 2.9, bend: 0.8, seed: 1 }, { height: 3.5, bend: 0.4, seed: 2 }].map((p) => ({ near: createPalm(p), far: createFarPalm(p), range: Infinity })),
-  tree: () => [{ height: 2.3, seed: 3 }, { height: 3.1, seed: 4 }].map((p) => ({ near: createJungleTree(p), far: createFarTree(p), range: Infinity })),
+  tree: () => [{ near: createJungleTree({ height: TRUNK, seed: 3 }), far: createFarTree({ height: TRUNK }), range: Infinity }],
   mahogany: () => [{ near: createMahogany({ height: 3.2, seed: 5 }), range: Infinity }],
   sailRoll: () => [{ near: createSailRoll(), range: 60 }],
   bush: () => [{ near: createBush({ seed: 7 }), range: 130 }],
@@ -33,7 +34,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   coconut: () => [{ near: createCoconut(), range: 60 }],
   berryBush: () => [{ near: createBerryBush({ seed: 14 }), range: 110 }],
   leafPlant: () => [{ near: createLeafPlant({ seed: 15 }), range: 90 }],
-  vine: () => [{ near: createVine(), range: 110 }],
+  vine: () => [{ near: createVine(VINE_ARM), range: 110 }],
   fish: () => [{ near: createFishSchool({ seed: 16 }), range: 110 }],
   snake: () => [{ near: createSnake(), range: 60 }],
   flowers: () => [{ near: createFlowers({ seed: 9 }), range: 50 }],

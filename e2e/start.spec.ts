@@ -178,7 +178,7 @@ test("noc jest grywalna: zmrok, pochodnia, chodzenie i sen", async ({ page }, in
   await resume(page, { minute: 1198, energy: 30, inventory: [{ id: "torch", quantity: 2 }], buildings: (["shelter", "campfire"] as const).map((id, i) => ({ id, zone: 0, x: beach.x + 5 - i * 9, z: beach.z + 3, turn: 0 })) });
   await expect(page.locator("#log")).toContainText("Zapadła noc", { timeout: 40_000 });
   await expect(page.locator("#log")).toContainText("Tu jest bezpiecznie");
-  await page.getByRole("button", { name: "Zapal: Pochodnia, sztuk: 2" }).click();
+  await page.getByRole("button", { name: "Weź do ręki: Pochodnia, sztuk: 2" }).click();
   await expect(page.locator("#log")).toContainText("Zapalasz pochodnię");
   await expect(page.locator('#bag [data-item="torch"] b')).toHaveText("1");
   const from = await position(page);
@@ -569,7 +569,7 @@ test("wejście do jaskini, światło, łupy i wyjście", async ({ page }, info) 
   await page.goto("./?debug");
   await expect(page.locator("body")).toHaveAttribute("data-site", "0", { timeout: 45_000 });
   const maze = createInterior(7, 0), tar = furnish(maze).find((o) => o.kind === "tar")!, exit = furnish(maze).find((o) => o.kind === "exit")!;
-  await resume(page, { site: 0, light: 30, position: { x: tar.x, z: tar.z }, inventory: [] });
+  await resume(page, { site: 0, light: 30, hand: "torch", position: { x: tar.x, z: tar.z }, inventory: [] });
   await expect(page.locator("#action")).toContainText("Smoła");
   await page.locator("#action").click();
   await expect(page.locator('#bag [data-item="tar"]')).toBeVisible({ timeout: 15_000 });
@@ -763,5 +763,44 @@ test("dom: plan, wybór miejsca, budowa i bezpieczna noc", async ({ page }, info
   await page.screenshot({ path: `test-results/w-domu-${info.project.name}.png` });
   await page.locator("#sleep").click();
   await expect(page.locator("#bed-text")).toContainText("Nic tu nie wejdzie");
+  expect(errors).toEqual([]);
+});
+
+test("w ekwipunku wybiera się broń albo pochodnię do ręki", async ({ page }, info) => {
+  const errors = collectErrors(page);
+  await resume(page, { inventory: [{ id: "spear", quantity: 1 }, { id: "torch", quantity: 2 }] });
+  await page.locator("#craft-open").click();
+  await page.locator("#tab-bag").click();
+  const spear = page.getByRole("button", { name: "Weź do ręki: Włócznia", exact: true }), torch = page.getByRole("button", { name: "Weź do ręki: Pochodnia", exact: true });
+  await spear.click();
+  await expect(spear).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#panel-body")).toContainText("słabiej o 50%");
+  await page.screenshot({ path: `test-results/reka-${info.project.name}.png` });
+  // Ręka jest jedna, więc pochodnia zastępuje włócznię.
+  await torch.click();
+  await expect(torch).toHaveAttribute("aria-pressed", "true");
+  await expect(spear).toHaveAttribute("aria-pressed", "false");
+  for (const box of await page.locator(".hands button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.locator("#panel-close").click();
+  await expect(page.locator('#bag [data-item="torch"]')).toHaveClass(/held/);
+  expect(errors).toEqual([]);
+});
+
+test("z plaży można wejść do morza i popłynąć", async ({ page }, info) => {
+  const errors = collectErrors(page);
+  await page.goto("?heks=0&x=-196&z=0&kat=90");
+  await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  await expect(page.locator("body")).toHaveAttribute("data-swimming", "false");
+  await page.keyboard.down("KeyW");
+  await expect(page.locator("body")).toHaveAttribute("data-swimming", "true", { timeout: 40_000 });
+  await expect(page.locator("#notice")).toContainText("Brzeg na", { timeout: 10_000 });
+  await page.keyboard.up("KeyW");
+  await expect(page.locator("#sleep")).toBeHidden();
+  await page.screenshot({ path: `test-results/wplaw-${info.project.name}.png` });
+  await page.keyboard.down("KeyS");
+  await expect(page.locator("body")).toHaveAttribute("data-swimming", "false", { timeout: 40_000 });
+  await page.keyboard.up("KeyS");
+  await expect(page.locator("#sleep")).toBeVisible();
   expect(errors).toEqual([]);
 });
