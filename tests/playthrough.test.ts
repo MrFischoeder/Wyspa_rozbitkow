@@ -9,6 +9,8 @@ import { recipes, type RecipeId } from "../src/game/data/recipes";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
 import { hasFreshWater, isAdjacent, isCoastal, islands, zoneCenter, zones } from "../src/game/data/zones";
 import { buildHouse, changePlan, demolishHouse, placeHouse } from "../src/game/house";
+import { AT_ONCE, planCraft, planNeeds } from "../src/game/crafting";
+import { needsList, type Needs } from "../src/game/parts";
 import { emptyPlan, setRoom, templates } from "../src/game/plan";
 import { climbAboard, dive, swim } from "../src/game/diving";
 import { loadGame, saveGame } from "../src/game/save";
@@ -22,7 +24,7 @@ import { createRng } from "../src/game/rng";
 import { createLand, ENTRANCE } from "../src/world/field";
 import { idInZone, scatterField, type FieldItem } from "../src/world/fieldItems";
 import { doorstep, isNode, WALK_SPEED } from "../src/world/walker";
-import { eventsOf, freeze, raftOf, rejection, seeds, sleep } from "./helpers";
+import { eventsOf, freeze, raftOf, rejection, seeds, sleep, tools } from "./helpers";
 
 /** Wszystko, co leży na heksach jednego przykładowego archipelagu, z numerami liczonymi w heksie. */
 const isles = createLand(7), { fields } = isles;
@@ -97,7 +99,6 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     const arrived = goTo(gate);
     return arrived.state.status === "playing" ? enterZone(arrived.state, next) : arrived;
   };
-  const inJungle = zones[state.zone]!.biome === "jungle";
   if (state.hunger < 45) {
     const food = (["berries", "fish", "coconut", "cannedFood", "cookedFish"] as const).find((id) => has(id) > 0);
     if (food) return consume(state, food);
@@ -108,9 +109,9 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     return sleep(state);
   }
   const { small, home: ocean } = raftTemplates, mine = state.boats.find((o) => islandOf(o.zone) === islandOf(state.zone)), raft = mine ?? state.boats[0], afloat = mine !== undefined && seaworthy(mine);
-  const wrecked = !raft && islandOf(state.zone) !== 0, ready = raft !== undefined && oceanGoing(raft) && missingRaftPieces(raft).length === 0;
+  const ready = raft !== undefined && oceanGoing(raft) && missingRaftPieces(raft).length === 0;
   /** Ile jeszcze trzeba zebrać: na tratwę, która dopłynie do domu, a po zatonięciu najpierw na małą. */
-  const rest = raftCost(raftPieces(wrecked || (mine && !afloat && islandOf(mine.zone) !== 0) ? small.plan : ocean.plan).filter(({ id }) => !raft?.built.includes(id))).needs;
+  const rest = raftCost(raftPieces(!afloat && !(raft && !mine) ? small.plan : ocean.plan).filter(({ id }) => !raft?.built.includes(id))).needs;
   const missing = (id: ItemId) => (rest[id] ?? 0) - has(id);
 
   if (state.site !== null) {
@@ -134,40 +135,56 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
   // Do jeziorka trzeba dojść, więc bot pije tylko wtedy, gdy naprawdę musi.
   if (hasFreshWater(state.zone) && state.thirst < 60) return distance(ponds[state.zone]!) < 25 ? toil(drink(state), WORK.drink) : goTo(ponds[state.zone]!);
   if (state.thirst < 50 && has("water")) return consume(state, "water");
-  const jungle = zones.findIndex((zone) => zone.biome === "jungle" && zone.island === islandOf(state.zone));
 
   const fresh = zones.findIndex((zone, id) => hasFreshWater(id) && zone.island === islandOf(state.zone));
   if (state.thirst < 25) return travel(fresh);
 
-  const goals: RecipeId[] = (["axe", "knife", "backpack"] as const).filter((id) => !has(id) && (id !== "backpack" || bagUsed(state) >= SLOTS.pockets - 2));
+  const goals: RecipeId[] = (["knife", "axe", "hammer", "backpack"] as const).filter((id) => !has(id) && (id !== "backpack" || bagUsed(state) >= SLOTS.pockets - 2));
   const wantsCloth = afloat && missing("sailcloth") > 0;
-  if (goals.length === 0 && (missing("tar") > 0 || missing("sailcloth") > 0) && has("torch") < 3 && (has("flashlight") === 0 || (state.charge < 200 && has("battery") === 0))) goals.push("torch");
+  if (!goals.includes("axe") && (missing("tar") > 0 || missing("sailcloth") > 0) && has("torch") < 3 && (has("flashlight") === 0 || (state.charge < 200 && has("battery") === 0))) goals.push("torch");
   if (wantsCamp && !afloat && !state.buildings.some((b) => b.id === "shelter")) goals.push("shelter");
   if (wantsCamp && !afloat && !state.buildings.some((b) => b.id === "campfire")) goals.push("campfire");
-  if (inJungle) for (const goal of goals) {
-    const result = toil(craft(state, goal), recipes[goal].work);
+  for (const goal of goals) {
+    const result = toil(craft(state, goal), planCraft(state, goal).work);
     if (!rejection(result)) return result;
   }
-  const need = { wood: missing("wood"), rope: missing("rope"), stone: -has("stone"), leaf: missing("leaf") };
-  for (const goal of goals) for (const [id, quantity] of Object.entries(recipes[goal].requirements)) need[id as keyof typeof need] += quantity;
+  // Głodny szuka jedzenia, zanim zacznie coś zbierać.
+  if (state.hunger < 40) {
+    const meals: readonly NodeKind[] = ["coconut", "berryBush"], meal = find(...meals);
+    if (meal) return take(meal);
+    const pantry = zones.map((_, id) => ({ id, count: world[id]!.filter((o) => meals.includes(o.kind) && free(id, o.id)).length })).filter(({ id, count }) => id !== state.zone && count > 0 && (afloat || islandOf(id) === islandOf(state.zone))).sort((a, b) => Number(islandOf(b.id) === islandOf(state.zone)) - Number(islandOf(a.id) === islandOf(state.zone)) || b.count - a.count)[0];
+    if (pantry) return travel(pantry.id);
+  }
+  // Rzadkie rzeczy zdobywa się w osobnych miejscach, patrz niżej.
+  const rare: readonly ItemId[] = ["tar", "hardwood", "sailcloth"], away = afloat && rare.some((id) => missing(id) > 0);
+  // Mała tratwa już pływa, więc najpierw rejs po rzadkie rzeczy, a zwykłe materiały na końcu.
+  const needed: Needs = Object.fromEntries(needsList(rest).filter(([id]) => !away && !rare.includes(id)));
+  for (const goal of goals) for (const [id, count] of needsList(recipes[goal].requirements)) needed[id] = (needed[id] ?? 0) + count;
+  const plan = planNeeds(state, needed), need = plan.missing;
+  // Sznurki i liny robi od razu, bo zajmują mniej miejsca niż włókna.
+  if ((need.fiber ?? 0) > 0 && has("fiber") + has("vine") * 3 >= 9) {
+    const result = toil(craft(state, "rope"), planCraft(state, "rope").work);
+    if (!rejection(result)) return result;
+  }
+  // Wszystko zebrane, więc bot robi deski, sznurki i liny.
+  if (needsList(need).length === 0 && plan.steps[0] && plan.tools.length === 0) {
+    const { id, times } = plan.steps[0], batch = Math.min(AT_ONCE, times);
+    const result = toil(craft(state, id, undefined, batch), planCraft(state, id, batch).work);
+    return rejection(result) === "inventoryFull" ? makeRoom(state, tally) : result;
+  }
   const wanted: NodeKind[] = ["coconut"];
   if (state.hunger < 60 && has("berries") === 0) wanted.push("berryBush");
-  if (need.rope > 0 && has("leaf") >= 5) return toil(craft(state, "rope"), recipes.rope.work);
-  if (need.stone > 0) wanted.push("stone");
-  if (need.rope > 0 || need.leaf > 0) wanted.push("leafPlant");
-  if (need.rope > 0) wanted.push("vine");
-  if (need.wood > 0) wanted.push("driftwood");
-  const loose = find(...wanted);
+  const sources: Partial<Record<ItemId, NodeKind[]>> = { stick: ["stickPile", "driftwood"], fiber: ["fiberPlant", "vine"], leaf: ["leafPlant"], stone: ["stone"], wood: has("axe") ? ["tree", "palm"] : [] };
+  const useful = needsList(need).flatMap(([id]) => sources[id] ?? []);
+  // Drzewa są wszędzie, więc najpierw to, co leży na ziemi.
+  const loose = find(...wanted, ...useful.filter((kind) => kind !== "tree" && kind !== "palm" && (kind !== "vine" || state.hunger > 0)));
   if (loose) return take(loose);
-  if (Math.max(...Object.values(need)) > 0) {
-    const tree = need.wood > 0 ? find("tree", "palm") : undefined;
-    if (tree && (inJungle || jungle < 0)) return take(tree);
-    // Dopóki czegoś brakuje, bot krąży po dżunglach tej wyspy.
-    const jungles = zones.flatMap((zone, id) => (zone.biome === "jungle" && zone.island === islandOf(state.zone) && id !== state.zone && world[id]!.some((o) => (o.kind === "vine" || o.kind === "leafPlant") && free(id, o.id)) ? [id] : []));
-    if (jungles.length > 0) return travel(jungles[0]!);
-    if (!inJungle && jungle >= 0) return travel(jungle);
-    const greener = zones.findIndex((zone, id) => zone.island === islandOf(state.zone) && id !== state.zone && world[id]!.some((o) => o.kind === "leafPlant" && free(id, o.id)));
-    if (greener >= 0) return travel(greener);
+  if (useful.length > 0) {
+    const tree = useful.includes("tree") ? find("tree", "palm") : undefined;
+    if (tree) return take(tree);
+    // Dopóki czegoś brakuje, bot krąży po tej wyspie, najpierw po dżunglach.
+    const richer = zones.map((_, id) => id).filter((id) => islandOf(id) === islandOf(state.zone) && id !== state.zone && world[id]!.some((o) => useful.includes(o.kind) && free(id, o.id))).sort((a, b) => Number(zones[b]!.biome === "jungle") - Number(zones[a]!.biome === "jungle"));
+    if (richer[0] !== undefined) return travel(richer[0]);
     // Na małych wyspach nie ma wszystkiego, więc po resztę wraca na pierwszą.
     if (afloat && islandOf(state.zone) !== 0) return travel(1);
     return sleep(state);
@@ -231,7 +248,7 @@ function toil(result: TurnResult, work: number): TurnResult {
 /** Pełny ekwipunek: bot wyrzuca najmniej potrzebną rzecz. */
 function makeRoom(state: GameState, tally: ReturnType<typeof newTally>): TurnResult {
   tally.full++;
-  const useless = (["shell", "obsidian", "gold", "stone", "water", "berries", "leaf", "coconut", "wood"] as const).find((id) => countItem(state, id) > 0);
+  const useless = (["shell", "obsidian", "gold", "stone", "water", "berries", "leaf", "branch", "coconut", "stick", "wood"] as const).find((id) => countItem(state, id) > 0);
   return useless ? drop(state, useless) : sleep(state);
 }
 
@@ -275,7 +292,7 @@ describe("ile jedzenia daje wyspa", () => {
     expect(has("locker")).toEqual([4]);
     expect(has("motor")).toEqual([4]);
     // Na tratwę wystarcza to, co jest na pierwszej wyspie.
-    for (const kind of ["tree", "leafPlant", "stone", "tar"] as const) expect(has(kind)).toContain(0);
+    for (const kind of ["tree", "leafPlant", "stone", "stickPile", "fiberPlant", "vine", "tar"] as const) expect(has(kind)).toContain(0);
   });
 });
 
@@ -323,7 +340,6 @@ describe("cała rozgrywka", () => {
   });
 });
 
-const tools = (["axe", "knife"] as const).map((id) => ({ id, quantity: 1 }));
 it("przypadkowe klikanie nigdy nie psuje stanu", () => {
   for (const seed of seeds(150)) {
     const random = createRng(seed * 7919);
@@ -353,7 +369,7 @@ it("przypadkowe klikanie nigdy nie psuje stanu", () => {
         () => (random() < 0.2 ? dismantleStore(state, 0) : wait(state, 1)),
         () => { const plan = state.boats[0]?.plan ?? raftTemplates.small.plan, cell = Math.floor(random() * 30); return changeRaft(state, pick([setDeck(plan, cell, random() < 0.7), setStrong(plan, cell, random() < 0.7), toggleTop(plan, cell, pick(topKinds))])); },
         () => (random() < 0.2 ? dismantleRaft(state) : wait(state, 1)),
-        () => (random() < 0.2 ? { state: { ...state, hand: null, inventory: [...tools, ...(["wood", "rope", "leaf", "tar", "hardwood", "sailcloth"] as const).map((id) => ({ id, quantity: 9 }))] }, events: [] } : wait(state, 1)),
+        () => (random() < 0.2 ? { state: { ...state, hand: null, inventory: [...tools, ...(["wood", "plank", "stick", "fiber", "twine", "branch", "vine", "stone", "rope", "leaf", "tar", "hardwood", "sailcloth"] as const).map((id) => ({ id, quantity: 9 }))] }, events: [] } : wait(state, 1)),
         () => repairBoat(state),
         () => embark(state, { x: random() * 900, z: random() * 900 }),
         () => sail(state, random() * 30, pick([0, 8, 16])),

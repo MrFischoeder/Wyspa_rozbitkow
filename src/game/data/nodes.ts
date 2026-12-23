@@ -7,6 +7,8 @@ export type NodeKind = "palm" | "tree" | "mahogany" | "driftwood" | "stone" | "s
   | "sailRoll" | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker" | "motor" | "batteryBox"
   // Przy wrakach na lądzie.
   | "suitcase" | "shipBox"
+  // Leżą i rosną na ziemi.
+  | "stickPile" | "fiberPlant"
   // Tylko na dnie morza.
   | "goldChest" | "airRack" | "divingGear" | "timber";
 
@@ -23,29 +25,30 @@ export interface GatherNode {
   gives: readonly ItemId[];
   min: number;
   max: number;
+  /** Co jeszcze przy okazji trafia do gracza, jeśli ma na to miejsce. */
+  extra?: { id: ItemId; min: number; max: number };
   /** Szansa w procentach. Brak oznacza, że zawsze się udaje. Po porażce rzecz zostaje na mapie. */
   chance?: number;
   /** Po tylu dniach pojawia się znowu. Brak oznacza, że nie wraca. */
   regrowDays?: number;
 }
 
-/**
- * Drewno liczone pod crafting: mała tratwa z narzędziami to 20 sztuk, a ze schronieniem i ogniskiem 33.
- * Z toporem drzewo daje 3-4, czyli to około 5-9 ściętych drzew.
- */
+/** Kłody liczone pod crafting: mała tratwa potrzebuje około 14, czyli czterech drzew. Pierwsze narzędzia powstają z patyków, włókien i kamieni, które zbiera się rękami. */
 export const gatherNodes: Record<NodeKind, GatherNode> = {
-  palm: { name: "Palma", action: "Rąb", work: 35, effort: "hard", gives: ["wood"], min: 1, max: 2 },
-  tree: { name: "Drzewo", action: "Rąb", work: 45, effort: "hard", gives: ["wood"], min: 2, max: 3 },
-  mahogany: { name: "Mahoń", action: "Rąb", work: 60, effort: "hard", gives: ["hardwood"], min: 1, max: 2, needs: "axe" },
-  driftwood: { name: "Drewno z morza", action: "Podnieś", work: 3, effort: "light", gives: ["wood"], min: 1, max: 1 },
+  palm: { name: "Palma", action: "Rąb", work: 35, effort: "hard", gives: ["wood"], min: 2, max: 3, needs: "axe", extra: { id: "leaf", min: 1, max: 2 } },
+  tree: { name: "Drzewo", action: "Rąb", work: 45, effort: "hard", gives: ["wood"], min: 3, max: 4, needs: "axe", extra: { id: "branch", min: 1, max: 2 } },
+  mahogany: { name: "Mahoń", action: "Rąb", work: 60, effort: "hard", gives: ["hardwood"], min: 2, max: 3, needs: "axe" },
+  driftwood: { name: "Drewno z morza", action: "Podnieś", work: 3, effort: "light", gives: ["stick"], min: 3, max: 4 },
   stone: { name: "Kamień", action: "Podnieś", work: 3, effort: "light", gives: ["stone"], min: 1, max: 1 },
   shell: { name: "Muszla", action: "Podnieś", work: 3, effort: "light", gives: ["shell"], min: 1, max: 1 },
   coconut: { name: "Kokos", action: "Podnieś", work: 3, effort: "light", gives: ["coconut"], min: 1, max: 1, regrowDays: 7 },
   chest: { name: "Skrzynia", action: "Otwórz", work: 10, effort: "light", gives: ["rope", "knife", "water"], min: 1, max: 1 },
   fish: { name: "Ławica ryb", action: "Łów", work: 60, effort: "light", gives: ["fish"], min: 1, max: 1, chance: 45, regrowDays: 6 },
   berryBush: { name: "Jagody", action: "Zbierz", work: 15, effort: "light", gives: ["berries"], min: 2, max: 3, regrowDays: 6 },
-  leafPlant: { name: "Duże liście", action: "Zbierz", work: 15, effort: "light", gives: ["leaf"], min: 2, max: 3, regrowDays: 4 },
-  vine: { name: "Liana", action: "Zerwij", work: 25, effort: "hard", gives: ["rope"], min: 1, max: 1, regrowDays: 6 },
+  leafPlant: { name: "Duże liście", action: "Zbierz", work: 15, effort: "light", gives: ["leaf"], min: 3, max: 5, regrowDays: 4 },
+  vine: { name: "Liana", action: "Zerwij", work: 25, effort: "hard", gives: ["vine"], min: 3, max: 4, regrowDays: 6 },
+  stickPile: { name: "Patyki", action: "Zbierz", work: 8, effort: "light", gives: ["stick"], min: 2, max: 4, regrowDays: 5 },
+  fiberPlant: { name: "Włóknista trawa", action: "Zbierz", work: 10, effort: "light", gives: ["fiber"], min: 4, max: 6, regrowDays: 4 },
   sailRoll: { name: "Zwój płótna", action: "Zabierz", work: 5, effort: "light", gives: ["sailcloth"], min: 1, max: 1 },
   tar: { name: "Smoła", action: "Zbierz", work: 15, effort: "light", gives: ["tar"], min: 1, max: 1 },
   urn: { name: "Urna", action: "Zajrzyj", work: 5, effort: "light", gives: ["rope", "tar", "torch"], min: 1, max: 1 },

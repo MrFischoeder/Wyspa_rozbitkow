@@ -16,7 +16,7 @@ export type Rejection =
   | "gameOver" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
   | "missingMaterials" | "needsCampfire" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
-  | "missingTools" | "needsAxe" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
+  | "missingTools" | "needsAxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
   | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "swimming" | "cantHold"
   | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse";
@@ -47,14 +47,18 @@ export type GameEvent =
   | { type: "drank"; thirst: number }
   | { type: "itemDropped"; itemId: ItemId; quantity: number }
   | { type: "consumed"; itemId: ItemId }
-  | { type: "itemCrafted"; itemId: ItemId }
+  | { type: "itemCrafted"; itemId: ItemId; quantity: number }
+  /** Narzędzie zużyło się do końca i przepadło. */
+  | { type: "toolBroke"; itemId: ItemId }
+  /** Narzędzie wytrzyma już tylko kilka użyć. */
+  | { type: "toolWorn"; itemId: ItemId }
   | { type: "buildingBuilt"; buildingId: BuildingId; zone: number }
   | { type: "storeBuilt"; kind: StoreKind }
   | { type: "storeTaken"; kind: StoreKind; returned: { id: ItemId; quantity: number }[] }
   | { type: "itemsMoved"; into: "store" | "bag"; moved: { id: ItemId; quantity: number }[] }
   | { type: "housePlanned" }
   | { type: "housePiecesBuilt"; count: number; left: number }
-  | { type: "housePiecesTaken"; count: number; wood: number }
+  | { type: "housePiecesTaken"; count: number; returned: { id: ItemId; quantity: number }[] }
   | { type: "boatSupplied"; itemId: ItemId; quantity: number }
   | { type: "raftPlanned" }
   /** `floats`: od teraz da się nią pływać. */
@@ -229,6 +233,32 @@ export function removeItem({ state }: TurnResult, id: ItemId, quantity: number):
   takeFrom(state.inventory, id, quantity);
   return true;
 }
+/** Przekłada rzeczy z listy na listę. Narzędzia zachowują swoje zużycie. */
+export function transfer(from: InventorySlot[], to: InventorySlot[], id: ItemId, quantity: number): void {
+  if (items[id].stack > 1) return put(to, id, takeFrom(from, id, quantity));
+  for (let left = quantity; left > 0; left--) {
+    const at = from.findIndex((slot) => slot.id === id);
+    if (at < 0) return;
+    to.push(...from.splice(at, 1));
+  }
+}
+
+/** Od tylu punktów zużycia gra ostrzega. */
+const WORN = 80;
+/** Zużywa najbardziej zniszczone narzędzie tego rodzaju, najpierw to przy graczu. Zwraca false, gdy żadnego nie ma w zasięgu. */
+export function useTool({ state, events }: TurnResult, id: ItemId, points: number): boolean {
+  const list = [state.inventory, ...containersNearby(state).map((box) => box.items)].find((one) => countIn(one, id) > 0);
+  if (!list) return false;
+  const slot = list.filter((one) => one.id === id).reduce((a, b) => ((b.wear ?? 0) > (a.wear ?? 0) ? b : a)), before = slot.wear ?? 0;
+  if (points <= 0) return true;
+  slot.wear = before + points;
+  if (slot.wear >= 100) {
+    list.splice(list.indexOf(slot), 1);
+    events.push({ type: "toolBroke", itemId: id });
+  } else if (before < WORN && slot.wear >= WORN) events.push({ type: "toolWorn", itemId: id });
+  return true;
+}
+
 /** Zużywa materiały: najpierw te przy sobie, potem z pojemników obok. */
 export function spend({ state }: TurnResult, id: ItemId, quantity: number): boolean {
   if (countOwned(state, id) < quantity) return false;

@@ -10,13 +10,13 @@ import { buildRaft, changeRaft, dismantleRaft, hitRock, repairBoat } from "../sr
 import type { GameState, InventorySlot, Raft, Store } from "../src/game/state";
 import { dismantleStore, putAway, putMaterials, takeOut } from "../src/game/storage";
 import { bagRoom, bagSlots, bagUsed, containersNearby, countItem, countOwned, roomIn, slotsUsed, type ContainerRef } from "../src/game/turn";
-import { eventsOf, game, nearby, raftOf, rejection, sleep } from "./helpers";
+import { eventsOf, game, nearby, raftOf, rejection, sleep, tools } from "./helpers";
 
 const box = (contents: InventorySlot[] = [], changes: Partial<Store> = {}): Store => ({ kind: "chest", items: contents, zone: 0, x: 2, z: 0, turn: 0, ...changes });
 const slot = (id: ItemId, quantity: number): InventorySlot => ({ id, quantity });
 const first: ContainerRef = { kind: "store", index: 0 };
 /** Różne rzeczy, po jednej na miejsce. */
-const kinds = (count: number) => (Object.keys(items) as ItemId[]).filter((id) => id !== "backpack" && id !== "wood" && id !== "engine").slice(0, count).map((id) => slot(id, 1));
+const kinds = (count: number) => (Object.keys(items) as ItemId[]).filter((id) => id !== "backpack" && id !== "wood" && id !== "stick" && id !== "engine").slice(0, count).map((id) => slot(id, 1));
 const withChest = (hold: InventorySlot[] = [], changes: Partial<Raft> = {}): Raft => {
   const small = raftOf("small"), plan = toggleTop(small.plan, deckAt(1, 4), "chest");
   return { ...small, plan, built: [...small.built, `chest:${deckAt(1, 4)}`], cargo: hold, x: 3, ...changes };
@@ -31,11 +31,11 @@ describe("miejsce w ekwipunku", () => {
     expect(roomIn([slot("wood", 11)], 2, "stone")).toBe(0);
   });
   it("gdy jest pełno, rzecz zostaje na mapie i nic nie kosztuje", () => {
-    const full = game({ inventory: [...kinds(SLOTS.pockets - 1), slot("wood", 10)] }), tried = gather(full, { id: 1, kind: "driftwood" });
+    const full = game({ inventory: [...kinds(SLOTS.pockets - 1), slot("stick", 20)] }), tried = gather(full, { id: 1, kind: "driftwood" });
     expect(rejection(tried)).toBe("inventoryFull");
     expect(tried.state).toBe(full);
     // Niepełny stos przyjmie jeszcze trochę.
-    expect(rejection(gather(game({ inventory: [...kinds(SLOTS.pockets - 1), slot("wood", 3)] }), { id: 1, kind: "driftwood" }))).toBeUndefined();
+    expect(rejection(gather(game({ inventory: [...kinds(SLOTS.pockets - 1), slot("stick", 3)] }), { id: 1, kind: "driftwood" }))).toBeUndefined();
   });
   it("kto ma za dużo po starym zapisie, nie traci nic, ale może tylko ubywać", () => {
     const heavy = game({ inventory: [slot("wood", 205), slot("coconut", 3)] });
@@ -43,7 +43,7 @@ describe("miejsce w ekwipunku", () => {
     expect(countItem(consume(heavy, "coconut").state, "coconut")).toBe(2);
   });
   it("plecak daje miejsca, sam ich nie zajmuje i mieści się nawet do pełnych kieszeni", () => {
-    const state = game({ inventory: [...kinds(SLOTS.pockets - 2).filter(({ id }) => id !== "leaf" && id !== "rope"), slot("leaf", 30), slot("rope", 13)] });
+    const state = game({ inventory: [...kinds(SLOTS.pockets - 3).filter(({ id }) => id !== "leaf" && id !== "rope" && id !== "knife"), slot("knife", 1), slot("leaf", 30), slot("rope", 13)] });
     const made = craft(state, "backpack").state;
     expect(countItem(made, "backpack")).toBe(1);
     expect(bagSlots(made)).toBe(SLOTS.pockets + SLOTS.backpack);
@@ -61,14 +61,14 @@ describe("miejsce w ekwipunku", () => {
 describe("kosz i skrzynia", () => {
   it("powstają z materiałów i stoją we wskazanym miejscu", () => {
     for (const kind of ["basket", "chest"] as const satisfies readonly StoreKind[]) {
-      const made = craft(game({ inventory: [slot("wood", 20), slot("leaf", 20), slot("rope", 2)] }), kind, { x: 1, z: 2, turn: 0.5, level: 1 });
+      const made = craft(game({ inventory: [...tools, slot("plank", 20), slot("leaf", 20), slot("rope", 2), slot("twine", 2)] }), kind, { x: 1, z: 2, turn: 0.5, level: 1 });
       expect(made.state.stores).toEqual([{ kind, items: [], zone: 0, x: 1, z: 2, turn: 0.5, level: 1 }]);
       expect(eventsOf(made, "storeBuilt")).toEqual([{ type: "storeBuilt", kind }]);
     }
-    expect(rejection(craft(game({ site: 0, light: 9, inventory: [slot("wood", 20), slot("rope", 2)] }), "chest"))).toBe("insideSite");
-    expect(rejection(craft(game({ sailing: 0, boats: [raftOf()], inventory: [slot("wood", 20), slot("rope", 2)] }), "chest"))).toBe("atSea");
+    expect(rejection(craft(game({ site: 0, light: 9, inventory: [...tools, slot("plank", 20), slot("rope", 2)] }), "chest"))).toBe("insideSite");
+    expect(rejection(craft(game({ sailing: 0, boats: [raftOf()], inventory: [...tools, slot("plank", 20), slot("rope", 2)] }), "chest"))).toBe("atSea");
     // Dwie skrzynie obok siebie to nic złego.
-    expect(rejection(craft(game({ stores: [box()], inventory: [slot("wood", 20), slot("rope", 2)] }), "chest"))).toBeUndefined();
+    expect(rejection(craft(game({ stores: [box()], inventory: [...tools, slot("plank", 20), slot("rope", 2)] }), "chest"))).toBeUndefined();
   });
   it("przekłada tyle, ile się zmieści, i niczego nie gubi", () => {
     const state = game({ inventory: [slot("wood", 60)], stores: [box([slot("stone", 135)])] });
@@ -99,7 +99,7 @@ describe("kosz i skrzynia", () => {
   it("rozebrać można tylko pusty pojemnik, a połowa materiałów wraca", () => {
     expect(rejection(dismantleStore(game({ stores: [box([slot("wood", 1)])] }), 0))).toBe("storeNotEmpty");
     const taken = dismantleStore(game({ inventory: [], stores: [box()] }), 0).state;
-    expect([taken.stores, taken.inventory]).toEqual([[], [slot("wood", 4)]]);
+    expect([taken.stores, taken.inventory]).toEqual([[], [slot("plank", 2), slot("rope", 1)]]);
   });
   it("świeże jedzenie psuje się także w pojemniku", () => {
     const night = sleep(game({ minute: 1300, buildings: [nearby("shelter"), nearby("campfire")], stores: [box([slot("fish", 3), slot("cookedFish", 2)], { x: 200 })] }));
@@ -110,20 +110,20 @@ describe("kosz i skrzynia", () => {
 
 describe("materiały ze skrzyni obok", () => {
   it("wytwarzanie zużywa najpierw to, co gracz ma przy sobie", () => {
-    const state = game({ inventory: [slot("wood", 2), slot("stone", 1)], stores: [box([slot("wood", 5), slot("stone", 5)])] });
-    expect(countOwned(state, "wood")).toBe(7);
-    const { inventory, stores: [chest] } = craft(state, "axe").state;
-    expect([inventory, chest!.items]).toEqual([[slot("axe", 1)], [slot("wood", 4), slot("stone", 4)]]);
-    expect(rejection(craft({ ...state, position: { x: 90, z: 0 } }, "axe"))).toBe("missingMaterials");
+    const state = game({ inventory: [slot("stick", 2), slot("stone", 1), slot("twine", 1)], stores: [box([slot("stick", 5), slot("stone", 5)])] });
+    expect(countOwned(state, "stick")).toBe(7);
+    const { inventory, stores: [chest] } = craft(state, "knife").state;
+    expect([inventory, chest!.items]).toEqual([[slot("stick", 1), slot("knife", 1)], [slot("stick", 5), slot("stone", 4)]]);
+    expect(rejection(craft({ ...state, position: { x: 90, z: 0 } }, "knife"))).toBe("missingMaterials");
   });
   it("dom, tratwa i naprawa też z nich korzystają", () => {
-    const { plan } = templates[0]!, chest = [box([slot("wood", 60), slot("rope", 9)])];
+    const { plan } = templates[0]!, chest = [box([slot("wood", 60), slot("plank", 60), slot("rope", 9), tools[2]!])];
     const house = { place: { zone: 0, x: 0, z: 0, turn: 0 }, plan, built: [] }, { x, z } = cellCenter(plan.rooms[0][0]!);
-    const home = game({ inventory: [], houses: [house], stores: [box([slot("wood", 60)], { x, z })], position: { x, z } });
+    const home = game({ inventory: [], houses: [house], stores: [box([slot("plank", 60), tools[2]!], { x, z })], position: { x, z } });
     expect(nextPieces(home, house).length).toBeGreaterThan(0);
-    expect(countOwned(buildHouse(home, 0).state, "wood")).toBeLessThan(60);
+    expect(countOwned(buildHouse(home, 0).state, "plank")).toBeLessThan(60);
     const raft = game({ inventory: [], stores: chest, boats: [raftOf("small", { built: [], hull: 0 })] });
-    expect(countOwned(buildRaft(raft).state, "wood")).toBe(60 - 12);
+    expect(countOwned(buildRaft(raft).state, "wood")).toBe(60 - 8);
     expect(repairBoat(game({ inventory: [], stores: chest, boats: [raftOf("small", { hull: 20 })] })).state.boats[0]!.hull).toBe(35);
   });
   it("czego gracz nie uniesie po rozbiórce, trafia do skrzyni", () => {

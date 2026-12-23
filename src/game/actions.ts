@@ -3,11 +3,13 @@ import { hazards, type HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
 import { gatherNodes, type NodeKind } from "./data/nodes";
 import { recipes, type RecipeId } from "./data/recipes";
+import { AT_ONCE, craftWear, inBulk, planCraft } from "./crafting";
+import { needsList } from "./parts";
 import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { addItem, burnLight, canHold, canPower, chance, changeStat, countItem, damage, energyCost, hasLight, hasNearby, keepsBackpack, randomInt, removeItem, spend, takeTurn, type TurnResult } from "./turn";
+import { addItem, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, energyCost, hasLight, hasNearby, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number): TurnResult {
@@ -94,7 +96,7 @@ const keyOf = (state: GameState, { zone }: Thing<unknown>) => (state.site !== nu
 
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
-  const { work, effort, gives, min, max, chance: percent, regrowDays, needs } = gatherNodes[node.kind];
+  const { work, effort, gives, min, max, chance: percent, regrowDays, needs, extra } = gatherNodes[node.kind];
   return takeTurn(state, { work, effort, underwater: true }, (turn) => {
     const key = keyOf(state, node), taken = turn.state.gathered[key] ?? [];
     if (taken.includes(node.id)) return "alreadyGathered";
@@ -102,7 +104,9 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     if (state.sailing !== null && !state.dive) return "atSea";
     if (state.site !== null && !hasLight(state)) return "tooDark";
     if (needs && countItem(state, needs) === 0) return "needsAxe";
-    const tools = (Object.keys(items) as ItemId[]).filter((id) => countItem(state, id) > 0).map((id) => items[id].gatherBonus);
+    const helpers = (Object.keys(items) as ItemId[]).filter((id) => countItem(state, id) > 0 && (items[id].gatherBonus?.quantity?.[node.kind] || (percent !== undefined && items[id].gatherBonus?.chance?.[gives[0]!])));
+    const tools = helpers.map((id) => items[id].gatherBonus);
+    for (const id of needs ? [needs, ...helpers] : helpers) useTool(turn, id, items[id].wear?.gather ?? 0);
     if (percent !== undefined) {
       const extra = tools.reduce((sum, tool) => sum + (tool?.chance?.[gives[0]!] ?? 0), 0);
       if (!chance(turn, percent + extra)) return void turn.events.push({ type: "nothingFound" });
@@ -111,6 +115,10 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     const bonus = tools.reduce((sum, tool) => sum + (tool?.quantity?.[node.kind] ?? 0), 0);
     const quantity = randomInt(turn, min, max) + bonus;
     if (!addItem(turn, itemId, quantity)) return "inventoryFull";
+    if (extra) {
+      const more = Math.min(randomInt(turn, extra.min, extra.max), bagRoom(turn.state, extra.id));
+      if (more > 0 && addItem(turn, extra.id, more)) turn.events.push({ type: "itemFound", itemId: extra.id, quantity: more });
+    }
     // Znaleziona latarka ma w środku świeżą baterię.
     if (itemId === "flashlight") turn.state.charge = LIGHT.battery;
     turn.state.gathered[key] = [...taken, node.id];
@@ -168,16 +176,24 @@ export function drop(state: GameState, itemId: ItemId): TurnResult {
 export type Spot = Omit<Place, "zone">;
 export const placeFor = (state: GameState, spot?: Spot): Place => ({ zone: state.zone, turn: 0, x: state.position?.x ?? 0, z: state.position?.z ?? 0, ...spot });
 
-export function craft(state: GameState, recipeId: RecipeId, spot?: Spot): TurnResult {
-  return takeTurn(state, { work: recipes[recipeId].work }, (turn) => {
-    const { requirements, needsCampfire, result } = recipes[recipeId];
+/** Robi rzecz razem z brakującymi półproduktami. `times` to liczba powtórzeń, tylko dla materiałów. */
+export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times = 1): TurnResult {
+  const plan = planCraft(state, recipeId, times);
+  return takeTurn(state, { work: plan.work }, (turn) => {
+    const { needsCampfire, result, count = 1 } = recipes[recipeId];
     if (result.kind !== "item" && state.sailing !== null) return "atSea";
     if (result.kind !== "item" && state.site !== null) return "insideSite";
     if (result.kind === "building" && hasNearby(state, result.id)) return "alreadyBuilt";
     if (needsCampfire && !hasNearby(state, "campfire")) return "needsCampfire";
-    for (const [id, quantity] of Object.entries(requirements) as [ItemId, number][]) {
-      if (!spend(turn, id, quantity)) return "missingMaterials";
-    }
+    if (!Number.isInteger(times) || times < 1 || times > (inBulk(recipeId) ? AT_ONCE : 1)) return "missingMaterials";
+    if (plan.tools.length > 0) return "missingTools";
+    if (needsList(plan.missing).length > 0) return "missingMaterials";
+    for (const [id, quantity] of needsList(plan.spent)) if (!spend(turn, id, quantity)) return "missingMaterials";
+    // Narzędzie może się złamać dopiero na końcu, więc zaczętą robotę zawsze da się skończyć.
+    const wear = new Map<ItemId, number>();
+    for (const step of plan.steps) for (const tool of recipes[step.id].tools ?? []) wear.set(tool, (wear.get(tool) ?? 0) + craftWear(tool, step.times));
+    for (const [tool, points] of wear) useTool(turn, tool, points);
+    for (const [id, quantity] of needsList(plan.spare)) if (stow(turn, id, quantity) < quantity) return "inventoryFull";
     if (result.kind === "building") {
       turn.state.buildings.push({ id: result.id, ...placeFor(state, spot) });
       turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });
@@ -185,10 +201,9 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot): TurnRe
       turn.state.stores.push({ kind: result.id, items: [], ...placeFor(state, spot) });
       turn.events.push({ type: "storeBuilt", kind: result.id });
     } else {
-      if (!addItem(turn, result.id, 1)) return "inventoryFull";
-      turn.events.push({ type: "itemCrafted", itemId: result.id });
+      if (!addItem(turn, result.id, count * times)) return "inventoryFull";
+      turn.events.push({ type: "itemCrafted", itemId: result.id, quantity: count * times });
     }
     turn.state.stats.itemsCrafted++;
   });
 }
-

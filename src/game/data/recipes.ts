@@ -2,11 +2,18 @@ import type { ItemId } from "./items";
 import type { StoreKind } from "./stores";
 
 export type BuildingId = "shelter" | "campfire";
-export type RecipeId = "axe" | "fishingRod" | "knife" | "rope" | "torch" | "spear" | "snorkel" | "backpack" | "cookedFish" | BuildingId | StoreKind;
+export type MaterialRecipe = "stick" | "fiber" | "twine" | "rope" | "blade" | "weave" | "plank";
+export type RecipeId = MaterialRecipe | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "snorkel" | "backpack" | "cookedFish" | BuildingId | StoreKind;
 
 export interface Recipe {
-  category: "tools" | "building" | "storage" | "food";
+  category: "materials" | "tools" | "building" | "storage" | "food";
   requirements: Partial<Record<ItemId, number>>;
+  /** Zamienniki: każdy to osobny, pełny zestaw składników. */
+  or?: readonly Partial<Record<ItemId, number>>[];
+  /** Narzędzia, które trzeba mieć przy sobie albo w pojemniku obok. Trochę się przy tym zużywają. */
+  tools?: readonly ItemId[];
+  /** Ile sztuk powstaje naraz. */
+  count?: number;
   work: number;
   /** Po co to robić, jednym zdaniem dla gracza. */
   purpose: string;
@@ -20,17 +27,25 @@ export const buildings: Record<BuildingId, { name: string; icon: string }> = {
 };
 
 export const recipes: Record<RecipeId, Recipe> = {
-  axe: { category: "tools", purpose: "O 1 drewno więcej z każdego drzewa i palmy.", work: 40, requirements: { wood: 3, stone: 2 }, result: { kind: "item", id: "axe" } },
-  fishingRod: { category: "tools", purpose: "Ryby biorą częściej.", work: 30, requirements: { wood: 2, rope: 1 }, result: { kind: "item", id: "fishingRod" } },
-  knife: { category: "tools", purpose: "O 1 więcej liści i lian.", work: 25, requirements: { wood: 1, stone: 2 }, result: { kind: "item", id: "knife" } },
-  rope: { category: "tools", purpose: "Potrzebna do schronienia, wędki i tratwy.", work: 20, requirements: { leaf: 5 }, result: { kind: "item", id: "rope" } },
-  torch: { category: "tools", purpose: "Światło na 2,5 godziny w jaskiniach, ruinach i nocą. Weź kilka.", work: 10, requirements: { wood: 1, leaf: 1 }, result: { kind: "item", id: "torch" } },
-  spear: { category: "tools", purpose: "Nocne zwierzęta ranią o połowę słabiej. Obsydian leży w świątyniach.", work: 30, requirements: { wood: 2, rope: 1, obsidian: 1 }, result: { kind: "item", id: "spear" } },
-  snorkel: { category: "tools", purpose: "Pod wodą oddychasz przez nią do 3 metrów głębokości. Dobra na początek nurkowania.", work: 30, requirements: { wood: 1, shell: 2, tar: 1 }, result: { kind: "item", id: "snorkel" } },
-  shelter: { category: "building", purpose: "Lepszy sen i ochrona przed burzą. Zwierzęta atakują rzadziej i słabiej.", work: 180, requirements: { wood: 8, leaf: 10, rope: 2 }, result: { kind: "building", id: "shelter" } },
-  campfire: { category: "building", purpose: "Odstrasza nocne zwierzęta i pozwala gotować ryby. Razem ze schronieniem daje pełne bezpieczeństwo.", work: 40, requirements: { wood: 5, stone: 3 }, result: { kind: "building", id: "campfire" } },
-  backpack: { category: "storage", purpose: "8 dodatkowych miejsc na rzeczy, które nosisz.", work: 40, requirements: { leaf: 8, rope: 1 }, result: { kind: "item", id: "backpack" } },
-  basket: { category: "storage", purpose: "6 miejsc na rzeczy. Tani, wystarczą liście.", work: 30, requirements: { leaf: 8, rope: 1 }, result: { kind: "store", id: "basket" } },
-  chest: { category: "storage", purpose: "16 miejsc na rzeczy. Stanie na ziemi albo na podłodze domu.", work: 60, requirements: { wood: 8, rope: 1 }, result: { kind: "store", id: "chest" } },
+  // Materiały. Kolejność i koszty: `KATALOG_CRAFTINGU.md`.
+  stick: { category: "materials", purpose: "Patyki leżą też na ziemi.", work: 14, requirements: { branch: 1 }, tools: ["knife"], count: 3, result: { kind: "item", id: "stick" } },
+  fiber: { category: "materials", purpose: "Włókna daje też włóknista trawa.", work: 14, requirements: { vine: 1 }, tools: ["knife"], count: 3, result: { kind: "item", id: "fiber" } },
+  twine: { category: "materials", purpose: "Wiąże narzędzia i kosze.", work: 18, requirements: { fiber: 3 }, result: { kind: "item", id: "twine" } },
+  rope: { category: "materials", purpose: "Potrzebna do schronienia, skrzyni i tratwy.", work: 27, requirements: { twine: 3 }, or: [{ vine: 3 }], result: { kind: "item", id: "rope" } },
+  blade: { category: "materials", purpose: "Na nóż i siekierę.", work: 18, requirements: { stone: 2 }, result: { kind: "item", id: "blade" } },
+  weave: { category: "materials", purpose: "Na kosz i plecak.", work: 22, requirements: { leaf: 4 }, result: { kind: "item", id: "weave" } },
+  plank: { category: "materials", purpose: "Na dom, tratwę i skrzynie.", work: 22, requirements: { wood: 1 }, tools: ["axe"], count: 2, result: { kind: "item", id: "plank" } },
+  knife: { category: "tools", purpose: "Pierwsze narzędzie. Więcej liści, włókien i lian.", work: 31, requirements: { blade: 1, stick: 1, twine: 1 }, result: { kind: "item", id: "knife" } },
+  axe: { category: "tools", purpose: "Bez niej nie zetniesz drzewa i nie zrobisz desek.", work: 40, requirements: { blade: 1, stick: 2, rope: 1 }, tools: ["knife"], result: { kind: "item", id: "axe" } },
+  hammer: { category: "tools", purpose: "Potrzebny do budowania domu, tratwy, schronienia i skrzyń.", work: 36, requirements: { stone: 2, stick: 1, rope: 1 }, tools: ["knife"], result: { kind: "item", id: "hammer" } },
+  fishingRod: { category: "tools", purpose: "Ryby biorą częściej.", work: 40, requirements: { stick: 2, twine: 2, shell: 1 }, tools: ["knife"], result: { kind: "item", id: "fishingRod" } },
+  torch: { category: "tools", purpose: "Światło na 2,5 godziny w jaskiniach, ruinach i nocą. Weź kilka.", work: 10, requirements: { stick: 1, leaf: 1 }, or: [{ stick: 1, fiber: 1 }], result: { kind: "item", id: "torch" } },
+  spear: { category: "tools", purpose: "Nocne zwierzęta ranią o połowę słabiej. Obsydian leży w świątyniach.", work: 36, requirements: { stick: 2, twine: 1, obsidian: 1 }, tools: ["knife"], result: { kind: "item", id: "spear" } },
+  snorkel: { category: "tools", purpose: "Pod wodą oddychasz przez nią do 3 metrów głębokości. Dobra na początek nurkowania.", work: 30, requirements: { stick: 1, shell: 2, tar: 1 }, tools: ["knife"], result: { kind: "item", id: "snorkel" } },
+  shelter: { category: "building", purpose: "Lepszy sen i ochrona przed burzą. Zwierzęta atakują rzadziej i słabiej.", work: 58, requirements: { stick: 6, leaf: 8, rope: 2 }, tools: ["knife", "hammer"], result: { kind: "building", id: "shelter" } },
+  campfire: { category: "building", purpose: "Odstrasza nocne zwierzęta i pozwala gotować ryby. Razem ze schronieniem daje pełne bezpieczeństwo.", work: 36, requirements: { stick: 4, stone: 6, leaf: 2 }, or: [{ stick: 4, stone: 6, fiber: 2 }], result: { kind: "building", id: "campfire" } },
+  backpack: { category: "storage", purpose: "8 dodatkowych miejsc na rzeczy, które nosisz.", work: 63, requirements: { weave: 4, rope: 2 }, tools: ["knife"], result: { kind: "item", id: "backpack" } },
+  basket: { category: "storage", purpose: "6 miejsc na rzeczy. Tani, wystarczą liście i sznurek.", work: 63, requirements: { weave: 4, twine: 2 }, tools: ["knife"], result: { kind: "store", id: "basket" } },
+  chest: { category: "storage", purpose: "16 miejsc na rzeczy. Stanie na ziemi albo na podłodze domu.", work: 58, requirements: { plank: 4, rope: 2 }, tools: ["axe", "hammer"], result: { kind: "store", id: "chest" } },
   cookedFish: { category: "food", purpose: "Syci bardziej niż surowa, leczy i się nie psuje. Nadaje się na zapas.", work: 20, requirements: { fish: 1 }, needsCampfire: true, result: { kind: "item", id: "cookedFish" } },
 };

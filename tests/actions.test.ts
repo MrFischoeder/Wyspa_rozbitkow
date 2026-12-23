@@ -6,13 +6,13 @@ import { SLOTS } from "../src/game/data/balance";
 import { gatherNodes } from "../src/game/data/nodes";
 import { recipes } from "../src/game/data/recipes";
 import { countItem, jobSeconds } from "../src/game/turn";
-import { eventsOf, game, nearby, rejection, seeds } from "./helpers";
+import { eventsOf, game, nearby, rejection, seeds, tools } from "./helpers";
 
 describe("start", () => {
   it("zaczyna według zasad", () => {
     const state = newGame(7);
     expect(state).toMatchObject({ day: 1, zone: 0, minute: 360, health: 100, hunger: 100, thirst: 100, status: "playing" });
-    expect(state.inventory).toEqual([{ id: "coconut", quantity: 2 }, { id: "wood", quantity: 3 }]);
+    expect(state.inventory).toEqual([{ id: "coconut", quantity: 2 }, { id: "stick", quantity: 3 }]);
     expect(state.discovered.filter(Boolean)).toHaveLength(1);
   });
 });
@@ -65,23 +65,24 @@ describe("przejście na inny heks", () => {
 
 describe("zegar, głód i energia", () => {
   it("czas płynie także na postoju, ale energia spada wtedy wolniej", () => {
-    const idle = wait(game(), 60).state, walked = walk(game(), 60).state, chopped = gather(game(), { id: 1, kind: "tree" }).state;
+    const idle = wait(game(), 60).state, walked = walk(game(), 60).state, chopped = gather(game({ inventory: tools }), { id: 1, kind: "tree" }).state;
     expect(idle).toMatchObject({ minute: 420, energy: 98, hunger: 97 });
     expect(walked).toMatchObject({ minute: 420, energy: 96, hunger: 96.5 });
     expect(chopped).toMatchObject({ minute: 360, energy: 89.5, hunger: 92.5 });
   });
   it("praca nie przesuwa zegara, tylko męczy, a na ekranie trwa kilka sekund", () => {
-    const tools = [{ id: "wood" as const, quantity: 50 }, { id: "stone" as const, quantity: 9 }];
-    for (const result of [gather(game(), { id: 1, kind: "tree" }), craft(game({ inventory: tools }), "axe"), craft(game({ inventory: tools }), "campfire"), drink(game({ zone: 1 }))]) {
+    const inventory = [...tools, { id: "stick" as const, quantity: 20 }, { id: "stone" as const, quantity: 9 }, { id: "fiber" as const, quantity: 20 }];
+    for (const result of [gather(game({ inventory }), { id: 1, kind: "tree" }), craft(game({ inventory }), "axe"), craft(game({ inventory }), "campfire"), drink(game({ zone: 1 }))]) {
       expect(rejection(result)).toBeUndefined();
       expect(result.state.minute).toBe(360);
       expect(result.state.energy).toBeLessThan(100);
     }
     expect(jobSeconds(gatherNodes.tree.work)).toBe(10);
-    expect(jobSeconds(recipes.shelter.work)).toBe(15);
+    expect(jobSeconds(recipes.shelter.work)).toBeCloseTo(13, 0);
+    expect(jobSeconds(500)).toBe(15);
     expect(jobSeconds(gatherNodes.stone.work)).toBeLessThan(1);
     // Praca w nocy sama nie ściąga zwierząt ani nie wypala pochodni.
-    const night = gather(game({ zone: 1, minute: 1300, hand: "torch", light: 20 }), { id: 1, kind: "tree" });
+    const night = gather(game({ zone: 1, minute: 1300, hand: "torch", light: 20, inventory: tools }), { id: 1, kind: "tree" });
     expect([night.state.light, eventsOf(night, "attacked").length]).toEqual([20, 0]);
   });
   it("bez energii można chodzić i podnieść coś z ziemi, ale nie pracować", () => {
@@ -126,28 +127,28 @@ describe("jedzenie", () => {
 
 describe("crafting", () => {
   it("zużywa materiały i daje przedmiot", () => {
-    const result = craft(game({ inventory: [{ id: "wood", quantity: 5 }, { id: "stone", quantity: 2 }] }), "axe");
-    expect(result.state.inventory).toEqual([{ id: "wood", quantity: 2 }, { id: "axe", quantity: 1 }]);
+    const result = craft(game({ inventory: [{ id: "stick", quantity: 5 }, { id: "blade", quantity: 1 }, { id: "twine", quantity: 1 }] }), "knife");
+    expect(result.state.inventory).toEqual([{ id: "stick", quantity: 4 }, { id: "knife", quantity: 1 }]);
     expect(result.state.minute).toBe(360);
   });
   it("bez materiałów nic nie zabiera", () => {
     const state = game();
-    const result = craft(state, "axe");
+    const result = craft(state, "knife");
     expect(rejection(result)).toBe("missingMaterials");
     expect(result.state).toBe(state);
   });
   it("przy pełnym ekwipunku nie zabiera materiałów (błąd starej wersji)", () => {
     const state = game({
-      inventory: [{ id: "wood", quantity: 9 }, { id: "stone", quantity: 9 }, ...Array.from({ length: SLOTS.pockets - 2 }, () => ({ id: "knife" as const, quantity: 1 }))],
+      inventory: [{ id: "stick", quantity: 9 }, { id: "stone", quantity: 9 }, { id: "twine", quantity: 9 }, ...Array.from({ length: SLOTS.pockets - 3 }, () => ({ id: "knife" as const, quantity: 1 }))],
     });
     const result = craft(state, "axe");
     expect(rejection(result)).toBe("inventoryFull");
     expect(result.state).toBe(state);
   });
   it("budowlę stawia się raz i nie zajmuje ona ekwipunku", () => {
-    const first = craft(game({ inventory: [{ id: "wood", quantity: 10 }, { id: "stone", quantity: 6 }] }), "campfire");
+    const first = craft(game({ inventory: [{ id: "stick", quantity: 10 }, { id: "stone", quantity: 13 }, { id: "leaf", quantity: 5 }] }), "campfire");
     expect(first.state.buildings).toEqual([{ id: "campfire", zone: 0, x: 0, z: 0, turn: 0 }]);
-    expect(first.state.inventory).toHaveLength(2);
+    expect(first.state.inventory).toHaveLength(3);
     expect(rejection(craft(first.state, "campfire"))).toBe("alreadyBuilt");
     // Dalej od pierwszego można założyć drugi obóz.
     const second = craft({ ...first.state, position: { x: 50, z: 0 } }, "campfire", { x: 52, z: 1, turn: 2 });

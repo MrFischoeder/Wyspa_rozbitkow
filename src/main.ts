@@ -9,6 +9,7 @@ import { wreckAt, wrecks } from "./game/data/wrecks";
 import { climbAboard, dive, holdBreath, swim } from "./game/diving";
 import { doze, nightRisk, sleepMinutes, sleepQuality, sleepsAtNight, sleepsPastDawn, wakesUp } from "./game/night";
 import { items } from "./game/data/items";
+import { planCraft } from "./game/crafting";
 import { recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
 import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
 import { boatNearby, buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaftPieces, nextRaftPieces, packFood, placeRaft, repairBoat, sail, sailHome } from "./game/sailing";
@@ -364,9 +365,9 @@ function start(): void {
     busy = action.disabled = false;
   }
 
-  async function make(id: RecipeId): Promise<void> {
+  async function make(id: RecipeId, times = 1): Promise<void> {
     if (busy) return;
-    const { result: made, work: effort, category } = recipes[id];
+    const { result: made, category } = recipes[id], { work: effort } = planCraft(state, id, times);
     let spot: Omit<Place, "zone"> | undefined;
     if (made.kind !== "item") {
       const way = inFront(), found = made.kind === "store" ? world.walker.storeSpot(player, way, stores[made.id].size) : world.walker.clearSpot(player, way, SIZE[made.id]);
@@ -375,7 +376,7 @@ function start(): void {
       // Wejście jest zwrócone do gracza.
       spot = { ...found, turn: Math.atan2(player.x - found.x, player.z - found.z) };
     }
-    const wasOpen = panel.isOpen(), way = inFront(), result = await toil(made.kind !== "item" ? "Budujesz…" : category === "food" ? "Gotujesz…" : "Pracujesz…", effort, () => craft(state, id, spot), spot ?? { x: player.x + way.x, z: player.z + way.z }, spot !== undefined);
+    const wasOpen = panel.isOpen(), way = inFront(), result = await toil(made.kind !== "item" ? "Budujesz…" : category === "food" ? "Gotujesz…" : "Pracujesz…", effort, () => craft(state, id, spot, times), spot ?? { x: player.x + way.x, z: player.z + way.z }, spot !== undefined);
     if (!result) return;
     apply(result);
     // Kto robi coś z panelu, zwykle chce zrobić więcej.
@@ -605,7 +606,7 @@ function start(): void {
     houseHere: () => { const house = state.houses[houseNearby(state)]; return house ? { built: house.built.length, all: piecesOf(house.plan).length } : null; },
     wrecks: sea.wrecks,
     craftProblem: (id) => problemOf(craft(state, id)),
-    craft: (id) => void make(id),
+    craft: (id, times) => void make(id, times),
     planRaft: () => { if (busy) return; panel.close(); planner.open(raftSheet(boatNearby(state)?.boat ?? null)); },
     raftProblem: () => (state.sailing !== null ? "atSea" : state.site !== null ? "insideSite" : null),
     embark: () => { panel.close(); void putToSea(); },
@@ -770,7 +771,7 @@ function start(): void {
   const touch = window.matchMedia("(pointer: coarse)").matches;
   let hint = touch ? "Lewy kciuk: chodzenie. Przeciągnij po prawej stronie, żeby się rozejrzeć." : "WASD: chodzenie. Mysz: rozglądanie. E: akcja.";
 
-  const goal = "Zbieraj drewno i kamienie. Pod „Twórz” zrobisz z nich narzędzia, obóz i tratwę. Rozbudowana tratwa zabierze cię do domu.";
+  const goal = "Zbieraj patyki, włókna i kamienie. Pod „Twórz” zrobisz z nich nóż i siekierę, a potem obóz i tratwę. Rozbudowana tratwa zabierze cię do domu.";
   let explained = state.stats.itemsCrafted > 0;
 
   /** Praca przy budowli, obok której stoi gracz. */
@@ -885,8 +886,8 @@ function start(): void {
     else if (target?.kind === "exit") hud.setAction({ verb: "Wyjdź", detail: zoneAt(state.zone).name });
     else if (target && isEntrance(target)) hud.setAction({ verb: "Wejdź", detail: siteAt(target.site).name });
     else if (target) {
-      const { action: verb, name, work: effort } = gatherNodes[target.kind as NodeKind];
-      hud.setAction({ verb, detail: timed(name, effort) });
+      const { action: verb, name, work: effort, needs: tool } = gatherNodes[target.kind as NodeKind];
+      hud.setAction({ verb, detail: tool && countItem(state, tool) === 0 ? `${name} · potrzebna ${items[tool].name.toLowerCase()}` : timed(name, effort) });
     } else if (job) hud.setAction(job);
     else hud.setAction(null);
     const inside = world.field.place === "site" ? world.field : null;

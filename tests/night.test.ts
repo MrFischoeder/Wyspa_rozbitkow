@@ -9,7 +9,7 @@ import type { GameState } from "../src/game/state";
 import { newGame } from "../src/game/state";
 import { hasLight } from "../src/game/turn";
 import { rollWeather } from "../src/game/weather";
-import { eventsOf, game as morning, nearby, rejection, seeds, raftOf, sleep } from "./helpers";
+import { eventsOf, game as morning, nearby, rejection, seeds, raftOf, sleep, tools } from "./helpers";
 
 const evening = (changes: Partial<GameState> = {}) => morning({ minute: CLOCK.dusk, ...changes });
 /** Losowość, przy której żadne zwierzę nie podchodzi, żeby atak nie mieszał się do pozostałych zasad. */
@@ -37,7 +37,7 @@ describe("sen", () => {
       state = result.state;
     }
     expect(state.energy).toBeCloseTo(10 + SLEEP.outside.energy / 2);
-    expect(rejection(gather(state, { id: 1, kind: "tree" }))).toBeUndefined();
+    expect(rejection(gather({ ...state, inventory: tools }, { id: 1, kind: "tree" }))).toBeUndefined();
   });
   it("przywraca energię i zdrowie, w schronieniu lepiej, a na głodnego gorzej", () => {
     expect(nap({})).toEqual({ energy: SLEEP.outside.energy, health: SLEEP.outside.health });
@@ -71,8 +71,8 @@ describe("sen", () => {
 describe("noc jest grywalna", () => {
   it("można chodzić, rąbać i tworzyć", () => {
     expect(rejection(walk(game(), 10))).toBeUndefined();
-    expect(rejection(gather(game(), { id: 1, kind: "tree" }))).toBeUndefined();
-    expect(rejection(craft(game({ inventory: [{ id: "wood", quantity: 3 }, { id: "stone", quantity: 2 }] }), "axe"))).toBeUndefined();
+    expect(rejection(gather(game({ inventory: tools }), { id: 1, kind: "tree" }))).toBeUndefined();
+    expect(rejection(craft(game({ inventory: [{ id: "stick", quantity: 3 }, { id: "stone", quantity: 2 }, { id: "twine", quantity: 1 }] }), "knife"))).toBeUndefined();
   });
   it("zmrok i świt przychodzą same, a dzień zmienia się o świcie, nie o północy", () => {
     const dusk = wait(game({ minute: CLOCK.dusk - 1 }), 2);
@@ -143,7 +143,7 @@ describe("nowy dzień", () => {
   });
   it("po odrośnięciu dalej pamięta się resztę zebranych rzeczy", () => {
     const state = wait(morning({ minute: 355, gathered: { 0: [4, 9] }, regrowing: [{ zone: 0, id: 4, day: 2 }] }), 10).state;
-    expect(gather(state, { id: 7, kind: "tree" }).state.gathered[0]).toEqual([9, 7]);
+    expect(gather({ ...state, inventory: tools }, { id: 7, kind: "tree" }).state.gathered[0]).toEqual([9, 7]);
   });
 });
 

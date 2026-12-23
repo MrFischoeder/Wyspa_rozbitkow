@@ -8,9 +8,8 @@ import { deckAt, deckSpots, emptyRaft, finished, helmCell, MAX_SPEED, oceanGoing
 import { boatNearby, buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaftPieces, nextRaftPieces, packFood, placeRaft, provisionsNeeded, repairBoat, sail, sailHome } from "../src/game/sailing";
 import type { GameState } from "../src/game/state";
 import { isSheltered, type TurnResult } from "../src/game/turn";
-import { eventsOf, game, nearby, raftOf, rejection, sleep } from "./helpers";
+import { eventsOf, game, nearby, raftOf, rejection, sleep, tools } from "./helpers";
 
-const tools = [{ id: "axe" as const, quantity: 1 }, { id: "knife" as const, quantity: 1 }];
 const atSea = (name: "small" | "home" | "big" = "small", changes: Partial<GameState> = {}, hull = finished(raftTemplates[name].plan).hull) => game({ sailing: 0, boats: [raftOf(name, { hull })], position: { x: 300, z: 100 }, ...changes });
 
 describe("archipelag", () => {
@@ -30,7 +29,7 @@ describe("archipelag", () => {
   });
 });
 
-const stock = (quantity = 60) => (["wood", "rope", "leaf", "hardwood", "tar", "sailcloth", "engine"] as const).map((id) => ({ id, quantity }));
+const stock = (quantity = 60) => (["wood", "plank", "stick", "twine", "rope", "leaf", "hardwood", "tar", "sailcloth", "engine"] as const).map((id) => ({ id, quantity }));
 const count = (state: GameState, id: ItemId) => state.inventory.find((slot) => slot.id === id)?.quantity ?? 0;
 /** Buduje do końca i zwraca wszystkie wyniki po kolei. */
 const finish = (state: GameState) => { const all: TurnResult[] = []; while (missingRaftPieces(state.boats[0]!).length && all.length < 40) { const result = buildRaft({ ...state, energy: 100, minute: 600, hunger: 100, thirst: 100 }); all.push(result); state = result.state; } return all; };
@@ -93,11 +92,11 @@ describe("budowa tratwy", () => {
     const steps = finish(placed.state), end = steps.at(-1)!.state;
     expect(steps.map((step) => eventsOf(step, "raftPiecesBuilt")[0])).toEqual([{ type: "raftPiecesBuilt", count: 4, left: 2, floats: false }, { type: "raftPiecesBuilt", count: 2, left: 0, floats: true }]);
     expect(end.boats[0]).toMatchObject({ hull: 60, built: finished(small.plan).built });
-    expect([count(end, "wood"), count(end, "rope")]).toEqual([60 - 14, 60 - 4]);
+    expect([count(end, "wood"), count(end, "plank"), count(end, "rope")]).toEqual([60 - 8, 60 - 12, 60 - 4]);
     expect(rejection(buildRaft(end))).toBe("alreadyBuilt");
     expect(rejection(embark(end, { x: 0, z: 0 }))).toBeUndefined();
   });
-  it("tylko nad morzem, z toporem i z bliska", () => {
+  it("tylko nad morzem, z siekierą i z bliska", () => {
     expect(rejection(placeRaft(game({ zone: 1, inventory: tools }), small.plan))).toBe("notOnBeach");
     expect(rejection(placeRaft(game({ site: 0, inventory: tools }), small.plan))).toBe("notOnBeach");
     expect(rejection(placeRaft(game(), small.plan))).toBe("missingTools");
@@ -108,9 +107,9 @@ describe("budowa tratwy", () => {
     expect(rejection(changeRaft({ ...state, position: { x: 100, z: 0 } }, small.plan))).toBe("farFromBoat");
   });
   it("brak rzadkiego materiału nie blokuje reszty, a na pokładzie nic nie stanie przed nim samym", () => {
-    const { state } = placeRaft(game({ inventory: [...tools, { id: "wood", quantity: 60 }, { id: "rope", quantity: 20 }] }), home.plan), left = finishWhile(state);
+    const { state } = placeRaft(game({ inventory: [...tools, { id: "wood", quantity: 60 }, { id: "plank", quantity: 60 }, { id: "stick", quantity: 60 }, { id: "twine", quantity: 9 }, { id: "rope", quantity: 20 }] }), home.plan), left = finishWhile(state);
     expect(missingRaftPieces(left.boats[0]!).map(({ kind }) => kind).sort()).toEqual(["cabin", "sail", "strong", "strong", "strong", "strong", "strong", "strong"]);
-    expect(nextRaftPieces(game({ inventory: [{ id: "sailcloth", quantity: 9 }, { id: "rope", quantity: 9 }, { id: "wood", quantity: 2 }] }), state.boats[0]!)).toEqual([]);
+    expect(nextRaftPieces(game({ inventory: [{ id: "sailcloth", quantity: 9 }, { id: "rope", quantity: 9 }, { id: "wood", quantity: 1 }] }), state.boats[0]!)).toEqual([]);
   });
   it("rozbudowa zostawia gotowe części, a zdjęte oddaje w połowie, rzadkie w całości", () => {
     const rich = game({ inventory: [...tools], boats: [raftOf("small", { x: 3 })] }), grown = changeRaft(rich, setDeck(small.plan, deckAt(1, 2), true)).state;
@@ -144,7 +143,7 @@ describe("budowa tratwy", () => {
     expect(rejection(repairBoat(twice))).toBe("boatHasEnough");
     expect(rejection(repairBoat({ ...state, inventory: [] }))).toBe("missingItem");
   });
-  it("twarde drewno daje tylko topór", () => {
+  it("twarde drewno daje tylko siekiera", () => {
     expect(rejection(gather(game({ zone: 7 }), { id: 1, kind: "mahogany" }))).toBe("needsAxe");
     expect(gather(game({ zone: 7, inventory: tools }), { id: 1, kind: "mahogany" }).state.inventory.find((slot) => slot.id === "hardwood")!.quantity).toBeGreaterThanOrEqual(2);
   });

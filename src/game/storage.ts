@@ -1,7 +1,7 @@
 import { WORK } from "./data/balance";
 import { items, type ItemId } from "./data/items";
 import { recipes } from "./data/recipes";
-import { bagRoom, containersNearby, countIn, keepsBackpack, put, removeItem, roomIn, stow, takeFrom, takeTurn, type ContainerRef, type TurnResult } from "./turn";
+import { bagRoom, containersNearby, countIn, keepsBackpack, roomIn, stow, takeTurn, transfer, type ContainerRef, type TurnResult } from "./turn";
 import type { GameState } from "./state";
 
 // Przekładanie rzeczy między plecakiem a pojemnikami. Pojemnik działa, gdy gracz stoi w pobliżu albo płynie tratwą, na której on jest.
@@ -19,8 +19,7 @@ export function putAway(state: GameState, ref: ContainerRef, id: ItemId, quantit
     const moved = Math.min(quantity, had, roomIn(box.items, box.slots, id));
     if (moved <= 0) return "storeFull";
     if (!keepsBackpack(turn.state, id)) return "backpackInUse";
-    removeItem(turn, id, moved);
-    put(box.items, id, moved);
+    transfer(turn.state.inventory, box.items, id, moved);
     turn.events.push({ type: "itemsMoved", into: "store", moved: [{ id, quantity: moved }] });
   });
 }
@@ -33,8 +32,7 @@ export function takeOut(state: GameState, ref: ContainerRef, id: ItemId, quantit
     if (had === 0) return "missingItem";
     const moved = Math.min(quantity, had, bagRoom(turn.state, id));
     if (moved <= 0) return "inventoryFull";
-    takeFrom(box.items, id, moved);
-    put(turn.state.inventory, id, moved);
+    transfer(box.items, turn.state.inventory, id, moved);
     turn.events.push({ type: "itemsMoved", into: "bag", moved: [{ id, quantity: moved }] });
   });
 }
@@ -49,8 +47,7 @@ export function putMaterials(state: GameState, ref: ContainerRef): TurnResult {
     for (const { id, quantity } of all) {
       const part = Math.min(quantity, roomIn(box.items, box.slots, id));
       if (part <= 0) continue;
-      removeItem(turn, id, part);
-      put(box.items, id, part);
+      transfer(turn.state.inventory, box.items, id, part);
       moved.push({ id, quantity: part });
     }
     if (moved.length === 0) return "storeFull";

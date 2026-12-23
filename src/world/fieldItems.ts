@@ -167,6 +167,24 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
       break;
     }
   }
+  // Patyki i włóknista trawa. Przy miejscu startu zawsze leży ich dość na pierwsze narzędzia.
+  const loose = createRng(field.seed * 53 + 29);
+  const litter = (kind: "stickPile" | "fiberPlant" | "stone", count: number, apart: number, spot: () => Point) => {
+    for (let attempt = 0, placed = 0; attempt < 4000 && placed < count; attempt++) {
+      const p = spot();
+      if (!insideHex(p, 2) || !clear(p, false) || shore(p) < 9 || near(p, 1.6).some((o) => o.kind !== "grass" && o.kind !== "flowers") || near(p, 4).some((o) => o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 0.9) || near(p, apart).some((o) => o.kind === kind)) continue;
+      add(kind, p, 0.9 + loose() * 0.35, 0);
+      placed++;
+    }
+  };
+  const { start } = field;
+  if (start) for (const [kind, count] of [["stickPile", 3], ["fiberPlant", 4], ["stone", 6]] as const) litter(kind, count, 5, () => {
+    const angle = loose() * Math.PI * 2, away = 8 + loose() * 34;
+    return { x: start.x + Math.cos(angle) * away, z: start.z + Math.sin(angle) * away };
+  });
+  const anywhere = () => ({ x: center.x + (loose() * 2 - 1) * CORNER, z: center.z + (loose() * 2 - 1) * CORNER });
+  litter("stickPile", 16, 20, anywhere);
+  litter("fiberPlant", 18, 18, anywhere);
   return items;
 }
 
@@ -183,7 +201,7 @@ export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | nu
 const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
-  "plane", "ship", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor",
+  "plane", "ship", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

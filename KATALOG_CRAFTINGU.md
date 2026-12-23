@@ -42,7 +42,11 @@ Sam czas zbierania i pracy, bez chodzenia. Dzień to 12 minut prawdziwego czasu.
 
 Każdy krok to osobna wersja gry. Obecne materiały (drewno, liść, lina, kamień) zostają zamienione w pierwszym kroku, a stare zapisy przeliczone.
 
-1. **K1. Podstawy.** Patyk, gałąź, kłoda, włókno, sznurek, ostrze, plecionka, deski i pierwsze narzędzia. Receptury dostają wymagane narzędzia, zamienniki i kilka sztuk wyniku. Zużywanie się narzędzi wchodzi razem z nimi.
+1. **K1. Podstawy (v0.24.0, zrobione).** Patyk, gałąź, kłoda, włókno, sznurek, ostrze, plecionka, deski i pierwsze narzędzia. Receptury dostają wymagane narzędzia, zamienniki i kilka sztuk wyniku. Zużywanie się narzędzi wchodzi razem z nimi.
+   - W grze wyszło trochę inaczej niż w tabelach niżej: kłoda ma stos 10, a nie 4, bo na telefonie jest tylko 12 miejsc. Drewno dryfujące daje od razu 3-4 patyki. Krzemień i sucha trawa wejdą w K3, a na ognisko starczą liście albo włókna.
+   - Części domu i tratwy kosztują na razie tyle kłód co dawniej, tylko część w deskach i patykach. Nowe części z katalogu wchodzą w K2.
+   - Zużycie w punktach na 100: ścięcie drzewa 4, deski z jednej kłody 8, część domu albo tratwy 2 punkty młotka, zbieranie nożem 2.
+   - Bot wygrywa 98 na 100 gier, pierwszą tratwę ma 3. dnia, a do domu wraca około 13. dnia (przed zmianą 10.).
 2. **K2. Bambus i nowe części.** Bambus, trzcina, kora, żywica. Bambusowe i palmowe części domu oraz tratwy.
 3. **K3. Warsztat i ziemia.** Warsztat, krosno, stół krawiecki, łopata, kilof, glina, piec i naczynia.
 4. **K4. Woda i kuchnia.** Deszczówka, filtr, owoce, kuchnia, suszarnia i wędzarnia.

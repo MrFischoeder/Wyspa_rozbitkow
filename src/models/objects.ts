@@ -87,6 +87,12 @@ export function createFishSchool({ seed }: { seed: number }): BufferGeometry {
   }).flat());
 }
 
+/** Kilka patyków rzuconych na krzyż. */
+export function createStickPile({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge(Array.from({ length: 5 }, (_, i) => part(new CylinderGeometry(0.03, 0.05, 0.95 + rng() * 0.4, 4), i % 2 ? palette.trunk : palette.driftwood, { at: [(rng() - 0.5) * 0.3, 0.1 + i * 0.045, (rng() - 0.5) * 0.3], rotate: [Math.PI / 2, 0, i * 1.1 + rng() * 0.5] })));
+}
+
 /** Kopczyk kamieni z chorągiewką na skraju heksu. */
 export function createCairn(): BufferGeometry {
   return merge([
@@ -96,7 +102,7 @@ export function createCairn(): BufferGeometry {
   ]);
 }
 
-/** Topór z kamienia, który pojawia się w ręce podczas rąbania. */
+/** Siekiera z kamienia, która pojawia się w ręce podczas rąbania. */
 function createHatchet(): BufferGeometry {
   return merge([
     part(new CylinderGeometry(0.03, 0.035, 0.75, 4), palette.trunk, { at: [0, -0.62, 0.3], rotate: [Math.PI / 2, 0, 0] }),
@@ -129,7 +135,7 @@ export interface Castaway {
   group: Group;
   /** Faza kroku. `null` oznacza, że postać stoi. */
   pose(stride: number | null): void;
-  /** Zamach toporem, od 0 do 1. */
+  /** Zamach siekierą, od 0 do 1. */
   swing(progress: number): void;
   /** Co postać trzyma: światło w lewej ręce albo broń w prawej. Zgaszona pochodnia nie ma płomienia. */
   hold(id: string | null, lit: boolean): void;
@@ -143,7 +149,7 @@ export interface Castaway {
   lie(time: number): void;
   /** Koniec nurkowania albo snu. */
   dryOff(): void;
-  /** Koniec pracy: topór znika z ręki, a postać się prostuje. */
+  /** Koniec pracy: siekiera znika z ręki, a postać się prostuje. */
   relax(): void;
 }
 

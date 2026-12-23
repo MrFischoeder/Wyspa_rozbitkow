@@ -9,7 +9,7 @@ export const START = {
   zone: 0,
   items: [
     { id: "coconut", quantity: 2 },
-    { id: "wood", quantity: 3 },
+    { id: "stick", quantity: 3 },
   ] satisfies { id: ItemId; quantity: number }[],
 };
 
@@ -92,7 +92,7 @@ export const SEA = {
   stormNight: 20,
   /** Obrażenia rozbitka, któremu zatonęła łódź. */
   wreckDamage: 25,
-  /** Tyle kadłuba naprawia jedno drewno. */
+  /** Tyle kadłuba naprawia jedna kłoda. */
   repairPerWood: 15,
 };
 

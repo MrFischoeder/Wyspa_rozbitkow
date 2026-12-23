@@ -160,6 +160,19 @@ export function createLeafPlant({ seed }: { seed: number }): BufferGeometry {
     part(frond(0.95 + rng() * 0.25, 0.12 + rng() * 0.2), palette.bigLeaf, { at: [0, 0.12, 0], rotate: [0, (i / 6) * Math.PI * 2 + rng() * 0.3, 0.45], scale: [1, 1, 1.7] })));
 }
 
+/** Wysoka, sucha kępa z jasnymi kitami, żeby odróżnić ją od zwykłej trawy. */
+export function createFiberPlant({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge(Array.from({ length: 9 }, (_, i) => {
+    const angle = (i / 9) * Math.PI * 2 + rng(), lean = 0.12 + rng() * 0.3, height = 0.9 + rng() * 0.45, out = Math.sin(lean) * height;
+    const at = (part: number) => [Math.sin(angle) * (0.08 + out * part), Math.cos(lean) * height * part, Math.cos(angle) * (0.08 + out * part)] as [number, number, number];
+    return [
+      part(new ConeGeometry(0.05, height, 3), palette.straw, { at: at(0.5), rotate: [Math.cos(angle) * lean, 0, -Math.sin(angle) * lean] }),
+      ...(i % 3 === 0 ? [part(new OctahedronGeometry(0.1), palette.strawTip, { at: at(1), scale: [0.8, 2, 0.8] })] : []),
+    ];
+  }).flat());
+}
+
 /** Liany zwisające z konaru. Środek modelu jest pod lianami, a pień stoi `arm` metrów za nimi, po stronie ujemnego z. */
 export function createVine(arm: number): BufferGeometry {
   const rng = createRng(18), top = 3.3, parts: BufferGeometry[] = [];

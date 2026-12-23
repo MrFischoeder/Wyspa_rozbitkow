@@ -2,8 +2,8 @@ import type { NodeKind } from "./nodes";
 
 export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "cannedFood" | "medkit"
-  | "wood" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
-  | "axe" | "fishingRod" | "knife" | "torch" | "spear" | "flashlight" | "compass"
+  | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
+  | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "fins" | "backpack" | "battery";
 
 export interface Item {
@@ -20,6 +20,8 @@ export interface Item {
   spoils?: boolean;
   /** Co daje w ręce: światło albo broń. Broń zmniejsza rany od zwierząt, podana liczba to ich mnożnik. */
   hold?: "light" | number;
+  /** O ile punktów ze 100 zużywa się narzędzie przy jednym zbieraniu, jednej robocie i jednym ciosie. Brak oznacza, że się nie zużywa. */
+  wear?: { gather?: number; craft?: number; hit?: number };
   /** Premia do zbierania, gdy narzędzie jest w ekwipunku. */
   gatherBonus?: {
     /** Dodatkowe sztuki z danej rzeczy na mapie. */
@@ -37,7 +39,15 @@ export const items: Record<ItemId, Item> = {
   cookedFish: { name: "Gotowana ryba", icon: "🍖", category: "food", stack: 8, restores: { hunger: 60, health: 5, energy: 15 } },
   cannedFood: { name: "Konserwa", icon: "🥫", category: "food", stack: 8, restores: { hunger: 50, energy: 12 } },
   medkit: { name: "Apteczka", icon: "🩹", category: "food", stack: 5, restores: { health: 40 } },
-  wood: { name: "Drewno", icon: "🪵", category: "material", stack: 10 },
+  wood: { name: "Kłoda", icon: "🪵", category: "material", stack: 10, purpose: "Prosto z drzewa. Siekierą zrobisz z niej deski." },
+  stick: { name: "Patyk", icon: "🥢", category: "material", stack: 20, purpose: "Na uchwyty narzędzi, ognisko i lekkie ściany." },
+  branch: { name: "Gałąź", icon: "🌱", category: "material", stack: 20, purpose: "Zostaje po ścięciu drzewa. Nożem zrobisz z niej 3 patyki." },
+  plank: { name: "Deska", icon: "📏", category: "material", stack: 20, purpose: "Na dom, tratwę i skrzynie." },
+  fiber: { name: "Włókno", icon: "🌾", category: "material", stack: 20, purpose: "Z trzech włókien skręcisz sznurek." },
+  twine: { name: "Sznurek", icon: "🧵", category: "material", stack: 10, purpose: "Wiąże narzędzia. Z trzech sznurków jest lina." },
+  vine: { name: "Liana", icon: "➰", category: "material", stack: 12, purpose: "Z trzech lian jest lina, a z jednej 3 włókna." },
+  weave: { name: "Plecionka", icon: "🟩", category: "material", stack: 10, purpose: "Na kosz i plecak." },
+  blade: { name: "Kamienne ostrze", icon: "🔻", category: "material", stack: 20, purpose: "Na nóż i siekierę." },
   stone: { name: "Kamień", icon: "🪨", category: "material", stack: 10 },
   rope: { name: "Lina", icon: "🪢", category: "material", stack: 10 },
   leaf: { name: "Liść palmowy", icon: "🌿", category: "material", stack: 20 },
@@ -48,11 +58,12 @@ export const items: Record<ItemId, Item> = {
   sailcloth: { name: "Płótno żaglowe", icon: "🏳️", category: "material", stack: 4, purpose: "Na żagle tratwy." },
   gold: { name: "Złote monety", icon: "🪙", category: "material", stack: 50, purpose: "Skarb z zatopionych statków. Zabierz go do domu." },
   engine: { name: "Silnik", icon: "⚙️", category: "material", stack: 1, purpose: "Napędza tratwę, nawet bez wiatru." },
-  axe: { name: "Topór", icon: "🪓", category: "tool", stack: 1, hold: 0.85, purpose: "Więcej drewna z każdego drzewa. Wystarczy mieć go przy sobie.", gatherBonus: { quantity: { palm: 1, tree: 1, mahogany: 1 } } },
-  fishingRod: { name: "Wędka", icon: "🎣", category: "tool", stack: 1, gatherBonus: { chance: { fish: 25 } } },
-  knife: { name: "Nóż", icon: "🔪", category: "tool", stack: 1, hold: 0.9, purpose: "Więcej lian i liści. Wystarczy mieć go przy sobie.", gatherBonus: { quantity: { leafPlant: 1, vine: 1 } } },
+  axe: { name: "Siekiera", icon: "🪓", category: "tool", stack: 1, hold: 0.85, purpose: "Ścina drzewa i robi deski. Wystarczy mieć ją przy sobie.", wear: { gather: 4, craft: 8, hit: 5 } },
+  hammer: { name: "Młotek", icon: "🔨", category: "tool", stack: 1, purpose: "Potrzebny do budowania domu, tratwy, schronienia i skrzyń.", wear: { craft: 2 } },
+  fishingRod: { name: "Wędka", icon: "🎣", category: "tool", stack: 1, wear: { gather: 4 }, gatherBonus: { chance: { fish: 25 } } },
+  knife: { name: "Nóż", icon: "🔪", category: "tool", stack: 1, hold: 0.9, purpose: "Więcej liści, włókien i lian. Potrzebny przy wielu robotach.", wear: { gather: 2, craft: 3, hit: 5 }, gatherBonus: { quantity: { leafPlant: 1, vine: 1, fiberPlant: 2 } } },
   torch: { name: "Pochodnia", icon: "🔥", category: "tool", stack: 6, hold: "light", purpose: "Trzymana w ręce świeci w ciemności: nocą, w jaskiniach i ruinach. Woda ją gasi." },
-  spear: { name: "Włócznia", icon: "🔱", category: "tool", stack: 1, hold: 0.5, purpose: "Trzymana w ręce o połowę zmniejsza rany od zwierząt." },
+  spear: { name: "Włócznia", icon: "🔱", category: "tool", stack: 1, hold: 0.5, wear: { hit: 10 }, purpose: "Trzymana w ręce o połowę zmniejsza rany od zwierząt." },
   flashlight: { name: "Latarka", icon: "🔦", category: "tool", stack: 1, hold: "light", purpose: "Trzymana w ręce świeci w ciemności, także pod wodą. Potrzebuje baterii." },
   compass: { name: "Kompas", icon: "🧭", category: "tool", stack: 1, purpose: "Znasz kurs, więc na drogę wystarczy mniej jedzenia." },
   snorkel: { name: "Rurka do nurkowania", icon: "🤿", category: "tool", stack: 1, purpose: "Oddychasz przez nią do 3 metrów pod wodą." },

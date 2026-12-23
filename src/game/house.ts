@@ -1,8 +1,10 @@
 import type { ItemId } from "./data/items";
 import { WORK } from "./data/balance";
 import { cellCenter, cellUnder, costOf, piecesOf, pieceTypes, planProblem, ROOM, tidy, toPlan, type Piece } from "./plan";
+import { craftWear } from "./crafting";
+import { needsList } from "./parts";
 import type { GameState, House, HousePlan, Place } from "./state";
-import { countOwned, spend, stow, takeTurn, type TurnResult } from "./turn";
+import { countOwned, spend, stow, takeTurn, useTool, type TurnResult } from "./turn";
 
 // Budowanie domu: wytyczenie, kolejne części, przebudowa i rozbiórka.
 
@@ -54,6 +56,7 @@ export function buildHouse(state: GameState, index: number): TurnResult {
     if (!house || distanceToHouse(state, house) > BUILD_REACH) return "farFromHouse";
     if (pieces.length === 0) return missingPieces(house).length ? "missingMaterials" : "alreadyBuilt";
     for (const [id, count] of Object.entries(costOf(pieces).needs) as [ItemId, number][]) if (!spend(turn, id, count)) return "missingMaterials";
+    if (!useTool(turn, "hammer", craftWear("hammer", pieces.length))) return "needsHammer";
     const next = turn.state.houses[index]!;
     next.built.push(...pieces.map(({ id }) => id));
     turn.events.push({ type: "housePiecesBuilt", count: pieces.length, left: missingPieces(next).length });
@@ -68,10 +71,10 @@ function settleStores({ state }: TurnResult, before: House, built: readonly stri
   }
 }
 
-/** Połowa drewna z rozebranych części wraca do gracza albo do skrzyni obok. Gdy nie ma na nie miejsca, przepada. */
+/** Połowa materiałów z rozebranych części wraca do gracza albo do skrzyni obok. Gdy nie ma na nie miejsca, przepada. */
 function salvage(turn: TurnResult, pieces: readonly Piece[]): void {
-  const wood = Math.floor((costOf(pieces).needs.wood ?? 0) / 2), returned = stow(turn, "wood", wood);
-  if (pieces.length) turn.events.push({ type: "housePiecesTaken", count: pieces.length, wood: returned });
+  const returned = needsList(costOf(pieces).needs).map(([id, count]) => ({ id, quantity: stow(turn, id, Math.floor(count / 2)) })).filter(({ quantity }) => quantity > 0);
+  if (pieces.length) turn.events.push({ type: "housePiecesTaken", count: pieces.length, returned });
 }
 
 /** Zmienia plan stojącego domu. Części, które zostają na swoim miejscu, nie wymagają pracy. */

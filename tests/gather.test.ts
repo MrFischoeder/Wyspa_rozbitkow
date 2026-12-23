@@ -2,36 +2,39 @@ import { describe, expect, it } from "vitest";
 import { gather } from "../src/game/actions";
 import { SLOTS } from "../src/game/data/balance";
 import { newGame } from "../src/game/state";
-import { seeds } from "./helpers";
+import { seeds, tools } from "./helpers";
 import { countItem } from "../src/game/turn";
 
 const palm = { id: 5, kind: "palm" } as const, shell = { id: 6, kind: "shell" } as const;
 
 describe("zbieranie rzeczy z mapy", () => {
   it("rąbanie męczy i daje drewno, a podnoszenie prawie nic", () => {
-    const state = newGame(1), chopped = gather(state, palm).state, picked = gather(state, shell).state;
+    const state = { ...newGame(1), inventory: tools }, chopped = gather(state, palm).state, picked = gather(state, shell).state;
     expect(chopped.minute).toBe(state.minute);
     expect(chopped.energy).toBeLessThan(picked.energy - 5);
-    expect(countItem(chopped, "wood")).toBeGreaterThanOrEqual(countItem(state, "wood") + 1);
+    expect(countItem(chopped, "wood")).toBeGreaterThanOrEqual(2);
     expect(picked.minute).toBe(state.minute);
     expect(countItem(picked, "shell")).toBe(1);
     expect(state.gathered).toEqual({});
   });
   it("tej samej rzeczy nie da się zabrać dwa razy", () => {
-    const { state } = gather(newGame(1), palm), again = gather(state, palm);
+    const { state } = gather({ ...newGame(1), inventory: tools }, palm), again = gather(state, palm);
     expect(again.events).toEqual([{ type: "actionRejected", reason: "alreadyGathered" }]);
     expect(again.state).toBe(state);
   });
-  it("topór pomaga przy rąbaniu, ale nie przy podnoszeniu", () => {
-    const base = newGame(1), withAxe = { ...base, inventory: [...base.inventory, { id: "axe" as const, quantity: 1 }] };
-    const wood = (s: typeof base, node: Parameters<typeof gather>[1]) => countItem(gather(s, node).state, "wood");
-    expect(wood(withAxe, palm)).toBe(wood(base, palm) + 1);
-    expect(wood(withAxe, { id: 7, kind: "driftwood" })).toBe(wood(base, { id: 7, kind: "driftwood" }));
+  it("bez siekiery nie ma kłód, a z drzewa spadają przy okazji gałęzie i liście", () => {
+    const bare = newGame(1), ready = { ...bare, inventory: tools }, tree = { id: 7, kind: "tree" } as const;
+    expect(gather(bare, tree).events).toEqual([{ type: "actionRejected", reason: "needsAxe" }]);
+    expect(countItem(gather(ready, tree).state, "branch")).toBeGreaterThan(0);
+    expect(countItem(gather(ready, palm).state, "leaf")).toBeGreaterThan(0);
+    // Gdy na gałęzie nie ma miejsca, kłody i tak się zmieszczą.
+    const full = { ...bare, inventory: [...tools, ...Array.from({ length: SLOTS.pockets - 4 }, () => tools[1]!)] }, result = gather(full, tree);
+    expect([countItem(result.state, "wood") > 0, countItem(result.state, "branch")]).toEqual([true, 0]);
   });
   it("nóż daje +1 do lian i liści, a drugi taki sam nic nie dodaje (błąd 7)", () => {
     const base = newGame(1), knife = { id: "knife" as const, quantity: 1 };
-    const rope = (count: number) => countItem(gather({ ...base, inventory: Array.from({ length: count }, () => knife) }, { id: 8, kind: "vine" }).state, "rope");
-    expect([rope(0), rope(1), rope(2)]).toEqual([1, 2, 2]);
+    const vine = (count: number) => countItem(gather({ ...base, inventory: Array.from({ length: count }, () => knife) }, { id: 8, kind: "vine" }).state, "vine");
+    expect([vine(1) - vine(0), vine(2) - vine(0)]).toEqual([1, 1]);
   });
   it("ryby biorą w połowie prób, a z wędką o 25 punktów częściej", () => {
     const rate = (rod: boolean) => seeds(3000).filter((rng) => {

@@ -1,12 +1,13 @@
 import { placeFor, type Spot } from "./actions";
 import { WORK, SEA, VOYAGE } from "./data/balance";
+import { craftWear } from "./crafting";
 import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { isCoastal, zoneAt, zones } from "./data/zones";
 import { needsList } from "./parts";
 import { affordable, builtPlan, builtTraits, cargoSlots, movedPlace, oceanGoing, precious, rarest, raftCost, raftPieces, raftProblem, seaworthy, tidyRaft, traitsOf, type RaftPiece } from "./raftPlan";
 import type { GameState, Raft, RaftPlan } from "./state";
-import { countItem, countOwned, damage, isNear, slotsUsed, spend, stow, takeTurn, type TurnResult } from "./turn";
+import { countItem, countOwned, damage, isNear, slotsUsed, spend, stow, takeTurn, useTool, type TurnResult } from "./turn";
 
 /** Najwyżej tyle części powstaje za jednym razem. */
 const AT_ONCE = 4;
@@ -42,6 +43,7 @@ export function buildRaft(state: GameState): TurnResult {
     if (!near) return "farFromBoat";
     if (pieces.length === 0) return missingRaftPieces(near.boat).length ? "missingMaterials" : "alreadyBuilt";
     for (const [id, count] of needsList(needs)) if (!spend(turn, id, count)) return "missingMaterials";
+    if (!useTool(turn, "hammer", craftWear("hammer", pieces.length))) return "needsHammer";
     const raft = turn.state.boats[near.index]!, before = builtTraits(raft).hull;
     raft.built.push(...pieces.map(({ id }) => id));
     raft.hull += builtTraits(raft).hull - before;
@@ -97,7 +99,7 @@ export function dismantleRaft(state: GameState): TurnResult {
   });
 }
 
-/** Naprawia kadłub jednym drewnem. */
+/** Naprawia kadłub jedną kłodą. */
 export function repairBoat(state: GameState): TurnResult {
   return takeTurn(state, { work: WORK.repair }, (turn) => {
     const near = boatNearby(state);

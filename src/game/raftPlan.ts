@@ -22,20 +22,20 @@ export interface RaftPiece {
 }
 
 export const raftParts: Record<RaftPart, PartType & { icon: string }> = {
-  deck: { name: "Pokład", icon: "🪵", work: 20, needs: { wood: 3, rope: 1 } },
+  deck: { name: "Pokład", icon: "🪵", work: 20, needs: { wood: 2, plank: 2, rope: 1 } },
   strong: { name: "Wzmocnienie", icon: "🟫", work: 25, needs: { hardwood: 2, tar: 1 } },
-  oar: { name: "Wiosło", icon: "🚣", work: 10, needs: { wood: 1 } },
+  oar: { name: "Wiosło", icon: "🚣", work: 10, needs: { stick: 2, plank: 2, twine: 1 } },
   sail: { name: "Żagiel", icon: "⛵", work: 30, needs: { wood: 2, rope: 1, sailcloth: 1 } },
-  rudder: { name: "Ster", icon: "☸️", work: 20, needs: { wood: 2, rope: 1 } },
-  cabin: { name: "Kajuta", icon: "🏠", work: 40, needs: { wood: 4, leaf: 3 } },
-  engine: { name: "Silnik", icon: "⚙️", work: 60, needs: { wood: 1, engine: 1 } },
-  chest: { name: "Skrzynia", icon: "📦", work: 30, needs: { wood: 6, rope: 1 } },
+  rudder: { name: "Ster", icon: "☸️", work: 20, needs: { plank: 4, stick: 2, rope: 1 } },
+  cabin: { name: "Kajuta", icon: "🏠", work: 40, needs: { stick: 6, leaf: 6, rope: 1 } },
+  engine: { name: "Silnik", icon: "⚙️", work: 60, needs: { plank: 2, engine: 1 } },
+  chest: { name: "Skrzynia", icon: "📦", work: 30, needs: { plank: 6, rope: 1 } },
 };
 export const topKinds = ["oar", "sail", "rudder", "cabin", "engine", "chest"] as const satisfies readonly TopKind[];
 /** Rzeczy trudne do zdobycia. Przy rozbiórce wracają w całości. */
 export const precious: readonly ItemId[] = ["sailcloth", "engine"];
 /** W tej kolejności wracają materiały z rozbiórki, bo na ostatnie może zabraknąć miejsca. */
-export const rarest: readonly ItemId[] = [...precious, "hardwood", "tar", "rope", "wood", "leaf"];
+export const rarest: readonly ItemId[] = [...precious, "hardwood", "tar", "rope", "plank", "wood", "twine", "stick", "leaf"];
 
 export const deckAt = (c: number, r: number) => (c < 0 || r < 0 || c >= COLS || r >= ROWS ? -1 : r * COLS + c);
 export const column = (cell: number) => cell % COLS;
@@ -74,14 +74,16 @@ export function raftPieces(plan: RaftPlan): RaftPiece[] {
   const make = (kind: RaftPart, cell: number): RaftPiece => ({ id: `${kind}:${cell}`, kind, cell });
   return [...connected(plan.deck).map((cell) => make("deck", cell)), ...topKinds.flatMap((kind) => Object.entries(plan.tops).filter(([, one]) => one === kind).map(([cell]) => make(kind, Number(cell)))), ...plan.strong.map((cell) => make("strong", cell))];
 }
-export const raftCost = (pieces: readonly RaftPiece[]) => total(pieces.map(({ kind }) => raftParts[kind]));
+/** Części z dawnymi kosztami podaje tylko wczytywanie starych zapisów. */
+type Parts = Record<RaftPart, PartType>;
+export const raftCost = (pieces: readonly RaftPiece[], parts: Parts = raftParts) => total(pieces.map(({ kind }) => parts[kind]));
 
 /** Części, na które wystarczy materiałów, najwyżej `limit`. Na pokładzie coś stanie dopiero, gdy on sam jest gotowy. */
-export function affordable(plan: RaftPlan, built: readonly string[], owned: (id: ItemId) => number, limit: number): RaftPiece[] {
+export function affordable(plan: RaftPlan, built: readonly string[], owned: (id: ItemId) => number, limit: number, parts: Parts = raftParts): RaftPiece[] {
   const spent = new Map<ItemId, number>(), chosen: RaftPiece[] = [], done = new Set(built);
   for (const piece of raftPieces(plan)) {
     if (chosen.length >= limit) break;
-    const needs = needsList(raftParts[piece.kind].needs);
+    const needs = needsList(parts[piece.kind].needs);
     if (done.has(piece.id) || (piece.kind !== "deck" && !done.has(`deck:${piece.cell}`)) || needs.some(([id, count]) => owned(id) - (spent.get(id) ?? 0) < count)) continue;
     for (const [id, count] of needs) spent.set(id, (spent.get(id) ?? 0) + count);
     chosen.push(piece);

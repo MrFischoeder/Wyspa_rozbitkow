@@ -14,6 +14,9 @@ export function game(changes: Partial<GameState> = {}): GameState {
   return freeze({ ...newGame(1), weather: "cloudy" as const, position: { x: 0, z: 0 }, ...changes });
 }
 
+/** Nowe narzędzia, których wymaga większość robót. */
+export const tools = (["axe", "knife", "hammer"] as const).map((id) => ({ id, quantity: 1 }));
+
 /** Budowla kilka kroków od gracza z `game()`. */
 export const nearby = (id: BuildingId, zone = 0): Building => ({ id, zone, x: 3, z: 0, turn: 0 });
 

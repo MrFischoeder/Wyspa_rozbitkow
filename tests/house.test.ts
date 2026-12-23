@@ -9,12 +9,12 @@ import { siteProblem } from "../src/world/home";
 import { createWalker, type Walker } from "../src/world/walker";
 import { zoneCenter } from "../src/game/data/zones";
 import { worldOf } from "./world";
-import { eventsOf, game, rejection, seeds, sleep } from "./helpers";
+import { eventsOf, game, rejection, seeds, sleep, tools } from "./helpers";
 
 const [hut, home, tall] = templates.map(({ plan }) => plan) as [HousePlan, HousePlan, HousePlan];
 const finished = (plan: HousePlan, place = { zone: 0, x: 0, z: 0, turn: 0 }): House => ({ place, plan, built: piecesOf(plan).map(({ id }) => id) });
 const inCell = (house: House, cell: number, level?: 1): Position => ({ ...fromPlan(house.place, cellCenter(cell)), ...(level && { level }) });
-const materials = [{ id: "wood" as const, quantity: 90 }, { id: "leaf" as const, quantity: 40 }];
+const materials = [...tools, { id: "plank" as const, quantity: 90 }, { id: "wood" as const, quantity: 9 }, { id: "stick" as const, quantity: 40 }, { id: "leaf" as const, quantity: 40 }];
 
 describe("plan domu", () => {
   it("gotowe wzory da się zbudować i nie trzeba ich poprawiać", () => {
@@ -23,8 +23,8 @@ describe("plan domu", () => {
       expect(tidy(plan)).toEqual(plan);
       expect(new Set(piecesOf(plan).map(({ id }) => id)).size).toBe(piecesOf(plan).length);
     }
-    expect(costOf(piecesOf(hut)).needs).toEqual({ wood: 1 + 4 * 2 + 1, leaf: 2 });
-    expect(costOf(piecesOf(home)).needs).toEqual({ wood: 4 + 8 * 2 + 4, leaf: 8 });
+    expect(costOf(piecesOf(hut)).needs).toEqual({ plank: 2 + 4 * 4, stick: 3, leaf: 3 });
+    expect(costOf(piecesOf(home)).needs).toEqual({ plank: 4 * 2 + 8 * 4, stick: 12, leaf: 12 });
   });
   it("ściana ma jedną nazwę z obu stron", () => {
     for (let cell = 0; cell < GRID * GRID; cell++) for (let way = 0; way < 4; way++) {
@@ -94,7 +94,7 @@ describe("budowanie", () => {
   it("wytyczenie nic nie kosztuje, a części powstają po kilka, od podłogi po dach", () => {
     let state = start(home);
     expect(state.houses).toHaveLength(1);
-    expect(countItem(state, "wood")).toBe(90);
+    expect(countItem(state, "plank")).toBe(90);
     const total = missingPieces(state.houses[0]!).length;
     let steps = 0;
     while (missingPieces(state.houses[0]!).length > 0) {
@@ -104,16 +104,18 @@ describe("budowanie", () => {
       steps++;
     }
     expect(steps).toBe(Math.ceil(total / 4));
-    expect(countItem(state, "wood")).toBe(90 - 24);
-    expect(countItem(state, "leaf")).toBe(40 - 8);
+    expect(countItem(state, "plank")).toBe(90 - 40);
+    expect(countItem(state, "leaf")).toBe(40 - 12);
     expect(state.houses[0]!.built[0]).toMatch(/^floor0/);
     expect(state.houses[0]!.built.at(-1)).toMatch(/^roof0/);
     expect(rejection(buildHouse(state, 0))).toBe("alreadyBuilt");
   });
   it("buduje tyle, na ile starczy materiałów", () => {
-    const state = start(hut, { inventory: [{ id: "wood", quantity: 4 }] }), result = buildHouse(state, 0);
+    const state = start(hut, { inventory: [...tools, { id: "plank", quantity: 7 }] }), result = buildHouse(state, 0);
     expect(eventsOf(result, "housePiecesBuilt")).toEqual([{ type: "housePiecesBuilt", count: 2, left: 4 }]);
-    expect(countItem(result.state, "wood")).toBe(1);
+    expect(countItem(result.state, "plank")).toBe(1);
+    // Bez młotka nic nie powstanie.
+    expect(rejection(buildHouse({ ...state, inventory: [{ id: "plank", quantity: 7 }] }, 0))).toBe("needsHammer");
     const stuck = buildHouse(result.state, 0);
     expect(rejection(stuck)).toBe("missingMaterials");
     expect(stuck.state).toBe(result.state);
@@ -127,15 +129,15 @@ describe("budowanie", () => {
     expect(rejection(placeHouse(game(), setRoom(emptyPlan(), 0, 3, true), { x: 0, z: 0, turn: 0 }))).toBe("badPlan");
     expect(rejection(placeHouse(game({ site: 0 }), hut, { x: 0, z: 0, turn: 0 }))).toBe("insideSite");
   });
-  it("przebudowa zostawia gotowe części, a z rozebranych wraca połowa drewna", () => {
+  it("przebudowa zostawia gotowe części, a z rozebranych wraca połowa materiałów", () => {
     const state = game({ houses: [finished(hut)], inventory: [] }), bigger = setRoom(hut, 0, cellAt(3, 2), true), result = changePlan(state, 0, bigger);
     // Ściana między pokojami to teraz przejście, a okno, które w niej było, zniknęło.
-    expect(eventsOf(result, "housePiecesTaken")).toEqual([{ type: "housePiecesTaken", count: 1, wood: 1 }]);
+    expect(eventsOf(result, "housePiecesTaken")).toEqual([{ type: "housePiecesTaken", count: 1, returned: [{ id: "plank", quantity: 2 }] }]);
     expect(result.state.houses[0]!.built).toHaveLength(5);
     expect(missingPieces(result.state.houses[0]!).map(({ kind }) => kind)).toEqual(["floor", "wall", "wall", "wall", "roof"]);
     const razed = demolishHouse(state, 0);
     expect(razed.state.houses).toEqual([]);
-    expect(countItem(razed.state, "wood")).toBe(5);
+    expect(razed.state.inventory).toEqual([{ id: "plank", quantity: 9 }, { id: "stick", quantity: 1 }, { id: "leaf", quantity: 1 }]);
   });
 });
 

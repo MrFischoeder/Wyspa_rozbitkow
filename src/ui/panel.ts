@@ -1,5 +1,7 @@
 import { items, type ItemId } from "../game/data/items";
 import { buildings, recipes, type Recipe, type RecipeId } from "../game/data/recipes";
+import { AT_ONCE, inBulk, mostTimes, planCraft } from "../game/crafting";
+import { needsList } from "../game/parts";
 import { stores } from "../game/data/stores";
 import { zoneAt, zoneCenter } from "../game/data/zones";
 import { builtTraits, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
@@ -16,7 +18,8 @@ export interface PanelActions {
   wrecks: readonly Point[];
   /** Powód, dla którego czegoś nie da się teraz zrobić, albo null. */
   craftProblem(id: RecipeId): Rejection | null;
-  craft(id: RecipeId): void;
+  /** `times`: ile razy pod rząd, tylko dla materiałów. */
+  craft(id: RecipeId, times?: number): void;
   /** Otwiera plan domu: nowego albo tego obok. */
   planHouse(): void;
   planProblem(): Rejection | null;
@@ -55,7 +58,7 @@ export interface Panel {
 }
 
 export type Tab = "craft" | "boats" | "bag";
-const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["building", "Obóz"], ["storage", "Przechowywanie"], ["food", "Jedzenie"]];
+const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["materials", "Materiały"], ["building", "Obóz"], ["storage", "Pojemniki"], ["food", "Jedzenie"]];
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
   const made = document.createElement(tag);
@@ -66,7 +69,7 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...
 
 export function createPanel(find: (id: string) => HTMLElement, actions: PanelActions): Panel {
   const root = find("panel"), body = find("panel-body");
-  let tab: Tab = "craft", state: GameState | null = null;
+  let tab: Tab = "craft", group: Recipe["category"] = "tools", state: GameState | null = null;
   /** Przycisk, który czeka na drugie dotknięcie. */
   let asked: string | null = null;
 
@@ -105,18 +108,43 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   const reason = (problem: Rejection | null) => (problem === null || problem === "missingMaterials" || problem === "missingItem" ? "" : rejections[problem] ?? "");
 
   const drawCraft = (s: GameState) => {
-    for (const [category, title] of groups) {
-      body.append(make("h3", "", title));
+    // Receptur jest dużo, więc widać jedną grupę naraz.
+    body.append(make("div", "groups", ...groups.map(([category, title]) => {
+      const pick = button(`group-${category}`, title, () => { group = category; body.scrollTop = 0; draw(); });
+      pick.setAttribute("aria-pressed", String(category === group));
+      return pick;
+    })));
+    for (const category of [group]) {
       for (const id of Object.keys(recipes) as RecipeId[]) {
         const recipe = recipes[id];
         if (recipe.category !== category) continue;
         const { name, icon } = recipe.result.kind === "item" ? items[recipe.result.id] : recipe.result.kind === "store" ? stores[recipe.result.id] : buildings[recipe.result.id];
-        const owned = recipe.result.kind === "item" && items[recipe.result.id].category === "tool" ? countItem(s, recipe.result.id) : 0;
-        const problem = actions.craftProblem(id);
-        const needs = (Object.entries(recipe.requirements) as [ItemId, number][]).map(([item, wanted]) => need(item, countOwned(s, item), wanted));
-        const make_ = button(id, recipe.result.kind !== "item" ? "Zbuduj" : recipe.category === "food" ? "Ugotuj" : "Zrób", () => actions.craft(id), problem);
-        make_.setAttribute("aria-label", `${make_.textContent}: ${name}`);
-        body.append(row(icon, owned > 0 ? `${name} (masz)` : name, recipe.purpose, needs, [make_, make("small", "", duration(recipe.work))], reason(problem)));
+        const owned = recipe.result.kind === "item" ? countOwned(s, recipe.result.id) : 0, plan = planCraft(s, id), problem = actions.craftProblem(id);
+        // Pokazujemy zestaw, który gracz ma w całości, a gdy nie ma żadnego, ten podstawowy.
+        const sets = [recipe.requirements, ...(recipe.or ?? [])], shown = sets.find((set) => needsList(set).every(([item, wanted]) => countOwned(s, item) >= wanted)) ?? sets[0]!;
+        const needs = needsList(shown).map(([item, wanted]) => {
+          const chip = need(item, countOwned(s, item), wanted);
+          // Półprodukt, który powstanie po drodze, też wystarcza.
+          if (needsList(plan.missing).length === 0) chip.classList.add("ok");
+          return chip;
+        });
+        const tools = (recipe.tools ?? []).map((tool) => make("span", countOwned(s, tool) > 0 ? "need ok" : "need", `${items[tool].icon} ${items[tool].name}`));
+        const label = recipe.result.kind !== "item" ? "Zbuduj" : recipe.category === "food" ? "Ugotuj" : "Zrób", go = button(id, label, () => actions.craft(id), problem);
+        go.setAttribute("aria-label", `${label}: ${name}`);
+        const side: Node[] = [go, make("small", "", duration(plan.work))], most = inBulk(id) && !problem ? mostTimes(s, id, AT_ONCE) : 0;
+        if (most > 1) {
+          const many = button(`${id}-many`, `× ${most}`, () => actions.craft(id, most));
+          many.classList.add("plain");
+          many.setAttribute("aria-label", `${label} ${most} razy: ${name}`);
+          side.push(many);
+        }
+        const names = (list: readonly [ItemId, number][]) => list.map(([item, count]) => `${items[item].icon} ${items[item].name.toLowerCase()} ${count}`).join(", ");
+        const between = plan.steps.slice(0, -1).map(({ id: step, times }): [ItemId, number] => [recipes[step].result.id as ItemId, times * (recipes[step].count ?? 1)]);
+        const note = needsList(plan.missing).length ? `Nazbieraj: ${names(needsList(plan.missing))}.` : between.length && !problem ? `Po drodze zrobisz: ${names(between)}.` : plan.tools.length ? "" : reason(problem);
+        const made = row(icon, `${name}${recipe.count ? ` × ${recipe.count}` : ""}${owned > 0 ? ` (masz${owned > 1 ? ` ${owned}` : ""})` : ""}`, recipe.purpose, [...needs, ...tools], side, note);
+        // Czerwony jest tylko prawdziwy brak.
+        if (between.length && !problem) made.querySelector(".note")?.classList.add("fine");
+        body.append(made);
       }
       if (category === "building") {
         const here = actions.houseHere(), blocked = actions.planProblem(), plan = button("house", here ? "Przebuduj" : "Narysuj plan", actions.planHouse, blocked);
@@ -140,11 +168,11 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       const here = near?.index === index, { hull, speed, turning } = builtTraits(raft), left = missingRaftPieces(raft).length, floats = seaworthy(raft), hurt = here && raft.hull < hull;
       const where = s.sailing === index ? "Właśnie nią płyniesz." : here ? "Stoi obok." : `Czeka: ${zoneAt(raft.zone).name}.`;
       const side = here ? [button("raft", "Przebuduj", actions.planRaft, problem), ...(floats ? [button("embark", "Wypłyń", actions.embark)] : []), ...(hurt ? [button("repair", "Napraw", actions.repair, actions.repairProblem())] : [])] : [];
-      const made = row("🛶", left ? `Tratwa ${raft.built.length}/${raft.built.length + left}` : "Tratwa", `${where} ${raft.built.length ? `Kadłub ${Math.ceil(raft.hull)}/${hull}.` : "Czeka na materiały."}${here && left ? " Stań obok i buduj dużym przyciskiem." : ""}`, [], side, !hurt ? "" : actions.repairProblem() ? "Do naprawy brakuje drewna." : "Naprawa zużywa 1 drewno.");
+      const made = row("🛶", left ? `Tratwa ${raft.built.length}/${raft.built.length + left}` : "Tratwa", `${where} ${raft.built.length ? `Kadłub ${Math.ceil(raft.hull)}/${hull}.` : "Czeka na materiały."}${here && left ? " Stań obok i buduj dużym przyciskiem." : ""}`, [], side, !hurt ? "" : actions.repairProblem() ? "Do naprawy brakuje kłody." : "Naprawa zużywa 1 kłodę.");
       if (floats) made.querySelector(".about")!.append(make("div", "traits", trait("Wytrzymałość", hull, 400), trait("Szybkość", speed, MAX_SPEED), trait("Zwrotność", turning, 2)));
       body.append(made);
     });
-    if (!near) body.append(make("h3", "", s.boats.length ? "Nowa tratwa" : "Zbuduj tratwę"), row("🛶", "Tratwa z części", "Narysuj pokład, wiosła, żagle i kajutę, a potem wybierz miejsce przy samej wodzie. Potrzebny topór.", [], [button("raft", "Narysuj plan", actions.planRaft, problem)], reason(problem)));
+    if (!near) body.append(make("h3", "", s.boats.length ? "Nowa tratwa" : "Zbuduj tratwę"), row("🛶", "Tratwa z części", "Narysuj pokład, wiosła, żagle i kajutę, a potem wybierz miejsce przy samej wodzie. Potrzebna siekiera i młotek.", [], [button("raft", "Narysuj plan", actions.planRaft, problem)], reason(problem)));
     drawHome(s);
     const { x, z } = s.position && s.site === null && !s.dive ? s.position : zoneCenter(s.zone);
     chart.update(s, { x, z, heading: Math.PI });
@@ -225,12 +253,12 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     drawHand(s);
     drawStores(s);
     if (s.inventory.length === 0) body.append(make("p", "lead", "Nic nie masz przy sobie."));
-    s.inventory.forEach(({ id, quantity }, index) => {
+    s.inventory.forEach(({ id, quantity, wear = 0 }, index) => {
       const { name, icon, restores, stack, purpose, spoils } = items[id];
       const gains = restores ? [restores.hunger && `sytość +${restores.hunger}`, restores.thirst && `napojenie +${restores.thirst}`, restores.health && `zdrowie +${restores.health}`, restores.energy && `energia +${restores.energy}`].filter(Boolean).join(", ") + (spoils ? ". Zepsuje się w nocy." : "") : purpose ?? "";
       const side = [careful(`drop-${id}-${index}`, "Wyrzuć", "Na pewno?", () => actions.drop(id))];
       if (restores) side.unshift(button(`eat-${id}`, useVerb(id), () => actions.eat(id)));
-      body.append(row(icon, stack === 1 ? name : `${name} × ${quantity}`, gains, [], side));
+      body.append(row(icon, stack === 1 ? `${name}${items[id].wear ? ` · stan ${100 - Math.floor(wear)}/100` : ""}` : `${name} × ${quantity}`, gains, [], side));
     });
     body.append(make("h3", "", "Gra"), make("p", "lead", "Gra zapisuje się sama w tej przeglądarce. Możesz zamknąć stronę i wrócić później."));
     const again = careful("new-game", "Nowa gra", "Na pewno? Obecna gra przepadnie.", actions.newGame);

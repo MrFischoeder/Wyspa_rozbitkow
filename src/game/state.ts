@@ -13,6 +13,8 @@ import { rollWeather } from "./weather";
 export interface InventorySlot {
   id: ItemId;
   quantity: number;
+  /** Zużycie narzędzia od 0 do 100. Brak oznacza nowe. */
+  wear?: number;
 }
 
 export interface Position {
