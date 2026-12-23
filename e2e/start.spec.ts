@@ -799,7 +799,7 @@ const rouse = async (page: Page) => {
 
 test("skradanie, mocny cios i unik", async ({ page }, info) => {
   const errors = collectErrors(page), body = page.locator("body"), beasts = () => page.evaluate(() => document.body.dataset.beasts ?? "");
-  await page.goto("?heks=1&x=95&z=128&kat=0&godzina=11&stwor=wildBoar&dalej=7&spokoj&mam=spear");
+  await page.goto("?heks=1&x=95&z=128&kat=0&godzina=11&stwor=wildBoar&dalej=5&spokoj&mam=spear");
   await expect(body).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
   const sneak = page.getByRole("button", { name: "Skradaj się" });
   expect((await sneak.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -818,8 +818,10 @@ test("skradanie, mocny cios i unik", async ({ page }, info) => {
   const before = await position(page);
   await page.evaluate(() => document.getElementById("dodge")!.click());
   await expect.poll(async () => { const now = await position(page); return Math.hypot(now[0] - before[0], now[1] - before[1]); }, { timeout: 30_000 }).toBeGreaterThan(1.2);
-  await rouse(page);
-  // Przytrzymany przycisk to mocny cios.
+  // Świeży dzik tuż przed graczem: po uniku tamten mógł odejść. Przytrzymany przycisk to mocny cios.
+  await page.goto("?heks=1&x=95&z=128&kat=0&godzina=11&stwor=wildBoar&dalej=1.6&spokoj&mam=spear");
+  await expect(body).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  await expect(page.locator("#action-verb")).toHaveText(/Zaskocz|Uderz/, { timeout: 30_000 });
   await page.evaluate(() => {
     const button = document.getElementById("action")!;
     const turn = () => {
