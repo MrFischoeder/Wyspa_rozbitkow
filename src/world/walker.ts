@@ -77,6 +77,10 @@ const isTarget = (item: FieldItem): item is Target => item.kind === "water" || i
 export const doorstep = (item: Point & { turn: number; radius: number }, away = 0): Point => ({ x: item.x + Math.sin(item.turn) * (item.radius + away), z: item.z + Math.cos(item.turn) * (item.radius + away) });
 /** Jak wysoko sięgają przeszkody, które zasłaniają kamerę. */
 const heights: Partial<Record<FieldItem["kind"], number>> = { rock: 0.9, spire: 2.6, cave: 4.6, hull: 2.4, lava: 0.1 };
+/** Rzecz, która jest łupem: raz zabrana nie wraca. Muszle i drewno z dna się nie liczą. */
+export const isLoot = (item: FieldItem) => isNode(item) && gatherNodes[item.kind].regrowDays === undefined && item.kind !== "shell" && item.kind !== "driftwood";
+/** Czy z tego miejsca zabrano już wszystkie łupy. */
+export const isEmptied = (items: readonly FieldItem[], gathered: readonly number[] = []) => gathered.length > 0 && items.every((o) => !isLoot(o) || gathered.includes(o.id));
 export const isNode = (item: FieldItem): item is FieldItem & { kind: NodeKind } => Object.hasOwn(gatherNodes, item.kind);
 
 export function createWalker(field: Ground, items: readonly FieldItem[]): Walker {

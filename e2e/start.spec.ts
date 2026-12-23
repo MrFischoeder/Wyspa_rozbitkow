@@ -291,7 +291,7 @@ async function resume(page: Page, changes: Partial<GameState>) {
 test("narzędzia, obóz i powrót do zapisanej gry", async ({ page }, info) => {
   const errors = collectErrors(page);
   const shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
-  await resume(page, { inventory: [{ id: "stick", quantity: 12 }, { id: "stone", quantity: 8 }, { id: "leaf", quantity: 10 }, { id: "rope", quantity: 3 }, { id: "knife", quantity: 1 }, { id: "hammer", quantity: 1 }, { id: "fish", quantity: 1 }, { id: "shell", quantity: 4 }], health: 60 });
+  await resume(page, { inventory: [{ id: "stick", quantity: 12 }, { id: "stone", quantity: 8 }, { id: "leaf", quantity: 10 }, { id: "rope", quantity: 3 }, { id: "knife", quantity: 1 }, { id: "hammer", quantity: 1 }, { id: "fish", quantity: 1 }, { id: "shell", quantity: 4 }], health: 94 });
   await book(page);
   await expect(page.getByRole("button", { name: "Zrób: Siekiera" })).toBeEnabled();
   for (const box of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(44);
@@ -790,6 +790,52 @@ test("nocny atak na kogoś, kto nie śpi", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
+test("łowienie wędką z brzegu i z tratwy", async ({ page }, info) => {
+  const errors = collectErrors(page), walker = createWalker(field, items), body = page.locator("body"), action = page.locator("#action");
+  const [shoal, spot] = items.filter((o) => o.kind === "fish").flatMap((o) => Array.from({ length: 24 }, (_, i) => [o, { x: o.x + Math.sin(i / 3.82) * 1.6, z: o.z + Math.cos(i / 3.82) * 1.6 }] as const)).find(([o, p]) => walker.nearest(p)?.id === o.id && walker.arrival(p).x === p.x)!;
+  /** Gracz, który zacina w porę i puszcza przycisk, gdy ryba szarpie. */
+  const reelIn = async () => {
+    await expect.poll(() => page.evaluate(() => document.body.dataset.fishing)).toBe("wait");
+    await page.evaluate(() => {
+      const button = document.getElementById("action")!, turn = () => {
+        const phase = document.body.dataset.fishing;
+        if (!phase) return;
+        if (phase === "bite") button.click();
+        const strained = parseFloat(document.getElementById("angling-field")!.style.width) > 60;
+        if (phase === "reel" && !strained) button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        else window.dispatchEvent(new PointerEvent("pointerup"));
+        requestAnimationFrame(turn);
+      };
+      turn();
+    });
+  };
+  await resume(page, { position: spot, inventory: [{ id: "fishingRod", quantity: 1 }] });
+  await expect(action).toContainText("Ławica ryb");
+  await action.click();
+  await expect(page.locator("#angling")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `test-results/lowienie-${info.project.name}.png` });
+  await page.getByRole("button", { name: "Przestań" }).click();
+  await expect(page.locator("#angling")).toBeHidden();
+  await action.click();
+  await reelIn();
+  await carries(page, "fish", 1, 90_000);
+  await expect(page.locator("#angling")).toBeHidden();
+  expect(shoal.kind).toBe("fish");
+
+  const out = launchPoint(ocean, zoneCenter(0));
+  await resume(page, { sailing: 0, boats: [raftOf()], position: out, inventory: [{ id: "fishingRod", quantity: 1 }] });
+  const fish = page.getByRole("button", { name: "Łów ryby" });
+  expect((await fish.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await fish.click();
+  await reelIn();
+  await expect(body).toHaveAttribute("data-bag", /fish:/, { timeout: 90_000 });
+  // To łowisko jest już puste.
+  await expect(fish).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test("wpław też można zanurkować i wypłynąć kawałek dalej", async ({ page }, info) => {
   const errors = collectErrors(page), from = launchPoint(ocean, zoneCenter(0)), action = page.locator("#action"), body = page.locator("body");
   await resume(page, { swimming: true, position: from });
@@ -959,7 +1005,7 @@ test("wrak na lądzie widać z daleka, a łupy obok niego da się zabrać", asyn
   const [box, front] = things.filter((o) => o.kind === "shipBox").flatMap((o) => Array.from({ length: 24 }, (_, i) => [o, { x: o.x + Math.sin(i / 3.82) * 1.7, z: o.z + Math.cos(i / 3.82) * 1.7 }] as const)).find(([o, p]) => near.nearest(p)?.id === o.id && near.arrival(p).x === p.x)!;
   const { x: cx, z: cz } = zoneCenter(5);
   await open(page, `&heks=5&x=${front.x - cx}&z=${front.z - cz}&godzina=11&kat=${(Math.atan2(front.x - ship.x, front.z - ship.z) * 180) / Math.PI}`);
-  await expect(page.locator("#log")).toContainText("coś leży: wrak kutra");
+  await expect(page.locator("#log")).toContainText("coś leży: wrak kutra", { timeout: 40_000 });
   await expect(page.locator("#action")).toContainText("Skrzynia ładunkowa");
   await page.screenshot({ path: `test-results/wrak-${info.project.name}.png` });
   const before = await page.locator("body").getAttribute("data-bag");

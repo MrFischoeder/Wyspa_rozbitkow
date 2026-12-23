@@ -393,8 +393,8 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
 5. (Zrobione w v0.38.0.) Mapa nawigacyjna pokazuje wyspę jako jeden ląd z prawdziwym zarysem, a nie zestaw kółek.
 6. (Zrobione w v0.39.0.) Zamiast energii jest stamina, która sama się regeneruje. Zużywają ją ciężkie prace, walka i pływanie, a jedzenie jej nie dodaje. Sen leczy rany: w nocy trwa do świtu, a w dzień można się położyć tylko z ranami.
 7. (Zrobione w v0.40.0.) Nurkowanie w dowolnym miejscu morza i ciekawsze dno: głazy, rafy koralowe, morskie stworzenia i więcej wraków na dnie.
-8. Tryb łowienia ryb, dostępny z odpowiednim narzędziem.
-9. Przeszukane wraki i ruiny zostają puste: nic nowego się w nich nie pojawia.
+8. (Zrobione w v0.41.0.) Tryb łowienia ryb, dostępny z odpowiednim narzędziem.
+9. (Zrobione w v0.41.0.) Przeszukane wraki i ruiny zostają puste: nic nowego się w nich nie pojawia.
 10. Rozwinięta, ale niezbyt skomplikowana walka.
 11. Skradanie się i wykrywanie gracza przez różnych wrogów.
 

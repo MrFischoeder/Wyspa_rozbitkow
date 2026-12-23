@@ -26,6 +26,7 @@ import type { Voyage } from "./ocean";
 import { createDiveMesh, type DiveMesh } from "./diveMesh";
 import { createSky } from "./sky";
 import type { Underwater } from "./underwater";
+import { createFishingLine } from "./fishingLine";
 import { waterTime, createSpray, waveAt, type Spray } from "./water";
 
 /** Cały archipelag, wnętrze albo dno morza. */
@@ -58,6 +59,8 @@ export interface FieldView {
   sail(raft: Raft, voyage: Voyage): void;
   /** Sprzęt nurka i łódź czekająca na górze. Wołane przed `enter` i po każdej zmianie ekwipunku. */
   setDiving(boat: Raft | null, gear: DivingGear): void;
+  /** Wędka z żyłką i spławikiem. `dip` zanurza spławik, a `near` od 0 do 1 przyciąga go do gracza. */
+  setFishing(line: { at: Point; dip: number; near: number } | null): void;
   /** Rysuje klatkę. Pod wodą `player.y` to głębokość. `moved` to droga przebyta od poprzedniej klatki. */
   render(now: number, dt: number, player: Position & { y?: number }, moved: number): void;
   /** Nocny atak: zwierzę wybiega z ciemności i skacze na gracza. */
@@ -165,6 +168,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   const marker = new Mesh(new RingGeometry(0.82, 1, 28).rotateX(-Math.PI / 2), markerMaterial);
   marker.visible = false;
   scene.add(marker);
+  const fishing = createFishingLine();
+  scene.add(fishing.object);
 
   const camera = new PerspectiveCamera(58, 1, 0.3, 5200);
   let yaw = 0, pitch = 0.24, stride = 0, reach = DISTANCE;
@@ -575,6 +580,14 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       work = next && { chopping: next.chopping, time: 0 };
       // W wodzie i na tratwie postać ma już swój kierunek.
       if (next && player && !ship && field.place !== "dive" && Math.hypot(next.at.x - player.x, next.at.z - player.z) > 0.1) castaway.group.rotation.y = Math.atan2(next.at.x - player.x, next.at.z - player.z);
+    },
+    setFishing(next) {
+      fishing.object.visible = next !== null;
+      if (!next) return;
+      const from = castaway.group.position, dx = next.at.x - from.x, dz = next.at.z - from.z, away = Math.hypot(dx, dz) || 1, way = { x: dx / away, z: dz / away };
+      castaway.group.rotation.y = Math.atan2(dx, dz);
+      const reach = away + (1.8 - away) * next.near * 0.85, x = from.x + way.x * reach, z = from.z + way.z * reach;
+      fishing.set({ x: from.x + way.x * 0.45, y: from.y + 1.15, z: from.z + way.z * 0.45 }, way, { x, y: waveAt(x, z, waterTime.value) - next.dip * 0.16 + 0.05, z }, next.dip);
     },
     strike(from, at) {
       blow = 0;

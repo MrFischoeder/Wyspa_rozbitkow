@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { gather, wait } from "../src/game/actions";
 import { creatures, dwellers, type CreatureId } from "../src/game/data/creatures";
 import { items } from "../src/game/data/items";
-import { sites } from "../src/game/data/sites";
+import { hulks } from "../src/game/data/hulks";
+import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
+import { insideKey, sites } from "../src/game/data/sites";
 import { zoneAt, zones } from "../src/game/data/zones";
 import { hitCreature, hurtOf, slainAt, sufferBite, vigor } from "../src/game/fight";
 import { loadGame, saveGame } from "../src/game/save";
@@ -10,9 +12,9 @@ import type { GameState, Position } from "../src/game/state";
 import { createHerd, PACE, spawnInside, spawnLand, type Animal, type Spawn, type Surroundings } from "../src/world/creatures";
 import { ENTRANCE } from "../src/world/field";
 import { createInterior, furnish, TILE } from "../src/world/interior";
-import { createWalker, WALK_SPEED } from "../src/world/walker";
+import { createWalker, isEmptied, isLoot, isNode, WALK_SPEED } from "../src/world/walker";
 import { createSeaLife, HUNT, visitorsOf, type AtSea } from "../src/world/seaLife";
-import { createUnderwater, createDiver, DIVE_RADIUS, whereIs } from "../src/world/underwater";
+import { cargo, createUnderwater, createDiver, DIVE_RADIUS, whereIs } from "../src/world/underwater";
 import { wrecks } from "../src/game/data/wrecks";
 import { eventsOf, game, memoryStore, rejection, seeds } from "./helpers";
 import { worldOf } from "./world";
@@ -63,6 +65,21 @@ describe("walka", () => {
     }
     expect(slainAt(state, 1, kindOf)).toEqual([]);
     expect(state.hunted).toEqual({});
+  });
+  it("w przeszukanych podziemiach i wrakach nic nowego się nie pojawia", () => {
+    const skeleton = { id: 0, kind: "skeleton" as const };
+    let { state } = slay(game({ site: 0, light: 9999, hand: "torch" }), skeleton).result;
+    for (let day = 0; day < 40; day++) state = wait({ ...state, minute: 300, health: 100, hunger: 100, thirst: 100, stamina: 100 }, 120).state;
+    expect(slainAt(state, insideKey(0), () => "skeleton")).toEqual([0]);
+    const loot: NodeKind[] = [...hulks.flatMap((hulk) => hulk.loot), ...cargo.flatMap((one) => [one.treasure, ...one.loot]), ...sites.flatMap(({ tunnel }) => tunnel?.loot ?? [])];
+    for (const kind of loot) expect(gatherNodes[kind].regrowDays, kind).toBeUndefined();
+    sites.forEach((_, site) => { for (const o of furnish(createInterior(7, site))) if (isNode(o)) expect(gatherNodes[o.kind].regrowDays, o.kind).toBeUndefined(); });
+  });
+  it("miejsce jest puste dopiero, gdy znikną z niego wszystkie łupy", () => {
+    const { items: things } = createUnderwater(7, 0), loot = things.filter(isLoot).map(({ id }) => id);
+    expect(isEmptied(things)).toBe(false);
+    expect(isEmptied(things, loot.slice(1))).toBe(false);
+    expect(isEmptied(things, loot)).toBe(true);
   });
   it("we wnętrzu liczy się osobno, a numery nie mylą się z rzeczami", () => {
     const inside = game({ site: 0, light: 100, hand: "torch" }), { state } = slay(inside, { id: 0, kind: "skeleton" }).result;

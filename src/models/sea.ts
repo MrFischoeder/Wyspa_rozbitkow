@@ -99,6 +99,15 @@ export const createShark = (): BufferGeometry => merge([
   part(new BoxGeometry(0.36, 0.05, 0.16), palette.rubber, { at: [0, -0.24, 1.04] }),
 ]);
 
+/** Duża, plamista ryba, która stoi przy dnie. */
+export const createGrouper = (): BufferGeometry => merge([
+  part(new OctahedronGeometry(0.34, 1), palette.grouper, { at: [0, 0.55, 0], scale: [0.62, 0.95, 1.6] }),
+  part(new OctahedronGeometry(0.26, 1), palette.grouperLight, { at: [0, 0.46, 0.06], scale: [0.66, 0.9, 1.7] }),
+  part(new ConeGeometry(0.24, 0.34, 4), palette.grouper, { at: [0, 0.55, -0.66], rotate: [Math.PI / 2, 0, 0], scale: [0.25, 1, 1] }),
+  part(new ConeGeometry(0.2, 0.42, 3), palette.grouperLight, { at: [0, 0.9, -0.08], rotate: [-0.7, 0, 0], scale: [0.2, 1, 1] }),
+  ...[-1, 1].flatMap((side) => [part(new IcosahedronGeometry(0.045, 0), palette.foam, { at: [side * 0.17, 0.63, 0.34] }), part(new ConeGeometry(0.12, 0.26, 3), palette.grouperLight, { at: [side * 0.26, 0.46, 0.08], rotate: [-1.1, 0, side * -0.9], scale: [0.3, 1, 1] })]),
+]);
+
 /** Długa, srebrna i zębata. */
 export const createBarracuda = (): BufferGeometry => merge([
   part(new OctahedronGeometry(0.2, 1), palette.barracuda, { scale: [0.6, 0.85, 4.2] }), part(new OctahedronGeometry(0.17, 1), palette.barracudaDark, { at: [0, 0.05, -0.05], scale: [0.55, 0.8, 4.2] }),

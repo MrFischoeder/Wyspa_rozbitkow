@@ -5,7 +5,7 @@ import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon
 import { createConsole, createWiring, createWreckPanel, createWreckRadio, createFuelCan, createWreckEngine, createPlating, createScrapPile, createToolbox, createContainer, createFreighter, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
 import { createRuinModel } from "../models/ruins";
 import { createSailRoll } from "../models/boats";
-import { createAirRack, createBuoy, createCoral, createDivingGear, createFunnel, createGoldChest, createKelp, createMast, createTimber, createSeaBoulder, createOctopus, createReefRock, createSeaFan, createSeaGrass, createStarfish, createTubeSponge, createUrchin } from "../models/sea";
+import { createAirRack, createBuoy, createCoral, createDivingGear, createFunnel, createGoldChest, createKelp, createMast, createTimber, createGrouper, createSeaBoulder, createOctopus, createReefRock, createSeaFan, createSeaGrass, createStarfish, createTubeSponge, createUrchin } from "../models/sea";
 import { TRUNK, VINE_ARM } from "./boughs";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
@@ -112,6 +112,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   airRack: () => [{ near: createAirRack(), range: 60 }],
   divingGear: () => [{ near: createDivingGear(), range: 60 }],
   timber: () => [{ near: createTimber(), range: 60 }],
+  grouper: () => [{ near: createGrouper(), range: 45 }],
   kelp: () => [{ near: createKelp(), range: 45 }],
   coral: () => [{ near: createCoral(), range: 45 }],
   seaBoulder: () => [{ near: createSeaBoulder(), range: Infinity }],

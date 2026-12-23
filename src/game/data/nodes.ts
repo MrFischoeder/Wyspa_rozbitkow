@@ -10,7 +10,7 @@ export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "p
   // Leżą i rosną na ziemi.
   | "stickPile" | "fiberPlant" | "bambooClump" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn" | "toolbox" | "scrapPile" | "plating" | "fuelCan" | "wreckEngine" | "wiring" | "console" | "wreckPanel" | "wreckRadio"
   // Tylko na dnie morza.
-  | "goldChest" | "airRack" | "divingGear" | "timber";
+  | "goldChest" | "airRack" | "divingGear" | "timber" | "grouper";
 
 export interface GatherNode {
   name: string;
@@ -100,5 +100,6 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   goldChest: { name: "Skrzynia ze skarbem", action: "Otwórz", work: 5, effort: "light", gives: ["gold"], min: 8, max: 15 },
   airRack: { name: "Butla tlenowa", action: "Zabierz", work: 2, effort: "light", gives: ["airTank"], min: 1, max: 1 },
   divingGear: { name: "Płetwy nurka", action: "Zabierz", work: 2, effort: "light", gives: ["fins"], min: 1, max: 1 },
+  grouper: { name: "Granik", action: "Ugódź", work: 8, effort: "light", gives: ["fish"], min: 1, max: 1, regrowDays: 8, needs: "spear" },
   timber: { name: "Belki z wraku", action: "Zabierz", work: 5, effort: "light", gives: ["hardwood"], min: 1, max: 2 },
 };

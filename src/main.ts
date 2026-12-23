@@ -6,9 +6,9 @@ import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, 
 import { CAMP_RANGE, CLOCK, COLLECTOR, DIVE, LIGHT, SEA, SLEEP, TIRED_SPEED, WORK } from "./game/data/balance";
 import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores } from "./game/data/stores";
-import { siteAt, sites } from "./game/data/sites";
+import { insideKey, siteAt, sites } from "./game/data/sites";
 import { islands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
-import { isDiveSpot, isOpenSea, openSeaAt, openSeaCenter, spotName, wreckAt } from "./game/data/wrecks";
+import { isDiveSpot, isOpenSea, openSeaAt, openSeaCenter, spotName, wreckAt, wreckKey } from "./game/data/wrecks";
 import { climbAboard, dive, holdBreath, swim } from "./game/diving";
 import { doze, nightRisk, sleepMinutes, canDoze, sleepQuality, sleepsAtNight, sleepsPastDawn, wakesUp } from "./game/night";
 import { items, type ItemId } from "./game/data/items";
@@ -27,6 +27,7 @@ import { outlineIsland } from "./world/outline";
 import { createChart } from "./ui/chart";
 import { createControls } from "./ui/controls";
 import { creatures, FIGHT, type CreatureId } from "./game/data/creatures";
+import { endFishing, FISHING, fishingTool, fishOn, hasFish, SEA_SHOAL, startAngling, strikeFish, type Angling, type Shoal } from "./game/fishing";
 import { hitCreature, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
 import { isLit } from "./game/power";
 import { createHerd, SPAWN_NEAR, spawnInside, spawnLand, type Animal, type Herd, type Spawn } from "./world/creatures";
@@ -52,7 +53,7 @@ import { bedDepth, createDiver, createUnderwater, type Diver, type Point3 } from
 import { createOcean, DIVE_RANGE, SWIM_DIVE, DOCK, islandCenters, launchPoint, nearestShore, besideBoat, seaward, steer, type Voyage } from "./world/ocean";
 import { scatterAll } from "./world/scatter";
 import { raftBlocks, shoreProblem, type ShoreProblem } from "./world/shore";
-import { createWalker, doorstep, isEntrance, SWIM_PACE, WALK_SPEED, type Block, type Target } from "./world/walker";
+import { createWalker, doorstep, isEmptied, isEntrance, SWIM_PACE, WALK_SPEED, type Block, type Target } from "./world/walker";
 
 const directions = ["wschodzie", "południowym wschodzie", "południu", "południowym zachodzie", "zachodzie", "północnym zachodzie", "północy", "północnym wschodzie"] as const;
 const DEFAULT_SEED = 7;
@@ -134,9 +135,9 @@ function start(): void {
   if (zones[startZone]) state = { ...state, zone: startZone, discovered: state.discovered.map((known, id) => known || id === startZone) };
   if (startSite) state = { ...state, zone: startSite.zone, site: sites.indexOf(startSite), light: params.has("ciemno") ? 0 : LIGHT.torch, hand: params.has("ciemno") ? null : "torch", inventory: [...state.inventory, { id: "torch", quantity: params.has("ciemno") ? 0 : 3 }].filter(({ quantity }) => quantity > 0) as typeof state.inventory };
 
-  // ?mam=spear daje rzecz do ręki.
+  // ?mam=spear daje rzecz do plecaka, a broń i światło do ręki.
   const gift = params.get("mam") ?? "";
-  if (testing && Object.hasOwn(items, gift) && items[gift as ItemId].hold) state = { ...state, hand: gift as ItemId, inventory: [...state.inventory, { id: gift as ItemId, quantity: 1 }] };
+  if (testing && Object.hasOwn(items, gift)) state = { ...state, hand: items[gift as ItemId].hold ? (gift as ItemId) : state.hand, inventory: [...state.inventory, { id: gift as ItemId, quantity: 1 }] };
 
   // ?morze=home zaczyna rejs tratwą z gotowego planu o tej nazwie.
   const testBoat = params.get("morze");
@@ -166,6 +167,17 @@ function start(): void {
   const bedShore = (spot: number) => { if (!isOpenSea(spot)) return 0; const { x, z } = openSeaCenter(spot); return isles.shoreAt(x, z); };
   const maps = new Map<number, Pick<World, "field" | "items">>();
   /** Archipelag albo wnętrze czy wrak, w którym jest teraz gracz. */
+  /** Podpis przeszukanego wraku albo podziemi. Układ miejsca liczymy tylko dla tych, w których gracz coś już zabrał. */
+  const checkedOut = new Map<number, { count: number; empty: boolean }>();
+  const emptied = (key: number, items: () => readonly FieldItem[]): string => {
+    const gathered = state.gathered[key] ?? [];
+    if (gathered.length === 0) return "";
+    let known = checkedOut.get(key);
+    if (known?.count !== gathered.length) checkedOut.set(key, (known = { count: gathered.length, empty: isEmptied(maps.get(key)?.items ?? items(), gathered) }));
+    return known.empty ? " · puste" : "";
+  };
+  const emptySite = (site: number) => emptied(insideKey(site), () => furnish(createInterior(state.seed, site)));
+  const emptyWreck = (wreck: number) => emptied(wreckKey(wreck), () => createUnderwater(state.seed, wreck).items);
   const load = (): World => {
     if (state.site === null && !state.dive) return mainland;
     const key = placeKey(state);
@@ -383,6 +395,7 @@ function start(): void {
   /** Śpiąca postać: z czym się położyła i ile czasu minęło od ostatniego kawałka snu. */
   let dozing: { health: number; time: number } | null = null;
   const endJob = (finished: boolean) => {
+    stopFishing();
     if (!job) return;
     const { done } = job;
     job = null;
@@ -748,7 +761,82 @@ function start(): void {
     busy = action.disabled = false;
   }
 
+  /** Łowienie trwa, dopóki ryba nie wpadnie albo nie ucieknie. Czas płynie jak przy pracy. */
+  let angling: { now: Angling; shoal: Shoal; at: Point } | null = null, pulling = false;
+  const stopFishing = () => {
+    if (!angling) return;
+    angling = null;
+    pulling = busy = action.disabled = false;
+    element("angling").hidden = true;
+    document.body.classList.remove("fishing");
+    document.body.dataset.fishing = "";
+    view.setFishing(null);
+  };
+  function goFishing(shoal: Shoal, at: Point): void {
+    const tool = fishingTool(state);
+    if (!tool || busy) return;
+    // Pełny plecak albo zniszczone narzędzie wychodzą na jaw od razu, a nie po złowieniu.
+    const trial = endFishing(state, shoal, tool, true);
+    if (problemOf(trial)) return void apply(trial);
+    if (tool === "spear" && state.hand !== "spear") apply(hold(state, "spear"));
+    busy = true;
+    angling = { now: startAngling(tool, Math.random), shoal, at };
+    document.body.classList.add("fishing");
+    element("angling").hidden = false;
+    hud.setNotice("");
+    // Kamera patrzy trochę z boku, żeby postać nie zasłaniała spławika.
+    const dx = at.x - player.x, dz = at.z - player.z;
+    view.lookAt(player, { x: player.x + dx * 0.94 + dz * 0.34, z: player.z + dz * 0.94 - dx * 0.34 });
+    showFishing();
+  }
+  /** Pokazuje, co robi ryba, i kończy łowienie, gdy wszystko już wiadomo. */
+  function showFishing(): void {
+    if (!angling) return;
+    const { now, shoal, at } = angling, { phase, tool } = now, share = (v: number) => `${(Math.max(0, Math.min(1, v)) * 100).toFixed(1)}%`;
+    document.body.dataset.fishing = phase === "reel" && now.tugging ? "tug" : phase;
+    if (phase === "caught" || phase === "lost") {
+      const result = endFishing(state, shoal, tool, phase === "caught");
+      stopFishing();
+      // Złowiona ławica znika z mapy.
+      if (apply(result) && phase === "caught" && !voyage) { const id = worldId(shoal.zone!, shoal.id); world.walker.remove(id); view.remove(id); }
+      return;
+    }
+    element("angling").classList.toggle("bite", phase === "bite");
+    element("angling-text").textContent = phase === "wait" ? "Czekaj na branie…" : phase === "bite" ? "Bierze! Zatnij!" : phase === "aim" ? `Rzuć, gdy cień wpłynie na zielone pole. Rzuty: ${now.throws}` : now.tugging ? "Szarpie! Puść!" : "Trzymaj i ciągnij, ale nie zerwij żyłki.";
+    element("angling-bar").hidden = phase === "wait" || phase === "bite";
+    element("angling-way").hidden = phase !== "reel";
+    const field = element("angling-field"), mark = element("angling-mark");
+    field.style.left = phase === "aim" ? share(now.field - FISHING.field / 2) : "0";
+    field.style.width = phase === "aim" ? share(FISHING.field) : share(now.tension);
+    field.style.background = phase === "reel" && now.tension > 0.7 ? "#e0452b" : "";
+    mark.hidden = phase !== "aim";
+    mark.style.left = share(now.mark);
+    element("angling-done").style.width = share(now.progress);
+    hud.setAction(phase === "wait" ? { verb: "Czekaj", detail: "Patrz na spławik" } : phase === "bite" ? { verb: "Zatnij!", detail: "Teraz" } : phase === "aim" ? { verb: "Rzuć", detail: "Włócznia" } : { verb: "Ciągnij", detail: "Trzymaj przycisk" });
+    view.setFishing(tool === "fishingRod" ? { at, dip: phase === "bite" ? 1 : phase === "reel" ? 0.6 : 0, near: phase === "reel" ? now.progress : 0 } : null);
+  }
+  function tapFishing(): void {
+    if (!angling) return;
+    const before = angling.now;
+    angling.now = strikeFish(before, Math.random);
+    if (before.phase === "aim") view.strike(player, angling.at);
+    if (before.phase === "wait" && before !== angling.now) hud.say("Za wcześnie. Ryba się spłoszyła, czekaj dalej.");
+    showFishing();
+  }
+  element("angling-stop").addEventListener("click", stopFishing);
+  element("fish").addEventListener("click", () => fishAtSea());
+  /** Łowisko pod tratwą. Null, gdy gracz nie ma wędki albo ryby jeszcze nie wróciły. */
+  const seaShoal = (): Shoal | null => { const shoal = { id: SEA_SHOAL, zone: wreckKey(openSeaAt(player)) }; return state.sailing !== null && !state.dive && countItem(state, "fishingRod") > 0 && hasFish(state, shoal) ? shoal : null; };
+  function fishAtSea(): void {
+    const shoal = seaShoal();
+    if (!shoal || !voyage || busy || resting()) return;
+    voyage = { ...voyage, speed: 0 };
+    const aside = voyage.heading + Math.PI / 2;
+    goFishing(shoal, { x: player.x + Math.sin(aside) * 7, z: player.z + Math.cos(aside) * 7 });
+  }
+
   async function work(item: Target): Promise<void> {
+    if (item.kind === "fish" && fishingTool(state)) return goFishing({ id: idInZone(item.id), zone: zoneOf(item.id) }, item);
     if (item.kind === "exit" || isEntrance(item)) return pass(item);
     if (item.kind === "water") {
       const result = await toil("Pijesz…", WORK.drink, () => drink(state), item);
@@ -799,7 +887,7 @@ function start(): void {
     const lit = isNight(state) && hasLight(state), havens = [...state.buildings.filter(({ id }) => id === "campfire" || id === "kitchen").map(({ x, z }) => ({ x, z, reach: HAVEN })), ...state.buildings.filter((one) => isLit(state, one)).map(({ x, z }) => ({ x, z, reach: CAMP_RANGE }))];
     const bites = herd.update(dt, {
       player, caution: lit && herd === wildlife ? 0.6 : 1,
-      prey: state.sailing === null && !state.swimming && !(busy && !job && !dozing),
+      prey: state.sailing === null && !state.swimming && !(busy && !job && !angling && !dozing),
       isSafe: (p) => herd === wildlife && (havens.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.reach) || mainland.walker.homes().some((home) => home.distance(p) < 1.2)),
     });
     for (const one of bites) {
@@ -814,6 +902,7 @@ function start(): void {
 
   async function act(): Promise<void> {
     if (dozing) return getUp();
+    if (angling) return tapFishing();
     if (busy || resting() || state.status !== "playing") return;
     if (placing) return void settleProject();
     if (foe) return fight(foe);
@@ -822,6 +911,11 @@ function start(): void {
     await work(target);
   }
   action.addEventListener("click", () => void act());
+  // Holowanie ryby: przycisk trzeba trzymać.
+  action.addEventListener("pointerdown", () => { pulling = true; });
+  for (const name of ["pointerup", "pointercancel", "blur"]) window.addEventListener(name, () => { pulling = false; });
+  window.addEventListener("keydown", (e) => { if (angling && (e.code === "KeyE" || e.code === "Space")) pulling = true; });
+  window.addEventListener("keyup", (e) => { if (e.code === "KeyE" || e.code === "Space") pulling = false; });
   window.addEventListener("keydown", (e) => { if ((e.code === "KeyE" || (e.code === "Space" && !under)) && !e.repeat && !(e.target instanceof HTMLButtonElement)) void act(); });
   /** Skąd wybiega zwierzę: z przodu, trochę z boku, żeby gracz go nie zasłaniał. */
   function ambush(): Point {
@@ -972,7 +1066,7 @@ function start(): void {
     view.setTarget(null);
     const wreck = sea.wrecks.findIndex((spot) => distanceTo(spot) < DIVE_RANGE);
     errand = close ? () => void dock() : () => void plunge(wreck >= 0 ? wreck : openSeaAt(player));
-    hud.setAction(close ? { verb: "Przybij", detail: state.discovered[zone] ? zoneAt(zone).name : "Nieznany brzeg" } : wreck >= 0 ? { verb: "Nurkuj", detail: `${wreckAt(wreck).depth} m w dół` } : { verb: "Nurkuj", detail: bedNote() });
+    hud.setAction(close ? { verb: "Przybij", detail: state.discovered[zone] ? zoneAt(zone).name : "Nieznany brzeg" } : wreck >= 0 ? { verb: "Nurkuj", detail: `${wreckAt(wreck).depth} m w dół${emptyWreck(wreck)}` } : { verb: "Nurkuj", detail: bedNote() });
     sea.wrecks.forEach((spot, id) => {
       if (spottedWrecks.has(id) || distanceTo(spot) > WRECK_SPOTTED) return;
       spottedWrecks.add(id);
@@ -1017,7 +1111,7 @@ function start(): void {
     }
     const deep = isles.shoreAt(player.x, player.z) < SWIM_DIVE, below = sea.wrecks.findIndex((spot) => distanceTo(spot) < DIVE_RANGE);
     errand = deep ? () => void plunge(below >= 0 ? below : openSeaAt(player)) : null;
-    hud.setAction(deep ? { verb: "Nurkuj", detail: below >= 0 ? `${wreckAt(below).depth} m w dół` : bedNote() } : null);
+    hud.setAction(deep ? { verb: "Nurkuj", detail: below >= 0 ? `${wreckAt(below).depth} m w dół${emptyWreck(below)}` : bedNote() } : null);
     const out = toSea(player), away = Math.max(5, Math.round(-isles.shoreAt(player.x, player.z) / 5) * 5);
     hud.setNotice(`🏊 Brzeg na ${directionTo({ x: player.x - out.x, z: player.z - out.z })}, ${away} m${state.stamina <= 0 ? " · ⚠️ Toniesz z braku sił!" : state.stamina < 30 ? " · Zostało mało sił, wracaj!" : ""}`);
   };
@@ -1045,7 +1139,7 @@ function start(): void {
     if (foe) hud.setAction({ verb: "Uderz", detail: `${creatures[foe.spawn.kind].name} ❤️ ${vigor(state, beastOf(foe))}%` });
     else if (target?.kind === "water") hud.setAction({ verb: "Pij", detail: "Słodka woda" });
     else if (target?.kind === "exit") hud.setAction({ verb: "Wyjdź", detail: zoneAt(state.zone).name });
-    else if (target && isEntrance(target)) hud.setAction({ verb: "Wejdź", detail: siteAt(target.site).name });
+    else if (target && isEntrance(target)) hud.setAction({ verb: "Wejdź", detail: `${siteAt(target.site).name}${emptySite(target.site)}` });
     else if (target) {
       const { action: verb, name, work: effort, needs: tool } = gatherNodes[target.kind as NodeKind];
       hud.setAction({ verb, detail: tool && countItem(state, tool) === 0 ? `${name} · ${tool === "axe" || tool === "shovel" ? "potrzebna" : tool === "pliers" ? "potrzebne" : "potrzebny"} ${items[tool].name.toLowerCase()}` : timed(name, effort) });
@@ -1147,11 +1241,15 @@ function start(): void {
       job.time += dt;
       hud.setWork(job.text, Math.min(1, job.time / job.seconds));
     }
-    if ((free || job) && !under) {
+    if (angling && !resting()) {
+      angling.now = fishOn(angling.now, dt, pulling, Math.random);
+      showFishing();
+    }
+    if ((free || job || angling) && !under) {
       if (moved > 0 || (voyage && voyage.speed > 0.4)) active += dt * CLOCK.perSecond;
       else idle += dt * CLOCK.perSecond;
-      if (active + idle >= 1 && (!busy || job)) {
-        const minutes = active + idle, result = state.swimming ? paddle(state, minutes, active >= idle) : job ? wait(state, minutes, true) : active < idle ? wait(state, minutes) : voyage ? sail(state, minutes, nearestShore(player)) : walk(state, minutes);
+      if (active + idle >= 1 && (!busy || job || angling)) {
+        const minutes = active + idle, result = state.swimming ? paddle(state, minutes, active >= idle) : job || angling ? wait(state, minutes, true) : active < idle ? wait(state, minutes) : voyage ? sail(state, minutes, nearestShore(player)) : walk(state, minutes);
         active = idle = 0;
         if (result.events.some((e) => e.type === "attacked")) {
           endJob(false);
@@ -1200,6 +1298,7 @@ function start(): void {
       document.body.dataset.ready = "true";
       fade.classList.remove("on");
     }
+    element("fish").hidden = !free || busy || seaShoal() === null;
     document.body.dataset.pos = `${player.x.toFixed(1)},${player.z.toFixed(1)}`;
     document.body.dataset.indoors = String(houseCover(state) !== null);
     document.body.dataset.beasts = inSight(now / 1000).map(({ spawn, mood, x, y, z }) => `${spawn.kind}:${mood}:${x.toFixed(1)}:${z.toFixed(1)}:${y?.toFixed(1) ?? ""}`).join(" ");

@@ -253,6 +253,8 @@ export function createUnderwater(seed: number, wreck: number, shore = -120): Und
   for (let i = 0; i < ground.fans; i++) add(i % 3 === 2 ? "tubeSponge" : "seaFan", bottom(0.5), 0.7 + rng() * 0.8, 0);
   for (let i = 0; i < ground.grass; i++) add("seaGrass", bottom(0.4), 0.7 + rng() * 0.8, 0);
   for (let i = 0; i < ground.stars; i++) add(i % 5 === 4 ? "octopus" : i % 2 ? "urchin" : "starfish", bottom(0.4), 0.8 + rng() * 0.6, 0);
+  // Duże ryby stoją przy dnie. Złowi je tylko nurek z włócznią.
+  for (let i = 0; i < (floor === "reef" ? 2 : floor === "sand" ? 0 : 1); i++) add("grouper", bottom(1.2), 1, 0);
 
   return {
     place: "dive", seed, wreck, kind, floor, depth, center, length, width, boxes, items, heightAt,

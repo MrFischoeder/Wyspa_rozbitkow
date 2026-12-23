@@ -35,6 +35,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsDryer: "Stań przy suszarni.",
   needsSmokehouse: "Stań przy wędzarni.",
   needsForge: "Stań przy kuźni.",
+  needsSpear: "Tej ryby nie złapiesz ręką. Potrzebna jest włócznia.",
   needsPliers: "Potrzebne są szczypce. Są w skrzynkach z narzędziami przy wrakach.",
   noPower: "Za mało prądu. Panel z akumulatorem musi stać do 25 m stąd i się naładować.",
   needsWrench: "Potrzebny jest klucz. Jest w skrzynkach z narzędziami przy wrakach.",
@@ -94,6 +95,7 @@ export function describe(event: GameEvent): string | null {
     case "foodSpoiled": return `${event.stored ? "W pojemnikach zepsuło się" : "Zepsuło się w nocy"}: ${items[event.itemId].icon} ${items[event.itemId].name} × ${event.quantity}`;
     case "nightFell": return "🌙 Zapadła noc.";
     case "exhausted": return event.stat === "stamina" ? "⚡ Opadasz z sił!" : event.stat === "hunger" ? "🍖 Głodujesz! Tracisz zdrowie." : "💧 Usychasz z pragnienia! Tracisz zdrowie.";
+    case "fishLost": return event.tool === "spear" ? "🔱 Ryba uciekła." : "🎣 Ryba zerwała się z haczyka.";
     case "nothingFound": return "Tym razem się nie udało.";
     case "radioHeard": return `📡 Jutro: ${weathers[event.weather].icon} ${weathers[event.weather].name.toLowerCase()}.${event.first ? " Na mapie morza są teraz wszystkie wyspy, wraki i ruiny!" : ""}`;
     case "refueled": return `⛽ Wlewasz kanister paliwa. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatni!"}`;

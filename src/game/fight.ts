@@ -16,7 +16,10 @@ export const vigor = (state: GameState, beast: Beast) => { const { threat } = cr
 export const slainAt = (state: GameState, key: number, kindOf: (id: number) => CreatureId | undefined) =>
   (state.hunted[key] ?? []).filter(({ id, hurt }) => hurt >= (creatures[kindOf(id) ?? "crab"].threat?.health ?? Infinity)).map(({ id }) => id);
 
-/** Gracz uderza tym, co trzyma, albo pięścią. Rany groźnych stworzeń goją się do rana, a pokonane wracają po kilku dniach. */
+/** Dzień, który nigdy nie przyjdzie. */
+export const NEVER = 1_000_000;
+
+/** Gracz uderza tym, co trzyma, albo pięścią. Rany groźnych stworzeń goją się do rana, a pokonane na lądzie wracają po kilku dniach. */
 export function hitCreature(state: GameState, beast: Beast): TurnResult {
   const { threat } = creatures[beast.kind];
   return takeTurn(state, { work: FIGHT.work, stamina: FIGHT.stamina, underwater: true }, (turn) => {
@@ -28,7 +31,8 @@ export function hitCreature(state: GameState, beast: Beast): TurnResult {
     one.hurt += randomInt(turn, Math.round(power * 0.8), Math.round(power * 1.2));
     one.day = next.day + 1;
     if (one.hurt < threat.health) return void turn.events.push({ type: "creatureHit", kind: beast.kind, left: vigor(next, beast) });
-    one.day = next.day + threat.returnDays;
+    // W przeszukanych podziemiach i wrakach nic nowego się nie pojawia.
+    one.day = next.site !== null || next.dive ? NEVER : next.day + threat.returnDays;
     turn.events.push({ type: "creatureSlain", kind: beast.kind });
     for (const { id, chance: percent } of threat.loot) if (chance(turn, percent) && bagRoom(next, id) > 0) {
       put(next.inventory, id, 1);
