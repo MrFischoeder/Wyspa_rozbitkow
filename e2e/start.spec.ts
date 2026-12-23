@@ -1210,11 +1210,33 @@ test("kadłub łodzi i silnik z paliwem", async ({ page }, info) => {
 
 /** Punkt o tyle metrów od miejsca na tratwę w głąb lądu. */
 const toLand = (away: number) => { const angle = seaward(ocean, slipway) + Math.PI; return { x: Math.sin(angle) * away, z: Math.cos(angle) * away }; };
+test("radiostacja, maszt i prąd wzywają ratunek", async ({ page }, info) => {
+  const errors = collectErrors(page), panel = page.locator("#panel"), near = (id: BuildingId, x: number, z: number) => ({ id, zone: 0, x: slipway.x + x, z: slipway.z + z, turn: 0 });
+  const { x, z } = toLand(6);
+  await resume(page, { position: slipway, minute: 700, buildings: [near("radio", x * 0.42, z * 0.42), near("tower", x + 4, z), { ...near("solar", x - 3, z), power: 90 }] });
+  await expect(page.locator("#action")).toContainText("Możesz wezwać pomoc");
+  await page.locator("#action").click();
+  await expect(panel.locator(".need.ok")).toHaveCount(4);
+  for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
+  expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: `test-results/ratunek-panel-${info.project.name}.png` });
+  await page.getByRole("button", { name: "Wezwij pomoc" }).click();
+  await page.getByRole("button", { name: "To zakończy grę" }).click();
+  await expect(page.locator("body")).toHaveClass(/cinematic/, { timeout: 60_000 });
+  await page.waitForTimeout(5500);
+  await page.screenshot({ path: `test-results/ratunek-${info.project.name}.png` });
+  await expect(page.locator("#end-title")).toHaveText("Ratunek! Wracasz do domu", { timeout: 60_000 });
+  await expect(page.locator("#end-text")).toContainText("Helikopter");
+  await page.screenshot({ path: `test-results/ratunek-koniec-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});
+
 test("panel, lampa w nocy i radio z wieży", async ({ page }, info) => {
   const errors = collectErrors(page), panel = page.locator("#panel"), near = (id: BuildingId, x: number, z: number) => ({ id, zone: 0, x: slipway.x + x, z: slipway.z + z, turn: 0 });
   const { x, z } = toLand(6);
-  await resume(page, { position: slipway, minute: 1290, inventory: [{ id: "map", quantity: 1 }], buildings: [near("tower", x * 0.42, z * 0.42), near("lamp", x * -0.2 + 3, z * 0.3), { ...near("solar", x - 3, z), power: 80 }] });
-  await page.getByRole("button", { name: "Nasłuchuj" }).click();
+  await resume(page, { position: slipway, minute: 1290, inventory: [{ id: "map", quantity: 1 }], buildings: [near("radio", x * 0.42, z * 0.42), near("tower", x + 4, z), near("lamp", x * -0.2 + 3, z * 0.3), { ...near("solar", x - 3, z), power: 70 }] });
+  await page.locator("#action").click();
+  await page.getByRole("button", { name: "Posłuchaj pogody" }).click();
   await expect(page.locator("#log")).toContainText("Jutro:", { timeout: 45_000 });
   await expect(page.locator("#action")).toContainText("Jutro");
   await page.screenshot({ path: `test-results/radio-${info.project.name}.png` });

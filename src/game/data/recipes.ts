@@ -2,7 +2,7 @@ import type { ItemId } from "./items";
 import type { StoreKind } from "./stores";
 
 /** Stanowiska pracy. Trzeba stać obok, żeby z nich korzystać. */
-export type StationId = "workshop" | "loom" | "tailor" | "kiln" | "collector" | "kitchen" | "dryer" | "smokehouse" | "bed" | "well" | "composter" | "forge" | "solar" | "lamp" | "pump" | "tower";
+export type StationId = "workshop" | "loom" | "tailor" | "kiln" | "collector" | "kitchen" | "dryer" | "smokehouse" | "bed" | "well" | "composter" | "forge" | "solar" | "lamp" | "pump" | "tower" | "radio";
 export type BuildingId = "shelter" | "campfire" | StationId;
 export type MaterialRecipe = "stick" | "fiber" | "twine" | "rope" | "blade" | "weave" | "plank" | "canvas" | "sailcloth" | "sealant" | "brick" | "charcoal" | "compost" | "sawnPlank" | "metal" | "nails" | "sheet" | "metalAxe" | "metalPickaxe" | "metalShovel" | "metalSpear" | "strongChest" | "bunk" | "engine" | "wire" | "saw" | "pliers" | "wrench";
 export type RecipeId = MaterialRecipe | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "medkit" | "waterFilter" | "map" | "cookedFish" | "roastMeat" | "boiledWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup" | BuildingId | StoreKind;
@@ -46,7 +46,8 @@ export const buildings: Record<BuildingId, { name: string; icon: string; /** Ile
   solar: { name: "Panel z akumulatorem", icon: "🔆" },
   lamp: { name: "Lampa", icon: "💡" },
   pump: { name: "Pompa", icon: "🚿" },
-  tower: { name: "Wieża radiowa", icon: "📡" },
+  tower: { name: "Maszt radiowy", icon: "📡" },
+  radio: { name: "Radiostacja", icon: "📻" },
 };
 
 export const recipes: Record<RecipeId, Recipe> = {
@@ -110,7 +111,8 @@ export const recipes: Record<RecipeId, Recipe> = {
   solar: { category: "stations", purpose: "W dzień ładuje akumulator. Zasila wszystko w promieniu 25 m, a latarka ładuje się obok niego sama.", work: 90, requirements: { brokenPanel: 1, battery: 2, electronics: 1, wire: 3, sheet: 1 }, tools: ["pliers", "wrench"], result: { kind: "building", id: "solar" } },
   lamp: { category: "stations", purpose: "Świeci w nocy, a w jej świetle nie zaatakuje cię żadne zwierzę. Potrzebuje prądu z panelu.", work: 45, requirements: { electronics: 1, wire: 2, metal: 1, wood: 1 }, tools: ["pliers", "hammer"], result: { kind: "building", id: "lamp" } },
   pump: { category: "stations", purpose: "Co rano podlewa grządki wodą ze studni. Potrzebuje prądu z panelu.", work: 63, requirements: { electronics: 1, wire: 2, metal: 3 }, tools: ["pliers", "wrench"], result: { kind: "building", id: "pump" } },
-  tower: { category: "stations", purpose: "Radio poda pogodę na jutro i położenie wszystkich wysp. Potrzebuje prądu z panelu.", work: 90, requirements: { brokenRadio: 1, electronics: 1, wire: 4, wood: 6, plank: 6, rope: 4 }, tools: ["saw", "pliers", "hammer"], result: { kind: "building", id: "tower" } },
+  tower: { category: "stations", purpose: "Antena dla radiostacji. Bez niej nikt cię nie usłyszy.", work: 90, requirements: { hardwood: 4, wood: 6, plank: 6, rope: 4, wire: 4, electronics: 1 }, tools: ["saw", "pliers", "hammer"], result: { kind: "building", id: "tower" } },
+  radio: { category: "stations", purpose: "Wezwiesz przez nią ratunek, a na co dzień usłyszysz pogodę na jutro i poznasz mapę. Do 25 m obok muszą stać maszt i panel z akumulatorem.", work: 90, requirements: { brokenRadio: 1, electronics: 2, wire: 3, sheet: 1, plank: 4 }, tools: ["pliers", "wrench", "hammer"], result: { kind: "building", id: "radio" } },
   strongChest: { category: "storage", purpose: "28 miejsc na rzeczy, prawie dwa razy więcej niż w zwykłej skrzyni.", work: 63, requirements: { plank: 8, sheet: 2, nails: 8 }, tools: ["saw", "hammer"], result: { kind: "store", id: "strongChest" } },
   bunk: { category: "storage", purpose: "Sen obok łóżka przywraca siły o ćwierć szybciej, ale tylko pod dachem.", work: 63, requirements: { plank: 4, weave: 4, nails: 4 }, tools: ["saw", "hammer"], result: { kind: "store", id: "bunk" } },
   backpack: { category: "storage", purpose: "8 dodatkowych miejsc na rzeczy, które nosisz.", work: 63, requirements: { weave: 4, rope: 2 }, tools: ["knife"], result: { kind: "item", id: "backpack" } },

@@ -3,7 +3,7 @@ import { crops, WELL } from "./game/data/crops";
 import { drinkFromWell, emptyBed, harvest, isThirsty, plant, plantable, waterBeds } from "./game/garden";
 import { daysLeft, isRipe } from "./game/growth";
 import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, leaveSite, paddle, drawWater, stepOn, wait, walk } from "./game/actions";
-import { CAMP_RANGE, CLOCK, COLLECTOR, DIVE, LIGHT, SEA, SLEEP, TIRED_SPEED, WORK } from "./game/data/balance";
+import { POWER, CAMP_RANGE, CLOCK, COLLECTOR, DIVE, LIGHT, SEA, SLEEP, TIRED_SPEED, WORK } from "./game/data/balance";
 import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores } from "./game/data/stores";
 import { insideKey, siteAt, sites } from "./game/data/sites";
@@ -34,7 +34,7 @@ import { createHerd, SPAWN_NEAR, spawnInside, spawnLand, type Animal, type Herd,
 import { createSeaLife, visitorsOf } from "./world/seaLife";
 import { waterTime, waveAt } from "./world/water";
 import type { AnimalId } from "./game/data/animals";
-import { listen } from "./game/radio";
+import { callRescue, listen, rescueState } from "./game/radio";
 import { weathers } from "./game/data/weather";
 import { canLight, causes, createHud, describe, describeRisk, describeSleep, duration, timed } from "./ui/hud";
 import { createPanel } from "./ui/panel";
@@ -69,7 +69,7 @@ const AT_HAND = 4.5;
 /** Z tak bliska otwiera się skrzynię. */
 const OPENING = 1.8;
 /** Ile miejsca zajmują budowle, w metrach od środka. */
-const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, workshop: 1.1, loom: 1, tailor: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, smokehouse: 0.9, bed: 1, well: 1.1, composter: 0.9, forge: 1.2, solar: 1.2, lamp: 0.45, pump: 0.8, tower: 1.5 };
+const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, workshop: 1.1, loom: 1, tailor: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, smokehouse: 0.9, bed: 1, well: 1.1, composter: 0.9, forge: 1.2, solar: 1.2, lamp: 0.45, pump: 0.8, tower: 1.5, radio: 1.1 };
 /** Większa tratwa i tak wjedzie na brzeg, najwyżej wystaje trochę nad wodę. */
 const LARGEST_SPOT = 4;
 /** Tyle wnętrz i wraków naraz trzymamy w pamięci. */
@@ -87,6 +87,8 @@ const OUTSIDE = 4.8;
 /** Bliżej ogniska niż tyle metrów zwierzęta nie podejdą. */
 const HAVEN = 7;
 const SAIL_SECONDS = 6;
+/** Tyle trwa przylot helikoptera. */
+const RESCUE_SECONDS = 7;
 const siteProblems: Record<SiteProblem | ShoreProblem, string> = { farFromSea: "Za daleko od wody.", deep: "Za głęboko.", steep: "Za stromo.", water: "Za blisko wody.", edge: "Za blisko skraju mapy.", tree: "Drzewo przeszkadza. Zetnij je albo przejdź dalej.", rock: "Skała przeszkadza.", building: "Coś już tu stoi." };
 /** Godzina ostrzeżenia przed nocą. */
 const EVENING = CLOCK.dusk - 60;
@@ -326,6 +328,8 @@ function start(): void {
     setSail(from, heading);
     glide = { from, to, time: 0, done };
   });
+  /** Przylot helikoptera na końcu gry. */
+  let rescue: { at: Point & { y: number }; time: number } | null = null;
   /** Odpłynięcie do domu na końcu gry. */
   let farewell: { from: Point; to: Point; turn: number; raft: Raft; time: number } | null = null;
 
@@ -373,9 +377,9 @@ function start(): void {
       element("bed").hidden = true;
       const loss = result.events.find((e) => e.type === "gameLost");
       const won = state.status === "won", { itemsCrafted } = state.stats;
-      element("end-title").textContent = won ? "Udało się! Wracasz do domu" : "Nie udało się przetrwać";
+      element("end-title").textContent = won ? (result.events.some((e) => e.type === "gameWon" && e.by === "radio") ? "Ratunek! Wracasz do domu" : "Udało się! Wracasz do domu") : "Nie udało się przetrwać";
       element("end-text").textContent = won
-        ? `Odpływasz z archipelagu w ${state.day}. dniu.\nOdkryte wyspy: ${islands.filter((_, island) => zones.some((zone, id) => zone.island === island && state.discovered[id])).length} z ${islands.length}.\nWykonane rzeczy: ${itemsCrafted}. Odkryte okolice: ${state.discovered.filter(Boolean).length} z ${zones.length}.${countItem(state, "gold") > 0 ? `\nWyłowiony skarb: 🪙 ${countItem(state, "gold")} monet.` : ""}`
+        ? `${result.events.some((e) => e.type === "gameWon" && e.by === "radio") ? "Helikopter zabiera cię" : "Odpływasz"} z archipelagu w ${state.day}. dniu.\nOdkryte wyspy: ${islands.filter((_, island) => zones.some((zone, id) => zone.island === island && state.discovered[id])).length} z ${islands.length}.\nWykonane rzeczy: ${itemsCrafted}. Odkryte okolice: ${state.discovered.filter(Boolean).length} z ${zones.length}.${countItem(state, "gold") > 0 ? `\nWyłowiony skarb: 🪙 ${countItem(state, "gold")} monet.` : ""}`
         : `Twoja przygoda skończyła się w ${state.day}. dniu.${loss ? `\nPrzyczyna: ${causes[loss.cause]}.` : ""}`;
       element("end").hidden = false;
       element("again").focus();
@@ -607,6 +611,29 @@ function start(): void {
     apply(result);
   }
 
+  /** Ratunek wezwany przez radio: rozmowa, a potem helikopter nad obozem. */
+  async function callForHelp(index: number): Promise<void> {
+    if (busy) return;
+    panel.close();
+    const result = await toil("Wzywasz pomoc przez radio…", WORK.call, () => callRescue(state, index), state.buildings[index]!);
+    if (!result) return;
+    if (problemOf(result)) return void apply(result);
+    busy = true;
+    // Nadlatuje z najbardziej otwartej strony, żeby drzewa go nie zasłoniły.
+    const sides = Array.from({ length: 16 }, (_, i) => ({ x: Math.sin((i * Math.PI) / 8), z: Math.cos((i * Math.PI) / 8) }));
+    const open = (way: Point) => [9, 15, 22].filter((far) => world.walker.clearLine(player, { x: player.x + way.x * far, z: player.z + way.z * far })).length;
+    const way = sides.reduce((best, one) => (open(one) > open(best) ? one : best));
+    rescue = { at: { x: player.x + way.x * 9, z: player.z + way.z * 9, y: world.walker.footing(player) }, time: 0 };
+    view.lookAt(player, rescue.at);
+    view.setTarget(null);
+    hud.setAction(null);
+    hud.setNotice("");
+    document.body.classList.add("cinematic");
+    hud.say("📻 Słyszymy cię! Helikopter już leci.");
+    await pause(motion.matches ? 30 : RESCUE_SECONDS * 1000);
+    apply(result);
+  }
+
   const restart = () => {
     busy = true;
     // Najpierw podmieniamy stan, żeby zapis przy zamykaniu strony nie przywrócił starej gry.
@@ -723,6 +750,10 @@ function start(): void {
     packFood: (id) => { if (!busy) apply(packFood(state, id)); },
     homeProblem: () => problemOf(sailHome(state)),
     sailHome: () => void leaveForHome(),
+    listen: (index) => { panel.close(); void tend("Słuchasz radia", WORK.listen, index, () => listen(state, index)); },
+    listenProblem: (index) => problemOf(listen(state, index)),
+    callRescue: (index) => void callForHelp(index),
+    callProblem: (index) => problemOf(callRescue(state, index)),
     eat: (id) => { if (!busy) apply(consume(state, id)); },
     putAway: (ref, id, quantity) => { if (!busy) apply(putAway(state, ref, id, quantity)); },
     takeOut: (ref, id, quantity) => { if (!busy) apply(takeOut(state, ref, id, quantity)); },
@@ -1046,7 +1077,7 @@ function start(): void {
   const touch = window.matchMedia("(pointer: coarse)").matches;
   let hint = touch ? "Lewy kciuk: chodzenie. Przeciągnij po prawej stronie, żeby się rozejrzeć." : "WASD: chodzenie. Mysz: rozglądanie. E: akcja.";
 
-  const goal = "Zbieraj patyki, włókna i kamienie. W plecaku jest księga receptur: zrobisz z nich nóż i siekierę, a potem obóz i tratwę. Rozbudowana tratwa zabierze cię do domu.";
+  const goal = "Zbieraj patyki, włókna i kamienie. W plecaku jest księga receptur: zrobisz z nich nóż i siekierę, a potem obóz i tratwę. Napraw radio, postaw maszt i zasilanie, a wezwiesz ratunek.";
   let explained = state.stats.itemsCrafted > 0;
 
   /** Praca przy budowli, obok której stoi gracz. */
@@ -1064,8 +1095,8 @@ function start(): void {
     }
     const garden = gardenJob();
     if (garden) return garden;
-    const tower = state.buildings.findIndex((o) => o.id === "tower" && distanceTo(o) <= SIZE.tower + OPENING);
-    if (tower >= 0) return { verb: "Nasłuchuj", detail: state.forecast ? `Jutro ${weathers[state.forecast].name.toLowerCase()}` : timed("Radio", WORK.listen), run: () => void tend("Słuchasz radia", WORK.listen, tower, () => listen(state, tower)) };
+    const radio = state.buildings.find((o) => (o.id === "radio" || o.id === "tower") && distanceTo(o) <= SIZE[o.id] + OPENING);
+    if (radio) return { verb: "Radio", detail: rescueState(state).power >= POWER.call && !problemOf(callRescue(state, rescueState(state).station)) ? "Możesz wezwać pomoc" : state.forecast ? `Jutro ${weathers[state.forecast].name.toLowerCase()}` : "Pogoda i ratunek", run: () => panel.open("radio") };
     const barrel = state.buildings.findIndex((o) => o.id === "collector" && (o.water ?? 0) > 0 && distanceTo(o) <= SIZE.collector + OPENING);
     if (barrel >= 0) return { verb: "Nabierz", detail: `Deszczówka ${state.buildings[barrel]!.water}/${COLLECTOR.holds}`, run: () => void tend("Nabierasz wodę", WORK.drink, barrel, () => drawWater(state, barrel)) };
     const well = state.buildings.findIndex((o) => o.id === "well" && distanceTo(o) <= SIZE.well + OPENING);
@@ -1335,8 +1366,12 @@ function start(): void {
       player = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
       view.sail(raft, { ...player, heading: turn, speed: 4 });
     }
+    if (rescue) {
+      rescue.time = motion.matches ? 1 : Math.min(1, rescue.time + dt / RESCUE_SECONDS / 0.8);
+      view.setRescue(rescue.at, player, rescue.time);
+    }
     foe = null;
-    if (!resting() && state.status === "playing") stir(dt);
+    if (!rescue && !resting() && state.status === "playing") stir(dt);
     view.setCreatures(inSight(now / 1000), (herd?.hunters() ?? 0) > 0);
     if (free && !busy) lookAround(now / 1000);
     else {

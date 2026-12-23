@@ -16,7 +16,7 @@ import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 31;
+export const SAVE_VERSION = 32;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -45,7 +45,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -70,6 +70,17 @@ function withStamina(old: unknown): unknown {
   if (!isRecord(old)) return null;
   const { energy: _, ...state } = old;
   return { ...state, stamina: MAX_STAT };
+}
+/** Od wersji 32 radio stoi osobno, a dawna wieża jest masztem. Jej radio i elektronika wracają do gracza, na nową radiostację. */
+function withRadioStation(old: unknown): unknown {
+  if (!isRecord(old) || !Array.isArray(old.buildings) || !Array.isArray(old.inventory)) return null;
+  const towers = old.buildings.filter((one) => isRecord(one) && one.id === "tower").length, inventory = (old.inventory as InventorySlot[]).map((slot) => ({ ...slot }));
+  if (towers > 0) for (const id of ["brokenRadio", "electronics"] as const) {
+    const slot = inventory.find((one) => one.id === id);
+    if (slot) slot.quantity += towers;
+    else inventory.push({ id, quantity: towers });
+  }
+  return { ...old, inventory };
 }
 /** Od wersji 28 receptury odkrywa się krokami. Kto grał wcześniej, znał już wszystkie. */
 const withMilestones = (old: unknown) => (isRecord(old) ? { ...old, milestones: [...milestoneIds] } : null);

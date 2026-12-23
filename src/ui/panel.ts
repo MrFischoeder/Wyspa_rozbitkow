@@ -3,11 +3,12 @@ import { buildings, recipes, type Recipe, type RecipeId } from "../game/data/rec
 import { AT_ONCE, inBulk, mostTimes, planCraft, stationOf } from "../game/crafting";
 import { milestoneIds, milestones, type MilestoneId } from "../game/data/milestones";
 import { knows, taughtBy } from "../game/milestones";
+import { rescueState } from "../game/radio";
 import { needsList } from "../game/parts";
 import { isCrop } from "../game/data/crops";
 import { emptyBed } from "../game/garden";
 import { zoneAt, zoneCenter, biomes, zones, type BiomeId } from "../game/data/zones";
-import { SEA } from "../game/data/balance";
+import { POWER, SEA } from "../game/data/balance";
 import { builtTraits, hasEngine, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
 import { boatNearby, missingRaftPieces, provisionsNeeded } from "../game/sailing";
 import type { GameState, InventorySlot } from "../game/state";
@@ -43,6 +44,11 @@ export interface PanelActions {
   repairProblem(): Rejection | null;
   packFood(id: ItemId): void;
   packProblem(id: ItemId): Rejection | null;
+  /** Radiostacja o tym numerze: nasłuch i wezwanie pomocy, które kończy grę. */
+  listen(index: number): void;
+  listenProblem(index: number): Rejection | null;
+  callRescue(index: number): void;
+  callProblem(index: number): Rejection | null;
   sailHome(): void;
   homeProblem(): Rejection | null;
   eat(id: ItemId): void;
@@ -68,7 +74,8 @@ export interface Panel {
   update(state: GameState): void;
 }
 
-export type Tab = "craft" | "boats" | "bag";
+/** Radio nie ma własnej zakładki: otwiera się z plecaka albo przy radiostacji. */
+export type Tab = "craft" | "boats" | "bag" | "radio";
 const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["materials", "Materiały"], ["building", "Obóz"], ["stations", "Warsztaty"], ["storage", "Skrzynie i meble"], ["food", "Jedzenie"]];
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -293,10 +300,33 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       return tile;
     })), make("p", "lead", about === null || about === undefined ? "Weź broń albo światło. Naraz tylko jedną rzecz." : about === "light" ? "Świeci w ciemności i odstrasza zwierzęta. Broni wtedy nie trzymasz." : `Zwierzęta ranią cię słabiej o ${Math.round((1 - about) * 100)}%. Bez światła łatwiej cię znajdą.`));
   };
+  /** Trzy budowle, które kończą grę. */
+  const rescueNeeds = (s: GameState) => {
+    const { panel, power, mast, radio } = rescueState(s), chip = (ok: boolean, text: string) => make("span", ok ? "need ok" : "need", text);
+    return [chip(panel, "🔆 Zasilanie"), chip(mast, "📡 Maszt"), chip(radio, "📻 Radiostacja"), chip(power >= POWER.call, `🔋 Prąd ${Math.floor(power)}/${POWER.call}%`)];
+  };
+  const drawRadio = (s: GameState) => {
+    const { station, panel, mast } = rescueState(s), at = Math.max(0, station);
+    body.append(row("📻", "Ratunek przez radio", "Panel z akumulatorem, maszt i radiostacja muszą stać do 25 m od siebie. Części leżą przy wrakach samolotów i statków, a twarde drewno na maszt rośnie na Wyspie Mahoniowej.", rescueNeeds(s), []));
+    for (const [id, done] of [["solar", panel], ["tower", mast], ["radio", station >= 0]] as const) {
+      if (done) continue;
+      const known = knows(s, id), { requirements } = recipes[id];
+      body.append(row(buildings[id].icon, buildings[id].name, known ? recipes[id].purpose ?? "" : `Receptura jest jeszcze nieodkryta. ${milestones.power.goal}`, known ? (Object.keys(requirements) as ItemId[]).map((one) => need(one, countOwned(s, one), requirements[one]!)) : [], []));
+    }
+    if (station >= 0) {
+      const calling = actions.callProblem(at), listening = actions.listenProblem(at), call = careful("call", "📻 Wezwij pomoc", "To zakończy grę. Wzywasz?", () => actions.callRescue(at)), hear = button("listen", "📡 Posłuchaj pogody", () => actions.listen(at), listening);
+      call.disabled = calling !== null;
+      call.classList.remove("plain");
+      for (const one of [call, hear]) one.classList.add("wide");
+      const why = calling === "notHere" ? "Podejdź do radiostacji." : reason(calling);
+      body.append(call, ...(why ? [make("p", "note", why)] : []), hear);
+    }
+    body.append(make("p", "lead", "Możesz też wrócić sam, dużą tratwą z zapasem jedzenia."));
+  };
   const show = (next: Tab) => { tab = next; asked = null; body.scrollTop = 0; draw(); };
   const drawBag = (s: GameState) => {
     drawHand(s);
-    body.append(row("📖", "Księga receptur", "Narzędzia, materiały, obóz i jedzenie.", [], [button("book", "Otwórz", () => show("craft"))]));
+    body.append(row("📖", "Księga receptur", "Narzędzia, materiały, obóz i jedzenie.", [], [button("book", "Otwórz", () => show("craft"))]), row("📻", "Ratunek przez radio", "Zbuduj zasilanie, maszt i radiostację, a wezwiesz pomoc.", rescueNeeds(s), [button("rescue", "Otwórz", () => show("radio"))]));
     drawStores(s);
     if (s.inventory.length === 0) body.append(make("p", "lead", "Nic nie masz przy sobie."));
     s.inventory.forEach(({ id, quantity, wear = 0 }, index) => {
@@ -316,10 +346,10 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   function draw(): void {
     if (!state) return;
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.key : undefined, top = body.scrollTop;
-    for (const name of ["bag", "craft", "boats"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === tab));
-    body.setAttribute("aria-labelledby", `tab-${tab}`);
+    for (const name of ["bag", "craft", "boats"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === (tab === "radio" ? "bag" : tab)));
+    body.setAttribute("aria-labelledby", `tab-${tab === "radio" ? "bag" : tab}`);
     body.replaceChildren();
-    ({ craft: drawCraft, boats: drawBoats, bag: drawBag })[tab](state);
+    ({ craft: drawCraft, boats: drawBoats, bag: drawBag, radio: drawRadio })[tab](state);
     body.scrollTop = top;
     if (focused) body.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
   }

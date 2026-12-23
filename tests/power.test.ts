@@ -5,9 +5,11 @@ import { hulks } from "../src/game/data/hulks";
 import type { ItemId } from "../src/game/data/items";
 import { nightRisk } from "../src/game/day";
 import { byLamp, sourceFor } from "../src/game/power";
-import { listen } from "../src/game/radio";
+import { callRescue, listen, rescueState } from "../src/game/radio";
 import { loadGame, SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import type { Building, GameState } from "../src/game/state";
+import { recipes } from "../src/game/data/recipes";
+import { zones } from "../src/game/data/zones";
 import { countItem } from "../src/game/turn";
 import { eventsOf, game, memoryStore, nearby, rejection, seeds, sleep } from "./helpers";
 import { worldOf } from "./world";
@@ -62,7 +64,7 @@ describe("prąd w obozie", () => {
 describe("radio i mapa", () => {
   it("prognoza zawsze się sprawdza, a nasłuch zużywa prąd", () => {
     for (const seed of seeds(30)) {
-      const heard = listen(game({ rng: seed, minute: 340, buildings: [nearby("tower"), solar(60)] }), 0), again = listen(heard.state, 0);
+      const heard = listen(game({ rng: seed, minute: 340, buildings: [nearby("radio"), solar(60), nearby("tower")] }), 0), again = listen(heard.state, 0);
       expect(heard.state.buildings[1]!.power).toBeCloseTo(60 - POWER.radio);
       expect(eventsOf(heard, "radioHeard")[0]!.first).toBe(true);
       expect(eventsOf(again, "radioHeard")[0]).toMatchObject({ weather: heard.state.forecast, first: false });
@@ -72,9 +74,41 @@ describe("radio i mapa", () => {
       expect(next.forecast).toBeUndefined();
       expect(next.charted).toBe(true);
     }
-    expect(rejection(listen(game({ buildings: [nearby("tower"), solar(10)] }), 0))).toBe("noPower");
+    expect(rejection(listen(game({ buildings: [nearby("radio"), solar(10), nearby("tower")] }), 0))).toBe("noPower");
+    expect(rejection(listen(game({ buildings: [nearby("radio"), solar(90)] }), 0))).toBe("needsMast");
     expect(rejection(listen(game({ buildings: [nearby("lamp"), solar(90)] }), 0))).toBe("notHere");
     expect(WORK.listen).toBeGreaterThan(0);
+  });
+  it("naprawione radio z masztem i prądem wzywa ratunek i kończy grę", () => {
+    const far = (one: Building): Building => ({ ...one, x: one.x + POWER.reach + 1 }), camp = (...buildings: Building[]) => game({ buildings });
+    const ready = camp(nearby("radio"), nearby("tower"), solar(POWER.call + 1)), won = callRescue(ready, 0);
+    expect(won.state.status).toBe("won");
+    expect(won.events).toContainEqual({ type: "gameWon", by: "radio" });
+    expect(rescueState(ready)).toMatchObject({ station: 0, radio: true, mast: true, panel: true, power: POWER.call + 1 });
+    // Bez jednej z trzech budowli albo z rozładowanym akumulatorem nic z tego.
+    expect(rejection(callRescue(camp(nearby("radio"), solar(100)), 0))).toBe("needsMast");
+    expect(rejection(callRescue(camp(nearby("radio"), far(nearby("tower")), solar(100)), 0))).toBe("needsMast");
+    expect(rejection(callRescue(camp(nearby("radio"), nearby("tower")), 0))).toBe("noPower");
+    expect(rejection(callRescue(camp(nearby("radio"), nearby("tower"), far(solar(100))), 0))).toBe("noPower");
+    expect(rejection(callRescue(camp(nearby("radio"), nearby("tower"), solar(POWER.call - 1)), 0))).toBe("weakPower");
+    expect(rejection(callRescue(camp(nearby("tower"), solar(100)), 0))).toBe("notHere");
+    expect(rejection(callRescue({ ...ready, position: { x: 90, z: 0 } }, 0))).toBe("notHere");
+    expect(rejection(callRescue(camp(), 0))).toBe("notHere");
+    expect(rescueState(camp(far(nearby("tower")), solar(5)))).toMatchObject({ station: -1, radio: false, mast: true, panel: true });
+    expect(rescueState(camp(nearby("radio"), far(nearby("tower"))))).toMatchObject({ mast: false, panel: false, power: 0 });
+  });
+  it("części na radiostację, maszt i zasilanie są w grze, ale trzeba po nie popłynąć", () => {
+    const needs = (["solar", "tower", "radio"] as const).map((id) => recipes[id].requirements), all = (id: ItemId) => needs.reduce((sum, one) => sum + (one[id] ?? 0), 0);
+    const consoles = { plane: 2, ship: 1, freighter: 1, container: 0 }, found = (home: boolean) => hulks.filter(({ zone }) => !home || zones[zone]!.island === 0).reduce((sum, { kind }) => sum + consoles[kind], 0);
+    expect(found(false)).toBeGreaterThanOrEqual(all("electronics") + 2);
+    expect(found(true)).toBeLessThan(all("electronics"));
+    expect(all("hardwood")).toBeGreaterThan(0);
+  });
+  it("dawna wieża staje się masztem, a jej radio wraca do gracza", () => {
+    const old = game({ inventory: [slot("electronics", 2)], buildings: [nearby("tower")] }), disk = memoryStore();
+    disk.setItem(SAVE_KEY, JSON.stringify({ version: 31, state: old }));
+    const loaded = loadGame(disk)!;
+    expect([countItem(loaded, "brokenRadio"), countItem(loaded, "electronics"), loaded.buildings.length]).toEqual([1, 3, 1]);
   });
   it("urządzenia powstają z części z wraków", () => {
     const kit = (["pliers", "wrench", "hammer", "saw"] as const).map((id) => slot(id));

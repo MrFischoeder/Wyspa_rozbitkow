@@ -212,7 +212,7 @@ describe("powrót do domu", () => {
     expect(rejection(sailHome(game({ boats: [raftOf("home", { food: VOYAGE.food, hull: hull / 2 - 1 })] })))).toBe("boatDamaged");
     const won = sailHome(game({ boats: [raftOf("home", { food: VOYAGE.food, hull: hull / 2 })] }));
     expect(won.state.status).toBe("won");
-    expect(won.events).toEqual([{ type: "gameWon" }]);
+    expect(won.events).toEqual([{ type: "gameWon", by: "raft" }]);
   });
   it("na zapas nadaje się tylko trwałe jedzenie, a z kompasem wystarczy go mniej", () => {
     const state = game({ boats: [raftOf("home")], inventory: [cans, { id: "fish", quantity: 1 }, { id: "water", quantity: 1 }] });

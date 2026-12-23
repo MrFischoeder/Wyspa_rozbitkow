@@ -156,8 +156,22 @@ function createTower(): BufferGeometry {
   return merge([
     ...[-1, 1].flatMap((x) => [-1, 1].map((z) => pole(0.1, tall + 0.05, c.trunkDark, [x * half(tall / 2), tall / 2, z * half(tall / 2)], [-z * 0.075, 0, x * 0.075]))),
     ...[0.9, 2.7, 4.5].flatMap((y) => [0, 1, 2, 3].flatMap((side) => { const w = half(y), high = half(y + 0.9); return [box(w * 2, 0.1, 0.08, c.plank, [0, y, w]), box(Math.hypot(w * 2, 1.7), 0.08, 0.06, c.plankDark, [0, y + 0.9, high], [0, 0, (side % 2 ? 1 : -1) * Math.atan2(1.7, w * 2)])].map((one) => one.rotateY((side * Math.PI) / 2)); })),
-    box(1.5, 0.12, 1.5, c.plank, [0, tall, 0]), box(0.6, 0.4, 0.35, c.army, [0.3, tall + 0.26, 0]), pole(0.04, 2.6, c.iron, [-0.25, tall + 1.35, 0]), ...[0.9, 1.5, 2.1].map((y, i) => box(1.1 - i * 0.28, 0.04, 0.04, c.wreckSteel, [-0.25, tall + y + 0.3, 0])), part(new IcosahedronGeometry(0.09, 0), c.flag, { at: [-0.25, tall + 2.7, 0] }),
+    box(1.5, 0.12, 1.5, c.plank, [0, tall, 0]), pole(0.04, 2.6, c.iron, [-0.25, tall + 1.35, 0]), ...[0.9, 1.5, 2.1].map((y, i) => box(1.1 - i * 0.28, 0.04, 0.04, c.wreckSteel, [-0.25, tall + y + 0.3, 0])), part(new IcosahedronGeometry(0.09, 0), c.flag, { at: [-0.25, tall + 2.7, 0] }),
     box(0.45, 0.6, 0.3, c.wreckSteelDark, [0, 1.1, 0.98]), box(0.25, 0.12, 0.03, c.pond, [0, 1.25, 1.14]), ...[-0.1, 0.1].map((x) => box(0.06, 0.06, 0.05, c.gold, [x, 1, 1.14])),
+  ]);
+}
+
+/** Stół z naprawionym radiem, mikrofonem i słuchawkami pod daszkiem. Kabel idzie w górę po słupku. */
+function createRadio(): BufferGeometry {
+  return merge([
+    ...table(1.7, 0.85, c.plankLight), ...[-0.85, 0.85].map((x) => pole(0.06, 2.3, c.trunkDark, [x, 1.15, -0.42])), ...[-0.85, 0.85].map((x) => pole(0.06, 2, c.trunkDark, [x, 1, 0.42])),
+    box(2.1, 0.06, 1.3, c.wreckSteel, [0, 2.17, 0], [0.32, 0, 0]),
+    // Radio pokładowe: skrzynka, skala, głośnik i pokrętła.
+    box(0.95, 0.5, 0.42, c.army, [-0.15, 1.16, -0.12]), box(0.85, 0.4, 0.03, c.armyDark, [-0.15, 1.16, 0.1]), box(0.36, 0.12, 0.03, c.flameCore, [0.02, 1.27, 0.12]),
+    part(new CylinderGeometry(0.13, 0.13, 0.03, 10), c.tar, { at: [-0.42, 1.16, 0.12], rotate: [Math.PI / 2, 0, 0] }), ...[-0.1, 0.05, 0.2].map((x) => part(new CylinderGeometry(0.045, 0.045, 0.06, 7), c.gold, { at: [x, 1.05, 0.13], rotate: [Math.PI / 2, 0, 0] })),
+    // Mikrofon na podstawce.
+    pole(0.1, 0.04, c.iron, [0.55, 0.92, 0.18]), pole(0.02, 0.26, c.iron, [0.55, 1.05, 0.18]), part(new IcosahedronGeometry(0.07, 0), c.tar, { at: [0.55, 1.2, 0.18] }),
+    pole(0.02, 1.2, c.flag, [0.8, 1.6, -0.36]), box(0.4, 0.3, 0.34, c.wreckSteelDark, [0.35, 0.5, -0.1]),
   ]);
 }
 
@@ -168,4 +182,4 @@ export function createCropRows(kind: CropId, stage: number): BufferGeometry {
   return merge([-0.5, 0, 0.5].flatMap((x) => [-0.32, 0.32].map((z) => one.clone().scale(size, size, size).rotateY(x * 7 + z * 3).translate(x, 0.27, z))));
 }
 
-export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, smokehouse: createSmokehouse, bed: createBed, well: createWell, composter: createComposter, forge: createForge, solar: createSolar, lamp: createLamp, pump: createPump, tower: createTower };
+export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, smokehouse: createSmokehouse, bed: createBed, well: createWell, composter: createComposter, forge: createForge, solar: createSolar, lamp: createLamp, pump: createPump, tower: createTower, radio: createRadio };

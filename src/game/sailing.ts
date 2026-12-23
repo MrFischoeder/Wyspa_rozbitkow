@@ -141,7 +141,7 @@ export function sailHome(state: GameState): TurnResult {
     if (near.boat.food < provisionsNeeded(state)) return "needsProvisions";
     if (near.boat.hull < builtTraits(near.boat).hull / 2) return "boatDamaged";
     turn.state.status = "won";
-    turn.events.push({ type: "gameWon" });
+    turn.events.push({ type: "gameWon", by: "raft" });
   });
 }
 

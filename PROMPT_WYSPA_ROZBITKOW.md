@@ -398,6 +398,14 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
 10. (Zrobione w v0.42.0.) Rozwinięta, ale niezbyt skomplikowana walka.
 11. (Zrobione w v0.42.0.) Skradanie się i wykrywanie gracza przez różnych wrogów.
 
+### Koniec gry: ratunek przez radio (decyzja właściciela, po v0.42.0, zrobione w v0.43.0)
+
+1. Gracz buduje trzy rzeczy, do 25 m od siebie: zasilanie (panel z akumulatorem), maszt radiowy i radiostację z naprawionego radia z samolotu.
+2. Wezwanie pomocy bierze 60% akumulatora. Po nim nadlatuje helikopter i gra kończy się wygraną.
+3. Na maszt trzeba twardego drewna z Wyspy Mahoniowej, a na całość 4 sztuk elektroniki. Na pierwszej wyspie są tylko 3, więc trzeba popłynąć dalej.
+4. Powrót do domu tratwą zostaje jako drugie zakończenie (założenie do potwierdzenia przez właściciela).
+5. Dawna wieża z zapisu staje się masztem, a jej radio i elektronika wracają do gracza.
+
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 
 Gra ma zmierzać w stronę prawdziwej walki o przetrwanie: zaczyna brakować jedzenia, więc gracz ryzykuje i przeszukuje kolejne miejsca. Liczb z rozdziałów 4 i 5 na razie nie zmieniamy. Do ustalenia z właścicielem po etapie 3:

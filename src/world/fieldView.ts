@@ -1,3 +1,4 @@
+import { createHelicopter, createRotor } from "../models/helicopter";
 import { AmbientLight, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer } from "three";
 import { createCastaway, type DivingGear, type LightSource } from "../models/objects";
 import { doorstep, isEntrance, type Block, type Walker } from "./walker";
@@ -53,6 +54,8 @@ export interface FieldView {
   preview(plan: HousePlan | RaftPlan | null, place?: Omit<Place, "zone">, ok?: boolean): void;
   /** Obraca kamerę w stronę punktu. */
   lookAt(from: Point, to: Point): void;
+  /** Helikopter ratunkowy nadlatuje nad podane miejsce. `time` idzie od 0 do 1. */
+  setRescue(at: Point & { y: number }, from: Point, time: number): void;
   /** Gracz zszedł z łodzi na brzeg. */
   leaveBoat(): void;
   /** Łódź pod graczem, wołane co klatkę na morzu. */
@@ -145,6 +148,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   let deep: DiveMesh | null = null, diving: { boat: Raft | null; gear: DivingGear } = { boat: null, gear: { snorkel: false, tank: false, fins: false } }, tilt = 0, depthBefore = 0;
   const domeAir = new Color(palette.skyLight), domeSea = new Color(palette.seaShallow), waterNear = new Color(palette.waterNear), waterFar = new Color(palette.waterFar);
   let ship: { raft: Raft; helm: ReturnType<typeof helmOf>; size: number; mesh: Mesh; voyage: Voyage; lean: number; spray: Spray } | null = null;
+  let copter: Group | null = null;
   const hullMaterial = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const leaveShip = () => {
     if (!ship) return;
@@ -321,6 +325,21 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       }
     },
     setDiving(boat, gear) { diving = { boat, gear }; },
+    setRescue(at, from, time) {
+      if (!copter) {
+        copter = new Group();
+        const rotor = new Mesh(createRotor(), hullMaterial), hull = new Mesh(createHelicopter(), hullMaterial);
+        rotor.position.y = 1.85;
+        hull.castShadow = true;
+        copter.add(hull, rotor);
+        scene.add(copter);
+      }
+      const left = (1 - time) ** 2, dx = at.x - from.x, dz = at.z - from.z, away = Math.hypot(dx, dz) || 1;
+      // Na końcu staje bokiem, z drabinką od strony gracza.
+      copter.position.set(at.x + (dx / away) * left * 110, at.y + 5.2 + left * 34 + (reducedMotion() ? 0 : Math.sin(waterTime.value * 2) * 0.12), at.z + (dz / away) * left * 110);
+      copter.rotation.set(-left * 0.2, Math.atan2(-dx, -dz) + (1 - left) ** 6 * 1.35, 0, "YXZ");
+      copter.children[1]!.rotation.y = reducedMotion() ? 0.4 : time * 160;
+    },
     lookAt(from, to) { yaw = Math.atan2(from.x - to.x, from.z - to.z); },
     populate(items, gathered) {
       for (const id of gathered) archipelago.remove(id);

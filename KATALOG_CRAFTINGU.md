@@ -87,9 +87,9 @@ Każdy krok to osobna wersja gry. Obecne materiały (drewno, liść, lina, kamie
    - Panel, regulator i bank akumulatorów to jedna budowla. Ładuje się w dzień, w słońcu dwa razy szybciej niż przy chmurach, i zasila wszystko w promieniu 25 m.
    - W świetle lampy nie atakuje żadne zwierzę. Cała noc zużywa około 40 procent akumulatora.
    - Pompa co rano podlewa grządki wodą ze studni. Latarka stojącego przy panelu ładuje się sama, bez baterii.
-   - Wieża radiowa podaje pogodę na jutro i odkrywa na mapie morza wszystkie wyspy, ruiny i wraki. Mapa z płótna i węgla robi to samo dla odkrytych terenów.
+   - Radiostacja z masztem podaje pogodę na jutro i odkrywa na mapie morza wszystkie wyspy, ruiny i wraki. Mapa z płótna i węgla robi to samo dla odkrytych terenów.
    - Stoły elektryczny i mechaniczny, generator, lodówka, wciągarka i lornetka pominięte: nie dają nic, czego nie robi już coś innego.
-   - Wezwanie pomocy przez radio jako drugi sposób na wygraną czeka na decyzję właściciela.
+   - Od v0.43.0 wieża to osobno maszt i radiostacja, a wezwanie pomocy przez radio kończy grę.
 
 
 ## Etap 0 Rozbitek
