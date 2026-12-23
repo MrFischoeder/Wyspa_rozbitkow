@@ -70,6 +70,9 @@ export const rejections: Partial<Record<Rejection, string>> = {
   atSea: "Tego nie zrobisz na wodzie. Najpierw przybij do brzegu.",
   foodWouldSpoil: "Świeże jedzenie zepsuje się w drodze.",
   insideSite: "Tu się nie da. Najpierw wyjdź na zewnątrz.",
+  noFuel: "Generator nie ma paliwa. Potrzebny jest kanister.",
+  liftDead: "Winda nie ma prądu. Uruchom generator, stoi we wnęce obok.",
+  hatchBolted: "Właz jest zaryglowany od dołu.",
   tooDark: "Za ciemno, żeby czegoś szukać. Potrzebna pochodnia.",
   underwater: "Tego nie zrobisz pod wodą. Najpierw wróć na tratwę.",
   tooDeep: "Tratwa jest na górze. Najpierw wypłyń.",
@@ -89,6 +92,8 @@ export const causes = {
 export function describe(event: GameEvent): string | null {
   switch (event.type) {
     case "actionRejected": return rejections[event.reason] ?? null;
+    case "generatorStarted": return "⚙️ Generator ruszył. Winda ma prąd!";
+    case "hatchOpened": return "🔓 Rygiel puścił. Drabiną można teraz chodzić w obie strony.";
     case "siteEntered": return null;
     case "surfaced": return null;
     case "tankOpened": return `🧯 Otwierasz butlę: ${DIVE.tank} s powietrza. ${event.left > 0 ? `Zostało butli: ${event.left}` : "To ostatnia!"}`;

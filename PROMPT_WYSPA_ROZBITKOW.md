@@ -462,7 +462,7 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
 Decyzja właściciela: te kroki idą zaraz po nurkowaniu, przed punktami 7-11 powyżej. Każdy krok to osobna wersja, licząc od v0.50.0.
 
 1. **(gotowe, v0.50.0) Zejścia zamiast przenoszenia.** Dotyczy od razu wszystkich dziesięciu podziemi: jaskiń, świątyń, fortów i bunkrów. Wejście nie przenosi do innej mapy. Schody świątyni prowadzą w głąb, a poniżej poziomu ziemi zaczyna się labirynt z potworami, pułapkami i skarbami. Do jaskini po prostu się wchodzi. Nie ma przycisku ani zaciemnienia, a schody widać już sprzed drzwi.
-2. **Bunkry.** Nad ziemię wystaje mała część, a duża jest pod spodem. Poziomy łączą schody, drabinki i windy. Winda wymaga prądu z generatora, a ten paliwa.
+2. **(gotowe, v0.51.0) Bunkry.** Nad ziemię wystaje mała część, a duża jest pod spodem. Poziomy łączą schody, drabinki i windy. Winda wymaga prądu z generatora, a ten paliwa. Kanister do pierwszego uruchomienia leży przy generatorze. Drabina prowadzi na dół dopiero wtedy, gdy ktoś od dołu odrygluje właz, więc z dolnego poziomu zawsze da się wrócić.
 3. **Forty i lochy.** Na powierzchni jest tylko kilka pomieszczeń w ocalałych budynkach, a w każdym forcie jest zejście do lochów. Lochy dzielą wrota, bramy i kraty zamknięte na klucz. Klucze leżą albo zdobywa się je w ruinach. Każdy zamek musi dać się otworzyć kluczem, do którego da się dojść wcześniej (pilnuje tego test).
 4. **Gniazda.** Oprócz szkieletów, mumii i zombie w podziemiach gnieżdżą się dzikie zwierzęta. W gniazdach są wskazówki i klucze.
 5. **Ropa i rafinacja.** Złoża ropy w kilku miejscach, rafineria i paliwo w księdze receptur. Kanistry i beczki z paliwem wyrzuca też morze i leżą w nowoczesnych ruinach, na przykład w bunkrach.

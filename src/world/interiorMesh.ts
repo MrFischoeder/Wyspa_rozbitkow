@@ -1,7 +1,8 @@
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry } from "three";
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry } from "three";
 import type { SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
-import { descents, DOORWAY, RAMP, TILE, type Cell, type Interior } from "./interior";
+import { createGenerator, createHatchLid, createLiftCage, createShaftLadder, createSwitch } from "../models/machines";
+import { descents, DOORWAY, FLOOR, RAMP, TILE, type Cell, type Interior } from "./interior";
 import { createNoise } from "./noise";
 import { palette } from "./palette";
 
@@ -17,6 +18,8 @@ export interface InteriorView {
   object: Group;
   /** Z zewnątrz widać tylko schody, a światło dnia sięga kilka metrów w głąb. `day` to 1 na powierzchni i 0 głęboko pod ziemią. */
   update(day: number, outside: boolean, sky: Color): void;
+  /** Winda w bunkrze: wysokość klatki od 0 na dole do 1 na górze, czy ma prąd i czy właz przy drabinie jest otwarty. */
+  work(lift: number, powered: boolean, unbolted: boolean): void;
   dispose(): void;
 }
 /** Światło dnia słabnie za drzwiami e razy na tyle metrów. */
@@ -24,7 +27,7 @@ const DUSK = 5;
 
 /** Ściany, podłoga i sufit jako jedna siatka. Trójkąty widać tylko od środka, więc kamera za ścianą nic nie zasłania. */
 export function createInteriorMesh(placed: Interior): InteriorView {
-  const { size, isOpen, isMaze, annex, stairs, bounds, tunnel, center, kind, height, door } = placed.local, look = looks[kind], sill = placed.local.heightAt(door.x, door.z);
+  const { size, isOpen, isMaze, annex, stairs, bounds, tunnel, basement, center, kind, height, door } = placed.local, look = looks[kind], sill = placed.local.heightAt(door.x, door.z);
   const rng = createRng(placed.seed + 5), noise = [1, 2, 3].map((n) => createNoise(placed.seed + n * 101));
   const positions: number[] = [], colors: number[] = [], color = new Color(), other = new Color();
   type Vertex = [number, number, number];
@@ -41,8 +44,9 @@ export function createInteriorMesh(placed: Interior): InteriorView {
       for (const v of triangle) { positions.push(...v); colors.push(color.r, color.g, color.b); }
     }
   };
-  const cells: Cell[] = [...annex], flight = new Set(stairs);
+  const cells: Cell[] = [...annex, ...(basement?.cells ?? [])], flight = new Set(stairs);
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) if (isMaze(i, j)) cells.push({ i, j });
+  const shafts = basement ? [basement.lift, basement.hatch] : [];
   const rows = Math.round(height), half = TILE / 2, block = () => (kind === "bunker" ? 0 : rng());
   // Schody są na początku siatki, bo z powierzchni rysuje się tylko je.
   let shell = 0;
@@ -64,7 +68,7 @@ export function createInteriorMesh(placed: Interior): InteriorView {
       quad([top(l, n), top(l + 1, n), top(l + 1, n + 1), top(l, n + 1)], look.ceiling, look.ceiling, 0);
     }
     for (const [di, dj] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
-      if (isOpen(i + di, j + dj)) continue;
+      if (isOpen(i + di, j + dj) || (dj === 0 && shafts.some(({ cell }) => cell.i === i + di && cell.j === j))) continue;
       // Kierunek wzdłuż ściany dobrany tak, żeby przód był od strony korytarza.
       const px = x + di * half, pz = z + dj * half, ax = -dj, az = di;
       for (let s = 0; s < TILE; s++) for (let row = 0; row < rows; row++) {
@@ -74,6 +78,18 @@ export function createInteriorMesh(placed: Interior): InteriorView {
         quad([at(from, low), at(from + 1, low), at(from + 1, high), at(from, high)], base, alt, block());
       }
     }
+  }
+  // Szyby: ściany na całą wysokość, a w dwóch z nich otwory na korytarze.
+  for (const { cell, middle: { x, z } } of shafts) {
+    const { floor, ceiling } = bounds(cell, x, z), upper = ceiling - height, lower = floor + height, wall = (l: Vertex, r: Vertex, from: number, to: number) => {
+      for (let y = from; y < to - 0.01; y++) { const top = Math.min(to, y + 1); quad([[l[0], y, l[2]], [r[0], y, r[2]], [r[0], top, r[2]], [l[0], top, l[2]]], look.wall, look.wallAlt, 0); }
+    };
+    wall([x - half, 0, z - half], [x + half, 0, z - half], floor, ceiling);
+    wall([x + half, 0, z + half], [x - half, 0, z + half], floor, ceiling);
+    wall([x + half, 0, z - half], [x + half, 0, z + half], floor, upper);
+    wall([x - half, 0, z + half], [x - half, 0, z - half], lower, ceiling);
+    quad([[x - half, floor, z - half], [x - half, floor, z + half], [x + half, floor, z + half], [x + half, floor, z - half]], look.floor, look.floorAlt, 0);
+    quad([[x - half, ceiling, z - half], [x + half, ceiling, z - half], [x + half, ceiling, z + half], [x - half, ceiling, z + half]], look.ceiling, look.ceiling, 0);
   }
   // Ciemna skorupa tuż za ścianami schodów. Zasłania powierzchnię, gdy kamera otrze się o ścianę albo gdy między stopniami zostanie szpara.
   const cased = positions.length / 3;
@@ -128,7 +144,25 @@ export function createInteriorMesh(placed: Interior): InteriorView {
     water.computeVertexNormals();
     group.add(new Mesh(water, new MeshLambertMaterial({ color: palette.tunnelWater, transparent: true, opacity: 0.72, side: DoubleSide, depthWrite: false })));
   }
-  const wet = group.children[3], bright = new Color(palette.skyHorizon);
+  const wet = group.children[3], cage = new Group(), lid = new Group(), machines = new Group(), glow = new MeshBasicMaterial({ color: palette.redEyes });
+  if (basement) {
+    const { lift, hatch, generator, drop } = basement, steel = new MeshLambertMaterial({ vertexColors: true }), put = (model: BufferGeometry, x: number, y: number, z: number, turn = 0, into: Group = machines) => { const mesh = new Mesh(model, steel); mesh.position.set(x, y, z); mesh.rotation.y = turn; into.add(mesh); };
+    put(createGenerator(), generator.x, FLOOR, generator.z);
+    cage.position.set(lift.middle.x, FLOOR, lift.middle.z);
+    put(createLiftCage(TILE - 0.1, height - 0.35), 0, 0, 0, 0, cage);
+    put(createShaftLadder(drop + 1.6), hatch.middle.x, FLOOR - drop, hatch.middle.z - half + 0.25);
+    lid.position.set(hatch.middle.x + half, FLOOR, hatch.middle.z);
+    put(createHatchLid(TILE - 0.02), 0, 0, 0, 0, lid);
+    // Przyciski wiszą na ścianach tuż obok szybu, a lampka nad nimi mówi, czy jest prąd.
+    for (const [x, y, side] of [[lift.middle.x + half - 0.08, FLOOR, 1], [lift.middle.x - half + 0.08, FLOOR - drop, -1]] as const) {
+      put(createSwitch(), x, y, lift.middle.z + (half - 0.12), side > 0 ? 0 : Math.PI);
+      const lamp = new Mesh(new BoxGeometry(0.1, 0.14, 0.14), glow);
+      lamp.position.set(x, y + 1.68, lift.middle.z + (half - 0.12));
+      machines.add(lamp);
+    }
+    group.add(machines.add(cage, lid));
+  }
+  const bright = new Color(palette.skyHorizon);
   return {
     object: group,
     update(now, outside, sky) {
@@ -137,7 +171,13 @@ export function createInteriorMesh(placed: Interior): InteriorView {
       day.visible = now <= 0;
       (day.material as MeshBasicMaterial).color.copy(bright).multiply(sky);
       dark.visible = outside;
-      if (wet) wet.visible = !outside;
+      if (wet && tunnel) wet.visible = !outside;
+      machines.visible = !outside;
+    },
+    work(lift, powered, unbolted) {
+      cage.position.y = FLOOR - (1 - lift) * (basement?.drop ?? 0);
+      glow.color.set(powered ? palette.ghostEyes : palette.redEyes);
+      lid.visible = !unbolted;
     },
     dispose() { group.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); (o.material as MeshLambertMaterial).dispose(); } }); },
   };

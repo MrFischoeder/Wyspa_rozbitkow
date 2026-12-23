@@ -213,6 +213,12 @@ describe("zapis", () => {
     expect(load(15)?.gathered[12]).toBeUndefined();
     expect(load(SAVE_VERSION)?.gathered[12]).toEqual([5, 6]);
   });
+  it("po przebudowie bunkrów wracają rzeczy tylko z ich heksów", () => {
+    const state = game({ gathered: { 0: [3], 14: [5], 15: [6], [insideKey(3)]: [1] }, regrowing: [{ zone: 0, id: 3, day: 9 }, { zone: 14, id: 5, day: 9 }] });
+    const loaded = loadGame({ ...memoryStore(), getItem: () => JSON.stringify({ version: 36, state }) });
+    expect(loaded?.gathered).toEqual({ 0: [3], [insideKey(3)]: [1] });
+    expect(loaded?.regrowing).toEqual([{ zone: 0, id: 3, day: 9 }]);
+  });
   it("brak miejsca lub dostępu do pamięci nie wywala gry", () => {
     const fail = () => { throw new Error("brak dostępu"); };
     const store: SaveStore = { getItem: fail, setItem: fail, removeItem: fail };

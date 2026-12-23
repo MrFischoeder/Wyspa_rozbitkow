@@ -298,9 +298,11 @@ export function spawnLand(land: Land, zone: number): Spawn[] {
   return spawns;
 }
 
+/** Tylu strażników pilnuje dolnego poziomu bunkra. */
+const GUARDS = 5;
 /** Potwory z podziemi: każdy w innej części labiryntu i żaden tuż przy wejściu. */
 export function spawnInside(interior: Interior): Spawn[] {
-  const { size, isMaze, center, wayOut, kind, site } = interior, rng = createRng(interior.seed * 17 + 3), cells: Point[] = [], spawns: Spawn[] = [];
+  const { size, isMaze, center, wayOut, kind, site, basement } = interior, rng = createRng(interior.seed * 17 + 3), cells: Point[] = [], spawns: Spawn[] = [];
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) if (isMaze(i, j) && wayOut(center({ i, j })) >= 6 * TILE) cells.push(center({ i, j }));
   for (const { kind: monster, count } of dwellers[kind]) for (let n = 0; n < count; n++) {
     // W pierwszej jaskini jest ich mniej, bo trafia do niej gracz bez broni.
@@ -310,6 +312,16 @@ export function spawnInside(interior: Interior): Spawn[] {
       if (spawns.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < TILE * 2.5)) continue;
       spawns.push({ id: spawns.length, kind: monster, x: p.x, z: p.z });
       break;
+    }
+  }
+  // Na końcu listy, żeby pokonane wcześniej potwory zachowały numery.
+  if (basement) {
+    const low = basement.cells.filter(({ i }) => i < -4).map(center);
+    for (let n = 0, tries = 0; n < GUARDS && tries < 200; tries++) {
+      const p = low[Math.floor(rng() * low.length)]!;
+      if (spawns.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < TILE * 2.5)) continue;
+      spawns.push({ id: spawns.length, kind: "zombie", x: p.x, z: p.z });
+      n++;
     }
   }
   return spawns;

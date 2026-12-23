@@ -91,8 +91,8 @@ describe.each(flooded)("tunel: seed %i, miejsce %i", (seed, site) => {
     expect(interior.isFlooded(tunnel.chamber)).toBe(false);
     expect(interior.heightAt(tunnel.chamber.x, tunnel.chamber.z)).toBe(FLOOR);
   });
-  it("łupy leżą w komorze, w zasięgu ręki, na końcu listy", () => {
-    const { loot } = sites[site]!.tunnel!, found = items.slice(-loot.length);
+  it("łupy leżą w komorze, w zasięgu ręki", () => {
+    const { loot } = sites[site]!.tunnel!, near = (o: Point) => Math.max(Math.abs(o.x - tunnel.chamber.x), Math.abs(o.z - tunnel.chamber.z)) < TILE * 1.5, found = items.filter(near);
     expect(found.map(({ kind }) => kind)).toEqual(loot);
     for (const o of found) {
       expect(Math.max(Math.abs(o.x - tunnel.chamber.x), Math.abs(o.z - tunnel.chamber.z))).toBeLessThan(TILE * 1.5 - o.radius);

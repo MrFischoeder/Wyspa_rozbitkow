@@ -5,7 +5,7 @@ import type { StoreKind } from "./stores";
 /** Rzeczy na mapie, które można zabrać. */
 export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "pine" | "deadTree" | "giantMushroom" | "obsidianRock" | "oreVein" | "glowcap" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
   // Tylko we wnętrzach.
-  | "sailRoll" | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker" | "motor" | "batteryBox"
+  | "sailRoll" | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker" | "motor" | "batteryBox" | "cableDrum"
   // Przy wrakach na lądzie.
   | "suitcase" | "shipBox"
   // Leżą i rosną na ziemi.
@@ -99,6 +99,7 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   crate: { name: "Skrzynka wojskowa", action: "Otwórz", work: 5, effort: "light", gives: ["cannedFood", "cannedFood", "medkit", "battery"], min: 1, max: 1 },
   locker: { name: "Szafka oficera", action: "Otwórz", work: 10, effort: "light", gives: ["flashlight"], min: 1, max: 1 },
   motor: { name: "Silnik z ciężarówki", action: "Odkręć", work: 45, effort: "hard", gives: ["engine"], min: 1, max: 1 },
+  cableDrum: { name: "Bęben z kablem", action: "Odwiń", work: 25, effort: "light", gives: ["cable"], min: 2, max: 2 },
   batteryBox: { name: "Pudło baterii", action: "Otwórz", work: 5, effort: "light", gives: ["battery"], min: 2, max: 3 },
   suitcase: { name: "Walizka", action: "Przeszukaj", work: 10, effort: "light", gives: ["medkit", "torch", "rope", "water"], min: 1, max: 1 },
   shipBox: { name: "Skrzynia ładunkowa", action: "Otwórz", work: 10, effort: "light", gives: ["rope", "cannedFood", "tar", "stone"], min: 1, max: 2 },

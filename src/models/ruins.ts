@@ -103,9 +103,9 @@ export function createRuinModel(kind: RuinKind): BufferGeometry {
   }
   if (kind === "bunker") {
     // Szczeliny obserwacyjne i ciemne otwory osobnego schronu.
-    for (const [x, z, w, d] of [[-15, -8.95, 6.4, 0.1], [-10.95, -13, 0.1, 6.4], [-15, -17.05, 6.4, 0.1], [-19.05, -13, 0.1, 6.4]] as const) parts.push(box(w, 0.8, d, c.darkness, [x, 12.6, z]));
+    for (const [x, z, w, d] of [[-10.5, -2.95, 4, 0.1], [-7.95, -5.5, 0.1, 4], [-10.5, -8.05, 4, 0.1], [-13.05, -5.5, 0.1, 4]] as const) parts.push(box(w, 0.8, d, c.darkness, [x, 7.6, z]));
     parts.push(box(6, 0.9, 0.1, c.darkness, [33, 3.1, 22.04]), box(0.1, 0.9, 5, c.darkness, [38.04, 3.1, 17]));
-    parts.push(part(new CylinderGeometry(0.06, 0.08, 7, 5), c.iron, { at: [-17, 18.2, -15] }), part(new ConeGeometry(0.5, 0.2, 6), c.rust, { at: [-17, 21.6, -15] }));
+    parts.push(part(new CylinderGeometry(0.06, 0.08, 5, 5), c.iron, { at: [-12, 11.8, -7] }), part(new ConeGeometry(0.5, 0.2, 6), c.rust, { at: [-12, 14.3, -7] }));
   }
   return merge(parts);
 }

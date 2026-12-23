@@ -9,6 +9,7 @@ import { stores } from "./game/data/stores";
 import { insideKey, siteAt, sites } from "./game/data/sites";
 import { islands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
 import { isDiveSpot, isOpenSea, openSeaAt, openSeaCenter, spotName, wreckAt, wreckKey } from "./game/data/wrecks";
+import { BUNKER_WORK, isRunning, isUnbolted, openHatch, startGenerator } from "./game/bunker";
 import { climbAboard, dive, holdBreath, swim } from "./game/diving";
 import { doze, nightRisk, sleepMinutes, canDoze, sleepQuality, sleepsAtNight, sleepsPastDawn, wakesUp } from "./game/night";
 import { items, type ItemId } from "./game/data/items";
@@ -54,7 +55,7 @@ import { hulkName, isHulk, isStranded } from "./game/data/hulks";
 import { hostOf, idInZone, scatterField, worldId, zoneOf, type FieldItem } from "./world/fieldItems";
 import { createFieldView, type World } from "./world/fieldView";
 import type { Point } from "./world/hex";
-import { createInterior, furnish , type Interior } from "./world/interior";
+import { createInterior, furnish, type Interior, type Shaft } from "./world/interior";
 import { atSurface, bedDepth, DIVE_LOOK, swimWay, createDiver, createUnderwater, type Diver, type Point3 } from "./world/underwater";
 import { createOcean, DIVE_RANGE, SWIM_DIVE, DOCK, islandCenters, launchPoint, nearestShore, besideBoat, seaward, steer, type Voyage } from "./world/ocean";
 import { scatterAll } from "./world/scatter";
@@ -152,6 +153,8 @@ function start(): void {
   if (startSite) state = { ...state, zone: startSite.zone, site: sites.indexOf(startSite), light: params.has("ciemno") ? 0 : LIGHT.torch, hand: params.has("ciemno") ? null : "torch", inventory: [...state.inventory, { id: "torch", quantity: params.has("ciemno") ? 0 : 3 }].filter(({ quantity }) => quantity > 0) as typeof state.inventory };
 
   // ?mam=spear daje rzecz do plecaka, a broń i światło do ręki.
+  // &prad: w bunkrze generator już pracuje.
+  if (startSite && params.has("prad")) state = startGenerator({ ...state, inventory: [...state.inventory, { id: "fuel", quantity: 1 }] }).state;
   const gift = params.get("mam") ?? "";
   // Do łuku i kuszy dochodzi zapas pocisków.
   const ammo = shooters[gift as ItemId]?.ammo, gifts = Object.hasOwn(items, gift) ? [{ id: gift as ItemId, quantity: Math.min(items[gift as ItemId].stack, 6) }, ...(ammo && ammo !== gift ? [{ id: ammo, quantity: 8 }] : [])] : [];
@@ -217,6 +220,8 @@ function start(): void {
     }
     const walker = createWalker(map.field, map.items);
     for (const id of state.gathered[key] ?? []) walker.remove(id);
+    const works = map.field.place === "site" && map.field.basement;
+    if (works) walker.setBlocks([{ ...works.generator, radius: 0.75 }]);
     return { ...map, walker };
   };
   /** Rzecz, którą gracz pcha albo ciągnie. Wtedy mu nie zagradza. */
@@ -300,7 +305,7 @@ function start(): void {
       const { field, walker } = world;
       inmates = spawnInside(field);
       invite(inmates);
-      herd = createHerd(walker, (p) => field.heightAt(p.x, p.z) > (field.water ?? 0) + 0.2, field.seed, inmates);
+      herd = createHerd(walker, (p) => field.heightAt(p.x, p.z) > (field.waterAt?.(p.x, p.z) ?? 0) + 0.2, field.seed, inmates);
     } else herd = null;
     countSlain();
   };
@@ -786,6 +791,42 @@ function start(): void {
     placing.problem = project.problem(placing.place);
     view.preview(project.plan, placing.place, placing.problem === null);
   };
+  /** Przejazd windą albo wspinaczka po drabinie między poziomami bunkra: wejście do szybu, pion i wyjście po drugiej stronie. */
+  let ride: { from: Point; middle: Point; to: Point; high: number; low: number; down: boolean; lift: boolean; time: number; seconds: number } | null = null;
+  const basement = () => (world.field.place === "site" ? world.field.basement : null);
+  const isBelow = () => world.field.place === "site" && world.field.isLow(player);
+  function takeRide(shaft: Shaft, lift: boolean): void {
+    const down = !isBelow(), high = world.walker.footing(shaft.upper), to = down ? shaft.lower : shaft.upper;
+    // Wysiada się krok dalej, a nie na samym progu.
+    const out = { x: to.x + (to.x - shaft.middle.x) * 0.4, z: to.z + (to.z - shaft.middle.z) * 0.4 };
+    ride = { from: player, middle: shaft.middle, to: out, high, low: high - basement()!.drop, down, lift, time: 0, seconds: motion.matches ? 0.5 : lift ? 5 : 4 };
+    busy = action.disabled = true;
+    panel.close();
+  }
+  const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+  function stepRide(dt: number): void {
+    if (!ride) return;
+    const { from, middle, to, seconds } = ride, t = Math.min(1, (ride.time += dt) / seconds), [a, b, part] = t < 0.2 ? [from, middle, t / 0.2] : t < 0.8 ? [middle, middle, 0] : [middle, to, (t - 0.8) / 0.2];
+    player = { x: mix(a.x, b.x, part), z: mix(a.z, b.z, part) };
+    if (t < 1) return;
+    ride = null;
+    busy = action.disabled = false;
+    state = { ...state, position: player };
+    refresh();
+  }
+  /** Ile z drogi w dół ma już za sobą jadący gracz: 1 na górze, 0 na dole. */
+  const rideAt = () => { const t = Math.min(1, Math.max(0, (ride!.time / ride!.seconds - 0.2) / 0.6)), eased = t * t * (3 - 2 * t); return ride!.down ? 1 - eased : eased; };
+  /** Generator, winda i właz obok gracza. */
+  const findMachine = (): { verb: string; detail: string; run: () => void } | null => {
+    const works = basement();
+    if (!works) return null;
+    const below = isBelow(), near = (shaft: Shaft) => distanceTo(below ? shaft.lower : shaft.upper) < 1.9;
+    if (!below && !isRunning(state) && distanceTo(works.generator) < 2.4) return { verb: "Uruchom", detail: `Generator · kanister ${countItem(state, "fuel")}/1`, run: () => void build("Uruchamiasz generator", BUNKER_WORK.generator, () => startGenerator(state), works.generator) };
+    if (near(works.lift)) return { verb: "Winda", detail: !isRunning(state) ? "Nie ma prądu" : below ? "Jedź na górę" : "Jedź w dół", run: () => { if (isRunning(state)) takeRide(works.lift, true); else hud.say(describe({ type: "actionRejected", reason: "liftDead" })!); } };
+    if (!near(works.hatch)) return null;
+    if (isUnbolted(state)) return { verb: below ? "Wejdź" : "Zejdź", detail: "Drabina", run: () => takeRide(works.hatch, false) };
+    return { verb: below ? "Odrygluj" : "Właz", detail: below ? "Właz nad drabiną" : "Zaryglowany od dołu", run: () => { if (below) void build("Odsuwasz rygiel", BUNKER_WORK.hatch, () => openHatch(state), works.hatch.middle); else hud.say(describe({ type: "actionRejected", reason: "hatchBolted" })!); } };
+  };
   /** Drabina przy graczu w gotowym domu. */
   const ladderHere = () => mainland.walker.homes().flatMap(({ house }) => ladderAt(house, player) ?? [])[0] ?? null;
   const climb = (level: Position["level"]) => {
@@ -1163,7 +1204,7 @@ function start(): void {
           if (shooter.fire) herd?.frighten(animal);
         }
       }
-      const wet = under !== null || state.swimming, water = world.field.water ?? 0, ground = wet ? 0 : world.field.heightAt(one.x, one.z), lost = !wet && ground < water + WADE_DEPTH;
+      const wet = under !== null || state.swimming, water = world.field.waterAt?.(one.x, one.z) ?? 0, ground = wet ? 0 : world.field.heightAt(one.x, one.z), lost = !wet && ground < water + WADE_DEPTH;
       const y = wet || lost ? one.y : world.walker.stopsShot(one.x, one.y - 0.4, one.z) ? one.y : ground;
       apply(landShot(state, { itemId: one.itemId, site: state.site, x: one.x, y, z: one.z, ...(one.wear !== undefined && { wear: one.wear }), ...(one.burns !== undefined && { burns: one.burns }) }, { lost, struck: hit !== null }));
       if (!wet) herd?.noise(one);
@@ -1390,7 +1431,7 @@ function start(): void {
 
   /** Praca przy budowli, obok której stoi gracz. */
   const findErrand = (): { verb: string; detail: string; run: () => void } | null => {
-    if (state.site !== null) return null;
+    if (state.site !== null) return findMachine();
     const ladder = ladderHere(), byLadder = ladder && { verb: ladder.up ? "Wejdź" : "Zejdź", detail: `Na ${levelNames[ladder.level].toLowerCase()}`, run: () => climb(ladder.level) };
     if (byLadder && ladder.away < 0.75) return byLadder;
     const box = containersNearby(state).find(({ ref }) => {
@@ -1637,6 +1678,8 @@ function start(): void {
     }
     if (free && !under && !voyage) duck(dt, wish.y < -0.4);
     if (free && !voyage) crossDoor();
+    stepRide(dt);
+    if (basement()) view.setMachines(ride ? (ride.lift ? rideAt() : ride.down ? 1 : 0) : isBelow() ? 0 : 1, isRunning(state), isUnbolted(state));
     if (world.field.place === "land") {
       const door = doorways.reduce((best, one) => (distanceTo(one) < distanceTo(best) ? one : best)), away = distanceTo(door);
       if (away < DOOR_SEEN) view.approach(cellarOf(door.site));
@@ -1659,11 +1702,11 @@ function start(): void {
     const moved = voyage || under ? 0 : Math.min(WALK_SPEED * dt, Math.hypot(player.x - from.x, player.z - from.z));
     walked += moved;
     if (walked > 12) hint = explained ? "" : goal;
-    if (moved > 0) state = { ...state, position: player };
+    if (moved > 0 && !ride) state = { ...state, position: player };
     if (free && world.field.place !== "dive" && !voyage) {
       // Mały zapas, żeby na samej granicy głębokiej wody nic nie migało.
       const bed = world.field.heightAt(player.x, player.z);
-      const wading = (world.field.water ?? 0) + WADE_DEPTH;
+      const wading = (world.field.waterAt?.(player.x, player.z) ?? 0) + WADE_DEPTH;
       if (state.swimming ? bed > wading + 0.08 : bed < wading) {
         apply(enterWater(state, !state.swimming));
         if (state.swimming) stopPlacing();
@@ -1751,7 +1794,7 @@ function start(): void {
       if (!busy) { hud.setAction(null); hud.setNotice(""); }
     }
 
-    view.render(now / 1000, dt, under ? under.at : player, farewell ? 0 : moved);
+    view.render(now / 1000, dt, under ? under.at : ride ? { ...player, y: mix(ride.low, ride.high, rideAt()) } : player, farewell ? 0 : moved);
     hud.setClock(view.shownMinute());
     if (!document.body.dataset.ready) {
       document.body.dataset.ready = "true";

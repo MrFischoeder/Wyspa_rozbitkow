@@ -17,7 +17,7 @@ import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 36;
+export const SAVE_VERSION = 37;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -46,7 +46,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -59,6 +59,12 @@ const withDiving = (old: unknown) => (isRecord(old) ? { ...old, dive: null, air:
 
 /** Rzeczy na heksach dostały nowe miejsca i numery, więc zebrane i ścięte wracają. Wnętrza i dno morza zostają, jak były. */
 const withFreshLand = (old: unknown) => (isRecord(old) ? { ...old, gathered: isRecord(old.gathered) ? Object.fromEntries(Object.entries(old.gathered).filter(([key]) => Number(key) >= zones.length)) : {}, regrowing: Array.isArray(old.regrowing) ? old.regrowing.filter((one) => isRecord(one) && Number(one.zone) >= zones.length) : [] } : null);
+/** Od wersji 37 nad ziemię wystaje tylko mała część bunkrów, więc rzeczy na ich heksach mają nowe numery i wracają. */
+function withLowBunkers(old: unknown): unknown {
+  if (!isRecord(old) || !isRecord(old.gathered) || !Array.isArray(old.regrowing)) return old;
+  const changed = new Set(sites.filter(({ kind }) => kind === "bunker").map(({ zone }) => zone));
+  return { ...old, gathered: Object.fromEntries(Object.entries(old.gathered).filter(([key]) => !changed.has(Number(key)))), regrowing: old.regrowing.filter((one) => isRecord(one) && !changed.has(Number(one.zone))) };
+}
 /** Od wersji 30 jest siódma wyspa i nowe tereny, więc rzeczy na heksach znów mają nowe numery. */
 function withIslandOfFire(old: unknown): unknown {
   const fresh = withFreshLand(old);

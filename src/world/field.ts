@@ -37,8 +37,8 @@ export interface Ground {
   ruins?: readonly Ruin[];
   /** Skały wokół wejść do jaskiń. */
   mounds?: readonly Ruin[];
-  /** Wysokość lustra wody. Morze ma zero, a zalane tunele leżą głęboko pod ziemią. */
-  water?: number;
+  /** Wysokość lustra wody. Morze ma zero, a zalane tunele leżą głęboko pod ziemią. Tam, gdzie wody nie ma wcale, minus nieskończoność. */
+  waterAt?(x: number, z: number): number;
 }
 
 /** Wejście do jaskini albo ruin. Kąt wskazuje, w którą stronę zwrócone są drzwi. */

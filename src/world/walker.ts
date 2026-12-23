@@ -110,7 +110,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     return found;
   };
   const floorAt = (p: Position) => { for (const home of homes) { const y = home.floorAt(p); if (y !== null) return y; } return null; };
-  const walls = [...(field.ruins ?? []), ...(field.mounds ?? [])], water = field.water ?? 0;
+  const walls = [...(field.ruins ?? []), ...(field.mounds ?? [])], waterAt = field.waterAt ?? (() => 0);
   const ruinsAt = (p: Point, pad = 2) => walls.filter((ruin) => ruin.within(p, pad));
   /** Góra ruiny, na której stoi postać. */
   const ruinTop = (p: Point) => { for (const ruin of ruinsAt(p, 0)) { const y = ruin.topAt(p); if (y !== null) return y; } return null; };
@@ -134,7 +134,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     }
     if (ruinsAt(from).length || ruinsAt(to).length) return climbable(groundAt(from), groundAt(to), Math.hypot(to.x - from.x, to.z - from.z));
     // Kto płynie, ten jest przy powierzchni, więc nierówności dna mu nie przeszkadzają.
-    const rise = Math.max(water + WADE_DEPTH, field.heightAt(to.x, to.z)) - Math.max(water + WADE_DEPTH, field.heightAt(from.x, from.z));
+    const rise = Math.max(waterAt(to.x, to.z) + WADE_DEPTH, field.heightAt(to.x, to.z)) - Math.max(waterAt(from.x, from.z) + WADE_DEPTH, field.heightAt(from.x, from.z));
     return rise <= Math.hypot(to.x - from.x, to.z - from.z) * MAX_CLIMB + 1e-6;
   };
   const obstacles: Walker["obstacles"] = (place, except = {}) => [
@@ -165,7 +165,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const strength = Math.hypot(direction.x, direction.z);
       if (strength < 0.05) return from;
       const speed = (WALK_SPEED * Math.min(1, strength)) / strength;
-      const slow = field.heightAt(from.x, from.z) < water - 0.15 ? SWIM_PACE : 1;
+      const slow = field.heightAt(from.x, from.z) < waterAt(from.x, from.z) - 0.15 ? SWIM_PACE : 1;
       const dx = direction.x * speed * slow * dt, dz = direction.z * speed * slow * dt;
       const upstairs = from.level, ruins = ruinsAt(from), stood = ruins.length ? groundAt(from) : 0;
       const slide = (p: Position): Position => ruins.reduce<Position>((at, ruin) => ({ ...ruin.push(at, BODY, stood), level: upstairs }), p);
@@ -219,7 +219,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
         const count = Math.max(1, Math.round(r * 2));
         for (let i = 0; i < count; i++) {
           const angle = (i / count) * Math.PI * 2, p = { x: wish.x + Math.cos(angle) * r, z: wish.z + Math.sin(angle) * r };
-          if (field.margin(p) >= field.inset && field.heightAt(p.x, p.z) > water + lowest && !inHouse(p, BODY + 0.3) && ruinsAt(p).every((ruin) => ruin.distance(p) > BODY + 0.1) && ![...around(p).filter(isObstacle), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + BODY + 0.3)) return p;
+          if (field.margin(p) >= field.inset && field.heightAt(p.x, p.z) > waterAt(p.x, p.z) + lowest && !inHouse(p, BODY + 0.3) && ruinsAt(p).every((ruin) => ruin.distance(p) > BODY + 0.1) && ![...around(p).filter(isObstacle), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + BODY + 0.3)) return p;
         }
       }
       return { x: wish.x, z: wish.z };
@@ -247,7 +247,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 0.7);
       for (let i = 1; i <= steps; i++) {
         const p = { x: from.x + ((to.x - from.x) * i) / steps, z: from.z + ((to.z - from.z) * i) / steps };
-        if (field.heightAt(p.x, p.z) < water + WADE_DEPTH || field.solid(p.x, field.heightAt(p.x, p.z) + 0.5, p.z) || inHouse(p, 0.5) || (ruinsAt(p).length > 0 && !climbable(groundAt(from), groundAt(p), 0.7)) || [...around(p).filter(isObstacle), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 0.5)) return false;
+        if (field.heightAt(p.x, p.z) < waterAt(p.x, p.z) + WADE_DEPTH || field.solid(p.x, field.heightAt(p.x, p.z) + 0.5, p.z) || inHouse(p, 0.5) || (ruinsAt(p).length > 0 && !climbable(groundAt(from), groundAt(p), 0.7)) || [...around(p).filter(isObstacle), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 0.5)) return false;
       }
       return true;
     },

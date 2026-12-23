@@ -22,7 +22,7 @@ export type Rejection =
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
-  | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "swimming" | "cantHold" | "unknownRecipe"
+  | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "noFuel" | "liftDead" | "hatchBolted" | "swimming" | "cantHold" | "unknownRecipe"
   | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse";
 
 export type DamageCause = HazardKind | CreatureId | "dark" | "sea" | "drowning" | "worn" | "animal" | "storm" | "hunger" | "thirst";
@@ -34,6 +34,7 @@ export type GameEvent =
   | { type: "moved"; from: number; to: number; firstVisit: boolean }
   | { type: "siteEntered"; site: number }
   | { type: "siteLeft"; site: number }
+  | { type: "generatorStarted" | "hatchOpened" }
   /** Zapala się następna pochodnia. */
   | { type: "torchLit"; left: number }
   | { type: "batteryLoaded"; left: number }

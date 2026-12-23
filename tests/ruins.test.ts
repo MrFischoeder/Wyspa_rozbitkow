@@ -13,14 +13,15 @@ import { zoneUnder } from "../src/game/data/zones";
 
 const cases = [7, 42].flatMap((seed) => { const land = createLand(seed); return land.ruins.map((ruin) => ({ seed, land, ruin, name: `seed ${seed}, ${ruin.kind} ${ruin.site}` })); });
 
-it("ruiny są wielkie: 60-100 metrów długości i 20 metrów wysokości, a bunkier trochę mniejszy", () => {
+it("ruiny są wielkie: 60-100 metrów długości i 20 metrów wysokości, a bunkier ledwo wystaje nad ziemię", () => {
   const size = (kind: Ruin["kind"]) => { const { slabs, bounds } = ruinShape(kind); return { length: Math.max(bounds.w, bounds.d), height: Math.max(...slabs.map((o) => o.top)) }; };
   for (const kind of ["temple", "fort"] as const) {
     expect(size(kind).length).toBeGreaterThanOrEqual(60);
     expect(size(kind).length).toBeLessThanOrEqual(100);
     expect(size(kind).height).toBeGreaterThanOrEqual(20);
   }
-  expect(size("bunker").length).toBeGreaterThanOrEqual(55);
+  // Nad ziemię wystaje tylko mała część bunkra, a reszta jest pod spodem.
+  expect(size("bunker").height).toBeLessThan(10);
   expect(size("bunker").length).toBeLessThan(size("fort").length);
 });
 
@@ -89,7 +90,7 @@ it("kto w starym zapisie stał w miejscu wieży, budzi się przed ruiną, a na m
   const { land, itemsOf } = worldOf(7);
   const load = (ruin: Ruin, x: number, z: number) => { const position = ruin.toWorld(x, z); return { position, after: clearRuins({ ...newGame(7), zone: zoneUnder(ruin), position }, land, itemsOf).position }; };
   const of = (kind: Ruin["kind"]) => land.ruins.find((ruin) => ruin.kind === kind)!;
-  for (const [kind, x, z] of [["fort", 0, -5], ["fort", -35, -13], ["temple", 0, 0], ["bunker", -15, -13]] as const) expect(load(of(kind), x, z).after, kind).toEqual(inFrontOf(of(kind)));
+  for (const [kind, x, z] of [["fort", 0, -5], ["fort", -35, -13], ["temple", 0, 0], ["bunker", -10.5, -5.5]] as const) expect(load(of(kind), x, z).after, kind).toEqual(inFrontOf(of(kind)));
   for (const [kind, x, z] of [["fort", 33, 20], ["fort", 35, 55], ["fort", 0, 25], ["temple", 0, 8], ["temple", 0, 20], ["bunker", 5, 0]] as const) { const { position, after } = load(of(kind), x, z); expect(after, kind).toEqual(position); }
   for (const ruin of land.ruins) expect(ruin.topAt(land.fields[zoneUnder(ruin)]!.start)).toBeNull();
 });

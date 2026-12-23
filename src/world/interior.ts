@@ -50,6 +50,10 @@ const LANDING = { top: 1.5, foot: 0.5 };
 /** Otwór drzwi jest węższy niż korytarz: połowa szerokości i grubość ściany z drzwiami. */
 export const DOORWAY = { half: 1.3, depth: 0.4 };
 
+/** Dolny poziom bunkra: ile skrzyżowań ma wszerz, o ile metrów jest niżej i co w nim jest. */
+const LOWER = { nodes: 6, drop: 8, loops: 0.12, rooms: 3, hazards: 5 };
+const lowerLoot: readonly NodeKind[] = ["cableDrum", "crate", "crate", "fuelCan", "fuelCan", "batteryBox", "toolbox", "airRack"];
+
 /** Zalany tunel zaczyna się i kończy pochylnią tej długości w kratkach. W środku podłoga i sufit są pod wodą. */
 export const RAMP = 3;
 const DEEP = { floor: -3.4, ceiling: -0.6 };
@@ -68,7 +72,21 @@ export interface Tunnel {
 
 export interface Cell { i: number; j: number }
 
+/** Pionowy szyb między poziomami. Wchodzi się do niego z boku: na górze od labiryntu, a na dole od dolnego poziomu. */
+export interface Shaft { cell: Cell; middle: Point; upper: Point; lower: Point }
+export interface Basement {
+  cells: readonly Cell[];
+  lift: Shaft;
+  /** Drabina z włazem, który da się odryglować tylko od dołu. */
+  hatch: Shaft;
+  generator: Point;
+  /** O ile metrów niżej jest podłoga. */
+  drop: number;
+}
+
 export interface Interior extends Ground {
+  water: number;
+  waterAt(x: number, z: number): number;
   place: "site";
   /** To samo wnętrze we własnym układzie: labirynt prosto, podłoga na wysokości `FLOOR`. */
   local: Interior;
@@ -91,7 +109,10 @@ export interface Interior extends Ground {
   /** Kratki labiryntu, bez zalanego tunelu i komory za nim. */
   isMaze(i: number, j: number): boolean;
   tunnel: Tunnel | null;
-  /** Kratki tunelu i komory. */
+  basement: Basement | null;
+  /** Czy to dolny poziom bunkra. */
+  isLow(p: Point): boolean;
+  /** Kratki tunelu i komory oraz wnęka z generatorem. */
   annex: readonly Cell[];
   /** Podłoga i sufit w punkcie kratki, także na jej krawędzi. */
   bounds(cell: Cell, x: number, z: number): { floor: number; ceiling: number };
@@ -157,16 +178,41 @@ export function createInterior(seed: number, site: number): Interior {
     const airless = (FLOOR + plan.height - DEEP.ceiling), extra = (RAMP * TILE * (HEADROOM - DEEP.ceiling)) / airless, start = center({ i: column, j: 0 });
     tunnel = { mouth: { x: start.x, z: start.z + TILE / 2 }, chamber: center(middle), length: flooded.cells * TILE + extra * 2, path };
   }
+  // Dolny poziom bunkra leży obok labiryntu, po stronie małych numerów kratek, a oba łączą szyby w ścianie między nimi.
+  const low = new Set<number>(), lowCells: Cell[] = [], shafts = new Set<number>();
+  let basement: Basement | null = null;
+  if (kind === "bunker") {
+    const dice = createRng(inner + 3331), some = (count: number) => Math.floor(dice() * count), left = -2 * LOWER.nodes - 2;
+    const dig = (i: number, j: number) => { if (!low.has(key(i, j))) { low.add(key(i, j)); lowCells.push({ i, j }); } };
+    const lift = 3 + 2 * some(plan.nodes - 2), power = lift + (dice() < 0.5 ? 2 : -2), rows = Array.from({ length: plan.nodes }, (_, n) => n * 2 + 1).filter((j) => j !== power && Math.abs(j - lift) >= 4), ladder = rows[some(rows.length)]!;
+    for (const path: Cell[] = [{ i: -3, j: lift }]; path.length > 0;) {
+      const { i, j } = path.at(-1)!;
+      dig(i, j);
+      const ways = around.filter((d) => i + d.i * 2 > left && i + d.i * 2 < -2 && j + d.j * 2 > 0 && j + d.j * 2 < size && !low.has(key(i + d.i * 2, j + d.j * 2))), way = ways[some(ways.length)];
+      if (!way) { path.pop(); continue; }
+      dig(i + way.i, j + way.j);
+      path.push({ i: i + way.i * 2, j: j + way.j * 2 });
+    }
+    for (let i = left + 1; i < -3; i++) for (let j = 1; j < size - 1; j++) if ((-i + j) % 2 === 1 && dice() < LOWER.loops) dig(i, j);
+    for (let n = 0; n < LOWER.rooms; n++) { const ci = left + 2 + some(-left - 6), cj = 2 + some(size - 4); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) dig(ci + a, cj + b); }
+    for (const j of [lift, ladder]) for (const i of [-1, -2]) dig(i, j);
+    annex.set(key(0, power), { cell: { i: 0, j: power }, shape: "dry" });
+    const shaft = (j: number): Shaft => { const middle = center({ i: 0, j }); shafts.add(key(0, j)); return { cell: { i: 0, j }, middle, upper: { x: middle.x + TILE / 2 + 0.3, z: middle.z }, lower: { x: middle.x - TILE / 2 - 0.3, z: middle.z } }; };
+    const niche = center({ i: 0, j: power });
+    basement = { cells: lowCells, lift: shaft(lift), hatch: shaft(ladder), generator: { x: niche.x - 0.7, z: niche.z }, drop: LOWER.drop };
+  }
   // Schody zaczynają się za labiryntem i kończą drzwiami. Kratka za drzwiami to już powierzchnia.
   const { cells: flights, drop, mouth } = descents[kind], long = flights * TILE, doorZ = (size - 1 + flights) * TILE - half;
   const stairs: Cell[] = Array.from({ length: flights }, (_, n) => ({ i: entry.i, j: size - 1 + n }));
-  const isOpen = (i: number, j: number) => isMaze(i, j) || annex.has(key(i, j)) || (i === entry.i && j >= size - 1 && j <= size - 1 + flights);
+  const isOpen = (i: number, j: number) => isMaze(i, j) || annex.has(key(i, j)) || low.has(key(i, j)) || (i === entry.i && j >= size - 1 && j <= size - 1 + flights);
   const bounds = ({ i, j }: Cell, _x: number, z: number) => {
     if (j >= size - 1) {
       const down = Math.min(1, Math.max(0, (doorZ - z - LANDING.top) / (long - LANDING.top - LANDING.foot))), floor = FLOOR + drop * (1 - down);
       return { floor, ceiling: floor + mouth + (plan.height - mouth) * down };
     }
     const part = annex.get(key(i, j)), top = FLOOR + plan.height;
+    if (basement && shafts.has(key(i, j))) return { floor: FLOOR - LOWER.drop, ceiling: top };
+    if (basement && i < 0 && j > 0) return { floor: FLOOR - LOWER.drop, ceiling: top - LOWER.drop };
     if (!part || part.shape === "dry") return { floor: FLOOR, ceiling: top };
     if (part.shape === "deep") return DEEP;
     // Obie pochylnie biegną wzdłuż osi z: pierwsza schodzi od krawędzi labiryntu, druga wznosi się do komory.
@@ -175,11 +221,21 @@ export function createInterior(seed: number, site: number): Interior {
   };
 
   const steps = new Map([[key(entry.i, entry.j), 0]]), queue = [entry];
-  for (const { i, j } of queue) for (const d of around) {
+  const explore = () => { for (const { i, j } of queue) for (const d of around) {
     const next = { i: i + d.i, j: j + d.j };
     if (next.j >= size - 1 || !isOpen(next.i, next.j) || steps.has(key(next.i, next.j))) continue;
     steps.set(key(next.i, next.j), steps.get(key(i, j))! + 1);
     queue.push(next);
+  } };
+  explore();
+  // Na dół prowadzą oba szyby.
+  if (basement) {
+    for (const { cell } of [basement.lift, basement.hatch].sort((a, b) => steps.get(key(1, a.cell.j))! - steps.get(key(1, b.cell.j))!)) {
+      if (steps.has(key(-1, cell.j))) continue;
+      steps.set(key(-1, cell.j), steps.get(key(1, cell.j))! + 4);
+      queue.splice(0, queue.length, { i: -1, j: cell.j });
+      explore();
+    }
   }
 
   const cellAt = (x: number, z: number): Cell => ({ i: Math.floor((x + half) / TILE), j: Math.floor((z + half) / TILE) });
@@ -200,15 +256,15 @@ export function createInterior(seed: number, site: number): Interior {
     }
     return best;
   };
-  const door = center(entry);
+  const door = center(entry), isLow = ({ x, z }: Point) => { const { i, j } = cellAt(x, z); return low.has(key(i, j)); };
   const fromDoor = ({ x, z }: Point) => (cellAt(x, z).j >= size - 1 ? doorZ - z : Infinity);
   const depth = (p: Point) => { const { i, j } = cellAt(p.x, p.z); return (steps.get(key(i, j)) ?? 0) * TILE; };
   const interior: Interior = {
-    place: "site", site, kind, size, seed: inner, height: plan.height, entry, isOpen, isMaze, center, tunnel, bounds, stairs, fromDoor, depth,
-    local: undefined as unknown as Interior, spot: { x: 0, y: 0, z: 0, turn: 0 }, toWorld: (x, z) => ({ x, z }), door: { x: door.x, z: doorZ }, water: 0,
+    place: "site", site, kind, size, seed: inner, height: plan.height, entry, isOpen, isMaze, center, tunnel, bounds, stairs, fromDoor, depth, basement, isLow,
+    local: undefined as unknown as Interior, spot: { x: 0, y: 0, z: 0, turn: 0 }, toWorld: (x, z) => ({ x, z }), door: { x: door.x, z: doorZ }, water: 0, waterAt: (x, z) => (basement !== null && x < -half + TILE && cellAt(x, z).j > 0 ? -Infinity : 0),
     annex: [...annex.values()].map(({ cell }) => cell),
     ceilingAt: (x, z) => (z > doorZ ? Infinity : bounds(cellAt(x, z), x, z).ceiling),
-    isFlooded: ({ x, z }) => bounds(cellAt(x, z), x, z).ceiling < HEADROOM,
+    isFlooded: ({ x, z }) => !(basement && x < -half + TILE && cellAt(x, z).j > 0) && bounds(cellAt(x, z), x, z).ceiling < HEADROOM,
     start: { x: door.x, z: door.z - TILE * 0.75 },
     inset: 0.7,
     heightAt: (x, z) => bounds(cellAt(x, z), x, z).floor,
@@ -223,7 +279,7 @@ export function createInterior(seed: number, site: number): Interior {
       }
       return p;
     },
-    solid: (x, y, z) => { if (z > doorZ) return false; const { i, j } = cellAt(x, z); const { floor, ceiling } = bounds({ i, j }, x, z); return !isOpen(i, j) || y > ceiling - 0.3 || y < floor; },
+    solid: (x, y, z) => { if (z > doorZ) return false; const { i, j } = cellAt(x, z); const { floor, ceiling } = bounds({ i, j }, x, z); return (!isOpen(i, j) && !shafts.has(key(i, j))) || y > ceiling - 0.3 || y < floor; },
     wayOut: (p) => (fromDoor(p) < Infinity ? Math.max(0, fromDoor(p)) : depth(p) + long),
   };
   interior.local = interior;
@@ -237,9 +293,12 @@ export function placeInterior(local: Interior, door: Point & { y: number; turn: 
   const toWorld = (x: number, z: number): Point => ({ x: x0 + x * cos + z * sin, z: z0 - x * sin + z * cos });
   const inside = (x: number, z: number): Point => ({ x: (x - x0) * cos - (z - z0) * sin, z: (x - x0) * sin + (z - z0) * cos });
   const out = ({ x, z }: Point) => toWorld(x, z), at = (p: Point) => inside(p.x, p.z);
+  const raise = (shaft: Shaft): Shaft => ({ cell: shaft.cell, middle: out(shaft.middle), upper: out(shaft.upper), lower: out(shaft.lower) });
   const over = (cell: Cell, x: number, z: number) => { const p = inside(x, z), { floor, ceiling } = local.bounds(cell, p.x, p.z); return { floor: floor + y0, ceiling: ceiling + y0 }; };
   return {
     ...local, spot: { x: x0, y: y0, z: z0, turn: door.turn }, toWorld, door: { x: door.x, z: door.z }, start: out(local.start), water: y0,
+    waterAt: (x, z) => { const p = inside(x, z); return local.waterAt(p.x, p.z) + y0; }, isLow: (p) => local.isLow(at(p)),
+    basement: local.basement && { ...local.basement, lift: raise(local.basement.lift), hatch: raise(local.basement.hatch), generator: out(local.basement.generator) },
     tunnel: local.tunnel && { ...local.tunnel, mouth: out(local.tunnel.mouth), chamber: out(local.tunnel.chamber) },
     center: (cell) => out(local.center(cell)), bounds: over,
     fromDoor: (p) => local.fromDoor(at(p)), depth: (p) => local.depth(at(p)), wayOut: (p) => local.wayOut(at(p)), isFlooded: (p) => local.isFlooded(at(p)), margin: (p) => local.margin(at(p)),
@@ -312,5 +371,31 @@ function arrange(interior: Interior): FieldItem[] {
     const angle = (-0.75 + (n / Math.max(1, siteAt(site).tunnel!.loot.length - 1)) * 1.5) * (Math.PI / 1.5);
     add(loot, { x: tunnel.chamber.x + Math.sin(angle) * 3.9, z: tunnel.chamber.z - Math.cos(angle) * 3.9 }, loot === "tar" ? 0 : 0.5, -angle);
   });
+  // Dolny poziom: kanister leży na górze przy generatorze, więc windę zawsze da się uruchomić, a reszta czeka na dole.
+  if (interior.basement) {
+    const { cells: below, generator, drop, lift, hatch } = interior.basement, dice = createRng(interior.seed * 13 + 71), isLow = (i: number, j: number) => interior.isLow(center({ i, j }));
+    const put = (itemKind: ItemKind, p: Point, radius: number, y = FLOOR - drop) => { items.push({ id: items.length, kind: itemKind, x: p.x, z: p.z, y, scale: 1, turn: dice() * Math.PI * 2, tint: dice(), radius }); };
+    put("fuelCan", { x: generator.x + 1.5, z: generator.z + 1.35 }, 0.25, FLOOR);
+    const ends = below.filter((cell) => cell.i < -2).map((cell) => ({ ...cell, depth: depth(center(cell)), exits: around.filter((d) => isLow(cell.i + d.i, cell.j + d.j)).length, roll: dice() })).sort((a, b) => a.roll - b.roll), taken: Cell[] = [lift.cell, hatch.cell];
+    const far = [...ends].sort((a, b) => b.depth - a.depth), quietest = [...ends].sort((a, b) => Number(b.exits === 1) - Number(a.exits === 1));
+    lowerLoot.forEach((loot, n) => {
+      const cell = n === 0 ? far[0]! : [4, 3, 2, 1].flatMap((gap) => quietest.find((o) => apart(o, gap, taken)) ?? [])[0];
+      if (!cell) return;
+      taken.push(cell);
+      put(loot, center(cell), 0.5);
+    });
+    const beside = ({ i, j }: Cell, distance: number): Point | null => {
+      const walls = around.filter((d) => !isLow(i + d.i, j + d.j)), way = walls[Math.floor(dice() * walls.length)], p = center({ i, j });
+      return way ? { x: p.x + way.i * distance, z: p.z + way.j * distance } : null;
+    };
+    const mined: Cell[] = [];
+    for (const cell of ends) {
+      if (taken.includes(cell) || cell.i > -4) continue;
+      const trap = mined.length < LOWER.hazards && apart(cell, 3, mined), p = beside(cell, trap ? 1.15 : 1.5);
+      if (!p || (!trap && dice() > 0.35)) continue;
+      if (trap) mined.push(cell);
+      put(trap ? plan.hazard : dice() < 0.3 ? "bones" : plan.decor, p, trap ? 0 : 0.4);
+    }
+  }
   return items;
 }

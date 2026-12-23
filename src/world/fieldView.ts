@@ -53,6 +53,8 @@ export interface FieldView {
   enter(world: World, gathered: ReadonlySet<number>, player: Point, yaw: number | null): void;
   /** Podziemia pod najbliższymi drzwiami: ich schody widać już z powierzchni. */
   approach(interior: Interior | null): void;
+  /** Winda i właz w bunkrze, w którym jest gracz: patrz `InteriorView.work`. */
+  setMachines(lift: number, powered: boolean, unbolted: boolean): void;
   /** Pokazuje budowle i usuwa spod nich trawę. */
   /** Czy postać nosi plecak. */
   setBackpack(on: boolean): void;
@@ -220,7 +222,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   let falling: { item: FieldItem; time: number; tree: Mesh; axis: Vector3; done: () => void } | null = null;
   const drawn = { x: Infinity, z: 0, yaw: 0 }, shaded = { x: Infinity, z: 0, minute: 0 };
   const eye = new Vector3(), look = new Vector3(), forward = new Vector3();
-  const height = (p: Position) => Math.max(walker.footing(p), (field.water ?? 0) - 0.7);
+  const height = (p: Position) => Math.max(walker.footing(p), (field.waterAt?.(p.x, p.z) ?? 0) - 0.7);
   const houses: { home: Home; made: HouseMesh }[] = [];
   const clearHouses = () => { for (const { made } of houses.splice(0)) { scene.remove(made.mesh); made.dispose(); } };
   const ghostMaterial = new MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false });
@@ -274,6 +276,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   const last = { x: Infinity, z: 0 };
   return {
     approach,
+    setMachines: (lift, powered, unbolted) => cellar?.view.work(lift, powered, unbolted),
     enter(world, gathered, player, startYaw) {
       if (land) {
         scene.remove(land);
@@ -430,7 +433,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       dome.intensity = 1.5 * light.ambient;
       ambient.intensity = 0.35 * light.ambient;
       const under = field.place === "dive" ? field : null;
-      let y = under ? player.y ?? -1 : height(player);
+      let y = under ? player.y ?? -1 : player.y ?? height(player);
       const onRuin = !under && !ship && walker.footing(player) > field.heightAt(player.x, player.z) + 0.1;
       if ((houses.length || onRuin) && !under && !ship) {
         // Próg i schodki przed drzwiami postać pokonuje płynnie.
@@ -443,7 +446,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       }
       stood = y;
       // Na głębokiej wodzie postać płynie po powierzchni.
-      const cave = field.place === "site" ? field : null, water = field.water ?? 0;
+      const cave = field.place === "site" ? field : null, water = field.waterAt?.(player.x, player.z) ?? 0;
       // Na schodach światło dnia słabnie po trochu, a wyspy widać przez drzwi jeszcze kilka metrów w głąb.
       const outdoors = under ? 0 : cave ? Math.max(0, 1 - Math.max(0, cave.fromDoor(player)) / DAYLIGHT) : 1, open = outdoors > 0;
       archipelago.object.visible = sky.object.visible = open;
@@ -626,8 +629,11 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       if (inside) while (free < WALL_VIEW && blocked(free + 0.6)) free += 0.3;
       reach = Math.min(free, farthest, Math.max(free > nearest ? free : under ? 0.6 : 1.6, reach + dt * 5));
       eye.multiplyScalar(reach).add(look);
+      const near = cave && Math.abs(cave.heightAt(eye.x, eye.z) - cave.heightAt(player.x, player.z)) > 5 ? player : eye;
       if (under) eye.y = Math.min(-0.45, Math.max(eye.y, field.heightAt(eye.x, eye.z) + 0.6));
-      else if (cave) eye.y = Math.min(cave.ceilingAt(eye.x, eye.z) - 0.35, Math.max(eye.y, cave.heightAt(eye.x, eye.z) + 0.7, sunken || !floating ? -Infinity : water + 0.25));
+      else if (cave && player.y !== undefined) eye.y = Math.max(eye.y, cave.heightAt(player.x, player.z) + 0.7);
+      // Kamera w ścianie między poziomami bunkra trzyma się poziomu, na którym jest gracz.
+      else if (cave) eye.y = Math.min(cave.ceilingAt(near.x, near.z) - 0.35, Math.max(eye.y, cave.heightAt(near.x, near.z) + 0.7, sunken || !floating ? -Infinity : water + 0.25));
       else eye.y = Math.max(eye.y, Math.max(0, field.heightAt(eye.x, eye.z)) + 0.7);
       camera.position.copy(eye);
       look.y = Math.min(roof - 0.4, look.y + (under ? 0.3 : aiming ? 0.2 : 0.75));

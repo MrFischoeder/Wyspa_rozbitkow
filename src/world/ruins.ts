@@ -103,25 +103,25 @@ function fort(): Shape {
   };
 }
 
-/** Bunkier: 60 na 52 metry, trochę mniejszy od pozostałych ruin. Wieża ma 14 metrów. */
+/** Bunkier: nad ziemię wystaje tylko niska betonowa skorupa z wieżyczką, a reszta jest pod spodem. Obrys obejmuje też plac z zębami przeciw czołgom i osobny schron. */
 function bunker(): Shape {
-  const roof = 6, slabs: Slab[] = [
-    span(-18, 18, -16, DOOR, roof), span(-11, 11, -13, -1, 9.5, { stuff: "stoneDark" }), span(-19, -11, -17, -9, 14), span(-20, -10, -18, -8, 14.8, { base: 14, over: true, stuff: "stoneDark" }),
+  const roof = 4.6, slabs: Slab[] = [
+    span(-8, 8, -9, DOOR, roof), span(-4.5, 4.5, -7.5, -2, 6.4, { stuff: "stoneDark" }), slab(-10.5, -5.5, 5, 5, 8.6), slab(-10.5, -5.5, 6.4, 6.4, 9.3, { base: 8.6, over: true, stuff: "stoneDark" }),
     // Kazamaty po bokach drzwi.
-    span(10, 22, DOOR, 14, 6.4), span(-22, -10, DOOR, 14, 6.4), span(-3, 3, 3, 6.4, 5.2, { base: 4.1, over: true, stuff: "stoneDark" }),
-    rampX(5, 17, -21, -16, roof, 0), rampZ(11, 14.4, -12, -5.5, 9.5, roof, "steps", roof),
+    span(5, 13, DOOR, 10, 4.8), span(-13, -5, DOOR, 10, 4.8), span(-3, 3, 3, 6.2, 5, { base: 4.1, over: true, stuff: "stoneDark" }),
+    rampX(8, 19, -9, -5, roof, 0),
     // Osobny schron i mur łączący go z główną częścią.
-    span(28, 38, 12, 22, 4.6), span(26, 40, 10, 24, 5.4, { base: 4.6, over: true, stuff: "stoneDark" }), span(22, 28, 12.4, 13.6, 2.2, { stuff: "stoneDark" }),
-    slab(-16, 21, 5, 3, 1.4, { stuff: "rubble" }), slab(21, -9, 4, 6, 1.7, { stuff: "rubble" }),
+    span(28, 38, 12, 22, 4.6), span(26, 40, 10, 24, 5.4, { base: 4.6, over: true, stuff: "stoneDark" }), span(17, 28, 12.4, 13.6, 2.2, { stuff: "stoneDark" }),
+    slab(-16, 21, 5, 3, 1.4, { stuff: "rubble" }), slab(24, -13, 4, 6, 1.7, { stuff: "rubble" }), slab(-19, -2, 3, 4, 1.1, { stuff: "rubble" }),
   ];
-  const props: Shape["props"][number][] = [{ kind: "gun", x: 16, z: 13, y: 4.4, turn: 0 }, { kind: "gun", x: -16, z: 13, y: 4.4, turn: 0 }];
+  const props: Shape["props"][number][] = [{ kind: "gun", x: 9, z: 9, y: 3.2, turn: 0 }, { kind: "gun", x: -9, z: 9, y: 3.2, turn: 0 }];
   // Betonowe zęby przeciw czołgom.
   for (let i = 0; i < 9; i++) for (let row = 0; row < 2; row++) {
     const x = -18 + i * 4.2 + row * 2.1, z = 26 + row * 3.4;
     if (Math.abs(x) < 3) continue;
     slabs.push(slab(x, z, 1.3, 1.3, 1.2, { stuff: "stoneDark" }));
   }
-  return { slabs, bounds: { x: 9, z: 4, w: 62, d: 54 }, door: 0, loot: [["barrel", 15.5, -8], ["crate", 0, -9], ["crate", 16, 9]], props };
+  return { slabs, bounds: { x: 9, z: 4, w: 62, d: 54 }, door: 0, loot: [["barrel", 15.5, -2], ["crate", 3, 1], ["crate", 10, 7]], props };
 }
 
 /** Skały wokół wejścia do jaskini. Model jest okrągły, a to są tylko bryły, które zatrzymują. */

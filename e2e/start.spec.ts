@@ -783,6 +783,42 @@ for (const [name, site] of [["świątynia", 1], ["bunkier", 3], ["fort", 4]] as 
   });
 }
 
+test("bunkier: windą na dolny poziom, a drabiną z powrotem", async ({ page }, info) => {
+  const errors = collectErrors(page), maze = createInterior(7, 3), { lift, hatch, generator } = maze.basement!, action = page.locator("#action");
+  const shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
+  /** Miejsce z mapy we własnym układzie wnętrza: czy gracz jest na dolnym poziomie. */
+  const placed = interiorBelow(field, 3), below = async () => { const [x, z] = await position(page); return placed.isLow({ x, z }); };
+  // Bez kanistra i prądu nic nie rusza.
+  await open(page, `&miejsce=3&x=${lift.upper.x + 1}&z=${lift.upper.z}&kat=90&spokoj`);
+  await expect(action).toContainText("Nie ma prądu");
+  await action.click();
+  await expect(page.locator("#log")).toContainText("Uruchom generator");
+  await open(page, `&miejsce=3&x=${generator.x + 2.1}&z=${generator.z - 0.6}&kat=90&spokoj&mam=fuel`);
+  if ((await action.innerText()).includes("Zabierz")) { await action.click(); await expect(action).toContainText("Uruchom", { timeout: 45_000 }); }
+  await expect(action).toContainText("Generator");
+  await shot("generator");
+  await action.click();
+  await expect(page.locator("#log")).toContainText("Winda ma prąd", { timeout: 60_000 });
+  // Zjazd na dół.
+  await open(page, `&miejsce=3&x=${lift.upper.x + 1}&z=${lift.upper.z}&kat=90&spokoj&prad`);
+  await expect(action).toContainText("Jedź w dół");
+  await shot("winda");
+  expect(await below()).toBe(false);
+  await action.click();
+  await expect(action).toContainText("Jedź na górę", { timeout: 60_000 });
+  expect(await below()).toBe(true);
+  await shot("dolny-poziom");
+  // Właz otwiera się od dołu, a potem drabina działa w obie strony.
+  await open(page, `&miejsce=3&x=${hatch.lower.x - 1}&z=${hatch.lower.z}&kat=270&spokoj`);
+  await expect(action).toContainText("Odrygluj");
+  await action.click();
+  await expect(action).toContainText("Wejdź", { timeout: 60_000 });
+  await action.click();
+  await expect(action).toContainText("Zejdź", { timeout: 60_000 });
+  expect(await below()).toBe(false);
+  expect(errors).toEqual([]);
+});
+
 test("nocny atak w ciemnym labiryncie", async ({ page }, info) => {
   const errors = collectErrors(page);
   const night: Partial<GameState> = { site: 0, position: interiorBelow(field, 0).start, minute: 1180, weather: "sunny", inventory: [] };
