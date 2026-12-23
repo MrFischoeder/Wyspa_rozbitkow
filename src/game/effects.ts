@@ -1,13 +1,14 @@
-import { CAMP_RANGE, CLOCK, INVENTORY_SLOTS, MAX_STAT } from "./data/balance";
+import { CAMP_RANGE, CLOCK, MAX_STAT, SLOTS } from "./data/balance";
 import type { AnimalId } from "./data/animals";
 import type { HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
+import { stores, type StoreKind } from "./data/stores";
 import type { WeatherId } from "./data/weather";
 import { cellUnder, coverAt } from "./plan";
-import { hasCabin } from "./raftPlan";
+import { cargoSlots, hasCabin } from "./raftPlan";
 import { nextRandom } from "./rng";
-import type { GameState, Place } from "./state";
+import type { GameState, InventorySlot, Place } from "./state";
 
 // Zdarzenia i drobne zmiany stanu, z których składają się akcje.
 
@@ -17,7 +18,8 @@ export type Rejection =
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "missingTools" | "needsAxe" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
-  | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "notDark" | "alreadyLit";
+  | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "notDark" | "alreadyLit"
+  | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse";
 
 export type DamageCause = HazardKind | "dark" | "sea" | "drowning" | "animal" | "storm" | "hunger" | "thirst";
 
@@ -34,7 +36,7 @@ export type GameEvent =
   | { type: "lightOut" }
   | { type: "itemFound"; itemId: ItemId; quantity: number; regrowDays?: number }
   | { type: "nothingFound" }
-  | { type: "foodSpoiled"; itemId: ItemId; quantity: number }
+  | { type: "foodSpoiled"; itemId: ItemId; quantity: number; /** Zepsuło się w pojemniku, a nie przy graczu. */ stored?: boolean }
   | { type: "foodRegrown"; zones: number[] }
   | { type: "drank"; thirst: number }
   | { type: "rested"; health: number; energy: number; inShelter: boolean }
@@ -42,6 +44,9 @@ export type GameEvent =
   | { type: "consumed"; itemId: ItemId }
   | { type: "itemCrafted"; itemId: ItemId }
   | { type: "buildingBuilt"; buildingId: BuildingId; zone: number }
+  | { type: "storeBuilt"; kind: StoreKind }
+  | { type: "storeTaken"; kind: StoreKind; returned: { id: ItemId; quantity: number }[] }
+  | { type: "itemsMoved"; into: "store" | "bag"; moved: { id: ItemId; quantity: number }[] }
   | { type: "housePlanned" }
   | { type: "housePiecesBuilt"; count: number; left: number }
   | { type: "housePiecesTaken"; count: number; wood: number }
@@ -139,32 +144,87 @@ export function drain(turn: TurnResult, amount: number, cause: DamageCause): voi
   turn.events.push({ type: "gameLost", cause });
 }
 
-export function countItem(state: GameState, id: ItemId): number {
-  return state.inventory.reduce((sum, slot) => (slot.id === id ? sum + slot.quantity : sum), 0);
-}
+// Rzeczy: ile ich jest, ile miejsca zajmują i gdzie się jeszcze zmieszczą.
 
-/** Dodaje przedmiot. Zwraca false, gdy nie ma wolnego miejsca. */
-export function addItem({ state }: TurnResult, id: ItemId, quantity: number): boolean {
-  const stack = items[id].stackable && state.inventory.find((slot) => slot.id === id);
-  if (stack) {
-    stack.quantity += quantity;
-    return true;
-  }
-  if (state.inventory.length >= INVENTORY_SLOTS) return false;
-  state.inventory.push({ id, quantity });
-  return true;
+export const countIn = (list: readonly InventorySlot[], id: ItemId) => list.reduce((sum, slot) => (slot.id === id ? sum + slot.quantity : sum), 0);
+/** Ile sztuk gracz ma przy sobie. */
+export const countItem = (state: GameState, id: ItemId) => countIn(state.inventory, id);
+/** Ile miejsc zajmują rzeczy. Duży stos zajmuje kilka. */
+export const slotsUsed = (list: readonly InventorySlot[]) => list.reduce((sum, { id, quantity }) => sum + Math.ceil(quantity / items[id].stack), 0);
+/** Ile jeszcze sztuk zmieści się na liście, która ma podaną liczbę miejsc. */
+export function roomIn(list: readonly InventorySlot[], slots: number, id: ItemId): number {
+  const { stack } = items[id], had = countIn(list, id);
+  return Math.max(0, slots - slotsUsed(list)) * stack + Math.ceil(had / stack) * stack - had;
 }
+const hasBackpack = (state: GameState) => countItem(state, "backpack") > 0;
+/** Miejsca, które ma gracz, i te już zajęte. Noszony plecak sam nie zajmuje miejsca. */
+export const bagSlots = (state: GameState) => SLOTS.pockets + (hasBackpack(state) ? SLOTS.backpack : 0);
+export const bagUsed = (state: GameState) => slotsUsed(state.inventory) - (hasBackpack(state) ? 1 : 0);
+export const bagRoom = (state: GameState, id: ItemId) => (id === "backpack" && !hasBackpack(state) ? 1 : roomIn(state.inventory, bagSlots(state) + (hasBackpack(state) ? 1 : 0), id));
+/** Czy można oddać tę rzecz: ostatniego plecaka nie da się zdjąć, dopóki coś w nim jest. */
+export const keepsBackpack = (state: GameState, id: ItemId) => id !== "backpack" || countItem(state, id) > 1 || bagUsed(state) <= SLOTS.pockets;
 
-/** Zabiera przedmioty. Zwraca false i nic nie zmienia, gdy jest ich za mało. */
-export function removeItem({ state }: TurnResult, id: ItemId, quantity: number): boolean {
-  if (countItem(state, id) < quantity) return false;
+/** Dokłada rzeczy do listy bez sprawdzania miejsca. Narzędzia leżą osobno. */
+export function put(list: InventorySlot[], id: ItemId, quantity: number): void {
+  const slot = items[id].stack > 1 && list.find((one) => one.id === id);
+  if (slot) slot.quantity += quantity;
+  else if (items[id].stack > 1) list.push({ id, quantity });
+  else for (let i = 0; i < quantity; i++) list.push({ id, quantity: 1 });
+}
+/** Zabiera z listy najwyżej tyle sztuk i zwraca, ile zabrano. */
+export function takeFrom(list: InventorySlot[], id: ItemId, quantity: number): number {
   let left = quantity;
-  for (const slot of state.inventory) {
+  for (let i = 0; i < list.length && left > 0; i++) {
+    const slot = list[i]!;
     if (slot.id !== id) continue;
     const taken = Math.min(left, slot.quantity);
     slot.quantity -= taken;
     left -= taken;
+    if (slot.quantity === 0) list.splice(i--, 1);
   }
-  state.inventory = state.inventory.filter((slot) => slot.quantity > 0);
+  return quantity - left;
+}
+
+/** Pojemnik na ziemi albo wszystkie skrzynie jednej tratwy. */
+export interface ContainerRef { kind: "store" | "raft"; index: number }
+export interface Container { ref: ContainerRef; name: string; icon: string; slots: number; /** Ta sama lista co w stanie gry. */ items: InventorySlot[] }
+/** Pojemniki w zasięgu gracza, od najbliższego. Na morzu tylko te na jego tratwie. */
+export function containersNearby(state: GameState): Container[] {
+  const { position } = state, away = (place: Place) => (position ? Math.hypot(place.x - position.x, place.z - position.z) : 0);
+  const found = [
+    ...state.stores.flatMap((store, index) => (isNear(state, store) ? [{ away: away(store), ref: { kind: "store" as const, index }, name: stores[store.kind].name, icon: stores[store.kind].icon, slots: stores[store.kind].slots, items: store.items }] : [])),
+    ...state.boats.flatMap((boat, index) => (cargoSlots(boat) > 0 && (state.sailing !== null ? index === state.sailing && !state.dive : isNear(state, boat)) ? [{ away: away(boat), ref: { kind: "raft" as const, index }, name: "Skrzynia na tratwie", icon: "🛶", slots: cargoSlots(boat), items: boat.cargo }] : [])),
+  ];
+  return found.sort((a, b) => a.away - b.away).map(({ away: _, ...one }) => one);
+}
+/** Ile sztuk gracz może zużyć: przy sobie i w pojemnikach obok. */
+export const countOwned = (state: GameState, id: ItemId) => containersNearby(state).reduce((sum, box) => sum + countIn(box.items, id), countItem(state, id));
+
+/** Dodaje przedmiot. Zwraca false i nic nie zmienia, gdy całość się nie zmieści. */
+export function addItem({ state }: TurnResult, id: ItemId, quantity: number): boolean {
+  if (bagRoom(state, id) < quantity) return false;
+  put(state.inventory, id, quantity);
+  return true;
+}
+/** Oddaje rzeczy graczowi, a czego nie uniesie, to do pojemników obok. Zwraca, ile się zmieściło. */
+export function stow({ state }: TurnResult, id: ItemId, quantity: number): number {
+  let left = quantity;
+  const fill = (list: InventorySlot[], room: number) => { const part = Math.min(left, room); if (part > 0) { put(list, id, part); left -= part; } };
+  fill(state.inventory, bagRoom(state, id));
+  for (const box of containersNearby(state)) fill(box.items, roomIn(box.items, box.slots, id));
+  return quantity - left;
+}
+
+/** Zabiera przedmioty, które gracz ma przy sobie. Zwraca false i nic nie zmienia, gdy jest ich za mało. */
+export function removeItem({ state }: TurnResult, id: ItemId, quantity: number): boolean {
+  if (countItem(state, id) < quantity) return false;
+  takeFrom(state.inventory, id, quantity);
+  return true;
+}
+/** Zużywa materiały: najpierw te przy sobie, potem z pojemników obok. */
+export function spend({ state }: TurnResult, id: ItemId, quantity: number): boolean {
+  if (countOwned(state, id) < quantity) return false;
+  let left = quantity - takeFrom(state.inventory, id, quantity);
+  for (const box of containersNearby(state)) left -= takeFrom(box.items, id, left);
   return true;
 }

@@ -13,7 +13,7 @@ export interface Model { near: BufferGeometry; far?: BufferGeometry; /** Dalej n
 /** Bliżej rysujemy pełne modele, dalej uproszczone. */
 export const NEAR = 55;
 /** Bliżej niż tyle metrów rzecz może rzucać cień w kadr, nawet gdy sama jest poza nim. */
-export const SHADED = 46;
+export const SHADED = 40;
 /** Te są za małe albo za płaskie, żeby ich cień było widać. */
 export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "flowers", "kelp", "coral", "shell", "stone", "coconut", "snake", "fish"]);
 

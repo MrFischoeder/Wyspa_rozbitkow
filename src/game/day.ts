@@ -3,7 +3,7 @@ import { animals, nightAnimals, PROTECTION, type AnimalId } from "./data/animals
 import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { zoneAt } from "./data/zones";
-import { chance, changeStat, countItem, damage, hasNearby, houseCover, isNight, isSheltered, randomInt, removeItem, type TurnResult } from "./effects";
+import { chance, changeStat, countIn, countItem, damage, hasNearby, houseCover, isNight, isSheltered, randomInt, removeItem, takeFrom, type TurnResult } from "./effects";
 import type { GameState } from "./state";
 import { rollWeather } from "./weather";
 
@@ -71,6 +71,10 @@ function spoilFood(turn: TurnResult): void {
   for (const itemId of Object.keys(items) as ItemId[]) {
     const quantity = items[itemId].spoils ? countItem(turn.state, itemId) : 0;
     if (quantity > 0 && removeItem(turn, itemId, quantity)) turn.events.push({ type: "foodSpoiled", itemId, quantity });
+    if (!items[itemId].spoils) continue;
+    // Skrzynia nie chłodzi, więc świeże jedzenie psuje się także w niej.
+    const stored = [...turn.state.stores.map((store) => store.items), ...turn.state.boats.map((boat) => boat.cargo)].reduce((sum, list) => sum + takeFrom(list, itemId, countIn(list, itemId)), 0);
+    if (stored > 0) turn.events.push({ type: "foodSpoiled", itemId, quantity: stored, stored: true });
   }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gather } from "../src/game/actions";
-import { INVENTORY_SLOTS } from "../src/game/data/balance";
+import { SLOTS } from "../src/game/data/balance";
 import { newGame } from "../src/game/state";
 import { seeds } from "./helpers";
 import { countItem } from "../src/game/turn";
@@ -47,7 +47,7 @@ describe("zbieranie rzeczy z mapy", () => {
     expect(rate(true)).toBeCloseTo(0.75, 1);
   });
   it("przy pełnym ekwipunku rzecz zostaje na mapie", () => {
-    const full = { ...newGame(1), inventory: Array.from({ length: INVENTORY_SLOTS }, () => ({ id: "knife" as const, quantity: 1 })) };
+    const full = { ...newGame(1), inventory: Array.from({ length: SLOTS.pockets }, () => ({ id: "knife" as const, quantity: 1 })) };
     const result = gather(full, shell);
     expect(result.events).toEqual([{ type: "actionRejected", reason: "inventoryFull" }]);
     expect(result.state.gathered).toEqual({});

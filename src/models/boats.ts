@@ -3,6 +3,7 @@ import { builtPlan, column, COLS, DECK, deckAt, deckCenter, helmCell, openSides,
 import type { Raft } from "../game/state";
 import { palette as c } from "../world/palette";
 import { merge, part } from "./mesh";
+import { createStoreChest } from "./stores";
 import { roofShape, roofTriangles } from "./roof";
 
 type Spot = [number, number, number];
@@ -79,6 +80,7 @@ export function createRaft({ plan, built }: Pick<Raft, "plan" | "built">, stakes
       parts.push(pole(0.05, 1.2, c.iron, [x, y - 0.05, z - HALF - 0.1], [Math.PI / 2 - 0.45, 0, 0]));
       for (const turn of [0, Math.PI / 2]) parts.push(box(0.62, 0.14, 0.05, c.gold, [x, y - 0.36, z - HALF - 0.68], [0, 0, turn]));
     }
+    if (kind === "chest") parts.push(createStoreChest().rotateY(Math.PI).scale(1.15, 1.15, 1.15).translate(x, y, z));
     if (kind === "cabin") {
       const is = (c: number, r: number) => tops[deckAt(c, r)] === "cabin" && deckAt(c, r) >= 0, col = column(cell), row = rowOf(cell);
       // Ściany tylko na zewnątrz. Od rufy jest wejście, a z boków okna.

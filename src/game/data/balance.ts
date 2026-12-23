@@ -2,7 +2,8 @@ import type { ItemId } from "./items";
 
 /** Liczby do balansu, które nie należą do konkretnego przedmiotu, strefy ani pogody. */
 export const MAX_STAT = 100;
-export const INVENTORY_SLOTS = 15;
+/** Ile miejsc na rzeczy ma gracz: w kieszeniach i dodatkowo w plecaku. */
+export const SLOTS = { pockets: 12, backpack: 8 };
 
 export const START = {
   zone: 0,
@@ -39,7 +40,7 @@ export const STARVING = { hunger: 2, thirst: 3 };
 /** Bez energii postać ledwo idzie. */
 export const TIRED_SPEED = 0.5;
 
-export const MINUTES = { rest: 120, drink: 5, packFood: 2, site: 5, repair: 15, embark: 5, land: 5, dive: 5, climbAboard: 5, stakeOut: 10, demolish: 30 };
+export const MINUTES = { rest: 120, drink: 5, packFood: 2, site: 5, repair: 15, embark: 5, land: 5, dive: 5, climbAboard: 5, stakeOut: 10, demolish: 30, takeApart: 10 };
 
 /** Światło w jaskiniach i ruinach. */
 export const LIGHT = {

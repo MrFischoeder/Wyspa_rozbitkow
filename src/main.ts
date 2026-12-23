@@ -2,6 +2,7 @@ import "./ui/style.css";
 import { consume, craft, drink, drop, enterSite, enterZone, gather, leaveSite, lightTorch, rest, stepOn, wait, walk } from "./game/actions";
 import { CAMP_RANGE, CLOCK, LIGHT, MINUTES, REST, TIRED_SPEED } from "./game/data/balance";
 import { gatherNodes, type NodeKind } from "./game/data/nodes";
+import { stores } from "./game/data/stores";
 import { siteAt, sites } from "./game/data/sites";
 import { islands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
 import { wreckAt, wrecks } from "./game/data/wrecks";
@@ -12,11 +13,12 @@ import { recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
 import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
 import { boatNearby, buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaftPieces, nextRaftPieces, packFood, placeRaft, repairBoat, sail, sailHome } from "./game/sailing";
 import { builtTraits, finished, movedPlace, raftCost, raftParts, raftTemplates, seaworthy, type RaftTemplate } from "./game/raftPlan";
+import { dismantleStore, putAway, putMaterials, takeOut } from "./game/storage";
 import { needsList, type Needs } from "./game/parts";
 import { buildHouse, changePlan, demolishHouse, houseNearby, missingPieces, nextPieces, placeHouse } from "./game/house";
 import { cellCenter, costOf, edgeParts, fromPlan, piecesOf, pieceTypes, wallsOf } from "./game/plan";
 import { newGame, placeKey, type HousePlan, type Place, type Position, type Raft, type RaftPlan } from "./game/state";
-import { countItem, hasLight, houseCover, isNight, isSheltered, type Rejection, type TurnResult } from "./game/turn";
+import { containersNearby, countItem, countOwned, hasLight, houseCover, isNight, isSheltered, slotsUsed, type Rejection, type TurnResult } from "./game/turn";
 import { createChart } from "./ui/chart";
 import { createControls } from "./ui/controls";
 import { canLight, causes, createHud, describe, describeRisk, duration } from "./ui/hud";
@@ -49,6 +51,8 @@ const LONG_WORK = 15;
 
 /** Z tylu metrów duży przycisk proponuje pracę przy ognisku i łodzi. */
 const AT_HAND = 4.5;
+/** Z tak bliska otwiera się skrzynię. */
+const OPENING = 1.8;
 /** Ile miejsca zajmują budowle, w metrach od środka. */
 const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75 };
 /** Większa tratwa i tak wjedzie na brzeg, najwyżej wystaje trochę nad wodę. */
@@ -157,7 +161,7 @@ function start(): void {
     return { ...map, walker };
   };
   /** Budowle z całej mapy razem z tratwami, na które nie da się wejść. */
-  const structures = (): Block[] => [...state.buildings.map(({ id, x, z }) => ({ x, z, radius: SIZE[id] })), ...state.boats.flatMap((raft, index) => (index === state.sailing ? [] : raftBlocks(raft, index)))];
+  const structures = (): Block[] => [...state.stores.map(({ kind, x, z, level }) => ({ x, z, radius: stores[kind].size, store: true, ...(level && { level }) })), ...state.buildings.map(({ id, x, z }) => ({ x, z, radius: SIZE[id] })), ...state.boats.flatMap((raft, index) => (index === state.sailing ? [] : raftBlocks(raft, index)))];
   const standUp = () => {
     mainland.walker.setBlocks(structures());
     mainland.walker.setHouses(state.houses);
@@ -264,6 +268,7 @@ function start(): void {
       saveWarned = true;
       hud.say("Nie udało się zapisać gry. Po zamknięciu strony zacznie się od nowa.");
     }
+    view.setBackpack(countItem(state, "backpack") > 0);
     view.setTime(state.minute);
     view.setLight((state.site === null && !isNight(state)) || !hasLight(state) ? null : countItem(state, "flashlight") > 0 ? "flashlight" : "torch");
     const diving = state.dive !== null;
@@ -329,8 +334,8 @@ function start(): void {
     if (busy) return;
     const { result: made, minutes, category } = recipes[id];
     let spot: Omit<Place, "zone"> | undefined;
-    if (made.kind === "building") {
-      const way = inFront(), found = world.walker.clearSpot(player, way, SIZE[made.id]);
+    if (made.kind !== "item") {
+      const way = inFront(), found = made.kind === "store" ? world.walker.storeSpot(player, way, stores[made.id].size) : world.walker.clearSpot(player, way, SIZE[made.id]);
       panel.close();
       if (!found) return hud.say("Za ciasno na budowę. Znajdź równe, wolne miejsce.");
       // Wejście jest zwrócone do gracza.
@@ -338,10 +343,12 @@ function start(): void {
     }
     const result = craft(state, id, spot);
     if (problemOf(result)) return void apply(result);
-    await toil(`${category === "building" ? "Budujesz" : category === "food" ? "Gotujesz" : "Pracujesz"}… ${duration(minutes)}`, result);
+    await toil(`${made.kind !== "item" ? "Budujesz" : category === "food" ? "Gotujesz" : "Pracujesz"}… ${duration(minutes)}`, result);
     if (!spot) return;
     showCamp();
-    view.lookAt(player, spot);
+    // Skrzynia jest niska i zasłoniłaby ją sama postać, więc kamera patrzy trochę obok niej.
+    const aside = made.kind === "store" ? 0.75 : 0, x = spot.x - player.x, z = spot.z - player.z;
+    view.lookAt(player, { x: player.x + x * Math.cos(aside) + z * Math.sin(aside), z: player.z + z * Math.cos(aside) - x * Math.sin(aside) });
   }
 
   async function build(text: string, minutes: number, result: TurnResult): Promise<void> {
@@ -533,7 +540,7 @@ function start(): void {
   }
   element("place-turn").addEventListener("click", () => { if (placing) { placing.quarter++; placing.checked = 0; } });
   element("place-cancel").addEventListener("click", stopPlacing);
-  const planner = createPlanner(element, (id) => countItem(state, id));
+  const planner = createPlanner(element, (id) => countOwned(state, id));
   const houseSheet = houseSheets({
     confirm: (plan, house) => {
       if (!house) return startPlacing(houseProject(plan));
@@ -572,6 +579,10 @@ function start(): void {
     homeProblem: () => problemOf(sailHome(state)),
     sailHome: () => void leaveForHome(),
     eat: (id) => { if (!busy) apply(consume(state, id)); },
+    putAway: (ref, id, quantity) => { if (!busy) apply(putAway(state, ref, id, quantity)); },
+    takeOut: (ref, id, quantity) => { if (!busy) apply(takeOut(state, ref, id, quantity)); },
+    putMaterials: (ref) => { if (!busy) apply(putMaterials(state, ref)); },
+    dismantleStore: (index) => { panel.close(); void build("Rozbierasz pojemnik", MINUTES.takeApart, dismantleStore(state, index)); },
     drop: (id) => { if (!busy) apply(drop(state, id)); },
     restProblem: () => problemOf(rest(state)),
     rest: () => { if (!busy) void toil(`Odpoczywasz… ${duration(MINUTES.rest)}`, rest(state)); },
@@ -699,7 +710,7 @@ function start(): void {
       `Energia ${Math.ceil(state.energy)} → ${Math.min(100, Math.ceil(state.energy + (energy * minutes) / 60))}.`,
       !sleptWell ? "Głód albo pragnienie nie dadzą ci się wyspać." : sheltered || state.sailing !== null ? "" : "W schronieniu sen jest lepszy.",
       sleepsAtNight(state) ? describeRisk(nightRisk(state)) : "",
-      sleepsPastDawn(state) && state.inventory.some(({ id }) => items[id].spoils) ? "Świeże ryby i jagody zepsują się do rana, zjedz je teraz." : "",
+      sleepsPastDawn(state) && [state.inventory, ...containersNearby(state).map((box) => box.items)].flat().some(({ id }) => items[id].spoils) ? "Świeże ryby i jagody zepsują się do rana, zjedz je teraz." : "",
     ].filter(Boolean).join(" ");
     element("bed-sleep").textContent = `🌙 ${night ? "Śpij do rana" : "Prześpij się"} (${duration(minutes)})`;
     bed.hidden = false;
@@ -726,6 +737,11 @@ function start(): void {
   /** Praca przy budowli, obok której stoi gracz. */
   const findErrand = (): { verb: string; detail: string; run: () => void } | null => {
     if (state.site !== null) return null;
+    const box = containersNearby(state).find(({ ref }) => {
+      const store = ref.kind === "store" ? state.stores[ref.index]! : null;
+      return store && (store.level ?? 0) === (player.level ?? 0) && distanceTo(store) < stores[store.kind].size + OPENING;
+    });
+    if (box) return { verb: "Otwórz", detail: `${box.name} ${slotsUsed(box.items)}/${box.slots}`, run: () => panel.open("bag") };
     const index = houseNearby(state), house = state.houses[index], pieces = house ? nextPieces(state, house) : [];
     if (pieces.length) {
       const { minutes } = costOf(pieces), { name } = pieceTypes[pieces[0]!.kind];

@@ -10,10 +10,11 @@ const hints: Record<RaftPart, string> = {
   rudder: "Dotknij pola na rufie, czyli na dole. Ze sterem tratwa dużo lepiej skręca.",
   cabin: "Dotknij pola pokładu. W kajucie dobrze się śpi, na morzu i przy brzegu.",
   engine: "Dotknij pola na rufie. Silnik jest najmocniejszy. Szukaj go w bunkrach.",
+  chest: "Dotknij pola pokładu. Skrzynia ma 12 miejsc na rzeczy, ale tonie razem z tratwą.",
 };
 const problems: Record<RaftProblem, string> = {
   tooSmall: "Zaznacz co najmniej 4 pola pokładu albo wybierz gotowy plan.", apart: "Pokład musi być w jednym kawałku.",
-  noDrive: "Dodaj wiosło, żagiel albo silnik, inaczej nie popłyniesz.", noHelm: "Zostaw jedno pole bez kajuty, żagla i silnika. Tam stanie sternik.",
+  noDrive: "Dodaj wiosło, żagiel albo silnik, inaczej nie popłyniesz.", noHelm: "Zostaw jedno pole bez kajuty, żagla, silnika i skrzyni. Tam stanie sternik.",
 };
 const parts = ["deck", "strong", ...topKinds] as const;
 

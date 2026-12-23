@@ -347,6 +347,43 @@ test("plan, budowa i rozbudowa tratwy", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
+test("plecak, skrzynia i przekładanie rzeczy", async ({ page }, info) => {
+  const errors = collectErrors(page), shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
+  await resume(page, { position: slipway, inventory: [{ id: "wood", quantity: 30 }, { id: "leaf", quantity: 8 }, { id: "rope", quantity: 3 }, { id: "coconut", quantity: 2 }, { id: "axe", quantity: 1 }] });
+  const room = page.locator("#bag .room-left"), action = page.locator("#action"), log = page.locator("#log"), panel = page.locator("#panel");
+  await expect(room).toContainText("7/12");
+  await page.getByRole("button", { name: "Twórz" }).click();
+  await page.locator('#panel [data-key="backpack"]').click();
+  await expect(room).toContainText("6/20", { timeout: 20_000 });
+  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Twórz" }).click();
+  await page.locator('#panel [data-key="chest"]').click();
+  await expect(log).toContainText("Gotowe: Skrzynia", { timeout: 20_000 });
+  await expect(action).toContainText("Skrzynia 0/16");
+  await page.waitForTimeout(800);
+  await shot("skrzynia");
+  await action.click();
+  await expect(panel).toContainText("Przy sobie 6/20");
+  // Dotknięcie przekłada stos, a przycisk wszystkie materiały.
+  await page.getByRole("button", { name: "Schowaj: Kokos, sztuk: 2" }).click();
+  await expect(panel).toContainText("Skrzynia 1/16");
+  await page.getByRole("button", { name: "Schowaj materiały" }).click();
+  await expect(panel).toContainText("Skrzynia 5/16");
+  await expect(room).toContainText("1/20");
+  await page.getByRole("button", { name: "Wyjmij: Kokos, sztuk: 2" }).click();
+  await expect(panel).toContainText("Przy sobie 2/20");
+  for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
+  expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await shot("skrzynia-otwarta");
+  // Materiały ze skrzyni obok liczą się przy wytwarzaniu.
+  await page.locator("#tab-craft").click();
+  await expect(page.locator('#panel [data-key="chest"]')).toBeEnabled();
+  await page.reload();
+  await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 45_000 });
+  await expect(action).toContainText("Skrzynia 4/16");
+  await expect(room).toContainText("2/20");
+  expect(errors).toEqual([]);
+});
+
 test("rejs tratwą i przybicie do innej wyspy", async ({ page }, info) => {
   const errors = collectErrors(page);
   const shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });

@@ -17,11 +17,11 @@ const DETAIL = 150, KEEP = 185;
 /** Co ile kratek siatki leżą węzły terenu widzianego z daleka. */
 const COARSE = 5;
 /** Tyle kawałków ma bok dużej płyty. */
-const TILE = 8;
+const TILE = 12;
 /** Z daleka widać co trzecie drzewo, za to większe. */
 const THIN = 3, FULLER = 1.32;
 /** Od tylu metrów drzew na płycie ubywa, a na końcu zostaje ich podana część. Drobnych skał nie widać dalej niż `rocks`. */
-const FADE = { from: 200, to: 1600, least: 0.25, rocks: 700 };
+const FADE = { from: 150, to: 900, least: 0.2, rocks: 400 };
 /** Dno głębiej niż tyle metrów i tak zasłania woda. */
 const HIDDEN = -2.6;
 

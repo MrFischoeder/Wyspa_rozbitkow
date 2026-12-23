@@ -1,10 +1,11 @@
 import { items, type ItemId } from "../game/data/items";
 import { buildings, recipes, type Recipe, type RecipeId } from "../game/data/recipes";
+import { stores } from "../game/data/stores";
 import { zoneAt, zoneCenter } from "../game/data/zones";
 import { builtTraits, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
 import { boatNearby, missingRaftPieces, provisionsNeeded } from "../game/sailing";
-import type { GameState } from "../game/state";
-import { countItem, type Rejection } from "../game/turn";
+import type { GameState, InventorySlot } from "../game/state";
+import { bagSlots, bagUsed, containersNearby, countItem, countOwned, slotsUsed, type ContainerRef, type Rejection } from "../game/turn";
 import type { Point } from "../world/hex";
 import { createChart } from "./chart";
 import { duration, rejections, useVerb } from "./hud";
@@ -34,6 +35,11 @@ export interface PanelActions {
   homeProblem(): Rejection | null;
   eat(id: ItemId): void;
   drop(id: ItemId): void;
+  /** Przekładanie rzeczy między graczem a pojemnikiem obok. */
+  putAway(ref: ContainerRef, id: ItemId, quantity: number): void;
+  takeOut(ref: ContainerRef, id: ItemId, quantity: number): void;
+  putMaterials(ref: ContainerRef): void;
+  dismantleStore(index: number): void;
   rest(): void;
   restProblem(): Rejection | null;
   restGains(): { health: number; energy: number };
@@ -42,14 +48,15 @@ export interface PanelActions {
 
 export interface Panel {
   isOpen(): boolean;
-  open(): void;
+  /** Z podaną zakładką albo tą, która była ostatnio. */
+  open(tab?: Tab): void;
   close(): void;
   /** Odświeża treść, jeśli panel jest otwarty. */
   update(state: GameState): void;
 }
 
-type Tab = "craft" | "boats" | "bag";
-const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["building", "Obóz"], ["food", "Jedzenie"]];
+export type Tab = "craft" | "boats" | "bag";
+const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["building", "Obóz"], ["storage", "Przechowywanie"], ["food", "Jedzenie"]];
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
   const made = document.createElement(tag);
@@ -104,11 +111,11 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       for (const id of Object.keys(recipes) as RecipeId[]) {
         const recipe = recipes[id];
         if (recipe.category !== category) continue;
-        const { name, icon } = recipe.result.kind === "item" ? items[recipe.result.id] : buildings[recipe.result.id];
+        const { name, icon } = recipe.result.kind === "item" ? items[recipe.result.id] : recipe.result.kind === "store" ? stores[recipe.result.id] : buildings[recipe.result.id];
         const owned = recipe.result.kind === "item" && items[recipe.result.id].category === "tool" ? countItem(s, recipe.result.id) : 0;
         const problem = actions.craftProblem(id);
-        const needs = (Object.entries(recipe.requirements) as [ItemId, number][]).map(([item, wanted]) => need(item, countItem(s, item), wanted));
-        const make_ = button(id, recipe.category === "building" ? "Zbuduj" : recipe.category === "food" ? "Ugotuj" : "Zrób", () => actions.craft(id), problem);
+        const needs = (Object.entries(recipe.requirements) as [ItemId, number][]).map(([item, wanted]) => need(item, countOwned(s, item), wanted));
+        const make_ = button(id, recipe.result.kind !== "item" ? "Zbuduj" : recipe.category === "food" ? "Ugotuj" : "Zrób", () => actions.craft(id), problem);
         make_.setAttribute("aria-label", `${make_.textContent}: ${name}`);
         body.append(row(icon, owned > 0 ? `${name} (masz)` : name, recipe.purpose, needs, [make_, make("small", "", duration(recipe.minutes))], reason(problem)));
       }
@@ -160,7 +167,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     const wanted = provisionsNeeded(s), packed = food >= wanted;
     const durable = (Object.keys(items) as ItemId[]).filter((id) => items[id].restores?.hunger && !items[id].spoils);
     body.append(row("🧺", `Zapas na powrót ${food}/${wanted}`, packed ? "Gotowe." : `${durable.map((id) => `${items[id].name} daje ${items[id].restores!.hunger}`).join(", ")}. Świeże ryby i jagody się psują.`, [],
-      packed ? [] : durable.filter((id) => countItem(s, id) > 0).map((id) => {
+      packed ? [] : durable.filter((id) => countOwned(s, id) > 0).map((id) => {
         const pack = button(`pack-${id}`, `${items[id].icon} Zapakuj`, () => actions.packFood(id), actions.packProblem(id));
         pack.setAttribute("aria-label", `Zapakuj: ${items[id].name}`);
         return pack;
@@ -170,14 +177,48 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     body.append(go);
     if (reason(problem)) body.append(make("p", "note", reason(problem)));
   };
+  /** Pojemnik, do którego gracz teraz zagląda, gdy obok jest ich kilka. */
+  let chosen: string | null = null;
+  const refKey = ({ kind, index }: ContainerRef) => `${kind}${index}`;
+  /** Rzeczy jako kafelki, po jednym na każde zajęte miejsce. Dotknięcie przekłada cały stos. */
+  const tiles = (from: "in" | "out", list: readonly InventorySlot[], move: (id: ItemId, quantity: number) => void) => {
+    const seen = new Map<ItemId, number>();
+    return make("div", "tiles", ...list.flatMap(({ id, quantity }) => Array.from({ length: Math.ceil(quantity / items[id].stack) }, (_, i) => {
+      const count = Math.min(items[id].stack, quantity - i * items[id].stack), n = seen.get(id) ?? 0, tile = button(`${from}-${id}-${n}`, "", () => move(id, count));
+      seen.set(id, n + 1);
+      tile.className = "tile";
+      tile.append(make("span", "icon", items[id].icon), make("b", "", count > 1 ? String(count) : ""), make("small", "", items[id].name));
+      tile.setAttribute("aria-label", `${from === "in" ? "Schowaj" : "Wyjmij"}: ${items[id].name}, sztuk: ${count}`);
+      return tile;
+    })));
+  };
+  const drawStores = (s: GameState) => {
+    const boxes = containersNearby(s), box = boxes.find(({ ref }) => refKey(ref) === chosen) ?? boxes[0];
+    if (!box) return body.append(make("h3", "", `Przy sobie ${bagUsed(s)}/${bagSlots(s)}`));
+    const { ref } = box, raft = ref.kind === "raft";
+    if (boxes.length > 1) body.append(make("div", "boxes", ...boxes.map((one) => {
+      const pick = button(`box-${refKey(one.ref)}`, `${one.icon} ${slotsUsed(one.items)}/${one.slots}`, () => { chosen = refKey(one.ref); draw(); });
+      pick.setAttribute("aria-pressed", String(one === box));
+      pick.setAttribute("aria-label", `${one.name}, zajęte ${slotsUsed(one.items)} z ${one.slots}`);
+      return pick;
+    })));
+    body.append(make("h3", "", `${box.icon} ${box.name} ${slotsUsed(box.items)}/${box.slots}`));
+    body.append(box.items.length ? tiles("out", box.items, (id, quantity) => actions.takeOut(ref, id, quantity)) : make("p", "lead", raft ? "Pusto. Gdy tratwa zatonie, ładunek przepadnie." : "Pusto. Rzeczy stąd zużyjesz też przy budowaniu i wytwarzaniu obok."));
+    const everything = button("stash", "Schowaj materiały", () => actions.putMaterials(ref));
+    everything.disabled = !s.inventory.some(({ id }) => items[id].category === "material");
+    const end = make("div", "ends", everything);
+    if (!raft && box.items.length === 0) end.append(careful("store-raze", "Rozbierz", "Na pewno?", () => actions.dismantleStore(ref.index)));
+    body.append(end, make("h3", "", `Przy sobie ${bagUsed(s)}/${bagSlots(s)}`), make("p", "lead", "Dotknij rzeczy, żeby ją przełożyć."), tiles("in", s.inventory, (id, quantity) => actions.putAway(ref, id, quantity)), make("h3", "", "Użyj albo wyrzuć"));
+  };
   const drawBag = (s: GameState) => {
+    drawStores(s);
     if (s.inventory.length === 0) body.append(make("p", "lead", "Nic nie masz przy sobie."));
     s.inventory.forEach(({ id, quantity }, index) => {
-      const { name, icon, restores, stackable, purpose, spoils } = items[id];
+      const { name, icon, restores, stack, purpose, spoils } = items[id];
       const gains = restores ? [restores.hunger && `sytość +${restores.hunger}`, restores.thirst && `napojenie +${restores.thirst}`, restores.health && `zdrowie +${restores.health}`, restores.energy && `energia +${restores.energy}`].filter(Boolean).join(", ") + (spoils ? ". Zepsuje się w nocy." : "") : purpose ?? "";
       const side = [careful(`drop-${id}-${index}`, "Wyrzuć", "Na pewno?", () => actions.drop(id))];
       if (restores) side.unshift(button(`eat-${id}`, useVerb(id), () => actions.eat(id)));
-      body.append(row(icon, !stackable ? name : `${name} × ${quantity}`, gains, [], side));
+      body.append(row(icon, stack === 1 ? name : `${name} × ${quantity}`, gains, [], side));
     });
     body.append(make("h3", "", "Gra"), make("p", "lead", "Gra zapisuje się sama w tej przeglądarce. Możesz zamknąć stronę i wrócić później."));
     const again = careful("new-game", "Nowa gra", "Na pewno? Obecna gra przepadnie.", actions.newGame);
@@ -212,7 +253,8 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   window.addEventListener("keydown", (e) => { if (e.code === "Escape") close(); });
   return {
     isOpen: () => !root.hidden,
-    open() {
+    open(next) {
+      if (next && next !== tab) { tab = next; body.scrollTop = 0; }
       root.hidden = false;
       draw();
       find("panel-close").focus({ preventScroll: true });

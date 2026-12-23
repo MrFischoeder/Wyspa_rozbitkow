@@ -1,6 +1,8 @@
 import { type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight } from "three";
-import type { GameState, Place } from "../game/state";
+import type { GameState, Place, Position } from "../game/state";
 import { createRaft } from "../models/boats";
+import { storeModels } from "../models/stores";
+import { merge } from "../models/mesh";
 import { createCampfire, createFlames, createShelter } from "../models/camp";
 import type { Ground } from "./field";
 import type { Point } from "./hex";
@@ -12,7 +14,9 @@ export interface CampView {
   /** Jedyne ruchome światło w grze: ognisko albo pochodnia gracza. */
   light: PointLight;
   /** Ustawia budowle i łodzie z całej mapy. */
-  show(field: Ground, state: GameState): void;
+  show(field: Ground, state: GameState, footing: (p: Position) => number): void;
+  /** Rzeczy z piętra znikają, gdy gracz jest pod nim. */
+  upstairs(visible: boolean): void;
   /** Ogień migocze i po zmierzchu oświetla okolicę. */
   update(now: number, dark: number, player: Point, still: boolean): void;
 }
@@ -27,6 +31,8 @@ export function createCampView(): CampView {
   let fires: Mesh[] = [];
   /** Siatki łodzi zależą od gry, więc powstają na nowo przy każdej zmianie. */
   const hulls: BufferGeometry[] = [];
+  let stored: { geometry: BufferGeometry; ground: number } | null = null;
+  const boxes = { basket: storeModels.basket(), chest: storeModels.chest() };
 
   const put = (geometry: BufferGeometry, place: Place, field: Ground, look: MeshLambertMaterial | MeshBasicMaterial = material) => {
     const mesh = new Mesh(geometry, look);
@@ -39,7 +45,9 @@ export function createCampView(): CampView {
   return {
     object,
     light,
-    show(field, state) {
+    upstairs(visible) { stored?.geometry.setDrawRange(0, visible ? Infinity : stored.ground); },
+    show(field, state, footing) {
+      stored = null;
       standing.clear();
       for (const old of hulls.splice(0)) old.dispose();
       fires = [];
@@ -50,6 +58,16 @@ export function createCampView(): CampView {
           put(campfire, building, field);
           fires.push(put(flames, building, field, glow));
         }
+      }
+      // Wszystkie pojemniki to jedna siatka. Te z piętra są na końcu, więc wystarczy ich nie dorysować.
+      if (state.stores.length > 0) {
+        const parts = [...state.stores].sort((a, b) => (a.level ?? 0) - (b.level ?? 0)).map((store) => ({ level: store.level ?? 0, shape: boxes[store.kind].clone().rotateY(store.turn).translate(store.x, Math.max(0, footing(store)), store.z) }));
+        const size = (list: typeof parts) => list.reduce((sum, { shape }) => sum + (shape.index?.count ?? shape.getAttribute("position").count), 0);
+        const geometry = merge(parts.map(({ shape }) => shape)), mesh = new Mesh(geometry, material);
+        mesh.castShadow = mesh.receiveShadow = true;
+        hulls.push(geometry);
+        standing.add(mesh);
+        stored = { geometry, ground: size(parts.filter(({ level }) => level === 0)) };
       }
       for (const [index, raft] of state.boats.entries()) {
         if (index === state.sailing) continue;

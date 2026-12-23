@@ -42,6 +42,8 @@ export interface FieldView {
   /** Pokazuje archipelag albo wnętrze. Kąt w radianach, 0 to patrzenie na północ. */
   enter(world: World, gathered: ReadonlySet<number>, player: Point, yaw: number): void;
   /** Pokazuje budowle i usuwa spod nich trawę. */
+  /** Czy postać nosi plecak. */
+  setBackpack(on: boolean): void;
   setCamp(state: GameState, blocks: readonly Block[]): void;
   /** Przezroczysty podgląd domu na ziemi: zielony, gdy można go tu postawić. Null go chowa. */
   preview(plan: HousePlan | RaftPlan | null, place?: Omit<Place, "zone">, ok?: boolean): void;
@@ -243,13 +245,14 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       drawn.x = shaded.x = Infinity;
       Object.assign(last, player);
     },
+    setBackpack: (on) => castaway.carry(on),
     setLight(light) {
       if (light === carried) return;
       carried = light;
       castaway.hold(light);
     },
     setCamp(state, blocks) {
-      camp.show(field, state);
+      camp.show(field, state, walker.footing);
       clearHouses();
       const homes = walker.homes();
       if (field.place === "land") archipelago.cover([
@@ -332,6 +335,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         // Próg i schodki przed drzwiami postać pokonuje płynnie.
         const gap = y - stood;
         if (Math.abs(gap) < 2.2 && Math.abs(gap) > 0.04) y = stood + gap * Math.min(1, dt * 12);
+        camp.upstairs(player.level === 1 || !houses.some(({ home }) => home.cellAt(player) >= 0 && home.floorAt(player) !== null));
         for (const { home, made } of houses) made.reveal(home.cellAt(player) >= 0 && home.floorAt(player) !== null ? player : null, yaw);
       }
       stood = y;

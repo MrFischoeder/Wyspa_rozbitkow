@@ -294,7 +294,16 @@ Ta zmiana ma pierwszeństwo przed zalanymi tunelami. Zastępuje zasadę "czas za
 - Po pokładzie na razie się nie chodzi: postać stoi przy sterze.
 - Pomiar: automat, który zna mapę, wygrywa 80 gier na 100 (z obozem 86), najczęściej 10.-12. dnia.
 
-**D. Przechowywanie (w przyszłości).** Skrzynie i inne pojemniki w bazie i na łodzi oraz plecak.
+**D. Przechowywanie (v0.17.0, zrobione).** Skrzynie i inne pojemniki w bazie i na łodzi oraz plecak.
+
+- Gracz ma 12 miejsc w kieszeniach, a plecak (8 liści i lina) dodaje 8. Plecak widać na plecach postaci. Punkt o 15 miejscach jest nieaktualny.
+- Rzeczy leżą w stosach o ograniczonej wielkości, na przykład 10 drewna albo 20 liści w jednym miejscu. Narzędzia leżą pojedynczo.
+- Kosz (6 miejsc) i skrzynia (16 miejsc) stoją na ziemi albo w domu, także na piętrze. Można mieć ich dowolnie dużo. Rozebrać można tylko pusty pojemnik.
+- Skrzynia na tratwie to część planu: 12 miejsc na każdą. Działa na brzegu i na morzu, ale ładunek tonie razem z tratwą.
+- Materiały z pojemników obok gracza liczą się przy wytwarzaniu, budowie i naprawie.
+- Świeże jedzenie psuje się o świcie także w pojemnikach.
+- Ze starego zapisu nic nie ginie. Kto niesie więcej, niż teraz może, nie podniesie nic nowego, dopóki czegoś nie odłoży.
+- Pomiar na 300 grach: automat, który zna mapę, wygrywa około 81 na 100 bez obozu i 90 z obozem, tak samo jak bez limitu miejsc.
 
 ### Jedna ciągła mapa (decyzja właściciela, po v0.14.0, zrobione w v0.15.0)
 

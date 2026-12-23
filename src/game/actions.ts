@@ -6,7 +6,7 @@ import { recipes, type RecipeId } from "./data/recipes";
 import { sites } from "./data/sites";
 import { hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { addItem, breathe, burnLight, chance, changeStat, countItem, damage, hasLight, hasNearby, isNight, isSheltered, randomInt, removeItem, takeTurn, type TurnResult } from "./turn";
+import { addItem, breathe, burnLight, chance, changeStat, countItem, damage, hasLight, hasNearby, isNight, isSheltered, keepsBackpack, randomInt, removeItem, spend, takeTurn, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number): TurnResult {
@@ -142,7 +142,8 @@ export function consume(state: GameState, itemId: ItemId): TurnResult {
 /** Wyrzuca cały stos albo jedno narzędzie, żeby zwolnić miejsce w ekwipunku. */
 export function drop(state: GameState, itemId: ItemId): TurnResult {
   return takeTurn(state, { minutes: 0, underwater: true }, (turn) => {
-    const quantity = items[itemId].stackable ? countItem(state, itemId) : 1;
+    const quantity = items[itemId].stack > 1 ? countItem(state, itemId) : 1;
+    if (countItem(state, itemId) > 0 && !keepsBackpack(state, itemId)) return "backpackInUse";
     if (quantity === 0 || !removeItem(turn, itemId, quantity)) return "missingItem";
     turn.events.push({ type: "itemDropped", itemId, quantity });
   });
@@ -155,16 +156,19 @@ export const placeFor = (state: GameState, spot?: Spot): Place => ({ zone: state
 export function craft(state: GameState, recipeId: RecipeId, spot?: Spot): TurnResult {
   return takeTurn(state, { minutes: recipes[recipeId].minutes }, (turn) => {
     const { requirements, needsCampfire, result } = recipes[recipeId];
-    if (result.kind === "building" && state.sailing !== null) return "atSea";
-    if (result.kind === "building" && state.site !== null) return "insideSite";
+    if (result.kind !== "item" && state.sailing !== null) return "atSea";
+    if (result.kind !== "item" && state.site !== null) return "insideSite";
     if (result.kind === "building" && hasNearby(state, result.id)) return "alreadyBuilt";
     if (needsCampfire && !hasNearby(state, "campfire")) return "needsCampfire";
     for (const [id, quantity] of Object.entries(requirements) as [ItemId, number][]) {
-      if (!removeItem(turn, id, quantity)) return "missingMaterials";
+      if (!spend(turn, id, quantity)) return "missingMaterials";
     }
     if (result.kind === "building") {
       turn.state.buildings.push({ id: result.id, ...placeFor(state, spot) });
       turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });
+    } else if (result.kind === "store") {
+      turn.state.stores.push({ kind: result.id, items: [], ...placeFor(state, spot) });
+      turn.events.push({ type: "storeBuilt", kind: result.id });
     } else {
       if (!addItem(turn, result.id, 1)) return "inventoryFull";
       turn.events.push({ type: "itemCrafted", itemId: result.id });

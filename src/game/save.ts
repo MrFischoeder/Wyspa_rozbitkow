@@ -1,16 +1,18 @@
-import { DIVE, INVENTORY_SLOTS, LIGHT, MAX_STAT, VOYAGE } from "./data/balance";
+import { DIVE, LIGHT, MAX_STAT, VOYAGE } from "./data/balance";
 import { items, type ItemId } from "./data/items";
 import { buildings as buildingTypes } from "./data/recipes";
+import { stores as storeTypes, type StoreKind } from "./data/stores";
 import { insideKey, sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { wreckKey, wrecks } from "./data/wrecks";
 import { zoneCenter, zones } from "./data/zones";
-import { affordable, builtTraits, COLS, deckAt, finished, raftCost, raftPieces, raftProblem, raftTemplates, ROWS, seaworthy, tidyRaft, toggleTop, topKinds, traitsOf } from "./raftPlan";
+import { affordable, builtTraits, cargoSlots, COLS, deckAt, finished, raftCost, raftPieces, raftProblem, raftTemplates, ROWS, seaworthy, tidyRaft, toggleTop, topKinds, traitsOf } from "./raftPlan";
 import { allEdges, GRID, piecesOf, planProblem, tidy } from "./plan";
-import { newGame, type GameState, type HousePlan, type Raft, type RaftPlan } from "./state";
+import { slotsUsed } from "./effects";
+import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -39,7 +41,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -49,6 +51,9 @@ export function loadGame(store: SaveStore): GameState | null {
 
 /** Od wersji 9 można nurkować. */
 const withDiving = (old: unknown) => (isRecord(old) ? { ...old, dive: null, air: 0 } : null);
+
+/** Od wersji 14 są pojemniki i ładunek na tratwie. Kto miał więcej, niż teraz uniesie, zachowuje wszystko, ale nic nowego nie podniesie. */
+const withStores = (old: unknown) => (isRecord(old) && Array.isArray(old.boats) ? { ...old, stores: [], boats: old.boats.map((boat) => (isRecord(boat) ? { ...boat, cargo: [] } : boat)) } : null);
 
 /** Dawne typy łodzi: wytrzymałość kadłuba i plan, w który się zamieniają. */
 const oneSail = toggleTop(raftTemplates.small.plan, deckAt(1, 4), "sail");
@@ -70,7 +75,7 @@ function withRafts(old: unknown): unknown {
     if (!before || !isRecord(yard) || !isRecord(yard.stored) || !isRecord(yard.place)) return null;
     const stored = yard.stored as Partial<Record<ItemId, number>>, pieces = affordable(before.plan, [], (id) => stored[id] ?? 0, Infinity), { needs } = raftCost(pieces), raft = { plan: before.plan, built: pieces.map(({ id }) => id) };
     for (const id of Object.keys(stored) as ItemId[]) giveBack(inventory, id, stored[id]! - (needs[id] ?? 0));
-    boats.push({ ...place(yard.place), ...raft, hull: builtTraits(raft).hull, food: 0 });
+    boats.push({ ...place(yard.place), ...raft, hull: builtTraits(raft).hull, food: 0, cargo: [] });
   }
   return { ...state, inventory, boats };
 }
@@ -102,11 +107,13 @@ const withHouses = (old: unknown) => (isRecord(old) ? { ...old, houses: [] } : n
 /** Od wersji 10 jest energia, a zegar chodzi całą dobę i wraca do zera o północy. */
 const withEnergy = (old: unknown) => (isRecord(old) ? { ...old, energy: MAX_STAT, minute: Number(old.minute) % (24 * 60) } : null);
 
+/** Tyle rodzajów rzeczy mieścił ekwipunek przed wersją 14. */
+const OLD_SLOTS = 15;
 /** Oddaje rzeczy do ekwipunku ze starego zapisu, jeśli jest na nie miejsce. */
 function giveBack(inventory: { id: ItemId; quantity: number }[], id: ItemId, quantity: number): void {
   const slot = inventory.find((one) => one.id === id);
   if (quantity > 0 && slot) slot.quantity += quantity;
-  else if (quantity > 0 && inventory.length < INVENTORY_SLOTS) inventory.push({ id, quantity });
+  else if (quantity > 0 && inventory.length < OLD_SLOTS) inventory.push({ id, quantity });
 }
 
 /**
@@ -159,7 +166,7 @@ function isNumber(value: unknown, min: number, max: number): boolean {
 
 function isPlayableState(value: unknown): value is GameState {
   if (!isRecord(value)) return false;
-  const { inventory, discovered, gathered, regrowing, boats, buildings, houses, stats } = value;
+  const { inventory, discovered, gathered, regrowing, boats, buildings, houses, stores, stats } = value;
   const isZone = (id: unknown) => isInt(id, 0, zones.length - 1);
   const isKey = (id: unknown) => isZone(id) || sites.some((_, site) => insideKey(site) === id) || wrecks.some((_, wreck) => wreckKey(wreck) === id);
   /** Plan musi być dokładnie taki, jaki zostawia `tidy`, a gotowe części muszą do niego należeć. */
@@ -174,6 +181,7 @@ function isPlayableState(value: unknown): value is GameState {
     return !planProblem(plan) && JSON.stringify(same.rooms) === JSON.stringify(plan.rooms) && same.stairs?.cell === plan.stairs?.cell && plan.edges.every((level, i) => sorted(level) === sorted(same.edges[i]!)) &&
       new Set(h.built).size === h.built.length && h.built.every((id) => ids.has(id as string));
   };
+  const isItems = (list: unknown, slots: number) => Array.isArray(list) && list.length <= 60 && list.every((slot) => isRecord(slot) && typeof slot.id === "string" && Object.hasOwn(items, slot.id) && isInt(slot.quantity, 1)) && slotsUsed(list as InventorySlot[]) <= slots;
   const isPosition = (p: unknown) => isRecord(p) && isNumber(p.x, -9000, 9000) && isNumber(p.z, -9000, 9000) && (p.level === undefined || isInt(p.level, 0, 1));
   const isPlace = (p: unknown) => isPosition(p) && isRecord(p) && isZone(p.zone) && isNumber(p.turn, -100, 100);
   /** Tak samo jak dom: plan po `tidyRaft`, gotowe części z tego planu i kadłub nie mocniejszy, niż pozwala pokład. */
@@ -183,7 +191,7 @@ function isPlayableState(value: unknown): value is GameState {
     if (!Array.isArray(deck) || !deck.every(isCell) || !Array.isArray(strong) || !strong.every(isCell) || !isRecord(tops) || !Object.entries(tops).every(([cell, kind]) => isCell(Number(cell)) && topKinds.includes(kind as (typeof topKinds)[number]))) return false;
     const raft = b as unknown as Raft, ids = new Set(raftPieces(raft.plan).map(({ id }) => id));
     return !raftProblem(raft.plan) && JSON.stringify(tidyRaft(raft.plan)) === JSON.stringify({ deck, strong, tops }) &&
-      new Set(raft.built).size === raft.built.length && raft.built.every((id) => ids.has(id)) && isNumber(b.hull, 0, traitsOf(raft.plan).hull) && isInt(b.food, 0, VOYAGE.food);
+      new Set(raft.built).size === raft.built.length && raft.built.every((id) => ids.has(id)) && isNumber(b.hull, 0, traitsOf(raft.plan).hull) && isInt(b.food, 0, VOYAGE.food) && isItems(b.cargo, cargoSlots(raft));
   };
   return (
     value.status === "playing" &&
@@ -204,13 +212,14 @@ function isPlayableState(value: unknown): value is GameState {
     isNumber(value.energy, 0, MAX_STAT) &&
     typeof value.weather === "string" && Object.hasOwn(weathers, value.weather) &&
     Array.isArray(discovered) && discovered.length === zones.length && discovered.every((d) => typeof d === "boolean") &&
-    Array.isArray(inventory) && inventory.length <= INVENTORY_SLOTS &&
-    inventory.every((slot) => isRecord(slot) && typeof slot.id === "string" && Object.hasOwn(items, slot.id) && isInt(slot.quantity, 1)) &&
+    // Ze starego zapisu można mieć przy sobie więcej, niż pozwalają miejsca.
+    isItems(inventory, Infinity) &&
     isRecord(gathered) && Object.entries(gathered).every(([zone, ids]) => isKey(Number(zone)) && Array.isArray(ids) && ids.every((id) => isInt(id, 0))) &&
     Array.isArray(regrowing) && regrowing.every((r) => isRecord(r) && isKey(r.zone) && isInt(r.id, 0) && isInt(r.day, 1)) &&
     Array.isArray(boats) && boats.every(isRaft) &&
     Array.isArray(buildings) && buildings.every((b) => isPlace(b) && isRecord(b) && typeof b.id === "string" && Object.hasOwn(buildingTypes, b.id)) &&
     Array.isArray(houses) && houses.every(isHouse) &&
+    Array.isArray(stores) && stores.every((s) => isPlace(s) && isRecord(s) && typeof s.kind === "string" && Object.hasOwn(storeTypes, s.kind) && isItems(s.items, storeTypes[s.kind as StoreKind].slots)) &&
     isRecord(stats) && [stats.itemsCrafted, stats.distanceTraveled, stats.foodEaten].every((n) => isInt(n, 0))
   );
 }

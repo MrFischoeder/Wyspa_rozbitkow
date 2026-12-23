@@ -1,6 +1,6 @@
 import { hazards, type HazardKind } from "../game/data/hazards";
 import { gatherNodes, type NodeKind } from "../game/data/nodes";
-import { cellCenter, fromPlan, ROOM } from "../game/plan";
+import { cellCenter, edgeEnds, fromPlan, ROOM, wallsOf } from "../game/plan";
 import type { SiteKind } from "../game/data/sites";
 import { WADE_DEPTH, type Ground } from "./field";
 import type { FieldItem } from "./fieldItems";
@@ -24,6 +24,9 @@ export interface Block extends Point {
   radius: number;
   /** Numer tratwy, do której należy. */
   raft?: number;
+  /** Pojemnik gracza. Może stać w domu, także na piętrze. */
+  store?: boolean;
+  level?: 0 | 1;
 }
 
 export type Obstacle = Block & { tree?: boolean; building?: boolean };
@@ -41,6 +44,8 @@ export interface Walker {
   insideRock(x: number, y: number, z: number): boolean;
   /** Równe, wolne miejsce na budowlę, najbliżej wskazanego kierunku. Null, gdy w pobliżu jest za ciasno. */
   clearSpot(from: Point, direction: Point, radius: number): Point | null;
+  /** Miejsce na pojemnik: w domu na tej samej podłodze, z dala od drzwi, a pod gołym niebem jak na inną budowlę. */
+  storeSpot(from: Position, direction: Point, radius: number): Position | null;
   /** Czy między punktami nie ma drzew, skał, budowli ani głębokiej wody. */
   clearLine(from: Point, to: Point): boolean;
   /** Dokłada rzeczy z kolejnego heksu. */
@@ -109,9 +114,26 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
   };
   const obstacles: Walker["obstacles"] = (place, except = {}) => [
     ...around(place, 3).filter((o) => o.radius > 0).map((o) => ({ x: o.x, z: o.z, radius: o.radius, tree: trees.has(o.kind) })),
-    ...blocks.filter((o) => o.raft === undefined || o.raft !== except.raft).map((o) => ({ ...o, building: true })),
+    ...blocks.filter((o) => (o.raft === undefined || o.raft !== except.raft) && !(o.store && except.house && homes.some((home) => home.house === except.house && home.distance(o) === 0))).map((o) => ({ ...o, building: true })),
     ...homes.filter((home) => home.house !== except.house).flatMap(({ house }) => house.plan.rooms[0].map((cell) => ({ ...fromPlan(house.place, cellCenter(cell)), radius: ROOM * 0.75, building: true }))),
   ];
+  const clearSpot = (from: Position, direction: Point, radius: number, near = 1.4) => {
+    const facing = Math.atan2(direction.x, direction.z);
+    const fits = (p: Point) => {
+      const ring = Array.from({ length: 8 }, (_, i) => field.heightAt(p.x + Math.cos((i * Math.PI) / 4) * radius, p.z + Math.sin((i * Math.PI) / 4) * radius));
+      return field.margin(p) >= radius + field.inset && !inHouse(p, radius + 0.4) && Math.min(...ring) > 0.15 && Math.max(...ring) - Math.min(...ring) < 0.35 + radius * 0.35 &&
+        ![...around(p), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius + 0.4);
+    };
+    return spiral(from, facing, radius + near, radius + 6, 0.7, fits);
+  };
+  /** Najpierw na wprost, potem na przemian coraz bardziej w bok i coraz dalej. */
+  const spiral = (from: Point, facing: number, near: number, far: number, step: number, fits: (p: Point) => boolean): Point | null => {
+    for (let away = near; away < far; away += step) for (let i = 0; i < 16; i++) {
+      const angle = facing + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 8), p = { x: from.x + Math.sin(angle) * away, z: from.z + Math.cos(angle) * away };
+      if (fits(p)) return p;
+    }
+    return null;
+  };
   return {
     step(from, direction, dt) {
       const strength = Math.hypot(direction.x, direction.z);
@@ -121,7 +143,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const dx = direction.x * speed * slow * dt, dz = direction.z * speed * slow * dt;
       const { level } = from, to = [{ x: from.x + dx, z: from.z + dz, level }, { x: from.x + dx, z: from.z, level }, { x: from.x, z: from.z + dz, level }].find((p) => allowed(from, p));
       if (!to) return from;
-      for (const o of [...around(to), ...blocks]) {
+      for (const o of [...around(to), ...blocks.filter((block) => (block.level ?? 0) === (to.level ?? 0))]) {
         if (o.radius === 0) continue;
         const gap = o.radius + BODY, d = Math.hypot(to.x - o.x, to.z - o.z);
         if (d >= gap || d === 0) continue;
@@ -163,21 +185,18 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     insideRock: (x, y, z) => field.solid(x, y, z) || around({ x, z }).some((o) =>
       heights[o.kind] !== undefined && y < o.y + o.scale * heights[o.kind]! && Math.hypot(o.x - x, o.z - z) < o.radius + 0.35) ||
       blocks.some((o) => o.radius > 1 && y < Math.max(0, field.heightAt(o.x, o.z)) + 2.3 && Math.hypot(o.x - x, o.z - z) < o.radius + 0.2),
-    clearSpot(from, direction, radius) {
-      const facing = Math.atan2(direction.x, direction.z);
-      const fits = (p: Point) => {
-        const ring = Array.from({ length: 8 }, (_, i) => field.heightAt(p.x + Math.cos((i * Math.PI) / 4) * radius, p.z + Math.sin((i * Math.PI) / 4) * radius));
-        return field.margin(p) >= radius + field.inset && !inHouse(p, radius + 0.4) && Math.min(...ring) > 0.15 && Math.max(...ring) - Math.min(...ring) < 0.35 + radius * 0.35 &&
-          ![...around(p), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius + 0.4);
-      };
-      for (let away = radius + 1.4; away < radius + 6; away += 0.7) {
-        for (let i = 0; i < 16; i++) {
-          // Najpierw na wprost, potem na przemian coraz bardziej w bok.
-          const angle = facing + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 8), p = { x: from.x + Math.sin(angle) * away, z: from.z + Math.cos(angle) * away };
-          if (fits(p)) return p;
-        }
-      }
-      return null;
+    clearSpot: (from, direction, radius) => clearSpot(from, direction, radius),
+    storeSpot(from, direction, radius) {
+      const home = homes.find((one) => one.floorAt(from) !== null);
+      if (!home) return clearSpot(from, direction, radius, 0.9);
+      const level = home.levelAt(from), floor = home.floorAt(from)!, { plan, place } = home.house;
+      const doors = wallsOf(plan, level).filter(({ kind }) => kind === "door").map(({ edge }) => { const [a, b] = edgeEnds(edge); return fromPlan(place, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }); });
+      const found = spiral(from, Math.atan2(direction.x, direction.z), radius + BODY + 0.1, 3, 0.25, (p) => {
+        const at: Position = { ...p, level }, y = home.floorAt(at), pushed = home.push(at, radius - 0.1);
+        return y !== null && Math.abs(y - floor) < 0.05 && home.cellAt(p) !== plan.stairs?.cell && Math.hypot(pushed.x - p.x, pushed.z - p.z) < 0.01 &&
+          doors.every((door) => Math.hypot(door.x - p.x, door.z - p.z) > radius + 1) && !blocks.some((o) => (o.level ?? 0) === level && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius);
+      });
+      return found && { ...found, ...(level && { level }) };
     },
     clearLine(from, to) {
       const steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 0.7);

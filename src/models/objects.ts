@@ -117,6 +117,8 @@ export interface Castaway {
   swing(progress: number): void;
   /** Co postać trzyma w lewej ręce. */
   hold(light: LightSource | null): void;
+  /** Plecak na plecach. */
+  carry(on: boolean): void;
   /** Pływanie. Postać leży w wodzie, a sprzęt nurka widać tylko tu. */
   swim(stride: number, moving: boolean, gear: DivingGear): void;
   /** Koniec nurkowania. */
@@ -130,10 +132,22 @@ export function createCastaway(): Castaway {
   const material = new MeshLambertMaterial({ vertexColors: true });
   const group = new Group(), body = new Group();
   const mesh = (geometry: BufferGeometry) => { const m = new Mesh(geometry, material); m.castShadow = false; return m; };
-  body.add(mesh(merge([
+  const person = () => [
     part(new CylinderGeometry(0.24, 0.3, 0.72, 6), palette.shirt, { at: [0, 1.02, 0] }),
     part(new IcosahedronGeometry(0.27, 1), palette.skin, { at: [0, 1.62, 0] }),
-  ])));
+  ];
+  // Plecak jest w tej samej siatce co tułów, więc nie kosztuje dodatkowego rysowania.
+  const plain = merge(person()), loaded = merge([
+    ...person(),
+    part(new BoxGeometry(0.46, 0.5, 0.24), palette.thatch, { at: [0, 1.06, -0.38] }),
+    part(new BoxGeometry(0.5, 0.16, 0.29), palette.thatchDark, { at: [0, 1.29, -0.38] }),
+    part(new BoxGeometry(0.3, 0.2, 0.08), palette.thatchDark, { at: [0, 0.98, -0.53] }),
+    part(new CylinderGeometry(0.075, 0.075, 0.54, 6), palette.hat, { at: [0, 1.44, -0.38], rotate: [0, 0, Math.PI / 2] }),
+    ...[-0.15, 0.15].map((x) => part(new BoxGeometry(0.06, 0.62, 0.05), palette.trunkDark, { at: [x, 1.08, 0.27], rotate: [-0.08, 0, 0] })),
+  ]);
+  const torso = mesh(plain);
+  let bag = false;
+  body.add(torso);
   const hat = mesh(merge([
     part(new CylinderGeometry(0.5, 0.54, 0.06, 8), palette.hat, { at: [0, 1.76, 0] }),
     part(new CylinderGeometry(0.26, 0.29, 0.1, 8), palette.hatBand, { at: [0, 1.82, 0] }),
@@ -188,6 +202,10 @@ export function createCastaway(): Castaway {
   group.add(body);
   return {
     group,
+    carry(on) {
+      bag = on;
+      if (hat.visible) torso.geometry = on ? loaded : plain;
+    },
     hold(light) {
       held = light;
       for (const id of Object.keys(lights) as LightSource[]) lights[id].visible = id === light;
@@ -207,6 +225,8 @@ export function createCastaway(): Castaway {
     },
     swim(stride, moving, gear) {
       hat.visible = false;
+      // Pod wodą na plecach jest miejsce na butlę.
+      torso.geometry = plain;
       hair.visible = true;
       wear(gear);
       body.position.y = 0;
@@ -219,6 +239,7 @@ export function createCastaway(): Castaway {
     },
     dryOff() {
       hat.visible = true;
+      torso.geometry = bag ? loaded : plain;
       hair.visible = false;
       wear({ snorkel: false, tank: false, fins: false });
       for (const arm of arms) arm.rotation.set(0, 0, 0);

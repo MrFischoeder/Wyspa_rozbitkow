@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { craft, drink, enterSite, gather, enterZone } from "../src/game/actions";
-import { INVENTORY_SLOTS, SEA, VOYAGE } from "../src/game/data/balance";
+import { SLOTS, SEA, VOYAGE } from "../src/game/data/balance";
 import type { ItemId } from "../src/game/data/items";
 import { hasFreshWater, isCoastal, islands, neighborOf, sides, zones } from "../src/game/data/zones";
 import { nightRisk, sleep } from "../src/game/night";
@@ -88,7 +88,7 @@ describe("budowa tratwy", () => {
   it("wytyczona nie pływa, a po ułożeniu pokładu i wioseł już tak", () => {
     const placed = placeRaft(game({ inventory: [...tools, ...stock()] }), small.plan, { x: 4, z: 1, turn: 1 });
     expect(eventsOf(placed, "raftPlanned")).toHaveLength(1);
-    expect(placed.state.boats).toEqual([{ zone: 0, x: 4, z: 1, turn: 1, plan: small.plan, built: [], hull: 0, food: 0 }]);
+    expect(placed.state.boats).toEqual([{ zone: 0, x: 4, z: 1, turn: 1, plan: small.plan, built: [], hull: 0, food: 0, cargo: [] }]);
     expect(rejection(embark(placed.state, { x: 0, z: 0 }))).toBe("raftUnfinished");
     const steps = finish(placed.state), end = steps.at(-1)!.state;
     expect(steps.map((step) => eventsOf(step, "raftPiecesBuilt")[0])).toEqual([{ type: "raftPiecesBuilt", count: 4, left: 2, floats: false }, { type: "raftPiecesBuilt", count: 2, left: 0, floats: true }]);
@@ -124,7 +124,7 @@ describe("budowa tratwy", () => {
     expect([count(apart.state, "engine"), count(apart.state, "sailcloth")]).toEqual([1, 2]);
     expect(count(apart.state, "hardwood")).toBe(12);
     // Silnik nie może przepaść.
-    const full = { ...big, inventory: Array.from({ length: INVENTORY_SLOTS }, () => ({ id: "axe" as const, quantity: 1 })) };
+    const full = { ...big, inventory: Array.from({ length: SLOTS.pockets }, () => ({ id: "axe" as const, quantity: 1 })) };
     expect(rejection(dismantleRaft(full))).toBe("inventoryFull");
   });
   it("przebudowa nie naprawia kadłuba", () => {

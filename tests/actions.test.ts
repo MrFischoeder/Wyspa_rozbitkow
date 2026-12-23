@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { consume, craft, drink, drop, enterZone, gather, rest, stepOn, wait, walk } from "../src/game/actions";
 import { isAdjacent, neighborOf, sides, zoneCenter, zones, zoneUnder } from "../src/game/data/zones";
 import { newGame } from "../src/game/state";
-import { INVENTORY_SLOTS } from "../src/game/data/balance";
+import { SLOTS } from "../src/game/data/balance";
 import { countItem } from "../src/game/turn";
 import { eventsOf, game, nearby, rejection, seeds } from "./helpers";
 
@@ -130,7 +130,7 @@ describe("crafting", () => {
   });
   it("przy pełnym ekwipunku nie zabiera materiałów (błąd starej wersji)", () => {
     const state = game({
-      inventory: [{ id: "wood", quantity: 9 }, { id: "stone", quantity: 9 }, ...Array.from({ length: INVENTORY_SLOTS - 2 }, () => ({ id: "knife" as const, quantity: 1 }))],
+      inventory: [{ id: "wood", quantity: 9 }, { id: "stone", quantity: 9 }, ...Array.from({ length: SLOTS.pockets - 2 }, () => ({ id: "knife" as const, quantity: 1 }))],
     });
     const result = craft(state, "axe");
     expect(rejection(result)).toBe("inventoryFull");

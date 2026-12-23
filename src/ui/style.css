@@ -19,6 +19,8 @@ h1 { font-size: 1rem; line-height: 1.2; font-weight: 800; }
 #bag { display: flex; flex-wrap: wrap; gap: 5px; max-width: min(100%, 100vw - 2 * var(--edge) - 108px); }
 .slot { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 9px; background: var(--paper); font-size: 1.35rem; line-height: 1; pointer-events: auto; }
 button.slot { box-shadow: inset 0 0 0 2px #5a9b52; }
+.room-left { display: grid; place-items: center; height: 44px; padding: 0 8px; border-radius: 9px; background: var(--ink); color: #fff; font-size: 0.82rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.room-left.full { background: #b3341c; }
 .slot b { position: absolute; right: 3px; bottom: 2px; font-size: 0.72rem; }
 
 #version { position: fixed; pointer-events: none; right: calc(env(safe-area-inset-right) + var(--edge)); top: var(--top);
@@ -94,6 +96,14 @@ button.slot { box-shadow: inset 0 0 0 2px #5a9b52; }
 .need { padding: 3px 7px; border-radius: 6px; font-size: 0.82rem; font-weight: 700; background: #fbdcd3; color: #8d2413; }
 .need.ok { background: #d9eccb; color: #28541c; }
 #panel .note { color: #8d2413; font-weight: 600; margin-top: 6px; font-size: 0.88rem; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; margin: 8px 0; }
+.tile { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 68px; padding: 6px 2px; border-radius: 10px; background: #ece3cc; color: var(--ink); }
+.tile .icon { font-size: 1.5rem; line-height: 1; }
+.tile b { position: absolute; top: 4px; right: 7px; font-size: 0.8rem; }
+.tile small { font-size: 0.72rem; line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
+.boxes, .ends { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.boxes .do { background: #ece3cc; }
+.boxes .do[aria-pressed="true"] { background: var(--ink); color: #fff; }
 .side { display: grid; gap: 4px; justify-items: stretch; min-width: 88px; }
 .side small { text-align: center; font-size: 0.8rem; }
 .do { min-height: 44px; padding: 0 12px; border-radius: 10px; background: #ffd257; font-weight: 700; }

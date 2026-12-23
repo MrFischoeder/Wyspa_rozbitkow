@@ -1,14 +1,15 @@
 import { animals } from "../game/data/animals";
 import { items, type ItemId } from "../game/data/items";
-import { DIVE } from "../game/data/balance";
+import { DIVE, SLOTS } from "../game/data/balance";
 import { hazards, type HazardKind } from "../game/data/hazards";
 import { buildings } from "../game/data/recipes";
+import { stores } from "../game/data/stores";
 import { siteAt } from "../game/data/sites";
 import { weathers } from "../game/data/weather";
 import { islands, zoneAt } from "../game/data/zones";
 import type { NightRisk } from "../game/night";
 import type { GameState } from "../game/state";
-import { airLeft, canBreathe, countItem, hasLight, isNight, type GameEvent, type Rejection } from "../game/turn";
+import { airLeft, bagSlots, bagUsed, canBreathe, countItem, hasLight, isNight, type GameEvent, type Rejection } from "../game/turn";
 import { wreckAt } from "../game/data/wrecks";
 
 export const rejections: Partial<Record<Rejection, string>> = {
@@ -17,7 +18,11 @@ export const rejections: Partial<Record<Rejection, string>> = {
   tooTired: "Nie masz już sił. Prześpij się, odpocznij albo coś zjedz.",
   notDark: "Jest jasno, szkoda pochodni.",
   alreadyLit: "Masz już światło.",
-  inventoryFull: "Ekwipunek jest pełny.",
+  inventoryFull: "Nie masz na to miejsca. Schowaj coś do skrzyni, zrób plecak albo wyrzuć.",
+  farFromStore: "Trzeba stać przy pojemniku.",
+  storeFull: "Pojemnik jest pełny.",
+  storeNotEmpty: "Najpierw opróżnij skrzynię.",
+  backpackInUse: "Najpierw opróżnij plecak. Bez niego tyle nie uniesiesz.",
   missingMaterials: "Brakuje materiałów.",
   needsCampfire: "Stań przy ognisku.",
   alreadyBuilt: "To już stoi obok.",
@@ -58,7 +63,7 @@ export function describe(event: GameEvent): string | null {
     case "lightLow": return `Pochodnia zaraz zgaśnie: ${event.minutes} min.`;
     case "lightOut": return "🌑 Nie masz światła! Zrób pochodnię: 1 drewno i 1 liść.";
     case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}${event.regrowDays ? ` · ${event.itemId === "fish" ? "ryby wrócą" : "odrośnie"} za ${event.regrowDays} dni` : ""}`;
-    case "foodSpoiled": return `Zepsuło się w nocy: ${items[event.itemId].icon} ${items[event.itemId].name} × ${event.quantity}`;
+    case "foodSpoiled": return `${event.stored ? "W pojemnikach zepsuło się" : "Zepsuło się w nocy"}: ${items[event.itemId].icon} ${items[event.itemId].name} × ${event.quantity}`;
     case "nightFell": return "🌙 Zapadła noc.";
     case "exhausted": return event.stat === "energy" ? "⚡ Opadasz z sił! Idziesz powoli i nie dasz rady pracować." : event.stat === "hunger" ? "🍖 Głodujesz! Tracisz zdrowie." : "💧 Usychasz z pragnienia! Tracisz zdrowie.";
     case "nothingFound": return "Tym razem się nie udało.";
@@ -72,6 +77,9 @@ export function describe(event: GameEvent): string | null {
     case "itemDropped": return `Wyrzucone: ${items[event.itemId].name}`;
     case "itemCrafted": return `${items[event.itemId].icon} Gotowe: ${items[event.itemId].name}`;
     case "buildingBuilt": return `${buildings[event.buildingId].icon} Gotowe: ${buildings[event.buildingId].name}`;
+    case "storeBuilt": return `${stores[event.kind].icon} Gotowe: ${stores[event.kind].name}. Podejdź i dotknij „Otwórz”.`;
+    case "storeTaken": return `Rozebrane: ${stores[event.kind].name}.${event.returned.length ? ` Wraca: ${event.returned.map(({ id, quantity }) => `${items[id].icon} ${quantity}`).join(" ")}` : ""}`;
+    case "itemsMoved": return null;
     case "housePlanned": return "📐 Dom wytyczony. Stań przy nim i buduj.";
     case "housePiecesBuilt": return event.left === 0 ? "🏠 Dom gotowy! W zamkniętym pokoju nic ci nie grozi." : `🔨 Gotowe części: ${event.count}. Zostało: ${event.left}.`;
     case "housePiecesTaken": return `Rozebrane części: ${event.count}.${event.wood ? ` Drewno +${event.wood}` : ""}`;
@@ -149,10 +157,15 @@ export function createHud(find: (id: string) => HTMLElement, onUse: (id: ItemId)
         find("breath").classList.toggle("tank", !lungs);
       }
       // Ekwipunek odświeżamy tylko po zmianie, żeby nie podmieniać przycisku pod palcem.
-      const torch = canLight(state), contents = `${JSON.stringify(state.inventory)}${torch}`;
+      const torch = canLight(state), contents = `${JSON.stringify(state.inventory)}${torch}`, used = bagUsed(state), slots = bagSlots(state);
       if (contents === bag) return;
       bag = contents;
-      find("bag").replaceChildren(...state.inventory.map(({ id, quantity }) => {
+      const room = document.createElement("span");
+      room.className = used >= slots ? "room-left full" : "room-left";
+      room.textContent = `${slots > SLOTS.pockets ? "🎒" : "✋"} ${used}/${slots}`;
+      room.setAttribute("role", "img");
+      room.setAttribute("aria-label", `Zajęte miejsca: ${used} z ${slots}`);
+      find("bag").replaceChildren(...state.inventory.filter(({ id }) => id !== "backpack").map(({ id, quantity }) => {
         const { name, icon, restores } = items[id], verb = restores ? useVerb(id) : id === "torch" && torch ? "Zapal" : null;
         const slot = document.createElement(verb ? "button" : "span");
         slot.className = "slot";
@@ -165,7 +178,7 @@ export function createHud(find: (id: string) => HTMLElement, onUse: (id: ItemId)
         slot.append(icon, count);
         if (verb) slot.addEventListener("click", () => onUse(id));
         return slot;
-      }));
+      }), room);
     },
     setAction(label) {
       const text = label ? `${label.verb}|${label.detail}` : "";

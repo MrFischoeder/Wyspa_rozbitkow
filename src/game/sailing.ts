@@ -4,9 +4,9 @@ import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { isCoastal, zoneAt, zones } from "./data/zones";
 import { needsList } from "./parts";
-import { affordable, builtPlan, builtTraits, movedPlace, oceanGoing, precious, raftCost, raftPieces, raftProblem, seaworthy, tidyRaft, traitsOf, type RaftPiece } from "./raftPlan";
+import { affordable, builtPlan, builtTraits, cargoSlots, movedPlace, oceanGoing, precious, rarest, raftCost, raftPieces, raftProblem, seaworthy, tidyRaft, traitsOf, type RaftPiece } from "./raftPlan";
 import type { GameState, Raft, RaftPlan } from "./state";
-import { addItem, countItem, damage, isNear, removeItem, takeTurn, type TurnResult } from "./turn";
+import { countItem, countOwned, damage, isNear, slotsUsed, spend, stow, takeTurn, type TurnResult } from "./turn";
 
 /** Najwyżej tyle części powstaje za jednym razem. */
 const AT_ONCE = 4;
@@ -26,14 +26,14 @@ export function placeRaft(state: GameState, plan: RaftPlan, spot?: Spot): TurnRe
     if (state.site !== null || !isCoastal(state.zone)) return "notOnBeach";
     if (raftProblem(plan)) return "badPlan";
     if (countItem(state, "axe") === 0) return "missingTools";
-    turn.state.boats.push({ ...placeFor(state, spot), plan: tidyRaft(plan), built: [], hull: 0, food: 0 });
+    turn.state.boats.push({ ...placeFor(state, spot), plan: tidyRaft(plan), built: [], hull: 0, food: 0, cargo: [] });
     turn.events.push({ type: "raftPlanned" });
   });
 }
 
 export const missingRaftPieces = (raft: Raft): RaftPiece[] => raftPieces(raft.plan).filter(({ id }) => !raft.built.includes(id));
 /** Części, które gracz może teraz zbudować za jednym razem. */
-export const nextRaftPieces = (state: GameState, raft: Raft): RaftPiece[] => affordable(raft.plan, raft.built, (id) => countItem(state, id), AT_ONCE);
+export const nextRaftPieces = (state: GameState, raft: Raft): RaftPiece[] => affordable(raft.plan, raft.built, (id) => countOwned(state, id), AT_ONCE);
 
 /** Buduje kilka następnych części tratwy obok gracza. */
 export function buildRaft(state: GameState): TurnResult {
@@ -41,7 +41,7 @@ export function buildRaft(state: GameState): TurnResult {
   return takeTurn(state, { minutes }, (turn) => {
     if (!near) return "farFromBoat";
     if (pieces.length === 0) return missingRaftPieces(near.boat).length ? "missingMaterials" : "alreadyBuilt";
-    for (const [id, count] of needsList(needs)) if (!removeItem(turn, id, count)) return "missingMaterials";
+    for (const [id, count] of needsList(needs)) if (!spend(turn, id, count)) return "missingMaterials";
     const raft = turn.state.boats[near.index]!, before = builtTraits(raft).hull;
     raft.built.push(...pieces.map(({ id }) => id));
     raft.hull += builtTraits(raft).hull - before;
@@ -54,12 +54,12 @@ export function buildRaft(state: GameState): TurnResult {
 /** Oddaje połowę zwykłych materiałów i wszystkie rzadkie. Rzadkie nie mogą przepaść, więc wtedy zwraca false. */
 function salvage(turn: TurnResult, pieces: readonly RaftPiece[]): boolean {
   if (pieces.length === 0) return true;
-  const returned: { id: ItemId; quantity: number }[] = [], order = needsList(raftCost(pieces).needs).sort(([a], [b]) => Number(precious.includes(b)) - Number(precious.includes(a)));
+  const returned: { id: ItemId; quantity: number }[] = [], order = needsList(raftCost(pieces).needs).sort(([a], [b]) => rarest.indexOf(a) - rarest.indexOf(b));
   for (const [id, count] of order) {
     const rare = precious.includes(id), quantity = rare ? count : Math.floor(count / 2);
-    if (quantity === 0) continue;
-    if (addItem(turn, id, quantity)) returned.push({ id, quantity });
-    else if (rare) return false;
+    const kept = stow(turn, id, quantity);
+    if (kept > 0) returned.push({ id, quantity: kept });
+    if (rare && kept < quantity) return false;
   }
   turn.events.push({ type: "raftPiecesTaken", count: pieces.length, returned });
   return true;
@@ -72,10 +72,12 @@ export function changeRaft(state: GameState, plan: RaftPlan): TurnResult {
     if (!near) return "farFromBoat";
     if (raftProblem(plan)) return "badPlan";
     const raft = turn.state.boats[near.index]!, next = tidyRaft(plan), kept = new Set(raftPieces(next).map(({ id }) => id)), strength = traitsOf(builtPlan(raft)).hull;
-    if (!salvage(turn, raftPieces(raft.plan).filter(({ id }) => raft.built.includes(id) && !kept.has(id)))) return "inventoryFull";
+    const taken = raftPieces(raft.plan).filter(({ id }) => raft.built.includes(id) && !kept.has(id));
     Object.assign(raft, movedPlace(raft.plan, next, raft));
     raft.plan = next;
     raft.built = raft.built.filter((id) => kept.has(id));
+    if (slotsUsed(raft.cargo) > cargoSlots(raft)) return "storeNotEmpty";
+    if (!salvage(turn, taken)) return "inventoryFull";
     // Uszkodzony kadłub po zmniejszeniu tratwy dalej jest tak samo uszkodzony.
     if (strength > 0) raft.hull = (raft.hull / strength) * builtTraits(raft).hull;
     turn.events.push({ type: "raftPlanned" });
@@ -87,10 +89,11 @@ export function dismantleRaft(state: GameState): TurnResult {
   return takeTurn(state, { minutes: MINUTES.demolish }, (turn) => {
     const near = boatNearby(state);
     if (!near) return "farFromBoat";
+    if (near.boat.cargo.length > 0) return "storeNotEmpty";
+    turn.state.boats.splice(near.index, 1);
     if (!salvage(turn, raftPieces(near.boat.plan).filter(({ id }) => near.boat.built.includes(id)))) return "inventoryFull";
     const coconuts = Math.floor(near.boat.food / items.coconut.restores!.hunger!);
-    if (coconuts > 0 && !addItem(turn, "coconut", coconuts)) return "inventoryFull";
-    turn.state.boats.splice(near.index, 1);
+    if (stow(turn, "coconut", coconuts) < coconuts) return "inventoryFull";
   });
 }
 
@@ -101,7 +104,7 @@ export function repairBoat(state: GameState): TurnResult {
     if (!near) return "farFromBoat";
     const boat = turn.state.boats[near.index]!, { hull } = builtTraits(boat);
     if (boat.hull >= hull) return "boatHasEnough";
-    if (!removeItem(turn, "wood", 1)) return "missingItem";
+    if (!spend(turn, "wood", 1)) return "missingItem";
     boat.hull = Math.min(hull, boat.hull + SEA.repairPerWood);
     turn.events.push({ type: "boatRepaired", hull: boat.hull });
   });
@@ -119,7 +122,7 @@ export function packFood(state: GameState, itemId: ItemId): TurnResult {
     if (!near) return "farFromBoat";
     if (!oceanGoing(near.boat)) return "notOceanGoing";
     if (near.boat.food >= provisionsNeeded(state)) return "boatHasEnough";
-    if (!removeItem(turn, itemId, 1)) return "missingItem";
+    if (!spend(turn, itemId, 1)) return "missingItem";
     turn.state.boats[near.index]!.food = Math.min(VOYAGE.food, near.boat.food + restores.hunger);
     turn.events.push({ type: "boatSupplied", itemId, quantity: 1 });
   });

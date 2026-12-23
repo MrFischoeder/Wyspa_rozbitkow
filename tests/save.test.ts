@@ -79,6 +79,15 @@ describe("zapis", () => {
     expect(loaded.boats[0]!.built.filter((id) => id.startsWith("deck"))).toHaveLength(2);
     expect(load(6, old({ raft: { wood: 6, rope: 0, food: 0, place }, inventory: [] }))).toMatchObject({ boats: [{ built: [], hull: 0 }], inventory: [{ id: "wood", quantity: 6 }] });
   });
+  it("pojemniki i ładunek tratwy zapisują się w całości, a starszy zapis dostaje puste", () => {
+    const { stores: _, ...before } = JSON.parse(JSON.stringify(game({ inventory: [{ id: "wood", quantity: 400 }] }))) as Record<string, unknown>, { cargo: _cargo, ...raft } = raftOf();
+    expect(load(13, { ...before, boats: [raft] })).toEqual({ ...before, stores: [], boats: [raftOf()] });
+    const chest = { kind: "chest" as const, zone: 0, x: 2, z: 3, turn: 1, level: 1 as const, items: [{ id: "wood" as const, quantity: 160 }] }, state = game({ stores: [chest], boats: [raftOf("big", { cargo: [{ id: "gold", quantity: 70 }] })] }), store = memoryStore();
+    saveGame(store, state);
+    expect(loadGame(store)).toEqual(state);
+    for (const broken of [{ kind: "szafa" }, { items: [{ id: "wood", quantity: 161 }] }, { items: [{ id: "laser", quantity: 1 }] }, { items: [{ id: "wood", quantity: 0 }] }, { items: undefined }, { zone: 44 }]) expect(load(SAVE_VERSION, { ...state, stores: [{ ...chest, ...broken }] })).toBeNull();
+    expect(load(SAVE_VERSION, { ...state, boats: [raftOf("small", { cargo: [{ id: "wood", quantity: 1 }] })] })).toBeNull();
+  });
   it("dawne łodzie stają się tratwami, a kuter nadal dopłynie do domu", () => {
     const before = { ...(JSON.parse(JSON.stringify(game({ sailing: 3, inventory: [] }))) as Record<string, unknown>), yards: [{ boat: "cutter", place, stored: { hardwood: 5, rope: 2, tar: 1 } }], boats: (["raft", "canoe", "proa", "cutter"] as const).map((id, i) => ({ ...place, id, hull: [30, 45, 70, 80][i], food: id === "cutter" ? 200 : 0 })) };
     const loaded = load(12, before)!, { hull } = finished(raftTemplates.home.plan);

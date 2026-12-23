@@ -3,6 +3,7 @@ import { insideKey } from "./data/sites";
 import { wreckKey } from "./data/wrecks";
 import type { ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
+import type { StoreKind } from "./data/stores";
 import type { WeatherId } from "./data/weather";
 import { zones } from "./data/zones";
 import type { EdgeKind } from "./plan";
@@ -47,6 +48,12 @@ export interface Building extends Place {
   id: BuildingId;
 }
 
+/** Kosz albo skrzynia z zawartością. */
+export interface Store extends Place {
+  kind: StoreKind;
+  items: InventorySlot[];
+}
+
 /** Plan tratwy na siatce pól, patrz `raftPlan.ts`. */
 export interface RaftPlan {
   deck: number[];
@@ -65,6 +72,8 @@ export interface Raft extends Place {
   hull: number;
   /** Zapakowany zapas na powrót do domu, w sytości. */
   food: number;
+  /** Zawartość skrzyń na pokładzie. Tonie razem z tratwą. */
+  cargo: InventorySlot[];
 }
 
 /** Gracz pod wodą. Jego miejsce przy wraku jest w `position`. */
@@ -120,6 +129,8 @@ export interface GameState {
   buildings: Building[];
   /** Domy gracza, także niedokończone. */
   houses: House[];
+  /** Pojemniki stojące na mapie. */
+  stores: Store[];
   stats: { itemsCrafted: number; distanceTraveled: number; foodEaten: number };
 }
 
@@ -154,6 +165,7 @@ export function newGame(seed: number): GameState {
     boats: [],
     buildings: [],
     houses: [],
+    stores: [],
     stats: { itemsCrafted: 0, distanceTraveled: 0, foodEaten: 0 },
   };
 }

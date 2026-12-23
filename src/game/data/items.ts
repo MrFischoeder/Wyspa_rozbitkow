@@ -4,14 +4,14 @@ export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "cannedFood" | "medkit"
   | "wood" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
   | "axe" | "fishingRod" | "knife" | "torch" | "spear" | "flashlight" | "compass"
-  | "snorkel" | "airTank" | "fins";
+  | "snorkel" | "airTank" | "fins" | "backpack";
 
 export interface Item {
   name: string;
   icon: string;
   category: "food" | "material" | "tool";
-  /** Czy sztuki leżą razem w jednym miejscu ekwipunku. */
-  stackable: boolean;
+  /** Ile sztuk mieści się w jednym miejscu ekwipunku albo skrzyni. */
+  stack: number;
   /** Ile przywraca po zjedzeniu lub wypiciu. */
   restores?: { hunger?: number; thirst?: number; health?: number; energy?: number };
   /** Do czego służy, jeśli nie widać tego gdzie indziej. */
@@ -28,32 +28,33 @@ export interface Item {
 }
 
 export const items: Record<ItemId, Item> = {
-  coconut: { name: "Kokos", icon: "🥥", category: "food", stackable: true, restores: { hunger: 25, thirst: 10, energy: 5 } },
-  fish: { name: "Ryba", icon: "🐟", category: "food", stackable: true, restores: { hunger: 35, energy: 8 }, spoils: true },
-  berries: { name: "Jagody", icon: "🫐", category: "food", stackable: true, restores: { hunger: 15, energy: 3 }, spoils: true },
-  water: { name: "Woda pitna", icon: "💧", category: "food", stackable: true, restores: { thirst: 50 } },
-  cookedFish: { name: "Gotowana ryba", icon: "🍖", category: "food", stackable: true, restores: { hunger: 60, health: 5, energy: 15 } },
-  cannedFood: { name: "Konserwa", icon: "🥫", category: "food", stackable: true, restores: { hunger: 50, energy: 12 } },
-  medkit: { name: "Apteczka", icon: "🩹", category: "food", stackable: true, restores: { health: 40 } },
-  wood: { name: "Drewno", icon: "🪵", category: "material", stackable: true },
-  stone: { name: "Kamień", icon: "🪨", category: "material", stackable: true },
-  rope: { name: "Lina", icon: "🪢", category: "material", stackable: true },
-  leaf: { name: "Liść palmowy", icon: "🌿", category: "material", stackable: true },
-  shell: { name: "Muszla", icon: "🐚", category: "material", stackable: true },
-  tar: { name: "Smoła", icon: "🛢️", category: "material", stackable: true, purpose: "Uszczelnia wzmocniony pokład tratwy." },
-  obsidian: { name: "Obsydian", icon: "🔺", category: "material", stackable: true, purpose: "Ostrze włóczni." },
-  hardwood: { name: "Twarde drewno", icon: "🟫", category: "material", stackable: true, purpose: "Wzmacnia pokład tratwy." },
-  sailcloth: { name: "Płótno żaglowe", icon: "🏳️", category: "material", stackable: true, purpose: "Na żagle tratwy." },
-  gold: { name: "Złote monety", icon: "🪙", category: "material", stackable: true, purpose: "Skarb z zatopionych statków. Zabierz go do domu." },
-  engine: { name: "Silnik", icon: "⚙️", category: "material", stackable: true, purpose: "Napędza tratwę, nawet bez wiatru." },
-  axe: { name: "Topór", icon: "🪓", category: "tool", stackable: false, gatherBonus: { quantity: { palm: 1, tree: 1, mahogany: 1 } } },
-  fishingRod: { name: "Wędka", icon: "🎣", category: "tool", stackable: false, gatherBonus: { chance: { fish: 25 } } },
-  knife: { name: "Nóż", icon: "🔪", category: "tool", stackable: false, gatherBonus: { quantity: { leafPlant: 1, vine: 1 } } },
-  torch: { name: "Pochodnia", icon: "🔥", category: "tool", stackable: true, purpose: "Oświetla jaskinie i ruiny, gdzie zapala się sama. Nocą zapal ją dotknięciem." },
-  spear: { name: "Włócznia", icon: "🔱", category: "tool", stackable: false, purpose: "Nocne zwierzęta ranią o połowę słabiej." },
-  flashlight: { name: "Latarka", icon: "🔦", category: "tool", stackable: false, purpose: "Świeci w ciemności i się nie wypala." },
-  compass: { name: "Kompas", icon: "🧭", category: "tool", stackable: false, purpose: "Znasz kurs, więc na drogę wystarczy mniej jedzenia." },
-  snorkel: { name: "Rurka do nurkowania", icon: "🤿", category: "tool", stackable: false, purpose: "Oddychasz przez nią do 3 metrów pod wodą." },
-  airTank: { name: "Butla tlenowa", icon: "🧯", category: "tool", stackable: true, purpose: "Daje 75 sekund powietrza. Otwiera się sama, gdy pod wodą skończy się wdech." },
-  fins: { name: "Płetwy", icon: "🐸", category: "tool", stackable: false, purpose: "Pływasz szybciej o prawie połowę." },
+  coconut: { name: "Kokos", icon: "🥥", category: "food", stack: 8, restores: { hunger: 25, thirst: 10, energy: 5 } },
+  fish: { name: "Ryba", icon: "🐟", category: "food", stack: 6, restores: { hunger: 35, energy: 8 }, spoils: true },
+  berries: { name: "Jagody", icon: "🫐", category: "food", stack: 12, restores: { hunger: 15, energy: 3 }, spoils: true },
+  water: { name: "Woda pitna", icon: "💧", category: "food", stack: 5, restores: { thirst: 50 } },
+  cookedFish: { name: "Gotowana ryba", icon: "🍖", category: "food", stack: 8, restores: { hunger: 60, health: 5, energy: 15 } },
+  cannedFood: { name: "Konserwa", icon: "🥫", category: "food", stack: 8, restores: { hunger: 50, energy: 12 } },
+  medkit: { name: "Apteczka", icon: "🩹", category: "food", stack: 5, restores: { health: 40 } },
+  wood: { name: "Drewno", icon: "🪵", category: "material", stack: 10 },
+  stone: { name: "Kamień", icon: "🪨", category: "material", stack: 10 },
+  rope: { name: "Lina", icon: "🪢", category: "material", stack: 10 },
+  leaf: { name: "Liść palmowy", icon: "🌿", category: "material", stack: 20 },
+  shell: { name: "Muszla", icon: "🐚", category: "material", stack: 20 },
+  tar: { name: "Smoła", icon: "🛢️", category: "material", stack: 6, purpose: "Uszczelnia wzmocniony pokład tratwy." },
+  obsidian: { name: "Obsydian", icon: "🔺", category: "material", stack: 10, purpose: "Ostrze włóczni." },
+  hardwood: { name: "Twarde drewno", icon: "🟫", category: "material", stack: 8, purpose: "Wzmacnia pokład tratwy." },
+  sailcloth: { name: "Płótno żaglowe", icon: "🏳️", category: "material", stack: 4, purpose: "Na żagle tratwy." },
+  gold: { name: "Złote monety", icon: "🪙", category: "material", stack: 50, purpose: "Skarb z zatopionych statków. Zabierz go do domu." },
+  engine: { name: "Silnik", icon: "⚙️", category: "material", stack: 1, purpose: "Napędza tratwę, nawet bez wiatru." },
+  axe: { name: "Topór", icon: "🪓", category: "tool", stack: 1, gatherBonus: { quantity: { palm: 1, tree: 1, mahogany: 1 } } },
+  fishingRod: { name: "Wędka", icon: "🎣", category: "tool", stack: 1, gatherBonus: { chance: { fish: 25 } } },
+  knife: { name: "Nóż", icon: "🔪", category: "tool", stack: 1, gatherBonus: { quantity: { leafPlant: 1, vine: 1 } } },
+  torch: { name: "Pochodnia", icon: "🔥", category: "tool", stack: 6, purpose: "Oświetla jaskinie i ruiny, gdzie zapala się sama. Nocą zapal ją dotknięciem." },
+  spear: { name: "Włócznia", icon: "🔱", category: "tool", stack: 1, purpose: "Nocne zwierzęta ranią o połowę słabiej." },
+  flashlight: { name: "Latarka", icon: "🔦", category: "tool", stack: 1, purpose: "Świeci w ciemności i się nie wypala." },
+  compass: { name: "Kompas", icon: "🧭", category: "tool", stack: 1, purpose: "Znasz kurs, więc na drogę wystarczy mniej jedzenia." },
+  snorkel: { name: "Rurka do nurkowania", icon: "🤿", category: "tool", stack: 1, purpose: "Oddychasz przez nią do 3 metrów pod wodą." },
+  airTank: { name: "Butla tlenowa", icon: "🧯", category: "tool", stack: 3, purpose: "Daje 75 sekund powietrza. Otwiera się sama, gdy pod wodą skończy się wdech." },
+  fins: { name: "Płetwy", icon: "🐸", category: "tool", stack: 1, purpose: "Pływasz szybciej o prawie połowę." },
+  backpack: { name: "Plecak", icon: "🎒", category: "tool", stack: 1, purpose: "8 dodatkowych miejsc na rzeczy. Sam nie zajmuje miejsca." },
 };

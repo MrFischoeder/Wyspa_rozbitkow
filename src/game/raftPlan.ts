@@ -1,7 +1,8 @@
 import type { ItemId } from "./data/items";
+import { RAFT_CHEST } from "./data/stores";
 import { needsList, total, type PartType } from "./parts";
 import { fromPlan } from "./plan";
-import type { Position, Raft, RaftPlan } from "./state";
+import type { InventorySlot, Position, Raft, RaftPlan } from "./state";
 
 // Plan tratwy: pokład z pól, wzmocnienia i to, co na nim stoi. Stąd też biorą się osiągi. Bez zasad tury.
 
@@ -11,7 +12,7 @@ export const ROWS = 6;
 /** Bok pola w metrach. */
 export const DECK = 1.6;
 
-export type TopKind = "oar" | "sail" | "rudder" | "cabin" | "engine";
+export type TopKind = "oar" | "sail" | "rudder" | "cabin" | "engine" | "chest";
 export type RaftPart = "deck" | "strong" | TopKind;
 export interface RaftPiece {
   /** Stała nazwa, np. `sail:12`. */
@@ -28,10 +29,13 @@ export const raftParts: Record<RaftPart, PartType & { icon: string }> = {
   rudder: { name: "Ster", icon: "☸️", minutes: 20, needs: { wood: 2, rope: 1 } },
   cabin: { name: "Kajuta", icon: "🏠", minutes: 40, needs: { wood: 4, leaf: 3 } },
   engine: { name: "Silnik", icon: "⚙️", minutes: 60, needs: { wood: 1, engine: 1 } },
+  chest: { name: "Skrzynia", icon: "📦", minutes: 30, needs: { wood: 6, rope: 1 } },
 };
-export const topKinds = ["oar", "sail", "rudder", "cabin", "engine"] as const satisfies readonly TopKind[];
+export const topKinds = ["oar", "sail", "rudder", "cabin", "engine", "chest"] as const satisfies readonly TopKind[];
 /** Rzeczy trudne do zdobycia. Przy rozbiórce wracają w całości. */
 export const precious: readonly ItemId[] = ["sailcloth", "engine"];
+/** W tej kolejności wracają materiały z rozbiórki, bo na ostatnie może zabraknąć miejsca. */
+export const rarest: readonly ItemId[] = [...precious, "hardwood", "tar", "rope", "wood", "leaf"];
 
 export const deckAt = (c: number, r: number) => (c < 0 || r < 0 || c >= COLS || r >= ROWS ? -1 : r * COLS + c);
 export const column = (cell: number) => cell % COLS;
@@ -89,7 +93,7 @@ export function affordable(plan: RaftPlan, built: readonly string[], owned: (id:
 /** Najmniejsza tratwa, która utrzyma człowieka. */
 export const MIN_DECK = 4;
 export type RaftProblem = "tooSmall" | "apart" | "noDrive" | "noHelm";
-const blocks = (kind: TopKind | undefined) => kind === "cabin" || kind === "sail" || kind === "engine";
+const blocks = (kind: TopKind | undefined) => kind === "cabin" || kind === "sail" || kind === "engine" || kind === "chest";
 export function raftProblem({ deck, tops }: RaftPlan): RaftProblem | null {
   if (deck.length < MIN_DECK) return "tooSmall";
   if (connected(deck).length < deck.length) return "apart";
@@ -116,7 +120,7 @@ export interface RaftTraits {
   radius: number;
 }
 export const HULL = { deck: 15, strong: 20 };
-const POWER: Partial<Record<TopKind, number>> = { oar: 3, sail: 12, engine: 26 }, WEIGHT: Partial<Record<TopKind, number>> = { sail: 0.4, cabin: 0.6, engine: 0.5 };
+const POWER: Partial<Record<TopKind, number>> = { oar: 3, sail: 12, engine: 26 }, WEIGHT: Partial<Record<TopKind, number>> = { sail: 0.4, cabin: 0.6, engine: 0.5, chest: 0.4 };
 export const MAX_SPEED = 13;
 const count = (plan: RaftPlan, kind: TopKind) => Object.values(plan.tops).filter((one) => one === kind).length;
 
@@ -133,6 +137,9 @@ export function traitsOf(plan: RaftPlan): RaftTraits {
 }
 export const builtTraits = (raft: Pick<Raft, "plan" | "built">) => traitsOf(builtPlan(raft));
 export const hasCabin = (raft: Pick<Raft, "built">) => raft.built.some((id) => id.startsWith("cabin:"));
+
+/** Ile miejsc na rzeczy mają razem gotowe skrzynie na pokładzie. */
+export const cargoSlots = (raft: Pick<Raft, "built">) => raft.built.filter((id) => id.startsWith("chest:")).length * RAFT_CHEST;
 
 /** Tyle wzmocnionych pól wytrzyma ocean. */
 export const OCEAN_DECK = 6;
@@ -180,8 +187,8 @@ const tops = (list: readonly (readonly [number, number, TopKind])[]) => Object.f
 export const raftTemplates = {
   small: { name: "Mała", plan: tidyRaft({ deck: block(1, 3, 2, 2), strong: [], tops: tops([[1, 3, "oar"], [2, 3, "oar"]]) }) },
   home: { name: "Do domu", plan: tidyRaft({ deck: block(1, 2, 3, 3), strong: [...block(1, 2, 1, 3), ...block(3, 2, 1, 3)], tops: tops([[2, 2, "sail"], [1, 3, "oar"], [2, 3, "cabin"], [3, 3, "oar"], [2, 4, "rudder"]]) }) },
-  big: { name: "Wielka", plan: tidyRaft({ deck: block(1, 0, 3, 6), strong: [...block(1, 0, 1, 6), ...block(3, 0, 1, 6)], tops: tops([[2, 0, "sail"], [1, 1, "cabin"], [2, 1, "cabin"], [3, 1, "cabin"], [2, 3, "sail"], [1, 3, "oar"], [3, 3, "oar"], [1, 5, "engine"], [2, 5, "rudder"]]) }) },
+  big: { name: "Wielka", plan: tidyRaft({ deck: block(1, 0, 3, 6), strong: [...block(1, 0, 1, 6), ...block(3, 0, 1, 6)], tops: tops([[2, 0, "sail"], [1, 1, "cabin"], [2, 1, "cabin"], [3, 1, "cabin"], [2, 3, "sail"], [1, 3, "oar"], [3, 3, "oar"], [1, 4, "chest"], [3, 4, "chest"], [1, 5, "engine"], [2, 5, "rudder"]]) }) },
 } as const;
 export type RaftTemplate = keyof typeof raftTemplates;
 /** Gotowa, sprawna tratwa według planu. */
-export const finished = (plan: RaftPlan) => ({ plan, built: raftPieces(plan).map(({ id }) => id), hull: traitsOf(plan).hull, food: 0 });
+export const finished = (plan: RaftPlan) => ({ plan, built: raftPieces(plan).map(({ id }) => id), hull: traitsOf(plan).hull, food: 0, cargo: [] as InventorySlot[] });

@@ -1,8 +1,8 @@
 import type { ItemId } from "./data/items";
 import { MINUTES } from "./data/balance";
-import { cellCenter, costOf, piecesOf, pieceTypes, planProblem, ROOM, tidy, toPlan, type Piece } from "./plan";
+import { cellCenter, cellUnder, costOf, piecesOf, pieceTypes, planProblem, ROOM, tidy, toPlan, type Piece } from "./plan";
 import type { GameState, House, HousePlan, Place } from "./state";
-import { addItem, countItem, removeItem, takeTurn, type TurnResult } from "./turn";
+import { countOwned, spend, stow, takeTurn, type TurnResult } from "./turn";
 
 // Budowanie domu: wytyczenie, kolejne części, przebudowa i rozbiórka.
 
@@ -28,7 +28,7 @@ export const missingPieces = (house: House): Piece[] => piecesOf(house.plan).fil
 export function nextPieces(state: GameState, house: House): Piece[] {
   const left = new Map<ItemId, number>(), chosen: Piece[] = [];
   for (const piece of missingPieces(house).slice(0, AT_ONCE)) {
-    const needs = Object.entries(pieceTypes[piece.kind].needs) as [ItemId, number][], have = (id: ItemId) => left.get(id) ?? countItem(state, id);
+    const needs = Object.entries(pieceTypes[piece.kind].needs) as [ItemId, number][], have = (id: ItemId) => left.get(id) ?? countOwned(state, id);
     if (needs.some(([id, count]) => have(id) < count)) break;
     for (const [id, count] of needs) left.set(id, have(id) - count);
     chosen.push(piece);
@@ -53,16 +53,24 @@ export function buildHouse(state: GameState, index: number): TurnResult {
   return takeTurn(state, { minutes: costOf(pieces).minutes }, (turn) => {
     if (!house || distanceToHouse(state, house) > BUILD_REACH) return "farFromHouse";
     if (pieces.length === 0) return missingPieces(house).length ? "missingMaterials" : "alreadyBuilt";
-    for (const [id, count] of Object.entries(costOf(pieces).needs) as [ItemId, number][]) if (!removeItem(turn, id, count)) return "missingMaterials";
+    for (const [id, count] of Object.entries(costOf(pieces).needs) as [ItemId, number][]) if (!spend(turn, id, count)) return "missingMaterials";
     const next = turn.state.houses[index]!;
     next.built.push(...pieces.map(({ id }) => id));
     turn.events.push({ type: "housePiecesBuilt", count: pieces.length, left: missingPieces(next).length });
   });
 }
 
-/** Połowa drewna z rozebranych części wraca do gracza. Gdy nie ma na nie miejsca, przepada. */
+/** Pojemnik z piętra, którego podłoga znikła, ląduje na dole. */
+function settleStores({ state }: TurnResult, before: House, built: readonly string[]): void {
+  for (const store of state.stores) {
+    const cell = cellUnder(before.place, store);
+    if (store.level && before.plan.rooms[1].includes(cell) && !built.includes(`floor1:${cell}`)) delete store.level;
+  }
+}
+
+/** Połowa drewna z rozebranych części wraca do gracza albo do skrzyni obok. Gdy nie ma na nie miejsca, przepada. */
 function salvage(turn: TurnResult, pieces: readonly Piece[]): void {
-  const wood = Math.floor((costOf(pieces).needs.wood ?? 0) / 2), returned = wood > 0 && addItem(turn, "wood", wood) ? wood : 0;
+  const wood = Math.floor((costOf(pieces).needs.wood ?? 0) / 2), returned = stow(turn, "wood", wood);
   if (pieces.length) turn.events.push({ type: "housePiecesTaken", count: pieces.length, wood: returned });
 }
 
@@ -76,6 +84,7 @@ export function changePlan(state: GameState, index: number, plan: HousePlan): Tu
     salvage(turn, before.filter(({ id }) => house.built.includes(id) && !kept.has(id)));
     house.plan = next;
     house.built = house.built.filter((id) => kept.has(id));
+    settleStores(turn, state.houses[index]!, house.built);
     turn.events.push({ type: "housePlanned" });
   });
 }
@@ -86,5 +95,6 @@ export function demolishHouse(state: GameState, index: number): TurnResult {
     if (!house || distanceToHouse(state, house) > BUILD_REACH) return "farFromHouse";
     salvage(turn, piecesOf(house.plan).filter(({ id }) => house.built.includes(id)));
     turn.state.houses.splice(index, 1);
+    settleStores(turn, house, []);
   });
 }

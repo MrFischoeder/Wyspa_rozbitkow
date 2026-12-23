@@ -208,6 +208,28 @@ describe("chodzenie po domu", () => {
       if (!home.rooms[0].includes(cellUnder(house.place, p))) expect(Math.abs(at.z - 3.0), `wyjście w ${at.x}, ${at.z}`).toBeGreaterThan(-1);
     }
   });
+  it("skrzynia staje na tej samej podłodze co gracz, nie zastawia drzwi i nie przenika na inne piętro", () => {
+    const house = finished(tall, spotFor(tall, 0.4)), walker = createWalker(field, items);
+    walker.setHouses([house]);
+    for (const level of [0, 1] as const) {
+      const cell = tall.rooms[level].find((one) => one !== tall.stairs!.cell)!, from: Position = { ...fromPlan(house.place, cellCenter(cell)), ...(level && { level }) }, floor = walker.footing(from);
+      for (let a = 0; a < 8; a++) {
+        walker.setBlocks([]);
+        const spot = walker.storeSpot(from, { x: Math.sin(a), z: Math.cos(a) }, 0.6)!;
+        expect(spot).not.toBeNull();
+        expect(spot.level ?? 0).toBe(level);
+        expect(walker.footing(spot)).toBeCloseTo(floor);
+        expect(cellUnder(house.place, spot)).not.toBe(tall.stairs!.cell);
+        walker.setBlocks([{ x: spot.x, z: spot.z, radius: 0.6, store: true, ...(level && { level }) }]);
+        // Skrzynia nie wypycha gracza, który ją postawił, a druga stanie obok.
+        expect(walker.step(from, { x: 0, z: 0 }, 0.05)).toEqual(from);
+        const next = walker.storeSpot(from, { x: Math.sin(a), z: Math.cos(a) }, 0.45);
+        if (next) expect(Math.hypot(next.x - spot.x, next.z - spot.z)).toBeGreaterThan(1);
+        const pushed = go(walker, from, spot, 3);
+        expect(Math.hypot(pushed.x - spot.x, pushed.z - spot.z)).toBeGreaterThan(0.6);
+      }
+    }
+  });
   it("po schodach wchodzi się na piętro i schodzi, a z piętra nie da się spaść", () => {
     const house = finished(tall, spotFor(tall, 0.4)), walker = createWalker(field, items), at = (cell: number) => fromPlan(house.place, cellCenter(cell));
     walker.setHouses([house]);
