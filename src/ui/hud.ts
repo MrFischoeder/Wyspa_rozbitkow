@@ -32,6 +32,8 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsKitchen: "Stań przy kuchni.",
   needsDryer: "Stań przy suszarni.",
   needsSmokehouse: "Stań przy wędzarni.",
+  needsForge: "Stań przy kuźni.",
+  needsWrench: "Potrzebny jest klucz. Jest w skrzynkach z narzędziami przy wrakach.",
   needsComposter: "Stań przy kompostowniku.",
   needsWater: "Nie masz wody. Nabierz jej do naczynia albo wykop studnię obok.",
   wellEmpty: "Studnia jest pusta. Woda przybywa o świcie.",

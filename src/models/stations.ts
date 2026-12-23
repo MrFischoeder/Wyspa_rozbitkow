@@ -117,6 +117,16 @@ function createComposter(): BufferGeometry {
   ]);
 }
 
+function createForge(): BufferGeometry {
+  return merge([
+    ...[0, 1, 2].flatMap((row) => [-0.45, 0, 0.45].map((x, i) => box(0.43, 0.25, 0.95, (row + i) % 2 ? c.clay : c.brickDark, [x - 0.3, 0.14 + row * 0.27, -0.2]))), box(1.5, 0.08, 1.05, c.rockDark, [-0.3, 0.84, -0.2]),
+    box(0.75, 0.06, 0.5, c.tar, [-0.4, 0.89, -0.1]), ...[[-0.55, 0], [-0.3, -0.2], [-0.25, 0.05]].map(([x, z], i) => part(new IcosahedronGeometry(0.1, 0), i % 2 ? c.flameCore : c.flame, { at: [x!, 0.94, z!] })),
+    ...[0, 1, 2, 3].map((i) => box(0.8 - i * 0.12, 0.3, 0.45 - i * 0.05, i % 2 ? c.brickDark : c.clay, [-0.3, 1.15 + i * 0.3, -0.5])),
+    // Kowadło na pniu i młot.
+    pole(0.24, 0.5, c.trunk, [0.8, 0.25, 0.35]), box(0.3, 0.14, 0.2, c.iron, [0.8, 0.57, 0.35]), box(0.62, 0.13, 0.24, c.iron, [0.8, 0.7, 0.35]), pole(0.025, 0.45, c.plankLight, [0.85, 0.81, 0.35], [0, 0.6, Math.PI / 2]), box(0.12, 0.1, 0.2, c.rockDark, [0.66, 0.83, 0.48], [0, 0.6, 0]),
+  ]);
+}
+
 /** Roślina w grządce na każdym etapie: rządki sadzonek, podrośnięte i dojrzałe. */
 export function createCropRows(kind: CropId, stage: number): BufferGeometry {
   const one = stage === 0 ? merge([0, 1].map((i) => part(new ConeGeometry(0.05, 0.24, 3), c.jungleLeafLight, { at: [i ? 0.05 : -0.05, 0.1, 0], rotate: [0, 0, i ? -0.5 : 0.5] }))) : { sweetPotato: createPotatoPlant, corn: createCornPlant, pineapple: createPineapple }[kind]({ seed: 40 });
@@ -124,4 +134,4 @@ export function createCropRows(kind: CropId, stage: number): BufferGeometry {
   return merge([-0.5, 0, 0.5].flatMap((x) => [-0.32, 0.32].map((z) => one.clone().scale(size, size, size).rotateY(x * 7 + z * 3).translate(x, 0.27, z))));
 }
 
-export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, smokehouse: createSmokehouse, bed: createBed, well: createWell, composter: createComposter };
+export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, smokehouse: createSmokehouse, bed: createBed, well: createWell, composter: createComposter, forge: createForge };

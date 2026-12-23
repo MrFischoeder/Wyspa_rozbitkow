@@ -1,5 +1,5 @@
 import type { HazardKind } from "../game/data/hazards";
-import { hulks, type HulkKind } from "../game/data/hulks";
+import { hulks, isHulk, type HulkKind } from "../game/data/hulks";
 import type { NodeKind } from "../game/data/nodes";
 import { siteAt, type SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
@@ -147,7 +147,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
     vine.y = field.heightAt(vine.x, vine.z);
   }
   // Wraki na lądzie są ostatnie, więc numery wcześniejszych rzeczy się nie zmieniają. Leżą tam, gdzie jest dość wolnego miejsca.
-  const lots = createRng(field.seed * 31 + 17), laid: Point[] = [];
+  const lots = createRng(field.seed * 31 + 17), laid: Point[] = [], wrecked: { kind: HulkKind; at: Point & { turn: number } }[] = [];
   for (const { kind, loot } of hulks.filter((hulk) => hulk.zone === zone)) {
     const { hull, spots } = hulkShapes[kind], inland = kind === "plane";
     const free = (p: Point, room: number) => !near(p, room + 3.5).some((o) => (o.radius > 0 || solidNodes.has(o.kind) || o.kind === "snake" || o.kind === "water") && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + room);
@@ -160,6 +160,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
       const y = field.heightAt(p.x, p.z), at = (o: Point) => fromHulk(p, o), level = (o: Point, step: number) => Math.abs(field.heightAt(o.x, o.z) - y) < step;
       if (!hull.every((o) => level(at(o), kind === "ship" ? 1.6 : 0.8) && free(at(o), o.radius + 1)) || !spots.every((o) => { const spot = at(o); return level(spot, 1.6) && shore(spot) > 1.5 && field.heightAt(spot.x, spot.z) > 0.36 && free(spot, 2.2); })) continue;
       laid.push(p);
+      wrecked.push({ kind, at: p });
       add(kind, p, 1, 0, y);
       items.at(-1)!.turn = p.turn;
       for (const o of hull) add("hull", at(o), 1, o.radius);
@@ -200,8 +201,23 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   // Sadzonki. W dżungli są bataty, na plaży kukurydza, a po trochu jest wszędzie.
   litter("wildPotato", wild ? 4 : 2, 45, anywhere, (p) => shore(p) > 20);
   litter("wildCorn", wild ? 2 : 4, 45, anywhere, (p) => shore(p) > 24);
+  // Odzysk z wraków: tuż przy kadłubie, na samym końcu, żeby nie zmienić numerów reszty. Skrzynka z narzędziami jest przy każdym wraku.
+  const salvage = createRng(field.seed * 71 + 11);
+  for (const { kind, at } of wrecked) {
+    const { hull } = hulkShapes[kind], [scrap, plates] = SALVAGE[kind];
+    for (const one of ["toolbox", ...Array<"scrapPile">(scrap).fill("scrapPile"), ...Array<"plating">(plates).fill("plating")] as const) for (let attempt = 0; attempt < 900; attempt++) {
+      const side = hull[Math.floor(salvage() * hull.length)]!, angle = salvage() * Math.PI * 2, away = side.radius + 1 + salvage() * (attempt < 300 ? 2 : 6);
+      const p = fromHulk(at, { x: side.x + Math.cos(angle) * away, z: side.z + Math.sin(angle) * away });
+      if (!insideHex(p, 3) || shore(p) < 1.5 || field.heightAt(p.x, p.z) < 0.36 || near(p, 5).some((o) => o.kind !== "grass" && o.kind !== "flowers" && !isHulk(o.kind) && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 1.3)) continue;
+      add(one, p, 1, 0);
+      break;
+    }
+  }
   return items;
 }
+
+/** Ile złomu i blach leży przy wraku. */
+const SALVAGE: Record<HulkKind, readonly [number, number]> = { plane: [5, 3], ship: [6, 3], container: [3, 2] };
 
 /** Drzewo, z którego zwisa liana. */
 export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | null {
@@ -216,7 +232,7 @@ export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | nu
 const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
-  "plane", "ship", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn",
+  "plane", "ship", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

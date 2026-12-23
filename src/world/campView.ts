@@ -37,7 +37,7 @@ export function createCampView(): CampView {
   /** Siatki łodzi zależą od gry, więc powstają na nowo przy każdej zmianie. */
   const hulls: BufferGeometry[] = [];
   let stored: { geometry: BufferGeometry; ground: number } | null = null;
-  const shapes: Partial<Record<BuildingId, BufferGeometry>> = {}, rows: Record<string, BufferGeometry> = {}, boxes = { basket: storeModels.basket(), chest: storeModels.chest() };
+  const shapes: Partial<Record<BuildingId, BufferGeometry>> = {}, rows: Record<string, BufferGeometry> = {}, boxes = { basket: storeModels.basket(), chest: storeModels.chest(), strongChest: storeModels.strongChest(), bunk: storeModels.bunk() };
 
   const put = (geometry: BufferGeometry, place: Place, field: Ground, look: MeshLambertMaterial | MeshBasicMaterial = material) => {
     const mesh = new Mesh(geometry, look);

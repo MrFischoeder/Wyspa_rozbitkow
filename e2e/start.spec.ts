@@ -1037,3 +1037,19 @@ test("grządka: sadzenie, podlewanie i zbiory", async ({ page }, info) => {
   await expect(bag("corn")).toContainText("4", { timeout: 20_000 });
   expect(errors).toEqual([]);
 });
+
+test("metalowa siekiera z kuźni", async ({ page }, info) => {
+  const errors = collectErrors(page), panel = page.locator("#panel"), bag = (id: string) => page.locator(`#bag [data-item="${id}"]`);
+  const inventory: GameState["inventory"] = [{ id: "scrap", quantity: 4 }, { id: "stick", quantity: 1 }, { id: "hammer", quantity: 1 }, { id: "pliers", quantity: 1 }];
+  await resume(page, { position: slipway, inventory, buildings: [{ id: "forge", zone: 0, x: slipway.x + 4, z: slipway.z, turn: 0 }, { id: "workshop", zone: 0, x: slipway.x - 4, z: slipway.z, turn: 0 }] });
+  await page.locator("#craft-open").click();
+  // Złom przetapia się po drodze, bo warsztat stoi obok.
+  await expect(panel).toContainText("Po drodze zrobisz: ⬛ metal 2.");
+  await page.getByRole("button", { name: "Zrób: Metalowa siekiera" }).click();
+  await expect(bag("axe")).toBeVisible({ timeout: 45_000 });
+  if (!(await panel.isVisible())) await page.locator("#craft-open").click();
+  await page.locator("#tab-bag").click();
+  await expect(panel).toContainText("Siekiera · stan 300, metal");
+  await page.screenshot({ path: `test-results/kuznia-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});

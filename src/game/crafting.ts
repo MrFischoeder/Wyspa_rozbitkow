@@ -7,8 +7,12 @@ import { atStation, countOwned } from "./effects";
 
 // Wytwarzanie razem z półproduktami: kto chce siekierę, a ma same włókna, ten nie musi osobno zlecać sznurka i liny.
 
-/** Receptura, z której powstaje materiał. */
-const makers = new Map<ItemId, RecipeId>((Object.keys(recipes) as RecipeId[]).flatMap((id) => (recipes[id].category === "materials" && recipes[id].result.kind === "item" ? [[recipes[id].result.id as ItemId, id] as const] : [])));
+/** Receptury, z których powstaje materiał, od podstawowej. */
+const makers = new Map<ItemId, RecipeId[]>();
+for (const id of Object.keys(recipes) as RecipeId[]) {
+  const { category, result } = recipes[id];
+  if (category === "materials" && result.kind === "item") makers.set(result.id, [...(makers.get(result.id) ?? []), id]);
+}
 /** To, co można też po prostu znaleźć. Gdy tego brakuje, gracz ma iść zbierać. */
 const found: ReadonlySet<ItemId> = new Set<ItemId>([...gatherNodes.stickPile.gives, ...gatherNodes.fiberPlant.gives]);
 
@@ -40,10 +44,10 @@ function take(draft: Draft, id: ItemId, wanted: number, around: Around): Draft {
   use(next.stock, next.stock.get(id) ?? owned(id));
   if (left === 0) return next;
   // Bez noża włókien z liany nie będzie, ale można je zebrać z trawy.
-  const maker = makers.get(id);
-  // Półprodukt ze stanowiska powstanie po drodze tylko wtedy, gdy ono stoi obok.
-  const { station } = maker ? recipes[maker] : {};
-  if (maker && (!station || near(station)) && !(found.has(id) && (recipes[maker].tools ?? []).some((tool) => owned(tool) === 0))) {
+  // Półprodukt ze stanowiska powstanie po drodze tylko wtedy, gdy ono stoi obok. Z kilku sposobów wygrywa najoszczędniejszy, na który są narzędzia.
+  const options = (makers.get(id) ?? []).filter((one) => !recipes[one].station || near(recipes[one].station)), ready = options.filter((one) => (recipes[one].tools ?? []).every((tool) => owned(tool) > 0));
+  const maker = ready.sort((a, b) => (recipes[b].count ?? 1) - (recipes[a].count ?? 1))[0] ?? options[0];
+  if (maker && !(found.has(id) && ready.length === 0)) {
     const { count = 1 } = recipes[maker], times = Math.ceil(left / count), tried = make(copy(next), maker, times, around);
     if (short(tried.missing) === short(next.missing) || !found.has(id)) {
       next = tried;
@@ -100,4 +104,4 @@ export const inBulk = (id: RecipeId) => ["materials", "food"].includes(recipes[i
 /** Ile zużywa się narzędzie, którym robi się tę recepturę podaną liczbę razy. */
 export const craftWear = (tool: ItemId, times: number) => (items[tool].wear?.craft ?? 0) * times;
 /** Stanowisko, przy którym powstaje materiał, jeśli jakieś jest potrzebne. */
-export const stationOf = (id: ItemId): BuildingId | undefined => { const maker = makers.get(id); return maker && recipes[maker].station; };
+export const stationOf = (id: ItemId): BuildingId | undefined => { const maker = makers.get(id)?.[0]; return maker && recipes[maker].station; };
