@@ -691,10 +691,15 @@ for (const [name, zone] of [["dzik na plaży", 0], ["pantera w dżungli", 1]] as
     await page.locator("#sleep").click();
     await expect(page.locator("#bed-text")).toContainText(zone === 0 ? "Dzik może zaatakować, ryzyko średnie" : "Pantera może zaatakować, ryzyko duże");
     await page.locator("#bed-sleep").click();
+    // Komunikat znika po trzech sekundach, a na wolnej maszynie sam zrzut trwa dłużej, więc strona zapamiętuje wszystko, co się pojawiło.
+    await page.evaluate(() => {
+      const log = document.querySelector("#log")!, seen: string[] = [];
+      new MutationObserver((changes) => { for (const { addedNodes } of changes) for (const node of addedNodes) seen.push(node.textContent ?? ""); document.body.dataset.said = seen.join(" | "); }).observe(log, { childList: true, subtree: true });
+    });
     await expect(page.locator("body")).toHaveClass(/cinematic/, { timeout: 60_000 });
     await page.waitForTimeout(1300);
     await page.screenshot({ path: `test-results/atak-bieg-${zone}-${info.project.name}.png` });
-    await expect(page.locator("#log")).toContainText(/Nocny atak.*Sen pod gołym niebem/s, { timeout: 60_000 });
+    await expect(page.locator("body")).toHaveAttribute("data-said", /Nocny atak.*Sen pod gołym niebem/s, { timeout: 60_000 });
     await page.screenshot({ path: `test-results/atak-${zone}-${info.project.name}.png` });
     await expect(page.locator("#health")).not.toContainText("100");
     await expect(page.locator("body")).not.toHaveClass("cinematic");
