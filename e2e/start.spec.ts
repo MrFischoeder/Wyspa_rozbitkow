@@ -837,11 +837,13 @@ test("lochy fortu: klucz otwiera bramę, a krata nie przepuszcza", async ({ page
   await expect(page.locator("#notice")).toContainText("🗝️");
   // Ta sama brama najpierw bez klucza, a potem z kluczem.
   const x = Math.sin(gate.turn), z = Math.cos(gate.turn), side = maze.vaultAt({ x: gate.x + x, z: gate.z + z }) === null ? 1 : -1, front = { x: gate.x + x * side * 1.3, z: gate.z + z * side * 1.3 };
-  await resume(page, { ...fort, position: front });
+  // Przy bramie może leżeć list z fabuły, który gracz podniósłby najpierw.
+  const letters = furnish(maze).filter((o) => Math.hypot(o.x - front.x, o.z - front.z) < 4 && o.id !== key.id).map(({ id }) => id);
+  await resume(page, { ...fort, position: front, gathered: { [insideKey(4)]: letters } });
   await expect(action).toContainText("potrzebny");
   await action.click();
   await expect(page.locator("#log")).toContainText("Zamknięte");
-  await resume(page, { ...fort, position: front, gathered: { [insideKey(4)]: [key.id, 9100] } });
+  await resume(page, { ...fort, position: front, gathered: { [insideKey(4)]: [...letters, key.id, 9100] } });
   await expect(action).toContainText("żelaznym kluczem");
   await page.screenshot({ path: `test-results/brama-${info.project.name}.png` });
   await action.click();
