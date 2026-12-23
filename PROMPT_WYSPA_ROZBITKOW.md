@@ -457,6 +457,20 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
 10. **v0.53.0: pełne zużywanie się narzędzi i broni.** Podstawa działa od v0.24.0. Dojdzie widoczny stan trzymanej rzeczy, słabsze ciosy zużytą bronią, ostrzeżenie przed złamaniem oraz ostrzenie i naprawa.
 11. **v0.54.0: pancerze.** Ze skór i innych materiałów. Nosi się je na sobie, zmniejszają rany i też się zużywają.
 
+### Podziemia na wspólnej mapie, paliwo i fabuła (zamówienie właściciela, po v0.49.1)
+
+Kolejność względem punktów 7-11 powyżej ustala właściciel. Każdy krok to osobna wersja.
+
+1. **Zejścia zamiast przenoszenia: świątynie i jaskinie.** Wejście nie przenosi do innej mapy. Schody świątyni prowadzą w głąb, a poniżej poziomu ziemi zaczyna się labirynt z potworami, pułapkami i skarbami. Do jaskini po prostu się wchodzi.
+2. **Bunkry.** Nad ziemię wystaje mała część, a duża jest pod spodem. Poziomy łączą schody, drabinki i windy. Winda wymaga prądu z generatora, a ten paliwa.
+3. **Forty i lochy.** Na powierzchni jest tylko kilka pomieszczeń w ocalałych budynkach, a w każdym forcie jest zejście do lochów. Lochy dzielą wrota, bramy i kraty zamknięte na klucz. Klucze leżą albo zdobywa się je w ruinach. Każdy zamek musi dać się otworzyć kluczem, do którego da się dojść wcześniej (pilnuje tego test).
+4. **Gniazda.** Oprócz szkieletów, mumii i zombie w podziemiach gnieżdżą się dzikie zwierzęta. W gniazdach są wskazówki i klucze.
+5. **Ropa i rafinacja.** Złoża ropy w kilku miejscach, rafineria i paliwo w księdze receptur. Kanistry i beczki z paliwem wyrzuca też morze i leżą w nowoczesnych ruinach, na przykład w bunkrach.
+6. **Fabuła i dziennik.** Wątek z `FABULA.md`: tablice, dwa słowniki, listy, meldunki i notatki.
+7. **Posągi.** Na każdej wyspie stoją posągi z symbolami w stylu maoryskim, a na jednej głowy jak z Wyspy Wielkanocnej. Na razie to ozdoba.
+
+Kable są już konieczne do masztu: receptura wymaga 3 kabli (od v0.46.0). Ten warunek zostaje.
+
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 
 Gra ma zmierzać w stronę prawdziwej walki o przetrwanie: zaczyna brakować jedzenia, więc gracz ryzykuje i przeszukuje kolejne miejsca. Liczb z rozdziałów 4 i 5 na razie nie zmieniamy. Do ustalenia z właścicielem po etapie 3:
