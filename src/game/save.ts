@@ -17,7 +17,7 @@ import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 35;
+export const SAVE_VERSION = 36;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -46,7 +46,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -72,6 +72,15 @@ function withStamina(old: unknown): unknown {
   const { energy: _, ...state } = old;
   return { ...state, stamina: MAX_STAT };
 }
+/** Od wersji 36 dom ma do czterech poziomów, a na każdy prowadzą osobne schody albo drabina. */
+const withTowers = (old: unknown) => {
+  if (!isRecord(old) || !Array.isArray(old.houses)) return old;
+  const grown = (h: unknown) => {
+    if (!isRecord(h) || !isRecord(h.plan) || !Array.isArray(h.plan.rooms) || !Array.isArray(h.plan.edges)) return h;
+    return { ...h, plan: { ...h.plan, rooms: [...h.plan.rooms, [], []], edges: [...h.plan.edges, {}, {}], stairs: [h.plan.stairs, null, null, null] } };
+  };
+  return { ...old, houses: old.houses.map(grown) };
+};
 /** Od wersji 35 jest ciepły posiłek i piwniczka. */
 const withCooking = (old: unknown) => old;
 /** Od wersji 34 są segmenty masztu i holowanie. Maszt, który już stoi, zostaje. */
@@ -247,18 +256,19 @@ function isPlayableState(value: unknown): value is GameState {
   /** Plan musi być dokładnie taki, jaki zostawia `tidy`, a gotowe części muszą do niego należeć. */
   const isHouse = (h: unknown) => {
     if (!isRecord(h) || !isPlace(h.place) || !isRecord(h.plan) || !Array.isArray(h.built)) return false;
-    const { rooms, edges, stairs, material } = h.plan, isLight = (one: unknown) => one === "palm" || one === "bamboo" || one === "brick";
+    const { rooms, edges, stairs, joints, material } = h.plan, isLight = (one: unknown) => one === "palm" || one === "bamboo" || one === "brick";
     if (!(material === undefined || isLight(material)) || !(h.made === undefined || (isRecord(h.made) && Object.entries(h.made).every(([id, one]) => (h.built as unknown[]).includes(id) && isLight(one))))) return false;
-    if (!Array.isArray(rooms) || rooms.length !== 2 || !rooms.every((level) => Array.isArray(level) && level.every((cell) => isInt(cell, 0, GRID * GRID - 1)))) return false;
-    if (!Array.isArray(edges) || edges.length !== 2 || !edges.every((level) => isRecord(level) && Object.entries(level).every(([edge, kind]) => allEdges.includes(edge) && ["wall", "door", "window", "open", "rail"].includes(kind as string)))) return false;
-    if (stairs !== null && !(isRecord(stairs) && isInt(stairs.cell, 0, GRID * GRID - 1) && isInt(stairs.way, 0, 3))) return false;
+    if (!Array.isArray(rooms) || rooms.length !== 4 || !rooms.every((level) => Array.isArray(level) && level.every((cell) => isInt(cell, 0, GRID * GRID - 1)))) return false;
+    if (!Array.isArray(edges) || edges.length !== 4 || !edges.every((level) => isRecord(level) && Object.entries(level).every(([edge, kind]) => allEdges.includes(edge) && ["wall", "door", "window", "open", "rail"].includes(kind as string)))) return false;
+    if (!Array.isArray(stairs) || stairs.length !== 4 || !stairs.every((rise) => rise === null || (isRecord(rise) && isInt(rise.cell, 0, GRID * GRID - 1) && isInt(rise.way, 0, 3) && (rise.ladder === undefined || rise.ladder === true)))) return false;
+    if (joints !== undefined && !(Array.isArray(joints) && joints.length > 0 && joints.every((one) => typeof one === "string"))) return false;
     const plan = h.plan as unknown as HousePlan, ids = new Set(piecesOf(plan).map(({ id }) => id));
     const same = tidy(plan), sorted = (edges: object) => JSON.stringify(Object.entries(edges).sort());
-    return !planProblem(plan) && JSON.stringify(same.rooms) === JSON.stringify(plan.rooms) && same.stairs?.cell === plan.stairs?.cell && plan.edges.every((level, i) => sorted(level) === sorted(same.edges[i]!)) &&
+    return !planProblem(plan) && JSON.stringify(same.rooms) === JSON.stringify(plan.rooms) && JSON.stringify(same.stairs) === JSON.stringify(plan.stairs) && JSON.stringify(same.joints) === JSON.stringify(joints) && plan.edges.every((level, i) => sorted(level) === sorted(same.edges[i]!)) &&
       new Set(h.built).size === h.built.length && h.built.every((id) => ids.has(id as string));
   };
   const isItems = (list: unknown, slots: number) => Array.isArray(list) && list.length <= 60 && list.every((slot) => isRecord(slot) && typeof slot.id === "string" && Object.hasOwn(items, slot.id) && isInt(slot.quantity, 1) && (slot.wear === undefined || (isNumber(slot.wear, -200, 100) && slot.wear !== 100 && slot.quantity === 1))) && slotsUsed(list as InventorySlot[]) <= slots;
-  const isPosition = (p: unknown) => isRecord(p) && isNumber(p.x, -9000, 9000) && isNumber(p.z, -9000, 9000) && (p.level === undefined || isInt(p.level, 0, 1));
+  const isPosition = (p: unknown) => isRecord(p) && isNumber(p.x, -9000, 9000) && isNumber(p.z, -9000, 9000) && (p.level === undefined || isInt(p.level, 0, 3));
   const isPlace = (p: unknown) => isPosition(p) && isRecord(p) && isZone(p.zone) && isNumber(p.turn, -100, 100);
   /** Tak samo jak dom: plan po `tidyRaft`, gotowe części z tego planu i kadłub nie mocniejszy, niż pozwala pokład. */
   const isRaft = (b: unknown) => {

@@ -431,7 +431,11 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
    - Nowe dania to zupa rybna i gulasz myśliwski. Po ciepłym posiłku stamina przez kilka godzin wraca o ponad jedną trzecią szybciej.
    - Zapasy: sól z wody morskiej (tylko na heksie z brzegiem), solona ryba, suszone mięso, dżem, warzywa i dania w glinianych słoikach.
    - Piwniczka to pojemnik na 12 miejsc, w którym świeże jedzenie psuje się cztery razy wolniej.
-5. **v0.48.0: łączenie i rozbudowa budynków.** Dom postawiony przy domu łączy się z nim i da się przejść z jednego do drugiego. Okna i drzwi można wstawić osobno w ścianę gotowej bryły, także między dwoma pokojami. Budynki mogą być wyższe niż jedno piętro, więc da się zbudować wieżę, a na górę prowadzą też drabiny.
+5. **v0.48.0: łączenie i rozbudowa budynków (zrobione).**
+   - Dom ma do czterech poziomów. Na każdy prowadzą osobne schody albo drabina, która mieści się na jednym polu, więc da się zbudować wieżę (jest jej gotowy plan).
+   - Nowy dom stawiany obok stojącego dosuwa się do jego ściany. Wspólna ściana jest jedna, w planie są w niej drzwi, a podłogi obu domów są równe. Połączone domy liczą się razem jako schronienie.
+   - W gotową ścianę wstawia się drzwi albo okno bez otwierania planu, także między pokojami. Połowa materiałów wraca.
+   - Zamówienie właściciela: Dom postawiony przy domu łączy się z nim i da się przejść z jednego do drugiego. Okna i drzwi można wstawić osobno w ścianę gotowej bryły, także między dwoma pokojami. Budynki mogą być wyższe niż jedno piętro, więc da się zbudować wieżę, a na górę prowadzą też drabiny.
 6. **v0.49.0: łączenie tratw i chodzenie po pokładzie.** Dwie tratwy ustawione obok siebie można połączyć w jedną większą. Po dużej tratwie chodzi się także na morzu, łowi z niej ryby i rzuca włócznią.
 7. **v0.50.0: śmierć do wyboru.** Na początku nowej gry gracz wybiera zasadę (decyzja właściciela; utraty przytomności ma nie być):
    - **śmierć na stałe:** koniec gry, jak dotąd,

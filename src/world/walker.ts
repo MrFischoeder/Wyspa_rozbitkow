@@ -7,7 +7,8 @@ import { hostOf, type FieldItem } from "./fieldItems";
 import type { House, HousePlan, Place, Position } from "../game/state";
 import type { Point } from "./hex";
 import { climbable, isRuin } from "./ruins";
-import { createHome, siteProblem, THRESHOLD, type Home, type SiteProblem } from "./home";
+import { aligned } from "../game/joining";
+import { createHomes, siteProblem, THRESHOLD, type Home, type SiteProblem } from "./home";
 
 /** Metry na sekundę przy pełnym wychyleniu. Jeden heks to około 2,5 minuty marszu. */
 export const WALK_SPEED = 4;
@@ -29,7 +30,7 @@ export interface Block extends Point {
   raft?: number;
   /** Pojemnik gracza. Może stać w domu, także na piętrze. */
   store?: boolean;
-  level?: 0 | 1;
+  level?: Position["level"];
 }
 
 export type Obstacle = Block & { tree?: boolean; building?: boolean };
@@ -65,7 +66,7 @@ export interface Walker {
   /** Co przeszkadza w postawieniu domu. Numer pomija przebudowywany dom. */
   siteProblem(plan: HousePlan, place: Omit<Place, "zone">, except?: House): SiteProblem | null;
   /** Drzewa, skały i budowle wokół miejsca, do sprawdzenia, czy coś się tam zmieści. */
-  obstacles(place: Point, except?: { house?: House; raft?: number }): Obstacle[];
+  obstacles(place: Point, except?: { house?: House; joined?: readonly House[]; raft?: number }): Obstacle[];
   /** Czy w kole stoi inna budowla albo pojemnik z parteru. `counts` może pominąć część z nich. */
   blockAt(p: Point, radius: number, counts?: (o: Point) => boolean): boolean;
   /** Budowle gracza, na które nie da się wejść. */
@@ -139,7 +140,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     ...ruinsAt(place, 40).flatMap(({ guards }) => guards.map((o) => ({ ...o, building: true }))),
     ...around(place, 3).filter(isObstacle).map((o) => ({ x: o.x, z: o.z, radius: o.radius, tree: treeKinds.has(o.kind) })),
     ...blocks.filter((o) => (o.raft === undefined || o.raft !== except.raft) && !(o.store && except.house && homes.some((home) => home.house === except.house && home.distance(o) === 0))).map((o) => ({ ...o, building: true })),
-    ...homes.filter((home) => home.house !== except.house).flatMap(({ house }) => house.plan.rooms[0].map((cell) => ({ ...fromPlan(house.place, cellCenter(cell)), radius: ROOM * 0.75, building: true }))),
+    ...homes.filter((home) => home.house !== except.house && !except.joined?.includes(home.house)).flatMap(({ house }) => house.plan.rooms[0].map((cell) => ({ ...fromPlan(house.place, cellCenter(cell)), radius: ROOM * 0.75, building: true }))),
   ];
   const clearSpot = (from: Position, direction: Point, radius: number, near = 1.4) => {
     const facing = Math.atan2(direction.x, direction.z);
@@ -237,7 +238,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const doors = wallsOf(plan, level).filter(({ kind }) => kind === "door").map(({ edge }) => { const [a, b] = edgeEnds(edge); return fromPlan(place, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }); });
       const found = spiral(from, Math.atan2(direction.x, direction.z), radius + BODY + 0.1, 3, 0.25, (p) => {
         const at: Position = { ...p, level }, y = home.floorAt(at), pushed = home.push(at, radius - 0.1);
-        return y !== null && Math.abs(y - floor) < 0.05 && home.cellAt(p) !== plan.stairs?.cell && Math.hypot(pushed.x - p.x, pushed.z - p.z) < 0.01 &&
+        return y !== null && Math.abs(y - floor) < 0.05 && plan.stairs.every((rise) => rise?.cell !== home.cellAt(p)) && Math.hypot(pushed.x - p.x, pushed.z - p.z) < 0.01 &&
           doors.every((door) => Math.hypot(door.x - p.x, door.z - p.z) > radius + 1) && !blocks.some((o) => (o.level ?? 0) === level && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius);
       });
       return found && { ...found, ...(level && { level }) };
@@ -251,7 +252,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       return true;
     },
     setHouses(houses) {
-      homes = houses.map((house) => createHome(field, house));
+      homes = createHomes(field, houses);
       covered = new Set();
       covered = new Set(homes.flatMap((home) => around(home.house.place, 2).filter((item) => home.distance(item) < 0.6).map(({ id }) => id)));
     },
@@ -259,7 +260,11 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     restore: (ids) => { for (const id of ids) removed.delete(id); },
     homes: () => homes,
     footing: (p) => floorAt(p) ?? groundAt(p),
-    siteProblem: (plan, place, except) => siteProblem(field, plan, place, obstacles(place, { house: except })),
+    siteProblem: (plan, place, except) => {
+      const others = homes.map(({ house }) => house).filter((house) => house !== except);
+      // Równo ustawiony dom nie przeszkadza, bo nowy może się z nim połączyć.
+      return siteProblem(field, plan, place, obstacles(place, { house: except, joined: others.filter((house) => aligned(house.place, place)) }), others);
+    },
     obstacles,
     blockAt: (p, radius, counts = () => true) => blocks.some((o) => !o.level && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius && counts(o)),
     setBlocks: (next) => { blocks = next; },

@@ -1,6 +1,7 @@
 import type { ItemId } from "./data/items";
 import { WORK } from "./data/balance";
-import { cellCenter, cellUnder, costOf, isWeaker, madeOf, materialOf, piecesOf, pieceType, planProblem, ROOM, tidy, toPlan, type Piece } from "./plan";
+import { cellCenter, cellUnder, costOf, edgeKind, isWeaker, LEVELS, madeOf, materialOf, piecesOf, pieceType, planProblem, ROOM, tidy, toPlan, type Level, type Piece } from "./plan";
+import { join, refreshJoints, touches } from "./joining";
 import { craftWear } from "./crafting";
 import { needsList, total } from "./parts";
 import type { GameState, House, HousePlan, Place } from "./state";
@@ -50,6 +51,7 @@ export function placeHouse(state: GameState, plan: HousePlan, place: Omit<Place,
     if (state.site !== null) return "insideSite";
     if (planProblem(plan)) return "badPlan";
     turn.state.houses.push({ place: { zone: state.zone, x: place.x, z: place.z, turn: place.turn }, plan: tidy(plan), built: [] });
+    join(turn.state.houses, turn.state.houses.length - 1);
     turn.events.push({ type: "housePlanned" });
   });
 }
@@ -72,15 +74,40 @@ export function buildHouse(state: GameState, index: number): TurnResult {
       if (material !== "wood" && pieceType(kind, material) !== pieceType(kind)) made[id] = material;
     }
     remember(next, made);
+    takeWalls(turn, next, pieces);
     turn.events.push({ type: "housePiecesBuilt", count: pieces.length, left: missingPieces(next).length });
   });
+}
+
+/** Nowa ściana albo drzwi na styku domów zastępują ścianę sąsiada, bo wspólna ściana jest jedna. */
+function takeWalls(turn: TurnResult, house: House, pieces: readonly Piece[]): void {
+  const mine = pieces.filter(({ edge }) => edge);
+  if (!house.plan.joints || mine.length === 0) return;
+  for (const { level, edge, other } of touches(turn.state.houses, house)) {
+    const kind = edgeKind(other.house.plan, level, other.edge);
+    if (kind === null || kind === "open" || !mine.some((one) => one.level === level && one.edge === edge)) continue;
+    const next = other.house, id = `${kind}${level}:${other.edge}`, gone = piecesOf(next.plan).filter((piece) => piece.id === id && next.built.includes(id));
+    salvage(turn, next, gone);
+    next.plan = tidy({ ...next.plan, edges: next.plan.edges.map((kinds, i) => (i === level ? { ...kinds, [other.edge]: "open" as const } : kinds)) as HousePlan["edges"] });
+    keepPlanned(next);
+  }
+}
+/** Zostawia w spisie gotowych tylko te części, które są w planie. */
+function keepPlanned(house: House): void {
+  const kept = new Set(piecesOf(house.plan).map(({ id }) => id));
+  house.built = house.built.filter((id) => kept.has(id));
+  remember(house, Object.fromEntries(Object.entries(house.made ?? {}).filter(([id]) => kept.has(id))));
 }
 
 /** Pojemnik z piętra, którego podłoga znikła, ląduje na dole. */
 function settleStores({ state }: TurnResult, before: House, built: readonly string[]): void {
   for (const store of state.stores) {
     const cell = cellUnder(before.place, store);
-    if (store.level && before.plan.rooms[1].includes(cell) && !built.includes(`floor1:${cell}`)) delete store.level;
+    if (!store.level || !before.plan.rooms[store.level].includes(cell)) continue;
+    // Spada na najbliższą podłogę niżej.
+    const lower = LEVELS.filter((level) => level > 0 && level <= store.level! && built.includes(`floor${level}:${cell}`)).at(-1);
+    if (lower) store.level = lower;
+    else delete store.level;
   }
 }
 
@@ -102,11 +129,12 @@ export function changePlan(state: GameState, index: number, plan: HousePlan): Tu
     const house = turn.state.houses[index];
     if (!house || distanceToHouse(state, house) > BUILD_REACH) return "farFromHouse";
     if (planProblem(plan)) return "badPlan";
-    const before = piecesOf(house.plan), next = tidy(plan), kept = new Set(piecesOf(next).map(({ id }) => id));
+    const before = piecesOf(house.plan);
+    house.plan = tidy(plan);
+    join(turn.state.houses, index);
+    const kept = new Set(piecesOf(house.plan).map(({ id }) => id));
     salvage(turn, house, before.filter(({ id }) => house.built.includes(id) && !kept.has(id)));
-    house.plan = next;
-    house.built = house.built.filter((id) => kept.has(id));
-    remember(house, Object.fromEntries(Object.entries(house.made ?? {}).filter(([id]) => kept.has(id))));
+    for (const one of turn.state.houses) keepPlanned(one);
     settleStores(turn, state.houses[index]!, house.built);
     turn.events.push({ type: "housePlanned" });
   });
@@ -118,6 +146,31 @@ export function demolishHouse(state: GameState, index: number): TurnResult {
     if (!house || distanceToHouse(state, house) > BUILD_REACH) return "farFromHouse";
     salvage(turn, house, piecesOf(house.plan).filter(({ id }) => house.built.includes(id)));
     turn.state.houses.splice(index, 1);
+    refreshJoints(turn.state.houses);
+    for (const one of turn.state.houses) keepPlanned(one);
     settleStores(turn, house, []);
+  });
+}
+
+/** Wymienia jedną gotową ścianę, okno albo drzwi na coś innego, bez otwierania planu. */
+export function refit(state: GameState, index: number, level: Level, edge: string, kind: "wall" | "door" | "window"): TurnResult {
+  const house = state.houses[index], type = pieceType(kind, house && materialOf(house.plan));
+  return takeTurn(state, { work: type.work }, (turn) => {
+    const now = house && edgeKind(house.plan, level, edge);
+    if (!house || distanceToHouse(state, house) > BUILD_REACH) return "farFromHouse";
+    if (!now || now === kind || !house.built.includes(`${now}${level}:${edge}`)) return "badPlan";
+    const plan = tidy({ ...house.plan, edges: house.plan.edges.map((kinds, i) => (i === level ? { ...kinds, [edge]: kind } : kinds)) as HousePlan["edges"] });
+    // Bez jedynych drzwi nie da się wejść, a drabina musi mieć o co stać.
+    if (edgeKind(plan, level, edge) !== kind || planProblem(plan) || JSON.stringify(plan.stairs) !== JSON.stringify(house.plan.stairs)) return "badPlan";
+    for (const [id, count] of needsList(type.needs)) if (!spend(turn, id, count)) return "missingMaterials";
+    if (!useTool(turn, "hammer", craftWear("hammer", 1))) return "needsHammer";
+    const next = turn.state.houses[index]!, material = materialOf(plan), id = `${kind}${level}:${edge}`;
+    salvage(turn, house, piecesOf(house.plan).filter((piece) => piece.id === `${now}${level}:${edge}`));
+    next.plan = plan;
+    next.built.push(id);
+    if (material !== "wood") next.made = { ...next.made, [id]: material };
+    keepPlanned(next);
+    takeWalls(turn, next, piecesOf(plan).filter((piece) => piece.id === id));
+    turn.events.push({ type: "housePiecesBuilt", count: 1, left: missingPieces(next).length });
   });
 }

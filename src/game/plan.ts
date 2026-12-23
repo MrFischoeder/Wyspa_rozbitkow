@@ -1,5 +1,5 @@
 import { total, type PartType } from "./parts";
-import type { House, HousePlan, OtherMaterial, Position } from "./state";
+import type { Floors, House, HousePlan, OtherMaterial, Position, Rise } from "./state";
 
 // Plan domu: siatka pól, ściany na ich krawędziach i części, z których powstaje dom. Czysta geometria, bez zasad tury.
 
@@ -9,9 +9,12 @@ export const GRID = 5;
 export const ROOM = 3;
 export const STOREY = 2.7;
 
-export type Level = 0 | 1;
+export type Level = 0 | 1 | 2 | 3;
+/** Parter i trzy piętra. */
+export const LEVELS = [0, 1, 2, 3] as const satisfies readonly Level[];
+export const levelNames = ["Parter", "Piętro 1", "Piętro 2", "Piętro 3"] as const;
 export type EdgeKind = "wall" | "door" | "window" | "open" | "rail";
-export type PieceKind = "floor" | "wall" | "door" | "window" | "stairs" | "rail" | "roof";
+export type PieceKind = "floor" | "wall" | "door" | "window" | "stairs" | "ladder" | "rail" | "roof";
 /** Kierunki na planie: w górę, w prawo, w dół, w lewo. */
 export const ways = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
 
@@ -31,6 +34,7 @@ export const pieceTypes: Record<PieceKind, PartType> = {
   door: { name: "Drzwi", work: 15, needs: { plank: 4 } },
   window: { name: "Okno", work: 15, needs: { plank: 4 } },
   stairs: { name: "Schody", work: 30, needs: { plank: 6, wood: 1 } },
+  ladder: { name: "Drabina", work: 15, needs: { stick: 6, twine: 2 } },
   rail: { name: "Balustrada", work: 5, needs: { stick: 4 } },
   roof: { name: "Dach", work: 10, needs: { stick: 3, leaf: 3 } },
 };
@@ -98,17 +102,26 @@ export function edgeEnds(edge: string): [Position, Position] {
   return [a, across ? { x: a.x + ROOM, z: a.z } : { x: a.x, z: a.z + ROOM }];
 }
 
-export const emptyPlan = (): HousePlan => ({ rooms: [[], []], edges: [{}, {}], stairs: null });
+export const emptyPlan = (): HousePlan => ({ rooms: [[], [], [], []], edges: [{}, {}, {}, {}], stairs: [null, null, null, null] });
 const inside = (plan: HousePlan, level: Level, cell: number) => cell >= 0 && plan.rooms[level].includes(cell);
 export const allEdges: readonly string[] = [...new Set(Array.from({ length: GRID * GRID }, (_, cell) => [0, 1, 2, 3].map((way) => edgeOf(cell, way))).flat())];
+
+/** Schody, które wychodzą na ten poziom z dołu i zostawiają w podłodze dziurę. Drabina ma tylko klapę. */
+export function holeAt(plan: Pick<HousePlan, "stairs">, level: Level): Rise | null {
+  const rise = level > 0 ? plan.stairs[(level - 1) as Level] : null;
+  return rise && !rise.ladder ? rise : null;
+}
+export const jointOf = (level: Level, edge: string) => `${level}:${edge}`;
+/** Czy po drugiej stronie zewnętrznej krawędzi stoi sąsiedni dom. */
+export const isJoint = (plan: HousePlan, level: Level, edge: string) => plan.joints?.includes(jointOf(level, edge)) ?? false;
 
 /** Co stoi na krawędzi, gdy gracz niczego nie wybrał: na zewnątrz ściana, między pokojami przejście, wokół klatki schodowej balustrada. */
 function defaultEdge(plan: HousePlan, level: Level, edge: string): EdgeKind | null {
   const { before, after } = edgeParts(edge), a = inside(plan, level, before), b = inside(plan, level, after);
   if (!a && !b) return null;
   if (!a || !b) return "wall";
-  const { stairs } = plan;
-  if (level === 1 && stairs && (before === stairs.cell || after === stairs.cell)) return edge === edgeOf(stairs.cell, stairs.way) ? "open" : "rail";
+  const hole = holeAt(plan, level);
+  if (hole && (before === hole.cell || after === hole.cell)) return edge === edgeOf(hole.cell, hole.way) ? "open" : "rail";
   return "open";
 }
 export function edgeKind(plan: HousePlan, level: Level, edge: string): EdgeKind | null {
@@ -117,85 +130,101 @@ export function edgeKind(plan: HousePlan, level: Level, edge: string): EdgeKind 
 }
 const isOuter = (plan: HousePlan, level: Level, edge: string) => { const { before, after } = edgeParts(edge); return inside(plan, level, before) !== inside(plan, level, after); };
 
-/** Czy schody się tu zmieszczą: przed nimi i za nimi musi być pokój. */
-const stairsFit = (plan: HousePlan, cell: number, way: number) => [cell, neighbour(cell, way), neighbour(cell, (way + 2) % 4)].every((one) => inside(plan, 0, one));
+/** Czy schody albo drabina się tu zmieszczą. Schody chcą pokoju przed sobą i za sobą, a drabina pełnej ściany. */
+function riseFits(plan: HousePlan, level: Level, { cell, way, ladder }: Rise): boolean {
+  if (level === 3) return false;
+  const free = (one: number) => inside(plan, level, one) && one !== holeAt(plan, level)?.cell;
+  return ladder ? free(cell) && edgeKind(plan, level, edgeOf(cell, way)) === "wall" : [cell, neighbour(cell, way), neighbour(cell, (way + 2) % 4)].every(free);
+}
 
 /** Usuwa z planu to, co straciło sens po zmianie: piętro bez parteru, ściany w powietrzu, schody donikąd. */
 export function tidy(plan: HousePlan): HousePlan {
-  const sorted = (cells: readonly number[]) => [...new Set(cells)].sort((a, b) => a - b);
-  const ground = sorted(plan.rooms[0]), stairs = plan.stairs && stairsFit(plan, plan.stairs.cell, plan.stairs.way) ? { cell: plan.stairs.cell, way: plan.stairs.way } : null;
-  const upper = sorted([...plan.rooms[1].filter((cell) => ground.includes(cell)), ...(stairs ? [stairs.cell, neighbour(stairs.cell, stairs.way)] : [])]);
-  const next: HousePlan = { rooms: [ground, upper], edges: [{}, {}], stairs, ...(plan.material && { material: plan.material }) };
-  for (const level of [0, 1] as const) for (const edge of allEdges) {
-    const kind = plan.edges[level][edge], usual = defaultEdge(next, level, edge);
-    if (kind === undefined || usual === null || kind === usual) continue;
-    // Przy schodach zostaje tylko wyjście na piętro, a w powietrze nie prowadzą żadne drzwi.
-    if (level === 1 && stairs && edge === edgeOf(stairs.cell, stairs.way)) continue;
-    if (level === 1 && (usual === "wall" || usual === "rail") && (kind === "door" || kind === "open")) continue;
-    if (kind === "rail" && !(level === 1 && usual === "wall")) continue;
-    next.edges[level][edge] = kind;
+  const next: HousePlan = { ...emptyPlan(), ...(plan.material && { material: plan.material }) };
+  for (const level of LEVELS) {
+    const below = level > 0 ? ((level - 1) as Level) : null, rise = below === null ? null : next.stairs[below];
+    const wanted = [...plan.rooms[level], ...(rise ? [rise.cell, ...(rise.ladder ? [] : [neighbour(rise.cell, rise.way)])] : [])];
+    next.rooms[level] = [...new Set(wanted)].filter((cell) => below === null || next.rooms[below].includes(cell)).sort((a, b) => a - b);
+    const joints = plan.joints?.filter((name) => name.startsWith(`${level}:`) && isOuter(next, level, name.slice(2))) ?? [];
+    if (joints.length) next.joints = [...(next.joints ?? []), ...joints.sort()];
+    const hole = holeAt(next, level);
+    for (const edge of allEdges) {
+      const kind = plan.edges[level][edge], usual = defaultEdge(next, level, edge), joined = isJoint(next, level, edge);
+      if (kind === undefined || usual === null || kind === usual) continue;
+      // Przy schodach zostaje tylko wyjście na piętro, a w powietrze nie prowadzą żadne drzwi.
+      if (hole && edge === edgeOf(hole.cell, hole.way)) continue;
+      if (level > 0 && !joined && (usual === "wall" || usual === "rail") && (kind === "door" || kind === "open")) continue;
+      if (kind === "rail" && !(level > 0 && usual === "wall")) continue;
+      next.edges[level][edge] = kind;
+    }
+    const up = plan.stairs[level];
+    if (up && riseFits(next, level, up)) next.stairs[level] = { cell: up.cell, way: up.way, ...(up.ladder && { ladder: true }) };
   }
   return next;
 }
 
-/** Dodaje albo usuwa pokój. Piętro może stać tylko nad parterem. */
+/** Dodaje albo usuwa pokój. Piętro może stać tylko nad niższym poziomem. */
 export function setRoom(plan: HousePlan, level: Level, cell: number, on: boolean): HousePlan {
-  const rooms: HousePlan["rooms"] = [[...plan.rooms[0]], [...plan.rooms[1]]], { stairs } = plan;
-  rooms[level] = on ? [...rooms[level], cell] : rooms[level].filter((one) => one !== cell);
+  const rooms = plan.rooms.map((cells, i) => (i !== level ? [...cells] : on ? [...cells, cell] : cells.filter((one) => one !== cell))) as HousePlan["rooms"];
   // Usunięcie pokoju przy schodach na piętrze zabiera też schody.
-  const lost = !on && stairs && (cell === stairs.cell || (level === 1 && cell === neighbour(stairs.cell, stairs.way)));
+  const lost = (rise: Rise, at: number) => !on && ((cell === rise.cell && (at === level || at === level - 1)) || (at === level - 1 && !rise.ladder && cell === neighbour(rise.cell, rise.way)));
+  const stairs = plan.stairs.map((rise, at) => (rise && lost(rise, at) ? null : rise)) as HousePlan["stairs"];
   // Okno, za którym powstał pokój, staje się przejściem. Drzwi zostają.
-  const edges = plan.edges.map((kinds, i) => Object.fromEntries(Object.entries(kinds).filter(([edge, kind]) => !(on && i === level && kind === "window" && [0, 1, 2, 3].some((way) => edgeOf(cell, way) === edge && inside(plan, level, neighbour(cell, way)) && !inside(plan, level, cell)))))) as HousePlan["edges"];
-  return tidy({ ...plan, rooms, edges, stairs: lost ? null : stairs });
+  const opened = (edge: string, kind: EdgeKind) => on && kind === "window" && [0, 1, 2, 3].some((way) => edgeOf(cell, way) === edge && inside(plan, level, neighbour(cell, way)));
+  const edges = plan.edges.map((kinds, i) => Object.fromEntries(Object.entries(kinds).filter(([edge, kind]) => !(i === level && opened(edge, kind))))) as HousePlan["edges"];
+  return tidy({ ...plan, rooms, edges, stairs });
 }
 
 /** Stawia ścianę, drzwi albo okno, a drugie dotknięcie to cofa. Na skraju piętra zamiast ściany może być balustrada. */
 export function toggleEdge(plan: HousePlan, level: Level, edge: string, tool: "wall" | "door" | "window"): HousePlan {
   const now = edgeKind(plan, level, edge);
   if (now === null) return plan;
-  const outer = isOuter(plan, level, edge), blank = outer ? (level === 1 ? "rail" : "open") : "open";
+  const outer = isOuter(plan, level, edge), blank = outer && level > 0 && !isJoint(plan, level, edge) ? "rail" : "open";
   const next = now !== tool ? tool : tool === "wall" ? blank : outer ? "wall" : "open";
   return tidy({ ...plan, edges: plan.edges.map((edges, i) => (i === level ? { ...edges, [edge]: next } : edges)) as HousePlan["edges"] });
 }
 
-/** Stawia schody, przy kolejnych dotknięciach obraca je, a na końcu usuwa. */
-export function toggleStairs(plan: HousePlan, cell: number): HousePlan {
-  const from = plan.stairs?.cell === cell ? plan.stairs.way + 1 : 0;
-  const way = [0, 1, 2, 3].find((one) => one >= from && stairsFit(plan, cell, one));
-  return tidy({ ...plan, stairs: way === undefined ? null : { cell, way } });
+/** Stawia schody albo drabinę, przy kolejnych dotknięciach obraca je, a na końcu usuwa. */
+export function toggleRise(plan: HousePlan, level: Level, cell: number, ladder = false): HousePlan {
+  const now = plan.stairs[level], from = now?.cell === cell && !!now.ladder === ladder ? now.way + 1 : 0, rise = (way: number): Rise => ({ cell, way, ...(ladder && { ladder: true as const }) });
+  const way = [0, 1, 2, 3].find((one) => one >= from && riseFits(plan, level, rise(one)));
+  return tidy({ ...plan, stairs: plan.stairs.map((one, i) => (i !== level ? one : way === undefined ? null : rise(way))) as Floors<Rise | null> });
 }
 
 export const wallsOf = (plan: HousePlan, level: Level) => allEdges.flatMap((edge) => { const kind = edgeKind(plan, level, edge); return kind && kind !== "open" ? [{ edge, kind }] : []; });
 /** Pola przykryte dachem na danym poziomie. */
-export const roofCells = (plan: HousePlan, level: Level) => plan.rooms[level].filter((cell) => level === 1 || !plan.rooms[1].includes(cell));
+export const roofCells = (plan: HousePlan, level: Level) => plan.rooms[level].filter((cell) => level === 3 || !plan.rooms[(level + 1) as Level].includes(cell));
+/** Nazwa części, którą wchodzi się z tego poziomu wyżej. */
+export const riseId = (level: Level, { cell, way, ladder }: Rise) => `${ladder ? "ladder" : "stairs"}${way}:${cell}${level ? `@${level}` : ""}`;
 
 /** Wszystkie części domu w kolejności budowania. */
 export function piecesOf(plan: HousePlan): Piece[] {
   const pieces: Piece[] = [];
   const add = (kind: PieceKind, level: Level, cell: number, edge?: string) => pieces.push({ id: `${kind}${level}:${edge ?? cell}`, kind, level, cell, ...(edge !== undefined && { edge }) });
-  for (const level of [0, 1] as const) {
+  for (const level of LEVELS) {
+    const hole = holeAt(plan, level), rise = plan.stairs[level];
     // Nad schodami nie ma podłogi.
-    for (const cell of plan.rooms[level]) if (level === 0 || cell !== plan.stairs?.cell) add("floor", level, cell);
+    for (const cell of plan.rooms[level]) if (cell !== hole?.cell) add("floor", level, cell);
     for (const { edge, kind } of wallsOf(plan, level)) add(kind as PieceKind, level, Math.max(edgeParts(edge).before, edgeParts(edge).after), edge);
-    if (level === 0 && plan.stairs) pieces.push({ id: `stairs${plan.stairs.way}:${plan.stairs.cell}`, kind: "stairs", level, cell: plan.stairs.cell });
+    if (rise) pieces.push({ id: riseId(level, rise), kind: rise.ladder ? "ladder" : "stairs", level, cell: rise.cell });
   }
-  for (const level of [0, 1] as const) for (const cell of roofCells(plan, level)) add("roof", level, cell);
+  for (const level of LEVELS) for (const cell of roofCells(plan, level)) add("roof", level, cell);
   return pieces;
 }
 
 export const costOf = (pieces: readonly Piece[], material?: HouseMaterial) => total(pieces.map(({ kind }) => pieceType(kind, material)));
 
-type Spot = { level: Level; cell: number };
+export type Spot = { level: Level; cell: number };
 /** Pola, na które można przejść z danego, gdy `open` przepuszcza przez krawędź. Schody łączą oba poziomy. */
-function onward(plan: HousePlan, { level, cell }: Spot, open: (level: Level, edge: string) => boolean): Spot[] {
-  const { stairs } = plan, found: Spot[] = [];
-  if (stairs?.cell === cell) found.push({ level: level === 0 ? 1 : 0, cell });
+export function onward(plan: HousePlan, { level, cell }: Spot, open: (level: Level, edge: string) => boolean): Spot[] {
+  const up = plan.stairs[level], down = level > 0 ? plan.stairs[(level - 1) as Level] : null, found: Spot[] = [];
+  if (up?.cell === cell) found.push({ level: (level + 1) as Level, cell });
+  if (down?.cell === cell) found.push({ level: (level - 1) as Level, cell });
+  // Na schody wchodzi się tylko od dołu, a schodzi na piętro tylko u góry. Drabina nikomu nie przeszkadza.
+  const steps = [...(up && !up.ladder ? [{ cell: up.cell, along: (up.way + 2) % 4 }] : []), ...(down && !down.ladder ? [{ cell: down.cell, along: down.way }] : [])];
   for (let way = 0; way < 4; way++) {
     const next = neighbour(cell, way);
     if (!inside(plan, level, next) || !open(level, edgeOf(cell, way))) continue;
-    // Na schody wchodzi się tylko od dołu, a schodzi na piętro tylko u góry.
-    const along = stairs && (level === 0 ? (stairs.way + 2) % 4 : stairs.way);
-    if (stairs && ((cell === stairs.cell && way !== along) || (next === stairs.cell && way !== (along! + 2) % 4))) continue;
+    if (steps.some((one) => (cell === one.cell && way !== one.along) || (next === one.cell && way !== (one.along + 2) % 4))) continue;
     found.push({ level, cell: next });
   }
   return found;
@@ -211,10 +240,13 @@ export type PlanProblem = "noRooms" | "noDoor" | "noStairs";
 export function planProblem(plan: HousePlan): PlanProblem | null {
   if (plan.rooms[0].length === 0) return "noRooms";
   const passable = (level: Level, edge: string) => { const kind = edgeKind(plan, level, edge); return kind === "open" || kind === "door"; };
-  const starts = plan.rooms[0].filter((cell) => [0, 1, 2, 3].some((way) => !inside(plan, 0, neighbour(cell, way)) && passable(0, edgeOf(cell, way)) && (cell !== plan.stairs?.cell || way === (plan.stairs.way + 2) % 4)));
-  const reached = flood(plan, starts.map((cell) => ({ level: 0 as const, cell })), passable);
-  if (plan.rooms[0].some((cell) => !reached.some((one) => one.level === 0 && one.cell === cell))) return "noDoor";
-  return plan.rooms[1].some((cell) => !reached.some((one) => one.level === 1 && one.cell === cell)) ? "noStairs" : null;
+  // Wejść można z dworu na parter, a na każdy poziom z sąsiedniego domu.
+  const starts = LEVELS.flatMap((level) => plan.rooms[level].filter((cell) => [0, 1, 2, 3].some((way) => {
+    const edge = edgeOf(cell, way), steps = plan.stairs[level];
+    return !inside(plan, level, neighbour(cell, way)) && (level === 0 || isJoint(plan, level, edge)) && passable(level, edge) && (!steps || steps.ladder || cell !== steps.cell || way === (steps.way + 2) % 4);
+  })).map((cell) => ({ level, cell })));
+  const reached = flood(plan, starts, passable), missed = (level: Level) => plan.rooms[level].some((cell) => !reached.some((one) => one.level === level && one.cell === cell));
+  return missed(0) ? "noDoor" : missed(1) || missed(2) || missed(3) ? "noStairs" : null;
 }
 
 /** Punkt mapy we współrzędnych planu i z powrotem. */
@@ -232,26 +264,13 @@ export function cellUnder(place: Position & { turn: number }, p: Position): numb
   return cellAt(Math.floor(local.x / ROOM + GRID / 2), Math.floor(local.z / ROOM + GRID / 2));
 }
 
-/** Jak dobrze dom osłania miejsce: `closed` to pokój z dachem, do którego zwierzę nie wejdzie, `frail` to taki sam ze ścianą z liści, a `roofed` to sam dach nad głową. */
-export type Cover = "closed" | "frail" | "roofed";
-export function coverAt(house: House, level: Level, cell: number): Cover | null {
-  const { plan } = house, built = new Set(house.built), has = (id: string) => built.has(id);
-  const roofed = ({ level, cell }: Spot) => has(`roof1:${cell}`) || (level === 0 && (has(`roof0:${cell}`) || has(`floor1:${cell}`)));
-  if (!inside(plan, level, cell) || !roofed({ level, cell })) return null;
-  const barrier = (level: Level, edge: string) => { const kind = edgeKind(plan, level, edge); return kind !== null && kind !== "open" && has(`${kind}${level}:${edge}`); };
-  const rooms = flood(plan, [{ level, cell }], (level, edge) => !barrier(level, edge));
-  // Na piętro bez schodów i tak nic nie wskoczy, więc na zewnątrz liczą się tylko ściany parteru.
-  const sealed = rooms.every((room) => roofed(room) && (room.level === 1 || [0, 1, 2, 3].every((way) => inside(plan, 0, neighbour(room.cell, way)) || barrier(0, edgeOf(room.cell, way)))));
-  if (!sealed) return "roofed";
-  // Liczą się tylko ściany, za którymi jest dwór.
-  const weak = rooms.some((room) => room.level === 0 && [0, 1, 2, 3].some((way) => { const edge = edgeOf(room.cell, way); return !inside(plan, 0, neighbour(room.cell, way)) && madeOf(house, `${edgeKind(plan, 0, edge)}0:${edge}`) === "palm"; }));
-  return weak ? "frail" : "closed";
-}
-
 const cells = (left: number, top: number, width: number, height: number) => Array.from({ length: width * height }, (_, i) => cellAt(left + (i % width), top + Math.floor(i / width)));
+const ready = (rooms: number[][], edges: Record<string, EdgeKind>[], stairs: (Rise | null)[] = []): HousePlan =>
+  tidy({ rooms: LEVELS.map((level) => rooms[level] ?? []) as HousePlan["rooms"], edges: LEVELS.map((level) => edges[level] ?? {}) as HousePlan["edges"], stairs: LEVELS.map((level) => stairs[level] ?? null) as HousePlan["stairs"] });
 /** Gotowe plany, od których można zacząć. */
 export const templates: readonly { name: string; plan: HousePlan }[] = [
-  { name: "Chatka", plan: tidy({ rooms: [cells(2, 2, 1, 1), []], edges: [{ "h2,3": "door", "v3,2": "window" }, {}], stairs: null }) },
-  { name: "Dom", plan: tidy({ rooms: [cells(1, 1, 2, 2), []], edges: [{ "h1,3": "door", "h2,3": "window", "v1,1": "window", "h2,1": "window" }, {}], stairs: null }) },
-  { name: "Z piętrem", plan: tidy({ rooms: [cells(1, 1, 3, 2), cells(1, 1, 3, 2)], edges: [{ "h2,3": "door", "h1,3": "window", "h3,3": "window", "v4,2": "window" }, { "h1,3": "window", "h2,3": "rail", "h3,3": "window", "v1,2": "window" }], stairs: { cell: cellAt(2, 1), way: 1 } }) },
+  { name: "Chatka", plan: ready([cells(2, 2, 1, 1)], [{ "h2,3": "door", "v3,2": "window" }]) },
+  { name: "Dom", plan: ready([cells(1, 1, 2, 2)], [{ "h1,3": "door", "h2,3": "window", "v1,1": "window", "h2,1": "window" }]) },
+  { name: "Z piętrem", plan: ready([cells(1, 1, 3, 2), cells(1, 1, 3, 2)], [{ "h2,3": "door", "h1,3": "window", "h3,3": "window", "v4,2": "window" }, { "h1,3": "window", "h2,3": "rail", "h3,3": "window", "v1,2": "window" }], [{ cell: cellAt(2, 1), way: 1 }]) },
+  { name: "Wieża", plan: ready([cells(2, 2, 1, 1), cells(2, 2, 1, 1), cells(2, 2, 1, 1)], [{ "h2,3": "door" }, { "h2,3": "window" }, { "h2,2": "window", "h2,3": "window", "v2,2": "window", "v3,2": "window" }], [{ cell: cellAt(2, 2), way: 0, ladder: true }, { cell: cellAt(2, 2), way: 1, ladder: true }]) },
 ];

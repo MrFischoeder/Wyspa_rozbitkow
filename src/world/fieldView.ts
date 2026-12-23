@@ -411,9 +411,11 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       if ((houses.length || onRuin) && !under && !ship) {
         // Próg i schodki przed drzwiami postać pokonuje płynnie.
         const gap = y - stood;
-        if (Math.abs(gap) < 2.2 && Math.abs(gap) > 0.04) y = stood + gap * Math.min(1, dt * 12);
-        camp.upstairs(player.level === 1 || !houses.some(({ home }) => home.cellAt(player) >= 0 && home.floorAt(player) !== null));
-        for (const { home, made } of houses) made.reveal(home.cellAt(player) >= 0 && home.floorAt(player) !== null ? player : null, yaw);
+        if (Math.abs(gap) < 2.9 && Math.abs(gap) > 0.04) y = stood + gap * Math.min(1, dt * 12);
+        camp.upstairs(Boolean(player.level) || !houses.some(({ home }) => home.cellAt(player) >= 0 && home.floorAt(player) !== null));
+        const inside = houses.find(({ home }) => home.cellAt(player) >= 0 && home.floorAt(player) !== null)?.home;
+        // Połączone domy odsłaniają się razem.
+        for (const { home, made } of houses) made.reveal(inside && (home === inside || (inside.house.plan.joints && home.house.plan.joints && home.base === inside.base && home.distance(player) < 12)) ? player : null, yaw);
       }
       stood = y;
       // Na głębokiej wodzie postać płynie po powierzchni.

@@ -1,4 +1,4 @@
-import { allEdges, cellAt, costOf, edgeKind, edgeOf, edgeParts, emptyPlan, GRID, houseMaterials, isWeaker, materialIds, materialOf, piecesOf, planProblem, setRoom, templates, toggleEdge, toggleStairs, withMaterial, type Level, type PlanProblem } from "../game/plan";
+import { allEdges, cellAt, costOf, edgeKind, edgeOf, edgeParts, emptyPlan, GRID, holeAt, houseMaterials, levelNames, isWeaker, materialIds, materialOf, piecesOf, planProblem, setRoom, templates, toggleEdge, toggleRise, withMaterial, type Level, type PlanProblem } from "../game/plan";
 import type { House, HousePlan } from "../game/state";
 import { CELL, PAD, type Sheet, type Touch } from "./planner";
 
@@ -7,9 +7,10 @@ const hints: Record<string, string> = {
   wall: "Dotknij krawędzi pola. Drugie dotknięcie usuwa ścianę.",
   door: "Dotknij ściany, w której mają być drzwi.",
   window: "Dotknij ściany, w której ma być okno.",
-  stairs: "Dotknij pola na parterze. Kolejne dotknięcia obracają schody. Potrzebują pokoju z przodu i z tyłu.",
+  stairs: "Dotknij pola. Kolejne dotknięcia obracają schody. Potrzebują pokoju z przodu i z tyłu.",
+  ladder: "Dotknij pola przy pełnej ścianie. Drabina zmieści się nawet w najmniejszej wieży.",
 };
-const problems: Record<PlanProblem, string> = { noRooms: "Zaznacz pokoje albo wybierz gotowy plan.", noDoor: "Do któregoś pokoju nie da się wejść. Dodaj drzwi.", noStairs: "Na piętro nie da się wejść. Dodaj schody albo drzwi." };
+const problems: Record<PlanProblem, string> = { noRooms: "Zaznacz pokoje albo wybierz gotowy plan.", noDoor: "Do któregoś pokoju nie da się wejść. Dodaj drzwi.", noStairs: "Na piętro nie da się wejść. Dodaj schody, drabinę albo drzwi." };
 
 export interface HouseActions {
   /** Gotowy plan. Przy przebudowie `house` to stojący dom. */
@@ -30,22 +31,26 @@ export function houseSheets(actions: HouseActions): (standing: House | null) => 
       look: "house",
       cols: GRID,
       rows: GRID,
-      tools: [["room", "⬛", "Pokój"], ["wall", "🧱", "Ściana"], ["door", "🚪", "Drzwi"], ["window", "🪟", "Okno"], ["stairs", "🪜", "Schody"]],
-      levels: ["Parter", "Piętro"],
+      tools: [["room", "⬛", "Pokój"], ["wall", "🧱", "Ściana"], ["door", "🚪", "Drzwi"], ["window", "🪟", "Okno"], ["stairs", "📶", "Schody"], ["ladder", "🪜", "Drabina"]],
+      levels: levelNames,
       choices: () => materialIds.map((id) => ({ ...houseMaterials[id], on: materialOf(plan) === id, use: () => { plan = withMaterial(plan, id); } })),
       templates: [...templates.map(({ name, plan: ready }) => ({ name, use: () => { plan = withMaterial(ready, materialOf(plan)); } })), { name: "Wyczyść", use: () => { plan = withMaterial(emptyPlan(), materialOf(plan)); } }],
-      hint: (tool, level) => (level === 1 && tool === "room" ? "Piętro może stać tylko nad parterem. Zaznacz pola nad jasnym obrysem." : hints[tool]!),
+      hint: (tool, level) => (level > 0 && tool === "room" ? "Piętro może stać tylko nad niższym poziomem. Zaznacz pola nad jasnym obrysem." : hints[tool]!),
       draw(put, floor) {
         const level = floor as Level;
         for (let cell = 0; cell < GRID * GRID; cell++) {
-          const c = cell % GRID, r = Math.floor(cell / GRID), used = plan.rooms[level].includes(cell), below = level === 1 && plan.rooms[0].includes(cell);
+          const c = cell % GRID, r = Math.floor(cell / GRID), used = plan.rooms[level].includes(cell), below = level > 0 && plan.rooms[(level - 1) as Level].includes(cell);
           put("rect", { x: at(c) + 1, y: at(r) + 1, width: CELL - 2, height: CELL - 2, rx: 4, class: used ? "room" : below ? "below" : "empty", "data-cell": cell });
         }
-        if (plan.stairs && plan.rooms[level].includes(plan.stairs.cell)) {
-          const { cell, way } = plan.stairs, transform = `translate(${at(cell % GRID) + CELL / 2} ${at(Math.floor(cell / GRID)) + CELL / 2}) rotate(${way * 90})`;
+        const mark = (cell: number, way: number) => `translate(${at(cell % GRID) + CELL / 2} ${at(Math.floor(cell / GRID)) + CELL / 2}) rotate(${way * 90})`;
+        for (const rise of [plan.stairs[level], holeAt(plan, level)]) if (rise && !rise.ladder) {
+          const transform = mark(rise.cell, rise.way);
           for (let i = -2; i <= 2; i++) put("path", { d: `M-20 ${i * 10}H20`, transform, class: "step" });
           put("path", { d: "M0 24V-24M-9 -14L0 -24L9 -14", transform, class: "arrow" });
         }
+        const up = plan.stairs[level], down = level > 0 ? plan.stairs[(level - 1) as Level] : null;
+        if (down?.ladder) put("path", { d: "M-11 -24H11V-10H-11Z", transform: mark(down.cell, down.way), class: "step" });
+        if (up?.ladder) put("path", { d: "M-9 -25V-7M9 -25V-7M-9 -21H9M-9 -16H9M-9 -11H9", transform: mark(up.cell, up.way), class: "arrow" });
         for (const edge of allEdges) {
           const kind = edgeKind(plan, level, edge);
           if (!kind || kind === "open") continue;
@@ -63,8 +68,8 @@ export function houseSheets(actions: HouseActions): (standing: House | null) => 
           plan = setRoom(plan, level, cell, on);
           return on;
         }
-        if (tool === "stairs") {
-          if (cell >= 0) plan = toggleStairs(plan, cell);
+        if (tool === "stairs" || tool === "ladder") {
+          if (cell >= 0) plan = toggleRise(plan, level, cell, tool === "ladder");
           return;
         }
         // Najbliższa krawędź, także gdy palec trafi trochę poza siatkę.

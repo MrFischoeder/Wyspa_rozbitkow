@@ -4,7 +4,8 @@ import { zoneCenter, zones } from "../src/game/data/zones";
 import { openSeaAt, wrecks } from "../src/game/data/wrecks";
 import { sites } from "../src/game/data/sites";
 import type { BuildingId } from "../src/game/data/recipes";
-import { templates } from "../src/game/plan";
+import { placeHouse } from "../src/game/house";
+import { piecesOf, templates } from "../src/game/plan";
 import { SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import { wait } from "../src/game/actions";
 import { newGame, type GameState } from "../src/game/state";
@@ -961,6 +962,47 @@ test("wpław też można zanurkować i wypłynąć kawałek dalej", async ({ pag
   await expect(body).toHaveAttribute("data-dive", "", { timeout: 40_000 });
   await expect(body).toHaveAttribute("data-swimming", "true");
   await expect(page.locator("#notice")).toContainText("Brzeg na");
+  expect(errors).toEqual([]);
+});
+
+test("wieża z drabinami i dwa połączone domy", async ({ page }, info) => {
+  const errors = collectErrors(page), shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
+  const walker = createWalker(field, items), tower = templates[3]!.plan, hut = templates[0]!.plan;
+  let place = { zone: 0, x: 0, z: 0, turn: 0 };
+  search: for (let x = zoneCenter(0).x - 120; x < zoneCenter(0).x + 120; x += 4) for (let z = -120; z < 120; z += 4) {
+    place = { zone: 0, x, z, turn: 0 };
+    walker.setHouses([]);
+    if (walker.siteProblem(tower, place)) continue;
+    walker.setHouses([{ place, plan: tower, built: piecesOf(tower).map(({ id }) => id) }]);
+    if (!walker.siteProblem(hut, { ...place, x: x + 3 })) break search;
+  }
+  // Wieża i chatka stoją przy sobie. Wspólną ścianę ma chatka, a drzwi w niej prowadzą do wieży.
+  const houses = [{ place, plan: tower, built: piecesOf(tower).map(({ id }) => id) }];
+  const planned = placeHouse({ ...newGame(7), position: { x: place.x, z: place.z }, houses }, hut, { ...place, x: place.x + 3 }).state.houses.map((house) => ({ ...house, built: piecesOf(house.plan).map(({ id }) => id) }));
+  await resume(page, { position: { x: place.x, z: place.z - 0.8 }, minute: 600, weather: "sunny", houses: planned, inventory: [{ id: "plank", quantity: 8 }, { id: "hammer", quantity: 1 }] });
+  const action = page.locator("#action");
+  await expect(action).toContainText("Wejdź");
+  await expect(action).toContainText("piętro 1");
+  await page.waitForTimeout(800);
+  await shot("drabina");
+  await action.click();
+  await expect(action).toContainText("Zejdź");
+  await page.waitForTimeout(800);
+  await shot("wieza-pietro");
+  await action.click();
+  await expect(action).toContainText("Wejdź");
+  // Z tylnej ściany chatki da się zrobić okno bez otwierania planu.
+  await resume(page, { position: { x: place.x + 3, z: place.z - 0.9 }, minute: 600, weather: "sunny", houses: planned, inventory: [{ id: "plank", quantity: 8 }, { id: "hammer", quantity: 1 }] });
+  await book(page);
+  await page.getByRole("button", { name: "Obóz" }).click();
+  await expect(page.locator("#panel")).toContainText("Ściana obok ciebie");
+  await shot("sciana-obok");
+  await page.locator('[data-key="refit-window"]').click();
+  await expect(page.locator("#log")).toContainText("Dom gotowy", { timeout: 45_000 });
+  await carries(page, "plank", 6);
+  await resume(page, { position: { x: place.x + 1.5 + Math.sin((200 * Math.PI) / 180) * 9, z: place.z + Math.cos((200 * Math.PI) / 180) * 9 }, minute: 600, weather: "sunny", houses: planned });
+  await page.waitForTimeout(1200);
+  await shot("polaczone-domy");
   expect(errors).toEqual([]);
 });
 

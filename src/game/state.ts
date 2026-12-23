@@ -23,17 +23,23 @@ export interface Position {
   x: number;
   z: number;
   /** Piętro domu, na którym stoi gracz. Brak oznacza ziemię albo parter. */
-  level?: 0 | 1;
+  level?: 0 | 1 | 2 | 3;
 }
 
-/** Plan domu na siatce pól, patrz `plan.ts`. Pierwsza pozycja to parter, druga piętro. */
+/** Coś dla każdego z czterech poziomów domu, od parteru. */
+export type Floors<T> = [T, T, T, T];
+/** Schody albo drabina na wyższy poziom: pole i kierunek, w którym prowadzą schody, a przy drabinie ściana, o którą stoi. */
+export interface Rise { cell: number; way: number; ladder?: true }
+/** Plan domu na siatce pól, patrz `plan.ts`. */
 export type OtherMaterial = "palm" | "bamboo" | "brick";
 export interface HousePlan {
-  rooms: [number[], number[]];
+  rooms: Floors<number[]>;
   /** Tylko krawędzie inne niż zwykle, czyli ściana na zewnątrz i przejście między pokojami. */
-  edges: [Record<string, EdgeKind>, Record<string, EdgeKind>];
-  /** Pole ze schodami i kierunek, w którym prowadzą do góry. */
-  stairs: { cell: number; way: number } | null;
+  edges: Floors<Record<string, EdgeKind>>;
+  /** Jak się wchodzi z danego poziomu wyżej. Na ostatnim zawsze null. */
+  stairs: Floors<Rise | null>;
+  /** Krawędzie, za którymi stoi sąsiedni dom, jako "poziom:krawędź". Pilnuje ich `joining.ts`. */
+  joints?: string[];
   /** Z czego mają powstać ściany i podłogi. Brak oznacza deski. */
   material?: OtherMaterial;
 }

@@ -1,5 +1,6 @@
-import { cellCenter, cellUnder, edgeEnds, edgeKind, edgeOf, fromPlan, neighbour, ROOM, STOREY, toPlan, wallsOf, type Level } from "../game/plan";
-import type { House, HousePlan, Place, Position } from "../game/state";
+import { aligned, beside, overlaps } from "../game/joining";
+import { cellCenter, cellUnder, edgeEnds, edgeKind, edgeOf, fromPlan, LEVELS, neighbour, riseId, ROOM, STOREY, toPlan, wallsOf, type Level } from "../game/plan";
+import type { House, HousePlan, Place, Position, Rise } from "../game/state";
 import type { Ground } from "./field";
 import type { Point } from "./hex";
 
@@ -48,51 +49,84 @@ const distanceTo = (plan: HousePlan, place: Spot, p: Point) => {
 
 export type SiteProblem = "steep" | "water" | "edge" | "tree" | "rock" | "building";
 /** Czy dom zmieści się w tym miejscu. Małe rzeczy na ziemi nie przeszkadzają. */
-export function siteProblem(field: Ground, plan: HousePlan, place: Spot, obstacles: readonly (Point & { radius: number; tree?: boolean; building?: boolean })[]): SiteProblem | null {
+export function siteProblem(field: Ground, plan: HousePlan, place: Spot, obstacles: readonly (Point & { radius: number; tree?: boolean; building?: boolean })[], neighbours: readonly House[] = []): SiteProblem | null {
   const spots = plan.rooms[0].flatMap(corners).map((p) => fromPlan(place, p));
   if (spots.some((p) => field.margin(p) < field.inset + 1)) return "edge";
   const { base, lowest } = levelGround(field, plan, place);
   if (lowest < 0.25) return "water";
+  const near = neighbours.filter((one) => aligned(one.place, place));
+  if (near.some((one) => overlaps(one, { place: { ...place, zone: 0 }, plan }))) return "building";
   const hit = obstacles.find((o) => o.radius > 0 && distanceTo(plan, place, o) < o.radius + 0.5);
   if (hit) return hit.building ? "building" : hit.tree ? "tree" : "rock";
-  return base - lowest > MAX_SLOPE ? "steep" : null;
+  if (base - lowest > MAX_SLOPE) return "steep";
+  // Połączone domy mają wspólną podłogę, więc grunt pod nimi też nie może się za bardzo różnić.
+  const touching = near.filter((one) => plan.rooms[0].some((cell) => [0, 1, 2, 3].some((way) => beside([one], { place: { ...place, zone: 0 }, plan }, 0, cell, way))));
+  return touching.some((one) => { const other = levelGround(field, one.plan, one.place); return Math.max(base, other.base) - Math.min(lowest, other.lowest) > MAX_SLOPE + 0.7; }) ? "steep" : null;
 }
 
-export function createHome(field: Ground, house: House): Home {
-  const { place, plan } = house, built = new Set(house.built), { base, lowest } = levelGround(field, plan, place);
-  const stairs = plan.stairs && built.has(`stairs${plan.stairs.way}:${plan.stairs.cell}`) ? plan.stairs : null;
+/** Wszystkie domy na mapie. Połączone mają podłogi na tej samej wysokości. */
+export function createHomes(field: Ground, houses: readonly House[]): Home[] {
+  const base = new Map(houses.map((house) => [house, levelGround(field, house.plan, house.place).base]));
+  const next = (house: House) => (house.plan.joints ? houses.filter((one) => one !== house && one.plan.joints && LEVELS.some((level) => house.plan.rooms[level].some((cell) => [0, 1, 2, 3].some((way) => beside([one], house, level, cell, way))))) : []);
+  const seen = new Set<House>();
+  for (const house of houses) {
+    if (seen.has(house)) continue;
+    const group = [house];
+    for (const one of group) for (const other of next(one)) if (!group.includes(other)) group.push(other);
+    const top = Math.max(...group.map((one) => base.get(one)!));
+    for (const one of group) { base.set(one, top); seen.add(one); }
+  }
+  return houses.map((house) => createHome(field, house, houses, base.get(house)));
+}
+
+export function createHome(field: Ground, house: House, houses: readonly House[] = [], floor?: number): Home {
+  const { place, plan } = house, built = new Set(house.built), ground = levelGround(field, plan, place), { lowest } = ground, base = floor ?? ground.base;
+  /** Gotowe schody z danego poziomu w górę. Drabina nie zmienia podłogi, wchodzi się po niej przyciskiem. */
+  const stairs = LEVELS.map((level) => { const rise = plan.stairs[level]; return rise && !rise.ladder && built.has(riseId(level, rise)) ? rise : null; });
   const cellOf = (p: Point) => { const cell = cellUnder(place, p); return plan.rooms[0].includes(cell) ? cell : -1; };
   const floored = (level: Level, cell: number) => built.has(`floor${level}:${cell}`);
   /** Jak wysoko na schodach jest punkt: 0 na dole, 1 na górze. */
-  const climb = (p: Point) => {
-    const local = toPlan(place, p), o = cellCenter(stairs!.cell), along = [o.z - local.z, local.x - o.x, local.z - o.z, o.x - local.x][stairs!.way]!;
+  const climb = (rise: Rise, p: Point) => {
+    const local = toPlan(place, p), o = cellCenter(rise.cell), along = [o.z - local.z, local.x - o.x, local.z - o.z, o.x - local.x][rise.way]!;
     return Math.min(1, Math.max(0, along / ROOM + 0.5));
   };
 
-  const segments: [Segment[], Segment[]] = [[], []];
-  const block = (level: Level, edge: string) => { segments[level].push(edgeEnds(edge)); };
-  for (const level of [0, 1] as const) for (const { edge, kind } of wallsOf(plan, level)) {
+  const segments: Segment[][] = LEVELS.map(() => []);
+  const block = (level: Level, edge: string) => { segments[level]!.push(edgeEnds(edge)); };
+  for (const level of LEVELS) for (const { edge, kind } of wallsOf(plan, level)) {
     if (!built.has(`${kind}${level}:${edge}`)) continue;
     if (kind !== "door") { block(level, edge); continue; }
     const [a, b] = edgeEnds(edge), share = (1 - DOORWAY / ROOM) / 2, at = (t: number) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
-    segments[level].push([a, at(share)], [at(1 - share), b]);
+    segments[level]!.push([a, at(share)], [at(1 - share), b]);
   }
   // Z piętra nie da się spaść: krawędź bez podłogi po drugiej stronie zatrzymuje, nawet zanim stanie tam ściana.
-  for (const cell of plan.rooms[1]) if (floored(1, cell)) for (let way = 0; way < 4; way++) {
-    const next = neighbour(cell, way), top = stairs && next === stairs.cell && way === (stairs.way + 2) % 4;
-    if (!top && !(plan.rooms[1].includes(next) && floored(1, next))) block(1, edgeOf(cell, way));
+  for (const level of LEVELS) if (level > 0) for (const cell of plan.rooms[level]) if (floored(level, cell)) for (let way = 0; way < 4; way++) {
+    const next = neighbour(cell, way), hole = stairs[level - 1], top = hole && next === hole.cell && way === (hole.way + 2) % 4;
+    if (top || (plan.rooms[level].includes(next) && floored(level, next))) continue;
+    const other = plan.joints && !plan.rooms[level].includes(next) ? beside(houses, house, level, cell, way) : null;
+    if (!other?.house.built.includes(`floor${level}:${other.cell}`)) block(level, edgeOf(cell, way));
   }
-  if (stairs) for (let way = 0; way < 4; way++) {
-    const next = neighbour(stairs.cell, way);
-    if (way !== (stairs.way + 2) % 4) block(0, edgeOf(stairs.cell, way));
-    if (way !== stairs.way || !floored(1, next) || edgeKind(plan, 1, edgeOf(stairs.cell, way)) !== "open") block(1, edgeOf(stairs.cell, way));
-  }
+  stairs.forEach((rise, i) => {
+    if (!rise) return;
+    const level = i as Level, upper = (i + 1) as Level;
+    for (let way = 0; way < 4; way++) {
+      const next = neighbour(rise.cell, way);
+      if (way !== (rise.way + 2) % 4) block(level, edgeOf(rise.cell, way));
+      if (way !== rise.way || !floored(upper, next) || edgeKind(plan, upper, edgeOf(rise.cell, way)) !== "open") block(upper, edgeOf(rise.cell, way));
+    }
+  });
+  /** Schody pod nogami kogoś, kto jest na danym poziomie: te w górę albo te, którymi wszedł. */
+  const stepsAt = (level: Level, cell: number): { from: Level; rise: Rise } | null => {
+    for (const from of [level, level - 1]) { const rise = stairs[from]; if (rise?.cell === cell) return { from: from as Level, rise }; }
+    return null;
+  };
 
   const levelAt = (p: Position): Level => {
     const cell = cellOf(p);
     if (cell < 0) return 0;
-    if (stairs?.cell === cell) return climb(p) > 0.5 ? 1 : 0;
-    return p.level === 1 && floored(1, cell) ? 1 : 0;
+    const level = (p.level ?? 0) as Level, steps = stepsAt(level, cell);
+    if (steps) return (climb(steps.rise, p) > 0.5 ? steps.from + 1 : steps.from) as Level;
+    return LEVELS.filter((one) => one <= level && one > 0 && floored(one, cell)).at(-1) ?? 0;
   };
   return {
     house,
@@ -101,7 +135,7 @@ export function createHome(field: Ground, house: House): Home {
     solid(x, y, z) {
       const cell = cellOf({ x, z });
       if (cell < 0) return false;
-      const top = [1, 0].find((level) => built.has(`roof${level}:${cell}`)) ?? (floored(0, cell) ? -1 : -2);
+      const top = [3, 2, 1, 0].find((level) => built.has(`roof${level}:${cell}`)) ?? (floored(0, cell) ? -1 : -2);
       return y < base + (top + 1) * STOREY + (top >= 0 ? 0.9 : 0.2) && top > -2;
     },
     cellAt: cellOf,
@@ -109,14 +143,16 @@ export function createHome(field: Ground, house: House): Home {
     floorAt(p) {
       const cell = cellOf(p);
       if (cell < 0) return null;
-      if (stairs?.cell === cell) return base + climb(p) * STOREY;
-      if (levelAt(p) === 1) return base + STOREY;
-      return floored(0, cell) ? base : null;
+      const steps = stepsAt((p.level ?? 0) as Level, cell);
+      if (steps) return base + (steps.from + climb(steps.rise, p)) * STOREY;
+      const level = levelAt(p);
+      return level > 0 || floored(0, cell) ? base + level * STOREY : null;
     },
     push(p, body) {
-      const local = toPlan(place, p), gap = body + WALL;
+      // Obok domu liczy się poziom, na którym postać stoi w sąsiednim.
+      const local = toPlan(place, p), gap = body + WALL, level = cellOf(p) < 0 ? p.level ?? 0 : levelAt(p);
       // Drugi przebieg domyka narożniki, w których jedna ściana wpycha w drugą.
-      for (let pass = 0; pass < 2; pass++) for (const [a, b] of segments[levelAt(p)]) {
+      for (let pass = 0; pass < 2; pass++) for (const [a, b] of segments[level]!) {
         const dx = b.x - a.x, dz = b.z - a.z, t = Math.min(1, Math.max(0, ((local.x - a.x) * dx + (local.z - a.z) * dz) / (dx * dx + dz * dz)));
         const nx = local.x - a.x - dx * t, nz = local.z - a.z - dz * t, d = Math.hypot(nx, nz);
         if (d >= gap || d === 0) continue;

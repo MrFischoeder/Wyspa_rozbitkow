@@ -137,10 +137,10 @@ export function createPlanner(find: (id: string) => HTMLElement, owned: (id: Ite
       svg.setAttribute("aria-label", next.title);
       svg.setAttribute("viewBox", `0 0 ${next.cols * CELL + PAD * 2} ${next.rows * CELL + PAD * 2}`);
       find("plan-ready").replaceChildren(...next.templates.map(({ name, use }) => choice(name, "", () => { use(); level = 0; })));
-      find("plan-tools").replaceChildren(...next.tools.map(([id, icon, name]) => choice(name, icon, () => { tool = id; if (id === "stairs") level = 0; }, `tool-${id}`)));
+      find("plan-tools").replaceChildren(...next.tools.map(([id, icon, name]) => choice(name, icon, () => { tool = id; }, `tool-${id}`)));
       find("plan-options").hidden = !next.choices;
       find("plan-levels").hidden = !next.levels;
-      find("plan-levels").replaceChildren(...(next.levels ?? []).map((name, i) => choice(name, "", () => { level = i; if (tool === "stairs" && level === 1) tool = "room"; }, `level-${i}`)));
+      find("plan-levels").replaceChildren(...(next.levels ?? []).map((name, i) => choice(name, "", () => { level = i; }, `level-${i}`)));
       root.hidden = false;
       root.scrollTop = 0;
       draw();

@@ -4,7 +4,7 @@ import { AT_ONCE, inBulk, mostTimes, planCraft, stationOf } from "../game/crafti
 import { milestoneIds, milestones, type MilestoneId } from "../game/data/milestones";
 import { knows, taughtBy } from "../game/milestones";
 import { rescueState } from "../game/radio";
-import { needsList } from "../game/parts";
+import { needsList, type Needs } from "../game/parts";
 import { isCrop } from "../game/data/crops";
 import { emptyBed } from "../game/garden";
 import { zoneAt, zoneCenter, biomes, zones, type BiomeId } from "../game/data/zones";
@@ -37,6 +37,9 @@ export interface PanelActions {
   planHouse(): void;
   planProblem(): Rejection | null;
   /** Dom, przy którym stoi gracz: ile części już stoi. */
+  /** Gotowa ściana, przy której stoi gracz, i co można z nią zrobić. */
+  wallHere(): { kind: Opening; problem(kind: Opening): Rejection | null; needs(kind: Opening): Needs } | null;
+  refit(kind: Opening): void;
   houseHere(): { built: number; all: number } | null;
   /** Otwiera plan tratwy: nowej albo tej obok. */
   planRaft(): void;
@@ -82,6 +85,7 @@ export interface Panel {
 }
 
 /** Radio nie ma własnej zakładki: otwiera się z plecaka albo przy radiostacji. */
+export type Opening = "wall" | "door" | "window";
 export type Tab = "craft" | "boats" | "bag" | "radio" | "cook";
 const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["materials", "Materiały"], ["building", "Obóz"], ["stations", "Warsztaty"], ["storage", "Skrzynie i meble"], ["food", "Jedzenie"]];
 
@@ -160,6 +164,16 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     })));
     if (group === "steps") return drawSteps(s);
     for (const category of [group]) {
+      if (category === "building") {
+        const here = actions.houseHere(), blocked = actions.planProblem(), plan = button("house", here ? "Przebuduj" : "Narysuj plan", actions.planHouse, blocked);
+        body.append(row("🏠", here ? `Twój dom ${here.built}/${here.all}` : "Dom", here ? (here.built < here.all ? "Stań obok i buduj dużym przyciskiem." : "Możesz dodać pokoje, piętra, schody i drabiny.") : "Do czterech poziomów według twojego planu. Postawiony obok innego domu połączy się z nim. W zamkniętym domu śpisz bezpiecznie.", [], [plan], reason(blocked)));
+        const wall = blocked ? null : actions.wallHere();
+        if (wall) {
+          const names: Record<Opening, string> = { door: "Wstaw drzwi", window: "Wstaw okno", wall: "Zabuduj" }, choices = (["door", "window", "wall"] as const).filter((kind) => kind !== wall.kind);
+          const why = choices.map((kind) => wall.problem(kind)), chips = needsList(wall.needs(choices[0]!)).map(([id, count]) => need(id, countOwned(s, id), count));
+          body.append(row("🚪", wall.kind === "wall" ? "Ściana obok ciebie" : wall.kind === "door" ? "Drzwi obok ciebie" : "Okno obok ciebie", "Wymienisz tylko ten kawałek. Wraca połowa materiałów.", chips, choices.map((kind, i) => button(`refit-${kind}`, names[kind], () => actions.refit(kind), why[i])), why.every((one) => one === "badPlan") ? "Tego kawałka nie da się zmienić: do domu trzeba mieć którędy wejść, a drabina stoi przy ścianie." : undefined));
+        }
+      }
       for (const id of Object.keys(recipes) as RecipeId[]) {
         const recipe = recipes[id];
         if (recipe.category !== category || !knows(s, id)) continue;
@@ -196,10 +210,6 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       // Czego jeszcze nie ma w tej grupie i jaki krok to odkryje.
       const hidden = (Object.keys(recipes) as RecipeId[]).filter((id) => recipes[id].category === category && !knows(s, id));
       const steps = milestoneIds.map((step) => [step, hidden.filter((id) => taughtBy(id) === step).length] as const).filter(([, count]) => count > 0);
-      if (category === "building") {
-        const here = actions.houseHere(), blocked = actions.planProblem(), plan = button("house", here ? "Przebuduj" : "Narysuj plan", actions.planHouse, blocked);
-        body.append(row("🏠", here ? `Twój dom ${here.built}/${here.all}` : "Dom", here ? (here.built < here.all ? "Stań obok i buduj dużym przyciskiem." : "Możesz dodać pokoje, ściany albo piętro.") : "Pokoje, ściany i piętro według twojego planu. W zamkniętym domu śpisz bezpiecznie.", [], [plan], reason(blocked)));
-      }
       if (hidden.length) body.append(row("🔒", `Nieodkryte: ${hidden.length}`, steps.map(([step]) => milestones[step].goal).join(" "), [], [button("steps", "Kroki", () => { group = "steps"; body.scrollTop = 0; draw(); })]));
     }
   };

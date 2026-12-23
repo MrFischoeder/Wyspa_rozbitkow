@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { wait } from "../src/game/actions";
 import { buildHouse, changePlan, demolishHouse, distanceToHouse, houseNearby, missingPieces, placeHouse } from "../src/game/house";
 import { doze, nightRisk, sleepQuality } from "../src/game/night";
-import { cellAt, cellCenter, cellUnder, costOf, edgeKind, edgeOf, emptyPlan, fromPlan, GRID, neighbour, piecesOf, planProblem, setRoom, STOREY, templates, tidy, toggleEdge, toggleStairs, toPlan } from "../src/game/plan";
+import { cellAt, cellCenter, cellUnder, costOf, edgeKind, edgeOf, emptyPlan, fromPlan, GRID, neighbour, piecesOf, planProblem, setRoom, STOREY, templates, tidy, toggleEdge, toggleRise, toPlan, type Level } from "../src/game/plan";
 import type { GameState, House, HousePlan, Position } from "../src/game/state";
 import { countItem } from "../src/game/turn";
 import { siteProblem } from "../src/world/home";
@@ -52,29 +52,29 @@ describe("plan domu", () => {
     const upper = setRoom(home, 1, cellAt(1, 1), true);
     expect(upper.rooms[1]).toEqual([cellAt(1, 1)]);
     expect(planProblem(upper)).toBe("noStairs");
-    expect(setRoom(tall, 0, tall.stairs!.cell, false).stairs).toBeNull();
+    expect(setRoom(tall, 0, tall.stairs[0]!.cell, false).stairs[0]).toBeNull();
     // W powietrze nie prowadzą drzwi, ale można zrobić balkon z balustradą.
     const edge = edgeOf(cellAt(3, 2), 1);
     expect(edgeKind(toggleEdge(tall, 1, edge, "door"), 1, edge)).toBe("wall");
     expect(edgeKind(toggleEdge(tall, 1, edge, "wall"), 1, edge)).toBe("rail");
   });
   it("schody obracają się przy dotykaniu, a na końcu znikają", () => {
-    let plan = { ...tall, stairs: null } as HousePlan;
+    let plan = { ...tall, stairs: [null, null, null, null] } as HousePlan;
     const cell = cellAt(2, 1), seen: (number | undefined)[] = [];
-    for (let i = 0; i < 3; i++) { plan = toggleStairs(plan, cell); seen.push(plan.stairs?.way); }
+    for (let i = 0; i < 3; i++) { plan = toggleRise(plan, 0, cell); seen.push(plan.stairs[0]?.way); }
     expect(seen).toEqual([1, 3, undefined]);
     // W domu 2 na 2 nie ma miejsca przed schodami i za nimi.
-    for (const at of home.rooms[0]) expect(toggleStairs(home, at).stairs).toBeNull();
+    for (const at of home.rooms[0]) expect(toggleRise(home, 0, at).stairs[0]).toBeNull();
   });
   it("przypadkowe rysowanie zawsze zostawia porządny plan", () => {
     for (const seed of seeds(300)) {
       let plan = emptyPlan(), n = seed;
       const next = (max: number) => { n = (n * 16807) % 2147483647; return n % max; };
       for (let i = 0; i < 40; i++) {
-        const level = next(2) as 0 | 1, cell = next(25), edge = edgeOf(cell, next(4));
-        plan = [() => setRoom(plan, level, cell, next(4) > 0), () => setRoom(plan, 0, cell, true), () => toggleEdge(plan, level, edge, (["wall", "door", "window"] as const)[next(3)]!), () => toggleStairs(plan, cell)][next(4)]!();
+        const level = next(4) as Level, cell = next(25), edge = edgeOf(cell, next(4));
+        plan = [() => setRoom(plan, level, cell, next(4) > 0), () => setRoom(plan, 0, cell, true), () => toggleEdge(plan, level, edge, (["wall", "door", "window"] as const)[next(3)]!), () => toggleRise(plan, level, cell, next(2) > 0)][next(4)]!();
         expect(tidy(plan)).toEqual(plan);
-        expect(plan.rooms[1].every((one) => plan.rooms[0].includes(one))).toBe(true);
+        for (const up of [1, 2, 3] as const) expect(plan.rooms[up].every((one) => plan.rooms[(up - 1) as Level].includes(one))).toBe(true);
       }
       piecesOf(plan);
       planProblem(plan);
@@ -214,14 +214,14 @@ describe("chodzenie po domu", () => {
     const house = finished(tall, spotFor(tall, 0.4)), walker = createWalker(field, items);
     walker.setHouses([house]);
     for (const level of [0, 1] as const) {
-      const cell = tall.rooms[level].find((one) => one !== tall.stairs!.cell)!, from: Position = { ...fromPlan(house.place, cellCenter(cell)), ...(level && { level }) }, floor = walker.footing(from);
+      const cell = tall.rooms[level].find((one) => one !== tall.stairs[0]!.cell)!, from: Position = { ...fromPlan(house.place, cellCenter(cell)), ...(level && { level }) }, floor = walker.footing(from);
       for (let a = 0; a < 8; a++) {
         walker.setBlocks([]);
         const spot = walker.storeSpot(from, { x: Math.sin(a), z: Math.cos(a) }, 0.6)!;
         expect(spot).not.toBeNull();
         expect(spot.level ?? 0).toBe(level);
         expect(walker.footing(spot)).toBeCloseTo(floor);
-        expect(cellUnder(house.place, spot)).not.toBe(tall.stairs!.cell);
+        expect(cellUnder(house.place, spot)).not.toBe(tall.stairs[0]!.cell);
         walker.setBlocks([{ x: spot.x, z: spot.z, radius: 0.6, store: true, ...(level && { level }) }]);
         // Skrzynia nie wypycha gracza, który ją postawił, a druga stanie obok.
         expect(walker.step(from, { x: 0, z: 0 }, 0.05)).toEqual(from);
@@ -251,7 +251,7 @@ describe("chodzenie po domu", () => {
         q = walker.step(q, { x: Math.sin(a * 0.26 + i / 40), z: Math.cos(a * 0.26 + i / 40) }, 0.05);
         expect(house.plan.rooms[1]).toContain(cellUnder(house.place, q));
         if (!q.level) expect(walker.footing(q)).toBeGreaterThanOrEqual(base);
-        if (!q.level && cellUnder(house.place, q) !== tall.stairs!.cell) break;
+        if (!q.level && cellUnder(house.place, q) !== tall.stairs[0]!.cell) break;
       }
     }
     const down = go(walker, p, at(cellAt(1, 1)));

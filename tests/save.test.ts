@@ -1,3 +1,4 @@
+import type { HousePlan } from "../src/game/state";
 import { describe, expect, it } from "vitest";
 import { enterZone } from "../src/game/actions";
 import { insideKey } from "../src/game/data/sites";
@@ -6,6 +7,9 @@ import { piecesOf, templates } from "../src/game/plan";
 import { zones, zoneCenter } from "../src/game/data/zones";
 import { finished, raftTemplates, traitsOf } from "../src/game/raftPlan";
 import { memoryStore, game, nearby, raftOf, sleep } from "./helpers";
+
+/** Plan domu w takim kształcie, jaki miał, gdy były tylko dwa poziomy. */
+const twoLevels = ({ rooms, edges, stairs }: HousePlan) => ({ rooms: rooms.slice(0, 2), edges: edges.slice(0, 2), stairs: stairs[0] });
 
 describe("zapis", () => {
   it("odtwarza grę co do joty, razem z losowością", () => {
@@ -128,9 +132,13 @@ describe("zapis", () => {
       expect(load(SAVE_VERSION, { ...state, houses: [{ ...house, ...broken }] })).toBeNull();
     }
   });
+  it("piętrowy dom ze starego zapisu stoi dalej, ze schodami i skrzynią na piętrze", () => {
+    const { plan } = templates[2]!, house = { place: { zone: 0, x: 4, z: 1.5, turn: 0.3 }, plan, built: piecesOf(plan).map(({ id }) => id) }, state = JSON.parse(JSON.stringify(game({ houses: [house], position: { x: 5, z: 2, level: 1 } }))) as Record<string, unknown>;
+    expect(load(35, { ...state, houses: [{ ...house, plan: twoLevels(plan) }] })).toEqual(state);
+  });
   it("zapis sprzed jednej mapy: wszystko stoi w tym samym miejscu wyspy, a zerwane rzeczy na heksach odrastają", () => {
     const { plan } = templates[0]!, there = { zone: 8, x: -30, z: 12, turn: 1 }, built = piecesOf(plan).map(({ id }) => id);
-    const now = JSON.parse(JSON.stringify(game({ zone: 8, position: { x: 5, z: -7 }, houses: [{ place: there, plan, built }], gathered: { 0: [4], 8: [1], 101: [2], 203: [5] }, regrowing: [{ zone: 8, id: 1, day: 9 }] }))) as Record<string, unknown>, before = { ...now, yards: [], boats: [{ ...there, id: "raft", hull: 20, food: 0 }] };
+    const now = JSON.parse(JSON.stringify(game({ zone: 8, position: { x: 5, z: -7 }, houses: [{ place: there, plan, built }], gathered: { 0: [4], 8: [1], 101: [2], 203: [5] }, regrowing: [{ zone: 8, id: 1, day: 9 }] }))) as Record<string, unknown>, before = { ...now, houses: [{ place: there, plan: twoLevels(plan), built }], yards: [], boats: [{ ...there, id: "raft", hull: 20, food: 0 }] };
     const center = zoneCenter(8);
     expect(load(11, before)).toEqual({ ...now, position: { x: center.x + 5, z: center.z - 7 }, houses: [{ place: moved(there), plan, built }], boats: [raftOf("small", { ...moved(there), hull: 20 })], gathered: { 101: [2], 203: [5] }, regrowing: [] });
     // Z morza i spod wody gracz wraca na łódź, a jej miejsce wskaże świat.

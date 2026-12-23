@@ -1,5 +1,5 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshLambertMaterial } from "three";
-import { cellAt, cellCenter, edgeEnds, edgeParts, GRID, materialOf, piecesOf, roofCells, ROOM, STOREY, madeOf as madeOfHouse, toPlan, ways, type HouseMaterial, type Level } from "../game/plan";
+import { cellAt, cellCenter, edgeEnds, edgeParts, GRID, isJoint, LEVELS, materialOf, piecesOf, roofCells, ROOM, STOREY, madeOf as madeOfHouse, toPlan, ways, type HouseMaterial, type Level } from "../game/plan";
 import type { HousePlan, Position } from "../game/state";
 import { merge, part } from "../models/mesh";
 import { roofShape, roofTriangles } from "../models/roof";
@@ -71,7 +71,7 @@ export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, dep
       for (let i = 0; i < rows; i++) put(Math.round((floor + bottom) / 0.5 + i) % 2 ? palette.plank : palette.plankLight, to - from, high - 0.025, THICK, (from + to) / 2, floor + bottom + high * (i + 0.5));
     }
   };
-  const roofs = ([0, 1] as const).map((level) => {
+  const roofs = LEVELS.map((level) => {
     const cells = new Set(roofCells(plan, level).filter((cell) => built.has(`roof${level}:${cell}`)));
     return roofShape((c, r) => cells.has(cellAt(c, r)), GRID, GRID, ROOM);
   });
@@ -85,15 +85,29 @@ export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, dep
       if (level === 0) box(palette.rock, [ROOM - 0.1, depth, ROOM - 0.1], [o.x, -0.08 - depth / 2, o.z]);
       else box(palette.trunkDark, [ROOM, 0.1, ROOM], [o.x, y - 0.14, o.z]);
     });
-    else if (kind === "stairs") chunk("floor", 0, (box) => {
-      const [dx, dz] = ways[plan.stairs!.way]!, steps = 9;
+    else if (kind === "stairs") chunk("floor", level, (box) => {
+      const [dx, dz] = ways[plan.stairs[level]!.way]!, steps = 9;
       for (let i = 0; i < steps; i++) {
-        const t = (i + 0.5) / steps, high = (STOREY * (i + 1)) / steps, wide = ROOM - 0.5, deep = ROOM / steps + 0.02;
+        const t = (i + 0.5) / steps, high = y + (STOREY * (i + 1)) / steps, wide = ROOM - 0.5, deep = ROOM / steps + 0.02;
         box(i % 2 ? palette.plank : palette.plankDark, dx ? [deep, 0.1, wide] : [wide, 0.1, deep], [o.x + dx * (t - 0.5) * ROOM, high - 0.05, o.z + dz * (t - 0.5) * ROOM]);
       }
       const slope = Math.atan2(STOREY, ROOM), length = Math.hypot(STOREY, ROOM);
-      for (const side of [-1, 1]) box(palette.trunkDark, dx ? [length, 0.2, 0.12] : [0.12, 0.2, length], [o.x + dz * side * (half - 0.25), STOREY / 2 - 0.05, o.z + dx * side * (half - 0.25)], dx ? [0, 0, dx * slope] : [-dz * slope, 0, 0]);
+      for (const side of [-1, 1]) box(palette.trunkDark, dx ? [length, 0.2, 0.12] : [0.12, 0.2, length], [o.x + dz * side * (half - 0.25), y + STOREY / 2 - 0.05, o.z + dx * side * (half - 0.25)], dx ? [0, 0, dx * slope] : [-dz * slope, 0, 0]);
     });
+    else if (kind === "ladder") {
+      const [dx, dz] = ways[plan.stairs[level]!.way]!, at = (out: number, side: number): [number, number] => [o.x + dx * out + dz * side, o.z + dz * out + dx * side];
+      const put = (color: number, wide: number, high: number, deep: number, out: number, side: number, up: number) => (box: Box) => { const [x, z] = at(out, side); box(color, dx ? [deep, high, wide] : [wide, high, deep], [x, y + up, z]); };
+      chunk("floor", level, (box) => {
+        for (const side of [-0.32, 0.32]) put(palette.trunkDark, 0.09, STOREY + 0.1, 0.09, 1.2, side, STOREY / 2)(box);
+        for (let i = 0; i < 7; i++) put(palette.plankLight, 0.6, 0.06, 0.07, 1.2, 0, 0.3 + i * 0.36)(box);
+      });
+      // Klapa w podłodze nad drabiną.
+      chunk("floor", (level + 1) as Level, (box) => {
+        put(palette.trunkDark, 1, 0.05, 0.95, 0.9, 0, STOREY + 0.02)(box);
+        put(palette.plankLight, 0.84, 0.05, 0.8, 0.9, 0, STOREY + 0.04)(box);
+        for (const side of [-0.32, 0.32]) put(palette.trunkDark, 0.08, 0.7, 0.08, 1.28, side, STOREY + 0.35)(box);
+      });
+    }
     else if (kind === "rail") chunk("low", level, (box) => {
       const put = along(edge!, box);
       for (const t of [-half, -half / 2, 0, half / 2, half]) put(palette.trunkDark, 0.09, 0.95, 0.09, t, y + 0.47);
@@ -134,7 +148,7 @@ export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, dep
         posts(box, LOW);
         boards(edge!, y, box, made, kind === "door" ? [[-frame, -gap, 0, LOW], [gap, frame, 0, LOW]] : [[-frame, frame, 0, LOW]]);
       }, edge);
-      if (kind === "door" && outer && level === 0) chunk("floor", level, (box) => {
+      if (kind === "door" && outer && level === 0 && !isJoint(plan, 0, edge!)) chunk("floor", level, (box) => {
         const at = (d: number): Position => (across ? { x: middle.x, z: middle.z - inward * d } : { x: middle.x - inward * d, z: middle.z });
         const drop = -ground(at(0.9)), steps = Math.min(8, Math.ceil(drop / 0.3));
         for (let i = 0; i < steps; i++) {

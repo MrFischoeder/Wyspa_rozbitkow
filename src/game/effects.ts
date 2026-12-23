@@ -8,7 +8,8 @@ import { items, type ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
 import { stores, type StoreKind } from "./data/stores";
 import type { WeatherId } from "./data/weather";
-import { cellUnder, coverAt, madeOf, type Cover } from "./plan";
+import { coverAt, type Cover } from "./joining";
+import { cellUnder, madeOf } from "./plan";
 import { cargoSlots, hasCabin } from "./raftPlan";
 import { nextRandom } from "./rng";
 import type { GameState, InventorySlot, Place } from "./state";
@@ -125,7 +126,7 @@ export function hasNearby(state: GameState, id: BuildingId): boolean {
 /** Czy gracz stoi w swoim domu: `closed` to zamknięty pokój z dachem, `roofed` to sam dach nad głową. */
 export function houseCover({ site, sailing, position, houses }: GameState): Cover | null {
   if (site !== null || sailing !== null || !position) return null;
-  const covers = houses.map((house) => coverAt(house, position.level ?? 0, cellUnder(house.place, position)));
+  const covers = houses.map((house) => coverAt(house, position.level ?? 0, cellUnder(house.place, position), houses));
   return covers.find((cover) => cover === "closed") ?? covers.find((cover) => cover === "frail") ?? covers.find((cover) => cover) ?? null;
 }
 /** Czy gracz stoi przy tym stanowisku. W kuchni da się zrobić wszystko, co przy ognisku. */
