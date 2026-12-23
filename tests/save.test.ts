@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { enterZone } from "../src/game/actions";
-import { sleep } from "../src/game/night";
 import { insideKey } from "../src/game/data/sites";
 import { loadGame, SAVE_KEY, SAVE_VERSION, saveGame, startNewGame, type SaveStore } from "../src/game/save";
 import { piecesOf, templates } from "../src/game/plan";
 import { zoneCenter } from "../src/game/data/zones";
 import { finished, raftTemplates, traitsOf } from "../src/game/raftPlan";
-import { game, nearby, raftOf } from "./helpers";
+import { game, nearby, raftOf, sleep } from "./helpers";
 
 function memoryStore(): SaveStore {
   const data = new Map<string, string>();
@@ -193,6 +192,10 @@ describe("zapis", () => {
     }
     store.setItem(SAVE_KEY, "{uszkodzony");
     expect(loadGame(store)).toBeNull();
+  });
+  it("zapis sprzed widocznego snu dostaje spokojną noc", () => {
+    const { bitten: _bitten, ...before } = game({ minute: 1300 });
+    expect(loadGame({ ...memoryStore(), getItem: () => JSON.stringify({ version: 16, state: before }) })).toEqual(game({ minute: 1300 }));
   });
   it("ze starego zapisu do ręki trafia to, co dotąd działało samo", () => {
     const { hand: _hand, swimming: _swimming, ...before } = game({ light: 12, inventory: [{ id: "spear", quantity: 1 }] });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { consume, craft, drink, drop, enterSite, enterWater, enterZone, gather, hold, leaveSite, paddle, rest, stepOn, wait, walk } from "../src/game/actions";
-import { CLOCK, PER_HOUR, SLOTS } from "../src/game/data/balance";
+import { consume, craft, drink, drop, enterSite, enterWater, enterZone, gather, hold, leaveSite, paddle, stepOn, wait, walk } from "../src/game/actions";
+import { CLOCK, PER_HOUR, WORK, SLOTS } from "../src/game/data/balance";
 import { items, type ItemId } from "../src/game/data/items";
 import { hazards, type HazardKind } from "../src/game/data/hazards";
 import { sites } from "../src/game/data/sites";
@@ -11,19 +11,18 @@ import { hasFreshWater, isAdjacent, isCoastal, islands, zoneCenter, zones } from
 import { buildHouse, changePlan, demolishHouse, placeHouse } from "../src/game/house";
 import { emptyPlan, setRoom, templates } from "../src/game/plan";
 import { climbAboard, dive, swim } from "../src/game/diving";
-import { sleep } from "../src/game/night";
 import { loadGame, saveGame } from "../src/game/save";
 import { buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaftPieces, packFood, placeRaft, provisionsNeeded, repairBoat, sail, sailHome } from "../src/game/sailing";
 import { stores } from "../src/game/data/stores";
 import { dismantleStore, putAway, putMaterials, takeOut } from "../src/game/storage";
 import { builtTraits, cargoSlots, oceanGoing, raftCost, raftPieces, raftTemplates, seaworthy, setDeck, setStrong, toggleTop, topKinds } from "../src/game/raftPlan";
 import { newGame, type GameState, type Position } from "../src/game/state";
-import { bagUsed, countItem, hasLight, containersNearby, hasNearby, slotsUsed, isNear, isNight, type TurnResult } from "../src/game/turn";
+import { bagUsed, countItem, hasLight, jobSeconds, containersNearby, hasNearby, slotsUsed, isNear, isNight, type TurnResult } from "../src/game/turn";
 import { createRng } from "../src/game/rng";
 import { createLand, ENTRANCE } from "../src/world/field";
 import { idInZone, scatterField, type FieldItem } from "../src/world/fieldItems";
 import { doorstep, isNode, WALK_SPEED } from "../src/world/walker";
-import { eventsOf, freeze, raftOf, rejection, seeds } from "./helpers";
+import { eventsOf, freeze, raftOf, rejection, seeds, sleep } from "./helpers";
 
 /** Wszystko, co leży na heksach jednego przykładowego archipelagu, z numerami liczonymi w heksie. */
 const isles = createLand(7), { fields } = isles;
@@ -62,7 +61,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     return at(walk(state, (distance(to) / WALK_SPEED) * CLOCK.perSecond), to);
   };
   const take = (o: FieldItem & { kind: NodeKind }) => {
-    const arrived = goTo(o), result = gather(arrived.state, { id: o.id, kind: o.kind });
+    const arrived = goTo(o), result = toil(gather(arrived.state, { id: o.id, kind: o.kind }), gatherNodes[o.kind].work);
     // Kto doszedł na miejsce bez sił, ten najpierw musi się przespać.
     if (rejection(result) === "inventoryFull") return makeRoom(arrived.state, tally);
     if (rejection(result)) return rejection(result) === "tooTired" ? sleep(arrived.state) : arrived;
@@ -124,7 +123,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
       return at(walk(state, (metres / WALK_SPEED) * CLOCK.perSecond), to);
     };
     if (prize && hasLight(state) && missing(kind === "tar" ? "tar" : "sailcloth") > 0) {
-      const arrived = wander(prize), result = gather(arrived.state, { id: prize.id, kind });
+      const arrived = wander(prize), result = toil(gather(arrived.state, { id: prize.id, kind }), gatherNodes[kind].work);
       return rejection(result) ? arrived : result;
     }
     const arrived = wander(maze.start), result = leaveSite(arrived.state);
@@ -133,7 +132,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
   const shelter = state.buildings.find((b) => b.id === "shelter" && b.zone === state.zone);
   if (shelter && state.minute + (distance(shelter) / WALK_SPEED) * CLOCK.perSecond > CLOCK.dusk - 50) return hasNearby(state, "shelter") ? sleep(state) : goTo(shelter);
   // Do jeziorka trzeba dojść, więc bot pije tylko wtedy, gdy naprawdę musi.
-  if (hasFreshWater(state.zone) && state.thirst < 60) return distance(ponds[state.zone]!) < 25 ? drink(state) : goTo(ponds[state.zone]!);
+  if (hasFreshWater(state.zone) && state.thirst < 60) return distance(ponds[state.zone]!) < 25 ? toil(drink(state), WORK.drink) : goTo(ponds[state.zone]!);
   if (state.thirst < 50 && has("water")) return consume(state, "water");
   const jungle = zones.findIndex((zone) => zone.biome === "jungle" && zone.island === islandOf(state.zone));
 
@@ -146,14 +145,14 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
   if (wantsCamp && !afloat && !state.buildings.some((b) => b.id === "shelter")) goals.push("shelter");
   if (wantsCamp && !afloat && !state.buildings.some((b) => b.id === "campfire")) goals.push("campfire");
   if (inJungle) for (const goal of goals) {
-    const result = craft(state, goal);
+    const result = toil(craft(state, goal), recipes[goal].work);
     if (!rejection(result)) return result;
   }
   const need = { wood: missing("wood"), rope: missing("rope"), stone: -has("stone"), leaf: missing("leaf") };
   for (const goal of goals) for (const [id, quantity] of Object.entries(recipes[goal].requirements)) need[id as keyof typeof need] += quantity;
   const wanted: NodeKind[] = ["coconut"];
   if (state.hunger < 60 && has("berries") === 0) wanted.push("berryBush");
-  if (need.rope > 0 && has("leaf") >= 5) return craft(state, "rope");
+  if (need.rope > 0 && has("leaf") >= 5) return toil(craft(state, "rope"), recipes.rope.work);
   if (need.stone > 0) wanted.push("stone");
   if (need.rope > 0 || need.leaf > 0) wanted.push("leafPlant");
   if (need.rope > 0) wanted.push("vine");
@@ -194,13 +193,13 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     return result;
   };
   if (!mine && !raft) return !isCoastal(state.zone) ? travel(zones.findIndex((zone, at) => zone.island === islandOf(state.zone) && isCoastal(at))) : distance(SHORES[state.zone]!) > 1 ? goTo(SHORES[state.zone]!) : placeRaft(state, small.plan);
-  if (!afloat && mine) return atRaft(() => buildRaft(state));
+  if (!afloat && mine) return atRaft(() => toil(buildRaft(state), 200));
   if (missing("hardwood") > 0) {
     const tree = find("mahogany");
     return tree ? take(tree) : travel(state.zone === 7 ? 9 : 7);
   }
   if (wantsCloth) return explore("fort", "sailRoll")!;
-  if (!ready) return atRaft(() => (raft!.plan.deck.length < ocean.plan.deck.length ? changeRaft(state, ocean.plan) : buildRaft(state)));
+  if (!ready) return atRaft(() => (raft!.plan.deck.length < ocean.plan.deck.length ? changeRaft(state, ocean.plan) : toil(buildRaft(state), 200)));
   const home = raft!;
   if (home.food < provisionsNeeded(state)) {
     const durable = (["cannedFood", "cookedFish", "coconut"] as const).find((id) => has(id) > 0);
@@ -220,6 +219,13 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
   if (!isNear(state, home)) return goTo(home);
   const farewell = sailHome(state), fixed = rejection(farewell) === "boatDamaged" ? repairBoat(state) : farewell;
   return fixed;
+}
+
+/** Praca nie przesuwa zegara, ale na ekranie trwa kilka sekund, a wtedy zegar idzie zwykłym tempem. */
+function toil(result: TurnResult, work: number): TurnResult {
+  if (rejection(result)) return result;
+  const after = wait(result.state, jobSeconds(work) * CLOCK.perSecond);
+  return { state: after.state, events: [...result.events, ...after.events] };
 }
 
 /** Pełny ekwipunek: bot wyrzuca najmniej potrzebną rzecz. */
@@ -312,7 +318,7 @@ describe("cała rozgrywka", () => {
   });
   it("bierny gracz ginie", () => {
     let state = newGame(3);
-    for (let nap = 0; nap < 200 && state.status === "playing"; nap++) state = sleep(state).state;
+    for (let nap = 0; nap < 5000 && state.status === "playing"; nap++) state = sleep(state).state;
     expect(state.status).toBe("lost");
   });
 });
@@ -333,7 +339,6 @@ it("przypadkowe klikanie nigdy nie psuje stanu", () => {
         () => enterSite(state, Math.floor(random() * 11)),
         () => leaveSite(state),
         () => drink(state),
-        () => rest(state),
         () => walk(state, random() * 40),
         () => wait(state, random() * 40),
         () => hold(state, pick(["torch", "flashlight", "spear", "axe", null] as const)),

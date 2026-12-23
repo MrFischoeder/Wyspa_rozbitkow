@@ -1,4 +1,4 @@
-import { MINUTES } from "./data/balance";
+import { WORK } from "./data/balance";
 import { items, type ItemId } from "./data/items";
 import { recipes } from "./data/recipes";
 import { bagRoom, containersNearby, countIn, keepsBackpack, put, removeItem, roomIn, stow, takeFrom, takeTurn, type ContainerRef, type TurnResult } from "./turn";
@@ -12,7 +12,7 @@ export const containerAt = (state: GameState, ref: ContainerRef) => containersNe
 
 /** Chowa rzeczy do pojemnika. Gdy zmieści się tylko część, reszta zostaje przy graczu. */
 export function putAway(state: GameState, ref: ContainerRef, id: ItemId, quantity: number): TurnResult {
-  return takeTurn(state, { minutes: 0 }, (turn) => {
+  return takeTurn(state, {}, (turn) => {
     const box = containerAt(turn.state, ref), had = countIn(turn.state.inventory, id);
     if (!box) return "farFromStore";
     if (had === 0) return "missingItem";
@@ -27,7 +27,7 @@ export function putAway(state: GameState, ref: ContainerRef, id: ItemId, quantit
 
 /** Wyjmuje rzeczy z pojemnika, na ile starczy miejsca. */
 export function takeOut(state: GameState, ref: ContainerRef, id: ItemId, quantity: number): TurnResult {
-  return takeTurn(state, { minutes: 0 }, (turn) => {
+  return takeTurn(state, {}, (turn) => {
     const box = containerAt(turn.state, ref), had = box ? countIn(box.items, id) : 0;
     if (!box) return "farFromStore";
     if (had === 0) return "missingItem";
@@ -41,7 +41,7 @@ export function takeOut(state: GameState, ref: ContainerRef, id: ItemId, quantit
 
 /** Chowa wszystkie materiały naraz, na ile starczy miejsca. Jedzenie i narzędzia zostają. */
 export function putMaterials(state: GameState, ref: ContainerRef): TurnResult {
-  return takeTurn(state, { minutes: 0 }, (turn) => {
+  return takeTurn(state, {}, (turn) => {
     const box = containerAt(turn.state, ref), moved: { id: ItemId; quantity: number }[] = [];
     if (!box) return "farFromStore";
     const all = turn.state.inventory.filter(({ id }) => items[id].category === "material").map((slot) => ({ ...slot }));
@@ -60,7 +60,7 @@ export function putMaterials(state: GameState, ref: ContainerRef): TurnResult {
 
 /** Rozbiera pusty pojemnik obok gracza. Wraca połowa materiałów. */
 export function dismantleStore(state: GameState, index: number): TurnResult {
-  return takeTurn(state, { minutes: MINUTES.takeApart }, (turn) => {
+  return takeTurn(state, { work: WORK.takeApart }, (turn) => {
     const box = containerAt(turn.state, { kind: "store", index });
     if (!box) return "farFromStore";
     if (box.items.length > 0) return "storeNotEmpty";

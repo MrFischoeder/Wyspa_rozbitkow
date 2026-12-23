@@ -22,7 +22,7 @@ export interface Sheet {
   /** Dotknięcie. Zwraca true albo false, gdy palec ma dalej malować to samo na kolejnych polach. */
   press(tool: string, level: number, touch: Touch): boolean | void;
   paint(tool: string, level: number, touch: Touch, on: boolean): void;
-  summary(): { needs: Needs; minutes: number; left: number; problem: string | null; note?: string };
+  summary(): { needs: Needs; work: number; left: number; problem: string | null; note?: string };
   go: { label: string; run(): void };
   raze?: { label: string; run(): void };
 }
@@ -65,7 +65,7 @@ export function createPlanner(find: (id: string) => HTMLElement, owned: (id: Ite
     sheet.draw(put, level, tool);
     for (const [id] of sheet.tools) find(`tool-${id}`).setAttribute("aria-pressed", String(id === tool));
     sheet.levels?.forEach((_, i) => find(`level-${i}`).setAttribute("aria-pressed", String(i === level)));
-    const { needs, minutes, left, problem, note } = sheet.summary();
+    const { needs, work, left, problem, note } = sheet.summary();
     find("plan-hint").textContent = sheet.hint(tool, level);
     find("plan-cost").replaceChildren(...needsList(needs).map(([id, wanted]) => {
       const chip = document.createElement("span"), have = owned(id);
@@ -73,7 +73,7 @@ export function createPlanner(find: (id: string) => HTMLElement, owned: (id: Ite
       chip.textContent = `${items[id].icon} ${items[id].name} ${Math.min(have, 999)}/${wanted}`;
       return chip;
     }));
-    find("plan-note").textContent = problem ?? [note, left === 0 ? "Wszystko już stoi." : `Czas pracy: ${duration(minutes).replace(/\.$/, "")}. Materiały możesz donosić po trochu.`].filter(Boolean).join(" ");
+    find("plan-note").textContent = problem ?? [note, left === 0 ? "Wszystko już stoi." : `Czas pracy: ${duration(work)}. Materiały możesz donosić po trochu.`].filter(Boolean).join(" ");
     find("plan-note").classList.toggle("bad", problem !== null);
     go.disabled = problem !== null;
     go.textContent = sheet.go.label;

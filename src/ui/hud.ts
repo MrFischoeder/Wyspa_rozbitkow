@@ -9,13 +9,13 @@ import { weathers } from "../game/data/weather";
 import { islands, zoneAt } from "../game/data/zones";
 import type { NightRisk } from "../game/night";
 import type { GameState } from "../game/state";
-import { airLeft, bagSlots, bagUsed, canBreathe, canHold, countItem, hasLight, isNight, type GameEvent, type Rejection } from "../game/turn";
+import { airLeft, bagSlots, bagUsed, canBreathe, canHold, countItem, hasLight, isNight, isSheltered, jobSeconds, type GameEvent, type Rejection } from "../game/turn";
 import { wreckAt } from "../game/data/wrecks";
 
 export const rejections: Partial<Record<Rejection, string>> = {
   tooHungry: "Nie masz siły z głodu. Najpierw coś zjedz.",
   tooThirsty: "Nie masz siły z pragnienia. Najpierw się napij.",
-  tooTired: "Nie masz już sił. Prześpij się, odpocznij albo coś zjedz.",
+  tooTired: "Nie masz już sił. Prześpij się albo coś zjedz.",
   swimming: "Tego nie zrobisz w wodzie. Najpierw wyjdź na brzeg.",
   inventoryFull: "Nie masz na to miejsca. Schowaj coś do skrzyni, zrób plecak albo wyrzuć.",
   farFromStore: "Trzeba stać przy pojemniku.",
@@ -74,7 +74,6 @@ export function describe(event: GameEvent): string | null {
     case "attacked": return `Nocny atak: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}! Zdrowie −${event.amount}`;
     case "attackAvoided": return `Nocą krążyło tu zwierzę: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}. Obóz je odstraszył.`;
     case "damaged": return event.cause === "animal" ? null : event.cause === "worn" ? `Brak sił, toniesz! Zdrowie −${Math.ceil(event.amount)}` : event.cause === "drowning" ? `Brakuje ci powietrza! Zdrowie −${event.amount}` : event.cause === "dark" ? `Potykasz się w ciemności! Zdrowie −${event.amount}` : event.cause in hazards ? `${hazards[event.cause as HazardKind].icon} ${hazards[event.cause as HazardKind].message} Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
-    case "rested": return `💤 Odpoczynek: energia +${Math.round(event.energy)}${event.health >= 1 ? `, zdrowie +${Math.round(event.health)}` : ""}`;
     case "itemDropped": return `Wyrzucone: ${items[event.itemId].name}`;
     case "itemCrafted": return `${items[event.itemId].icon} Gotowe: ${items[event.itemId].name}`;
     case "buildingBuilt": return `${buildings[event.buildingId].icon} Gotowe: ${buildings[event.buildingId].name}`;
@@ -92,7 +91,6 @@ export function describe(event: GameEvent): string | null {
     case "boatHit": return `💥 Uderzasz w skałę! Kadłub −${event.amount}`;
     case "boatSunk": return "🌊 Tratwa tonie! Morze wyrzuca cię na brzeg.";
     case "landed": return event.newIsland ? `🏝️ Nowa wyspa: ${islands[zoneAt(event.zone).island]!.name}. ${islands[zoneAt(event.zone).island]!.about}` : null;
-    case "slept": return `${event.atSea ? (event.sheltered ? "Sen w kajucie" : "Sen na kotwicy") : event.inside ? "Sen na zimnej podłodze" : event.sheltered ? "Sen w schronieniu" : "Sen pod gołym niebem"}${event.sleptWell ? "" : ", niespokojny z głodu"}: energia +${Math.round(event.energy)}${event.health >= 1 ? `, zdrowie +${Math.round(event.health)}` : ""}`;
     case "dayStarted": return `Dzień ${event.day}: ${weathers[event.weather].name.toLowerCase()}`;
     default: return null;
   }
@@ -117,13 +115,21 @@ const LOW = 25;
 /** Czy jest ciemno, a gracz ma przy sobie światło, którego nie trzyma. */
 export const canLight = (state: GameState) => (isNight(state) || state.site !== null) && !hasLight(state) && state.sailing === null && !state.swimming && (canHold(state, "torch") || canHold(state, "flashlight"));
 
-/** Czas trwania dla gracza, np. „45 min” albo „3 godz.”. */
-export const duration = (minutes: number) => (minutes >= 60 ? `${(Math.round(minutes / 30) / 2).toLocaleString("pl")} godz.` : `${minutes} min`);
+/** Ile potrwa praca na ekranie, np. „10 s”. */
+export const duration = (work: number) => `${Math.max(1, Math.round(jobSeconds(work)))} s`;
+/** To samo jako dopisek do nazwy. Drobne czynności są prawie od razu, więc nic nie dopisujemy. */
+export const timed = (name: string, work: number) => (jobSeconds(work) < 2 ? name : `${name} · ${duration(work)}`);
+/** Podsumowanie snu po wstaniu. */
+export function describeSleep(state: GameState, before: { energy: number; health: number }): string {
+  const place = state.sailing !== null ? (isSheltered(state) ? "Sen w kajucie" : "Sen na kotwicy") : state.site !== null ? "Sen na zimnej podłodze" : isSheltered(state) ? "Sen w schronieniu" : "Sen pod gołym niebem";
+  const energy = Math.max(0, Math.round(state.energy - before.energy)), health = Math.round(state.health - before.health);
+  return `${place}: energia +${energy}${health >= 1 ? `, zdrowie +${health}` : ""}`;
+}
 
 export interface Hud {
   setClock(minute: number): void;
-  /** Pasek postępu czynności. Null go chowa. */
-  setWork(text: string | null): void;
+  /** Pasek postępu czynności, od 0 do 1. Null go chowa. */
+  setWork(text: string | null, done?: number): void;
   update(state: GameState): void;
   /** Napis na dużym przycisku: co zrobić i z czym. Null chowa przycisk. */
   setAction(label: { verb: string; detail: string } | null): void;
@@ -196,8 +202,9 @@ export function createHud(find: (id: string) => HTMLElement, onUse: (id: ItemId)
       const total = Math.floor(minute), text = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
       if (find("clock").textContent !== text) find("clock").textContent = text;
     },
-    setWork(text) {
+    setWork(text, done = 0) {
       find("work").hidden = text === null;
+      find("work-bar").style.transform = `scaleX(${done})`;
       if (text !== null) find("work-text").textContent = text;
     },
     flash() {

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { consume, craft, drink, drop, enterZone, gather, rest, stepOn, wait, walk } from "../src/game/actions";
+import { consume, craft, drink, drop, enterZone, gather, stepOn, wait, walk } from "../src/game/actions";
 import { isAdjacent, neighborOf, sides, zoneCenter, zones, zoneUnder } from "../src/game/data/zones";
 import { newGame } from "../src/game/state";
 import { SLOTS } from "../src/game/data/balance";
-import { countItem } from "../src/game/turn";
+import { gatherNodes } from "../src/game/data/nodes";
+import { recipes } from "../src/game/data/recipes";
+import { countItem, jobSeconds } from "../src/game/turn";
 import { eventsOf, game, nearby, rejection, seeds } from "./helpers";
-
 
 describe("start", () => {
   it("zaczyna według zasad", () => {
@@ -67,14 +68,28 @@ describe("zegar, głód i energia", () => {
     const idle = wait(game(), 60).state, walked = walk(game(), 60).state, chopped = gather(game(), { id: 1, kind: "tree" }).state;
     expect(idle).toMatchObject({ minute: 420, energy: 98, hunger: 97 });
     expect(walked).toMatchObject({ minute: 420, energy: 96, hunger: 96.5 });
-    expect(chopped).toMatchObject({ minute: 405, energy: 89.5, hunger: 92.5 });
+    expect(chopped).toMatchObject({ minute: 360, energy: 89.5, hunger: 92.5 });
+  });
+  it("praca nie przesuwa zegara, tylko męczy, a na ekranie trwa kilka sekund", () => {
+    const tools = [{ id: "wood" as const, quantity: 50 }, { id: "stone" as const, quantity: 9 }];
+    for (const result of [gather(game(), { id: 1, kind: "tree" }), craft(game({ inventory: tools }), "axe"), craft(game({ inventory: tools }), "campfire"), drink(game({ zone: 1 }))]) {
+      expect(rejection(result)).toBeUndefined();
+      expect(result.state.minute).toBe(360);
+      expect(result.state.energy).toBeLessThan(100);
+    }
+    expect(jobSeconds(gatherNodes.tree.work)).toBe(10);
+    expect(jobSeconds(recipes.shelter.work)).toBe(15);
+    expect(jobSeconds(gatherNodes.stone.work)).toBeLessThan(1);
+    // Praca w nocy sama nie ściąga zwierząt ani nie wypala pochodni.
+    const night = gather(game({ zone: 1, minute: 1300, hand: "torch", light: 20 }), { id: 1, kind: "tree" });
+    expect([night.state.light, eventsOf(night, "attacked").length]).toEqual([20, 0]);
   });
   it("bez energii można chodzić i podnieść coś z ziemi, ale nie pracować", () => {
     const tired = game({ energy: 1, zone: 1 });
     expect(rejection(gather(tired, { id: 1, kind: "tree" }))).toBe("tooTired");
     expect(rejection(gather(tired, { id: 2, kind: "fish" }))).toBe("tooTired");
     expect(rejection(craft(game({ energy: 0, inventory: [{ id: "wood", quantity: 3 }, { id: "stone", quantity: 2 }] }), "axe"))).toBe("tooTired");
-    for (const result of [walk(tired, 60), drink(tired), rest(tired), gather(tired, { id: 3, kind: "coconut" }), gather(tired, { id: 4, kind: "berryBush" })]) expect(rejection(result)).toBeUndefined();
+    for (const result of [walk(tired, 60), drink(tired), gather(tired, { id: 3, kind: "coconut" }), gather(tired, { id: 4, kind: "berryBush" })]) expect(rejection(result)).toBeUndefined();
     expect(eventsOf(walk(tired, 60), "exhausted")).toEqual([{ type: "exhausted", stat: "energy" }]);
     expect(eventsOf(walk(walk(tired, 60).state, 60), "exhausted")).toEqual([]);
   });
@@ -94,14 +109,7 @@ describe("zegar, głód i energia", () => {
   });
 });
 
-describe("odpoczynek i jedzenie", () => {
-  it("odpoczynek przywraca energię i zdrowie, a przy schronieniu więcej", () => {
-    const tired = { health: 50, hunger: 60, thirst: 60, energy: 20 };
-    expect(rest(game(tired)).state).toMatchObject({ health: 60, energy: 36, hunger: 54, minute: 480 });
-    expect(rest(game({ ...tired, buildings: [nearby("shelter")] })).state).toMatchObject({ health: 70, energy: 44 });
-    // Schronienie na innym heksie nie pomaga.
-    expect(rest(game({ ...tired, buildings: [{ ...nearby("shelter", 1), x: 600 }] })).state.health).toBe(60);
-  });
+describe("jedzenie", () => {
   it("jedzenie dodaje trochę energii", () => {
     expect(consume(game({ energy: 40, inventory: [{ id: "cookedFish", quantity: 1 }] }), "cookedFish").state.energy).toBeGreaterThan(45);
   });
@@ -120,7 +128,7 @@ describe("crafting", () => {
   it("zużywa materiały i daje przedmiot", () => {
     const result = craft(game({ inventory: [{ id: "wood", quantity: 5 }, { id: "stone", quantity: 2 }] }), "axe");
     expect(result.state.inventory).toEqual([{ id: "wood", quantity: 2 }, { id: "axe", quantity: 1 }]);
-    expect(result.state.minute).toBe(400);
+    expect(result.state.minute).toBe(360);
   });
   it("bez materiałów nic nie zabiera", () => {
     const state = game();
@@ -166,7 +174,7 @@ describe("ekwipunek", () => {
 
 describe("woda (błąd 8)", () => {
   it("w dżungli można pić, na plaży nie", () => {
-    expect(drink(game({ zone: 1, thirst: 30 })).state).toMatchObject({ thirst: 69.75, minute: 365 });
+    expect(drink(game({ zone: 1, thirst: 30 })).state).toMatchObject({ thirst: 69.75, minute: 360 });
     const state = game({ zone: 0, thirst: 30 });
     expect(rejection(drink(state))).toBe("noFreshWater");
     expect(drink(state).state).toBe(state);

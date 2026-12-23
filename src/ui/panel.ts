@@ -42,9 +42,6 @@ export interface PanelActions {
   takeOut(ref: ContainerRef, id: ItemId, quantity: number): void;
   putMaterials(ref: ContainerRef): void;
   dismantleStore(index: number): void;
-  rest(): void;
-  restProblem(): Rejection | null;
-  restGains(): { health: number; energy: number };
   newGame(): void;
 }
 
@@ -119,14 +116,11 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
         const needs = (Object.entries(recipe.requirements) as [ItemId, number][]).map(([item, wanted]) => need(item, countOwned(s, item), wanted));
         const make_ = button(id, recipe.result.kind !== "item" ? "Zbuduj" : recipe.category === "food" ? "Ugotuj" : "Zrób", () => actions.craft(id), problem);
         make_.setAttribute("aria-label", `${make_.textContent}: ${name}`);
-        body.append(row(icon, owned > 0 ? `${name} (masz)` : name, recipe.purpose, needs, [make_, make("small", "", duration(recipe.minutes))], reason(problem)));
+        body.append(row(icon, owned > 0 ? `${name} (masz)` : name, recipe.purpose, needs, [make_, make("small", "", duration(recipe.work))], reason(problem)));
       }
       if (category === "building") {
         const here = actions.houseHere(), blocked = actions.planProblem(), plan = button("house", here ? "Przebuduj" : "Narysuj plan", actions.planHouse, blocked);
         body.append(row("🏠", here ? `Twój dom ${here.built}/${here.all}` : "Dom", here ? (here.built < here.all ? "Stań obok i buduj dużym przyciskiem." : "Możesz dodać pokoje, ściany albo piętro.") : "Pokoje, ściany i piętro według twojego planu. W zamkniętym domu śpisz bezpiecznie.", [], [plan], reason(blocked)));
-        const problem = actions.restProblem();
-        const rest = button("rest", "Odpocznij", actions.rest, problem);
-        body.append(row("💤", "Odpoczynek", `Energia +${actions.restGains().energy}, zdrowie +${actions.restGains().health}. Przy schronieniu działa lepiej, a sen jeszcze lepiej.`, [], [rest, make("small", "", duration(120))], reason(problem)));
       }
     }
   };

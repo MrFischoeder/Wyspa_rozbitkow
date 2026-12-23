@@ -7,19 +7,19 @@ import { placeRaft } from "../src/game/sailing";
 import { raftCost, raftPieces, raftTemplates } from "../src/game/raftPlan";
 import { sites, type SiteKind } from "../src/game/data/sites";
 import { zones } from "../src/game/data/zones";
-import { sleep } from "../src/game/night";
 import { hasLight } from "../src/game/turn";
 import type { Point } from "../src/world/hex";
 import { createInterior, FLOOR, furnish, plans, TILE } from "../src/world/interior";
 import { createWalker, HAZARD_REACH, isNode, WALK_SPEED } from "../src/world/walker";
-import { eventsOf, game, nearby, rejection, seeds } from "./helpers";
+import { sleepQuality } from "../src/game/night";
+import { eventsOf, game, nearby, rejection, seeds, sleep } from "./helpers";
 
 const torches = (quantity: number) => [{ id: "torch" as const, quantity }];
 
 describe("wchodzenie i światło", () => {
   it("wchodzi się tylko z właściwego heksu, a pochodnia zapala się sama", () => {
     const result = enterSite(game({ inventory: torches(2) }), 0);
-    expect(result.state).toMatchObject({ zone: 0, site: 0, light: LIGHT.torch, inventory: torches(1), minute: 365 });
+    expect(result.state).toMatchObject({ zone: 0, site: 0, light: LIGHT.torch, inventory: torches(1), minute: 360 });
     expect(result.events).toEqual([{ type: "siteEntered", site: 0 }, { type: "torchLit", left: 1 }]);
     expect(rejection(enterSite(game(), 1))).toBe("notHere");
     expect(rejection(enterSite(game(), 99))).toBe("notHere");
@@ -76,7 +76,7 @@ describe("życie we wnętrzu", () => {
     const storms = seeds(200).map((rng) => sleep(game({ site: 0, rng, minute: 1200, weather: "storm", buildings: camp })));
     expect(storms.some((r) => eventsOf(r, "attacked").length > 0)).toBe(true);
     expect(storms.every((r) => eventsOf(r, "damaged").every((d) => d.cause !== "storm"))).toBe(true);
-    expect(eventsOf(storms[0]!, "slept")[0]).toMatchObject({ sheltered: false, inside: true });
+    expect(sleepQuality(game({ site: 0, buildings: camp })).sheltered).toBe(false);
   });
   it.each(Object.keys(hazards) as HazardKind[])("%s rani raz, w swoich granicach", (kind) => {
     const { minDamage, maxDamage } = hazards[kind];

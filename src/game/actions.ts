@@ -1,4 +1,4 @@
-import { DARK, DIVE, DRINK_THIRST, MINUTES, PADDLE, REST } from "./data/balance";
+import { DARK, DRINK_THIRST, PADDLE, WORK } from "./data/balance";
 import { hazards, type HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
 import { gatherNodes, type NodeKind } from "./data/nodes";
@@ -7,7 +7,7 @@ import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { addItem, breathe, burnLight, canHold, chance, changeStat, countItem, damage, energyCost, hasLight, hasNearby, isSheltered, keepsBackpack, randomInt, removeItem, spend, takeTurn, type TurnResult } from "./turn";
+import { addItem, burnLight, canHold, chance, changeStat, countItem, damage, energyCost, hasLight, hasNearby, keepsBackpack, randomInt, removeItem, spend, takeTurn, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number): TurnResult {
@@ -23,7 +23,7 @@ export function wait(state: GameState, minutes: number): TurnResult {
 
 /** Bierze do ręki broń albo światło, a null opróżnia rękę. Pochodnia sama zapala się w ciemności. */
 export function hold(state: GameState, itemId: ItemId | null): TurnResult {
-  return takeTurn(state, { minutes: 0 }, (turn) => {
+  return takeTurn(state, {}, (turn) => {
     if (itemId && items[itemId].hold === undefined) return "cantHold";
     if (itemId && !canHold(state, itemId)) return "missingItem";
     turn.state.hand = itemId;
@@ -34,7 +34,7 @@ export function hold(state: GameState, itemId: ItemId | null): TurnResult {
 
 /** Gracz wszedł na głęboką wodę albo z niej wyszedł. Woda gasi zapaloną pochodnię. */
 export function enterWater(state: GameState, swimming: boolean): TurnResult {
-  return takeTurn(state, { minutes: 0, underwater: true }, (turn) => {
+  return takeTurn(state, { underwater: true }, (turn) => {
     if (state.sailing !== null || state.site !== null || state.dive) return "notHere";
     turn.state.swimming = swimming;
     if (!swimming || state.light <= 0) return;
@@ -54,7 +54,7 @@ export function paddle(state: GameState, minutes: number, moving: boolean): Turn
 
 /** Wejście do jaskini albo ruin na tym heksie. Światło bierze się do ręki samo. */
 export function enterSite(state: GameState, site: number): TurnResult {
-  return takeTurn(state, { minutes: MINUTES.site }, (turn) => {
+  return takeTurn(state, { work: WORK.site }, (turn) => {
     if (state.sailing !== null || state.site !== null || sites[site]?.zone !== state.zone) return "notHere";
     turn.state.site = site;
     turn.events.push({ type: "siteEntered", site });
@@ -66,7 +66,7 @@ export function enterSite(state: GameState, site: number): TurnResult {
 }
 
 export function leaveSite(state: GameState): TurnResult {
-  return takeTurn(state, { minutes: MINUTES.site }, (turn) => {
+  return takeTurn(state, { work: WORK.site }, (turn) => {
     if (state.site === null) return "notHere";
     turn.state.site = null;
     turn.events.push({ type: "siteLeft", site: state.site });
@@ -75,7 +75,7 @@ export function leaveSite(state: GameState): TurnResult {
 
 /** Gracz przeszedł na inny heks. Mapa jest ciągła, więc to tylko odnotowanie, gdzie jest. */
 export function enterZone(state: GameState, to: number): TurnResult {
-  return takeTurn(state, { minutes: 0, underwater: true }, (turn) => {
+  return takeTurn(state, { underwater: true }, (turn) => {
     const from = state.zone;
     if (state.site !== null) return "insideSite";
     if (state.sailing !== null) return "atSea";
@@ -93,15 +93,13 @@ const keyOf = (state: GameState, { zone }: Thing<unknown>) => (state.site !== nu
 
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
-  const { minutes, effort, gives, min, max, chance: percent, regrowDays, needs } = gatherNodes[node.kind];
-  return takeTurn(state, { minutes, effort, underwater: true }, (turn) => {
-    // Świt w środku pracy mógł zmienić listę zebranych rzeczy, więc czytamy ją już po upływie czasu.
+  const { work, effort, gives, min, max, chance: percent, regrowDays, needs } = gatherNodes[node.kind];
+  return takeTurn(state, { work, effort, underwater: true }, (turn) => {
     const key = keyOf(state, node), taken = turn.state.gathered[key] ?? [];
     if (taken.includes(node.id)) return "alreadyGathered";
     if (state.sailing !== null && !state.dive) return "atSea";
     if (state.site !== null && !hasLight(state)) return "tooDark";
     if (needs && countItem(state, needs) === 0) return "needsAxe";
-    breathe(turn, DIVE.gathering);
     const tools = (Object.keys(items) as ItemId[]).filter((id) => countItem(state, id) > 0).map((id) => items[id].gatherBonus);
     if (percent !== undefined) {
       const extra = tools.reduce((sum, tool) => sum + (tool?.chance?.[gives[0]!] ?? 0), 0);
@@ -119,7 +117,7 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
 
 /** Picie prosto ze zbiornika. */
 export function drink(state: GameState): TurnResult {
-  return takeTurn(state, { minutes: MINUTES.drink }, (turn) => {
+  return takeTurn(state, { work: WORK.drink }, (turn) => {
     if (state.sailing !== null || state.site !== null || !hasFreshWater(state.zone)) return "noFreshWater";
     turn.events.push({ type: "drank", thirst: changeStat(turn, "thirst", DRINK_THIRST) });
   });
@@ -128,7 +126,7 @@ export function drink(state: GameState): TurnResult {
 /** Gracz nadepnął na węża albo pułapkę. Każda rani tylko raz. */
 export function stepOn(state: GameState, hazard: Thing<HazardKind>): TurnResult {
   const { id, kind } = hazard;
-  return takeTurn(state, { minutes: 0, underwater: true }, (turn) => {
+  return takeTurn(state, { underwater: true }, (turn) => {
     if (state.sailing !== null && !state.dive) return "atSea";
     const key = keyOf(state, hazard), taken = state.gathered[key] ?? [];
     if (taken.includes(id)) return "alreadyGathered";
@@ -137,18 +135,9 @@ export function stepOn(state: GameState, hazard: Thing<HazardKind>): TurnResult 
   });
 }
 
-export function rest(state: GameState): TurnResult {
-  return takeTurn(state, { minutes: MINUTES.rest, effort: "rest" }, (turn) => {
-    const inShelter = isSheltered(state);
-    const health = changeStat(turn, "health", inShelter ? REST.healthInShelter : REST.health);
-    const energy = changeStat(turn, "energy", inShelter ? REST.energyInShelter : REST.energy);
-    turn.events.push({ type: "rested", health, energy, inShelter });
-  });
-}
-
 /** Zjada lub wypija jedną sztukę. */
 export function consume(state: GameState, itemId: ItemId): TurnResult {
-  return takeTurn(state, { minutes: 0 }, (turn) => {
+  return takeTurn(state, {}, (turn) => {
     const { restores } = items[itemId];
     if (!restores) return "notFood";
     if (!removeItem(turn, itemId, 1)) return "missingItem";
@@ -163,7 +152,7 @@ export function consume(state: GameState, itemId: ItemId): TurnResult {
 
 /** Wyrzuca cały stos albo jedno narzędzie, żeby zwolnić miejsce w ekwipunku. */
 export function drop(state: GameState, itemId: ItemId): TurnResult {
-  return takeTurn(state, { minutes: 0, underwater: true }, (turn) => {
+  return takeTurn(state, { underwater: true }, (turn) => {
     const quantity = items[itemId].stack > 1 ? countItem(state, itemId) : 1;
     if (countItem(state, itemId) > 0 && !keepsBackpack(state, itemId)) return "backpackInUse";
     if (quantity === 0 || !removeItem(turn, itemId, quantity)) return "missingItem";
@@ -176,7 +165,7 @@ export type Spot = Omit<Place, "zone">;
 export const placeFor = (state: GameState, spot?: Spot): Place => ({ zone: state.zone, turn: 0, x: state.position?.x ?? 0, z: state.position?.z ?? 0, ...spot });
 
 export function craft(state: GameState, recipeId: RecipeId, spot?: Spot): TurnResult {
-  return takeTurn(state, { minutes: recipes[recipeId].minutes }, (turn) => {
+  return takeTurn(state, { work: recipes[recipeId].work }, (turn) => {
     const { requirements, needsCampfire, result } = recipes[recipeId];
     if (result.kind !== "item" && state.sailing !== null) return "atSea";
     if (result.kind !== "item" && state.site !== null) return "insideSite";

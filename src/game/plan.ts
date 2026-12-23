@@ -26,13 +26,13 @@ export interface Piece {
 }
 
 export const pieceTypes: Record<PieceKind, PartType> = {
-  floor: { name: "Podłoga", minutes: 10, needs: { wood: 1 } },
-  wall: { name: "Ściana", minutes: 10, needs: { wood: 2 } },
-  door: { name: "Drzwi", minutes: 15, needs: { wood: 2 } },
-  window: { name: "Okno", minutes: 15, needs: { wood: 2 } },
-  stairs: { name: "Schody", minutes: 30, needs: { wood: 4 } },
-  rail: { name: "Balustrada", minutes: 5, needs: { wood: 1 } },
-  roof: { name: "Dach", minutes: 10, needs: { wood: 1, leaf: 2 } },
+  floor: { name: "Podłoga", work: 10, needs: { wood: 1 } },
+  wall: { name: "Ściana", work: 10, needs: { wood: 2 } },
+  door: { name: "Drzwi", work: 15, needs: { wood: 2 } },
+  window: { name: "Okno", work: 15, needs: { wood: 2 } },
+  stairs: { name: "Schody", work: 30, needs: { wood: 4 } },
+  rail: { name: "Balustrada", work: 5, needs: { wood: 1 } },
+  roof: { name: "Dach", work: 10, needs: { wood: 1, leaf: 2 } },
 };
 
 export const cellAt = (c: number, r: number) => (c < 0 || r < 0 || c >= GRID || r >= GRID ? -1 : r * GRID + c);

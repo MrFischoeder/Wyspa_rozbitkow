@@ -112,6 +112,8 @@ export interface GameState {
   hand: ItemId | null;
   /** Gracz płynie wpław po morzu. */
   swimming: boolean;
+  /** Zwierzę już tej nocy dopadło śpiącego. Spłoszone nie wróci do niego przed świtem. */
+  bitten: boolean;
   /** Gdzie jest gracz: na mapie świata, a we wnętrzu i pod wodą względem środka tego miejsca. Null, gdy miejsce ma dopiero wskazać świat. */
   position: Position | null;
   discovered: boolean[];
@@ -158,6 +160,7 @@ export function newGame(seed: number): GameState {
     light: 0,
     hand: null,
     swimming: false,
+    bitten: false,
     position: null,
     discovered: zones.map((_, id) => id === START.zone),
     health: MAX_STAT,

@@ -7,11 +7,10 @@ import { buildHouse, changePlan, demolishHouse, nextPieces } from "../src/game/h
 import { cellCenter, piecesOf, templates } from "../src/game/plan";
 import { cargoSlots, deckAt, toggleTop } from "../src/game/raftPlan";
 import { buildRaft, changeRaft, dismantleRaft, hitRock, repairBoat } from "../src/game/sailing";
-import { sleep } from "../src/game/night";
 import type { GameState, InventorySlot, Raft, Store } from "../src/game/state";
 import { dismantleStore, putAway, putMaterials, takeOut } from "../src/game/storage";
 import { bagRoom, bagSlots, bagUsed, containersNearby, countItem, countOwned, roomIn, slotsUsed, type ContainerRef } from "../src/game/turn";
-import { eventsOf, game, raftOf, rejection } from "./helpers";
+import { eventsOf, game, nearby, raftOf, rejection, sleep } from "./helpers";
 
 const box = (contents: InventorySlot[] = [], changes: Partial<Store> = {}): Store => ({ kind: "chest", items: contents, zone: 0, x: 2, z: 0, turn: 0, ...changes });
 const slot = (id: ItemId, quantity: number): InventorySlot => ({ id, quantity });
@@ -103,7 +102,7 @@ describe("kosz i skrzynia", () => {
     expect([taken.stores, taken.inventory]).toEqual([[], [slot("wood", 4)]]);
   });
   it("świeże jedzenie psuje się także w pojemniku", () => {
-    const night = sleep(game({ minute: 1300, stores: [box([slot("fish", 3), slot("cookedFish", 2)], { x: 200 })] }));
+    const night = sleep(game({ minute: 1300, buildings: [nearby("shelter"), nearby("campfire")], stores: [box([slot("fish", 3), slot("cookedFish", 2)], { x: 200 })] }));
     expect(night.state.stores[0]!.items).toEqual([slot("cookedFish", 2)]);
     expect(eventsOf(night, "foodSpoiled")).toContainEqual({ type: "foodSpoiled", itemId: "fish", quantity: 3, stored: true });
   });

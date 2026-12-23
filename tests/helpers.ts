@@ -1,4 +1,5 @@
 import type { BuildingId } from "../src/game/data/recipes";
+import { doze, wakesUp } from "../src/game/night";
 import { finished, raftTemplates, type RaftTemplate } from "../src/game/raftPlan";
 import { newGame, type Building, type GameState, type Raft } from "../src/game/state";
 import type { GameEvent, TurnResult } from "../src/game/turn";
@@ -28,3 +29,14 @@ export function rejection(result: TurnResult): string | undefined {
 }
 
 export const seeds = (count: number) => Array.from({ length: count }, (_, i) => i + 1);
+
+/** Cały sen, aż postać sama się obudzi. Zdarzenia ze wszystkich kawałków są razem. */
+export function sleep(state: GameState, step?: number): TurnResult {
+  const events: GameEvent[] = [];
+  for (;;) {
+    const result = doze(state, step);
+    events.push(...result.events);
+    state = result.state;
+    if (wakesUp(result)) return { state, events };
+  }
+}

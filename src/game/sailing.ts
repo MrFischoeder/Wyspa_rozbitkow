@@ -1,5 +1,5 @@
 import { placeFor, type Spot } from "./actions";
-import { MINUTES, SEA, VOYAGE } from "./data/balance";
+import { WORK, SEA, VOYAGE } from "./data/balance";
 import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { isCoastal, zoneAt, zones } from "./data/zones";
@@ -21,7 +21,7 @@ export function boatNearby(state: GameState, home = false): { index: number; boa
 
 /** Wytycza tratwę na brzegu. Materiały są potrzebne dopiero przy budowaniu. */
 export function placeRaft(state: GameState, plan: RaftPlan, spot?: Spot): TurnResult {
-  return takeTurn(state, { minutes: MINUTES.stakeOut }, (turn) => {
+  return takeTurn(state, { work: WORK.stakeOut }, (turn) => {
     if (state.sailing !== null) return "atSea";
     if (state.site !== null || !isCoastal(state.zone)) return "notOnBeach";
     if (raftProblem(plan)) return "badPlan";
@@ -37,8 +37,8 @@ export const nextRaftPieces = (state: GameState, raft: Raft): RaftPiece[] => aff
 
 /** Buduje kilka następnych części tratwy obok gracza. */
 export function buildRaft(state: GameState): TurnResult {
-  const near = boatNearby(state), pieces = near ? nextRaftPieces(state, near.boat) : [], { needs, minutes } = raftCost(pieces);
-  return takeTurn(state, { minutes }, (turn) => {
+  const near = boatNearby(state), pieces = near ? nextRaftPieces(state, near.boat) : [], { needs, work } = raftCost(pieces);
+  return takeTurn(state, { work }, (turn) => {
     if (!near) return "farFromBoat";
     if (pieces.length === 0) return missingRaftPieces(near.boat).length ? "missingMaterials" : "alreadyBuilt";
     for (const [id, count] of needsList(needs)) if (!spend(turn, id, count)) return "missingMaterials";
@@ -67,7 +67,7 @@ function salvage(turn: TurnResult, pieces: readonly RaftPiece[]): boolean {
 
 /** Zmienia plan tratwy obok gracza. Części, które zostają na swoim miejscu, nie wymagają pracy. */
 export function changeRaft(state: GameState, plan: RaftPlan): TurnResult {
-  return takeTurn(state, { minutes: MINUTES.stakeOut }, (turn) => {
+  return takeTurn(state, { work: WORK.stakeOut }, (turn) => {
     const near = boatNearby(state);
     if (!near) return "farFromBoat";
     if (raftProblem(plan)) return "badPlan";
@@ -86,7 +86,7 @@ export function changeRaft(state: GameState, plan: RaftPlan): TurnResult {
 
 /** Rozbiera całą tratwę. Zapakowany zapas wraca jako kokosy. */
 export function dismantleRaft(state: GameState): TurnResult {
-  return takeTurn(state, { minutes: MINUTES.demolish }, (turn) => {
+  return takeTurn(state, { work: WORK.demolish }, (turn) => {
     const near = boatNearby(state);
     if (!near) return "farFromBoat";
     if (near.boat.cargo.length > 0) return "storeNotEmpty";
@@ -99,7 +99,7 @@ export function dismantleRaft(state: GameState): TurnResult {
 
 /** Naprawia kadłub jednym drewnem. */
 export function repairBoat(state: GameState): TurnResult {
-  return takeTurn(state, { minutes: MINUTES.repair }, (turn) => {
+  return takeTurn(state, { work: WORK.repair }, (turn) => {
     const near = boatNearby(state);
     if (!near) return "farFromBoat";
     const boat = turn.state.boats[near.index]!, { hull } = builtTraits(boat);
@@ -115,7 +115,7 @@ export const provisionsNeeded = (state: GameState) => (countItem(state, "compass
 
 /** Pakuje jedną sztukę trwałego jedzenia na łódź, która dopłynie do domu. */
 export function packFood(state: GameState, itemId: ItemId): TurnResult {
-  return takeTurn(state, { minutes: MINUTES.packFood }, (turn) => {
+  return takeTurn(state, { work: WORK.packFood }, (turn) => {
     const { restores, spoils } = items[itemId], near = boatNearby(state, true) ?? boatNearby(state);
     if (!restores?.hunger) return "notFood";
     if (spoils) return "foodWouldSpoil";
@@ -130,7 +130,7 @@ export function packFood(state: GameState, itemId: ItemId): TurnResult {
 
 /** Powrót do domu przez ocean, czyli wygrana. Kadłub musi być choć w połowie sprawny. */
 export function sailHome(state: GameState): TurnResult {
-  return takeTurn(state, { minutes: 0 }, (turn) => {
+  return takeTurn(state, {}, (turn) => {
     const near = boatNearby(state, true) ?? boatNearby(state);
     if (!near) return "farFromBoat";
     if (!oceanGoing(near.boat)) return "notOceanGoing";
@@ -143,7 +143,7 @@ export function sailHome(state: GameState): TurnResult {
 
 /** Wypłynięcie. `at` to miejsce na mapie morza. */
 export function embark(state: GameState, at: { x: number; z: number }): TurnResult {
-  return takeTurn(state, { minutes: MINUTES.embark }, (turn) => {
+  return takeTurn(state, { work: WORK.embark }, (turn) => {
     const near = boatNearby(state);
     if (!near) return state.sailing !== null ? "atSea" : "farFromBoat";
     if (!seaworthy(near.boat)) return "raftUnfinished";
@@ -155,7 +155,7 @@ export function embark(state: GameState, at: { x: number; z: number }): TurnResu
 
 /** Przybicie do brzegu. Łódź zostaje tam, gdzie wylądowała. */
 export function land(state: GameState, zone: number, spot: Spot): TurnResult {
-  return takeTurn(state, { minutes: MINUTES.land }, (turn) => {
+  return takeTurn(state, { work: WORK.land }, (turn) => {
     if (state.sailing === null) return "notAtSea";
     if (!zones[zone] || !isCoastal(zone)) return "notOnBeach";
     const next = turn.state, { island } = zoneAt(zone);
@@ -195,7 +195,7 @@ export function sail(state: GameState, minutes: number, shore: number): TurnResu
 
 /** Uderzenie w skałę z podaną prędkością. */
 export function hitRock(state: GameState, speed: number, shore: number): TurnResult {
-  return takeTurn(state, { minutes: 0 }, (turn) => {
+  return takeTurn(state, {}, (turn) => {
     if (state.sailing === null) return "notAtSea";
     const amount = Math.round(SEA.minHit + (SEA.maxHit - SEA.minHit) * Math.min(1, Math.max(0, speed) / SEA.hitSpeed));
     turn.events.push({ type: "boatHit", amount, hull: Math.max(0, state.boats[state.sailing]!.hull - amount) });

@@ -22,14 +22,14 @@ export interface RaftPiece {
 }
 
 export const raftParts: Record<RaftPart, PartType & { icon: string }> = {
-  deck: { name: "Pokład", icon: "🪵", minutes: 20, needs: { wood: 3, rope: 1 } },
-  strong: { name: "Wzmocnienie", icon: "🟫", minutes: 25, needs: { hardwood: 2, tar: 1 } },
-  oar: { name: "Wiosło", icon: "🚣", minutes: 10, needs: { wood: 1 } },
-  sail: { name: "Żagiel", icon: "⛵", minutes: 30, needs: { wood: 2, rope: 1, sailcloth: 1 } },
-  rudder: { name: "Ster", icon: "☸️", minutes: 20, needs: { wood: 2, rope: 1 } },
-  cabin: { name: "Kajuta", icon: "🏠", minutes: 40, needs: { wood: 4, leaf: 3 } },
-  engine: { name: "Silnik", icon: "⚙️", minutes: 60, needs: { wood: 1, engine: 1 } },
-  chest: { name: "Skrzynia", icon: "📦", minutes: 30, needs: { wood: 6, rope: 1 } },
+  deck: { name: "Pokład", icon: "🪵", work: 20, needs: { wood: 3, rope: 1 } },
+  strong: { name: "Wzmocnienie", icon: "🟫", work: 25, needs: { hardwood: 2, tar: 1 } },
+  oar: { name: "Wiosło", icon: "🚣", work: 10, needs: { wood: 1 } },
+  sail: { name: "Żagiel", icon: "⛵", work: 30, needs: { wood: 2, rope: 1, sailcloth: 1 } },
+  rudder: { name: "Ster", icon: "☸️", work: 20, needs: { wood: 2, rope: 1 } },
+  cabin: { name: "Kajuta", icon: "🏠", work: 40, needs: { wood: 4, leaf: 3 } },
+  engine: { name: "Silnik", icon: "⚙️", work: 60, needs: { wood: 1, engine: 1 } },
+  chest: { name: "Skrzynia", icon: "📦", work: 30, needs: { wood: 6, rope: 1 } },
 };
 export const topKinds = ["oar", "sail", "rudder", "cabin", "engine", "chest"] as const satisfies readonly TopKind[];
 /** Rzeczy trudne do zdobycia. Przy rozbiórce wracają w całości. */

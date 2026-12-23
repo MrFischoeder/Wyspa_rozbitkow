@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { consume, enterWater, hold, paddle, rest } from "../src/game/actions";
+import { consume, enterWater, hold, paddle } from "../src/game/actions";
 import { CLOCK, LIGHT, MAX_STAT } from "../src/game/data/balance";
-import { sleep } from "../src/game/night";
 import { boughsOf, TRUNK, VINE_ARM } from "../src/world/boughs";
 import { createLand, WADE_DEPTH } from "../src/world/field";
 import { hostOf, scatterField } from "../src/world/fieldItems";
 import { createWalker, REACH, WALK_SPEED } from "../src/world/walker";
-import { eventsOf, game, rejection, seeds } from "./helpers";
+import { eventsOf, game, rejection, seeds, sleep } from "./helpers";
 
 const land = createLand(7);
 
@@ -47,7 +46,7 @@ describe("pływanie z plaży", () => {
   });
   it("w wodzie nie da się spać, odpoczywać ani jeść, a zwierzęta nie atakują", () => {
     const state = game({ swimming: true, energy: 40, inventory: [{ id: "coconut", quantity: 1 }] });
-    for (const result of [sleep(state), rest(state), consume(state, "coconut"), hold(state, null)]) expect(rejection(result)).toBe("swimming");
+    for (const result of [sleep(state), consume(state, "coconut"), hold(state, null)]) expect(rejection(result)).toBe("swimming");
     for (const rng of seeds(60)) expect(eventsOf(paddle(game({ swimming: true, rng, zone: 1, minute: CLOCK.dusk + 10 }), 120, false), "attacked")).toEqual([]);
   });
 });

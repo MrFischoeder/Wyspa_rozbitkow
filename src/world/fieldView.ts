@@ -70,8 +70,12 @@ export interface FieldView {
   /** Zamienia wychylenie joysticka na kierunek na mapie. */
   toWorld(x: number, y: number): Point;
   setTarget(item: FieldItem | null): void;
-  /** Rąbie drzewo i spełnia obietnicę, gdy drzewo upadnie. */
-  chop(item: FieldItem, player: Point): Promise<void>;
+  /** Postać pracuje zwrócona do miejsca: rąbie albo robi coś rękami. Null kończy pracę. */
+  setWork(work: { at: Point; chopping: boolean } | null, player?: Point): void;
+  /** Przewraca ścięte drzewo i spełnia obietnicę, gdy upadnie. */
+  fell(item: FieldItem, player: Point): Promise<void>;
+  /** Postać kładzie się spać albo wstaje. */
+  setAsleep(on: boolean): void;
   remove(id: number): void;
   stats(): { triangles: number; drawCalls: number };
 }
@@ -82,7 +86,6 @@ const SEA_DISTANCE = 13;
 const EYE = 1.7;
 /** Tak daleko kamera może się cofnąć w głąb ściany we wnętrzu. */
 const WALL_VIEW = 3.6;
-const CHOPS = 3;
 const CHOP_SECONDS = 0.55;
 const FALL_SECONDS = 1.1;
 /** Sekundy kolejnych części nocnego ataku. */
@@ -152,7 +155,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
 
   const camera = new PerspectiveCamera(58, 1, 0.3, 5200);
   let yaw = 0, pitch = 0.24, stride = 0, reach = DISTANCE;
-  let work: { item: FieldItem; time: number; tree: Mesh | null; axis: Vector3; done: () => void } | null = null;
+  let work: { chopping: boolean; time: number } | null = null, asleep = false;
+  let falling: { item: FieldItem; time: number; tree: Mesh; axis: Vector3; done: () => void } | null = null;
   const drawn = { x: Infinity, z: 0, yaw: 0 }, shaded = { x: Infinity, z: 0, minute: 0 };
   const eye = new Vector3(), look = new Vector3(), forward = new Vector3();
   const height = (p: Position) => Math.max(walker.footing(p), -0.7);
@@ -166,24 +170,20 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   };
 
   const stepWork = (dt: number) => {
-    if (!work) return;
-    work.time += reducedMotion() ? 10 : dt;
-    const chopping = CHOPS * CHOP_SECONDS;
-    if (work.time < chopping) return castaway.swing((work.time % CHOP_SECONDS) / CHOP_SECONDS);
-    if (!work.tree) {
-      castaway.relax();
-      work.tree = meshes.single(work.item);
-      meshes.remove(work.item.id);
-      scene.add(work.tree);
-      drawn.x = shaded.x = Infinity;
+    if (work) {
+      work.time += dt;
+      if (work.chopping) castaway.swing((work.time % CHOP_SECONDS) / CHOP_SECONDS);
+      else castaway.tinker(work.time);
     }
-    const t = Math.min(1, (work.time - chopping) / FALL_SECONDS);
-    work.tree.setRotationFromAxisAngle(work.axis, t * t * 1.5);
-    work.tree.rotateY(work.item.turn);
+    if (!falling) return;
+    falling.time += reducedMotion() ? 10 : dt;
+    const t = Math.min(1, falling.time / FALL_SECONDS);
+    falling.tree.setRotationFromAxisAngle(falling.axis, t * t * 1.5);
+    falling.tree.rotateY(falling.item.turn);
     if (t >= 1) {
-      scene.remove(work.tree);
-      const { done } = work;
-      work = null;
+      scene.remove(falling.tree);
+      const { done } = falling;
+      falling = null;
       done();
     }
   };
@@ -324,7 +324,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     },
     render(now, dt, player, moved) {
       if (!reducedMotion()) waterTime.value = now;
-      // Pierwsza godzina i ranek przychodzą od razu, bo sen dzieje się za zasłoną. O północy zegar wraca do zera.
+      // Pierwsza godzina i cofnięcie zegara przychodzą od razu. O północy zegar wraca do zera.
       shown = minute < shown + 0.5 || reducedMotion() ? minute : shown + (minute - shown) * Math.min(1, dt * 2.2);
       daylightAt(shown, light);
       sky.setTint(light.sky, light.dark);
@@ -416,7 +416,14 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         }
       }
       renderer.setClearColor(fog.color);
-      if (under) {
+      if (asleep) {
+        // Leży na plecach, środkiem ciała tam, gdzie stał. Trochę nad ziemią, żeby nie zapadał się w nierówności.
+        const { y: turned } = castaway.group.rotation;
+        castaway.group.rotation.order = "YXZ";
+        castaway.group.rotation.x = -Math.PI / 2;
+        castaway.group.position.set(sailor.x + Math.sin(turned) * 0.85, y + 0.3, sailor.z + Math.cos(turned) * 0.85);
+        castaway.lie(reducedMotion() ? 0 : now);
+      } else if (under) {
         const facing = Math.atan2(player.x - last.x, player.z - last.z), sideways = Math.hypot(player.x - last.x, player.z - last.z), lift = y - depthBefore;
         if (sideways > 0.001) turnTo(facing, Math.min(1, dt * 8));
         // W ruchu postać kładzie się w wodzie, a przy schodzeniu w dół i w górę pochyla się w tę stronę.
@@ -456,7 +463,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       stepWork(dt);
       stepAttack(dt);
 
-      look.set(player.x, y + (under ? 0.35 : EYE), player.z);
+      look.set(player.x, y + (under ? 0.35 : asleep ? 0.5 : EYE), player.z);
       eye.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
       // Gdy za plecami jest skała, kamera podjeżdża bliżej, a potem powoli wraca.
       // We wnętrzu może wjechać w ścianę, bo ściany z tyłu są przezroczyste. Bez tego postać zasłaniałaby cały ekran.
@@ -532,11 +539,29 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       marker.position.set(at.x, (door ? walker.footing(at) : item.y) + 0.12, at.z);
       marker.scale.setScalar(door ? 1 : item.radius > 0 ? item.radius + 0.45 : 0.6);
     },
-    chop(item, player) {
-      castaway.group.rotation.y = Math.atan2(item.x - player.x, item.z - player.z);
+    setWork(next, player) {
+      if (work) castaway.relax();
+      work = next && { chopping: next.chopping, time: 0 };
+      // W wodzie i na tratwie postać ma już swój kierunek.
+      if (next && player && !ship && field.place !== "dive" && Math.hypot(next.at.x - player.x, next.at.z - player.z) > 0.1) castaway.group.rotation.y = Math.atan2(next.at.x - player.x, next.at.z - player.z);
+    },
+    setAsleep(on) {
+      if (asleep === on) return;
+      asleep = on;
+      castaway.group.rotation.x = tilt = 0;
+      // Kładzie się trochę bokiem do kamery, żeby było ją widać w całości.
+      if (on && !ship) castaway.group.rotation.y = yaw + Math.PI + 0.95;
+      blob.visible = !on;
+      if (!on) { castaway.dryOff(); castaway.pose(null); }
+    },
+    fell(item, player) {
       // Drzewo upada od gracza: oś obrotu jest prostopadła do kierunku uderzenia.
       const axis = new Vector3(item.z - player.z, 0, -(item.x - player.x)).normalize();
-      return new Promise((done) => { work = { item, time: 0, tree: null, axis, done }; });
+      const tree = meshes.single(item);
+      meshes.remove(item.id);
+      scene.add(tree);
+      drawn.x = shaded.x = Infinity;
+      return new Promise((done) => { falling = { item, time: 0, tree, axis, done }; });
     },
     remove(id) {
       meshes.remove(id);

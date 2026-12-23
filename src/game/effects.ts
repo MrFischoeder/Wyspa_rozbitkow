@@ -42,7 +42,6 @@ export type GameEvent =
   | { type: "foodSpoiled"; itemId: ItemId; quantity: number; /** Zepsuło się w pojemniku, a nie przy graczu. */ stored?: boolean }
   | { type: "foodRegrown"; zones: number[] }
   | { type: "drank"; thirst: number }
-  | { type: "rested"; health: number; energy: number; inShelter: boolean }
   | { type: "itemDropped"; itemId: ItemId; quantity: number }
   | { type: "consumed"; itemId: ItemId }
   | { type: "itemCrafted"; itemId: ItemId }
@@ -73,7 +72,6 @@ export type GameEvent =
   | { type: "attackAvoided"; animal: AnimalId }
   /** Wskaźnik właśnie spadł do zera. */
   | { type: "exhausted"; stat: "hunger" | "thirst" | "energy" }
-  | { type: "slept"; minutes: number; sleptWell: boolean; sheltered: boolean; inside: boolean; atSea: boolean; health: number; energy: number }
   | { type: "dayStarted"; day: number; weather: WeatherId; thirst: number }
   | { type: "nightFell" }
   | { type: "gameWon" }

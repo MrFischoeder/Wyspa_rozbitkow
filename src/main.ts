@@ -1,13 +1,13 @@
 import "./ui/style.css";
-import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, leaveSite, paddle, rest, stepOn, wait, walk } from "./game/actions";
-import { CAMP_RANGE, CLOCK, DIVE, LIGHT, MINUTES, REST, TIRED_SPEED } from "./game/data/balance";
+import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, leaveSite, paddle, stepOn, wait, walk } from "./game/actions";
+import { CAMP_RANGE, CLOCK, DIVE, LIGHT, SLEEP, TIRED_SPEED, WORK } from "./game/data/balance";
 import { gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores } from "./game/data/stores";
 import { siteAt, sites } from "./game/data/sites";
 import { islands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
 import { wreckAt, wrecks } from "./game/data/wrecks";
 import { climbAboard, dive, swim } from "./game/diving";
-import { nightRisk, sleep as fallAsleep, sleepMinutes, sleepQuality, sleepsAtNight, sleepsPastDawn } from "./game/night";
+import { doze, nightRisk, sleepMinutes, sleepQuality, sleepsAtNight, sleepsPastDawn, wakesUp } from "./game/night";
 import { items } from "./game/data/items";
 import { recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
 import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
@@ -18,10 +18,11 @@ import { needsList, type Needs } from "./game/parts";
 import { buildHouse, changePlan, demolishHouse, houseNearby, missingPieces, nextPieces, placeHouse } from "./game/house";
 import { cellCenter, costOf, edgeParts, fromPlan, piecesOf, pieceTypes, wallsOf } from "./game/plan";
 import { newGame, placeKey, type HousePlan, type Place, type Position, type Raft, type RaftPlan } from "./game/state";
-import { containersNearby, countItem, countOwned, hasLight, houseCover, isNight, isSheltered, slotsUsed, type Rejection, type TurnResult } from "./game/turn";
+import { containersNearby, countItem, countOwned, hasLight, houseCover, isNight, jobSeconds, slotsUsed, type Rejection, type TurnResult } from "./game/turn";
 import { createChart } from "./ui/chart";
 import { createControls } from "./ui/controls";
-import { canLight, causes, createHud, describe, describeRisk, duration } from "./ui/hud";
+import type { AnimalId } from "./game/data/animals";
+import { canLight, causes, createHud, describe, describeRisk, describeSleep, duration, timed } from "./ui/hud";
 import { createPanel } from "./ui/panel";
 import { houseSheets } from "./ui/houseSheet";
 import { createPlanner } from "./ui/planner";
@@ -47,8 +48,6 @@ const AT_ONCE = 60;
 const CROSSED = 3;
 /** Tyle sekund łódź zsuwa się na wodę albo wjeżdża na brzeg. */
 const GLIDE_SECONDS = 1.6;
-/** Od tylu minut czynność pokazuje pasek postępu. */
-const LONG_WORK = 15;
 
 /** Z tylu metrów duży przycisk proponuje pracę przy ognisku i łodzi. */
 const AT_HAND = 4.5;
@@ -276,7 +275,7 @@ function start(): void {
     }
     view.setBackpack(countItem(state, "backpack") > 0);
     view.setTime(state.minute);
-    view.setHand(state.hand, (state.site !== null || isNight(state)) && hasLight(state));
+    view.setHand(state.hand, !dozing && (state.site !== null || isNight(state)) && hasLight(state));
     const diving = state.dive !== null;
     element("sleep").hidden = element("craft-open").hidden = diving || state.swimming;
     element("lift").hidden = !diving;
@@ -285,6 +284,8 @@ function start(): void {
     document.body.classList.toggle("diving", diving);
     if (diving || state.swimming) view.setDiving(state.boats[state.sailing ?? -1] ?? null, gear());
     if (state.status !== "playing") {
+      endJob(false);
+      busy = true;
       panel.close();
       planner.close();
       stopPlacing();
@@ -308,15 +309,38 @@ function start(): void {
   /** Kierunek w stronę morza. */
   const toSea = (from: Point): Point => { const angle = seaward(sea, from); return { x: Math.sin(angle), z: Math.cos(angle) }; };
 
-  /** Praca z paskiem postępu. Zegar rusza razem z nią. */
-  async function toil(text: string, result: TurnResult): Promise<void> {
-    busy = action.disabled = true;
-    view.setTime(result.state.minute);
-    hud.setWork(text);
-    await pause(motion.matches ? 30 : 1300);
+  /** Trwająca praca. Mierzy ją pętla gry, więc zegar idzie w tym czasie zwykłym tempem i zwierzę może ją przerwać. */
+  let job: { text: string; time: number; seconds: number; done: (finished: boolean) => void } | null = null;
+  /** Śpiąca postać: z czym się położyła i ile czasu minęło od ostatniego kawałka snu. */
+  let dozing: { energy: number; health: number; time: number } | null = null;
+  const endJob = (finished: boolean) => {
+    if (!job) return;
+    const { done } = job;
+    job = null;
     hud.setWork(null);
-    await settle(result);
+    view.setWork(null);
+    done(finished);
+  };
+  /** Postać pracuje przez kilka sekund, a wynik przychodzi na końcu. Null oznacza, że nic z tego nie wyszło. */
+  async function toil(text: string, effort: number, run: () => TurnResult, at: Point, chopping = false): Promise<TurnResult | null> {
+    const first = run();
+    if (problemOf(first)) { apply(first); return null; }
+    // Otwarte okno zatrzymuje czas, a pracę ma być widać.
+    panel.close();
+    planner.close();
+    busy = action.disabled = true;
+    view.setWork({ at, chopping }, player);
+    hud.setWork(text);
+    if (!(await new Promise<boolean>((done) => { job = { text, time: 0, seconds: jobSeconds(effort), done }; }))) {
+      hud.say("Praca przerwana.");
+      return null;
+    }
     busy = action.disabled = false;
+    // Stan mógł się zmienić w trakcie, więc liczymy wynik od nowa.
+    const result = run();
+    if (!problemOf(result)) return result;
+    apply(result);
+    return null;
   }
 
   /** Pokazuje wynik czynności. Gdy w tym czasie zaatakowało zwierzę, najpierw widać jego atak. */
@@ -337,7 +361,7 @@ function start(): void {
 
   async function make(id: RecipeId): Promise<void> {
     if (busy) return;
-    const { result: made, minutes, category } = recipes[id];
+    const { result: made, work: effort, category } = recipes[id];
     let spot: Omit<Place, "zone"> | undefined;
     if (made.kind !== "item") {
       const way = inFront(), found = made.kind === "store" ? world.walker.storeSpot(player, way, stores[made.id].size) : world.walker.clearSpot(player, way, SIZE[made.id]);
@@ -346,9 +370,11 @@ function start(): void {
       // Wejście jest zwrócone do gracza.
       spot = { ...found, turn: Math.atan2(player.x - found.x, player.z - found.z) };
     }
-    const result = craft(state, id, spot);
-    if (problemOf(result)) return void apply(result);
-    await toil(`${made.kind !== "item" ? "Budujesz" : category === "food" ? "Gotujesz" : "Pracujesz"}… ${duration(minutes)}`, result);
+    const wasOpen = panel.isOpen(), way = inFront(), result = await toil(made.kind !== "item" ? "Budujesz…" : category === "food" ? "Gotujesz…" : "Pracujesz…", effort, () => craft(state, id, spot), spot ?? { x: player.x + way.x, z: player.z + way.z }, spot !== undefined);
+    if (!result) return;
+    apply(result);
+    // Kto robi coś z panelu, zwykle chce zrobić więcej.
+    if (!spot && wasOpen && state.status === "playing") panel.open();
     if (!spot) return;
     showCamp();
     // Skrzynia jest niska i zasłoniłaby ją sama postać, więc kamera patrzy trochę obok niej.
@@ -356,10 +382,11 @@ function start(): void {
     view.lookAt(player, { x: player.x + x * Math.cos(aside) + z * Math.sin(aside), z: player.z + z * Math.cos(aside) - x * Math.sin(aside) });
   }
 
-  async function build(text: string, minutes: number, result: TurnResult): Promise<void> {
+  async function build(text: string, effort: number, run: () => TurnResult, at?: Point): Promise<void> {
     if (busy) return;
-    if (problemOf(result)) return void apply(result);
-    await toil(`${text}… ${duration(minutes)}`, result);
+    const way = inFront(), result = await toil(`${text}…`, effort, run, at ?? { x: player.x + way.x, z: player.z + way.z }, true);
+    if (!result) return;
+    apply(result);
     showCamp();
   }
 
@@ -518,7 +545,7 @@ function start(): void {
         return { x: player.x + way.x * reach - off.x, z: player.z + way.z * reach - off.z, turn };
       },
       problem: (place) => world.walker.siteProblem(plan, place),
-      settle: (place) => build("Wytyczasz dom", MINUTES.stakeOut, placeHouse(state, plan, place)),
+      settle: (place) => build("Wytyczasz dom", WORK.stakeOut, () => placeHouse(state, plan, place)),
     };
   };
   const raftProject = (plan: RaftPlan): Project => {
@@ -531,7 +558,7 @@ function start(): void {
         return { ...spot, turn: seaward(sea, spot) + (quarter * Math.PI) / 2 };
       },
       problem: (place) => shoreProblem(isles, plan, place, mainland.walker.obstacles(place)),
-      settle: (place) => build("Wytyczasz tratwę", MINUTES.stakeOut, placeRaft(state, plan, place)),
+      settle: (place) => build("Wytyczasz tratwę", WORK.stakeOut, () => placeRaft(state, plan, place)),
     };
   };
   async function settleProject(): Promise<void> {
@@ -551,9 +578,9 @@ function start(): void {
       if (!house) return startPlacing(houseProject(plan));
       const index = houseNearby(state), problem = world.walker.siteProblem(plan, house.place, house);
       if (problem) return hud.say(`Nie da się tak rozbudować. ${siteProblems[problem]}`);
-      void build("Przebudowujesz dom", MINUTES.stakeOut, changePlan(state, index, plan));
+      void build("Przebudowujesz dom", WORK.stakeOut, () => changePlan(state, index, plan));
     },
-    demolish: () => void build("Rozbierasz dom", MINUTES.demolish, demolishHouse(state, houseNearby(state))),
+    demolish: () => void build("Rozbierasz dom", WORK.demolish, () => demolishHouse(state, houseNearby(state))),
   });
   const raftSheet = raftSheets({
     confirm: (plan, raft) => {
@@ -563,9 +590,9 @@ function start(): void {
       // Tratwa, która już leży na brzegu, może leżeć byle jak. Przeszkadza tylko to, co stoi na nowych polach.
       const problem = grows ? shoreProblem(isles, plan, place, mainland.walker.obstacles(place, { raft: near.index })) : null;
       if (problem === "tree" || problem === "rock" || problem === "building" || problem === "edge") return hud.say(`Nie da się tak rozbudować. ${siteProblems[problem]}`);
-      void build("Przebudowujesz tratwę", MINUTES.stakeOut, changeRaft(state, plan));
+      void build("Przebudowujesz tratwę", WORK.stakeOut, () => changeRaft(state, plan));
     },
-    dismantle: () => void build("Rozbierasz tratwę", MINUTES.demolish, dismantleRaft(state)),
+    dismantle: () => void build("Rozbierasz tratwę", WORK.demolish, () => dismantleRaft(state)),
   });
   const panel = createPanel(element, {
     planHouse: () => { if (busy) return; panel.close(); planner.open(houseSheet(state.houses[houseNearby(state)] ?? null)); },
@@ -578,7 +605,7 @@ function start(): void {
     raftProblem: () => (state.sailing !== null ? "atSea" : state.site !== null ? "insideSite" : null),
     embark: () => { panel.close(); void putToSea(); },
     repairProblem: () => problemOf(repairBoat(state)),
-    repair: () => void build("Naprawiasz kadłub", MINUTES.repair, repairBoat(state)),
+    repair: () => void build("Naprawiasz kadłub", WORK.repair, () => repairBoat(state)),
     packProblem: (id) => problemOf(packFood(state, id)),
     packFood: (id) => { if (!busy) apply(packFood(state, id)); },
     homeProblem: () => problemOf(sailHome(state)),
@@ -587,12 +614,9 @@ function start(): void {
     putAway: (ref, id, quantity) => { if (!busy) apply(putAway(state, ref, id, quantity)); },
     takeOut: (ref, id, quantity) => { if (!busy) apply(takeOut(state, ref, id, quantity)); },
     putMaterials: (ref) => { if (!busy) apply(putMaterials(state, ref)); },
-    dismantleStore: (index) => { panel.close(); void build("Rozbierasz pojemnik", MINUTES.takeApart, dismantleStore(state, index)); },
+    dismantleStore: (index) => { panel.close(); void build("Rozbierasz pojemnik", WORK.takeApart, () => dismantleStore(state, index)); },
     hold: (id) => { if (!busy) apply(hold(state, id)); },
     drop: (id) => { if (!busy) apply(drop(state, id)); },
-    restProblem: () => problemOf(rest(state)),
-    rest: () => { if (!busy) void toil(`Odpoczywasz… ${duration(MINUTES.rest)}`, rest(state)); },
-    restGains: () => (isSheltered(state) ? { health: REST.healthInShelter, energy: REST.energyInShelter } : { health: REST.health, energy: REST.energy }),
     newGame: restart,
   });
   element("craft-open").addEventListener("click", () => { if (!busy) { explained = true; panel.open(); } });
@@ -601,6 +625,7 @@ function start(): void {
   async function pass(item: Target): Promise<void> {
     const leaving = state.site, result = isEntrance(item) ? enterSite(state, item.site) : leaveSite(state);
     if (!apply(result)) return;
+    busy = action.disabled = true;
     const site = siteAt(state.site ?? leaving!);
     element("fade-text").textContent = state.site === null ? zoneAt(state.zone).name : site.name;
     fade.classList.add("on");
@@ -619,41 +644,36 @@ function start(): void {
     apply({ state, events: [] });
     await pause(motion.matches ? 30 : 250);
     fade.classList.remove("on");
+    busy = action.disabled = false;
   }
 
   async function work(item: Target): Promise<void> {
-    if (item.kind === "water") return void apply(drink(state));
     if (item.kind === "exit" || isEntrance(item)) return pass(item);
-    const kind = item.kind as NodeKind, node = inGame(item, kind), result = gather(state, node);
-    // Zegar rusza razem z pracą, a nie dopiero po niej.
-    if (result.state !== state) view.setTime(result.state.minute);
-    const { action: verb, minutes } = gatherNodes[kind];
-    if (result.state !== state && minutes >= LONG_WORK && !isTree(kind)) {
-      hud.setWork(`${verb}… ${duration(minutes)}`);
-      await pause(motion.matches ? 30 : 1300);
-      hud.setWork(null);
+    if (item.kind === "water") {
+      const result = await toil("Pijesz…", WORK.drink, () => drink(state), item);
+      return void (result && apply(result));
     }
-    const taken = result.state.gathered[node.zone ?? placeKey(state)]?.includes(node.id) ?? false;
-    if (taken) {
-      if (isTree(item.kind)) await view.chop(item, player);
+    const kind = item.kind as NodeKind, node = inGame(item, kind), { action: verb, work: effort } = gatherNodes[kind];
+    const result = await toil(`${verb}: ${gatherNodes[kind].name}`, effort, () => gather(state, node), item, isTree(kind));
+    if (!result) return;
+    busy = action.disabled = true;
+    if (result.state.gathered[node.zone ?? placeKey(state)]?.includes(node.id)) {
+      if (isTree(item.kind)) await view.fell(item, player);
       else view.remove(item.id);
       world.walker.remove(item.id);
       under?.diver.remove(item.id);
     }
-    await settle(result);
+    apply(result);
+    busy = action.disabled = false;
   }
 
   async function act(): Promise<void> {
+    if (dozing) return getUp();
     if (busy || resting() || state.status !== "playing") return;
     if (placing) return void settleProject();
     if (!target && errand) return errand();
     if (!target) return;
-    busy = action.disabled = true;
-    try {
-      await work(target);
-    } finally {
-      busy = action.disabled = false;
-    }
+    await work(target);
   }
   action.addEventListener("click", () => void act());
   window.addEventListener("keydown", (e) => { if ((e.code === "KeyE" || (e.code === "Space" && !under)) && !e.repeat && !(e.target instanceof HTMLButtonElement)) void act(); });
@@ -683,46 +703,54 @@ function start(): void {
     show(Math.atan2(-way.x, -way.z));
   }
 
-  async function sleep(): Promise<void> {
+  /** Postać kładzie się i śpi na oczach gracza, a zegar przyspiesza. Wstać można w każdej chwili. */
+  function lieDown(): void {
     if (busy || state.status !== "playing") return;
+    stopPlacing();
     busy = true;
-    element("fade-text").textContent = state.sailing !== null ? "Kołyszesz się na kotwicy…" : state.site !== null ? "Śpisz na zimnej podłodze…" : houseCover(state) ? "Śpisz we własnym domu…" : isSheltered(state) ? "Śpisz w schronieniu…" : "Śpisz pod gołym niebem…";
-    fade.classList.add("on");
-    await pause(motion.matches ? 30 : 1500);
-    const result = fallAsleep(state), attack = result.events.find((e) => e.type === "attacked");
-    if (attack) {
-      view.setTime(isNight(state) ? state.minute : 22 * 60, true);
-      document.body.classList.add("cinematic");
-      fade.classList.remove("on");
-      await view.attack(attack.animal, ambush(), player, () => {
-        hud.flash();
-        hud.say(describe(attack)!);
-      });
-      fade.classList.add("on");
-      await pause(motion.matches ? 30 : 500);
-      document.body.classList.remove("cinematic");
-    }
-    apply(result);
-    view.setTime(state.minute, true);
+    dozing = { energy: state.energy, health: state.health, time: 0 };
+    document.body.classList.add("asleep");
+    view.setAsleep(true);
+    apply({ state, events: [] });
+  }
+  function getUp(): void {
+    if (!dozing) return;
+    const before = dozing;
+    dozing = null;
+    busy = action.disabled = false;
+    document.body.classList.remove("asleep");
+    view.setAsleep(false);
+    hud.setAction(null);
+    if (state.status === "playing") hud.say(describeSleep(state, before));
+    apply({ state, events: [] });
     refresh();
-    fade.classList.remove("on");
+  }
+  /** Śpiący budzi się dopiero wtedy, gdy zwierzę go dopadnie. */
+  async function startled(result: TurnResult, animal: AnimalId): Promise<void> {
+    const before = dozing!;
+    dozing = null;
+    hud.setAction(null);
+    document.body.classList.add("cinematic");
+    await view.attack(animal, ambush(), player, () => { dozing = before; apply(result); getUp(); busy = true; });
+    document.body.classList.remove("cinematic");
     busy = false;
   }
   const bed = element("bed");
   element("sleep").addEventListener("click", () => {
     if (busy || state.status !== "playing") return;
-    const minutes = sleepMinutes(state), night = isNight(state), { energy, sleptWell, sheltered } = sleepQuality(state);
+    const minutes = sleepMinutes(state), { energy, sleptWell, sheltered } = sleepQuality(state);
     element("bed-text").textContent = [
       `Energia ${Math.ceil(state.energy)} → ${Math.min(100, Math.ceil(state.energy + (energy * minutes) / 60))}.`,
+      "Wstać możesz w każdej chwili.",
       !sleptWell ? "Głód albo pragnienie nie dadzą ci się wyspać." : sheltered || state.sailing !== null ? "" : "W schronieniu sen jest lepszy.",
       sleepsAtNight(state) ? describeRisk(nightRisk(state)) : "",
       sleepsPastDawn(state) && [state.inventory, ...containersNearby(state).map((box) => box.items)].flat().some(({ id }) => items[id].spoils) ? "Świeże ryby i jagody zepsują się do rana, zjedz je teraz." : "",
     ].filter(Boolean).join(" ");
-    element("bed-sleep").textContent = `🌙 ${night ? "Śpij do rana" : "Prześpij się"} (${duration(minutes)})`;
+    element("bed-sleep").textContent = "🌙 Śpij";
     bed.hidden = false;
     element("bed-sleep").focus();
   });
-  element("bed-sleep").addEventListener("click", () => { bed.hidden = true; void sleep(); });
+  element("bed-sleep").addEventListener("click", () => { bed.hidden = true; lieDown(); });
   element("bed-close").addEventListener("click", () => { bed.hidden = true; });
   element("again").addEventListener("click", restart);
   // Pozycja zmienia się co krok, więc ostatni zapis robimy przy wychodzeniu ze strony.
@@ -750,17 +778,17 @@ function start(): void {
     if (box) return { verb: "Otwórz", detail: `${box.name} ${slotsUsed(box.items)}/${box.slots}`, run: () => panel.open("bag") };
     const index = houseNearby(state), house = state.houses[index], pieces = house ? nextPieces(state, house) : [];
     if (pieces.length) {
-      const { minutes } = costOf(pieces), { name } = pieceTypes[pieces[0]!.kind];
-      return { verb: "Buduj", detail: `${name}${pieces.length > 1 ? ` i ${pieces.length - 1} dalej` : ""} · ${duration(minutes)}`, run: () => void build("Budujesz dom", minutes, buildHouse(state, index)) };
+      const { work: effort } = costOf(pieces), { name } = pieceTypes[pieces[0]!.kind];
+      return { verb: "Buduj", detail: `${name}${pieces.length > 1 ? ` i ${pieces.length - 1} dalej` : ""} · ${duration(effort)}`, run: () => void build("Budujesz dom", effort, () => buildHouse(state, index), house!.place) };
     }
     const fire = state.buildings.find((o) => o.id === "campfire" && distanceTo(o) <= SIZE.campfire + AT_HAND);
-    if (fire && countItem(state, "fish") > 0) return { verb: "Ugotuj", detail: `Ryba · ${duration(recipes.cookedFish.minutes)}`, run: () => void make("cookedFish") };
+    if (fire && countItem(state, "fish") > 0) return { verb: "Ugotuj", detail: `Ryba · ${duration(recipes.cookedFish.work)}`, run: () => void make("cookedFish") };
     const near = boatNearby(state);
     if (!near || distanceTo(near.boat) > CAMP_RANGE - 0.5) return null;
     const next = nextRaftPieces(state, near.boat);
     if (next.length) {
-      const { minutes } = raftCost(next), { name } = raftParts[next[0]!.kind];
-      return { verb: "Buduj", detail: `${name}${next.length > 1 ? ` i ${next.length - 1} dalej` : ""} · ${duration(minutes)}`, run: () => void build("Budujesz tratwę", minutes, buildRaft(state)) };
+      const { work: effort } = raftCost(next), { name } = raftParts[next[0]!.kind];
+      return { verb: "Buduj", detail: `${name}${next.length > 1 ? ` i ${next.length - 1} dalej` : ""} · ${duration(effort)}`, run: () => void build("Budujesz tratwę", effort, () => buildRaft(state), near.boat) };
     }
     if (seaworthy(near.boat)) return { verb: "Wypłyń", detail: `Tratwa · kadłub ${Math.ceil(near.boat.hull)}`, run: () => void putToSea() };
     return null;
@@ -833,7 +861,7 @@ function start(): void {
     if (placing) {
       target = null;
       view.setTarget(null);
-      hud.setAction({ verb: "Postaw tu", detail: placing.problem ? "Tu się nie da" : `${placing.project.name} · ${duration(MINUTES.stakeOut)}` });
+      hud.setAction({ verb: "Postaw tu", detail: placing.problem ? "Tu się nie da" : `${placing.project.name} · ${duration(WORK.stakeOut)}` });
       hud.setNotice(placing.problem ? siteProblems[placing.problem] : "Chodź i rozglądaj się, żeby wybrać miejsce.");
       return;
     }
@@ -841,17 +869,17 @@ function start(): void {
     view.setTarget(target);
     const job = target ? null : findErrand();
     errand = job?.run ?? null;
-    if (target?.kind === "water") hud.setAction({ verb: "Pij", detail: `Słodka woda · ${duration(MINUTES.drink)}` });
-    else if (target?.kind === "exit") hud.setAction({ verb: "Wyjdź", detail: `${zoneAt(state.zone).name} · ${duration(MINUTES.site)}` });
+    if (target?.kind === "water") hud.setAction({ verb: "Pij", detail: "Słodka woda" });
+    else if (target?.kind === "exit") hud.setAction({ verb: "Wyjdź", detail: zoneAt(state.zone).name });
     else if (target && isEntrance(target)) hud.setAction({ verb: "Wejdź", detail: siteAt(target.site).name });
     else if (target) {
-      const { action: verb, name, minutes } = gatherNodes[target.kind as NodeKind];
-      hud.setAction({ verb, detail: `${name} · ${duration(minutes)}` });
+      const { action: verb, name, work: effort } = gatherNodes[target.kind as NodeKind];
+      hud.setAction({ verb, detail: timed(name, effort) });
     } else if (job) hud.setAction(job);
     else hud.setAction(null);
     const inside = world.field.place === "site" ? world.field : null;
     if (inside) hud.setNotice(`${state.hand === "flashlight" ? "🔦 Latarka świeci" : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}`);
-    else hud.setNotice(state.energy <= 0 ? "⚡ Brak sił. Prześpij się, odpocznij albo coś zjedz." : lacking() ?? (canLight(state) ? "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : hint));
+    else hud.setNotice(state.energy <= 0 ? "⚡ Brak sił. Prześpij się albo coś zjedz." : lacking() ?? (canLight(state) ? "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : hint));
     const hazard = world.walker.hazardAt(player);
     if (hazard) {
       world.walker.remove(hazard.id);
@@ -882,8 +910,9 @@ function start(): void {
         for (let left = dt; left > 0; left -= 0.05) under.at = under.diver.step(under.at, way, lift, Math.min(left, 0.05), fins);
         player = { x: under.at.x, z: under.at.z };
         state = { ...state, position: player, dive: { ...state.dive, y: under.at.y } };
-        swum += dt;
       }
+      // Oddech ucieka także przy pracy.
+      if (free || job) swum += dt;
     } else if (voyage && state.sailing !== null) {
       const way = free ? view.toWorld(wish.x, wish.y) : { x: 0, z: 0 }, raft = state.boats[state.sailing]!;
       if (free) {
@@ -910,7 +939,7 @@ function start(): void {
       // Krótkie kroki, żeby przy słabej płynności nie przeskakiwać przez przeszkody.
       for (let left = dt; left > 0; left -= 0.05) player = world.walker.step(player, direction, Math.min(left, 0.05) * pace);
     }
-    if (swum >= BREATH_STEP && !busy) {
+    if (swum >= BREATH_STEP && (!busy || job)) {
       apply(swim(state, swum));
       swum = 0;
     }
@@ -930,15 +959,37 @@ function start(): void {
       const zone = zoneUnder(player);
       if (zone !== state.zone && depthInZone(zone, player) > CROSSED) apply(enterZone(state, zone));
     }
-    // Zegar płynie sam, także na postoju. Zatrzymuje się tylko w panelu i na czas czynności, bo te same go przesuwają.
-    if (free && !under) {
+    // Zegar płynie sam, także na postoju i podczas pracy. Zatrzymuje się tylko w panelu.
+    if (job && !resting()) {
+      job.time += dt;
+      hud.setWork(job.text, Math.min(1, job.time / job.seconds));
+    }
+    if ((free || job) && !under) {
       if (moved > 0 || (voyage && voyage.speed > 0.4)) active += dt * CLOCK.perSecond;
       else idle += dt * CLOCK.perSecond;
-      if (active + idle >= 1 && !busy) {
+      if (active + idle >= 1 && (!busy || job)) {
         const minutes = active + idle, result = state.swimming ? paddle(state, minutes, active >= idle) : active < idle ? wait(state, minutes) : voyage ? sail(state, minutes, nearestShore(player)) : walk(state, minutes);
         active = idle = 0;
-        if (result.events.some((e) => e.type === "attacked")) void pounce(result);
-        else apply(result);
+        if (result.events.some((e) => e.type === "attacked")) {
+          endJob(false);
+          void pounce(result);
+        } else apply(result);
+      }
+    }
+    if (job && job.time >= job.seconds) endJob(true);
+    if (dozing && !resting()) {
+      dozing.time += dt;
+      const step = SLEEP.step / SLEEP.perSecond;
+      while (dozing && dozing.time >= step) {
+        dozing.time -= step;
+        const result = doze(state), attack = result.events.find((e) => e.type === "attacked");
+        if (attack) { void startled(result, attack.animal); break; }
+        apply(result);
+        if (wakesUp(result)) getUp();
+      }
+      if (dozing) {
+        hud.setAction({ verb: "Wstań", detail: `Energia ${Math.floor(state.energy)}` });
+        hud.setNotice("💤 Śpisz. Zegar płynie teraz szybciej.");
       }
     }
     aim(now);

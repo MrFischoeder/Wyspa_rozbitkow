@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { rest, wait } from "../src/game/actions";
+import { wait } from "../src/game/actions";
 import { buildHouse, changePlan, demolishHouse, distanceToHouse, houseNearby, missingPieces, placeHouse } from "../src/game/house";
-import { nightRisk, sleep, sleepQuality } from "../src/game/night";
+import { doze, nightRisk, sleepQuality } from "../src/game/night";
 import { cellAt, cellCenter, cellUnder, costOf, edgeKind, edgeOf, emptyPlan, fromPlan, GRID, neighbour, piecesOf, planProblem, setRoom, STOREY, templates, tidy, toggleEdge, toggleStairs, toPlan } from "../src/game/plan";
 import type { GameState, House, HousePlan, Position } from "../src/game/state";
 import { countItem } from "../src/game/turn";
@@ -9,7 +9,7 @@ import { siteProblem } from "../src/world/home";
 import { createWalker, type Walker } from "../src/world/walker";
 import { zoneCenter } from "../src/game/data/zones";
 import { worldOf } from "./world";
-import { eventsOf, game, rejection, seeds } from "./helpers";
+import { eventsOf, game, rejection, seeds, sleep } from "./helpers";
 
 const [hut, home, tall] = templates.map(({ plan }) => plan) as [HousePlan, HousePlan, HousePlan];
 const finished = (plan: HousePlan, place = { zone: 0, x: 0, z: 0, turn: 0 }): House => ({ place, plan, built: piecesOf(plan).map(({ id }) => id) });
@@ -163,11 +163,11 @@ describe("dom chroni", () => {
     expect(nightRisk(night({ ...full, built: full.built.filter((one) => !one.startsWith("roof")) }, at))).toMatchObject({ indoors: false, shelter: false });
     expect(nightRisk(night(full, { x: 5, z: 0 }))).toMatchObject({ indoors: false, shelter: false });
   });
-  it("w burzy dach chroni, a odpoczynek w domu jest lepszy", () => {
+  it("w burzy dach chroni, a sen w domu jest lepszy", () => {
     const house = finished(hut), indoors = game({ houses: [house], health: 50, energy: 20, weather: "storm", minute: 355 }), outside = { ...indoors, position: { x: 20, z: 0 } };
     expect(eventsOf(wait(indoors, 10), "damaged")).toEqual([]);
     expect(eventsOf(wait(outside, 10), "damaged").filter(({ cause }) => cause === "storm")).toHaveLength(1);
-    expect(rest({ ...indoors, minute: 600 }).state.energy).toBeGreaterThan(rest({ ...outside, minute: 600 }).state.energy);
+    expect(doze({ ...indoors, minute: 600 }).state.energy).toBeGreaterThan(doze({ ...outside, minute: 600 }).state.energy);
   });
   it("na piętrze liczy się też parter i schody", () => {
     const house = finished(tall), up = inCell(house, cellAt(3, 2), 1);

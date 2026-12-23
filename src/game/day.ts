@@ -51,14 +51,16 @@ function strike(turn: TurnResult, { animal, shelter, weapon }: NightRisk): void 
   damage(turn, amount, "animal");
 }
 
-/** Atak na śpiącego. Jeden rzut decyduje, czy zwierzę podeszło i czy obóz je zatrzymał. Krótszy sen to mniejsze ryzyko. */
+/** Atak na śpiącego w ciągu tylu minut. Osobny rzut mówi, czy podeszło i odstraszył je obóz. Cała noc daje razem szansę z `nightRisk`. */
 export function attackSleeper(turn: TurnResult, minutes: number): void {
   const risk = nightRisk(turn.state), part = Math.min(1, nightMinutes(turn.state, minutes) / NIGHT_LENGTH);
-  if (risk.atSea || part === 0) return;
-  const roll = randomInt(turn, 1, 100);
-  if (roll > animals[risk.animal].chance * part) return;
-  if (roll > risk.chance * part) return void turn.events.push({ type: "attackAvoided", animal: risk.animal });
-  strike(turn, risk);
+  if (risk.atSea || part === 0 || turn.state.bitten) return;
+  const inTime = (whole: number) => 100 * (1 - (1 - whole / 100) ** part);
+  if (chance(turn, inTime(risk.chance))) {
+    turn.state.bitten = true;
+    return strike(turn, risk);
+  }
+  if (chance(turn, inTime(animals[risk.animal].chance - risk.chance))) turn.events.push({ type: "attackAvoided", animal: risk.animal });
 }
 
 /** Atak na kogoś, kto w nocy chodzi albo pracuje pod gołym niebem. Światło odstrasza. */
@@ -101,6 +103,7 @@ function dawn(turn: TurnResult): void {
   if (boat && next.weather === "storm") boat.hull = Math.max(1, boat.hull - SEA.stormNight);
   if (next.status !== "playing") return;
   next.day++;
+  next.bitten = false;
   spoilFood(turn);
   regrow(turn);
   const roll = rollWeather(next.rng);

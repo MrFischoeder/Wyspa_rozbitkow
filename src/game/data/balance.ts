@@ -13,7 +13,7 @@ export const START = {
   ] satisfies { id: ItemId; quantity: number }[],
 };
 
-/** Zegar w minutach od północy. Płynie sam przez całą dobę, także gdy postać stoi, a każda czynność przesuwa go do przodu. */
+/** Zegar w minutach od północy. Płynie sam przez całą dobę, także gdy postać stoi albo pracuje. Szybciej idzie tylko podczas snu. */
 export const CLOCK = {
   dawn: 6 * 60,
   dusk: 20 * 60,
@@ -30,7 +30,6 @@ export const PER_HOUR = {
   paddle: { hunger: 6, thirst: 4, energy: 24 },
   light: { hunger: 4, thirst: 3, energy: 5 },
   hard: { hunger: 10, thirst: 7, energy: 14 },
-  rest: { hunger: 3, thirst: 2.6, energy: 0 },
   sleep: { hunger: 1.5, thirst: 2, energy: 0 },
   sleepInShelter: { hunger: 1, thirst: 1.5, energy: 0 },
 };
@@ -42,7 +41,12 @@ export const STARVING = { hunger: 2, thirst: 3 };
 /** Bez energii postać ledwo idzie. */
 export const TIRED_SPEED = 0.5;
 
-export const MINUTES = { rest: 120, drink: 5, packFood: 2, site: 5, repair: 15, embark: 5, land: 5, dive: 5, climbAboard: 5, stakeOut: 10, demolish: 30, takeApart: 10 };
+/**
+ * Praca nie przesuwa zegara. Zabiera siły jak dawniej tyle minut wysiłku, ile ma w opisie, a na ekranie trwa kilka sekund:
+ * ścięcie drzewa (45) 10 sekund, a najdłuższa robota 15.
+ */
+export const JOB = { perSecond: 4.5, longest: 15 };
+export const WORK = { drink: 5, packFood: 2, site: 5, repair: 15, embark: 5, land: 5, dive: 5, climbAboard: 5, stakeOut: 10, demolish: 30, takeApart: 10 };
 
 /** Światło w jaskiniach i ruinach. */
 export const LIGHT = {
@@ -59,12 +63,12 @@ export const DRINK_THIRST = 40;
 /** Z tylu metrów działa schronienie i ognisko oraz da się budować tratwę. */
 export const CAMP_RANGE = 12;
 
-export const REST = { health: 10, energy: 16, healthInShelter: 20, energyInShelter: 24 };
-
-/** Tyle minut trwa sen w dzień. */
-export const REST_OF_DAY = 6 * 60;
-/** Ile energii i zdrowia przywraca godzina snu. */
+/** Sen: ile energii i zdrowia przywraca godzina. */
 export const SLEEP = {
+  /** Tyle minut gry mija w sekundę snu, więc cała noc trwa około minuty. */
+  perSecond: 10,
+  /** Co tyle minut sprawdzamy, co się stało ze śpiącym. */
+  step: 5,
   /** Dobry sen wymaga sytości i napojenia powyżej tego progu. */
   goodAbove: 30,
   outside: { energy: 8, health: 1 },
@@ -111,8 +115,6 @@ export const DIVE = {
   low: 12,
   /** Obrażenia za każdą sekundę bez powietrza. */
   drowning: 8,
-  /** Tyle sekund oddechu kosztuje zabranie jednej rzeczy. */
-  gathering: 3,
   /** O tyle szybciej pływa się w płetwach. */
   fins: 1.4,
 };

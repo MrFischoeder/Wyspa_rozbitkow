@@ -137,9 +137,13 @@ export interface Castaway {
   carry(on: boolean): void;
   /** Pływanie i nurkowanie. Postać leży w wodzie, ma puste ręce, a sprzęt nurka widać tylko tu. */
   swim(stride: number, moving: boolean, gear: DivingGear): void;
-  /** Koniec nurkowania. */
+  /** Praca rękami przy czymś, co leży nisko. Czas w sekundach. */
+  tinker(time: number): void;
+  /** Leży na plecach i oddycha. Czas w sekundach. */
+  lie(time: number): void;
+  /** Koniec nurkowania albo snu. */
   dryOff(): void;
-  /** Koniec pracy: topór znika z ręki. */
+  /** Koniec pracy: topór znika z ręki, a postać się prostuje. */
   relax(): void;
 }
 
@@ -246,9 +250,35 @@ export function createCastaway(): Castaway {
       arms[0]!.rotation.x = -0.5 - lift * 0.8;
       body.rotation.x = 0.2 - lift * 0.3;
     },
+    tinker(time) {
+      hatchet.visible = false;
+      // Lekki przysiad, tułów pochylony, a ręce pracują na zmianę.
+      body.rotation.x = 0.55;
+      body.position.y = -0.1;
+      legs[0]!.rotation.x = -0.75; legs[1]!.rotation.x = -0.35;
+      arms[0]!.rotation.x = -1.15 + Math.sin(time * 9) * 0.3;
+      arms[1]!.rotation.x = -1.15 - Math.sin(time * 9) * 0.3;
+    },
+    lie(time) {
+      hatchet.visible = false;
+      hat.visible = false;
+      hair.visible = true;
+      wet = true;
+      showHands();
+      torso.geometry = plain;
+      body.rotation.x = 0;
+      body.position.y = 0;
+      const breath = Math.sin(time * 1.7);
+      torso.scale.z = 1 + breath * 0.05;
+      legs[0]!.rotation.x = 0; legs[1]!.rotation.x = -0.12;
+      arms[0]!.rotation.set(0, 0, -0.3);
+      // Jedna ręka leży na brzuchu i unosi się z oddechem.
+      arms[1]!.rotation.set(-0.5 - breath * 0.04, 0, -0.55);
+    },
     relax() {
       hatchet.visible = false;
       body.rotation.x = 0;
+      body.position.y = 0;
       showHands();
     },
     swim(stride, moving, gear) {
@@ -268,6 +298,7 @@ export function createCastaway(): Castaway {
       arms[1]!.rotation.set(reach, 0, spread);
     },
     dryOff() {
+      torso.scale.z = 1;
       hat.visible = true;
       wet = false;
       showHands();

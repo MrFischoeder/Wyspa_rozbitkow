@@ -259,12 +259,12 @@ Ta zmiana ma pierwszeństwo przed zalanymi tunelami. Zastępuje zasadę "czas za
 **A. Energia i zegar, który płynie sam (v0.13.0, zrobione).**
 
 - Doba bez żadnej pracy trwa 20 minut prawdziwego czasu: dzień (6:00-20:00) niecałe 12, noc ponad 8. Zegar płynie także na postoju, pod wodą i na morzu. Staje tylko w otwartym panelu i w oknie snu.
-- Energia od 0 do 100. Na godzinę zabiera: stanie 2, marsz 4, lekka praca 5, pływanie 8, ciężka praca 14. Każda czynność dalej przesuwa też zegar.
+- Energia od 0 do 100. Na godzinę zabiera: stanie 2, marsz 4, lekka praca 5, pływanie 8, ciężka praca 14. Do v0.19.0 każda czynność przesuwała też zegar.
 - Bez energii postać idzie o połowę wolniej i nie może pracować. Może podnosić drobne rzeczy, pić, jeść, odpoczywać i spać.
 - Energię przywraca sen (8 na godzinę, w schronieniu 11, na głodnego 5), odpoczynek (16 za 2 godziny, przy schronieniu 24) i trochę jedzenie.
 - Noc jest grywalna (decyzja właściciela): wolno wszystko to co w dzień, ale jest ciemno i krążą zwierzęta. Kto czuwa pod gołym niebem, ryzykuje bardziej niż śpiący. Światło w ręce zmniejsza ryzyko do 40%, a ognisko ze schronieniem chroni całkowicie.
 - Pochodnię można zapalić nocą na zewnątrz. Świeci 2,5 godziny gry, czyli trochę ponad 2 minuty.
-- Nocą śpi się do świtu, a w dzień 6 godzin. Numer dnia, pogoda, psucie i odrastanie jedzenia zmieniają się o świcie, także gdy gracz nie śpi.
+- Nocą śpi się do świtu, a w dzień do pełnej energii (do v0.19.0 sześć godzin). Numer dnia, pogoda, psucie i odrastanie jedzenia zmieniają się o świcie, także gdy gracz nie śpi.
 - Pusty żołądek zabiera 2 zdrowia na godzinę, a brak wody 3.
 - Zmrok nie przerywa już nurkowania. Zapisy od v0.6.0 wczytują się dalej z pełną energią.
 - Pomiar: automat, który zna mapę, wygrywa 90 gier na 100 (z obozem 96), najczęściej 8.-9. dnia. Człowiek potrzebuje więcej.
@@ -333,6 +333,19 @@ Jak to działa od v0.15.0:
 - Z plaży można wejść do morza i popłynąć wpław, z płetwami szybciej. Sił starcza na około 400 metrów, w burzy na połowę. Kto opadnie z sił, tonie. Na inną wyspę dalej potrzebna jest tratwa.
 - W wodzie pochodnia gaśnie, nie da się jeść, pracować ani spać, a zwierzęta nie atakują.
 - Pomiar: automat, który zna mapę, wygrywa 90 gier na 100 (z obozem 94), najczęściej 10.-12. dnia.
+
+### Praca w sekundach i sen na oczach gracza (decyzja właściciela, v0.20.0, zrobione)
+
+Ta zmiana ma pierwszeństwo przed zalanymi tunelami. Zastępuje przesuwanie zegara przez czynności i zasłonę podczas snu.
+
+- Żadna czynność nie dodaje czasu do zegara. Praca trwa kilka sekund na ekranie, postać ją wykonuje, a zegar idzie w tym czasie zwykłym tempem. Ścięcie drzewa to 10 sekund, palmy 8, a budowanie domu albo tratwy najwyżej 15. Przycisk pokazuje sekundy.
+- Praca dalej zabiera tyle samo energii, sytości i napojenia co wcześniej. Wynik przychodzi na końcu. Nocny atak przerywa pracę i nic wtedy nie ginie.
+- Pod wodą oddech ucieka przez cały czas pracy.
+- Śpiąca postać leży i widać ją przez cały sen. Zegar płynie wtedy 10 minut na sekundę, więc cała noc trwa około minuty. Energia i zdrowie wracają po trochu.
+- Wstać można w każdej chwili dużym przyciskiem. Sama postać budzi się wyspana, gdy jest jasno, a wcześniej z głodu, z pragnienia albo po ataku.
+- Ryzyko ataku na całą noc jest takie jak wcześniej, ale zwierzę może przyjść w każdej chwili. Po ataku można spać dalej, a zwierzę tej nocy już nie wraca do śpiącego.
+- Odpoczynek z panelu zniknął, bo zastępuje go krótka drzemka.
+- Pomiar: automat, który zna mapę, wygrywa 99 gier na 100 (z obozem 96). Wcześniej było 90 i 95.
 
 ### Zużywanie się narzędzi (decyzja właściciela, na przyszłość)
 

@@ -1,5 +1,5 @@
 import type { ItemId } from "./data/items";
-import { MINUTES } from "./data/balance";
+import { WORK } from "./data/balance";
 import { cellCenter, cellUnder, costOf, piecesOf, pieceTypes, planProblem, ROOM, tidy, toPlan, type Piece } from "./plan";
 import type { GameState, House, HousePlan, Place } from "./state";
 import { countOwned, spend, stow, takeTurn, type TurnResult } from "./turn";
@@ -38,7 +38,7 @@ export function nextPieces(state: GameState, house: House): Piece[] {
 
 /** Wytycza dom. Materiały są potrzebne dopiero przy budowaniu. */
 export function placeHouse(state: GameState, plan: HousePlan, place: Omit<Place, "zone">): TurnResult {
-  return takeTurn(state, { minutes: MINUTES.stakeOut }, (turn) => {
+  return takeTurn(state, { work: WORK.stakeOut }, (turn) => {
     if (state.sailing !== null) return "atSea";
     if (state.site !== null) return "insideSite";
     if (planProblem(plan)) return "badPlan";
@@ -50,7 +50,7 @@ export function placeHouse(state: GameState, plan: HousePlan, place: Omit<Place,
 /** Buduje kilka następnych części, na ile wystarczy materiałów. */
 export function buildHouse(state: GameState, index: number): TurnResult {
   const house = state.houses[index], pieces = house ? nextPieces(state, house) : [];
-  return takeTurn(state, { minutes: costOf(pieces).minutes }, (turn) => {
+  return takeTurn(state, { work: costOf(pieces).work }, (turn) => {
     if (!house || distanceToHouse(state, house) > BUILD_REACH) return "farFromHouse";
     if (pieces.length === 0) return missingPieces(house).length ? "missingMaterials" : "alreadyBuilt";
     for (const [id, count] of Object.entries(costOf(pieces).needs) as [ItemId, number][]) if (!spend(turn, id, count)) return "missingMaterials";
@@ -76,7 +76,7 @@ function salvage(turn: TurnResult, pieces: readonly Piece[]): void {
 
 /** Zmienia plan stojącego domu. Części, które zostają na swoim miejscu, nie wymagają pracy. */
 export function changePlan(state: GameState, index: number, plan: HousePlan): TurnResult {
-  return takeTurn(state, { minutes: MINUTES.stakeOut }, (turn) => {
+  return takeTurn(state, { work: WORK.stakeOut }, (turn) => {
     const house = turn.state.houses[index];
     if (!house || distanceToHouse(state, house) > BUILD_REACH) return "farFromHouse";
     if (planProblem(plan)) return "badPlan";
@@ -90,7 +90,7 @@ export function changePlan(state: GameState, index: number, plan: HousePlan): Tu
 }
 
 export function demolishHouse(state: GameState, index: number): TurnResult {
-  return takeTurn(state, { minutes: MINUTES.demolish }, (turn) => {
+  return takeTurn(state, { work: WORK.demolish }, (turn) => {
     const house = state.houses[index];
     if (!house || distanceToHouse(state, house) > BUILD_REACH) return "farFromHouse";
     salvage(turn, piecesOf(house.plan).filter(({ id }) => house.built.includes(id)));

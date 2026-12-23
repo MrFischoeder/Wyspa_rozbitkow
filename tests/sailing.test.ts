@@ -3,12 +3,12 @@ import { craft, drink, enterSite, gather, enterZone } from "../src/game/actions"
 import { SLOTS, SEA, VOYAGE } from "../src/game/data/balance";
 import type { ItemId } from "../src/game/data/items";
 import { hasFreshWater, isCoastal, islands, neighborOf, sides, zones } from "../src/game/data/zones";
-import { nightRisk, sleep } from "../src/game/night";
+import { nightRisk, sleepQuality } from "../src/game/night";
 import { deckAt, deckSpots, emptyRaft, finished, helmCell, MAX_SPEED, oceanGoing, raftProblem, raftTemplates, setDeck, setStrong, tidyRaft, toggleTop, traitsOf } from "../src/game/raftPlan";
 import { boatNearby, buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaftPieces, nextRaftPieces, packFood, placeRaft, provisionsNeeded, repairBoat, sail, sailHome } from "../src/game/sailing";
 import type { GameState } from "../src/game/state";
 import { isSheltered, type TurnResult } from "../src/game/turn";
-import { eventsOf, game, nearby, raftOf, rejection } from "./helpers";
+import { eventsOf, game, nearby, raftOf, rejection, sleep } from "./helpers";
 
 const tools = [{ id: "axe" as const, quantity: 1 }, { id: "knife" as const, quantity: 1 }];
 const atSea = (name: "small" | "home" | "big" = "small", changes: Partial<GameState> = {}, hull = finished(raftTemplates[name].plan).hull) => game({ sailing: 0, boats: [raftOf(name, { hull })], position: { x: 300, z: 100 }, ...changes });
@@ -135,7 +135,7 @@ describe("budowa tratwy", () => {
     const camp = (name: "small" | "home", changes: Partial<GameState> = {}) => game({ boats: [raftOf(name)], ...changes });
     expect([isSheltered(camp("small")), isSheltered(camp("home")), isSheltered(camp("home", { position: { x: 40, z: 0 } }))]).toEqual([false, true, false]);
     expect([isSheltered(camp("small", { sailing: 0 })), isSheltered(camp("home", { sailing: 0 }))]).toEqual([false, true]);
-    expect(eventsOf(sleep(camp("home", { sailing: 0, minute: 1200 })), "slept")[0]).toMatchObject({ sheltered: true, atSea: true });
+    expect(sleepQuality(camp("home", { sailing: 0 })).sheltered).toBe(true);
   });
   it("naprawa zużywa drewno i nie przekracza pełnego kadłuba", () => {
     const state = game({ boats: [raftOf("small", { hull: 40 })], inventory: [{ id: "wood", quantity: 3 }] });
@@ -155,7 +155,7 @@ describe("żegluga", () => {
     const state = game({ boats: [raftOf("small", { x: 9 }), raftOf("home", { x: -2 })] });
     expect(boatNearby(state)?.index).toBe(1);
     const out = embark(state, { x: 50, z: 60 }).state;
-    expect(out).toMatchObject({ sailing: 1, position: { x: 50, z: 60 }, minute: 365 });
+    expect(out).toMatchObject({ sailing: 1, position: { x: 50, z: 60 }, minute: 360 });
     const arrived = land(out, 8, { x: 100, z: 20, turn: 2 });
     expect(arrived.state).toMatchObject({ sailing: null, zone: 8, boats: [{ zone: 0 }, { hull: 255, zone: 8, x: 100, z: 20 }] });
     expect(arrived.state.discovered[8]).toBe(true);

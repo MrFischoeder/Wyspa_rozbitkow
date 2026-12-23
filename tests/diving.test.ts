@@ -1,19 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { consume, craft, gather, rest, stepOn } from "../src/game/actions";
+import { consume, craft, gather, stepOn } from "../src/game/actions";
 import { CLOCK, DIVE } from "../src/game/data/balance";
-import { gatherNodes } from "../src/game/data/nodes";
+import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
 import { wreckKey, wrecks } from "../src/game/data/wrecks";
 import { climbAboard, dive, swim } from "../src/game/diving";
-import { sleep } from "../src/game/night";
 import { hitRock, land, sail } from "../src/game/sailing";
 import type { GameState } from "../src/game/state";
-import { airLeft } from "../src/game/turn";
+import { jobSeconds, airLeft } from "../src/game/turn";
 import { zoneCenter, zones } from "../src/game/data/zones";
 import { createLand } from "../src/world/field";
 import { createOcean, nearestShore, seaCenter, SEA_RADIUS } from "../src/world/ocean";
 import { BOARDING, createDiver, createUnderwater, DIVE_RADIUS, whereIs, type Point3, type Underwater } from "../src/world/underwater";
 import { isNode } from "../src/world/walker";
-import { eventsOf, game, rejection, seeds, raftOf } from "./helpers";
+import { eventsOf, game, rejection, seeds, raftOf, sleep } from "./helpers";
 
 const FROM = { x: 300, z: 100 };
 const aboard = (changes: Partial<GameState> = {}) => game({ sailing: 0, position: FROM, boats: [raftOf()], ...changes });
@@ -36,7 +35,7 @@ describe("zasady nurkowania", () => {
   });
   it("pod wodą nie da się jeść, spać, żeglować ani tworzyć", () => {
     const state = deep({ inventory: [{ id: "coconut", quantity: 1 }, { id: "leaf", quantity: 9 }] });
-    for (const result of [consume(state, "coconut"), craft(state, "rope"), rest(state), sleep(state), sail(state, 5, 0), hitRock(state, 9, 0), land(state, 0, { x: 0, z: 0, turn: 0 })]) expect(rejection(result)).toBe("underwater");
+    for (const result of [consume(state, "coconut"), craft(state, "rope"), sleep(state), sail(state, 5, 0), hitRock(state, 9, 0), land(state, 0, { x: 0, z: 0, turn: 0 })]) expect(rejection(result)).toBe("underwater");
   });
   it("wdech ubywa w głębinie i wraca przy powierzchni", () => {
     const down = swim(deep(), 10).state;
@@ -72,10 +71,10 @@ describe("zasady nurkowania", () => {
     // Po utracie powietrza zostaje kilkanaście sekund na ratunek.
     expect(seconds - 15).toBeGreaterThan(10);
   });
-  it("skarby można zabierać, a każdy kosztuje trochę oddechu", () => {
+  it("skarby można zabierać, a oddech ucieka tylko tyle, ile trwa praca", () => {
     const result = gather(deep(), { id: 0, kind: "goldChest" });
     expect(result.state.gathered).toEqual({ [wreckKey(0)]: [0] });
-    expect(result.state.dive!.breath).toBe(DIVE.lungs - DIVE.gathering);
+    expect(result.state.dive!.breath).toBe(DIVE.lungs);
     expect(result.state.inventory.find(({ id }) => id === "gold")!.quantity).toBeGreaterThanOrEqual(gatherNodes.goldChest.min);
     expect(rejection(gather(aboard(), { id: 0, kind: "goldChest" }))).toBe("atSea");
     expect(stepOn(deep(), { id: 9, kind: "shark" }).state.health).toBeLessThan(100);
@@ -130,9 +129,9 @@ function timesTo(sea: Underwater): Map<number, number> {
 describe("dno z wrakiem", () => {
   it.each(wrecks.map(({ name }, id) => [name, id] as const))("%s: do każdej rzeczy jest droga", (name, id) => {
     const sea = createUnderwater(7, id), loot = sea.items.filter((o) => isNode(o) && o.kind !== "shell" && o.kind !== "driftwood"), times = timesTo(sea);
-    if (process.env.BALANCE) console.log(name, loot.map((o) => `${o.kind} ${((times.get(o.id) ?? NaN) * 2 + DIVE.gathering).toFixed(0)}s`).join(", "));
+    const need = (item: number) => times.get(item)! * 2 + jobSeconds(gatherNodes[loot.find((o) => o.id === item)!.kind as NodeKind].work);
+    if (process.env.BALANCE) console.log(name, loot.map((o) => `${o.kind} ${need(o.id).toFixed(0)}s`).join(", "));
     expect([...times.keys()].sort((a, b) => a - b)).toEqual(loot.map((o) => o.id));
-    const need = (item: number) => times.get(item)! * 2 + DIVE.gathering;
     // Na pierwszy wrak wystarczą płuca, a do skarbu ostatniego potrzebna jest butla.
     if (id === 0) for (const o of loot) expect(need(o.id)).toBeLessThan(DIVE.lungs);
     if (id === wrecks.length - 1) expect(need(0)).toBeGreaterThan(DIVE.lungs);

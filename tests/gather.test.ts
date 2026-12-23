@@ -8,12 +8,12 @@ import { countItem } from "../src/game/turn";
 const palm = { id: 5, kind: "palm" } as const, shell = { id: 6, kind: "shell" } as const;
 
 describe("zbieranie rzeczy z mapy", () => {
-  it("rąbanie trwa długo i daje drewno, a podnoszenie prawie nic", () => {
-    const state = newGame(1), chopped = gather(state, palm).state;
-    expect(chopped.minute).toBe(state.minute + 35);
+  it("rąbanie męczy i daje drewno, a podnoszenie prawie nic", () => {
+    const state = newGame(1), chopped = gather(state, palm).state, picked = gather(state, shell).state;
+    expect(chopped.minute).toBe(state.minute);
+    expect(chopped.energy).toBeLessThan(picked.energy - 5);
     expect(countItem(chopped, "wood")).toBeGreaterThanOrEqual(countItem(state, "wood") + 1);
-    const picked = gather(state, shell).state;
-    expect(picked.minute).toBe(state.minute + 3);
+    expect(picked.minute).toBe(state.minute);
     expect(countItem(picked, "shell")).toBe(1);
     expect(state.gathered).toEqual({});
   });
@@ -37,7 +37,7 @@ describe("zbieranie rzeczy z mapy", () => {
     const rate = (rod: boolean) => seeds(3000).filter((rng) => {
       const state = { ...newGame(1), rng, inventory: rod ? [{ id: "fishingRod" as const, quantity: 1 }] : [] };
       const result = gather(state, { id: 9, kind: "fish" });
-      expect(result.state.minute).toBe(state.minute + 60);
+      expect(result.state.minute).toBe(state.minute);
       const caught = countItem(result.state, "fish") > 0;
       // Nieudany połów zostawia ławicę na miejscu.
       expect(result.state.gathered[0] ?? []).toEqual(caught ? [9] : []);

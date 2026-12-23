@@ -1,4 +1,4 @@
-import { DIVE, LIGHT, PER_HOUR, SMALL_JOB, STARVING, type Effort } from "./data/balance";
+import { DIVE, JOB, LIGHT, PER_HOUR, SMALL_JOB, STARVING, type Effort } from "./data/balance";
 import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { attackAwake, moveClock } from "./day";
@@ -7,27 +7,31 @@ import type { GameState } from "./state";
 
 export * from "./effects";
 
+/** Ile sekund na ekranie trwa praca. */
+export const jobSeconds = (work: number) => Math.min(JOB.longest, work / JOB.perSecond);
 /** Ile energii zabiera czynność. */
 export const energyCost = (minutes: number, effort: Effort) => (PER_HOUR[effort].energy * minutes) / 60;
 
 /**
+ * `minutes` to czas, który mija na zegarze: chodzenie, czekanie, żegluga. `work` to praca, która tylko męczy.
  * Wykonuje akcję na kopii stanu. Akcja może zwrócić powód odmowy:
  * wtedy stan zostaje bez zmian i nic nie kosztuje.
  *
  * Pod wodą i wpław wolno tylko to, co ma znacznik `underwater`.
  * Ciężkiej pracy nie da się zacząć o pustym żołądku ani bez wody, a żadnej większej bez energii.
  */
-export function takeTurn(state: GameState, { minutes, effort = "light", underwater = false }: { minutes: number; effort?: Effort; underwater?: boolean }, action: (turn: TurnResult) => Rejection | void): TurnResult {
+export function takeTurn(state: GameState, { minutes = 0, work = 0, effort = "light", underwater = false }: { minutes?: number; work?: number; effort?: Effort; underwater?: boolean }, action: (turn: TurnResult) => Rejection | void): TurnResult {
   const reject = (reason: Rejection): TurnResult => ({ state, events: [{ type: "actionRejected", reason }] });
   if (state.status !== "playing") return reject("gameOver");
   if (state.dive && !underwater) return reject("underwater");
   if (state.swimming && !underwater) return reject("swimming");
   if (effort === "hard" && state.hunger <= 0) return reject("tooHungry");
   if (effort === "hard" && state.thirst <= 0) return reject("tooThirsty");
-  const cost = energyCost(minutes, effort);
+  const cost = energyCost(work, effort);
   if ((effort === "light" || effort === "hard") && cost >= SMALL_JOB && state.energy < cost) return reject("tooTired");
   const turn: TurnResult = { state: structuredClone(state), events: [] };
   passTime(turn, minutes, effort);
+  tire(turn, work, effort);
   burnLight(turn, minutes);
   // Głód, burza albo zwierzę mogły zakończyć grę, zanim gracz skończył.
   if (turn.state.status !== "playing") return turn;
@@ -57,14 +61,21 @@ export function burnLight(turn: TurnResult, minutes: number): void {
   else if (before > LIGHT.low && state.light <= LIGHT.low && countItem(state, "torch") === 0) turn.events.push({ type: "lightLow", minutes: Math.ceil(state.light) });
 }
 
-/** Upływ czasu: zegar, głód, pragnienie, energia i to, co przynosi noc. */
-export function passTime(turn: TurnResult, minutes: number, effort: Effort = "light"): void {
+/** Zabiera sytość, napojenie i energię za tyle minut wysiłku. */
+function tire(turn: TurnResult, minutes: number, effort: Effort): void {
   if (minutes <= 0) return;
   const { state } = turn, before = { ...state }, hours = minutes / 60, rate = PER_HOUR[effort];
   changeStat(turn, "hunger", -rate.hunger * hours);
   changeStat(turn, "thirst", -rate.thirst * hours * weathers[state.weather].thirstMod);
   changeStat(turn, "energy", -rate.energy * hours);
   for (const stat of ["hunger", "thirst", "energy"] as const) if (before[stat] > 0 && state[stat] === 0) turn.events.push({ type: "exhausted", stat });
+}
+
+/** Upływ czasu: zegar, głód, pragnienie, energia i to, co przynosi noc. */
+export function passTime(turn: TurnResult, minutes: number, effort: Effort = "light"): void {
+  if (minutes <= 0) return;
+  const { state } = turn, before = { ...state }, hours = minutes / 60;
+  tire(turn, minutes, effort);
   if (state.hunger === 0) drain(turn, STARVING.hunger * hours, "hunger");
   if (state.thirst === 0) drain(turn, STARVING.thirst * hours, "thirst");
   if (state.status !== "playing") return;
