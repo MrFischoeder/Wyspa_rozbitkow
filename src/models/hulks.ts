@@ -99,3 +99,13 @@ export const createPlating = (): BufferGeometry => merge([
   box(1.1, 0.05, 0.8, c.wreckSteel, [0, 0.36, 0], [0.75, 0, 0]), box(1, 0.05, 0.7, c.rust, [0.12, 0.1, 0.28], [0.1, 0.35, 0]), box(0.5, 0.3, 0.3, c.wreckSteelDark, [-0.1, 0.15, -0.28]),
   ...[-0.45, 0, 0.45].map((x) => box(0.07, 0.06, 0.07, c.iron, [x, 0.6, -0.2], [0.75, 0, 0])),
 ]);
+/** Dwa kanistry: czerwony stoi, zielony leży. */
+export const createFuelCan = (): BufferGeometry => merge([
+  box(0.4, 0.55, 0.2, c.flag, [-0.15, 0.28, 0]), box(0.28, 0.06, 0.06, c.iron, [-0.18, 0.62, 0]), box(0.09, 0.12, 0.09, c.gold, [0.01, 0.59, 0]), box(0.42, 0.06, 0.22, c.rust, [-0.15, 0.3, 0]),
+  box(0.55, 0.2, 0.4, c.army, [0.35, 0.11, 0.2], [0, 0.6, 0]), box(0.12, 0.08, 0.08, c.iron, [0.58, 0.12, 0.02], [0, 0.6, 0]),
+]);
+/** Zardzewiały silnik okrętowy ze śrubą. */
+export const createWreckEngine = (): BufferGeometry => merge([
+  box(1, 0.5, 0.55, c.wreckSteelDark, [0, 0.36, 0], [0, 0, 0.08]), box(0.8, 0.22, 0.4, c.rust, [0, 0.72, 0], [0, 0, 0.08]), ...[-0.27, 0, 0.27].map((x) => part(new CylinderGeometry(0.09, 0.1, 0.2, 7), c.iron, { at: [x, 0.9 + x * 0.08, 0] })),
+  part(new CylinderGeometry(0.05, 0.05, 0.8, 6), c.iron, { at: [0.8, 0.3, 0], rotate: [0, 0, Math.PI / 2] }), ...[0, Math.PI / 2].map((turn) => box(0.06, 0.62, 0.16, c.gold, [1.18, 0.32, 0], [turn, 0.3, 0])), box(1.2, 0.08, 0.7, c.rust, [0, 0.06, 0]),
+]);

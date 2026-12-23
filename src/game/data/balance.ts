@@ -100,6 +100,9 @@ export const SEA = {
   stormNight: 20,
   /** Obrażenia rozbitka, któremu zatonęła łódź. */
   wreckDamage: 25,
+  /** Bak i jeden kanister, w minutach zegara z włączonym silnikiem. Kanister to około trzech minut rejsu. */
+  tank: 480,
+  can: 240,
   /** Tyle kadłuba naprawia jedna kłoda. */
   repairPerWood: 15,
 };

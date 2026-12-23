@@ -46,6 +46,9 @@ export type GameEvent =
   | { type: "foodSpoiled"; itemId: ItemId; quantity: number; /** Zepsuło się w pojemniku, a nie przy graczu. */ stored?: boolean }
   | { type: "foodRegrown"; zones: number[] }
   | { type: "drank"; thirst: number }
+  /** Kanister wlany do baku. */
+  | { type: "refueled"; left: number }
+  | { type: "fuelOut" }
   | { type: "planted"; kind: CropId; compost: boolean }
   | { type: "bedsWatered"; count: number }
   | { type: "itemDropped"; itemId: ItemId; quantity: number }

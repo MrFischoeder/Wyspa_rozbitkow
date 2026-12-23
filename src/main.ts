@@ -3,7 +3,7 @@ import { crops, WELL } from "./game/data/crops";
 import { drinkFromWell, emptyBed, harvest, isThirsty, plant, plantable, waterBeds } from "./game/garden";
 import { daysLeft, isRipe } from "./game/growth";
 import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, leaveSite, paddle, drawWater, stepOn, wait, walk } from "./game/actions";
-import { CAMP_RANGE, CLOCK, COLLECTOR, DIVE, LIGHT, SLEEP, TIRED_SPEED, WORK } from "./game/data/balance";
+import { CAMP_RANGE, CLOCK, COLLECTOR, DIVE, LIGHT, SEA, SLEEP, TIRED_SPEED, WORK } from "./game/data/balance";
 import { gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores } from "./game/data/stores";
 import { siteAt, sites } from "./game/data/sites";
@@ -16,7 +16,7 @@ import { planCraft } from "./game/crafting";
 import { recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
 import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
 import { boatNearby, buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaftPieces, nextRaftPieces, packFood, placeRaft, repairBoat, sail, sailHome } from "./game/sailing";
-import { builtTraits, finished, movedPlace, raftCost, raftParts, raftTemplates, seaworthy, type RaftTemplate } from "./game/raftPlan";
+import { hasEngine, builtTraits, finished, movedPlace, raftCost, raftParts, raftTemplates, seaworthy, type RaftTemplate } from "./game/raftPlan";
 import { dismantleStore, putAway, putMaterials, takeOut } from "./game/storage";
 import { needsList, type Needs } from "./game/parts";
 import { buildHouse, changePlan, demolishHouse, houseCost, houseNearby, missingPieces, nextPieces, placeHouse } from "./game/house";
@@ -840,7 +840,7 @@ function start(): void {
     const house = state.houses[houseNearby(state)], left = house ? missingPieces(house) : [];
     if (!house && near) {
       const rest = missingRaftPieces(near.boat);
-      return rest.length === 0 || nextRaftPieces(state, near.boat).length ? null : `🛶 Tratwa ${near.boat.built.length}/${near.boat.built.length + rest.length}. ${wants(raftCost(rest).needs)}`;
+      return rest.length === 0 || nextRaftPieces(state, near.boat).length ? null : `🛶 Tratwa ${near.boat.built.length}/${near.boat.built.length + rest.length}. ${wants(raftCost(rest).needs)}${[...new Set(rest.map(({ kind }) => raftParts[kind].tool))].flatMap((tool) => (tool && countOwned(state, tool) === 0 ? ` Brakuje: ${items[tool].icon} ${items[tool].name.toLowerCase()}.` : [])).join("")}`;
     }
     if (!house || left.length === 0 || nextPieces(state, house).length) return null;
     return `🏠 Dom ${house.built.length}/${house.built.length + left.length}. ${wants(houseCost(house, left).needs)}`;
@@ -861,7 +861,7 @@ function start(): void {
     });
     const here = zoneAt(zone).island, away = islandCenters.map((center, island) => ({ center, island, distance: distanceTo(center) })).filter(({ island }) => island !== here || !close);
     const next = away.sort((a, b) => a.distance - b.distance)[0]!, seen = zones.some((one, id) => one.island === next.island && state.discovered[id]);
-    hud.setNotice(`Kadłub ${Math.ceil(boat.hull)}/${builtTraits(boat).hull}${state.weather === "storm" ? " · ⛈️ burza niszczy tratwę!" : ""} · ${seen ? islands[next.island]!.name : "Nieznana wyspa"} na ${directionTo(next.center)}, ${Math.round(next.distance / 10) * 10} m`);
+    hud.setNotice(`${hasEngine(boat) ? `⛽ ${Math.ceil(((boat.fuel ?? 0) / SEA.tank) * 100)}% · ` : ""}Kadłub ${Math.ceil(boat.hull)}/${builtTraits(boat).hull}${state.weather === "storm" ? " · ⛈️ burza niszczy tratwę!" : ""} · ${seen ? islands[next.island]!.name : "Nieznana wyspa"} na ${directionTo(next.center)}, ${Math.round(next.distance / 10) * 10} m`);
   };
 
   /** Pod wodą: skarby w zasięgu ręki, zwierzęta i droga do łodzi. */

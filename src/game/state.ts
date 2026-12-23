@@ -82,6 +82,8 @@ export interface RaftPlan {
   strong: number[];
   /** Pola pokładu z bambusa zamiast z kłód. */
   bamboo?: number[];
+  /** Pola z kadłubem łodzi: gładkim, lekkim i mocnym. */
+  shell?: number[];
   /** Co stoi na polach pokładu. */
   tops: Record<number, TopKind>;
 }
@@ -93,6 +95,8 @@ export interface Raft extends Place {
   built: string[];
   /** Stan kadłuba. Rośnie razem z pokładem. */
   hull: number;
+  /** Paliwo w baku, w minutach pracy silnika. */
+  fuel?: number;
   /** Zapakowany zapas na powrót do domu, w sytości. */
   food: number;
   /** Zawartość skrzyń na pokładzie. Tonie razem z tratwą. */

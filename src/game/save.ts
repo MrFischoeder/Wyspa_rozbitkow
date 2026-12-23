@@ -1,4 +1,4 @@
-import { COLLECTOR, DIVE, LIGHT, MAX_STAT, VOYAGE } from "./data/balance";
+import { COLLECTOR, DIVE, LIGHT, MAX_STAT, SEA, VOYAGE } from "./data/balance";
 import { WELL } from "./data/crops";
 import { isGoodCrop } from "./growth";
 import { items, type ItemId } from "./data/items";
@@ -15,7 +15,7 @@ import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 24;
+export const SAVE_VERSION = 25;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -44,7 +44,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -54,6 +54,9 @@ export function loadGame(store: SaveStore): GameState | null {
 
 /** Od wersji 9 można nurkować. */
 const withDiving = (old: unknown) => (isRecord(old) ? { ...old, dive: null, air: 0 } : null);
+
+/** Od wersji 25 silnik potrzebuje paliwa. Ten, który już stoi na tratwie, dostaje pełny bak. */
+const withFuel = (old: unknown) => (isRecord(old) && Array.isArray(old.boats) ? { ...old, boats: old.boats.map((boat) => (isRecord(boat) && Array.isArray(boat.built) && boat.built.some((id) => String(id).startsWith("engine:")) ? { ...boat, fuel: SEA.tank } : boat)) } : null);
 
 /** Od wersji 14 są pojemniki i ładunek na tratwie. Kto miał więcej, niż teraz uniesie, zachowuje wszystko, ale nic nowego nie podniesie. */
 const withStores = (old: unknown) => (isRecord(old) && Array.isArray(old.boats) ? { ...old, stores: [], boats: old.boats.map((boat) => (isRecord(boat) ? { ...boat, cargo: [] } : boat)) } : null);
@@ -85,9 +88,9 @@ const withBatteries = (old: unknown) => (isRecord(old) ? { ...old, charge: JSON.
 const withNewCrafting = (old: unknown) => old;
 
 /** Dawne koszty części tratwy, w drewnie i linach. */
-const oldNeeds: Record<RaftPart, Needs> = { deck: { wood: 3, rope: 1 }, strong: { hardwood: 2, tar: 1 }, oar: { wood: 1 }, sail: { wood: 2, rope: 1, sailcloth: 1 }, rudder: { wood: 2, rope: 1 }, cabin: { wood: 4, leaf: 3 }, engine: { wood: 1, engine: 1 }, chest: { wood: 6, rope: 1 }, bamboo: raftParts.bamboo.needs, palmSail: raftParts.palmSail.needs };
-const oldPart = (kind: RaftPart): PartType => ({ ...raftParts[kind], needs: oldNeeds[kind] });
-const oldParts: Record<RaftPart, PartType> = { deck: oldPart("deck"), bamboo: oldPart("bamboo"), palmSail: oldPart("palmSail"), strong: oldPart("strong"), oar: oldPart("oar"), sail: oldPart("sail"), rudder: oldPart("rudder"), cabin: oldPart("cabin"), engine: oldPart("engine"), chest: oldPart("chest") };
+const oldNeeds: Record<RaftPart, Needs> = { shell: {}, deck: { wood: 3, rope: 1 }, strong: { hardwood: 2, tar: 1 }, oar: { wood: 1 }, sail: { wood: 2, rope: 1, sailcloth: 1 }, rudder: { wood: 2, rope: 1 }, cabin: { wood: 4, leaf: 3 }, engine: { wood: 1, engine: 1 }, chest: { wood: 6, rope: 1 }, bamboo: raftParts.bamboo.needs, palmSail: raftParts.palmSail.needs };
+const oldPart = (kind: RaftPart): PartType => ({ name: raftParts[kind].name, work: raftParts[kind].work, needs: oldNeeds[kind] });
+const oldParts: Record<RaftPart, PartType> = { shell: oldPart("shell"), deck: oldPart("deck"), bamboo: oldPart("bamboo"), palmSail: oldPart("palmSail"), strong: oldPart("strong"), oar: oldPart("oar"), sail: oldPart("sail"), rudder: oldPart("rudder"), cabin: oldPart("cabin"), engine: oldPart("engine"), chest: oldPart("chest") };
 
 /** Dawne typy łodzi: wytrzymałość kadłuba i plan, w który się zamieniają. */
 const oneSail = toggleTop(raftTemplates.small.plan, deckAt(1, 4), "sail");
@@ -222,11 +225,11 @@ function isPlayableState(value: unknown): value is GameState {
   /** Tak samo jak dom: plan po `tidyRaft`, gotowe części z tego planu i kadłub nie mocniejszy, niż pozwala pokład. */
   const isRaft = (b: unknown) => {
     if (!isRecord(b) || !isPlace(b) || !isRecord(b.plan) || !Array.isArray(b.built)) return false;
-    const { deck, strong, tops, bamboo } = b.plan, isCell = (cell: unknown) => isInt(cell, 0, COLS * ROWS - 1);
-    if (!Array.isArray(deck) || !deck.every(isCell) || !Array.isArray(strong) || !strong.every(isCell) || !(bamboo === undefined || (Array.isArray(bamboo) && bamboo.every(isCell))) || !isRecord(tops) || !Object.entries(tops).every(([cell, kind]) => isCell(Number(cell)) && topKinds.includes(kind as (typeof topKinds)[number]))) return false;
+    const { deck, strong, tops, bamboo, shell } = b.plan, isCell = (cell: unknown) => isInt(cell, 0, COLS * ROWS - 1);
+    if (!Array.isArray(deck) || !deck.every(isCell) || !Array.isArray(strong) || !strong.every(isCell) || ![bamboo, shell].every((cells) => cells === undefined || (Array.isArray(cells) && cells.every(isCell))) || !isRecord(tops) || !Object.entries(tops).every(([cell, kind]) => isCell(Number(cell)) && topKinds.includes(kind as (typeof topKinds)[number]))) return false;
     const raft = b as unknown as Raft, ids = new Set(raftPieces(raft.plan).map(({ id }) => id));
-    return !raftProblem(raft.plan) && JSON.stringify(tidyRaft(raft.plan)) === JSON.stringify({ deck, strong, tops, bamboo }) &&
-      new Set(raft.built).size === raft.built.length && raft.built.every((id) => ids.has(id)) && isNumber(b.hull, 0, traitsOf(raft.plan).hull) && isInt(b.food, 0, VOYAGE.food) && isItems(b.cargo, cargoSlots(raft));
+    return !raftProblem(raft.plan) && JSON.stringify(tidyRaft(raft.plan)) === JSON.stringify({ deck, strong, tops, bamboo, shell }) &&
+      new Set(raft.built).size === raft.built.length && raft.built.every((id) => ids.has(id)) && isNumber(b.hull, 0, traitsOf(raft.plan).hull) && (b.fuel === undefined || isNumber(b.fuel, 0, SEA.tank)) && isInt(b.food, 0, VOYAGE.food) && isItems(b.cargo, cargoSlots(raft));
   };
   return (
     value.status === "playing" &&
