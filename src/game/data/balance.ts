@@ -166,3 +166,5 @@ export const HAUL = { store: 2.4, girder: 3.6, slot: 0.12, raft: 1, piece: 0.12,
 export const TOW = { reach: 9, bigDeck: 8, speed: 0.78, turning: 0.8, work: 30 };
 /** Szansa, że sztuka świeżego jedzenia zepsuje się w piwniczce przez noc, w procentach. */
 export const CELLAR = 25;
+/** Łączenie tratw: tyle metrów może je dzielić, tyle lin to kosztuje, i od ilu pól po pokładzie da się chodzić na morzu. */
+export const COUPLE = { reach: 6, rope: 2, work: 60, walk: 9 };

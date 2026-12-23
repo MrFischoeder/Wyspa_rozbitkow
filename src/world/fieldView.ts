@@ -8,7 +8,7 @@ import type { Dropped, GameState, HousePlan, Place, Position, Raft, RaftPlan, St
 import { standHouse, wholeHouse, type HouseMesh } from "./houseMesh";
 import { levelGround, type Home } from "./home";
 import { createAnimal } from "../models/animals";
-import { createRaft, helmOf, wholeRaft } from "../models/boats";
+import { deckHeight, createRaft, helmOf, wholeRaft } from "../models/boats";
 import { builtTraits } from "../game/raftPlan";
 import { lie } from "./shore";
 import { storeModels } from "../models/stores";
@@ -64,7 +64,7 @@ export interface FieldView {
   /** Gracz zszedł z łodzi na brzeg. */
   leaveBoat(): void;
   /** Łódź pod graczem, wołane co klatkę na morzu. */
-  sail(raft: Raft, voyage: Voyage): void;
+  sail(raft: Raft, voyage: Voyage, onDeck?: Position | null): void;
   /** Sprzęt nurka i łódź czekająca na górze. Wołane przed `enter` i po każdej zmianie ekwipunku. */
   setDiving(boat: Raft | null, gear: DivingGear): void;
   /** Wędka z żyłką i spławikiem. `dip` zanurza spławik, a `near` od 0 do 1 przyciąga go do gracza. */
@@ -161,6 +161,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   scene.add(archipelago.object);
   let deep: DiveMesh | null = null, diving: { boat: Raft | null; gear: DivingGear } = { boat: null, gear: { snorkel: false, tank: false, fins: false } }, tilt = 0, depthBefore = 0;
   const domeAir = new Color(palette.skyLight), domeSea = new Color(palette.seaShallow), waterNear = new Color(palette.waterNear), waterFar = new Color(palette.waterFar);
+  /** Miejsce postaci na pokładzie, gdy nie stoi przy sterze, i jej ostatni krok. */
+  let aboard: Position | null = null, strolled: Position | null = null;
   let ship: { raft: Raft; helm: ReturnType<typeof helmOf>; size: number; mesh: Mesh; voyage: Voyage; lean: number; spray: Spray } | null = null;
   let copter: Group | null = null, load: { mesh: Mesh; at: Place } | null = null;
   const hullMaterial = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -382,7 +384,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     },
     restore(ids) { archipelago.restore(ids); drawn.x = Infinity; },
     leaveBoat: leaveShip,
-    sail(raft, voyage) {
+    sail(raft, voyage, onDeck = null) {
+      aboard = onDeck;
       // Stan gry kopiuje się przy każdej zmianie, a na morzu części nie przybywa.
       if (!ship || (ship.raft !== raft && (ship.raft.built.join() !== raft.built.join() || ship.raft.tow !== raft.tow))) {
         leaveShip();
@@ -438,12 +441,14 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         ship.spray.update({ x: player.x, z: player.z, heading, speed }, waterTime.value);
         mesh.rotation.set(still ? 0 : Math.sin(now * 1.2) * 0.025 - speed * 0.004, heading, ship.lean + (still ? 0 : Math.sin(now * 0.9) * 0.03), "YXZ");
         y = mesh.position.y + deck;
-        sailor.x += Math.sin(heading) * along + Math.cos(heading) * aside;
-        sailor.z += Math.cos(heading) * along - Math.sin(heading) * aside;
-        castaway.group.rotation.y = heading;
+        const spot = aboard ?? { x: aside, z: along };
+        if (aboard) y = mesh.position.y + deckHeight(ship.raft, aboard);
+        sailor.x += Math.sin(heading) * spot.z + Math.cos(heading) * spot.x;
+        sailor.z += Math.cos(heading) * spot.z - Math.sin(heading) * spot.x;
+        if (!aboard) castaway.group.rotation.y = heading;
         // Kamera sama ustawia się za rufą, tym szybciej, im szybciej płynie łódź.
         const behind = heading + Math.PI - yaw;
-        yaw += Math.atan2(Math.sin(behind), Math.cos(behind)) * Math.min(1, dt * 0.9) * Math.min(1, speed / 3);
+        yaw += Math.atan2(Math.sin(behind), Math.cos(behind)) * (aboard ? 0 : Math.min(1, dt * 0.9) * Math.min(1, speed / 3));
       }
       camp.update(now, light.dark, player, reducedMotion());
       castaway.group.position.set(sailor.x, y, sailor.z);
@@ -552,7 +557,13 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         // Kamera sama powoli wraca za plecy, więc da się grać jednym kciukiem.
         const behind = castaway.group.rotation.y + Math.PI - yaw, turn = Math.atan2(Math.sin(behind), Math.cos(behind));
         if (!aiming && Math.abs(turn) < 2.2) yaw += turn * Math.min(1, dt * 0.9) * Math.min(1, moved / dt / 3);
+      } else if (ship && aboard && strolled && Math.hypot(aboard.x - strolled.x, aboard.z - strolled.z) > 0.001) {
+        const dx = aboard.x - strolled.x, dz = aboard.z - strolled.z;
+        turnTo(Math.atan2(dx, dz) + ship.voyage.heading, Math.min(1, dt * 12));
+        stride += Math.hypot(dx, dz) * 2.6;
+        castaway.pose(stride);
       } else if (!work) castaway.pose(null);
+      strolled = ship && aboard;
       if (load && moved <= 0.001) castaway.pose(null);
       if (load) {
         turnTo(Math.atan2(load.at.x - player.x, load.at.z - player.z), Math.min(1, dt * 10));
@@ -569,7 +580,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       beasts.update(animals, now, height, reducedMotion());
 
       const roof = cave?.ceilingAt(player.x, player.z) ?? 99, bottom = cave ? field.heightAt(player.x, player.z) : 0;
-      look.set(player.x, Math.min(roof - 0.6, y + (under ? 0.35 : asleep ? 0.5 : EYE)), player.z);
+      const center = ship && aboard ? castaway.group.position : player;
+      look.set(center.x, Math.min(roof - 0.6, y + (under ? 0.35 : asleep ? 0.5 : EYE)), center.z);
       leaning += ((aiming ? AIM.shoulder : shoulder) - leaning) * Math.min(1, dt * (aiming ? 7 : 3));
       look.x += Math.cos(yaw) * leaning;
       look.z -= Math.sin(yaw) * leaning;
@@ -577,7 +589,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       // Gdy za plecami jest skała, kamera podjeżdża bliżej, a potem powoli wraca.
       // We wnętrzu może wjechać w ścianę, bo ściany z tyłu są przezroczyste. Bez tego postać zasłaniałaby cały ekran.
       const blocked = (d: number) => walker.insideRock(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d) || houses.some(({ home }) => home.cellAt(player) < 0 && home.solid(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d)), inside = field.place === "site";
-      const farthest = ship ? SEA_DISTANCE + ship.size * 0.7 : aiming ? AIM.distance : DISTANCE;
+      const farthest = ship && !(aboard && aiming) ? SEA_DISTANCE + ship.size * 0.7 : aiming ? AIM.distance : DISTANCE;
       let free = inside || under ? 0.6 : 1.6;
       while (free < farthest && !blocked(free + 0.3)) free += 0.3;
       // Za murem może być następny korytarz, a jego ściany już zasłaniają, więc nie wychodzimy na drugą stronę.

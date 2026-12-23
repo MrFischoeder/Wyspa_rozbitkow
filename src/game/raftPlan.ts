@@ -7,8 +7,10 @@ import type { InventorySlot, Position, Raft, RaftPlan } from "./state";
 
 // Plan tratwy: pokład z pól, wzmocnienia i to, co na nim stoi. Stąd też biorą się osiągi. Bez zasad tury.
 
-/** Pola planu. Rząd 0 to dziób. */
-export const COLS = 5;
+/** Pola planu. Rząd 0 to dziób. Nowa tratwa mieści się w pierwszych pięciu kolumnach, a szersza powstaje z połączenia dwóch. */
+export const COLS = 10;
+/** Tyle kolumn widać naraz w oknie planu. */
+export const PAGE = 5;
 export const ROWS = 6;
 /** Bok pola w metrach. */
 export const DECK = 1.6;
@@ -43,9 +45,11 @@ export const precious: readonly ItemId[] = ["sailcloth", "engine"];
 /** W tej kolejności wracają materiały z rozbiórki, bo na ostatnie może zabraknąć miejsca. */
 export const rarest: readonly ItemId[] = [...precious, "hardwood", "tar", "nails", "rope", "plank", "wood", "weave", "bamboo", "twine", "stick", "leaf"];
 
-export const deckAt = (c: number, r: number) => (c < 0 || r < 0 || c >= COLS || r >= ROWS ? -1 : r * COLS + c);
-export const column = (cell: number) => cell % COLS;
-export const rowOf = (cell: number) => Math.floor(cell / COLS);
+/** Numery pól idą rzędami osobno w lewej i prawej połowie, więc dawne tratwy z pięciu kolumn mają te same numery co zawsze. */
+const HALF = PAGE * ROWS;
+export const deckAt = (c: number, r: number) => (c < 0 || r < 0 || c >= COLS || r >= ROWS ? -1 : Math.floor(c / PAGE) * HALF + r * PAGE + (c % PAGE));
+export const column = (cell: number) => Math.floor(cell / HALF) * PAGE + (cell % PAGE);
+export const rowOf = (cell: number) => Math.floor((cell % HALF) / PAGE);
 const around = (cell: number) => [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([c, r]) => deckAt(column(cell) + c!, rowOf(cell) + r!));
 
 /** Po których burtach pole wystaje na wodę: -1 lewa na planie, 1 prawa. */
@@ -175,7 +179,7 @@ export const oceanGoing = (raft: Pick<Raft, "plan" | "built">) => seaworthy(raft
 
 /** Środek pokładu na siatce, w polach. Wokół niego tratwa się obraca. */
 function middle(deck: readonly number[]): { c: number; r: number } {
-  if (deck.length === 0) return { c: (COLS - 1) / 2, r: (ROWS - 1) / 2 };
+  if (deck.length === 0) return { c: (PAGE - 1) / 2, r: (ROWS - 1) / 2 };
   const cs = deck.map(column), rs = deck.map(rowOf);
   return { c: (Math.min(...cs) + Math.max(...cs)) / 2, r: (Math.min(...rs) + Math.max(...rs)) / 2 };
 }
@@ -188,6 +192,11 @@ export function extent({ deck }: RaftPlan): { width: number; length: number } {
 export function deckCenter(plan: RaftPlan, cell: number): Position {
   const { c, r } = middle(plan.deck);
   return { x: (c - column(cell)) * DECK, z: (r - rowOf(cell)) * DECK };
+}
+/** Pole pod punktem względem środka tratwy albo -1. */
+export function cellUnderDeck(plan: RaftPlan, { x, z }: Position): number {
+  const { c, r } = middle(plan.deck);
+  return deckAt(Math.round(c - x / DECK), Math.round(r - z / DECK));
 }
 type Spot = Position & { turn: number };
 /** Środki pól na mapie świata. */

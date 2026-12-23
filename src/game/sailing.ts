@@ -54,7 +54,7 @@ export function buildRaft(state: GameState): TurnResult {
 }
 
 /** Oddaje połowę zwykłych materiałów i wszystkie rzadkie. Rzadkie nie mogą przepaść, więc wtedy zwraca false. */
-function salvage(turn: TurnResult, pieces: readonly RaftPiece[]): boolean {
+export function salvage(turn: TurnResult, pieces: readonly RaftPiece[]): boolean {
   if (pieces.length === 0) return true;
   const returned: { id: ItemId; quantity: number }[] = [], order = needsList(raftCost(pieces).needs).sort(([a], [b]) => rarest.indexOf(a) - rarest.indexOf(b));
   for (const [id, count] of order) {

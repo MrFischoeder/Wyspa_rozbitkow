@@ -1,6 +1,6 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry } from "three";
-import { builtPlan, column, COLS, DECK, deckAt, deckCenter, helmCell, openSides, raftPieces, rowOf, ROWS, type RaftPiece } from "../game/raftPlan";
-import type { Raft } from "../game/state";
+import { builtPlan, cellUnderDeck, column, COLS, DECK, deckAt, deckCenter, helmCell, openSides, raftPieces, rowOf, ROWS, type RaftPiece } from "../game/raftPlan";
+import type { Position, Raft } from "../game/state";
 import { palette as c } from "../world/palette";
 import { merge, part } from "./mesh";
 import { createGirder, createStoreChest } from "./stores";
@@ -159,6 +159,12 @@ export const wholeRaft = (plan: Raft["plan"]): BufferGeometry => createRaft({ pl
 export function helmOf(raft: Pick<Raft, "plan" | "built">): { deck: number; along: number; aside: number } {
   const done = builtPlan(raft), cell = helmCell(done), { x, z } = deckCenter(raft.plan, cell);
   return { deck: done.strong.includes(cell) ? BOARDS : LOG_TOP, along: z + (done.tops[cell] === "rudder" ? 0.25 : 0), aside: x };
+}
+
+/** Wysokość gotowego pokładu pod postacią. */
+export function deckHeight(raft: Pick<Raft, "plan" | "built">, p: Position): number {
+  const cell = cellUnderDeck(raft.plan, p);
+  return raft.built.includes(`strong:${cell}`) || raft.plan.shell?.includes(cell) ? BOARDS : LOG_TOP;
 }
 
 export const createSailRoll = (): BufferGeometry => merge([

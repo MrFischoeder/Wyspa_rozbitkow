@@ -61,6 +61,7 @@ import { beachRaft, boxFits, isAfloat, raftFits } from "./world/hauling";
 import { castUp, hitch, segmentNearby, towedTraits, unhitch } from "./game/towing";
 import { canCook, cook, COOKING, lightStove, stoveOn, verdict, type Stove } from "./game/cooking";
 import { ladderAt, snap, wallBeside } from "./game/joining";
+import { couple, joinRafts, partnerOf, walkable, walkDeck } from "./game/coupling";
 import { haulPace, shiftLoad, strain, weightOf, type Load } from "./game/hauling";
 import { raftBlocks, shoreProblem, type ShoreProblem } from "./world/shore";
 import { createWalker, doorstep, isEmptied, isEntrance, SWIM_PACE, WALK_SPEED, type Block, type Target } from "./world/walker";
@@ -595,6 +596,15 @@ function start(): void {
     const result = await toil("Wiążesz linę…", TOW.work, () => hitch(state), boatNearby(state)?.boat ?? player, true);
     if (result && apply(result)) showCamp();
   }
+  /** Łączy tratwę obok z drugą, o ile na dostawiony pokład jest miejsce. */
+  async function connect(): Promise<void> {
+    const near = boatNearby(state), other = near ? partnerOf(state, near.index) : -1, made = near && other >= 0 ? couple(near.boat, state.boats[other]!) : null;
+    if (busy || !near || !made) return;
+    panel.close();
+    const problem = shoreProblem(isles, made.raft.plan, made.raft, mainland.walker.obstacles(made.raft).filter(({ raft }) => raft !== near.index && raft !== other));
+    if (problem === "tree" || problem === "rock" || problem === "building" || problem === "edge") return hud.say(`Nie da się tu połączyć tratw. ${siteProblems[problem]}`);
+    await build("Łączysz tratwy", COUPLE.work, () => joinRafts(state), near.boat);
+  }
   async function untie(): Promise<void> {
     if (busy) return;
     const spot = mainland.walker.storeSpot(player, inFront(), stores.girder.size);
@@ -619,6 +629,7 @@ function start(): void {
   }
   async function dock(): Promise<void> {
     if (busy || state.sailing === null) return;
+    stroll(false);
     // Tratwa osiada tuż przy wodzie, więc przed następnym rejsem trzeba ją tylko lekko zepchnąć.
     const from = player, raft = state.boats[state.sailing]!, spot = isles.landing(from), beached = beachRaft(isles, mainland.walker, raft, from, spot), angle = beached?.turn ?? seaward(sea, spot);
     const place = beached ?? mainland.walker.clearSpot(spot, { x: Math.sin(angle), z: Math.cos(angle) }, Math.min(LARGEST_SPOT, builtTraits(raft).radius)) ?? spot;
@@ -857,6 +868,8 @@ function start(): void {
     raftProblem: () => (state.sailing !== null ? "atSea" : state.site !== null ? "insideSite" : null),
     embark: () => { panel.close(); void putToSea(); },
     untie: () => void untie(),
+    joinProblem: () => { const near = boatNearby(state); return near && partnerOf(state, near.index) >= 0 ? problemOf(joinRafts(state)) : undefined; },
+    joinRafts: () => void connect(),
     cook: startCooking,
     repairProblem: () => problemOf(repairBoat(state)),
     repair: () => void build("Naprawiasz kadłub", WORK.repair, () => repairBoat(state)),
@@ -1011,14 +1024,25 @@ function start(): void {
   for (const [name, from, to] of [["ready", COOKING.ready, COOKING.burnt], ["best", ...COOKING.best], ["burnt", COOKING.burnt, STOVE_END]] as const) Object.assign(document.querySelector<HTMLElement>(`#stove-bar .${name}`)!.style, { left: `${(from! / STOVE_END) * 100}%`, width: `${((to! - from!) / STOVE_END) * 100}%` });
   element("angling-stop").addEventListener("click", stopFishing);
   element("fish").addEventListener("click", () => fishAtSea());
+  /** Miejsce na pokładzie, gdy gracz odszedł od steru dużej tratwy. Null, gdy steruje. */
+  let onDeck: Position | null = null;
+  const stroll = (on: boolean) => {
+    const raft = state.sailing === null ? undefined : state.boats[state.sailing];
+    onDeck = on && raft && walkable(raft) ? deckCenter(raft.plan, helmCell(builtPlan(raft))) : null;
+    element("stroll").setAttribute("aria-pressed", String(onDeck !== null));
+    element("stroll").textContent = onDeck ? "☸️ Do steru" : "🚶 Po pokładzie";
+    document.body.dataset.deck = onDeck ? `${onDeck.x.toFixed(1)},${onDeck.z.toFixed(1)}` : "";
+  };
+  element("stroll").addEventListener("click", () => { if (!busy) stroll(!onDeck); element("stroll").blur(); });
   /** Łowisko pod tratwą. Null, gdy gracz nie ma wędki albo ryby jeszcze nie wróciły. */
-  const seaShoal = (): Shoal | null => { const shoal = { id: SEA_SHOAL, zone: wreckKey(openSeaAt(player)) }; return state.sailing !== null && !state.dive && countItem(state, "fishingRod") > 0 && hasFish(state, shoal) ? shoal : null; };
+  const seaShoal = (): Shoal | null => { const shoal = { id: SEA_SHOAL, zone: wreckKey(openSeaAt(player)) }; return state.sailing !== null && !state.dive && (countItem(state, "fishingRod") > 0 || (onDeck !== null && fishingTool(state))) && hasFish(state, shoal) ? shoal : null; };
   function fishAtSea(): void {
     const shoal = seaShoal();
     if (!shoal || !voyage || busy || resting()) return;
     voyage = { ...voyage, speed: 0 };
-    const aside = voyage.heading + Math.PI / 2;
-    goFishing(shoal, { x: player.x + Math.sin(aside) * 7, z: player.z + Math.cos(aside) * 7 });
+    // Z pokładu łowi się przy tej burcie, bliżej której stoi gracz.
+    const side = onDeck && onDeck.x < 0 ? -1 : 1, from = onDeck ? fromPlan({ ...player, turn: voyage.heading }, onDeck) : player, aside = voyage.heading + (side * Math.PI) / 2;
+    goFishing(shoal, { x: from.x + Math.sin(aside) * 7, z: from.z + Math.cos(aside) * 7 });
   }
 
   async function work(item: Target): Promise<void> {
@@ -1554,7 +1578,13 @@ function start(): void {
       if (free || job) swum += dt;
     } else if (voyage && state.sailing !== null) {
       const way = free ? view.toWorld(wish.x, wish.y) : { x: 0, z: 0 }, raft = state.boats[state.sailing]!;
-      if (free) {
+      if (free && onDeck) {
+        // Bez sternika tratwa powoli staje, a postać chodzi po pokładzie.
+        voyage = { ...voyage, speed: voyage.speed * Math.max(0, 1 - dt * 0.7) };
+        const pace = WALK_SPEED * (aiming ? 0.5 : 0.75), local = toPlan({ x: 0, z: 0, turn: voyage.heading }, way);
+        for (let left = dt; left > 0; left -= 0.05) onDeck = walkDeck(raft, onDeck, local.x * pace * Math.min(left, 0.05), local.z * pace * Math.min(left, 0.05));
+        document.body.dataset.deck = `${onDeck.x.toFixed(1)},${onDeck.z.toFixed(1)}`;
+      } else if (free) {
         const traits = towedTraits(raft);
         let hit = 0;
         for (let left = dt; left > 0; left -= 0.05) {
@@ -1571,7 +1601,7 @@ function start(): void {
         player = { x: voyage.x, z: voyage.z };
         if (t >= 1) { glide = null; done(); }
       } else voyage = { ...voyage, speed: voyage.speed * Math.max(0, 1 - dt * 2) };
-      view.sail(raft, voyage);
+      view.sail(raft, voyage, onDeck);
       minimap.update(state, voyage);
     } else if (free && hauled) {
       const way = view.toWorld(wish.x, wish.y);
@@ -1582,6 +1612,7 @@ function start(): void {
       // Krótkie kroki, żeby przy słabej płynności nie przeskakiwać przez przeszkody.
       for (let left = dt; left > 0; left -= 0.05) player = world.walker.step(player, direction, Math.min(left, 0.05) * pace);
     }
+    if (onDeck && (!voyage || under || state.sailing === null)) stroll(false);
     if (evade) {
       for (let left = Math.min(dt, evade.left); left > 0; left -= 0.05) player = world.walker.step(player, evade.way, Math.min(left, 0.05) * FIGHT.dodge.speed);
       evade.left -= dt;
@@ -1703,6 +1734,8 @@ function start(): void {
     element("aim").hidden = !aiming && (!free || busy || placing !== null || !readyShooter(state) || hauled !== null);
     document.body.dataset.shots = `${flights.length}|${state.dropped.map(({ itemId }) => itemId).join(" ")}`;
     document.body.dataset.sneaking = String(sneaking);
+    const aboard = state.sailing === null ? undefined : state.boats[state.sailing];
+    element("stroll").hidden = !free || busy || state.dive !== null || !aboard || !walkable(aboard);
     element("fish").hidden = !free || busy || seaShoal() === null;
     document.body.dataset.pos = `${player.x.toFixed(1)},${player.z.toFixed(1)}`;
     document.body.dataset.indoors = String(houseCover(state) !== null);

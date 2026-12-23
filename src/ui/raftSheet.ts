@@ -1,4 +1,4 @@
-import { COLS, column, deckAt, emptyRaft, fits, raftCost, raftParts, raftPieces, raftProblem, raftTemplates, rowOf, ROWS, setDeck, setStrong, toggleTop, topKinds, traitsOf, floorKind, type DeckKind, type RaftPart, type RaftProblem, type TopKind } from "../game/raftPlan";
+import { COLS, column, PAGE, deckAt, emptyRaft, fits, raftCost, raftParts, raftPieces, raftProblem, raftTemplates, rowOf, ROWS, setDeck, setStrong, toggleTop, topKinds, traitsOf, floorKind, type DeckKind, type RaftPart, type RaftProblem, type TopKind } from "../game/raftPlan";
 import type { Raft, RaftPlan } from "../game/state";
 import { CELL, PAD, type Sheet, type Touch } from "./planner";
 
@@ -34,7 +34,7 @@ export const speedText = (speed: number) => speed.toLocaleString("pl", { maximum
 /** Plan tratwy. Zwraca funkcję, która otwiera nowy plan albo przebudowę stojącej tratwy. */
 export function raftSheets(actions: RaftActions): (standing: Raft | null) => Sheet {
   let plan = emptyRaft(), raft: Raft | null = null;
-  const cellOf = ({ x, y }: Touch) => deckAt(Math.floor(x), Math.floor(y)), at = (n: number) => PAD + n * CELL;
+  const cellOf = ({ x, y }: Touch, page = 0) => (x < 0 || x >= PAGE ? -1 : deckAt(Math.floor(x) + page * PAGE, Math.floor(y))), at = (n: number) => PAD + n * CELL;
   const set = (tool: string, cell: number, on: boolean) => { if (cell >= 0) plan = tool === "strong" ? setStrong(plan, cell, on) : setDeck(plan, cell, on, tool as DeckKind); };
   return (standing) => {
     if (standing || raft) plan = standing?.plan ?? emptyRaft();
@@ -42,24 +42,27 @@ export function raftSheets(actions: RaftActions): (standing: Raft | null) => She
     return {
       title: raft ? "Przebudowa tratwy" : "Plan tratwy",
       look: "raft",
-      cols: COLS,
+      cols: PAGE,
       rows: ROWS,
+      // Połączone tratwy są szersze niż ekran, więc plan ma dwie połowy.
+      ...(plan.deck.some((cell) => column(cell) >= PAGE) && { levels: ["Lewa połowa", "Prawa połowa"] }),
       tools: parts.map((kind) => [kind, raftParts[kind].icon, short[kind] ?? raftParts[kind].name] as const),
       templates: [...Object.values(raftTemplates).map(({ name, plan: ready }) => ({ name, use: () => { plan = ready; } })), { name: "Wyczyść", use: () => { plan = emptyRaft(); } }],
       hint: (tool) => hints[tool as RaftPart],
-      draw(put, _, tool) {
+      draw(put, page, tool) {
         for (let cell = 0; cell < COLS * ROWS; cell++) {
-          const x = at(column(cell)), y = at(rowOf(cell)), used = plan.deck.includes(cell), kind = plan.tops[cell];
+          if (Math.floor(column(cell) / PAGE) !== page) continue;
+          const x = at(column(cell) - page * PAGE), y = at(rowOf(cell)), used = plan.deck.includes(cell), kind = plan.tops[cell];
           put("rect", { x: x + 1, y: y + 1, width: CELL - 2, height: CELL - 2, rx: 4, class: plan.strong.includes(cell) ? "strong" : plan.bamboo?.includes(cell) ? "bamboo" : plan.shell?.includes(cell) ? "shell" : used ? "room" : "empty", "data-cell": cell });
           if (used) for (const i of [1, 2, 3]) put("path", { d: `M${x + i * 15} ${y + 5}V${y + CELL - 5}`, class: "log" });
           // Jasna ramka pokazuje, gdzie wybrana rzecz się zmieści.
           if (used && !kind && topKinds.includes(tool as TopKind) && fits(plan.deck, cell, tool as TopKind)) put("rect", { x: x + 5, y: y + 5, width: CELL - 10, height: CELL - 10, rx: 4, class: "free" });
           if (kind) put("text", { x: x + CELL / 2, y: y + CELL / 2 + 1, class: "top" }, raftParts[kind].icon);
         }
-        if (plan.deck.length === 0) put("text", { x: at(COLS / 2), y: at(0) + CELL / 2, class: "bow" }, "▲ dziób");
+        if (plan.deck.length === 0) put("text", { x: at(PAGE / 2), y: at(0) + CELL / 2, class: "bow" }, "▲ dziób");
       },
-      press(now, _, touch) {
-        const cell = cellOf(touch);
+      press(now, page, touch) {
+        const cell = cellOf(touch, page);
         if (cell < 0) return;
         if (now === "deck" || now === "bamboo" || now === "shell" || now === "strong") {
           if (now === "strong" && !plan.deck.includes(cell)) return;
@@ -70,7 +73,7 @@ export function raftSheets(actions: RaftActions): (standing: Raft | null) => She
         }
         plan = toggleTop(plan, cell, now as TopKind);
       },
-      paint: (now, _, touch, on) => set(now, cellOf(touch), on),
+      paint: (now, page, touch, on) => set(now, cellOf(touch, page), on),
       summary() {
         const problem = raftProblem(plan), pieces = raftPieces(plan).filter(({ id }) => !raft?.built.includes(id)), { hull, speed, turning } = traitsOf(plan);
         return { ...raftCost(pieces), left: pieces.length, problem: problem && problems[problem], note: `Kadłub ${hull}, prędkość ${speedText(speed)} m/s, ${turning > 1.2 ? "zwrotna" : turning > 0.75 ? "średnio zwrotna" : "skręca powoli"}.` };

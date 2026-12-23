@@ -42,6 +42,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsSeaWater: "Sól jest z wody morskiej. Zrób ją przy ognisku na heksie z brzegiem.",
   needsGirders: "Obok musi leżeć tyle segmentów masztu. Są przy wrakach na innych wyspach.",
   needsRope: "Do holowania potrzebna jest lina.",
+  raftTooWide: "Razem byłyby za duże. Największa tratwa ma 10 na 6 pól.",
   towFull: "Ta tratwa nie uciągnie więcej. Dwa segmenty ciągnie dopiero tratwa z 8 pól.",
   stillTowing: "Najpierw odwiąż segmenty masztu.",
   needsMast: "Radiostacja nie ma anteny. Postaw maszt radiowy do 25 m od niej.",
@@ -137,6 +138,7 @@ export function describe(event: GameEvent): string | null {
     case "housePiecesBuilt": return event.left === 0 ? "🏠 Dom gotowy! W zamkniętym pokoju nic ci nie grozi." : `🔨 Gotowe części: ${event.count}. Zostało: ${event.left}.`;
     case "housePiecesTaken": return `Rozebrane części: ${event.count}.${event.returned.length ? ` Wraca: ${event.returned.map(({ id, quantity }) => `${items[id].icon} ${quantity}`).join(" ")}` : ""}`;
     case "boatSupplied": return `Na tratwę: ${items[event.itemId].icon} ${event.quantity}`;
+    case "raftsJoined": return `🛶 Tratwy połączone. Razem mają ${event.deck} pól pokładu.`;
     case "raftPlanned": return "📐 Tratwa wytyczona. Stań przy niej i buduj.";
     case "raftPiecesBuilt": return event.floats ? "🛶 Tratwa już pływa! Możesz wyruszyć na inne wyspy." : event.left === 0 ? "🛶 Tratwa gotowa!" : `🔨 Gotowe części: ${event.count}. Zostało: ${event.left}.`;
     case "raftPiecesTaken": return `Rozebrane części: ${event.count}.${event.returned.length ? ` Wraca: ${event.returned.map(({ id, quantity }) => `${items[id].icon} ${quantity}`).join(" ")}` : ""}`;
