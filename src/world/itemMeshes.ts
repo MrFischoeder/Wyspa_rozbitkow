@@ -13,6 +13,7 @@ import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
 import { treeKinds } from "../game/data/nodes";
 import { createAcacia, createDeadTree, createFarAcacia, createFarDeadTree, createFarMangrove, createFarMushroom, createFarPine, createGiantMushroom, createGlowcap, createMangrove, createObsidianRock, createOreVein, createPine, createVent } from "../models/biomes";
+import { createMoai, createTiki } from "../models/statues";
 import { palette } from "./palette";
 
 export interface Model { near: BufferGeometry; far?: BufferGeometry; /** Dalej niż tyle metrów rzecz znika. */ range: number }
@@ -67,6 +68,8 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   toolbox: () => [{ near: createToolbox(), range: 90 }],
   scrapPile: () => [{ near: createScrapPile({ seed: 36 }), range: 90 }],
   plating: () => [{ near: createPlating(), range: 90 }],
+  tiki: () => [{ near: createTiki(), range: 220 }],
+  moai: () => [{ near: createMoai(), range: 220 }],
   oilSeep: () => [{ near: createOilSeep(), range: 110 }],
   washedCan: () => [{ near: createWashedCan(), range: 80 }],
   fuelDrum: () => [{ near: createFuelDrum(), range: 80 }],

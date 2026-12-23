@@ -467,7 +467,7 @@ Decyzja właściciela: te kroki idą zaraz po nurkowaniu, przed punktami 7-11 po
 4. **(gotowe, v0.53.0) Gniazda.** Oprócz szkieletów, mumii i zombie w podziemiach gnieżdżą się dzikie zwierzęta. W gniazdach są wskazówki i klucze: warany w jaskiniach i bunkrach, jaguar w świątyni, a w lochach dziki pilnują żelaznego klucza.
 5. **(gotowe, v0.54.0) Ropa i rafinacja.** Złoża ropy są na Zachodnich Bagnach, Przylądku Santa Cruz i w Szarych Szczytach, a rafineria i paliwo w księdze receptur. Trzy porcje ropy i węgiel drzewny dają dwa kanistry. Na każdym heksie z brzegiem leży kanister albo beczka paliwa, a w każdym bunkrze stoją na dole dwie beczki.
 6. **Fabuła i dziennik.** Wątek z `FABULA.md`: tablice, dwa słowniki, listy, meldunki i notatki.
-7. **Posągi.** Na każdej wyspie stoją posągi z symbolami w stylu maoryskim, a na jednej głowy jak z Wyspy Wielkanocnej. Na razie to ozdoba.
+7. **(gotowe, v0.55.0) Posągi.** Na każdej wyspie stoją posągi z symbolami w stylu maoryskim, a na jednej głowy jak z Wyspy Wielkanocnej. Na razie to ozdoba.
 
 Kable są już konieczne do masztu: receptura wymaga 3 kabli (od v0.46.0). Ten warunek zostaje.
 

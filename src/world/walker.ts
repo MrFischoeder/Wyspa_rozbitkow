@@ -83,7 +83,7 @@ const isTarget = (item: FieldItem): item is Target => item.kind === "water" || i
 /** Punkt przed drzwiami wejścia. */
 export const doorstep = (item: Point & { turn: number; radius: number }, away = 0): Point => ({ x: item.x + Math.sin(item.turn) * (item.radius + away), z: item.z + Math.cos(item.turn) * (item.radius + away) });
 /** Jak wysoko sięgają przeszkody, które zasłaniają kamerę. */
-const heights: Partial<Record<FieldItem["kind"], number>> = { rock: 0.9, spire: 2.6, hull: 2.4, lava: 0.1 };
+const heights: Partial<Record<FieldItem["kind"], number>> = { rock: 0.9, spire: 2.6, hull: 2.4, lava: 0.1, tiki: 3.4, moai: 3.1 };
 /** Rzecz, która jest łupem: raz zabrana nie wraca. Muszle i drewno z dna się nie liczą. */
 export const isLoot = (item: FieldItem) => isNode(item) && gatherNodes[item.kind].regrowDays === undefined && item.kind !== "shell" && item.kind !== "driftwood";
 /** Czy z tego miejsca zabrano już wszystkie łupy. */

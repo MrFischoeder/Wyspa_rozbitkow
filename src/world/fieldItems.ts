@@ -15,6 +15,8 @@ export type ItemKind = NodeKind | HazardKind | SiteKind | HulkKind | "water" | "
   | "hull"
   // Jezioro lawy: zatrzymuje postać, a rysuje je `landMesh.ts`.
   | "lava"
+  // Posągi ludu wysp. Na razie tylko ozdoba.
+  | "tiki" | "moai"
   // Tylko we wnętrzach.
   | "exit" | "bones" | "stalagmite" | "statue" | "cannon" | "pipes"
   // Na dnie morza oraz to, co z wraków wystaje nad wodę.
@@ -262,7 +264,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
     for (let i = 0; i < girders; i++) beside(steel, kind, at, "mastPart", 0.8);
   }
   // Ropa i to, co wyrzuciło morze, też na końcu. Na jednym heksie jest albo beczka, albo kanistry.
-  const sea = createRng(field.seed * 79 + 41), late = (kind: NodeKind, count: number, apart: number, radius: number, room: number, fits: (p: Point) => boolean) => {
+  const sea = createRng(field.seed * 79 + 41), late = (kind: ItemKind, count: number, apart: number, radius: number, room: number, fits: (p: Point) => boolean) => {
     for (let attempt = 0, placed = 0; attempt < 20_000 && placed < count; attempt++) {
       const p = { x: center.x + (sea() * 2 - 1) * CORNER, z: center.z + (sea() * 2 - 1) * CORNER };
       if (!insideHex(p, 3) || !fits(p) || !clear(p, false) || wrecked.some((o) => !far(p, o.at, hulkShapes[o.kind].room)) || near(p, room + 4).some((o) => o.kind !== "grass" && o.kind !== "flowers" && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + room) || near(p, apart).some((o) => o.kind === kind)) continue;
@@ -275,6 +277,21 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   const ashore = (p: Point) => shore(p) > 1.5 && shore(p) < 12 && field.heightAt(p.x, p.z) > 0.3;
   if (zone % 3 === 2) late("fuelDrum", 1, 0, 0.45, 1.8, ashore);
   else late("washedCan", 1, 0, 0, 1.4, ashore);
+  // Posągi patrzą w głąb wyspy, plecami do morza.
+  const facing = (p: Point) => Math.atan2(shore({ x: p.x + 4, z: p.z }) - shore({ x: p.x - 4, z: p.z }), shore({ x: p.x, z: p.z + 4 }) - shore({ x: p.x, z: p.z - 4 }));
+  const { statues } = zoneAt(zone), roomy = (p: Point) => far(p, field.start, 40) && open(p) && dry(p) && flat(p);
+  if (statues === "tiki") {
+    late("tiki", 1, 0, 1, 2.6, (p) => roomy(p) && shore(p) > 26 && shore(p) < 75);
+    const last = items.at(-1)!;
+    if (last.kind === "tiki") last.turn = facing(last);
+  }
+  if (statues === "moai") for (let attempt = 0; attempt < 20_000; attempt++) {
+    // Rząd pięciu głów wzdłuż brzegu, każda innej wielkości.
+    const p = { x: center.x + (sea() * 2 - 1) * CORNER, z: center.z + (sea() * 2 - 1) * CORNER }, turn = facing(p), spots = [-2, -1, 0, 1, 2].map((i) => ({ x: p.x + Math.cos(turn) * i * 4.6, z: p.z - Math.sin(turn) * i * 4.6 }));
+    if (!spots.every((o) => insideHex(o, 6) && shore(o) > 14 && shore(o) < 60 && roomy(o) && clear(o, false) && Math.abs(field.heightAt(o.x, o.z) - field.heightAt(p.x, p.z)) < 1 && !near(o, 6).some((one) => one.kind !== "grass" && one.kind !== "flowers" && one.kind !== "bush" && Math.hypot(one.x - o.x, one.z - o.z) < one.radius + 1.9))) continue;
+    for (const o of spots) { add("moai", o, 0.95 + sea() * 0.4, 0.85); items.at(-1)!.turn = turn + (sea() - 0.5) * 0.16; }
+    break;
+  }
   return items;
 }
 
@@ -296,7 +313,7 @@ export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | nu
 const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "acacia", "mangrove", "pine", "deadTree", "giantMushroom", "obsidianRock", "oreVein", "glowcap", "vent", "lava", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
-  "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum",
+  "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;
