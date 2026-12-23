@@ -27,6 +27,7 @@ import { houseSheets } from "./ui/houseSheet";
 import { createPlanner } from "./ui/planner";
 import { raftSheets } from "./ui/raftSheet";
 import type { SiteProblem } from "./world/home";
+import { clearRuins } from "./world/relocate";
 import { createLand, depthInZone, ENTRANCE, WADE_DEPTH } from "./world/field";
 import { hostOf, idInZone, scatterField, worldId, zoneOf, type FieldItem } from "./world/fieldItems";
 import { createFieldView, type World } from "./world/fieldView";
@@ -61,6 +62,8 @@ const LARGEST_SPOT = 4;
 const KEPT_MAPS = 6;
 /** Z tylu metrów gracz zauważa wejście do jaskini albo ruin. */
 const SPOTTED = 75;
+/** Wielkie ruiny wystają ponad drzewa, więc widać je wcześniej. */
+const TOWERING = 170;
 /** Z tylu metrów widać z łodzi maszt albo boję nad wrakiem. */
 const WRECK_SPOTTED = 170;
 /** Co tyle sekund liczymy oddech pod wodą. */
@@ -122,6 +125,7 @@ function start(): void {
   if (testBoat && Object.hasOwn(raftTemplates, testBoat)) state = { ...state, sailing: 0, boats: [testRaft(testBoat as RaftTemplate)] };
 
   const isles = createLand(state.seed), sea = createOcean(isles);
+  if (saved) state = clearRuins(state, isles, (zone) => scatterField(isles, zone));
   // ?nurkuj=0 zaczyna pod wodą przy wraku o tym numerze.
   const testWreck = params.has("nurkuj") ? wrecks[number("nurkuj", -1)] : undefined;
   if (testWreck) {
@@ -220,9 +224,9 @@ function start(): void {
   if (state.dive) goUnder({ ...(saved?.position ?? player), y: testing ? number("y", state.dive.y) : state.dive.y });
   else if (state.sailing !== null) {
     setSail(player, seaward(sea, player));
-  } else if (saved?.position) {
+  } else if (saved && (state.position || world.field.place === "land")) {
     standUp();
-    player = saved.swimming ? saved.position : world.walker.arrival(saved.position);
+    player = saved.swimming && state.position ? state.position : world.walker.arrival(state.position ?? begins);
   }
   state = { ...state, position: player };
   const minimap = createChart(false);
@@ -855,7 +859,7 @@ function start(): void {
       apply(stepOn(state, inGame(hazard, hazard.kind)));
     }
     if (world.field.place === "land") for (const o of isles.entrances) {
-      if (spotted.has(o.site) || distanceTo(o) > SPOTTED) continue;
+      if (spotted.has(o.site) || distanceTo(o) > (siteAt(o.site).kind === "cave" ? SPOTTED : TOWERING)) continue;
       spotted.add(o.site);
       hud.say(`👀 Na ${directionTo(o)} coś widać: ${siteAt(o.site).name}`);
     }

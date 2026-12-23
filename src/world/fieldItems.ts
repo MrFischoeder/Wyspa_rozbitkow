@@ -4,6 +4,7 @@ import { siteAt, type SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
 import { VINE_ARM } from "./boughs";
 import { ENTRANCE, POND, type Land } from "./field";
+import { ruinShape } from "./ruins";
 import { CORNER, nearestSide, type Point } from "./hex";
 
 export type ItemKind = NodeKind | HazardKind | SiteKind | "water" | "bush" | "grass" | "flowers" | "rock" | "spire" | "wreck"
@@ -62,6 +63,11 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
     add(siteAt(site).kind, p, 1, ENTRANCE);
     Object.assign(items.at(-1)!, { site, turn });
   }
+  // W ruinach leży trochę rzeczy, do których trzeba się wspiąć albo znaleźć drogę.
+  for (const ruin of field.ruins) for (const [kind, x, z] of ruinShape(ruin.kind).loot) {
+    const p = ruin.toWorld(x, z);
+    add(kind, p, 1, kind === "chest" ? 0.7 : 0.5, ruin.topAt(p) ?? field.heightAt(p.x, p.z));
+  }
   // Trzy kryjówki ze skrzyniami, widoczne z daleka dzięki skałom.
   ring(field.stoneRing, 11, 11, 0.8, "spire", 2.4, 0.9);
   if (field.cape) ring(field.cape, 8, 7, 0.2, "spire", 1.9, 0.9);
@@ -73,7 +79,8 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   }
   const insideHex = (p: Point, margin: number) => nearestSide({ x: p.x - center.x, z: p.z - center.z }).distance >= margin;
   const far = (p: Point, from: Point | null, distance: number) => !from || Math.hypot(p.x - from.x, p.z - from.z) > distance;
-  const clear = (p: Point) => far(p, field.wreck && field.start, 5) && far(p, field.wreck, 9) && far(p, field.pond, POND.radius + 2) && field.entrances.every((o) => far(p, o, 9.5));
+  /** W ruinach rosną tylko trawa, krzaki i kwiaty. */
+  const clear = (p: Point, wild: boolean) => far(p, field.wreck && field.start, 5) && far(p, field.wreck, 9) && far(p, field.pond, POND.radius + 2) && field.ruins.every((o) => !o.within(p, 3) || (wild && o.distance(p) > 0.4)) && field.entrances.every((o) => far(p, o, 9.5));
   const open = (p: Point) => far(p, field.stoneRing, 16) && far(p, field.hill, 9) && far(p, field.cape, 12);
   const shore = (p: Point) => field.shoreAt(p.x, p.z);
   const grove = (p: Point) => field.groveAt(p.x, p.z);
@@ -82,7 +89,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
     for (let attempt = 0; attempt < Math.max(count * 40, 24000) && placed < count; attempt++) {
       const p = { x: center.x + (rng() * 2 - 1) * CORNER, z: center.z + (rng() * 2 - 1) * CORNER };
       // Na granicy każda rzecz należy do jednego heksu, więc nic nie stoi podwójnie.
-      if (!insideHex(p, 1) || !clear(p) || !fits(p) || near(p, gap).length > 0 || (apart > 0 && near(p, apart).some((o) => o.kind === kind))) continue;
+      if (!insideHex(p, 1) || !clear(p, kind === "grass" || kind === "bush" || kind === "flowers") || !fits(p) || near(p, gap).length > 0 || (apart > 0 && near(p, apart).some((o) => o.kind === kind))) continue;
       add(kind, p, scale[0] + rng() * (scale[1] - scale[0]), radius, y);
       placed++;
     }
@@ -147,7 +154,7 @@ export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | nu
 
 const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
-  "coconut", "fish", "leafPlant", "berryBush", "vine", "snake",
+  "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

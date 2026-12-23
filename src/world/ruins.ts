@@ -1,0 +1,244 @@
+import type { NodeKind } from "../game/data/nodes";
+import type { SiteKind } from "../game/data/sites";
+import { createRng } from "../game/rng";
+import type { Point } from "./hex";
+
+// Wielkie ruiny na heksach: bryły, po których się chodzi, i ściany, które zatrzymują. Czysta matematyka, bez Three.js.
+
+export type RuinKind = Exclude<SiteKind, "cave">;
+export const isRuin = (kind: string): kind is RuinKind => kind === "temple" || kind === "fort" || kind === "bunker";
+
+/** Z jakiego materiału jest bryła. Kolor dobiera model. */
+export type Stuff = "stone" | "stoneDark" | "steps" | "rubble";
+
+/**
+ * Prostopadłościan w układzie ruiny: x w prawo, z w stronę wyjścia, y od poziomu gruntu.
+ * Środek układu leży `DOOR` metrów za drzwiami, więc drzwi są zawsze w punkcie [0, DOOR].
+ */
+export interface Slab extends Point {
+  w: number;
+  d: number;
+  /** Wysokość góry, a przy pochylni wysokość w jej środku. */
+  top: number;
+  /** Od jakiej wysokości się zaczyna. Zwykle od gruntu. */
+  base: number;
+  /** O ile metrów rośnie na każdy metr w stronę x i z. */
+  gx: number;
+  gz: number;
+  stuff: Stuff;
+  /** Wisi nad głową, więc nie da się na to wejść ani w to uderzyć. */
+  over?: boolean;
+}
+
+/** Jak daleko od środka układu są drzwi. Tyle samo co przy wejściach do jaskiń. */
+export const DOOR = 4.4;
+/** Na taki próg postać wchodzi i z takiego schodzi bez zatrzymania. */
+const STEP = 0.55;
+
+interface Shape {
+  slabs: Slab[];
+  /** Obrys razem z wolnym placem przed drzwiami. */
+  bounds: { x: number; z: number; w: number; d: number };
+  /** Na jakiej wysokości są drzwi. */
+  door: number;
+  /** Rzeczy do znalezienia, każda na swojej wysokości. */
+  loot: readonly (readonly [NodeKind, number, number])[];
+  /** Działa i inne ozdoby, które zajmują miejsce. */
+  props: readonly { kind: "cannon" | "gun" | "well" | "tooth"; x: number; z: number; y: number; turn: number }[];
+}
+
+const slab = (x: number, z: number, w: number, d: number, top: number, more: Partial<Slab> = {}): Slab => ({ x, z, w, d, top, base: 0, gx: 0, gz: 0, stuff: "stone", ...more });
+/** Prostokąt z krawędzi zamiast ze środka. */
+const span = (x0: number, x1: number, z0: number, z1: number, top: number, more: Partial<Slab> = {}): Slab => slab((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, top, more);
+/** Pochylnia: `y0` przy pierwszej krawędzi i `y1` przy drugiej. */
+const rampZ = (x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, stuff: Stuff = "steps", base = 0) => span(x0, x1, z0, z1, (y0 + y1) / 2, { gz: (y1 - y0) / (z1 - z0), stuff, base });
+const rampX = (x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, stuff: Stuff = "steps", base = 0) => span(x0, x1, z0, z1, (y0 + y1) / 2, { gx: (y1 - y0) / (x1 - x0), stuff, base });
+
+/** Schodkowa piramida: 93 metry razem z placem i 22 metry wysokości. Drzwi są na samej górze. */
+function temple(): Shape {
+  const slabs: Slab[] = [];
+  for (let level = 0; level < 5; level++) {
+    const out = (4 - level) * 5.5;
+    slabs.push(span(-11 - out, 11 + out, -8 - out, 11 + out, 3 * (level + 1), { stuff: level % 2 ? "stoneDark" : "stone" }));
+  }
+  slabs.push(span(-6, 6, -4, DOOR, 20), span(-4.4, 4.4, -2.6, 2.8, 22, { stuff: "stoneDark" }));
+  slabs.push(rampZ(-4.5, 4.5, 11, 38.5, 15, 0));
+  // Plac z dwoma rzędami kolumn, z których część się przewróciła.
+  slabs.push(span(-13.5, 13.5, 40, 63, 0.35, { stuff: "stoneDark" }));
+  const heights = [8, 3.2, 6.6, 1.6, 8, 5];
+  heights.forEach((height, i) => slabs.push(slab(i % 2 ? 11 : -11, 43 + Math.floor(i / 2) * 8.5, 2, 2, height)));
+  for (const x of [-5.2, 5.2]) slabs.push(slab(x, 39.2, 1.3, 1.3, 1.9));
+  slabs.push(slab(3.5, 56, 7.5, 1.7, 1.5, { stuff: "rubble" }));
+  // Kapliczki na pierwszym tarasie.
+  for (const x of [-27, 27]) slabs.push(slab(x, 26, 6, 6, 6.2, { stuff: "stoneDark" }));
+  return { slabs, bounds: { x: 0, z: 16.5, w: 66, d: 95 }, door: 15, loot: [["urn", -30, -5], ["urn", 24.5, -10], ["urn", 9, -5.5]], props: [] };
+}
+
+/** Fort: mury z chodnikiem na górze, cztery baszty i donżon wysoki na 20 metrów. Razem 82 na 80 metrów. */
+function fort(): Shape {
+  const wall = 8, slabs: Slab[] = [
+    span(-8, 8, -14, DOOR, 20), span(-35, -8, -14, -10, wall), span(8, 35, -14, -10, wall),
+    // Lewy mur ma wyrwę, przez którą można wejść po gruzie.
+    span(-35, -31, -10, 10, wall), span(-35, -31, 10, 13, 5.4), span(-35, -31, 25, 28, 6.4), span(-35, -31, 28, 52, wall),
+    rampX(-41, -34, 13, 25, 0, 3, "rubble"), rampX(-34, -27, 13, 25, 3, 0, "rubble"),
+    span(31, 35, -10, 52, wall),
+    // Brama z łukiem nad głową.
+    span(-35, -4, 52, 56, wall), span(4, 35, 52, 56, wall), span(-4, 4, 52, 56, 9.4, { base: 5.4, over: true, stuff: "stoneDark" }),
+    // Schody na mur i dalej na basztę.
+    rampZ(27.4, 31, 12, 26, 0, wall), span(27.4, 31, 26, 30, wall), rampZ(31, 35, 40, 49, wall, 13, "steps", wall),
+    // Z baszty na basztę obchodzi się prawą stronę murów.
+    rampX(20, 29, 52, 56, wall, 13, "steps", wall), rampZ(31, 35, -7, 2, 13, wall, "steps", wall), rampX(20, 29, -14, -10, wall, 13, "steps", wall),
+  ];
+  for (const [x, z, top] of [[-35, -13, 13], [35, -13, 13], [-35, 55, 10.5], [35, 55, 13]] as const) slabs.push(slab(x, z, 12, 12, top, { stuff: "stoneDark" }));
+  // Przedpiersie po zewnętrznej stronie murów.
+  slabs.push(span(-29, -4, 55.2, 56, 9.1, { base: wall }), span(4, 29, 55.2, 56, 9.1, { base: wall }), span(34.2, 35, -7, 40, 9.1, { base: wall }), span(-35, -34.2, 28, 49, 9.1, { base: wall }), span(-35, -34.2, -7, 10, 9.1, { base: wall }), span(-29, -8, -14, -13.2, 9.1, { base: wall }), span(8, 29, -14, -13.2, 9.1, { base: wall }));
+  // Koszary bez dachu.
+  const inner = { stuff: "stoneDark" as const };
+  slabs.push(span(-28, -12, 45, 46, 4.6, inner), span(-28, -27, 32, 45, 3.8, inner), span(-13, -12, 32, 36, 2.6, inner), span(-13, -12, 40, 45, 4.2, inner), span(-27, -22, 32, 33, 4.2, inner), span(-18, -13, 32, 33, 1.7, inner));
+  for (const [x, z, w, d] of [[18, 54, 1.7, 1.8], [-18, 54, 1.7, 1.8], [33, 5, 1.8, 1.7]] as const) slabs.push(slab(x, z, w, d, wall + 0.65, { ...inner, base: wall }));
+  slabs.push(slab(9, 32, 2.6, 2.6, 1.1, inner), slab(16, 45, 5, 3.4, 1.3, { stuff: "rubble" }), slab(-20, 5, 4, 5, 1.6, { stuff: "rubble" }));
+  return {
+    slabs, bounds: { x: 0, z: 21, w: 82, d: 80 }, door: 0, loot: [["barrel", -25, 42], ["barrel", 13, -11.4], ["chest", 36.5, 56.5]],
+    props: [{ kind: "well", x: 9, z: 32, y: 1.1, turn: 0 }, { kind: "cannon", x: 18, z: 54, y: wall + 0.65, turn: 0 }, { kind: "cannon", x: -18, z: 54, y: wall + 0.65, turn: 0 }, { kind: "cannon", x: 33, z: 5, y: wall + 0.65, turn: Math.PI / 2 }],
+  };
+}
+
+/** Bunkier: 60 na 52 metry, trochę mniejszy od pozostałych ruin. Wieża ma 14 metrów. */
+function bunker(): Shape {
+  const roof = 6, slabs: Slab[] = [
+    span(-18, 18, -16, DOOR, roof), span(-11, 11, -13, -1, 9.5, { stuff: "stoneDark" }), span(-19, -11, -17, -9, 14), span(-20, -10, -18, -8, 14.8, { base: 14, over: true, stuff: "stoneDark" }),
+    // Kazamaty po bokach drzwi.
+    span(10, 22, DOOR, 14, 6.4), span(-22, -10, DOOR, 14, 6.4), span(-3, 3, 3, 6.4, 5.2, { base: 4.1, over: true, stuff: "stoneDark" }),
+    rampX(5, 17, -21, -16, roof, 0), rampZ(11, 14.4, -12, -5.5, 9.5, roof, "steps", roof),
+    // Osobny schron i mur łączący go z główną częścią.
+    span(28, 38, 12, 22, 4.6), span(26, 40, 10, 24, 5.4, { base: 4.6, over: true, stuff: "stoneDark" }), span(22, 28, 12.4, 13.6, 2.2, { stuff: "stoneDark" }),
+    slab(-16, 21, 5, 3, 1.4, { stuff: "rubble" }), slab(21, -9, 4, 6, 1.7, { stuff: "rubble" }),
+  ];
+  const props: Shape["props"][number][] = [{ kind: "gun", x: 16, z: 13, y: 4.4, turn: 0 }, { kind: "gun", x: -16, z: 13, y: 4.4, turn: 0 }];
+  // Betonowe zęby przeciw czołgom.
+  for (let i = 0; i < 9; i++) for (let row = 0; row < 2; row++) {
+    const x = -18 + i * 4.2 + row * 2.1, z = 26 + row * 3.4;
+    if (Math.abs(x) < 3) continue;
+    slabs.push(slab(x, z, 1.3, 1.3, 1.2, { stuff: "stoneDark" }));
+  }
+  return { slabs, bounds: { x: 9, z: 4, w: 62, d: 54 }, door: 0, loot: [["barrel", 15.5, -8], ["crate", 0, -9], ["crate", 16, 9]], props };
+}
+
+const shapes: Record<RuinKind, Shape> = { temple: temple(), fort: fort(), bunker: bunker() };
+export const ruinShape = (kind: RuinKind): Shape => shapes[kind];
+/** Tyle metrów wokół środka obrysu grunt pod ruiną jest równy. */
+export const levelRadius = (kind: RuinKind) => { const { w, d } = shapes[kind].bounds; return Math.hypot(w, d) * 0.46; };
+
+/** Wysokość góry bryły w punkcie, w układzie ruiny. */
+export const slabTop = (o: Slab, x: number, z: number) => o.top + o.gx * (x - o.x) + o.gz * (z - o.z);
+
+export interface Ruin extends Point {
+  kind: RuinKind;
+  site: number;
+  /** Poziom gruntu i kierunek drzwi. */
+  y: number;
+  turn: number;
+  /** Obrys razem z zapasem. Poza nim ruina na nic nie wpływa. */
+  within(p: Point, pad: number): boolean;
+  /** Na czym stoi postać. Null, gdy pod nogami jest zwykły grunt. */
+  topAt(p: Point): number | null;
+  /** Odległość od najbliższej bryły. Zero, gdy punkt jest nad nią. */
+  distance(p: Point): number;
+  /** Wypycha ze ścian kogoś, kto stoi na podanej wysokości. */
+  push(p: Point, body: number, footing: number): Point;
+  /** Czy w tym punkcie jest mur. Do kamery i cienia. */
+  solid(x: number, y: number, z: number): boolean;
+  toWorld(x: number, z: number): Point;
+  /** Koła, które razem zakrywają bryły. Na nich nie stanie dom ani obóz, ale na dziedzińcu już tak. */
+  guards: readonly (Point & { radius: number })[];
+}
+
+/** Środek układu ruiny, której obrys ma środek w danym miejscu. */
+export function ruinOrigin(kind: RuinKind, middle: Point, turn: number): Point {
+  const { x, z } = shapes[kind].bounds, sin = Math.sin(turn), cos = Math.cos(turn);
+  return { x: middle.x - x * cos - z * sin, z: middle.z + x * sin - z * cos };
+}
+
+export function createRuin(kind: RuinKind, site: number, { x: cx, z: cz }: Point, turn: number, y: number): Ruin {
+  const { slabs, bounds } = shapes[kind], sin = Math.sin(turn), cos = Math.cos(turn), firm = slabs.filter((o) => !o.over);
+  const inside = ({ x, z }: Point): Point => ({ x: (x - cx) * cos - (z - cz) * sin, z: (x - cx) * sin + (z - cz) * cos });
+  const toWorld = (x: number, z: number): Point => ({ x: cx + x * cos + z * sin, z: cz - x * sin + z * cos });
+  const gap = (o: Slab, p: Point) => Math.hypot(Math.max(0, Math.abs(p.x - o.x) - o.w / 2), Math.max(0, Math.abs(p.z - o.z) - o.d / 2));
+  const within = (p: Point, pad: number) => { const q = inside(p); return Math.abs(q.x - bounds.x) < bounds.w / 2 + pad && Math.abs(q.z - bounds.z) < bounds.d / 2 + pad; };
+  const guards = firm.filter((o) => o.top > 0.5).flatMap((o) => {
+    const cols = Math.ceil(o.w / 5), rows = Math.ceil(o.d / 5), radius = Math.hypot(o.w / cols, o.d / rows) / 2;
+    return Array.from({ length: cols * rows }, (_, i) => ({ ...toWorld(o.x - o.w / 2 + ((i % cols) + 0.5) * (o.w / cols), o.z - o.d / 2 + (Math.floor(i / cols) + 0.5) * (o.d / rows)), radius }));
+  });
+  return {
+    guards,
+    kind, site, x: cx, z: cz, y, turn, within, toWorld,
+    topAt(p) {
+      const q = inside(p);
+      let best = -Infinity;
+      for (const o of firm) if (Math.abs(q.x - o.x) <= o.w / 2 && Math.abs(q.z - o.z) <= o.d / 2) best = Math.max(best, slabTop(o, q.x, q.z));
+      return best > 0 ? y + best : null;
+    },
+    distance(p) { const q = inside(p); return firm.reduce((best, o) => Math.min(best, gap(o, q)), Infinity); },
+    push(p, body, footing) {
+      let q = inside(p);
+      for (let round = 0; round < 3; round++) {
+        let moved = false;
+        for (const o of firm) {
+          // Najbliższy punkt bryły. Liczy się wysokość właśnie tam, bo pochylnia u dołu nie jest ścianą.
+          const near = { x: Math.min(o.x + o.w / 2, Math.max(o.x - o.w / 2, q.x)), z: Math.min(o.z + o.d / 2, Math.max(o.z - o.d / 2, q.z)) };
+          if (y + slabTop(o, near.x, near.z) <= footing + STEP) continue;
+          const dx = q.x - near.x, dz = q.z - near.z, d = Math.hypot(dx, dz);
+          if (d >= body) continue;
+          moved = true;
+          if (d > 1e-6) q = { x: near.x + (dx / d) * body, z: near.z + (dz / d) * body };
+          else {
+            // Punkt jest już w środku, więc wychodzi najkrótszą drogą.
+            const right = o.w / 2 - (q.x - o.x), left = o.w / 2 + (q.x - o.x), front = o.d / 2 - (q.z - o.z), back = o.d / 2 + (q.z - o.z), least = Math.min(right, left, front, back);
+            q = least === right ? { x: q.x + right + body, z: q.z } : least === left ? { x: q.x - left - body, z: q.z } : least === front ? { x: q.x, z: q.z + front + body } : { x: q.x, z: q.z - back - body };
+          }
+        }
+        if (!moved) break;
+      }
+      return toWorld(q.x, q.z);
+    },
+    solid(x, height, z) {
+      if (!within({ x, z }, 1)) return false;
+      const q = inside({ x, z }), up = height - y;
+      return slabs.some((o) => up > o.base - 0.2 && up < slabTop(o, q.x, q.z) + 0.25 && gap(o, q) < 0.35);
+    },
+  };
+}
+/** Miejsce na ziemi tuż przed ruiną. */
+export const inFrontOf = ({ kind, toWorld }: Ruin): Point => { const { x, z, d } = shapes[kind].bounds; return toWorld(x, z + d / 2 + 6); };
+
+/** Czy z jednej wysokości można przejść na drugą: w górę na próg albo po schodach, w dół najwyżej ze stopnia. */
+export const climbable = (from: number, to: number, distance: number) => to - from <= STEP + distance * 1.1 && from - to <= STEP + distance * 1.1;
+
+/** Czy z tego miejsca na ruinie nie ma drogi na ziemię, na przykład z dachu wieży. Sam gracz tam nie wejdzie. */
+export function stranded(ruin: Ruin, p: Point): boolean {
+  const y = ruin.topAt(p);
+  if (y === null) return false;
+  // Rozchodzimy się od tego miejsca co pół metra, aż trafimy na ziemię.
+  const cell = 0.5, seen = new Set(["0,0"]), queue: { i: number; j: number; y: number }[] = [{ i: 0, j: 0, y }];
+  for (const at of queue) for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    const i = at.i + di, j = at.j + dj, key = `${i},${j}`;
+    if (seen.has(key)) continue;
+    const top = ruin.topAt({ x: p.x + i * cell, z: p.z + j * cell }), next = top ?? ruin.y;
+    if (Math.abs(next - at.y) > STEP) continue;
+    if (top === null) return false;
+    seen.add(key);
+    queue.push({ i, j, y: next });
+  }
+  return true;
+}
+
+/** Porozrzucane kamienie wokół murów, tylko do oglądania. */
+export function debrisOf(kind: RuinKind): { x: number; z: number; size: number; turn: number }[] {
+  const { slabs, bounds } = shapes[kind], rng = createRng(kind.length * 97 + 3), found: { x: number; z: number; size: number; turn: number }[] = [];
+  for (let attempt = 0; attempt < 400 && found.length < 34; attempt++) {
+    const x = bounds.x + (rng() - 0.5) * bounds.w, z = bounds.z + (rng() - 0.5) * bounds.d, size = 0.25 + rng() * 0.35;
+    const close = Math.min(...slabs.filter((o) => !o.over && o.top > 2).map((o) => Math.hypot(Math.max(0, Math.abs(x - o.x) - o.w / 2), Math.max(0, Math.abs(z - o.z) - o.d / 2))));
+    if (close > 0.3 && close < 3 && !(Math.abs(x) < 5 && z > 0)) found.push({ x, z, size, turn: rng() * 3 });
+  }
+  return found;
+}

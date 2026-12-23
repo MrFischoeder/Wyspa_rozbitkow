@@ -1,5 +1,4 @@
 import { BoxGeometry, type BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, TorusGeometry } from "three";
-import { createRng } from "../game/rng";
 import { palette as c } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
 
@@ -18,52 +17,6 @@ export function createCaveMouth(): BufferGeometry {
     part(new CylinderGeometry(1.45, 1.6, 3, 7), c.darkness, { at: [0, 1.1, 2.55], scale: [1, 1, 0.6] }),
     part(new ConeGeometry(0.16, 0.7, 4), c.rock, { at: [-0.5, 2.6, 3.5], rotate: [Math.PI, 0, 0] }), part(new ConeGeometry(0.13, 0.5, 4), c.rock, { at: [0.4, 2.65, 3.5], rotate: [Math.PI, 0, 0] }),
   ]);
-}
-
-/** Schodkowa piramida porośnięta mchem. */
-export function createTemple(): BufferGeometry {
-  const parts: BufferGeometry[] = [];
-  for (let i = 0; i < 4; i++) {
-    const w = 8 - i * 1.6;
-    parts.push(box(w, 1.25, w, i % 2 ? c.templeDark : c.temple, [0, 0.6 + i * 1.2, -0.4]), box(w + 0.18, 0.14, w + 0.18, c.moss, [0, 1.22 + i * 1.2, -0.4]));
-  }
-  parts.push(box(2.6, 1.6, 2.2, c.temple, [0, 5.7, -0.4]), box(3, 0.3, 2.6, c.templeDark, [0, 6.6, -0.4]), box(1, 1.1, 0.2, c.darkness, [0, 5.5, 0.72]));
-  // Portal w podstawie, z maską nad wejściem.
-  parts.push(box(3.4, 3, 1.6, c.templeDark, [0, 1.4, 3.6]), box(1.7, 2.3, 0.3, c.darkness, [0, 1.1, 4.35]), box(2.5, 0.45, 0.6, c.temple, [0, 2.45, 4.4]));
-  for (const side of [-1, 1]) parts.push(box(0.55, 2.9, 0.55, c.temple, [side * 1.35, 1.4, 4.45]), box(0.75, 0.3, 0.75, c.moss, [side * 1.35, 2.95, 4.45]), box(0.28, 0.22, 0.12, c.gold, [side * 0.4, 3.2, 4.5]));
-  parts.push(box(1.5, 1, 0.4, c.temple, [0, 3.25, 4.25]), box(0.8, 0.16, 0.12, c.darkness, [0, 2.92, 4.48]));
-  return merge(parts);
-}
-
-/** Róg murów z jedną całą i jedną zawaloną basztą. */
-export function createFort(): BufferGeometry {
-  const rng = createRng(5), parts: BufferGeometry[] = [];
-  const tower = (x: number, height: number) => {
-    parts.push(part(new CylinderGeometry(1.35, 1.6, height, 9), c.fort, { at: [x, height / 2 - 0.1, 2] }));
-    const teeth = height > 4 ? 8 : 3;
-    for (let i = 0; i < teeth; i++) { const a = (i / 8) * Math.PI * 2; parts.push(box(0.5, 0.6, 0.4, c.fortDark, [x + Math.sin(a) * 1.2, height + 0.1, 2 + Math.cos(a) * 1.2], [0, a, 0])); }
-  };
-  tower(-3, 5);
-  tower(3, 2.7);
-  parts.push(box(4.6, 3.6, 1.5, c.fort, [0, 1.7, 3.3]), box(1.9, 2.1, 0.3, c.darkness, [0, 1, 4.1]), part(new CylinderGeometry(0.95, 0.95, 0.3, 10), c.darkness, { at: [0, 2.05, 4.1], rotate: [Math.PI / 2, 0, 0] }));
-  for (let i = 0; i < 7; i++) { const a = -Math.PI / 2 + (i / 6) * Math.PI; parts.push(box(0.36, 0.34, 0.3, c.fortDark, [Math.sin(a) * 1.13, 2.05 + Math.cos(a) * 1.13, 4.15], [0, 0, -a])); }
-  for (const x of [-1.8, -0.6, 0.6]) parts.push(box(0.7, 0.6, 0.5, c.fortDark, [x, 3.75, 3.7]));
-  parts.push(box(1.3, 2.4, 6, c.fort, [-3.4, 1.1, -1.4]), box(1.3, 1.3, 4.6, c.fortDark, [3.3, 0.55, -0.8], [0, 0.1, 0]), box(6.5, 1.8, 1.2, c.fort, [-0.2, 0.8, -3.7]));
-  for (let i = 0; i < 9; i++) parts.push(part(new BoxGeometry(0.6, 0.45, 0.5), i % 2 ? c.fort : c.fortDark, { at: [1.6 + rng() * 2.8, 0.15, 3.6 + rng() * 1.6], rotate: [rng(), rng() * 3, rng()], scale: 0.6 + rng() * 0.7 }));
-  return merge(parts);
-}
-
-/** Niski betonowy schron z wieżyczką i stalowymi drzwiami. */
-export function createBunker(): BufferGeometry {
-  const parts: BufferGeometry[] = [
-    part(new CylinderGeometry(3.7, 4.6, 2.2, 8), c.concrete, { at: [0, 1, -0.6], rotate: [0, Math.PI / 8, 0] }), part(new CylinderGeometry(3.3, 3.75, 0.5, 8), c.moss, { at: [0, 2.3, -0.6], rotate: [0, Math.PI / 8, 0] }),
-    part(new CylinderGeometry(1.4, 1.6, 0.9, 8), c.concreteDark, { at: [0, 2.9, -0.9] }), box(2, 0.26, 0.4, c.darkness, [0, 3, 0.35]), part(new CylinderGeometry(0.13, 0.13, 1.9, 6), c.iron, { at: [0, 3, 1.1], rotate: [Math.PI / 2, 0, 0] }),
-    box(3, 2.7, 1.7, c.concrete, [0, 1.25, 3.4]), box(3.4, 0.35, 2.1, c.concreteDark, [0, 2.7, 3.4]), box(1.5, 2.1, 0.2, c.darkness, [0, 1.05, 4.22]),
-    // Uchylone drzwi i worki z piaskiem.
-    box(0.14, 2, 1.3, c.rust, [0.95, 1, 4.75], [0, 0.5, 0]),
-  ];
-  for (let i = 0; i < 10; i++) parts.push(part(new IcosahedronGeometry(0.38, 0), i % 2 ? c.sandbag : c.wetSand, { at: [(i < 5 ? -1 : 1) * (1.9 + (i % 5 % 3) * 0.6), 0.2 + (i % 5 > 2 ? 0.36 : 0), 4.3], scale: [1.2, 0.6, 0.8] }));
-  return merge(parts);
 }
 
 // Rzeczy we wnętrzach.

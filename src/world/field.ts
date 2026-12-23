@@ -1,7 +1,8 @@
-import { sites } from "../game/data/sites";
+import { siteAt, sites } from "../game/data/sites";
 import { hasFreshWater, neighborOf, sides, zoneAt, zoneCenter, zones, zoneUnder, type BiomeId, type Zone } from "../game/data/zones";
 import { createRng } from "../game/rng";
 import { APOTHEM, CORNER, nearestSide, normals, type Point } from "./hex";
+import { createRuin, inFrontOf, isRuin, levelRadius, ruinOrigin, ruinShape, type Ruin } from "./ruins";
 import { createNoise, lerp, smoothstep } from "./noise";
 
 // Kształt wysp: czysta matematyka, bez Three.js. Każdy heks ma własny teren, a na granicach sąsiednie tereny płynnie się przenikają.
@@ -32,6 +33,8 @@ export interface Ground {
   keep(p: Point, body: number): Point;
   /** Czy punkt jest w litej ścianie. */
   solid(x: number, y: number, z: number): boolean;
+  /** Wielkie ruiny, po których da się chodzić. */
+  ruins?: readonly Ruin[];
 }
 
 /** Wejście do jaskini albo ruin. Kąt wskazuje, w którą stronę zwrócone są drzwi. */
@@ -87,6 +90,7 @@ export interface Field extends FieldOptions {
   groveAt(x: number, z: number): number;
   start: Point;
   entrances: readonly Entrance[];
+  ruins: readonly Ruin[];
   wreck: Point | null;
   /** Charakterystyczne miejsca, do których warto dojść. */
   hill: Point;
@@ -111,6 +115,7 @@ export interface Land extends Ground {
   slopeAt(x: number, z: number): number;
   groveAt(x: number, z: number): number;
   entrances: readonly Entrance[];
+  ruins: readonly Ruin[];
   /** Najbliższe suche miejsce tuż nad wodą, gdzie przybija łódź. */
   landing(from: Point): Point;
 }
@@ -167,6 +172,7 @@ function createField(options: FieldOptions): Field {
   // Wejścia stoją na równych polanach, z dala od innych ważnych miejsc i od siebie nawzajem.
   const entrances: (Entrance & { y: number })[] = [], places = createRng(seed + 44);
   for (const site of options.sites) {
+    if (isRuin(siteAt(site).kind)) continue;
     for (let attempt = 0; attempt < 4000; attempt++) {
       const p = { x: (places() * 2 - 1) * APOTHEM, z: (places() * 2 - 1) * APOTHEM }, y = wild(p.x, p.z), ease = attempt < 3000 ? 1 : 0.6;
       const far = (o: Point | null, distance: number) => !o || Math.hypot(o.x - p.x, o.z - p.z) > distance * ease;
@@ -175,7 +181,26 @@ function createField(options: FieldOptions): Field {
       break;
     }
   }
-  const shape = (x: number, z: number) => entrances.reduce((y, o) => lerp(o.y, y, smoothstep(10, 26, Math.hypot(x - o.x, z - o.z))), wild(x, z));
+  // Wielkie ruiny potrzebują dużo miejsca, więc spośród wielu prób bierzemy tę, która jest najdalej od morza i innych miejsc.
+  const grounds: { x: number; z: number; y: number; level: number; turn: number; site: number }[] = [];
+  for (const site of options.sites) {
+    const { kind } = siteAt(site);
+    if (!isRuin(kind)) continue;
+    const { bounds } = ruinShape(kind), level = levelRadius(kind), half = Math.max(bounds.w, bounds.d) / 2;
+    let best: Point = { x: 0, z: 0 }, score = -Infinity;
+    for (let attempt = 0; attempt < 900; attempt++) {
+      const p = { x: (places() * 2 - 1) * APOTHEM, z: (places() * 2 - 1) * APOTHEM }, away = (o: Point | null, distance: number) => (o ? Math.hypot(o.x - p.x, o.z - p.z) - distance : Infinity);
+      const room = Math.min(nearestSide(p).distance - half - 12, away(hill, half + 45), away(stoneRing, half + 28), away(pond, half + POND.radius + 26));
+      const spare = Math.min(room, room > score ? shoreAt(p.x, p.z) - half - 22 : -Infinity);
+      if (spare > score) { score = spare; best = p; }
+      if (score > 12) break;
+    }
+    grounds.push({ ...best, y: Math.max(2.2, wild(best.x, best.z)), level, turn: Math.atan2(-best.x, -best.z), site });
+  }
+  const shape = (x: number, z: number) => {
+    const y = entrances.reduce((y, o) => lerp(o.y, y, smoothstep(10, 26, Math.hypot(x - o.x, z - o.z))), wild(x, z));
+    return grounds.reduce((y, o) => lerp(o.y, y, smoothstep(o.level, o.level + 32, Math.hypot(x - o.x, z - o.z))), y);
+  };
 
   /** Pierwszy punkt w podanej odległości od brzegu, licząc od środka w stronę morza. */
   const towardsSea = (angle: number, shore: number): Point => {
@@ -188,14 +213,15 @@ function createField(options: FieldOptions): Field {
   const out = seaSides.reduce((sum, i) => ({ x: sum.x + normals[i]!.x, z: sum.z + normals[i]!.z }), { x: 0, z: 0 });
   const west = Math.atan2(out.z, out.x);
   const center = zoneCenter(options.zone), world = (p: Point): Point => ({ x: p.x + center.x, z: p.z + center.z });
+  const ruins = grounds.map((o) => { const kind = siteAt(o.site).kind as Ruin["kind"]; return createRuin(kind, o.site, ruinOrigin(kind, world(o), o.turn), o.turn, o.y); });
   return {
-    ...options, center,
+    ...options, center, ruins,
     shapeAt: (x, z) => shape(x - center.x, z - center.z),
     shoreAt: (x, z) => shoreAt(x - center.x, z - center.z),
     groveAt: (x, z) => grove((x - center.x) / 36, (z - center.z) / 36) * 0.75 + grove((x - center.x) / 13 + 7, (z - center.z) / 13) * 0.25,
     hill: world(hill), stoneRing: world(stoneRing), pond: pond && world(pond),
-    entrances: entrances.map((o) => ({ ...world(o), site: o.site, turn: o.turn })),
-    start: world(wrecked ? towardsSea(west, 20) : { x: 0, z: 0 }),
+    entrances: [...entrances.map((o) => ({ ...world(o), site: o.site, turn: o.turn })), ...ruins.map(({ x, z, site, turn }) => ({ x, z, site, turn }))],
+    start: ruins[0] ? inFrontOf(ruins[0]) : world(wrecked ? towardsSea(west, 20) : { x: 0, z: 0 }),
     wreck: wrecked ? world(towardsSea(west + 0.07, 5)) : null,
     cape: seaSides.length > 0 ? world(towardsSea(west - (seaSides.length - 1) * 0.5, 22)) : null,
   };
@@ -265,6 +291,7 @@ export function createLand(seed: number): Land {
     groveAt: (x, z) => mixed(x, z, (field) => field.groveAt(x, z), 0),
     start: fields.find((field) => field.wrecked)!.start,
     entrances: fields.flatMap((field) => field.entrances),
+    ruins: fields.flatMap((field) => field.ruins),
     // Mapa kończy się dopiero na głębokiej wodzie.
     margin: () => Infinity,
     inset: 0,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { enterZone } from "../src/game/actions";
 import { sleep } from "../src/game/night";
+import { insideKey } from "../src/game/data/sites";
 import { loadGame, SAVE_KEY, SAVE_VERSION, saveGame, startNewGame, type SaveStore } from "../src/game/save";
 import { piecesOf, templates } from "../src/game/plan";
 import { zoneCenter } from "../src/game/data/zones";
@@ -202,6 +203,13 @@ describe("zapis", () => {
     expect(load({ ...before, light: 0, inventory: [] })?.hand).toBeNull();
     // Rzecz, której gracz nie ma, psuje zapis nowej wersji.
     expect(loadGame({ ...memoryStore(), getItem: () => JSON.stringify({ version: SAVE_VERSION, state: game({ hand: "spear", inventory: [] }) }) })).toBeNull();
+  });
+  it("na heksach z wielkimi ruinami zebrane rzeczy ze starego zapisu wracają, a na innych nie", () => {
+    const before = game({ gathered: { 0: [3], 12: [5, 6], [insideKey(4)]: [1] }, regrowing: [{ zone: 0, id: 3, day: 9 }, { zone: 12, id: 5, day: 9 }] });
+    const load = (version: number) => loadGame({ ...memoryStore(), getItem: () => JSON.stringify({ version, state: before }) });
+    expect(load(15)).toMatchObject({ gathered: { 0: [3], [insideKey(4)]: [1] }, regrowing: [{ zone: 0, id: 3, day: 9 }] });
+    expect(load(15)?.gathered[12]).toBeUndefined();
+    expect(load(SAVE_VERSION)?.gathered[12]).toEqual([5, 6]);
   });
   it("brak miejsca lub dostępu do pamięci nie wywala gry", () => {
     const fail = () => { throw new Error("brak dostępu"); };

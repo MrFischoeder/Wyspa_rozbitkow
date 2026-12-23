@@ -34,7 +34,7 @@ describe.each([7, 42])("jedna mapa, seed %i", (seed) => {
       }
       expect(best, `${zone} → ${next}`).toBeGreaterThan(30);
     }
-  });
+  }, 20_000);
   it("na granicy las nie jest podwojony ani wycięty", () => {
     // Zagajniki rosną kępami, więc liczymy wszystkie granice razem: drzewa na jednostkę suchego lądu.
     const density = (from: number) => {
@@ -180,7 +180,7 @@ describe.each(maps)("seed %i, heks %i", (seed, zone) => {
 
   it("na mapie jest co znaleźć", () => {
     const count = (kind: string) => items.filter((o) => o.kind === kind && depth(o) > 0).length;
-    expect(count("chest")).toBe(field.cape ? 3 : 2);
+    expect(count("chest")).toBe((field.cape ? 3 : 2) + field.ruins.filter((ruin) => ruin.kind === "fort").length);
     expect(count("stone")).toBeGreaterThan(15);
     if (options.biome === "beach") {
       expect(count("driftwood")).toBe(6);

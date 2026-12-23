@@ -338,9 +338,19 @@ Jak to działa od v0.15.0:
 
 Narzędzia mają się zużywać. Do ustalenia: ile wytrzymuje każde z nich i czy da się je naprawić.
 
-### Wielkie ruiny (decyzja właściciela, na przyszłość)
+### Wielkie ruiny (decyzja właściciela, v0.19.0, zrobione)
 
-Ruiny mają być dużo większe i dużo wyższe niż postać: 60-100 m długości i 20 m wysokości. Bunkry mogą być trochę mniejsze. Kolejność względem pojemników i plecaka do ustalenia z właścicielem.
+Decyzja: ruiny mają być dużo większe i dużo wyższe niż postać, 60-100 m długości i 20 m wysokości. Bunkry mogą być trochę mniejsze.
+
+- **Świątynia:** schodkowa piramida, 93 m razem z placem i 22 m wysokości. Po schodach wchodzi się na szczyt, a zejście do podziemi jest na górze, na 15 metrach.
+- **Fort:** 82 na 80 m, cztery baszty i donżon na 20 m. Wchodzi się bramą albo wyrwą w murze, a schodami na prawy mur i dalej na dwie baszty.
+- **Bunkier:** 62 na 54 m, wieża na 14 m. Z tyłu jest pochylnia na dach.
+- Po ruinach się chodzi: mury zatrzymują, ze ściany nie da się spaść, a kamera nie wchodzi w mury.
+- W każdej ruinie leżą trzy rzeczy: na tarasach, na murach, na dachu albo na dziedzińcu.
+- Grunt pod ruiną jest wyrównany, drzewa rosną dopiero obok. Dom i obóz można postawić na dziedzińcu, ale nie w murach.
+- Podziemne labirynty są takie jak wcześniej.
+- Zapis w wersji 16: na sześciu heksach z ruinami zebrane rzeczy wracają, bo leżą teraz gdzie indziej. Obóz, który stałby w murach, przenosi się obok w całości. Kto stałby na dachu bez zejścia, zaczyna przed ruiną.
+- Pomiar: najwyżej 149,5 tys. trójkątów i 100 draw calls. Automat wygrywa 90 gier na 100 (z obozem 95).
 
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 

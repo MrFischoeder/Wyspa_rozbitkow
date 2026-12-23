@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { zoneCenter, zones } from "../src/game/data/zones";
+import { sites } from "../src/game/data/sites";
 import { templates } from "../src/game/plan";
 import { SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import { wait } from "../src/game/actions";
@@ -802,5 +803,19 @@ test("z plaży można wejść do morza i popłynąć", async ({ page }, info) =>
   await expect(page.locator("body")).toHaveAttribute("data-swimming", "false", { timeout: 40_000 });
   await page.keyboard.up("KeyS");
   await expect(page.locator("#sleep")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("wielka świątynia: wejście po schodach na szczyt i zejście do podziemi", async ({ page }, info) => {
+  const errors = collectErrors(page), ruin = createLand(7).ruins.find((one) => one.kind === "temple")!, zone = sites[ruin.site]!.zone, center = zoneCenter(zone), foot = ruin.toWorld(0, 17);
+  await page.goto(`?seed=7&heks=${zone}&x=${foot.x - center.x}&z=${foot.z - center.z}&kat=${(ruin.turn * 180) / Math.PI}`);
+  await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  await page.waitForTimeout(1000);
+  await page.screenshot({ path: `test-results/swiatynia-${info.project.name}.png` });
+  await page.keyboard.down("KeyW");
+  await expect(page.locator("#action")).toContainText("Wejdź", { timeout: 40_000 });
+  await page.keyboard.up("KeyW");
+  await page.locator("#action").click();
+  await expect(page.locator("body")).toHaveAttribute("data-site", String(ruin.site), { timeout: 45_000 });
   expect(errors).toEqual([]);
 });

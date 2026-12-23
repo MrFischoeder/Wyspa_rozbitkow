@@ -335,7 +335,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       ambient.intensity = 0.35 * light.ambient;
       const under = field.place === "dive" ? field : null;
       let y = under ? player.y ?? -1 : height(player);
-      if (houses.length && !under && !ship) {
+      const onRuin = !under && !ship && walker.footing(player) > field.heightAt(player.x, player.z) + 0.1;
+      if ((houses.length || onRuin) && !under && !ship) {
         // Próg i schodki przed drzwiami postać pokonuje płynnie.
         const gap = y - stood;
         if (Math.abs(gap) < 2.2 && Math.abs(gap) > 0.04) y = stood + gap * Math.min(1, dt * 12);
@@ -528,7 +529,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       marker.visible = item !== null;
       if (!item) return;
       const door = isEntrance(item), at = door ? doorstep(item, 0.6) : item;
-      marker.position.set(at.x, item.y + 0.12, at.z);
+      marker.position.set(at.x, (door ? walker.footing(at) : item.y) + 0.12, at.z);
       marker.scale.setScalar(door ? 1 : item.radius > 0 ? item.radius + 0.45 : 0.6);
     },
     chop(item, player) {

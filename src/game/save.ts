@@ -12,7 +12,7 @@ import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -41,7 +41,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -60,6 +60,13 @@ function withHand(old: unknown): unknown {
   if (!isRecord(old) || !Array.isArray(old.inventory)) return null;
   const has = (id: ItemId) => (old.inventory as unknown[]).some((slot) => isRecord(slot) && slot.id === id);
   return { ...old, swimming: false, hand: has("flashlight") ? "flashlight" : Number(old.light) > 0 ? "torch" : has("spear") ? "spear" : null };
+}
+
+/** Od wersji 16 stoją wielkie ruiny. Na ich heksach rzeczy leżą gdzie indziej i mają inne numery, więc zebrane wracają. Obóz odsuwa od murów `relocate.ts`. */
+function withRuins(old: unknown): unknown {
+  if (!isRecord(old) || !isRecord(old.gathered) || !Array.isArray(old.regrowing)) return null;
+  const changed = new Set(sites.flatMap(({ kind, zone }) => (kind === "cave" ? [] : [zone])));
+  return { ...old, gathered: Object.fromEntries(Object.entries(old.gathered).filter(([key]) => !changed.has(Number(key)))), regrowing: old.regrowing.filter((one) => isRecord(one) && !changed.has(Number(one.zone))) };
 }
 
 /** Dawne typy łodzi: wytrzymałość kadłuba i plan, w który się zamieniają. */
