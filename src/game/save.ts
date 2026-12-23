@@ -1,4 +1,4 @@
-import { DIVE, LIGHT, MAX_STAT, VOYAGE } from "./data/balance";
+import { COLLECTOR, DIVE, LIGHT, MAX_STAT, VOYAGE } from "./data/balance";
 import { items, type ItemId } from "./data/items";
 import { buildings as buildingTypes } from "./data/recipes";
 import { stores as storeTypes, type StoreKind } from "./data/stores";
@@ -13,7 +13,7 @@ import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 21;
+export const SAVE_VERSION = 22;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -256,7 +256,7 @@ function isPlayableState(value: unknown): value is GameState {
     isRecord(gathered) && Object.entries(gathered).every(([zone, ids]) => isKey(Number(zone)) && Array.isArray(ids) && ids.every((id) => isInt(id, 0))) &&
     Array.isArray(regrowing) && regrowing.every((r) => isRecord(r) && isKey(r.zone) && isInt(r.id, 0) && isInt(r.day, 1)) &&
     Array.isArray(boats) && boats.every(isRaft) &&
-    Array.isArray(buildings) && buildings.every((b) => isPlace(b) && isRecord(b) && typeof b.id === "string" && Object.hasOwn(buildingTypes, b.id)) &&
+    Array.isArray(buildings) && buildings.every((b) => isPlace(b) && isRecord(b) && typeof b.id === "string" && Object.hasOwn(buildingTypes, b.id) && (b.water === undefined || (Number.isInteger(b.water) && (b.water as number) >= 0 && (b.water as number) <= COLLECTOR.holds))) &&
     Array.isArray(houses) && houses.every(isHouse) &&
     Array.isArray(stores) && stores.every((s) => isPlace(s) && isRecord(s) && typeof s.kind === "string" && Object.hasOwn(storeTypes, s.kind) && isItems(s.items, storeTypes[s.kind as StoreKind].slots)) &&
     isRecord(stats) && [stats.itemsCrafted, stats.distanceTraveled, stats.foodEaten].every((n) => isInt(n, 0))

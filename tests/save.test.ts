@@ -5,16 +5,7 @@ import { loadGame, SAVE_KEY, SAVE_VERSION, saveGame, startNewGame, type SaveStor
 import { piecesOf, templates } from "../src/game/plan";
 import { zoneCenter } from "../src/game/data/zones";
 import { finished, raftTemplates, traitsOf } from "../src/game/raftPlan";
-import { game, nearby, raftOf, sleep } from "./helpers";
-
-function memoryStore(): SaveStore {
-  const data = new Map<string, string>();
-  return {
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => void data.set(key, value),
-    removeItem: (key) => void data.delete(key),
-  };
-}
+import { memoryStore, game, nearby, raftOf, sleep } from "./helpers";
 
 describe("zapis", () => {
   it("odtwarza grę co do joty, razem z losowością", () => {

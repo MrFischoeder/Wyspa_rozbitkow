@@ -1,6 +1,6 @@
 import "./ui/style.css";
-import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, leaveSite, paddle, stepOn, wait, walk } from "./game/actions";
-import { CAMP_RANGE, CLOCK, DIVE, LIGHT, SLEEP, TIRED_SPEED, WORK } from "./game/data/balance";
+import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, leaveSite, paddle, drawWater, stepOn, wait, walk } from "./game/actions";
+import { CAMP_RANGE, CLOCK, COLLECTOR, DIVE, LIGHT, SLEEP, TIRED_SPEED, WORK } from "./game/data/balance";
 import { gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores } from "./game/data/stores";
 import { siteAt, sites } from "./game/data/sites";
@@ -56,7 +56,7 @@ const AT_HAND = 4.5;
 /** Z tak bliska otwiera się skrzynię. */
 const OPENING = 1.8;
 /** Ile miejsca zajmują budowle, w metrach od środka. */
-const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, workshop: 1.1, loom: 1, tailor: 1.1, kiln: 1 };
+const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, workshop: 1.1, loom: 1, tailor: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, smokehouse: 0.9 };
 /** Większa tratwa i tak wjedzie na brzeg, najwyżej wystaje trochę nad wodę. */
 const LARGEST_SPOT = 4;
 /** Tyle wnętrz i wraków naraz trzymamy w pamięci. */
@@ -386,6 +386,12 @@ function start(): void {
     // Skrzynia jest niska i zasłoniłaby ją sama postać, więc kamera patrzy trochę obok niej.
     const aside = made.kind === "store" ? 0.75 : 0, x = spot.x - player.x, z = spot.z - player.z;
     view.lookAt(player, { x: player.x + x * Math.cos(aside) + z * Math.sin(aside), z: player.z + z * Math.cos(aside) - x * Math.sin(aside) });
+  }
+
+  async function draw(index: number): Promise<void> {
+    if (busy) return;
+    const result = await toil("Nabierasz wodę…", WORK.drink, () => drawWater(state, index), state.buildings[index]!);
+    if (result) apply(result);
   }
 
   async function build(text: string, effort: number, run: () => TurnResult, at?: Point): Promise<void> {
@@ -750,7 +756,7 @@ function start(): void {
       "Wstać możesz w każdej chwili.",
       !sleptWell ? "Głód albo pragnienie nie dadzą ci się wyspać." : sheltered || state.sailing !== null ? "" : "W schronieniu sen jest lepszy.",
       sleepsAtNight(state) ? describeRisk(nightRisk(state)) : "",
-      sleepsPastDawn(state) && [state.inventory, ...containersNearby(state).map((box) => box.items)].flat().some(({ id }) => items[id].spoils) ? "Świeże ryby i jagody zepsują się do rana, zjedz je teraz." : "",
+      sleepsPastDawn(state) && [state.inventory, ...containersNearby(state).map((box) => box.items)].flat().some(({ id }) => items[id].spoils) ? "Świeże jedzenie zepsuje się do rana, zjedz je teraz." : "",
     ].filter(Boolean).join(" ");
     element("bed-sleep").textContent = "🌙 Śpij";
     bed.hidden = false;
@@ -787,7 +793,9 @@ function start(): void {
       const { work: effort } = houseCost(house!, pieces), { name } = pieceType(pieces[0]!.kind, materialOf(house!.plan));
       return { verb: "Buduj", detail: `${name}${pieces.length > 1 ? ` i ${pieces.length - 1} dalej` : ""} · ${duration(effort)}`, run: () => void build("Budujesz dom", effort, () => buildHouse(state, index), house!.place) };
     }
-    const fire = state.buildings.find((o) => o.id === "campfire" && distanceTo(o) <= SIZE.campfire + AT_HAND);
+    const barrel = state.buildings.findIndex((o) => o.id === "collector" && (o.water ?? 0) > 0 && distanceTo(o) <= SIZE.collector + OPENING);
+    if (barrel >= 0) return { verb: "Nabierz", detail: `Deszczówka ${state.buildings[barrel]!.water}/${COLLECTOR.holds}`, run: () => void draw(barrel) };
+    const fire = state.buildings.find((o) => (o.id === "campfire" || o.id === "kitchen") && distanceTo(o) <= SIZE[o.id] + AT_HAND);
     if (fire && countItem(state, "fish") > 0) return { verb: "Ugotuj", detail: `Ryba · ${duration(recipes.cookedFish.work)}`, run: () => void make("cookedFish") };
     const near = boatNearby(state);
     if (!near || distanceTo(near.boat) > CAMP_RANGE - 0.5) return null;

@@ -3,7 +3,7 @@ import { items, type ItemId } from "./data/items";
 import { recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { needsList, type Needs } from "./parts";
 import type { GameState } from "./state";
-import { countOwned, hasNearby } from "./effects";
+import { atStation, countOwned } from "./effects";
 
 // Wytwarzanie razem z półproduktami: kto chce siekierę, a ma same włókna, ten nie musi osobno zlecać sznurka i liny.
 
@@ -66,7 +66,7 @@ function make(draft: Draft, id: RecipeId, times: number, around: Around): Draft 
   return best;
 }
 
-const aroundPlayer = (state: GameState): Around => ({ owned: (id) => countOwned(state, id), near: (id) => hasNearby(state, id) });
+const aroundPlayer = (state: GameState): Around => ({ owned: (id) => countOwned(state, id), near: (id) => atStation(state, id) });
 const planFrom = (state: GameState, draft: Draft, { owned }: Around): CraftPlan => {
   const positive = (list: Iterable<readonly [ItemId, number]>): Needs => Object.fromEntries([...list].filter(([, count]) => count > 0));
   const steps = [...draft.steps].map(([id, times]) => ({ id, times }));
@@ -94,9 +94,9 @@ export function mostTimes(state: GameState, id: RecipeId, limit: number): number
   while (times < limit && short(planCraft(state, id, times + 1).missing) === 0) times++;
   return times;
 }
-/** Materiały można robić po kilka naraz, resztę po jednej. */
+/** Materiały i jedzenie można robić po kilka naraz, resztę po jednej. */
 export const AT_ONCE = 10;
-export const inBulk = (id: RecipeId) => recipes[id].category === "materials";
+export const inBulk = (id: RecipeId) => ["materials", "food"].includes(recipes[id].category);
 /** Ile zużywa się narzędzie, którym robi się tę recepturę podaną liczbę razy. */
 export const craftWear = (tool: ItemId, times: number) => (items[tool].wear?.craft ?? 0) * times;
 /** Stanowisko, przy którym powstaje materiał, jeśli jakieś jest potrzebne. */

@@ -1,3 +1,4 @@
+import type { SaveStore } from "../src/game/save";
 import type { BuildingId } from "../src/game/data/recipes";
 import { doze, wakesUp } from "../src/game/night";
 import { finished, raftTemplates, type RaftTemplate } from "../src/game/raftPlan";
@@ -42,4 +43,14 @@ export function sleep(state: GameState, step?: number): TurnResult {
     state = result.state;
     if (wakesUp(result)) return { state, events };
   }
+}
+
+/** Pamięć zapisu zamiast tej z przeglądarki. */
+export function memoryStore(): SaveStore {
+  const data = new Map<string, string>();
+  return {
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => void data.set(key, value),
+    removeItem: (key) => void data.delete(key),
+  };
 }

@@ -2,10 +2,10 @@ import type { ItemId } from "./items";
 import type { StoreKind } from "./stores";
 
 /** Stanowiska pracy. Trzeba stać obok, żeby z nich korzystać. */
-export type StationId = "workshop" | "loom" | "tailor" | "kiln";
+export type StationId = "workshop" | "loom" | "tailor" | "kiln" | "collector" | "kitchen" | "dryer" | "smokehouse";
 export type BuildingId = "shelter" | "campfire" | StationId;
-export type MaterialRecipe = "stick" | "fiber" | "twine" | "rope" | "blade" | "weave" | "plank" | "canvas" | "sailcloth" | "sealant" | "brick";
-export type RecipeId = MaterialRecipe | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "medkit" | "cookedFish" | BuildingId | StoreKind;
+export type MaterialRecipe = "stick" | "fiber" | "twine" | "rope" | "blade" | "weave" | "plank" | "canvas" | "sailcloth" | "sealant" | "brick" | "charcoal";
+export type RecipeId = MaterialRecipe | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "medkit" | "waterFilter" | "cookedFish" | "boiledWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote" | BuildingId | StoreKind;
 
 export interface Recipe {
   category: "materials" | "tools" | "building" | "stations" | "storage" | "food";
@@ -31,6 +31,10 @@ export const buildings: Record<BuildingId, { name: string; icon: string }> = {
   loom: { name: "Krosno", icon: "🧶" },
   tailor: { name: "Stół krawiecki", icon: "✂️" },
   kiln: { name: "Piec gliniany", icon: "♨️" },
+  collector: { name: "Zbieracz deszczówki", icon: "☔" },
+  kitchen: { name: "Kuchnia", icon: "🍳" },
+  dryer: { name: "Suszarnia", icon: "🎐" },
+  smokehouse: { name: "Wędzarnia", icon: "💨" },
 };
 
 export const recipes: Record<RecipeId, Recipe> = {
@@ -46,6 +50,7 @@ export const recipes: Record<RecipeId, Recipe> = {
   sailcloth: { category: "materials", purpose: "Na płócienny żagiel tratwy. Nie trzeba go już szukać w ruinach.", work: 50, requirements: { canvas: 3, twine: 2 }, tools: ["needle"], station: "tailor", result: { kind: "item", id: "sailcloth" } },
   sealant: { category: "materials", purpose: "Smoła z żywicy, na wzmocniony pokład.", work: 31, requirements: { resin: 2, fiber: 2 }, tools: ["knife"], station: "workshop", result: { kind: "item", id: "tar" } },
   brick: { category: "materials", purpose: "Na murowany dom.", work: 22, requirements: { clay: 2, stick: 1 }, count: 2, station: "kiln", result: { kind: "item", id: "brick" } },
+  charcoal: { category: "materials", purpose: "Na filtr do wody.", work: 18, requirements: { branch: 1 }, or: [{ stick: 2 }], count: 2, station: "campfire", result: { kind: "item", id: "charcoal" } },
   knife: { category: "tools", purpose: "Pierwsze narzędzie. Więcej liści, włókien i lian.", work: 31, requirements: { blade: 1, stick: 1, twine: 1 }, result: { kind: "item", id: "knife" } },
   axe: { category: "tools", purpose: "Bez niej nie zetniesz drzewa i nie zrobisz desek.", work: 40, requirements: { blade: 1, stick: 2, rope: 1 }, tools: ["knife"], result: { kind: "item", id: "axe" } },
   hammer: { category: "tools", purpose: "Potrzebny do budowania domu, tratwy, schronienia i skrzyń.", work: 36, requirements: { stone: 2, stick: 1, rope: 1 }, tools: ["knife"], result: { kind: "item", id: "hammer" } },
@@ -58,6 +63,7 @@ export const recipes: Record<RecipeId, Recipe> = {
   pot: { category: "tools", purpose: "2 porcje wody na drogę, za każdym razem, gdy pijesz ze zbiornika.", work: 36, requirements: { clay: 3, stick: 1 }, station: "kiln", result: { kind: "item", id: "pot" } },
   coat: { category: "tools", purpose: "Chroni przed burzą, gdy nie masz dachu.", work: 63, requirements: { weave: 3, canvas: 2, rope: 1 }, tools: ["needle"], station: "tailor", result: { kind: "item", id: "coat" } },
   medkit: { category: "tools", purpose: "Leczy 40 punktów zdrowia.", work: 36, requirements: { canvas: 2, resin: 1 }, tools: ["knife"], station: "workshop", result: { kind: "item", id: "medkit" } },
+  waterFilter: { category: "tools", purpose: "Czysta woda prosto ze zbiornika, bez gotowania.", work: 36, requirements: { canvas: 2, charcoal: 2, bamboo: 1 }, tools: ["knife"], station: "workshop", result: { kind: "item", id: "waterFilter" } },
   spear: { category: "tools", purpose: "Nocne zwierzęta ranią o połowę słabiej. Obsydian leży w świątyniach.", work: 36, requirements: { stick: 2, twine: 1, obsidian: 1 }, tools: ["knife"], result: { kind: "item", id: "spear" } },
   snorkel: { category: "tools", purpose: "Pod wodą oddychasz przez nią do 3 metrów głębokości. Dobra na początek nurkowania.", work: 30, requirements: { stick: 1, shell: 2, tar: 1 }, or: [{ bamboo: 1, shell: 2, resin: 1 }], tools: ["knife"], result: { kind: "item", id: "snorkel" } },
   shelter: { category: "building", purpose: "Lepszy sen i ochrona przed burzą. Zwierzęta atakują rzadziej i słabiej.", work: 58, requirements: { stick: 6, leaf: 8, rope: 2 }, or: [{ bamboo: 5, leaf: 8, rope: 2 }], tools: ["knife", "hammer"], result: { kind: "building", id: "shelter" } },
@@ -66,8 +72,18 @@ export const recipes: Record<RecipeId, Recipe> = {
   loom: { category: "stations", purpose: "Tka płótno z włókien.", work: 63, requirements: { bamboo: 6, plank: 4, rope: 2 }, tools: ["knife", "hammer"], result: { kind: "building", id: "loom" } },
   tailor: { category: "stations", purpose: "Tu uszyjesz żagiel i płaszcz.", work: 63, requirements: { plank: 6, stick: 2, rope: 2 }, tools: ["knife", "hammer"], result: { kind: "building", id: "tailor" } },
   kiln: { category: "stations", purpose: "Wypala cegły i naczynia.", work: 63, requirements: { clay: 12, stone: 8 }, tools: ["shovel", "hammer"], result: { kind: "building", id: "kiln" } },
+  collector: { category: "stations", purpose: "Zbiera wodę pitną: dużo w deszczowy dzień, po trochu z rosy.", work: 45, requirements: { bamboo: 4, leaf: 6, rope: 2 }, tools: ["knife", "hammer"], result: { kind: "building", id: "collector" } },
+  kitchen: { category: "stations", purpose: "Gotuje gulasz, sałatkę i kompot. Zastępuje ognisko przy gotowaniu.", work: 63, requirements: { stone: 8, clay: 4, plank: 4 }, tools: ["hammer"], result: { kind: "building", id: "kitchen" } },
+  dryer: { category: "stations", purpose: "Suszy owoce na zapas.", work: 45, requirements: { stick: 6, rope: 4, weave: 2 }, tools: ["knife", "hammer"], result: { kind: "building", id: "dryer" } },
+  smokehouse: { category: "stations", purpose: "Wędzi ryby na długą drogę.", work: 63, requirements: { plank: 6, stone: 8, clay: 2 }, tools: ["axe", "hammer"], result: { kind: "building", id: "smokehouse" } },
   backpack: { category: "storage", purpose: "8 dodatkowych miejsc na rzeczy, które nosisz.", work: 63, requirements: { weave: 4, rope: 2 }, tools: ["knife"], result: { kind: "item", id: "backpack" } },
   basket: { category: "storage", purpose: "6 miejsc na rzeczy. Tani, wystarczą liście i sznurek.", work: 63, requirements: { weave: 4, twine: 2 }, tools: ["knife"], result: { kind: "store", id: "basket" } },
   chest: { category: "storage", purpose: "16 miejsc na rzeczy. Stanie na ziemi albo na podłodze domu.", work: 58, requirements: { plank: 4, rope: 2 }, tools: ["axe", "hammer"], result: { kind: "store", id: "chest" } },
   cookedFish: { category: "food", purpose: "Syci bardziej niż surowa, leczy i się nie psuje. Nadaje się na zapas.", work: 20, requirements: { fish: 1 }, station: "campfire", result: { kind: "item", id: "cookedFish" } },
+  boiledWater: { category: "food", purpose: "Poi dwa razy lepiej niż surowa.", work: 9, requirements: { rawWater: 1 }, tools: ["pot"], station: "campfire", result: { kind: "item", id: "water" } },
+  smokedFish: { category: "food", purpose: "Syci najbardziej i się nie psuje.", work: 27, requirements: { fish: 1, stick: 1 }, tools: ["knife"], station: "smokehouse", result: { kind: "item", id: "smokedFish" } },
+  driedFruit: { category: "food", purpose: "Świeże owoce psują się w nocy, a suszone nie.", work: 18, requirements: { banana: 2 }, or: [{ mango: 2 }, { pineapple: 2 }, { berries: 2 }], count: 2, tools: ["knife"], station: "dryer", result: { kind: "item", id: "driedFruit" } },
+  fruitSalad: { category: "food", purpose: "Syci, poi i dodaje energii.", work: 18, requirements: { banana: 1, mango: 1, pineapple: 1 }, count: 2, tools: ["knife"], station: "kitchen", result: { kind: "item", id: "fruitSalad" } },
+  stew: { category: "food", purpose: "Dwie duże porcje z jednej ryby.", work: 36, requirements: { fish: 1, coconut: 1, water: 1 }, or: [{ fish: 1, coconut: 1, rawWater: 1 }], count: 2, tools: ["knife", "pot"], station: "kitchen", result: { kind: "item", id: "stew" } },
+  compote: { category: "food", purpose: "Picie na zapas, które dodaje też energii.", work: 27, requirements: { mango: 2, water: 1 }, or: [{ mango: 2, rawWater: 1 }, { banana: 2, water: 1 }, { banana: 2, rawWater: 1 }, { pineapple: 2, water: 1 }, { pineapple: 2, rawWater: 1 }], count: 2, tools: ["pot"], station: "kitchen", result: { kind: "item", id: "compote" } },
 };

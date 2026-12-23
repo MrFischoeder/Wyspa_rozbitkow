@@ -58,7 +58,11 @@ Każdy krok to osobna wersja gry. Obecne materiały (drewno, liść, lina, kamie
    - Cegły robi się prosto z gliny i patyka na opał, bez zaprawy. W murowanym domu sen przywraca siły o ćwierć szybciej.
    - Igła jest z muszli, bo w grze nie ma jeszcze kości. Naczynie mieści 2 porcje wody i napełnia się przy piciu ze zbiornika.
    - Apteczka powstaje z 2 płócien i żywicy, a płaszcz chroni przed burzą.
-4. **K4. Woda i kuchnia.** Deszczówka, filtr, owoce, kuchnia, suszarnia i wędzarnia.
+4. **K4. Woda i kuchnia (v0.27.0, zrobione).** Deszczówka, filtr, owoce, kuchnia, suszarnia i wędzarnia.
+   - Ze zbiornika nadal pije się od razu. Do naczyń nabiera się wodę surową, która poi o połowę słabiej, dopóki się jej nie przegotuje. Z filtrem jest od razu czysta.
+   - Zbieracz mieści 6 porcji. O świcie przybywają 4 w deszczowy dzień, a 1 w suchy. Dzięki niemu da się mieszkać na plaży.
+   - Na początek są trzy owoce: banan, mango i ananas. Jest ich mało i psują się w nocy, więc warto je suszyć albo gotować.
+   - Destylator, sól i garbarnia pominięte, bo zbieracz i wędzarnia dają to samo prościej.
 5. **K5. Uprawy i studnia.**
 6. **K6. Wraki na lądzie i metal.** Najpierw wraki z piłą, szczypcami i kluczem, potem metal, kuźnia, gwoździe, skrzynie i lepsze domy.
 7. **K7. Kadłub łodzi i silnik.**

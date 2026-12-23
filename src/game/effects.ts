@@ -14,7 +14,7 @@ import type { GameState, InventorySlot, Place } from "./state";
 
 export type Rejection =
   | "gameOver" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
-  | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsTailor" | "needsKiln" | "alreadyBuilt" | "inventoryFull"
+  | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsSmokehouse" | "collectorEmpty" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
@@ -106,6 +106,8 @@ export function houseCover({ site, sailing, position, houses }: GameState): Cove
   const covers = houses.map((house) => coverAt(house, position.level ?? 0, cellUnder(house.place, position)));
   return covers.find((cover) => cover === "closed") ?? covers.find((cover) => cover === "frail") ?? covers.find((cover) => cover) ?? null;
 }
+/** Czy gracz stoi przy tym stanowisku. W kuchni da się zrobić wszystko, co przy ognisku. */
+export const atStation = (state: GameState, id: BuildingId): boolean => hasNearby(state, id) || (id === "campfire" && hasNearby(state, "kitchen"));
 /** Czy gracz jest w zamkniętym, murowanym pokoju. */
 export function inBrickHouse(state: GameState): boolean {
   const { position, houses } = state;

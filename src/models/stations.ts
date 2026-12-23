@@ -50,4 +50,43 @@ function createKiln(): BufferGeometry {
   ]);
 }
 
-export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, tailor: createTailorTable, kiln: createKiln };
+function createCollector(): BufferGeometry {
+  const legs = [-1, 1].flatMap((x) => [-1, 1].map((z) => pole(0.05, 1.8, c.bamboo, [x * 0.7, 0.9, z * 0.7])));
+  const rim = [0, 1, 2, 3].map((i) => pole(0.04, 1.5, c.bambooDark, [Math.sin((i * Math.PI) / 2) * 0.7, 1.75, Math.cos((i * Math.PI) / 2) * 0.7], [0, (i * Math.PI) / 2, Math.PI / 2]));
+  return merge([
+    ...legs, ...rim,
+    // Lejek z liści, a pod nim beczka z wodą.
+    part(new CylinderGeometry(0.98, 0.14, 0.55, 4, 1, true), c.palmLeaf, { at: [0, 1.5, 0], rotate: [0, Math.PI / 4, 0] }), part(new CylinderGeometry(0.93, 0.1, 0.5, 4, 1, true).scale(-1, 1, 1), c.bigLeaf, { at: [0, 1.53, 0], rotate: [0, Math.PI / 4, 0] }),
+    part(new CylinderGeometry(0.36, 0.32, 0.75, 9), c.plank, { at: [0, 0.38, 0] }), ...[0.16, 0.6].map((y) => part(new CylinderGeometry(0.375, 0.365, 0.06, 9), c.plankDark, { at: [0, y, 0] })), part(new CylinderGeometry(0.31, 0.31, 0.02, 9), c.pond, { at: [0, 0.765, 0] }),
+  ]);
+}
+
+function createKitchen(): BufferGeometry {
+  return merge([
+    box(1.9, 0.75, 0.85, c.rock, [0, 0.375, 0]), ...[-0.7, -0.1, 0.62].map((x, i) => part(roughen(new IcosahedronGeometry(0.24, 0), 0.06, 80 + i), c.rockDark, { at: [x, 0.16, 0.4], scale: [1.2, 0.8, 0.5] })),
+    box(2, 0.09, 0.95, c.clay, [0, 0.79, 0]), box(0.8, 0.08, 0.9, c.plankLight, [0.58, 0.86, 0]),
+    box(0.5, 0.36, 0.1, c.tar, [-0.45, 0.4, 0.42]), box(0.36, 0.14, 0.08, c.flame, [-0.45, 0.3, 0.46]), box(0.18, 0.1, 0.08, c.flameCore, [-0.45, 0.31, 0.48]),
+    part(new CylinderGeometry(0.28, 0.2, 0.34, 9), c.brickDark, { at: [-0.45, 1, 0] }), part(new CylinderGeometry(0.24, 0.24, 0.02, 9), c.mango, { at: [-0.45, 1.17, 0] }), pole(0.025, 0.55, c.trunkDark, [-0.36, 1.35, 0], [0, 0, -0.4]),
+    ...[0.2, 0.92].map((x) => pole(0.04, 1.2, c.trunkDark, [x, 1.45, -0.4])), pole(0.035, 0.85, c.trunkDark, [0.56, 1.95, -0.4], [0, 0, Math.PI / 2]), ...[0.38, 0.56, 0.74].map((x, i) => box(0.1, 0.3, 0.05, [c.palmLeaf, c.berry, c.straw][i]!, [x, 1.76, -0.4])),
+    part(new CylinderGeometry(0.16, 0.1, 0.1, 8), c.thatch, { at: [0.6, 0.95, 0.12] }), part(new IcosahedronGeometry(0.08, 0), c.mango, { at: [0.57, 1.03, 0.12] }), part(new IcosahedronGeometry(0.07, 0), c.banana, { at: [0.67, 1.02, 0.14] }),
+  ]);
+}
+
+function createDryer(): BufferGeometry {
+  const colors = [c.mango, c.banana, c.berry];
+  return merge([
+    ...[-0.8, 0.8].flatMap((x) => [-1, 1].map((z) => pole(0.05, 1.8, c.trunk, [x, 0.87, z * 0.3], [z * -0.32, 0, 0]))), pole(0.045, 1.9, c.trunkDark, [0, 1.68, 0], [0, 0, Math.PI / 2]),
+    ...[0.65, 1.15].flatMap((y, row) => [box(1.6, 0.05, row ? 0.5 : 0.8, c.thatch, [0, y, 0]), ...Array.from({ length: 12 }, (_, i) => box(0.15, 0.04, 0.11, colors[(i + row) % 3]!, [-0.62 + (i % 6) * 0.25, y + 0.045, (i < 6 ? -1 : 1) * (row ? 0.12 : 0.2)], [0, i, 0]))]),
+  ]);
+}
+
+function createSmokehouse(): BufferGeometry {
+  return merge([
+    ...Array.from({ length: 8 }, (_, i) => part(roughen(new IcosahedronGeometry(0.26, 0), 0.07, 90 + i), i % 2 ? c.rock : c.rockDark, { at: [Math.sin((i * Math.PI) / 4) * 0.6, 0.15, Math.cos((i * Math.PI) / 4) * 0.6] })),
+    ...[-0.34, 0, 0.34].flatMap((x, i) => [box(0.32, 1.5, 0.06, i % 2 ? c.plank : c.plankDark, [x, 1, -0.48]), box(0.06, 1.5, 0.32, i % 2 ? c.plank : c.plankDark, [-0.48, 1, x]), box(0.06, 1.5, 0.32, i % 2 ? c.plankDark : c.plank, [0.48, 1, x])]),
+    ...[-0.34, 0.34].map((x) => box(0.28, 1.5, 0.06, c.plank, [x, 1, 0.48])), box(0.42, 1.2, 0.04, c.tar, [0, 0.9, 0.44]), box(0.4, 0.3, 0.06, c.plank, [0, 1.6, 0.48]), box(0.24, 0.08, 0.06, c.flame, [0, 0.36, 0.48]),
+    ...[-1, 1].map((side) => box(1.3, 0.07, 0.85, c.trunkDark, [0, 1.95, side * 0.33], [side * 0.6, 0, 0])), ...[-0.1, 0.1].map((x) => box(0.09, 0.32, 0.04, c.fish, [x, 1.2, 0.48])),
+  ]);
+}
+
+export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, smokehouse: createSmokehouse };

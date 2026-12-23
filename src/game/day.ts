@@ -1,4 +1,4 @@
-import { CLOCK, SEA } from "./data/balance";
+import { CLOCK, COLLECTOR, SEA } from "./data/balance";
 import { animals, nightAnimals, PROTECTION, type AnimalId } from "./data/animals";
 import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
@@ -112,6 +112,7 @@ function dawn(turn: TurnResult): void {
   const roll = rollWeather(next.rng);
   next.rng = roll.rng;
   next.weather = roll.weather;
+  for (const one of next.buildings) if (one.id === "collector") one.water = Math.min(COLLECTOR.holds, (one.water ?? 0) + (roll.weather === "rain" || roll.weather === "storm" ? COLLECTOR.rain : COLLECTOR.dew));
   const thirst = changeStat(turn, "thirst", weathers[roll.weather].thirstBonus);
   turn.events.push({ type: "dayStarted", day: next.day, weather: roll.weather, thirst });
 }

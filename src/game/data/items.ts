@@ -2,9 +2,10 @@ import type { NodeKind } from "./nodes";
 
 export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "cannedFood" | "medkit"
-  | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
+  | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "fruitSalad" | "stew" | "compote"
+  | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "engine"
   | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "flashlight" | "compass"
-  | "snorkel" | "airTank" | "fins" | "backpack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "coat";
+  | "snorkel" | "airTank" | "fins" | "backpack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "waterFilter";
 
 export interface Item {
   name: string;
@@ -38,6 +39,15 @@ export const items: Record<ItemId, Item> = {
   water: { name: "Woda pitna", icon: "💧", category: "food", stack: 5, restores: { thirst: 50 } },
   cookedFish: { name: "Gotowana ryba", icon: "🍖", category: "food", stack: 8, restores: { hunger: 60, health: 5, energy: 15 } },
   cannedFood: { name: "Konserwa", icon: "🥫", category: "food", stack: 8, restores: { hunger: 50, energy: 12 } },
+  banana: { name: "Banan", icon: "🍌", category: "food", stack: 12, restores: { hunger: 12, energy: 8 }, spoils: true },
+  mango: { name: "Mango", icon: "🥭", category: "food", stack: 12, restores: { hunger: 8, thirst: 15, energy: 4 }, spoils: true },
+  pineapple: { name: "Ananas", icon: "🍍", category: "food", stack: 8, restores: { hunger: 10, thirst: 20, energy: 4 }, spoils: true },
+  rawWater: { name: "Woda surowa", icon: "🚰", category: "food", stack: 5, restores: { thirst: 25 }, purpose: "Przegotowana przy ognisku poi dwa razy lepiej." },
+  driedFruit: { name: "Suszone owoce", icon: "🌰", category: "food", stack: 16, restores: { hunger: 14, energy: 8 }, purpose: "Lekki zapas, nie psuje się." },
+  smokedFish: { name: "Wędzona ryba", icon: "🥓", category: "food", stack: 12, restores: { hunger: 70, health: 5, energy: 20 }, purpose: "Najlepszy zapas na drogę." },
+  fruitSalad: { name: "Sałatka owocowa", icon: "🥗", category: "food", stack: 6, restores: { hunger: 25, thirst: 25, energy: 15 }, spoils: true },
+  stew: { name: "Gulasz rybny", icon: "🍲", category: "food", stack: 6, restores: { hunger: 55, thirst: 20, health: 8, energy: 20 }, spoils: true },
+  compote: { name: "Kompot", icon: "🧃", category: "food", stack: 6, restores: { thirst: 60, energy: 8 }, purpose: "Nie psuje się." },
   medkit: { name: "Apteczka", icon: "🩹", category: "food", stack: 5, restores: { health: 40 } },
   wood: { name: "Kłoda", icon: "🪵", category: "material", stack: 10, purpose: "Prosto z drzewa. Siekierą zrobisz z niej deski." },
   stick: { name: "Patyk", icon: "🥢", category: "material", stack: 20, purpose: "Na uchwyty narzędzi, ognisko i lekkie ściany." },
@@ -55,6 +65,7 @@ export const items: Record<ItemId, Item> = {
   clay: { name: "Glina", icon: "🟠", category: "material", stack: 12, purpose: "Na piec, cegły i naczynia. Kopie się ją łopatą." },
   brick: { name: "Cegła", icon: "🧱", category: "material", stack: 20, purpose: "Na murowany dom, w którym najlepiej się śpi." },
   canvas: { name: "Płótno", icon: "⬜", category: "material", stack: 10, purpose: "Prosto z krosna. Na żagiel, płaszcz i apteczkę." },
+  charcoal: { name: "Węgiel drzewny", icon: "⚫", category: "material", stack: 20, purpose: "Oczyszcza wodę w filtrze." },
   stone: { name: "Kamień", icon: "🪨", category: "material", stack: 10 },
   rope: { name: "Lina", icon: "🪢", category: "material", stack: 10 },
   leaf: { name: "Liść palmowy", icon: "🌿", category: "material", stack: 20 },
@@ -80,7 +91,8 @@ export const items: Record<ItemId, Item> = {
   shovel: { name: "Łopata", icon: "🥄", category: "tool", stack: 1, purpose: "Wykopiesz nią glinę.", wear: { gather: 8, craft: 5 } },
   pickaxe: { name: "Kilof", icon: "⛏️", category: "tool", stack: 1, purpose: "Rozbijesz nim skałki na kamienie.", wear: { gather: 8 } },
   needle: { name: "Igła", icon: "🪡", category: "tool", stack: 1, purpose: "Do szycia przy stole krawieckim.", wear: { craft: 8 } },
-  pot: { name: "Naczynie gliniane", icon: "🏺", category: "tool", stack: 4, purpose: "Pijąc ze zbiornika, nabierasz do niego 2 porcje wody na drogę." },
+  pot: { name: "Naczynie gliniane", icon: "🏺", category: "tool", stack: 4, purpose: "Pijąc ze zbiornika, nabierasz do niego 2 porcje surowej wody na drogę." },
   coat: { name: "Płaszcz", icon: "🧥", category: "tool", stack: 1, purpose: "Burza cię nie rani, nawet pod gołym niebem." },
+  waterFilter: { name: "Filtr wody", icon: "🧪", category: "tool", stack: 1, purpose: "Woda nabierana do naczyń jest od razu czysta.", wear: { craft: 5 } },
   battery: { name: "Bateria", icon: "🔋", category: "material", stack: 6, purpose: "Do latarki. Wymienia się sama, gdy poprzednia się wyczerpie." },
 };

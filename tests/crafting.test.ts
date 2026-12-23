@@ -29,6 +29,8 @@ describe("kolejność wytwarzania", () => {
         done.add(id);
         if (result.kind === "item") have.add(result.id);
         if (result.kind === "building") stands.add(result.id);
+        // Do naczynia nabiera się wody ze zbiornika.
+        if (have.has("pot")) have.add("rawWater");
       }
     }
     expect(ids.filter((id) => !done.has(id))).toEqual([]);

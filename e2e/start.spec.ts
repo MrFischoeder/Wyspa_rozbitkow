@@ -595,7 +595,7 @@ test("jedzenie psuje się w nocy, a zebrane odrasta na mapie", async ({ page }) 
     inventory: [{ id: "fish", quantity: 1 }], buildings: (["shelter", "campfire"] as const).map((id, i) => ({ id, zone: 0, x: coconut.x + 5, z: coconut.z + i * 5, turn: 0 })),
   });
   await page.locator("#sleep").click();
-  await expect(page.locator("#bed-text")).toContainText("zepsują się do rana");
+  await expect(page.locator("#bed-text")).toContainText("zepsuje się do rana");
   await page.locator("#bed-sleep").click();
   await expect(page.locator("#log")).toContainText("Zepsuło się w nocy", { timeout: 60_000 });
   await expect(page.locator('#bag [data-item="fish"]')).toHaveCount(0);
@@ -995,5 +995,25 @@ test("przy krośnie i stole krawieckim powstaje płótno żaglowe", async ({ pag
   expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.getByRole("button", { name: "Zrób: Płótno żaglowe" }).click();
   await expect(page.locator('#bag [data-item="sailcloth"]')).toBeVisible({ timeout: 60_000 });
+  expect(errors).toEqual([]);
+});
+
+test("deszczówka ze zbieracza i gulasz w kuchni", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action"), bag = (id: string) => page.locator(`#bag [data-item="${id}"]`);
+  const inventory: GameState["inventory"] = [{ id: "fish", quantity: 1 }, { id: "coconut", quantity: 1 }, { id: "pot", quantity: 1 }, { id: "knife", quantity: 1 }];
+  await resume(page, { position: slipway, inventory, buildings: [{ id: "collector", zone: 0, x: slipway.x + 2, z: slipway.z, turn: 0, water: 3 }, { id: "kitchen", zone: 0, x: slipway.x - 4, z: slipway.z, turn: 0 }] });
+  await expect(action).toContainText("Nabierz");
+  await expect(action).toContainText("Deszczówka 3/6");
+  await action.click();
+  await expect(bag("water")).toContainText("3", { timeout: 20_000 });
+  // Pusty zbieracz nie zasłania innych czynności.
+  await expect(action).toContainText("Ugotuj");
+  await page.locator("#craft-open").click();
+  await page.getByRole("button", { name: "Jedzenie" }).click();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `test-results/kuchnia-${info.project.name}.png` });
+  expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.locator('#panel [data-key="stew"]').click();
+  await expect(bag("stew")).toContainText("2", { timeout: 45_000 });
   expect(errors).toEqual([]);
 });

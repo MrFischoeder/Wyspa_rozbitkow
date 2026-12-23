@@ -7,7 +7,7 @@ import { zoneAt, zoneCenter } from "../game/data/zones";
 import { builtTraits, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
 import { boatNearby, missingRaftPieces, provisionsNeeded } from "../game/sailing";
 import type { GameState, InventorySlot } from "../game/state";
-import { bagSlots, bagUsed, canHold, containersNearby, countItem, countOwned, hasNearby, slotsUsed, type ContainerRef, type Rejection } from "../game/turn";
+import { bagSlots, bagUsed, canHold, containersNearby, countItem, countOwned, atStation, slotsUsed, type ContainerRef, type Rejection } from "../game/turn";
 import type { Point } from "../world/hex";
 import { createChart } from "./chart";
 import { duration, rejections, useVerb } from "./hud";
@@ -135,7 +135,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
           return chip;
         });
         const tools = (recipe.tools ?? []).map((tool) => make("span", countOwned(s, tool) > 0 ? "need ok" : "need", `${items[tool].icon} ${items[tool].name}`));
-        if (recipe.station) tools.push(make("span", hasNearby(s, recipe.station) ? "need ok" : "need", `${buildings[recipe.station].icon} ${buildings[recipe.station].name}`));
+        if (recipe.station) tools.push(make("span", atStation(s, recipe.station) ? "need ok" : "need", `${buildings[recipe.station].icon} ${buildings[recipe.station].name}`));
         const label = recipe.result.kind !== "item" ? "Zbuduj" : recipe.category === "food" ? "Ugotuj" : "Zrób", go = button(id, label, () => actions.craft(id), problem);
         go.setAttribute("aria-label", `${label}: ${name}`);
         const side: Node[] = [go, make("small", "", duration(plan.work))], most = inBulk(id) && !problem ? mostTimes(s, id, AT_ONCE) : 0;

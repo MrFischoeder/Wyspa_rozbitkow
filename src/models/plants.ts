@@ -230,3 +230,30 @@ export function createVine(arm: number): BufferGeometry {
   parts.push(part(new TorusGeometry(0.36, 0.05, 3, 8), palette.vine, { at: [0, top - 0.3, -0.05], rotate: [0, Math.PI / 2, 0], scale: [1, 1.3, 1] }));
   return merge(parts);
 }
+
+/** Bananowiec: gruby zielony pień, wielkie liście i kiść bananów. */
+export function createBananaPlant({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed), height = 2.1;
+  return merge([
+    part(new CylinderGeometry(0.11, 0.17, height, 6, 1, true), palette.bambooDark, { at: [0, height / 2, 0] }), part(new CylinderGeometry(0.125, 0.15, 0.5, 6, 1, true), palette.straw, { at: [0, 0.8, 0] }),
+    ...Array.from({ length: 7 }, (_, i) => part(frond(1.5 + rng() * 0.4, 0.35 + rng() * 0.4), i % 2 ? palette.bigLeaf : palette.jungleLeafLight, { at: [0, height, 0], rotate: [0, (i / 7) * Math.PI * 2 + rng() * 0.3, 0], scale: [1, 1, 2.1] })),
+    part(new CylinderGeometry(0.03, 0.03, 0.6, 4), palette.bambooDark, { at: [0.2, height - 0.25, 0.1], rotate: [0, 0, 0.7] }),
+    ...Array.from({ length: 12 }, (_, i) => { const angle = (i % 6) * (Math.PI / 3) + (i > 5 ? 0.5 : 0); return part(new CylinderGeometry(0.035, 0.03, 0.24, 4), palette.banana, { at: [0.36 + Math.cos(angle) * 0.09, height - 0.5 - (i > 5 ? 0.2 : 0), 0.1 + Math.sin(angle) * 0.09], rotate: [Math.sin(angle) * 0.5, 0, -Math.cos(angle) * 0.5] }); }),
+  ]);
+}
+
+/** Niskie drzewko z owocami mango, po które da się sięgnąć. */
+export function createMangoTree({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge([
+    part(new CylinderGeometry(0.1, 0.17, 1.5, 5, 1, true), palette.trunk, { at: [0, 0.75, 0] }),
+    ...[[0, 2.1, 0, 0.95], [0.55, 1.75, 0.25, 0.6], [-0.5, 1.8, -0.2, 0.62]].map(([x, y, z, size], i) => part(roughen(new IcosahedronGeometry(size!, 0), 0.14, seed + i), i ? palette.jungleLeafLight : palette.jungleLeaf, { at: [x!, y!, z!], scale: [1, 0.8, 1] })),
+    ...Array.from({ length: 9 }, (_, i) => { const angle = (i / 9) * Math.PI * 2 + rng() * 0.3, out = 0.7 + rng() * 0.25; return part(new IcosahedronGeometry(0.12, 0), i % 3 ? palette.mango : palette.berry, { at: [Math.cos(angle) * out, 1.35 + rng() * 0.45, Math.sin(angle) * out], scale: [0.85, 1.2, 0.85] }); }),
+  ]);
+}
+
+/** Ananas w rozecie sztywnych liści. */
+export function createPineapple({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed), blade = (count: number, y: number, length: number, spread: number, color: number) => Array.from({ length: count }, (_, i) => { const angle = (i / count) * Math.PI * 2 + rng() * 0.3; return part(new ConeGeometry(0.05, length, 3), color, { at: [Math.sin(angle) * Math.sin(spread) * length * 0.5, y + Math.cos(spread) * length * 0.5, Math.cos(angle) * Math.sin(spread) * length * 0.5], rotate: [Math.cos(angle) * spread, 0, -Math.sin(angle) * spread] }); });
+  return merge([...blade(9, 0, 0.75, 1, palette.palmLeaf), part(new CylinderGeometry(0.14, 0.16, 0.36, 7, 2), palette.pineapple, { at: [0, 0.42, 0] }), ...blade(6, 0.58, 0.34, 0.4, palette.jungleLeafLight)]);
+}

@@ -53,6 +53,8 @@ export interface Place extends Position {
 
 export interface Building extends Place {
   id: BuildingId;
+  /** Porcje deszczówki w zbieraczu. */
+  water?: number;
 }
 
 /** Kosz albo skrzynia z zawartością. */

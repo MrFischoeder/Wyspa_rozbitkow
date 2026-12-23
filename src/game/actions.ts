@@ -9,7 +9,7 @@ import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { addItem, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, energyCost, hasLight, hasNearby, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
+import { addItem, atStation, isNear, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, energyCost, hasLight, hasNearby, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number): TurnResult {
@@ -95,7 +95,7 @@ interface Thing<Kind> { id: number; kind: Kind; zone?: number }
 const keyOf = (state: GameState, { zone }: Thing<unknown>) => (state.site !== null || state.dive ? placeKey(state) : zone ?? placeKey(state));
 
 const lacks: Partial<Record<ItemId, Rejection>> = { axe: "needsAxe", knife: "needsKnife", shovel: "needsShovel", pickaxe: "needsPickaxe" };
-const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampfire", workshop: "needsWorkshop", loom: "needsLoom", tailor: "needsTailor", kiln: "needsKiln" };
+const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampfire", workshop: "needsWorkshop", loom: "needsLoom", tailor: "needsTailor", kiln: "needsKiln", kitchen: "needsKitchen", dryer: "needsDryer", smokehouse: "needsSmokehouse" };
 
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
@@ -136,8 +136,23 @@ export function drink(state: GameState): TurnResult {
     if (state.sailing !== null || state.site !== null || !hasFreshWater(state.zone)) return "noFreshWater";
     turn.events.push({ type: "drank", thirst: changeStat(turn, "thirst", DRINK_THIRST) });
     // Przy okazji napełnia naczynia.
-    const filled = Math.min(countItem(state, "pot") * POT_WATER - countItem(state, "water"), bagRoom(state, "water"));
-    if (filled > 0 && addItem(turn, "water", filled)) turn.events.push({ type: "itemFound", itemId: "water", quantity: filled });
+    const clean = countItem(state, "waterFilter") > 0, kind = clean ? "water" : "rawWater", filled = Math.min(countItem(state, "pot") * POT_WATER - countItem(state, "water") - countItem(state, "rawWater"), bagRoom(state, kind));
+    if (filled <= 0 || !addItem(turn, kind, filled)) return;
+    turn.events.push({ type: "itemFound", itemId: kind, quantity: filled });
+    if (clean) useTool(turn, "waterFilter", items.waterFilter.wear!.craft!);
+  });
+}
+
+/** Nabiera wodę pitną ze zbieracza deszczówki, ile się zmieści. */
+export function drawWater(state: GameState, index: number): TurnResult {
+  return takeTurn(state, { work: WORK.drink }, (turn) => {
+    const collector = turn.state.buildings[index];
+    if (state.sailing !== null || state.site !== null || collector?.id !== "collector" || !isNear(state, collector)) return "notHere";
+    if (!collector.water) return "collectorEmpty";
+    const quantity = Math.min(collector.water, bagRoom(state, "water"));
+    if (quantity <= 0 || !addItem(turn, "water", quantity)) return "inventoryFull";
+    collector.water -= quantity;
+    turn.events.push({ type: "itemFound", itemId: "water", quantity });
   });
 }
 
@@ -190,7 +205,7 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
     if (result.kind !== "item" && state.sailing !== null) return "atSea";
     if (result.kind !== "item" && state.site !== null) return "insideSite";
     if (result.kind === "building" && hasNearby(state, result.id)) return "alreadyBuilt";
-    if (station && !hasNearby(state, station)) return awayFrom[station] ?? "needsWorkshop";
+    if (station && !atStation(state, station)) return awayFrom[station] ?? "needsWorkshop";
     if (!Number.isInteger(times) || times < 1 || times > (inBulk(recipeId) ? AT_ONCE : 1)) return "missingMaterials";
     if (plan.tools.length > 0) return "missingTools";
     if (needsList(plan.missing).length > 0) return "missingMaterials";
