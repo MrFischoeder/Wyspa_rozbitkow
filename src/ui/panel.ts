@@ -392,6 +392,11 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       body.append(row(icon, stack === 1 ? `${name}${items[id].wear ? ` · stan ${100 - Math.floor(wear)}${wear < 0 ? ", metal" : "/100"}` : ""}` : `${name} × ${quantity}`, gains, [], side));
     });
     body.append(make("h3", "", "Gra"), make("p", "lead", "Gra zapisuje się sama w tej przeglądarce. Możesz zamknąć stronę i wrócić później."));
+    const guide = make("a", "do wide", "📘 Poradnik: receptury, mapa i fabuła");
+    guide.href = "poradnik/";
+    guide.target = "_blank";
+    guide.rel = "noopener";
+    body.append(guide);
     const again = careful("new-game", "Nowa gra", "Na pewno? Obecna gra przepadnie.", actions.newGame);
     again.classList.add("wide");
     body.append(again);

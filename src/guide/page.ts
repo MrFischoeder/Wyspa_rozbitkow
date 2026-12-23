@@ -1,0 +1,224 @@
+import { BUNK, CAMP_RANGE, CELLAR, CLOCK, COLLECTOR, DIVE, LIGHT, POWER, SEA, SLOTS, TOW, VOYAGE } from "../game/data/balance";
+import { animals, nightAnimals } from "../game/data/animals";
+import { creatures, type CreatureId } from "../game/data/creatures";
+import { crops, GROWTH, WELL } from "../game/data/crops";
+import { hazards } from "../game/data/hazards";
+import { hulks } from "../game/data/hulks";
+import { items, type ItemId } from "../game/data/items";
+import { locks } from "../game/data/locks";
+import { milestoneIds, milestones } from "../game/data/milestones";
+import { gatherNodes, type NodeKind } from "../game/data/nodes";
+import { shooters } from "../game/data/ranged";
+import { buildings, recipes, type BuildingId, type RecipeId } from "../game/data/recipes";
+import { siteAt, sites, type SiteKind } from "../game/data/sites";
+import { RAFT_CHEST, stores, type StoreKind } from "../game/data/stores";
+import { chapters, HEART, pageIds, pages, type ChapterId } from "../game/data/story";
+import { weathers } from "../game/data/weather";
+import { wrecks } from "../game/data/wrecks";
+import { biomes, hasFreshWater, islands, zoneAt, zoneCenter, zones } from "../game/data/zones";
+import { needsList, total, type Needs } from "../game/parts";
+import { houseMaterials, materialIds, pieceType, pieceTypes, type PieceKind } from "../game/plan";
+import { homeNeeds, raftCost, raftParts, raftPieces, raftTemplates, traitsOf, type RaftPart, type RaftTemplate } from "../game/raftPlan";
+import { jobSeconds } from "../game/turn";
+import { TILE } from "../world/interior";
+import { cargo } from "../world/underwater";
+import type { Atlas } from "./atlas";
+import { haunts, itemIds, makersOf, rawNeeds, recipeIds, sourcesOf, usedIn } from "./sources";
+
+// Cały poradnik jako jeden tekst HTML. Składa go build strony, więc liczby i receptury są zawsze takie jak w grze.
+
+const safe = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+const each = <T>(list: readonly T[], draw: (one: T, index: number) => string) => list.map(draw).join("");
+const low = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+const keys = <K extends string>(record: Partial<Record<K, unknown>>) => Object.keys(record) as K[];
+const seconds = (work: number) => `${Math.max(1, Math.round(jobSeconds(work)))} s`;
+const number = (value: number, digits = 1) => value.toFixed(digits).replace(/[.,]0+$/, "").replace(".", ",");
+
+const chip = (id: ItemId, count?: number) => `<a class="chip" href="#rzecz-${id}"><i>${items[id].icon}</i>${safe(items[id].name)}${count === undefined ? "" : `<b>${count}</b>`}</a>`;
+const chips = (needs: Needs) => each(needsList(needs), ([id, count]) => chip(id, count));
+const tools = (list: readonly ItemId[]) => each(list, (id) => chip(id));
+const table = (heads: readonly string[], rows: readonly (readonly string[])[]) =>
+  `<div class="scroll"><table><thead><tr>${each(heads, (head) => `<th scope="col">${head}</th>`)}</tr></thead><tbody>${each(rows, (row) => `<tr>${each(row, (cell, i) => (i ? `<td data-l="${heads[i]}"><div>${cell}</div></td>` : `<th scope="row">${cell}</th>`))}</tr>`)}</tbody></table></div>`;
+const section = (id: string, title: string, lead: string, body: string) => `<section id="${id}"><h2>${title}</h2>${lead ? `<p class="lead">${lead}</p>` : ""}${body}</section>`;
+
+export const recipeName = (id: RecipeId) => { const { name, result } = recipes[id]; return name ?? (result.kind === "item" ? items[result.id].name : result.kind === "building" ? buildings[result.id].name : stores[result.id].name); };
+const recipeIcon = (id: RecipeId) => { const { result } = recipes[id]; return result.kind === "item" ? items[result.id].icon : result.kind === "building" ? buildings[result.id].icon : stores[result.id].icon; };
+const recipeLink = (id: RecipeId, text = recipeName(id)) => `<a href="#przepis-${id}">${safe(text)}</a>`;
+/** Od receptur znanych na początku do tych, które odkrywa się najpóźniej. */
+const order = (id: RecipeId) => milestoneIds.findIndex((one) => milestones[one].unlocks.includes(id));
+const learned = (id: RecipeId) => { const step = milestoneIds.find((one) => milestones[one].unlocks.includes(id)); return step ? `po kroku „${safe(milestones[step].goal.replace(/\.$/, ""))}”` : "od początku gry"; };
+const categories = { tools: "Narzędzia i broń", materials: "Materiały", building: "Obóz", stations: "Warsztaty i urządzenia", storage: "Skrzynie i meble", food: "Jedzenie" } as const;
+
+const siteIcon: Record<SiteKind, string> = { cave: "🕳️", temple: "🛕", fort: "🏰", bunker: "🪖" };
+const islandOf = (zone: number) => islands[zoneAt(zone).island]!.name;
+const place = (zone: number) => `${zoneAt(zone).name} (${islandOf(zone)})`;
+const nodeList = (kinds: readonly NodeKind[]) => { const counts = new Map<NodeKind, number>(); for (const kind of kinds) counts.set(kind, (counts.get(kind) ?? 0) + 1); return [...counts].map(([kind, count]) => `${low(gatherNodes[kind].name)}${count > 1 ? ` × ${count}` : ""}`).join(", "); };
+const pagePlace = (id: (typeof pageIds)[number]) => { const { site, zone, behind, low: deep } = pages[id]; return site === undefined ? place(zone!) : `${siteAt(site).name} (${islandOf(siteAt(site).zone)})${behind === undefined ? "" : `, za bramą „${locks[behind]!.gate}”`}${deep ? ", dolny poziom" : ""}`; };
+
+/** Co można pokazać na mapie i na których terenach to jest. */
+const layers = [
+  { id: "podziemia", name: "Podziemia", icon: "🕳️", zones: sites.map(({ zone }) => zone) },
+  { id: "maszt", name: "Segmenty masztu", icon: "🏗️", zones: hulks.flatMap(({ zone, girders }) => (girders ? [zone] : [])) },
+  { id: "wraki", name: "Wraki na lądzie", icon: "✈️", zones: hulks.map(({ zone }) => zone) },
+  { id: "ropa", name: "Ropa", icon: "🛢️", zones: zones.flatMap(({ oil }, id) => (oil ? [id] : [])) },
+  { id: "woda", name: "Słodka woda", icon: "💧", zones: zones.flatMap((_, id) => (hasFreshWater(id) ? [id] : [])) },
+  { id: "posagi", name: "Posągi", icon: "🗿", zones: zones.flatMap(({ statues }, id) => (statues ? [id] : [])) },
+  { id: "dziennik", name: "Strony dziennika", icon: "📜", zones: pageIds.map((id) => pages[id].zone ?? siteAt(pages[id].site!).zone) },
+] as const;
+
+function map({ islands: lands, view }: Atlas): string {
+  return `<div id="map"><svg viewBox="${[view.x, view.z, view.width, view.height].map(Math.round).join(" ")}" role="group" aria-label="Mapa archipelagu. Wybierz teren, żeby zobaczyć, co na nim jest.">
+${each(lands, ({ coast, terrains }) => `<path class="shallow" d="${coast}"/><path class="beach" d="${coast}"/>${each(terrains, ({ biome, path }) => `<path class="${biome}" d="${path}"/>`)}`)}
+${each(islands, ({ name }, island) => { const own = zones.flatMap((zone, id) => (zone.island === island ? [zoneCenter(id)] : [])); return `<text class="island" x="${Math.round(own.reduce((sum, o) => sum + o.x, 0) / own.length)}" y="${Math.round(Math.max(...own.map((o) => o.z)) + 400)}">${name}</text>`; })}
+${each(zones, ({ name }, id) => { const { x, z } = zoneCenter(id), icons = layers.filter((layer) => (layer.zones as readonly number[]).includes(id)); return `<g class="spot" data-zone="${id}" data-layers="${icons.map((layer) => layer.id).join(" ")}" tabindex="0" role="button" aria-label="${name}" transform="translate(${Math.round(x)} ${Math.round(z)})"><circle r="285" class="hit"/><circle r="150" class="ring"/>${each(icons, (layer) => `<text class="mark" data-layer="${layer.id}" y="8">${layer.icon}</text>`)}</g>`; })}
+</svg><div id="layers" role="group" aria-label="Co pokazać na mapie">${each(layers, ({ id, name, icon }, i) => `<button type="button" data-layer="${id}" aria-pressed="${i === 0}">${icon} ${name}</button>`)}</div></div>`;
+}
+
+function zoneCard(id: number, atlas: Atlas): string {
+  const { name, biome, rich, statues, oil } = zoneAt(id), { things, animals: beasts } = atlas.zones[id]!, own = keys<NodeKind>(things).filter((kind) => things[kind]! >= 0.6 && !gatherNodes[kind].page).sort((a, b) => things[b]! - things[a]!);
+  const here = hulks.filter((hulk) => hulk.zone === id), doors = sites.filter((site) => site.zone === id), foes = keys<CreatureId>(beasts).filter((kind) => beasts[kind]! >= 0.6);
+  const tale = pageIds.filter((page) => pages[page].zone === id);
+  const line = (label: string, text: string) => (text ? `<dt>${label}</dt><dd>${text}</dd>` : "");
+  return `<article class="zone" id="teren-${id}"><h4>${name}</h4><p>${biomes[biome].name}, ${islandOf(id)}</p><dl>${
+    line("Podziemia", doors.map((site) => `${siteIcon[site.kind]} <a href="#podziemia-${sites.indexOf(site)}">${site.name}</a>`).join(", "))}${
+    line("Wraki", here.map((hulk) => `${hulk.name}: ${nodeList(hulk.loot)}${hulk.girders ? `, <strong>segmenty masztu × ${hulk.girders}</strong>` : ""}`).join("; "))}${
+    line("Wyróżnia się", [rich === "hardwood" && "dużo mahoniu", rich === "food" && "dużo jedzenia", oil && "złoża ropy", statues === "tiki" && "posąg strażnika", statues === "moai" && "rząd kamiennych głów", hasFreshWater(id) && "słodka woda"].filter(Boolean).join(", "))}${
+    line("Rzeczy (średnio)", own.map((kind) => `${low(gatherNodes[kind].name)} ${Math.round(things[kind]!)}`).join(", "))}${
+    line("Stworzenia", foes.map((kind) => `${creatures[kind].icon} ${low(creatures[kind].name)}${creatures[kind].threat ? " ⚠️" : ""}`).join(", "))}${
+    line("Dziennik", tale.map((page) => `<a href="#strona-${page}">${gatherNodes[pages[page].kind].name}</a>`).join(", "))}</dl></article>`;
+}
+
+/** Droga do ratunku: kroki, koszty i to, skąd wziąć najtrudniejsze części. */
+function rescue(atlas: Atlas): string {
+  const trio = ["solar", "tower", "radio"] as const, needs = total(trio.map((id) => ({ name: "", work: 0, needs: recipes[id].requirements }))).needs, raw = rawNeeds(needs), steel = hulks.filter(({ girders }) => girders), girders = recipes.tower.girders!;
+  const hard = ["brokenPanel", "brokenRadio", "electronics", "wire", "battery", "sheet", "scrap", "tar"] as const satisfies readonly ItemId[], hours = Math.ceil(POWER.call / POWER.perHour.sunny);
+  const steps: [string, string][] = [
+    ["Zrób pierwsze narzędzia", `Zbierz patyki, włókna i kamienie. Najpierw zrób ${recipeLink("knife", "nóż")}, potem ${recipeLink("axe", "siekierę")} i ${recipeLink("hammer", "młotek")}. Każde z nich odkrywa następne receptury.`],
+    ["Wybierz miejsce blisko plaży", `Panel, maszt i radiostacja muszą stać do ${POWER.reach} m od siebie, a ciężkie segmenty masztu przypłyną morzem. Obóz przy brzegu oszczędzi ci pchania ich przez dżunglę.`],
+    ["Zbuduj warsztat i odwiedź wrak", `${recipeLink("workshop")} wymaga desek i lin. Przy każdym wraku na lądzie leży skrzynka, a w niej piła, kombinerki i klucz. Bez nich nie rozbierzesz konsoli i nie odkręcisz panelu.`],
+    ["Postaw piec i kuźnię", `${recipeLink("kiln")} wypala cegły na kuźnię. ${recipeLink("forge")} robi blachę i metalowe narzędzia, a metal i gwoździe powstają w warsztacie.`],
+    ["Zbierz elektronikę", `Uszkodzone radio jest tylko w rozbitych samolotach, a uszkodzony panel przy kutrach, frachtowcu i kontenerach. Na wszystkie trzy urządzenia trzeba ${needs.electronics} sztuk elektroniki, a z jednej konsoli są 2.`],
+    ["Zbuduj tratwę i przypłyń po stal", `Maszt składa się z ${girders} stalowych segmentów. Nie ma ich na pierwszej wyspie. Odkręć segment kluczem, zepchnij go na plażę i przywiąż liną. Tratwa ciągnie jeden, a od ${TOW.bigDeck} pól pokładu dwa. Każdy spowalnia ją o ${Math.round((1 - TOW.speed) * 100)}%.`],
+    ["Postaw panel, maszt i radiostację", "Segmenty muszą leżeć obok miejsca, w którym budujesz maszt. Resztę materiałów możesz mieć przy sobie albo w skrzyni obok."],
+    ["Naładuj akumulator", `Wezwanie pomocy bierze ${POWER.call}% prądu. W słońcu panel ładuje ${POWER.perHour.sunny}% na godzinę, więc wystarczy ${hours} godzin. W pochmurny dzień ${POWER.perHour.cloudy}%, w deszczu ${number(POWER.perHour.rain)}%, a w burzę ${POWER.perHour.storm}%.`],
+    ["Wezwij pomoc", "Podejdź do radiostacji i wybierz „Wezwij pomoc”. Przylatuje helikopter i to jest wygrana."],
+  ];
+  return `<ol class="steps">${each(steps, ([title, text]) => `<li><h3>${title}</h3><p>${text}</p></li>`)}</ol>
+<h3>Gdzie są segmenty masztu</h3><p>Potrzebujesz ${girders}, a na archipelagu jest ich ${steel.reduce((sum, { girders: count }) => sum + count!, 0)}.</p><div class="bars">${each(steel, ({ name, zone, girders: count }) => `<div><span><strong>${zoneAt(zone).name}</strong> ${islandOf(zone)}, ${low(name)}</span><b>${"🏗️".repeat(count!)} ${count}</b></div>`)}</div>
+<h3>Koszt trzech urządzeń</h3>${table(["Urządzenie", "Materiały", "Narzędzia"], trio.map((id) => [`${buildings[id].icon} ${recipeLink(id)}`, chips(recipes[id].requirements) + (recipes[id].girders ? `<span class="chip"><i>🏗️</i>Segment masztu<b>${recipes[id].girders}</b></span>` : ""), tools(recipes[id].tools ?? [])]))}
+<h3>Razem, w tym, co trzeba przynieść</h3><p>Półprodukty są tu rozłożone na surowce. Nie ma w tym kosztu warsztatów, narzędzi i tratwy.</p><p class="chips">${chips(raw)}</p>
+<h3>Skąd wziąć najtrudniejsze części</h3><dl class="where">${each(hard, (id) => `<dt>${chip(id)}</dt><dd>${sourcesOf(id, atlas).map(({ text, where }) => `${safe(text)}${where ? ` <em>${where}</em>` : ""}`).join("<br>")}</dd>`)}</dl>`;
+}
+
+function crafting(): string {
+  const row = (id: RecipeId) => {
+    const { requirements, or = [], tools: wanted = [], station, count = 1, work, purpose, category, girders, sea } = recipes[id];
+    return `<article class="recipe" id="przepis-${id}" data-group="${category}" data-find="${safe([recipeName(id), purpose, ...[requirements, ...or].flatMap((needs) => needsList(needs).map(([one]) => items[one].name))].join(" ").toLowerCase())}">
+<h3><i>${recipeIcon(id)}</i>${safe(recipeName(id))}${count > 1 ? ` <small>× ${count}</small>` : ""}</h3><p>${safe(purpose)}</p>
+<div class="chips">${chips(requirements)}${girders ? `<span class="chip"><i>🏗️</i>Segment masztu<b>${girders}</b></span>` : ""}</div>${each(or, (needs) => `<div class="chips"><span class="or">albo</span>${chips(needs)}</div>`)}
+<p class="meta">${[station && `Gdzie: ${low(buildings[station].name)}${station === "campfire" ? " albo kuchnia" : ""}`, sea && "na terenie z brzegiem morza", wanted.length && `Narzędzia: ${wanted.map((one) => low(items[one].name)).join(", ")}`, `Praca: ${seconds(work)}`, `Znasz ją ${learned(id)}`].filter(Boolean).join(". ")}.</p></article>`;
+  };
+  return `<div class="tools"><label for="find">Szukaj receptury albo składnika</label><input id="find" type="search" placeholder="np. lina, siekiera, glina" autocomplete="off"><div class="scroll" role="group" aria-label="Rodzaj receptur" id="groups"><button type="button" data-group="" aria-pressed="true">Wszystkie</button>${each(keys(categories), (id) => `<button type="button" data-group="${id}" aria-pressed="false">${categories[id]}</button>`)}</div><p id="found" role="status">Receptury: ${recipeIds.length}</p></div>
+<div class="list" id="recipes">${each(keys(categories), (group) => each(recipeIds.filter((id) => recipes[id].category === group).sort((a, b) => order(a) - order(b)), row))}</div>
+<h3>Kroki, które odkrywają receptury</h3>${table(["Krok", "Nowe receptury"], milestoneIds.map((id) => [`${milestones[id].icon} ${milestones[id].goal}`, milestones[id].unlocks.map((one) => recipeLink(one)).join(", ")]))}`;
+}
+
+function resources(atlas: Atlas): string {
+  const row = (id: ItemId) => {
+    const { name, icon, purpose, stack } = items[id], from = sourcesOf(id, atlas), made = makersOf(id), used = usedIn(id), parts = keys<RaftPart>(raftParts).filter((part) => raftParts[part].needs[id]);
+    return `<article class="thing" id="rzecz-${id}"><h4><i>${icon}</i>${safe(name)}</h4>${purpose ? `<p>${safe(purpose)}</p>` : ""}<dl>${
+      from.length ? `<dt>Skąd</dt><dd>${each(from, ({ text, where }) => `<span class="line">${safe(text)}${where ? ` <em>${where}</em>` : ""}</span>`)}</dd>` : ""}${
+      made.length ? `<dt>Zrobisz</dt><dd>${made.map((one) => recipeLink(one)).join(", ")}</dd>` : ""}${
+      used.length ? `<dt>Na co</dt><dd>${used.map((one) => recipeLink(one)).join(", ")}</dd>` : ""}${
+      parts.length ? `<dt>Na tratwę</dt><dd>${parts.map((part) => low(raftParts[part].name)).join(", ")}</dd>` : ""}<dt>Stos</dt><dd>${stack}</dd></dl></article>`;
+  };
+  return `<h3>Materiały</h3><div class="things">${each(itemIds.filter((id) => items[id].category === "material"), row)}</div>`;
+}
+
+function gear(atlas: Atlas): string {
+  const list = itemIds.filter((id) => items[id].category === "tool"), uses = (id: ItemId) => { const { wear } = items[id]; return wear ? [wear.gather && `${Math.ceil(100 / wear.gather)} zbiorów`, wear.craft && `${Math.ceil(100 / wear.craft)} robót`, wear.hit && `${Math.ceil(100 / wear.hit)} ciosów`].filter(Boolean).join(", ") : "nie zużywa się"; };
+  const arms = itemIds.filter((id) => items[id].strike || shooters[id]);
+  return `${table(["Rzecz", "Do czego", "Skąd", "Na ile starcza"], list.map((id) => [`<span id="rzecz-${id}">${items[id].icon} ${safe(items[id].name)}</span>`, safe(items[id].purpose ?? recipes[makersOf(id)[0]!].purpose), [...makersOf(id).map((one) => recipeLink(one)), ...sourcesOf(id, atlas).map(({ text, where }) => `${low(safe(text.split(":")[0]!))}${where ? ` <em>${where}</em>` : ""}`)].join("<br>"), uses(id)]))}
+<p>Metalowa siekiera, kilof, łopata i włócznia starczają trzy razy dłużej.</p>
+<h3>Broń</h3>${table(["Broń", "Cios", "Strzał albo rzut", "Rany od zwierząt"], arms.map((id) => { const { strike, swing, hold } = items[id], shot = shooters[id]; return [`${items[id].icon} ${items[id].name}`, strike ? `${strike} pkt${swing ? ` co ${number(swing, 2)} s` : ""}` : "nie bije", shot ? `${shot.power} pkt${shot.ammo !== id ? `, ${low(items[shot.ammo].name)}` : ""}${shot.water ? ", działa w wodzie" : ""}` : "nie", typeof hold === "number" && hold < 1 ? `mniejsze o ${Math.round((1 - hold) * 100)}%` : "bez zmian"]; }))}
+<p>Mocny cios (przytrzymaj przycisk) i cios z zaskoczenia biją dużo mocniej. Większość strzał i bełtów da się podnieść i użyć znowu.</p>`;
+}
+
+function structures(): string {
+  const craftedAt = (id: BuildingId) => recipeIds.filter((one) => recipes[one].station === id), ids = keys<BuildingId>(buildings), kinds = keys<PieceKind>(pieceTypes);
+  const boxes = keys<StoreKind>(stores).filter((id) => recipeIds.some((one) => { const { result } = recipes[one]; return result.kind === "store" && result.id === id; }));
+  const maker = (kind: "building" | "store", id: string) => recipeIds.find((one) => { const { result } = recipes[one]; return result.kind === kind && result.id === id; })!;
+  return `<p>Stanowisko działa, gdy stoisz obok, a schronienie i ognisko do ${CAMP_RANGE} m. Domów i tratw nie robi się z receptur: rysujesz plan, wybierasz miejsce i budujesz po kawałku, z młotkiem w plecaku.</p>
+<h3>Obóz, warsztaty i urządzenia</h3>${table(["Budowla", "Do czego", "Materiały", "Co się tu robi"], ids.map((id) => { const one = maker("building", id), made = craftedAt(id); return [`${buildings[id].icon} ${recipeLink(one)}`, safe(recipes[one].purpose), chips(recipes[one].requirements), made.length ? made.map((one) => recipeLink(one)).join(", ") : "nic"]; }))}
+<h3>Części domu</h3><p>Dom ma do czterech poziomów, na które prowadzą schody albo drabina. Dwa domy postawione obok siebie łączą się drzwiami, a w gotową ścianę można później wstawić okno albo drzwi.</p>${table(["Część", ...materialIds.map((id) => `${houseMaterials[id].icon} ${houseMaterials[id].name}`)], kinds.map((kind) => [pieceTypes[kind].name, ...materialIds.map((id) => (id !== "wood" && pieceType(kind, id) === pieceTypes[kind] ? "jak z desek" : chips(pieceType(kind, id).needs)))]))}
+<ul>${each(materialIds, (id) => `<li><strong>${houseMaterials[id].name}.</strong> ${houseMaterials[id].about}</li>`)}</ul>
+<h3>Pojemniki i meble</h3>${table(["Rzecz", "Miejsca", "Materiały", "Uwagi"], boxes.map((id) => { const one = maker("store", id); return [`${stores[id].icon} ${recipeLink(one)}`, stores[id].slots ? String(stores[id].slots) : "brak", chips(recipes[one].requirements), safe(recipes[one].purpose)]; }))}
+<p>Przy sobie masz ${SLOTS.pockets} miejsc, a z plecakiem ${SLOTS.pockets + SLOTS.backpack}. Łóżko pod dachem przyspiesza leczenie we śnie ${number(BUNK.sleep, 2)} raza.</p>`;
+}
+
+function rafts(): string {
+  const plans = keys<RaftTemplate>(raftTemplates), home = homeNeeds({ plan: raftTemplates.home.plan, built: raftPieces(raftTemplates.home.plan).map(({ id }) => id) });
+  return `<p>Jedyną łodzią jest tratwa. Rysujesz jej plan na siatce, budujesz ją na brzegu i spychasz na wodę. Dwie tratwy leżące obok siebie można połączyć w jedną.</p>
+<h3>Części tratwy</h3>${table(["Część", "Materiały na jedno pole", "Narzędzie"], keys<RaftPart>(raftParts).map((id) => [`${raftParts[id].icon} ${raftParts[id].name}`, chips(raftParts[id].needs), raftParts[id].tool ? chip(raftParts[id].tool!) : "młotek"]))}
+<h3>Gotowe plany</h3>${table(["Plan", "Pola", "Prędkość", "Kadłub", "Materiały razem"], plans.map((id) => { const { name, plan } = raftTemplates[id], { speed, hull } = traitsOf(plan); return [name, String(plan.deck.length), `${number(speed)} m/s`, String(hull), chips(raftCost(raftPieces(plan)).needs)]; }))}
+<ul><li><strong>Silnik.</strong> Bak starcza na ${SEA.tank} minut na zegarze gry, a kanister na ${SEA.can}. Paliwo robi rafineria albo wyrzuca je morze.</li><li><strong>Skrzynia na pokładzie</strong> daje ${RAFT_CHEST} miejsc. Tonie razem z tratwą.</li><li><strong>Naprawa.</strong> Jedna kłoda przywraca ${SEA.repairPerWood} punktów kadłuba.</li></ul>
+<h3>Powrót do domu tratwą</h3><p>To drugie zakończenie. Tratwa musi mieć: ${home.map(({ kind, wanted }) => `${low(raftParts[kind].name)}${wanted > 1 ? ` na ${wanted} polach (albo kadłub łodzi)` : ""}`).join(", ")}. Plan „${raftTemplates.home.name}” spełnia te warunki. Kadłub musi być sprawny co najmniej w połowie, a zapas jedzenia wart ${VOYAGE.food} punktów sytości, z kompasem ${VOYAGE.foodWithCompass}. To ${Math.ceil(VOYAGE.food / items.cookedFish.restores!.hunger!)} gotowanych ryb, a z kompasem ${Math.ceil(VOYAGE.foodWithCompass / items.cookedFish.restores!.hunger!)}.</p>`;
+}
+
+function food(atlas: Atlas): string {
+  const list = itemIds.filter((id) => items[id].category === "food").sort((a, b) => (items[b].restores?.hunger ?? 0) - (items[a].restores?.hunger ?? 0)), sign = (value = 0) => (value ? `${value > 0 ? "+" : "−"}${Math.abs(value)}` : "0");
+  return `${table(["Jedzenie", "Sytość", "Napojenie", "Zdrowie", "Psuje się", "Skąd"], list.map((id) => { const { restores = {}, spoils, hearty } = items[id]; return [`<span id="rzecz-${id}">${items[id].icon} ${safe(items[id].name)}</span>${hearty ? " <small>rozgrzewa</small>" : ""}`, sign(restores.hunger), sign(restores.thirst), sign(restores.health), spoils ? "tak" : "nie", [...makersOf(id).map((one) => recipeLink(one)), ...sourcesOf(id, atlas).map(({ text }) => low(safe(text.split(":")[0]!)))].join(", ") || (id === "rawWater" ? "zbieracz deszczówki i studnia" : "nieudane gotowanie")]; }))}
+<ul><li><strong>Świeże jedzenie</strong> psuje się o świcie. W piwniczce każda sztuka ma ${CELLAR}% szans, że się zepsuje.</li><li><strong>Gotowanie na żywo.</strong> Przy ognisku i w kuchni sam wybierasz składniki. Zdjęte w najlepszej chwili dają więcej, a za późno zostają przypalone resztki.</li><li><strong>Ciepły posiłek</strong> („rozgrzewa”) sprawia, że stamina wraca szybciej.</li><li><strong>Woda.</strong> Surowa poi słabiej niż przegotowana. Zbieracz mieści ${COLLECTOR.holds} porcji, a studnia ${WELL.holds} i musi stać ${WELL.inland} m od morza.</li></ul>
+<h3>Grządki</h3>${table(["Roślina", "Dni", "Plon"], keys(crops).map((id) => [`${items[id].icon} ${crops[id].name}`, String(crops[id].days), `${crops[id].yields} szt.`]))}<p>Dzień liczy się w całości tylko na podlanej ziemi. Na suchej roślina rośnie o ${Math.round((1 - GROWTH.dry) * 100)}% wolniej, a kompost przyspiesza ją o ${GROWTH.compost * 100}%.</p>`;
+}
+
+function undergrounds(atlas: Atlas): string {
+  const about: Record<SiteKind, string> = {
+    cave: "Wchodzi się prosto z powierzchni.", temple: "Drzwi są na szczycie piramidy, a schody prowadzą w głąb.",
+    fort: `Lochy dzielą dwie bramy. ${locks[0]!.key} leży w gnieździe dzików, a ${low(locks[1]!.key)} za pierwszą bramą. Od środka bramę otwiera rygiel, więc nie da się tam utknąć.`,
+    bunker: "Ma dwa poziomy. Winda rusza po włączeniu generatora, a kanister paliwa leży obok niego. Drabina działa dopiero po odryglowaniu włazu od dołu.",
+  };
+  return `${each(keys(siteIcon), (kind) => `<h3>${siteIcon[kind]} ${{ cave: "Jaskinie", temple: "Świątynie", fort: "Forty", bunker: "Bunkry" }[kind]}</h3><p>${about[kind]}</p>${table(["Miejsce", "Gdzie", "Łupy", "Kto tam mieszka"], sites.flatMap((site, id) => {
+    if (site.kind !== kind) return [];
+    const { things, animals: beasts } = atlas.sites[id]!, loot = keys<NodeKind>(things).filter((one) => things[one]! >= 0.5 && !gatherNodes[one].page && !gatherNodes[one].hint && gatherNodes[one].key === undefined);
+    return [[`<span id="podziemia-${id}">${site.name}</span>`, place(site.zone), `${loot.map((one) => `${low(gatherNodes[one].name)} × ${Math.max(1, Math.round(things[one]!))}`).join(", ")}${site.tunnel ? `<br><em>Zalany tunel, ${site.tunnel.cells * TILE} m pod wodą. Za nim: ${nodeList(site.tunnel.loot)}.</em>` : ""}`, keys<CreatureId>(beasts).filter((one) => beasts[one]! >= 0.5).map((one) => `${creatures[one].icon} ${low(creatures[one].name)} × ${Math.round(beasts[one]!)}`).join(", ")]];
+  }))}`)}
+<ul><li><strong>Światło.</strong> Pochodnia pali się ${LIGHT.torch} minut na zegarze gry, a bateria w latarce ${LIGHT.battery}. Woda gasi pochodnię.</li><li><strong>Gniazdo.</strong> W jaskiniach, świątyniach i bunkrach leży w nim wskazówka: po jej znalezieniu gra pokazuje kierunek i odległość do skarbu.</li><li><strong>Puste miejsca.</strong> Zabrane łupy i pokonane potwory nie wracają.</li></ul>
+<h3>Zatopione wraki</h3><p>Wystarczy wypłynąć, popatrzeć w dół i płynąć. Wdech starcza na ${DIVE.lungs} s, butla na ${DIVE.tank} s, a z rurką oddycha się do ${DIVE.snorkel} m głębokości.</p>${table(["Wrak", "Gdzie", "Głębokość", "Skarb i ładunek", "Zagrożenia"], wrecks.map(({ name, island, depth }, id) => { const { treasure, loot, sharks, barracudas, morays, jellyfish } = cargo[id]!; return [name, islands[island]!.name, `${depth} m`, `<strong>${low(gatherNodes[treasure].name)}</strong>, ${nodeList(loot)}`, ([["rekin", sharks], ["barakuda", barracudas], ["murena", morays], ["meduza", jellyfish]] as const).filter(([, count]) => count).map(([kind, count]) => `${kind} × ${count}`).join(", ")]; }))}<p>Poza nimi nurkuje się w dowolnym miejscu morza. Na dnie są rafy, głazy, małże z perłami i małe wraki, o których nie mówi żadna boja.</p>`;
+}
+
+function beasts(atlas: Atlas): string {
+  const all = keys<CreatureId>(creatures), foes = all.filter((id) => creatures[id].threat), sea: Partial<Record<CreatureId, string>> = { reefShark: "morze, przy pływających wpław", dolphin: "morze, przy tratwie", manta: "morze, przy wrakach", seaTurtle: "morze, przy wrakach" };
+  const night = [...new Set(Object.values(nightAnimals))].map((id) => `${low(animals[id].name)} (rany ${animals[id].minDamage}-${animals[id].maxDamage})`).join(" i ");
+  return `<h3>Groźne</h3>${table(["Stworzenie", "Zdrowie", "Rany", "Jak je podejść", "Gdzie", "Zostawia"], foes.map((id) => { const { name, icon, threat } = creatures[id]; return [`${icon} ${name}`, String(threat!.health), `${threat!.minDamage}-${threat!.maxDamage}`, threat!.habit, sea[id] ?? haunts(id, atlas), threat!.loot.map((one) => `${low(items[one.id].name)} ${one.chance}%`).join(", ") || "nic"]; }))}
+<h3>Bezpieczne</h3><ul>${each(all.filter((id) => !creatures[id].threat), (id) => `<li><strong>${creatures[id].icon} ${creatures[id].name}.</strong> ${sea[id] ? `${sea[id]!.charAt(0).toUpperCase()}${sea[id]!.slice(1)}` : haunts(id, atlas)}.</li>`)}</ul>
+<h3>Pułapki i inne zagrożenia</h3><ul class="columns">${each(keys(hazards), (id) => `<li>${hazards[id].icon} ${hazards[id].name}: rany ${hazards[id].minDamage}-${hazards[id].maxDamage}</li>`)}</ul>
+<p>Nocą do śpiących podchodzi ${night}. Ognisko razem ze schronieniem chroni całkowicie, a w świetle lampy nie zaatakuje cię żadne zwierzę.</p>`;
+}
+
+function story(): string {
+  return `<div class="spoiler"><p><strong>Ta część zdradza całą fabułę.</strong> Fabuły nie trzeba kończyć, żeby wrócić do domu.</p></div>
+<h3>O co chodzi</h3><p>Na archipelag od wieków ktoś przypływa i nikt nie wraca. Przyczyną jest Serce Góry: kamień, który lud wysp trzymał w kraterze, żeby wulkan spał. Każda kolejna grupa zabierała go dalej od wulkanu, a wtedy góra się budziła i zmarli przestawali odpoczywać. Dlatego w podziemiach chodzą szkielety, mumie i zombi.</p>
+<h3>Jak przejść wątek</h3><ol class="steps"><li><h3>Znajdź dwa słowniki</h3><p>${pages.helenaBook.title}: ${pagePlace("helenaBook")}. ${pages.friarBook.title}: ${pagePlace("friarBook")}. Razem tłumaczą tablice wyspiarzy na polski.</p></li><li><h3>Zdobądź szyfr do sejfu</h3><p>Jest na stronie „${pages[HEART.code].title}”: ${pagePlace(HEART.code)}.</p></li><li><h3>Otwórz sejf</h3><p>${siteAt(HEART.site).name} (${islandOf(siteAt(HEART.site).zone)}), dolny poziom. W środku leży Serce Góry.</p></li><li><h3>Oddaj Serce górze</h3><p>Popłyń na ${islands[zoneAt(HEART.zone).island]!.name.replace("Wyspa", "Wyspę")}, wejdź na brzeg krateru na terenie ${zoneAt(HEART.zone).name} i wybierz „Oddaj Serce”. Zmarli w podziemiach zasypiają na zawsze, a napis na końcu gry o tym wspomina.</p></li></ol>
+<h3>Strony dziennika</h3><p>Możesz je zbierać w dowolnej kolejności. Tablice widać jako znaki, a listy po hiszpańsku, dopóki nie masz słowników.</p>${each(keys<ChapterId>(chapters), (id) => `<h4 class="chapter">${chapters[id].icon} ${chapters[id].name}</h4>${each(pageIds.filter((page) => pages[page].chapter === id), (page) => `<details id="strona-${page}"><summary><span>${pages[page].title}</span><em>${pagePlace(page)}</em></summary><blockquote>${safe(pages[page].text)}</blockquote></details>`)}`)}`;
+}
+
+const chapterList = [["maszt", "Ratunek"], ["mapa", "Gdzie co jest"], ["wytwarzanie", "Receptury"], ["zasoby", "Zasoby"], ["narzedzia", "Narzędzia"], ["budowle", "Budynki"], ["tratwy", "Tratwy"], ["jedzenie", "Jedzenie"], ["podziemia", "Podziemia i wraki"], ["stworzenia", "Stworzenia"], ["fabula", "Fabuła"]] as const;
+
+export function renderGuide(atlas: Atlas, version: string): string {
+  const day = CLOCK.dusk / 60 - CLOCK.dawn / 60, minutes = Math.round((24 * 60) / CLOCK.perSecond / 60);
+  return `<header><div class="title"><h1>Poradnik rozbitka</h1><p>Receptury, mapa i droga do domu w grze Wyspa Rozbitków. Dotknij terenu na mapie, żeby zobaczyć, co na nim znajdziesz.</p><p><a class="play" href="../">Zagraj</a></p></div>${map(atlas)}<div id="picked" aria-live="polite">${zoneCard(0, atlas).replace('id="teren-0"', "")}</div></header>
+<nav aria-label="Rozdziały"><div class="scroll">${each(chapterList, ([id, name]) => `<a href="#${id}">${name}</a>`)}</div></nav><main>
+${section("maszt", "Jak wezwać ratunek przez radio", `Główny cel gry: panel z akumulatorem, maszt i radiostacja, wszystko do ${POWER.reach} m od siebie.`, rescue(atlas))}
+${section("mapa", "Gdzie co jest", `Archipelag ma ${islands.length} wysp i ${zones.length} terenów. Wyspy, wraki i podziemia są w każdej grze na tych samych terenach, ale dokładne miejsce na terenie jest za każdym razem inne. Liczby to średnia z kilku światów.`, each(islands, ({ name, about }, island) => `<h3>${name}</h3><p>${about}</p><div class="zones">${each(zones.flatMap((zone, id) => (zone.island === island ? [id] : [])), (id) => zoneCard(id, atlas))}</div>`))}
+${section("wytwarzanie", "Wszystkie receptury", "Brakujące półprodukty gra dorabia sama, jeśli masz na nie surowce. Materiały ze skrzyń obok też się liczą.", crafting())}
+${section("zasoby", "Zasoby", "Skąd pochodzi każdy materiał i do czego służy.", resources(atlas))}
+${section("narzedzia", "Narzędzia i broń", "Narzędzie wystarczy mieć przy sobie. Broń i światło trzyma się w ręce, naraz jedną rzecz.", gear(atlas))}
+${section("budowle", "Budynki", "", structures())}
+${section("tratwy", "Pojazdy: tratwy", "", rafts())}
+${section("jedzenie", "Jedzenie i woda", `Doba trwa ${minutes} minut, a dzień ${day} godzin na zegarze gry, od ${CLOCK.dawn / 60}:00 do ${CLOCK.dusk / 60}:00. Głód i pragnienie rosną cały czas, a szybciej przy ciężkiej pracy.`, food(atlas))}
+${section("podziemia", "Podziemia i zatopione wraki", "Do środka po prostu się wchodzi. Weź światło, broń i coś do jedzenia.", undergrounds(atlas))}
+${section("stworzenia", "Stworzenia i zagrożenia", `Pogoda też szkodzi: ${low(weathers.storm.name)} zdarza się w ${weathers.storm.chance}% dni i bez dachu zabiera nocą ${weathers.storm.nightDamageWithoutShelter} zdrowia.`, beasts(atlas))}
+${section("fabula", "Fabuła: Serce Góry", "", story())}
+</main><footer><p>Poradnik powstaje z danych gry przy każdej publikacji. Wersja ${safe(version)}.</p><p><a href="../">Wróć do gry</a></p></footer>`;
+}

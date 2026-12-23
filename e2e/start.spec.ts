@@ -1774,3 +1774,24 @@ test("dwie tratwy łączy się w jedną, a po pokładzie chodzi się na morzu", 
   await expect(stroll).toContainText("Po pokładzie");
   expect(errors).toEqual([]);
 });
+
+test("poradnik ma mapę, wyszukiwarkę i mieści się na ekranie", async ({ page }, info) => {
+  const errors = collectErrors(page);
+  await page.goto("./poradnik/");
+  await expect(page.locator("h1")).toHaveText("Poradnik rozbitka");
+  await page.locator('#layers [data-layer="maszt"]').click();
+  await page.locator('.spot[data-zone="8"]').click();
+  await expect(page.locator("#picked")).toContainText("Zatoka Cieśli");
+  await expect(page.locator("#picked")).toContainText("segmenty masztu");
+  await page.locator("#find").fill("zagle");
+  await expect(page.locator("#found")).toContainText("Nic nie pasuje");
+  await page.locator("#find").fill("plotno");
+  await expect(page.locator("#recipes .recipe:visible").first()).toBeVisible();
+  // Odsyłacz do schowanej receptury ma ją odsłonić.
+  await page.locator('#maszt a[href="#przepis-axe"]').click();
+  await expect(page.locator("#przepis-axe")).toBeInViewport();
+  const wide = await page.evaluate(() => [...document.querySelectorAll("main *")].filter((one) => !one.closest(".scroll") && one.getBoundingClientRect().right > innerWidth + 1).length);
+  expect(wide).toBe(0);
+  await page.screenshot({ path: `test-results/poradnik-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});
