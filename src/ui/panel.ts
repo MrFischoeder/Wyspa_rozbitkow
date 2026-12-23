@@ -1,3 +1,5 @@
+import { chapters, pageIds, pages, type ChapterId } from "../game/data/story";
+import { readPage } from "../game/journal";
 import { items, type ItemId } from "../game/data/items";
 import { buildings, recipes, type Recipe, type RecipeId } from "../game/data/recipes";
 import { AT_ONCE, inBulk, mostTimes, planCraft, stationOf } from "../game/crafting";
@@ -89,7 +91,7 @@ export interface Panel {
 
 /** Radio nie ma własnej zakładki: otwiera się z plecaka albo przy radiostacji. */
 export type Opening = "wall" | "door" | "window";
-export type Tab = "craft" | "boats" | "bag" | "radio" | "cook";
+export type Tab = "craft" | "boats" | "bag" | "radio" | "cook" | "journal";
 const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["materials", "Materiały"], ["building", "Obóz"], ["stations", "Warsztaty"], ["storage", "Skrzynie i meble"], ["food", "Jedzenie"]];
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -378,7 +380,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   const show = (next: Tab) => { tab = next; asked = null; body.scrollTop = 0; draw(); };
   const drawBag = (s: GameState) => {
     drawHand(s);
-    body.append(row("📖", "Księga receptur", "Narzędzia, materiały, obóz i jedzenie.", [], [button("book", "Otwórz", () => show("craft"))]), row("📻", "Ratunek przez radio", "Zbuduj zasilanie, maszt i radiostację, a wezwiesz pomoc.", rescueNeeds(s), [button("rescue", "Otwórz", () => show("radio"))]));
+    body.append(row("📖", "Księga receptur", "Narzędzia, materiały, obóz i jedzenie.", [], [button("book", "Otwórz", () => show("craft"))]), row("📻", "Ratunek przez radio", "Zbuduj zasilanie, maszt i radiostację, a wezwiesz pomoc.", rescueNeeds(s), [button("rescue", "Otwórz", () => show("radio"))]), row("📜", "Dziennik", s.journal.length ? `Strony: ${s.journal.length} z ${pageIds.length}.${s.heart === "carried" ? " Masz przy sobie Serce Góry." : ""}` : "Tu trafią zapiski tych, którzy byli na wyspach przed tobą.", [], [button("journal", "Otwórz", () => show("journal"))]));
     drawStores(s);
     if (s.inventory.length === 0) body.append(make("p", "lead", "Nic nie masz przy sobie."));
     s.inventory.forEach(({ id, quantity, wear = 0 }, index) => {
@@ -395,13 +397,31 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     body.append(again);
   };
 
+  const ofBag = () => tab === "radio" || tab === "cook" || tab === "journal";
+  /** Dziennik: strony według ludzi, którzy byli tu przed graczem. Czego nie umie przeczytać, widzi jako znaki albo po hiszpańsku. */
+  const drawJournal = (s: GameState) => {
+    body.append(make("p", "lead", s.journal.length ? `Znalezione strony: ${s.journal.length} z ${pageIds.length}.` : "Na razie pusty. Ślady tych, którzy byli tu wcześniej, leżą na plażach, w świątyniach, w fortach, w bunkrach i pod wulkanem."));
+    if (s.heart) body.append(row("❤️‍🔥", "Serce Góry", s.heart === "carried" ? "Masz je przy sobie. Zanieś je na brzeg krateru na Wyspie Ognia i oddaj górze." : "Oddane górze. Zmarli odpoczywają.", [], []));
+    for (const id of Object.keys(chapters) as ChapterId[]) {
+      const found = pageIds.filter((page) => pages[page].chapter === id && s.journal.includes(page));
+      if (!found.length) continue;
+      body.append(make("h3", "", `${chapters[id].icon} ${chapters[id].name}`));
+      for (const page of found) {
+        const { language, text } = readPage(s, page), entry = make("article", "page", make("h4", "", pages[page].title), make("blockquote", language, text));
+        if (language === "spanish") entry.querySelector("blockquote")!.lang = "es";
+        if (language !== "polish") entry.append(make("p", "note", language === "signs" ? "Nieznane pismo. Ktoś musiał kiedyś spisać słownik tego języka." : "To po hiszpańsku. Przydałby się słownik hiszpańsko-polski."));
+        body.append(entry);
+      }
+    }
+  };
+
   function draw(): void {
     if (!state) return;
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.key : undefined, top = body.scrollTop;
-    for (const name of ["bag", "craft", "boats"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === (tab === "radio" || tab === "cook" ? "bag" : tab)));
-    body.setAttribute("aria-labelledby", `tab-${tab === "radio" || tab === "cook" ? "bag" : tab}`);
+    for (const name of ["bag", "craft", "boats"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === (ofBag() ? "bag" : tab)));
+    body.setAttribute("aria-labelledby", `tab-${ofBag() ? "bag" : tab}`);
     body.replaceChildren();
-    ({ craft: drawCraft, boats: drawBoats, bag: drawBag, radio: drawRadio, cook: drawCook })[tab](state);
+    ({ craft: drawCraft, boats: drawBoats, bag: drawBag, radio: drawRadio, cook: drawCook, journal: drawJournal })[tab](state);
     body.scrollTop = top;
     if (focused) body.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
   }

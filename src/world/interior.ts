@@ -1,3 +1,4 @@
+import { HEART, pages } from "../game/data/story";
 import type { HazardKind } from "../game/data/hazards";
 import type { NodeKind } from "../game/data/nodes";
 import type { LockId } from "../game/data/locks";
@@ -478,6 +479,14 @@ function arrange(interior: Interior): FieldItem[] {
       const [cell] = empty.splice(Math.floor(dice() * empty.length), 1), wall = around.find((d) => !interior.isLow(center({ i: cell!.i + d.i, j: cell!.j + d.j }))), p = center(cell!);
       items.push({ id: items.length, kind: "fuelDrum", x: p.x + (wall?.i ?? 0) * 1.2, z: p.z + (wall?.j ?? 0) * 1.2, y: FLOOR - drop, scale: 1, turn: dice() * Math.PI * 2, tint: dice(), radius: 0.45 });
     }
+  }
+  // Fabuła, zawsze na końcu: tablice, listy, meldunki i sejf z Sercem Góry, każde w wolnej kratce.
+  const tale = createRng(interior.seed * 31 + 97), told = [...Object.values(pages).filter((page) => page.site === site), ...(site === HEART.site ? [{ kind: "heartSafe", low: true, behind: undefined } as const] : [])];
+  for (const { kind: thing, low, behind } of told) {
+    const free = (cell: { i: number; j: number }, gap: number) => { const p = center(cell); return items.every((o) => Math.hypot(o.x - p.x, o.z - p.z) > gap); };
+    const possible: { i: number; j: number; exits: number }[] = low ? interior.basement!.cells.filter(({ i }) => i < -3).map((cell) => ({ ...cell, exits: around.filter((d) => interior.isLow(center({ i: cell.i + d.i, j: cell.j + d.j }))).length })) : cells.filter((cell) => cell.depth >= 4 * TILE && interior.vaultAt(center(cell)) === (behind ?? null));
+    const rolled = possible.map((cell) => ({ cell, roll: tale() })).sort((a, b) => Number(b.cell.exits === 1) - Number(a.cell.exits === 1) || a.roll - b.roll), place = [2.4, 1.9, 1.4].flatMap((gap) => rolled.find(({ cell }) => free(cell, gap)) ?? [])[0];
+    if (place) items.push({ id: items.length, kind: thing, ...center(place.cell), y: low ? FLOOR - interior.basement!.drop : FLOOR, scale: 1, turn: tale() * Math.PI * 2, tint: tale(), radius: 0.4 });
   }
   return items;
 }

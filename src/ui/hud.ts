@@ -1,3 +1,4 @@
+import { pages } from "../game/data/story";
 import { locks } from "../game/data/locks";
 import { creatures, type CreatureId } from "../game/data/creatures";
 import { crops } from "../game/data/crops";
@@ -37,6 +38,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsSmokehouse: "Stań przy wędzarni.",
   needsForge: "Stań przy kuźni.",
   needsRefinery: "Stań przy rafinerii.",
+  needsCode: "Sejf ma zamek szyfrowy. Szyfr zna wojsko, poszukaj go w papierach z bunkrów.",
   needsPot: "Potrzebne jest gliniane naczynie. Wypalisz je w piecu.",
   needsSpear: "Tej ryby nie złapiesz ręką. Potrzebna jest włócznia.",
   needsPliers: "Potrzebne są szczypce. Są w skrzynkach z narzędziami przy wrakach.",
@@ -97,6 +99,10 @@ export function describe(event: GameEvent): string | null {
   switch (event.type) {
     case "actionRejected": return rejections[event.reason] ?? null;
     case "hintFound": return "📜 W gnieździe leży strzęp planu! Na górze ekranu widać teraz, gdzie jest skarb.";
+    case "pageFound": return `📜 ${pages[event.page].title}. Przeczytasz to w dzienniku, w plecaku.`;
+    case "tabletsRead": return "📚 Dwa słowniki pasują do siebie! Tablice wysp da się teraz przeczytać po polsku.";
+    case "heartFound": return "❤️‍🔥 Serce Góry! Jest ciepłe i bije. Jego miejsce jest w kraterze wulkanu.";
+    case "heartReturned": return "🌋 Serce wpada w ogień, a ziemia cichnie. Zmarli w podziemiach zasypiają na zawsze.";
     case "keyFound": return `${locks[event.lock]!.icon} ${locks[event.lock]!.key}! Poszukaj w tych lochach bramy, do której pasuje.`;
     case "gateOpened": return `🔓 Otwarte: ${locks[event.lock]!.gate.toLowerCase()}.`;
     case "generatorStarted": return "⚙️ Generator ruszył. Winda ma prąd!";

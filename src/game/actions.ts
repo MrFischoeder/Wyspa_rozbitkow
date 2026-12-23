@@ -1,3 +1,4 @@
+import { safeProblem, takeHeart, takePage } from "./journal";
 import { takeHint, takeKey } from "./locks";
 import { knows } from "./milestones";
 import { DARK, DIVE, DRINK_THIRST, LIGHT, PADDLE, POT_WATER, WORK, STAMINA } from "./data/balance";
@@ -104,7 +105,7 @@ const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampf
 
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
-  const { work, effort, gives, min, max, chance: percent, regrowDays, needs, extra, all, leaves, key: lock, hint } = gatherNodes[node.kind];
+  const { work, effort, gives, min, max, chance: percent, regrowDays, needs, extra, all, leaves, key: lock, hint, page, heart } = gatherNodes[node.kind];
   return takeTurn(state, { work, effort, underwater: true }, (turn) => {
     const key = keyOf(state, node), taken = turn.state.gathered[key] ?? [];
     if (taken.includes(node.id)) return "alreadyGathered";
@@ -131,6 +132,16 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     if (hint) {
       turn.state.gathered[key] = [...taken, node.id];
       return takeHint(turn);
+    }
+    if (page) {
+      turn.state.gathered[key] = [...taken, node.id];
+      return takePage(turn, node.kind, node.zone ?? state.zone);
+    }
+    if (heart) {
+      const locked = safeProblem(state);
+      if (locked) return locked;
+      turn.state.gathered[key] = [...taken, node.id];
+      return takeHeart(turn);
     }
     if (all) {
       // Wszystko albo nic: gdy nie ma miejsca na całość, skrzynka czeka.

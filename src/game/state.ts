@@ -7,6 +7,7 @@ import type { ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
 import type { StoreKind } from "./data/stores";
 import type { WeatherId } from "./data/weather";
+import type { PageId } from "./data/story";
 import { zones } from "./data/zones";
 import type { EdgeKind } from "./plan";
 import type { TopKind } from "./raftPlan";
@@ -203,6 +204,10 @@ export interface GameState {
   stores: Store[];
   /** Pociski i rzucona broń, które leżą na ziemi. */
   dropped: Dropped[];
+  /** Znalezione strony dziennika, w kolejności znajdowania. */
+  journal: PageId[];
+  /** Serce Góry: przy graczu albo oddane górze. Brak oznacza, że leży w sejfie. */
+  heart?: "carried" | "returned";
   /** Ilu rozbitków zginęło już przed obecnym. Brak oznacza, że śmierć kończy grę. */
   heirs?: number;
   /** Ile minut działa jeszcze ciepły posiłek. */
@@ -252,6 +257,7 @@ export function newGame(seed: number): GameState {
     houses: [],
     stores: [],
     dropped: [],
+    journal: [],
     stats: { itemsCrafted: 0, distanceTraveled: 0, foodEaten: 0 },
   };
 }

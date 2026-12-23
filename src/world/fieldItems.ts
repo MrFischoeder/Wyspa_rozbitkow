@@ -1,3 +1,4 @@
+import { pages } from "../game/data/story";
 import type { HazardKind } from "../game/data/hazards";
 import { hulks, isHulk, isStranded, type HulkKind } from "../game/data/hulks";
 import type { NodeKind } from "../game/data/nodes";
@@ -292,6 +293,8 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
     for (const o of spots) { add("moai", o, 0.95 + sea() * 0.4, 0.85); items.at(-1)!.turn = turn + (sea() - 0.5) * 0.16; }
     break;
   }
+  // Fabuła: walizka Heleny leży na plaży, a jej obozy stoją w górach i u stóp wulkanu.
+  for (const { kind, zone: home } of Object.values(pages)) if (home === zone) late(kind, 1, 0, kind === "fieldNotes" ? 0.9 : 0.4, 2.4, kind === "helenaCase" ? ashore : (p) => roomy(p) && shore(p) > 24 && shore(p) < 90);
   return items;
 }
 
@@ -313,7 +316,7 @@ export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | nu
 const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "acacia", "mangrove", "pine", "deadTree", "giantMushroom", "obsidianRock", "oreVein", "glowcap", "vent", "lava", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
-  "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai",
+  "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

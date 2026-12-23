@@ -7,6 +7,8 @@ import type { StoreKind } from "./stores";
 export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "pine" | "deadTree" | "giantMushroom" | "obsidianRock" | "oreVein" | "glowcap" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
   // Tylko we wnętrzach.
   | "sailRoll" | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker" | "motor" | "batteryBox" | "cableDrum" | "ironKey" | "captainKey" | "nest" | "oilSeep" | "washedCan" | "fuelDrum"
+  // Fabuła: strony dziennika i sejf z Sercem Góry.
+  | "helenaCase" | "tablet" | "friarBook" | "letter" | "report" | "fieldNotes" | "heartSafe"
   // Przy wrakach na lądzie.
   | "suitcase" | "shipBox"
   // Leżą i rosną na ziemi.
@@ -32,6 +34,10 @@ export interface GatherNode {
   hint?: true;
   /** Klucz do bramy w tych samych lochach. Nic nie trafia do plecaka. */
   key?: LockId;
+  /** Strona dziennika. Która, mówi miejsce, patrz `story.ts`. */
+  page?: true;
+  /** Sejf z Sercem Góry. */
+  heart?: true;
   /** Gracz dostaje po jednej sztuce wszystkiego z listy, a nie jedną wylosowaną. */
   all?: true;
   min: number;
@@ -110,6 +116,13 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   nest: { name: "Gniazdo", action: "Przeszukaj", work: 12, effort: "light", gives: [], hint: true, min: 1, max: 1 },
   ironKey: { name: "Gniazdo", action: "Przeszukaj", work: 12, effort: "light", gives: [], key: 0, min: 1, max: 1 },
   captainKey: { name: "Klucz kapitana", action: "Weź", work: 3, effort: "light", gives: [], key: 1, min: 1, max: 1 },
+  helenaCase: { name: "Walizka z inicjałami H. W.", action: "Otwórz", work: 10, effort: "light", gives: [], page: true, min: 1, max: 1 },
+  tablet: { name: "Kamienna tablica", action: "Odrysuj", work: 15, effort: "light", gives: [], page: true, min: 1, max: 1 },
+  friarBook: { name: "Księga zakonnika", action: "Zabierz", work: 5, effort: "light", gives: [], page: true, min: 1, max: 1 },
+  letter: { name: "Stary list", action: "Zabierz", work: 5, effort: "light", gives: [], page: true, min: 1, max: 1 },
+  report: { name: "Wojskowe papiery", action: "Zabierz", work: 5, effort: "light", gives: [], page: true, min: 1, max: 1 },
+  fieldNotes: { name: "Obóz Heleny", action: "Przeszukaj", work: 12, effort: "light", gives: [], page: true, min: 1, max: 1 },
+  heartSafe: { name: "Sejf", action: "Otwórz", work: 20, effort: "light", gives: [], heart: true, min: 1, max: 1 },
   cableDrum: { name: "Bęben z kablem", action: "Odwiń", work: 25, effort: "light", gives: ["cable"], min: 2, max: 2 },
   batteryBox: { name: "Pudło baterii", action: "Otwórz", work: 5, effort: "light", gives: ["battery"], min: 2, max: 3 },
   suitcase: { name: "Walizka", action: "Przeszukaj", work: 10, effort: "light", gives: ["medkit", "torch", "rope", "water"], min: 1, max: 1 },

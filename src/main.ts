@@ -11,6 +11,7 @@ import { islands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones
 import { isDiveSpot, isOpenSea, openSeaAt, openSeaCenter, spotName, wreckAt, wreckKey } from "./game/data/wrecks";
 import { BUNKER_WORK, isRunning, isUnbolted, openHatch, startGenerator } from "./game/bunker";
 import { heirsAllowed, nextCastaway } from "./game/castaway";
+import { HEART_WORK, isAtRest, returnHeart, truth } from "./game/journal";
 import { hasHint, hasKey, isUnlocked, unlock, UNLOCK_WORK } from "./game/locks";
 import { locks, type LockId } from "./game/data/locks";
 import { climbAboard, dive, holdBreath, swim } from "./game/diving";
@@ -53,7 +54,7 @@ import { raftSheets } from "./ui/raftSheet";
 import type { SiteProblem } from "./world/home";
 import { clearRuins } from "./world/relocate";
 import { beforeDoor, doorwaysOf, goesIn, goesOut, interiorBelow, moveBelow } from "./world/doors";
-import { createLand, depthInZone, WADE_DEPTH } from "./world/field";
+import { createLand, depthInZone, VOLCANO, WADE_DEPTH } from "./world/field";
 import { hulkName, isHulk, isStranded } from "./game/data/hulks";
 import { hostOf, idInZone, scatterField, worldId, zoneOf, type FieldItem } from "./world/fieldItems";
 import { createFieldView, type World } from "./world/fieldView";
@@ -309,7 +310,7 @@ function start(): void {
     if (world.field.place === "land") herd = wildlife;
     else if (world.field.place === "site") {
       const { field, walker } = world;
-      inmates = spawnInside(field);
+      inmates = spawnInside(field).filter(({ kind }) => !isAtRest(state, kind));
       invite(inmates);
       herd = createHerd(walker, (p) => field.heightAt(p.x, p.z) > (field.waterAt?.(p.x, p.z) ?? 0) + 0.2, field.seed, inmates);
     } else herd = null;
@@ -426,7 +427,7 @@ function start(): void {
       element("again").textContent = heir ? "Obudź się jako kolejny rozbitek" : "Zacznij od nowa";
       element("end-title").textContent = won ? (result.events.some((e) => e.type === "gameWon" && e.by === "radio") ? "Ratunek! Wracasz do domu" : "Udało się! Wracasz do domu") : "Nie udało się przetrwać";
       element("end-text").textContent = won
-        ? `${result.events.some((e) => e.type === "gameWon" && e.by === "radio") ? "Helikopter zabiera cię" : "Odpływasz"} z archipelagu w ${state.day}. dniu.\nOdkryte wyspy: ${islands.filter((_, island) => zones.some((zone, id) => zone.island === island && state.discovered[id])).length} z ${islands.length}.\nWykonane rzeczy: ${itemsCrafted}. Odkryte okolice: ${state.discovered.filter(Boolean).length} z ${zones.length}.${countItem(state, "gold") > 0 ? `\nWyłowiony skarb: 🪙 ${countItem(state, "gold")} monet.` : ""}`
+        ? `${result.events.some((e) => e.type === "gameWon" && e.by === "radio") ? "Helikopter zabiera cię" : "Odpływasz"} z archipelagu w ${state.day}. dniu.\nOdkryte wyspy: ${islands.filter((_, island) => zones.some((zone, id) => zone.island === island && state.discovered[id])).length} z ${islands.length}.\nWykonane rzeczy: ${itemsCrafted}. Odkryte okolice: ${state.discovered.filter(Boolean).length} z ${zones.length}.${countItem(state, "gold") > 0 ? `\nWyłowiony skarb: 🪙 ${countItem(state, "gold")} monet.` : ""}${truth(state) ? `\n${truth(state)}` : ""}`
         : `Twoja przygoda skończyła się w ${state.day}. dniu.${loss ? `\nPrzyczyna: ${causes[loss.cause]}.` : ""}${heir ? `\nMorze wyrzuca na plażę kolejną osobę.${heir.stores.length > state.stores.length ? ` ${stores.bundle.icon} Twoje rzeczy czekają ${state.site !== null ? "przed wejściem do podziemi" : state.sailing !== null || state.swimming ? "na brzegu" : "tam, gdzie leżysz"}.` : ""}` : ""}`;
       element("end").hidden = false;
       element("again").focus();
@@ -631,6 +632,11 @@ function start(): void {
   async function tie(): Promise<void> {
     const result = await toil("Wiążesz linę…", TOW.work, () => hitch(state), boatNearby(state)?.boat ?? player, true);
     if (result && apply(result)) showCamp();
+  }
+  /** Oddaje Serce Góry kraterowi, przy którym stoi gracz. */
+  async function giveBack(crater: Point): Promise<void> {
+    const result = await toil("Oddajesz Serce górze…", HEART_WORK, () => returnHeart(state), crater);
+    if (result && apply(result)) hud.flash();
   }
   /** Łączy tratwę obok z drugą, o ile na dostawiony pokład jest miejsce. */
   async function connect(): Promise<void> {
@@ -1472,6 +1478,9 @@ function start(): void {
   /** Praca przy budowli, obok której stoi gracz. */
   const findErrand = (): { verb: string; detail: string; run: () => void } | null => {
     if (state.site !== null) return findMachine();
+    // Serce Góry wrzuca się z brzegu krateru.
+    const lava = isles.fields[state.zone]!.lava;
+    if (state.heart === "carried" && lava && distanceTo(lava) < VOLCANO.rim + 8) return { verb: "Oddaj Serce", detail: "Wrzuć kamień do krateru", run: () => void giveBack(lava) };
     const ladder = ladderHere(), byLadder = ladder && { verb: ladder.up ? "Wejdź" : "Zejdź", detail: `Na ${levelNames[ladder.level].toLowerCase()}`, run: () => climb(ladder.level) };
     if (byLadder && ladder.away < 0.75) return byLadder;
     const box = containersNearby(state).find(({ ref }) => {

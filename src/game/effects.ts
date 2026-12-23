@@ -1,3 +1,4 @@
+import type { PageId } from "./data/story";
 import type { MilestoneId } from "./data/milestones";
 import type { CropId } from "./data/crops";
 import { BUNK, CAMP_RANGE, CLOCK, MAX_STAT, SLOTS } from "./data/balance";
@@ -23,7 +24,7 @@ export type Rejection =
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
-  | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "noFuel" | "liftDead" | "hatchBolted" | "needsKey" | "swimming" | "cantHold" | "unknownRecipe"
+  | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "noFuel" | "liftDead" | "hatchBolted" | "needsKey" | "needsCode" | "swimming" | "cantHold" | "unknownRecipe"
   | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse";
 
 export type DamageCause = HazardKind | CreatureId | "dark" | "sea" | "drowning" | "worn" | "animal" | "storm" | "hunger" | "thirst";
@@ -36,7 +37,8 @@ export type GameEvent =
   | { type: "siteEntered"; site: number }
   | { type: "siteLeft"; site: number }
   | { type: "keyFound" | "gateOpened"; lock: LockId }
-  | { type: "generatorStarted" | "hatchOpened" | "hintFound" }
+  | { type: "generatorStarted" | "hatchOpened" | "hintFound" | "tabletsRead" | "heartFound" | "heartReturned" }
+  | { type: "pageFound"; page: PageId }
   /** Zapala się następna pochodnia. */
   | { type: "torchLit"; left: number }
   | { type: "batteryLoaded"; left: number }

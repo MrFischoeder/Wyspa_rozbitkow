@@ -859,6 +859,45 @@ test("gniazdo w świątyni: wskazówka prowadzi do skarbu", async ({ page }, inf
   expect(errors).toEqual([]);
 });
 
+/** Miejsce obok rzeczy, z którego sięga do niej gracz. */
+const beside = (ground: Parameters<typeof createWalker>[0], things: Parameters<typeof createWalker>[1], thing: { id: number; x: number; z: number }) => {
+  const walker = createWalker(ground, things);
+  return Array.from({ length: 24 }, (_, i) => ({ x: thing.x + Math.sin(i / 3.8) * 1.6, z: thing.z + Math.cos(i / 3.8) * 1.6 })).find((p) => walker.nearest(p)?.id === thing.id && ground.margin(p) > 0.5 && !walker.hazardAt(p))!;
+};
+const facing = (from: { x: number; z: number }, to: { x: number; z: number }) => (Math.atan2(from.x - to.x, from.z - to.z) * 180) / Math.PI;
+
+test("fabuła: tablica trafia do dziennika jako nieznane znaki", async ({ page }, info) => {
+  const errors = collectErrors(page), maze = createInterior(7, 1), things = furnish(maze), tablet = things.find((o) => o.kind === "tablet")!, spot = beside(maze, things, tablet);
+  await open(page, `&miejsce=1&x=${spot.x}&z=${spot.z}&kat=${facing(spot, tablet)}&spokoj`);
+  await expect(page.locator("#action")).toContainText("Kamienna tablica");
+  await page.screenshot({ path: `test-results/tablica-${info.project.name}.png` });
+  await page.locator("#action").click();
+  await expect(page.locator("#log")).toContainText("Tablica o Sercu", { timeout: 60_000 });
+  await page.locator("#bag-open").click();
+  await page.locator('[data-key="journal"]').click();
+  await expect(page.locator("#panel-body blockquote")).toHaveClass("signs");
+  await expect(page.locator("#panel-body")).toContainText("Nieznane pismo");
+  expect(errors).toEqual([]);
+});
+
+test("fabuła: Serce wraca do krateru, a dziennik da się przeczytać", async ({ page }, info) => {
+  const errors = collectErrors(page), said = await recordLog(page), lava = field.fields[17]!.lava!, walker = createWalker(field, scatterField(field, 17));
+  const rim = Array.from({ length: 48 }, (_, i) => ({ x: lava.x + Math.sin(i / 7.6) * 30, z: lava.z + Math.cos(i / 7.6) * 30 })).find((p) => !walker.nearest(p) && !walker.hazardAt(p) && walker.clearLine(p, { x: p.x + 0.5, z: p.z }))!;
+  await resume(page, { zone: 17, position: rim, journal: ["tablet1", "letter1", "report2", "helenaBook", "friarBook"], heart: "carried", discovered: zones.map(() => true) });
+  await page.locator("#bag-open").click();
+  await page.locator('[data-key="journal"]').click();
+  await expect(page.locator("#panel-body")).toContainText("Góra ma serce z kamienia");
+  await expect(page.locator("#panel-body .signs, #panel-body .spanish")).toHaveCount(0);
+  await page.screenshot({ path: `test-results/dziennik-${info.project.name}.png` });
+  await page.locator("#panel-close").click();
+  await expect(page.locator("#action")).toContainText("Oddaj Serce");
+  await page.screenshot({ path: `test-results/krater-${info.project.name}.png` });
+  await page.locator("#action").click();
+  await expect.poll(said, { timeout: 60_000 }).toContain("Serce wpada w ogień");
+  await expect(page.locator("#action")).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test("nocny atak w ciemnym labiryncie", async ({ page }, info) => {
   const errors = collectErrors(page);
   const night: Partial<GameState> = { site: 0, position: interiorBelow(field, 0).start, minute: 1180, weather: "sunny", inventory: [] };

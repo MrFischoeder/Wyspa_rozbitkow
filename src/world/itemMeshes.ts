@@ -1,3 +1,4 @@
+import { createCamp, createHeartSafe, createLetter, createOldBook, createReport, createStoryCase, createTablet } from "../models/story";
 import { createCableDrum, createKeyStand, createNest } from "../models/machines";
 import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
 import { createBoulder, createChest, createClayPit, createCoconut, createDriftwood, createStickPile, createFishSchool, createRock, createClam, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
@@ -98,6 +99,13 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   barrel: () => [{ near: createBarrel(), range: 60 }],
   strongbox: () => [{ near: createStrongbox(), range: 60 }],
   crate: () => [{ near: createCrate(), range: 60 }],
+  helenaCase: () => [{ near: createStoryCase(), range: 90 }],
+  fieldNotes: () => [{ near: createCamp(), range: 160 }],
+  tablet: () => [{ near: createTablet(), range: 45 }],
+  friarBook: () => [{ near: createOldBook(), range: 45 }],
+  letter: () => [{ near: createLetter(), range: 45 }],
+  report: () => [{ near: createReport(), range: 45 }],
+  heartSafe: () => [{ near: createHeartSafe(), range: 45 }],
   nest: () => [{ near: createNest(null), range: 45 }],
   ironKey: () => [{ near: createNest(palette.concrete), range: 45 }],
   captainKey: () => [{ near: createKeyStand(palette.gold), range: 45 }],
@@ -155,7 +163,7 @@ export function itemTint({ kind, tint }: FieldItem, color: Color): Color {
   return color.setScalar(0.85 + tint * 0.3);
 }
 
-interface Batch { items: FieldItem[]; matrices: Float32Array; tints: Float32Array; near: InstancedMesh; far: InstancedMesh | null; range: number }
+interface Batch { items: FieldItem[]; matrices: Float32Array; tints: Float32Array; near: InstancedMesh; far: InstancedMesh | null; range: number; shadow: boolean }
 
 export interface ItemMeshes {
   object: Group;
@@ -202,7 +210,7 @@ export function createItemMeshes(items: readonly FieldItem[], gathered: Readonly
       const mine = all.filter((o) => o.id % variants.length === variant);
       if (mine.length === 0) return;
       const batch: Batch = {
-        items: mine, range: model.range, matrices: new Float32Array(mine.length * 16), tints: new Float32Array(mine.length * 3),
+        items: mine, range: model.range, shadow: !shadowless.has(kind), matrices: new Float32Array(mine.length * 16), tints: new Float32Array(mine.length * 3),
         near: instanced(model.near, mine.length, !shadowless.has(kind)), far: model.far ? instanced(model.far, mine.length, false) : null,
       };
       mine.forEach((item, i) => {
@@ -236,16 +244,19 @@ export function createItemMeshes(items: readonly FieldItem[], gathered: Readonly
       const flat = Math.hypot(forward.x, forward.z) || 1, fx = forward.x / flat, fz = forward.z / flat, limit = Math.cos(Math.min(Math.PI, halfAngle));
       for (const batch of batches) {
         batch.near.count = 0;
+        let close = false;
         if (batch.far) batch.far.count = 0;
         batch.items.forEach((item, i) => {
           if (removed.has(item.id)) return;
           const distance = Math.hypot(item.x - player.x, item.z - player.z);
           if (distance > batch.range) return;
           // Wszystko blisko gracza rysujemy zawsze, bo rzuca cień nawet spoza kadru.
-          if (distance < NEAR) return push(batch.near, batch, i);
+          if (distance < NEAR) { close = true; return push(batch.near, batch, i); }
           const dx = item.x - camera.x, dz = item.z - camera.z;
           if ((dx * fx + dz * fz) / Math.hypot(dx, dz) > limit) push(batch.far ?? batch.near, batch, i);
         });
+        // Cień z daleka i tak nie sięga kadru, więc nie rysujemy go na darmo.
+        batch.near.castShadow = batch.shadow && close;
         for (const mesh of [batch.near, batch.far]) {
           if (!mesh) continue;
           // Do karty wysyłamy tylko użytą część bufora.
