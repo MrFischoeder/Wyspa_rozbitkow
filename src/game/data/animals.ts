@@ -17,7 +17,7 @@ export const animals: Record<AnimalId, Animal> = {
 };
 
 /** Kto grasuje nocą w danym miejscu. */
-export const nightAnimals: Record<BiomeId, AnimalId> = { beach: "boar", jungle: "panther" };
+export const nightAnimals: Record<BiomeId, AnimalId> = { beach: "boar", savanna: "boar", hills: "boar", swamp: "boar", jungle: "panther", mountains: "panther", volcano: "panther", glowwood: "panther" };
 
 /** Mnożniki ochrony. Ognisko razem ze schronieniem chroni całkowicie. */
 export const PROTECTION = {

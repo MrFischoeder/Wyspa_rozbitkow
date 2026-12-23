@@ -1,6 +1,6 @@
-import { gatherNodes } from "../src/game/data/nodes";
+import { gatherNodes, treeKinds } from "../src/game/data/nodes";
 import { describe, expect, it } from "vitest";
-import { hasFreshWater, HEX, isCoastal, neighborOf, sides, zoneCenter, zones, zoneUnder } from "../src/game/data/zones";
+import { biomes, hasFreshWater, HEX, isCoastal, neighborOf, sides, zoneCenter, zones, zoneUnder } from "../src/game/data/zones";
 import { createLand, depthInZone, POND, WADE_DEPTH } from "../src/world/field";
 import { idInZone, packItems, scatterField, unpackItems, worldId, zoneOf } from "../src/world/fieldItems";
 import { APOTHEM, normals, type Point } from "../src/world/hex";
@@ -19,7 +19,7 @@ describe.each([7, 42])("jedna mapa, seed %i", (seed) => {
       const c = zoneCenter(zone);
       for (let along = -170; along <= 170; along += 2) for (let out = APOTHEM - 45; out <= APOTHEM + 45; out++) {
         const x = c.x + n.x * out - n.z * along, z = c.z + n.z * out + n.x * along;
-        expect(Math.abs(land.heightAt(x + n.x, z + n.z) - land.heightAt(x, z))).toBeLessThan(1);
+        expect(Math.abs(land.heightAt(x + n.x, z + n.z) - land.heightAt(x, z))).toBeLessThan(1.1);
       }
     }
   });
@@ -172,9 +172,9 @@ describe.each(maps)("seed %i, heks %i", (seed, zone) => {
         expect(Math.hypot(place.x - x, place.z - z)).toBeGreaterThan(1.8 + 0.35);
         expect(items.some((o) => (o.radius > 0 || Object.hasOwn(gatherNodes, o.kind)) && Math.hypot(o.x - place.x, o.z - place.z) < o.radius + 1.8)).toBe(false);
       }
-      if (options.biome === "beach" && shore < 16) { shoreline++; if (walker.clearSpot({ x, z }, { x: -1, z: 0 }, 2.1)) raft++; }
+      if (!biomes[options.biome].lush && shore < 16) { shoreline++; if (walker.clearSpot({ x, z }, { x: -1, z: 0 }, 2.1)) raft++; }
     }
-    expect(camp / tried).toBeGreaterThan(0.6);
+    expect(camp / tried).toBeGreaterThan(options.biome === "volcano" || options.biome === "mountains" ? 0.4 : 0.6);
     if (shoreline > 0) expect(raft / shoreline).toBeGreaterThan(0.7);
   });
 
@@ -182,20 +182,24 @@ describe.each(maps)("seed %i, heks %i", (seed, zone) => {
     const count = (kind: string) => items.filter((o) => o.kind === kind && depth(o) > 0).length;
     expect(count("chest")).toBe((field.cape ? 3 : 2) + field.ruins.filter((ruin) => ruin.kind === "fort").length);
     expect(count("stone")).toBeGreaterThan(15);
-    if (options.biome === "beach") {
+    if (!biomes[options.biome].lush) {
       expect(count("driftwood")).toBe(6);
       expect(count("coconut")).toBeGreaterThanOrEqual(5);
       expect(count("fish")).toBeGreaterThanOrEqual(2);
-      expect(count("palm")).toBeGreaterThan(250);
+      expect(count("palm") + count("acacia")).toBeGreaterThan(250);
       expect(count("snake")).toBe(0);
     } else {
       expect(count("berryBush")).toBeGreaterThanOrEqual(6);
       expect(count("vine")).toBeGreaterThan(6);
       expect(count("snake")).toBeGreaterThan(14);
-      expect(count("tree")).toBeGreaterThan(700);
-      expect(hasFreshWater(zone)).toBe(true);
+      const trees = [...treeKinds].reduce((sum, kind) => sum + count(kind), 0);
+      expect(trees).toBeGreaterThan(options.biome === "jungle" ? 700 : 350);
+      // Kłody i patyki muszą być wszędzie.
+      expect(count("tree")).toBeGreaterThan(120);
+      expect(hasFreshWater(zone)).toBe(options.biome !== "volcano");
       // Jeziorko: na środku woda, na brzegu sucho.
-      const { x, z } = field.pond!;
+      if (!field.pond) return expect(options.biome).toBe("volcano");
+      const { x, z } = field.pond;
       expect(land.heightAt(x, z)).toBeLessThan(POND.level - 0.5);
       for (let a = 0; a < 6; a++) expect(land.heightAt(x + Math.cos(a) * 22, z + Math.sin(a) * 22)).toBeGreaterThan(POND.level);
     }

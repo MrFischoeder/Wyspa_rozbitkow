@@ -101,6 +101,41 @@ export const habitats: Record<BiomeId, readonly Habitat[]> = {
     { kind: "monkey", groups: 6, size: [2, 3], shore: [15, 1000] },
     { kind: "wildBoar", groups: 4, size: [1, 1], shore: [15, 1000] },
   ],
+  // Na bagnach krokodyle leżą wszędzie, nie tylko nad jeziorkiem.
+  swamp: [
+    { kind: "crocodile", groups: 6, size: [1, 1], shore: [45, 1000] },
+    { kind: "monitor", groups: 5, size: [1, 1], shore: [15, 1000] },
+    { kind: "parrot", groups: 5, size: [2, 3], shore: [15, 1000] },
+    { kind: "capybara", groups: 7, size: [2, 4], shore: [15, 1000] },
+  ],
+  savanna: [
+    { kind: "capybara", groups: 5, size: [4, 7], shore: [30, 1000] },
+    { kind: "wildBoar", groups: 3, size: [1, 2], shore: [35, 1000] },
+    { kind: "monitor", groups: 3, size: [1, 1], shore: [18, 1000] },
+    { kind: "parrot", groups: 4, size: [2, 4], shore: [25, 1000] },
+    { kind: "crab", groups: 5, size: [2, 4], shore: [3, 22] },
+  ],
+  hills: [
+    { kind: "capybara", groups: 5, size: [2, 4], shore: [15, 1000] },
+    { kind: "parrot", groups: 7, size: [2, 4], shore: [15, 1000] },
+    { kind: "wildBoar", groups: 3, size: [1, 2], shore: [25, 1000] },
+    { kind: "turtle", groups: 3, size: [1, 2], shore: [4, 26] },
+  ],
+  mountains: [
+    { kind: "jaguar", groups: 4, size: [1, 1], shore: [40, 1000] },
+    { kind: "monitor", groups: 5, size: [1, 1], shore: [20, 1000] },
+    { kind: "parrot", groups: 9, size: [2, 4], shore: [15, 1000] },
+  ],
+  volcano: [
+    { kind: "monitor", groups: 9, size: [1, 2], shore: [20, 1000] },
+    { kind: "crab", groups: 9, size: [2, 4], shore: [3, 22] },
+  ],
+  glowwood: [
+    { kind: "giantSpider", groups: 5, size: [1, 1], shore: [35, 1000] },
+    { kind: "bat", groups: 5, size: [1, 2], shore: [30, 1000] },
+    { kind: "monkey", groups: 6, size: [2, 3], shore: [15, 1000] },
+    { kind: "turtle", groups: 4, size: [1, 2], shore: [4, 40] },
+  ],
 };
 /** Jaguary mieszkają tylko na dalszych wyspach, krokodyle nad jeziorkami, a plaża startowa jest bezpieczna. */
 export const JAGUARS = 2;

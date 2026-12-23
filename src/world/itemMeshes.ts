@@ -9,6 +9,8 @@ import { createAirRack, createBuoy, createCoral, createDivingGear, createFunnel,
 import { TRUNK, VINE_ARM } from "./boughs";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
+import { treeKinds } from "../game/data/nodes";
+import { createAcacia, createDeadTree, createFarAcacia, createFarDeadTree, createFarMangrove, createFarMushroom, createFarPine, createGiantMushroom, createGlowcap, createMangrove, createObsidianRock, createOreVein, createPine, createVent } from "../models/biomes";
 import { palette } from "./palette";
 
 export interface Model { near: BufferGeometry; far?: BufferGeometry; /** Dalej niż tyle metrów rzecz znika. */ range: number }
@@ -24,6 +26,16 @@ export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "flowers", "k
 export const itemModels: Record<ItemKind, () => Model[]> = {
   palm: () => [{ height: 2.9, bend: 0.8, seed: 1 }, { height: 3.5, bend: 0.4, seed: 2 }].map((p) => ({ near: createPalm(p), far: createFarPalm(p), range: Infinity })),
   tree: () => [{ near: createJungleTree({ height: TRUNK, seed: 3 }), far: createFarTree({ height: TRUNK }), range: Infinity }],
+  acacia: () => [{ near: createAcacia({ seed: 41 }), far: createFarAcacia(), range: Infinity }],
+  mangrove: () => [{ near: createMangrove({ seed: 42 }), far: createFarMangrove(), range: Infinity }],
+  pine: () => [{ near: createPine({ seed: 43 }), far: createFarPine(), range: Infinity }],
+  deadTree: () => [{ near: createDeadTree({ seed: 44 }), far: createFarDeadTree(), range: 500 }],
+  giantMushroom: () => [0, 1].map((look) => ({ near: createGiantMushroom({ seed: 45 + look, look }), far: createFarMushroom(look), range: Infinity })),
+  obsidianRock: () => [{ near: createObsidianRock({ seed: 47 }), range: 160 }],
+  oreVein: () => [{ near: createOreVein({ seed: 48 }), range: 160 }],
+  glowcap: () => [{ near: createGlowcap({ seed: 49 }), range: 120 }],
+  vent: () => [{ near: createVent({ seed: 50 }), range: 90 }],
+  lava: () => [],
   mahogany: () => [{ near: createMahogany({ height: 3.2, seed: 5 }), range: Infinity }],
   sailRoll: () => [{ near: createSailRoll(), range: 60 }],
   bush: () => [{ near: createBush({ seed: 7 }), range: 130 }],
@@ -178,7 +190,7 @@ export function createItemMeshes(items: readonly FieldItem[], gathered: Readonly
     });
   }
 
-  const isTree = (item: FieldItem) => item.kind === "palm" || item.kind === "tree" || item.kind === "mahogany";
+  const isTree = (item: FieldItem) => treeKinds.has(item.kind);
   const stumpMesh = instanced(createStump(), Math.max(1, items.filter(isTree).length), true);
   const refreshStumps = () => {
     stumps.forEach((item, i) => { stumpMesh.setMatrixAt(i, place(item)); stumpMesh.setColorAt(i, color.setScalar(1)); });

@@ -39,6 +39,13 @@ export function createWaterMaterial(transparent: boolean): MeshLambertMaterial {
   return material;
 }
 
+/** Jezioro lawy: świeci tak samo w dzień i w nocy. */
+export function createLava({ x, z, radius, level }: { x: number; z: number; radius: number; level: number }): Mesh {
+  const lava = new Mesh(new CircleGeometry(radius + 5, 28).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: palette.lava }));
+  lava.position.set(x, level, z);
+  return lava;
+}
+
 export function createPond({ x, z }: { x: number; z: number }): Mesh {
   // Tafla sięga pod brzeg, więc jej krawędź wyznacza teren.
   const pond = new Mesh(new CircleGeometry(POND.radius + 6, 32).rotateX(-Math.PI / 2), new MeshLambertMaterial({ color: palette.pond, transparent: true, opacity: 0.78 }));

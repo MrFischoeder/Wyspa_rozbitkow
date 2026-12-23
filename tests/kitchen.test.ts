@@ -3,7 +3,7 @@ import { craft, drawWater, drink, wait } from "../src/game/actions";
 import { COLLECTOR, POT_WATER } from "../src/game/data/balance";
 import { items, type ItemId } from "../src/game/data/items";
 import { recipes, type BuildingId, type RecipeId } from "../src/game/data/recipes";
-import { zones } from "../src/game/data/zones";
+import { biomes, zones } from "../src/game/data/zones";
 import { loadGame, SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import { countItem } from "../src/game/turn";
 import { worldOf } from "./world";
@@ -64,11 +64,11 @@ describe("kuchnia i zapasy", () => {
     const { state } = wait(game({ minute: 355, inventory: [slot("banana"), slot("stew"), slot("driedFruit"), slot("smokedFish"), slot("compote")] }), 10);
     expect(state.inventory.map(({ id }) => id)).toEqual(["driedFruit", "smokedFish", "compote"]);
   });
-  it.each([1, 7])("banany i mango rosną w dżungli, a ananasy wszędzie (seed %i)", (seed) => {
+  it.each([1, 7])("banany i mango rosną tam, gdzie jest bujnie, a ananasy wszędzie (seed %i)", (seed) => {
     const { itemsOf } = worldOf(seed);
     for (const [zone, { biome }] of zones.entries()) {
       const count = (kind: string) => itemsOf(zone).filter((o) => o.kind === kind).length;
-      expect([count("bananaPlant"), count("mangoTree")], `heks ${zone}`).toEqual(biome === "jungle" ? [3, 3] : [0, 0]);
+      expect([count("bananaPlant"), count("mangoTree")], `heks ${zone}`).toEqual(biomes[biome].lush ? [3, 3] : [0, 0]);
       expect(count("pineapplePlant"), `heks ${zone}`).toBeGreaterThanOrEqual(2);
     }
   }, 60_000);

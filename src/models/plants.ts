@@ -69,21 +69,6 @@ export function createMahogany({ seed, height }: { seed: number; height: number 
   return merge(parts);
 }
 
-/** Namorzyn: korona na szczudłowatych korzeniach. */
-export function createMangrove({ seed }: { seed: number }): BufferGeometry {
-  const rng = createRng(seed);
-  const parts: BufferGeometry[] = [];
-  for (let i = 0; i < 6; i++) {
-    const angle = (i / 6) * Math.PI * 2 + rng() * 0.4;
-    parts.push(part(new CylinderGeometry(0.045, 0.06, 1.4, 4, 1, true), palette.trunkDark, { at: [Math.cos(angle) * 0.36, 0.4, Math.sin(angle) * 0.36], rotate: [Math.sin(angle) * -0.55, 0, Math.cos(angle) * 0.55] }));
-  }
-  parts.push(part(new CylinderGeometry(0.1, 0.13, 0.8, 5, 1, true), palette.trunkDark, { at: [0, 1.3, 0] }));
-  for (let i = 0; i < 3; i++) {
-    parts.push(part(roughen(new IcosahedronGeometry(0.7, 0), 0.2, seed + i), i === 0 ? palette.jungleLeafLight : palette.mangroveLeaf, { at: [(rng() - 0.5) * 1.1, 1.75 + rng() * 0.3, (rng() - 0.5) * 1.1], scale: [1.2, 0.6, 1.2] }));
-  }
-  return merge(parts);
-}
-
 export function createBush({ seed }: { seed: number }): BufferGeometry {
   return merge([
     part(roughen(new IcosahedronGeometry(0.42, 0), 0.2, seed), palette.bush, { at: [0, 0.22, 0], scale: [1.2, 0.8, 1] }),

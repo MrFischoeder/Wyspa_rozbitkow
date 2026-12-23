@@ -14,9 +14,9 @@ export interface Hulk {
 
 /** Płótno i silniki zostają na swoich wyspach (Fortów i Bunkrów), więc tu ich nie ma. Kolejność i łupy ustalają numery rzeczy zapisane w grze, więc na danym heksie nowe dopisuj na końcu. */
 export const hulks: readonly Hulk[] = [
-  { name: "Rozbity samolot", kind: "plane", zone: 4, loot: ["shipBox", "suitcase", "suitcase", "suitcase", "crate", "batteryBox"] },
+  { name: "Rozbity samolot", kind: "plane", zone: 3, loot: ["shipBox", "suitcase", "suitcase", "suitcase", "crate", "batteryBox"] },
   { name: "Kontener", kind: "container", zone: 2, loot: ["shipBox", "suitcase"] },
-  { name: "Kontener", kind: "container", zone: 3, loot: ["shipBox", "shipBox"] },
+  { name: "Kontener", kind: "container", zone: 4, loot: ["shipBox", "shipBox"] },
   { name: "Wrak kutra", kind: "ship", zone: 5, loot: ["shipBox", "shipBox", "barrel", "barrel", "crate"] },
   { name: "Wrak frachtowca", kind: "freighter", zone: 8, loot: ["shipBox", "shipBox", "barrel", "crate", "barrel"] },
   { name: "Rozbity samolot", kind: "plane", zone: 9, loot: ["suitcase", "suitcase", "crate", "crate", "shipBox", "batteryBox"] },

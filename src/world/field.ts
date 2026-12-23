@@ -77,6 +77,9 @@ export function fieldOptions(seed: number, zone: number): FieldOptions {
 /** Jeziorko ze słodką wodą. */
 export const POND = { radius: 17, level: 4 };
 
+/** Stożek wulkanu: promień podnóża i krawędzi krateru, wysokość i jezioro lawy. */
+export const VOLCANO = { foot: 205, rim: 31, height: 62, lava: 13, level: 47 };
+
 /** Dalej od środka heksu niż tyle metrów jego terenu już nie widać. */
 const REACH = CORNER + BLEND * 1.3;
 
@@ -99,6 +102,8 @@ export interface Field extends FieldOptions {
   cape: Point | null;
   /** Jeziorko w dżungli albo źródło na wyspie bez dżungli. */
   pond: Point | null;
+  /** Jezioro lawy w kraterze. */
+  lava: (Point & { radius: number; level: number }) | null;
 }
 
 interface Share { field: Field; weight: number }
@@ -147,19 +152,39 @@ function createField(options: FieldOptions): Field {
     return { x: 0, z: 0 };
   };
   let hill: Point | null = null, stoneRing: Point | null = null;
-  hill = spot(0, 165, 70);
+  // Skarb wulkanu leży na samej krawędzi krateru.
+  const cone = options.biome === "volcano" ? { x: 0, z: 0 } : null;
+  hill = cone ? { x: Math.cos(first) * VOLCANO.rim, z: Math.sin(first) * VOLCANO.rim } : spot(0, 165, 70);
   stoneRing = spot(2.1, 175, 60);
   const pond = options.freshWater ? spot(4.2, 120, 70) : null;
-  const top = hill, circle = stoneRing;
+  const top = hill, circle = stoneRing, { biome } = options, peak = biome === "mountains" ? { high: 46, wide: 4300 } : cone ? { high: 0, wide: 1 } : { high: 25, wide: 1500 };
 
   const wild = (x: number, z: number) => {
     const shore = shoreAt(x, z);
     if (shore <= 0) return Math.max(-9, shore * 0.075);
     let y = 2.2 * smoothstep(0, 45, shore);
     y += (fine(x / 17, z / 17) * 0.45 + 0.3) * smoothstep(18, 45, shore);
-    y += (broad(x / 95 + 5, z / 95) + 0.7) * 5.5 * smoothstep(45, 140, shore);
-    y += broad(x / 33 + 9, z / 33) * 1.5 * smoothstep(45, 90, shore);
-    y += 25 * Math.exp(-((x - top.x) ** 2 + (z - top.z) ** 2) / 1500) * (1 + fine(x / 9, z / 9) * 0.09);
+    if (biome === "swamp") {
+      // Płasko i mokro: płytkie rozlewiska, przez które da się przejść.
+      const pool = broad(x / 31 + 3, z / 31) + fine(x / 14, z / 14) * 0.25;
+      y = lerp(y, 1 + fine(x / 17, z / 17) * 0.35, smoothstep(30, 70, shore));
+      y = lerp(y, -0.38, smoothstep(0.12, 0.3, pool) * smoothstep(40, 70, shore));
+    } else if (biome === "savanna") {
+      y += (broad(x / 120 + 5, z / 120) + 0.7) * 2 * smoothstep(45, 140, shore);
+    } else {
+      y += (broad(x / 95 + 5, z / 95) + 0.7) * 5.5 * smoothstep(45, 140, shore);
+      y += broad(x / 33 + 9, z / 33) * 1.5 * smoothstep(45, 90, shore);
+    }
+    // Zaokrąglone pagórki, a w górach ostre granie.
+    if (biome === "hills") y += (broad(x / 52 + 21, z / 52) + 0.8) * 7 * smoothstep(35, 110, shore);
+    if (biome === "mountains") y += (1 - Math.abs(broad(x / 74 + 31, z / 74))) ** 2 * 24 * smoothstep(35, 130, shore) * (pond ? smoothstep(POND.radius + 8, POND.radius + 75, Math.hypot(x - pond.x, z - pond.z)) : 1);
+    if (biome === "glowwood") y += Math.max(0, broad(x / 26 + 13, z / 26)) * 4.5 * smoothstep(35, 80, shore);
+    y += peak.high * Math.exp(-((x - top.x) ** 2 + (z - top.z) ** 2) / peak.wide) * (1 + fine(x / 9, z / 9) * 0.09);
+    if (cone) {
+      const d = Math.hypot(x, z) * (1 + broad(x / 60 + 2, z / 60) * 0.07);
+      y += VOLCANO.height * (1 - smoothstep(VOLCANO.rim - 34, VOLCANO.foot, d)) * smoothstep(5, 60, shore) * (1 + fine(x / 21, z / 21) * 0.05);
+      y = lerp(VOLCANO.level - 1.5, y, smoothstep(9, VOLCANO.rim, Math.hypot(x, z)));
+    }
     // Płaska polana na kamienny krąg.
     y = lerp(5, y, smoothstep(16, 34, Math.hypot(x - circle.x, z - circle.z)));
     if (pond) {
@@ -219,7 +244,7 @@ function createField(options: FieldOptions): Field {
     shapeAt: (x, z) => shape(x - center.x, z - center.z),
     shoreAt: (x, z) => shoreAt(x - center.x, z - center.z),
     groveAt: (x, z) => grove((x - center.x) / 36, (z - center.z) / 36) * 0.75 + grove((x - center.x) / 13 + 7, (z - center.z) / 13) * 0.25,
-    hill: world(hill), stoneRing: world(stoneRing), pond: pond && world(pond),
+    hill: world(hill), stoneRing: world(stoneRing), lava: cone && { ...world(cone), radius: VOLCANO.lava, level: VOLCANO.level }, pond: pond && world(pond),
     entrances: [...entrances.map((o) => ({ ...world(o), site: o.site, turn: o.turn })), ...ruins.map(({ x, z, site, turn }) => ({ x, z, site, turn }))],
     start: ruins[0] ? inFrontOf(ruins[0]) : world(wrecked ? towardsSea(west, 20) : { x: 0, z: 0 }),
     wreck: wrecked ? world(towardsSea(west + 0.07, 5)) : null,

@@ -1126,7 +1126,7 @@ test("dzik goni gracza, a szkielet pada od ciosów", async ({ page }, info) => {
   await expect(async () => {
     if (await page.locator("#action").isVisible()) await page.locator("#action").click({ timeout: 1000 });
     expect(await page.locator("body").getAttribute("data-beasts")).toMatch(/skeleton:dead/);
-  }).toPass({ timeout: 90_000, intervals: [700] });
+  }).toPass({ timeout: 90_000, intervals: [100] });
   expect(errors).toEqual([]);
 });
 

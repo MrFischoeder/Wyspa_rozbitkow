@@ -4,7 +4,7 @@ import { drinkFromWell, emptyBed, harvest, isThirsty, plant, plantable, waterBed
 import { daysLeft, isRipe } from "./game/growth";
 import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, leaveSite, paddle, drawWater, stepOn, wait, walk } from "./game/actions";
 import { CAMP_RANGE, CLOCK, COLLECTOR, DIVE, LIGHT, SEA, SLEEP, TIRED_SPEED, WORK } from "./game/data/balance";
-import { gatherNodes, type NodeKind } from "./game/data/nodes";
+import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores } from "./game/data/stores";
 import { siteAt, sites } from "./game/data/sites";
 import { islands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
@@ -102,7 +102,7 @@ function element<T extends HTMLElement>(id: string): T {
   if (!found) throw new Error(`Brak elementu #${id}`);
   return found as T;
 }
-const isTree = (kind: string) => kind === "palm" || kind === "tree" || kind === "mahogany";
+const isTree = (kind: string) => treeKinds.has(kind);
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 element("version").textContent = __APP_VERSION__;

@@ -1,4 +1,7 @@
-import { BufferAttribute, BufferGeometry, type Color, Color as Paint, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Object3D, Sphere, Vector3 } from "three";
+import type { BiomeId } from "../game/data/zones";
+import { createNoise } from "./noise";
+import { treeKinds } from "../game/data/nodes";
+import { BufferAttribute, BufferGeometry, type Color, Color as Paint, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, MeshBasicMaterial, Object3D, Sphere, Vector3, type Material } from "three";
 import { createRng } from "../game/rng";
 import { createBough, createStump } from "../models/plants";
 import { boughsOf, stretchOf } from "./boughs";
@@ -9,7 +12,7 @@ import { itemModels, itemTint, NEAR, SHADED, shadowless, type ItemMeshes, type M
 import { SEA_RADIUS, seaCenter } from "./ocean";
 import { smoothstep } from "./noise";
 import { palette } from "./palette";
-import { createPond, createWaterMaterial, waterColor } from "./water";
+import { createLava, createPond, createWaterMaterial, waterColor } from "./water";
 
 // Cały archipelag naraz. Blisko gracza są dokładne kawałki terenu i pełne rośliny, a dalej uproszczone, sklejone w duże płyty.
 
@@ -28,9 +31,10 @@ const HIDDEN = -2.6;
 
 /** Budowle i wraki widać z każdej odległości. */
 const landmarks: ReadonlySet<ItemKind> = new Set(["cave", "temple", "fort", "bunker", "wreck", "mast", "funnel", "buoy"]);
-const isTree = ({ kind }: FieldItem) => kind === "palm" || kind === "tree" || kind === "mahogany";
+const isTree = ({ kind }: FieldItem) => treeKinds.has(kind);
 /** Co widać z daleka i czym to rysować. */
-const distantKind = (item: FieldItem): "palm" | "tree" | "spire" | "rock" | null =>
+const distantKind = (item: FieldItem): "palm" | "tree" | "spire" | "rock" | "acacia" | "mangrove" | "pine" | "deadTree" | "giantMushroom" | null =>
+  item.kind === "acacia" || item.kind === "mangrove" || item.kind === "pine" || item.kind === "deadTree" || item.kind === "giantMushroom" ? (item.id % THIN ? null : item.kind) :
   item.kind === "palm" ? (item.id % THIN ? null : "palm") : item.kind === "tree" || item.kind === "mahogany" ? (item.id % THIN && item.kind === "tree" ? null : "tree") : item.kind === "spire" ? "spire" : item.kind === "rock" && item.scale > 2.6 ? "rock" : null;
 
 interface Chunk {
@@ -63,7 +67,7 @@ export interface LandView extends ItemMeshes {
 
 export function createLandView(land: Land): LandView {
   const object = new Group(), helper = new Object3D(), color = new Paint();
-  const soil = new MeshLambertMaterial({ vertexColors: true }), leaves = new MeshLambertMaterial({ vertexColors: true });
+  const soil = new MeshLambertMaterial({ vertexColors: true }), leaves = new MeshLambertMaterial({ vertexColors: true }), glowing = new MeshBasicMaterial({ vertexColors: true });
   const shallows = createWaterMaterial(true), open = createWaterMaterial(false);
   const paint = createGroundPaint(land), rng = createRng(land.seed + 5);
   const chunks = new Map<number, Chunk>(), tiles = new Map<number, Tile>(), byId = new Map<number, FieldItem>();
@@ -173,11 +177,12 @@ export function createLandView(land: Land): LandView {
     object.add(new Mesh(geometryOf(positions, colors, depths), open));
   }
   for (const { pond } of land.fields) if (pond) object.add(createPond(pond));
+  for (const { lava } of land.fields) if (lava) object.add(createLava(lava));
 
   const models = new Map<ItemKind, Model[]>(), batches = new Map<string, Batch>();
   const modelsOf = (kind: ItemKind) => { let found = models.get(kind); if (!found) models.set(kind, (found = itemModels[kind]())); return found; };
-  const instanced = (geometry: BufferGeometry, count: number, shadow: boolean) => {
-    const mesh = new InstancedMesh(geometry, leaves, count);
+  const instanced = (geometry: BufferGeometry, count: number, shadow: boolean, look: Material = leaves) => {
+    const mesh = new InstancedMesh(geometry, look, count);
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(DynamicDrawUsage);
     mesh.castShadow = shadow;
@@ -186,14 +191,14 @@ export function createLandView(land: Land): LandView {
     object.add(mesh);
     return mesh;
   };
-  const roomy = (geometry: BufferGeometry, count: number, shadow: boolean) => { const mesh = instanced(geometry, count, shadow); mesh.frustumCulled = false; return mesh; };
+  const roomy = (geometry: BufferGeometry, count: number, shadow: boolean, look?: Material) => { const mesh = instanced(geometry, count, shadow, look); mesh.frustumCulled = false; return mesh; };
   const batchOf = (item: FieldItem): Batch | null => {
     const variants = modelsOf(item.kind), variant = item.id % variants.length, key = `${item.kind}${variant}`;
     let batch = batches.get(key);
     if (batch) return batch;
     const model = variants[variant];
     if (!model) return null;
-    batch = { near: roomy(model.near, 1500, !shadowless.has(item.kind)), far: model.far ? roomy(model.far, 4000, false) : null, range: model.range };
+    batch = { near: roomy(model.near, 1500, !shadowless.has(item.kind), item.kind === "glowcap" || item.kind === "vent" ? glowing : undefined), far: model.far ? roomy(model.far, 4000, false) : null, range: model.range };
     batches.set(key, batch);
     return batch;
   };
@@ -436,6 +441,26 @@ function createGroundPaint(land: Land): (color: Color, x: number, y: number, z: 
   const sand = c(palette.sand), wet = c(palette.wetSand), seabed = c(palette.seabed), meadow = c(palette.meadow), dry = c(palette.meadowDry);
   const jungleFloor = c(palette.jungleFloor), clearing = c(palette.jungleClearing), pondBed = c(palette.pondBed);
   const groveFloor = c(palette.groveFloor), forest = c(palette.forestFloor), rock = c(palette.rock), mine = c(0);
+  const bank = (mine: Color, shore: number, edge: Color, from = 12, to = 26) => mine.lerp(edge, 1 - smoothstep(from, to, shore));
+  const [savanna, savannaDry, savannaShade, moss, swampFloor, mud, hill, hillDark, alpine, scree, snow, ash, ashDark, ashSand, lava, glowMoss, glowFloor] =
+    [palette.savannaGrass, palette.savannaDry, palette.savannaShade, palette.swampMoss, palette.swampFloor, palette.swampMud, palette.hillGrass, palette.hillGrassDark, palette.alpine, palette.scree, palette.snow, palette.ash, palette.ashDark, palette.ashSand, palette.lavaDark, palette.glowMoss, palette.glowFloor].map(c) as Color[];
+  const volcano = land.fields.find((field) => field.lava)?.lava, streams = createNoise(land.seed + 5);
+  const wilds: Partial<Record<BiomeId, (mine: Color, y: number, shore: number, grove: number, x: number, z: number) => void>> = {
+    savanna: (mine, _, shore, grove) => bank(mine.copy(savanna!).lerp(savannaDry!, smoothstep(0, -0.5, grove)).lerp(savannaShade!, smoothstep(0, 0.4, grove)), shore + grove * 14, sand, 16, 38),
+    swamp: (mine, y, shore, grove) => bank(mine.copy(moss!).lerp(swampFloor!, smoothstep(-0.4, 0.2, grove)).lerp(mud!, 1 - smoothstep(0.1, 0.9, y)), shore + grove * 14, sand),
+    hills: (mine, _, shore, grove) => bank(mine.copy(hill!).lerp(hillDark!, smoothstep(-0.3, 0.3, grove)), shore + grove * 14, sand),
+    mountains: (mine, y, shore, grove) => bank(mine.copy(alpine!).lerp(hillDark!, smoothstep(0, 0.4, grove) * 0.6).lerp(scree!, smoothstep(13, 24, y + grove * 4)).lerp(snow!, smoothstep(33, 38, y + grove * 5)), shore + grove * 14, sand),
+    volcano: (mine, y, shore, grove, x, z) => {
+      bank(mine.copy(ash!).lerp(ashDark!, smoothstep(-0.3, 0.4, grove)).lerp(hillDark!, (1 - smoothstep(5, 13, y)) * smoothstep(-0.1, 0.5, grove) * 0.7), shore, ashSand!, 14, 34);
+      if (!volcano) return;
+      // Zastygające strugi spływają z krateru na wszystkie strony.
+      const dx = x - volcano.x, dz = z - volcano.z, d = Math.hypot(dx, dz), a = Math.atan2(dz, dx), stream = Math.abs(streams(Math.cos(a) * 2.6 + 7, Math.sin(a) * 2.6 + d / 130));
+      mine.lerp(lava!, Math.max((1 - smoothstep(0.03, 0.09, stream)) * (1 - smoothstep(110, 165, d)), 1 - smoothstep(16, 25, d)) * 0.95);
+    },
+    glowwood: (mine, _, shore, grove) => bank(mine.copy(glowMoss!).lerp(glowFloor!, smoothstep(-0.35, 0.25, grove)), shore + grove * 14, sand),
+  };
+  const heights = land.fields.filter((field) => field.biome === "mountains");
+  const snowy = (x: number, y: number, z: number) => y > 34 && heights.some(({ center }) => Math.hypot(center.x - x, center.z - z) < 360);
   return (color, x, y, z, slope) => {
     const shore = land.shoreAt(x, z), grove = land.groveAt(x, z);
     if (shore < 0) color.copy(wet).lerp(seabed, smoothstep(0, -12, shore));
@@ -443,7 +468,9 @@ function createGroundPaint(land: Land): (color: Color, x: number, y: number, z: 
       color.setScalar(0);
       let pond = false;
       for (const { field, weight } of land.blend(x, z)) {
-        if (field.biome === "jungle") mine.copy(clearing).lerp(jungleFloor, smoothstep(-0.45, 0, grove)).lerp(sand, 1 - smoothstep(12, 26, shore + grove * 14));
+        const wild = wilds[field.biome];
+        if (wild) wild(mine, y, shore, grove, x, z);
+        else if (field.biome === "jungle") mine.copy(clearing).lerp(jungleFloor, smoothstep(-0.45, 0, grove)).lerp(sand, 1 - smoothstep(12, 26, shore + grove * 14));
         else {
           mine.copy(meadow).lerp(dry, smoothstep(0, -0.5, grove)).lerp(groveFloor, smoothstep(-0.05, 0.25, grove)).lerp(forest, smoothstep(110, 180, shore) * 0.6);
           mine.lerp(sand, 1 - smoothstep(26, 52, shore + grove * 24));
@@ -454,6 +481,6 @@ function createGroundPaint(land: Land): (color: Color, x: number, y: number, z: 
       if (shore < 5) color.lerp(wet, 0.85);
       if (pond) color.copy(pondBed);
     }
-    if (slope > 0.62 && y > 3) color.lerp(rock, 0.85);
+    if (slope > 0.62 && y > 3 && !snowy(x, y, z)) color.lerp(rock, 0.85);
   };
 }

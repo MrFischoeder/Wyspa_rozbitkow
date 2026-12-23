@@ -1,5 +1,5 @@
 import { hazards, type HazardKind } from "../game/data/hazards";
-import { gatherNodes, type NodeKind } from "../game/data/nodes";
+import { treeKinds, gatherNodes, type NodeKind } from "../game/data/nodes";
 import { cellCenter, edgeEnds, fromPlan, ROOM, wallsOf } from "../game/plan";
 import type { SiteKind } from "../game/data/sites";
 import { WADE_DEPTH, type Ground } from "./field";
@@ -75,17 +75,19 @@ export const isEntrance = (item: FieldItem): item is FieldItem & { kind: SiteKin
 const isTarget = (item: FieldItem): item is Target => item.kind === "water" || item.kind === "exit" || isEntrance(item) || isNode(item);
 /** Punkt przed drzwiami wejścia. */
 export const doorstep = (item: Point & { turn: number; radius: number }, away = 0): Point => ({ x: item.x + Math.sin(item.turn) * (item.radius + away), z: item.z + Math.cos(item.turn) * (item.radius + away) });
-const trees: ReadonlySet<string> = new Set(["palm", "tree", "mahogany"]);
 /** Jak wysoko sięgają przeszkody, które zasłaniają kamerę. */
-const heights: Partial<Record<FieldItem["kind"], number>> = { rock: 0.9, spire: 2.6, cave: 4.6, hull: 2.4 };
+const heights: Partial<Record<FieldItem["kind"], number>> = { rock: 0.9, spire: 2.6, cave: 4.6, hull: 2.4, lava: 0.1 };
 export const isNode = (item: FieldItem): item is FieldItem & { kind: NodeKind } => Object.hasOwn(gatherNodes, item.kind);
 
 export function createWalker(field: Ground, items: readonly FieldItem[]): Walker {
   const buckets = new Map<number, FieldItem[]>(), removed = new Set<number>();
   const keyOf = (i: number, j: number) => (i + 20_000) * 40_000 + j + 20_000;
   let blocks: readonly Block[] = [], homes: readonly Home[] = [], covered: ReadonlySet<number> = new Set();
+  /** Większe niż kratka, np. jezioro lawy: sprawdzane zawsze. */
+  const wide: FieldItem[] = [];
   const add = (more: readonly FieldItem[]) => {
     for (const item of more) {
+      if (item.kind === "lava") { wide.push(item); continue; }
       if (item.radius === 0 && !isTarget(item) && !isHazard(item)) continue;
       const key = keyOf(Math.floor(item.x / BUCKET), Math.floor(item.z / BUCKET)), bucket = buckets.get(key);
       if (bucket) bucket.push(item);
@@ -94,7 +96,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
   };
   add(items);
   const around = (p: Point, reach = 1) => {
-    const cx = Math.floor(p.x / BUCKET), cz = Math.floor(p.z / BUCKET), found: FieldItem[] = [];
+    const cx = Math.floor(p.x / BUCKET), cz = Math.floor(p.z / BUCKET), found: FieldItem[] = wide.filter((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + (reach + 1) * BUCKET);
     for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) for (const item of buckets.get(keyOf(cx + i, cz + j)) ?? []) if (!removed.has(item.id) && !covered.has(item.id)) found.push(item);
     return found;
   };
@@ -127,7 +129,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
   };
   const obstacles: Walker["obstacles"] = (place, except = {}) => [
     ...ruinsAt(place, 40).flatMap(({ guards }) => guards.map((o) => ({ ...o, building: true }))),
-    ...around(place, 3).filter(isObstacle).map((o) => ({ x: o.x, z: o.z, radius: o.radius, tree: trees.has(o.kind) })),
+    ...around(place, 3).filter(isObstacle).map((o) => ({ x: o.x, z: o.z, radius: o.radius, tree: treeKinds.has(o.kind) })),
     ...blocks.filter((o) => (o.raft === undefined || o.raft !== except.raft) && !(o.store && except.house && homes.some((home) => home.house === except.house && home.distance(o) === 0))).map((o) => ({ ...o, building: true })),
     ...homes.filter((home) => home.house !== except.house).flatMap(({ house }) => house.plan.rooms[0].map((cell) => ({ ...fromPlan(house.place, cellCenter(cell)), radius: ROOM * 0.75, building: true }))),
   ];

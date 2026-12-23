@@ -6,7 +6,7 @@ import { worldOf } from "./world";
 
 it("każdy wrak ma dość miejsc na swoje łupy", () => {
   for (const { kind, loot } of hulks) expect(loot.length).toBeLessThanOrEqual(hulkShapes[kind].spots.length);
-  expect(hulkName(4, "plane")).toBe("Rozbity samolot");
+  expect(hulkName(3, "plane")).toBe("Rozbity samolot");
 });
 
 describe.each([1, 7, 42].flatMap((seed) => [...new Set(hulks.map(({ zone }) => zone))].map((zone) => [seed, zone] as const)))("wraki: seed %i, heks %i", (seed, zone) => {

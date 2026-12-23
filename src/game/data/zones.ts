@@ -1,4 +1,4 @@
-export type BiomeId = "beach" | "jungle";
+export type BiomeId = "beach" | "jungle" | "swamp" | "savanna" | "hills" | "mountains" | "volcano" | "glowwood";
 
 /** Heks na mapie świata. Położenie w układzie osiowym: q na wschód, r na południowy wschód. */
 export interface Zone {
@@ -22,6 +22,7 @@ export const islands: readonly { name: string; about: string }[] = [
   { name: "Wyspa Fortów", about: "Hiszpańskie twierdze z płótnem na żagle." },
   { name: "Wyspa Bunkrów", about: "Daleka i zaminowana. Wojskowe zapasy i latarka." },
   { name: "Wyspa Żółwia", about: "Mała, ale pełna kokosów i ryb." },
+  { name: "Wyspa Ognia", about: "Wulkan z obsydianem, góry z rudą i las świecących grzybów." },
 ];
 
 /** Wszystkie wyspy leżą na jednej siatce heksów. Mapa rośnie przez dopisanie heksu. Bok, za którym nic nie ma, to morze. */
@@ -29,25 +30,35 @@ export const zones: readonly Zone[] = [
   { name: "Plaża Rozbitków", biome: "beach", island: 0, q: -1, r: 0 },
   { name: "Centrum Wyspy", biome: "jungle", island: 0, q: 0, r: 0 },
   { name: "Zatoka Mew", biome: "beach", island: 0, q: 0, r: -1 },
-  { name: "Plaża Wschodnia", biome: "beach", island: 0, q: 1, r: -1 },
-  { name: "Dżungla Wschodnia", biome: "jungle", island: 0, q: 1, r: 0 },
+  { name: "Wschodnia Sawanna", biome: "savanna", island: 0, q: 1, r: -1 },
+  { name: "Zielone Wzgórza", biome: "hills", island: 0, q: 1, r: 0 },
   { name: "Plaża Południowa", biome: "beach", island: 0, q: 0, r: 1 },
-  { name: "Dżungla Zachodnia", biome: "jungle", island: 0, q: -1, r: 1 },
+  { name: "Zachodnie Bagna", biome: "swamp", island: 0, q: -1, r: 1 },
   { name: "Mahoniowy Las", biome: "jungle", island: 1, rich: "hardwood", q: 3, r: -1 },
   { name: "Zatoka Cieśli", biome: "beach", island: 1, q: 4, r: -1 },
   { name: "Stary Bór", biome: "jungle", island: 1, rich: "hardwood", q: 3, r: 0 },
   { name: "Kamienne Schody", biome: "jungle", island: 2, q: -3, r: -1 },
   { name: "Gaj Węża", biome: "jungle", island: 2, q: -3, r: 0 },
   { name: "Port San Rafael", biome: "beach", island: 3, spring: true, q: -2, r: 3 },
-  { name: "Przylądek Santa Cruz", biome: "beach", island: 3, q: -1, r: 3 },
+  { name: "Przylądek Santa Cruz", biome: "savanna", island: 3, q: -1, r: 3 },
   { name: "Betonowy Brzeg", biome: "beach", island: 4, q: 4, r: -5 },
   { name: "Las Min", biome: "jungle", island: 4, q: 4, r: -4 },
   { name: "Żółwia Plaża", biome: "beach", island: 5, rich: "food", spring: true, q: 1, r: 2 },
+  { name: "Wulkan Popielny", biome: "volcano", island: 6, q: 0, r: -4 },
+  { name: "Szare Szczyty", biome: "mountains", island: 6, q: 1, r: -4 },
+  { name: "Świecący Las", biome: "glowwood", island: 6, q: 0, r: -3 },
 ];
 
-export const biomes: Record<BiomeId, { name: string; freshWater: boolean }> = {
-  beach: { name: "plaża", freshWater: false },
-  jungle: { name: "dżungla", freshWater: true },
+/** `lush`: rośnie tu to, co w dżungli, i tyle samo jest jedzenia. Inaczej jak na plaży. */
+export const biomes: Record<BiomeId, { name: string; freshWater: boolean; lush: boolean }> = {
+  beach: { name: "plaża", freshWater: false, lush: false },
+  jungle: { name: "dżungla", freshWater: true, lush: true },
+  swamp: { name: "bagna", freshWater: true, lush: true },
+  savanna: { name: "sawanna", freshWater: false, lush: false },
+  hills: { name: "wzgórza", freshWater: true, lush: true },
+  mountains: { name: "góry", freshWater: true, lush: true },
+  volcano: { name: "wulkan", freshWater: false, lush: true },
+  glowwood: { name: "świecący las", freshWater: true, lush: true },
 };
 
 /** Boki heksu po kolei, zgodnie z ruchem wskazówek zegara od wschodu. */

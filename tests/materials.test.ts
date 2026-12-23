@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { craft, gather } from "../src/game/actions";
 import { PROTECTION, animals } from "../src/game/data/animals";
 import { items, type ItemId } from "../src/game/data/items";
-import { zones } from "../src/game/data/zones";
+import { biomes, zones } from "../src/game/data/zones";
 import { buildHouse, changePlan, demolishHouse, missingPieces } from "../src/game/house";
 import { nightRisk } from "../src/game/night";
 import { costOf, madeOf, piecesOf, templates, withMaterial, type HouseMaterial } from "../src/game/plan";
@@ -42,7 +42,7 @@ describe("bambus, trzcina, kora i żywica", () => {
     const { land, itemsOf } = worldOf(seed);
     for (const [zone, { biome }] of zones.entries()) {
       const all = itemsOf(zone), count = (kind: string) => all.filter((o) => o.kind === kind).length;
-      expect(count("bambooClump"), `bambus ${zone}`).toBeGreaterThanOrEqual(biome === "jungle" ? 9 : 3);
+      expect(count("bambooClump"), `bambus ${zone}`).toBeGreaterThanOrEqual(biomes[biome].lush ? 9 : 3);
       expect(count("reedBed"), `trzcina ${zone}`).toBeGreaterThanOrEqual(3);
       expect(count("fallenLog"), `kora ${zone}`).toBeGreaterThanOrEqual(3);
       expect(count("resinStump"), `żywica ${zone}`).toBeGreaterThanOrEqual(1);
