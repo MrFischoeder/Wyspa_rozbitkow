@@ -1470,6 +1470,42 @@ test("metalowa siekiera z kuźni", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
+test("nowa gra pyta o zasadę śmierci, a rozbitek budzi się na plaży", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body"), kept = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).state as GameState, SAVE_KEY);
+  await page.goto("./");
+  await expect(page.getByRole("heading", { name: "Co po śmierci?" })).toBeVisible({ timeout: 45_000 });
+  await expect(page.locator("#bag-open")).toBeHidden();
+  for (const height of await page.locator("#rules button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
+  await page.screenshot({ path: `test-results/zasada-${info.project.name}.png` });
+  await page.getByRole("button", { name: "Kolejny rozbitek" }).click();
+  await expect(body).toHaveClass(/waking/);
+  await expect(body).not.toHaveClass(/waking/, { timeout: 30_000 });
+  await expect(page.locator("#bag-open")).toBeVisible();
+  await expect(page.locator("#eyes")).toBeHidden({ timeout: 30_000 });
+  expect((await kept()).heirs).toBe(0);
+  // Po odświeżeniu nikt już o nic nie pyta.
+  await page.reload();
+  await expect(page.locator("#log")).toContainText("Wracasz do gry", { timeout: 45_000 });
+  await expect(page.locator("#rules")).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("po śmierci budzi się kolejny rozbitek i znajduje rzeczy poprzedniego", async ({ page }, info) => {
+  const errors = collectErrors(page), end = page.locator("#end");
+  await resume(page, { heirs: 0, day: 4, health: 0.3, hunger: 0, thirst: 0, inventory: [{ id: "axe", quantity: 1 }], buildings: [{ id: "campfire", zone: 0, x: beach.x + 3, z: beach.z, turn: 0 }] });
+  await expect(end).toContainText("kolejną osobę", { timeout: 60_000 });
+  await expect(end).toContainText("Twoje rzeczy czekają tam, gdzie leżysz");
+  await page.screenshot({ path: `test-results/smierc-${info.project.name}.png` });
+  await page.getByRole("button", { name: "Obudź się jako kolejny rozbitek" }).click();
+  await expect(end).toBeHidden({ timeout: 45_000 });
+  await expect(page.locator("#date")).toContainText("Dzień 5", { timeout: 45_000 });
+  const state = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).state as GameState, SAVE_KEY);
+  expect(state.heirs).toBe(1);
+  expect(state.buildings).toHaveLength(1);
+  expect(state.stores.map(({ kind, items }) => [kind, items[0]?.id])).toEqual([["bundle", "axe"]]);
+  expect(errors).toEqual([]);
+});
+
 test("rafineria robi paliwo z ropy", async ({ page }, info) => {
   const errors = collectErrors(page), panel = page.locator("#panel");
   await resume(page, { position: slipway, inventory: [{ id: "crude", quantity: 3 }, { id: "charcoal", quantity: 1 }], buildings: [{ id: "refinery", zone: 0, x: slipway.x + 0.4, z: slipway.z + 4, turn: 3.4 }] });

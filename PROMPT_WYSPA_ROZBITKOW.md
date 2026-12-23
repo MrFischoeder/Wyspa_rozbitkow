@@ -447,9 +447,9 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
      - Pod wodą nie ma strzałek góra i dół. Płynie się tam, gdzie patrzy gracz.
      - Przycisk „Celuj” w wodzie sam wyjmuje z plecaka harpun albo podwodną kuszę. Kusza (kuźnia odblokowuje, robi się ją w warsztacie) strzela dalej i mocniej, ale długo się ładuje.
      - Na dnie leżą małże. Otwiera się je nożem i mniej więcej w co drugim jest perła, czyli skarb jak złote monety.
-7. **Śmierć do wyboru.** Na początku nowej gry gracz wybiera zasadę (decyzja właściciela; utraty przytomności ma nie być):
+7. **(gotowe, v0.56.0) Śmierć do wyboru.** Na początku nowej gry gracz wybiera zasadę (decyzja właściciela; utraty przytomności ma nie być):
    - **śmierć na stałe:** koniec gry, jak dotąd,
-   - **kolejny rozbitek:** nowa postać pojawia się na plaży, a wyspa, budowle i zapasy zostają.
+   - **kolejny rozbitek:** nowa postać pojawia się na plaży, a wyspa, budowle i zapasy zostają. Budzi się o świcie następnego dnia, zna receptury poprzednika, a jego rzeczy czekają tam, gdzie zginął (z morza na brzegu, z podziemi przed wejściem).
    - W obu trybach rozbitek zaczyna w pozycji leżącej na plaży, jakby morze go właśnie wyrzuciło, i dopiero wstaje.
    - Ten etap jest przed erupcjami, a zasada kolejnego rozbitka ma pasować też do trybu dla wielu graczy.
 8. **Wulkan, stacja badawcza i erupcje.** Na jednej wyspie, nie na głównej, stoi wulkan, do którego trudno się dostać. Przy nim jest stacja geologiczna, częściowo zrujnowana i zasypana pyłem, do przeszukania. Co jakiś czas wulkan wybucha i na okoliczne wyspy losowo spadają kamienie, które mogą trafić także w dom gracza. Zasady równowagi: erupcje są rzadkie, wcześniej ostrzega drżenie ziemi i dym, kamienie widać przed upadkiem, a uszkodzoną część domu da się naprawić.

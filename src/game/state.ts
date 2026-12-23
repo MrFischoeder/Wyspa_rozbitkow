@@ -203,6 +203,8 @@ export interface GameState {
   stores: Store[];
   /** Pociski i rzucona broń, które leżą na ziemi. */
   dropped: Dropped[];
+  /** Ilu rozbitków zginęło już przed obecnym. Brak oznacza, że śmierć kończy grę. */
+  heirs?: number;
   /** Ile minut działa jeszcze ciepły posiłek. */
   hearty?: number;
   /** Segmenty masztu z zatopionej tratwy, którym świat ma jeszcze wskazać miejsce na brzegu. */

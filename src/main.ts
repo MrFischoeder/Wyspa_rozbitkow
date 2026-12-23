@@ -10,6 +10,7 @@ import { insideKey, siteAt, sites } from "./game/data/sites";
 import { islands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
 import { isDiveSpot, isOpenSea, openSeaAt, openSeaCenter, spotName, wreckAt, wreckKey } from "./game/data/wrecks";
 import { BUNKER_WORK, isRunning, isUnbolted, openHatch, startGenerator } from "./game/bunker";
+import { heirsAllowed, nextCastaway } from "./game/castaway";
 import { hasHint, hasKey, isUnlocked, unlock, UNLOCK_WORK } from "./game/locks";
 import { locks, type LockId } from "./game/data/locks";
 import { climbAboard, dive, holdBreath, swim } from "./game/diving";
@@ -24,7 +25,7 @@ import { dismantleStore, putAway, putMaterials, takeOut } from "./game/storage";
 import { needsList, type Needs } from "./game/parts";
 import { buildHouse, changePlan, demolishHouse, houseCost, houseNearby, missingPieces, nextPieces, placeHouse, refit } from "./game/house";
 import { cellCenter, edgeParts, levelNames, materialOf, fromPlan, toPlan, piecesOf, pieceType, wallsOf } from "./game/plan";
-import { newGame, placeKey, type HousePlan, type Place, type Position, type Raft, type RaftPlan, type Store } from "./game/state";
+import { newGame, placeKey, type GameState, type HousePlan, type Place, type Position, type Raft, type RaftPlan, type Store } from "./game/state";
 import { containersNearby, countItem, countOwned, hasLight, houseCover, isNight, jobSeconds, slotsUsed, type Rejection, type TurnResult } from "./game/turn";
 import { outlineIsland } from "./world/outline";
 import { createChart } from "./ui/chart";
@@ -51,7 +52,7 @@ import { createPlanner } from "./ui/planner";
 import { raftSheets } from "./ui/raftSheet";
 import type { SiteProblem } from "./world/home";
 import { clearRuins } from "./world/relocate";
-import { doorwaysOf, goesIn, goesOut, interiorBelow, moveBelow } from "./world/doors";
+import { beforeDoor, doorwaysOf, goesIn, goesOut, interiorBelow, moveBelow } from "./world/doors";
 import { createLand, depthInZone, WADE_DEPTH } from "./world/field";
 import { hulkName, isHulk, isStranded } from "./game/data/hulks";
 import { hostOf, idInZone, scatterField, worldId, zoneOf, type FieldItem } from "./world/fieldItems";
@@ -146,6 +147,8 @@ function start(): void {
   const store = testing ? noStore : browserStore;
   const saved = loadGame(store);
   let state = saved ?? newGame(Math.trunc(number("seed", DEFAULT_SEED)));
+  // Rozbitek, który nie zrobił jeszcze ani kroku, dopiero się budzi. Adresy do testów i podglądu to pomijają.
+  const fresh = !testing && !params.has("debug") && state.position === null && state.site === null && state.sailing === null;
   // ?heks=..&x=..&z=..&kat=..&godzina=.. ustawia postać w dowolnym miejscu i czasie, do testów i zrzutów ekranu.
   if (testing) state = { ...state, minute: (((number("godzina", CLOCK.dawn / 60) * 60) % 1440) + 1440) % 1440 };
   const startZone = number("heks", state.zone);
@@ -372,6 +375,8 @@ function start(): void {
   /** Odpłynięcie do domu na końcu gry. */
   let farewell: { from: Point; to: Point; turn: number; raft: Raft; time: number } | null = null;
 
+  /** Kto budzi się po śmierci obecnego rozbitka. */
+  let heir: GameState | null = null;
   const apply = (result: TurnResult): boolean => {
     if (state.minute < EVENING && result.state.minute >= EVENING && !isNight(result.state)) hud.say("Robi się późno. O 20:00 zapadnie noc i zaczną krążyć zwierzęta.");
     const before = state.gathered, { hunted } = state;
@@ -415,10 +420,14 @@ function start(): void {
       element("bed").hidden = true;
       const loss = result.events.find((e) => e.type === "gameLost");
       const won = state.status === "won", { itemsCrafted } = state.stats;
+      // Następny rozbitek jest zapisany od razu, więc zamknięcie strony na tym ekranie niczego nie psuje.
+      if (!won && heirsAllowed(state)) heir = nextCastaway(state, { turn: 0.4, ...remains() });
+      saveGame(store, heir ?? state);
+      element("again").textContent = heir ? "Obudź się jako kolejny rozbitek" : "Zacznij od nowa";
       element("end-title").textContent = won ? (result.events.some((e) => e.type === "gameWon" && e.by === "radio") ? "Ratunek! Wracasz do domu" : "Udało się! Wracasz do domu") : "Nie udało się przetrwać";
       element("end-text").textContent = won
         ? `${result.events.some((e) => e.type === "gameWon" && e.by === "radio") ? "Helikopter zabiera cię" : "Odpływasz"} z archipelagu w ${state.day}. dniu.\nOdkryte wyspy: ${islands.filter((_, island) => zones.some((zone, id) => zone.island === island && state.discovered[id])).length} z ${islands.length}.\nWykonane rzeczy: ${itemsCrafted}. Odkryte okolice: ${state.discovered.filter(Boolean).length} z ${zones.length}.${countItem(state, "gold") > 0 ? `\nWyłowiony skarb: 🪙 ${countItem(state, "gold")} monet.` : ""}`
-        : `Twoja przygoda skończyła się w ${state.day}. dniu.${loss ? `\nPrzyczyna: ${causes[loss.cause]}.` : ""}`;
+        : `Twoja przygoda skończyła się w ${state.day}. dniu.${loss ? `\nPrzyczyna: ${causes[loss.cause]}.` : ""}${heir ? `\nMorze wyrzuca na plażę kolejną osobę.${heir.stores.length > state.stores.length ? ` ${stores.bundle.icon} Twoje rzeczy czekają ${state.site !== null ? "przed wejściem do podziemi" : state.sailing !== null || state.swimming ? "na brzegu" : "tam, gdzie leżysz"}.` : ""}` : ""}`;
       element("end").hidden = false;
       element("again").focus();
     }
@@ -431,6 +440,14 @@ function start(): void {
   const inFront = () => view.toWorld(0, -1);
   /** Kierunek w stronę morza. */
   const toSea = (from: Point): Point => { const angle = seaward(sea, from); return { x: Math.sin(angle), z: Math.cos(angle) }; };
+
+  /** Skraj plaży startowej, do którego dochodzą fale. */
+  const washedUp = (): Position => {
+    const way = toSea(player);
+    let p: Point = player;
+    for (let i = 0; i < 400 && isles.shoreAt(p.x, p.z) > 2; i++) p = { x: p.x + way.x * 0.5, z: p.z + way.z * 0.5 };
+    return mainland.walker.arrival(p);
+  };
 
   /** Trwająca praca. Mierzy ją pętla gry, więc zegar idzie w tym czasie zwykłym tempem i zwierzę może ją przerwać. */
   let job: { text: string; time: number; seconds: number; done: (finished: boolean) => void } | null = null;
@@ -758,7 +775,19 @@ function start(): void {
     apply(result);
   }
 
+  /** Gdzie zostają rzeczy po śmierci: tam, gdzie padł rozbitek, przed wejściem do podziemi albo na najbliższym brzegu. */
+  const remains = (): Position & { zone: number } => {
+    const door = state.site === null ? undefined : doorways.find(({ site }) => site === state.site), ashore = state.sailing !== null || state.dive || state.swimming;
+    const at: Position = door ? beforeDoor(door) : ashore ? isles.landing(under ? { x: state.dive!.from.x, z: state.dive!.from.z } : player) : player;
+    return { x: at.x, z: at.z, ...(at.level && { level: at.level }), zone: zoneUnder(at) };
+  };
+  const again = () => {
+    if (!heir) return restart();
+    busy = true;
+    location.reload();
+  };
   const restart = () => {
+    heir = null;
     busy = true;
     // Najpierw podmieniamy stan, żeby zapis przy zamykaniu strony nie przywrócił starej gry.
     state = startNewGame(store, Math.floor(Math.random() * 1_000_000));
@@ -1423,10 +1452,10 @@ function start(): void {
   });
   element("bed-sleep").addEventListener("click", () => { bed.hidden = true; lieDown(); });
   element("bed-close").addEventListener("click", () => { bed.hidden = true; });
-  element("again").addEventListener("click", restart);
+  element("again").addEventListener("click", again);
   // Pozycja zmienia się co krok, więc ostatni zapis robimy przy wychodzeniu ze strony.
-  window.addEventListener("pagehide", () => { saveGame(store, state); });
-  document.addEventListener("visibilitychange", () => { if (document.hidden) saveGame(store, state); });
+  window.addEventListener("pagehide", () => { saveGame(store, heir ?? state); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) saveGame(store, heir ?? state); });
 
   const resize = () => view.resize(window.innerWidth, window.innerHeight);
   resize();
@@ -1636,6 +1665,41 @@ function start(): void {
       break;
     }
   };
+
+  /** Nowy rozbitek leży na plaży, tam gdzie wyrzuciło go morze. Otwiera oczy i wstaje. */
+  async function wakeUp(): Promise<void> {
+    const eyes = element("eyes");
+    eyes.hidden = false;
+    await pause(motion.matches ? 1200 : 4900);
+    // Wstaje, gdy powieki są zamknięte.
+    view.setAsleep(false);
+    busy = false;
+    document.body.classList.remove("waking");
+    if (state.heirs) hud.say("Budzisz się na plaży. Ktoś już tu był i zostawił obóz.");
+    apply({ state: { ...state, position: player }, events: [] });
+    refresh();
+    await pause(2100);
+    eyes.hidden = true;
+  }
+  if (fresh) {
+    busy = true;
+    document.body.classList.add("waking");
+    const spot = washedUp();
+    player = spot;
+    // Kamera patrzy wzdłuż brzegu, żeby było widać i rozbitka, i fale.
+    const wave = toSea(player);
+    view.lookAt(player, { x: player.x - wave.z + wave.x * 0.35, z: player.z + wave.x + wave.z * 0.35 });
+    view.setAsleep(true);
+    if (heirsAllowed(state)) void wakeUp();
+    else {
+      element("rules").hidden = false;
+      for (const [id, heirs] of [["rules-heirs", true], ["rules-once", false]] as const) element(id).addEventListener("click", () => {
+        if (heirs) state = { ...state, heirs: 0 };
+        element("rules").hidden = true;
+        void wakeUp();
+      }, { once: true });
+    }
+  }
 
   const debug = element("debug");
   debug.hidden = !params.has("debug");

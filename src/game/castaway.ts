@@ -1,0 +1,31 @@
+import { CLOCK, MAX_STAT, START } from "./data/balance";
+import { stores } from "./data/stores";
+import type { GameState, Place } from "./state";
+
+// Co się dzieje po śmierci. Zasadę wybiera gracz na początku gry.
+
+/** Po śmierci na plaży budzi się następny rozbitek. Bez tej zasady śmierć kończy grę. */
+export const heirsAllowed = (state: GameState) => state.heirs !== undefined;
+
+/**
+ * Następny rozbitek: budzi się o świcie następnego dnia na plaży, bez niczego poza tym, z czym zaczyna każdy.
+ * Wyspa, budowle, pojemniki, odkryta mapa i księga receptur zostają. Rzeczy poprzednika czekają w `spot`,
+ * a tratwa, którą płynął, wraca tam, skąd wypłynęła.
+ */
+export function nextCastaway(state: GameState, spot: Place): GameState {
+  const { hearty: _hearty, forecast: _forecast, ...kept } = state, left = state.inventory.slice(0, stores.bundle.slots);
+  return {
+    ...kept,
+    status: "playing",
+    heirs: (state.heirs ?? 0) + 1,
+    day: state.day + 1,
+    minute: CLOCK.dawn,
+    zone: START.zone,
+    site: null, sailing: null, dive: null, tunnel: null, position: null, hand: null,
+    swimming: false, bitten: false,
+    air: 0, light: 0, charge: 0,
+    health: MAX_STAT, hunger: MAX_STAT, thirst: MAX_STAT, stamina: MAX_STAT,
+    inventory: START.items.map((slot) => ({ ...slot })),
+    stores: left.length ? [...state.stores, { kind: "bundle", items: left, ...spot }] : state.stores,
+  };
+}

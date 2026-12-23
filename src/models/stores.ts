@@ -31,6 +31,15 @@ export function createStrongChest(): BufferGeometry {
   return merge(parts);
 }
 
+/** Plecak, który został po poprzednim rozbitku, z kapeluszem na wierzchu. */
+export function createBundle(): BufferGeometry {
+  return merge([
+    part(new BoxGeometry(0.62, 0.5, 0.4), c.wreckWoodDark, { at: [0, 0.26, 0], rotate: [-0.12, 0, 0.05] }), part(new BoxGeometry(0.66, 0.16, 0.44), c.trunk, { at: [0, 0.52, 0], rotate: [-0.12, 0, 0.05] }), part(new BoxGeometry(0.34, 0.22, 0.1), c.trunkDark, { at: [0, 0.2, 0.24] }),
+    part(new CylinderGeometry(0.1, 0.1, 0.72, 7), c.flag, { at: [0, 0.66, -0.04], rotate: [0, 0, Math.PI / 2] }),
+    part(new CylinderGeometry(0.34, 0.38, 0.05, 9), c.thatch, { at: [0.5, 0.05, 0.28], rotate: [0.1, 0, 0.08] }), part(new CylinderGeometry(0.16, 0.2, 0.2, 9), c.thatch, { at: [0.5, 0.16, 0.28] }),
+  ]);
+}
+
 /** Prycza z siennikiem i kocem. Głowa jest od strony -x. */
 export function createBunk(): BufferGeometry {
   const parts = [part(new BoxGeometry(1.9, 0.1, 0.9), c.plank, { at: [0, 0.34, 0] }), part(new BoxGeometry(1.8, 0.14, 0.8), c.thatch, { at: [0, 0.45, 0] }), part(new BoxGeometry(1.15, 0.07, 0.86), c.flag, { at: [0.32, 0.54, 0] }), part(new BoxGeometry(0.34, 0.12, 0.6), c.sail, { at: [-0.68, 0.56, 0] })];
@@ -64,4 +73,4 @@ export function createGirder(): BufferGeometry {
   return merge(parts);
 }
 
-export const storeModels: Record<StoreKind, () => BufferGeometry> = { basket: createBasket, chest: createStoreChest, strongChest: createStrongChest, bunk: createBunk, girder: createGirder, cellar: createCellar };
+export const storeModels: Record<StoreKind, () => BufferGeometry> = { basket: createBasket, chest: createStoreChest, strongChest: createStrongChest, bunk: createBunk, girder: createGirder, cellar: createCellar, bundle: createBundle };

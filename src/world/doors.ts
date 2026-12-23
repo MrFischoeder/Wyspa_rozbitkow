@@ -16,6 +16,9 @@ export interface Doorway extends Point { site: number; y: number; turn: number }
 
 export const doorwaysOf = (land: Land): Doorway[] => [...land.ruins, ...land.mounds].map((ruin: Ruin) => ({ ...ruin.toWorld(0, DOOR), site: ruin.site, y: ruin.y + ruinShape(ruin.kind).door + SILL, turn: ruin.turn }));
 
+/** Miejsce na ziemi kilka kroków przed drzwiami. */
+export const beforeDoor = ({ x, z, turn }: Doorway, away = 3): Point => ({ x: x + Math.sin(turn) * away, z: z + Math.cos(turn) * away });
+
 /** Wnętrze razem ze schodami, ustawione pod swoim wejściem na mapie. */
 export function interiorBelow(land: Land, site: number): Interior {
   const door = doorwaysOf(land).find((o) => o.site === site);
