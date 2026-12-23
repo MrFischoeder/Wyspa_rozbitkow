@@ -471,6 +471,14 @@ function arrange(interior: Interior): FieldItem[] {
     const cell = cells.filter((one) => one.depth >= 6 * TILE && roomy(one)).sort((a, b) => Number(b.exits === 1) - Number(a.exits === 1) || Math.abs(a.depth - deepest.depth / 2) - Math.abs(b.depth - deepest.depth / 2))[0];
     if (cell) items.push({ id: items.length, kind: "nest", ...center(cell), y: FLOOR, scale: 1, turn: dice() * Math.PI * 2, tint: dice(), radius: 0.35 });
   }
+  // Dwie beczki paliwa na dolnym poziomie bunkra, w wolnych kratkach.
+  if (interior.basement) {
+    const { cells: below, drop } = interior.basement, dice = createRng(interior.seed * 29 + 83), empty = below.filter((cell) => cell.i < -3 && items.every((o) => { const p = center(cell); return Math.hypot(o.x - p.x, o.z - p.z) > 2.4; }));
+    for (let n = 0; n < 2 && empty.length; n++) {
+      const [cell] = empty.splice(Math.floor(dice() * empty.length), 1), wall = around.find((d) => !interior.isLow(center({ i: cell!.i + d.i, j: cell!.j + d.j }))), p = center(cell!);
+      items.push({ id: items.length, kind: "fuelDrum", x: p.x + (wall?.i ?? 0) * 1.2, z: p.z + (wall?.j ?? 0) * 1.2, y: FLOOR - drop, scale: 1, turn: dice() * Math.PI * 2, tint: dice(), radius: 0.45 });
+    }
+  }
   return items;
 }
 

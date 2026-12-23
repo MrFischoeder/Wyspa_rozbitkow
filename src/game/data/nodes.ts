@@ -6,7 +6,7 @@ import type { StoreKind } from "./stores";
 /** Rzeczy na mapie, które można zabrać. */
 export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "pine" | "deadTree" | "giantMushroom" | "obsidianRock" | "oreVein" | "glowcap" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
   // Tylko we wnętrzach.
-  | "sailRoll" | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker" | "motor" | "batteryBox" | "cableDrum" | "ironKey" | "captainKey" | "nest"
+  | "sailRoll" | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker" | "motor" | "batteryBox" | "cableDrum" | "ironKey" | "captainKey" | "nest" | "oilSeep" | "washedCan" | "fuelDrum"
   // Przy wrakach na lądzie.
   | "suitcase" | "shipBox"
   // Leżą i rosną na ziemi.
@@ -89,6 +89,9 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   scrapPile: { name: "Złom", action: "Zbierz", work: 15, effort: "light", gives: ["scrap"], min: 3, max: 4 },
   plating: { name: "Blacha z wraku", action: "Odkręć", work: 30, effort: "hard", gives: ["sheet"], min: 1, max: 2, needs: "wrench" },
   fuelCan: { name: "Kanister", action: "Zabierz", work: 5, effort: "light", gives: ["fuel"], min: 1, max: 2 },
+  oilSeep: { name: "Złoże ropy", action: "Nabierz", work: 30, effort: "light", gives: ["crude"], min: 3, max: 4, needs: "pot", regrowDays: 4 },
+  washedCan: { name: "Kanister z morza", action: "Zabierz", work: 5, effort: "light", gives: ["fuel"], min: 1, max: 1, regrowDays: 12 },
+  fuelDrum: { name: "Beczka paliwa", action: "Przelej", work: 15, effort: "light", gives: ["fuel"], min: 2, max: 3 },
   wreckEngine: { name: "Silnik z wraku", action: "Odkręć", work: 60, effort: "hard", gives: ["brokenEngine"], min: 1, max: 1, needs: "wrench" },
   wiring: { name: "Przewody z wraku", action: "Wytnij", work: 15, effort: "light", gives: ["wire"], min: 3, max: 5, needs: "pliers" },
   console: { name: "Konsola", action: "Rozbierz", work: 25, effort: "light", gives: ["electronics"], min: 2, max: 2, needs: "pliers" },

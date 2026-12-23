@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry } from "three";
+import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
 import { createRng } from "../game/rng";
 import { palette as c } from "../world/palette";
 import { merge, part } from "./mesh";
@@ -142,6 +142,22 @@ export const createPlating = (): BufferGeometry => merge([
 export const createFuelCan = (): BufferGeometry => merge([
   box(0.4, 0.55, 0.2, c.flag, [-0.15, 0.28, 0]), box(0.28, 0.06, 0.06, c.iron, [-0.18, 0.62, 0]), box(0.09, 0.12, 0.09, c.gold, [0.01, 0.59, 0]), box(0.42, 0.06, 0.22, c.rust, [-0.15, 0.3, 0]),
   box(0.55, 0.2, 0.4, c.army, [0.35, 0.11, 0.2], [0, 0.6, 0]), box(0.12, 0.08, 0.08, c.iron, [0.58, 0.12, 0.02], [0, 0.6, 0]),
+]);
+/** Czerwona beczka paliwa z obręczami. */
+export const createFuelDrum = (): BufferGeometry => merge([
+  part(new CylinderGeometry(0.36, 0.36, 0.95, 10), c.flag, { at: [0, 0.48, 0] }), ...[0.05, 0.34, 0.63, 0.93].map((y) => part(new CylinderGeometry(0.385, 0.385, 0.06, 10), c.rust, { at: [0, y, 0] })),
+  part(new CylinderGeometry(0.06, 0.06, 0.06, 6), c.gold, { at: [0.18, 0.98, 0.05] }), box(0.3, 0.26, 0.04, c.gold, [0, 0.48, 0.35]),
+]);
+/** Kanister wyrzucony przez morze: przewrócony, w piasku i wodorostach. */
+export const createWashedCan = (): BufferGeometry => merge([
+  box(0.6, 0.24, 0.44, c.flag, [0, 0.12, 0], [0.12, 0.3, 0.16]), box(0.14, 0.1, 0.1, c.gold, [0.36, 0.2, -0.16], [0, 0.3, 0.16]), box(0.62, 0.06, 0.1, c.rust, [0, 0.24, 0], [0.12, 0.3, 0.16]),
+  ...[0.4, 2, 3.7, 5].map((a) => box(0.4, 0.04, 0.08, c.kelp, [Math.cos(a) * 0.42, 0.04, Math.sin(a) * 0.36], [0, a, 0])),
+]);
+/** Złoże ropy: czarna kałuża z bąblami, otoczona kamieniami. */
+export const createOilSeep = (): BufferGeometry => merge([
+  part(new CylinderGeometry(1.05, 1.2, 0.08, 11), c.tar, { at: [0, 0.05, 0] }), part(new CylinderGeometry(0.5, 0.55, 0.03, 9), c.wreckSteelDark, { at: [0.2, 0.1, -0.1] }),
+  ...[[0.3, 0.2, 0.16], [-0.35, -0.2, 0.11], [0.05, -0.5, 0.09], [-0.4, 0.45, 0.07]].map(([x, z, r]) => part(new IcosahedronGeometry(r!, 1), c.tar, { at: [x!, 0.1, z!] })),
+  ...Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * Math.PI * 2 + (i % 3) * 0.12, r = 0.17 + (i % 4) * 0.05; return part(new IcosahedronGeometry(r, 0), i % 2 ? c.rockDark : c.rock, { at: [Math.cos(a) * 1.2, r * 0.45, Math.sin(a) * 1.2], rotate: [i, i * 2, 0] }); }),
 ]);
 /** Zardzewiały silnik okrętowy ze śrubą. */
 export const createWreckEngine = (): BufferGeometry => merge([

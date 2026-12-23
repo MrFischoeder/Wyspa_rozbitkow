@@ -261,6 +261,20 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
     const { girders = 0 } = hulks.find((hulk) => hulk.zone === zone && hulk.kind === kind) ?? {};
     for (let i = 0; i < girders; i++) beside(steel, kind, at, "mastPart", 0.8);
   }
+  // Ropa i to, co wyrzuciło morze, też na końcu. Na jednym heksie jest albo beczka, albo kanistry.
+  const sea = createRng(field.seed * 79 + 41), late = (kind: NodeKind, count: number, apart: number, radius: number, room: number, fits: (p: Point) => boolean) => {
+    for (let attempt = 0, placed = 0; attempt < 20_000 && placed < count; attempt++) {
+      const p = { x: center.x + (sea() * 2 - 1) * CORNER, z: center.z + (sea() * 2 - 1) * CORNER };
+      if (!insideHex(p, 3) || !fits(p) || !clear(p, false) || wrecked.some((o) => !far(p, o.at, hulkShapes[o.kind].room)) || near(p, room + 4).some((o) => o.kind !== "grass" && o.kind !== "flowers" && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + room) || near(p, apart).some((o) => o.kind === kind)) continue;
+      add(kind, p, 1, radius);
+      placed++;
+    }
+  };
+  const flat = (p: Point) => [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([x, z]) => Math.abs(field.heightAt(p.x + x!, p.z + z!) - field.heightAt(p.x, p.z)) < 0.35);
+  if (zoneAt(zone).oil) late("oilSeep", 4, 30, 0, 3.4, (p) => open(p) && shore(p) > 24 && dry(p) && flat(p));
+  const ashore = (p: Point) => shore(p) > 1.5 && shore(p) < 12 && field.heightAt(p.x, p.z) > 0.3;
+  if (zone % 3 === 2) late("fuelDrum", 1, 0, 0.45, 1.8, ashore);
+  else late("washedCan", 1, 0, 0, 1.4, ashore);
   return items;
 }
 
@@ -282,7 +296,7 @@ export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | nu
 const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "acacia", "mangrove", "pine", "deadTree", "giantMushroom", "obsidianRock", "oreVein", "glowcap", "vent", "lava", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
-  "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart",
+  "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

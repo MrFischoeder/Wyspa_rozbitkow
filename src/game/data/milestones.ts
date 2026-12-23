@@ -1,7 +1,7 @@
 import type { ItemId } from "./items";
 import type { BuildingId, RecipeId } from "./recipes";
 
-export type MilestoneId = "knife" | "fire" | "axe" | "camp" | "explorer" | "workshop" | "loom" | "kiln" | "kitchen" | "garden" | "scrap" | "forge" | "power";
+export type MilestoneId = "knife" | "fire" | "axe" | "camp" | "explorer" | "workshop" | "loom" | "kiln" | "kitchen" | "garden" | "scrap" | "forge" | "power" | "oil";
 
 export interface Milestone {
   icon: string;
@@ -34,5 +34,6 @@ export const milestones: Record<MilestoneId, Milestone> = {
   scrap: { icon: "🔩", goal: "Znajdź złom albo narzędzia przy wraku.", own: ["scrap", "metal", "pliers", "wrench"], unlocks: ["metal", "nails", "wire", "pliers", "wrench", "forge"] },
   forge: { icon: "⚒️", goal: "Zbuduj kuźnię.", built: ["forge"], unlocks: ["speargun", "sheet", "metalAxe", "metalPickaxe", "metalShovel", "metalSpear", "saw", "sawnPlank", "strongChest", "bunk", "engine", "crossbow", "bolt"] },
   power: { icon: "⚡", goal: "Znajdź elektronikę, uszkodzony panel albo radio.", own: ["electronics", "brokenPanel", "brokenRadio"], unlocks: ["solar", "lamp", "pump", "cable", "tower", "radio"] },
+  oil: { icon: "🛢️", goal: "Nabierz ropy ze złoża do glinianego naczynia.", own: ["crude"], unlocks: ["refinery", "fuel"] },
 };
 export const milestoneIds = Object.keys(milestones) as MilestoneId[];

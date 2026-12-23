@@ -10,6 +10,8 @@ export interface Zone {
   rich?: "hardwood" | "food";
   /** Źródło na plaży. Mają je wyspy bez dżungli, żeby rozbitek nie umarł tam z pragnienia. */
   spring?: boolean;
+  /** Z ziemi sączy się tu ropa. */
+  oil?: true;
   q: number;
   r: number;
 }
@@ -33,19 +35,19 @@ export const zones: readonly Zone[] = [
   { name: "Wschodnia Sawanna", biome: "savanna", island: 0, q: 1, r: -1 },
   { name: "Zielone Wzgórza", biome: "hills", island: 0, q: 1, r: 0 },
   { name: "Plaża Południowa", biome: "beach", island: 0, q: 0, r: 1 },
-  { name: "Zachodnie Bagna", biome: "swamp", island: 0, q: -1, r: 1 },
+  { name: "Zachodnie Bagna", biome: "swamp", island: 0, oil: true, q: -1, r: 1 },
   { name: "Mahoniowy Las", biome: "jungle", island: 1, rich: "hardwood", q: 3, r: -1 },
   { name: "Zatoka Cieśli", biome: "beach", island: 1, q: 4, r: -1 },
   { name: "Stary Bór", biome: "jungle", island: 1, rich: "hardwood", q: 3, r: 0 },
   { name: "Kamienne Schody", biome: "jungle", island: 2, q: -3, r: -1 },
   { name: "Gaj Węża", biome: "jungle", island: 2, q: -3, r: 0 },
   { name: "Port San Rafael", biome: "beach", island: 3, spring: true, q: -2, r: 3 },
-  { name: "Przylądek Santa Cruz", biome: "savanna", island: 3, q: -1, r: 3 },
+  { name: "Przylądek Santa Cruz", biome: "savanna", island: 3, oil: true, q: -1, r: 3 },
   { name: "Betonowy Brzeg", biome: "beach", island: 4, q: 4, r: -5 },
   { name: "Las Min", biome: "jungle", island: 4, q: 4, r: -4 },
   { name: "Żółwia Plaża", biome: "beach", island: 5, rich: "food", spring: true, q: 1, r: 2 },
   { name: "Wulkan Popielny", biome: "volcano", island: 6, q: 0, r: -4 },
-  { name: "Szare Szczyty", biome: "mountains", island: 6, q: 1, r: -4 },
+  { name: "Szare Szczyty", biome: "mountains", island: 6, oil: true, q: 1, r: -4 },
   { name: "Świecący Las", biome: "glowwood", island: 6, q: 0, r: -3 },
 ];
 

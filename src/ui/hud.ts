@@ -36,6 +36,8 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsDryer: "Stań przy suszarni.",
   needsSmokehouse: "Stań przy wędzarni.",
   needsForge: "Stań przy kuźni.",
+  needsRefinery: "Stań przy rafinerii.",
+  needsPot: "Potrzebne jest gliniane naczynie. Wypalisz je w piecu.",
   needsSpear: "Tej ryby nie złapiesz ręką. Potrzebna jest włócznia.",
   needsPliers: "Potrzebne są szczypce. Są w skrzynkach z narzędziami przy wrakach.",
   weakPower: "Wołanie o pomoc bierze 60% akumulatora. Poczekaj, aż słońce go naładuje.",

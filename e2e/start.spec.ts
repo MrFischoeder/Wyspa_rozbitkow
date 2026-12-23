@@ -1466,6 +1466,20 @@ test("metalowa siekiera z kuźni", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
+test("rafineria robi paliwo z ropy", async ({ page }, info) => {
+  const errors = collectErrors(page), panel = page.locator("#panel");
+  await resume(page, { position: slipway, inventory: [{ id: "crude", quantity: 3 }, { id: "charcoal", quantity: 1 }], buildings: [{ id: "refinery", zone: 0, x: slipway.x - 3.6, z: slipway.z - 1, turn: 1.2 }] });
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `test-results/rafineria-${info.project.name}.png` });
+  await book(page);
+  await page.getByRole("button", { name: "Zrób: Kanister paliwa" }).click();
+  await carries(page, "fuel", undefined, 45_000);
+  if (!(await panel.isVisible())) await page.locator("#bag-open").click();
+  await page.locator("#tab-bag").click();
+  await expect(panel).toContainText("Kanister paliwa");
+  expect(errors).toEqual([]);
+});
+
 test("kadłub łodzi i silnik z paliwem", async ({ page }, info) => {
   const errors = collectErrors(page), panel = page.locator("#panel"), { plan: small } = raftTemplates.small;
   const plan = toggleTop(small.deck.reduce((made, cell) => setDeck(made, cell, true, "shell"), small), small.deck.at(-1)!, "engine");
