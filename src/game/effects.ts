@@ -36,7 +36,7 @@ export type GameEvent =
   | { type: "siteEntered"; site: number }
   | { type: "siteLeft"; site: number }
   | { type: "keyFound" | "gateOpened"; lock: LockId }
-  | { type: "generatorStarted" | "hatchOpened" }
+  | { type: "generatorStarted" | "hatchOpened" | "hintFound" }
   /** Zapala się następna pochodnia. */
   | { type: "torchLit"; left: number }
   | { type: "batteryLoaded"; left: number }

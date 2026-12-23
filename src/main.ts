@@ -10,7 +10,7 @@ import { insideKey, siteAt, sites } from "./game/data/sites";
 import { islands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
 import { isDiveSpot, isOpenSea, openSeaAt, openSeaCenter, spotName, wreckAt, wreckKey } from "./game/data/wrecks";
 import { BUNKER_WORK, isRunning, isUnbolted, openHatch, startGenerator } from "./game/bunker";
-import { hasKey, isUnlocked, unlock, UNLOCK_WORK } from "./game/locks";
+import { hasHint, hasKey, isUnlocked, unlock, UNLOCK_WORK } from "./game/locks";
 import { locks, type LockId } from "./game/data/locks";
 import { climbAboard, dive, holdBreath, swim } from "./game/diving";
 import { doze, nightRisk, sleepMinutes, canDoze, sleepQuality, sleepsAtNight, sleepsPastDawn, wakesUp } from "./game/night";
@@ -57,7 +57,7 @@ import { hulkName, isHulk, isStranded } from "./game/data/hulks";
 import { hostOf, idInZone, scatterField, worldId, zoneOf, type FieldItem } from "./world/fieldItems";
 import { createFieldView, type World } from "./world/fieldView";
 import type { Point } from "./world/hex";
-import { createInterior, furnish, barsOf, type Interior, type Shaft } from "./world/interior";
+import { createInterior, furnish, barsOf, treasuresOf, type Interior, type Shaft } from "./world/interior";
 import { atSurface, bedDepth, DIVE_LOOK, swimWay, createDiver, createUnderwater, type Diver, type Point3 } from "./world/underwater";
 import { createOcean, DIVE_RANGE, SWIM_DIVE, DOCK, islandCenters, launchPoint, nearestShore, besideBoat, seaward, steer, type Voyage } from "./world/ocean";
 import { scatterAll } from "./world/scatter";
@@ -1567,6 +1567,14 @@ function start(): void {
   /** Stan akumulatora, gdy gracz stoi przy panelu. */
   const atPanel = () => { const panel = state.buildings.find((o) => o.id === "solar" && distanceTo(o) < SIZE.solar + 2.5); return panel ? `🔋 Akumulator ${Math.floor(panel.power ?? 0)}%` : null; };
 
+  /** Dokąd prowadzi wskazówka z gniazda. */
+  const clue = (inside: Interior) => {
+    if (!hasHint(state)) return "";
+    const taken = state.gathered[placeKey(state)] ?? [], prize = treasuresOf(inside, world.items).find(({ id }) => !taken.includes(id));
+    if (!prize) return "";
+    const down = Number(inside.isLow(player)) - Number(inside.isLow(prize));
+    return ` · 📜 skarb ${down < 0 ? "poziom niżej" : down > 0 ? "poziom wyżej" : `na ${directionTo(prize)}, ${Math.round(distanceTo(prize) / 5) * 5} m`}`;
+  };
   /** Nazwa miejsca, przed którego drzwiami stoi gracz. */
   const nearDoor = () => { const door = doorways.find((one) => distanceTo(one) < 9); return door ? `${siteAt(door.site).kind === "cave" ? "🕳️" : "🏛️"} ${siteAt(door.site).name}${emptySite(door.site) || " · wejdź do środka"}` : null; };
   /** Sprawdza, co jest w zasięgu, i ustawia przycisk oraz podpowiedź. */
@@ -1605,7 +1613,7 @@ function start(): void {
     else hud.setAction(null);
     const inside = world.field.place === "site" ? world.field : null;
     if (inside?.tunnel && distanceTo(inside.tunnel.mouth) < 7) hud.setNotice(`🌊 Zalany tunel: ${describeTunnel(inside.tunnel.length)}${state.hand === "torch" ? " Pochodnia w wodzie zgaśnie." : ""}`);
-    else if (inside) hud.setNotice(`${state.hand === "flashlight" && hasLight(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}${locks.map(({ icon }, lock) => (hasKey(state, lock as LockId) && !isUnlocked(state, lock as LockId) ? ` · ${icon}` : "")).join("")}`);
+    else if (inside) hud.setNotice(`${state.hand === "flashlight" && hasLight(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}${locks.map(({ icon }, lock) => (hasKey(state, lock as LockId) && !isUnlocked(state, lock as LockId) ? ` · ${icon}` : "")).join("")}${clue(inside)}`);
     else hud.setNotice(lacking() ?? (canLight(state) ? "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? nearDoor() ?? hint));
     // Skradający się widzi, na co uważać przy najbliższym groźnym stworzeniu.
     const threat = sneaking ? herd?.near().filter((one) => creatures[one.spawn.kind].threat && one.mood !== "dead" && distanceTo(one) < 18).sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined;

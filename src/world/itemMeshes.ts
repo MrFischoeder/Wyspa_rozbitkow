@@ -1,4 +1,4 @@
-import { createCableDrum, createKeyStand } from "../models/machines";
+import { createCableDrum, createKeyStand, createNest } from "../models/machines";
 import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
 import { createBoulder, createChest, createClayPit, createCoconut, createDriftwood, createStickPile, createFishSchool, createRock, createClam, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
 import { createBamboo, createCornPlant, createPotatoPlant, createBananaPlant, createMangoTree, createPineapple, createBerryBush, createBush, createFallenLog, createReeds, createResinStump, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createFiberPlant, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
@@ -92,7 +92,8 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   barrel: () => [{ near: createBarrel(), range: 60 }],
   strongbox: () => [{ near: createStrongbox(), range: 60 }],
   crate: () => [{ near: createCrate(), range: 60 }],
-  ironKey: () => [{ near: createKeyStand(palette.concrete), range: 45 }],
+  nest: () => [{ near: createNest(null), range: 45 }],
+  ironKey: () => [{ near: createNest(palette.concrete), range: 45 }],
   captainKey: () => [{ near: createKeyStand(palette.gold), range: 45 }],
   cableDrum: () => [{ near: createCableDrum(), range: 45 }],
   batteryBox: () => [{ near: createBatteryBox(), range: 40 }],

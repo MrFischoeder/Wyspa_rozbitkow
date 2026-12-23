@@ -465,5 +465,16 @@ function arrange(interior: Interior): FieldItem[] {
       put(trap ? plan.hazard : dice() < 0.3 ? "bones" : plan.decor, p, trap ? 0 : 0.4);
     }
   }
+  // Gniazdo dzikich zwierząt ze wskazówką. W forcie jego miejsce zajmuje gniazdo z kluczem.
+  if (kind !== "fort") {
+    const dice = createRng(interior.seed * 23 + 59), roomy = (cell: Cell) => { const p = center(cell); return !used.has(cell as never) && items.every((o) => Math.hypot(o.x - p.x, o.z - p.z) > 2); };
+    const cell = cells.filter((one) => one.depth >= 6 * TILE && roomy(one)).sort((a, b) => Number(b.exits === 1) - Number(a.exits === 1) || Math.abs(a.depth - deepest.depth / 2) - Math.abs(b.depth - deepest.depth / 2))[0];
+    if (cell) items.push({ id: items.length, kind: "nest", ...center(cell), y: FLOOR, scale: 1, turn: dice() * Math.PI * 2, tint: dice(), radius: 0.35 });
+  }
   return items;
 }
+
+/** Gniazdo w tych podziemiach. */
+export const nestOf = (items: readonly FieldItem[]) => items.find((o) => o.kind === "nest" || o.kind === "ironKey");
+/** Skarby, od najważniejszego: do pierwszego niezabranego prowadzi wskazówka. */
+export const treasuresOf = (interior: Interior, items: readonly FieldItem[]) => [plans[interior.kind].treasure, "cableDrum"].flatMap((kind) => items.filter((o) => o.kind === kind));

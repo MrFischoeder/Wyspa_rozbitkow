@@ -94,6 +94,7 @@ export const causes = {
 export function describe(event: GameEvent): string | null {
   switch (event.type) {
     case "actionRejected": return rejections[event.reason] ?? null;
+    case "hintFound": return "📜 W gnieździe leży strzęp planu! Na górze ekranu widać teraz, gdzie jest skarb.";
     case "keyFound": return `${locks[event.lock]!.icon} ${locks[event.lock]!.key}! Poszukaj w tych lochach bramy, do której pasuje.`;
     case "gateOpened": return `🔓 Otwarte: ${locks[event.lock]!.gate.toLowerCase()}.`;
     case "generatorStarted": return "⚙️ Generator ruszył. Winda ma prąd!";

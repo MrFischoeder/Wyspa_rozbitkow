@@ -169,6 +169,8 @@ export const JAGUARS = 2;
 export const CROCODILES = 2;
 
 /** Kto straszy w podziemiach. */
+/** Dzikie zwierzęta, które mają gniazdo w podziemiach. W pierwszej jaskini jest tylko jedno. */
+export const nesting: Record<SiteKind, { kind: CreatureId; count: number }> = { cave: { kind: "monitor", count: 2 }, temple: { kind: "jaguar", count: 1 }, fort: { kind: "wildBoar", count: 2 }, bunker: { kind: "monitor", count: 2 } };
 export const dwellers: Record<SiteKind, readonly { kind: CreatureId; count: number }[]> = {
   cave: [{ kind: "skeleton", count: 3 }, { kind: "bat", count: 5 }, { kind: "giantSpider", count: 2 }],
   temple: [{ kind: "mummy", count: 5 }, { kind: "bat", count: 3 }, { kind: "giantSpider", count: 1 }],

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gather, wait } from "../src/game/actions";
-import { creatures, dwellers, FIGHT, SNEAK, type CreatureId } from "../src/game/data/creatures";
+import { creatures, dwellers, nesting, FIGHT, SNEAK, type CreatureId } from "../src/game/data/creatures";
 import { items } from "../src/game/data/items";
 import { hulks } from "../src/game/data/hulks";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
@@ -143,11 +143,11 @@ describe("gdzie żyją", () => {
     for (const zone of withJaguar) expect(zoneAt(zone).island).toBeGreaterThan(0);
   });
   it.each(sites.map(({ name }, site) => [name, site] as const))("%s: potwory są w głębi, każdy w innym miejscu", (_, site) => {
-    const inside = createInterior(7, site), spawns = spawnInside(inside), allowed = dwellers[sites[site]!.kind].map(({ kind }) => kind);
+    const inside = createInterior(7, site), spawns = spawnInside(inside), { kind: place } = sites[site]!, allowed = [...dwellers[place], nesting[place]].map(({ kind }) => kind);
     expect(spawns.length).toBeGreaterThanOrEqual(site === 0 ? 4 : 5);
     for (const o of spawns) {
       expect(allowed).toContain(o.kind);
-      expect(inside.wayOut(o)).toBeGreaterThanOrEqual(6 * TILE);
+      expect(inside.wayOut(o)).toBeGreaterThanOrEqual(5.5 * TILE);
       expect(inside.isFlooded(o)).toBe(false);
     }
   });

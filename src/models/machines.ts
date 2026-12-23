@@ -55,3 +55,11 @@ export const createGate = (width: number, height: number, lock: number | null): 
   ...[0.35, height * 0.5, height - 0.3].map((y) => box(width, 0.12, 0.1, lock ?? c.iron, [0, y, 0])),
   ...(lock === null ? [] : [box(0.5, 0.6, 0.22, lock, [0, 1.15, 0]), box(0.1, 0.2, 0.26, c.darkness, [0, 1.12, 0]), ...[-1, 1].map((side) => box(0.16, height, 0.16, lock, [(side * (width - 0.16)) / 2, height / 2, 0]))]),
 ]);
+
+/** Legowisko z gałęzi i liści. W forcie leży w nim klucz. */
+export const createNest = (key: number | null): BufferGeometry => merge([
+  part(new CylinderGeometry(0.75, 0.85, 0.12, 11), c.plankDark, { at: [0, 0.06, 0] }), part(new CylinderGeometry(0.55, 0.6, 0.06, 9), c.straw, { at: [0, 0.14, 0] }),
+  ...Array.from({ length: 14 }, (_, i) => { const a = (i / 14) * Math.PI * 2; return box(0.62, 0.09, 0.1, i % 3 ? c.plankDark : c.plank, [Math.cos(a) * 0.72, 0.16 + (i % 2) * 0.09, Math.sin(a) * 0.72], [0.12 * (i % 3), -a + Math.PI / 2 + (i % 2 ? 0.25 : -0.25), 0.15]); }),
+  ...[0.4, 2.3, 4.4].map((a) => box(0.4, 0.06, 0.06, c.bone, [Math.cos(a) * 0.35, 0.2, Math.sin(a) * 0.35], [0, a * 1.7, 0])),
+  ...(key === null ? [] : [part(new TorusGeometry(0.13, 0.04, 5, 10), key, { at: [-0.12, 0.24, 0.05], rotate: [Math.PI / 2, 0, 0] }), box(0.42, 0.06, 0.07, key, [0.18, 0.24, 0.05]), box(0.05, 0.05, 0.16, key, [0.32, 0.24, 0.12])]),
+]);

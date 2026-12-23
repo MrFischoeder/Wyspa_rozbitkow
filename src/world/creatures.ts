@@ -1,10 +1,10 @@
-import { CROCODILES, creatures, dwellers, FIGHT, habitats, JAGUARS, SNEAK, type CreatureId } from "../game/data/creatures";
+import { CROCODILES, creatures, dwellers, FIGHT, habitats, JAGUARS, nesting, SNEAK, type CreatureId } from "../game/data/creatures";
 import { zoneAt } from "../game/data/zones";
 import { createRng } from "../game/rng";
 import type { Position } from "../game/state";
 import { depthInZone, ENTRANCE, POND, type Land } from "./field";
 import { APOTHEM, type Point } from "./hex";
-import { TILE, type Interior } from "./interior";
+import { furnish, nestOf, TILE, type Interior } from "./interior";
 import { WALK_SPEED, type Walker } from "./walker";
 
 // Stworzenia, które same się ruszają. Czysta matematyka, bez Three.js. Rany i śmierć liczy `src/game/fight.ts`.
@@ -323,6 +323,12 @@ export function spawnInside(interior: Interior): Spawn[] {
       spawns.push({ id: spawns.length, kind: "zombie", x: p.x, z: p.z });
       n++;
     }
+  }
+  // Zwierzęta przy gnieździe, też na końcu listy.
+  const nest = nestOf(furnish(interior));
+  if (nest) for (let n = 0; n < (site === 0 ? 1 : nesting[kind].count); n++) {
+    const angle = nest.turn + n * 2.4, at = [1.4, 1, 0.6].map((away) => ({ x: nest.x + Math.sin(angle) * away, z: nest.z + Math.cos(angle) * away })).find((p) => interior.margin(p) > 0.5) ?? nest;
+    spawns.push({ id: spawns.length, kind: nesting[kind].kind, x: at.x, z: at.z });
   }
   return spawns;
 }

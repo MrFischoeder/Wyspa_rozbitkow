@@ -1,4 +1,4 @@
-import { takeKey } from "./locks";
+import { takeHint, takeKey } from "./locks";
 import { knows } from "./milestones";
 import { DARK, DIVE, DRINK_THIRST, LIGHT, PADDLE, POT_WATER, WORK, STAMINA } from "./data/balance";
 import { WELL } from "./data/crops";
@@ -104,7 +104,7 @@ const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampf
 
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
-  const { work, effort, gives, min, max, chance: percent, regrowDays, needs, extra, all, leaves, key: lock } = gatherNodes[node.kind];
+  const { work, effort, gives, min, max, chance: percent, regrowDays, needs, extra, all, leaves, key: lock, hint } = gatherNodes[node.kind];
   return takeTurn(state, { work, effort, underwater: true }, (turn) => {
     const key = keyOf(state, node), taken = turn.state.gathered[key] ?? [];
     if (taken.includes(node.id)) return "alreadyGathered";
@@ -127,6 +127,10 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     if (lock !== undefined) {
       turn.state.gathered[key] = [...taken, node.id];
       return takeKey(turn, lock);
+    }
+    if (hint) {
+      turn.state.gathered[key] = [...taken, node.id];
+      return takeHint(turn);
     }
     if (all) {
       // Wszystko albo nic: gdy nie ma miejsca na całość, skrzynka czeka.
