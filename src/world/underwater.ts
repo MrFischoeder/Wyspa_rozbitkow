@@ -1,7 +1,7 @@
 import { DIVE } from "../game/data/balance";
 import { hazards, type HazardKind } from "../game/data/hazards";
 import type { NodeKind } from "../game/data/nodes";
-import { wreckAt, type WreckKind } from "../game/data/wrecks";
+import { isOpenSea, wreckAt, type WreckKind } from "../game/data/wrecks";
 import { createRng } from "../game/rng";
 import type { Ground } from "./field";
 import type { FieldItem, ItemKind } from "./fieldItems";
@@ -35,8 +35,11 @@ const STING: Partial<Record<HazardKind, number>> = { jellyfish: 1.15, shark: 1.9
 
 export interface Underwater extends Ground {
   place: "dive";
+  /** Numer wraku albo kwadratu dna. */
   wreck: number;
-  kind: WreckKind;
+  /** Null, gdy na tym dnie nie leży żaden wrak. */
+  kind: WreckKind | null;
+  floor: FloorKind;
   depth: number;
   /** Środek wraku. */
   center: Point;
@@ -45,6 +48,15 @@ export interface Underwater extends Ground {
   boxes: readonly Box[];
   items: FieldItem[];
 }
+
+/** Rodzaje dna: rafa koralowa, głazy, las wodorostów i piaszczysta łacha. */
+export type FloorKind = "reef" | "boulders" | "forest" | "sand";
+const floors: Record<FloorKind, { rough: number; mounds: number; boulders: number; kelp: number; coral: number; fans: number; grass: number; stars: number }> = {
+  reef: { rough: 1.6, mounds: 24, boulders: 5, kelp: 16, coral: 90, fans: 40, grass: 16, stars: 14 },
+  boulders: { rough: 2.6, mounds: 5, boulders: 24, kelp: 26, coral: 24, fans: 8, grass: 14, stars: 12 },
+  forest: { rough: 1.5, mounds: 2, boulders: 6, kelp: 210, coral: 16, fans: 4, grass: 60, stars: 8 },
+  sand: { rough: 0.8, mounds: 1, boulders: 3, kelp: 8, coral: 10, fans: 2, grass: 110, stars: 26 },
+};
 
 interface Slot { x: number; y: number; z: number }
 interface Plan { boxes: Box[]; treasure: Slot; slots: Slot[]; length: number; width: number }
@@ -102,6 +114,37 @@ function planOf(kind: WreckKind, depth: number): Plan {
     box("mast", [5.4, 15], [0, 0.6], [-1.1, -0.5]);
     return { boxes, treasure: at(-2.6, 0.35, -15.6), slots: [at(2.6, 0.35, -14.6), at(3, 0.35, 6), at(-3, 0.35, -5), at(-2.8, 0.35, 10), at(2.8, 0.35, 15.2), at(3, 0.35, -8), at(-2.4, 0.35, 15.4)], length: 40, width: 9 };
   }
+  if (kind === "cutter") {
+    box("hull", [-2.2, 2.2], [-0.4, 0.3], [-7, 7]);
+    for (const side of [-1, 1]) box("hull", side < 0 ? [-2.2, -1.9] : [1.9, 2.2], [0.3, 2.2], [-7, 7]);
+    box("hull", [-2.2, 2.2], [0.3, 2.2], [-7.3, -7]);
+    box("hull", [-1.4, 1.4], [-0.4, 2.6], [7, 8.6]);
+    // Sterówka z wejściem od strony ładowni.
+    for (const side of [-1, 1]) box("hull", side < 0 ? [-1.9, -1.7] : [1.7, 1.9], [0.3, 3.7], [-6.2, -2.8]);
+    box("hull", [-1.9, 1.9], [0.3, 3.7], [-6.4, -6.2]);
+    box("hull", [-1.9, -0.75], [0.3, 3.7], [-2.8, -2.6]);
+    box("hull", [0.75, 1.9], [0.3, 3.7], [-2.8, -2.6]);
+    box("hull", [-0.75, 0.75], [2.6, 3.7], [-2.8, -2.6]);
+    box("deck", [-2.1, 2.1], [3.7, 3.95], [-6.6, -2.3]);
+    box("mast", [-0.14, 0.14], [0.3, Math.min(depth - 1.4, 8)], [2, 2.28]);
+    return { boxes, treasure: at(0, 0.3, -5.2), slots: [at(-1.1, 0.3, 0.4), at(1.1, 0.3, 3.6), at(-0.9, 0.3, 5.8), at(1.1, 0.3, -1.4)], length: 17, width: 4.4 };
+  }
+  if (kind === "plane") {
+    // Kadłub bez ogona: wpływa się od tyłu albo przez dziurę w grzbiecie.
+    box("steel", [-1.4, 1.4], [0, 0.3], [-7, 6]);
+    for (const side of [-1, 1]) box("steel", side < 0 ? [-1.4, -1.2] : [1.2, 1.4], [0.3, 2.4], [-7, 6]);
+    box("steelDeck", [-1.4, 1.4], [2.4, 2.6], [-7, 0.6]);
+    box("steelDeck", [-1.4, 1.4], [2.4, 2.6], [2.8, 6]);
+    box("steel", [-1.1, 1.1], [0.2, 2.2], [6, 7.8]);
+    box("steelDeck", [1.4, 8.6], [1.6, 1.9], [0, 2.8]);
+    box("steelDeck", [-6.4, -1.4], [1.6, 1.9], [0, 2.8]);
+    for (const x of [3.6, -4.4]) box("steel", [x, x + 0.9], [0.9, 2.1], [1.4, 4]);
+    // Urwany ogon leży kawałek dalej.
+    box("steel", [-0.6, 0.6], [0, 1.4], [-13, -9.8]);
+    box("steelDeck", [-0.1, 0.1], [1.4, 3.6], [-13, -11.4]);
+    box("steelDeck", [-2.4, 2.4], [1.1, 1.25], [-12.9, -11.7]);
+    return { boxes, treasure: at(0, 0.3, 4.9), slots: [at(0.5, 0.3, -0.8), at(-0.5, 0.3, -3.4), at(0.4, 0.3, -5.8), at(-0.4, 0.3, 2.6)], length: 21, width: 6 };
+  }
   // Jedyne wejście to urwany dziób, a skarb leży na samym końcu trzydziestometrowego tunelu.
   box("steel", [-2.5, 2.5], [0, 0.5], [-17, 15]);
   for (const side of [-1, 1]) {
@@ -132,11 +175,30 @@ export const cargo: readonly { treasure: NodeKind; loot: readonly NodeKind[]; je
   { treasure: "divingGear", loot: ["airRack", "crate", "airRack", "barrel", "goldChest", "crate"], jellyfish: 5, sharks: 1, barracudas: 2, morays: 2 },
   { treasure: "goldChest", loot: ["goldChest", "timber", "strongbox", "sailRoll", "airRack", "timber"], jellyfish: 6, sharks: 1, barracudas: 3, morays: 2 },
   { treasure: "goldChest", loot: ["airRack", "goldChest", "crate", "airRack", "crate"], jellyfish: 6, sharks: 2, barracudas: 3, morays: 3 },
+  { treasure: "airRack", loot: ["scrapPile", "suitcase", "airRack"], jellyfish: 3, sharks: 0, barracudas: 1, morays: 1 },
+  { treasure: "goldChest", loot: ["barrel", "sailRoll", "timber"], jellyfish: 3, sharks: 0, barracudas: 1, morays: 1 },
+  { treasure: "goldChest", loot: ["airRack", "barrel", "timber", "crate"], jellyfish: 4, sharks: 1, barracudas: 1, morays: 2 },
+  { treasure: "strongbox", loot: ["airRack", "scrapPile", "crate", "goldChest"], jellyfish: 5, sharks: 1, barracudas: 2, morays: 2 },
+  { treasure: "goldChest", loot: ["airRack", "goldChest", "timber", "sailRoll", "barrel", "timber"], jellyfish: 5, sharks: 1, barracudas: 2, morays: 2 },
 ];
 
-export function createUnderwater(seed: number, wreck: number): Underwater {
-  const { kind, depth } = wreckAt(wreck), plan = planOf(kind, depth), { length, width } = plan;
-  const inner = seed + 90_001 + wreck * 6151, rng = createRng(inner), rough = createNoise(inner + 1);
+/** Głębokość na otwartym morzu: od brzegu dno schodzi coraz niżej. `shore` jak w `shoreAt`. */
+export const bedDepth = (shore: number) => Math.min(20, Math.max(5, 4.5 + (-shore - 14) * 0.065));
+
+/** Co leży na kwadracie dna bez opisanego wraku. Co szósty kryje mały wrak, o którym nie mówi żadna boja. */
+function openSea(inner: number, depth: number) {
+  const roll = createRng(inner + 7), pick = roll(), floor: FloorKind = pick < 0.34 ? "reef" : pick < 0.6 ? "boulders" : pick < 0.8 ? "forest" : "sand";
+  const kind: WreckKind | null = depth >= 8.5 && roll() < 0.17 ? (roll() < 0.6 ? "cutter" : "plane") : null, finds: readonly NodeKind[] = kind === "plane" ? ["scrapPile", "suitcase", "scrapPile", "airRack"] : ["barrel", "timber", "sailRoll", "scrapPile"];
+  const loot = kind ? [0, 1, 2].map(() => finds[Math.floor(roll() * finds.length)]!) : [], treasure: NodeKind = roll() < 0.35 ? "goldChest" : finds[Math.floor(roll() * finds.length)]!;
+  const some = (most: number) => Math.floor(roll() * (most + 1));
+  return { floor, kind, cargo: { treasure, loot, jellyfish: 1 + some(3), sharks: depth > 12 && roll() < 0.35 ? 1 : 0, barracudas: depth > 8 ? some(2) : 0, morays: floor === "sand" ? 0 : some(2) } };
+}
+
+/** `shore` to odległość od brzegu, z której na otwartym morzu wynika głębokość. */
+export function createUnderwater(seed: number, wreck: number, shore = -120): Underwater {
+  const inner = seed + 90_001 + wreck * 6151, rng = createRng(inner), rough = createNoise(inner + 1), wild = isOpenSea(wreck);
+  const depth = wild ? bedDepth(shore) : wreckAt(wreck).depth, found = wild ? openSea(inner, depth) : { floor: (["reef", "boulders", "forest"] as const)[wreck % 3]!, kind: wreckAt(wreck).kind, cargo: cargo[wreck]! };
+  const { kind, floor } = found, plan = kind ? planOf(kind, depth) : { boxes: [], treasure: null, slots: [], length: 0, width: 0 }, { length, width } = plan, ground = floors[floor];
   const center: Point = { x: 0, z: -9 - width / 2 };
   // Wrak leży burtą do łodzi: jego długość biegnie wzdłuż osi x.
   const place = ({ x, y, z }: Slot): Point3 => ({ x: center.x + z, y: y - depth, z: center.z - x });
@@ -146,13 +208,13 @@ export function createUnderwater(seed: number, wreck: number): Underwater {
   });
   /** Odległość od obrysu wraku. */
   const away = (x: number, z: number) => Math.hypot(Math.max(0, Math.abs(x - center.x) - length / 2), Math.max(0, Math.abs(z - center.z) - width / 2));
-  const heightAt = (x: number, z: number) => -depth + (rough(x / 11, z / 11) * 1.5 + rough(x / 3.5 + 40, z / 3.5) * 0.3) * smoothstep(0.5, 7, away(x, z));
+  const heightAt = (x: number, z: number) => -depth + (rough(x / 11, z / 11) * (wild ? ground.rough : 1.5) + rough(x / 3.5 + 40, z / 3.5) * 0.3) * smoothstep(0.5, 7, away(x, z));
   const inBox = (x: number, y: number, z: number, gap: number) => boxes.some(({ min, max }) => x > min.x - gap && x < max.x + gap && y > min.y - gap && y < max.y + gap && z > min.z - gap && z < max.z + gap);
 
   const items: FieldItem[] = [];
   const add = (item: ItemKind, p: Point3, scale: number, radius: number, turn = rng() * Math.PI * 2) => { items.push({ id: items.length, kind: item, x: p.x, y: p.y, z: p.z, scale, turn, tint: rng(), radius: radius * scale }); };
-  const { treasure, loot, jellyfish, sharks, barracudas, morays } = cargo[wreck]!;
-  add(treasure, place(plan.treasure), 1, 0, Math.PI / 2);
+  const { treasure, loot, jellyfish, sharks, barracudas, morays } = found.cargo;
+  if (plan.treasure) add(treasure, place(plan.treasure), 1, 0, Math.PI / 2);
   loot.forEach((one, i) => add(one, place(plan.slots[i]!), 1, 0));
   /** Wolne miejsce na dnie obok wraku. */
   const bottom = (gap: number): Point3 => {
@@ -161,23 +223,39 @@ export function createUnderwater(seed: number, wreck: number): Underwater {
       if (away(x, z) > gap && !inBox(x, heightAt(x, z) + 0.5, z, 1) && !items.some((o) => o.radius > 0 && Math.hypot(o.x - x, o.z - z) < o.radius + gap)) return { x, y: heightAt(x, z), z };
     }
   };
-  for (let i = 0; i < 16; i++) add("rock", bottom(2.5), 1 + rng() * 2, 0.72);
-  for (let i = 0; i < 6; i++) add("shell", bottom(1), 1, 0);
-  for (let i = 0; i < 2; i++) add("driftwood", bottom(1.5), 1, 0);
+  for (let i = 0; i < (wild ? 8 : 16); i++) add("rock", bottom(2.5), 1 + rng() * 2, 0.72);
+  for (let i = 0; i < (wild ? 3 : 6); i++) add("shell", bottom(1), 1, 0);
+  for (let i = 0; i < (wild ? 1 : 2); i++) add("driftwood", bottom(1.5), 1, 0);
   for (let i = 0; i < jellyfish; i++) {
     // Co trzecia meduza pilnuje wnętrza wraku, reszta unosi się nad nim i obok.
-    const inside = i % 3 === 2 ? plan.slots[((i - 2) / 3) * 2 + 1]! : null, p = inside ? place(inside) : { ...bottom(1.5), y: -depth };
+    const inside = kind && i % 3 === 2 ? plan.slots[((i - 2) / 3) * 2 + 1]! : null, p = inside ? place(inside) : { ...bottom(1.5), y: -depth };
     add("jellyfish", inside ? { ...p, y: p.y + 1.7 } : { ...p, y: Math.min(-2.5, p.y + 1.6 + rng() * (depth - 5)) }, 1, 0);
   }
   for (let i = 0; i < sharks; i++) add("shark", { x: center.x, y: -depth + 2.6 + i * 2.2, z: center.z }, 1, 0, i * Math.PI);
-  for (let i = 0; i < 70; i++) add("kelp", bottom(0.8), 0.7 + rng() * 0.9, 0);
-  for (let i = 0; i < 60; i++) add("coral", bottom(0.6), 0.6 + rng() * 0.8, 0);
+  for (let i = 0; i < (wild ? ground.kelp : 70); i++) add("kelp", bottom(0.8), 0.7 + rng() * 0.9, 0);
+  for (let i = 0; i < (wild ? ground.coral : 60); i++) add("coral", bottom(0.6), 0.6 + rng() * 0.8, 0);
   // Na końcu, żeby wcześniejsze rzeczy zachowały numery z zapisów. Barakudy krążą w toni, a mureny siedzą w norach na dnie.
   for (let i = 0; i < barracudas; i++) { const p = bottom(8); add("barracuda", { ...p, y: Math.min(-3.5, p.y + 2.5 + rng() * (depth - 7)) }, 1, 0); }
   for (let i = 0; i < morays; i++) add("moray", bottom(1.8), 1, 0);
+  // Wielkie głazy i bryły rafy. Pod łodzią zostaje wolna woda, a szczyt nie sięga powierzchni.
+  const clear = (gap: number): Point3 => { for (;;) { const p = bottom(gap); if (Math.hypot(p.x, p.z) > 5 + gap && Math.hypot(p.x - center.x, p.z - center.z) < DIVE_RADIUS - 5) return p; } };
+  const tallest = (depth - 2 - (wild ? ground.rough : 1.5)) / 0.95;
+  for (let i = 0; i < ground.boulders; i++) { const scale = Math.min(tallest, 2.6 + rng() * 3.6), p = clear(scale * 0.8 + 0.6); add("seaBoulder", { ...p, y: p.y - 0.12 * scale }, scale, 0.82); }
+  for (let i = 0; i < ground.mounds; i++) {
+    const scale = Math.min(tallest, 1.7 + rng() * 2.3), p = clear(scale * 0.8 + 0.6), turn = rng() * Math.PI * 2;
+    add("reefRock", { ...p, y: p.y - 0.1 * scale }, scale, 0.85);
+    // Koralowce i wachlarze porastają szczyt i boki bryły.
+    for (let j = 0; j < 6; j++) {
+      const out = j === 0 ? 0 : 0.5 + rng() * 0.25, a = turn + j * 1.26, up = Math.sqrt(1 - out * out) * 0.82 - 0.16;
+      add(j % 3 === 1 ? "seaFan" : "coral", { x: p.x + Math.cos(a) * out * scale, y: p.y + up * scale, z: p.z + Math.sin(a) * out * scale }, 0.8 + rng() * 0.9, 0);
+    }
+  }
+  for (let i = 0; i < ground.fans; i++) add(i % 3 === 2 ? "tubeSponge" : "seaFan", bottom(0.5), 0.7 + rng() * 0.8, 0);
+  for (let i = 0; i < ground.grass; i++) add("seaGrass", bottom(0.4), 0.7 + rng() * 0.8, 0);
+  for (let i = 0; i < ground.stars; i++) add(i % 5 === 4 ? "octopus" : i % 2 ? "urchin" : "starfish", bottom(0.4), 0.8 + rng() * 0.6, 0);
 
   return {
-    place: "dive", seed, wreck, kind, depth, center, length, width, boxes, items, heightAt,
+    place: "dive", seed, wreck, kind, floor, depth, center, length, width, boxes, items, heightAt,
     start: { x: 3, z: -3 },
     shoreAt: () => -60,
     margin: (p) => DIVE_RADIUS - Math.hypot(p.x - center.x, p.z - center.z),
@@ -224,7 +302,7 @@ export function createDiver(sea: Underwater, gathered: Iterable<number> = []): D
   const removed = new Set(gathered), near = sea.items.filter(isNode), moving = sea.items.filter(isMoving), rocks = sea.items.filter((o) => o.radius > 0);
   const fits = ({ x, y, z }: Point3) =>
     !sea.boxes.some(({ min, max }) => x > min.x - BODY && x < max.x + BODY && y > min.y - BODY && y < max.y + BODY && z > min.z - BODY && z < max.z + BODY) &&
-    !rocks.some((o) => Math.hypot(o.x - x, o.z - z) < o.radius + BODY && y < o.y + o.scale * 0.8 + BODY);
+    !rocks.some((o) => Math.hypot(o.x - x, o.z - z) < o.radius + BODY && y < o.y + o.scale * (o.kind === "seaBoulder" ? 0.95 : 0.8) + BODY);
   const distance = (a: Point3, b: Point3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
   const clear = (a: Point3, b: Point3) => Array.from({ length: 9 }, (_, i) => (i + 1) / 10).every((t) => {
     const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t;

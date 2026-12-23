@@ -1,6 +1,7 @@
 import { milestoneIds } from "../src/game/data/milestones";
 import { expect, test, type Page } from "@playwright/test";
 import { zoneCenter, zones } from "../src/game/data/zones";
+import { openSeaAt, wrecks } from "../src/game/data/wrecks";
 import { sites } from "../src/game/data/sites";
 import type { BuildingId } from "../src/game/data/recipes";
 import { templates } from "../src/game/plan";
@@ -704,7 +705,7 @@ test("skok do wody z łodzi, oddech i powrót", async ({ page }, info) => {
   const errors = collectErrors(page), shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
   await resume(page, { sailing: 0, position: { x: spots[0]!.x + 9, z: spots[0]!.z }, boats: [raft] });
   await expect(page.locator("#action")).toContainText("Nurkuj");
-  await expect(page.locator("#minimap .wreck path")).toHaveCount(6);
+  await expect(page.locator("#minimap .wreck path")).toHaveCount(wrecks.length);
   await page.waitForTimeout(1000);
   await shot("nad-wrakiem");
   await page.locator("#action").click();
@@ -786,6 +787,28 @@ test("nocny atak na kogoś, kto nie śpi", async ({ page }, info) => {
   await expect(page.locator("#log")).toContainText("Nocny atak", { timeout: 60_000 });
   await expect(page.locator("#health")).not.toContainText("100");
   await expect(page.locator("body")).not.toHaveClass(/cinematic/, { timeout: 60_000 });
+  expect(errors).toEqual([]);
+});
+
+test("wpław też można zanurkować i wypłynąć kawałek dalej", async ({ page }, info) => {
+  const errors = collectErrors(page), from = launchPoint(ocean, zoneCenter(0)), action = page.locator("#action"), body = page.locator("body");
+  await resume(page, { swimming: true, position: from });
+  await expect(action).toContainText(/Nurkuj.*Dno, ok\. \d+ m/);
+  await action.click();
+  await expect(body).toHaveAttribute("data-dive", new RegExp(`^${openSeaAt(from)},`), { timeout: 40_000 });
+  await expect(page.locator("#fade")).not.toHaveClass("on");
+  await expect(page.getByRole("heading", { name: "Dno morza" })).toBeVisible();
+  await expect(action).toContainText("Wynurz się");
+  await expect(page.locator("#notice")).not.toContainText("tratwa");
+  await expect(page.locator("#debug")).toContainText("trójkątów", { timeout: 60_000 });
+  const [triangles, calls] = (await page.locator("#debug").innerText()).match(/(\d+) trójkątów\n(\d+) draw/)!.slice(1).map(Number);
+  expect(triangles).toBeLessThan(150_000);
+  expect(calls).toBeLessThan(100);
+  await page.screenshot({ path: `test-results/dno-${info.project.name}.png` });
+  await action.click();
+  await expect(body).toHaveAttribute("data-dive", "", { timeout: 40_000 });
+  await expect(body).toHaveAttribute("data-swimming", "true");
+  await expect(page.locator("#notice")).toContainText("Brzeg na");
   expect(errors).toEqual([]);
 });
 

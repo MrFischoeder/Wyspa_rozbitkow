@@ -42,7 +42,7 @@ export interface DiveMesh {
   remove(id: number): void;
 }
 
-export function createDiveMesh(sea: Underwater, gathered: ReadonlySet<number>, boat: BufferGeometry): DiveMesh {
+export function createDiveMesh(sea: Underwater, gathered: ReadonlySet<number>, boat: BufferGeometry | null): DiveMesh {
   const object = new Group(), rng = createRng(sea.seed + 5 + sea.wreck), { depth, center } = sea;
   const solid = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
@@ -55,11 +55,12 @@ export function createDiveMesh(sea: Underwater, gathered: ReadonlySet<number>, b
   }
   bed.setAttribute("color", new BufferAttribute(sand, 3));
   bed.computeVertexNormals();
-  const floor = new Mesh(bed, solid), wreck = new Mesh(merge(sea.boxes.flatMap((box) => planks(box, rng))), solid);
-  floor.receiveShadow = wreck.receiveShadow = wreck.castShadow = true;
+  const floor = new Mesh(bed, solid), wreck = sea.boxes.length ? new Mesh(merge(sea.boxes.flatMap((box) => planks(box, rng))), solid) : null;
+  floor.receiveShadow = true;
+  if (wreck) object.add(wreck), (wreck.receiveShadow = wreck.castShadow = true);
 
-  // Łódź nad głową i lina kotwicy pokazują drogę powrotną.
-  const hull = new Mesh(boat, solid), rope = new Mesh(part(new CylinderGeometry(0.05, 0.05, depth, 4), palette.sail, { at: [2.4, -depth / 2, 0] }), solid);
+  // Łódź nad głową i lina kotwicy pokazują drogę powrotną. Kto nurkuje wpław, ten jej nie ma.
+  const hull = new Mesh(boat ?? undefined, solid), rope = new Mesh(part(new CylinderGeometry(0.05, 0.05, depth, 4), palette.sail, { at: [2.4, -depth / 2, 0] }), solid);
   hull.rotation.y = Math.PI / 2;
   hull.castShadow = true;
 
@@ -93,7 +94,8 @@ export function createDiveMesh(sea: Underwater, gathered: ReadonlySet<number>, b
     alive.set(item.id, mesh);
     object.add(mesh);
   }
-  object.add(floor, wreck, hull, rope, surface, rays);
+  object.add(floor, surface, rays);
+  if (boat) object.add(hull, rope);
 
   const helper = new Object3D(), bright = new Color(palette.sunray), blue = new Color(palette.waterNear);
   let before = 0;

@@ -244,7 +244,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         if (field.place === "site") land.add(createInteriorMesh(field));
         scene.add(land);
       }
-      deep = field.place === "dive" ? createDiveMesh(field, gathered, createRaft(diving.boat ?? { plan: { deck: [], strong: [], tops: {} }, built: [] })) : null;
+      deep = field.place === "dive" ? createDiveMesh(field, gathered, diving.boat && createRaft(diving.boat)) : null;
       if (deep) land!.add(deep.object);
       else castaway.dryOff();
       castaway.group.rotation.x = tilt = 0;

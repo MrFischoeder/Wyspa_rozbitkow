@@ -11,10 +11,12 @@ import type { Walker } from "./walker";
 
 /** Tak blisko lądu można przybić. */
 export const DOCK = 16;
+/** Dopiero tak daleko od brzegu (jak w `shoreAt`) jest dość głęboko, żeby zanurkować wpław. */
+export const SWIM_DIVE = -12;
 /** Z tylu metrów od wraku można zacząć nurkować. */
 export const DIVE_RANGE = 14;
 /** Co z wraku wystaje nad wodę. */
-const markers: Record<WreckKind, ItemKind> = { sailer: "mast", steamer: "funnel", submarine: "buoy" };
+const markers: Record<WreckKind, ItemKind> = { sailer: "mast", steamer: "funnel", submarine: "buoy", plane: "buoy", cutter: "mast" };
 /** Tyle wody potrzebuje łódź. */
 const DRAFT = -7;
 /** Wolniejsze zetknięcie ze skałą to tylko otarcie, bez szkód. */
@@ -82,6 +84,7 @@ export function createOcean(land: Land): Ocean {
       const o = mine[Math.floor(deep() * mine.length)]!, angle = deep() * Math.PI * 2, r = 290 + deep() * 120, p = { x: o.x + Math.cos(angle) * r, z: o.z + Math.sin(angle) * r };
       if (shoreAt(p.x, p.z) > -60 || centers[zoneUnder(p)]!.island !== island) continue;
       if (items.some((one) => one.radius > 0 && Math.hypot(one.x - p.x, one.z - p.z) < 20)) continue;
+      if (spots.some((one) => Math.hypot(one.x - p.x, one.z - p.z) < 90)) continue;
       spots.push(p);
       add(markers[kind], p, 1, 0, 0, deep() * Math.PI * 2);
       break;

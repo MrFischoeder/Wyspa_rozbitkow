@@ -2,15 +2,16 @@ import { describe, expect, it } from "vitest";
 import { consume, craft, gather, stepOn } from "../src/game/actions";
 import { CLOCK, DIVE } from "../src/game/data/balance";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
-import { wreckKey, wrecks } from "../src/game/data/wrecks";
+import { isDiveSpot, isOpenSea, openSeaAt, openSeaCenter, wreckKey, wrecks } from "../src/game/data/wrecks";
 import { climbAboard, dive, swim } from "../src/game/diving";
 import { hitRock, land, sail } from "../src/game/sailing";
+import { loadGame, saveGame } from "../src/game/save";
 import type { GameState } from "../src/game/state";
 import { jobSeconds, airLeft } from "../src/game/turn";
 import { zoneCenter, zones } from "../src/game/data/zones";
 import { createLand } from "../src/world/field";
 import { createOcean, nearestShore, seaCenter, SEA_RADIUS } from "../src/world/ocean";
-import { BOARDING, createDiver, createUnderwater, DIVE_RADIUS, whereIs, type Point3, type Underwater } from "../src/world/underwater";
+import { bedDepth, BOARDING, createDiver, createUnderwater, DIVE_RADIUS, whereIs, type Point3, type Underwater } from "../src/world/underwater";
 import { isNode } from "../src/world/walker";
 import { eventsOf, game, rejection, seeds, raftOf, sleep } from "./helpers";
 
@@ -126,6 +127,51 @@ function timesTo(sea: Underwater): Map<number, number> {
   return found;
 }
 
+describe("nurkowanie w całym morzu", () => {
+  const spots = Array.from({ length: 60 }, (_, i) => 10_000 + 3000 + i * 131), beds = spots.map((spot, i) => createUnderwater(7, spot, -14 - i * 4));
+  it("każdy punkt morza ma swój kwadrat dna", () => {
+    for (const p of [{ x: 0, z: 0 }, { x: -1234, z: 987 }, { x: SEA_RADIUS + 900, z: -SEA_RADIUS }]) {
+      const spot = openSeaAt(p), middle = openSeaCenter(spot);
+      expect(isOpenSea(spot) && isDiveSpot(spot)).toBe(true);
+      expect(Math.max(Math.abs(middle.x - p.x), Math.abs(middle.z - p.z))).toBeLessThanOrEqual(42);
+      expect(openSeaAt(middle)).toBe(spot);
+    }
+    for (const bad of [-1, wrecks.length, 9999, 10_000 + 120 * 120, 0.5]) expect(isDiveSpot(bad)).toBe(false);
+    expect(new Set([...wrecks.keys(), ...spots].map(wreckKey)).size).toBe(wrecks.length + spots.length);
+  });
+  it("nurkuje się też wpław, a wypływa tam, dokąd się dopłynęło", () => {
+    const down = dive(game({ swimming: true, position: FROM }), spots[0]!);
+    expect(down.state).toMatchObject({ swimming: true, sailing: null, dive: { wreck: spots[0], from: FROM } });
+    expect(climbAboard(down.state, { x: 310, z: 95 }).state).toMatchObject({ swimming: true, dive: null, position: { x: 310, z: 95 } });
+    expect(climbAboard(down.state).state.position).toEqual(FROM);
+    expect(rejection(dive(down.state, spots[1]!))).toBe("underwater");
+    // Tratwa stoi tam, gdzie stała, choćby nurek odpłynął.
+    expect(climbAboard(dive(aboard(), spots[0]!).state, { x: 1, z: 1 }).state.position).toEqual(FROM);
+    const box = new Map<string, string>(), store = { getItem: (key: string) => box.get(key) ?? null, setItem: (key: string, value: string) => void box.set(key, value), removeItem: (key: string) => void box.delete(key) };
+    saveGame(store, { ...down.state, gathered: { [wreckKey(spots[0]!)]: [1, 2] } });
+    expect(loadGame(store)?.dive?.wreck).toBe(spots[0]);
+  });
+  it("dno jest różne, coraz głębsze i zawsze takie samo w tym samym miejscu", () => {
+    expect(new Set(beds.map(({ floor }) => floor)).size).toBe(4);
+    expect(bedDepth(-20)).toBeLessThan(bedDepth(-150));
+    const sunk = beds.filter(({ kind }) => kind).length;
+    expect(sunk).toBeGreaterThan(1);
+    expect(sunk).toBeLessThan(25);
+    beds.forEach((sea, i) => {
+      expect(createUnderwater(7, spots[i]!, -14 - i * 4).items).toEqual(sea.items);
+      // Pod łodzią jest wolna woda, a nic nie wystaje nad powierzchnię.
+      const p = { x: 0, y: -0.9, z: 0 };
+      expect(createDiver(sea).step(p, { x: 0, z: 0 }, -1, 0.1, false).y).toBeLessThan(p.y);
+      for (const o of sea.items) if (o.radius > 0) expect(o.y + o.scale * 0.95).toBeLessThan(-0.8);
+      // Dno nie wykarmi gracza.
+      expect(sea.items.filter(isNode).every(({ kind }) => kind !== "crate" && kind !== "shipBox")).toBe(true);
+    });
+  });
+  it("do rzeczy w małych wrakach da się dopłynąć", () => {
+    for (const sea of beds.filter(({ kind }) => kind)) expect(timesTo(sea).size).toBe(sea.items.filter((o) => isNode(o) && o.kind !== "shell" && o.kind !== "driftwood").length);
+  }, 40_000);
+});
+
 describe("dno z wrakiem", () => {
   it.each(wrecks.map(({ name }, id) => [name, id] as const))("%s: do każdej rzeczy jest droga", (name, id) => {
     const sea = createUnderwater(7, id), loot = sea.items.filter((o) => isNode(o) && o.kind !== "shell" && o.kind !== "driftwood"), times = timesTo(sea);
@@ -134,7 +180,7 @@ describe("dno z wrakiem", () => {
     expect([...times.keys()].sort((a, b) => a - b)).toEqual(loot.map((o) => o.id));
     // Na pierwszy wrak wystarczą płuca, a do skarbu ostatniego potrzebna jest butla.
     if (id === 0) for (const o of loot) expect(need(o.id)).toBeLessThan(DIVE.lungs);
-    if (id === wrecks.length - 1) expect(need(0)).toBeGreaterThan(DIVE.lungs);
+    if (id === 5) expect(need(0)).toBeGreaterThan(DIVE.lungs);
     expect(need(0)).toBeLessThan(DIVE.lungs + DIVE.tank);
     // Butle dają się zdobyć samym wdechem, zanim będą potrzebne.
     if (id === 2) for (const o of loot.filter((one) => one.kind === "airRack")) expect(need(o.id)).toBeLessThan(DIVE.lungs);

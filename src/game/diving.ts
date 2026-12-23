@@ -1,14 +1,14 @@
 import { CLOCK, DIVE, WORK } from "./data/balance";
 import { weathers } from "./data/weather";
-import { wrecks } from "./data/wrecks";
-import type { GameState } from "./state";
+import { isDiveSpot } from "./data/wrecks";
+import type { GameState, Position } from "./state";
 import { breathe, comeUp, takeTurn, type TurnResult } from "./turn";
 
-/** Skok do wody z łodzi stojącej nad wrakiem. O odległość od wraku dba świat. */
+/** Skok pod wodę z tratwy albo wpław. `wreck` to wrak albo kwadrat dna. O odległość od wraku i brzegu dba świat. */
 export function dive(state: GameState, wreck: number): TurnResult {
-  return takeTurn(state, { work: WORK.dive }, (turn) => {
-    if (state.sailing === null) return "notAtSea";
-    if (!wrecks[wreck] || !state.position) return "notHere";
+  return takeTurn(state, { work: WORK.dive, underwater: state.swimming && !state.dive }, (turn) => {
+    if (state.site !== null || (state.sailing === null && !state.swimming)) return "notAtSea";
+    if (!isDiveSpot(wreck) || !state.position) return "notHere";
     if (weathers[state.weather].moveDamage > 0) return "roughSea";
     turn.state.dive = { wreck, y: -DIVE.surface, breath: DIVE.lungs, from: { ...state.position } };
     turn.state.position = { x: 0, z: 0 };
@@ -16,11 +16,12 @@ export function dive(state: GameState, wreck: number): TurnResult {
   });
 }
 
-/** Powrót na łódź. */
-export function climbAboard(state: GameState): TurnResult {
+/** Powrót na tratwę. Kto nurkował wpław, wypływa w punkcie `at`. */
+export function climbAboard(state: GameState, at?: Position): TurnResult {
   return takeTurn(state, { work: WORK.climbAboard, underwater: true }, (turn) => {
     if (!state.dive) return "notHere";
     if (state.dive.y < -DIVE.boarding) return "tooDeep";
+    if (at && state.swimming) turn.state.dive!.from = at;
     comeUp(turn);
   });
 }

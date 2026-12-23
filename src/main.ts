@@ -8,7 +8,7 @@ import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores } from "./game/data/stores";
 import { siteAt, sites } from "./game/data/sites";
 import { islands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
-import { wreckAt, wrecks } from "./game/data/wrecks";
+import { isDiveSpot, isOpenSea, openSeaAt, openSeaCenter, spotName, wreckAt } from "./game/data/wrecks";
 import { climbAboard, dive, holdBreath, swim } from "./game/diving";
 import { doze, nightRisk, sleepMinutes, canDoze, sleepQuality, sleepsAtNight, sleepsPastDawn, wakesUp } from "./game/night";
 import { items, type ItemId } from "./game/data/items";
@@ -48,8 +48,8 @@ import { hostOf, idInZone, scatterField, worldId, zoneOf, type FieldItem } from 
 import { createFieldView, type World } from "./world/fieldView";
 import type { Point } from "./world/hex";
 import { createInterior, furnish } from "./world/interior";
-import { createDiver, createUnderwater, type Diver, type Point3 } from "./world/underwater";
-import { createOcean, DIVE_RANGE, DOCK, islandCenters, launchPoint, nearestShore, besideBoat, seaward, steer, type Voyage } from "./world/ocean";
+import { bedDepth, createDiver, createUnderwater, type Diver, type Point3 } from "./world/underwater";
+import { createOcean, DIVE_RANGE, SWIM_DIVE, DOCK, islandCenters, launchPoint, nearestShore, besideBoat, seaward, steer, type Voyage } from "./world/ocean";
 import { scatterAll } from "./world/scatter";
 import { raftBlocks, shoreProblem, type ShoreProblem } from "./world/shore";
 import { createWalker, doorstep, isEntrance, SWIM_PACE, WALK_SPEED, type Block, type Target } from "./world/walker";
@@ -145,12 +145,12 @@ function start(): void {
 
   const isles = createLand(state.seed), sea = createOcean(isles);
   if (saved) state = clearRuins(state, isles, (zone) => scatterField(isles, zone));
-  // ?nurkuj=0 zaczyna pod wodą przy wraku o tym numerze.
-  const testWreck = params.has("nurkuj") ? wrecks[number("nurkuj", -1)] : undefined;
-  if (testWreck) {
-    const from = sea.wrecks[wrecks.indexOf(testWreck)]!;
+  // ?nurkuj=0 zaczyna pod wodą przy wraku o tym numerze, a od 10000 nad kwadratem dna.
+  const testSpot = number("nurkuj", -1);
+  if (isDiveSpot(testSpot)) {
+    const from = sea.wrecks[testSpot] ?? openSeaCenter(testSpot);
     state = { ...state, sailing: 0, boats: [testRaft("small")], position: from };
-    state = dive({ ...state, weather: "sunny" }, wrecks.indexOf(testWreck)).state;
+    state = dive({ ...state, weather: "sunny" }, testSpot).state;
   }
 
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -162,6 +162,8 @@ function start(): void {
   /** Cały archipelag. Rzeczy dochodzą po kolei, heks za heksem. */
   const mainland: World = { field: isles, items: [], walker: createWalker(isles, sea.items) };
   view.populate(sea.items, []);
+  /** Odległość od brzegu, z której wynika głębokość na otwartym morzu. */
+  const bedShore = (spot: number) => { if (!isOpenSea(spot)) return 0; const { x, z } = openSeaCenter(spot); return isles.shoreAt(x, z); };
   const maps = new Map<number, Pick<World, "field" | "items">>();
   /** Archipelag albo wnętrze czy wrak, w którym jest teraz gracz. */
   const load = (): World => {
@@ -170,7 +172,7 @@ function start(): void {
     let map = maps.get(key);
     if (!map) {
       if (state.dive) {
-        const field = createUnderwater(state.seed, state.dive.wreck);
+        const field = createUnderwater(state.seed, state.dive.wreck, bedShore(state.dive.wreck));
         map = { field, items: field.items };
       } else {
         const field = createInterior(state.seed, state.site!);
@@ -213,7 +215,7 @@ function start(): void {
   const gear = () => ({ snorkel: countItem(state, "snorkel") > 0, tank: state.air > 0 || countItem(state, "airTank") > 0, fins: countItem(state, "fins") > 0 });
   const show = (yaw: number) => {
     settleHerd();
-    if (state.sailing !== null) view.setDiving(state.boats[state.sailing]!, gear());
+    if (state.sailing !== null || state.dive) view.setDiving(state.boats[state.sailing ?? -1] ?? null, gear());
     view.enter(world, new Set(state.gathered[placeKey(state)] ?? []), player, yaw);
     showCamp();
   };
@@ -525,14 +527,14 @@ function start(): void {
     showCamp();
     busy = action.disabled = false;
   }
-  /** Skok do wody nad wrakiem. */
+  /** Skok pod wodę: nad wrakiem albo w dowolnym miejscu morza. */
   async function plunge(wreck: number): Promise<void> {
     if (busy) return;
     const result = dive(state, wreck);
     if (problemOf(result)) return void apply(result);
-    await crossShore(`${wreckAt(wreck).name}: skaczesz do wody…`, () => {
+    await crossShore(isOpenSea(wreck) ? "Nurkujesz…" : `${spotName(wreck)}: skaczesz do wody…`, () => {
       apply(result);
-      if (!state.dive) return voyage!.heading + Math.PI;
+      if (!state.dive) return voyage ? voyage.heading + Math.PI : 0;
       world = load();
       goUnder({ ...world.field.start, y: state.dive.y });
       return 0;
@@ -541,12 +543,20 @@ function start(): void {
   /** Powrót na łódź. */
   async function surface(): Promise<void> {
     if (busy) return;
-    const result = climbAboard(state);
+    // Wpław wypływa się tam, dokąd się dopłynęło, chyba że to już płycizna albo skała.
+    const from = state.dive?.from, there = from && { x: from.x + player.x, z: from.z + player.z };
+    const free = there && isles.shoreAt(there.x, there.z) < SWIM_DIVE && !sea.items.some((o) => o.radius > 0 && Math.hypot(o.x - there.x, o.z - there.z) < o.radius + 1);
+    const result = climbAboard(state, free ? there : undefined);
     if (problemOf(result)) return void apply(result);
-    await crossShore("Wciągasz się na tratwę…", () => {
+    await crossShore(state.swimming ? "Wypływasz na powierzchnię…" : "Wciągasz się na tratwę…", () => {
       apply(result);
       under = null;
       world = load();
+      if (state.sailing === null) {
+        player = state.position!;
+        const out = toSea(player);
+        return Math.atan2(out.x, out.z);
+      }
       setSail(state.position!, seaward(sea, state.position!));
       return voyage!.heading + Math.PI;
     });
@@ -953,14 +963,16 @@ function start(): void {
     return `🏠 Dom ${house.built.length}/${house.built.length + left.length}. ${wants(houseCost(house, left).needs)}`;
   };
   const directionTo = (o: Point) => directions[(Math.round(Math.atan2(o.z - player.z, o.x - player.x) / (Math.PI / 4)) + 8) % 8]!;
+  /** Jak głęboko jest dno pod graczem. */
+  const bedNote = () => `Dno, ok. ${Math.round(bedDepth(bedShore(openSeaAt(player))))} m`;
   /** To samo na morzu: przybijanie, stan kadłuba i najbliższa wyspa. */
   const lookAtSea = () => {
     const boat = state.boats[state.sailing!]!, zone = nearestShore(player), close = isles.shoreAt(player.x, player.z) > -DOCK;
     target = null;
     view.setTarget(null);
     const wreck = sea.wrecks.findIndex((spot) => distanceTo(spot) < DIVE_RANGE);
-    errand = close ? () => void dock() : wreck >= 0 ? () => void plunge(wreck) : null;
-    hud.setAction(close ? { verb: "Przybij", detail: state.discovered[zone] ? zoneAt(zone).name : "Nieznany brzeg" } : wreck >= 0 ? { verb: "Nurkuj", detail: `${wreckAt(wreck).depth} m w dół` } : null);
+    errand = close ? () => void dock() : () => void plunge(wreck >= 0 ? wreck : openSeaAt(player));
+    hud.setAction(close ? { verb: "Przybij", detail: state.discovered[zone] ? zoneAt(zone).name : "Nieznany brzeg" } : wreck >= 0 ? { verb: "Nurkuj", detail: `${wreckAt(wreck).depth} m w dół` } : { verb: "Nurkuj", detail: bedNote() });
     sea.wrecks.forEach((spot, id) => {
       if (spottedWrecks.has(id) || distanceTo(spot) > WRECK_SPOTTED) return;
       spottedWrecks.add(id);
@@ -975,14 +987,14 @@ function start(): void {
   const lookUnder = ({ diver, at }: { diver: Diver; at: Point3 }, time: number) => {
     target = diver.nearest(at);
     view.setTarget(target);
-    const boat = !target && diver.byTheBoat(at);
+    const alone = state.sailing === null, boat = !target && (alone ? at.y >= -DIVE.boarding : diver.byTheBoat(at));
     errand = boat ? () => void surface() : null;
     if (target) {
       const { action: verb, name } = gatherNodes[target.kind as NodeKind];
       hud.setAction({ verb, detail: name });
-    } else hud.setAction(boat ? { verb: "Na tratwę", detail: "Koniec nurkowania" } : null);
+    } else hud.setAction(boat ? alone ? { verb: "Wynurz się", detail: "Koniec nurkowania" } : { verb: "Na tratwę", detail: "Koniec nurkowania" } : null);
     const away = Math.hypot(at.x, at.z);
-    hud.setNotice(`Głębokość ${Math.max(0, -at.y).toFixed(0)} m · ${away < 6 ? "tratwa jest nad tobą" : `tratwa na ${directionTo({ x: 0, z: 0 })}, ${Math.round(away)} m`}`);
+    hud.setNotice(`Głębokość ${Math.max(0, -at.y).toFixed(0)} m${alone ? "" : ` · ${away < 6 ? "tratwa jest nad tobą" : `tratwa na ${directionTo({ x: 0, z: 0 })}, ${Math.round(away)} m`}`}`);
     const hazard = diver.hazardAt(at, time);
     if (!hazard) return;
     diver.remove(hazard.id);
@@ -998,11 +1010,14 @@ function start(): void {
     target = null;
     errand = null;
     view.setTarget(null);
-    hud.setAction(null);
     if (world.field.place === "site") {
+      hud.setAction(null);
       const { tunnel } = world.field;
       return hud.setNotice(state.tunnel?.under ? `🌊 Nad tobą jest skała. ${distanceTo(tunnel!.chamber) < distanceTo(tunnel!.mouth) ? "Bliżej jest na drugą stronę" : "Bliżej jest z powrotem"}.` : `🌊 Zalany tunel: ${describeTunnel(tunnel!.length)}`);
     }
+    const deep = isles.shoreAt(player.x, player.z) < SWIM_DIVE, below = sea.wrecks.findIndex((spot) => distanceTo(spot) < DIVE_RANGE);
+    errand = deep ? () => void plunge(below >= 0 ? below : openSeaAt(player)) : null;
+    hud.setAction(deep ? { verb: "Nurkuj", detail: below >= 0 ? `${wreckAt(below).depth} m w dół` : bedNote() } : null);
     const out = toSea(player), away = Math.max(5, Math.round(-isles.shoreAt(player.x, player.z) / 5) * 5);
     hud.setNotice(`🏊 Brzeg na ${directionTo({ x: player.x - out.x, z: player.z - out.z })}, ${away} m${state.stamina <= 0 ? " · ⚠️ Toniesz z braku sił!" : state.stamina < 30 ? " · Zostało mało sił, wracaj!" : ""}`);
   };

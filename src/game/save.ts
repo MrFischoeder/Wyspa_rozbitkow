@@ -7,7 +7,7 @@ import { buildings as buildingTypes } from "./data/recipes";
 import { stores as storeTypes, type StoreKind } from "./data/stores";
 import { insideKey, sites } from "./data/sites";
 import { weathers } from "./data/weather";
-import { wreckKey, wrecks } from "./data/wrecks";
+import { isDiveSpot, wreckKey, wrecks } from "./data/wrecks";
 import { zoneCenter, zones } from "./data/zones";
 import { affordable, builtTraits, cargoSlots, COLS, deckAt, finished, raftCost, raftParts, raftPieces, raftProblem, raftTemplates, ROWS, seaworthy, tidyRaft, toggleTop, topKinds, traitsOf, type RaftPart } from "./raftPlan";
 import type { Needs, PartType } from "./parts";
@@ -225,7 +225,7 @@ function isPlayableState(value: unknown): value is GameState {
   if (!isRecord(value)) return false;
   const { inventory, discovered, gathered, regrowing, boats, buildings, houses, stores, stats } = value;
   const isZone = (id: unknown) => isInt(id, 0, zones.length - 1);
-  const isKey = (id: unknown) => isZone(id) || sites.some((_, site) => insideKey(site) === id) || wrecks.some((_, wreck) => wreckKey(wreck) === id);
+  const isKey = (id: unknown) => isZone(id) || sites.some((_, site) => insideKey(site) === id) || wrecks.some((_, wreck) => wreckKey(wreck) === id) || (isInt(id, wreckKey(wrecks.length)) && isDiveSpot(Number(id) - wreckKey(0)));
   /** Plan musi być dokładnie taki, jaki zostawia `tidy`, a gotowe części muszą do niego należeć. */
   const isHouse = (h: unknown) => {
     if (!isRecord(h) || !isPlace(h.place) || !isRecord(h.plan) || !Array.isArray(h.built)) return false;
@@ -259,7 +259,7 @@ function isPlayableState(value: unknown): value is GameState {
     isZone(value.zone) &&
     (value.site === null || (isInt(value.site, 0, sites.length - 1) && sites[value.site as number]!.zone === value.zone)) &&
     (value.sailing === null || (value.site === null && Array.isArray(boats) && isInt(value.sailing, 0, boats.length - 1) && isRaft(boats[value.sailing as number]) && seaworthy(boats[value.sailing as number]))) &&
-    (value.dive === null || (value.sailing !== null && isRecord(value.dive) && isInt(value.dive.wreck, 0, wrecks.length - 1) && isNumber(value.dive.y, -100, 0) && isNumber(value.dive.breath, -1, DIVE.lungs) && isPosition(value.dive.from))) &&
+    (value.dive === null || ((value.sailing !== null || value.swimming === true) && isRecord(value.dive) && isDiveSpot(Number(value.dive.wreck)) && isNumber(value.dive.y, -100, 0) && isNumber(value.dive.breath, -1, DIVE.lungs) && isPosition(value.dive.from))) &&
     isNumber(value.air, 0, DIVE.tank) &&
     isNumber(value.light, 0, LIGHT.torch) &&
     isNumber(value.charge, 0, LIGHT.battery) &&

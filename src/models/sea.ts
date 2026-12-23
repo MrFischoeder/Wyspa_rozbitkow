@@ -43,6 +43,50 @@ export const createCoral = (): BufferGeometry => merge([
   ...[0, 1, 2, 3, 4].map((i) => part(new CylinderGeometry(0.1, 0.05, 0.55 + (i % 2) * 0.25, 5), i % 2 ? 0xffffff : 0xe4dcd8, { at: [Math.cos(i * 1.26) * 0.2, 0.42, Math.sin(i * 1.26) * 0.2], rotate: [Math.sin(i * 1.26) * 0.5, 0, -Math.cos(i * 1.26) * 0.5] })),
 ]);
 
+/** Wielki głaz z dna, porośnięty glonami od góry. Szczyt jest 0,95 nad środkiem. */
+export const createSeaBoulder = (): BufferGeometry => merge([
+  part(roughen(new IcosahedronGeometry(1, 1), 0.2, 41), palette.rock, { at: [0, 0.2, 0], scale: [1, 0.86, 0.92] }),
+  part(roughen(new IcosahedronGeometry(0.62, 1), 0.18, 42), palette.rockDark, { at: [0.62, -0.05, 0.4], scale: [1, 0.8, 1] }),
+  part(roughen(new IcosahedronGeometry(0.74, 1), 0.2, 43), palette.kelp, { at: [-0.08, 0.52, -0.05], scale: [1, 0.55, 0.95] }),
+]);
+
+/** Bryła rafy: wapienna skała oblepiona koralowcami mózgowymi. */
+export const createReefRock = (): BufferGeometry => merge([
+  part(roughen(new IcosahedronGeometry(1, 1), 0.18, 51), palette.reefRock, { scale: [1, 0.78, 1] }),
+  ...palette.corals.map((shade, i) => part(roughen(new IcosahedronGeometry(0.3 + (i % 3) * 0.06, 1), 0.08, 60 + i), shade, { at: [Math.cos(i * 1.31) * 0.74, 0.22 + (i % 2) * 0.2, Math.sin(i * 1.31) * 0.74], scale: [1, 0.75, 1] })),
+]);
+
+/** Wachlarz morski. Kolor nadaje rozstawienie. */
+export const createSeaFan = (): BufferGeometry => merge([
+  part(new CylinderGeometry(0.03, 0.06, 0.4, 4), 0xe4dcd8, { at: [0, 0.16, 0] }),
+  ...[-2, -1, 0, 1, 2].map((i) => part(new ConeGeometry(0.17, 0.95 - Math.abs(i) * 0.12, 3), i % 2 ? 0xe4dcd8 : 0xffffff, { at: [i * 0.2, 0.72 - Math.abs(i) * 0.09, 0], rotate: [Math.PI, 0, i * 0.3], scale: [1, 1, 0.16] })),
+]);
+
+export const createTubeSponge = (): BufferGeometry => merge([[0, 0, 0.9], [0.24, 0.1, 0.62], [-0.16, 0.2, 0.72], [0.02, -0.24, 0.5]].flatMap(([x, z, h]) => [
+  part(new CylinderGeometry(0.13, 0.09, h!, 6), 0xffffff, { at: [x!, h! / 2 - 0.05, z!] }), part(new CylinderGeometry(0.08, 0.08, 0.02, 6), palette.darkness, { at: [x!, h! - 0.04, z!] }),
+]));
+
+export const createSeaGrass = (): BufferGeometry => merge([0, 1, 2, 3, 4].map((i) =>
+  part(new ConeGeometry(0.05, 0.55 + (i % 3) * 0.18, 3), i % 2 ? palette.kelp : palette.kelpLight, { at: [Math.cos(i * 1.7) * 0.16, 0.26, Math.sin(i * 1.7) * 0.16], rotate: [Math.sin(i) * 0.22, 0, Math.cos(i * 2) * 0.22], scale: [1, 1, 0.4] })));
+
+export const createStarfish = (): BufferGeometry => merge([0, 1, 2, 3, 4].map((i) => {
+  const a = (i / 5) * Math.PI * 2;
+  return part(new ConeGeometry(0.1, 0.34, 4), i % 2 ? 0xffffff : 0xe4dcd8, { at: [Math.sin(a) * 0.17, 0.05, Math.cos(a) * 0.17], rotate: [Math.PI / 2, 0, -a], scale: [1, 1, 0.45] });
+}));
+
+export const createUrchin = (): BufferGeometry => merge([
+  part(new IcosahedronGeometry(0.13, 0), palette.urchin, { at: [0, 0.12, 0] }),
+  ...Array.from({ length: 11 }, (_, i) => { const tilt = i === 0 ? 0 : i < 5 ? 0.8 : 1.45, a = i * 1.27; return part(new ConeGeometry(0.018, 0.32, 3), palette.urchin, { at: [Math.sin(a) * Math.sin(tilt) * 0.22, 0.12 + Math.cos(tilt) * 0.22, Math.cos(a) * Math.sin(tilt) * 0.22], rotate: [Math.cos(a) * tilt, 0, -Math.sin(a) * tilt] }); }),
+]);
+
+/** Ośmiornica rozłożona na dnie. */
+export const createOctopus = (): BufferGeometry => merge([
+  part(roughen(new IcosahedronGeometry(0.28, 1), 0.06, 71), palette.octopus, { at: [0, 0.46, -0.1], rotate: [-0.5, 0, 0], scale: [0.95, 1.25, 1] }),
+  part(new IcosahedronGeometry(0.2, 1), palette.octopus, { at: [0, 0.2, 0.05] }),
+  ...[-1, 1].map((side) => part(new IcosahedronGeometry(0.05, 0), palette.foam, { at: [side * 0.13, 0.33, 0.18] })),
+  ...Array.from({ length: 8 }, (_, i) => { const a = i * 0.785 + 0.39; return [part(new ConeGeometry(0.085, 0.5, 5), palette.octopus, { at: [Math.sin(a) * 0.36, 0.09, Math.cos(a) * 0.36], rotate: [Math.PI / 2, 0, -a] }), part(new ConeGeometry(0.045, 0.32, 4), palette.octopusLight, { at: [Math.sin(a + 0.3) * 0.62, 0.06, Math.cos(a + 0.3) * 0.62], rotate: [Math.PI / 2, 0, -a - 0.9] })]; }).flat(),
+]);
+
 /** Pysk jest po stronie dodatniej osi z, tak jak przód postaci. */
 export const createShark = (): BufferGeometry => merge([
   part(new OctahedronGeometry(0.55, 1), palette.shark, { scale: [0.8, 0.85, 2.9] }),

@@ -18,7 +18,7 @@ export type ItemKind = NodeKind | HazardKind | SiteKind | HulkKind | "water" | "
   // Tylko we wnętrzach.
   | "exit" | "bones" | "stalagmite" | "statue" | "cannon" | "pipes"
   // Na dnie morza oraz to, co z wraków wystaje nad wodę.
-  | "kelp" | "coral" | "mast" | "funnel" | "buoy";
+  | "kelp" | "coral" | "seaBoulder" | "reefRock" | "seaFan" | "tubeSponge" | "seaGrass" | "starfish" | "urchin" | "octopus" | "mast" | "funnel" | "buoy";
 export interface FieldItem extends Point {
   id: number;
   kind: ItemKind;

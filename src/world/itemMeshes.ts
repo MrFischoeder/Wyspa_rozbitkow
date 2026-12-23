@@ -5,7 +5,7 @@ import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon
 import { createConsole, createWiring, createWreckPanel, createWreckRadio, createFuelCan, createWreckEngine, createPlating, createScrapPile, createToolbox, createContainer, createFreighter, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
 import { createRuinModel } from "../models/ruins";
 import { createSailRoll } from "../models/boats";
-import { createAirRack, createBuoy, createCoral, createDivingGear, createFunnel, createGoldChest, createKelp, createMast, createTimber } from "../models/sea";
+import { createAirRack, createBuoy, createCoral, createDivingGear, createFunnel, createGoldChest, createKelp, createMast, createTimber, createSeaBoulder, createOctopus, createReefRock, createSeaFan, createSeaGrass, createStarfish, createTubeSponge, createUrchin } from "../models/sea";
 import { TRUNK, VINE_ARM } from "./boughs";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
@@ -20,7 +20,7 @@ export const NEAR = 55;
 /** Bliżej niż tyle metrów rzecz może rzucać cień w kadr, nawet gdy sama jest poza nim. */
 export const SHADED = 40;
 /** Te są za małe albo za płaskie, żeby ich cień było widać. */
-export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "flowers", "kelp", "coral", "shell", "stone", "coconut", "snake", "fish", "urn", "crate", "batteryBox", "suitcase", "stickPile", "fiberPlant", "reedBed", "clayPit", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wiring", "console", "wreckRadio"]);
+export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "flowers", "kelp", "coral", "seaFan", "tubeSponge", "seaGrass", "starfish", "urchin", "shell", "stone", "coconut", "snake", "fish", "urn", "crate", "batteryBox", "suitcase", "stickPile", "fiberPlant", "reedBed", "clayPit", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wiring", "console", "wreckRadio"]);
 
 /** Modele powstają dopiero, gdy na mapie jest dana rzecz. */
 export const itemModels: Record<ItemKind, () => Model[]> = {
@@ -114,6 +114,14 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   timber: () => [{ near: createTimber(), range: 60 }],
   kelp: () => [{ near: createKelp(), range: 45 }],
   coral: () => [{ near: createCoral(), range: 45 }],
+  seaBoulder: () => [{ near: createSeaBoulder(), range: Infinity }],
+  reefRock: () => [{ near: createReefRock(), range: Infinity }],
+  seaFan: () => [{ near: createSeaFan(), range: 45 }],
+  tubeSponge: () => [{ near: createTubeSponge(), range: 45 }],
+  seaGrass: () => [{ near: createSeaGrass(), range: 34 }],
+  starfish: () => [{ near: createStarfish(), range: 30 }],
+  urchin: () => [{ near: createUrchin(), range: 30 }],
+  octopus: () => [{ near: createOctopus(), range: 45 }],
   mast: () => [{ near: createMast(), range: Infinity }],
   funnel: () => [{ near: createFunnel(), range: Infinity }],
   buoy: () => [{ near: createBuoy(), range: Infinity }],
@@ -127,7 +135,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
 /** Odcień rzeczy, żeby sąsiednie drzewa i kwiaty nie były jednakowe. */
 export function itemTint({ kind, tint }: FieldItem, color: Color): Color {
   if (kind === "flowers") return color.set(palette.petals[Math.floor(tint * palette.petals.length)]!);
-  if (kind === "coral") return color.set(palette.corals[Math.floor(tint * palette.corals.length)]!);
+  if (kind === "coral" || kind === "seaFan" || kind === "tubeSponge" || kind === "starfish") return color.set(palette.corals[Math.floor(tint * palette.corals.length)]!);
   return color.setScalar(0.85 + tint * 0.3);
 }
 

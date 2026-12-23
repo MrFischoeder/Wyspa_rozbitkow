@@ -13,7 +13,7 @@ import { islands, zoneAt } from "../game/data/zones";
 import type { NightRisk } from "../game/night";
 import type { GameState } from "../game/state";
 import { airLeft, bagSlots, bagUsed, canBreathe, canHold, canPower, countItem, hasLight, isNight, isSheltered, jobSeconds, type GameEvent, type Rejection } from "../game/turn";
-import { wreckAt } from "../game/data/wrecks";
+import { spotName } from "../game/data/wrecks";
 
 export const rejections: Partial<Record<Rejection, string>> = {
   tooHungry: "Nie masz siły z głodu. Najpierw coś zjedz.",
@@ -187,7 +187,7 @@ export function createHud(find: (id: string) => HTMLElement): Hud {
   let shown: string | undefined;
   return {
     update(state) {
-      find("place-name").textContent = state.dive ? wreckAt(state.dive.wreck).name : state.sailing !== null ? "Otwarte morze" : state.site === null ? zoneAt(state.zone).name : siteAt(state.site).name;
+      find("place-name").textContent = state.dive ? spotName(state.dive.wreck) : state.sailing !== null ? "Otwarte morze" : state.site === null ? zoneAt(state.zone).name : siteAt(state.site).name;
       find("date").textContent = `· Dzień ${state.day} ${state.weather === "sunny" && isNight(state) ? "🌙" : weathers[state.weather].icon}`;
       find("health").textContent = `❤️ ${Math.ceil(state.health)}`;
       find("hunger").textContent = `🍖 ${Math.ceil(state.hunger)}`;
