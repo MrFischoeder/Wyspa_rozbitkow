@@ -6,13 +6,14 @@ import { knows, taughtBy } from "../game/milestones";
 import { needsList } from "../game/parts";
 import { isCrop } from "../game/data/crops";
 import { emptyBed } from "../game/garden";
-import { zoneAt, zoneCenter } from "../game/data/zones";
+import { zoneAt, zoneCenter, biomes, zones, type BiomeId } from "../game/data/zones";
 import { SEA } from "../game/data/balance";
 import { builtTraits, hasEngine, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
 import { boatNearby, missingRaftPieces, provisionsNeeded } from "../game/sailing";
 import type { GameState, InventorySlot } from "../game/state";
 import { bagSlots, bagUsed, canHold, containersNearby, countItem, countOwned, atStation, slotsUsed, type ContainerRef, type Rejection } from "../game/turn";
 import type { Point } from "../world/hex";
+import type { IslandOutline } from "../world/outline";
 import { createChart, type Landmark } from "./chart";
 import { duration, madeBy, recipeName, rejections, useVerb } from "./hud";
 
@@ -20,6 +21,8 @@ import { duration, madeBy, recipeName, rejections, useVerb } from "./hud";
 export interface PanelActions {
   /** Miejsca nad wrakami na mapie morza. */
   wrecks: readonly Point[];
+  /** Kształt każdej wyspy na mapę. */
+  outlines: readonly IslandOutline[];
   /** Miejsca na lądzie, które pokazuje mapa albo radio. */
   landmarks(): readonly Landmark[];
   /** Powód, dla którego czegoś nie da się teraz zrobić, albo null. */
@@ -183,7 +186,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       if (hidden.length) body.append(row("🔒", `Nieodkryte: ${hidden.length}`, steps.map(([step]) => milestones[step].goal).join(" "), [], [button("steps", "Kroki", () => { group = "steps"; body.scrollTop = 0; draw(); })]));
     }
   };
-  const chart = createChart(true);
+  const chart = createChart(true, actions.outlines);
   chart.mark(actions.wrecks);
   /** Cecha łodzi jako pasek, w porównaniu z najlepszą. */
   const trait = (label: string, value: number, best: number) => {
@@ -207,7 +210,13 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     drawHome(s);
     const { x, z } = s.position && s.site === null && !s.dive ? s.position : zoneCenter(s.zone);
     chart.update(s, { x, z, heading: Math.PI }, actions.landmarks());
-    body.append(make("h3", "", "Mapa morza"), make("p", "lead", "Krzyżyki to zatopione wraki. Podpłyń tratwą i zanurkuj."+(countItem(s, "map") || s.charted ? " 🕳️ to jaskinie, 🏛️ ruiny, a 🔩 wraki na lądzie." : " Mapa archipelagu zaznaczy tu jaskinie, ruiny i wraki na lądzie.")), chart.element);
+    body.append(make("h3", "", "Mapa morza"), make("p", "lead", "Krzyżyki to zatopione wraki. Podpłyń tratwą i zanurkuj."+(countItem(s, "map") || s.charted ? " 🕳️ to jaskinie, 🏛️ ruiny, a 🔩 wraki na lądzie." : " Mapa archipelagu zaznaczy tu jaskinie, ruiny i wraki na lądzie.")), chart.element, legend(s));
+  };
+  /** Kolory terenów na odkrytych wyspach. */
+  const legend = (s: GameState) => {
+    const seen = new Set(zones.filter((zone) => s.charted || zones.some((one, id) => one.island === zone.island && s.discovered[id])).map(({ biome }) => biome)), list = make("div", "legend");
+    for (const biome of Object.keys(biomes) as BiomeId[]) if (seen.has(biome)) list.append(make("span", biome, biomes[biome].name));
+    return list;
   };
   /** Droga do domu: czego brakuje tratwie, a potem zapas jedzenia. */
   const drawHome = (s: GameState) => {

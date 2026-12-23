@@ -116,8 +116,26 @@ h1 { font-size: 1rem; line-height: 1.2; font-weight: 800; }
 .cinematic :is(#action, #stick, #sleep, #bag-open, #notice) { display: none; }
 
 .chart .sea { fill: #2f86b8; }
-.chart circle { fill: #8fa3ab; }
-.chart .known circle { fill: #7fb35a; }
+.chart .coast { fill: #8fa3ab; stroke: #7fc4d6; stroke-width: 26px; paint-order: stroke; stroke-linejoin: round; }
+.chart .known .coast { fill: #ecd699; }
+.chart .terrain { display: none; }
+.chart .known .terrain { display: inline; }
+.chart .jungle { fill: #4f9447; }
+.chart .swamp { fill: #6b7a48; }
+.chart .savanna { fill: #d3a94c; }
+.chart .hills { fill: #9ccb5b; }
+.chart .mountains { fill: #a9a39c; }
+.chart .volcano { fill: #5d4a47; }
+.chart .glowwood { fill: #8a63c4; }
+.legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin: 8px 0; font-size: 14px; }
+.legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 5px; border-radius: 50%; background: #ecd699; vertical-align: -1px; }
+.legend .jungle::before { background: #4f9447; }
+.legend .swamp::before { background: #6b7a48; }
+.legend .savanna::before { background: #d3a94c; }
+.legend .hills::before { background: #9ccb5b; }
+.legend .mountains::before { background: #a9a39c; }
+.legend .volcano::before { background: #5d4a47; }
+.legend .glowwood::before { background: #8a63c4; }
 .chart text { fill: #fff; font-weight: 800; paint-order: stroke; stroke: #16303d; stroke-width: 40px; }
 .chart .marks text { stroke: none; }
 .chart .me { fill: #ffd257; stroke: #16303d; stroke-width: 14px; }

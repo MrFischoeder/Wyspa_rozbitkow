@@ -1,7 +1,8 @@
-import { HEX, islands, zoneCenter, zones } from "../game/data/zones";
+import { islands, zoneCenter, zones } from "../game/data/zones";
 import type { GameState } from "../game/state";
 import { countItem } from "../game/turn";
 import type { Point } from "../world/hex";
+import type { IslandOutline } from "../world/outline";
 import { islandCenters, SEA_RADIUS, seaCenter } from "../world/ocean";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -24,12 +25,18 @@ export interface Chart {
   update(state: GameState, at: { x: number; z: number; heading: number }, landmarks?: readonly Landmark[]): void;
 }
 
-/** Mapa morza. Nieodwiedzone wyspy mają znak zapytania, a na dużej mapie widać też nazwy. Krzyżyki to zatopione wraki. */
-export function createChart(names: boolean): Chart {
+/** Gładka linia przez środki odcinków. */
+const trace = (lines: readonly (readonly Point[])[]) => lines.map((line) => {
+  const at = (i: number) => line[i % line.length]!, middle = (i: number) => `${((at(i).x + at(i + 1).x) / 2).toFixed(0)} ${((at(i).z + at(i + 1).z) / 2).toFixed(0)}`;
+  return `M${middle(0)}${line.map((_, i) => `Q${at(i + 1).x.toFixed(0)} ${at(i + 1).z.toFixed(0)} ${middle(i + 1)}`).join("")}Z`;
+}).join("");
+
+/** Mapa morza. Każda wyspa to jeden ląd o prawdziwym kształcie. Nieodwiedzone są szare i mają znak zapytania, a na dużej mapie widać też nazwy. Krzyżyki to zatopione wraki. */
+export function createChart(names: boolean, outlines: readonly IslandOutline[]): Chart {
   const size = SEA_RADIUS * (names ? 0.92 : 1), unit = SEA_RADIUS / 1250, svg = shape("svg", { viewBox: `${seaCenter.x - size} ${seaCenter.z - size} ${size * 2} ${size * 2}`, class: names ? "chart big" : "chart", role: "img", "aria-label": "Mapa archipelagu" });
   svg.append(shape("circle", { cx: seaCenter.x, cy: seaCenter.z, r: SEA_RADIUS, class: "sea" }));
   const labels = islandCenters.map((center, island) => {
-    const lands = zones.flatMap((zone, id) => (zone.island === island ? [zoneCenter(id)] : [])).map((o) => shape("circle", { cx: o.x, cy: o.z, r: HEX * 0.5 }));
+    const { coast, terrains } = outlines[island]!, lands = [shape("path", { d: trace(coast), class: "coast" }), ...terrains.map(({ biome, areas }) => shape("path", { d: trace(areas), class: `terrain ${biome}` }))];
     const lowest = Math.max(...zones.flatMap((zone, id) => (zone.island === island ? [zoneCenter(id).z] : [])));
     const label = shape("text", { x: center.x, y: names ? lowest + 190 * unit : center.z + 45 * unit, "font-size": (names ? 76 : 150) * unit, "text-anchor": "middle" }), group = shape("g", {});
     group.append(...lands, label);

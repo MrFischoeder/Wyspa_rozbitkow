@@ -23,6 +23,7 @@ import { buildHouse, changePlan, demolishHouse, houseCost, houseNearby, missingP
 import { cellCenter, edgeParts, materialOf, fromPlan, piecesOf, pieceType, wallsOf } from "./game/plan";
 import { newGame, placeKey, type HousePlan, type Place, type Position, type Raft, type RaftPlan } from "./game/state";
 import { containersNearby, countItem, countOwned, hasLight, houseCover, isNight, jobSeconds, slotsUsed, type Rejection, type TurnResult } from "./game/turn";
+import { outlineIsland } from "./world/outline";
 import { createChart } from "./ui/chart";
 import { createControls } from "./ui/controls";
 import { creatures, FIGHT, type CreatureId } from "./game/data/creatures";
@@ -290,7 +291,8 @@ function start(): void {
     player = saved.swimming && state.position ? state.position : world.walker.arrival(state.position ?? begins);
   }
   state = { ...state, position: player };
-  const minimap = createChart(false);
+  const outlines = islands.map((_, island) => outlineIsland(isles, island));
+  const minimap = createChart(false, outlines);
   minimap.mark(sea.wrecks);
   element("minimap").append(minimap.element);
   show(voyage && !params.has("kat") ? (voyage as Voyage).heading + Math.PI : number("kat", state.site === null && !state.dive ? 200 : 0) * (Math.PI / 180));
@@ -685,6 +687,7 @@ function start(): void {
     planProblem: () => (state.sailing !== null ? "atSea" : state.site !== null ? "insideSite" : null),
     houseHere: () => { const house = state.houses[houseNearby(state)]; return house ? { built: house.built.length, all: piecesOf(house.plan).length } : null; },
     wrecks: sea.wrecks,
+    outlines,
     landmarks: () => [...isles.entrances.map(({ x, z, site }) => ({ x, z, zone: siteAt(site).zone, icon: siteAt(site).kind === "cave" ? "🕳️" : "🏛️" })), ...landHulks.map(({ id, x, z }) => ({ x, z, zone: zoneOf(id), icon: "🔩" }))],
     craftProblem: (id) => problemOf(craft(state, id)),
     craft: (id, times) => void make(id, times),
