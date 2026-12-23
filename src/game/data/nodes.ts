@@ -8,7 +8,7 @@ export type NodeKind = "palm" | "tree" | "mahogany" | "driftwood" | "stone" | "s
   // Przy wrakach na lądzie.
   | "suitcase" | "shipBox"
   // Leżą i rosną na ziemi.
-  | "stickPile" | "fiberPlant" | "bambooClump" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn"
+  | "stickPile" | "fiberPlant" | "bambooClump" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn" | "toolbox" | "scrapPile" | "plating"
   // Tylko na dnie morza.
   | "goldChest" | "airRack" | "divingGear" | "timber";
 
@@ -23,6 +23,8 @@ export interface GatherNode {
   /** Bez tego narzędzia nic z tego nie będzie. */
   needs?: ItemId;
   gives: readonly ItemId[];
+  /** Gracz dostaje po jednej sztuce wszystkiego z listy, a nie jedną wylosowaną. */
+  all?: true;
   min: number;
   max: number;
   /** Co jeszcze przy okazji trafia do gracza, jeśli ma na to miejsce. */
@@ -61,6 +63,10 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   // Dzikie uprawy nie odrastają: dalej rosną już tylko w grządkach.
   wildPotato: { name: "Dziki batat", action: "Wykop", work: 20, effort: "hard", gives: ["sweetPotato"], min: 2, max: 3, needs: "shovel" },
   wildCorn: { name: "Dzika kukurydza", action: "Zerwij", work: 12, effort: "light", gives: ["corn"], min: 1, max: 2 },
+  // Przy każdym wraku na lądzie. Nie odrastają.
+  toolbox: { name: "Skrzynka z narzędziami", action: "Otwórz", work: 10, effort: "light", gives: ["saw", "pliers", "wrench"], all: true, min: 1, max: 1 },
+  scrapPile: { name: "Złom", action: "Zbierz", work: 15, effort: "light", gives: ["scrap"], min: 3, max: 4 },
+  plating: { name: "Blacha z wraku", action: "Odkręć", work: 30, effort: "hard", gives: ["sheet"], min: 1, max: 2, needs: "wrench" },
   sailRoll: { name: "Zwój płótna", action: "Zabierz", work: 5, effort: "light", gives: ["sailcloth"], min: 1, max: 1 },
   tar: { name: "Smoła", action: "Zbierz", work: 15, effort: "light", gives: ["tar"], min: 1, max: 1 },
   urn: { name: "Urna", action: "Zajrzyj", work: 5, effort: "light", gives: ["rope", "tar", "torch"], min: 1, max: 1 },

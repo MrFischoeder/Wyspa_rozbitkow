@@ -1,5 +1,5 @@
 import type { CropId } from "./data/crops";
-import { CAMP_RANGE, CLOCK, MAX_STAT, SLOTS } from "./data/balance";
+import { BUNK, CAMP_RANGE, CLOCK, MAX_STAT, SLOTS } from "./data/balance";
 import type { AnimalId } from "./data/animals";
 import type { HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
@@ -15,7 +15,7 @@ import type { GameState, InventorySlot, Place } from "./state";
 
 export type Rejection =
   | "gameOver" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
-  | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsSmokehouse" | "collectorEmpty" | "needsComposter" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
+  | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsSmokehouse" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsWrench" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
@@ -116,6 +116,8 @@ export function inBrickHouse(state: GameState): boolean {
   const { position, houses } = state;
   return position !== null && houseCover(state) === "closed" && houses.some((house) => madeOf(house, `floor${position.level ?? 0}:${cellUnder(house.place, position)}`) === "brick");
 }
+/** Czy gracz stoi przy łóżku, na tym samym piętrze. */
+export const byBunk = (state: GameState): boolean => state.stores.some((one) => one.kind === "bunk" && (one.level ?? 0) === (state.position?.level ?? 0) && isNear(state, one) && Math.hypot(one.x - state.position!.x, one.z - state.position!.z) < BUNK.reach);
 /** Kajuta tratwy, którą płynie gracz, albo stojącej obok na brzegu. */
 export const cabinNearby = (state: GameState) => state.boats.some((boat, index) => (state.sailing !== null ? index === state.sailing && !state.dive : isNear(state, boat)) && hasCabin(boat));
 /** Schronienie albo kajuta w pobliżu, albo dach własnego domu nad głową. */

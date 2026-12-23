@@ -69,7 +69,13 @@ Każdy krok to osobna wersja gry. Obecne materiały (drewno, liść, lina, kamie
    - Jedna porcja wody podlewa wszystkie grządki obok. Deszcz podlewa sam. Sucha ziemia spowalnia wzrost, ale roślina nie ginie.
    - Studnia mieści 12 porcji i musi stać co najmniej 35 m od morza. Pompy, rynny i zraszacze czekają na metal i prąd (K6 i K8).
    - Szklarnia, zagrody i pozostałe rośliny z katalogu odłożone, bo na razie nie dają niczego nowego w rozgrywce.
-6. **K6. Wraki na lądzie i metal.** Najpierw wraki z piłą, szczypcami i kluczem, potem metal, kuźnia, gwoździe, skrzynie i lepsze domy.
+6. **K6. Wraki na lądzie i metal (v0.29.0, zrobione).** Odzysk z wraków, metal, kuźnia, gwoździe, wzmocniona skrzynia i łóżko.
+   - Przy każdym wraku na lądzie leży skrzynka z piłą, szczypcami i kluczem, więc już pierwszy znaleziony otwiera dalszą drogę. Obok jest złom i blacha. Nic z tego nie odrasta.
+   - Metal i gwoździe robi się w warsztacie, a blachę i narzędzia w kuźni.
+   - Metalowa siekiera, kilof, łopata i włócznia działają tak samo jak zwykłe, ale starczają na trzy razy dłużej.
+   - Piła w warsztacie daje 3 deski z kłody zamiast 2. Osobny stół stolarski pominięty.
+   - Przecinak, śrubokręt i śruby zastępują klucz i gwoździe, żeby nie zajmować miejsca w plecaku. Rudy pominięte, bo metal jest z wraków.
+   - Łóżko obok śpiącego przyspiesza sen o ćwierć, ale tylko pod dachem.
 7. **K7. Kadłub łodzi i silnik.**
 8. **K8. Prąd, radio i nawigacja.**
 

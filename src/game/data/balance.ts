@@ -72,6 +72,8 @@ export const CAMP_RANGE = 12;
 /** Sen: ile energii i zdrowia przywraca godzina. */
 /** Tyle razy szybciej wracają siły w murowanym domu. */
 export const BRICK_SLEEP = 1.25;
+/** Łóżko: z ilu metrów działa i ile razy szybciej wracają siły. */
+export const BUNK = { reach: 3, sleep: 1.25 };
 export const SLEEP = {
   /** Tyle minut gry mija w sekundę snu, więc cała noc trwa około minuty. */
   perSecond: 10,

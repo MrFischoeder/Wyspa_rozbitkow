@@ -2,7 +2,7 @@ import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribu
 import { createBoulder, createChest, createClayPit, createCoconut, createDriftwood, createStickPile, createFishSchool, createRock, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
 import { createBamboo, createCornPlant, createPotatoPlant, createBananaPlant, createMangoTree, createPineapple, createBerryBush, createBush, createFallenLog, createReeds, createResinStump, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createFiberPlant, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
 import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon, createCaveMouth, createBatteryBox, createCrate, createDartTrap, createExit, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createUrn } from "../models/sites";
-import { createContainer, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
+import { createPlating, createScrapPile, createToolbox, createContainer, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
 import { createRuinModel } from "../models/ruins";
 import { createSailRoll } from "../models/boats";
 import { createAirRack, createBuoy, createCoral, createDivingGear, createFunnel, createGoldChest, createKelp, createMast, createTimber } from "../models/sea";
@@ -18,7 +18,7 @@ export const NEAR = 55;
 /** Bliżej niż tyle metrów rzecz może rzucać cień w kadr, nawet gdy sama jest poza nim. */
 export const SHADED = 40;
 /** Te są za małe albo za płaskie, żeby ich cień było widać. */
-export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "flowers", "kelp", "coral", "shell", "stone", "coconut", "snake", "fish", "urn", "crate", "batteryBox", "suitcase", "stickPile", "fiberPlant", "reedBed", "clayPit", "pineapplePlant", "wildPotato", "wildCorn"]);
+export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "flowers", "kelp", "coral", "shell", "stone", "coconut", "snake", "fish", "urn", "crate", "batteryBox", "suitcase", "stickPile", "fiberPlant", "reedBed", "clayPit", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating"]);
 
 /** Modele powstają dopiero, gdy na mapie jest dana rzecz. */
 export const itemModels: Record<ItemKind, () => Model[]> = {
@@ -49,6 +49,9 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   pineapplePlant: () => [{ near: createPineapple({ seed: 33 }), range: 80 }],
   wildPotato: () => [{ near: createPotatoPlant({ seed: 34 }), range: 80 }],
   wildCorn: () => [{ near: createCornPlant({ seed: 35 }), range: 100 }],
+  toolbox: () => [{ near: createToolbox(), range: 90 }],
+  scrapPile: () => [{ near: createScrapPile({ seed: 36 }), range: 90 }],
+  plating: () => [{ near: createPlating(), range: 90 }],
   vine: () => [{ near: createVine(VINE_ARM), range: 110 }],
   fish: () => [{ near: createFishSchool({ seed: 16 }), range: 110 }],
   snake: () => [{ near: createSnake(), range: 60 }],

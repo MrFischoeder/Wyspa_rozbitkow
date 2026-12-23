@@ -95,12 +95,12 @@ export function enterZone(state: GameState, to: number): TurnResult {
 interface Thing<Kind> { id: number; kind: Kind; zone?: number }
 const keyOf = (state: GameState, { zone }: Thing<unknown>) => (state.site !== null || state.dive ? placeKey(state) : zone ?? placeKey(state));
 
-const lacks: Partial<Record<ItemId, Rejection>> = { axe: "needsAxe", knife: "needsKnife", shovel: "needsShovel", pickaxe: "needsPickaxe" };
-const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampfire", workshop: "needsWorkshop", loom: "needsLoom", tailor: "needsTailor", kiln: "needsKiln", kitchen: "needsKitchen", dryer: "needsDryer", smokehouse: "needsSmokehouse", composter: "needsComposter" };
+const lacks: Partial<Record<ItemId, Rejection>> = { axe: "needsAxe", knife: "needsKnife", shovel: "needsShovel", pickaxe: "needsPickaxe", wrench: "needsWrench" };
+const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampfire", workshop: "needsWorkshop", loom: "needsLoom", tailor: "needsTailor", kiln: "needsKiln", kitchen: "needsKitchen", dryer: "needsDryer", smokehouse: "needsSmokehouse", composter: "needsComposter", forge: "needsForge" };
 
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
-  const { work, effort, gives, min, max, chance: percent, regrowDays, needs, extra } = gatherNodes[node.kind];
+  const { work, effort, gives, min, max, chance: percent, regrowDays, needs, extra, all } = gatherNodes[node.kind];
   return takeTurn(state, { work, effort, underwater: true }, (turn) => {
     const key = keyOf(state, node), taken = turn.state.gathered[key] ?? [];
     if (taken.includes(node.id)) return "alreadyGathered";
@@ -114,6 +114,12 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     if (percent !== undefined) {
       const extra = tools.reduce((sum, tool) => sum + (tool?.chance?.[gives[0]!] ?? 0), 0);
       if (!chance(turn, percent + extra)) return void turn.events.push({ type: "nothingFound" });
+    }
+    if (all) {
+      // Wszystko albo nic: gdy nie ma miejsca na całość, skrzynka czeka.
+      for (const id of gives) if (!addItem(turn, id, 1)) return "inventoryFull";
+      turn.state.gathered[key] = [...taken, node.id];
+      return void turn.events.push(...gives.map((itemId) => ({ type: "itemFound" as const, itemId, quantity: 1 })));
     }
     const itemId = gives[randomInt(turn, 0, gives.length - 1)]!;
     const bonus = tools.reduce((sum, tool) => sum + (tool?.quantity?.[node.kind] ?? 0), 0);
@@ -208,7 +214,7 @@ export const placeFor = (state: GameState, spot?: Spot): Place => ({ zone: state
 export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times = 1): TurnResult {
   const plan = planCraft(state, recipeId, times);
   return takeTurn(state, { work: plan.work }, (turn) => {
-    const { station, result, count = 1 } = recipes[recipeId];
+    const { station, result, count = 1, wear: spare } = recipes[recipeId];
     if (result.kind !== "item" && state.sailing !== null) return "atSea";
     if (result.kind !== "item" && state.site !== null) return "insideSite";
     if (result.kind === "building" && state.buildings.filter((one) => one.id === result.id && isNear(state, one)).length >= (buildings[result.id].many ?? 1)) return "alreadyBuilt";
@@ -230,6 +236,7 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
       turn.events.push({ type: "storeBuilt", kind: result.id });
     } else {
       if (!addItem(turn, result.id, count * times)) return "inventoryFull";
+      if (spare !== undefined) turn.state.inventory.filter((slot) => slot.id === result.id).at(-1)!.wear = spare;
       turn.events.push({ type: "itemCrafted", itemId: result.id, quantity: count * times });
     }
     turn.state.stats.itemsCrafted++;

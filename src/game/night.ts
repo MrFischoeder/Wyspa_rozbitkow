@@ -1,7 +1,7 @@
-import { BRICK_SLEEP, MAX_STAT, SLEEP } from "./data/balance";
+import { BRICK_SLEEP, BUNK, MAX_STAT, SLEEP } from "./data/balance";
 import { attackSleeper, nightMinutes, untilDawn } from "./day";
 import type { GameState } from "./state";
-import { changeStat, inBrickHouse, isNight, isSheltered, passTime, takeTurn, type TurnResult } from "./turn";
+import { byBunk, changeStat, inBrickHouse, isNight, isSheltered, passTime, takeTurn, type TurnResult } from "./turn";
 
 export { nightRisk, type NightRisk } from "./day";
 
@@ -9,7 +9,7 @@ export { nightRisk, type NightRisk } from "./day";
 export function sleepQuality(state: GameState): { sleptWell: boolean; sheltered: boolean; energy: number; health: number } {
   const sheltered = isSheltered(state), sleptWell = state.hunger > SLEEP.goodAbove && state.thirst > SLEEP.goodAbove;
   const rest = !sleptWell ? SLEEP.hungry : sheltered ? SLEEP.inShelter : SLEEP.outside;
-  return { sleptWell, sheltered, ...rest, energy: rest.energy * (inBrickHouse(state) ? BRICK_SLEEP : 1) };
+  return { sleptWell, sheltered, ...rest, energy: rest.energy * (inBrickHouse(state) ? BRICK_SLEEP : 1) * (sheltered && byBunk(state) ? BUNK.sleep : 1) };
 }
 
 /** Ile mniej więcej potrwa sen, którego nikt nie przerwie: aż wróci cała energia, a kogo zastanie noc, ten śpi do świtu. */

@@ -1,4 +1,5 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry } from "three";
+import { createRng } from "../game/rng";
 import { palette as c } from "../world/palette";
 import { merge, part } from "./mesh";
 
@@ -78,4 +79,23 @@ export const createSuitcase = (): BufferGeometry => merge([
 /** Drewniana skrzynia ładunkowa. */
 export const createShipBox = (): BufferGeometry => merge([
   box(1, 0.8, 0.8, c.plankLight, [0, 0.42, 0], [0, 0, 0.05]), ...[-0.42, 0.42].flatMap((x) => [-0.4, 0.4].map((z) => box(0.12, 0.84, 0.05, c.plankDark, [x, 0.42, z * 1.03], [0, 0, 0.05]))), box(1.04, 0.1, 0.05, c.plankDark, [0, 0.42, 0.42], [0, 0, 0.65]), box(1.06, 0.06, 0.86, c.plank, [0.02, 0.84, 0], [0, 0.12, 0.05]),
+]);
+
+/** Otwarta czerwona skrzynka z narzędziami. */
+export const createToolbox = (): BufferGeometry => merge([
+  box(0.8, 0.3, 0.42, c.flag, [0, 0.17, 0]), box(0.72, 0.03, 0.34, c.darkness, [0, 0.325, 0]), box(0.8, 0.05, 0.4, c.flag, [0, 0.46, -0.3], [-1.1, 0, 0]), box(0.5, 0.05, 0.05, c.iron, [0, 0.62, -0.36]),
+  box(0.5, 0.12, 0.02, c.wreckSteel, [-0.05, 0.37, 0.06], [0, 0.15, 0.1]), box(0.14, 0.14, 0.05, c.plankLight, [0.25, 0.39, 0.06]), box(0.4, 0.04, 0.05, c.iron, [0, 0.36, -0.08], [0, -0.2, 0]),
+]);
+/** Kupka zardzewiałego złomu: blachy, rury i pręty. */
+export function createScrapPile({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed), colors = [c.rust, c.wreckSteel, c.wreckSteelDark, c.iron];
+  return merge([
+    ...Array.from({ length: 6 }, (_, i) => box(0.35 + rng() * 0.3, 0.04, 0.25 + rng() * 0.25, colors[i % 4]!, [(rng() - 0.5) * 0.6, 0.06 + i * 0.05, (rng() - 0.5) * 0.6], [(rng() - 0.5) * 0.8, rng() * 3, (rng() - 0.5) * 0.8])),
+    ...[0.3, 1.5, 2.4].map((turn, i) => part(new CylinderGeometry(0.05, 0.05, 0.9, 6), colors[(i * 2) % 4]!, { at: [(i - 1) * 0.12, 0.22 + i * 0.07, 0.1], rotate: [0.15, turn, Math.PI / 2 - 0.25] })), part(new CylinderGeometry(0.17, 0.17, 0.06, 8), c.iron, { at: [0.35, 0.2, -0.2], rotate: [1, 0, 0.4] }),
+  ]);
+}
+/** Płat poszycia oparty o skrzynię śrub. */
+export const createPlating = (): BufferGeometry => merge([
+  box(1.1, 0.05, 0.8, c.wreckSteel, [0, 0.36, 0], [0.75, 0, 0]), box(1, 0.05, 0.7, c.rust, [0.12, 0.1, 0.28], [0.1, 0.35, 0]), box(0.5, 0.3, 0.3, c.wreckSteelDark, [-0.1, 0.15, -0.28]),
+  ...[-0.45, 0, 0.45].map((x) => box(0.07, 0.06, 0.07, c.iron, [x, 0.6, -0.2], [0.75, 0, 0])),
 ]);

@@ -118,7 +118,7 @@ describe("zużywanie się narzędzi", () => {
     const saved: Record<string, string> = {}, disk = { getItem: (key: string) => saved[key] ?? null, setItem: (key: string, value: string) => { saved[key] = value; }, removeItem: () => {} };
     saveGame(disk, state);
     expect(loadGame(disk)).toEqual(state);
-    for (const wear of [100, -1, "dużo"]) {
+    for (const wear of [100, -201, "dużo"]) {
       saved[SAVE_KEY] = JSON.stringify({ ...JSON.parse(saved[SAVE_KEY]!), state: { ...state, inventory: [{ id: "axe", quantity: 1, wear }] } });
       expect(loadGame(disk)).toBeNull();
     }
