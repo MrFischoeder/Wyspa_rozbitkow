@@ -305,6 +305,8 @@ function isPlayableState(value: unknown): value is GameState {
       new Set(h.built).size === h.built.length && h.built.every((id) => ids.has(id as string));
   };
   const isItems = (list: unknown, slots: number) => Array.isArray(list) && list.length <= 60 && list.every((slot) => isRecord(slot) && typeof slot.id === "string" && Object.hasOwn(items, slot.id) && isInt(slot.quantity, 1) && (slot.wear === undefined || (isNumber(slot.wear, -200, 100) && slot.wear !== 100 && slot.quantity === 1))) && slotsUsed(list as InventorySlot[]) <= slots;
+  /** W beczce jest najwyżej jeden płyn, za to więcej, niż wynosi zwykły stos. */
+  const inStore = (list: unknown, { slots, holds }: (typeof storeTypes)[StoreKind]) => holds ? Array.isArray(list) && list.length <= 1 && list.every((one) => isRecord(one) && Object.hasOwn(holds, String(one.id)) && isInt(one.quantity, 1, holds[one.id as ItemId]!)) : isItems(list, slots);
   const isPosition = (p: unknown) => isRecord(p) && isNumber(p.x, -9000, 9000) && isNumber(p.z, -9000, 9000) && (p.level === undefined || isInt(p.level, 0, 3));
   const isPlace = (p: unknown) => isPosition(p) && isRecord(p) && isZone(p.zone) && isNumber(p.turn, -100, 100);
   /** Tak samo jak dom: plan po `tidyRaft`, gotowe części z tego planu i kadłub nie mocniejszy, niż pozwala pokład. */
@@ -360,7 +362,7 @@ function isPlayableState(value: unknown): value is GameState {
     (value.heirs === undefined || isInt(value.heirs, 0)) &&
     (value.adrift === undefined || isInt(value.adrift, 1, 20)) &&
     Array.isArray(houses) && houses.every(isHouse) &&
-    Array.isArray(stores) && stores.every((s) => isPlace(s) && isRecord(s) && typeof s.kind === "string" && Object.hasOwn(storeTypes, s.kind) && isItems(s.items, storeTypes[s.kind as StoreKind].slots)) &&
+    Array.isArray(stores) && stores.every((s) => isPlace(s) && isRecord(s) && typeof s.kind === "string" && Object.hasOwn(storeTypes, s.kind) && inStore(s.items, storeTypes[s.kind as StoreKind])) &&
     Array.isArray(value.dropped) && value.dropped.length <= SHOOTING.lying && value.dropped.every((one) => isPosition(one) && isRecord(one) && isNumber(one.y, -100, 500) && (one.itemId === "obsidian" || Object.values(shooters).some(({ ammo }) => ammo === one.itemId)) &&
       (one.site === null || isInt(one.site, 0, sites.length - 1)) && (one.wear === undefined || isNumber(one.wear, -1000, 100)) && (one.burns === undefined || isNumber(one.burns, 0, SHOOTING.burns))) &&
     isRecord(stats) && [stats.itemsCrafted, stats.distanceTraveled, stats.foodEaten].every((n) => isInt(n, 0))

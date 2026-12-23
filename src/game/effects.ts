@@ -1,3 +1,4 @@
+import { vessels, waters } from "./data/liquids";
 import { armourSlots, protection } from "./armour";
 import type { PageId } from "./data/story";
 import type { MilestoneId } from "./data/milestones";
@@ -21,7 +22,7 @@ import type { GameState, InventorySlot, Place } from "./state";
 
 export type Rejection =
   | "gameOver" | "notWorn" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
-  | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
+  | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsVessel" | "needsCanister" | "wrongLiquid" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
@@ -275,12 +276,27 @@ export function takeFrom(list: InventorySlot[], id: ItemId, quantity: number): n
 
 /** Pojemnik na ziemi albo wszystkie skrzynie jednej tratwy. */
 export interface ContainerRef { kind: "store" | "raft"; index: number }
-export interface Container { ref: ContainerRef; name: string; icon: string; slots: number; /** Ta sama lista co w stanie gry. */ items: InventorySlot[] }
+export interface Container { ref: ContainerRef; name: string; icon: string; slots: number; /** Beczka: co i ile się w niej mieści. */ holds?: Partial<Record<ItemId, number>>; /** Ta sama lista co w stanie gry. */ items: InventorySlot[] }
+/** Ile sztuk zmieści się w pojemniku. Beczka przyjmuje tylko płyny, a nowego nie doleje do innego. */
+export function roomInBox({ items: list, slots, holds }: Pick<Container, "items" | "slots" | "holds">, id: ItemId): number {
+  if (!holds) return roomIn(list, slots, id);
+  return list.some((one) => one.id !== id) ? 0 : (holds[id] ?? 0) - countIn(list, id);
+}
+/** Jak pełny jest pojemnik: zajęte i wszystkie miejsca, a w beczce porcje. */
+export function fullness({ items: list, slots, holds }: Pick<Container, "items" | "slots" | "holds">): [number, number] {
+  const inside = list[0];
+  return holds ? [inside?.quantity ?? 0, inside ? holds[inside.id] ?? 0 : Math.max(...Object.values(holds))] : [slotsUsed(list), slots];
+}
+/** Ile jeszcze porcji wody zmieści się w naczyniach, które gracz ma przy sobie. */
+export const waterRoom = (state: GameState) => Math.max(0, state.inventory.reduce((sum, { id, quantity }) => sum + (vessels[id] ?? 0) * quantity, 0) - waters.reduce((sum, id) => sum + countItem(state, id), 0));
+/** Czy po gotowaniu wody jest więcej, niż mieszczą naczynia. Co gracz już niósł w starym zapisie, to mu zostaje. */
+export const spills = (before: GameState, after: GameState) => waters.reduce((sum, id) => sum + countItem(after, id) - countItem(before, id), 0) > waterRoom(before);
+
 /** Pojemniki w zasięgu gracza, od najbliższego. Na morzu tylko te na jego tratwie. */
 export function containersNearby(state: GameState): Container[] {
   const { position } = state, away = (place: Place) => (position ? Math.hypot(place.x - position.x, place.z - position.z) : 0);
   const found = [
-    ...state.stores.flatMap((store, index) => (store.kind !== "girder" && isNear(state, store) ? [{ away: away(store), ref: { kind: "store" as const, index }, name: stores[store.kind].name, icon: stores[store.kind].icon, slots: stores[store.kind].slots, items: store.items }] : [])),
+    ...state.stores.flatMap((store, index) => (store.kind !== "girder" && isNear(state, store) ? [{ away: away(store), ref: { kind: "store" as const, index }, name: stores[store.kind].name, icon: stores[store.kind].icon, slots: stores[store.kind].slots, ...(stores[store.kind].holds && { holds: stores[store.kind].holds }), items: store.items }] : [])),
     ...state.boats.flatMap((boat, index) => (cargoSlots(boat) > 0 && (state.sailing !== null ? index === state.sailing && !state.dive : isNear(state, boat)) ? [{ away: away(boat), ref: { kind: "raft" as const, index }, name: "Skrzynia na tratwie", icon: "🛶", slots: cargoSlots(boat), items: boat.cargo }] : [])),
   ];
   return found.sort((a, b) => a.away - b.away).map(({ away: _, ...one }) => one);
@@ -301,7 +317,7 @@ export function stow({ state }: TurnResult, id: ItemId, quantity: number): numbe
   let left = quantity;
   const fill = (list: InventorySlot[], room: number) => { const part = Math.min(left, room); if (part > 0) { put(list, id, part); left -= part; } };
   fill(state.inventory, bagRoom(state, id));
-  for (const box of containersNearby(state)) fill(box.items, roomIn(box.items, box.slots, id));
+  for (const box of containersNearby(state)) fill(box.items, roomInBox(box, id));
   return quantity - left;
 }
 

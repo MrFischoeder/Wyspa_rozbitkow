@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { craft, drink, gather } from "../src/game/actions";
 import { planCraft, stationOf } from "../src/game/crafting";
-import { BRICK_SLEEP, POT_WATER } from "../src/game/data/balance";
+import { BRICK_SLEEP } from "../src/game/data/balance";
 import type { ItemId } from "../src/game/data/items";
 import { recipes, type BuildingId, type RecipeId } from "../src/game/data/recipes";
 import { zones } from "../src/game/data/zones";
@@ -65,7 +65,7 @@ describe("łopata, kilof i glina", () => {
 describe("naczynie i płaszcz", () => {
   it("przy piciu napełnia naczynia, ale nie ponad miarę", () => {
     const thirsty = (inventory: ReturnType<typeof slot>[]) => countItem(drink(game({ zone: 1, thirst: 20, inventory })).state, "rawWater");
-    expect([thirsty([]), thirsty([slot("pot")]), thirsty([slot("pot", 2)]), thirsty([slot("pot"), slot("rawWater", 1)]), thirsty([slot("pot"), slot("water", 5)])]).toEqual([0, POT_WATER, 2 * POT_WATER, POT_WATER, 0]);
+    expect([thirsty([]), thirsty([slot("pot")]), thirsty([slot("pot", 2)]), thirsty([slot("pot"), slot("rawWater", 1)]), thirsty([slot("pot"), slot("water", 5)])]).toEqual([0, 2, 4, 2, 0]);
   });
   it("w płaszczu burza nie rani", () => {
     const hurt = (inventory: ReturnType<typeof slot>[]) => seeds(20).some((rng) => eventsOf(doze(game({ weather: "storm", minute: 355, rng, inventory })), "damaged").some(({ cause }) => cause === "storm"));

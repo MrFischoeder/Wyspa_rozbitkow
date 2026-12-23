@@ -29,12 +29,12 @@ import { recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
 import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
 import { boatNearby, buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaftPieces, nextRaftPieces, packFood, placeRaft, repairBoat, sail, sailHome } from "./game/sailing";
 import { DECK, deckCenter, deckSpots, hasEngine, helmCell, builtPlan, builtTraits, finished, movedPlace, raftCost, raftParts, raftTemplates, seaworthy, type RaftTemplate } from "./game/raftPlan";
-import { dismantleStore, putAway, putMaterials, takeOut } from "./game/storage";
+import { dismantleStore, putAway, putMaterials, sip, takeOut } from "./game/storage";
 import { needsList, type Needs } from "./game/parts";
 import { buildHouse, changePlan, demolishHouse, houseCost, houseNearby, missingPieces, nextPieces, placeHouse, refit } from "./game/house";
 import { cellCenter, edgeParts, levelNames, materialOf, fromPlan, toPlan, piecesOf, pieceType, STOREY, wallsOf } from "./game/plan";
 import { newGame, placeKey, type GameState, type HousePlan, type Place, type Position, type Raft, type RaftPlan, type Store } from "./game/state";
-import { containersNearby, countItem, countOwned, hasLight, houseCover, isHearth, isNight, jobSeconds, slotsUsed, type Rejection, type TurnResult } from "./game/turn";
+import { containersNearby, countItem, countOwned, hasLight, houseCover, isHearth, isNight, jobSeconds, fullness, waterRoom, type Rejection, type TurnResult } from "./game/turn";
 import { outlineIsland } from "./world/outline";
 import { createChart } from "./ui/chart";
 import { createControls } from "./ui/controls";
@@ -1037,6 +1037,7 @@ function start(): void {
     eat: (id) => { if (!busy) apply(consume(state, id)); },
     putAway: (ref, id, quantity) => { if (!busy) apply(putAway(state, ref, id, quantity)); },
     takeOut: (ref, id, quantity) => { if (!busy) apply(takeOut(state, ref, id, quantity)); },
+    sip: (ref) => { if (!busy) apply(sip(state, ref)); },
     putMaterials: (ref) => { if (!busy) apply(putMaterials(state, ref)); },
     dismantleStore: (index) => { panel.close(); void build("Rozbierasz pojemnik", WORK.takeApart, () => dismantleStore(state, index)); },
     hold: (id) => { if (!busy) apply(hold(state, id)); },
@@ -1562,7 +1563,7 @@ function start(): void {
       const store = ref.kind === "store" ? state.stores[ref.index]! : null;
       return store && stores[store.kind].slots > 0 && (store.level ?? 0) === (player.level ?? 0) && distanceTo(store) < stores[store.kind].size + OPENING;
     });
-    if (box) return { verb: "Otwórz", detail: `${box.name} ${slotsUsed(box.items)}/${box.slots}`, run: () => panel.open("bag") };
+    if (box) return { verb: "Otwórz", detail: `${box.name} ${fullness(box).join("/")}`, run: () => panel.open("bag") };
     const steel = segmentNearby(state);
     if (steel >= 0 && distanceTo(state.stores[steel]!) < stores.girder.size + OPENING && !problemOf(hitch(state))) return { verb: "Przywiąż", detail: "Segment do tratwy · 1 lina", run: () => void tie() };
     const index = houseNearby(state), house = state.houses[index], pieces = house ? nextPieces(state, house) : [];
@@ -1576,7 +1577,7 @@ function start(): void {
     const radio = state.buildings.find((o) => (o.id === "radio" || o.id === "tower") && distanceTo(o) <= SIZE[o.id] + OPENING);
     if (radio) return { verb: "Radio", detail: rescueState(state).power >= POWER.call && !problemOf(callRescue(state, rescueState(state).station)) ? "Możesz wezwać pomoc" : state.forecast ? `Jutro ${weathers[state.forecast].name.toLowerCase()}` : "Pogoda i ratunek", run: () => panel.open("radio") };
     const barrel = state.buildings.findIndex((o) => o.id === "collector" && (o.water ?? 0) > 0 && distanceTo(o) <= SIZE.collector + OPENING);
-    if (barrel >= 0) return { verb: "Nabierz", detail: `Deszczówka ${state.buildings[barrel]!.water}/${COLLECTOR.holds}`, run: () => void tend("Nabierasz wodę", WORK.drink, barrel, () => drawWater(state, barrel)) };
+    if (barrel >= 0) return { verb: waterRoom(state) ? "Nabierz" : "Pij", detail: `Deszczówka ${state.buildings[barrel]!.water}/${COLLECTOR.holds}`, run: () => void tend(waterRoom(state) ? "Nabierasz wodę" : "Pijesz", WORK.drink, barrel, () => drawWater(state, barrel)) };
     const well = state.buildings.findIndex((o) => o.id === "well" && distanceTo(o) <= SIZE.well + OPENING);
     if (well >= 0) return { verb: "Pij", detail: `Studnia ${state.buildings[well]!.water ?? 0}/${WELL.holds}`, run: () => void tend("Pijesz", WORK.drink, well, () => drinkFromWell(state, well)) };
     const fire = state.buildings.find((o) => isHearth(o.id) && distanceTo(o) <= SIZE[o.id] + AT_HAND);

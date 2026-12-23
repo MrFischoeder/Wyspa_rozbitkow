@@ -89,8 +89,6 @@ export const DARK = { chance: 6, minDamage: 3, maxDamage: 8 };
 
 /** Zbieracz deszczówki: ile porcji mieści i ile przybywa o świcie w deszczowy i w suchy dzień (z rosy). */
 export const COLLECTOR = { holds: 6, rain: 4, dew: 1 };
-/** Tyle porcji wody mieści jedno naczynie. */
-export const POT_WATER = 2;
 export const DRINK_THIRST = 40;
 
 /** Z tylu metrów działa schronienie i ognisko oraz da się budować tratwę. */

@@ -27,7 +27,7 @@ export const milestones: Record<MilestoneId, Milestone> = {
   axe: { icon: "🪓", goal: "Zrób siekierę.", made: ["axe"], unlocks: ["plank", "shelter", "chest", "backpack", "bow", "arrow"] },
   hammer: { icon: "🔨", goal: "Zrób młotek.", made: ["hammer"], unlocks: ["spear"] },
   camp: { icon: "⛺", goal: "Postaw schronienie albo zacznij budować dom.", built: ["shelter"], house: true, unlocks: ["workshop", "loom", "collector", "dryer", "driedFruit", "barkArmor"] },
-  workshop: { icon: "🛠️", goal: "Zbuduj warsztat.", built: ["workshop"], unlocks: ["shovel", "pickaxe", "harpoon", "snorkel", "kiln", "bed", "oven", "sealant", "medkit"] },
+  workshop: { icon: "🛠️", goal: "Zbuduj warsztat.", built: ["workshop"], unlocks: ["shovel", "bucket", "woodBarrel", "pickaxe", "harpoon", "snorkel", "kiln", "bed", "oven", "sealant", "medkit"] },
   loom: { icon: "🧶", goal: "Zbuduj krosno.", built: ["loom"], unlocks: ["canvas", "tailor", "waterFilter", "map"] },
   tailor: { icon: "✂️", goal: "Zbuduj stół krawiecki.", built: ["tailor"], unlocks: ["sailcloth", "coat", "hideCap", "hideArmor"] },
   kiln: { icon: "🧱", goal: "Zbuduj piec.", built: ["kiln"], unlocks: ["brick", "pot", "boiledWater", "tripod", "well", "jar", "salt", "saltedFish", "saltedMeat", "cellar", "metal", "forge"] },
@@ -35,7 +35,7 @@ export const milestones: Record<MilestoneId, Milestone> = {
   oven: { icon: "💨", goal: "Zbuduj kamienny piec.", built: ["oven"], unlocks: ["smokedFish", "smokedMeat", "cornBread", "roast"] },
   kitchen: { icon: "🍲", goal: "Zbuduj kuchnię.", built: ["kitchen"], unlocks: ["fruitSalad", "jam", "pickles", "pottedMeal"] },
   garden: { icon: "🌱", goal: "Załóż grządkę.", built: ["bed"], unlocks: ["composter", "compost"] },
-  forge: { icon: "⚒️", goal: "Zbuduj kuźnię.", built: ["forge"], unlocks: ["pliers", "wrench", "nails", "wire", "sheet", "saw", "sawnPlank", "metalAxe", "metalPickaxe", "metalShovel", "metalSpear", "helmet", "plateArmor", "crossbow", "bolt", "speargun", "strongChest", "bunk", "engine", "electrics", "refinery"] },
+  forge: { icon: "⚒️", goal: "Zbuduj kuźnię.", built: ["forge"], unlocks: ["pliers", "wrench", "canister", "metalBarrel", "nails", "wire", "sheet", "saw", "sawnPlank", "metalAxe", "metalPickaxe", "metalShovel", "metalSpear", "helmet", "plateArmor", "crossbow", "bolt", "speargun", "strongChest", "bunk", "engine", "electrics", "refinery"] },
   electrics: { icon: "🔌", goal: "Zbuduj stół elektryka.", built: ["electrics"], unlocks: ["cable", "solar", "lamp", "pump", "tower", "radio"] },
   refinery: { icon: "🛢️", goal: "Zbuduj rafinerię.", built: ["refinery"], unlocks: ["fuel"] },
 };

@@ -1,7 +1,8 @@
 import { WORK } from "./data/balance";
 import { items, type ItemId } from "./data/items";
 import { recipes } from "./data/recipes";
-import { bagRoom, containersNearby, countIn, keepsBackpack, roomIn, stow, takeTurn, transfer, type ContainerRef, type TurnResult } from "./turn";
+import { waters } from "./data/liquids";
+import { addItem, bagRoom, changeStat, containersNearby, countIn, keepsBackpack, roomInBox, stow, takeFrom, takeTurn, transfer, waterRoom, type ContainerRef, type TurnResult } from "./turn";
 import type { GameState } from "./state";
 
 // Przekładanie rzeczy między plecakiem a pojemnikami. Pojemnik działa, gdy gracz stoi w pobliżu albo płynie tratwą, na której on jest.
@@ -16,10 +17,13 @@ export function putAway(state: GameState, ref: ContainerRef, id: ItemId, quantit
     const box = containerAt(turn.state, ref), had = countIn(turn.state.inventory, id);
     if (!box) return "farFromStore";
     if (had === 0) return "missingItem";
-    const moved = Math.min(quantity, had, roomIn(box.items, box.slots, id));
+    const moved = Math.min(quantity, had, roomInBox(box, id));
+    if (box.holds && moved <= 0) return !(id in box.holds) || box.items.some((one) => one.id !== id) ? "wrongLiquid" : "storeFull";
     if (moved <= 0) return "storeFull";
     if (!keepsBackpack(turn.state, id)) return "backpackInUse";
     transfer(turn.state.inventory, box.items, id, moved);
+    // Paliwo wlewa się do beczki, a kanistry wracają puste.
+    if (box.holds && id === "fuel" && !addItem(turn, "canister", moved)) return "inventoryFull";
     turn.events.push({ type: "itemsMoved", into: "store", moved: [{ id, quantity: moved }] });
   });
 }
@@ -30,10 +34,25 @@ export function takeOut(state: GameState, ref: ContainerRef, id: ItemId, quantit
     const box = containerAt(turn.state, ref), had = box ? countIn(box.items, id) : 0;
     if (!box) return "farFromStore";
     if (had === 0) return "missingItem";
-    const moved = Math.min(quantity, had, bagRoom(turn.state, id));
+    // Z beczki nalewa się do naczyń, a paliwo do pustych kanistrów.
+    const limit = !box.holds ? Infinity : id === "fuel" ? countIn(turn.state.inventory, "canister") : waters.includes(id) ? waterRoom(turn.state) : Infinity;
+    if (limit === 0) return id === "fuel" ? "needsCanister" : "needsVessel";
+    const moved = Math.min(quantity, had, limit, bagRoom(turn.state, id));
     if (moved <= 0) return "inventoryFull";
+    if (box.holds && id === "fuel") takeFrom(turn.state.inventory, "canister", moved);
     transfer(box.items, turn.state.inventory, id, moved);
     turn.events.push({ type: "itemsMoved", into: "bag", moved: [{ id, quantity: moved }] });
+  });
+}
+
+/** Napić się prosto z beczki, bez żadnego naczynia. */
+export function sip(state: GameState, ref: ContainerRef): TurnResult {
+  return takeTurn(state, {}, (turn) => {
+    const box = containerAt(turn.state, ref), id = waters.find((one) => box?.holds && countIn(box.items, one) > 0);
+    if (!box) return "farFromStore";
+    if (!id) return "missingItem";
+    takeFrom(box.items, id, 1);
+    turn.events.push({ type: "drank", thirst: changeStat(turn, "thirst", items[id].restores!.thirst!) });
   });
 }
 
@@ -42,10 +61,11 @@ export function putMaterials(state: GameState, ref: ContainerRef): TurnResult {
   return takeTurn(state, {}, (turn) => {
     const box = containerAt(turn.state, ref), moved: { id: ItemId; quantity: number }[] = [];
     if (!box) return "farFromStore";
+    if (box.holds) return "wrongLiquid";
     const all = turn.state.inventory.filter(({ id }) => items[id].category === "material").map((slot) => ({ ...slot }));
     if (all.length === 0) return "missingItem";
     for (const { id, quantity } of all) {
-      const part = Math.min(quantity, roomIn(box.items, box.slots, id));
+      const part = Math.min(quantity, roomInBox(box, id));
       if (part <= 0) continue;
       transfer(turn.state.inventory, box.items, id, part);
       moved.push({ id, quantity: part });

@@ -2,8 +2,9 @@ import { isHeavy } from "./armour";
 import { safeProblem, takeHeart, takePage } from "./journal";
 import { takeHint, takeKey } from "./locks";
 import { knows } from "./milestones";
-import { DARK, DIVE, DRINK_THIRST, LIGHT, PADDLE, POT_WATER, WORK, STAMINA } from "./data/balance";
+import { DARK, DIVE, DRINK_THIRST, LIGHT, PADDLE, WORK, STAMINA } from "./data/balance";
 import { WELL } from "./data/crops";
+import { CUPS } from "./data/liquids";
 import { hazards, type HazardKind } from "./data/hazards";
 import { shooters } from "./data/ranged";
 import { items, type ItemId } from "./data/items";
@@ -15,7 +16,7 @@ import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { isCoastal, hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { addItem, atStation, girdersNearby, isNear, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
+import { addItem, atStation, spills, waterRoom, girdersNearby, isNear, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number): TurnResult {
@@ -114,10 +115,11 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     if (state.swimming && !state.dive) return "swimming";
     if (state.sailing !== null && !state.dive) return "atSea";
     if (state.site !== null && !hasLight(state)) return "tooDark";
-    if (needs && countItem(state, needs) === 0) return lacks[needs] ?? "missingTools";
+    // Ropę da się nabrać do glinianego naczynia, wiadra albo kanistra.
+    if (needs && countItem(state, needs) === 0 && !(needs === "pot" && (countItem(state, "bucket") > 0 || countItem(state, "canister") > 0))) return lacks[needs] ?? "missingTools";
     const helpers = (Object.keys(items) as ItemId[]).filter((id) => countItem(state, id) > 0 && (items[id].gatherBonus?.quantity?.[node.kind] || (percent !== undefined && items[id].gatherBonus?.chance?.[gives[0]!])));
     const tools = helpers.map((id) => items[id].gatherBonus);
-    for (const id of needs ? [needs, ...helpers] : helpers) useTool(turn, id, items[id].wear?.gather ?? 0);
+    for (const id of needs && countItem(state, needs) > 0 ? [needs, ...helpers] : helpers) useTool(turn, id, items[id].wear?.gather ?? 0);
     if (percent !== undefined) {
       const extra = tools.reduce((sum, tool) => sum + (tool?.chance?.[gives[0]!] ?? 0), 0);
       if (!chance(turn, percent + extra)) return void turn.events.push({ type: "nothingFound" });
@@ -170,7 +172,7 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
 /** Napełnia puste naczynia i zwraca, ile porcji weszło. Z filtrem woda jest od razu czysta. */
 export function fillPots(turn: TurnResult, limit = Infinity): number {
   const { state } = turn, clean = countItem(state, "waterFilter") > 0, kind = clean ? "water" : "rawWater";
-  const filled = Math.min(limit, countItem(state, "pot") * POT_WATER - countItem(state, "water") - countItem(state, "rawWater"), bagRoom(state, kind));
+  const filled = Math.min(limit, waterRoom(state), bagRoom(state, kind));
   if (filled <= 0 || !addItem(turn, kind, filled)) return 0;
   turn.events.push({ type: "itemFound", itemId: kind, quantity: filled });
   if (clean) useTool(turn, "waterFilter", items.waterFilter.wear!.craft!);
@@ -192,7 +194,12 @@ export function drawWater(state: GameState, index: number): TurnResult {
     const collector = turn.state.buildings[index];
     if (state.sailing !== null || state.site !== null || collector?.id !== "collector" || !isNear(state, collector)) return "notHere";
     if (!collector.water) return "collectorEmpty";
-    const quantity = Math.min(collector.water, bagRoom(state, "water"));
+    // Bez wolnego naczynia da się tylko napić na miejscu.
+    if (waterRoom(state) === 0) {
+      collector.water--;
+      return void turn.events.push({ type: "drank", thirst: changeStat(turn, "thirst", items.water.restores!.thirst!) });
+    }
+    const quantity = Math.min(collector.water, waterRoom(state), bagRoom(state, "water"));
     if (quantity <= 0 || !addItem(turn, "water", quantity)) return "inventoryFull";
     collector.water -= quantity;
     turn.events.push({ type: "itemFound", itemId: "water", quantity });
@@ -221,6 +228,8 @@ export function consume(state: GameState, itemId: ItemId): TurnResult {
     changeStat(turn, "thirst", restores.thirst ?? 0);
     changeStat(turn, "health", restores.health ?? 0);
     if (items[itemId].hearty) turn.state.hearty = Math.max(turn.state.hearty ?? 0, items[itemId].hearty);
+    // Skorupa zostaje jako kubek, o ile jest na nią miejsce.
+    if (itemId === "coconut" && countItem(turn.state, "coconutCup") < CUPS) addItem(turn, "coconutCup", 1);
     turn.state.stats.foodEaten++;
     turn.events.push({ type: "consumed", itemId });
   });
@@ -271,6 +280,7 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
       turn.events.push({ type: "storeBuilt", kind: result.id });
     } else {
       if (!addItem(turn, result.id, count * times)) return "inventoryFull";
+      if (result.id === "water" && spills(state, turn.state)) return "needsVessel";
       if (spare !== undefined) turn.state.inventory.filter((slot) => slot.id === result.id).at(-1)!.wear = spare;
       turn.events.push({ type: "itemCrafted", itemId: result.id, quantity: count * times });
     }

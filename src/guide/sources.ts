@@ -47,7 +47,8 @@ export function sourcesOf(id: ItemId, atlas: Atlas): Source[] {
   });
   const beasts = (Object.keys(creatures) as CreatureId[]).flatMap((kind) => { const drop = creatures[kind].threat?.loot.find((one) => one.id === id); return drop ? [{ text: `${creatures[kind].name}: szansa ${drop.chance}%`, where: haunts(kind, atlas) }] : []; });
   const grown = isCrop(id) ? [{ text: `Grządka: ${crops[id].yields} szt. po ${crops[id].days} dniach podlewania`, where: "w obozie" }] : [];
-  return [...from, ...beasts, ...grown];
+  const left = id === "coconutCup" ? [{ text: "Zostaje po zjedzonym kokosie", where: "w plecaku" }] : id === "canister" ? [{ text: "Zostaje po zużytym paliwie", where: "w plecaku" }] : [];
+  return [...from, ...beasts, ...grown, ...left];
 }
 /** Gdzie spotyka się stworzenie. */
 export function haunts(kind: CreatureId, atlas: Atlas): string {

@@ -19,7 +19,7 @@ import { stores } from "../game/data/stores";
 import { towedTraits } from "../game/towing";
 import { boatNearby, missingRaftPieces, provisionsNeeded } from "../game/sailing";
 import type { GameState, InventorySlot } from "../game/state";
-import { bagSlots, bagUsed, canHold, containersNearby, countItem, countOwned, atStation, hasTool, girdersNearby, slotsUsed, type ContainerRef, type Rejection } from "../game/turn";
+import { bagSlots, bagUsed, canHold, containersNearby, countItem, countOwned, atStation, hasTool, girdersNearby, fullness, type ContainerRef, type Rejection } from "../game/turn";
 import type { Point } from "../world/hex";
 import type { IslandOutline } from "../world/outline";
 import { createChart, type Landmark } from "./chart";
@@ -84,6 +84,7 @@ export interface PanelActions {
   takeOut(ref: ContainerRef, id: ItemId, quantity: number): void;
   putMaterials(ref: ContainerRef): void;
   dismantleStore(index: number): void;
+  sip(ref: ContainerRef): void;
   newGame(): void;
 }
 
@@ -301,20 +302,22 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     if (!box) return body.append(make("h3", "", `Przy sobie ${bagUsed(s)}/${bagSlots(s)}`));
     const { ref } = box, raft = ref.kind === "raft";
     if (boxes.length > 1) body.append(make("div", "boxes", ...boxes.map((one) => {
-      const pick = button(`box-${refKey(one.ref)}`, one.slots ? `${one.icon} ${slotsUsed(one.items)}/${one.slots}` : one.icon, () => { chosen = refKey(one.ref); draw(); });
+      const pick = button(`box-${refKey(one.ref)}`, one.slots ? `${one.icon} ${fullness(one).join("/")}` : one.icon, () => { chosen = refKey(one.ref); draw(); });
       pick.setAttribute("aria-pressed", String(one === box));
-      pick.setAttribute("aria-label", `${one.name}, zajęte ${slotsUsed(one.items)} z ${one.slots}`);
+      pick.setAttribute("aria-label", `${one.name}, zajęte ${fullness(one).join(" z ")}`);
       return pick;
     })));
     if (box.slots === 0) {
       body.append(make("h3", "", `${box.icon} ${box.name}`), make("p", "lead", "Śpij obok, pod dachem, a szybciej odzyskasz siły."), make("div", "ends", careful("store-raze", "Rozbierz", "Na pewno?", () => actions.dismantleStore(ref.index))));
       return body.append(make("h3", "", `Przy sobie ${bagUsed(s)}/${bagSlots(s)}`));
     }
-    body.append(make("h3", "", `${box.icon} ${box.name} ${slotsUsed(box.items)}/${box.slots}`));
-    body.append(box.items.length ? tiles("out", box.items, (id, quantity) => actions.takeOut(ref, id, quantity)) : make("p", "lead", raft ? "Pusto. Gdy tratwa zatonie, ładunek przepadnie." : "Pusto. Rzeczy stąd zużyjesz też przy budowaniu i wytwarzaniu obok."));
+    body.append(make("h3", "", `${box.icon} ${box.name} ${fullness(box).join("/")}`));
+    body.append(box.items.length ? tiles("out", box.items, (id, quantity) => actions.takeOut(ref, id, quantity)) : make("p", "lead", box.holds ? "Pusto. Dotknij wody albo paliwa niżej, żeby je tu przelać." : raft ? "Pusto. Gdy tratwa zatonie, ładunek przepadnie." : "Pusto. Rzeczy stąd zużyjesz też przy budowaniu i wytwarzaniu obok."));
     const everything = button("stash", "Schowaj materiały", () => actions.putMaterials(ref));
     everything.disabled = !s.inventory.some(({ id }) => items[id].category === "material");
-    const end = make("div", "ends", everything);
+    const gulp = button("sip", "Napij się", () => actions.sip(ref));
+    gulp.disabled = !box.items.some(({ id }) => id === "water" || id === "rawWater");
+    const end = make("div", "ends", box.holds ? gulp : everything);
     if (!raft && box.items.length === 0) end.append(careful("store-raze", "Rozbierz", "Na pewno?", () => actions.dismantleStore(ref.index)));
     body.append(end, make("h3", "", `Przy sobie ${bagUsed(s)}/${bagSlots(s)}`), make("p", "lead", "Dotknij rzeczy, żeby ją przełożyć."), tiles("in", s.inventory, (id, quantity) => actions.putAway(ref, id, quantity)), make("h3", "", "Użyj albo wyrzuć"));
   };

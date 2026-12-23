@@ -2,7 +2,7 @@ import { items, type ItemId } from "./data/items";
 import { recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { needsList, type Needs } from "./parts";
 import type { GameState } from "./state";
-import { addItem, atStation, bagRoom, chance, countOwned, hasTool, spend, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
+import { addItem, atStation, bagRoom, chance, countOwned, hasTool, spend, spills, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
 // Tryb gotowania: gracz sam dobiera składniki, a potem zdejmuje garnek z ognia w dobrej chwili. Ruch ognia to czyste liczenie, bez rysowania.
 
@@ -53,6 +53,7 @@ export function cook(state: GameState, pot: readonly ItemId[], quality: Quality)
     for (const tool of recipe?.tools ?? []) if (countOwned(turn.state, tool) > 0) useTool(turn, tool, items[tool].wear?.craft ?? 0);
     const made = quality === "burnt" ? "burntMeal" : recipe?.result.kind === "item" ? recipe.result.id : "mush", count = quality === "burnt" ? 1 : recipe?.count ?? 1;
     if (!addItem(turn, made, count)) return "inventoryFull";
+    if (made === "water" && spills(state, turn.state)) return "needsVessel";
     // Woda i breja nie wychodzą lepiej, choćby stały na ogniu idealnie długo.
     const extra = quality === "best" && dish && made !== "water" && (count > 1 || chance(turn, COOKING.luck)) && bagRoom(turn.state, made) > 0 && addItem(turn, made, 1);
     turn.state.stats.itemsCrafted++;

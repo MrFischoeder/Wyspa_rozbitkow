@@ -23,6 +23,18 @@ export function createBasket(): BufferGeometry {
   ]);
 }
 
+/** Beczka z klepek, spięta linami, z czerpakiem na wieku. */
+export function createWoodBarrel(): BufferGeometry {
+  const staves = Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2; return [-1, 1].map((half) => part(new BoxGeometry(0.25, 0.5, 0.06), i % 2 ? c.plank : c.plankDark, { at: [Math.sin(a) * 0.36, 0.48 + half * 0.23, Math.cos(a) * 0.36], rotate: [half * -0.13, a, 0] })); }).flat();
+  return merge([...staves, part(new CylinderGeometry(0.33, 0.33, 0.05, 10), c.plankLight, { at: [0, 0.9, 0] }), ...[0.2, 0.48, 0.76].map((y) => part(new CylinderGeometry(0.44, 0.44, 0.05, 10), c.palmLeaf, { at: [0, y, 0], rotate: [0, Math.PI / 10, 0] })),
+    part(new CylinderGeometry(0.08, 0.06, 0.1, 7), c.trunk, { at: [0.08, 0.97, 0.05] }), part(new BoxGeometry(0.3, 0.03, 0.04), c.trunkDark, { at: [-0.1, 0.99, 0.05] })]);
+}
+/** Beczka z blachy z zakrętką i kranem. */
+export function createMetalBarrel(): BufferGeometry {
+  return merge([part(new CylinderGeometry(0.36, 0.36, 0.95, 11), c.army, { at: [0, 0.48, 0] }), ...[0.05, 0.34, 0.63, 0.93].map((y) => part(new CylinderGeometry(0.385, 0.385, 0.055, 11), c.armyDark, { at: [0, y, 0] })),
+    part(new CylinderGeometry(0.07, 0.07, 0.06, 7), c.gold, { at: [0.18, 0.98, 0.05] }), part(new BoxGeometry(0.06, 0.06, 0.16), c.iron, { at: [0, 0.2, 0.42] }), part(new BoxGeometry(0.12, 0.03, 0.03), c.flag, { at: [0, 0.26, 0.47] }), part(new BoxGeometry(0.28, 0.24, 0.03), c.pond, { at: [0, 0.49, 0.355] })]);
+}
+
 /** Większa skrzynia okuta blachą. */
 export function createStrongChest(): BufferGeometry {
   const parts = [part(new BoxGeometry(1.2, 0.62, 0.74), c.plankDark, { at: [0, 0.35, 0] }), part(new BoxGeometry(1.28, 0.12, 0.82), c.plank, { at: [0, 0.72, 0] })];
@@ -73,4 +85,4 @@ export function createGirder(): BufferGeometry {
   return merge(parts);
 }
 
-export const storeModels: Record<StoreKind, () => BufferGeometry> = { basket: createBasket, chest: createStoreChest, strongChest: createStrongChest, bunk: createBunk, girder: createGirder, cellar: createCellar, bundle: createBundle };
+export const storeModels: Record<StoreKind, () => BufferGeometry> = { basket: createBasket, chest: createStoreChest, strongChest: createStrongChest, bunk: createBunk, girder: createGirder, cellar: createCellar, bundle: createBundle, woodBarrel: createWoodBarrel, metalBarrel: createMetalBarrel };

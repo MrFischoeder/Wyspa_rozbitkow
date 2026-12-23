@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { craft, drawWater, drink, wait } from "../src/game/actions";
-import { COLLECTOR, POT_WATER } from "../src/game/data/balance";
+import { COLLECTOR } from "../src/game/data/balance";
 import { items, type ItemId } from "../src/game/data/items";
 import { recipes, type BuildingId, type RecipeId } from "../src/game/data/recipes";
 import { biomes, zones } from "../src/game/data/zones";
@@ -24,18 +24,18 @@ describe("woda", () => {
     expect(got.size).toBe(2);
   });
   it("wodę nabiera się tylko z bliska i tyle, ile się zmieści", () => {
-    const barrel = { ...nearby("collector"), water: 3 }, { state } = drawWater(game({ buildings: [barrel] }), 0);
+    const barrel = { ...nearby("collector"), water: 3 }, { state } = drawWater(game({ inventory: [slot("bucket")], buildings: [barrel] }), 0);
     expect([countItem(state, "water"), state.buildings[0]!.water]).toEqual([3, 0]);
     expect(rejection(drawWater(state, 0))).toBe("collectorEmpty");
     expect(rejection(drawWater(game({ buildings: [barrel], position: { x: 50, z: 0 } }), 0))).toBe("notHere");
     expect(rejection(drawWater(game({ buildings: at("campfire") }), 0))).toBe("notHere");
-    const full = game({ buildings: [barrel], inventory: Array.from({ length: 12 }, () => slot("engine")) });
+    const full = game({ buildings: [barrel], inventory: [slot("bucket"), ...Array.from({ length: 12 }, () => slot("engine"))] });
     expect(rejection(drawWater(full, 0))).toBe("inventoryFull");
   });
   it("surową wodę się gotuje, a filtr daje od razu czystą i powoli się zużywa", () => {
     const pots = [slot("pot", 2)], raw = drink(game({ zone: 1, inventory: pots })).state, clean = drink(game({ zone: 1, inventory: [...pots, slot("waterFilter")] })).state;
-    expect([countItem(raw, "rawWater"), countItem(raw, "water")]).toEqual([2 * POT_WATER, 0]);
-    expect([countItem(clean, "rawWater"), countItem(clean, "water")]).toEqual([0, 2 * POT_WATER]);
+    expect([countItem(raw, "rawWater"), countItem(raw, "water")]).toEqual([4, 0]);
+    expect([countItem(clean, "rawWater"), countItem(clean, "water")]).toEqual([0, 4]);
     expect(clean.inventory.find(({ id }) => id === "waterFilter")!.wear).toBe(items.waterFilter.wear!.craft);
     expect(countItem(craft({ ...raw, buildings: at("campfire") }, "boiledWater", undefined, 4).state, "water")).toBe(4);
   });

@@ -4,7 +4,7 @@ import { DRINK_THIRST, WORK } from "./data/balance";
 import { fillPots } from "./actions";
 import { isRipe } from "./growth";
 import type { Building, GameState } from "./state";
-import { addItem, changeStat, countItem, isNear, removeItem, takeTurn, type TurnResult } from "./turn";
+import { addItem, changeStat, countItem, countOwned, isNear, removeItem, spend, takeTurn, type TurnResult } from "./turn";
 
 // Grządki i studnia. Rośliny rosną o świcie (`growGarden` w `growth.ts`), a podlewać trzeba je codziennie, chyba że pada.
 
@@ -15,7 +15,7 @@ export const emptyBed = (state: GameState): number => state.buildings.findIndex(
 /** Czy jest co podlać: suchą, jeszcze niedojrzałą roślinę obok. */
 export const isThirsty = ({ crop }: Building): boolean => crop !== undefined && !crop.watered && !isRipe(crop);
 /** Skąd wziąć wodę do podlewania: najpierw ze studni obok, potem z naczyń. */
-const waterSource = (state: GameState): Building | ItemId | null => state.buildings.find((one) => one.id === "well" && (one.water ?? 0) > 0 && isNear(state, one)) ?? (["rawWater", "water"] as const).find((id) => countItem(state, id) > 0) ?? null;
+const waterSource = (state: GameState): Building | ItemId | null => state.buildings.find((one) => one.id === "well" && (one.water ?? 0) > 0 && isNear(state, one)) ?? (["rawWater", "water"] as const).find((id) => countOwned(state, id) > 0) ?? null;
 
 /** Sadzi roślinę w grządce. Kompost, jeśli gracz go ma, trafia do ziemi od razu. */
 export function plant(state: GameState, index: number, kind: ItemId): TurnResult {
@@ -36,7 +36,7 @@ export function waterBeds(state: GameState): TurnResult {
     const dry = bedsNear(turn.state).filter(isThirsty), source = waterSource(turn.state);
     if (dry.length === 0) return "notHere";
     if (source === null) return "needsWater";
-    if (typeof source === "string") removeItem(turn, source, 1);
+    if (typeof source === "string") spend(turn, source, 1);
     else source.water!--;
     for (const { crop } of dry) crop!.watered = true;
     turn.events.push({ type: "bedsWatered", count: dry.length });

@@ -1,5 +1,5 @@
 import { siteAt, insideKey } from "./data/sites";
-import { hasLight, removeItem, type TurnResult } from "./effects";
+import { hasLight, removeItem, stow, type TurnResult } from "./effects";
 import type { GameState } from "./state";
 import { takeTurn } from "./turn";
 
@@ -23,6 +23,7 @@ export function startGenerator(state: GameState): TurnResult {
     if (!inBunker(state) || isRunning(state)) return "notHere";
     if (!hasLight(state)) return "tooDark";
     if (!removeItem(turn, "fuel", 1)) return "noFuel";
+    stow(turn, "canister", 1);
     mark(turn, RUNNING);
     turn.events.push({ type: "generatorStarted" });
   });

@@ -18,7 +18,7 @@ describe("ropa i paliwo", () => {
     expect(state.inventory.find(({ id }) => id === "crude")!.quantity).toBeGreaterThanOrEqual(3);
     // Samo znalezisko niczego nie uczy.
     expect(eventsOf({ state, events }, "milestoneReached")).toEqual([]);
-    const mine = [slot("crude", 3), slot("charcoal")];
+    const mine = [slot("crude", 3), slot("charcoal"), slot("canister", 2)];
     expect(rejection(craft(game({ inventory: mine }), "fuel"))).toBe("needsRefinery");
     const made = craft(game({ inventory: mine, buildings: [nearby("refinery")] }), "fuel").state;
     expect(made.inventory).toEqual([slot("fuel", 2)]);

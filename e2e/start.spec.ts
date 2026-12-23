@@ -1473,7 +1473,7 @@ test("przy krośnie i stole krawieckim powstaje płótno żaglowe", async ({ pag
 
 test("deszczówka ze zbieracza i gulasz w kuchni", async ({ page }, info) => {
   const errors = collectErrors(page), action = page.locator("#action");
-  const inventory: GameState["inventory"] = [{ id: "fish", quantity: 1 }, { id: "coconut", quantity: 1 }, { id: "pot", quantity: 1 }, { id: "knife", quantity: 1 }];
+  const inventory: GameState["inventory"] = [{ id: "fish", quantity: 1 }, { id: "coconut", quantity: 1 }, { id: "bucket", quantity: 1 }, { id: "knife", quantity: 1 }];
   await resume(page, { position: slipway, inventory, buildings: [{ id: "collector", zone: 0, x: slipway.x + 2, z: slipway.z, turn: 0, water: 3 }, { id: "kitchen", zone: 0, x: slipway.x - 4, z: slipway.z, turn: 0 }] });
   await expect(action).toContainText("Nabierz");
   await expect(action).toContainText("Deszczówka 3/6");
@@ -1563,9 +1563,22 @@ test("po śmierci budzi się kolejny rozbitek i znajduje rzeczy poprzedniego", a
   expect(errors).toEqual([]);
 });
 
+test("beczka: przelewanie paliwa i picie wody", async ({ page }) => {
+  const near = (dx: number) => ({ zone: 0, x: slipway.x + dx, z: slipway.z + 1.4, turn: 0 });
+  await resume(page, { position: slipway, thirst: 30, inventory: [{ id: "fuel", quantity: 2 }], stores: [{ kind: "metalBarrel", items: [], ...near(0) }, { kind: "woodBarrel", items: [{ id: "water", quantity: 9 }], ...near(1.6) }] });
+  await page.getByRole("button", { name: /Plecak/ }).first().click();
+  await page.locator("[data-key=box-store0]").click();
+  await page.locator("[data-key=in-fuel-0]").click();
+  await expect(page.locator("[data-key=box-store0]")).toContainText("2/12");
+  await carries(page, "canister", 2);
+  await page.locator("[data-key=box-store1]").click();
+  await page.locator("[data-key=sip]").click();
+  await expect(page.locator("[data-key=box-store1]")).toContainText("8/20");
+});
+
 test("rafineria robi paliwo z ropy", async ({ page }, info) => {
   const errors = collectErrors(page), panel = page.locator("#panel");
-  await resume(page, { position: slipway, inventory: [{ id: "crude", quantity: 3 }, { id: "charcoal", quantity: 1 }], buildings: [{ id: "refinery", zone: 0, x: slipway.x + 0.4, z: slipway.z + 4, turn: 3.4 }] });
+  await resume(page, { position: slipway, inventory: [{ id: "crude", quantity: 3 }, { id: "charcoal", quantity: 1 }, { id: "canister", quantity: 2 }], buildings: [{ id: "refinery", zone: 0, x: slipway.x + 0.4, z: slipway.z + 4, turn: 3.4 }] });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `test-results/rafineria-${info.project.name}.png` });
   await book(page);

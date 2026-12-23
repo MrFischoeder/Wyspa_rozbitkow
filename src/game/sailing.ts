@@ -201,6 +201,8 @@ function burnFuel(turn: TurnResult, minutes: number): void {
   if (raft.fuel > 0) return;
   if (spend(turn, "fuel", 1)) {
     raft.fuel = SEA.can;
+    // Pusty kanister zostaje na następne paliwo albo wodę.
+    stow(turn, "canister", 1);
     turn.events.push({ type: "refueled", left: countOwned(turn.state, "fuel") });
   } else if (before > 0 || minutes === 0) turn.events.push({ type: "fuelOut" });
 }
