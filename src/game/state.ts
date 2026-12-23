@@ -25,7 +25,7 @@ export interface Position {
 }
 
 /** Plan domu na siatce pól, patrz `plan.ts`. Pierwsza pozycja to parter, druga piętro. */
-export type LightMaterial = "palm" | "bamboo";
+export type OtherMaterial = "palm" | "bamboo" | "brick";
 export interface HousePlan {
   rooms: [number[], number[]];
   /** Tylko krawędzie inne niż zwykle, czyli ściana na zewnątrz i przejście między pokojami. */
@@ -33,7 +33,7 @@ export interface HousePlan {
   /** Pole ze schodami i kierunek, w którym prowadzą do góry. */
   stairs: { cell: number; way: number } | null;
   /** Z czego mają powstać ściany i podłogi. Brak oznacza deski. */
-  material?: LightMaterial;
+  material?: OtherMaterial;
 }
 
 export interface House {
@@ -42,7 +42,7 @@ export interface House {
   /** Nazwy gotowych części. */
   built: string[];
   /** Z czego są gotowe części, które nie są z desek. */
-  made?: Record<string, LightMaterial>;
+  made?: Record<string, OtherMaterial>;
 }
 
 /** Miejsce budowli na mapie świata. Kąt w radianach, `zone` to heks, na którym stoi. */

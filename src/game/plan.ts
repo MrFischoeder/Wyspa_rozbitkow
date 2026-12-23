@@ -1,5 +1,5 @@
 import { total, type PartType } from "./parts";
-import type { House, HousePlan, LightMaterial, Position } from "./state";
+import type { House, HousePlan, OtherMaterial, Position } from "./state";
 
 // Plan domu: siatka pól, ściany na ich krawędziach i części, z których powstaje dom. Czysta geometria, bez zasad tury.
 
@@ -36,15 +36,16 @@ export const pieceTypes: Record<PieceKind, PartType> = {
 };
 
 /** Z czego buduje się dom, od najsłabszego. */
-export type HouseMaterial = LightMaterial | "wood";
+export type HouseMaterial = OtherMaterial | "wood";
 export const houseMaterials: Record<HouseMaterial, { name: string; icon: string; about: string }> = {
   palm: { name: "Liście", icon: "🌿", about: "Najtańsze. Zwierzę czasem się przedrze." },
   bamboo: { name: "Bambus", icon: "🎋", about: "Mocne i bez rąbania drzew." },
   wood: { name: "Deski", icon: "📏", about: "Mocne, ale trzeba dużo kłód." },
+  brick: { name: "Cegły", icon: "🧱", about: "Najlepsze. Sen przywraca siły o ćwierć szybciej." },
 };
-export const materialIds = ["palm", "bamboo", "wood"] as const satisfies readonly HouseMaterial[];
-/** Części, które mogą być z liści albo z bambusa. Reszta kosztuje zawsze tyle samo. */
-const lightTypes: Record<LightMaterial, Partial<Record<PieceKind, PartType>>> = {
+export const materialIds = ["palm", "bamboo", "wood", "brick"] as const satisfies readonly HouseMaterial[];
+/** Części, które mogą być z czegoś innego niż deski. Reszta kosztuje zawsze tyle samo. */
+const otherTypes: Record<OtherMaterial, Partial<Record<PieceKind, PartType>>> = {
   palm: {
     floor: { name: "Podłoga", work: 10, needs: { stick: 4, leaf: 2 } },
     wall: { name: "Ściana z liści", work: 10, needs: { stick: 4, leaf: 4, twine: 1 } },
@@ -57,8 +58,14 @@ const lightTypes: Record<LightMaterial, Partial<Record<PieceKind, PartType>>> = 
     door: { name: "Drzwi z bambusa", work: 15, needs: { bamboo: 4, leaf: 2, twine: 2 } },
     window: { name: "Okno", work: 15, needs: { bamboo: 4, twine: 1 } },
   },
+  brick: {
+    floor: { name: "Podłoga z cegły", work: 20, needs: { brick: 3, clay: 1 } },
+    wall: { name: "Ściana z cegły", work: 25, needs: { brick: 5, clay: 1 } },
+    door: { name: "Drzwi w murze", work: 25, needs: { brick: 3, plank: 2, clay: 1 } },
+    window: { name: "Okno w murze", work: 25, needs: { brick: 4, stick: 2, clay: 1 } },
+  },
 };
-export const pieceType = (kind: PieceKind, material: HouseMaterial = "wood"): PartType => (material === "wood" ? undefined : lightTypes[material][kind]) ?? pieceTypes[kind];
+export const pieceType = (kind: PieceKind, material: HouseMaterial = "wood"): PartType => (material === "wood" ? undefined : otherTypes[material][kind]) ?? pieceTypes[kind];
 export const materialOf = (plan: HousePlan): HouseMaterial => plan.material ?? "wood";
 export const withMaterial = ({ material: _, ...plan }: HousePlan, material: HouseMaterial): HousePlan => (material === "wood" ? plan : { ...plan, material });
 /** Z czego jest gotowa część. */

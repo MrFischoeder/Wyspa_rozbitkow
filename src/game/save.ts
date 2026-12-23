@@ -204,7 +204,7 @@ function isPlayableState(value: unknown): value is GameState {
   /** Plan musi być dokładnie taki, jaki zostawia `tidy`, a gotowe części muszą do niego należeć. */
   const isHouse = (h: unknown) => {
     if (!isRecord(h) || !isPlace(h.place) || !isRecord(h.plan) || !Array.isArray(h.built)) return false;
-    const { rooms, edges, stairs, material } = h.plan, isLight = (one: unknown) => one === "palm" || one === "bamboo";
+    const { rooms, edges, stairs, material } = h.plan, isLight = (one: unknown) => one === "palm" || one === "bamboo" || one === "brick";
     if (!(material === undefined || isLight(material)) || !(h.made === undefined || (isRecord(h.made) && Object.entries(h.made).every(([id, one]) => (h.built as unknown[]).includes(id) && isLight(one))))) return false;
     if (!Array.isArray(rooms) || rooms.length !== 2 || !rooms.every((level) => Array.isArray(level) && level.every((cell) => isInt(cell, 0, GRID * GRID - 1)))) return false;
     if (!Array.isArray(edges) || edges.length !== 2 || !edges.every((level) => isRecord(level) && Object.entries(level).every(([edge, kind]) => allEdges.includes(edge) && ["wall", "door", "window", "open", "rail"].includes(kind as string)))) return false;

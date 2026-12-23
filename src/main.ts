@@ -56,7 +56,7 @@ const AT_HAND = 4.5;
 /** Z tak bliska otwiera się skrzynię. */
 const OPENING = 1.8;
 /** Ile miejsca zajmują budowle, w metrach od środka. */
-const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75 };
+const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, workshop: 1.1, loom: 1, tailor: 1.1, kiln: 1 };
 /** Większa tratwa i tak wjedzie na brzeg, najwyżej wystaje trochę nad wodę. */
 const LARGEST_SPOT = 4;
 /** Tyle wnętrz i wraków naraz trzymamy w pamięci. */
@@ -887,7 +887,7 @@ function start(): void {
     else if (target && isEntrance(target)) hud.setAction({ verb: "Wejdź", detail: siteAt(target.site).name });
     else if (target) {
       const { action: verb, name, work: effort, needs: tool } = gatherNodes[target.kind as NodeKind];
-      hud.setAction({ verb, detail: tool && countItem(state, tool) === 0 ? `${name} · ${tool === "axe" ? "potrzebna" : "potrzebny"} ${items[tool].name.toLowerCase()}` : timed(name, effort) });
+      hud.setAction({ verb, detail: tool && countItem(state, tool) === 0 ? `${name} · ${tool === "axe" || tool === "shovel" ? "potrzebna" : "potrzebny"} ${items[tool].name.toLowerCase()}` : timed(name, effort) });
     } else if (job) hud.setAction(job);
     else hud.setAction(null);
     const inside = world.field.place === "site" ? world.field : null;

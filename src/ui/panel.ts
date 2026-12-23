@@ -1,13 +1,13 @@
 import { items, type ItemId } from "../game/data/items";
 import { buildings, recipes, type Recipe, type RecipeId } from "../game/data/recipes";
-import { AT_ONCE, inBulk, mostTimes, planCraft } from "../game/crafting";
+import { AT_ONCE, inBulk, mostTimes, planCraft, stationOf } from "../game/crafting";
 import { needsList } from "../game/parts";
 import { stores } from "../game/data/stores";
 import { zoneAt, zoneCenter } from "../game/data/zones";
 import { builtTraits, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
 import { boatNearby, missingRaftPieces, provisionsNeeded } from "../game/sailing";
 import type { GameState, InventorySlot } from "../game/state";
-import { bagSlots, bagUsed, canHold, containersNearby, countItem, countOwned, slotsUsed, type ContainerRef, type Rejection } from "../game/turn";
+import { bagSlots, bagUsed, canHold, containersNearby, countItem, countOwned, hasNearby, slotsUsed, type ContainerRef, type Rejection } from "../game/turn";
 import type { Point } from "../world/hex";
 import { createChart } from "./chart";
 import { duration, rejections, useVerb } from "./hud";
@@ -58,7 +58,7 @@ export interface Panel {
 }
 
 export type Tab = "craft" | "boats" | "bag";
-const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["materials", "Materiały"], ["building", "Obóz"], ["storage", "Pojemniki"], ["food", "Jedzenie"]];
+const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["materials", "Materiały"], ["building", "Obóz"], ["stations", "Warsztaty"], ["storage", "Pojemniki"], ["food", "Jedzenie"]];
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
   const made = document.createElement(tag);
@@ -107,6 +107,12 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   /** Brak materiałów widać już po liczbach, więc go nie powtarzamy. */
   const reason = (problem: Rejection | null) => (problem === null || problem === "missingMaterials" || problem === "missingItem" ? "" : rejections[problem] ?? "");
 
+  /** Czego brakuje: jedno się zbiera, a drugie robi przy stanowisku. */
+  const lacking = (missing: readonly [ItemId, number][], names: (list: readonly [ItemId, number][]) => string) => {
+    const made = missing.filter(([id]) => stationOf(id) && id !== "sailcloth" && id !== "tar"), loose = missing.filter((one) => !made.includes(one));
+    const { name, icon } = made.length ? buildings[stationOf(made[0]![0])!] : { name: "", icon: "" };
+    return [loose.length ? `Nazbieraj: ${names(loose)}.` : "", made.length ? `Najpierw zrób: ${names(made)} (${icon} ${name.toLowerCase()}).` : ""].filter(Boolean).join(" ");
+  };
   const drawCraft = (s: GameState) => {
     // Receptur jest dużo, więc widać jedną grupę naraz.
     body.append(make("div", "groups", ...groups.map(([category, title]) => {
@@ -129,6 +135,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
           return chip;
         });
         const tools = (recipe.tools ?? []).map((tool) => make("span", countOwned(s, tool) > 0 ? "need ok" : "need", `${items[tool].icon} ${items[tool].name}`));
+        if (recipe.station) tools.push(make("span", hasNearby(s, recipe.station) ? "need ok" : "need", `${buildings[recipe.station].icon} ${buildings[recipe.station].name}`));
         const label = recipe.result.kind !== "item" ? "Zbuduj" : recipe.category === "food" ? "Ugotuj" : "Zrób", go = button(id, label, () => actions.craft(id), problem);
         go.setAttribute("aria-label", `${label}: ${name}`);
         const side: Node[] = [go, make("small", "", duration(plan.work))], most = inBulk(id) && !problem ? mostTimes(s, id, AT_ONCE) : 0;
@@ -140,7 +147,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
         }
         const names = (list: readonly [ItemId, number][]) => list.map(([item, count]) => `${items[item].icon} ${items[item].name.toLowerCase()} ${count}`).join(", ");
         const between = plan.steps.slice(0, -1).map(({ id: step, times }): [ItemId, number] => [recipes[step].result.id as ItemId, times * (recipes[step].count ?? 1)]);
-        const note = needsList(plan.missing).length ? `Nazbieraj: ${names(needsList(plan.missing))}.` : between.length && !problem ? `Po drodze zrobisz: ${names(between)}.` : plan.tools.length ? "" : reason(problem);
+        const note = needsList(plan.missing).length ? lacking(needsList(plan.missing), names) : between.length && !problem ? `Po drodze zrobisz: ${names(between)}.` : plan.tools.length ? "" : reason(problem);
         const made = row(icon, `${name}${recipe.count ? ` × ${recipe.count}` : ""}${owned > 0 ? ` (masz${owned > 1 ? ` ${owned}` : ""})` : ""}`, recipe.purpose, [...needs, ...tools], side, note);
         // Czerwony jest tylko prawdziwy brak.
         if (between.length && !problem) made.querySelector(".note")?.classList.add("fine");

@@ -19,15 +19,16 @@ const ids = Object.keys(recipes) as RecipeId[];
 describe("kolejność wytwarzania", () => {
   it("wszystko da się zrobić, zaczynając z pustymi rękami na pierwszej wyspie", () => {
     // Co leży na pierwszej wyspie i we wnętrzach. Do tego dokładamy kolejne wyniki, aż nic nowego nie przybywa.
-    const have = new Set<ItemId>(START.items.map(({ id }) => id)), nodes = Object.keys(gatherNodes) as NodeKind[], done = new Set<RecipeId>();
+    const have = new Set<ItemId>(START.items.map(({ id }) => id)), nodes = Object.keys(gatherNodes) as NodeKind[], done = new Set<RecipeId>(), stands = new Set<string>();
     for (let before = -1; before !== have.size + done.size;) {
       before = have.size + done.size;
       for (const kind of nodes) if (!gatherNodes[kind].needs || have.has(gatherNodes[kind].needs)) for (const id of [...gatherNodes[kind].gives, ...(gatherNodes[kind].extra ? [gatherNodes[kind].extra.id] : [])]) have.add(id);
       for (const id of ids) {
-        const { requirements, or = [], tools: wanted = [], result } = recipes[id];
-        if (!wanted.every((tool) => have.has(tool)) || ![requirements, ...or].some((set) => Object.keys(set).every((one) => have.has(one as ItemId)))) continue;
+        const { requirements, or = [], tools: wanted = [], station, result } = recipes[id];
+        if ((station && !stands.has(station)) || !wanted.every((tool) => have.has(tool)) || ![requirements, ...or].some((set) => Object.keys(set).every((one) => have.has(one as ItemId)))) continue;
         done.add(id);
         if (result.kind === "item") have.add(result.id);
+        if (result.kind === "building") stands.add(result.id);
       }
     }
     expect(ids.filter((id) => !done.has(id))).toEqual([]);

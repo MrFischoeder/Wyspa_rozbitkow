@@ -1,6 +1,8 @@
 import { type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight } from "three";
+import type { StationId } from "../game/data/recipes";
 import type { GameState, Place, Position } from "../game/state";
 import { createRaft } from "../models/boats";
+import { stationModels } from "../models/stations";
 import { storeModels } from "../models/stores";
 import { merge } from "../models/mesh";
 import { createCampfire, createFlames, createShelter } from "../models/camp";
@@ -32,7 +34,7 @@ export function createCampView(): CampView {
   /** Siatki łodzi zależą od gry, więc powstają na nowo przy każdej zmianie. */
   const hulls: BufferGeometry[] = [];
   let stored: { geometry: BufferGeometry; ground: number } | null = null;
-  const boxes = { basket: storeModels.basket(), chest: storeModels.chest() };
+  const stations: Partial<Record<StationId, BufferGeometry>> = {}, boxes = { basket: storeModels.basket(), chest: storeModels.chest() };
 
   const put = (geometry: BufferGeometry, place: Place, field: Ground, look: MeshLambertMaterial | MeshBasicMaterial = material) => {
     const mesh = new Mesh(geometry, look);
@@ -54,6 +56,7 @@ export function createCampView(): CampView {
       if (field.place !== "land") return;
       for (const building of state.buildings) {
         if (building.id === "shelter") put(shelter, building, field);
+        else if (building.id !== "campfire") put(stations[building.id] ??= stationModels[building.id](), building, field);
         else {
           put(campfire, building, field);
           fires.push(put(flames, building, field, glow));

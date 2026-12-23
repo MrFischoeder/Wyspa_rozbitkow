@@ -1,15 +1,15 @@
-import { DARK, DIVE, DRINK_THIRST, LIGHT, PADDLE, WORK } from "./data/balance";
+import { DARK, DIVE, DRINK_THIRST, LIGHT, PADDLE, POT_WATER, WORK } from "./data/balance";
 import { hazards, type HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
 import { gatherNodes, type NodeKind } from "./data/nodes";
-import { recipes, type RecipeId } from "./data/recipes";
+import { recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { AT_ONCE, craftWear, inBulk, planCraft } from "./crafting";
 import { needsList } from "./parts";
 import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { addItem, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, energyCost, hasLight, hasNearby, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type TurnResult } from "./turn";
+import { addItem, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, energyCost, hasLight, hasNearby, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number): TurnResult {
@@ -94,6 +94,9 @@ export function enterZone(state: GameState, to: number): TurnResult {
 interface Thing<Kind> { id: number; kind: Kind; zone?: number }
 const keyOf = (state: GameState, { zone }: Thing<unknown>) => (state.site !== null || state.dive ? placeKey(state) : zone ?? placeKey(state));
 
+const lacks: Partial<Record<ItemId, Rejection>> = { axe: "needsAxe", knife: "needsKnife", shovel: "needsShovel", pickaxe: "needsPickaxe" };
+const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampfire", workshop: "needsWorkshop", loom: "needsLoom", tailor: "needsTailor", kiln: "needsKiln" };
+
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
   const { work, effort, gives, min, max, chance: percent, regrowDays, needs, extra } = gatherNodes[node.kind];
@@ -103,7 +106,7 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     if (state.swimming) return "swimming";
     if (state.sailing !== null && !state.dive) return "atSea";
     if (state.site !== null && !hasLight(state)) return "tooDark";
-    if (needs && countItem(state, needs) === 0) return needs === "knife" ? "needsKnife" : "needsAxe";
+    if (needs && countItem(state, needs) === 0) return lacks[needs] ?? "missingTools";
     const helpers = (Object.keys(items) as ItemId[]).filter((id) => countItem(state, id) > 0 && (items[id].gatherBonus?.quantity?.[node.kind] || (percent !== undefined && items[id].gatherBonus?.chance?.[gives[0]!])));
     const tools = helpers.map((id) => items[id].gatherBonus);
     for (const id of needs ? [needs, ...helpers] : helpers) useTool(turn, id, items[id].wear?.gather ?? 0);
@@ -132,6 +135,9 @@ export function drink(state: GameState): TurnResult {
   return takeTurn(state, { work: WORK.drink }, (turn) => {
     if (state.sailing !== null || state.site !== null || !hasFreshWater(state.zone)) return "noFreshWater";
     turn.events.push({ type: "drank", thirst: changeStat(turn, "thirst", DRINK_THIRST) });
+    // Przy okazji napełnia naczynia.
+    const filled = Math.min(countItem(state, "pot") * POT_WATER - countItem(state, "water"), bagRoom(state, "water"));
+    if (filled > 0 && addItem(turn, "water", filled)) turn.events.push({ type: "itemFound", itemId: "water", quantity: filled });
   });
 }
 
@@ -180,11 +186,11 @@ export const placeFor = (state: GameState, spot?: Spot): Place => ({ zone: state
 export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times = 1): TurnResult {
   const plan = planCraft(state, recipeId, times);
   return takeTurn(state, { work: plan.work }, (turn) => {
-    const { needsCampfire, result, count = 1 } = recipes[recipeId];
+    const { station, result, count = 1 } = recipes[recipeId];
     if (result.kind !== "item" && state.sailing !== null) return "atSea";
     if (result.kind !== "item" && state.site !== null) return "insideSite";
     if (result.kind === "building" && hasNearby(state, result.id)) return "alreadyBuilt";
-    if (needsCampfire && !hasNearby(state, "campfire")) return "needsCampfire";
+    if (station && !hasNearby(state, station)) return awayFrom[station] ?? "needsWorkshop";
     if (!Number.isInteger(times) || times < 1 || times > (inBulk(recipeId) ? AT_ONCE : 1)) return "missingMaterials";
     if (plan.tools.length > 0) return "missingTools";
     if (needsList(plan.missing).length > 0) return "missingMaterials";

@@ -60,12 +60,16 @@ export const LIGHT = {
 /** Marsz po ciemku: szansa w procentach na każdą minutę i obrażenia. */
 export const DARK = { chance: 6, minDamage: 3, maxDamage: 8 };
 
+/** Tyle porcji wody mieści jedno naczynie. */
+export const POT_WATER = 2;
 export const DRINK_THIRST = 40;
 
 /** Z tylu metrów działa schronienie i ognisko oraz da się budować tratwę. */
 export const CAMP_RANGE = 12;
 
 /** Sen: ile energii i zdrowia przywraca godzina. */
+/** Tyle razy szybciej wracają siły w murowanym domu. */
+export const BRICK_SLEEP = 1.25;
 export const SLEEP = {
   /** Tyle minut gry mija w sekundę snu, więc cała noc trwa około minuty. */
   perSecond: 10,

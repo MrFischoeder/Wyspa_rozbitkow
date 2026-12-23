@@ -1,9 +1,9 @@
 import { gatherNodes } from "./data/nodes";
 import { items, type ItemId } from "./data/items";
-import { recipes, type RecipeId } from "./data/recipes";
+import { recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { needsList, type Needs } from "./parts";
 import type { GameState } from "./state";
-import { countOwned } from "./effects";
+import { countOwned, hasNearby } from "./effects";
 
 // Wytwarzanie razem z półproduktami: kto chce siekierę, a ma same włókna, ten nie musi osobno zlecać sznurka i liny.
 
@@ -26,21 +26,25 @@ export interface CraftPlan {
   work: number;
 }
 
+/** Co gracz ma pod ręką: rzeczy i stanowiska. */
+interface Around { owned(id: ItemId): number; near(id: BuildingId): boolean }
 interface Draft { stock: Map<ItemId, number>; made: Map<ItemId, number>; steps: Map<RecipeId, number>; missing: Needs }
 const copy = (d: Draft): Draft => ({ stock: new Map(d.stock), made: new Map(d.made), steps: new Map(d.steps), missing: { ...d.missing } });
 const short = (needs: Needs) => needsList(needs).reduce((sum, [, count]) => sum + count, 0);
 
 /** Zabiera materiał z tego, co już zrobione, potem z zapasów, a resztę dorabia. */
-function take(draft: Draft, id: ItemId, wanted: number, owned: (id: ItemId) => number): Draft {
+function take(draft: Draft, id: ItemId, wanted: number, around: Around): Draft {
   let left = wanted, next = draft;
-  const use = (from: Map<ItemId, number>, have: number) => { const part = Math.min(left, have); from.set(id, have - part); left -= part; };
+  const use = (from: Map<ItemId, number>, have: number) => { const part = Math.min(left, have); from.set(id, have - part); left -= part; }, { owned, near } = around;
   use(next.made, next.made.get(id) ?? 0);
   use(next.stock, next.stock.get(id) ?? owned(id));
   if (left === 0) return next;
   // Bez noża włókien z liany nie będzie, ale można je zebrać z trawy.
   const maker = makers.get(id);
-  if (maker && !(found.has(id) && (recipes[maker].tools ?? []).some((tool) => owned(tool) === 0))) {
-    const { count = 1 } = recipes[maker], times = Math.ceil(left / count), tried = make(copy(next), maker, times, owned);
+  // Półprodukt ze stanowiska powstanie po drodze tylko wtedy, gdy ono stoi obok.
+  const { station } = maker ? recipes[maker] : {};
+  if (maker && (!station || near(station)) && !(found.has(id) && (recipes[maker].tools ?? []).some((tool) => owned(tool) === 0))) {
+    const { count = 1 } = recipes[maker], times = Math.ceil(left / count), tried = make(copy(next), maker, times, around);
     if (short(tried.missing) === short(next.missing) || !found.has(id)) {
       next = tried;
       next.made.set(id, (next.made.get(id) ?? 0) + times * count - left);
@@ -51,9 +55,9 @@ function take(draft: Draft, id: ItemId, wanted: number, owned: (id: ItemId) => n
   return next;
 }
 /** Jedna receptura. Z zamienników wybiera pierwszy, na który wystarczy. */
-function make(draft: Draft, id: RecipeId, times: number, owned: (id: ItemId) => number): Draft {
+function make(draft: Draft, id: RecipeId, times: number, around: Around): Draft {
   const { requirements, or = [] } = recipes[id];
-  const tried = [requirements, ...or].map((needs) => needsList(needs).reduce((next, [item, count]) => take(next, item, count * times, owned), copy(draft)));
+  const tried = [requirements, ...or].map((needs) => needsList(needs).reduce((next, [item, count]) => take(next, item, count * times, around), copy(draft)));
   const best = tried.find((one) => short(one.missing) === short(draft.missing)) ?? tried[0]!;
   // Zlecenie trafia na koniec, bo najpierw powstają składniki.
   const before = best.steps.get(id) ?? 0;
@@ -62,7 +66,8 @@ function make(draft: Draft, id: RecipeId, times: number, owned: (id: ItemId) => 
   return best;
 }
 
-const planFrom = (state: GameState, draft: Draft, owned: (id: ItemId) => number): CraftPlan => {
+const aroundPlayer = (state: GameState): Around => ({ owned: (id) => countOwned(state, id), near: (id) => hasNearby(state, id) });
+const planFrom = (state: GameState, draft: Draft, { owned }: Around): CraftPlan => {
   const positive = (list: Iterable<readonly [ItemId, number]>): Needs => Object.fromEntries([...list].filter(([, count]) => count > 0));
   const steps = [...draft.steps].map(([id, times]) => ({ id, times }));
   return {
@@ -75,13 +80,13 @@ const empty = (): Draft => ({ stock: new Map(), made: new Map(), steps: new Map(
 
 /** Jak zrobić tę rzecz z tego, co gracz ma teraz. */
 export function planCraft(state: GameState, id: RecipeId, times = 1): CraftPlan {
-  const owned = (item: ItemId) => countOwned(state, item);
-  return planFrom(state, make(empty(), id, times, owned), owned);
+  const around = aroundPlayer(state);
+  return planFrom(state, make(empty(), id, times, around), around);
 }
 /** Jak zebrać podane materiały, na przykład na części tratwy. */
 export function planNeeds(state: GameState, needs: Needs): CraftPlan {
-  const owned = (item: ItemId) => countOwned(state, item);
-  return planFrom(state, needsList(needs).reduce((draft, [id, count]) => take(draft, id, count, owned), empty()), owned);
+  const around = aroundPlayer(state);
+  return planFrom(state, needsList(needs).reduce((draft, [id, count]) => take(draft, id, count, around), empty()), around);
 }
 /** Ile razy naraz da się to zrobić, najwyżej `limit`. */
 export function mostTimes(state: GameState, id: RecipeId, limit: number): number {
@@ -94,3 +99,5 @@ export const AT_ONCE = 10;
 export const inBulk = (id: RecipeId) => recipes[id].category === "materials";
 /** Ile zużywa się narzędzie, którym robi się tę recepturę podaną liczbę razy. */
 export const craftWear = (tool: ItemId, times: number) => (items[tool].wear?.craft ?? 0) * times;
+/** Stanowisko, przy którym powstaje materiał, jeśli jakieś jest potrzebne. */
+export const stationOf = (id: ItemId): BuildingId | undefined => { const maker = makers.get(id); return maker && recipes[maker].station; };

@@ -52,7 +52,12 @@ Każdy krok to osobna wersja gry. Obecne materiały (drewno, liść, lina, kamie
    - Bambusowe pole pokładu ma 10 punktów kadłuba zamiast 15, ale tratwa płynie szybciej. Nie da się go wzmocnić. Żagiel z czterech plecionek (w katalogu z sześciu) jest słabszy od płóciennego i nie wystarczy na powrót do domu.
    - Zamienniki: trzcina na plecionki, kora na włókna i rozpałkę, bambus na wędkę i schronienie. Klej i uszczelniacz wymagają warsztatu, więc wejdą w K3. Do tego czasu z żywicy robi się trzy pochodnie naraz albo rurkę do nurkowania.
    - Jedna ściana kosztuje 1 sznurek zamiast 2 lin, bo dom z ośmiu ścian zjadałby 144 włókna.
-3. **K3. Warsztat i ziemia.** Warsztat, krosno, stół krawiecki, łopata, kilof, glina, piec i naczynia.
+3. **K3. Warsztat i ziemia (v0.26.0, zrobione).** Warsztat, krosno, stół krawiecki, łopata, kilof, glina, piec i naczynia.
+   - Płótno żaglowe i smołę można teraz zrobić samemu, więc na drogę do domu nie trzeba już szukać ich w ruinach. Samo płótno na żagiel to 24 włókna oraz krosno i stół krawiecki, więc szukanie dalej się opłaca.
+   - Klej i uszczelniacz połączone w jedną smołę z żywicy (2 żywice, 2 włókna, warsztat), żeby nie zajmowały dwóch miejsc w plecaku.
+   - Cegły robi się prosto z gliny i patyka na opał, bez zaprawy. W murowanym domu sen przywraca siły o ćwierć szybciej.
+   - Igła jest z muszli, bo w grze nie ma jeszcze kości. Naczynie mieści 2 porcje wody i napełnia się przy piciu ze zbiornika.
+   - Apteczka powstaje z 2 płócien i żywicy, a płaszcz chroni przed burzą.
 4. **K4. Woda i kuchnia.** Deszczówka, filtr, owoce, kuchnia, suszarnia i wędzarnia.
 5. **K5. Uprawy i studnia.**
 6. **K6. Wraki na lądzie i metal.** Najpierw wraki z piłą, szczypcami i kluczem, potem metal, kuźnia, gwoździe, skrzynie i lepsze domy.

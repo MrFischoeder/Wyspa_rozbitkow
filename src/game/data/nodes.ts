@@ -8,7 +8,7 @@ export type NodeKind = "palm" | "tree" | "mahogany" | "driftwood" | "stone" | "s
   // Przy wrakach na lądzie.
   | "suitcase" | "shipBox"
   // Leżą i rosną na ziemi.
-  | "stickPile" | "fiberPlant" | "bambooClump" | "reedBed" | "fallenLog" | "resinStump"
+  | "stickPile" | "fiberPlant" | "bambooClump" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder"
   // Tylko na dnie morza.
   | "goldChest" | "airRack" | "divingGear" | "timber";
 
@@ -53,6 +53,8 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   reedBed: { name: "Trzciny", action: "Zetnij", work: 14, effort: "light", gives: ["reed"], min: 5, max: 7, needs: "knife", regrowDays: 4 },
   fallenLog: { name: "Zwalony pień", action: "Okoruj", work: 18, effort: "light", gives: ["bark"], min: 4, max: 6, needs: "knife", regrowDays: 8 },
   resinStump: { name: "Pień z żywicą", action: "Zbierz", work: 14, effort: "light", gives: ["resin"], min: 2, max: 3, needs: "knife", regrowDays: 6 },
+  clayPit: { name: "Glina", action: "Kop", work: 35, effort: "hard", gives: ["clay"], min: 5, max: 7, needs: "shovel", regrowDays: 7 },
+  boulder: { name: "Skałka", action: "Rozbij", work: 40, effort: "hard", gives: ["stone"], min: 5, max: 7, needs: "pickaxe" },
   sailRoll: { name: "Zwój płótna", action: "Zabierz", work: 5, effort: "light", gives: ["sailcloth"], min: 1, max: 1 },
   tar: { name: "Smoła", action: "Zbierz", work: 15, effort: "light", gives: ["tar"], min: 1, max: 1 },
   urn: { name: "Urna", action: "Zajrzyj", work: 5, effort: "light", gives: ["rope", "tar", "torch"], min: 1, max: 1 },

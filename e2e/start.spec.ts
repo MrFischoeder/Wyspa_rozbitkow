@@ -976,3 +976,24 @@ test("bambus ścina się nożem", async ({ page }, info) => {
   await action.click();
   await expect(page.locator('#bag [data-item="bamboo"]')).toBeVisible({ timeout: 45_000 });
 });
+
+test("przy krośnie i stole krawieckim powstaje płótno żaglowe", async ({ page }, info) => {
+  const errors = collectErrors(page), panel = page.locator("#panel"), log = page.locator("#log");
+  const inventory: GameState["inventory"] = [{ id: "plank", quantity: 12 }, { id: "stick", quantity: 4 }, { id: "rope", quantity: 4 }, { id: "bamboo", quantity: 6 }, { id: "fiber", quantity: 20 }, { id: "twine", quantity: 2 }, { id: "needle", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "hammer", quantity: 1 }];
+  await resume(page, { position: slipway, inventory, buildings: [{ id: "tailor", zone: 0, x: slipway.x + 4, z: slipway.z, turn: 0 }] });
+  const open = async (group: string) => { if (!(await panel.isVisible())) await page.locator("#craft-open").click(); await page.getByRole("button", { name: group }).click(); };
+  // Bez krosna obok gra mówi, gdzie zrobić płótno.
+  await open("Materiały");
+  await expect(panel).toContainText("Najpierw zrób: ⬜ płótno 3 (🧶 krosno).");
+  await open("Warsztaty");
+  await page.locator('#panel [data-key="loom"]').click();
+  await expect(log).toContainText("Gotowe: Krosno", { timeout: 45_000 });
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `test-results/krosno-${info.project.name}.png` });
+  await open("Materiały");
+  for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
+  expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.getByRole("button", { name: "Zrób: Płótno żaglowe" }).click();
+  await expect(page.locator('#bag [data-item="sailcloth"]')).toBeVisible({ timeout: 60_000 });
+  expect(errors).toEqual([]);
+});

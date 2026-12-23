@@ -48,6 +48,19 @@ export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, dep
         if (top - bottom > 0.8) for (const y of [bottom + 0.25, top - 0.25]) put(palette.trunkDark, to - from, 0.06, THICK + 0.05, (from + to) / 2, floor + y);
         continue;
       }
+      if (made === "brick") {
+        // Warstwy cegieł na przemian, z fugą między nimi.
+        const rows = Math.max(1, Math.round((top - bottom) / 0.3)), high = (top - bottom) / rows;
+        put(palette.fort, to - from, top - bottom, THICK - 0.02, (from + to) / 2, floor + (bottom + top) / 2);
+        for (let i = 0; i < rows; i++) {
+          const count = Math.max(1, Math.round((to - from) / 0.95)), wide = (to - from) / count, shift = i % 2 && count > 1 ? wide / 2 : 0;
+          for (let k = 0; k < count + (shift ? 1 : 0); k++) {
+            const a = Math.max(from, from + k * wide - shift), b = Math.min(to, from + (k + 1) * wide - shift);
+            put((i + k) % 3 ? palette.clay : palette.brickDark, b - a - 0.04, high - 0.04, THICK + 0.03, (a + b) / 2, floor + bottom + high * (i + 0.5));
+          }
+        }
+        continue;
+      }
       if (made === "palm") {
         // Zachodzące na siebie maty z liści.
         const rows = Math.max(1, Math.round((top - bottom) / 0.42)), high = (top - bottom) / rows;
@@ -66,7 +79,7 @@ export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, dep
 
   for (const { id, kind, level, cell, edge } of piecesOf(plan)) {
     if (!built.has(id)) continue;
-    const y = level * STOREY, o = cellCenter(cell), made = madeOf(id), [light, dark] = made === "bamboo" ? [palette.bambooDry, palette.bamboo] : made === "palm" ? [palette.driftwood, palette.thatchDark] : [palette.plank, palette.plankDark];
+    const y = level * STOREY, o = cellCenter(cell), made = madeOf(id), [light, dark] = made === "bamboo" ? [palette.bambooDry, palette.bamboo] : made === "palm" ? [palette.driftwood, palette.thatchDark] : made === "brick" ? [palette.clay, palette.brickDark] : [palette.plank, palette.plankDark];
     if (kind === "floor") chunk("floor", level, (box) => {
       for (let i = 0; i < 4; i++) box(i % 2 ? light : dark, [ROOM, 0.08, ROOM / 4 - 0.03], [o.x, y - 0.04, o.z + (i - 1.5) * (ROOM / 4)]);
       if (level === 0) box(palette.rock, [ROOM - 0.1, depth, ROOM - 0.1], [o.x, -0.08 - depth / 2, o.z]);
@@ -114,7 +127,7 @@ export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, dep
           put(palette.trunkDark, DOORWAY + 0.1, 0.1, 0.2, 0, y + 2.15);
           // Skrzydło jest uchylone do środka.
           const swing = 1.25, leaf = DOORWAY - 0.1, dx = Math.cos(swing) * leaf * 0.5, dz = Math.sin(swing) * leaf * 0.5 * inward;
-          box(made === "wood" ? palette.door : made === "bamboo" ? palette.bambooDark : palette.thatchDark, [leaf, 2.05, 0.07], across ? [middle.x - gap + 0.05 + dx, y + 1.05, middle.z + dz] : [middle.x + dz, y + 1.05, middle.z - gap + 0.05 + dx], [0, across ? -swing * inward : -Math.PI / 2 + swing * inward, 0]);
+          box(made === "wood" || made === "brick" ? palette.door : made === "bamboo" ? palette.bambooDark : palette.thatchDark, [leaf, 2.05, 0.07], across ? [middle.x - gap + 0.05 + dx, y + 1.05, middle.z + dz] : [middle.x + dz, y + 1.05, middle.z - gap + 0.05 + dx], [0, across ? -swing * inward : -Math.PI / 2 + swing * inward, 0]);
         }
       }, edge);
       chunk("low", level, (box) => {

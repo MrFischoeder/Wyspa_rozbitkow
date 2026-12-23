@@ -93,6 +93,24 @@ export function createStickPile({ seed }: { seed: number }): BufferGeometry {
   return merge(Array.from({ length: 5 }, (_, i) => part(new CylinderGeometry(0.03, 0.05, 0.95 + rng() * 0.4, 4), i % 2 ? palette.trunk : palette.driftwood, { at: [(rng() - 0.5) * 0.3, 0.1 + i * 0.045, (rng() - 0.5) * 0.3], rotate: [Math.PI / 2, 0, i * 1.1 + rng() * 0.5] })));
 }
 
+/** Odsłonięta glina: płaskie, wilgotne grudy. */
+export function createClayPit({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge([
+    part(roughen(new IcosahedronGeometry(0.75, 0), 0.12, seed), palette.clayWet, { at: [0, 0.02, 0], scale: [1.25, 0.16, 1] }),
+    ...Array.from({ length: 7 }, (_, i) => { const angle = (i / 7) * Math.PI * 2 + rng() * 0.6, out = 0.35 + rng() * 0.45; return part(roughen(new IcosahedronGeometry(0.16 + rng() * 0.1, 0), 0.05, seed + i + 1), i % 2 ? palette.clay : palette.clayWet, { at: [Math.cos(angle) * out, 0.14, Math.sin(angle) * out], scale: [1.2, 0.75, 1] }); }),
+  ]);
+}
+
+/** Popękana skałka, którą da się rozbić kilofem. */
+export function createBoulder({ seed }: { seed: number }): BufferGeometry {
+  return merge([
+    part(roughen(new IcosahedronGeometry(0.62, 0), 0.14, seed), palette.rock, { at: [0, 0.4, 0], scale: [1.1, 0.95, 1] }),
+    part(roughen(new IcosahedronGeometry(0.34, 0), 0.1, seed + 1), palette.rockDark, { at: [0.55, 0.2, 0.25] }), part(roughen(new IcosahedronGeometry(0.26, 0), 0.08, seed + 2), palette.rock, { at: [-0.5, 0.15, 0.4] }),
+    ...[-0.18, 0.14].map((x, i) => part(new BoxGeometry(0.05, 0.75, 0.06), palette.concreteDark, { at: [x, 0.5, 0.56 - i * 0.05], rotate: [-0.25, 0, i ? 0.5 : -0.35] })),
+  ]);
+}
+
 /** Kopczyk kamieni z chorągiewką na skraju heksu. */
 export function createCairn(): BufferGeometry {
   return merge([

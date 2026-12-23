@@ -5,7 +5,7 @@ import { items, type ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
 import { stores, type StoreKind } from "./data/stores";
 import type { WeatherId } from "./data/weather";
-import { cellUnder, coverAt, type Cover } from "./plan";
+import { cellUnder, coverAt, madeOf, type Cover } from "./plan";
 import { cargoSlots, hasCabin } from "./raftPlan";
 import { nextRandom } from "./rng";
 import type { GameState, InventorySlot, Place } from "./state";
@@ -14,9 +14,9 @@ import type { GameState, InventorySlot, Place } from "./state";
 
 export type Rejection =
   | "gameOver" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
-  | "missingMaterials" | "needsCampfire" | "alreadyBuilt" | "inventoryFull"
+  | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsTailor" | "needsKiln" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
-  | "missingTools" | "needsAxe" | "needsKnife" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
+  | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
   | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "swimming" | "cantHold"
   | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse";
@@ -105,6 +105,11 @@ export function houseCover({ site, sailing, position, houses }: GameState): Cove
   if (site !== null || sailing !== null || !position) return null;
   const covers = houses.map((house) => coverAt(house, position.level ?? 0, cellUnder(house.place, position)));
   return covers.find((cover) => cover === "closed") ?? covers.find((cover) => cover === "frail") ?? covers.find((cover) => cover) ?? null;
+}
+/** Czy gracz jest w zamkniętym, murowanym pokoju. */
+export function inBrickHouse(state: GameState): boolean {
+  const { position, houses } = state;
+  return position !== null && houseCover(state) === "closed" && houses.some((house) => madeOf(house, `floor${position.level ?? 0}:${cellUnder(house.place, position)}`) === "brick");
 }
 /** Kajuta tratwy, którą płynie gracz, albo stojącej obok na brzegu. */
 export const cabinNearby = (state: GameState) => state.boats.some((boat, index) => (state.sailing !== null ? index === state.sailing && !state.dive : isNear(state, boat)) && hasCabin(boat));
