@@ -151,8 +151,8 @@ test("śpiącą postać widać, zdrowie wraca po trochu, a wstać można w każd
   await expect(page.locator("#sleep")).toBeHidden();
   const health = async () => parseInt((await page.locator("#health").innerText()).replace(/\D+/, ""));
   await expect.poll(health, { timeout: 60_000 }).toBeGreaterThanOrEqual(22);
-  // Zegar biegnie przez sen szybciej niż zwykle.
-  expect(await clock(page)).toBeGreaterThanOrEqual(from + 25);
+  // Zegar biegnie przez sen szybciej niż zwykle: zdrowie wróciło w pół godziny gry. Na ekranie dogania ją z małym opóźnieniem.
+  await expect.poll(() => clock(page), { timeout: 3000 }).toBeGreaterThanOrEqual(from + 25);
   expect(await position(page)).toEqual(lying);
   expect((await page.locator("#action").boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.screenshot({ path: `test-results/sen-${info.project.name}.png` });
