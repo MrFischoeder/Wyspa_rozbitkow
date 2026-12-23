@@ -3,7 +3,9 @@ import type { LockId } from "../game/data/locks";
 import type { SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
 import { createGate, createGenerator, createHatchLid, createLiftCage, createShaftLadder, createSwitch } from "../models/machines";
+import { paintMurals } from "../models/murals";
 import { descents, DOORWAY, FLOOR, RAMP, TILE, type Cell, type Interior } from "./interior";
+import { hasWall, placeMurals, SHEET, sides, wallPoint } from "./murals";
 import { createNoise } from "./noise";
 import { palette } from "./palette";
 
@@ -30,7 +32,7 @@ const DUSK = 5;
 
 /** Ściany, podłoga i sufit jako jedna siatka. Trójkąty widać tylko od środka, więc kamera za ścianą nic nie zasłania. */
 export function createInteriorMesh(placed: Interior): InteriorView {
-  const { size, isOpen, isMaze, annex, stairs, bounds, tunnel, basement, gates, center, kind, height, door } = placed.local, look = looks[kind], sill = placed.local.heightAt(door.x, door.z);
+  const { size, isMaze, annex, stairs, bounds, tunnel, basement, gates, center, kind, height, door } = placed.local, look = looks[kind], sill = placed.local.heightAt(door.x, door.z);
   const rng = createRng(placed.seed + 5), noise = [1, 2, 3].map((n) => createNoise(placed.seed + n * 101));
   const positions: number[] = [], colors: number[] = [], color = new Color(), other = new Color();
   type Vertex = [number, number, number];
@@ -70,13 +72,11 @@ export function createInteriorMesh(placed: Interior): InteriorView {
       if (!treads) quad([floor(l, n), floor(l, n + 1), floor(l + 1, n + 1), floor(l + 1, n)], look.floor, look.floorAlt, kind === "fort" ? s % 2 : rng() * 0.7);
       quad([top(l, n), top(l + 1, n), top(l + 1, n + 1), top(l, n + 1)], look.ceiling, look.ceiling, 0);
     }
-    for (const [di, dj] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
-      if (isOpen(i + di, j + dj) || (dj === 0 && shafts.some(({ cell }) => cell.i === i + di && cell.j === j))) continue;
-      // Kierunek wzdłuż ściany dobrany tak, żeby przód był od strony korytarza.
-      const px = x + di * half, pz = z + dj * half, ax = -dj, az = di;
+    for (const side of sides) {
+      if (!hasWall(placed.local, cell, side)) continue;
       for (let s = 0; s < TILE; s++) for (let row = 0; row < rows; row++) {
         const from = -half + s, low = row / rows, high = (row + 1) / rows;
-        const at = (along: number, up: number): Vertex => { const u = px + ax * along, v = pz + az * along, { floor, ceiling } = bounds({ i, j }, u, v); return [u, floor + (ceiling - floor) * up, v]; };
+        const at = (along: number, up: number) => wallPoint(placed.local, cell, side, along, up);
         const [base, alt] = row === 0 ? [look.low, look.wall] : [look.wall, look.wallAlt];
         quad([at(from, low), at(from + 1, low), at(from + 1, high), at(from, high)], base, alt, block());
       }
@@ -118,13 +118,33 @@ export function createInteriorMesh(placed: Interior): InteriorView {
   geometry.setAttribute("color", new BufferAttribute(new Float32Array([...tail[1], ...colors]), 3));
   geometry.computeVertexNormals();
   const dusk = { value: 0 }, material = new MeshLambertMaterial({ vertexColors: true });
-  material.onBeforeCompile = (shader) => {
+  const dim: MeshLambertMaterial["onBeforeCompile"] = (shader) => {
     shader.uniforms.uDay = dusk;
     shader.vertexShader = `uniform float uDay;\n${shader.vertexShader}`.replace("#include <color_vertex>", `#include <color_vertex>
       float inward = distance(position, vec3(${[door.x, sill + 1, door.z].map((v) => v.toFixed(3)).join(", ")}));
       vColor.rgb *= mix(1.0 + 4.0 * exp(-inward / 3.0), exp(-inward / ${DUSK.toFixed(1)}), uDay);`);
   };
+  material.onBeforeCompile = dim;
   material.customProgramCacheKey = () => `interior${placed.site}`;
+  // Malowidła leżą na tych samych punktach co ściany, więc przylegają do nich także tam, gdzie skała jest krzywa.
+  const murals = placeMurals(placed), spots: number[] = [], sheet: number[] = [];
+  let onStairs = 0;
+  murals.all.forEach(({ cell, side, from, motif: { u, v, width, height: tall, up } }, index) => {
+    if (index === murals.stairs) onStairs = spots.length / 3;
+    for (let s = 0; s < width; s++) for (let row = 0; row < tall; row++) {
+      const corner = (a: number, b: number) => ({ at: bend(wallPoint(placed.local, cell, side, from + s + a, (up + row + b) / rows)), uv: [(u + s + a) / SHEET, 1 - (v + tall - row - b) / SHEET] as const });
+      const [a, b, c, d] = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
+      for (const one of [a, b, c, a, c, d]) { spots.push(one.at[0] - side[0] * 0.012, one.at[1], one.at[2] - side[1] * 0.012); sheet.push(...one.uv); }
+    }
+  });
+  const painted = new BufferGeometry(), paint = paintMurals(kind);
+  painted.setAttribute("position", new BufferAttribute(new Float32Array(spots), 3));
+  painted.setAttribute("uv", new BufferAttribute(new Float32Array(sheet), 2));
+  painted.setAttribute("color", new BufferAttribute(new Float32Array(spots.length).fill(1), 3));
+  painted.computeVertexNormals();
+  const pigment = new MeshLambertMaterial({ map: paint, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), pictures = new Mesh(painted, pigment);
+  pigment.onBeforeCompile = dim;
+  pigment.customProgramCacheKey = () => `murals${placed.site}`;
   // Głęboko pod ziemią powierzchni się nie rysuje, a dzień w drzwiach widać z daleka, więc nie znika w ciemności.
   const day = new Mesh(new PlaneGeometry(DOORWAY.half * 2, 3.2), new MeshBasicMaterial({ color: palette.skyHorizon, fog: false }));
   day.position.set(door.x, sill + 1.6, door.z);
@@ -132,7 +152,7 @@ export function createInteriorMesh(placed: Interior): InteriorView {
   // Z zewnątrz korytarz kończy się ciemnością, bo labiryntu się wtedy nie rysuje.
   const dark = new Mesh(new PlaneGeometry(TILE + 2, height + 2), new MeshBasicMaterial({ color: palette.darkness, fog: false }));
   dark.position.set(door.x, sill - descents[kind].drop + height / 2, door.z - stairs.length * TILE);
-  const group = new Group().add(new Mesh(geometry, material), day, dark), { spot } = placed;
+  const group = new Group().add(new Mesh(geometry, material), day, dark, pictures), { spot } = placed;
   group.position.set(spot.x, spot.y, spot.z);
   group.rotation.y = spot.turn;
   if (tunnel) {
@@ -155,7 +175,7 @@ export function createInteriorMesh(placed: Interior): InteriorView {
     leaf.position.x = TILE / 2;
     return { lock, turn, hinge: hinge.add(leaf) };
   });
-  const wet = group.children[3], cage = new Group(), lid = new Group(), machines = new Group(), glow = new MeshBasicMaterial({ color: palette.redEyes });
+  const wet = tunnel && group.children[4], cage = new Group(), lid = new Group(), machines = new Group(), glow = new MeshBasicMaterial({ color: palette.redEyes });
   if (basement) {
     const { lift, hatch, generator, drop } = basement, steel = new MeshLambertMaterial({ vertexColors: true }), put = (model: BufferGeometry, x: number, y: number, z: number, turn = 0, into: Group = machines) => { const mesh = new Mesh(model, steel); mesh.position.set(x, y, z); mesh.rotation.y = turn; into.add(mesh); };
     put(createGenerator(), generator.x, FLOOR, generator.z);
@@ -180,10 +200,12 @@ export function createInteriorMesh(placed: Interior): InteriorView {
     update(now, outside, sky) {
       dusk.value = now;
       geometry.setDrawRange(0, outside ? shell + front : Infinity);
+      painted.setDrawRange(0, outside ? onStairs : Infinity);
+      pictures.visible = !outside || onStairs > 0;
       day.visible = now <= 0;
       (day.material as MeshBasicMaterial).color.copy(bright).multiply(sky);
       dark.visible = outside;
-      if (wet && tunnel) wet.visible = !outside;
+      if (wet) wet.visible = !outside;
       machines.visible = !outside;
       for (const { hinge } of doorsOf) hinge.visible = !outside;
     },
@@ -193,6 +215,6 @@ export function createInteriorMesh(placed: Interior): InteriorView {
       glow.color.set(powered ? palette.ghostEyes : palette.redEyes);
       lid.visible = !unbolted;
     },
-    dispose() { group.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); (o.material as MeshLambertMaterial).dispose(); } }); },
+    dispose() { paint.dispose(); group.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); (o.material as MeshLambertMaterial).dispose(); } }); },
   };
 }

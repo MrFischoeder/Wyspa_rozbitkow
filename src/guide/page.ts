@@ -176,7 +176,7 @@ function undergrounds(atlas: Atlas): string {
   const about: Record<SiteKind, string> = {
     cave: "Wchodzi się prosto z powierzchni.", temple: "Drzwi są na szczycie piramidy, a schody prowadzą w głąb.",
     fort: `Lochy dzielą dwie bramy. ${locks[0]!.key} leży w gnieździe dzików, a ${low(locks[1]!.key)} za pierwszą bramą. Od środka bramę otwiera rygiel, więc nie da się tam utknąć.`,
-    bunker: "Ma dwa poziomy. Winda rusza po włączeniu generatora, a kanister paliwa leży obok niego. Drabina działa dopiero po odryglowaniu włazu od dołu.",
+    bunker: "Ma dwa poziomy. Winda rusza po włączeniu generatora, a kanister paliwa leży obok niego. Drabina działa dopiero po odryglowaniu włazu od dołu. Nazwy tych urządzeń są wymalowane na ścianach obok.",
   };
   return `${each(keys(siteIcon), (kind) => `<h3>${siteIcon[kind]} ${{ cave: "Jaskinie", temple: "Świątynie", fort: "Forty", bunker: "Bunkry" }[kind]}</h3><p>${about[kind]}</p>${table(["Miejsce", "Gdzie", "Łupy", "Kto tam mieszka"], sites.flatMap((site, id) => {
     if (site.kind !== kind) return [];

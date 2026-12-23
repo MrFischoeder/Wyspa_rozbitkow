@@ -18,6 +18,7 @@ import { createUnderwater } from "../src/world/underwater";
 import { spawnInside } from "../src/world/creatures";
 import { doorwaysOf, interiorBelow } from "../src/world/doors";
 import { createInterior, furnish } from "../src/world/interior";
+import { placeMurals } from "../src/world/murals";
 
 import { couple } from "../src/game/coupling";
 import { finished, raftTemplates, setDeck, toggleTop, traitsOf } from "../src/game/raftPlan";
@@ -1793,5 +1794,15 @@ test("poradnik ma mapę, wyszukiwarkę i mieści się na ekranie", async ({ page
   const wide = await page.evaluate(() => [...document.querySelectorAll("main *")].filter((one) => !one.closest(".scroll") && one.getBoundingClientRect().right > innerWidth + 1).length);
   expect(wide).toBe(0);
   await page.screenshot({ path: `test-results/poradnik-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});
+
+test("zdobienia: malowidła i napisy w podziemiach rysują się bez błędów", async ({ page }, info) => {
+  const errors = collectErrors(page);
+  for (const [site, name] of [[1, "swiatynia"], [3, "bunkier"]] as const) {
+    const inside = createInterior(7, site), { cell, side } = placeMurals(inside).all.find(({ cell, motif }) => inside.local.isMaze(cell.i, cell.j) && !motif.band)!, spot = inside.local.center(cell);
+    await open(page, `&miejsce=${site}&x=${spot.x}&z=${spot.z}&kat=${(Math.atan2(-side[0], -side[1]) * 180) / Math.PI}&spokoj`);
+    await page.screenshot({ path: `test-results/zdobienia-${name}-${info.project.name}.png` });
+  }
   expect(errors).toEqual([]);
 });
