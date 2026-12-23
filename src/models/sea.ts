@@ -55,6 +55,22 @@ export const createShark = (): BufferGeometry => merge([
   part(new BoxGeometry(0.36, 0.05, 0.16), palette.rubber, { at: [0, -0.24, 1.04] }),
 ]);
 
+/** Długa, srebrna i zębata. */
+export const createBarracuda = (): BufferGeometry => merge([
+  part(new OctahedronGeometry(0.2, 1), palette.barracuda, { scale: [0.6, 0.85, 4.2] }), part(new OctahedronGeometry(0.17, 1), palette.barracudaDark, { at: [0, 0.05, -0.05], scale: [0.55, 0.8, 4.2] }),
+  part(new ConeGeometry(0.09, 0.42, 5), palette.barracuda, { at: [0, -0.02, 0.92], rotate: [Math.PI / 2, 0, 0] }), part(new BoxGeometry(0.1, 0.03, 0.3), palette.tusk, { at: [0, -0.05, 0.86] }),
+  ...[-1, 1].flatMap((side) => [part(new IcosahedronGeometry(0.035, 0), palette.nightEyes, { at: [side * 0.09, 0.05, 0.68] }), part(new ConeGeometry(0.13, 0.4, 3), palette.barracudaDark, { at: [0, side * 0.16, -0.95], rotate: [side > 0 ? -0.8 : -2.3, 0, 0], scale: [0.18, 1, 1] })]),
+  ...[0.1, -0.5].map((z) => part(new ConeGeometry(0.1, 0.24, 3), palette.barracudaDark, { at: [0, 0.2, z], rotate: [-0.5, 0, 0], scale: [0.18, 1, 1] })),
+]);
+
+/** Murena wychylona z nory: wygięta szyja i otwarta paszcza. */
+export const createMoray = (): BufferGeometry => merge([
+  part(roughen(new IcosahedronGeometry(0.62, 1), 0.16, 9), palette.rockDark, { at: [0, 0.12, -0.45], scale: [1.2, 0.75, 0.9] }), part(new CylinderGeometry(0.2, 0.2, 0.08, 7), palette.darkness, { at: [0, 0.42, 0.05], rotate: [1, 0, 0] }),
+  ...[[0.42, 0.05, 0.9], [0.68, 0.24, 0.5], [0.86, 0.5, 1.1]].map(([y, z, tilt], i) => part(new CylinderGeometry(0.13 - i * 0.008, 0.14 - i * 0.008, 0.42, 7), palette.moray, { at: [0, y!, z!], rotate: [tilt!, 0, 0] })),
+  part(new IcosahedronGeometry(0.17, 1), palette.moray, { at: [0, 0.96, 0.74], scale: [0.8, 0.85, 1.1] }), part(new BoxGeometry(0.16, 0.06, 0.34), palette.moray, { at: [0, 1.02, 0.96], rotate: [-0.3, 0, 0] }), part(new BoxGeometry(0.15, 0.05, 0.3), palette.moray, { at: [0, 0.86, 0.92], rotate: [0.35, 0, 0] }),
+  ...[-1, 1].flatMap((side) => [part(new IcosahedronGeometry(0.035, 0), palette.foam, { at: [side * 0.12, 1.04, 0.82] }), part(new ConeGeometry(0.018, 0.09, 4), palette.tusk, { at: [side * 0.05, 0.97, 1.07], rotate: [Math.PI, 0, 0] }), part(new IcosahedronGeometry(0.05, 0), palette.moraySpot, { at: [side * 0.11, 0.7, 0.3] }), part(new IcosahedronGeometry(0.045, 0), palette.moraySpot, { at: [side * 0.1, 0.52, 0.16] })]),
+]);
+
 export const createJellyfish = (): BufferGeometry => merge([
   part(new SphereGeometry(0.46, 9, 4, 0, Math.PI * 2, 0, Math.PI / 2), palette.jelly, { at: [0, 0.1, 0], scale: [1, 0.85, 1] }),
   part(new CylinderGeometry(0.45, 0.3, 0.1, 9), palette.jellyLight, { at: [0, 0.07, 0] }),

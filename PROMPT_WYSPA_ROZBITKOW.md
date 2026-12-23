@@ -382,7 +382,7 @@ Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
 2. Groźne stworzenie najpierw ostrzega (stoi i patrzy), potem goni, bierze zamach i dopiero wtedy rani, więc da się odskoczyć albo uciec. Szybko się męczy. Do ogniska, lampy i domu nie podejdzie.
 3. Duży przycisk zmienia się wtedy w „Uderz”. Siła ciosu zależy od tego, co gracz trzyma: włócznia, siekiera, nóż albo pięść. Pokonane zwierzę daje mięso, a potwór czasem materiał. Zwierzęta wracają po 25 dniach, więc polowanie to jednorazowy zapas za ryzyko, a nie stałe jedzenie.
 4. Na plaży, na której zaczyna się gra, nic nie atakuje, a w Grocie Rozbitków jest mniej potworów. Nocne ataki z v0.8.0 zostają.
-5. **Morze (następne).** Rekiny przy pływaniu wpław, groźne i niegroźne stworzenia pod wodą, delfiny przy tratwie.
+5. **Morze (v0.33.0, zrobione).** Kto płynie wpław dalej niż 14 m od brzegu, wokół tego po kilku sekundach krąży rekin. Najpierw widać płetwę, więc jest czas zawrócić. Na płyciznę i na tratwę nie wejdzie. Przy wrakach doszły barakudy i mureny, a z niegroźnych manty i żółwie morskie. Obok płynącej tratwy czasem skaczą delfiny.
 
 ### Następne zmiany (decyzja właściciela, po v0.31.0, w tej kolejności)
 

@@ -31,7 +31,7 @@ const SWIM_SPEED = 3.2;
 const CLIMB_SPEED = 2.4;
 const GRASP = 2.6;
 /** Z tak bliska parzy meduza i gryzie rekin. */
-const STING: Partial<Record<HazardKind, number>> = { jellyfish: 1.15, shark: 1.9 };
+const STING: Partial<Record<HazardKind, number>> = { jellyfish: 1.15, shark: 1.9, barracuda: 1.3, moray: 1.5 };
 
 export interface Underwater extends Ground {
   place: "dive";
@@ -125,13 +125,13 @@ function planOf(kind: WreckKind, depth: number): Plan {
 }
 
 /** Co leży w kolejnych wrakach. Skarb jest w najdalszym miejscu. */
-export const cargo: readonly { treasure: NodeKind; loot: readonly NodeKind[]; jellyfish: number; sharks: number }[] = [
-  { treasure: "goldChest", loot: ["sailRoll", "barrel", "timber", "crate", "barrel"], jellyfish: 3, sharks: 0 },
-  { treasure: "goldChest", loot: ["timber", "timber", "sailRoll", "crate", "barrel"], jellyfish: 5, sharks: 0 },
-  { treasure: "airRack", loot: ["airRack", "crate", "airRack", "crate", "barrel", "crate"], jellyfish: 6, sharks: 0 },
-  { treasure: "divingGear", loot: ["airRack", "crate", "airRack", "barrel", "goldChest", "crate"], jellyfish: 5, sharks: 1 },
-  { treasure: "goldChest", loot: ["goldChest", "timber", "strongbox", "sailRoll", "airRack", "timber"], jellyfish: 6, sharks: 1 },
-  { treasure: "goldChest", loot: ["airRack", "goldChest", "crate", "airRack", "crate"], jellyfish: 6, sharks: 2 },
+export const cargo: readonly { treasure: NodeKind; loot: readonly NodeKind[]; jellyfish: number; sharks: number; barracudas: number; morays: number }[] = [
+  { treasure: "goldChest", loot: ["sailRoll", "barrel", "timber", "crate", "barrel"], jellyfish: 3, sharks: 0, barracudas: 0, morays: 1 },
+  { treasure: "goldChest", loot: ["timber", "timber", "sailRoll", "crate", "barrel"], jellyfish: 5, sharks: 0, barracudas: 1, morays: 1 },
+  { treasure: "airRack", loot: ["airRack", "crate", "airRack", "crate", "barrel", "crate"], jellyfish: 6, sharks: 0, barracudas: 2, morays: 2 },
+  { treasure: "divingGear", loot: ["airRack", "crate", "airRack", "barrel", "goldChest", "crate"], jellyfish: 5, sharks: 1, barracudas: 2, morays: 2 },
+  { treasure: "goldChest", loot: ["goldChest", "timber", "strongbox", "sailRoll", "airRack", "timber"], jellyfish: 6, sharks: 1, barracudas: 3, morays: 2 },
+  { treasure: "goldChest", loot: ["airRack", "goldChest", "crate", "airRack", "crate"], jellyfish: 6, sharks: 2, barracudas: 3, morays: 3 },
 ];
 
 export function createUnderwater(seed: number, wreck: number): Underwater {
@@ -151,7 +151,7 @@ export function createUnderwater(seed: number, wreck: number): Underwater {
 
   const items: FieldItem[] = [];
   const add = (item: ItemKind, p: Point3, scale: number, radius: number, turn = rng() * Math.PI * 2) => { items.push({ id: items.length, kind: item, x: p.x, y: p.y, z: p.z, scale, turn, tint: rng(), radius: radius * scale }); };
-  const { treasure, loot, jellyfish, sharks } = cargo[wreck]!;
+  const { treasure, loot, jellyfish, sharks, barracudas, morays } = cargo[wreck]!;
   add(treasure, place(plan.treasure), 1, 0, Math.PI / 2);
   loot.forEach((one, i) => add(one, place(plan.slots[i]!), 1, 0));
   /** Wolne miejsce na dnie obok wraku. */
@@ -172,6 +172,9 @@ export function createUnderwater(seed: number, wreck: number): Underwater {
   for (let i = 0; i < sharks; i++) add("shark", { x: center.x, y: -depth + 2.6 + i * 2.2, z: center.z }, 1, 0, i * Math.PI);
   for (let i = 0; i < 70; i++) add("kelp", bottom(0.8), 0.7 + rng() * 0.9, 0);
   for (let i = 0; i < 60; i++) add("coral", bottom(0.6), 0.6 + rng() * 0.8, 0);
+  // Na końcu, żeby wcześniejsze rzeczy zachowały numery z zapisów. Barakudy krążą w toni, a mureny siedzą w norach na dnie.
+  for (let i = 0; i < barracudas; i++) { const p = bottom(8); add("barracuda", { ...p, y: Math.min(-3.5, p.y + 2.5 + rng() * (depth - 7)) }, 1, 0); }
+  for (let i = 0; i < morays; i++) add("moray", bottom(1.8), 1, 0);
 
   return {
     place: "dive", seed, wreck, kind, depth, center, length, width, boxes, items, heightAt,
@@ -194,6 +197,12 @@ export function whereIs(item: FieldItem, sea: Underwater, time: number): Point3 
     const { length, width } = sea, a = item.turn + time * 0.26, rx = length / 2 + 5, rz = width / 2 + 5;
     return { x: item.x + Math.cos(a) * rx, y: item.y + Math.sin(a * 2) * 1.2, z: item.z + Math.sin(a) * rz, heading: Math.atan2(-Math.sin(a) * rx, Math.cos(a) * rz) };
   }
+  if (item.kind === "barracuda") {
+    const a = item.turn + time * 0.62, r = 5.5;
+    return { x: item.x + Math.cos(a) * r, y: item.y + Math.sin(a * 3) * 0.5, z: item.z + Math.sin(a) * r, heading: Math.atan2(-Math.sin(a), Math.cos(a)) };
+  }
+  // Murena co jakiś czas wychyla się i chowa.
+  if (item.kind === "moray") return { x: item.x, y: item.y + 0.1 + Math.sin(time * 0.7 + item.turn) * 0.16, z: item.z, heading: item.turn + Math.sin(time * 0.5 + item.turn) * 0.5 };
   return { x: item.x + Math.sin(time * 0.3 + item.turn) * 0.5, y: item.y + Math.sin(time * 0.8 + item.turn) * 0.45, z: item.z + Math.cos(time * 0.24 + item.turn) * 0.5, heading: item.turn };
 }
 

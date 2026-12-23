@@ -3,6 +3,7 @@ import type { CreatureId } from "../game/data/creatures";
 import { palette as c } from "../world/palette";
 import { boarBody, pantherBody } from "./animals";
 import { merge, part, type Placement } from "./mesh";
+import { createShark } from "./sea";
 
 // Każde stworzenie to jedna siatka zwrócona w stronę +z. Atrybut `limb` mówi, wokół czego i jak mocno macha dana część,
 // więc nogi i skrzydła rusza karta graficzna, a cały gatunek rysuje się za jednym razem. `glow` to świecenie w ciemności.
@@ -137,7 +138,26 @@ const giantSpider = () => merge([
   }).flat()),
 ]);
 
+const dolphin = () => merge([
+  ball(c.dolphin, 0.34, [0, 0, 0], [0.85, 0.9, 2.7]), ball(c.dolphinBelly, 0.3, [0, -0.08, 0.08], [0.8, 0.8, 2.5]), ball(c.dolphin, 0.23, [0, 0.05, 0.82], [0.95, 0.95, 1.1]), cone(c.dolphin, 0.1, 0.42, { at: [0, -0.03, 1.2], rotate: [Math.PI / 2, 0, 0] }, undefined, 5),
+  cone(c.dolphin, 0.2, 0.42, { at: [0, 0.42, -0.08], rotate: [-0.6, 0, 0], scale: [0.25, 1, 1] }), ...eyes(c.eyeDark, 0.19, 0.06, 0.95, 0.03),
+  ...both((side) => [cone(c.dolphin, 0.14, 0.5, { at: [side * 0.36, -0.16, 0.35], rotate: [-0.5, 0, side * -2.1], scale: [1, 1, 0.25] }), box(c.dolphin, [0.36, 0.05, 0.24], [side * 0.18, 0, -1.02], [0, side * 0.5, 0], { a: 0, b: -0.7, swing: 0.4 })]).flat(),
+]);
+
+const manta = () => merge([
+  ball(c.manta, 0.5, [0, 0, 0], [0.95, 0.34, 1.35]), ball(c.mantaBelly, 0.45, [0, -0.06, 0], [0.9, 0.3, 1.25]), rod(c.manta, 0.05, 0.012, 1.5, [0, 0, -1.3], [Math.PI / 2, 0, 0]),
+  ...both((side) => { const wing = { a: side * 0.3, b: 0, swing: side * 0.45, wing: true }; return [box(c.manta, [0.8, 0.07, 0.95], [side * 0.72, 0, -0.02], [0, side * 0.28, 0], wing), box(c.manta, [0.62, 0.05, 0.5], [side * 1.3, 0, -0.18], [0, side * 0.5, 0], wing), box(c.manta, [0.1, 0.07, 0.4], [side * 0.27, -0.02, 0.74], [0, -side * 0.25, 0]), ball(c.foam, 0.035, [side * 0.44, 0.06, 0.45], 1, 0)]; }).flat(),
+]);
+
+const seaTurtle = () => merge([
+  moving(part(new SphereGeometry(0.5, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2), c.seaTurtleShell, { scale: [0.95, 0.55, 1.25] })), rod(c.monitorLight, 0.48, 0.36, 0.14, [0, -0.05, 0], [0, 0, 0], undefined, 9),
+  ...[[0, 0.1], [0, -0.28], [0.22, -0.08], [-0.22, -0.08], [0.18, 0.28], [-0.18, 0.28]].map(([x, z]) => box(c.turtleShell, [0.17, 0.04, 0.24], [x!, 0.275 - Math.hypot(x!, z!) * 0.22, z!], [z! * 0.5, 0.3, -x! * 0.8])),
+  ball(c.seaTurtle, 0.16, [0, 0.02, 0.76], [0.85, 0.8, 1.2]), ...eyes(c.eyeDark, 0.12, 0.06, 0.84, 0.03),
+  ...both((side) => { const flipper = { a: side * 0.35, b: 0, swing: side * 0.7, wing: true }; return [box(c.seaTurtle, [0.75, 0.05, 0.24], [side * 0.72, 0, 0.26], [0, side * 0.55, 0], flipper), box(c.seaTurtle, [0.3, 0.05, 0.2], [side * 0.42, -0.02, -0.52], [0, side * -0.7, 0], { ...flipper, swing: side * -0.3 })]; }).flat(),
+]);
+
 export const creatureModels: Record<CreatureId, () => BufferGeometry> = {
   wildBoar: boar, jaguar, crocodile: () => reptile(c.crocodile, c.crocodileLight, true), monitor: () => reptile(c.monitor, c.monitorLight, false),
   crab, turtle, parrot, capybara, monkey, skeleton, zombie, mummy, bat, giantSpider,
+  reefShark: () => moving(createShark()), dolphin, manta, seaTurtle,
 };

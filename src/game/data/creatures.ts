@@ -9,7 +9,9 @@ export type CreatureId =
   // Niegroźne.
   | "crab" | "turtle" | "parrot" | "capybara" | "monkey"
   // Potwory z podziemi.
-  | "skeleton" | "zombie" | "mummy" | "bat" | "giantSpider";
+  | "skeleton" | "zombie" | "mummy" | "bat" | "giantSpider"
+  // Morze: rekin poluje na pływających wpław, reszta jest niegroźna.
+  | "reefShark" | "dolphin" | "manta" | "seaTurtle";
 
 /** To, co mają tylko stworzenia, które atakują gracza. */
 export interface Threat {
@@ -41,6 +43,7 @@ export interface Creature {
   shy?: number;
   /** Lata albo zrywa się do lotu. */
   flies?: true;
+  swims?: true;
   /** Brak oznacza stworzenie bezpieczne dla gracza. */
   threat?: Threat;
 }
@@ -60,6 +63,10 @@ export const creatures: Record<CreatureId, Creature> = {
   mummy: { name: "Mumia", icon: "🧻", pace: 0.4, threat: { health: 95, minDamage: 10, maxDamage: 17, sight: 9, chase: 2.6, stamina: 24, reach: 1.8, message: "Mumia zacisnęła na tobie bandaże!", loot: [{ id: "canvas", chance: 70 }], returnDays: 8 } },
   bat: { name: "Wielki nietoperz", icon: "🦇", pace: 1.6, flies: true, threat: { health: 14, minDamage: 3, maxDamage: 6, sight: 9, chase: 4.6, stamina: 6, reach: 1.4, message: "Ugryzł cię nietoperz!", loot: [], returnDays: 5 } },
   giantSpider: { name: "Pająk olbrzym", icon: "🕷️", pace: 0.8, threat: { health: 55, minDamage: 8, maxDamage: 14, sight: 8, chase: 3.8, stamina: 7, reach: 2.2, message: "Pająk olbrzym wbił w ciebie kły!", loot: [{ id: "twine", chance: 60 }], returnDays: 8 } },
+  reefShark: { name: "Rekin", icon: "🦈", pace: 2.2, swims: true, threat: { health: 90, minDamage: 13, maxDamage: 21, sight: 30, chase: 5.2, stamina: 8, reach: 2.2, message: "Ugryzł cię rekin!", loot: [], returnDays: 25 } },
+  dolphin: { name: "Delfin", icon: "🐬", pace: 4, swims: true },
+  manta: { name: "Manta", icon: "🌊", pace: 1.2, swims: true },
+  seaTurtle: { name: "Żółw morski", icon: "🐢", pace: 0.8, swims: true },
 };
 
 /** Gołe pięści. Siłę broni podaje `strike` w `items.ts`. */

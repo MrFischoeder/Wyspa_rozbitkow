@@ -44,6 +44,7 @@ export function createCreatureView(): CreatureView {
       const mesh = new InstancedMesh(geometry, skin, MOST);
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.frustumCulled = false;
+      mesh.count = 0;
       flocks.set(kind, (flock = { mesh, gait }));
       object.add(mesh);
     }
@@ -57,20 +58,21 @@ export function createCreatureView(): CreatureView {
       for (const one of animals) {
         const { kind } = one.spawn, { mesh, gait } = flockOf(kind), i = mesh.count;
         if (i >= MOST) continue;
-        const ground = heightOf(one), { flies } = creatures[kind], fast = Math.min(1, one.speed / 2.5), dying = one.mood === "dead" ? Math.min(1, one.time / 0.6) : 0;
-        const bob = still ? 0 : flies && one.lift > 0.1 ? Math.sin(now * 3 + one.spawn.id) * 0.12 : Math.abs(Math.sin(one.stride)) * 0.05 * fast + (one.speed === 0 ? Math.sin(now * 1.8 + one.spawn.id) * 0.008 : 0);
+        const ground = one.y ?? heightOf(one), { flies, swims } = creatures[kind], fast = Math.min(1, one.speed / 2.5), dying = one.mood === "dead" ? Math.min(1, one.time / 0.6) : 0;
+        const bob = still || one.y !== undefined ? 0 : flies && one.lift > 0.1 ? Math.sin(now * 3 + one.spawn.id) * 0.12 : Math.abs(Math.sin(one.stride)) * 0.05 * fast + (one.speed === 0 ? Math.sin(now * 1.8 + one.spawn.id) * 0.008 : 0);
         // Zamach: najpierw cofnięcie, potem rzut do przodu.
         const swing = one.mood === "lunge" ? one.time / PACE.lunge : 0, thrust = still ? 0 : swing < 0.6 ? -swing * 0.35 : (swing - 0.6) * 1.9;
         helper.position.set(one.x + Math.sin(one.heading) * thrust, ground + one.lift * (1 - dying) + bob + dying * 0.12 - Math.max(0, one.mood === "dead" ? one.time - PACE.dead + 0.9 : 0) * 0.6, one.z + Math.cos(one.heading) * thrust);
         // Pokonane przewraca się na bok i po chwili znika pod ziemią. Szkielet i mumia padają na twarz.
-        helper.rotation.set(one.mood === "alert" && !still ? -0.12 : swing > 0.6 ? 0.2 : 0, one.heading, dying * (Math.PI / 2) * (one.spawn.id % 2 ? 1 : -1), "YXZ");
-        helper.scale.setScalar(1);
+        helper.rotation.set(one.mood === "alert" && !still ? -0.12 : swing > 0.6 ? 0.2 : -(one.pitch ?? 0) - (one.y !== undefined && one.mood === "chase" ? 0.12 : 0), one.heading, dying * (Math.PI / 2) * (one.spawn.id % 2 ? 1 : -1), "YXZ");
+        helper.scale.setScalar(kind === "reefShark" ? 1.55 : kind === "dolphin" ? 1.25 : 1);
         helper.updateMatrix();
         mesh.setMatrixAt(i, helper.matrix);
         const wings = flies && one.lift > 0.1 && !still;
-        gait.setXYZ(i, wings ? now * 15 + one.spawn.id : one.stride, dying ? 0 : wings ? 0.8 : flies ? 0 : Math.min(1, one.speed / 0.8), one.hurt);
+        if (swims) gait.setXYZ(i, now * (kind === "dolphin" ? 9 : 2.6) + one.spawn.id, still ? 0 : 1, one.hurt);
+        else gait.setXYZ(i, wings ? now * 15 + one.spawn.id : one.stride, dying ? 0 : wings ? 0.8 : flies ? 0 : Math.min(1, one.speed / 0.8), one.hurt);
         mesh.count++;
-        if (shade.count < 60 && !dying && !one.level) {
+        if (shade.count < 60 && !dying && !one.level && one.y === undefined) {
           helper.position.set(one.x, ground + 0.06, one.z);
           helper.rotation.set(0, 0, 0);
           helper.scale.setScalar(kind === "crab" || kind === "parrot" ? 0.5 : kind === "crocodile" ? 1.9 : kind === "wildBoar" || kind === "jaguar" || kind === "giantSpider" ? 1.5 : 1);

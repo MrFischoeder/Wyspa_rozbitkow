@@ -31,6 +31,9 @@ export interface Animal extends Position {
   stamina: number;
   /** Gaśnie od 1 do 0 po ciosie gracza. */
   hurt: number;
+  /** Dla morskich: wysokość środka ciała i pochylenie przodu w górę. */
+  y?: number;
+  pitch?: number;
 }
 
 export interface Surroundings {
@@ -68,7 +71,7 @@ export interface Herd {
   add(spawns: readonly Spawn[]): void;
 }
 
-const wake = (spawn: Spawn): Animal => ({
+export const wake = (spawn: Spawn): Animal => ({
   spawn, x: spawn.x, z: spawn.z, mood: "calm", time: 0, heading: (spawn.id * 2.4) % 6.28, stride: spawn.id, speed: 0,
   lift: spawn.kind === "bat" ? 1.5 : 0, goal: null, rest: (spawn.id % 5) * 0.7, stamina: creatures[spawn.kind].threat?.stamina ?? 0, hurt: 0,
 });

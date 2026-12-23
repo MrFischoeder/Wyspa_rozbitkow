@@ -29,6 +29,8 @@ import { creatures, FIGHT, type CreatureId } from "./game/data/creatures";
 import { hitCreature, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
 import { isLit } from "./game/power";
 import { createHerd, SPAWN_NEAR, spawnInside, spawnLand, type Animal, type Herd, type Spawn } from "./world/creatures";
+import { createSeaLife, visitorsOf } from "./world/seaLife";
+import { waterTime, waveAt } from "./world/water";
 import type { AnimalId } from "./game/data/animals";
 import { listen } from "./game/radio";
 import { weathers } from "./game/data/weather";
@@ -215,6 +217,8 @@ function start(): void {
   const isDry = (p: Point) => mainland.field.heightAt(p.x, p.z) > 0.2;
   /** Stworzenia na wyspach. Każdy heks dostaje swoje, gdy gracz się zbliży. */
   const wildlife = createHerd(mainland.walker, isDry, state.seed), peopled = new Map<number, Spawn[]>();
+  const seaLife = createSeaLife(state.seed);
+  let visitors: ((time: number) => readonly Animal[]) | null = null;
   let herd: Herd | null = null, struck = -Infinity;
   const beastOf = ({ spawn: { id, kind, zone } }: Animal): Beast => ({ id, kind, ...(zone !== undefined && { zone }) });
   /** Uzgadnia ze stanem gry, kto jest pokonany. */
@@ -236,6 +240,7 @@ function start(): void {
   };
   /** Stworzenia z miejsca, w którym jest teraz gracz. */
   const settleHerd = () => {
+    visitors = world.field.place === "dive" ? visitorsOf(world.field) : null;
     if (world.field.place === "land") herd = wildlife;
     else if (world.field.place === "site") {
       const { field, walker } = world;
@@ -753,6 +758,14 @@ function start(): void {
     view.strike(player, rival);
     if (apply(hitCreature(state, beastOf(rival)))) herd?.stagger(rival, player);
   }
+  /** Kogo widać w tej klatce. */
+  const inSight = (time: number): readonly Animal[] => (visitors ? visitors(time) : world.field.place === "land" ? [...herd!.near(), ...seaLife.near()] : herd?.near() ?? []);
+  /** Rana od stworzenia przerywa pracę i sen. */
+  function maul(kind: CreatureId): void {
+    endJob(false);
+    apply(sufferBite(state, kind));
+    if (dozing) getUp();
+  }
   /** Rusza stworzeniami. Kto dosięgnie gracza, ten go rani i przerywa mu pracę. */
   function stir(dt: number): void {
     if (!herd) return;
@@ -772,11 +785,12 @@ function start(): void {
     });
     for (const one of bites) {
       if (state.status !== "playing") return;
-      endJob(false);
-      const result = sufferBite(state, one.spawn.kind);
-      apply(result);
-      if (dozing) getUp();
+      maul(one.spawn.kind);
     }
+    if (herd !== wildlife) return;
+    const circling = seaLife.threatened();
+    if (seaLife.update(dt, { player, swimming: state.swimming, ship: voyage, shoreAt: isles.shoreAt, waveAt: (x, z) => waveAt(x, z, waterTime.value) })) maul("reefShark");
+    if (!circling && seaLife.threatened()) hud.say("🦈 Płetwa! Rekin krąży wokół ciebie. Płyń do brzegu.");
   }
 
   async function act(): Promise<void> {
@@ -1148,7 +1162,7 @@ function start(): void {
     }
     foe = null;
     if (!resting() && state.status === "playing") stir(dt);
-    view.setCreatures(herd?.near() ?? [], (herd?.hunters() ?? 0) > 0);
+    view.setCreatures(inSight(now / 1000), (herd?.hunters() ?? 0) > 0);
     if (free && !busy) lookAround(now / 1000);
     else {
       view.setTarget(null);
@@ -1163,7 +1177,7 @@ function start(): void {
     }
     document.body.dataset.pos = `${player.x.toFixed(1)},${player.z.toFixed(1)}`;
     document.body.dataset.indoors = String(houseCover(state) !== null);
-    document.body.dataset.beasts = (herd?.near() ?? []).map(({ spawn, mood, x, z }) => `${spawn.kind}:${mood}:${x.toFixed(1)}:${z.toFixed(1)}`).join(" ");
+    document.body.dataset.beasts = inSight(now / 1000).map(({ spawn, mood, x, y, z }) => `${spawn.kind}:${mood}:${x.toFixed(1)}:${z.toFixed(1)}:${y?.toFixed(1) ?? ""}`).join(" ");
     document.body.dataset.zone = String(state.zone);
     document.body.dataset.swimming = String(state.swimming);
     document.body.dataset.site = String(state.site ?? "");

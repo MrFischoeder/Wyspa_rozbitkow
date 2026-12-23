@@ -107,6 +107,8 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   // Te pływają, więc rysuje je `diveMesh.ts`.
   jellyfish: () => [],
   shark: () => [],
+  barracuda: () => [],
+  moray: () => [],
 };
 
 /** Odcień rzeczy, żeby sąsiednie drzewa i kwiaty nie były jednakowe. */

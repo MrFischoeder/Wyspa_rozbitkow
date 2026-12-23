@@ -1112,3 +1112,14 @@ test("dzik goni gracza, a szkielet pada od ciosów", async ({ page }, info) => {
   }).toPass({ timeout: 90_000, intervals: [700] });
   expect(errors).toEqual([]);
 });
+
+test("rekin: płetwa ostrzega pływaka, a potem gryzie", async ({ page }, info) => {
+  const errors = collectErrors(page);
+  await open(page, "&heks=0&x=-262&z=0&kat=270&godzina=11");
+  await expect(page.locator("body")).toHaveAttribute("data-swimming", "true", { timeout: 30_000 });
+  await expect(page.locator("#log")).toContainText("Płetwa!", { timeout: 60_000 });
+  await expect(page.locator("body")).toHaveAttribute("data-beasts", /reefShark:chase/, { timeout: 60_000 });
+  await page.screenshot({ path: `test-results/rekin-${info.project.name}.png` });
+  await expect(page.locator("#log")).toContainText("Ugryzł cię rekin", { timeout: 60_000 });
+  expect(errors).toEqual([]);
+});

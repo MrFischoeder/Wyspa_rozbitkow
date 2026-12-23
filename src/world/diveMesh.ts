@@ -1,7 +1,7 @@
 import { AdditiveBlending, BoxGeometry, BufferAttribute, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry } from "three";
 import { createRng } from "../game/rng";
 import { merge, part } from "../models/mesh";
-import { createJellyfish, createReefFish, createShark } from "../models/sea";
+import { createBarracuda, createMoray, createJellyfish, createReefFish, createShark } from "../models/sea";
 import { smoothstep } from "./noise";
 import { palette } from "./palette";
 import { whereIs, type Box, type Point3, type Underwater } from "./underwater";
@@ -84,11 +84,11 @@ export function createDiveMesh(sea: Underwater, gathered: ReadonlySet<number>, b
   const bubbles = swarm(new IcosahedronGeometry(0.045, 0), BUBBLES, new MeshBasicMaterial({ color: palette.foam, transparent: true, opacity: 0.65 }));
   const born = Array.from({ length: BUBBLES }, () => ({ x: 0, y: -999, z: 0, age: 1 }));
 
-  const alive = new Map<number, Mesh>(), shapes = { shark: createShark(), jellyfish: createJellyfish() };
+  const alive = new Map<number, Mesh>(), shapes = { shark: createShark(), jellyfish: createJellyfish(), barracuda: createBarracuda(), moray: createMoray() };
   const soft = new MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.86, emissive: palette.jelly, emissiveIntensity: 0.28 });
   for (const item of sea.items) {
-    if ((item.kind !== "shark" && item.kind !== "jellyfish") || gathered.has(item.id)) continue;
-    const mesh = new Mesh(shapes[item.kind], item.kind === "shark" ? solid : soft);
+    if (!(item.kind in shapes) || gathered.has(item.id)) continue;
+    const mesh = new Mesh(shapes[item.kind as keyof typeof shapes], item.kind === "jellyfish" ? soft : solid);
     if (item.kind === "shark") mesh.scale.setScalar(1.35);
     alive.set(item.id, mesh);
     object.add(mesh);
@@ -138,7 +138,7 @@ export function createDiveMesh(sea: Underwater, gathered: ReadonlySet<number>, b
       for (const [id, mesh] of alive) {
         const item = sea.items[id]!, at = whereIs(item, sea, time);
         mesh.position.set(at.x, at.y, at.z);
-        mesh.rotation.y = at.heading + (item.kind === "shark" && !still ? Math.sin(time * 4) * 0.09 : 0);
+        mesh.rotation.y = at.heading + ((item.kind === "shark" || item.kind === "barracuda") && !still ? Math.sin(time * (item.kind === "shark" ? 4 : 11)) * 0.09 : 0);
         if (item.kind === "jellyfish" && !still) mesh.scale.set(1 + Math.sin(time * 2.4 + id) * 0.09, 1 - Math.sin(time * 2.4 + id) * 0.12, 1 + Math.sin(time * 2.4 + id) * 0.09);
       }
     },

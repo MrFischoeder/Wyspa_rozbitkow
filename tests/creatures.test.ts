@@ -11,11 +11,14 @@ import { createHerd, PACE, spawnInside, spawnLand, type Animal, type Spawn, type
 import { ENTRANCE } from "../src/world/field";
 import { createInterior, furnish, TILE } from "../src/world/interior";
 import { createWalker, WALK_SPEED } from "../src/world/walker";
+import { createSeaLife, HUNT, visitorsOf, type AtSea } from "../src/world/seaLife";
+import { createUnderwater, createDiver, DIVE_RADIUS, whereIs } from "../src/world/underwater";
+import { wrecks } from "../src/game/data/wrecks";
 import { eventsOf, game, memoryStore, rejection, seeds } from "./helpers";
 import { worldOf } from "./world";
 
 const { land } = worldOf(7);
-const kinds = Object.keys(creatures) as CreatureId[], hostile = kinds.filter((id) => creatures[id].threat);
+const kinds = (Object.keys(creatures) as CreatureId[]).filter((id) => !creatures[id].swims), hostile = kinds.filter((id) => creatures[id].threat);
 const boar = { id: 3, kind: "wildBoar" as const, zone: 1 };
 /** Bije tak długo, aż stworzenie padnie. Zwraca stan i liczbę ciosów. */
 function slay(state: GameState, beast: { id: number; kind: CreatureId; zone?: number }) {
@@ -177,6 +180,61 @@ describe("ruch", () => {
     for (const { x, z } of spawns) for (let t = 0; t < 6; t += 0.1) {
       herd.update(0.1, around({ player: { x: x + 3, z } }));
       for (const one of herd.near()) expect(inside.margin(one)).toBeGreaterThan(0.2);
+    }
+  });
+});
+
+describe("morze", () => {
+  const swim = (changes: Partial<AtSea> = {}): AtSea => ({ player: { x: 0, z: 0 }, swimming: true, ship: null, shoreAt: () => -60, waveAt: () => 0, ...changes });
+  const run = (life: ReturnType<typeof createSeaLife>, seconds: number, at: AtSea) => { let bites = 0; for (let t = 0; t < seconds; t += 0.05) if (life.update(0.05, at)) bites++; return bites; };
+  it("rekin najpierw krąży z płetwą nad wodą, a dopiero potem gryzie", () => {
+    const life = createSeaLife(7);
+    expect(run(life, 5 + HUNT.patience - 1, swim())).toBe(0);
+    expect(life.threatened()).toBe(true);
+    expect(life.near()[0]!.y).toBeGreaterThan(-1.2);
+    expect(run(life, 6, swim())).toBe(1);
+    // Potem długo nie wraca.
+    expect(run(life, HUNT.back + 5, swim())).toBe(0);
+  });
+  it("przy brzegu, na tratwie i na lądzie rekina nie ma, a z płycizny odpływa", () => {
+    for (const calm of [swim({ shoreAt: () => -5 }), swim({ swimming: false }), swim({ swimming: false, ship: { heading: 0, speed: 4 } })]) {
+      const life = createSeaLife(7);
+      expect(run(life, 60, calm)).toBe(0);
+      expect(life.near().filter(({ spawn }) => spawn.kind === "reefShark")).toEqual([]);
+    }
+    const life = createSeaLife(7);
+    run(life, 9, swim());
+    expect(run(life, 20, swim({ shoreAt: () => -5 }))).toBe(0);
+    expect(life.near()).toEqual([]);
+  });
+  it("przy płynącej tratwie pojawiają się delfiny, skaczą i odpływają", () => {
+    const life = createSeaLife(7), ship = { heading: 0, speed: 4 }, player = { x: 0, z: 0 };
+    let highest = -9, seen = 0;
+    for (let t = 0; t < 40; t += 0.05) {
+      player.z += 4 * 0.05;
+      life.update(0.05, swim({ swimming: false, ship, player }));
+      for (const one of life.near()) { highest = Math.max(highest, one.y!); seen = Math.max(seen, life.near().length); }
+    }
+    expect(seen).toBe(3);
+    expect(highest).toBeGreaterThan(0.7);
+    player.z += 0;
+    run(life, 20, swim({ swimming: false, ship, player }));
+    expect(life.near()).toEqual([]);
+  });
+  it.each(wrecks.map((_, wreck) => [wreck] as const))("wrak %i: barakudy i mureny ranią, a manty i żółwie nie", (wreck) => {
+    const sea = createUnderwater(7, wreck), diver = createDiver(sea), moray = sea.items.find(({ kind }) => kind === "moray")!;
+    expect(diver.hazardAt(whereIs(moray, sea, 2), 2)).not.toBeNull();
+    const barracudas = sea.items.filter(({ kind }) => kind === "barracuda");
+    expect(barracudas.length > 0).toBe(wreck > 0);
+    const look = visitorsOf(sea);
+    for (let t = 0; t < 200; t += 5) {
+      for (const o of barracudas) expect(whereIs(o, sea, t).y).toBeLessThan(-2.5);
+      for (const one of look(t)) {
+        expect(creatures[one.spawn.kind].threat).toBeUndefined();
+        expect(one.y!).toBeLessThan(-0.8);
+        expect(one.y!).toBeGreaterThan(sea.heightAt(one.x, one.z));
+        expect(Math.hypot(one.x - sea.center.x, one.z - sea.center.z)).toBeLessThan(DIVE_RADIUS);
+      }
     }
   });
 });
