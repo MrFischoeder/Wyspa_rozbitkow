@@ -1,4 +1,5 @@
 import { DIVE } from "../src/game/data/balance";
+import { TRAPPING } from "../src/game/data/traps";
 import { milestoneIds } from "../src/game/data/milestones";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { placeIslands, zoneCenter, zones } from "../src/game/data/zones";
@@ -26,7 +27,7 @@ import { placeMurals } from "../src/world/murals";
 
 import { couple } from "../src/game/coupling";
 import { finished, raftTemplates, setDeck, toggleTop, traitsOf } from "../src/game/raftPlan";
-import { shoreProblem } from "../src/world/shore";
+import { wetSpot, shoreProblem } from "../src/world/shore";
 import { raftOf, sleep as sleepThrough } from "../tests/helpers";
 import { collectErrors } from "./helpers";
 
@@ -1560,6 +1561,36 @@ test("po śmierci budzi się kolejny rozbitek i znajduje rzeczy poprzedniego", a
   expect(state.heirs).toBe(1);
   expect(state.buildings).toHaveLength(1);
   expect(state.stores.map(({ kind, items }) => [kind, items[0]?.id])).toEqual([["bundle", "axe"]]);
+  expect(errors).toEqual([]);
+});
+
+/** Miejsce na samym brzegu, z płytką wodą w zasięgu klatki. */
+const waterside = (() => {
+  const walker = createWalker(field, items);
+  for (let x = slipway.x + 40; x > slipway.x - 20; x--) for (let z = -60; z < 60; z += 3) {
+    const y = field.heightAt(x, z);
+    if (y > 0.3 && y < 0.55 && !walker.nearest({ x, z }) && walker.arrival({ x, z }).x === x && wetSpot(field, { x, z }, { x: 0, z: 1 }, TRAPPING.depth, 0.4, [])) return { x, z };
+  }
+  throw new Error("Brak płytkiej wody");
+})();
+
+test("pułapki: klatka staje w wodzie, a ze wnyków zabiera się zdobycz", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action");
+  await resume(page, { position: waterside, inventory: [{ id: "bamboo", quantity: 4 }, { id: "twine", quantity: 3 }, { id: "knife", quantity: 1 }, { id: "berries", quantity: 1 }, { id: "fish", quantity: 1 }],
+    buildings: [{ id: "snare", zone: 0, x: waterside.x + 1.6, z: waterside.z, turn: 0, trap: { left: 2, prey: "monitor", since: 1 } }] });
+  await expect(action).toContainText("Waran");
+  await action.click();
+  await carries(page, "hide", 1, 20_000);
+  await expect(action).toContainText("Zanęć");
+  await action.click();
+  await carries(page, "berries", 0, 20_000);
+  await book(page);
+  await page.locator("[data-key=group-traps]").click();
+  await page.locator("[data-key=cage]").click();
+  await carries(page, "bamboo", 0, 45_000);
+  await expect(page.locator("body")).toContainText("Klatka na homary");
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: `test-results/klatka-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
 

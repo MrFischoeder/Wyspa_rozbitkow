@@ -1,14 +1,15 @@
 import type { ItemId } from "./items";
 import type { StoreKind } from "./stores";
+import type { TrapId } from "./traps";
 
 /** Stanowiska pracy. Trzeba stać obok, żeby z nich korzystać. */
 export type StationId = "workshop" | "loom" | "tailor" | "kiln" | "collector" | "kitchen" | "dryer" | "tripod" | "oven" | "bed" | "well" | "composter" | "forge" | "electrics" | "refinery" | "solar" | "lamp" | "pump" | "tower" | "radio";
-export type BuildingId = "shelter" | "campfire" | StationId;
+export type BuildingId = "shelter" | "campfire" | StationId | TrapId;
 export type MaterialRecipe = "stick" | "fiber" | "twine" | "rope" | "blade" | "weave" | "plank" | "canvas" | "sailcloth" | "sealant" | "brick" | "charcoal" | "compost" | "sawnPlank" | "metal" | "nails" | "sheet" | "metalAxe" | "metalPickaxe" | "metalShovel" | "metalSpear" | "strongChest" | "bunk" | "engine" | "fuel" | "wire" | "cable" | "salt" | "jar" | "saw" | "pliers" | "wrench";
-export type RecipeId = MaterialRecipe | "bucket" | "canister" | "woodBarrel" | "metalBarrel" | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "speargun" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet" | "medkit" | "waterFilter" | "map" | "cookedFish" | "roastMeat" | "boiledWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | BuildingId | Exclude<StoreKind, "girder" | "bundle">;
+export type RecipeId = MaterialRecipe | "cookedLobster" | "bucket" | "canister" | "woodBarrel" | "metalBarrel" | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "speargun" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet" | "medkit" | "waterFilter" | "map" | "cookedFish" | "roastMeat" | "boiledWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | BuildingId | Exclude<StoreKind, "girder" | "bundle">;
 
 export interface Recipe {
-  category: "materials" | "tools" | "building" | "stations" | "storage" | "food";
+  category: "materials" | "tools" | "building" | "stations" | "storage" | "traps" | "food";
   requirements: Partial<Record<ItemId, number>>;
   /** Zamienniki: każdy to osobny, pełny zestaw składników. */
   or?: readonly Partial<Record<ItemId, number>>[];
@@ -55,6 +56,10 @@ export const buildings: Record<BuildingId, { name: string; icon: string; /** Ile
   pump: { name: "Pompa", icon: "🚿" },
   tower: { name: "Maszt radiowy", icon: "📡" },
   radio: { name: "Radiostacja", icon: "📻" },
+  snare: { name: "Wnyki", icon: "➰", many: 3 },
+  pit: { name: "Wilczy dół", icon: "🕳️", many: 2 },
+  cage: { name: "Klatka na homary", icon: "🦞", many: 2 },
+  net: { name: "Sieć", icon: "🥅", many: 2 },
 };
 
 export const recipes: Record<RecipeId, Recipe> = {
@@ -148,7 +153,12 @@ export const recipes: Record<RecipeId, Recipe> = {
   chest: { category: "storage", purpose: "16 miejsc na rzeczy. Stanie na ziemi albo na podłodze domu.", work: 58, requirements: { plank: 4, rope: 2 }, tools: ["axe", "hammer"], result: { kind: "store", id: "chest" } },
   woodBarrel: { category: "storage", purpose: "Zapas 20 porcji wody. Gotowanie i podlewanie obok bierze ją stąd.", work: 58, requirements: { plank: 6, rope: 2, resin: 1 }, or: [{ plank: 6, rope: 2, tar: 1 }], tools: ["axe", "hammer"], result: { kind: "store", id: "woodBarrel" } },
   metalBarrel: { category: "storage", purpose: "Mieści 40 porcji wody albo 12 kanistrów paliwa, albo 24 porcje ropy.", work: 63, requirements: { sheet: 3, nails: 4 }, tools: ["hammer", "wrench"], result: { kind: "store", id: "metalBarrel" } },
+  snare: { category: "traps", purpose: "Pętla na małe zwierzęta. Przynętą są owoce.", work: 20, requirements: { twine: 2, stick: 3 }, tools: ["knife"], result: { kind: "building", id: "snare" } },
+  pit: { category: "traps", purpose: "Przykryty dół na dziki i inną grubą zwierzynę. Przynętą jest mięso, ryba albo owoce.", work: 72, requirements: { stick: 8, leaf: 8 }, tools: ["shovel"], result: { kind: "building", id: "pit" } },
+  cage: { category: "traps", purpose: "Stoi w płytkiej wodzie i łapie homary. Przynętą jest ryba albo mięso.", work: 45, requirements: { bamboo: 4, twine: 3 }, tools: ["knife"], result: { kind: "building", id: "cage" } },
+  net: { category: "traps", purpose: "Rozpięta w płytkiej wodzie łapie ryby bez przynęty, ale sztormy ją rwą.", work: 45, requirements: { twine: 6, stick: 3 }, tools: ["knife"], result: { kind: "building", id: "net" } },
   cookedFish: { category: "food", purpose: "Syci bardziej niż surowa, leczy i się nie psuje. Nadaje się na zapas.", work: 20, requirements: { fish: 1 }, station: "campfire", result: { kind: "item", id: "cookedFish" } },
+  cookedLobster: { category: "food", purpose: "Syci najlepiej ze wszystkiego, co pieczesz na ognisku.", work: 20, requirements: { lobster: 1 }, station: "campfire", result: { kind: "item", id: "cookedLobster" } },
   roastMeat: { category: "food", purpose: "Syci dwa razy bardziej niż surowe i się nie psuje.", work: 20, requirements: { meat: 1 }, station: "campfire", result: { kind: "item", id: "roastMeat" } },
   boiledWater: { category: "food", purpose: "Poi dwa razy lepiej niż surowa.", work: 9, requirements: { rawWater: 1 }, tools: ["pot"], station: "campfire", result: { kind: "item", id: "water" } },
   smokedFish: { category: "food", purpose: "Syci najbardziej i się nie psuje.", work: 27, requirements: { fish: 1, stick: 1 }, tools: ["knife"], station: "oven", result: { kind: "item", id: "smokedFish" } },

@@ -5,6 +5,7 @@ import { knows } from "./milestones";
 import { DARK, DIVE, DRINK_THIRST, LIGHT, PADDLE, WORK, STAMINA } from "./data/balance";
 import { WELL } from "./data/crops";
 import { CUPS } from "./data/liquids";
+import { isTrap, traps } from "./data/traps";
 import { hazards, type HazardKind } from "./data/hazards";
 import { shooters } from "./data/ranged";
 import { items, type ItemId } from "./data/items";
@@ -273,7 +274,7 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
     for (const [id, quantity] of needsList(plan.spare)) if (stow(turn, id, quantity) < quantity) return "inventoryFull";
     turn.state.stores = turn.state.stores.filter((_, index) => !steel.includes(index));
     if (result.kind === "building") {
-      turn.state.buildings.push({ id: result.id, ...placeFor(state, spot), ...(result.id === "well" && { water: WELL.start }) });
+      turn.state.buildings.push({ id: result.id, ...placeFor(state, spot), ...(result.id === "well" && { water: WELL.start }), ...(isTrap(result.id) && { trap: { left: traps[result.id].uses } }) });
       turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });
     } else if (result.kind === "store") {
       turn.state.stores.push({ kind: result.id, items: [], ...placeFor(state, spot) });

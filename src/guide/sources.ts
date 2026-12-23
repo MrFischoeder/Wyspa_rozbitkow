@@ -2,10 +2,11 @@ import { crops, isCrop } from "../game/data/crops";
 import { creatures, type CreatureId } from "../game/data/creatures";
 import { items, type ItemId } from "../game/data/items";
 import { gatherNodes, type NodeKind } from "../game/data/nodes";
-import { recipes, type RecipeId } from "../game/data/recipes";
+import { buildings, recipes, type RecipeId } from "../game/data/recipes";
 import { siteAt, sites, type SiteKind } from "../game/data/sites";
 import { wrecks } from "../game/data/wrecks";
-import { zones } from "../game/data/zones";
+import { biomes, zones , type BiomeId } from "../game/data/zones";
+import { preys, trapIds, traps } from "../game/data/traps";
 import { needsList, type Needs } from "../game/parts";
 import { cargo } from "../world/underwater";
 import type { Atlas } from "./atlas";
@@ -47,8 +48,12 @@ export function sourcesOf(id: ItemId, atlas: Atlas): Source[] {
   });
   const beasts = (Object.keys(creatures) as CreatureId[]).flatMap((kind) => { const drop = creatures[kind].threat?.loot.find((one) => one.id === id); return drop ? [{ text: `${creatures[kind].name}: szansa ${drop.chance}%`, where: haunts(kind, atlas) }] : []; });
   const grown = isCrop(id) ? [{ text: `Grządka: ${crops[id].yields} szt. po ${crops[id].days} dniach podlewania`, where: "w obozie" }] : [];
+  const trapped = trapIds.flatMap((trap) => {
+    const homes = Object.entries(traps[trap].preys).filter(([, list]) => list.some((prey) => preys[prey].gives.some((one) => one.id === id))).map(([biome]) => biomes[biome as BiomeId].name.toLowerCase());
+    return homes.length ? [{ text: `Pułapka: ${buildings[trap].name.toLowerCase()}`, where: traps[trap].sea ? "płytka woda przy brzegu" : homes.join(", ") }] : [];
+  });
   const left = id === "coconutCup" ? [{ text: "Zostaje po zjedzonym kokosie", where: "w plecaku" }] : id === "canister" ? [{ text: "Zostaje po zużytym paliwie", where: "w plecaku" }] : [];
-  return [...from, ...beasts, ...grown, ...left];
+  return [...from, ...beasts, ...grown, ...trapped, ...left];
 }
 /** Gdzie spotyka się stworzenie. */
 export function haunts(kind: CreatureId, atlas: Atlas): string {

@@ -1,4 +1,5 @@
 import { vessels, waters } from "./data/liquids";
+import type { PreyId, TrapId } from "./data/traps";
 import { armourSlots, protection } from "./armour";
 import type { PageId } from "./data/story";
 import type { MilestoneId } from "./data/milestones";
@@ -68,6 +69,9 @@ export type GameEvent =
   | { type: "radioHeard"; weather: WeatherId; first: boolean }
   | { type: "planted"; kind: CropId; compost: boolean }
   | { type: "bedsWatered"; count: number }
+  | { type: "trapSprung"; trap: TrapId; prey: PreyId }
+  | { type: "trapBaited"; trap: TrapId; bait: ItemId }
+  | { type: "trapMended"; trap: TrapId }
   | { type: "itemDropped"; itemId: ItemId; quantity: number }
   | { type: "consumed"; itemId: ItemId }
   | { type: "milestoneReached"; id: MilestoneId }

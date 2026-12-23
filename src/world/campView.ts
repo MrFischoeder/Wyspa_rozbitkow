@@ -5,6 +5,10 @@ import { createRaft } from "../models/boats";
 import { stageOf } from "../game/growth";
 import { sourceFor } from "../game/power";
 import { createBulb, createCropRows, stationModels } from "../models/stations";
+import { isTrap } from "../game/data/traps";
+import { isSet } from "../game/trapping";
+import type { TrapState } from "../game/state";
+import { createTrap, trapModels, type TrapLook } from "../models/traps";
 import { storeModels } from "../models/stores";
 import { merge } from "../models/mesh";
 import { createCampfire, createFlames, createShelter } from "../models/camp";
@@ -27,7 +31,8 @@ export interface CampView {
   update(now: number, dark: number, player: Point, still: boolean): void;
 }
 
-const buildingModels: Record<BuildingId, () => BufferGeometry> = { shelter: createShelter, campfire: createCampfire, ...stationModels };
+const lookOf = ({ prey, left, bait }: TrapState): TrapLook => prey ?? (left <= 0 ? "broken" : bait ? "baited" : "set");
+const buildingModels: Record<BuildingId, () => BufferGeometry> = { shelter: createShelter, campfire: createCampfire, ...stationModels, ...trapModels };
 
 export function createCampView(): CampView {
   const object = new Group(), standing = new Group();
@@ -70,7 +75,7 @@ export function createCampView(): CampView {
           if (id === "campfire" || id === "tripod") fires.push(put(flames, building, field, glow));
           // Żarówka świeci tylko w nocy, a widać ją, dopóki lampa ma prąd.
           if (id === "lamp" && sourceFor(state.buildings, building)) bulbs.push(put(bulb, building, field, glow));
-          const parts = [placed(shapes[id] ??= buildingModels[id](), building)];
+          const look = isSet(building) ? lookOf(building.trap) : null, parts = [placed(look && isTrap(id) ? (rows[`${id}-${look}`] ??= createTrap(id, look)) : (shapes[id] ??= buildingModels[id]()), building)];
           if (crop) parts.push(placed(rows[`${crop.kind}${stageOf(crop)}`] ??= createCropRows(crop.kind, stageOf(crop)), building));
           return parts;
         })), mesh = new Mesh(geometry, material);

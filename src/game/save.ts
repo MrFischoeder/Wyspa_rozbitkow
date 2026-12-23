@@ -15,11 +15,12 @@ import { affordable, builtTraits, cargoSlots, COLS, deckAt, finished, raftCost, 
 import type { Needs, PartType } from "./parts";
 import { allEdges, GRID, piecesOf, planProblem, tidy } from "./plan";
 import { shooters, SHOOTING } from "./data/ranged";
+import { isGoodTrap } from "./trapping";
 import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 44;
+export const SAVE_VERSION = 45;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -354,7 +355,7 @@ function isPlayableState(value: unknown): value is GameState {
     isRecord(gathered) && Object.entries(gathered).every(([zone, ids]) => isKey(Number(zone)) && Array.isArray(ids) && ids.every((id) => isInt(id, 0))) &&
     Array.isArray(regrowing) && regrowing.every((r) => isRecord(r) && isKey(r.zone) && isInt(r.id, 0) && isInt(r.day, 1)) &&
     Array.isArray(boats) && boats.every(isRaft) &&
-    Array.isArray(buildings) && buildings.every((b) => isPlace(b) && isRecord(b) && typeof b.id === "string" && Object.hasOwn(buildingTypes, b.id) && (b.crop === undefined || (b.id === "bed" && isGoodCrop(b.crop))) && (b.power === undefined || (b.id === "solar" && isNumber(b.power, 0, POWER.holds))) && (b.water === undefined || (Number.isInteger(b.water) && (b.water as number) >= 0 && (b.water as number) <= (b.id === "well" ? WELL : COLLECTOR).holds))) &&
+    Array.isArray(buildings) && buildings.every((b) => isPlace(b) && isRecord(b) && typeof b.id === "string" && Object.hasOwn(buildingTypes, b.id) && isGoodTrap(b.id, b.trap) && (b.crop === undefined || (b.id === "bed" && isGoodCrop(b.crop))) && (b.power === undefined || (b.id === "solar" && isNumber(b.power, 0, POWER.holds))) && (b.water === undefined || (Number.isInteger(b.water) && (b.water as number) >= 0 && (b.water as number) <= (b.id === "well" ? WELL : COLLECTOR).holds))) &&
     (value.hearty === undefined || (isNumber(value.hearty, 0, 600) && value.hearty !== 0)) &&
     Array.isArray(value.journal) && new Set(value.journal).size === value.journal.length && value.journal.every((id) => pageIds.includes(id as PageId)) &&
     (value.heart === undefined || value.heart === "carried" || value.heart === "returned") &&

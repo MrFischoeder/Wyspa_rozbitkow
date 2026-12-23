@@ -22,13 +22,13 @@ export interface Milestone {
  * Krok to zawsze zrobione narzędzie albo postawiona budowla, nigdy samo znalezisko (decyzja właściciela).
  */
 export const milestones: Record<MilestoneId, Milestone> = {
-  knife: { icon: "🔪", goal: "Zrób nóż.", made: ["knife"], unlocks: ["axe", "hammer", "weave", "basket", "fishingRod", "needle"] },
-  fire: { icon: "🔥", goal: "Rozpal ognisko.", built: ["campfire", "tripod", "kitchen"], unlocks: ["cookedFish", "roastMeat", "bakedPotato", "roastedCorn", "charcoal", "resinTorch"] },
+  knife: { icon: "🔪", goal: "Zrób nóż.", made: ["knife"], unlocks: ["axe", "hammer", "weave", "basket", "snare", "fishingRod", "needle"] },
+  fire: { icon: "🔥", goal: "Rozpal ognisko.", built: ["campfire", "tripod", "kitchen"], unlocks: ["cookedFish", "cookedLobster", "roastMeat", "bakedPotato", "roastedCorn", "charcoal", "resinTorch"] },
   axe: { icon: "🪓", goal: "Zrób siekierę.", made: ["axe"], unlocks: ["plank", "shelter", "chest", "backpack", "bow", "arrow"] },
   hammer: { icon: "🔨", goal: "Zrób młotek.", made: ["hammer"], unlocks: ["spear"] },
-  camp: { icon: "⛺", goal: "Postaw schronienie albo zacznij budować dom.", built: ["shelter"], house: true, unlocks: ["workshop", "loom", "collector", "dryer", "driedFruit", "barkArmor"] },
-  workshop: { icon: "🛠️", goal: "Zbuduj warsztat.", built: ["workshop"], unlocks: ["shovel", "bucket", "woodBarrel", "pickaxe", "harpoon", "snorkel", "kiln", "bed", "oven", "sealant", "medkit"] },
-  loom: { icon: "🧶", goal: "Zbuduj krosno.", built: ["loom"], unlocks: ["canvas", "tailor", "waterFilter", "map"] },
+  camp: { icon: "⛺", goal: "Postaw schronienie albo zacznij budować dom.", built: ["shelter"], house: true, unlocks: ["workshop", "cage", "loom", "collector", "dryer", "driedFruit", "barkArmor"] },
+  workshop: { icon: "🛠️", goal: "Zbuduj warsztat.", built: ["workshop"], unlocks: ["shovel", "pit", "bucket", "woodBarrel", "pickaxe", "harpoon", "snorkel", "kiln", "bed", "oven", "sealant", "medkit"] },
+  loom: { icon: "🧶", goal: "Zbuduj krosno.", built: ["loom"], unlocks: ["canvas", "net", "tailor", "waterFilter", "map"] },
   tailor: { icon: "✂️", goal: "Zbuduj stół krawiecki.", built: ["tailor"], unlocks: ["sailcloth", "coat", "hideCap", "hideArmor"] },
   kiln: { icon: "🧱", goal: "Zbuduj piec.", built: ["kiln"], unlocks: ["brick", "pot", "boiledWater", "tripod", "well", "jar", "salt", "saltedFish", "saltedMeat", "cellar", "metal", "forge"] },
   tripod: { icon: "🫕", goal: "Postaw trójnóg z garnkiem.", built: ["tripod", "kitchen"], unlocks: ["stew", "compote", "soup", "fishSoup", "hunterStew", "kitchen"] },

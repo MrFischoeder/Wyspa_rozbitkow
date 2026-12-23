@@ -100,7 +100,7 @@ export interface Panel {
 /** Radio nie ma własnej zakładki: otwiera się z plecaka albo przy radiostacji. */
 export type Opening = "wall" | "door" | "window";
 export type Tab = "craft" | "boats" | "bag" | "radio" | "cook" | "journal";
-const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["materials", "Materiały"], ["building", "Obóz"], ["stations", "Warsztaty"], ["storage", "Skrzynie i meble"], ["food", "Jedzenie"]];
+const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["materials", "Materiały"], ["building", "Obóz"], ["stations", "Warsztaty"], ["storage", "Skrzynie i meble"], ["traps", "Pułapki"], ["food", "Jedzenie"]];
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
   const made = document.createElement(tag);

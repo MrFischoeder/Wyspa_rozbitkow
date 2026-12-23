@@ -15,6 +15,20 @@ const WET = -0.35;
 /** Koła, których nie da się przejść: po jednym na pole pokładu. */
 export const raftBlocks = (raft: Pick<Raft, "plan"> & Spot, index: number): (Block & { raft: number })[] => deckSpots(raft.plan, raft).map(({ x, z }) => ({ x, z, radius: DECK * 0.68, raft: index }));
 
+/** Najbliższe miejsce w płytkiej wodzie (do 13 m, bo plaże są płaskie), w którym stanie klatka albo sieć. */
+export function wetSpot(field: Pick<Ground, "heightAt">, from: Point, way: Point, [shallow, deep]: readonly [number, number], radius: number, taken: readonly Block[]): Point | null {
+  const facing = Math.atan2(way.x, way.z);
+  const fits = (p: Point) => [0, 1, 2, 3, 4].every((i) => {
+    const angle = i * Math.PI / 2, reach = i === 4 ? 0 : radius, y = field.heightAt(p.x + Math.sin(angle) * reach, p.z + Math.cos(angle) * reach);
+    return y <= -shallow && y >= -deep;
+  }) && taken.every((o) => Math.hypot(o.x - p.x, o.z - p.z) > o.radius + radius + 0.3);
+  for (let away = radius + 0.6; away < 13; away += 0.5) for (let i = 0; i < 16; i++) {
+    const angle = facing + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 8), p = { x: from.x + Math.sin(angle) * away, z: from.z + Math.cos(angle) * away };
+    if (fits(p)) return p;
+  }
+  return null;
+}
+
 export type ShoreProblem = "farFromSea" | "deep" | "steep" | "edge" | "tree" | "rock" | "building";
 /** Czy tratwa zmieści się w tym miejscu. */
 export function shoreProblem(land: Land, plan: RaftPlan, place: Spot, obstacles: readonly (Block & { tree?: boolean; building?: boolean })[]): ShoreProblem | null {

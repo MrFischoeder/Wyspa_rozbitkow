@@ -1,3 +1,4 @@
+import type { PreyId } from "./data/traps";
 import type { MilestoneId } from "./data/milestones";
 import type { CropId } from "./data/crops";
 import { CLOCK, MAX_STAT, START } from "./data/balance";
@@ -81,7 +82,11 @@ export interface Building extends Place {
   power?: number;
   /** Co rośnie w grządce. */
   crop?: Crop;
+  /** Stan pułapki. */
+  trap?: TrapState;
 }
+/** Ile zdobyczy pułapka jeszcze wytrzyma, czy ma przynętę i co w niej siedzi od którego dnia. */
+export interface TrapState { left: number; bait?: true; prey?: PreyId; since?: number }
 
 /** Kosz albo skrzynia z zawartością. */
 export interface Store extends Place {

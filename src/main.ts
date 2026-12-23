@@ -1,3 +1,6 @@
+import { isTrap, preys, TRAPPING, traps } from "./game/data/traps";
+import { isSet } from "./game/trapping";
+import { baitFor, baitTrap, emptyTrap, mendTrap } from "./game/traps";
 import { putOn, takeOff as takeArmour } from "./game/dressing";
 import { hone, mend } from "./game/upkeep";
 import { UPKEEP } from "./game/data/upkeep";
@@ -25,7 +28,7 @@ import { climbAboard, dive, holdBreath, swim } from "./game/diving";
 import { doze, nightRisk, sleepMinutes, canDoze, sleepQuality, sleepsAtNight, sleepsPastDawn, wakesUp } from "./game/night";
 import { items, type ItemId } from "./game/data/items";
 import { planCraft } from "./game/crafting";
-import { recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
+import { buildings, recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
 import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
 import { boatNearby, buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaftPieces, nextRaftPieces, packFood, placeRaft, repairBoat, sail, sailHome } from "./game/sailing";
 import { DECK, deckCenter, deckSpots, hasEngine, helmCell, builtPlan, builtTraits, finished, movedPlace, raftCost, raftParts, raftTemplates, seaworthy, type RaftTemplate } from "./game/raftPlan";
@@ -77,7 +80,7 @@ import { canCook, cook, COOKING, lightStove, stoveOn, verdict, type Stove } from
 import { ladderAt, snap, wallBeside } from "./game/joining";
 import { couple, joinRafts, partnerOf, walkable, walkDeck } from "./game/coupling";
 import { haulPace, shiftLoad, strain, weightOf, type Load } from "./game/hauling";
-import { raftBlocks, shoreProblem, type ShoreProblem } from "./world/shore";
+import { raftBlocks, shoreProblem, type ShoreProblem, wetSpot } from "./world/shore";
 import { createWalker, isEmptied, SWIM_PACE, WALK_SPEED, type Block, type Target } from "./world/walker";
 
 const directions = ["wschodzie", "południowym wschodzie", "południu", "południowym zachodzie", "zachodzie", "północnym zachodzie", "północy", "północnym wschodzie"] as const;
@@ -96,7 +99,7 @@ const AT_HAND = 4.5;
 /** Z tak bliska otwiera się skrzynię. */
 const OPENING = 1.8;
 /** Ile miejsca zajmują budowle, w metrach od środka. */
-const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, workshop: 1.1, loom: 1, tailor: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, tripod: 0.8, oven: 1, bed: 1, well: 1.1, composter: 0.9, forge: 1.2, electrics: 1.1, refinery: 1.3, solar: 1.2, lamp: 0.45, pump: 0.8, tower: 1.5, radio: 1.1 };
+const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, workshop: 1.1, loom: 1, tailor: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, tripod: 0.8, oven: 1, bed: 1, well: 1.1, composter: 0.9, forge: 1.2, electrics: 1.1, refinery: 1.3, solar: 1.2, lamp: 0.45, pump: 0.8, tower: 1.5, radio: 1.1, snare: 0.5, pit: 1.2, cage: 0.6, net: 1.2 };
 /** Większa tratwa i tak wjedzie na brzeg, najwyżej wystaje trochę nad wodę. */
 const LARGEST_SPOT = 4;
 /** Tyle wnętrz i wraków naraz trzymamy w pamięci. */
@@ -434,7 +437,7 @@ function start(): void {
         else showCamp();
       }
       if (event.type === "nightFell") hud.say(describeRisk(nightRisk(state)));
-      if (event.type === "dayStarted" && state.buildings.some(({ crop }) => crop)) showCamp();
+      if (event.type === "dayStarted" || event.type === "nightFell") { if (state.buildings.some(({ crop, trap }) => crop || trap)) showCamp(); }
       if (event.type === "foodRegrown") for (const key of event.zones) {
         if (!zones[key]) { outdated ||= key === placeKey(state); continue; }
         const left = new Set(state.gathered[key]), back = (before[key] ?? []).filter((id) => !left.has(id)).map((id) => worldId(key, id));
@@ -554,9 +557,9 @@ function start(): void {
     const { result: made, category } = recipes[id], { work: effort } = planCraft(state, id, times);
     let spot: Omit<Place, "zone"> | undefined;
     if (made.kind !== "item") {
-      const way = inFront(), found = made.kind === "store" ? world.walker.storeSpot(player, way, stores[made.id].size) : world.walker.clearSpot(player, way, SIZE[made.id]);
+      const way = inFront(), sea = isTrap(made.id) && traps[made.id].sea, found = made.kind === "store" ? world.walker.storeSpot(player, way, stores[made.id].size) : sea ? wetSpot(isles, player, way, TRAPPING.depth, SIZE[made.id as BuildingId] * 0.6, structures()) : world.walker.clearSpot(player, way, SIZE[made.id]);
       panel.close();
-      if (!found) return hud.say("Za ciasno na budowę. Znajdź równe, wolne miejsce.");
+      if (!found) return hud.say(sea ? "Stań na brzegu, przy płytkiej wodzie." : "Za ciasno na budowę. Znajdź równe, wolne miejsce.");
       if (made.id === "well" && isles.shoreAt(found.x, found.z) < WELL.inland) return hud.say("Za blisko morza, woda byłaby słona. Odejdź dalej w głąb wyspy.");
       // Wejście jest zwrócone do gracza.
       spot = { ...found, turn: Math.atan2(player.x - found.x, player.z - found.z) };
@@ -598,6 +601,17 @@ function start(): void {
     }
     if (isRipe(crop)) return { verb: "Zbierz", detail: `${crops[crop.kind].name} × ${crops[crop.kind].yields}`, run: () => void tend("Zbierasz", WORK.garden, index, () => harvest(state, index)) };
     return isThirsty(bed) ? { verb: "Podlej", detail: "Wszystkie grządki obok", run: () => void tend("Podlewasz", WORK.garden, index, () => waterBeds(state)) } : null;
+  };
+
+  /** Pułapka, przy której stoi gracz: zdobycz, naprawa albo przynęta. */
+  const trapJob = (): { verb: string; detail: string; run: () => void } | null => {
+    const [near] = state.buildings.map((one, index) => ({ one, index, away: distanceTo(one) })).filter(({ one, away }) => isTrap(one.id) && away < SIZE[one.id] + OPENING).sort((a, b) => a.away - b.away);
+    if (!near || !isSet(near.one)) return null;
+    const { one: { id, trap }, index } = near, { uses, mend } = traps[id], bait = baitFor(state, index), ready = needsList(mend).every(([item, count]) => countOwned(state, item) >= count);
+    const detail = `${buildings[id].name} · ${trap.left}/${uses}`;
+    if (trap.prey) return { verb: "Zabierz", detail: `${preys[trap.prey].icon} ${preys[trap.prey].name}`, run: () => void tend("Zabierasz zdobycz", TRAPPING.work, index, () => emptyTrap(state, index)) };
+    if (trap.left <= 0 || (ready && trap.left * 2 <= uses)) return { verb: "Napraw", detail: ready ? detail : needsList(mend).map(([item, count]) => `${items[item].icon} ${countOwned(state, item)}/${count}`).join(" "), run: () => void tend("Naprawiasz pułapkę", TRAPPING.work, index, () => mendTrap(state, index)) };
+    return bait ? { verb: "Zanęć", detail: `${items[bait].icon} ${detail}`, run: () => void tend("Zakładasz przynętę", TRAPPING.work, index, () => baitTrap(state, index)) } : null;
   };
 
   async function build(text: string, effort: number, run: () => TurnResult, at?: Point): Promise<void> {
@@ -1574,6 +1588,8 @@ function start(): void {
     if (byLadder) return byLadder;
     const garden = gardenJob();
     if (garden) return garden;
+    const trapping = trapJob();
+    if (trapping) return trapping;
     const radio = state.buildings.find((o) => (o.id === "radio" || o.id === "tower") && distanceTo(o) <= SIZE[o.id] + OPENING);
     if (radio) return { verb: "Radio", detail: rescueState(state).power >= POWER.call && !problemOf(callRescue(state, rescueState(state).station)) ? "Możesz wezwać pomoc" : state.forecast ? `Jutro ${weathers[state.forecast].name.toLowerCase()}` : "Pogoda i ratunek", run: () => panel.open("radio") };
     const barrel = state.buildings.findIndex((o) => o.id === "collector" && (o.water ?? 0) > 0 && distanceTo(o) <= SIZE.collector + OPENING);

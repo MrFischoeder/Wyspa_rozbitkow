@@ -8,6 +8,7 @@ import { stirVolcano } from "./eruption";
 import { growGarden } from "./growth";
 import { byLamp, flow, runPumps } from "./power";
 import type { GameState } from "./state";
+import { springTraps } from "./trapping";
 import { rollWeather } from "./weather";
 
 // To, co przychodzi z porą doby: zwierzęta w nocy i nowy dzień o świcie.
@@ -125,13 +126,14 @@ function dawn(turn: TurnResult): void {
     if (left.length) next.hunted[Number(key)] = left;
     else delete next.hunted[Number(key)];
   }
-  const roll = next.forecast ? { weather: next.forecast, rng: next.rng } : rollWeather(next.rng);
+  const stormy = next.weather === "storm", roll = next.forecast ? { weather: next.forecast, rng: next.rng } : rollWeather(next.rng);
   delete next.forecast;
   next.rng = roll.rng;
   next.weather = roll.weather;
   const rainy = roll.weather === "rain" || roll.weather === "storm";
   for (const one of next.buildings) if (one.id === "collector") one.water = Math.min(COLLECTOR.holds, (one.water ?? 0) + (rainy ? COLLECTOR.rain : COLLECTOR.dew));
   growGarden(next.buildings, rainy);
+  springTraps(turn, stormy);
   runPumps(next);
   const thirst = changeStat(turn, "thirst", weathers[roll.weather].thirstBonus);
   turn.events.push({ type: "dayStarted", day: next.day, weather: roll.weather, thirst });
@@ -145,6 +147,9 @@ export function moveClock(turn: TurnResult, minutes: number): void {
   flow(state, minutes - night, night);
   state.minute = morning ? (CLOCK.dawn + Math.max(0, minutes - left)) % DAY : (state.minute + minutes) % DAY;
   if (morning) dawn(turn);
-  if (!dark && isNight(state) && state.status === "playing") turn.events.push({ type: "nightFell" });
+  if (!dark && isNight(state) && state.status === "playing") {
+    turn.events.push({ type: "nightFell" });
+    springTraps(turn);
+  }
   if (state.status === "playing") stirVolcano(turn, minutes);
 }

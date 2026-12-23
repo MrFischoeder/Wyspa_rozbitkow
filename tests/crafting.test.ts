@@ -1,4 +1,5 @@
 import { creatures } from "../src/game/data/creatures";
+import { isTrap, preys, traps } from "../src/game/data/traps";
 import { describe, expect, it } from "vitest";
 import { consume, craft, gather } from "../src/game/actions";
 import { AT_ONCE, inBulk, mostTimes, planCraft } from "../src/game/crafting";
@@ -29,7 +30,10 @@ describe("kolejność wytwarzania", () => {
         if ((station && !stands.has(station)) || !wanted.every((tool) => have.has(tool)) || ![requirements, ...or].some((set) => Object.keys(set).every((one) => have.has(one as ItemId)))) continue;
         done.add(id);
         if (result.kind === "item") have.add(result.id);
-        if (result.kind === "building") stands.add(result.id);
+        if (result.kind === "building") {
+          stands.add(result.id);
+          if (isTrap(result.id)) for (const prey of Object.values(traps[result.id].preys).flat()) for (const one of preys[prey].gives) have.add(one.id);
+        }
         // Do naczynia nabiera się wody ze zbiornika.
         if (have.has("pot")) have.add("rawWater");
       }
