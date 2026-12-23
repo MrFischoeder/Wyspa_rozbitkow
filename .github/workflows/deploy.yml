@@ -20,21 +20,36 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: zrzuty-ekranu
-          path: test-results
-          if-no-files-found: ignore
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           path: dist
+  # Testy w przeglądarce trwają najdłużej, więc telefon i komputer sprawdzają osobne maszyny.
+  e2e:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [telefon, komputer]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e -- --project ${{ matrix.project }} --trace off
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: zrzuty-ekranu-${{ matrix.project }}
+          path: test-results
+          if-no-files-found: ignore
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
+    needs: [build, e2e]
     runs-on: ubuntu-latest
     permissions:
       pages: write
