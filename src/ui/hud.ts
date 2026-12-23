@@ -116,6 +116,7 @@ export const causes = {
   dark: "upadek w ciemności", animal: "dzikie zwierzę", sea: "zatonięcie tratwy", drowning: "utonięcie", worn: "utonięcie z braku sił", storm: "burza", eruption: "kamień z wulkanu", hunger: "głód", thirst: "pragnienie",
 } as const;
 
+const taken = (list: readonly { id: ItemId; quantity: number }[]) => list.map(({ id, quantity }) => `${items[id].icon} ${quantity}`).join(", ");
 /** Tekst dla gracza albo null, gdy zdarzenia nie trzeba ogłaszać. */
 export function describe(event: GameEvent): string | null {
   switch (event.type) {
@@ -174,6 +175,13 @@ export function describe(event: GameEvent): string | null {
     case "sold": return `🪙 Sprzedane: ${items[event.itemId].name}, ${event.coins} ${event.coins === 1 ? "moneta" : event.coins < 5 ? "monety" : "monet"}`;
     case "captiveFreed": return `🕊️ ${captives[event.who]!.name}: wolność! Poczeka przy ognisku w osadzie.`;
     case "crewJoined": return `🛶 ${captives[event.who]!.name} przypłynie do ciebie o świcie.`;
+    case "raidSighted": return `🔔 Łodzie kanibali na horyzoncie! Płynie ich ${event.size}. Przygotuj się do obrony.`;
+    case "raidLanded": return "⚔️ Kanibale są na brzegu! Podchodzą z kilku stron.";
+    case "raidLoot": return `🏃 Kanibal ukradł: ${items[event.itemId].icon} ${items[event.itemId].name} × ${event.quantity}. Dogoń go albo rozbij cały najazd!`;
+    case "raidOver": return event.won ? "🏆 Najazd odparty! Kanibale uciekli w popłochu i porzucili zdobycz." : event.stolen.length ? `🛶 Kanibale odpłynęli i zabrali: ${taken(event.stolen)}.` : "🛶 Kanibale odpłynęli z pustymi rękami.";
+    case "raidReport": return event.stolen.length ? `🛶 Pod twoją nieobecność bazę napadli kanibale. Zabrali: ${taken(event.stolen)}.` : "🛶 Pod twoją nieobecność kanibale próbowali napaść na bazę, ale obrona wytrzymała.";
+    case "fenceBroken": return `💥 ${buildings[event.id].name} nie wytrzymała!`;
+    case "fenceMended": return `🔨 ${buildings[event.id].name} jest znowu cała.`;
     case "crewLeft": return event.asked ? `👋 ${captives[event.who]!.name} wraca do osady.` : `😔 ${captives[event.who]!.name} odchodzi z bazy. Zabrakło jedzenia albo dachu.`;
     case "crewSulks": return `⚠️ ${captives[event.who]!.name}: ${event.why === "food" ? "głoduję, w spichlerzu brakuje jedzenia" : "nie mam gdzie spać"}. ${event.left === 1 ? "Jutro odejdę" : `Zostanę jeszcze ${event.left} dni`}, jeśli to się nie zmieni.`;
     case "tribeFed": return "🍲 Miska gulaszu z osadą. Od razu lepiej.";

@@ -19,12 +19,13 @@ import { isGoodTrap } from "./trapping";
 import { VILLAGE_ZONE } from "./data/tribe";
 import { captives } from "./data/captives";
 import { isGoodCrew } from "./crew";
+import { isGoodRaid } from "./raid";
 import { isGoodTribe } from "./tribe";
 import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 48;
+export const SAVE_VERSION = 49;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -53,7 +54,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -369,13 +370,13 @@ function isPlayableState(value: unknown): value is GameState {
     isRecord(gathered) && Object.entries(gathered).every(([zone, ids]) => isKey(Number(zone)) && Array.isArray(ids) && ids.every((id) => isInt(id, 0))) &&
     Array.isArray(regrowing) && regrowing.every((r) => isRecord(r) && isKey(r.zone) && isInt(r.id, 0) && isInt(r.day, 1)) &&
     Array.isArray(boats) && boats.every(isRaft) &&
-    Array.isArray(buildings) && buildings.every((b) => isPlace(b) && isRecord(b) && typeof b.id === "string" && Object.hasOwn(buildingTypes, b.id) && isGoodTrap(b.id, b.trap) && (b.crop === undefined || (b.id === "bed" && isGoodCrop(b.crop))) && (b.power === undefined || (b.id === "solar" && isNumber(b.power, 0, POWER.holds))) && (b.water === undefined || (Number.isInteger(b.water) && (b.water as number) >= 0 && (b.water as number) <= (b.id === "well" ? WELL : COLLECTOR).holds))) &&
+    Array.isArray(buildings) && buildings.every((b) => isPlace(b) && isRecord(b) && typeof b.id === "string" && Object.hasOwn(buildingTypes, b.id) && isGoodTrap(b.id, b.trap) && (b.hurt === undefined || isInt(b.hurt, 1, 100)) && (b.crop === undefined || (b.id === "bed" && isGoodCrop(b.crop))) && (b.power === undefined || (b.id === "solar" && isNumber(b.power, 0, POWER.holds))) && (b.water === undefined || (Number.isInteger(b.water) && (b.water as number) >= 0 && (b.water as number) <= (b.id === "well" ? WELL : COLLECTOR).holds))) &&
     (value.hearty === undefined || (isNumber(value.hearty, 0, 600) && value.hearty !== 0)) &&
     Array.isArray(value.journal) && new Set(value.journal).size === value.journal.length && value.journal.every((id) => pageIds.includes(id as PageId)) &&
     (value.heart === undefined || value.heart === "carried" || value.heart === "returned") &&
     (value.volcano === undefined || (isNumber(value.volcano, -ERUPTION.lasts, ERUPTION.pause[1] * 24 * 60) && value.heart !== "returned")) &&
     isGoodTribe(value.tribe) &&
-    Array.isArray(value.freed) && new Set(value.freed).size === value.freed.length && value.freed.every((who) => isInt(who, 0, captives.length - 1)) && isGoodCrew(value.crew, value.freed) &&
+    Array.isArray(value.freed) && new Set(value.freed).size === value.freed.length && value.freed.every((who) => isInt(who, 0, captives.length - 1)) && isGoodCrew(value.crew, value.freed) && isGoodRaid(value.raid) && (value.raidIn === undefined || isNumber(value.raidIn, 0, 100 * 24 * 60)) &&
     (value.heirs === undefined || isInt(value.heirs, 0)) &&
     (value.adrift === undefined || isInt(value.adrift, 1, 20)) &&
     Array.isArray(houses) && houses.every(isHouse) &&

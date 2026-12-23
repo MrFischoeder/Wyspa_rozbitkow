@@ -41,6 +41,12 @@ export type GameEvent =
   | { type: "sold"; itemId: ItemId; coins: number }
   | { type: "captiveFreed" | "crewJoined"; who: number }
   | { type: "crewLeft"; who: number; asked?: true }
+  | { type: "raidSighted"; size: number; minutes: number }
+  | { type: "raidLanded"; size: number }
+  | { type: "raidLoot"; itemId: ItemId; quantity: number }
+  | { type: "raidOver"; won: boolean; stolen: InventorySlot[] }
+  | { type: "raidReport"; stolen: InventorySlot[] }
+  | { type: "fenceBroken" | "fenceMended"; id: "palisade" | "gate" }
   | { type: "crewSulks"; who: number; why: "food" | "roof"; left: number }
   | { type: "tribeFriend" | "tribeFed" | "tribeAngered" | "tribePeace" }
   /** Gracz przeszedł na inny heks. Nic to nie kosztuje. */

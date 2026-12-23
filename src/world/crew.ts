@@ -81,6 +81,8 @@ export function createCrew(walker: Walker, dry: (p: Point) => boolean): Crew {
   const taskOf = (state: GameState, one: Worker, heart: Position): Task => {
     const crew = present(state), nth = crew.indexOf(one), { minute } = state, hour = minute / 60 - nth * 0.05;
     const bed = roofs(state)[nth], ring = (radius: number, at: Point = heart): Task => ({ ...beside(at, { x: at.x, z: at.z + 1 }, (nth / Math.max(3, crew.length)) * Math.PI * 2, radius), look: at, pose: "stand" });
+    // Podczas najazdu wszyscy chowają się pod dachem.
+    if (state.raid?.phase === "ashore") return bed ? { ...bed, look: heart, pose: "stand" } : ring(1.6);
     if (hour < 6 || hour >= 21) return bed ? { ...bed, look: bed, pose: "sleep" } : ring(1.6);
     const works = hour >= 7 && hour < 18 && one.sulk === 0 && one.job;
     const fires = works ? [] : workplaces(state, { ...one, job: "cook" });
@@ -116,7 +118,7 @@ export function createCrew(walker: Walker, dry: (p: Point) => boolean): Crew {
       one.hidden = !worker || !heart || one.spawn.base !== nameOf(heart);
       if (one.hidden || !worker || !heart) { plans.delete(one.spawn.captive!); return; }
       // Zmienia się coś tylko co kilka minut gry albo po nowym poleceniu.
-      const key = `${Math.floor(state.minute / 5)}|${worker.job}|${worker.order}|${worker.sulk > 0}|${worker.idle}|${state.buildings.length}|${state.houses.length}`;
+      const key = `${state.raid?.phase}|${Math.floor(state.minute / 5)}|${worker.job}|${worker.order}|${worker.sulk > 0}|${worker.idle}|${state.buildings.length}|${state.houses.length}`;
       let plan = plans.get(worker.who);
       const late = !plan || Math.abs(state.minute - plan.minute) > FRESH || distance(plan, one) > 4;
       if (!plan || plan.key !== key) {

@@ -35,6 +35,25 @@ export const lungeOf = (hand: ItemId | null) => (hand && items[hand].lunge) || 0
 /** Unik: odskok, przy którym przez chwilę nic nie rani. Ruch robi świat. */
 export const dodge = (state: GameState): TurnResult => takeTurn(state, { stamina: FIGHT.dodge.stamina }, () => (state.sailing !== null ? "atSea" : undefined));
 
+/** Zadaje ranę i rozlicza śmierć stworzenia. Fałsz oznacza, że nie ma już kogo ranić. */
+export function wound(turn: TurnResult, beast: Beast, strength: number): boolean {
+  const next = turn.state, { threat } = creatures[beast.kind];
+  if (!threat || hurtOf(next, beast) >= threat.health) return false;
+  const list = (next.hunted[keyOf(next, beast)] ??= []), known = list.find(({ id }) => id === beast.id), one = known ?? { id: beast.id, hurt: 0, day: 0 };
+  if (!known) list.push(one);
+  one.hurt += strength;
+  one.day = next.day + 1;
+  if (one.hurt < threat.health) { turn.events.push({ type: "creatureHit", kind: beast.kind, left: vigor(next, beast) }); return true; }
+  // W przeszukanych podziemiach i wrakach nic nowego się nie pojawia.
+  one.day = next.site !== null || next.dive ? NEVER : next.day + threat.returnDays;
+  turn.events.push({ type: "creatureSlain", kind: beast.kind });
+  for (const { id, chance: percent } of threat.loot) if (chance(turn, percent) && bagRoom(next, id) > 0) {
+    put(next.inventory, id, 1);
+    turn.events.push({ type: "itemFound", itemId: id, quantity: 1 });
+  }
+  return true;
+}
+
 /** Gracz uderza tym, co trzyma, albo pięścią. Rany groźnych stworzeń goją się do rana, a pokonane na lądzie wracają po kilku dniach. */
 export function hitCreature(state: GameState, beast: Beast, { heavy = false, ambush = false, shot }: Blow = {}): TurnResult {
   const { threat } = creatures[beast.kind];
@@ -48,18 +67,7 @@ export function hitCreature(state: GameState, beast: Beast, { heavy = false, amb
     const next = turn.state, weapon = next.hand, power = shot ? shooters[shot.by]!.power * shot.pull * (ambush ? SHOOTING.ambush : 1) : ((weapon && items[weapon].strike) || FIST) * bite(heldTool(next)?.condition ?? 100) * (heavy ? FIGHT.heavy : 1) * (ambush ? FIGHT.ambush : 1);
     if (!shot && weapon && items[weapon].strike && items[weapon].stack === 1) useTool(turn, weapon, heavy ? 2 : 1);
     if (ambush) turn.events.push({ type: "ambushed", kind: beast.kind });
-    const list = (next.hunted[keyOf(next, beast)] ??= []), known = list.find(({ id }) => id === beast.id), one = known ?? { id: beast.id, hurt: 0, day: 0 };
-    if (!known) list.push(one);
-    one.hurt += randomInt(turn, Math.round(power * 0.8), Math.round(power * 1.2));
-    one.day = next.day + 1;
-    if (one.hurt < threat.health) return void turn.events.push({ type: "creatureHit", kind: beast.kind, left: vigor(next, beast) });
-    // W przeszukanych podziemiach i wrakach nic nowego się nie pojawia.
-    one.day = next.site !== null || next.dive ? NEVER : next.day + threat.returnDays;
-    turn.events.push({ type: "creatureSlain", kind: beast.kind });
-    for (const { id, chance: percent } of threat.loot) if (chance(turn, percent) && bagRoom(next, id) > 0) {
-      put(next.inventory, id, 1);
-      turn.events.push({ type: "itemFound", itemId: id, quantity: 1 });
-    }
+    wound(turn, beast, randomInt(turn, Math.round(power * 0.8), Math.round(power * 1.2)));
   });
 }
 

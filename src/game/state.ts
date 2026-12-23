@@ -86,9 +86,26 @@ export interface Building extends Place {
   crop?: Crop;
   /** Stan pułapki. */
   trap?: TrapState;
+  /** Ile uderzeń przyjęła już palisada albo brama. */
+  hurt?: number;
 }
 /** Ile zdobyczy pułapka jeszcze wytrzyma, czy ma przynętę i co w niej siedzi od którego dnia. */
 export interface TrapState { left: number; bait?: true; prey?: PreyId; since?: number }
+
+/** Najazd kanibali na bazę. */
+export interface Raid {
+  /** Dzień, w którym zauważono łodzie, i heks z bazą. */
+  day: number;
+  zone: number;
+  phase: "coming" | "ashore";
+  /** Ile minut do lądowania albo do odpłynięcia. */
+  left: number;
+  size: number;
+  /** Gracz broni bazy sam. */
+  seen?: true;
+  /** Co już zabrali. */
+  loot: InventorySlot[];
+}
 
 /** Ktoś, kto pracuje w bazie za jedzenie i dach nad głową. */
 export interface Worker {
@@ -233,6 +250,9 @@ export interface GameState {
   freed: number[];
   /** Wolni ludzie, którzy mieszkają i pracują w bazie gracza. */
   crew: Worker[];
+  /** Najazd, który właśnie trwa, i za ile minut będzie następny. Brak drugiego oznacza, że nikt jeszcze nie wie o bazie. */
+  raid?: Raid;
+  raidIn?: number;
   /** Tratwy gracza. */
   boats: Raft[];
   /** Budowle działają tylko w pobliżu, patrz `isNear`. */

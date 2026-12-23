@@ -4,6 +4,7 @@ import type { GameState, Place, Position } from "../game/state";
 import { createRaft } from "../models/boats";
 import { stageOf } from "../game/growth";
 import { sourceFor } from "../game/power";
+import { createGate, createPalisade, defenceModels } from "../models/defences";
 import { createBulb, createCropRows, stationModels } from "../models/stations";
 import { isTrap } from "../game/data/traps";
 import { isSet } from "../game/trapping";
@@ -32,7 +33,7 @@ export interface CampView {
 }
 
 const lookOf = ({ prey, left, bait }: TrapState): TrapLook => prey ?? (left <= 0 ? "broken" : bait ? "baited" : "set");
-const buildingModels: Record<BuildingId, () => BufferGeometry> = { shelter: createShelter, campfire: createCampfire, ...stationModels, ...trapModels };
+const buildingModels: Record<BuildingId, () => BufferGeometry> = { shelter: createShelter, campfire: createCampfire, ...stationModels, ...trapModels, ...defenceModels };
 
 export function createCampView(hearths: readonly { x: number; y: number; z: number }[] = []): CampView {
   const object = new Group(), standing = new Group();
@@ -78,7 +79,7 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
           if (id === "campfire" || id === "tripod") fires.push(put(flames, building, field, glow));
           // Żarówka świeci tylko w nocy, a widać ją, dopóki lampa ma prąd.
           if (id === "lamp" && sourceFor(state.buildings, building)) bulbs.push(put(bulb, building, field, glow));
-          const look = isSet(building) ? lookOf(building.trap) : null, parts = [placed(look && isTrap(id) ? (rows[`${id}-${look}`] ??= createTrap(id, look)) : (shapes[id] ??= buildingModels[id]()), building)];
+          const look = isSet(building) ? lookOf(building.trap) : null, parts = [placed(building.hurt && (id === "palisade" || id === "gate") ? (rows[`${id}-broken`] ??= (id === "gate" ? createGate : createPalisade)(true)) : look && isTrap(id) ? (rows[`${id}-${look}`] ??= createTrap(id, look)) : (shapes[id] ??= buildingModels[id]()), building)];
           if (crop) parts.push(placed(rows[`${crop.kind}${stageOf(crop)}`] ??= createCropRows(crop.kind, stageOf(crop)), building));
           return parts;
         })), mesh = new Mesh(geometry, material);

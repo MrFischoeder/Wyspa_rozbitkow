@@ -488,7 +488,7 @@ Każdy krok to osobna wersja. Kolejność wynika z zależności: najpierw to, z 
    - Kto jest miły (schowana broń, przywitanie, podarunek), z tym chcą handlować. Kto zaatakuje, ma przeciwko sobie całą osadę. Pojednanie jest możliwe, ale drogie.
 7. **(gotowe, v0.70.0) Handel i wykup jeńców.** Płaci się perłami, złotem i skarbami. Osada przetrzymuje jeńców, których gracz może wykupić. Wykupiony jest od razu wolny i sam decyduje się pracować za jedzenie i dach.
 8. **(gotowe, v0.71.0) Pracownicy i wspólny spichlerz.** Pracownik potrzebuje jedzenia ze spichlerza i miejsca do spania pod dachem, inaczej po ostrzeżeniu odchodzi. Zadania: uprawa, sprawdzanie pułapek i sieci, rąbanie drewna do składziku, gotowanie, doglądanie warsztatów. Chodzą i pracują na oczach gracza.
-9. **v0.72.0: kanibale i obrona bazy.** Osobne, zawsze wrogie plemię, które przypływa łodziami, czasem także na inne wyspy.
+9. **(gotowe, v0.72.0) Kanibale i obrona bazy.** Osobne, zawsze wrogie plemię, które przypływa łodziami, czasem także na inne wyspy.
    - Łodzie widać wcześniej, a ataki są rzadkie i zależą od rozwoju bazy.
    - Atakują z głową: podchodzą z kilku stron, chowają się za drzewami i skałami, zmieniają kryjówki, osłaniają się nawzajem i uciekają po stratach. Odsłaniają się przy przebiegnięciu i rzucie, więc gracz ma kiedy trafić.
    - Obrona: palisada, brama, zaostrzone pale, wieża strażnicza i dzwon alarmowy.

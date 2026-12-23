@@ -9,6 +9,7 @@ import { stirVolcano } from "./eruption";
 import { growGarden } from "./growth";
 import { byLamp, flow, runPumps } from "./power";
 import type { GameState } from "./state";
+import { stirRaid } from "./raid";
 import { springTraps } from "./trapping";
 import { rollWeather } from "./weather";
 
@@ -156,4 +157,5 @@ export function moveClock(turn: TurnResult, minutes: number): void {
     springTraps(turn);
   }
   if (state.status === "playing") stirVolcano(turn, minutes);
+  if (state.status === "playing") stirRaid(turn, minutes);
 }

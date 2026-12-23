@@ -7,6 +7,7 @@ import { hazards } from "../game/data/hazards";
 import { hulks } from "../game/data/hulks";
 import { items, type ItemId } from "../game/data/items";
 import { trapIds, TRAPPING, traps } from "../game/data/traps";
+import { RAID, toughness } from "../game/data/raid";
 import { vessels } from "../game/data/liquids";
 import { locks } from "../game/data/locks";
 import { milestoneIds, milestones } from "../game/data/milestones";
@@ -58,7 +59,7 @@ const recipeLink = (id: RecipeId, text = recipeName(id)) => `<a href="#przepis-$
 const order = (id: RecipeId) => milestoneIds.findIndex((one) => milestones[one].unlocks.includes(id));
 const lasting = (value: number) => (value < 90 ? `${Math.round(value)} s` : `${number(value / 60)} min`);
 const learned = (id: RecipeId) => { const step = milestoneIds.find((one) => milestones[one].unlocks.includes(id)); return step ? `po kroku „${safe(milestones[step].goal.replace(/\.$/, ""))}”` : "od początku gry"; };
-const categories = { tools: "Narzędzia i broń", materials: "Materiały", building: "Obóz", stations: "Warsztaty i urządzenia", storage: "Skrzynie i meble", traps: "Pułapki", food: "Jedzenie" } as const;
+const categories = { tools: "Narzędzia i broń", materials: "Materiały", building: "Obóz", stations: "Warsztaty i urządzenia", storage: "Skrzynie i meble", traps: "Pułapki", defence: "Obrona bazy", food: "Jedzenie" } as const;
 
 const siteIcon: Record<SiteKind, string> = { cave: "🕳️", temple: "🛕", fort: "🏰", bunker: "🪖" };
 const islandOf = (zone: number) => islands[zoneAt(zone).island]!.name;
@@ -203,7 +204,7 @@ function undergrounds(atlas: Atlas): string {
 }
 
 function beasts(atlas: Atlas): string {
-  const all = keys<CreatureId>(creatures), foes = all.filter((id) => creatures[id].threat), sea: Partial<Record<CreatureId, string>> = { reefShark: "morze, przy pływających wpław", dolphin: "morze, przy tratwie", manta: "morze, przy wrakach", seaTurtle: "morze, przy wrakach" };
+  const all = keys<CreatureId>(creatures), foes = all.filter((id) => creatures[id].threat), sea: Partial<Record<CreatureId, string>> = { reefShark: "morze, przy pływających wpław", dolphin: "morze, przy tratwie", manta: "morze, przy wrakach", seaTurtle: "morze, przy wrakach", cannibal: "przy bazie, podczas najazdu", cannibalBrute: "przy bazie, podczas najazdu" };
   const night = [...new Set(Object.values(nightAnimals))].map((id) => `${low(animals[id].name)} (rany ${animals[id].minDamage}-${animals[id].maxDamage})`).join(" i ");
   return `<h3>Groźne</h3>${table(["Stworzenie", "Zdrowie", "Rany", "Jak je podejść", "Gdzie", "Zostawia"], foes.map((id) => { const { name, icon, threat } = creatures[id]; return [`${icon} ${name}`, String(threat!.health), `${threat!.minDamage}-${threat!.maxDamage}`, threat!.habit, sea[id] ?? haunts(id, atlas), threat!.loot.map((one) => `${low(items[one.id].name)} ${one.chance}%`).join(", ") || "nic"]; }))}
 <h3>Bezpieczne</h3><ul>${each(all.filter((id) => !creatures[id].threat), (id) => `<li><strong>${creatures[id].icon} ${creatures[id].name}.</strong> ${sea[id] ? `${sea[id]!.charAt(0).toUpperCase()}${sea[id]!.slice(1)}` : haunts(id, atlas)}.</li>`)}</ul>
@@ -226,6 +227,15 @@ ${table(["Towar", "Cena", "Dziennie"], wares.map(({ id, count, price, daily }) =
 ${table(["Praca", "Co daje", "Czego potrzebuje"], [["🌱 Ogród", "Podlewa, zbiera i sadzi od nowa", "Grządki, sadzonki w spichlerzu"], ["🪤 Pułapki", "Zabiera zdobycz, zakłada przynętę, naprawia", `Pułapki do ${CREW.traps} m od spichlerza`], ["🪓 Drewno", "Kłoda i gałąź za każdym razem", "Składzik"], ["🍲 Kuchnia", "Gotuje i wędzi to, co świeże", "Ogień, a do wędzenia kamienny piec i patyki"], ["🛠️ Warsztat", `Półprodukt, który wskażesz, do ${CREW.enough} sztuk`, "Stanowisko z receptury i materiały"]])}
 <h3>Gdy ich zaatakujesz</h3><p>Uderzenie albo strzał do kogokolwiek z osady obraża wszystkich. Bezbronni chowają się w chatach, a czterech wojowników rusza na ciebie. Nie gonią dalej niż do kamienia darów, który leży przed bramą od strony morza. Połóż na nim ${price}, a osada ci wybaczy, ale zaufanie zaczniesz od zera.</p>
 <p>Przed erupcją i gdy drapieżnik podejdzie do osady, mieszkańcy też chowają się w chatach. Wojownicy przepędzają zwierzęta, a dachy chat chronią także ciebie przed kamieniami z wulkanu.</p>`;
+}
+
+function raids(): string {
+  const { from, worth, pause, hours, warning, lookout, stays, size, rout, spikes, tower, grabs, near, gold } = RAID, real = (minutes: number) => lasting(minutes / CLOCK.perSecond);
+  return `<p>Kanibale to osobne plemię, zawsze wrogie. Z osadą na Wyspie Ognia nie mają nic wspólnego, a rozmawiać z nimi się nie da. Przypływają długimi łodziami tam, gdzie stoi twoja baza, na każdą wyspę.</p>
+<h3>Kiedy przypływają</h3><ul><li>Najwcześniej ${from}. dnia i tylko do bazy, w której jest co zabrać: liczy się co najmniej ${worth} budowli, pokoi, pełnych pojemników i pracowników (pracownik za dwa). Palisada, wieża i dzwon się nie liczą.</li><li>Potem co ${pause[0]}-${pause[1]} dni, między ${hours[0]}:00 a ${hours[1]}:00, nigdy w burzę.</li><li>Jest ich od ${size[0]} do ${size[1]}. Im większa baza, tym więcej.</li><li>Łodzie widać około ${real(warning)} przed lądowaniem, a z wieżą strażniczą ${real(warning + lookout)}. Z daleka ostrzega tylko dzwon: słychać go na całej wyspie i budzi śpiących.</li></ul>
+<h3>Jak walczą</h3><ul><li>Podchodzą z kilku stron i biegną od osłony do osłony: za drzewa, skały i głazy. Biegnie najwyżej połowa naraz, a reszta w tym czasie rzuca oszczepami.</li><li><strong>Kiedy trafić:</strong> gdy przebiegają i gdy wychylają się do rzutu. Czerwony kryształ nad głową znaczy, że napastnik jest odsłonięty. Kto siedzi w kryjówce, tego można zajść z boku i zaskoczyć mocnym ciosem.</li><li>Oszczep zatrzyma drzewo, dom i palisada, a unik w porę też wystarczy. Kto stoi w miejscu, tego łatwo trafić.</li><li>Ci z maczugami biegną na wprost. Wręcz walczy naraz najwyżej dwóch.</li><li>Co trzeci dobiera się do pojemników: zabiera do ${grabs} sztuk i ucieka do łodzi. Drewna, kamieni i silników nie rusza.</li><li>Gdy padnie ${Math.round(rout * 100)}% z nich, reszta ucieka i porzuca zdobycz, a w łodziach zostaje ${gold[0]}-${gold[1]} złotych monet i czasem perła. Bez tego odpływają sami po około ${real(stays)}.</li></ul>
+<h3>Obrona</h3>${table(["Budowla", "Co daje"], [["🪵 Palisada", `Odcinki same dostawiają się koniec do końca: stań przy końcu muru i wybierz „Dostaw”. Wytrzymuje ${toughness.palisade!.hits} uderzeń i da się ją naprawić. Stojąc tuż za nią, strzelasz ponad nią.`], ["🚪 Brama", `Przechodzisz ty i pracownicy. Obcy i zwierzęta muszą ją wyważyć (${toughness.gate!.hits} uderzeń).`], ["🔺 Zaostrzone pale", `Ranią za ${spikes} i na chwilę spowalniają każdego, kto przez nie biegnie.`], ["🗼 Wieża strażnicza", `Łodzie widać wcześniej, a gdy w bazie są pracownicy, ktoś z nich strzela z łuku (rana ${tower.power}, zasięg ${tower.reach} m).`], ["🔔 Dzwon alarmowy", "Ostrzega na całej wyspie."]])}
+<p>Podczas najazdu pracownicy chowają się pod dachem i nic im nie grozi. Gdy jesteś dalej niż ${near} m od bazy, o wyniku decydują palisada, wieża, dzwon i liczba pracowników: dobrze umocniona baza obroni się sama.</p>`;
 }
 
 function volcano(): string {
@@ -262,6 +272,7 @@ ${section("jedzenie", "Jedzenie i woda", `Doba trwa ${minutes} minut, a dzień $
 ${section("podziemia", "Podziemia i zatopione wraki", "Do środka po prostu się wchodzi. Weź światło, broń i coś do jedzenia.", undergrounds(atlas))}
 ${section("stworzenia", "Stworzenia i zagrożenia", `Pogoda też szkodzi: ${low(weathers.storm.name)} zdarza się w ${weathers.storm.chance}% dni i bez dachu zabiera nocą ${weathers.storm.nightDamageWithoutShelter} zdrowia.`, beasts(atlas))}
 ${section("wulkan", "Wulkan i stacja badawcza", "Erupcje są rzadkie i zawsze zapowiada je drżenie ziemi.", volcano())}
+${section("kanibale", "Kanibale i obrona bazy", "Najazdy są rzadkie, ale lepiej być na nie gotowym.", raids())}
 ${section("osada", "Osada tubylców", "Można ją odwiedzać i się z nią zaprzyjaźnić.", tribe())}
 ${section("fabula", "Fabuła: Serce Góry", "", story())}
 </main><footer><p>Poradnik powstaje z danych gry przy każdej publikacji. Wersja ${safe(version)}.</p><p><a href="../">Wróć do gry</a></p></footer>`;

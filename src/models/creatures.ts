@@ -157,9 +157,9 @@ const seaTurtle = () => merge([
 ]);
 
 /** Tubylcy: ta sama sylwetka, a strój mówi, kim kto jest. Skóra i wzory są cieplejsze niż u rozbitka. */
-function islander(who: "man" | "woman" | "warrior" | "chief"): BufferGeometry {
-  const skin = c.islander, cloth = { man: c.hide, woman: c.shirt, warrior: c.hideDark, chief: c.mahogany }[who], swing = (side: number, amount: number) => ({ a: 1.38, b: 0, swing: side * amount });
-  const armed = who === "warrior" || who === "chief";
+function islander(who: "man" | "woman" | "warrior" | "chief" | "raider" | "brute"): BufferGeometry {
+  const foe = who === "raider" || who === "brute", skin = foe ? c.raider : c.islander, cloth = { man: c.hide, woman: c.shirt, warrior: c.hideDark, chief: c.mahogany, raider: c.trunkDark, brute: c.eyeDark }[who], swing = (side: number, amount: number) => ({ a: 1.38, b: 0, swing: side * amount });
+  const armed = who === "warrior" || who === "chief" || who === "raider";
   return merge([
     // Tułów, szyja, głowa z włosami i oczy.
     rod(skin, 0.23, 0.2, 0.56, [0, 1.16, 0], [0, 0, 0], undefined, 7), ball(skin, 0.19, [0, 1.66, 0.02], [0.92, 1.08, 1]), ball(c.eyeDark, 0.2, [0, 1.72, -0.04], [0.98, 0.98, 0.98]), ...eyes(c.eyeDark, 0.065, 1.66, 0.19, 0.022),
@@ -172,8 +172,12 @@ function islander(who: "man" | "woman" | "warrior" | "chief"): BufferGeometry {
     rod(skin, 0.06, 0.05, 0.6, [-0.29, 1.1, 0.02], [0, 0, -0.1], swing(-1, -0.5)),
     ...(armed
       ? [rod(skin, 0.06, 0.05, 0.5, [0.3, 1.22, 0.18], [Math.PI / 2 - 0.55, 0, 0], swing(1, -0.18)), rod(c.trunk, 0.025, 0.03, 2.2, [0.31, 1.15, 0.4], [0.06, 0, 0], swing(1, -0.18)), cone(c.obsidian, 0.06, 0.28, { at: [0.31, 2.38, 0.47], rotate: [0.06, 0, 0] }, swing(1, -0.18))]
-      : [rod(skin, 0.06, 0.05, 0.6, [0.29, 1.1, 0.02], [0, 0, 0.1], swing(1, -0.5))]),
+      : who === "brute" ? [] : [rod(skin, 0.06, 0.05, 0.6, [0.29, 1.1, 0.02], [0, 0, 0.1], swing(1, -0.5))]),
     ...(who === "warrior" ? [box(c.sail, [0.05, 0.025, 0.02], [0.07, 1.6, 0.2]), box(c.sail, [0.05, 0.025, 0.02], [-0.07, 1.6, 0.2]), rod(c.shirt, 0.2, 0.2, 0.05, [0, 1.75, 0.01], [0.1, 0, 0], undefined, 8), rod(c.trunkDark, 0.3, 0.3, 0.05, [-0.36, 1.05, 0.12], [0, 0, Math.PI / 2], undefined, 9)] : []),
+    // Kanibale: białe pasy na twarzy i piersi, kość we włosach i czerwony grzebień z piór, żeby było ich widać między drzewami.
+    ...(foe ? [box(c.shell, [0.24, 0.045, 0.02], [0, 1.6, 0.2]), box(c.shell, [0.05, 0.3, 0.02], [0.09, 1.2, 0.215]), box(c.shell, [0.05, 0.3, 0.02], [-0.09, 1.2, 0.215]), rod(c.shell, 0.018, 0.018, 0.42, [0, 1.86, -0.02], [0, 0, Math.PI / 2]), ...[-0.12, 0, 0.12].map((z) => box(c.shirt, [0.03, 0.24, 0.09], [0, 1.98 - Math.abs(z), z - 0.02]))] : []),
+    ...(who === "raider" ? [rod(c.trunk, 0.018, 0.018, 1.5, [-0.1, 1.25, -0.24], [0, 0, 0.35]), rod(c.trunk, 0.018, 0.018, 1.5, [0.02, 1.25, -0.24], [0, 0, 0.35])] : []),
+    ...(who === "brute" ? [rod(skin, 0.075, 0.06, 0.5, [0.3, 1.22, 0.18], [Math.PI / 2 - 0.55, 0, 0], swing(1, -0.18)), rod(c.trunkDark, 0.11, 0.035, 1.05, [0.31, 1.55, 0.44], [0.12, 0, 0], swing(1, -0.18), 6), ...[0, 1, 2, 3].map((i) => cone(c.shell, 0.03, 0.12, { at: [0.31 + Math.cos(i * 1.57) * 0.12, 1.92, 0.48 + Math.sin(i * 1.57) * 0.12], rotate: [Math.sin(i * 1.57) * 1.5, 0, -Math.cos(i * 1.57) * 1.5] }, swing(1, -0.18))), ball(skin, 0.2, [0, 1.3, 0], [1.35, 0.8, 1])] : []),
     ...(who === "chief" ? [rod(c.gold, 0.2, 0.2, 0.07, [0, 1.76, 0.01], [0.1, 0, 0], undefined, 8), ...[-0.5, -0.25, 0, 0.25, 0.5].map((a, i) => box(c.parrots[i % 3]!, [0.07, 0.36, 0.02], [Math.sin(a) * 0.26, 1.94 + Math.cos(a) * 0.05, -0.04], [-0.12, 0, -a])), box(c.jaguar, [0.5, 0.5, 0.05], [0, 1.2, -0.23], [-0.08, 0, 0]), box(c.gold, [0.06, 0.16, 0.03], [0, 1.27, 0.24]), box(c.gold, [0.13, 0.045, 0.03], [0, 1.3, 0.24])] : []),
   ]);
 }
@@ -181,6 +185,6 @@ function islander(who: "man" | "woman" | "warrior" | "chief"): BufferGeometry {
 export const creatureModels: Record<CreatureId, () => BufferGeometry> = {
   wildBoar: boar, jaguar, crocodile: () => reptile(c.crocodile, c.crocodileLight, true), monitor: () => reptile(c.monitor, c.monitorLight, false),
   crab, turtle, parrot, capybara, monkey, skeleton, zombie, mummy, bat, giantSpider,
-  villager: () => islander("man"), villagerWoman: () => islander("woman"), warrior: () => islander("warrior"), chief: () => islander("chief"),
+  villager: () => islander("man"), villagerWoman: () => islander("woman"), warrior: () => islander("warrior"), chief: () => islander("chief"), cannibal: () => islander("raider"), cannibalBrute: () => islander("brute"),
   reefShark: () => moving(createShark()), dolphin, manta, seaTurtle,
 };

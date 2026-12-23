@@ -1,15 +1,16 @@
 import type { ItemId } from "./items";
 import type { StoreKind } from "./stores";
 import type { TrapId } from "./traps";
+import type { DefenceId } from "./raid";
 
 /** Stanowiska pracy. Trzeba stać obok, żeby z nich korzystać. */
 export type StationId = "workshop" | "loom" | "tailor" | "kiln" | "collector" | "kitchen" | "dryer" | "tripod" | "oven" | "bed" | "well" | "composter" | "forge" | "electrics" | "refinery" | "solar" | "lamp" | "pump" | "tower" | "radio";
-export type BuildingId = "shelter" | "campfire" | StationId | TrapId;
+export type BuildingId = "shelter" | "campfire" | StationId | TrapId | DefenceId;
 export type MaterialRecipe = "stick" | "fiber" | "twine" | "rope" | "blade" | "weave" | "plank" | "canvas" | "sailcloth" | "sealant" | "brick" | "charcoal" | "compost" | "sawnPlank" | "metal" | "nails" | "sheet" | "metalAxe" | "metalPickaxe" | "metalShovel" | "metalSpear" | "strongChest" | "bunk" | "engine" | "fuel" | "wire" | "cable" | "salt" | "jar" | "saw" | "pliers" | "wrench";
 export type RecipeId = MaterialRecipe | "cookedLobster" | "bucket" | "canister" | "woodBarrel" | "metalBarrel" | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "speargun" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet" | "medkit" | "waterFilter" | "map" | "cookedFish" | "roastMeat" | "boiledWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | BuildingId | Exclude<StoreKind, "girder" | "bundle">;
 
 export interface Recipe {
-  category: "materials" | "tools" | "building" | "stations" | "storage" | "traps" | "food";
+  category: "materials" | "tools" | "building" | "stations" | "storage" | "traps" | "defence" | "food";
   requirements: Partial<Record<ItemId, number>>;
   /** Zamienniki: każdy to osobny, pełny zestaw składników. */
   or?: readonly Partial<Record<ItemId, number>>[];
@@ -60,6 +61,11 @@ export const buildings: Record<BuildingId, { name: string; icon: string; /** Ile
   pit: { name: "Wilczy dół", icon: "🕳️", many: 2 },
   cage: { name: "Klatka na homary", icon: "🦞", many: 2 },
   net: { name: "Sieć", icon: "🥅", many: 2 },
+  palisade: { name: "Palisada", icon: "🪵", many: 60 },
+  gate: { name: "Brama", icon: "🚪", many: 6 },
+  spikes: { name: "Zaostrzone pale", icon: "🔺", many: 20 },
+  watchtower: { name: "Wieża strażnicza", icon: "🗼" },
+  bell: { name: "Dzwon alarmowy", icon: "🔔" },
 };
 
 export const recipes: Record<RecipeId, Recipe> = {
@@ -159,6 +165,11 @@ export const recipes: Record<RecipeId, Recipe> = {
   pit: { category: "traps", purpose: "Przykryty dół na dziki i inną grubą zwierzynę. Przynętą jest mięso, ryba albo owoce.", work: 72, requirements: { stick: 8, leaf: 8 }, tools: ["shovel"], result: { kind: "building", id: "pit" } },
   cage: { category: "traps", purpose: "Stoi w płytkiej wodzie i łapie homary. Przynętą jest ryba albo mięso.", work: 45, requirements: { bamboo: 4, twine: 3 }, tools: ["knife"], result: { kind: "building", id: "cage" } },
   net: { category: "traps", purpose: "Rozpięta w płytkiej wodzie łapie ryby bez przynęty, ale sztormy ją rwą.", work: 45, requirements: { twine: 6, stick: 3 }, tools: ["knife"], result: { kind: "building", id: "net" } },
+  palisade: { category: "defence", purpose: "Odcinek muru z pali. Następne same się do niego dostawiają. Zatrzymuje ludzi, zwierzęta i oszczepy.", work: 36, requirements: { wood: 2, twine: 1 }, tools: ["axe"], result: { kind: "building", id: "palisade" } },
+  gate: { category: "defence", purpose: "Przejście w palisadzie. Ty i twoi ludzie przechodzicie, a obcy muszą ją wyważyć.", work: 54, requirements: { wood: 2, plank: 2, rope: 1 }, tools: ["axe", "hammer"], result: { kind: "building", id: "gate" } },
+  spikes: { category: "defence", purpose: "Kto na nie wbiegnie, ten się rani i zwalnia. Ty możesz przejść ostrożnie.", work: 36, requirements: { stick: 6, twine: 1 }, tools: ["knife"], result: { kind: "building", id: "spikes" } },
+  watchtower: { category: "defence", purpose: "Łodzie widać z niej dwa razy wcześniej. Podczas najazdu ktoś z twoich ludzi strzela z niej z łuku.", work: 90, requirements: { wood: 6, plank: 6, rope: 4 }, tools: ["axe", "hammer"], result: { kind: "building", id: "watchtower" } },
+  bell: { category: "defence", purpose: "Bije, gdy widać łodzie. Słychać go na całej wyspie, także przez sen.", work: 45, requirements: { metal: 2, wood: 2, rope: 1 }, tools: ["hammer"], result: { kind: "building", id: "bell" } },
   cookedFish: { category: "food", purpose: "Syci bardziej niż surowa, leczy i się nie psuje. Nadaje się na zapas.", work: 20, requirements: { fish: 1 }, station: "campfire", result: { kind: "item", id: "cookedFish" } },
   cookedLobster: { category: "food", purpose: "Syci najlepiej ze wszystkiego, co pieczesz na ognisku.", work: 20, requirements: { lobster: 1 }, station: "campfire", result: { kind: "item", id: "cookedLobster" } },
   roastMeat: { category: "food", purpose: "Syci dwa razy bardziej niż surowe i się nie psuje.", work: 20, requirements: { meat: 1 }, station: "campfire", result: { kind: "item", id: "roastMeat" } },

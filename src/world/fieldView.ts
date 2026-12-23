@@ -1,6 +1,6 @@
 import type { LockId } from "../game/data/locks";
 import { createHelicopter, createRotor } from "../models/helicopter";
-import { AmbientLight, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer } from "three";
+import { AmbientLight, type BufferGeometry, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer } from "three";
 import { createCastaway, type DivingGear, type LightSource } from "../models/objects";
 import type { Block, Walker } from "./walker";
 import type { ItemId } from "../game/data/items";
@@ -36,6 +36,7 @@ import { createFishingLine } from "./fishingLine";
 import { createVolcanoView } from "./volcanoView";
 import type { VolcanoPhase } from "../game/eruption";
 import type { Rock } from "./fallout";
+import { createCanoe } from "../models/defences";
 import { waterTime, createSpray, waveAt, type Spray } from "./water";
 
 /** Cały archipelag, wnętrze albo dno morza. */
@@ -77,6 +78,8 @@ export interface FieldView {
   setRescue(at: Point & { y: number }, from: Point, time: number): void;
   /** Wulkan i spadające kamienie, wołane co klatkę. `gloom` od 0 do 1 mówi, jak bardzo popiół zasłania słońce. */
   setVolcano(phase: VolcanoPhase, rocks: readonly Rock[], gloom: number): void;
+  /** Łodzie kanibali: płynące albo wyciągnięte na brzeg. */
+  setCanoes(boats: readonly { x: number; z: number; turn: number; crewed: boolean }[]): void;
   /** Drżenie ziemi, od 0 do 1. Z `spot` także odłamki kamienia, który tam spadł. */
   quake(strength: number, spot?: Point & { y: number }): void;
   /** Gracz zszedł z łodzi na brzeg. */
@@ -295,6 +298,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   };
 
   const last = { x: Infinity, z: 0 };
+  const canoes: Mesh[] = [], canoeSkin = new MeshLambertMaterial({ vertexColors: true, flatShading: true }), canoeShapes: { full?: BufferGeometry; empty?: BufferGeometry } = {};
   return {
     approach,
     setGates: (opened) => cellar?.view.unlock(opened),
@@ -422,6 +426,18 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       copter.position.set(at.x + (dx / away) * left * 110, at.y + 5.2 + left * 34 + (reducedMotion() ? 0 : Math.sin(waterTime.value * 2) * 0.12), at.z + (dz / away) * left * 110);
       copter.rotation.set(-left * 0.2, Math.atan2(-dx, -dz) + (1 - left) ** 6 * 1.35, 0, "YXZ");
       copter.children[1]!.rotation.y = reducedMotion() ? 0.4 : time * 160;
+    },
+    setCanoes(boats) {
+      while (canoes.length < boats.length) { const mesh = new Mesh(undefined, canoeSkin); mesh.castShadow = true; canoes.push(mesh); scene.add(mesh); }
+      for (const [i, mesh] of canoes.entries()) {
+        const boat = boats[i];
+        mesh.visible = boat !== undefined && Math.hypot(boat.x - camera.position.x, boat.z - camera.position.z) < 480;
+        if (!boat || !mesh.visible) continue;
+        mesh.geometry = canoeShapes[boat.crewed ? "full" : "empty"] ??= createCanoe(boat.crewed);
+        const rock = boat.crewed && !reducedMotion() ? Math.sin(waterTime.value * 2.2 + i * 2) : 0;
+        mesh.position.set(boat.x, boat.crewed ? waveAt(boat.x, boat.z, waterTime.value) - 0.05 : Math.max(0, field.heightAt(boat.x, boat.z)) + 0.05, boat.z);
+        mesh.rotation.set(rock * 0.04, boat.turn, rock * 0.05, "YXZ");
+      }
     },
     setVolcano(phase, rocks, gloom) { Object.assign(volcano, { phase, rocks, gloom }); },
     quake(strength, spot) {

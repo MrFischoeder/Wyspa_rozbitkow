@@ -40,4 +40,4 @@ export function doze(state: GameState, minutes: number = SLEEP.step): TurnResult
 
 /** Czy śpiący budzi się sam: o świcie, po ataku, gdy drży ziemia, z głodu albo pragnienia, a w dzień, gdy wyzdrowieje. */
 export const wakesUp = ({ state, events }: TurnResult) => state.status !== "playing" || (state.health >= MAX_STAT && !bedtime(state)) ||
-  events.some((e) => e.type === "attacked" || e.type === "dayStarted" || e.type === "tremor" || e.type === "eruptionStarted" || e.type === "actionRejected" || (e.type === "exhausted" && e.stat !== "stamina"));
+  events.some((e) => e.type === "attacked" || e.type === "dayStarted" || e.type === "tremor" || e.type === "eruptionStarted" || e.type === "raidSighted" || e.type === "raidLanded" || e.type === "actionRejected" || (e.type === "exhausted" && e.stat !== "stamina"));

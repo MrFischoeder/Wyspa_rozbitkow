@@ -2037,3 +2037,20 @@ test("baza: pracownik dostaje zajęcie i chodzi po obozie", async ({ page }, inf
   await expect(page.locator("body")).toHaveAttribute("data-beasts", /villager/);
   expect(errors).toEqual([]);
 });
+
+test("najazd: kanibale lądują, a palisadę dostawia się przyciskiem", async ({ page }, info) => {
+  const errors = collectErrors(page), at = { x: zoneCenter(3).x + 66, z: zoneCenter(3).z - 30 }, spot = (dx: number, dz: number) => ({ zone: 3, x: at.x + dx, z: at.z + dz, turn: 0 }), body = page.locator("body"), action = page.locator("#action");
+  await resume(page, {
+    zone: 3, position: at, day: 20, minute: 10 * 60, inventory: [{ id: "axe", quantity: 1 }, { id: "wood", quantity: 4 }, { id: "twine", quantity: 2 }],
+    stores: [{ kind: "granary", items: [{ id: "smokedFish", quantity: 6 }], ...spot(8, -8) }], buildings: [{ id: "palisade", ...spot(0, -1.4) }],
+    raid: { day: 20, zone: 3, phase: "coming", left: 24, size: 3, loot: [] },
+  });
+  await expect(page.locator("#raid")).toContainText("Kanibale za");
+  await expect(action).toContainText("Dostaw");
+  await action.click();
+  await expect.poll(() => page.evaluate((key) => (JSON.parse(localStorage.getItem(key)!).state as GameState).buildings.length, SAVE_KEY), { timeout: 20_000 }).toBe(2);
+  await expect(body).toHaveAttribute("data-raid", /^ashore\|3/, { timeout: 45_000 });
+  await expect(page.locator("#raid")).toContainText("3 z 3");
+  await page.screenshot({ path: `test-results/najazd-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});

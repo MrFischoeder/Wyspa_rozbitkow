@@ -30,6 +30,10 @@ export interface Block extends Point {
   raft?: number;
   /** Kawałek kraty: nie da się przez niego sięgnąć po rzecz. */
   bars?: boolean;
+  /** Niski mur: górą przelatują pociski kogoś, kto stoi tuż za nim. */
+  low?: boolean;
+  /** Brama: przepuszcza swoich, a zatrzymuje zwierzęta i napastników. */
+  gate?: boolean;
   /** Pojemnik gracza. Może stać w domu, także na piętrze. */
   store?: boolean;
   level?: Position["level"];
@@ -39,7 +43,7 @@ export type Obstacle = Block & { tree?: boolean; building?: boolean };
 
 export interface Walker {
   /** Przesuwa punkt w zadanym kierunku. Ślizga się po przeszkodach. Na głębokiej wodzie postać płynie. */
-  step(from: Position, direction: Point, dt: number): Position;
+  step(from: Position, direction: Point, dt: number, stranger?: boolean): Position;
   /** Najbliższa rzecz w zasięgu ręki, z którą da się coś zrobić. */
   nearest(from: Position): Target | null;
   /** Wąż albo pułapka, na którą gracz właśnie nadepnął. */
@@ -163,7 +167,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     return null;
   };
   return {
-    step(from, direction, dt) {
+    step(from, direction, dt, stranger = false) {
       const strength = Math.hypot(direction.x, direction.z);
       if (strength < 0.05) return from;
       const speed = (WALK_SPEED * Math.min(1, strength)) / strength;
@@ -176,7 +180,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const to = [{ x: from.x + dx, z: from.z + dz, level: upstairs }, ...aslant, { x: from.x + dx, z: from.z, level: upstairs }, { x: from.x, z: from.z + dz, level: upstairs }].map(slide).find((p) => allowed(from, p));
       if (!to) return from;
       const near = around(to).filter((o) => isObstacle(o) && (ruins.length === 0 || level(o, stood)));
-      for (const o of [...near, ...blocks.filter((block) => (block.level ?? 0) === (to.level ?? 0))]) {
+      for (const o of [...near, ...blocks.filter((block) => (block.level ?? 0) === (to.level ?? 0) && (stranger || !block.gate))]) {
         if (o.radius === 0) continue;
         const gap = o.radius + BODY, d = Math.hypot(to.x - o.x, to.z - o.z);
         if (d >= gap || d === 0) continue;
@@ -236,7 +240,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       blocks.some((o) => o.radius > 1 && y < Math.max(0, field.heightAt(o.x, o.z)) + 2.3 && Math.hypot(o.x - x, o.z - z) < o.radius + 0.2),
     stopsShot: (x, y, z) => y <= (ruinsAt({ x, z }, 0).length ? groundAt({ x, z }) : field.heightAt(x, z)) || field.solid(x, y, z) || ruinsAt({ x, z }, 1).some((ruin) => ruin.solid(x, y, z)) || homes.some((home) => home.solid(x, y, z)) ||
       around({ x, z }).some((o) => isObstacle(o) && y < o.y + o.scale * (heights[o.kind] ?? (treeKinds.has(o.kind) ? 5 : 1.1)) && Math.hypot(o.x - x, o.z - z) < o.radius * (treeKinds.has(o.kind) ? 0.75 : 1)) ||
-      blocks.some((o) => y < field.heightAt(o.x, o.z) + 1.6 && Math.hypot(o.x - x, o.z - z) < o.radius * 0.8),
+      blocks.some((o) => y < field.heightAt(o.x, o.z) + (o.low ? 1.2 : 1.6) && Math.hypot(o.x - x, o.z - z) < o.radius * (o.low ? 1 : 0.8)),
     clearSpot: (from, direction, radius) => clearSpot(from, direction, radius),
     storeSpot(from, direction, radius) {
       const home = homes.find((one) => one.floorAt(from) !== null);
