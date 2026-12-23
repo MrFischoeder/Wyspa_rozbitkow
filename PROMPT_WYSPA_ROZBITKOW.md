@@ -365,6 +365,17 @@ Decyzja: ruiny mają być dużo większe i dużo wyższe niż postać, 60-100 m 
 - Zapis w wersji 16: na sześciu heksach z ruinami zebrane rzeczy wracają, bo leżą teraz gdzie indziej. Obóz, który stałby w murach, przenosi się obok w całości. Kto stałby na dachu bez zejścia, zaczyna przed ruiną.
 - Pomiar: najwyżej 149,5 tys. trójkątów i 100 draw calls. Automat wygrywa 90 gier na 100 (z obozem 95).
 
+### Kolejka etapów (decyzja właściciela, po v0.19.0)
+
+Etapy idą po kolei, bez czekania na akceptację, każdy jako osobna wersja:
+
+1. Zalane tunele.
+2. Baterie do latarki.
+3. Wraki na lądzie i kontenery na plażach. Przesunięte wyżej, bo z nich pochodzi pierwsza piła, szczypce i klucz.
+4. Nowy crafting według `KATALOG_CRAFTINGU.md`, kroki K1-K8. Zużywanie się narzędzi wchodzi w kroku K1. Tam jest kolejność i wartość każdego materiału oraz poprawki trzech zakleszczeń w recepturach.
+
+Tryb dla wielu graczy wymaga osobnej decyzji, bo potrzebuje serwera.
+
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 
 Gra ma zmierzać w stronę prawdziwej walki o przetrwanie: zaczyna brakować jedzenia, więc gracz ryzykuje i przeszukuje kolejne miejsca. Liczb z rozdziałów 4 i 5 na razie nie zmieniamy. Do ustalenia z właścicielem po etapie 3:
