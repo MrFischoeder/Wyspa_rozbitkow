@@ -160,10 +160,10 @@ const SEA_DISTANCE = 13;
 const EYE = 1.7;
 /** Tak daleko kamera może się cofnąć w głąb ściany we wnętrzu. */
 const WALL_VIEW = 3.6;
-const CHOP_SECONDS = 0.55;
+const CHOP_SECONDS = 0.95;
 /** W walce kamera przesuwa się w bok, żeby postać nie zasłaniała przeciwnika. */
 const SHOULDER = 1.15;
-const BLOW_SECONDS = 0.42;
+const BLOW_SECONDS = 0.46;
 /** Kamera zza ramienia przy celowaniu, po tej stronie, po której postać trzyma broń. */
 const AIM = { distance: 3.1, shoulder: -0.85 };
 const FALL_SECONDS = 1.1;
@@ -719,7 +719,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         turnTo(Math.atan2(load.at.x - player.x, load.at.z - player.z), Math.min(1, dt * 10));
         castaway.shove();
       }
-      if (aiming) { castaway.group.rotation.y = yaw + Math.PI; castaway.aim(aiming.item, aiming.draw); }
+      if (aiming) { castaway.group.rotation.y = yaw + Math.PI; castaway.aim(aiming.item, aiming.draw, (first ? 0 : LEVEL) - pitch); }
       last.x = player.x; last.z = player.z;
       stepWork(dt);
       stepAttack(dt);
@@ -812,7 +812,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         renderer.shadowMap.needsUpdate = true;
       }
       markerMaterial.opacity = reducedMotion() ? 0.85 : 0.65 + Math.sin(now * 4) * 0.25;
-      castaway.settle(dt);
+      castaway.settle(dt, reducedMotion());
       renderer.render(scene, camera);
     },
     attack(id, from, player, onHit) {
