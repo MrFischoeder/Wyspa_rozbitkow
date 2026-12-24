@@ -1,3 +1,4 @@
+import { onDeck, TOWER, towerUnder } from "./tower";
 import { hazards, type HazardKind } from "../game/data/hazards";
 import { treeKinds, gatherNodes, type NodeKind } from "../game/data/nodes";
 import { cellCenter, edgeEnds, fromPlan, ROOM, wallsOf } from "../game/plan";
@@ -74,6 +75,8 @@ export interface Walker {
   homes(): readonly Home[];
   /** Odcinki pomostów. Chodzi się po nich nad wodą. */
   setPiers(piers: readonly Omit<Place, "zone">[]): void;
+  /** Wieże strażnicze, na których podest da się wejść. */
+  setTowers(towers: readonly Omit<Place, "zone">[]): void;
   /** Wysokość, na której stoi postać: grunt, podłoga albo schody. */
   footing(p: Position): number;
   /** Co przeszkadza w postawieniu domu. Numer pomija przebudowywany dom. */
@@ -97,6 +100,8 @@ export const doorstep = (item: Point & { turn: number; radius: number }, away = 
 const heights: Partial<Record<FieldItem["kind"], number>> = { rock: 0.9, spire: 2.6, hull: 2.4, lava: 0.1, tiki: 3.4, moai: 3.1 };
 /** Niskie przeszkody, które da się przeskoczyć, z wysokością przed przeskalowaniem. */
 const hops: Partial<Record<FieldItem["kind"], number>> = { rock: 0.8, boulder: 0.9, fallenObsidian: 1, fallenLog: 0.6, crate: 0.8, barrel: 0.9, seaBoulder: 0.8 };
+/** Na ciasnym podeście chodzi się wolniej. */
+const TOWER_PACE = 0.5;
 /** Tak wysoki jest pojemnik gracza. */
 const STORE_TOP = 0.85;
 /** Rzecz, która jest łupem: raz zabrana nie wraca. Muszle i drewno z dna się nie liczą. */
@@ -108,7 +113,7 @@ export const isNode = (item: FieldItem): item is FieldItem & { kind: NodeKind } 
 export function createWalker(field: Ground, items: readonly FieldItem[]): Walker {
   const buckets = new Map<number, FieldItem[]>(), removed = new Set<number>();
   const keyOf = (i: number, j: number) => (i + 20_000) * 40_000 + j + 20_000;
-  let blocks: readonly Block[] = [], homes: readonly Home[] = [], piers: readonly Omit<Place, "zone">[] = [], covered: ReadonlySet<number> = new Set();
+  let blocks: readonly Block[] = [], homes: readonly Home[] = [], piers: readonly Omit<Place, "zone">[] = [], towers: readonly Omit<Place, "zone">[] = [], covered: ReadonlySet<number> = new Set();
   /** Większe niż kratka, np. jezioro lawy: sprawdzane zawsze. */
   const wide: FieldItem[] = [];
   const add = (more: readonly FieldItem[]) => {
@@ -181,6 +186,10 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
   };
   return {
     step(from, direction, dt, stranger = false, lift = 0) {
+      // Po podeście wieży chodzi się tylko do barierki. Gdy wieża runie, gracz ląduje na ziemi.
+      const tower = towerUnder(towers, from);
+      if (tower) return onDeck(tower, { x: from.x + direction.x * WALK_SPEED * dt * TOWER_PACE, z: from.z + direction.z * WALK_SPEED * dt * TOWER_PACE });
+      if (from.level && floorAt(from) === null) from = { x: from.x, z: from.z };
       const strength = Math.hypot(direction.x, direction.z);
       if (strength < 0.05) return from;
       const speed = (WALK_SPEED * Math.min(1, strength)) / strength;
@@ -296,7 +305,10 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     },
     restore: (ids) => { for (const id of ids) removed.delete(id); },
     homes: () => homes,
-    footing: (p) => floorAt(p) ?? groundAt(p),
+    footing(p) {
+      const tower = towerUnder(towers, p);
+      return tower ? field.heightAt(tower.x, tower.z) + TOWER.deck : floorAt(p) ?? groundAt(p);
+    },
     siteProblem: (plan, place, except) => {
       const others = homes.map(({ house }) => house).filter((house) => house !== except);
       // Równo ustawiony dom nie przeszkadza, bo nowy może się z nim połączyć.
@@ -305,6 +317,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     obstacles,
     blockAt: (p, radius, counts = () => true) => blocks.some((o) => !o.level && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius && counts(o)),
     setPiers: (next) => { piers = next; },
+    setTowers: (next) => { towers = next; },
     setBlocks: (next) => { blocks = next; },
     remove: (id) => { removed.add(id); },
   };

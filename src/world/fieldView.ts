@@ -603,7 +603,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       dome.intensity = 1.5 * light.ambient;
       ambient.intensity = 0.35 * light.ambient;
       const under = field.place === "dive" ? field : null;
-      const eyesNow = (ownEyes || rising !== null) && !asleep && !beastAttack;
+      // Na wieży celuje się z oczu, bo zza pleców cel zasłaniają słupki i daszek.
+      const onTower = Boolean(player.level) && field.place === "land" && !houses.some(({ home }) => home.cellAt(player) >= 0);
+      const eyesNow = ((ownEyes || rising !== null) && !asleep && !beastAttack) || (aiming !== null && onTower);
       if (eyesNow !== first) {
         first = eyesNow;
         // Po wyjściu z oczu kamera odjeżdża od postaci, zamiast przeskoczyć.

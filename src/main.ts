@@ -108,6 +108,7 @@ import { scatterAll } from "./world/scatter";
 import { beachRaft, boxFits, isAfloat, raftFits } from "./world/hauling";
 import { castUp, hitch, segmentNearby, towedTraits, unhitch } from "./game/towing";
 import { canCook, cook, COOKING, lightStove, stoveOn, verdict, type Stove } from "./game/cooking";
+import { ladderFoot, onDeck as onDeckOf, towerBeside, towersOf, towerUnder } from "./world/tower";
 import { ladderAt, snap, wallBeside } from "./game/joining";
 import { couple, joinRafts, partnerOf, walkable, walkDeck } from "./game/coupling";
 import { haulPace, shiftLoad, strain, weightOf, type Load } from "./game/hauling";
@@ -279,6 +280,11 @@ function start(): void {
       buildings: [...state.buildings, ...[undefined, { count: 4, dried: 0 }, { count: 4, dried: 2 }].map((hides, i) => ({ id: "rack" as const, zone: state.zone, x: x + i * 2.6 - 2.6, z: z - 7, turn: 0.3, ...(hides && { hides }) }))],
     };
   }
+  // &wieza stawia wieżę strażniczą tuż przed graczem, drabiną do niego.
+  if (testing && params.has("wieza")) {
+    const center = zoneCenter(state.zone), foot = ladderFoot({ x: 0, z: 0, turn: 0 }).z;
+    state = { ...state, buildings: [...state.buildings, { id: "watchtower", zone: state.zone, x: center.x + number("x", 0), z: center.z + number("z", 0) - foot, turn: 0 }] };
+  }
   if (testing && params.has("skrzynie")) {
     // Składowisko przed graczem, do sprawdzania, czy setki pojemników nie spowalniają gry.
     const center = zoneCenter(state.zone), x = center.x + number("x", 0), z = center.z + number("z", 0), ids = (Object.keys(items) as ItemId[]).filter((id) => !items[id].heavy);
@@ -354,6 +360,7 @@ function start(): void {
   const standUp = () => {
     mainland.walker.setBlocks(structures());
     mainland.walker.setPiers(piersOf(state.buildings));
+    mainland.walker.setTowers(towersOf(state.buildings));
     mainland.walker.setHouses(state.houses);
   };
   /** Wraki na lądzie, których gracz jeszcze nie zauważył. */
@@ -1214,6 +1221,13 @@ function start(): void {
     player = { x: player.x, z: player.z, ...(level && { level }) };
     state = { ...state, position: player };
     refresh();
+  };
+  /** Drabina wieży: na podest i z powrotem. */
+  const towerJob = (): { verb: string; detail: string; run: () => void } | null => {
+    const towers = towersOf(state.buildings), up = towerBeside(towers, player), on = towerUnder(towers, player);
+    const move = (to: Position) => { player = to; state = { ...state, position: player }; refresh(); };
+    if (on) return { verb: "Zejdź", detail: "Na ziemię", run: () => move(mainland.walker.arrival(ladderFoot(on))) };
+    return up ? { verb: "Wejdź", detail: "Na wieżę", run: () => { move(onDeckOf(up, up)); if (!readyShooter(state)) hud.say("🗼 Tu cię nie dosięgną. Weź do ręki łuk albo kuszę i strzelaj z góry."); } } : null;
   };
   const houseProject = (plan: HousePlan): Project => {
     const cells = plan.rooms[0].map(cellCenter), middle = { x: cells.reduce((sum, o) => sum + o.x, 0) / cells.length, z: cells.reduce((sum, o) => sum + o.z, 0) / cells.length };
@@ -2171,6 +2185,8 @@ function start(): void {
     if (gauge) return { verb: "Odczytaj", detail: "Sejsmograf", run: () => hud.say(`📈 ${seismograph(state)}`) };
     const ladder = ladderHere(), byLadder = ladder && { verb: ladder.up ? "Wejdź" : "Zejdź", detail: `Na ${levelNames[ladder.level].toLowerCase()}`, run: () => climb(ladder.level) };
     if (byLadder && ladder.away < 0.75) return byLadder;
+    const tower = towerJob();
+    if (tower) return tower;
     const box = containersNearby(state).find(({ ref }) => {
       const store = ref.kind === "store" ? state.stores[ref.index]! : null;
       return store && stores[store.kind].slots > 0 && (store.level ?? 0) === (player.level ?? 0) && distanceTo(store) < stores[store.kind].size + OPENING;

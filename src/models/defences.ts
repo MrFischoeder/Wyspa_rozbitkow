@@ -39,7 +39,7 @@ function watchtower(): BufferGeometry {
     // Ukośne stężenia, podest, barierka i dach z liści.
     ...[-1, 1].flatMap((side) => [pole([0, 1.5, side * 1.06], 3, 0.05, c.trunk, [0, 0, side * 0.75]), pole([side * 1.06, 1.5, 0], 3, 0.05, c.trunk, [side * 0.75, 0, 0])]),
     beam([0, high - 0.5, 0], [2.3, 0.12, 2.3], c.sail), ...[-1, 1].flatMap((side) => [beam([0, high + 0.25, side * 1.08], [2.3, 0.1, 0.08], c.trunk), beam([side * 1.08, high + 0.25, 0], [0.08, 0.1, 2.3], c.trunk), beam([0, high - 0.1, side * 1.08], [2.3, 0.34, 0.05], c.hide)]),
-    ...[-1, 1].flatMap((x) => [-1, 1].map((z) => pole([x * 0.95, high + 0.65, z * 0.95], 1.7, 0.06))), part(new ConeGeometry(1.95, 1.05, 4), c.straw, { at: [0, high + 1.95, 0], rotate: [0, Math.PI / 4, 0] }),
+    ...[-1, 1].flatMap((x) => [-1, 1].map((z) => pole([x * 0.95, high + 0.95, z * 0.95], 2.3, 0.06))), part(new ConeGeometry(1.95, 1.05, 4), c.straw, { at: [0, high + 2.55, 0], rotate: [0, Math.PI / 4, 0] }),
     // Drabina i kołczan strzał.
     ...[-0.24, 0.24].map((x) => pole([x, 1.8, 1.42], 3.9, 0.045, c.trunk, [-0.12, 0, 0])), ...Array.from({ length: 8 }, (_, i) => beam([0, 0.35 + i * 0.44, 1.62 - i * 0.053], [0.5, 0.05, 0.05], c.trunk)),
     pole([0.75, high - 0.2, -0.75], 0.5, 0.11, c.hideDark), ...[-0.05, 0.05].map((x) => pole([0.75 + x, high + 0.1, -0.75], 0.4, 0.015, c.shell)),

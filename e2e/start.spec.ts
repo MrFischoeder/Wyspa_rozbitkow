@@ -1240,6 +1240,28 @@ test("rzutką łowi się z pomostu, a klatkę wyciąga się na linie", async ({ 
   await expect(action).not.toContainText("Zabierz", { timeout: 30_000 });
 });
 
+test("na wieżę wchodzi się po drabinie i strzela z niej z łuku", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action"), body = page.locator("body");
+  await page.goto("?heks=0&x=0&z=20&kat=0&godzina=11&spokoj&wieza&mam=bow&stwor=wildBoar&dalej=14");
+  await expect(body).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  await expect(action).toContainText("Na wieżę");
+  await action.click();
+  await expect(action).toContainText("Na ziemię");
+  await page.locator("#aim").click();
+  await expect(body).toHaveClass(/aiming/);
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `test-results/wieza-${info.project.name}.png` });
+  await page.locator("#aim").click();
+  // Barierka: marsz przed siebie nie zrzuca z podestu.
+  await page.keyboard.down("KeyW");
+  await page.waitForTimeout(1500);
+  await page.keyboard.up("KeyW");
+  await expect(action).toContainText("Na ziemię");
+  await action.click();
+  await expect(action).toContainText("Na wieżę");
+  expect(errors).toEqual([]);
+});
+
 test("upolowane zwierzę oprawia się nożem albo niesie w rękach", async ({ page }, info) => {
   const errors = collectErrors(page), action = page.locator("#action"), body = page.locator("body");
   await page.goto("?heks=0&x=0&z=20&kat=0&godzina=11&spokoj&tusze");
