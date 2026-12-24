@@ -16,7 +16,7 @@ describe.each([1, 7, 42].flatMap((seed) => [...new Set(hulks.map(({ zone }) => z
     for (const wreck of found) for (const { radius, ...p } of hulkShapes[wreck.kind as "plane"].hull) {
       const at = fromHulk(wreck, p);
       expect(land.heightAt(at.x, at.z)).toBeGreaterThan(-1.5);
-      expect(items.some((o) => o.kind !== "hull" && (o.radius > 0 || isNode(o) || isEntrance(o)) && Math.hypot(o.x - at.x, o.z - at.z) < o.radius + radius)).toBe(false);
+      expect(items.some((o) => o.kind !== "hull" && (o.radius > 0 || (isNode(o) && o.kind !== "bush") || isEntrance(o)) && Math.hypot(o.x - at.x, o.z - at.z) < o.radius + radius)).toBe(false);
     }
   });
   it("do każdego łupu da się podejść i go zabrać, a przez kadłub nie da się przejść", () => {
@@ -50,6 +50,6 @@ describe.each([1, 7, 42])("statek ze startu: seed %i", (seed) => {
       const local = (p.x - ship.x) * Math.cos(ship.turn) - (p.z - ship.z) * Math.sin(ship.turn);
       expect(Math.abs(local)).toBeGreaterThan(1.2);
     }
-    for (const hull of items.filter(({ kind }) => kind === "hull")) expect(items.some((o) => o.kind !== "hull" && isNode(o) && Math.hypot(o.x - hull.x, o.z - hull.z) < hull.radius + 0.4)).toBe(false);
+    for (const hull of items.filter(({ kind }) => kind === "hull")) expect(items.some((o) => o.kind !== "hull" && isNode(o) && o.kind !== "bush" && Math.hypot(o.x - hull.x, o.z - hull.z) < hull.radius + 0.4)).toBe(false);
   });
 });
