@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#4a2c17" />
+    <meta name="robots" content="noindex" />
+    <meta name="description" content="Wyspa Rozbitków razem: próba gry dla dwóch osób." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏝️</text></svg>" />
+    <link rel="preload" href="/src/ui/fonts/ikony.woff2" as="font" type="font/woff2" crossorigin />
+    <title>Wyspa Rozbitków razem</title>
+  </head>
+  <body>
+    <canvas id="scene" aria-label="Widok wyspy"></canvas>
+    <div id="stick" aria-hidden="true"><div id="knob"></div></div>
+    <header id="top">
+      <div id="where"><h1 id="place-name"></h1><p id="day"><span id="clock"></span> <span id="date"></span></p></div>
+      <div id="stats"><span id="health" title="Zdrowie"></span><span id="hunger" title="Głód"></span><span id="thirst" title="Pragnienie"></span><span id="stamina" title="Stamina"></span><span id="tool" hidden></span></div>
+      <div id="breath" hidden><span id="breath-text"></span><i><b id="breath-bar"></b></i></div>
+    </header>
+    <button id="bag-open" type="button" hidden>🎒 Plecak <b id="bag-room"></b></button>
+    <div id="messages"><p id="notice" role="status"></p><button id="invite" type="button" hidden>📜 Zaproś drugą osobę</button><div id="log" aria-live="polite"></div></div>
+    <div id="ailments" role="status" hidden></div>
+    <button id="action" type="button" hidden><b id="action-verb"></b><span id="action-name"></span></button>
+    <button id="run" type="button" aria-pressed="false" hidden>🏃 Biegnij</button>
+    <div id="panel" hidden>
+      <section role="dialog" aria-modal="true" aria-label="Plecak">
+        <nav role="tablist" aria-label="Zakładki">
+          <button id="tab-bag" type="button" role="tab" aria-controls="panel-body">🎒 Plecak</button>
+          <button id="tab-craft" type="button" role="tab" aria-controls="panel-body">📖 Zrób</button>
+          <button id="panel-close" type="button" aria-label="Zamknij">✕</button>
+        </nav>
+        <div id="panel-body" role="tabpanel"></div>
+      </section>
+    </div>
+    <div id="work" role="status" hidden><p id="work-text"></p><i id="work-bar"></i></div>
+    <div id="hurt" aria-hidden="true"></div>
+    <div id="fade"><p id="fade-text">Wczytuję wyspę…</p></div>
+    <main id="lobby">
+      <form id="lobby-form">
+        <h1>Razem na wyspie</h1>
+        <p>Próba gry dla dwóch osób. Wybierz postać, a potem załóż wyspę albo wpisz kod drugiej osoby.</p>
+        <div id="lobby-looks" role="group" aria-label="Postać"></div>
+        <button id="new-isle" type="button">🏝️ Nowa wyspa</button>
+        <div id="lobby-code"><input id="code" aria-label="Kod wyspy" placeholder="KOD" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" /><button id="join-isle" type="submit">Dołącz</button></div>
+        <p id="lobby-note" role="status"></p>
+        <a href="../">Wróć do gry dla jednej osoby</a>
+      </form>
+    </main>
+    <script type="module" src="/src/together/client.ts"></script>
+  </body>
+</html>

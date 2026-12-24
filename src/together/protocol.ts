@@ -1,0 +1,79 @@
+import { items, type ItemId } from "../game/data/items";
+import { isLook, type LookId } from "../game/data/looks";
+import { recipes, type RecipeId } from "../game/data/recipes";
+import { isLog, type Log } from "../game/hearth";
+import type { GameState } from "../game/state";
+import type { GameEvent } from "../game/turn";
+import type { Job } from "../models/moves";
+
+// Rozmowa telefonu z serwerem. Telefon mówi tylko, co gracz chce zrobić, a wynik zawsze liczy serwer.
+
+export const ROOM = {
+  players: 2,
+  /** Tyle razy na sekundę telefon podaje swoje miejsce, a serwer odsyła miejsca wszystkich. */
+  rate: 10,
+  /** Znaki w kodzie wyspy, bez podobnych do siebie (0 i O, 1 i I). */
+  letters: "ABCDEFGHJKLMNPRSTUWXYZ23456789",
+  code: 5,
+} as const;
+
+/** To, co każdy ma swoje. Reszta stanu gry jest wspólna dla całej wyspy. */
+export const OWN = [
+  "status", "zone", "site", "sailing", "dive", "air", "light", "charge", "hand", "worn", "swimming", "tunnel", "bitten", "position", "health", "hunger", "thirst", "stamina",
+  "inventory", "shotWear", "carrying", "journal", "heart", "look", "ailments", "hearty", "heirs", "stats",
+] as const satisfies readonly (keyof GameState)[];
+export type OwnKey = (typeof OWN)[number];
+const own: ReadonlySet<string> = new Set(OWN);
+export const isOwn = (key: string): key is OwnKey => own.has(key);
+
+export type Wish =
+  | { t: "gather"; id: number }
+  | { t: "craft"; recipe: RecipeId; turn: number }
+  | { t: "light"; index: number }
+  | { t: "feed"; index: number; log: Log }
+  | { t: "eat" | "drop" | "hold"; item: ItemId }
+  | { t: "pick"; index: number }
+  | { t: "stop" };
+export type ToServer = { t: "join"; code: string | null; look: LookId; key: string | null } | { t: "at"; x: number; z: number } | Wish;
+
+/** Drugi rozbitek widziany z daleka: to samo, co rysuje `mateView.ts`. */
+export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; lit: boolean; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number }; /** Stracił połączenie i śpi. */ away?: true }
+export type Refusal = "noRoom" | "full" | "lookTaken" | "crowded";
+export type ToPhone =
+  | { t: "room"; code: string; key: string; you: number; state: GameState }
+  | { t: "no"; why: Refusal }
+  | { t: "mates"; list: Mate[] }
+  /** Zmienione części stanu. Klucze z `gone` zniknęły. */
+  | { t: "state"; patch: Partial<GameState>; gone?: string[] }
+  | { t: "events"; list: GameEvent[] }
+  | { t: "work"; text: string; seconds: number; job: Job | null; x: number; z: number }
+  | { t: "rest" }
+  /** Nie ma tu miejsca na budowę. */
+  | { t: "cramped" }
+  /** Serwer nie zgadza się z miejscem gracza i podaje właściwe. */
+  | { t: "pull"; x: number; z: number };
+
+const isNumber = (value: unknown, most: number): value is number => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= most;
+const isIndex = (value: unknown): value is number => isNumber(value, 1e9) && Number.isInteger(value) && value >= 0;
+const isKeyOf = <T extends object>(list: T, value: unknown): value is keyof T => typeof value === "string" && Object.hasOwn(list, value);
+
+/** Czyta wiadomość od gracza. Wszystko, co nie jest dokładnie takie, jak trzeba, odrzuca. */
+export function readWish(text: string): ToServer | null {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { return null; }
+  if (typeof raw !== "object" || raw === null) return null;
+  const { t, x, z, id, index, recipe, turn, log, item, code, look, key } = raw as Record<string, unknown>;
+  switch (t) {
+    case "join": return isLook(look) && (code === null || (typeof code === "string" && code.length <= 12)) && (key === null || (typeof key === "string" && key.length <= 64)) ? { t, code, look, key } : null;
+    case "at": return isNumber(x, 1e5) && isNumber(z, 1e5) ? { t, x, z } : null;
+    case "gather": return isIndex(id) ? { t, id } : null;
+    case "craft": return isKeyOf(recipes, recipe) && isNumber(turn, 100) ? { t, recipe, turn } : null;
+    case "light": case "pick": return isIndex(index) ? { t, index } : null;
+    case "feed": return isIndex(index) && isKeyOf(items, log) && isLog(log) ? { t, index, log } : null;
+    case "eat": case "drop": case "hold": return isKeyOf(items, item) ? { t, item } : null;
+    case "stop": return { t };
+    default: return null;
+  }
+}
+/** Kod wpisany z telefonu: bez spacji i małych liter. */
+export const tidyCode = (text: string): string => text.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, ROOM.code);

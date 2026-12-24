@@ -1,0 +1,253 @@
+import { consume, craft, drink, drop, enterZone, gather, hold, stepOn, wait, walk } from "../game/actions";
+import { nextCastaway } from "../game/castaway";
+import { CLOCK, RUN, TIRED_SPEED, WORK } from "../game/data/balance";
+import { gatherNodes, treeKinds } from "../game/data/nodes";
+import { items } from "../game/data/items";
+import type { LookId } from "../game/data/looks";
+import { recipes } from "../game/data/recipes";
+import { feedHearth, fireSource, KINDLE, lightHearth } from "../game/fire";
+import { planCraft } from "../game/crafting";
+import { laidNear, pickUp } from "../game/shooting";
+import { newGame, type GameState, type Position } from "../game/state";
+import { jobSeconds, type GameEvent, type TurnResult } from "../game/turn";
+import type { Job } from "../models/moves";
+import { depthInZone } from "../world/field";
+import { idInZone, zoneOf } from "../world/fieldItems";
+import { isNode, WALK_SPEED } from "../world/walker";
+import { zoneUnder } from "../game/data/zones";
+import { createIsle, footprints, isTogether, startOf, towards, type Isle } from "./isle";
+import { isOwn, OWN, ROOM, type Mate, type Refusal, type ToPhone, type Wish } from "./protocol";
+
+// Jedna wspólna wyspa na serwerze. Nie zna sieci: dostaje życzenia graczy i czas, a oddaje wiadomości. Wszystko rozstrzygają te same zasady co w zwykłej grze.
+
+type Own = Partial<GameState>;
+interface Task { text: string; job: Job | null; at: { x: number; z: number }; left: number; run: () => TurnResult }
+interface Player {
+  id: number;
+  key: string;
+  look: LookId;
+  own: Own;
+  send: ((message: ToPhone) => void) | null;
+  /** Ile metrów wolno mu teraz przejść. Rośnie z czasem, więc szybciej niż biegiem się nie da. */
+  budget: number;
+  walked: number;
+  strode: number;
+  work: Task | null;
+  /** To, co telefon już wie: każda część stanu jako tekst. */
+  known: Map<string, string>;
+}
+export interface Room {
+  code: string;
+  /** Ilu graczy ma teraz połączenie. */
+  awake(): number;
+  join(look: LookId, key: string | null, send: (message: ToPhone) => void): { id: number } | { why: Refusal };
+  leave(id: number, send: (message: ToPhone) => void): void;
+  move(id: number, x: number, z: number): void;
+  wish(id: number, wish: Wish): void;
+  /** Upływ czasu w sekundach. */
+  tick(seconds: number): void;
+  /** Cały stan gry widziany przez jednego gracza. Do testów. */
+  view(id: number): GameState;
+}
+
+/** Zapas na opóźnienia w sieci: tyle sekund ruchu może przyjść naraz. */
+const BURST = 1.2, SLACK = 1.12, STRAY = 0.9;
+/** Opóźnienie sieci sprawia, że gracz jest już trochę dalej, niż widzi serwer. */
+const REACH_SLACK = 0.8;
+/** Co tyle sekund zasady liczą upływ czasu. */
+const BEAT = 1;
+
+export function createRoom(code: string, seed: number, newKey: () => string): Room {
+  // W próbie wulkan śpi, a podziemia, morze i zwierzęta czekają na następne etapy.
+  const { volcano: _asleep, ...fresh } = newGame(seed);
+  const isle: Isle = createIsle(seed), players: Player[] = [];
+  let shared: Own = Object.fromEntries(Object.entries(fresh).filter(([key]) => !isOwn(key))), beat = 0, stale = true;
+  const ownOf = (state: GameState): Own => Object.fromEntries(OWN.filter((key) => state[key] !== undefined).map((key) => [key, state[key]]));
+  const view = (one: Player, common = shared): GameState => ({ ...common, ...one.own }) as GameState;
+  const common = () => shared as GameState;
+  const live = () => players.filter(({ send }) => send);
+
+  /** Przyjmuje wynik zasad: własne rzeczy gracza osobno, a wspólne osobno. */
+  const accept = (one: Player, { state, events }: TurnResult, sharedToo = true): void => {
+    one.own = ownOf(state);
+    if (sharedToo) {
+      const before = common();
+      shared = Object.fromEntries(Object.entries(state).filter(([key]) => !isOwn(key)));
+      isle.sync(before, common());
+    }
+    stale = true;
+    if (events.length) one.send?.({ t: "events", list: events });
+    if (state.status !== "playing") revive(one);
+  };
+  /** Po śmierci ta sama osoba budzi się na plaży, a jej rzeczy zostają tam, gdzie zginęła. Czas dla drugiej osoby się nie zmienia. */
+  const revive = (one: Player): void => {
+    const state = view(one), { day, minute } = state, at = state.position ?? startOf(isle, 0, one.id);
+    stopWork(one);
+    const next = nextCastaway(state, { zone: zoneUnder(at), x: at.x, z: at.z, turn: 0 });
+    one.own = { ...ownOf(next), look: one.look, position: startOf(isle, 0, one.id) };
+    const before = common();
+    shared = { ...shared, stores: next.stores, day, minute };
+    isle.sync(before, common());
+    const { x, z } = one.own.position!;
+    one.send?.({ t: "pull", x, z });
+  };
+  const stopWork = (one: Player): void => { if (!one.work) return; one.work = null; one.send?.({ t: "rest" }); };
+  const reject = (result: TurnResult): GameEvent | undefined => result.events.find((e) => e.type === "actionRejected");
+  const begin = (one: Player, text: string, work: number, job: Job | null, at: { x: number; z: number }, run: () => TurnResult): void => {
+    // Czego nie da się zrobić, to widać od razu, a nie dopiero po pracy.
+    const first = run(), problem = reject(first);
+    if (problem) return void one.send?.({ t: "events", list: [problem] });
+    const seconds = jobSeconds(work);
+    one.work = { text, job, at: { x: at.x, z: at.z }, left: seconds, run };
+    one.send?.({ t: "work", text, seconds, job, x: at.x, z: at.z });
+  };
+  const instant = (one: Player, result: TurnResult): void => accept(one, result);
+
+  const doWish = (one: Player, wish: Wish): void => {
+    if (wish.t === "stop") return stopWork(one);
+    if (one.work) return;
+    const now = () => view(one), here = () => one.own.position!;
+    switch (wish.t) {
+      case "gather": {
+        const { id } = wish, item = isle.find(id);
+        const present = () => item !== null && !(common().gathered[zoneOf(id)] ?? []).includes(idInZone(id)) && isle.inReach(item, here(), REACH_SLACK);
+        if (!item || !present()) return;
+        if (item.kind === "water") return begin(one, "Pijesz…", WORK.drink, null, item, () => drink(now()));
+        if (!isNode(item)) return;
+        const { action, name, work, needs } = gatherNodes[item.kind], job: Job | null = treeKinds.has(item.kind) ? "axe" : needs === "pickaxe" || needs === "shovel" ? needs : null;
+        return begin(one, `${action}: ${name}`, work, job, item, () => (present() ? gather(now(), isle.node(item, here())) : { state: now(), events: [{ type: "actionRejected", reason: "alreadyGathered" }] }));
+      }
+      case "craft": {
+        const { recipe, turn } = wish, { result } = recipes[recipe], way = { x: Math.sin(turn), z: Math.cos(turn) };
+        if (!isTogether(recipe)) return;
+        const radius = result.kind === "building" ? footprints[result.id] ?? 1 : 0;
+        const place = () => {
+          if (result.kind === "item" || recipes[recipe].upgrades) return undefined;
+          const spot = isle.walker.clearSpot(here(), way, radius);
+          return spot && { ...spot, turn: Math.atan2(here().x - spot.x, here().z - spot.z) };
+        };
+        const at = place();
+        if (at === null) return void one.send?.({ t: "cramped" });
+        return begin(one, result.kind === "item" ? "Pracujesz…" : "Budujesz…", planCraft(now(), recipe).work, result.kind === "item" ? null : "hammer", at ?? { x: here().x + way.x, z: here().z + way.z }, () => craft(now(), recipe, place() ?? undefined));
+      }
+      case "light": {
+        const hearth = common().buildings[wish.index], source = fireSource(now());
+        return hearth && begin(one, source === "sticks" ? "Pocierasz patyki…" : "Rozpalasz ogień…", source ? KINDLE.work[source] : 0, null, hearth, () => lightHearth(now(), wish.index));
+      }
+      case "feed": return instant(one, feedHearth(now(), wish.index, wish.log));
+      case "eat": return instant(one, consume(now(), wish.item));
+      case "hold": return items[wish.item].hold ? instant(one, hold(now(), one.own.hand === wish.item ? null : wish.item)) : undefined;
+      case "drop": {
+        const { x, z } = here();
+        return instant(one, drop(now(), wish.item, { x, y: isle.walker.footing(here()), z }));
+      }
+      case "pick": {
+        const index = laidNear(now(), isle.walker.footing(here()));
+        return index >= 0 ? instant(one, pickUp(now(), index)) : undefined;
+      }
+    }
+  };
+
+  const mateOf = (one: Player): Mate => {
+    const { position, hand = null, light = 0 } = one.own, { x, z } = position!;
+    return { id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, lit: hand === "torch" && light > 0, ...(one.work && { work: { job: one.work.job, ...one.work.at } }), ...(!one.send && { away: true as const }) };
+  };
+  /** Wysyła każdemu tylko to, co się zmieniło: wspólne wszystkim, a własne tylko właścicielowi. Swoje miejsce telefon zna sam, a gdy się pomyli, dostaje `pull`. */
+  const share = (): void => {
+    if (!stale) return;
+    stale = false;
+    const texts = new Map(Object.entries(shared).map(([key, value]) => [key, JSON.stringify(value)]));
+    for (const one of live()) {
+      const now = new Map([...texts, ...Object.entries(one.own).filter(([key, value]) => key !== "position" && value !== undefined).map(([key, value]) => [key, JSON.stringify(value)] as const)]);
+      const patch = Object.fromEntries([...now].filter(([key, text]) => one.known.get(key) !== text).map(([key]) => [key, view(one)[key as keyof GameState]])) as Partial<GameState>;
+      const gone = [...one.known.keys()].filter((key) => !now.has(key));
+      one.known = now;
+      if (Object.keys(patch).length || gone.length) one.send?.({ t: "state", patch, ...(gone.length && { gone }) });
+    }
+  };
+  const pass = (seconds: number): void => {
+    const minutes = seconds * CLOCK.perSecond, before = shared;
+    // Zegar i wspólne rzeczy posuwa pierwszy gracz, a pozostałym ten sam czas zmienia tylko ich własne siły.
+    live().forEach((one, nth) => {
+      const state = view(one, nth === 0 ? shared : before), pace = one.walked / seconds, running = pace > WALK_SPEED * 1.2;
+      accept(one, one.work ? wait(state, minutes, true) : pace > 0.5 ? walk(state, minutes, running) : wait(state, minutes), nth === 0);
+      one.walked = 0;
+    });
+  };
+
+  return {
+    code,
+    awake: () => live().length,
+    view: (id) => view(players[id]!),
+    join(look, key, send) {
+      isle.use();
+      let one = players.find((o) => key !== null && o.key === key);
+      if (!one) {
+        if (players.length >= ROOM.players) return { why: "full" };
+        if (players.some((o) => o.look === look)) return { why: "lookTaken" };
+        const id = players.length, at = startOf(isle, 0, id);
+        one = { id, key: newKey(), look, own: { ...ownOf(fresh as GameState), look, heirs: 0, position: at }, send: null, budget: 0, walked: 0, strode: 0, work: null, known: new Map() };
+        players.push(one);
+        isle.settleAround(at, common());
+      }
+      one.send = send;
+      one.work = null;
+      const state = view(one);
+      one.known = new Map(Object.entries(state).filter(([name, value]) => name !== "position" && value !== undefined).map(([name, value]) => [name, JSON.stringify(value)]));
+      send({ t: "room", code, key: one.key, you: one.id, state });
+      return { id: one.id };
+    },
+    leave(id, send) {
+      const one = players[id];
+      // Po ponownym połączeniu zamknięcie starego nie może wyrzucić gracza.
+      if (one?.send !== send) return;
+      one.send = null;
+      one.work = null;
+    },
+    move(id, x, z) {
+      const one = players[id];
+      if (!one?.own.position) return;
+      isle.use();
+      const from: Position = one.own.position, away = Math.hypot(x - from.x, z - from.z);
+      if (away < 0.01) return;
+      const at = !one.work && away <= one.budget ? towards(isle, from, { x, z }) : from;
+      if (Math.hypot(x - at.x, z - at.z) > STRAY || (one.work && away > 0.3)) one.send?.({ t: "pull", x: at.x, z: at.z });
+      const moved = Math.hypot(at.x - from.x, at.z - from.z);
+      if (moved === 0) return;
+      one.budget -= moved;
+      one.walked += moved;
+      one.strode += moved;
+      one.own = { ...one.own, position: at };
+      const zone = zoneUnder(at);
+      if (zone !== one.own.zone && depthInZone(zone, at) > 3) accept(one, enterZone(view(one), zone));
+      if (one.strode > 6) { one.strode = 0; isle.settleAround(at, common()); }
+      const hazard = isle.walker.hazardAt(at);
+      if (hazard) accept(one, stepOn(view(one), { id: idInZone(hazard.id), kind: hazard.kind, zone: zoneOf(hazard.id) }));
+    },
+    wish(id, wish) {
+      const one = players[id];
+      if (!one?.own.position) return;
+      isle.use();
+      doWish(one, wish);
+    },
+    tick(seconds) {
+      if (!live().length) return;
+      isle.use();
+      for (const one of live()) {
+        const pace = WALK_SPEED * ((one.own.stamina ?? 0) > 0 ? RUN.pace : TIRED_SPEED) * SLACK;
+        one.budget = Math.min(one.budget + pace * seconds, pace * BURST);
+        if (!one.work) continue;
+        one.work.left -= seconds;
+        if (one.work.left > 0) continue;
+        const { run } = one.work;
+        stopWork(one);
+        accept(one, run());
+      }
+      beat += seconds;
+      if (beat >= BEAT) { pass(beat); beat = 0; }
+      share();
+      const list = players.map(mateOf);
+      for (const one of live()) one.send?.({ t: "mates", list: list.filter(({ id }) => id !== one.id) });
+    },
+  };
+}

@@ -1,0 +1,251 @@
+import "../ui/style.css";
+import { RUN, TIRED_SPEED } from "../game/data/balance";
+import { items } from "../game/data/items";
+import { lookIds, looks, type LookId } from "../game/data/looks";
+import { gatherNodes, treeKinds, type NodeKind } from "../game/data/nodes";
+import { zones } from "../game/data/zones";
+import { isCold, kindlingOf } from "../game/fire";
+import { fits, fuelIn, logs } from "../game/hearth";
+import { laidNear } from "../game/shooting";
+import type { GameState, Position } from "../game/state";
+import { countItem, countOwned } from "../game/turn";
+import { isHearth } from "../game/effects";
+import { carve } from "../ui/carving";
+import { createControls } from "../ui/controls";
+import { goFullscreen } from "../ui/fullscreen";
+import { createHud, describe, timed } from "../ui/hud";
+import { portraits } from "../ui/portraits";
+import { depthInZone } from "../world/field";
+import { createFieldView } from "../world/fieldView";
+import { createOcean } from "../world/ocean";
+import { scatterAll } from "../world/scatter";
+import { worldId, type FieldItem } from "../world/fieldItems";
+import { isNode, WALK_SPEED } from "../world/walker";
+import { serverAddress } from "./address";
+import { createBag } from "./bag";
+import { createIsle, footprints } from "./isle";
+import { ROOM, tidyCode, type Mate, type Refusal, type ToPhone, type ToServer, type Wish } from "./protocol";
+
+// Wspólna wyspa na telefonie. Obraz i chodzenie liczy telefon, a o wszystkim innym rozstrzyga serwer.
+
+carve(document.documentElement);
+const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const params = new URLSearchParams(location.search), address = serverAddress(params);
+const refusals: Record<Refusal, string> = {
+  noRoom: "Nie ma wyspy o takim kodzie. Sprawdź kod albo zacznij nową.",
+  full: "Na tej wyspie są już dwie osoby.",
+  lookTaken: "Tą postacią gra już druga osoba. Wybierz inną.",
+  crowded: "Wszystkie wyspy są teraz zajęte. Spróbuj za kilka minut.",
+};
+const sides = ["na wschodzie", "na południowym wschodzie", "na południu", "na południowym zachodzie", "na zachodzie", "na północnym zachodzie", "na północy", "na północnym wschodzie"];
+const keyName = (code: string) => `wyspa-razem-${code}`;
+/** W trybie prywatnym przeglądarka może nie pozwolić niczego zapamiętać. */
+const remember = (code: string, key: string) => { try { localStorage.setItem(keyName(code), key); } catch { /* Bez tego po zerwaniu połączenia działa jeszcze klucz z pamięci strony. */ } };
+const recall = (code: string) => { try { return localStorage.getItem(keyName(code)); } catch { return null; } };
+
+let look: LookId = "bearded", code: string | null = null, key: string | null = null, socket: WebSocket | null = null, hear: ((message: ToPhone) => void) | null = null;
+const send = (message: ToServer) => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message)); };
+const lobby = element("lobby"), note = element("lobby-note"), codeField = element<HTMLInputElement>("code"), start = element<HTMLButtonElement>("new-isle"), enter = element<HTMLButtonElement>("join-isle");
+const waiting = (on: boolean, text = "") => { start.disabled = enter.disabled = on; note.textContent = text; };
+
+/** Łączy z serwerem i po zerwaniu połączenia próbuje dalej, dopóki gracz jest na wyspie. */
+function connect(): void {
+  const mine = new WebSocket(address);
+  socket = mine;
+  mine.addEventListener("open", () => send({ t: "join", code, look, key }));
+  mine.addEventListener("message", ({ data }) => {
+    const message = JSON.parse(String(data)) as ToPhone;
+    if (message.t === "no") {
+      // Odmowa to nie awaria, więc zamknięcie tego połączenia nie próbuje go wznawiać.
+      socket = null;
+      mine.close();
+      if (!hear) return waiting(false, refusals[message.why]);
+      element("fade-text").textContent = "Tej wyspy już nie ma. Odśwież stronę i zacznij nową.";
+      return element("fade").classList.add("on");
+    }
+    if (message.t === "room") {
+      ({ code, key } = message);
+      remember(code, key);
+      history.replaceState(null, "", `?${new URLSearchParams({ ...(params.has("serwer") && { serwer: params.get("serwer")! }), wyspa: code })}`);
+      if (!hear) { lobby.hidden = true; element("fade").classList.add("on"); return void requestAnimationFrame(() => setTimeout(() => play(message), 30)); }
+    }
+    hear?.(message);
+  });
+  mine.addEventListener("close", () => {
+    if (socket !== mine) return;
+    if (!hear) return waiting(false, "Serwer nie odpowiada. Spróbuj jeszcze raz za chwilę.");
+    document.body.dataset.link = "off";
+    setTimeout(connect, 1500);
+  });
+}
+const begin = (wanted: string | null) => {
+  if (wanted !== null && wanted.length < ROOM.code) return void (note.textContent = `Kod ma ${ROOM.code} znaków.`);
+  code = wanted;
+  key = wanted && recall(wanted);
+  waiting(true, "Łączę z serwerem. Gdy dawno nikt nie grał, budzi się nawet minutę.");
+  connect();
+};
+element("lobby-looks").append(...lookIds.map((id) => {
+  const button = document.createElement("button"), face = document.createElement("img"), name = document.createElement("b");
+  button.type = "button";
+  button.dataset.look = id;
+  button.setAttribute("aria-pressed", String(id === look));
+  face.src = portraits[id];
+  face.alt = "";
+  name.textContent = looks[id].name;
+  button.append(face, name);
+  button.addEventListener("click", () => {
+    look = id;
+    for (const one of element("lobby-looks").children) one.setAttribute("aria-pressed", String(one === button));
+  });
+  return button;
+}));
+codeField.value = tidyCode(params.get("wyspa") ?? "");
+codeField.addEventListener("input", () => { codeField.value = tidyCode(codeField.value); });
+start.addEventListener("click", () => begin(null));
+element("lobby-form").addEventListener("submit", (e) => { e.preventDefault(); begin(tidyCode(codeField.value)); });
+if (!address) waiting(true, "Serwer wspólnej wyspy jeszcze nie działa. Zajrzyj tu za jakiś czas.");
+
+function play(first: ToPhone & { t: "room" }): void {
+  let state = first.state, player: Position = first.state.position!, mates: Mate[] = [], target: FieldItem | null = null, job: { text: string; seconds: number; time: number } | null = null, errand: (() => void) | null = null, runs = false, shift = false;
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)"), canvas = element<HTMLCanvasElement>("scene"), isle = createIsle(state.seed), { land, walker } = isle, sea = createOcean(land);
+  const view = createFieldView(canvas, land, () => motion.matches), controls = createControls(canvas, element("stick"), element("knob")), hud = createHud(element), action = element<HTMLButtonElement>("action");
+  walker.add(sea.items);
+  void view.setLook(state.look ?? "bearded");
+  view.populate(sea.items, []);
+  const inFront = () => view.toWorld(0, -1);
+  const bag = createBag(element, (wish) => ask(wish), () => { const way = inFront(); return Math.atan2(way.x, way.z); });
+  const ask = (wish: Wish) => send(wish);
+
+  const showFinds = () => {
+    const all = [...isle.settled.values()];
+    view.setLoose(all.flatMap(({ loose }) => loose));
+    view.setNuts(all.flatMap(({ nuts }) => nuts));
+  };
+  const showCamp = () => view.setCamp(state, state.buildings.map(({ id, x, z }) => ({ x, z, radius: footprints[id] ?? 1 })), walker);
+  const populate = (zone: number, found?: readonly FieldItem[]) => {
+    if (!isle.settle(zone, state, found)) return;
+    view.populate(isle.settled.get(zone)!.fixed, (state.gathered[zone] ?? []).map((id) => worldId(zone, id)));
+    showFinds();
+  };
+  const near = (zone: number) => -depthInZone(zone, player), order = zones.map((_, id) => id).sort((a, b) => near(a) - near(b)), soon = order.filter((id) => near(id) < 60);
+  for (const zone of soon) populate(zone);
+  scatterAll(land, order.filter((id) => !soon.includes(id)), populate);
+  walker.setBlocks(state.buildings.map(({ id, x, z }) => ({ x, z, radius: footprints[id] ?? 1 })));
+
+  const show = () => {
+    hud.update(state);
+    view.setTime(state.minute, state.day);
+    view.setWeather(state.weather, false);
+    view.setHand(state.hand, state.hand === "torch" && state.light > 0);
+    view.setArmour(state.worn?.body?.id ?? null, state.worn?.head?.id ?? null, state.worn?.feet?.id ?? null);
+    view.setShots([], state.dropped, null);
+    view.setLugging(state.carrying);
+    bag.update({ ...state, position: player });
+    element("bag-open").hidden = false;
+    document.body.dataset.buildings = state.buildings.map(({ id, cold }) => (cold ? `${id}:zimne` : id)).join(" ");
+    document.body.dataset.bag = state.inventory.map(({ id, quantity }) => `${id}:${quantity}`).join(" ");
+  };
+  const take = (next: GameState) => {
+    const before = state;
+    state = next;
+    const { removed, restored, moved } = isle.sync(before, state);
+    for (const id of removed) {
+      const item = isle.find(id);
+      // Drzewo pada w stronę przeciwną do tego, kto stoi bliżej.
+      const by = item && [player, ...mates].sort((a, b) => Math.hypot(a.x - item.x, a.z - item.z) - Math.hypot(b.x - item.x, b.z - item.z))[0];
+      if (item && by && treeKinds.has(item.kind) && Math.hypot(player.x - item.x, player.z - item.z) < 60) void view.fell(item, by); else view.remove(id);
+    }
+    if (restored.length) view.restore(restored);
+    if (moved.length) showFinds();
+    if (before.buildings !== state.buildings || before.stores !== state.stores) showCamp();
+    show();
+  };
+  hear = (message) => {
+    switch (message.t) {
+      case "room": {
+        document.body.dataset.link = "on";
+        job = null;
+        hud.setWork(null);
+        view.setWork(null);
+        player = message.state.position ?? player;
+        return take(message.state);
+      }
+      case "state": {
+        const next = { ...state, ...message.patch };
+        for (const gone of message.gone ?? []) delete next[gone as keyof GameState];
+        return take(next);
+      }
+      case "mates": mates = message.list; document.body.dataset.mates = mates.map(({ look: who, x, z, away }) => `${who}:${x.toFixed(1)},${z.toFixed(1)}${away ? ":śpi" : ""}`).join(" "); return view.setMates(mates);
+      case "events": for (const event of message.list) { const text = describe(event); if (text) hud.say(text); if (event.type === "damaged") hud.flash(); } return;
+      case "work": job = { text: message.text, seconds: message.seconds, time: 0 }; bag.close(); return view.setWork({ at: message, job: message.job }, player);
+      case "rest": job = null; hud.setWork(null); return view.setWork(null);
+      case "cramped": return hud.say("Za ciasno na budowę. Znajdź równe, wolne miejsce.");
+      case "pull": player = { x: message.x, z: message.z }; return;
+    }
+  };
+
+  /** Co proponuje duży przycisk: rzecz z ziemi, zbieranie albo ognisko. */
+  const lookAround = () => {
+    const here = { ...state, position: player }, laid = laidNear(here, walker.footing(player));
+    target = laid >= 0 ? null : walker.nearest(player, (kind) => { const needs = kind === "water" ? undefined : gatherNodes[kind].needs; return !needs || countItem(state, needs) > 0; });
+    view.setTarget(target);
+    errand = null;
+    const offer = (verb: string, detail: string, wish: Wish) => { errand = () => ask(wish); hud.setAction({ verb, detail }); };
+    if (laid >= 0) return offer("Podnieś", items[state.dropped[laid]!.itemId].name, { t: "pick", index: laid });
+    const hearth = state.buildings.findIndex((one) => isHearth(one.id) && Math.hypot(one.x - player.x, one.z - player.z) < 2.6), fire = state.buildings[hearth];
+    const log = fire && logs.find((id) => countOwned(here, id) > 0 && fits(fire, id));
+    if (fire && isCold(fire) && fuelIn(fire) > 0) { const under = kindlingOf(here); return offer("Rozpal", under ? `Podpałka: ${items[under].name.toLowerCase()}` : "Potrzebna podpałka", { t: "light", index: hearth }); }
+    if (target?.kind === "water") return offer("Pij", "Słodka woda", { t: "gather", id: target.id });
+    if (target && isNode(target)) { const { action: verb, name, work, needs } = gatherNodes[target.kind as NodeKind]; return offer(verb, needs && countItem(state, needs) === 0 ? `${name} · potrzeba: ${items[needs].name.toLowerCase()}` : timed(name, work), { t: "gather", id: target.id }); }
+    if (fire && log) return offer("Dołóż", `${items[log].name} do ognia`, { t: "feed", index: hearth, log });
+    hud.setAction(null);
+  };
+  const act = () => { if (job) return ask({ t: "stop" }); if (!bag.isOpen()) errand?.(); };
+  action.addEventListener("click", act);
+  element("bag-open").addEventListener("click", () => bag.open());
+  const run = element("run");
+  run.hidden = false;
+  run.addEventListener("click", () => { runs = !runs; run.setAttribute("aria-pressed", String(runs)); });
+  window.addEventListener("keydown", (e) => { if (e.code.startsWith("Shift")) shift = true; if (e.code === "KeyE" && !e.repeat) act(); });
+  window.addEventListener("keyup", (e) => { if (e.code.startsWith("Shift")) shift = false; });
+  window.addEventListener("blur", () => { shift = false; });
+  const invite = element("invite");
+  invite.addEventListener("click", () => {
+    const link = `${location.origin}${location.pathname}?wyspa=${first.code}`;
+    if (navigator.share) void navigator.share({ title: "Wyspa Rozbitków", text: `Dołącz do mojej wyspy. Kod: ${first.code}`, url: link }).catch(() => { /* Gracz zamknął okno wysyłania. */ });
+    else void navigator.clipboard?.writeText(link).then(() => hud.say("Link skopiowany. Wyślij go drugiej osobie."), () => hud.say(`Podaj drugiej osobie kod: ${first.code}`));
+  });
+  const resize = () => view.resize(window.innerWidth, window.innerHeight);
+  resize();
+  window.addEventListener("resize", resize);
+  goFullscreen(hud.say);
+
+  view.enter({ field: land, items: [], walker }, new Set(), player, (200 * Math.PI) / 180);
+  showCamp();
+  show();
+  const debug = params.has("debug") || params.has("serwer");
+  let last = performance.now(), told = 0, sent = { ...player }, winded = false;
+  const loop = (now: number) => {
+    const dt = Math.min(0.4, Math.max(0.001, (now - last) / 1000)), looked = controls.takeLook(), wish = controls.direction(), from = player;
+    last = now;
+    view.look(-looked.x * 0.006, looked.y * 0.004);
+    if (state.stamina <= 0) winded = true; else if (state.stamina >= RUN.from) winded = false;
+    if (!job && !bag.isOpen() && (wish.x !== 0 || wish.y !== 0) && document.body.dataset.link !== "off") {
+      const pace = state.stamina <= 0 ? TIRED_SPEED : (runs || shift) && !winded ? RUN.pace : 1;
+      player = isle.step(player, view.toWorld(wish.x, wish.y), dt * pace);
+    }
+    if (now - told > 1000 / ROOM.rate && Math.hypot(player.x - sent.x, player.z - sent.z) > 0.02) { told = now; sent = { ...player }; send({ t: "at", x: player.x, z: player.z }); }
+    if (job) { job.time += dt; hud.setWork(job.text, Math.min(1, job.time / job.seconds)); hud.setAction({ verb: "Przerwij", detail: "" }); view.setTarget(null); } else lookAround();
+    const mate = mates[0], away = mate ? Math.hypot(mate.x - player.x, mate.z - player.z) : 0;
+    invite.hidden = mate !== undefined;
+    hud.setNotice(document.body.dataset.link === "off" ? "📡 Brak połączenia. Łączę ponownie…" : !mate ? `Kod wyspy: ${first.code}` : mate.away ? `💤 ${looks[mate.look].name}: brak połączenia` : away > 25 ? `${looks[mate.look].name}: ${Math.round(away)} m ${sides[(Math.round(Math.atan2(mate.z - player.z, mate.x - player.x) / (Math.PI / 4)) + 8) % 8]}` : "");
+    view.render(now / 1000, dt, player, Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)));
+    hud.setClock(view.shownMinute());
+    document.body.dataset.pos = `${player.x.toFixed(1)},${player.z.toFixed(1)}`;
+    if (debug) { const { triangles, drawCalls } = view.stats(); document.body.dataset.cost = `${triangles},${drawCalls}`; document.body.dataset.target = target?.kind ?? ""; }
+    if (!document.body.dataset.ready) { document.body.dataset.ready = "true"; element("fade").classList.remove("on"); }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
