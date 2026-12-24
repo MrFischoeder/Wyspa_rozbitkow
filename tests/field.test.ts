@@ -64,6 +64,12 @@ describe.each([7, 42])("jedna mapa, seed %i", (seed) => {
   });
 });
 
+it("z procesu w tle dociera każdy rodzaj rzeczy z każdego heksu", () => {
+  for (const zone of zones.keys()) {
+    const items = worldOf(7).itemsOf(zone);
+    expect(new Set(unpackItems(zone, packItems(items)).map(({ kind }) => kind))).toEqual(new Set(items.map(({ kind }) => kind)));
+  }
+});
 it("numer rzeczy na mapie zawiera numer heksu, a pakowanie niczego nie gubi", () => {
   const items = worldOf(7).itemsOf(3), copy = unpackItems(3, packItems(items));
   expect(items.map((o) => [zoneOf(o.id), idInZone(o.id)])).toEqual(items.map((_, i) => [3, i]));
