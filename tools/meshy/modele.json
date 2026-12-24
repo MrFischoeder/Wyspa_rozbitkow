@@ -2,5 +2,17 @@
   "palmTrunk": {"file": "pien", "triangles": 60, "size": ["y", 1]},
   "log": {"file": "kloda", "triangles": 110, "size": ["x", 1], "base": "center"},
   "nut": {"file": "kokos", "triangles": 60, "turn": [-90, 0, 0], "size": ["y", 1], "base": "center"},
-  "nutGreen": {"file": "kokos", "triangles": 40, "turn": [-90, 0, 0], "size": ["y", 1], "base": "center", "tint": [0.95, 1.75, 0.75]}
+  "nutGreen": {"file": "kokos", "triangles": 40, "turn": [-90, 0, 0], "size": ["y", 1], "base": "center", "tint": [0.95, 1.75, 0.75]},
+  "trunkKapok": {"file": "pienA", "triangles": 34, "size": ["y", 1], "tint": [0.72, 0.7, 0.68]},
+  "trunkFig": {"file": "pienB", "triangles": 52, "size": ["y", 1]},
+  "trunkSlim": {"file": "pienC", "triangles": 36, "size": ["y", 1]},
+  "rockA": {"file": "skalaA", "triangles": 36, "size": ["x", 1]},
+  "rockB": {"file": "skalaB", "triangles": 28, "size": ["x", 1]},
+  "rockRound": {"file": "glaz1", "triangles": 36, "size": ["x", 1]},
+  "basalt": {"file": "glaz3", "triangles": 56, "size": ["y", 1], "tint": [1.7, 1.75, 1.8]},
+  "vineStrand": {"file": "liana", "triangles": 48, "turn": [0, 0, 0], "size": ["y", 1], "tint": [0.8, 1.15, 0.8]},
+  "clumpLow": {"file": "glaz1", "triangles": 20, "size": ["x", 1], "base": "center", "tint": [0.72, 1.28, 0.75]},
+  "stoneA": {"file": "skalaB", "triangles": 16, "size": ["x", 1]},
+  "stoneB": {"file": "glaz1", "triangles": 20, "size": ["x", 1]},
+  "tuft": {"file": "glaz1", "triangles": 12, "size": ["x", 1], "base": "center", "tint": [0.72, 1.28, 0.75]}
 }

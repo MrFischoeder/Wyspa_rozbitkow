@@ -2,7 +2,9 @@ import { expect, it } from "vitest";
 import { Vector3 } from "three";
 import { meshy, trianglesOf, type MeshyId } from "../src/models/meshy";
 import { meshyData } from "../src/models/meshyData";
-import { createFallenPalm, createFarPalm, createPalm, createPalmLeaf } from "../src/models/plants";
+import { createFallenPalm, createFarPalm, createPalm, createBough, createJungleTree, createMahogany, createPalmLeaf, createVine } from "../src/models/plants";
+import { createBoulder, createLump, createRock, createSpire, createStone } from "../src/models/objects";
+import { lumpsOf } from "../src/world/boughs";
 import { PALMS } from "../src/world/finds";
 
 const ids = Object.keys(meshyData) as MeshyId[];
@@ -16,7 +18,10 @@ it.each(ids)("%s: model z Meshy jest mały, pokolorowany i bez błędnych liczb"
   for (const attribute of [position, color, geometry.getAttribute("normal")]) expect([...attribute.array].every(Number.isFinite)).toBe(true);
   geometry.computeBoundingBox();
   const size = geometry.boundingBox!.getSize(new Vector3());
-  expect(Math.max(size.x, size.y, size.z)).toBeCloseTo(1, 1);
+  // Jeden wybrany wymiar ma długość 1, a pozostałe są podobne albo mniejsze.
+  const longest = Math.max(size.x, size.y, size.z);
+  expect(longest).toBeGreaterThan(0.95);
+  expect(longest).toBeLessThan(1.2);
 });
 it("palmy mieszczą się w budżecie, a pień kończy się tam, gdzie wiszą kokosy", () => {
   const triangles = (one: ReturnType<typeof createPalm>) => one.getAttribute("position").count / 3;
@@ -30,4 +35,29 @@ it("palmy mieszczą się w budżecie, a pień kończy się tam, gdzie wiszą kok
   }
   expect(triangles(createFallenPalm({ seed: 27 }))).toBeLessThanOrEqual(300);
   expect(triangles(createPalmLeaf())).toBeLessThanOrEqual(40);
+});
+it("drzewa i skały składają się z małych części", () => {
+  const triangles = (one: ReturnType<typeof createPalm>) => one.getAttribute("position").count / 3;
+  for (const kind of [0, 1] as const) {
+    expect(triangles(createJungleTree({ kind, height: 2.7 }))).toBeLessThanOrEqual(110);
+    expect(triangles(createRock({ kind }))).toBeLessThanOrEqual(40);
+    expect(triangles(createStone({ kind }))).toBeLessThanOrEqual(24);
+  }
+  expect(triangles(createBough())).toBeLessThanOrEqual(20);
+  expect(triangles(createLump())).toBeLessThanOrEqual(32);
+  expect(triangles(createMahogany({ height: 3.2 }))).toBeLessThanOrEqual(130);
+  expect(triangles(createSpire({ height: 2.6 }))).toBeLessThanOrEqual(90);
+  expect(triangles(createBoulder())).toBeLessThanOrEqual(130);
+  expect(triangles(createVine(1.7))).toBeLessThanOrEqual(250);
+});
+it("każda skała ma własny układ kawałków, zawsze ten sam i mieszczący się w jej obrysie", () => {
+  const rocks = Array.from({ length: 300 }, (_, id) => lumpsOf(id));
+  expect(new Set(rocks.map((one) => JSON.stringify(one))).size).toBe(300);
+  expect(lumpsOf(12)).toEqual(lumpsOf(12));
+  expect(new Set(rocks.map((one) => one.length))).toEqual(new Set([1, 2, 3]));
+  for (const { x, y, z, size } of rocks.flat()) {
+    expect(Math.hypot(x, z)).toBeLessThanOrEqual(0.5);
+    // Wyższą skałę postać ominęłaby inaczej, niż widać.
+    expect(y + size).toBeLessThan(1.25);
+  }
 });

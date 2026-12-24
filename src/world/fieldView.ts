@@ -732,7 +732,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       const blocked = (d: number) => walker.insideRock(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d) || houses.some(({ home }) => home.cellAt(player) < 0 && home.solid(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d)), inside = field.place === "site";
       const farthest = ship && !aboard ? SEA_DISTANCE + ship.size * 0.7 : aiming ? AIM.distance : DISTANCE;
       let free = inside || under ? 0.6 : 1.6;
-      while (free < farthest && !blocked(free + 0.3)) free += 0.3;
+      // Pień tuż przed kamerą zasłoniłby cały ekran, więc kamera staje przed nim. Pień przy samej postaci nie przeszkadza.
+      const behindTrunk = (d: number) => !cave && d > farthest * 0.4 && walker.insideTrunk(look.x + eye.x * d, look.z + eye.z * d);
+      while (free < farthest && !blocked(free + 0.3) && !behindTrunk(free + 0.3)) free += 0.3;
       // Za murem może być następny korytarz, a jego ściany już zasłaniają, więc nie wychodzimy na drugą stronę.
       const nearest = free;
       if (inside) while (free < WALL_VIEW && blocked(free + 0.6)) free += 0.3;

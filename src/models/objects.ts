@@ -6,15 +6,18 @@ import { createRng } from "../game/rng";
 import { palette } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
 
-export function createRock({ seed }: { seed: number }): BufferGeometry {
-  return part(roughen(new IcosahedronGeometry(0.6, 0), 0.25, seed), palette.rock, { at: [0, 0.2, 0], scale: [1.15, 0.8, 1] });
+export function createRock({ kind }: { kind: 0 | 1 }): BufferGeometry {
+  return kind ? meshy("rockB", { at: [0, -0.16, 0], scale: [1.5, 1.25, 1.7] }) : meshy("rockA", { at: [0, -0.16, 0], scale: [1.5, 1.45, 1.4] });
 }
 
+/** Kawałek, który dokłada się losowo do skały, żeby każda miała inny kształt. */
+export const createLump = () => meshy("rockB", { at: [0, -0.2, 0], scale: [1, 1.05, 1.15] });
+
 /** Wysoka, ostra skała. */
-export function createSpire({ seed, height }: { seed: number; height: number }): BufferGeometry {
+export function createSpire({ height }: { height: number }): BufferGeometry {
   return merge([
-    part(roughen(new ConeGeometry(0.75, height, 5, 2), 0.14, seed), palette.rockDark, { at: [0, height / 2 - 0.2, 0], rotate: [0.08, 0, 0.1] }),
-    part(roughen(new ConeGeometry(0.5, height * 0.6, 5, 1), 0.14, seed + 1), palette.rock, { at: [0.6, height * 0.3 - 0.2, 0.25], rotate: [0.1, 1, -0.16] }),
+    meshy("basalt", { at: [0, -0.25, 0], scale: [1.9, height + 0.1, 2.2] }),
+    meshy("rockB", { at: [0.55, -0.2, 0.3], rotate: [0, 1, 0], scale: [1.2, 1.5, 1.2] }),
   ]);
 }
 
@@ -41,8 +44,8 @@ export function createDriftwood({ seed }: { seed: number }): BufferGeometry {
   ]);
 }
 
-export function createStone({ seed }: { seed: number }): BufferGeometry {
-  return part(roughen(new IcosahedronGeometry(0.24, 0), 0.2, seed), palette.rock, { at: [0, 0.12, 0], scale: [1.2, 0.8, 1] });
+export function createStone({ kind = 0 }: { kind?: 0 | 1 } = {}): BufferGeometry {
+  return meshy(kind ? "stoneB" : "stoneA", { at: [0, -0.02, 0], scale: kind ? [0.46, 0.32, 0.4] : [0.56, 0.4, 0.62] });
 }
 
 export function createShell(): BufferGeometry {
@@ -115,11 +118,10 @@ export function createClayPit({ seed }: { seed: number }): BufferGeometry {
 }
 
 /** Popękana skałka, którą da się rozbić kilofem. */
-export function createBoulder({ seed }: { seed: number }): BufferGeometry {
+export function createBoulder(): BufferGeometry {
   return merge([
-    part(roughen(new IcosahedronGeometry(0.62, 0), 0.14, seed), palette.rock, { at: [0, 0.4, 0], scale: [1.1, 0.95, 1] }),
-    part(roughen(new IcosahedronGeometry(0.34, 0), 0.1, seed + 1), palette.rockDark, { at: [0.55, 0.2, 0.25] }), part(roughen(new IcosahedronGeometry(0.26, 0), 0.08, seed + 2), palette.rock, { at: [-0.5, 0.15, 0.4] }),
-    ...[-0.18, 0.14].map((x, i) => part(new BoxGeometry(0.05, 0.75, 0.06), palette.concreteDark, { at: [x, 0.5, 0.56 - i * 0.05], rotate: [-0.25, 0, i ? 0.5 : -0.35] })),
+    meshy("rockRound", { at: [0, -0.12, 0], scale: [1.35, 1.25, 1.25] }), meshy("rockA", { at: [0.5, -0.1, 0.25], rotate: [0, 1.2, 0], scale: 0.75 }), meshy("rockB", { at: [-0.5, -0.05, 0.35], scale: 0.55 }),
+    ...[-0.18, 0.14].map((x, i) => part(new BoxGeometry(0.05, 0.75, 0.06), palette.concreteDark, { at: [x, 0.52, 0.6 - i * 0.05], rotate: [-0.25, 0, i ? 0.5 : -0.35] })),
   ]);
 }
 

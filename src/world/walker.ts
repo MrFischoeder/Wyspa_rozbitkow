@@ -52,6 +52,8 @@ export interface Walker {
   arrival(wish: Position, lowest?: number): Position;
   /** Czy punkt leży w dużej skale. Kamera nie może tam stanąć. */
   insideRock(x: number, y: number, z: number): boolean;
+  /** Czy w tym miejscu jest pień drzewa. */
+  insideTrunk(x: number, z: number): boolean;
   /** Czy w tym punkcie zatrzymuje się pocisk: grunt, skała, mur, pień drzewa albo budowla. */
   stopsShot(x: number, y: number, z: number): boolean;
   /** Równe, wolne miejsce na budowlę, najbliżej wskazanego kierunku. Null, gdy w pobliżu jest za ciasno. */
@@ -245,6 +247,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     insideRock: (x, y, z) => field.solid(x, y, z) || ruinsAt({ x, z }, 1).some((ruin) => ruin.solid(x, y, z)) || around({ x, z }).some((o) =>
       heights[o.kind] !== undefined && y < o.y + o.scale * heights[o.kind]! && Math.hypot(o.x - x, o.z - z) < o.radius + 0.35) ||
       blocks.some((o) => o.radius > 1 && y < Math.max(0, field.heightAt(o.x, o.z)) + 2.3 && Math.hypot(o.x - x, o.z - z) < o.radius + 0.2),
+    insideTrunk: (x, z) => around({ x, z }).some((o) => treeKinds.has(o.kind) && Math.hypot(o.x - x, o.z - z) < o.radius * 0.75 + 0.15),
     stopsShot: (x, y, z) => y <= (ruinsAt({ x, z }, 0).length ? groundAt({ x, z }) : field.heightAt(x, z)) || field.solid(x, y, z) || ruinsAt({ x, z }, 1).some((ruin) => ruin.solid(x, y, z)) || homes.some((home) => home.solid(x, y, z)) ||
       around({ x, z }).some((o) => isObstacle(o) && y < o.y + o.scale * (heights[o.kind] ?? (treeKinds.has(o.kind) ? 5 : 1.1)) && Math.hypot(o.x - x, o.z - z) < o.radius * (treeKinds.has(o.kind) ? 0.75 : 1)) ||
       blocks.some((o) => y < field.heightAt(o.x, o.z) + (o.low ? 1.2 : 1.6) && Math.hypot(o.x - x, o.z - z) < o.radius * (o.low ? 1 : 0.8)),

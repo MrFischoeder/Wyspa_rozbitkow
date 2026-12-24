@@ -70,32 +70,27 @@ function frond(length: number, drop: number): BufferGeometry {
   return geometry;
 }
 
-export function createJungleTree({ seed, height }: { seed: number; height: number }): BufferGeometry {
-  const rng = createRng(seed);
-  const parts = [part(new CylinderGeometry(0.13, 0.24, height, 5, 1, true), palette.trunkDark, { at: [0, height / 2, 0] })];
-  for (let i = 0; i < 2; i++) {
-    parts.push(part(roughen(new IcosahedronGeometry(1 - i * 0.14, 0), 0.18, seed + i), i === 1 ? palette.jungleLeafLight : palette.jungleLeaf, {
-      at: [(rng() - 0.5) * 0.9, height + i * 0.6, (rng() - 0.5) * 0.9], scale: [1.25, 0.8, 1.25],
-    }));
-  }
-  return merge(parts);
+export function createJungleTree({ kind, height }: { kind: 0 | 1; height: number }): BufferGeometry {
+  // Kapok ma gładki pień z przyporami, a figowiec gruby, spleciony. Konary dokłada `createBough`, każdemu drzewu inaczej.
+  const trunk = kind ? meshy("trunkFig", { scale: [0.95, height + 0.2, 0.95] }) : meshy("trunkKapok", { scale: [2, height + 0.2, 2] });
+  const crown = [[0.4, 0.2, 0.2, 2.4], [-0.45, 0.65, -0.25, 2]] as const;
+  return merge([trunk, ...crown.map(([x, y, z, size], i) => meshy("clumpLow", { at: [kind ? z : x, height + y, kind ? -x : z], rotate: [0.25, i * 2.1 + kind, 0], scale: [size, size * 0.62, size * 0.95] }))]);
 }
 
 /** Konar o długości 1, który rośnie w górę od punktu zaczepienia i kończy się kępą liści. */
 export function createBough(): BufferGeometry {
   return merge([
     part(new CylinderGeometry(0.035, 0.08, 1, 3, 1, true), palette.trunkDark, { at: [0, 0.5, 0] }),
-    part(roughen(new OctahedronGeometry(0.42), 0.12, 31), palette.jungleLeafLight, { at: [0.04, 1.02, 0], scale: [1.15, 0.8, 1.15], rotate: [0.5, 0, 0.3] }),
+    meshy("tuft", { at: [0.04, 1.02, 0], rotate: [0.5, 0, 0.3], scale: [1.05, 0.7, 1] }),
   ]);
 }
 
 /** Mahoń: gruby, czerwony pień z przyporami i szeroka, ruda korona, żeby było go widać z daleka. */
-export function createMahogany({ seed, height }: { seed: number; height: number }): BufferGeometry {
-  const parts = [part(new CylinderGeometry(0.16, 0.3, height, 6, 1, true), palette.mahogany, { at: [0, height / 2, 0] })];
+export function createMahogany({ height }: { height: number }): BufferGeometry {
+  const parts = [meshy("trunkSlim", { scale: [2.5, height + 0.2, 2.5] })];
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2 + 0.4;
-    parts.push(part(new ConeGeometry(0.16, 0.9, 3), palette.mahogany, { at: [Math.cos(a) * 0.27, 0.35, Math.sin(a) * 0.27], rotate: [0, -a, 0] }));
-    parts.push(part(roughen(new IcosahedronGeometry(0.8, 0), 0.16, seed + i), i % 2 ? palette.mahoganyLeaf : palette.jungleLeafLight, { at: [Math.cos(a) * 0.7, height + (i % 2) * 0.4, Math.sin(a) * 0.7], scale: [1.2, 0.6, 1.2] }));
+    parts.push(part(roughen(new IcosahedronGeometry(0.8, 0), 0.16, 5 + i), i % 2 ? palette.mahoganyLeaf : palette.jungleLeafLight, { at: [Math.cos(a) * 0.7, height + (i % 2) * 0.4, Math.sin(a) * 0.7], scale: [1.2, 0.6, 1.2] }));
   }
   return merge(parts);
 }
@@ -140,8 +135,8 @@ export function createFarPalm({ height, bend }: { height: number; bend: number }
 /** Uproszczone drzewo na dużą odległość. */
 export function createFarTree({ height }: { height: number }): BufferGeometry {
   return merge([
-    part(new CylinderGeometry(0.13, 0.22, height, 3, 1, true), palette.trunkDark, { at: [0, height / 2, 0] }),
-    part(new OctahedronGeometry(1.25), palette.jungleLeaf, { at: [0, height + 0.4, 0], scale: [1.1, 0.8, 1.1] }),
+    part(new CylinderGeometry(0.13, 0.24, height, 3, 1, true), 0x7b5a3c, { at: [0, height / 2, 0] }),
+    part(new OctahedronGeometry(1.25), 0x4a8a3c, { at: [0, height + 0.4, 0], scale: [1.1, 0.8, 1.1] }),
   ]);
 }
 
@@ -226,9 +221,10 @@ export function createVine(arm: number): BufferGeometry {
   };
   beam([0, top - 0.55, -arm], [0, top, 0.1], 0.17, 0.11, palette.trunkDark, 5);
   beam([0, top, 0.1], [0.25, top + 0.3, 1], 0.11, 0.05, palette.trunkDark, 4);
-  parts.push(part(roughen(new IcosahedronGeometry(0.62, 0), 0.14, 19), palette.jungleLeafLight, { at: [0.28, top + 0.4, 1.15], scale: [1.25, 0.75, 1.25] }));
+  parts.push(meshy("clumpLow", { at: [0.28, top + 0.4, 1.15], rotate: [0, 0.8, 0], scale: [1.5, 0.95, 1.4] }));
   // Każda liana lekko się wygina i kończy na innej wysokości.
-  for (const [x, z, end] of [[-0.1, -0.5, 1.1], [0.06, -0.15, 0.35], [-0.05, 0.2, 0.7], [0.14, 0.55, 1.3]] as const) {
+  for (const [x, z, end] of [[0.06, -0.15, 0.35], [0.14, 0.55, 1.1]] as const) parts.push(meshy("vineStrand", { at: [x, end, z], rotate: [0, z * 5, 0], scale: [1.9, top - end, 1.9] }));
+  for (const [x, z, end] of [[-0.1, -0.5, 1.1], [-0.05, 0.2, 0.7]] as const) {
     let from: [number, number, number] = [x * 0.4, top + 0.05 + Math.min(0, z) * 0.3 + Math.max(0, z) * 0.3, z];
     for (let i = 1; i <= 3; i++) {
       const to: [number, number, number] = [x + (rng() - 0.5) * 0.3, from[1] + (end - from[1]) * (i / 3), z + (rng() - 0.5) * 0.3];

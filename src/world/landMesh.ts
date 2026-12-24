@@ -5,7 +5,8 @@ import { treeKinds } from "../game/data/nodes";
 import { DoubleSide, BufferAttribute, BufferGeometry, type Color, Color as Paint, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, MeshBasicMaterial, Object3D, Sphere, Vector3, type Material } from "three";
 import { createRng } from "../game/rng";
 import { createBough, createStump } from "../models/plants";
-import { boughsOf, stretchOf } from "./boughs";
+import { createLump } from "../models/objects";
+import { boughsOf, lumpsOf, stretchOf } from "./boughs";
 import { carvable } from "./carve";
 import { CELL, CHUNK, CHUNK_CELLS, POND, type Land } from "./field";
 import type { FieldItem, ItemKind } from "./fieldItems";
@@ -208,18 +209,27 @@ export function createLandView(land: Land): LandView {
     return batch;
   };
   // Cień korony wystarcza, a konary jest drogo liczyć dwa razy.
-  const stumps = roomy(createStump(), 600, true), boughs = roomy(createBough(), 3000, false);
+  const stumps = roomy(createStump(), 600, true), boughs = roomy(createBough(), 3000, false), lumps = roomy(createLump(), 1200, false);
   const place = (item: FieldItem, grow = 1) => {
     helper.position.set(item.x, item.y - 0.05, item.z);
     helper.rotation.set(0, item.turn, 0);
     helper.scale.setScalar(item.scale * grow);
     if (item.kind === "tree") helper.scale.y *= stretchOf(item.id);
+    // Skały są raz wysokie, raz płaskie.
+    if (item.kind === "rock") helper.scale.y *= 0.85 + stretchOf(item.id) * 0.2;
     helper.updateMatrix();
     return helper.matrix;
   };
   const limb = new Object3D(), whole = new Matrix4();
-  /** Położenia konarów względem drzewa. */
-  const limbsOf = (tree: FieldItem) => boughsOf(tree.id).map(({ height, length, angle, lean }) => {
+  /** Położenia dokładanych części względem rzeczy: konarów drzewa albo kawałków skały. */
+  const limbsOf = (item: FieldItem) => item.kind === "tree" ? branchesOf(item) : item.kind === "rock" ? lumpsOf(item.id).map(({ x, y, z, turn, tilt, size }) => {
+    limb.position.set(x, y, z);
+    limb.rotation.set(tilt, turn, 0, "YXZ");
+    limb.scale.setScalar(size);
+    limb.updateMatrix();
+    return limb.matrix.clone();
+  }) : [];
+  const branchesOf = (tree: FieldItem) => boughsOf(tree.id).map(({ height, length, angle, lean }) => {
     limb.position.set(0, height, 0);
     limb.rotation.set(lean, angle, 0, "YXZ");
     limb.scale.setScalar(length);
@@ -237,7 +247,7 @@ export function createLandView(land: Land): LandView {
       const matrix = place(item);
       matrix.toArray(chunk.matrices!, i * 16);
       itemTint(item, color).toArray(chunk.tints!, i * 3);
-      if (item.kind === "tree") for (const one of limbsOf(item)) found.push(...whole.multiplyMatrices(matrix, one).elements);
+      for (const one of limbsOf(item)) found.push(...whole.multiplyMatrices(matrix, one).elements);
       chunk.boughAt![i + 1] = found.length / 16;
     });
     chunk.boughs = new Float32Array(found);
@@ -373,10 +383,10 @@ export function createLandView(land: Land): LandView {
     mesh.instanceColor!.array.set(chunk.tints!.subarray(i * 3, i * 3 + 3), to * 3);
   };
   const pushBoughs = (chunk: Chunk, i: number) => {
-    const start = chunk.boughAt![i]!, end = chunk.boughAt![i + 1]!, room = boughs.instanceMatrix.count - boughs.count;
+    const mesh = chunk.items[i]!.kind === "rock" ? lumps : boughs, start = chunk.boughAt![i]!, end = chunk.boughAt![i + 1]!, room = mesh.instanceMatrix.count - mesh.count;
     if (end === start || room < end - start) return;
-    boughs.instanceMatrix.array.set(chunk.boughs!.subarray(start * 16, end * 16), boughs.count * 16);
-    for (let n = start; n < end; n++) boughs.instanceColor!.array.set(chunk.tints!.subarray(i * 3, i * 3 + 3), boughs.count++ * 3);
+    mesh.instanceMatrix.array.set(chunk.boughs!.subarray(start * 16, end * 16), mesh.count * 16);
+    for (let n = start; n < end; n++) mesh.instanceColor!.array.set(chunk.tints!.subarray(i * 3, i * 3 + 3), mesh.count++ * 3);
   };
   return {
     object,
@@ -426,7 +436,7 @@ export function createLandView(land: Land): LandView {
     update(player, camera, forward, halfAngle) {
       const flat = Math.hypot(forward.x, forward.z) || 1, fx = forward.x / flat, fz = forward.z / flat, limit = Math.cos(Math.min(Math.PI, halfAngle));
       for (const { near, far } of batches.values()) { near.count = 0; if (far) far.count = 0; }
-      stumps.count = boughs.count = 0;
+      stumps.count = boughs.count = lumps.count = 0;
       const far: { tile: Tile; share: number; rocks: boolean }[] = [];
       let shape = "";
       for (const [id, tile] of tiles) {
@@ -465,7 +475,7 @@ export function createLandView(land: Land): LandView {
           else if (seen) push(batch.far ?? batch.near, chunk, i);
         });
       }
-      for (const mesh of [stumps, boughs, ...[...batches.values()].flatMap(({ near, far }) => (far ? [near, far] : [near]))]) {
+      for (const mesh of [stumps, boughs, lumps, ...[...batches.values()].flatMap(({ near, far }) => (far ? [near, far] : [near]))]) {
         mesh.visible = mesh.count > 0;
         // Do karty wysyłamy tylko użytą część bufora.
         for (const [attribute, size] of [[mesh.instanceMatrix, 16], [mesh.instanceColor!, 3]] as const) {

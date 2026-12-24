@@ -30,3 +30,21 @@ export const stretchOf = (tree: number) => 0.82 + createRng(tree * 13 + 5)() * 0
 
 /** Tyle metrów od środka pnia zwisa liana, przy skali 1. */
 export const VINE_ARM = 1.7;
+
+export interface Lump {
+  /** Miejsce względem środka skały, obrót i wielkość, w miarach modelu. */
+  x: number;
+  y: number;
+  z: number;
+  turn: number;
+  tilt: number;
+  size: number;
+}
+/** Od jednego do trzech kawałków dokładanych do skały. Nie wystają poza koło, o które opiera się postać. */
+export function lumpsOf(rock: number): Lump[] {
+  const rng = createRng(rock * 37 + 23), count = 1 + Math.floor(rng() * 3), first = rng() * Math.PI * 2;
+  return Array.from({ length: count }, (_, i) => {
+    const angle = first + i * 2.4, away = 0.25 + rng() * 0.25;
+    return { x: Math.cos(angle) * away, z: Math.sin(angle) * away, y: i === 0 ? 0.12 + rng() * 0.14 : 0, turn: rng() * Math.PI * 2, tilt: (rng() - 0.5) * 0.5, size: 0.6 + rng() * 0.35 };
+  });
+}
