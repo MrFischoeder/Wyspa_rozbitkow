@@ -196,6 +196,8 @@ export const ERUPTION = {
   hit: { direct: { within: 1.7, damage: 12 }, near: { within: 3.2, damage: 5 } },
   /** Szansa, że po kamieniu coś zostanie, i że będzie to obsydian. */
   leaves: 40, obsidian: 35,
+  /** Obsydianowe skały po erupcji: ile na heks w takiej odległości od krateru. Po `sinks` dniach zapadają się w ziemię, a po `gone` już ich nie ma. */
+  boulders: [{ within: 700, count: 5 }, { within: 2400, count: 2 }, { within: Infinity, count: 1 }], sinks: 12, gone: 24,
 } as const;
 
 /** Noszenie pnia w obu rękach: z tylu metrów się go podnosi i obrabia, i jaka część zwykłego chodu zostaje. */

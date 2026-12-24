@@ -93,7 +93,7 @@ export const doorstep = (item: Point & { turn: number; radius: number }, away = 
 /** Jak wysoko sięgają przeszkody, które zasłaniają kamerę. */
 const heights: Partial<Record<FieldItem["kind"], number>> = { rock: 0.9, spire: 2.6, hull: 2.4, lava: 0.1, tiki: 3.4, moai: 3.1 };
 /** Niskie przeszkody, które da się przeskoczyć, z wysokością przed przeskalowaniem. */
-const hops: Partial<Record<FieldItem["kind"], number>> = { rock: 0.8, boulder: 0.9, fallenLog: 0.6, crate: 0.8, barrel: 0.9, seaBoulder: 0.8 };
+const hops: Partial<Record<FieldItem["kind"], number>> = { rock: 0.8, boulder: 0.9, fallenObsidian: 1, fallenLog: 0.6, crate: 0.8, barrel: 0.9, seaBoulder: 0.8 };
 /** Tak wysoki jest pojemnik gracza. */
 const STORE_TOP = 0.85;
 /** Rzecz, która jest łupem: raz zabrana nie wraca. Muszle i drewno z dna się nie liczą. */

@@ -2,7 +2,7 @@ import { bite, heldTool } from "./upkeep";
 import { randomInt, armor, bagRoom, chance, damage, put, useTool, type TurnResult } from "./effects";
 import { creatures, FIGHT, FIST, type CreatureId } from "./data/creatures";
 import { items, type ItemId } from "./data/items";
-import { shooters, SHOOTING } from "./data/ranged";
+import { shooterFor, shooters, SHOOTING } from "./data/ranged";
 import { placeKey, type GameState } from "./state";
 import { takeTurn } from "./turn";
 
@@ -26,7 +26,7 @@ export interface Blow {
   heavy?: boolean;
   ambush?: boolean;
   /** Trafienie z daleka: czym i z jaką częścią pełnej siły. */
-  shot?: { by: ItemId; pull: number };
+  shot?: { by: ItemId; pull: number; /** Pocisk, gdy to nie ten zwykły do tej broni. */ with?: ItemId };
 }
 /** Co ile sekund można uderzyć i o ile dalej sięga to, co jest w ręce. */
 export const swingOf = (hand: ItemId | null) => (hand && items[hand].swing) || FIGHT.pause;
@@ -66,7 +66,7 @@ export function hitCreature(state: GameState, beast: Beast, { heavy = false, amb
       if (!threat) return;
     }
     if (!threat || hurtOf(state, beast) >= threat.health) return "alreadyGathered";
-    const next = turn.state, weapon = next.hand, power = shot ? shooters[shot.by]!.power * shot.pull * (ambush ? SHOOTING.ambush : 1) : ((weapon && items[weapon].strike) || FIST) * bite(heldTool(next)?.condition ?? 100) * (heavy ? FIGHT.heavy : 1) * (ambush ? FIGHT.ambush : 1);
+    const next = turn.state, weapon = next.hand, power = shot ? (shot.with ? shooterFor(shot.with)!.shooter : shooters[shot.by]!).power * shot.pull * (ambush ? SHOOTING.ambush : 1) : ((weapon && items[weapon].strike) || FIST) * bite(heldTool(next)?.condition ?? 100) * (heavy ? FIGHT.heavy : 1) * (ambush ? FIGHT.ambush : 1);
     if (!shot && weapon && items[weapon].strike && items[weapon].stack === 1) useTool(turn, weapon, heavy ? 2 : 1);
     if (ambush) turn.events.push({ type: "ambushed", kind: beast.kind });
     wound(turn, beast, randomInt(turn, Math.round(power * 0.8), Math.round(power * 1.2)));

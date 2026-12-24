@@ -126,6 +126,19 @@ export function createObsidianRock({ seed }: { seed: number }): BufferGeometry {
   }));
 }
 
+/** Bryła, która spadła z wulkanu: czarna, z fioletowymi krawędziami i ostrymi odłamkami dookoła. */
+export function createFallenObsidian(): BufferGeometry {
+  const rng = createRng(83);
+  return merge([
+    part(roughen(new IcosahedronGeometry(0.85, 0), 0.3, 83), palette.obsidianShard, { at: [0, 0.5, 0], scale: [1.15, 0.95, 1] }),
+    part(roughen(new IcosahedronGeometry(0.5, 0), 0.25, 84), palette.obsidian, { at: [0.75, 0.25, 0.35] }),
+    ...Array.from({ length: 6 }, (_, i) => {
+      const a = i * 1.05 + 0.3, high = 0.6 + rng() * 0.6;
+      return part(new ConeGeometry(0.2, high, 4), i % 2 ? palette.obsidianLight : palette.obsidianEdge, { at: [Math.cos(a) * 0.8, high / 2 - 0.05, Math.sin(a) * 0.75], rotate: [Math.sin(a) * 0.5, rng() * 3, -Math.cos(a) * 0.5] });
+    }),
+  ]);
+}
+
 /** Skała z rdzawymi żyłami rudy. */
 export function createOreVein({ seed }: { seed: number }): BufferGeometry {
   const rng = createRng(seed), parts = [part(roughen(new IcosahedronGeometry(0.75, 0), 0.2, seed), palette.scree, { at: [0, 0.4, 0], scale: [1.15, 0.85, 1] })];

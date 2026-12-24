@@ -148,7 +148,7 @@ export function describe(event: GameEvent): string | null {
     case "nightFell": return "🌙 Zapadła noc.";
     case "tremor": return event.minutes > 60 ? "🌋 Ziemia drży, a nad wulkanem rośnie czarny dym. Za kilka godzin będzie erupcja." : "🌋 Ziemia drży coraz mocniej! Poszukaj dachu nad głową.";
     case "eruptionStarted": return "🌋 Erupcja! Z nieba lecą kamienie. Uciekaj z czerwonych kręgów albo schowaj się pod dachem.";
-    case "eruptionOver": return "🌋 Wulkan cichnie.";
+    case "eruptionOver": return "🌋 Wulkan cichnie. Na wyspach stygną skały z obsydianu.";
     case "houseStruck": return `🪨 Kamień z wulkanu trafił w twój dom! Zerwany dach: ${event.count} ${event.count === 1 ? "część" : "części"}. Podejdź i dotknij „Buduj”.`;
     case "exhausted": return event.stat === "stamina" ? "⚡ Opadasz z sił!" : event.stat === "hunger" ? "🍖 Głodujesz! Tracisz zdrowie." : "💧 Usychasz z pragnienia! Tracisz zdrowie.";
     case "ambushed": return `🎯 Z zaskoczenia: ${creatures[event.kind].name.toLowerCase()}!`;
@@ -196,7 +196,7 @@ export function describe(event: GameEvent): string | null {
     case "attackAvoided": return `Nocą krążyło tu zwierzę: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}. Obóz je odstraszył.`;
     case "damaged": return event.cause === "animal" ? null : event.cause === "worn" ? `Brak sił, toniesz! Zdrowie −${Math.ceil(event.amount)}` : event.cause === "drowning" ? `Brakuje ci powietrza! Zdrowie −${event.amount}` : event.cause === "dark" ? `Potykasz się w ciemności! Zdrowie −${event.amount}` : event.cause in creatures ? `${creatures[event.cause as CreatureId].icon} ${creatures[event.cause as CreatureId].threat!.message} Zdrowie −${event.amount}` : event.cause in hazards ? `${hazards[event.cause as HazardKind].icon} ${hazards[event.cause as HazardKind].message} Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
     case "itemDropped": return event.lost ? `🌊 Wpadło do wody: ${items[event.itemId].name}` : `${items[event.itemId].icon} Leży obok ciebie: ${items[event.itemId].name}${event.quantity > 1 ? ` ×${event.quantity}` : ""}`;
-    case "spilled": return `${event.from === "boulder" || event.from === "obsidianRock" || event.from === "oreVein" ? "Rozbite" : "Ścięte"}! Na ziemi leży: ${(Object.entries(event.items) as [ItemId, number][]).map(([id, count]) => `${items[id].icon} ${items[id].name.toLowerCase()} ${count}`).join(", ")}`;
+    case "spilled": return `${event.from === "boulder" || event.from === "obsidianRock" || event.from === "fallenObsidian" || event.from === "oreVein" ? "Rozbite" : "Ścięte"}! Na ziemi leży: ${(Object.entries(event.items) as [ItemId, number][]).map(([id, count]) => `${items[id].icon} ${items[id].name.toLowerCase()} ${count}`).join(", ")}`;
     case "nutKnocked": return "🥥 Trafiony! Kokos spadł na ziemię.";
     case "shouldered": return `${items[event.itemId].icon} Niesiesz pień w obu rękach`;
     case "putDown": return `${items[event.itemId].icon} Pień leży na ziemi`;

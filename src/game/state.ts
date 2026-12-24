@@ -257,6 +257,8 @@ export interface GameState {
   sprouted: number;
   /** Ile razy użyto strzał i bełtów od ostatniego, który pękł. */
   shotWear: Partial<Record<ItemId, number>>;
+  /** Erupcje, po których leżą jeszcze obsydianowe skały: numer na liście i dzień. */
+  eruptions: { id: number; day: number }[];
   /** Ranne i pokonane stworzenia z miejsc jak w `gathered`. `day` to dzień, od którego stworzenie znów jest zdrowe. */
   hunted: Record<number, Hunted[]>;
   /** Zrobione kroki milowe. Odkrywają receptury. */
@@ -342,6 +344,7 @@ export function newGame(seed: number): GameState {
     sprouts: [],
     sprouted: 0,
     shotWear: {},
+    eruptions: [],
     hunted: {},
     boats: [],
     buildings: [],

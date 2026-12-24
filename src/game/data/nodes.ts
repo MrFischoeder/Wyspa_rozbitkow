@@ -4,7 +4,7 @@ import type { ItemId } from "./items";
 import type { StoreKind } from "./stores";
 
 /** Rzeczy na mapie, które można zabrać. */
-export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "pine" | "deadTree" | "giantMushroom" | "obsidianRock" | "oreVein" | "glowcap" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
+export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "pine" | "deadTree" | "giantMushroom" | "obsidianRock" | "fallenObsidian" | "oreVein" | "glowcap" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
   // Tylko we wnętrzach.
   | "sailRoll" | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker" | "motor" | "batteryBox" | "cableDrum" | "ironKey" | "captainKey" | "nest" | "oilSeep" | "washedCan" | "fuelDrum"
   // Fabuła: strony dziennika i sejf z Sercem Góry.
@@ -70,6 +70,7 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   deadTree: { name: "Spalone drzewo", action: "Rąb", work: 25, effort: "hard", gives: ["charcoal"], min: 2, max: 3, needs: "axe", spills: true },
   giantMushroom: { name: "Olbrzymi grzyb", action: "Rąb", work: 25, effort: "hard", gives: ["bark"], min: 3, max: 4, needs: "axe", spills: true, extra: { id: "fiber", min: 2, max: 4 } },
   // Bogactwa Wyspy Ognia.
+  fallenObsidian: { name: "Skała z wulkanu", action: "Odłup", work: 40, effort: "hard", gives: ["obsidian"], min: 2, max: 4, needs: "hammer", orNeeds: "pickaxe", spills: true },
   obsidianRock: { name: "Obsydian", action: "Rozbij", work: 45, effort: "hard", gives: ["obsidian"], min: 1, max: 2, needs: "pickaxe", orNeeds: "sledge", spills: true },
   oreVein: { name: "Ruda żelaza", action: "Rozbij", work: 45, effort: "hard", gives: ["scrap"], min: 3, max: 5, needs: "pickaxe", orNeeds: "sledge", spills: true },
   glowcap: { name: "Świecące grzybki", action: "Zbierz", work: 10, effort: "light", gives: ["compost"], min: 1, max: 2, regrowDays: 6 },

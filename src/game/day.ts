@@ -11,7 +11,7 @@ import { byLamp, flow, runPumps } from "./power";
 import type { GameState } from "./state";
 import { stirRaid } from "./raid";
 import { springTraps } from "./trapping";
-import { dropFinds, FINDS, isBrewing, planStorm, SPROUTS } from "./tides";
+import { buryRocks, dropFinds, FINDS, isBrewing, planStorm, SPROUTS } from "./tides";
 import { nextWeather } from "./weather";
 
 // To, co przychodzi z porą doby: zwierzęta w nocy i nowy dzień o świcie.
@@ -147,6 +147,7 @@ function dawn(turn: TurnResult): void {
   next.rng = roll.rng;
   next.weather = roll.weather;
   dropFinds(turn, stormy);
+  buryRocks(turn);
   planStorm(turn);
   const rainy = roll.weather === "rain" || roll.weather === "storm";
   for (const one of next.buildings) if (one.id === "collector") one.water = Math.min(COLLECTOR.holds, (one.water ?? 0) + (rainy ? COLLECTOR.rain : COLLECTOR.dew));

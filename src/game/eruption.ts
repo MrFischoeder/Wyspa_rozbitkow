@@ -4,6 +4,7 @@ import { chance, randomInt, type TurnResult } from "./effects";
 import { cellCenter, fromPlan, LEVELS, neighbour, piecesOf, type Piece } from "./plan";
 import { createRng } from "./rng";
 import type { GameState, House, Position } from "./state";
+import { coolRocks } from "./tides";
 
 // Wulkan: kiedy wybucha i co robi z domem gracza. Kamienie wokół gracza są w `rockfall.ts`.
 
@@ -40,6 +41,7 @@ export function stirVolcano(turn: TurnResult, minutes: number): void {
   if (crossed(-ERUPTION.strikeAt)) strikeHouse(turn);
   if (after > -ERUPTION.lasts) return;
   state.volcano = randomInt(turn, ERUPTION.pause[0] * DAY, ERUPTION.pause[1] * DAY);
+  coolRocks(turn);
   turn.events.push({ type: "eruptionOver" });
 }
 

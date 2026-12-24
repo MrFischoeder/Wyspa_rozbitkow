@@ -1,7 +1,9 @@
+import { ERUPTION } from "../game/data/balance";
 import { biomes, zones } from "../game/data/zones";
+import { fromCrater } from "../game/eruption";
 import { createRng } from "../game/rng";
 import type { GameState } from "../game/state";
-import { FINDS, NUTS, nutState, nutTurn, type Roamer } from "../game/tides";
+import { FINDS, NUTS, nutState, nutTurn, ROCKS, type Roamer } from "../game/tides";
 import { VINE_ARM } from "./boughs";
 import type { Land } from "./field";
 import { worldId, type FieldItem, type ItemKind } from "./fieldItems";
@@ -30,7 +32,7 @@ function openOn(land: Land, zone: number, items: readonly FieldItem[]) {
 const freeUnder = (land: Land, zone: number, items: readonly FieldItem[]) => { const open = openOn(land, zone, items); return (p: Point) => open(p, 0.4); };
 
 /** Co leży teraz na heksie poza tym, co było tam od początku. `items` to stałe rzeczy z tego heksu, także ścięte, a `gone` to numery ściętych: spod ściętej palmy kokos znika. */
-export function findsOn(land: Land, zone: number, items: readonly FieldItem[], { storms, day, sprouts = [] }: Pick<GameState, "storms" | "day"> & Partial<Pick<GameState, "sprouts">>, gone: ReadonlySet<number> = new Set()): FieldItem[] {
+export function findsOn(land: Land, zone: number, items: readonly FieldItem[], { storms, day, sprouts = [], eruptions = [] }: Pick<GameState, "storms" | "day"> & Partial<Pick<GameState, "sprouts" | "eruptions">>, gone: ReadonlySet<number> = new Set()): FieldItem[] {
   const { center } = land.fields[zone]!, found: FieldItem[] = [];
   const open = openOn(land, zone, items), free = (p: Point, room: number) => open(p, room) && !found.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 2.5);
   const lay = (id: number, kind: ItemKind, { x, z }: Point, scale: number, rng: () => number, turn = rng() * Math.PI * 2, radius = 0) => found.push({ id: worldId(zone, id), kind, x, z, y: land.heightAt(x, z), scale, turn, tint: rng(), radius });
@@ -73,6 +75,25 @@ export function findsOn(land: Land, zone: number, items: readonly FieldItem[], {
       return;
     }
   };
+  // Obsydianowe skały po erupcjach: im bliżej wulkanu, tym więcej. Z czasem zapadają się w ziemię i zarastają (`tint`).
+  const { boulders, sinks, gone: buried } = ERUPTION;
+  for (const { id: turn, day: fell } of eruptions) {
+    const age = day - fell;
+    if (age >= buried) continue;
+    for (let i = 0; i < boulders.find(({ within }) => fromCrater(center) < within)!.count; i++) {
+      const id = FINDS.rocks + turn * ROCKS.each + i, rng = createRng(land.seed * 79 + zone * 4_337 + fell * 90_001 + id);
+      for (let attempt = 0; attempt < 400; attempt++) {
+        const p = { x: center.x + (rng() * 2 - 1) * CORNER, z: center.z + (rng() * 2 - 1) * CORNER };
+        if (land.shoreAt(p.x, p.z) <= 14 || !open(p, 2.2)) continue;
+        const scale = 0.9 + rng() * 0.6;
+        lay(id, "fallenObsidian", p, scale, rng, undefined, 0.9 * scale);
+        const rock = found.at(-1)!;
+        rock.y -= Math.max(0, (age - sinks) / (buried - sinks)) * 1.15 * scale;
+        rock.tint = Math.min(1, age / buried);
+        break;
+      }
+    }
+  }
   for (const one of sprouts) if (one.zone === zone) sprout(one.id, one.kind);
   return found;
 }

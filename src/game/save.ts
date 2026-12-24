@@ -14,7 +14,7 @@ import { zoneCenter, zones } from "./data/zones";
 import { affordable, builtTraits, cargoSlots, COLS, deckAt, finished, raftCost, raftParts, raftPieces, raftProblem, raftTemplates, ROWS, seaworthy, tidyRaft, toggleTop, topKinds, traitsOf, type RaftPart } from "./raftPlan";
 import type { Needs, PartType } from "./parts";
 import { allEdges, GRID, piecesOf, planProblem, tidy } from "./plan";
-import { shooters, SHOOTING } from "./data/ranged";
+import { shooterFor, SHOOTING } from "./data/ranged";
 import { isGoodTrap } from "./trapping";
 import { VILLAGE_ZONE } from "./data/tribe";
 import { captives } from "./data/captives";
@@ -23,10 +23,10 @@ import { isGoodRaid } from "./raid";
 import { isGoodTribe } from "./tribe";
 import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
-import { FINDS, isRoamer, SPROUTS } from "./tides";
+import { FINDS, isRoamer, ROCKS, SPROUTS } from "./tides";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 54;
+export const SAVE_VERSION = 55;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -55,7 +55,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -75,6 +75,7 @@ const withHands = (old: unknown) => (isRecord(old) ? { ...old, carrying: null } 
 /** Siatka craftingu: w starej grze każdą rzecz też trzeba raz ułożyć. */
 const withGrid = (old: unknown) => (isRecord(old) ? { ...old, mastered: [] } : old);
 /** Od wersji 53 liany i bambusy wyrastają w nowych miejscach. */
+const withRocks = (old: unknown) => (isRecord(old) ? { ...old, eruptions: [] } : old);
 const withShotWear = (old: unknown) => (isRecord(old) ? { ...old, shotWear: {} } : old);
 const withSprouts = (old: unknown) => (isRecord(old) ? { ...old, sprouts: [], sprouted: 0 } : old);
 const withStorms = (old: unknown) => (isRecord(old) ? { ...old, storms: 0, stormDay: Number(old.day) + 3 } : old);
@@ -380,7 +381,8 @@ function isPlayableState(value: unknown): value is GameState {
     isItems(inventory, Infinity) &&
     isRecord(gathered) && Object.entries(gathered).every(([zone, ids]) => isKey(Number(zone)) && Array.isArray(ids) && ids.every((id) => isInt(id, 0))) &&
     Array.isArray(regrowing) && regrowing.every((r) => isRecord(r) && isKey(r.zone) && isInt(r.id, 0) && isInt(r.day, 1) && (r.kind === undefined || isRoamer(r.kind))) &&
-    isRecord(value.shotWear) && Object.entries(value.shotWear).every(([id, used]) => Object.values(shooters).some(({ ammo, uses }) => ammo === id && uses !== undefined && isInt(used, 0, uses - 1))) &&
+    Array.isArray(value.eruptions) && value.eruptions.length <= ROCKS.turns && value.eruptions.every((one) => isRecord(one) && isInt(one.id, 0, ROCKS.turns - 1) && isInt(one.day, 1)) &&
+    isRecord(value.shotWear) && Object.entries(value.shotWear).every(([id, used]) => isInt(used, 0, (shooterFor(id as ItemId)?.shooter.uses ?? 0) - 1)) &&
     isInt(value.sprouted, 0) && Array.isArray(value.sprouts) && value.sprouts.length <= SPROUTS.ids && value.sprouts.every((one) => isRecord(one) && isZone(one.zone) && isInt(one.id, FINDS.sprouts, FINDS.sprouts + SPROUTS.ids - 1) && isRoamer(one.kind)) &&
     Array.isArray(boats) && boats.every(isRaft) &&
     Array.isArray(buildings) && buildings.every((b) => isPlace(b) && isRecord(b) && typeof b.id === "string" && Object.hasOwn(buildingTypes, b.id) && isGoodTrap(b.id, b.trap) && (b.hurt === undefined || isInt(b.hurt, 1, 100)) && (b.crop === undefined || (b.id === "bed" && isGoodCrop(b.crop))) && (b.power === undefined || (b.id === "solar" && isNumber(b.power, 0, POWER.holds))) && (b.water === undefined || (Number.isInteger(b.water) && (b.water as number) >= 0 && (b.water as number) <= (b.id === "well" ? WELL : COLLECTOR).holds))) &&
@@ -396,7 +398,7 @@ function isPlayableState(value: unknown): value is GameState {
     Array.isArray(stores) && stores.every((s) => isPlace(s) && isRecord(s) && typeof s.kind === "string" && Object.hasOwn(storeTypes, s.kind) && inStore(s.items, storeTypes[s.kind as StoreKind])) &&
     (value.carrying === null || (typeof value.carrying === "string" && Object.hasOwn(items, value.carrying) && items[value.carrying as ItemId].heavy === true)) &&
     Array.isArray(value.dropped) && value.dropped.length <= SHOOTING.lying + SHOOTING.laid && value.dropped.every((one) => isPosition(one) && isRecord(one) && isNumber(one.y, -100, 500) && typeof one.itemId === "string" && Object.hasOwn(items, one.itemId) &&
-      (one.quantity === undefined ? one.itemId === "obsidian" || Object.values(shooters).some(({ ammo }) => ammo === one.itemId) : isInt(one.quantity, 1)) &&
+      (one.quantity === undefined ? one.itemId === "obsidian" || shooterFor(one.itemId as ItemId) !== null : isInt(one.quantity, 1)) &&
       (one.site === null || isInt(one.site, 0, sites.length - 1)) && (one.wear === undefined || isNumber(one.wear, -1000, 100)) && (one.turn === undefined || isNumber(one.turn, -100, 100)) && (one.burns === undefined || isNumber(one.burns, 0, SHOOTING.burns))) &&
     isRecord(stats) && [stats.itemsCrafted, stats.distanceTraveled, stats.foodEaten].every((n) => isInt(n, 0))
   );

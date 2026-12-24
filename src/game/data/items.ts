@@ -3,8 +3,8 @@ import type { NodeKind } from "./nodes";
 export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "meat" | "roastMeat" | "cannedFood" | "medkit"
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
-  | "crude" | "trunk" | "sledge" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
-  | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
+  | "crude" | "trunk" | "sledge" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "obsidianBlade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
+  | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "fins" | "backpack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "lobster" | "cookedLobster" | "coconutCup" | "bucket" | "canister" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map"
   | "hide" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet";
 
@@ -92,6 +92,7 @@ export const items: Record<ItemId, Item> = {
   twine: { name: "Sznurek", icon: "🧵", category: "material", stack: 10, purpose: "Wiąże narzędzia. Z trzech sznurków jest lina." },
   vine: { name: "Liana", icon: "➰", category: "material", stack: 12, purpose: "Z trzech lian jest lina, a z jednej 3 włókna." },
   weave: { name: "Plecionka", icon: "🟩", category: "material", stack: 10, purpose: "Na kosz, plecak i żagiel." },
+  obsidianBlade: { name: "Obsydianowe ostrze", icon: "🔸", category: "material", stack: 20, purpose: "Na mocniejszy nóż, siekierę, strzały i maczugę." },
   blade: { name: "Kamienne ostrze", icon: "🔻", category: "material", stack: 20, purpose: "Na nóż i siekierę." },
   bamboo: { name: "Bambus", icon: "🎋", category: "material", stack: 20, purpose: "Na ściany, podłogi i lekki pokład tratwy." },
   reed: { name: "Trzcina", icon: "🎍", category: "material", stack: 20, purpose: "Z czterech trzcin jest plecionka." },
@@ -124,7 +125,7 @@ export const items: Record<ItemId, Item> = {
   shell: { name: "Muszla", icon: "🐚", category: "material", stack: 20 },
   tar: { name: "Smoła", icon: "🛢️", category: "material", stack: 6, purpose: "Uszczelnia wzmocniony pokład tratwy. Zrobisz ją też z żywicy w warsztacie." },
   hide: { name: "Skóra", icon: "🦬", category: "material", stack: 6, purpose: "Z dzików, jaguarów, krokodyli i waranów. Na pancerz i czapkę." },
-  obsidian: { name: "Obsydian", icon: "💎", category: "material", stack: 10, purpose: "Ostrze włóczni." },
+  obsidian: { name: "Obsydian", icon: "💎", category: "material", stack: 10, purpose: "Odłupiesz z niego najostrzejsze ostrza. Leży po erupcjach, na skałach wulkanu i w świątyniach." },
   hardwood: { name: "Twarde drewno", icon: "🟫", category: "material", stack: 8, purpose: "Wzmacnia pokład tratwy." },
   sailcloth: { name: "Płótno żaglowe", icon: "🏳️", category: "material", stack: 4, purpose: "Na żagle tratwy." },
   gold: { name: "Złote monety", icon: "🪙", category: "material", stack: 50, purpose: "Skarb z zatopionych statków. Zabierz go do domu." },
@@ -137,9 +138,11 @@ export const items: Record<ItemId, Item> = {
   torch: { name: "Pochodnia", icon: "🔥", category: "tool", stack: 6, hold: "light", purpose: "Trzymana w ręce świeci w ciemności: nocą, w jaskiniach i ruinach. Woda ją gasi. Rzucona pali się na ziemi i odstrasza zwierzęta." },
   spear: { name: "Włócznia", icon: "🔱", category: "tool", stack: 1, hold: 0.5, strike: 32, swing: 0.75, lunge: 0.6, wear: { hit: 10 }, purpose: "Trzymana w ręce o połowę zmniejsza rany od zwierząt i najmocniej uderza. Można nią też rzucić." },
   bow: { name: "Łuk", icon: "🏹", category: "tool", stack: 1, hold: 0.95, purpose: "Przytrzymaj przycisk, żeby naciągnąć cięciwę. Potrzebuje strzał." },
-  arrow: { name: "Strzała", icon: "➶", category: "tool", stack: 20, purpose: "Do łuku. Większość strzał da się podnieść i użyć znowu." },
+  obsidianClub: { name: "Maczuga z obsydianem", icon: "🪥", category: "tool", stack: 1, hold: 0.7, strike: 46, swing: 0.95, lunge: 0.2, wear: { hit: 3 }, purpose: "Drewniana maczuga z ostrzami po bokach. Bije najmocniej ze wszystkich broni do ręki." },
+  arrow: { name: "Strzała", icon: "➶", category: "tool", stack: 20, purpose: "Do łuku. Podnieś ją i użyj znowu, wytrzyma kilka strzałów." },
   crossbow: { name: "Kusza", icon: "🎯", category: "tool", stack: 1, hold: 0.9, purpose: "Strzela zawsze z pełną siłą, ale długo się ładuje. Potrzebuje bełtów." },
-  bolt: { name: "Bełt", icon: "📌", category: "tool", stack: 20, purpose: "Do kuszy. Większość bełtów da się podnieść i użyć znowu." },
+  obsidianArrow: { name: "Strzała z obsydianem", icon: "🪃", category: "tool", stack: 20, purpose: "Do łuku. Rani dużo mocniej niż zwykła i wytrzymuje więcej strzałów. Łuk bierze ją pierwszą." },
+  bolt: { name: "Bełt", icon: "📌", category: "tool", stack: 20, purpose: "Do kuszy. Podnieś go i użyj znowu, wytrzyma kilka strzałów." },
   harpoon: { name: "Harpun", icon: "🪝", category: "tool", stack: 1, hold: 0.6, strike: 28, swing: 0.85, lunge: 0.5, wear: { hit: 6 }, purpose: "Działa też w wodzie. Jest na linie, więc po rzucie zawsze wraca." },
   speargun: { name: "Podwodna kusza", icon: "🤿", category: "tool", stack: 1, hold: 0.8, wear: { hit: 4 }, purpose: "Strzela w wodzie dalej i mocniej niż harpun, ale długo się ładuje. Grot jest na lince." },
   flashlight: { name: "Latarka", icon: "🔦", category: "tool", stack: 1, hold: "light", purpose: "Trzymana w ręce świeci w ciemności, także pod wodą. Potrzebuje baterii." },

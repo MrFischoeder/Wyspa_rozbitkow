@@ -15,7 +15,7 @@ import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
 import { PALMS } from "./finds";
 import { treeKinds } from "../game/data/nodes";
-import { createAcacia, createDeadTree, createFarAcacia, createFarDeadTree, createFarMangrove, createFarMushroom, createFarPine, createGiantMushroom, createGlowcap, createMangrove, createObsidianRock, createOreVein, createPine, createVent } from "../models/biomes";
+import { createAcacia, createDeadTree, createFarAcacia, createFarDeadTree, createFarMangrove, createFarMushroom, createFarPine, createGiantMushroom, createGlowcap, createMangrove, createFallenObsidian, createObsidianRock, createOreVein, createPine, createVent } from "../models/biomes";
 import { createMoai, createTiki } from "../models/statues";
 import { createHangingSnake, createSnake } from "../models/snakes";
 import { palette } from "./palette";
@@ -38,6 +38,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   pine: () => [{ near: createPine({ seed: 43 }), far: createFarPine(), range: Infinity }],
   deadTree: () => [{ near: createDeadTree({ seed: 44 }), far: createFarDeadTree(), range: 500 }],
   giantMushroom: () => [0, 1].map((look) => ({ near: createGiantMushroom({ seed: 45 + look, look }), far: createFarMushroom(look), range: Infinity })),
+  fallenObsidian: () => [{ near: createFallenObsidian(), range: 90 }],
   obsidianRock: () => [{ near: createObsidianRock({ seed: 47 }), range: 160 }],
   oreVein: () => [{ near: createOreVein({ seed: 48 }), range: 160 }],
   glowcap: () => [{ near: createGlowcap({ seed: 49 }), range: 120 }],
@@ -169,6 +170,8 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
 export function itemTint({ kind, tint }: FieldItem, color: Color): Color {
   if (kind === "flowers") return color.set(palette.petals[Math.floor(tint * palette.petals.length)]!);
   if (kind === "coral" || kind === "seaFan" || kind === "tubeSponge" || kind === "starfish") return color.set(palette.corals[Math.floor(tint * palette.corals.length)]!);
+  // Skała z wulkanu powoli porasta mchem.
+  if (kind === "fallenObsidian") return color.setRGB(1 + tint * 0.6, 1 + tint * 2.6, 1);
   return color.setScalar(0.85 + tint * 0.3);
 }
 

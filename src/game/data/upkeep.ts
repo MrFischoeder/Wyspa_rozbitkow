@@ -12,6 +12,8 @@ export const UPKEEP = {
   mend: 60, mendWork: 27,
   /** Najlepszy stan zwykłego i metalowego narzędzia. */
   full: 100, metal: 300,
+  /** Metalowa i obsydianowa broń bije tyle razy mocniej, dopóki ma ponad `full` punktów stanu. */
+  keen: 1.25,
 } as const;
 
 /** Ma ostrze, które da się poprawić kamieniem. */
@@ -22,6 +24,7 @@ export const mends: Partial<Record<ItemId, Needs>> = {
   axe: { stick: 1, twine: 1 }, hammer: { stick: 1, twine: 1 }, knife: { blade: 1 }, fishingRod: { twine: 1 }, shovel: { stick: 1, twine: 1 }, sledge: { metal: 1 }, pickaxe: { stick: 1, blade: 1 },
   spear: { stick: 1, twine: 1 }, harpoon: { stick: 1, rope: 1 }, bow: { twine: 1 }, crossbow: { twine: 1, stick: 1 }, speargun: { rope: 1, resin: 1 },
   barkArmor: { bark: 2 }, hideArmor: { hide: 1 }, hideCap: { twine: 1 }, plateArmor: { sheet: 1 }, helmet: { sheet: 1 },
+  obsidianClub: { obsidianBlade: 1, resin: 1 },
   saw: { metal: 1 }, pliers: { metal: 1 }, wrench: { metal: 1 }, waterFilter: { charcoal: 1 },
 };
 /** Metalowe ostrze naprawia się metalem, dopóki całe się nie zetrze. */

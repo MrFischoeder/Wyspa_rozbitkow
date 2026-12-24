@@ -1,14 +1,16 @@
-import { STORM } from "./data/balance";
+import { ERUPTION, STORM } from "./data/balance";
 import { randomInt, type TurnResult } from "./effects";
 import type { GameState } from "./state";
 
 // Co pojawia się na wyspach samo: rzeczy po burzy i spadające kokosy. Gdzie dokładnie leżą, mówi `world/finds.ts`.
 
 /** Od tych numerów zaczynają się na każdym heksie rzeczy po ostatniej burzy, kokosy leżące pod palmami i te, które jeszcze wiszą. */
-export const FINDS = { storm: 17_000, sprouts: 18_000, nuts: 19_900, hung: 19_950 } as const;
+export const FINDS = { storm: 17_000, sprouts: 18_000, rocks: 19_800, nuts: 19_900, hung: 19_950 } as const;
 /** Rośliny, które po ścięciu wyrastają gdzie indziej. */
 export type Roamer = "vine" | "bambooClump";
 export const isRoamer = (kind: unknown): kind is Roamer => kind === "vine" || kind === "bambooClump";
+/** Skały po jednej erupcji mają `each` kolejnych numerów, a erupcje na zmianę `turns` miejsc na liście. */
+export const ROCKS = { each: 10, turns: 10 } as const;
 /** Tyle numerów mają na zmianę, a nowa wyrasta do `late` dni później, niż mówi `regrowDays`. */
 export const SPROUTS = { ids: 1_800, late: 3 } as const;
 /** Najwięcej kokosów z jednego heksu naraz. Każdy dojrzewa co `days` dni, spada między `falls` a dniem po nich, a brązowy jest na `ripe` dni przed spadnięciem. */
@@ -52,3 +54,22 @@ export function planStorm(turn: TurnResult): void {
 }
 /** Jutro burza: wiatr i chmury widać już dziś. */
 export const isBrewing = ({ stormDay, day, weather }: GameState) => stormDay === day + 1 && weather !== "storm";
+
+/** Wulkan ucichł: na wyspach stygną nowe obsydianowe skały. Ich miejsca liczy `world/finds.ts`. */
+export function coolRocks({ state }: TurnResult): void {
+  const id = ((state.eruptions.at(-1)?.id ?? -1) + 1) % ROCKS.turns;
+  forgetRocks(state, id);
+  state.eruptions = [...state.eruptions.filter((one) => one.id !== id), { id, day: state.day }];
+}
+/** Świt: najstarsze skały całkiem zarosły. */
+export function buryRocks({ state }: TurnResult): void {
+  const old = state.eruptions.filter(({ day }) => state.day - day >= ERUPTION.gone);
+  if (old.length === 0) return;
+  for (const { id } of old) forgetRocks(state, id);
+  state.eruptions = state.eruptions.filter((one) => !old.includes(one));
+}
+/** Rozbite skały zwalniają numery dla następnych. */
+function forgetRocks(state: GameState, turn: number): void {
+  const from = FINDS.rocks + turn * ROCKS.each;
+  for (const [key, ids] of Object.entries(state.gathered)) if (ids.some((id) => id >= from && id < from + ROCKS.each)) state.gathered[Number(key)] = ids.filter((id) => id < from || id >= from + ROCKS.each);
+}

@@ -23,7 +23,8 @@ describe("stan narzędzi i broni", () => {
     }
   });
   it("tępa broń bije słabiej, ale nigdy nie jest bezużyteczna", () => {
-    expect(bite(300)).toBe(1);
+    expect(bite(300)).toBe(UPKEEP.keen);
+    expect(bite(UPKEEP.full)).toBe(1);
     expect(bite(UPKEEP.dull)).toBe(1);
     expect(bite(1)).toBeGreaterThanOrEqual(UPKEEP.weakest);
     const hurt = (wear: number) => seeds(40).reduce((sum, rng) => sum + hitCreature({ ...bag({ id: "spear", quantity: 1, wear }), hand: "spear", rng }, { id: 0, kind: "wildBoar" }).state.hunted[0]![0]!.hurt, 0);

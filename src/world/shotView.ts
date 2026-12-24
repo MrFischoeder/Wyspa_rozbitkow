@@ -19,6 +19,7 @@ function shaft(length: number, thick: number, wood: number, tip: number, tail?: 
 }
 const models: Partial<Record<ItemId, (burning: boolean) => BufferGeometry>> = {
   arrow: () => shaft(0.8, 0.018, palette.trunk, palette.rockDark, palette.flag),
+  obsidianArrow: () => shaft(0.8, 0.018, palette.trunk, palette.obsidianLight, palette.flag),
   bolt: () => shaft(0.45, 0.024, palette.trunkDark, palette.iron, palette.flag),
   spear: () => meshy("spear", { at: [0, 0, -1.2], rotate: [Math.PI / 2, 0, 0], scale: [2, 2.45, 2] }),
   harpoon: () => shaft(1.9, 0.032, palette.trunkDark, palette.iron),
@@ -43,6 +44,8 @@ const laid: Partial<Record<ItemId, (quantity: number) => BufferGeometry[]>> = {
   trunk: () => [meshy("log", { at: [0, 0.2, 0], rotate: [0, Math.PI / 2, 0], scale: [TRUNK_LENGTH, 1.15, 1.15] })],
   leaf: (n) => Array.from({ length: Math.min(n, 4) }, (_, i) => createPalmLeaf([-0.5 + i * 0.07, 0.08 + i * 0.05, (i - 1.5) * 0.12], (i - 1.5) * 0.45)),
   axe: () => [meshy("axe", { at: [0, 0.09, -0.4], rotate: [Math.PI / 2, 0, 0], scale: 0.86 })], hammer: () => [meshy("hammer", { at: [0, 0.14, 0], scale: 0.62 })], sledge: () => [meshy("hammer", { at: [0, 0.2, 0], scale: 1.05 })],
+  obsidianClub: () => [part(new BoxGeometry(0.13, 0.05, 1.1), palette.trunk, { at: [0, 0.06, 0] }), ...[0, 1, 2, 3].map((i) => part(new BoxGeometry(0.26, 0.025, 0.14), i % 2 ? palette.obsidianLight : palette.obsidian, { at: [0, 0.06, -0.1 + i * 0.18] }))],
+  obsidianBlade: () => lumps(palette.obsidianLight, 0.09),
   knife: () => [meshy("knife", { at: [0, 0.06, 0], rotate: [Math.PI / 2, 0, 0], scale: 0.56 })], spear: () => [meshy("spear", { at: [0, 0.08, -1.2], rotate: [Math.PI / 2, 0, 0], scale: [2, 2.45, 2] })], torch: () => [meshy("torch", { at: [0, 0.08, -0.42], rotate: [Math.PI / 2, 0, 0], scale: 0.85 })],
   stick: (n) => rods(Math.min(n, 5), 0.8, 0.03, palette.trunk), branch: (n) => rods(Math.min(n, 3), 1.1, 0.045, palette.trunkDark), bamboo: () => rods(5, 1.2, 0.04, palette.bamboo), reed: () => rods(6, 1, 0.025, palette.reed),
   wood: (n) => rods(Math.min(n, 3), 1.2, 0.12, palette.trunk), hardwood: (n) => rods(Math.min(n, 3), 1.2, 0.12, palette.trunkDark), plank: () => [0, 1, 2].map((i) => part(new BoxGeometry(0.26, 0.05, 1.2), palette.trunk, { at: [i % 2 * 0.05, 0.03 + i * 0.055, 0] })),

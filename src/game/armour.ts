@@ -10,7 +10,7 @@ export const isArmour = (id: ItemId) => items[id].guard !== undefined;
 /** Punkty stanu: 100 to nowa zwykła rzecz, 300 nowe metalowe narzędzie, a 0 to złamana. */
 export const conditionOf = ({ wear = 0 }: Pick<InventorySlot, "wear">) => Math.max(0, UPKEEP.full - wear);
 /** Jaka część siły ciosu albo ochrony została rzeczy o tym stanie. */
-export const bite = (condition: number) => (condition >= UPKEEP.dull ? 1 : UPKEEP.weakest + (1 - UPKEEP.weakest) * (condition / UPKEEP.dull));
+export const bite = (condition: number) => (condition > UPKEEP.full ? UPKEEP.keen : condition >= UPKEEP.dull ? 1 : UPKEEP.weakest + (1 - UPKEEP.weakest) * (condition / UPKEEP.dull));
 
 /** Ile procent rany zatrzymuje to, co gracz ma na sobie. */
 export const protection = (state: Pick<GameState, "worn">) => armourSlots.reduce((sum, slot) => {

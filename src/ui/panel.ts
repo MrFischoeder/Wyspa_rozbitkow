@@ -528,7 +528,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       }
       if (honeProblem(s, index) === null) side.unshift(button(`hone-${index}`, "Naostrz", () => actions.hone(index)));
       if (restores) side.unshift(button(`eat-${id}`, useVerb(id), () => actions.eat(id)));
-      body.append(row(icon, stack === 1 ? `${name}${wearsOut(id) ? ` · stan ${Math.max(1, Math.floor(conditionOf(slot)))}${wear < 0 ? ", metal" : "/100"}` : ""}` : `${name} × ${quantity}`, gains,
+      body.append(row(icon, stack === 1 ? `${name}${wearsOut(id) ? ` · stan ${Math.max(1, Math.floor(conditionOf(slot)))}${wear < 0 ? ", mocne ostrze" : "/100"}` : ""}` : `${name} × ${quantity}`, gains,
         mending ? needsList(mending).map(([one, count]) => need(one, countOwned(s, one), count)) : [], side, mending && mendProblem(s, index) === "needsWorkshop" ? "Naprawisz w warsztacie." : ""));
     });
     body.append(make("h3", "", "Gra"), make("p", "lead", "Gra zapisuje się sama w tej przeglądarce. Możesz zamknąć stronę i wrócić później."));

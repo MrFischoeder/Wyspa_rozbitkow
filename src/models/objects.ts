@@ -137,6 +137,13 @@ const weapons = {
   spear: () => meshy("spear", { at: [0, -0.64, -0.95], rotate: [Math.PI / 2, 0, 0], scale: [2, 2.45, 2] }),
   knife: () => meshy("knife", { at: [0, -0.64, 0.2], rotate: [0, Math.PI / 2, 0], scale: 0.56 }),
   sledge: () => createMallet(1.05),
+  // Płaska pałka wzdłuż z, a po obu wąskich bokach rząd czarnych ostrzy.
+  obsidianClub: () => merge([
+    part(new CylinderGeometry(0.03, 0.036, 0.42, 6), palette.trunkDark, { at: [0, -0.64, -0.02], rotate: [Math.PI / 2, 0, 0] }),
+    part(new CylinderGeometry(0.044, 0.044, 0.1, 6), palette.hat, { at: [0, -0.64, 0.16], rotate: [Math.PI / 2, 0, 0] }),
+    part(new BoxGeometry(0.05, 0.13, 0.78), palette.trunk, { at: [0, -0.64, 0.57] }),
+    ...[0, 1, 2, 3].flatMap((i) => [-1, 1].map((side) => part(new ConeGeometry(0.085, 0.1, 4), i % 2 ? palette.obsidianLight : palette.obsidian, { at: [0, -0.64 + side * 0.105, 0.27 + i * 0.19], rotate: [side > 0 ? 0 : Math.PI, 0, 0], scale: [0.35, 1, 1.05] }))),
+  ]),
   stick: () => part(new CylinderGeometry(0.03, 0.025, 0.8, 5), palette.trunk, { at: [0, -0.64, 0.2], rotate: [Math.PI / 2, 0, 0] }),
   // Łuk stoi pionowo przy wyciągniętej ręce: ramiona wzdłuż z, a brzuśce w stronę celu, czyli w -y.
   bow: () => merge([

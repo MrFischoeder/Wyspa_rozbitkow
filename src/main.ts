@@ -44,7 +44,7 @@ import { createChart } from "./ui/chart";
 import { createControls } from "./ui/controls";
 import { creatures, FIGHT, SNEAK, type CreatureId } from "./game/data/creatures";
 import type { HazardKind } from "./game/data/hazards";
-import { shooters, SHOOTING, type Shooter } from "./game/data/ranged";
+import { shooterFor, shooters, SHOOTING, type Shooter } from "./game/data/ranged";
 import { handful, harpoonHazard, knockNut, laidNear, landShot, lyingNear, pickUp, pullOf, putDown, readyShooter, shoot, waterWeapon } from "./game/shooting";
 import { aimedAt, bodyOf, fly, launch, lineOfSight, type Flight, type Mark } from "./world/projectiles";
 import { endFishing, FISHING, fishingTool, fishOn, hasFish, SEA_SHOAL, startAngling, strikeFish, type Angling, type Shoal } from "./game/fishing";
@@ -213,6 +213,8 @@ function start(): void {
   const sky = params.get("pogoda") ?? "";
   if (Object.hasOwn(weathers, sky)) state = { ...state, weather: sky as WeatherId };
   if (params.has("poburzy")) state = { ...state, storms: 1, day: 9 };
+  // Skały po erupcji, która była tyle dni temu.
+  if (params.has("poerupcji")) { const age = Number(params.get("poerupcji")) || 0; state = { ...state, day: 30, eruptions: [{ id: 0, day: 30 - age }] }; }
   const testBoat = params.get("morze");
   const testRaft = (name: RaftTemplate): Raft => ({ ...finished(raftTemplates[name].plan), zone: state.zone, x: 0, z: 0, turn: 0 });
   if (testBoat && Object.hasOwn(raftTemplates, testBoat)) state = { ...state, sailing: 0, boats: [testRaft(testBoat as RaftTemplate)] };
@@ -312,7 +314,7 @@ function start(): void {
   const isBuiltUp = (p: Point) => structures().some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 2) || mainland.walker.homes().some((home) => home.distance(p) < 2);
   const refind = (zone: number) => {
     const here = settled.get(zone)!, taken = new Set((state.gathered[zone] ?? []).map((id) => worldId(zone, id)));
-    const next = findsOn(isles, zone, here.fixed, state, taken).filter((one) => !taken.has(one.id) && !(one.kind === "bambooClump" && isBuiltUp(one)));
+    const next = findsOn(isles, zone, here.fixed, state, taken).filter((one) => !taken.has(one.id) && !((one.kind === "bambooClump" || one.kind === "fallenObsidian") && isBuiltUp(one)));
     mainland.walker.swap(here.loose, next);
     here.loose = next;
     here.nuts = hangingOn(isles, zone, here.fixed, state.day, taken);
@@ -529,7 +531,7 @@ function start(): void {
         if (home && state.site === null && !state.dive && distanceTo(event.at) < 150) fallout.strike({ ...event.at, y: home.base + (event.level + 1) * STOREY });
         else showCamp();
       }
-      if (event.type === "dayStarted") for (const zone of settled.keys()) overdue.add(zone);
+      if (event.type === "dayStarted" || event.type === "eruptionOver") for (const zone of settled.keys()) overdue.add(zone);
       if (event.type === "nightFell") hud.say(describeRisk(nightRisk(state)));
       if (event.type === "dayStarted" || event.type === "nightFell") { if (state.buildings.some(({ crop, trap }) => crop || trap)) showCamp(); }
       if (event.type === "foodRegrown") for (const key of event.zones) {
@@ -1513,7 +1515,7 @@ function start(): void {
       const struck = fly(one, dt, solidAt, prey());
       if (!struck) continue;
       flights.splice(flights.indexOf(one), 1);
-      const hit = struck === "stop" ? null : struck, shooter = Object.values(shooters).find(({ ammo }) => ammo === one.itemId)!;
+      const hit = struck === "stop" ? null : struck, { by, shooter } = shooterFor(one.itemId)!;
       if (hit?.nut) {
         const { nut } = hit;
         if (!nut.ripe) hud.say("🥥 Zielony kokos trzyma się mocno. Poczekaj, aż zbrązowieje.");
@@ -1526,7 +1528,7 @@ function start(): void {
       } else if (hit?.animal) {
         const { animal } = hit;
         if (animal.spawn.kind === "reefShark") { seaLife.repel(); hud.say("🪝 Trafiony rekin odpływa."); }
-        else if (apply(hitCreature(state, beastOf(animal), { ambush: unaware(animal), shot: { by: one.itemId === "arrow" ? "bow" : one.itemId === "bolt" ? "crossbow" : one.itemId, pull: pullOf(shooter.ammo === "bolt" ? 1 : one.draw) } }))) {
+        else if (apply(hitCreature(state, beastOf(animal), { ambush: unaware(animal), shot: { by, with: one.itemId, pull: pullOf(shooter.ammo === "bolt" ? 1 : one.draw) } }))) {
           herd?.stagger(animal, player);
           if (shooter.fire) herd?.frighten(animal);
         }

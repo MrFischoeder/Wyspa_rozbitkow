@@ -2,7 +2,7 @@ import { walkable } from "./coupling";
 import { HANDS, LIGHT } from "./data/balance";
 import type { HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
-import { shooters, SHOOTING, type Shooter } from "./data/ranged";
+import { shooterFor, shooters, SHOOTING, upgraded, type Shooter } from "./data/ranged";
 import { placeKey, type Dropped, type GameState } from "./state";
 import { addItem, bagRoom, countItem, put, removeItem, takeTurn, useTool, type TurnResult } from "./turn";
 
@@ -17,6 +17,7 @@ export function onBigRaft(state: GameState): boolean {
 export function readyShooter(state: GameState): Shooter | null {
   const shooter = state.hand && shooters[state.hand];
   if (!shooter || state.carrying || (state.sailing !== null && !state.dive && !onBigRaft(state)) || ((state.dive || state.swimming) && !shooter.water)) return null;
+  if (shooter.best && countItem(state, shooter.best.ammo) > 0) return upgraded(shooter);
   return countItem(state, shooter.ammo) > 0 || (shooter.fire && state.light > 0) ? shooter : null;
 }
 
@@ -37,8 +38,9 @@ export function shoot(state: GameState): TurnResult {
     if (!shooter || !hand) return "cantHold";
     if (state.carrying) return "handsFull";
     if (state.sailing !== null && !state.dive && !onBigRaft(state)) return "atSea";
-    if (!readyShooter(state)) return "noAmmo";
-    const { ammo, rope, fire, wear } = shooter;
+    const ready = readyShooter(state);
+    if (!ready) return "noAmmo";
+    const { ammo, rope, fire, wear } = ready;
     if (rope || (items[ammo].stack === 1 && onBigRaft(state))) return void turn.events.push({ type: "shot", itemId: ammo });
     if (fire) {
       // Zapalona pochodnia leci ta sama, a zgaszoną zapala się przed rzutem.
@@ -87,7 +89,7 @@ export function laidNear({ position, dropped, site, sailing, swimming }: GameSta
 /** Pocisk spadł. `lost` oznacza głęboką wodę, a `struck`, że trafił w stworzenie. */
 export function landShot(state: GameState, shot: Dropped, { lost = false, struck = false } = {}): TurnResult {
   return takeTurn(state, { underwater: true }, (turn) => {
-    const { itemId } = shot, shooter = Object.values(shooters).find(({ ammo }) => ammo === itemId)!, single = items[itemId].stack === 1;
+    const { itemId } = shot, { shooter } = shooterFor(itemId)!, single = items[itemId].stack === 1;
     if (shooter.rope) return void (struck && useTool(turn, itemId, items[itemId].wear?.hit ?? 0));
     if (single && onBigRaft(state)) return void useTool(turn, itemId, struck ? items[itemId].wear?.hit ?? 0 : 1);
     if (lost) return void turn.events.push({ type: "shotLost", itemId });

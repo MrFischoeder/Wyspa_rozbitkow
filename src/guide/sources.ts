@@ -17,8 +17,8 @@ export const recipeIds = Object.keys(recipes) as RecipeId[];
 export const itemIds = Object.keys(items) as ItemId[];
 export const nodeIds = Object.keys(gatherNodes) as NodeKind[];
 const siteNames: Record<SiteKind, string> = { cave: "we wszystkich jaskiniach", temple: "w świątyniach", fort: "w lochach fortów", bunker: "w bunkrach" };
-/** Tylko dno morza ma te rzeczy, a rozstawia je `underwater.ts`. */
-const seabed: Partial<Record<NodeKind, string>> = { clam: "na dnie morza", grouper: "na dnie morza, przy rafach i wrakach" };
+/** Tych rzeczy nie ma na wyspach od początku: rozstawia je `underwater.ts` albo `finds.ts`. */
+const seabed: Partial<Record<NodeKind, string>> = { clam: "na dnie morza", grouper: "na dnie morza, przy rafach i wrakach", fallenObsidian: "na wszystkich wyspach po każdej erupcji, najwięcej przy wulkanie" };
 
 /** Gdzie leży dana rzecz: tereny od najbogatszego, podziemia i zatopione wraki. */
 export function placesOf(kind: NodeKind, atlas: Atlas): string {
