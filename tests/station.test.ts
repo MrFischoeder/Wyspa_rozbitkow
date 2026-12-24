@@ -23,7 +23,7 @@ describe.each(seeds(8))("stacja badawcza, świat %i", (seed) => {
     for (const door of land.entrances) expect(Math.hypot(door.x - middle.x, door.z - middle.z)).toBeGreaterThan(30);
   });
   it("do każdej rzeczy da się dojść od frontu", () => {
-    const reach = reachable(walker, inFrontOf(ruin!), middle, 26), found = items.slice(-loot.length - 1);
+    const reach = reachable(walker, inFrontOf(ruin!), middle, 26), found = items.filter(({ kind }) => kind !== "treeSnake").slice(-loot.length - 1);
     expect(found.map(({ kind }) => kind)).toEqual([...loot.map(([kind]) => kind), "seismograph"]);
     for (const o of found) expect(reach.some((p) => Math.hypot(p.x - o.x, p.z - o.z) < o.radius + 1.6 && Math.abs(walker.footing(p) - o.y) < 1.2), `${o.kind}`).toBe(true);
   });

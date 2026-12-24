@@ -2147,7 +2147,7 @@ test("baza: pracownik dostaje zajęcie i chodzi po obozie", async ({ page }, inf
   await expect(page.locator("[data-key=job-0-wood]")).toHaveAttribute("aria-pressed", "true");
   await page.screenshot({ path: `test-results/baza-${info.project.name}.png` });
   await page.locator("#panel-close").click();
-  await expect(page.locator("body")).toHaveAttribute("data-beasts", /villager/);
+  await expect(page.locator("body")).toHaveAttribute("data-beasts", /worker/);
   expect(errors).toEqual([]);
 });
 
