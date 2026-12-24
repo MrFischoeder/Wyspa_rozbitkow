@@ -152,7 +152,7 @@ export function describe(event: GameEvent): string | null {
     case "houseStruck": return `🪨 Kamień z wulkanu trafił w twój dom! Zerwany dach: ${event.count} ${event.count === 1 ? "część" : "części"}. Podejdź i dotknij „Buduj”.`;
     case "exhausted": return event.stat === "stamina" ? "⚡ Opadasz z sił!" : event.stat === "hunger" ? "🍖 Głodujesz! Tracisz zdrowie." : "💧 Usychasz z pragnienia! Tracisz zdrowie.";
     case "ambushed": return `🎯 Z zaskoczenia: ${creatures[event.kind].name.toLowerCase()}!`;
-    case "fishLost": return event.tool === "spear" ? "🔱 Ryba uciekła." : "🎣 Ryba zerwała się z haczyka.";
+    case "fishLost": return event.tool === "spear" ? "🔱 Ryba uciekła." : event.tool === "castNet" ? "🥅 Sieć wyszła pusta, ryby uciekły." : "🎣 Ryba zerwała się z haczyka.";
     case "shot": return null;
     case "shotLost": return `🌊 ${items[event.itemId].name}: przepadło w wodzie.`;
     case "shotBroke": return `💥 ${items[event.itemId].name}: jedna sztuka pękła po kilku strzałach.`;

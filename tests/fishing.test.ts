@@ -3,13 +3,13 @@ import { countItem } from "../src/game/turn";
 import { gather } from "../src/game/actions";
 import { SLOTS } from "../src/game/data/balance";
 import { openSeaAt, wreckKey } from "../src/game/data/wrecks";
-import { endFishing, FISHING, fishingTool, fishOn, SEA_SHOAL, startAngling, strikeFish, type Angling } from "../src/game/fishing";
+import { endFishing, FISHING, fishingTool, fishOn, SEA_SHOAL, startAngling, strikeFish, type Angling, type FishingTool } from "../src/game/fishing";
 import { createRng } from "../src/game/rng";
 import { eventsOf, game, raftOf, rejection } from "./helpers";
 
 const rod = { id: "fishingRod" as const, quantity: 1 }, spear = { id: "spear" as const, quantity: 1 }, shoal = { id: 12, zone: 0 };
 /** Gra z rybą, w której `pull` decyduje, kiedy ciągnąć. */
-function play(seed: number, pull: (now: Angling) => boolean, tool: "fishingRod" | "spear" = "fishingRod"): { result: string; seconds: number } {
+function play(seed: number, pull: (now: Angling) => boolean, tool: FishingTool = "fishingRod"): { result: string; seconds: number } {
   const rng = createRng(seed);
   let now = startAngling(tool, rng), seconds = 0;
   while (now.phase !== "caught" && now.phase !== "lost" && seconds < 120) {
@@ -48,6 +48,37 @@ describe("tryb łowienia", () => {
   it("za wczesne zacięcie płoszy rybę i trzeba czekać od nowa", () => {
     const now = fishOn(startAngling("fishingRod", createRng(5)), 2, false, createRng(5));
     expect(strikeFish(now, createRng(6))).toMatchObject({ phase: "wait", time: 0 });
+  });
+  it("sieć nakrywa ławicę, a potem trzeba ją wciągnąć; pusta wraca sama i jest jeszcze jeden rzut", () => {
+    const good = seeds.map((seed) => play(seed, (now) => now.phase === "haul" || Math.abs(now.mark - now.field) < 0.1, "castNet"));
+    expect(good.every(({ result, seconds }) => result === "caught" && seconds < 9)).toBe(true);
+    // Kto trafił, ale nie ciągnie, ten nic nie wyjmie.
+    let held: Angling = strikeFish({ ...startAngling("castNet", createRng(1)), mark: 0.5, field: 0.5 }, createRng(1));
+    for (let i = 0; i < 200; i++) held = fishOn(held, 0.05, false, createRng(i));
+    expect(held).toMatchObject({ phase: "haul", progress: 0 });
+    let now: Angling = { ...startAngling("castNet", createRng(1)), mark: 0, field: 0.7 };
+    for (let i = 0; i < FISHING.net.throws; i++) {
+      expect(now.phase).toBe("aim");
+      now = strikeFish({ ...now, mark: 0, field: 0.7 }, createRng(i));
+      expect(now).toMatchObject({ phase: "cast", hit: false });
+      for (let t = 0; t < 80 && (now.phase === "cast" || now.phase === "haul"); t++) now = fishOn(now, 0.05, false, createRng(t));
+    }
+    expect(now.phase).toBe("lost");
+  });
+  it("sieć łapie dwie albo trzy ryby, a wybiera ją ręka", () => {
+    const net = { id: "castNet" as const, quantity: 1 }, state = game({ inventory: [rod, net] });
+    expect(fishingTool(state)).toBe("fishingRod");
+    expect(fishingTool({ ...state, hand: "castNet" })).toBe("castNet");
+    const { state: after } = endFishing(state, shoal, "castNet", true);
+    expect([2, 3]).toContain(countItem(after, "fish"));
+    expect(after.inventory.find(({ id }) => id === "castNet")!.wear).toBeGreaterThan(0);
+  });
+  it("z pomostu łowi się na głębszej wodzie, a z samego brzegu nie", () => {
+    const at = { x: 30, z: 20 }, zone = wreckKey(openSeaAt(at)), sea = { id: SEA_SHOAL, zone }, pier = { id: "pier" as const, zone: 0, ...at, turn: 0 }, state = game({ inventory: [rod], position: at });
+    expect(rejection(endFishing(state, sea, "fishingRod", true))).toBe("notHere");
+    const good = endFishing({ ...state, buildings: [pier] }, sea, "fishingRod", true);
+    expect(good.state.gathered[zone]).toEqual([SEA_SHOAL]);
+    expect(good.state.regrowing[0]!.day).toBe(1 + FISHING.pierRegrow);
   });
   it("złowiona ryba znika z łowiska na kilka dni, a zerwana zostaje", () => {
     const state = game({ inventory: [rod] }), good = endFishing(state, shoal, "fishingRod", true), bad = endFishing(state, shoal, "fishingRod", false);

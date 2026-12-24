@@ -1,4 +1,4 @@
-import { type BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PointLight } from "three";
+import { type BufferGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PointLight } from "three";
 import type { BuildingId } from "../game/data/recipes";
 import type { GameState, Place, Position } from "../game/state";
 import { createRaft } from "../models/boats";
@@ -9,7 +9,7 @@ import { createBulb, createCropRows, stationModels } from "../models/stations";
 import { isTrap } from "../game/data/traps";
 import { isSet } from "../game/trapping";
 import type { TrapState } from "../game/state";
-import { createTrap, trapModels, type TrapLook } from "../models/traps";
+import { createBuoy, createTrap, SUNK, trapModels, type TrapLook } from "../models/traps";
 import { storeModels } from "../models/stores";
 import { merge } from "../models/mesh";
 import { createPier } from "../models/pier";
@@ -18,6 +18,7 @@ import type { Ground } from "./field";
 import type { Point } from "./hex";
 import { palette } from "./palette";
 import { PIER } from "./pier";
+import { waterTime, waveAt } from "./water";
 import { lie } from "./shore";
 
 export interface CampView {
@@ -34,7 +35,7 @@ export interface CampView {
   update(now: number, dark: number, player: Point, still: boolean): void;
 }
 
-const lookOf = ({ prey, left, bait }: TrapState): TrapLook => prey ?? (left <= 0 ? "broken" : bait ? "baited" : "set");
+export const lookOf = ({ prey, left, bait }: TrapState): TrapLook => prey ?? (left <= 0 ? "broken" : bait ? "baited" : "set");
 const buildingModels: Record<BuildingId, () => BufferGeometry> = { shelter: createShelter, campfire: createCampfire, pier: createPier, ...stationModels, ...trapModels, ...defenceModels };
 
 export function createCampView(hearths: readonly { x: number; y: number; z: number }[] = []): CampView {
@@ -44,6 +45,12 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
   // Światło istnieje cały czas, bo dodanie go później zmusiłoby telefon do przebudowy shaderów.
   const light = new PointLight(palette.flame, 0, 22, 1.4);
   object.add(standing, light);
+  /** Bojki nad klatkami: jedna siatka, a każda kołysze się osobno. Gdy coś się złapało, bojka szarpie. */
+  const BUOYS = 24, buoys = new InstancedMesh(createBuoy(), material, BUOYS), bob = new Object3D();
+  let floats: { x: number; z: number; turn: number; depth: number; tugged: boolean }[] = [];
+  buoys.frustumCulled = false;
+  buoys.count = 0;
+  object.add(buoys);
   let fires: Object3D[] = [], bulbs: Object3D[] = [], outdoors = true;
   /** Ogniska, które palą się zawsze, na przykład w osadzie. Rysuje je mapa, a stąd biorą tylko światło. */
   const steady = hearths.map(({ x, y, z }) => { const spot = new Object3D(); spot.position.set(x, y, z); return spot; });
@@ -62,7 +69,7 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
   };
   return {
     object,
-    reveal(on) { standing.visible = on; },
+    reveal(on) { standing.visible = buoys.visible = on; },
     light,
     upstairs(visible) { stored?.geometry.setDrawRange(0, visible ? Infinity : stored.ground); },
     show(field, state, footing) {
@@ -72,6 +79,11 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
       fires = [];
       bulbs = [];
       outdoors = field.place === "land";
+      floats = outdoors ? state.buildings.filter((one) => one.id === "cage" && isSet(one)).slice(0, BUOYS).map((one) => {
+        const x = one.x + Math.cos(one.turn) * 0.7, z = one.z - Math.sin(one.turn) * 0.7;
+        return { x, z, turn: one.turn, depth: -field.heightAt(x, z), tugged: !!one.trap?.prey };
+      }) : [];
+      buoys.count = floats.length;
       if (!outdoors) return;
       // Wszystkie budowle to jedna siatka, bo rozbudowany obóz ma ich kilkanaście. Osobno są tylko płomienie, bo się ruszają.
       if (state.buildings.length > 0) {
@@ -81,7 +93,7 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
           if (id === "campfire" || id === "tripod") fires.push(put(flames, building, field, glow));
           // Żarówka świeci tylko w nocy, a widać ją, dopóki lampa ma prąd.
           if (id === "lamp" && sourceFor(state.buildings, building)) bulbs.push(put(bulb, building, field, glow));
-          const look = isSet(building) ? lookOf(building.trap) : null, parts = [placed(building.hurt && (id === "palisade" || id === "gate") ? (rows[`${id}-broken`] ??= (id === "gate" ? createGate : createPalisade)(true)) : look && isTrap(id) ? (rows[`${id}-${look}`] ??= createTrap(id, look)) : (shapes[id] ??= buildingModels[id]()), building, id === "pier" ? PIER.deck : undefined)];
+          const look = isSet(building) ? lookOf(building.trap) : null, parts = [placed(building.hurt && (id === "palisade" || id === "gate") ? (rows[`${id}-broken`] ??= (id === "gate" ? createGate : createPalisade)(true)) : look && isTrap(id) ? (rows[`${id}-${look}`] ??= createTrap(id, look)) : (shapes[id] ??= buildingModels[id]()), building, id === "pier" ? PIER.deck : id === "cage" && look !== "broken" ? -SUNK : undefined)];
           if (crop) parts.push(placed(rows[`${crop.kind}${stageOf(crop)}`] ??= createCropRows(crop.kind, stageOf(crop)), building));
           return parts;
         })), mesh = new Mesh(geometry, material);
@@ -109,6 +121,14 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
     },
     update(now, darkness, player, still) {
       const distance = (fire: Object3D) => Math.hypot(fire.position.x - player.x, fire.position.z - player.z);
+      for (const [i, { x, z, turn, depth, tugged }] of floats.entries()) {
+        const beat = still ? 0 : now * (tugged ? 7 : 1.6) + i * 2, dip = tugged ? Math.max(0, Math.sin(beat)) * 0.14 : 0;
+        bob.position.set(x, waveAt(x, z, waterTime.value, depth) - dip, z);
+        bob.rotation.set(Math.sin(beat) * (tugged ? 0.3 : 0.12), turn, Math.cos(beat * 0.8) * (tugged ? 0.26 : 0.1));
+        bob.updateMatrix();
+        buoys.setMatrixAt(i, bob.matrix);
+      }
+      if (floats.length) buoys.instanceMatrix.needsUpdate = true;
       for (const one of bulbs) one.visible = darkness > 0.35;
       const nearest = [...fires, ...(outdoors ? steady : []), ...bulbs.filter((one) => one.visible)].reduce<Object3D | null>((best, fire) => (!best || distance(fire) < distance(best) ? fire : best), null);
       const flicker = still ? 0 : Math.sin(now * 11) * 0.08 + Math.sin(now * 7.3) * 0.06;

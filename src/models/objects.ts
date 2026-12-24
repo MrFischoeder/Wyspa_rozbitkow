@@ -1,9 +1,9 @@
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { aimingWith, carrying, LUGGING, PUSHING, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
-import { createHatchet, createMallet, createPick, createSaw, createSpade } from "./tools";
+import { aimingWith, carrying, fishingWith, RELEASE, LUGGING, PUSHING, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
+import { createHatchet, createMallet, createNetBundle, createPick, createRod, ROD, createSaw, createSpade } from "./tools";
 import { meshy } from "./meshy";
 import { createSkin, fitted, type Skin } from "./skin";
-import { SphereGeometry, BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry } from "three";
+import { SphereGeometry, BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry, type Vector3 } from "three";
 import { createRng } from "../game/rng";
 import { palette } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
@@ -120,6 +120,8 @@ export function createCairn(): BufferGeometry {
 /** Broń w ręce, w układzie ramienia: dłoń jest w punkcie [0, -0.62, 0], a góra przy wyciągniętej ręce to dodatnie z. */
 const weapons = {
   axe: createHatchet,
+  fishingRod: createRod,
+  castNet: createNetBundle,
   spear: () => meshy("spear", { at: [0, -0.64, -0.95], rotate: [Math.PI / 2, 0, 0], scale: [2, 2.45, 2] }),
   knife: () => meshy("knife", { at: [0, -0.64, 0.2], rotate: [0, Math.PI / 2, 0], scale: 0.56 }),
   sledge: () => createMallet(1.05),
@@ -180,6 +182,8 @@ function createString(mesh: (geometry: BufferGeometry) => Mesh) {
 /** Rzucana broń przy zamachu leży wzdłuż kierunku rzutu, a łuk i kusza patrzą na cel. */
 const thrown = new Set<string>(["spear", "harpoon", "stone", "stick", "torch"]);
 type Weapon = keyof typeof weapons;
+/** Co postać trzyma tylko na czas pracy. */
+type Prop = Job | "fishingRod" | "castNet";
 const isWeapon = (id: string): id is Weapon => Object.hasOwn(weapons, id);
 
 export type LightSource = "torch" | "flashlight";
@@ -203,6 +207,10 @@ export interface Castaway {
   vault(rise: number): void;
   /** Praca narzędziem: jeden zamach albo ruch piły, od 0 do 1. */
   swing(progress: number, job: Job): void;
+  /** Łowienie: patrz `fishingWith`. Wywoływane co klatkę po `pose`. */
+  fish(tool: "fishingRod" | "castNet", phase: string, time: number, progress: number, pull: number, tug: number): void;
+  /** Szczytówka wędki na mapie. */
+  rodTip(into: Vector3): Vector3;
   /** Celowanie: naciąg od 0 do 1 i kąt w górę. Wołane po `pose` albo `swim`. */
   aim(id: string, draw: number, up: number): void;
   /** Cios trzymaną bronią albo pięścią, od 0 do 1. */
@@ -319,9 +327,9 @@ export function createCastaway(): Castaway {
   };
   wear({ snorkel: false, tank: false, fins: false });
   // Narzędzie do pracy powstaje dopiero wtedy, gdy jest potrzebne.
-  const makers = { axe: createHatchet, split: createHatchet, hammer: createMallet, saw: createSaw, pickaxe: createPick, sledge: () => createMallet(1.05), shovel: createSpade } satisfies Record<Job, () => BufferGeometry>, tools: Partial<Record<Job, Mesh>> = {};
-  let busyWith: Job | null = null;
-  const take = (job: Job | null) => { busyWith = job; if (job && !tools[job]) { tools[job] = mesh(makers[job]()); inHand.add(tools[job]); } for (const [id, tool] of Object.entries(tools)) tool.visible = id === job; };
+  const makers = { axe: createHatchet, split: createHatchet, hammer: createMallet, saw: createSaw, pickaxe: createPick, sledge: () => createMallet(1.05), shovel: createSpade, haul: () => part(new CylinderGeometry(0.02, 0.02, 0.2, 4), palette.hat, { at: [0, -0.64, 0], rotate: [Math.PI / 2, 0, 0] }), fishingRod: createRod, castNet: createNetBundle } satisfies Record<Prop, () => BufferGeometry>, tools: Partial<Record<Prop, Mesh>> = {};
+  let busyWith: Prop | null = null;
+  const take = (job: Prop | null) => { busyWith = job; if (job && !tools[job]) { tools[job] = mesh(makers[job]()); inHand.add(tools[job]); } for (const [id, tool] of Object.entries(tools)) tool.visible = id === job; };
   // Wszystko, co postać trzyma, wisi w jednym miejscu: z oczu na ręce figurki, a z zewnątrz w dłoni modelu.
   const inHand = new Group(), inLight = new Group();
   arms[1]!.add(inHand);
@@ -472,6 +480,18 @@ export function createCastaway(): Castaway {
       arms[0]!.rotation.x = -0.5 - lift * 0.8;
       body.rotation.x = 0.2 - lift * 0.3;
     },
+    fish(tool, phase, time, progress, pull, tug) {
+      stride = null;
+      if (busyWith !== tool) take(tool);
+      act = () => fishingWith(tool, phase, time, progress, pull, tug);
+      showHands();
+      // Rzucona sieć jest już w wodzie.
+      if (tool === "castNet") tools.castNet!.visible = !(phase === "haul" || (phase === "cast" && progress >= RELEASE));
+      const back = phase === "cast" ? Math.max(0, 1 - Math.abs(progress - 0.38) / 0.3) : phase === "reel" ? (0.5 - Math.cos(time * 3.4) * 0.5) * pull * 0.4 : phase === "land" ? 0.5 : 0;
+      arms[1]!.rotation.set(tool === "castNet" ? -1.1 - back * 0.5 + Math.sin(time * 4) * 0.08 : -0.95 - back * 1.3 + tug * 0.35, 0, 0);
+      arms[0]!.rotation.set(-1 - back * 0.3 - Math.sin(time * 4) * 0.08, 0, 0.3);
+    },
+    rodTip: (into) => inHand.localToWorld(into.set(0, -0.64, ROD - 0.05)),
     tinker(time) {
       stride = null;
       act = () => tinkering(time);

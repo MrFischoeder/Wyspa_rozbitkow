@@ -3,7 +3,7 @@ import { createHelicopter, createRotor } from "../models/helicopter";
 import { AmbientLight, BufferGeometry, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer, BufferAttribute, Points, PointsMaterial } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import bodyFile from "../assets/rozbitek.glb?url";
-import { jobTime, type Job } from "../models/moves";
+import { jobTime, RELEASE, type Job } from "../models/moves";
 import { type Bench, createBenchView } from "./benchView";
 import { createCastaway, type DivingGear, type LightSource } from "../models/objects";
 import type { Block, Walker } from "./walker";
@@ -18,6 +18,8 @@ import { builtTraits } from "../game/raftPlan";
 import { lie } from "./shore";
 import { storeModels } from "../models/stores";
 import { createCampView } from "./campView";
+import { createTrap, SUNK, type TrapLook } from "../models/traps";
+import type { Angling } from "../game/fishing";
 import { daylightAt, type Daylight } from "./daylight";
 import { WADE_DEPTH, type Land } from "./field";
 import { createLandView, type LandView } from "./landMesh";
@@ -100,8 +102,8 @@ export interface FieldView {
   sail(raft: Raft, voyage: Voyage, onDeck?: Position | null): void;
   /** Sprzęt nurka i łódź czekająca na górze. Wołane przed `enter` i po każdej zmianie ekwipunku. */
   setDiving(boat: Raft | null, gear: DivingGear): void;
-  /** Wędka z żyłką i spławikiem. `dip` zanurza spławik, a `near` od 0 do 1 przyciąga go do gracza. */
-  setFishing(line: { at: Point; dip: number; near: number } | null): void;
+  /** Łowienie co klatkę: `at` to miejsce na wodzie, a `pulling` mówi, czy gracz ciągnie. */
+  setFishing(line: { now: Angling; at: Point; pulling: boolean } | null): void;
   /** Celowanie: kamera zza ramienia i postać zwrócona w stronę celownika. `draw` to naciąg od 0 do 1, a null kończy. */
   setAiming(hold: { item: ItemId; draw: number } | null): void;
   /** Oko kamery i kierunek przez środek ekranu. */
@@ -140,7 +142,8 @@ export interface FieldView {
   toWorld(x: number, y: number): Point;
   setTarget(item: FieldItem | null): void;
   /** Postać pracuje zwrócona do miejsca: rąbie albo robi coś rękami. Null kończy pracę. */
-  setWork(work: { at: Point; job: Job | null } | null, player?: Point): void;
+  /** Z `cage` postać wyciąga na linie klatkę z wody, przez `seconds` sekund. */
+  setWork(work: { at: Point; job: Job | null; cage?: { look: TrapLook; turn: number; seconds: number } | null } | null, player?: Point): void;
   /** Przewraca ścięte drzewo i spełnia obietnicę, gdy upadnie. */
   fell(item: FieldItem, player: Point): Promise<void>;
   /** Cios w stronę punktu. */
@@ -299,6 +302,66 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   const turnTo = (angle: number, amount: number) => {
     const turn = angle - castaway.group.rotation.y;
     castaway.group.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * amount;
+  };
+
+  /** Łowienie: ile sekund trwa etap (czas zasad cofa się przy każdym szarpnięciu) i jak mocno ciągną gracz i ryba, płynnie. */
+  let angler: { now: Angling; at: Point; pulling: boolean } | null = null, angled = "", since = 0, tugged = 0, pulled = 0;
+  let hoist: { mesh: Mesh; at: Point; seconds: number } | null = null;
+  const tip = new Vector3();
+  const share = () => (angler ? Math.min(1, angler.now.time / angler.now.until) : 0);
+  /** Miejsce przed postacią: tyle metrów dalej i wyżej. */
+  const before = (ahead: number, up: number): Spot => { const { position: p, rotation: { y } } = castaway.group; return { x: p.x + Math.sin(y) * ahead, y: p.y + up, z: p.z + Math.cos(y) * ahead }; };
+  const toward = (a: Spot, b: Spot, t: number): Spot => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
+  const poseAngler = (dt: number) => {
+    if (!angler || angler.now.tool === "spear") return;
+    const { now, pulling } = angler;
+    if (angled !== now.phase) { angled = now.phase; since = 0; }
+    since += dt;
+    tugged += ((now.phase === "reel" && now.tugging ? 1 : 0) - tugged) * Math.min(1, dt * 8);
+    pulled += ((pulling ? 1 : 0) - pulled) * Math.min(1, dt * 5);
+    // Kto nie ciągnie pełnej sieci, ten tylko trzyma linę.
+    if (now.phase === "haul" && now.hit && !pulling) since -= dt;
+    castaway.fish(now.tool as "fishingRod" | "castNet", now.phase, since, share(), pulled, tugged);
+  };
+  /** Żyłka, spławik, sieć i lina: dopiero gdy ręce są już na miejscu. */
+  const drawLines = () => {
+    if (hoist && work) {
+      const t = Math.min(1, work.time / hoist.seconds), rise = t * t * (3 - 2 * t), hands = before(0.5, 1.02), low = { ...hoist.at, y: -SUNK };
+      // Klatka najpierw sunie pod wodą do gracza, a potem wychodzi nad powierzchnię.
+      const spot = toward(low, before(1.05, 0), rise * 0.75);
+      hoist.mesh.position.set(spot.x, low.y + (hands.y - 0.35 - low.y) * Math.max(0, rise * 1.5 - 0.5), spot.z);
+      hoist.mesh.rotation.z = Math.sin(work.time * 3) * 0.08;
+      return fishing.set({ from: hands, to: { x: spot.x, y: hoist.mesh.position.y + 0.25, z: spot.z }, sag: 0.02, end: "rope" });
+    }
+    if (!angler || angler.now.tool === "spear") return fishing.hide();
+    const { now, at } = angler, t = share(), water = (p: Point, under: number): Spot => ({ x: p.x, y: waveAt(p.x, p.z, waterTime.value) - under, z: p.z }), flown = Math.max(0, (t - RELEASE) / (0.96 - RELEASE));
+    if (now.tool === "castNet") {
+      const hands = before(0.5, 1.05), far = water(at, 0.12);
+      if (now.phase === "cast") {
+        if (t < RELEASE) return fishing.hide();
+        const fly = Math.min(1, flown), spot = toward(hands, far, fly);
+        // Sieć otwiera się w locie i spada płasko na wodę.
+        spot.y += Math.sin(fly * Math.PI) * 1.3;
+        return fishing.set({ from: hands, to: spot, sag: 0.2, end: "net", wide: 0.3 + Math.min(1, fly * 1.4) * 1.4 });
+      }
+      if (now.phase !== "haul") return fishing.hide();
+      const near = now.progress, spot = toward(far, before(0.95, 0), near);
+      // Pod wodą sieć się zaciska, a na końcu wychodzi z wody razem z rybami.
+      spot.y = far.y - Math.sin(Math.min(1, near * 1.3) * Math.PI) * 0.25 + Math.max(0, near - 0.75) * 4 * Math.max(0.3, hands.y - 0.75 - far.y);
+      return fishing.set({ from: hands, to: spot, sag: 0.05, end: "net", wide: 1.7 - Math.min(1, near * 1.6) * 1.3, full: now.hit === true && near > 0.5 });
+    }
+    castaway.rodTip(tip);
+    const from = { x: tip.x, y: tip.y, z: tip.z };
+    if (now.phase === "cast") {
+      const fly = Math.min(1, flown), spot = toward(from, water(at, -0.05), fly);
+      // Przed wyrzutem spławik wisi pod szczytówką.
+      spot.y += fly > 0 ? Math.sin(fly * Math.PI) * 1.1 : -0.55;
+      return fishing.set({ from, to: spot, sag: fly > 0 ? 0.25 : 0, end: "float" });
+    }
+    const close = before(2.1, 0), near = water(toward({ ...at, y: 0 }, close, Math.max(0, now.progress - 0.15)), 0);
+    if (now.phase === "land") return fishing.set({ from, to: toward({ ...near, y: near.y + 0.1 }, before(0.62, 1.36), Math.min(1, t * 1.5)), sag: 0, end: "fish" });
+    if (now.phase !== "reel") return fishing.set({ from, to: water(at, now.phase === "bite" ? 0.16 : -0.05), sag: now.phase === "bite" ? 0.05 : 0.4, end: "float" });
+    return fishing.set({ from, to: { x: near.x + Math.sin(since * 5) * 0.12 * (1 + tugged * 2), y: near.y - 0.05, z: near.z + Math.cos(since * 4) * 0.12 * (1 + tugged * 2) }, sag: 0, end: "float" });
   };
 
   const stepWork = (dt: number) => {
@@ -725,6 +788,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         turnTo(Math.atan2(load.at.x - player.x, load.at.z - player.z), Math.min(1, dt * 10));
         castaway.shove();
       }
+      poseAngler(dt);
       if (aiming) { castaway.group.rotation.y = yaw + Math.PI; castaway.aim(aiming.item, aiming.draw, (first ? 0 : LEVEL) - pitch); }
       last.x = player.x; last.z = player.z;
       stepWork(dt);
@@ -825,6 +889,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       bench.update(benches);
       markerMaterial.opacity = reducedMotion() ? 0.85 : 0.65 + Math.sin(now * 4) * 0.25;
       castaway.settle(dt, reducedMotion());
+      drawLines();
       renderer.render(scene, camera);
     },
     attack(id, from, player, onHit) {
@@ -879,18 +944,24 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     setWork(next, player) {
       if (work) castaway.relax();
       work = next && { job: next.job, time: 0 };
+      if (hoist) { scene.remove(hoist.mesh); hoist.mesh.geometry.dispose(); hoist = null; }
+      if (next?.cage) {
+        hoist = { mesh: new Mesh(createTrap("cage", next.cage.look), hullMaterial), at: next.at, seconds: next.cage.seconds };
+        hoist.mesh.rotation.y = next.cage.turn;
+        hoist.mesh.position.set(next.at.x, -SUNK, next.at.z);
+        scene.add(hoist.mesh);
+      }
       // W wodzie i na tratwie postać ma już swój kierunek.
       if (next && player && !ship && field.place !== "dive" && Math.hypot(next.at.x - player.x, next.at.z - player.z) > 0.1) castaway.group.rotation.y = Math.atan2(next.at.x - player.x, next.at.z - player.z);
       facing = next && player && Math.hypot(next.at.x - player.x, next.at.z - player.z) > 0.1 ? Math.atan2(next.at.x - player.x, next.at.z - player.z) : null;
     },
     setFishing(next) {
-      fishing.object.visible = next !== null;
-      if (!next) return;
-      const from = castaway.group.position, dx = next.at.x - from.x, dz = next.at.z - from.z, away = Math.hypot(dx, dz) || 1, way = { x: dx / away, z: dz / away };
-      castaway.group.rotation.y = Math.atan2(dx, dz);
-      if (first) yaw = Math.atan2(dx, dz) + Math.PI;
-      const reach = away + (1.8 - away) * next.near * 0.85, x = from.x + way.x * reach, z = from.z + way.z * reach;
-      fishing.set({ x: from.x + way.x * 0.45, y: from.y + 1.15, z: from.z + way.z * 0.45 }, way, { x, y: waveAt(x, z, waterTime.value) - next.dip * 0.16 + 0.05, z }, next.dip);
+      if (!next && angler) castaway.relax();
+      angler = next;
+      if (!next) { angled = ""; return; }
+      const from = castaway.group.position, way = Math.atan2(next.at.x - from.x, next.at.z - from.z);
+      castaway.group.rotation.y = way;
+      if (first) yaw = way + Math.PI;
     },
     setAiming(next) {
       // Przy celowaniu kamera patrzy prawie poziomo, a potem wraca trochę wyżej.

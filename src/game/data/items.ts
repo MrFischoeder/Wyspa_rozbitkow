@@ -4,7 +4,7 @@ export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "meat" | "roastMeat" | "cannedFood" | "medkit"
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
   | "crude" | "trunk" | "sledge" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "obsidianBlade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
-  | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
+  | "axe" | "hammer" | "fishingRod" | "castNet" | "knife" | "torch" | "spear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "fins" | "backpack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "lobster" | "cookedLobster" | "coconutCup" | "bucket" | "canister" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map"
   | "hide" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet";
 
@@ -133,7 +133,8 @@ export const items: Record<ItemId, Item> = {
   engine: { name: "Silnik", icon: "⚙️", category: "material", stack: 1, purpose: "Napędza tratwę mocniej niż żagle, ale potrzebuje paliwa." },
   axe: { name: "Siekiera", icon: "🪓", category: "tool", stack: 1, hold: 0.85, strike: 24, swing: 0.8, purpose: "Ścina drzewa i robi deski. Wystarczy mieć ją przy sobie.", wear: { gather: 4, craft: 8, hit: 5 } },
   hammer: { name: "Młotek", icon: "🔨", category: "tool", stack: 1, purpose: "Potrzebny do budowania domu, tratwy, schronienia i skrzyń.", wear: { craft: 2 } },
-  fishingRod: { name: "Wędka", icon: "🎣", category: "tool", stack: 1, wear: { gather: 4 }, gatherBonus: { chance: { fish: 25 } } },
+  castNet: { name: "Rzutka", icon: "🥅", category: "tool", stack: 1, hold: 1, wear: { gather: 5 }, purpose: "Okrągła sieć do rzucania. Nakrywa całą ławicę, więc łapie kilka ryb naraz. Weź ją do ręki, żeby łowić nią zamiast wędką." },
+  fishingRod: { name: "Wędka", icon: "🎣", category: "tool", stack: 1, hold: 1, wear: { gather: 4 }, gatherBonus: { chance: { fish: 25 } } },
   knife: { name: "Nóż", icon: "🔪", category: "tool", stack: 1, hold: 0.9, strike: 17, swing: 0.42, purpose: "Więcej liści, włókien i lian. Potrzebny przy wielu robotach.", wear: { gather: 2, craft: 3, hit: 5 }, gatherBonus: { quantity: { leafPlant: 1, vine: 1, fiberPlant: 2 } } },
   torch: { name: "Pochodnia", icon: "🔥", category: "tool", stack: 6, hold: "light", purpose: "Trzymana w ręce świeci w ciemności: nocą, w jaskiniach i ruinach. Woda ją gasi. Rzucona pali się na ziemi i odstrasza zwierzęta." },
   spear: { name: "Włócznia", icon: "🔱", category: "tool", stack: 1, hold: 0.5, strike: 32, swing: 0.75, lunge: 0.6, wear: { hit: 10 }, purpose: "Trzymana w ręce o połowę zmniejsza rany od zwierząt i najmocniej uderza. Można nią też rzucić." },

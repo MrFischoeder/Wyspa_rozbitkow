@@ -28,7 +28,7 @@ export const milestones: Record<MilestoneId, Milestone> = {
   hammer: { icon: "🔨", goal: "Zrób młotek.", made: ["hammer"], unlocks: ["splitLog", "spear", "obsidianBlade", "obsidianKnife", "obsidianAxe", "obsidianClub", "obsidianArrow"] },
   camp: { icon: "⛺", goal: "Postaw schronienie albo zacznij budować dom.", built: ["shelter"], house: true, unlocks: ["workshop", "cage", "loom", "collector", "dryer", "driedFruit", "barkArmor"] },
   workshop: { icon: "🛠️", goal: "Zbuduj warsztat.", built: ["workshop"], unlocks: ["trunkPlank", "pier", "shovel", "granary", "woodshed", "palisade", "gate", "spikes", "watchtower", "pit", "bucket", "woodBarrel", "pickaxe", "harpoon", "snorkel", "kiln", "bed", "oven", "sealant", "medkit"] },
-  loom: { icon: "🧶", goal: "Zbuduj krosno.", built: ["loom"], unlocks: ["canvas", "net", "tailor", "waterFilter", "map"] },
+  loom: { icon: "🧶", goal: "Zbuduj krosno.", built: ["loom"], unlocks: ["canvas", "net", "castNet", "tailor", "waterFilter", "map"] },
   tailor: { icon: "✂️", goal: "Zbuduj stół krawiecki.", built: ["tailor"], unlocks: ["sailcloth", "coat", "hideCap", "hideArmor"] },
   kiln: { icon: "🧱", goal: "Zbuduj piec.", built: ["kiln"], unlocks: ["brick", "pot", "boiledWater", "tripod", "well", "jar", "salt", "saltedFish", "saltedMeat", "cellar", "metal", "forge"] },
   tripod: { icon: "🫕", goal: "Postaw trójnóg z garnkiem.", built: ["tripod", "kitchen"], unlocks: ["stew", "compote", "soup", "fishSoup", "hunterStew", "kitchen"] },

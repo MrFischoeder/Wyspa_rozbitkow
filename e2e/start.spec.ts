@@ -1211,6 +1211,35 @@ test("wpław też można zanurkować i wypłynąć kawałek dalej", async ({ pag
   expect(errors).toEqual([]);
 });
 
+test("rzutką łowi się z pomostu, a klatkę wyciąga się na linie", async ({ page }, info) => {
+  await page.goto("?pomost=11&mam=castNet&godzina=11");
+  await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  const fish = page.getByRole("button", { name: "Łów ryby" }), action = page.locator("#action");
+  await fish.click();
+  await expect(action).toContainText("Rzuć");
+  await page.evaluate(() => {
+    const timer = setInterval(() => {
+      const phase = document.body.dataset.fishing, mark = document.getElementById("angling-mark")!, field = document.getElementById("angling-field")!;
+      const at = parseFloat(mark.style.left), from = parseFloat(field.style.left), wide = parseFloat(field.style.width);
+      if (phase === "aim" && at > from + wide * 0.25 && at < from + wide * 0.75) document.getElementById("action")!.click();
+      if (phase === "haul") dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
+    }, 30);
+    document.getElementById("angling-stop")!.addEventListener("click", () => clearInterval(timer));
+  });
+  await expect(page.locator("body")).toHaveAttribute("data-fishing", "haul", { timeout: 30_000 });
+  await page.screenshot({ path: `test-results/siec-${info.project.name}.png` });
+  await expect(page.locator("#angling")).toBeHidden({ timeout: 40_000 });
+  await expect(fish).toBeHidden();
+
+  await page.goto("?pomost=6&klatka&godzina=11");
+  await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  await expect(action).toContainText("Zabierz");
+  await action.click();
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `test-results/klatka-${info.project.name}.png` });
+  await expect(action).not.toContainText("Zabierz", { timeout: 30_000 });
+});
+
 test("po pomoście chodzi się nad wodą, a tratwa odbija od niego i cumuje z powrotem", async ({ page }, info) => {
   const errors = collectErrors(page), action = page.locator("#action"), built: GameState["buildings"] = [];
   for (let end: { x: number; z: number } = field.landing(zoneCenter(0)); built.length < 7;) {

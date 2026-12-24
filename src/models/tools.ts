@@ -1,4 +1,4 @@
-import { BoxGeometry, type BufferGeometry, ConeGeometry, CylinderGeometry } from "three";
+import { BoxGeometry, type BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
 import { palette } from "../world/palette";
 import { meshy } from "./meshy";
 import { merge, part } from "./mesh";
@@ -10,6 +10,30 @@ import { merge, part } from "./mesh";
 export const createHatchet = () => meshy("axe", { at: [0, -0.62, -0.1], rotate: [Math.PI / 2, -Math.PI / 2, 0], scale: 0.86 });
 /** Młotek przy budowaniu, a większy to młot kamieniarski. */
 export const createMallet = (size = 0.62) => meshy("hammer", { at: [0, -0.64, size * 0.36], rotate: [0, Math.PI / 2, 0], scale: size });
+/** Wędka z bambusa: chwyt w [0, -0.64, 0], a szczytówka `ROD` metrów dalej wzdłuż z. */
+export const ROD = 2.1;
+export const createRod = (): BufferGeometry => merge([
+  part(new CylinderGeometry(0.024, 0.032, 0.9, 6), palette.trunk, { at: [0, -0.64, 0.05], rotate: [Math.PI / 2, 0, 0] }),
+  part(new CylinderGeometry(0.008, 0.022, ROD - 0.5, 5), palette.hat, { at: [0, -0.64, 0.5 + (ROD - 0.5) / 2], rotate: [Math.PI / 2, 0, 0] }),
+  ...[-0.3, 0.3, 0.5, 1.05, 1.55].map((z, i) => part(new CylinderGeometry(0.036 - i * 0.004, 0.036 - i * 0.004, 0.035, 6), palette.trunkDark, { at: [0, -0.64, z], rotate: [Math.PI / 2, 0, 0] })),
+]);
+/** Zwinięta sieć zwisa z dłoni wzdłuż z, a na dole ma kamienie. */
+export const createNetBundle = (): BufferGeometry => {
+  // Fałdy: co drugi bok jest wciągnięty do środka.
+  const pleats = (from: number, to: number, wide: number, narrow: number, color: number) => {
+    const long = to - from, cloth = new CylinderGeometry(wide, narrow, long, 12, 1), spots = cloth.getAttribute("position");
+    for (let i = 0; i < spots.count; i++) {
+      const x = spots.getX(i), z = spots.getZ(i), fold = Math.round((Math.atan2(x, z) / (Math.PI * 2)) * 12) % 2 ? 0.62 : 1;
+      spots.setX(i, x * fold);
+      spots.setZ(i, z * fold);
+    }
+    return part(cloth, color, { at: [0, -0.64, from + long / 2], rotate: [Math.PI / 2, 0, 0] });
+  };
+  return merge([
+    pleats(-0.06, 0.05, 0.05, 0.075, palette.hat), pleats(0.05, 0.22, 0.12, 0.05, palette.sail), pleats(0.22, 0.27, 0.135, 0.12, palette.hat), pleats(0.27, 0.44, 0.17, 0.135, palette.sail), pleats(0.44, 0.49, 0.18, 0.17, palette.hat), pleats(0.49, 0.62, 0.2, 0.18, palette.sail),
+    ...[0, 1, 2, 3, 4, 5].map((i) => { const a = (i / 6) * Math.PI * 2; return part(new IcosahedronGeometry(0.042, 0), palette.rockDark, { at: [Math.cos(a) * 0.17, -0.64 + Math.sin(a) * 0.17, 0.64] }); }),
+  ]);
+};
 /** Piła: zwężająca się blacha z zębami i drewniana rękojeść. */
 export const createSaw = (): BufferGeometry => {
   const blade = new BoxGeometry(0.014, 0.17, 0.72).translate(0, -0.66, 0.5), spots = blade.getAttribute("position");

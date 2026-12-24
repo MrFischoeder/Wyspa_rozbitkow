@@ -19,6 +19,6 @@ export const patterns: Partial<Record<RecipeId, string | readonly string[]>> = {
   lamp: ".a./bcb/.d.", pump: "bab/ccc", tower: "afa/bcb/ded", radio: "cac/bdb/eee",
   strongChest: "aca/b.b/aca", bunk: "bbb/aca", backpack: "bab/aaa", basket: "a.a/aba", cellar: "ccc/aba/aaa", granary: "ddd/aca/b.b", woodshed: "ddd/bcb/aaa", chest: "aba/a.a",
   woodBarrel: "aba/aca/aba", metalBarrel: "bab/a.a",
-  snare: ".a./b.b", pit: "aba/bab", cage: "aba/bab", net: "bab/aaa", palisade: "aba", gate: "aba/.c.", spikes: "a.a/.b./a.a", watchtower: "bbb/aca/a.a", bell: "bcb/.a.",
+  castNet: "aaa/b.b", snare: ".a./b.b", pit: "aba/bab", cage: "aba/bab", net: "bab/aaa", palisade: "aba", gate: "aba/.c.", spikes: "a.a/.b./a.a", watchtower: "bbb/aca/a.a", bell: "bcb/.a.",
   smokedFish: "a/b", smokedMeat: "aa/bb", cornBread: "aa/b.", roast: "ab/ba", driedFruit: "aa", saltedFish: "aba", saltedMeat: "aba", pickles: ".b./a.a/.c.",
 };

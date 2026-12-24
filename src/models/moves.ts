@@ -66,9 +66,10 @@ export function along(track: Track, time: number): Pose {
   return between(a, b, fast ? t * t : eased(t));
 }
 
-type Kind = "small" | "axe" | "club" | "sledge" | "spear" | "bow" | "gun" | "torch" | "flashlight";
+type Kind = "rod" | "net" | "small" | "axe" | "club" | "sledge" | "spear" | "bow" | "gun" | "torch" | "flashlight";
 const kinds: Record<string, Kind> = {
   axe: "axe", knife: "small", stone: "small", stick: "small", obsidianClub: "club", sledge: "sledge", spear: "spear", harpoon: "spear",
+  fishingRod: "rod", castNet: "net",
   bow: "bow", crossbow: "gun", speargun: "gun", torch: "torch", flashlight: "flashlight",
 };
 /** Łuk trzyma się w lewej ręce, bo prawa ciągnie cięciwę. Światło też, żeby prawa była wolna. */
@@ -108,6 +109,20 @@ const carries: Record<Kind, { stand: Pose; walk: Pose; run: Pose; sway: readonly
     walk: { grip: [-0.4, 1.12, 0.22], shaft: [0.04, 0.9, 0.42], face: [0, -0.4, 0.9] },
     run: { grip: [-0.36, 1.04, 0.08], shaft: [0.1, 0.4, 0.92], face: [0, -0.92, 0.4], lean: 0.08 },
     sway: [0.2, 0.55],
+  },
+  // Wędka leży na ramieniu, a w biegu patrzy szczytówką do przodu.
+  rod: {
+    stand: { grip: [-0.32, 1.16, 0.24], shaft: [-0.2, 0.86, -0.5], face: [0, 0.5, 0.86] },
+    walk: { grip: [-0.32, 1.18, 0.26], shaft: [-0.2, 0.74, -0.66], face: [0, 0.66, 0.74] },
+    run: { grip: [-0.36, 1.02, 0.1], shaft: [0.08, 0.35, 0.94], face: [0, -0.94, 0.35], lean: 0.06 },
+    sway: [0.15, 0.4],
+  },
+  // Zwinięta sieć zwisa z dłoni.
+  net: {
+    stand: { grip: [-0.36, 1.06, 0.12], shaft: [0, -1, 0.04], face: [0, 0.04, 1] },
+    walk: { grip: [-0.36, 1.08, 0.14], shaft: [0, -1, 0.02], face: [0, 0.02, 1] },
+    run: { grip: [-0.34, 1.2, 0.22], shaft: [0, -1, -0.2], face: [0, -0.2, 1], lean: 0.05 },
+    sway: [0.5, 0.5],
   },
   bow: {
     stand: { grip: [0.36, 1, 0.12], shaft: [0.1, 0.55, 0.85], face: [0.2, -0.85, 0.55] },
@@ -263,15 +278,66 @@ const digging: Track = [
   [0.78, { grip: [-0.12, 1.2, 0.26], shaft: [0.95, 0.1, 0.35], face: [0.3, 0.5, 0.8], choke: -0.16, second: [0.4, 0], twist: 0.9, lean: 0.14, feet: READY, drop: 0.06 }],
   [1, { grip: [-0.12, 1.32, 0.18], shaft: [0.05, -0.9, 0.45], face: [0, 0.45, 0.9], choke: -0.16, second: [0.42, 0], lean: 0.22, feet: READY, drop: 0.08 }],
 ];
+/** Wciąganie liny ręka za ręką: jedna dłoń ciągnie do biodra, a druga sięga po dalszy kawałek. */
+const roping: Track = [
+  [0, { grip: [-0.08, 1.12, 0.64], free: [0.24, 1.02, 0.12], twist: 0.3, lean: 0.24, feet: READY, drop: 0.12, fist: true }],
+  [0.22, { grip: [-0.12, 1.08, 0.46], free: [0.16, 1.24, 0.34], twist: 0.05, lean: 0.12, feet: READY, drop: 0.13, fist: true }],
+  [0.5, { grip: [-0.24, 1.02, 0.12], free: [0.08, 1.12, 0.64], twist: -0.3, lean: 0.24, feet: READY, drop: 0.12, fist: true }],
+  [0.72, { grip: [-0.16, 1.24, 0.34], free: [0.12, 1.08, 0.46], twist: -0.05, lean: 0.12, feet: READY, drop: 0.13, fist: true }],
+  [1, { grip: [-0.08, 1.12, 0.64], free: [0.24, 1.02, 0.12], twist: 0.3, lean: 0.24, feet: READY, drop: 0.12, fist: true }],
+];
 /** Praca narzędziem i to, ile sekund trwa jeden ruch: rąbanie drzewa, łupanie na pieńku, przybijanie, piłowanie, kilof, młot i łopata. */
 const jobs = {
   axe: { track: felling, seconds: 0.95 }, split: { track: overhead(1.02, 0.12, 0.14, 0.16), seconds: 1.25 }, hammer: { track: hammering, seconds: 0.62 }, saw: { track: sawing, seconds: 0.85 },
-  pickaxe: { track: overhead(0.92, 0.5, 0.2, 0.06), seconds: 1.1 }, sledge: { track: overhead(0.95, 0.4, 0.2, 0.14), seconds: 1.25 }, shovel: { track: digging, seconds: 1.7 },
+  pickaxe: { track: overhead(0.92, 0.5, 0.2, 0.06), seconds: 1.1 }, sledge: { track: overhead(0.95, 0.4, 0.2, 0.14), seconds: 1.25 }, shovel: { track: digging, seconds: 1.7 }, haul: { track: roping, seconds: 1.3 },
 };
 export type Job = keyof typeof jobs;
 export const isJob = (id: string): id is Job => Object.hasOwn(jobs, id);
 export const jobTime = (job: Job): number => jobs[job].seconds;
-export const working = (job: Job, progress: number): Move => ({ ...along(jobs[job].track, progress), hand: 0, firm: true, sway: 0 });
+export const working = (job: Job, progress: number): Move => ({ ...along(jobs[job].track, progress), hand: 0, firm: true, sway: 0, ...(job === "haul" && { fist: true as const }) });
+
+/** Wędka czeka w obu rękach. */
+const WATCH: Pose = { grip: [-0.13, 1.12, 0.36], shaft: [0.02, 0.5, 0.88], face: [0, -0.88, 0.5], second: [-0.24, 0], lean: 0.05, feet: READY, drop: 0.05 };
+/** Zarzucenie wędki: zamach za ramię, wymach znad głowy i opuszczenie szczytówki. */
+const casting: Track = [
+  [0, WATCH],
+  [0.38, { grip: [-0.26, 1.66, 0.04], shaft: [-0.12, 0.5, -0.86], face: [0, 0.86, 0.5], second: [-0.24, 0], twist: -0.4, lean: -0.14, feet: READY, drop: 0.04 }],
+  [0.54, { grip: [-0.12, 1.56, 0.44], shaft: [0, 0.8, 0.6], face: [0, -0.6, 0.8], second: [-0.24, 0], twist: 0.05, lean: 0.12, feet: LUNGE, drop: 0.08 }, "fast"],
+  [0.68, { grip: [-0.1, 1.28, 0.52], shaft: [0, 0.18, 1], face: [0, -1, 0.18], second: [-0.24, 0], twist: 0.15, lean: 0.22, feet: LUNGE, drop: 0.1 }],
+  [1, WATCH],
+];
+const NET: Pose = { grip: [-0.28, 1.2, 0.24], shaft: [0, -1, 0.05], face: [0, 0.05, 1], free: [0.06, 0.98, 0.34], twist: -0.15, lean: 0.12, feet: READY, drop: 0.1 };
+/** Rzut siecią: cały tułów skręca się do tyłu, a potem ręce otwierają się i sieć leci, obracając się. */
+const tossing: Track = [
+  [0, NET],
+  [0.42, { grip: [-0.5, 1.12, -0.06], shaft: [-0.3, -1, -0.2], face: [0, -0.2, 1], free: [-0.12, 1.06, 0.36], twist: -0.95, lean: 0.12, feet: READY, drop: 0.16 }],
+  [0.58, { grip: [-0.06, 1.5, 0.6], shaft: [0.1, -0.3, 0.9], face: [0, 0.9, 0.3], free: [0.42, 1.46, 0.42], twist: 0.45, lean: 0.14, feet: LUNGE, drop: 0.08, open: true }, "fast"],
+  [0.78, { grip: [-0.14, 1.46, 0.62], free: [0.5, 1.4, 0.3], twist: 0.6, lean: 0.16, feet: LUNGE, drop: 0.08, open: true }],
+  [1, { grip: [-0.08, 1.12, 0.62], free: [0.2, 1.05, 0.3], twist: 0.2, lean: 0.2, feet: READY, drop: 0.1, fist: true }],
+];
+/** Od której części rzutu spławik i sieć lecą same. */
+export const RELEASE = 0.56;
+/** Łowienie. `time` to sekundy od początku etapu, `progress` jego część od 0 do 1, a `pull` i `tug` mówią, czy ciągnie gracz i czy ciągnie ryba. */
+export function fishingWith(tool: "fishingRod" | "castNet", phase: string, time: number, progress: number, pull: number, tug: number): Move {
+  const base = { hand: 0, firm: true, sway: 0 } as const;
+  if (tool === "castNet") {
+    if (phase === "cast") return { ...base, ...along(tossing, progress) };
+    if (phase === "haul") return { ...base, ...along(roping, (time / jobs.haul.seconds) % 1), fist: true };
+    const swing = Math.sin(time * 2.2);
+    return { ...base, ...NET, grip: [-0.28 - swing * 0.03, 1.2, 0.24 + swing * 0.05], twist: -0.15 + swing * 0.1 };
+  }
+  if (phase === "cast") return { ...base, ...along(casting, progress) };
+  if (phase === "land") return { ...base, ...between(WATCH, { grip: [-0.2, 1.24, 0.3], shaft: [-0.04, 1, 0.18], face: [0, -0.18, 1], free: [0.16, 1.36, 0.56], lean: -0.06, feet: READY, drop: 0.04 }, eased(Math.min(1, progress * 1.6))) };
+  if (phase !== "reel") {
+    const calm = Math.sin(time * 1.4) * 0.03, nibble = phase === "bite" ? Math.max(0, Math.sin(time * 16)) * 0.16 : 0;
+    return { ...base, ...WATCH, shaft: [0.02, 0.5 + calm - nibble, 0.88] };
+  }
+  // Holowanie: szczytówka idzie powoli w górę razem z tułowiem, a potem opada po żyłkę. Gdy ryba szarpie, wędka ugina się do wody.
+  const pump = (0.5 - Math.cos(time * 3.4) * 0.5) * pull * (1 - tug), shake = tug * Math.sin(time * 19) * 0.05;
+  const up: Pose = { grip: [-0.12, 1.3, 0.26], shaft: [0.02, 0.92, 0.36], face: [0, -0.36, 0.92], second: [-0.24, 0], lean: -0.2, feet: LUNGE, drop: 0.12 };
+  const down: Pose = { grip: [-0.1 + shake, 1.16, 0.48], shaft: [shake * 2, 0.24, 0.97], face: [0, -0.97, 0.24], second: [-0.24, 0], lean: 0.2, twist: shake, feet: LUNGE, drop: 0.14 };
+  return { ...base, ...between(between(WATCH, up, pump), down, tug) };
+}
 
 // Pływanie. Postać leży w wodzie, więc w jej układzie przód to -z do nieba i +z do dna, a y w górę to kierunek płynięcia.
 /** Płynna pętla przez kolejne miejsca, bez zatrzymywania się w żadnym z nich. */

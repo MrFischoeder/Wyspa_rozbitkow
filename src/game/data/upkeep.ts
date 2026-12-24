@@ -21,7 +21,7 @@ export const edged: ReadonlySet<ItemId> = new Set(["axe", "knife", "spear", "har
 
 /** Materiały na jedną naprawę. Zwykle około połowy tego, co na nową rzecz. */
 export const mends: Partial<Record<ItemId, Needs>> = {
-  axe: { stick: 1, twine: 1 }, hammer: { stick: 1, twine: 1 }, knife: { blade: 1 }, fishingRod: { twine: 1 }, shovel: { stick: 1, twine: 1 }, sledge: { metal: 1 }, pickaxe: { stick: 1, blade: 1 },
+  axe: { stick: 1, twine: 1 }, hammer: { stick: 1, twine: 1 }, knife: { blade: 1 }, fishingRod: { twine: 1 }, castNet: { twine: 2 }, shovel: { stick: 1, twine: 1 }, sledge: { metal: 1 }, pickaxe: { stick: 1, blade: 1 },
   spear: { stick: 1, twine: 1 }, harpoon: { stick: 1, rope: 1 }, bow: { twine: 1 }, crossbow: { twine: 1, stick: 1 }, speargun: { rope: 1, resin: 1 },
   barkArmor: { bark: 2 }, hideArmor: { hide: 1 }, hideCap: { twine: 1 }, plateArmor: { sheet: 1 }, helmet: { sheet: 1 },
   obsidianClub: { obsidianBlade: 1, resin: 1 },

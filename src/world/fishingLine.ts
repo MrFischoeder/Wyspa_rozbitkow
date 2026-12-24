@@ -1,33 +1,44 @@
-import { BufferAttribute, BufferGeometry, Group, IcosahedronGeometry, Line, LineBasicMaterial, Mesh, MeshLambertMaterial, CylinderGeometry, Vector3 } from "three";
+import { BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Line, LineBasicMaterial, Mesh, MeshBasicMaterial, MeshLambertMaterial, TorusGeometry } from "three";
 import { merge, part } from "../models/mesh";
 import { palette } from "./palette";
 
-interface Spot { x: number; y: number; z: number }
-const ROD = 2.3;
+export interface Spot { x: number; y: number; z: number }
+const BENDS = 9;
 
-/** Wędka, żyłka i spławik. */
+/** Żyłka ze spławikiem, ryba na haczyku i sieć na linie. Wędkę i zwiniętą sieć trzyma postać (`objects.ts`). */
 export function createFishingLine() {
-  const object = new Group(), solid = new MeshLambertMaterial({ vertexColors: true, flatShading: true }), up = new Vector3(0, 1, 0), lean = new Vector3();
-  const rod = new Mesh(part(new CylinderGeometry(0.012, 0.035, ROD, 5), palette.trunkDark, { at: [0, ROD / 2, 0] }), solid);
-  const float = new Mesh(merge([part(new IcosahedronGeometry(0.13, 1), palette.flag, { at: [0, 0.05, 0] }), part(new IcosahedronGeometry(0.12, 1), palette.sail, { at: [0, -0.03, 0] }), part(new CylinderGeometry(0.02, 0.02, 0.3, 4), palette.sail, { at: [0, 0.2, 0] })]), solid);
-  const points = new BufferAttribute(new Float32Array(9), 3), geometry = new BufferGeometry().setAttribute("position", points), line = new Line(geometry, new LineBasicMaterial({ color: palette.foam }));
-  rod.castShadow = true;
+  const object = new Group(), solid = new MeshLambertMaterial({ vertexColors: true, flatShading: true }), solidMesh = (...parts: BufferGeometry[]) => new Mesh(merge(parts), solid);
+  const float = solidMesh(part(new IcosahedronGeometry(0.13, 1), palette.flag, { at: [0, 0.05, 0] }), part(new IcosahedronGeometry(0.12, 1), palette.sail, { at: [0, -0.03, 0] }), part(new CylinderGeometry(0.02, 0.02, 0.3, 4), palette.sail, { at: [0, 0.2, 0] }));
+  // Ryba wisi pyskiem do góry.
+  const catchOf = (at: [number, number, number], turn: number) => [part(new IcosahedronGeometry(0.13, 1), palette.sharkBelly, { at, scale: [0.45, 1.7, 0.85], rotate: [0, 0, turn] }), part(new ConeGeometry(0.1, 0.16, 4), palette.shark, { at: [at[0], at[1] - 0.25, at[2]], scale: [0.4, 1, 1], rotate: [0, 0, turn] })];
+  const fish = solidMesh(...catchOf([0, -0.24, 0], 0)), haul = solidMesh(...catchOf([0.2, 0.2, 0.1], 1.2), ...catchOf([-0.16, 0.22, -0.12], -1.4));
+  const net = new Group().add(
+    new Mesh(new ConeGeometry(1, 0.55, 18, 5, true).translate(0, 0.27, 0), new MeshBasicMaterial({ color: palette.sail, wireframe: true })),
+    new Mesh(part(new TorusGeometry(1, 0.045, 4, 18), palette.rock, { rotate: [Math.PI / 2, 0, 0] }), solid),
+  );
+  const points = new BufferAttribute(new Float32Array(BENDS * 3), 3), line = new Line(new BufferGeometry().setAttribute("position", points), new LineBasicMaterial({ color: palette.foam }));
   line.frustumCulled = false;
-  object.add(rod, float, line);
+  object.add(float, fish, haul, net, line);
   object.visible = false;
   return {
     object,
-    set(hand: Spot, way: { x: number; z: number }, to: Spot, strain: number) {
-      // Im mocniej ciągnie ryba, tym niżej schodzi szczytówka.
-      lean.set(way.x * (0.75 + strain * 0.5), 1, way.z * (0.75 + strain * 0.5)).normalize();
-      rod.position.set(hand.x, hand.y, hand.z);
-      rod.quaternion.setFromUnitVectors(up, lean);
-      const tip = { x: hand.x + lean.x * ROD, y: hand.y + lean.y * ROD, z: hand.z + lean.z * ROD }, sag = strain > 0 ? 0 : 0.35;
-      points.setXYZ(0, tip.x, tip.y, tip.z);
-      points.setXYZ(1, (tip.x + to.x) / 2, (tip.y + to.y) / 2 - sag, (tip.z + to.z) / 2);
-      points.setXYZ(2, to.x, to.y + 0.3, to.z);
+    /** `sag` to zwis żyłki w metrach. Sieć ma promień `wide`, a `full` pokazuje w niej ryby. */
+    set({ from, to, sag, end, wide = 0, full = false }: { from: Spot; to: Spot; sag: number; end: "float" | "fish" | "net" | "rope"; wide?: number; full?: boolean }) {
+      object.visible = true;
+      float.visible = end === "float";
+      fish.visible = end === "fish";
+      net.visible = end === "net";
+      haul.visible = net.visible && full;
+      const top = { x: to.x, y: to.y + (end === "float" ? 0.3 : end === "net" ? 0.5 * Math.min(1, 0.35 + wide * 0.4) : 0), z: to.z };
+      for (let i = 0; i < BENDS; i++) {
+        const t = i / (BENDS - 1);
+        points.setXYZ(i, from.x + (top.x - from.x) * t, from.y + (top.y - from.y) * t - Math.sin(t * Math.PI) * sag, from.z + (top.z - from.z) * t);
+      }
       points.needsUpdate = true;
-      float.position.set(to.x, to.y, to.z);
+      for (const one of [float, fish, net, haul]) one.position.set(to.x, to.y, to.z);
+      // Im węższa sieć, tym wyższa: zwinięta zwisa jak worek.
+      net.scale.set(wide, Math.min(1.6, 1.7 - wide * 0.55), wide);
     },
+    hide() { object.visible = false; },
   };
 }
