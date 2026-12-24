@@ -13,6 +13,7 @@ import { hazards, type HazardKind } from "./data/hazards";
 import { shooters } from "./data/ranged";
 import { items, type ItemId } from "./data/items";
 import { gatherNodes, type NodeKind } from "./data/nodes";
+import { SPROUTS, type Roamer } from "./tides";
 import { buildings, recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { AT_ONCE, craftWear, inBulk, planCraft } from "./crafting";
 import { needsList } from "./parts";
@@ -120,7 +121,7 @@ const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampf
 
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
-  const { work, effort, gives, min, max, chance: percent, regrowDays, needs, orNeeds, spills, extra, all, leaves, key: lock, hint, page, heart } = gatherNodes[node.kind];
+  const { work, effort, gives, min, max, chance: percent, regrowDays, roams, needs, orNeeds, spills, extra, all, leaves, key: lock, hint, page, heart } = gatherNodes[node.kind];
   return takeTurn(state, { work, effort, underwater: true }, (turn) => {
     const key = keyOf(state, node), taken = turn.state.gathered[key] ?? [];
     if (taken.includes(node.id)) return "alreadyGathered";
@@ -191,8 +192,11 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     // Znaleziona latarka ma w środku świeżą baterię.
     if (itemId === "flashlight") turn.state.charge = LIGHT.battery;
     turn.state.gathered[key] = [...taken, node.id];
-    if (regrowDays !== undefined) turn.state.regrowing.push({ zone: key, id: node.id, day: turn.state.day + regrowDays });
-    turn.events.push({ type: "itemFound", itemId, quantity, ...(regrowDays !== undefined && { regrowDays }) });
+    if (roams) {
+      turn.state.sprouts = turn.state.sprouts.filter((one) => one.zone !== key || one.id !== node.id);
+      turn.state.regrowing.push({ zone: key, id: node.id, day: turn.state.day + regrowDays! + randomInt(turn, 0, SPROUTS.late), kind: node.kind as Roamer });
+    } else if (regrowDays !== undefined) turn.state.regrowing.push({ zone: key, id: node.id, day: turn.state.day + regrowDays });
+    turn.events.push({ type: "itemFound", itemId, quantity, ...(regrowDays !== undefined && { regrowDays }), ...(roams && { roams }) });
   });
 }
 

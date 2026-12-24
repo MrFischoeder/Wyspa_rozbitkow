@@ -11,7 +11,7 @@ import { byLamp, flow, runPumps } from "./power";
 import type { GameState } from "./state";
 import { stirRaid } from "./raid";
 import { springTraps } from "./trapping";
-import { dropFinds, isBrewing, planStorm } from "./tides";
+import { dropFinds, FINDS, isBrewing, planStorm, SPROUTS } from "./tides";
 import { nextWeather } from "./weather";
 
 // To, co przychodzi z porą doby: zwierzęta w nocy i nowy dzień o świcie.
@@ -110,8 +110,16 @@ function regrow(turn: TurnResult): void {
   const { state } = turn, ready = state.regrowing.filter(({ day }) => day <= state.day);
   if (ready.length === 0) return;
   state.regrowing = state.regrowing.filter(({ day }) => day > state.day);
-  for (const { zone, id } of ready) state.gathered[zone] = (state.gathered[zone] ?? []).filter((taken) => taken !== id);
-  turn.events.push({ type: "foodRegrown", zones: [...new Set(ready.map(({ zone }) => zone))] });
+  // Liany i bambusy pojawiają się gdzie indziej, a miejsce po ściętych zostaje puste.
+  for (const { zone, kind } of ready) if (kind) {
+    const id = FINDS.sprouts + (state.sprouted++ % SPROUTS.ids);
+    state.sprouts.push({ zone, id, kind });
+    state.gathered[zone] = (state.gathered[zone] ?? []).filter((taken) => taken !== id);
+  }
+  const same = ready.filter(({ kind }) => !kind);
+  if (same.length === 0) return;
+  for (const { zone, id } of same) state.gathered[zone] = (state.gathered[zone] ?? []).filter((taken) => taken !== id);
+  turn.events.push({ type: "foodRegrown", zones: [...new Set(same.map(({ zone }) => zone))] });
 }
 
 /** Świt: koniec burzy minionej nocy, nowa pogoda, zepsute i odrośnięte jedzenie. */

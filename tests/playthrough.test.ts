@@ -37,9 +37,9 @@ const loot = (list: readonly FieldItem[]) => list.map((o) => ({ ...o, id: idInZo
 const world = fixed.map(loot);
 /** Rzeczy z heksu razem z tym, co przyniosła ostatnia burza, i z kokosami, które spadły do tego dnia. */
 const washedUp = new Map<string, (FieldItem & { kind: NodeKind })[]>();
-const lying = (zone: number, { storms, day }: GameState) => {
-  const key = `${zone}|${storms}|${day}`;
-  if (!washedUp.has(key)) washedUp.set(key, [...world[zone]!, ...loot(findsOn(isles, zone, fixed[zone]!, { storms, day }))]);
+const lying = (zone: number, { storms, day, sprouts }: GameState) => {
+  const key = `${zone}|${storms}|${day}|${sprouts.map(({ id }) => id)}`;
+  if (!washedUp.has(key)) washedUp.set(key, [...world[zone]!, ...loot(findsOn(isles, zone, fixed[zone]!, { storms, day, sprouts }))]);
   return washedUp.get(key)!;
 };
 
