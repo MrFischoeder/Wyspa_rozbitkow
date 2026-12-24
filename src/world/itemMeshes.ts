@@ -1,7 +1,7 @@
 import { createCamp, createHeartSafe, createLetter, createOldBook, createReport, createSeismograph, createStationLog, createStoryCase, createTablet } from "../models/story";
 import { createCableDrum, createKeyStand, createNest } from "../models/machines";
 import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
-import { createBoulder, createChest, createClayPit, createCoconut, createDriftwood, createStickPile, createFishSchool, createRock, createFarRock, createFarSpire, createClam, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
+import { createBoulder, createChest, createClayPit, createCoconut, createDriftwood, createStickPile, createFishSchool, createRock, createFarRock, createFarSpire, createClam, createShell, createSpire, createStone, createWreck } from "../models/objects";
 import { createBamboo, createCornPlant, createPotatoPlant, createBananaPlant, createMangoTree, createPineapple, createBerryBush, createBush, createFallenPalm, createReeds, createResinStump, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createFiberPlant, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
 import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon, createCaveMouth, createBatteryBox, createCrate, createDartTrap, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createUrn } from "../models/sites";
 import { createConsole, createWiring, createWreckPanel, createWreckRadio, createFuelCan, createFuelDrum, createOilSeep, createWashedCan, createWreckEngine, createPlating, createScrapPile, createToolbox, createContainer, createFreighter, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
@@ -17,6 +17,7 @@ import { PALMS } from "./finds";
 import { treeKinds } from "../game/data/nodes";
 import { createAcacia, createDeadTree, createFarAcacia, createFarDeadTree, createFarMangrove, createFarMushroom, createFarPine, createGiantMushroom, createGlowcap, createMangrove, createObsidianRock, createOreVein, createPine, createVent } from "../models/biomes";
 import { createMoai, createTiki } from "../models/statues";
+import { createHangingSnake, createSnake } from "../models/snakes";
 import { palette } from "./palette";
 
 export interface Model { near: BufferGeometry; far?: BufferGeometry; /** Dalej niż tyle metrów rzecz znika. */ range: number; /** Jeszcze prostszy, na horyzont. */ distant?: BufferGeometry; /** Do tylu metrów widać pełny model, zamiast `NEAR`. */ close?: number }
@@ -86,6 +87,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   vine: () => [{ near: createVine(VINE_ARM), range: 85 }],
   fish: () => [{ near: createFishSchool({ seed: 16 }), range: 110 }],
   snake: () => [{ near: createSnake(), range: 60 }],
+  treeSnake: () => [{ near: createHangingSnake(VINE_ARM), range: 90 }],
   flowers: () => [{ near: createFlowers({ seed: 9 }), range: 50 }],
   // Brzeg jeziorka to samo miejsce do picia, bez modelu.
   water: () => [],

@@ -48,6 +48,10 @@ Rzeczy, których jest dużo, składają się losowo z kilku części, a nie z dz
 
 Cienkich i pasiastych rzeczy (liście, trawa, węże) narzędzie nie uprości bez szkody. Wtedy projekt z Meshy jest wzorem, a siatkę o tych samych kształtach i kolorach robi krótka funkcja w `src/models`.
 
+## Węże i inne wzorzyste zwierzęta
+
+Paski i łuski giną przy upraszczaniu siatki. Dlatego według projektu z Meshy powstaje rurka z kodu (`src/models/snakes.ts`), w której każdy odcinek ciała ma jeden kolor. Kolory bierz z projektu.
+
 ## Ludzie
 
 - **Surowo i dorośle.** Prawdziwe proporcje ciała, normalna głowa i dłonie, twarde twarze, zmęczenie i blizny. Nic dziecinnego ani bajkowego.

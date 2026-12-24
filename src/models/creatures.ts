@@ -4,16 +4,17 @@ import { palette as c } from "../world/palette";
 import { boarBody, pantherBody } from "./animals";
 import { merge, part, type Placement } from "./mesh";
 import { createShark } from "./sea";
+import { createCrawlingSnake } from "./snakes";
 
 // Każde stworzenie to jedna siatka zwrócona w stronę +z. Atrybut `limb` mówi, wokół czego i jak mocno macha dana część,
 // więc nogi i skrzydła rusza karta graficzna, a cały gatunek rysuje się za jednym razem. `glow` to świecenie w ciemności.
 
 type V3 = [number, number, number];
-/** Oś 0: noga albo ręka, obraca się wokół wysokości `a` i głębokości `b`. Oś 1: skrzydło, wokół `a` w bok i wysokości `b`. */
-interface Motion { a?: number; b?: number; swing?: number; wing?: boolean; glow?: number }
-function moving(geometry: BufferGeometry, { a = 0, b = 0, swing = 0, wing = false, glow = 0 }: Motion = {}): BufferGeometry {
+/** `wave` to ciało węża, po którym biegnie fala szeroka na `swing`. Oś 0: noga albo ręka, obraca się wokół wysokości `a` i głębokości `b`. Oś 1: skrzydło, wokół `a` w bok i wysokości `b`. */
+interface Motion { a?: number; b?: number; swing?: number; wing?: boolean; wave?: boolean; glow?: number }
+function moving(geometry: BufferGeometry, { a = 0, b = 0, swing = 0, wing = false, wave = false, glow = 0 }: Motion = {}): BufferGeometry {
   const { count } = geometry.getAttribute("position"), limb = new Float32Array(count * 4), shine = new Float32Array(count).fill(glow);
-  for (let i = 0; i < count; i++) limb.set([a, b, swing, wing ? 1 : 0], i * 4);
+  for (let i = 0; i < count; i++) limb.set([a, b, swing, wave ? 2 : wing ? 1 : 0], i * 4);
   geometry.setAttribute("limb", new BufferAttribute(limb, 4));
   geometry.setAttribute("glow", new BufferAttribute(shine, 1));
   return geometry;
@@ -184,6 +185,7 @@ function islander(who: "man" | "woman" | "warrior" | "chief" | "raider" | "brute
 
 export const creatureModels: Record<CreatureId, () => BufferGeometry> = {
   wildBoar: boar, jaguar, crocodile: () => reptile(c.crocodile, c.crocodileLight, true), monitor: () => reptile(c.monitor, c.monitorLight, false),
+  viper: () => moving(createCrawlingSnake(), { swing: 0.13, wave: true }),
   crab, turtle, parrot, capybara, monkey, skeleton, zombie, mummy, bat, giantSpider,
   villager: () => islander("man"), villagerWoman: () => islander("woman"), warrior: () => islander("warrior"), chief: () => islander("chief"), cannibal: () => islander("raider"), cannibalBrute: () => islander("brute"),
   reefShark: () => moving(createShark()), dolphin, manta, seaTurtle,

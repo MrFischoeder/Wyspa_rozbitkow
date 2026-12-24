@@ -4,6 +4,8 @@ import { meshy, trianglesOf, type MeshyId } from "../src/models/meshy";
 import { meshyData } from "../src/models/meshyData";
 import { createFallenPalm, createFarPalm, createGrass, createSprig, createPalm, createBough, createJungleTree, createMahogany, createPalmLeaf, createVine } from "../src/models/plants";
 import { createBoulder, createFarRock, createFarSpire, createLump, createRock, createSpire, createStone } from "../src/models/objects";
+import { createCrawlingSnake, createHangingSnake, createSnake, SNAKE_HANGS } from "../src/models/snakes";
+import { worldOf } from "./world";
 import { lumpsOf, MEADOW, sprigsOf } from "../src/world/boughs";
 import { PALMS } from "../src/world/finds";
 
@@ -71,4 +73,11 @@ it("wokół każdej kępy rośnie inny płat trawy, który nie rozłazi się dal
   expect(new Set(patches.map((one) => JSON.stringify(one))).size).toBe(200);
   for (const patch of patches) { expect(patch.length).toBeGreaterThanOrEqual(5); expect(patch.length).toBeLessThanOrEqual(11); }
   for (const { x, z } of patches.flat()) expect(Math.hypot(x, z)).toBeLessThanOrEqual(MEADOW);
+});
+it("węże są lekkie, a wiszące zwisają na wysokości twarzy z prawdziwych drzew", () => {
+  for (const geometry of [createSnake(), createCrawlingSnake(), createHangingSnake(1.7)]) expect(geometry.getAttribute("position").count / 3).toBeLessThanOrEqual(360);
+  expect(SNAKE_HANGS).toBeGreaterThan(1.4);
+  const items = worldOf(7).itemsOf(1), hung = items.filter((o) => o.kind === "treeSnake");
+  expect(hung.length).toBeGreaterThan(5);
+  for (const one of hung) expect(items.some((o) => o.kind === "tree" && Math.hypot(o.x - one.x, o.z - one.z) < 2.6)).toBe(true);
 });

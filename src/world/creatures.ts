@@ -1,5 +1,5 @@
 import { RUN } from "../game/data/balance";
-import { CROCODILES, creatures, dwellers, FIGHT, habitats, JAGUARS, nesting, SNEAK, type CreatureId } from "../game/data/creatures";
+import { CROCODILES, creatures, dwellers, FIGHT, habitats, JAGUARS, nesting, SNEAK, VIPERS, type CreatureId } from "../game/data/creatures";
 import { zoneAt } from "../game/data/zones";
 import { createRng } from "../game/rng";
 import type { Position } from "../game/state";
@@ -321,6 +321,8 @@ export function spawnLand(land: Land, zone: number): Spawn[] {
   const village = field.stations.find((ruin) => ruin.kind === "village");
   if (village) people.forEach(({ kind }, person) => { const bed = bedOf(person); spawns.push({ id: spawns.length, kind, zone, person, ...village.toWorld(bed.x, bed.z) }); });
   if (village) captives.forEach(({ kind }, captive) => { const at = penSpot(captive); spawns.push({ id: spawns.length, kind, zone, captive, ...village.toWorld(at.x, at.z) }); });
+  // Żmije doszły później, więc są na samym końcu, żeby inne stworzenia zachowały numery.
+  if (!field.wrecked && !village) for (let n = 0; n < (VIPERS[biome] ?? 0); n++) group("viper", 1, [18, 1000]);
   return spawns;
 }
 

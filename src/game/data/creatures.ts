@@ -15,7 +15,9 @@ export type CreatureId =
   // Tubylcy z osady. Kto nie ma `threat`, ten nie walczy, tylko się chowa.
   | "villager" | "villagerWoman" | "warrior" | "chief"
   // Kanibale z długich łodzi. Pojawiają się tylko podczas najazdu (`raid.ts`).
-  | "cannibal" | "cannibalBrute";
+  | "cannibal" | "cannibalBrute"
+  // Pełzający wąż. Zwinięte i wiszące na drzewach to zagrożenia z `hazards.ts`.
+  | "viper";
 
 /** To, co mają tylko stworzenia, które atakują gracza. */
 export interface Threat {
@@ -67,6 +69,7 @@ export const creatures: Record<CreatureId, Creature> = {
   jaguar: { name: "Jaguar", icon: "🐆", pace: 1.1, threat: { health: 85, minDamage: 12, maxDamage: 20, sight: 13, view: 1.5, hearing: 9, habit: "Widzi szeroko i daleko. Podchodź tylko od tyłu.", chase: 5.4, stamina: 6, reach: 2.5, message: "Jaguar rzucił się na ciebie!", loot: [{ id: "meat", chance: 100 }, { id: "hide", chance: 100 }], returnDays: 25 } },
   crocodile: { name: "Krokodyl", icon: "🐊", pace: 0.5, threat: { health: 110, minDamage: 14, maxDamage: 24, sight: 8, view: 3.2, hearing: 4, habit: "Leży i widzi wszystko dookoła. Obejdź go z daleka.", chase: 3.7, stamina: 5, reach: 3, message: "Krokodyl kłapnął paszczą!", loot: [{ id: "meat", chance: 100 }, { id: "hide", chance: 100 }], returnDays: 25 } },
   monitor: { name: "Waran", icon: "🦎", pace: 0.8, threat: { health: 40, minDamage: 5, maxDamage: 9, sight: 7, view: 1.2, hearing: 6, habit: "Czujny, ale tylko z bliska.", chase: 4.3, stamina: 4, reach: 2.1, message: "Ugryzł cię waran!", loot: [{ id: "meat", chance: 50 }, { id: "hide", chance: 60 }], returnDays: 25 } },
+  viper: { name: "Żmija", icon: "🐍", pace: 0.55, threat: { health: 14, minDamage: 5, maxDamage: 14, sight: 5, view: 1.4, hearing: 6, habit: "Atakuje tylko z bliska i jest wolna. Wystarczy ją obejść.", chase: 2.3, stamina: 3, reach: 1.7, message: "Ukąsiła cię żmija!", loot: [{ id: "hide", chance: 30 }], returnDays: 25 } },
   crab: { name: "Krab", icon: "🦀", pace: 0.7, shy: 3 },
   turtle: { name: "Żółw", icon: "🐢", pace: 0.25 },
   parrot: { name: "Papuga", icon: "🦜", pace: 0.4, shy: 6, flies: true },
@@ -127,6 +130,8 @@ export interface Habitat {
   /** Najmniejsza i największa odległość od brzegu w metrach. */
   shore: readonly [number, number];
 }
+/** Ile żmij pełza po jednym heksie. */
+export const VIPERS: Partial<Record<BiomeId, number>> = { jungle: 6, swamp: 7, savanna: 5, hills: 3 };
 export const habitats: Record<BiomeId, readonly Habitat[]> = {
   beach: [
     { kind: "crab", groups: 9, size: [2, 4], shore: [3, 22] },

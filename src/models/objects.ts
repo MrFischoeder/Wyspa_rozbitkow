@@ -82,18 +82,6 @@ export function createChest(): BufferGeometry {
   ]);
 }
 
-/** Zwinięty wąż w ostrzegawcze pasy: uważny gracz zobaczy go z kilku metrów. */
-export function createSnake(): BufferGeometry {
-  const parts: BufferGeometry[] = [];
-  for (let i = 0; i < 16; i++) {
-    const angle = i * 0.75, r = 0.42 - i * 0.017;
-    parts.push(part(new IcosahedronGeometry(0.12, 0), i % 3 === 2 ? palette.snakeBand : palette.snake, { at: [Math.cos(angle) * r, 0.1 + i * 0.016, Math.sin(angle) * r] }));
-  }
-  parts.push(part(new CylinderGeometry(0.07, 0.1, 0.42, 5), palette.snake, { at: [0, 0.5, 0], rotate: [0.25, 0, 0] }));
-  parts.push(part(new IcosahedronGeometry(0.14, 0), palette.snakeBand, { at: [0, 0.74, 0.12], scale: [0.85, 0.6, 1.4] }));
-  return merge(parts);
-}
-
 /** Kilka ryb tuż pod powierzchnią, z płetwami nad wodą. */
 export function createFishSchool({ seed }: { seed: number }): BufferGeometry {
   const rng = createRng(seed);

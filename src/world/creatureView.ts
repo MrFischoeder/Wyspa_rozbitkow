@@ -18,6 +18,8 @@ function createSkin(): MeshLambertMaterial {
         vGlow = glow; vHurt = gait.z;
         float bend = sin(gait.x) * limb.z * gait.y, co = cos(bend), si = sin(bend);
         if (limb.w < 0.5) { vec2 arm = transformed.yz - limb.xy; transformed.yz = limb.xy + vec2(arm.x * co - arm.y * si, arm.x * si + arm.y * co); }
+        // Wąż: po ciele biegnie fala, najsłabsza przy głowie.
+        else if (limb.w > 1.5) transformed.x += sin(gait.x * 1.6 - transformed.z * 5.0) * limb.z * gait.y * (1.1 - transformed.z * 0.5);
         else { vec2 arm = transformed.xy - limb.xy; transformed.xy = limb.xy + vec2(arm.x * co - arm.y * si, arm.x * si + arm.y * co); }`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying float vGlow;\nvarying float vHurt;")
@@ -96,7 +98,7 @@ export function createCreatureView(): CreatureView {
         if (shade.count < 60 && !dying && !one.level && one.y === undefined) {
           helper.position.set(one.x, ground + 0.06, one.z);
           helper.rotation.set(0, 0, 0);
-          helper.scale.setScalar(kind === "crab" || kind === "parrot" ? 0.5 : kind === "crocodile" ? 1.9 : kind === "wildBoar" || kind === "jaguar" || kind === "giantSpider" ? 1.5 : 1);
+          helper.scale.setScalar(kind === "crab" || kind === "parrot" || kind === "viper" ? 0.5 : kind === "crocodile" ? 1.9 : kind === "wildBoar" || kind === "jaguar" || kind === "giantSpider" ? 1.5 : 1);
           helper.updateMatrix();
           shade.setMatrixAt(shade.count++, helper.matrix);
         }

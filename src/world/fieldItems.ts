@@ -304,9 +304,23 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
     const gauge = gaugeOf(ruin);
     if (gauge) lay("seismograph", gauge, 0.45);
   }
+  // Węże na drzewach dopisujemy na samym końcu. Wiszą tam, gdzie nie ma lian ani innych przeszkód.
+  if (wild) {
+    const trees = items.filter((o) => o.kind === "tree" && insideHex(o, 25)), hung: Point[] = [];
+    for (let tries = 0; tries < 400 && hung.length < TREE_SNAKES && trees.length; tries++) {
+      const tree = trees[Math.floor(rng() * trees.length)]!, turn = rng() * Math.PI * 2, scale = 1 + rng() * 0.2, arm = VINE_ARM * scale;
+      const p = { x: tree.x + Math.sin(turn) * arm, z: tree.z + Math.cos(turn) * arm };
+      if (hung.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 45) || !dry(p) || near(p, 6).some((o) => o !== tree && (o.kind === "vine" || o.site !== undefined || (o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 1.2)))) continue;
+      add("treeSnake", p, scale, 0);
+      items.at(-1)!.turn = turn;
+      hung.push(p);
+    }
+  }
   return items;
 }
 
+/** Tyle węży zwisa z drzew na jednym heksie dżungli. */
+const TREE_SNAKES = 7;
 const ELECTRIC: Record<HulkKind, readonly NodeKind[]> = { plane: ["wiring", "console", "console", "wreckRadio"], ship: ["wiring", "wiring", "console", "wreckPanel"], freighter: ["wiring", "wiring", "console", "wreckPanel"], container: ["wiring", "wreckPanel"] };
 const FUEL: Record<HulkKind, number> = { plane: 1, ship: 3, freighter: 3, container: 1 };
 /** Ile złomu i blach leży przy wraku. */
