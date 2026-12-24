@@ -72,7 +72,7 @@ export type GameEvent =
   | { type: "lightOut" }
   /** Latarka bez baterii. */
   | { type: "flashlightDead" }
-  | { type: "itemFound"; itemId: ItemId; quantity: number; regrowDays?: number }
+  | { type: "itemFound"; itemId: ItemId; quantity: number; regrowDays?: number; /** Nowa wyrośnie gdzie indziej. */ roams?: true }
   | { type: "nothingFound" }
   | { type: "ambushed"; kind: CreatureId }
   | { type: "cooked"; itemId: ItemId; quantity: number; quality: "good" | "best" | "burnt" }

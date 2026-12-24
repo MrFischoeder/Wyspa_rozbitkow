@@ -1,7 +1,8 @@
 import { biomes, zones } from "../game/data/zones";
 import { createRng } from "../game/rng";
 import type { GameState } from "../game/state";
-import { FINDS, NUTS, nutState, nutTurn } from "../game/tides";
+import { FINDS, NUTS, nutState, nutTurn, type Roamer } from "../game/tides";
+import { VINE_ARM } from "./boughs";
 import type { Land } from "./field";
 import { worldId, type FieldItem, type ItemKind } from "./fieldItems";
 import { CORNER, nearestSide, type Point } from "./hex";
@@ -29,10 +30,10 @@ function openOn(land: Land, zone: number, items: readonly FieldItem[]) {
 const freeUnder = (land: Land, zone: number, items: readonly FieldItem[]) => { const open = openOn(land, zone, items); return (p: Point) => open(p, 0.4); };
 
 /** Co leży teraz na heksie poza tym, co było tam od początku. `items` to stałe rzeczy z tego heksu, także ścięte, a `gone` to numery ściętych: spod ściętej palmy kokos znika. */
-export function findsOn(land: Land, zone: number, items: readonly FieldItem[], { storms, day }: Pick<GameState, "storms" | "day">, gone: ReadonlySet<number> = new Set()): FieldItem[] {
+export function findsOn(land: Land, zone: number, items: readonly FieldItem[], { storms, day, sprouts = [] }: Pick<GameState, "storms" | "day"> & Partial<Pick<GameState, "sprouts">>, gone: ReadonlySet<number> = new Set()): FieldItem[] {
   const { center } = land.fields[zone]!, found: FieldItem[] = [];
   const open = openOn(land, zone, items), free = (p: Point, room: number) => open(p, room) && !found.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 2.5);
-  const lay = (id: number, kind: ItemKind, { x, z }: Point, scale: number, rng: () => number) => found.push({ id: worldId(zone, id), kind, x, z, y: land.heightAt(x, z), scale, turn: rng() * Math.PI * 2, tint: rng(), radius: 0 });
+  const lay = (id: number, kind: ItemKind, { x, z }: Point, scale: number, rng: () => number, turn = rng() * Math.PI * 2, radius = 0) => found.push({ id: worldId(zone, id), kind, x, z, y: land.heightAt(x, z), scale, turn, tint: rng(), radius });
 
   if (storms > 0) {
     let id: number = FINDS.storm;
@@ -52,6 +53,27 @@ export function findsOn(land: Land, zone: number, items: readonly FieldItem[], {
     const turn = nutTurn(day, slot), nut = turn > 0 ? nutFrom(land, zone, items, slot, turn, freeUnder(land, zone, items)) : null;
     if (nut && !gone.has(nut.palm.id)) lay(FINDS.nuts + slot, "coconut", nut.at, 1.45, nut.rng);
   }
+  /** Liana zwisa z losowego drzewa, które jeszcze stoi, a bambus wyrasta na wolnej ziemi. Miejsce zależy tylko od numeru, więc nie zmienia się do ścięcia. */
+  const sprout = (id: number, kind: Roamer): void => {
+    const rng = createRng(land.seed * 83 + zone * 5_471 + id * 131);
+    if (kind === "vine") {
+      const trees = items.filter((o) => o.kind === "tree");
+      for (let attempt = 0; attempt < 200 && trees.length; attempt++) {
+        const tree = trees[Math.floor(rng() * trees.length)]!, turn = rng() * Math.PI * 2, scale = 1 + rng() * 0.2, arm = VINE_ARM * scale, at = { x: tree.x + Math.sin(turn) * arm, z: tree.z + Math.cos(turn) * arm };
+        if (gone.has(tree.id) || land.heightAt(at.x, at.z) < 0.3 || items.some((o) => o !== tree && (o.kind === "tree" || o.kind === "vine" || o.kind === "treeSnake" || o.radius > 0) && Math.hypot(o.x - at.x, o.z - at.z) < o.radius + 1.8)) continue;
+        lay(id, kind, at, scale, rng, turn);
+        return;
+      }
+      return;
+    }
+    for (let attempt = 0; attempt < 400; attempt++) {
+      const p = { x: center.x + (rng() * 2 - 1) * CORNER, z: center.z + (rng() * 2 - 1) * CORNER };
+      if (land.shoreAt(p.x, p.z) <= 24 || !open(p, 1.6)) continue;
+      lay(id, kind, p, 1 + rng() * 0.3, rng, undefined, 0.55);
+      return;
+    }
+  };
+  for (const one of sprouts) if (one.zone === zone) sprout(one.id, one.kind);
   return found;
 }
 

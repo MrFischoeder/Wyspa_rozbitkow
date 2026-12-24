@@ -52,6 +52,8 @@ export interface GatherNode {
   chance?: number;
   /** Po tylu dniach pojawia się znowu. Brak oznacza, że nie wraca. */
   regrowDays?: number;
+  /** Ścięta roślina nie odrasta w tym samym miejscu. Po `regrowDays` dniach albo trochę później wyrasta nowa, gdzie indziej na tym samym heksie, więc nigdy nie ma ich tam więcej niż na początku. */
+  roams?: true;
 }
 
 /** Wszystko, co się rąbie i co zostawia pień. */
@@ -79,10 +81,10 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   fish: { name: "Ławica ryb", action: "Łów", work: 60, effort: "light", gives: ["fish"], min: 1, max: 1, chance: 45, regrowDays: 6 },
   berryBush: { name: "Jagody", action: "Zbierz", work: 15, effort: "light", gives: ["berries"], min: 2, max: 3, regrowDays: 6 },
   leafPlant: { name: "Duże liście", action: "Zbierz", work: 15, effort: "light", gives: ["leaf"], min: 3, max: 5, regrowDays: 4 },
-  vine: { name: "Liana", action: "Zerwij", work: 25, effort: "hard", gives: ["vine"], min: 3, max: 4, regrowDays: 6 },
+  vine: { name: "Liana", action: "Zerwij", work: 25, effort: "hard", gives: ["vine"], min: 3, max: 4, regrowDays: 6, roams: true },
   stickPile: { name: "Patyki", action: "Zbierz", work: 8, effort: "light", gives: ["stick"], min: 2, max: 4 },
   fiberPlant: { name: "Włóknista trawa", action: "Zbierz", work: 10, effort: "light", gives: ["fiber"], min: 4, max: 6, regrowDays: 4 },
-  bambooClump: { name: "Bambus", action: "Zetnij", work: 25, effort: "hard", gives: ["bamboo"], min: 6, max: 8, needs: "knife", regrowDays: 5 },
+  bambooClump: { name: "Bambus", action: "Zetnij", work: 25, effort: "hard", gives: ["bamboo"], min: 6, max: 8, needs: "knife", regrowDays: 5, roams: true },
   reedBed: { name: "Trzciny", action: "Zetnij", work: 14, effort: "light", gives: ["reed"], min: 5, max: 7, needs: "knife", regrowDays: 4 },
   fallenLog: { name: "Zwalony pień", action: "Okoruj", work: 18, effort: "light", gives: ["bark"], min: 4, max: 6, needs: "knife", regrowDays: 8 },
   resinStump: { name: "Pień z żywicą", action: "Zbierz", work: 14, effort: "light", gives: ["resin"], min: 2, max: 3, needs: "knife", regrowDays: 6 },

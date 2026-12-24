@@ -308,9 +308,11 @@ function start(): void {
   const unseen: FieldItem[] = [], landHulks: FieldItem[] = [];
   /** Rzeczy z każdego wczytanego heksu: stałe oraz te po burzy i kokosy, które co jakiś czas leżą gdzie indziej. */
   const settled = new Map<number, { fixed: readonly FieldItem[]; loose: readonly FieldItem[]; nuts: readonly HangingNut[] }>(), overdue = new Set<number>();
+  /** Nowy bambus nie wyrasta w domu ani tuż przy budowlach. */
+  const isBuiltUp = (p: Point) => structures().some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 2) || mainland.walker.homes().some((home) => home.distance(p) < 2);
   const refind = (zone: number) => {
     const here = settled.get(zone)!, taken = new Set((state.gathered[zone] ?? []).map((id) => worldId(zone, id)));
-    const next = findsOn(isles, zone, here.fixed, state, taken).filter(({ id }) => !taken.has(id));
+    const next = findsOn(isles, zone, here.fixed, state, taken).filter((one) => !taken.has(one.id) && !(one.kind === "bambooClump" && isBuiltUp(one)));
     mainland.walker.swap(here.loose, next);
     here.loose = next;
     here.nuts = hangingOn(isles, zone, here.fixed, state.day, taken);
