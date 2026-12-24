@@ -48,6 +48,16 @@ Rzeczy, których jest dużo, składają się losowo z kilku części, a nie z dz
 
 Cienkich i pasiastych rzeczy (liście, trawa, węże) narzędzie nie uprości bez szkody. Wtedy projekt z Meshy jest wzorem, a siatkę o tych samych kształtach i kolorach robi krótka funkcja w `src/models`.
 
+## Ludzie
+
+- **Surowo i dorośle.** Prawdziwe proporcje ciała, normalna głowa i dłonie, twarde twarze, zmęczenie i blizny. Nic dziecinnego ani bajkowego.
+- Do stałego opisu dopisz: „Gritty mature, realistic human proportions, hard serious expression, muted earthy colours. Not cartoonish, not cute, not chibi”.
+- **Wszyscy mieszkańcy wysp to jeden indiański lud**: osada, dzieci, pracownicy (dawni jeńcy) i kanibale. Rysy rdzennych mieszkańców Ameryki, wyraźne kości policzkowe, długie proste czarne włosy (u starych siwe), bez bród. Zawsze napisz to wprost („Indigenous American facial features, high cheekbones, long straight black hair, no beard”), bo inaczej każda postać wyjdzie z innego świata.
+- **Skóra jest brązowa, w różnych ciemniejszych odcieniach** („dark brown skin, natural brown skin tone, not red, not pale”). Odcień nie zależy od tego, kto jest dobry, a kto zły.
+- Stroje z tego, co jest na wyspie: plecione włókna, sucha trawa, kora, skóry, muszle, kości i pióra. Bez butów i strojów europejskich.
+- Lud jest zmyślony, więc nie kopiuj prawdziwych plemion. Dzieci są zawsze w pełni ubrane i nigdy nie walczą.
+- Znaki rozpoznawcze: osada ma morski kolor (teal), nasi pracownicy czerwoną spódnicę i opaskę, a kanibale czaszki, kości, czerń i biel.
+
 Postać rozbitka to jedyny model na szkielecie i z teksturą. Jego limity są w `SKIN` w `src/models/skin.ts`.
 
 ## 5. Limity
