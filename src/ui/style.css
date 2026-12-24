@@ -312,3 +312,25 @@ body.placing :is(#sleep, #bag-open) { display: none; }
 
 .trust { height: 14px; margin: 6px 0 10px; border-radius: 7px; background: rgb(0 0 0 / 0.18); overflow: hidden; }
 .trust i { display: block; height: 100%; border-radius: 7px; background: #3f9a5a; }
+
+/* Wersja deweloperska: przycisk pod statystykami i menu z rzeczami do postawienia. */
+#lab-open { position: fixed; left: calc(env(safe-area-inset-left) + var(--edge)); top: calc(var(--top) + 98px); min-height: 44px; padding: 0 6px; font-size: 1.3rem; color: var(--cream); font-family: var(--brush); text-shadow: var(--hang); }
+#lab-open:active { color: #ffc850; }
+:is(.cinematic, .placing, .fishing, .asleep) #lab-open { display: none; }
+#lab { position: fixed; inset: 0; z-index: 5; display: flex; align-items: flex-end; justify-content: center; background: rgb(20 9 2 / 0.35); }
+#lab section { display: flex; flex-direction: column; width: min(620px, 100%); height: min(680px, 80%); background: var(--parchment); border-top: 3px solid #2a170c; }
+#lab header { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 0 14px; }
+#lab header button { width: 46px; height: 46px; font-size: 1.3rem; }
+#lab nav { display: flex; flex-wrap: wrap; flex: none; gap: 4px; padding: 4px 10px; }
+#lab nav button { flex: 1 0 48px; min-height: 46px; font-size: 1.5rem; border-radius: 8px; border: 2px solid rgb(42 23 12 / 0.25); }
+#lab nav button[aria-pressed="true"] { background: #e8b45c; border-color: #2a170c; }
+#lab-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0 12px calc(var(--bottom) + 20px); }
+#lab h3 { font-size: 1.4rem; margin: 10px 0 6px; }
+#lab p { margin-bottom: 8px; line-height: 1.35; }
+#lab .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+#lab .grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 72px; padding: 6px 3px; border-radius: 8px; border: 2px solid rgb(42 23 12 / 0.3); background: rgb(255 246 222 / 0.6); font-size: 1rem; line-height: 1.1; text-wrap: balance; overflow-wrap: anywhere; }
+#lab .grid b { font-size: 1.7rem; }
+#lab .wide { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+#lab .wide button { flex: 1 1 46%; min-height: 46px; padding: 4px 8px; border-radius: 8px; border: 2px solid #2a170c; background: #e8b45c; font-size: 1.1rem; }
+#lab .wide button[aria-pressed="false"] { background: rgb(255 246 222 / 0.6); }
+#lab button:active { filter: brightness(0.9); }

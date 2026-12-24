@@ -67,6 +67,8 @@ export interface LandView extends ItemMeshes {
   /** Dokłada rzeczy, gdy proces w tle skończy kolejny heks. */
   add(items: readonly FieldItem[]): void;
   restore(ids: readonly number[]): void;
+  /** Usuwa rzeczy na dobre, bez śladu i bez pnia. */
+  erase(ids: readonly number[]): void;
   /** Chowa trawę i drobiazgi tam, gdzie stoi obóz albo dom. */
   cover(spots: readonly { x: number; z: number; reach: number; hides(item: FieldItem): boolean }[]): void;
   /** Dobudowuje mapę wokół gracza: po kawałku na klatkę albo od razu całą. Zwraca true, gdy coś się zmieniło. */
@@ -503,6 +505,15 @@ export function createLandView(land: Land): LandView {
     cover(next) { spots = next; recover(); },
     remove(id) { removed.add(id); const item = byId.get(id); if (item) { const chunk = chunks.get(keyOf(Math.floor(item.x / CHUNK), Math.floor(item.z / CHUNK))); if (chunk && !chunk.close) markTile(chunk); } },
     restore(ids) { for (const id of ids) removed.delete(id); },
+    erase(ids) {
+      const gone = new Set(ids), touched = new Set<Chunk>();
+      for (const id of gone) {
+        const item = byId.get(id), chunk = item && chunks.get(keyOf(Math.floor(item.x / CHUNK), Math.floor(item.z / CHUNK)));
+        byId.delete(id);
+        if (chunk) touched.add(chunk);
+      }
+      for (const chunk of touched) { chunk.items = chunk.items.filter(({ id }) => !gone.has(id)); if (chunk.close) prepare(chunk); markTile(chunk); }
+    },
     clear: () => {},
     // Mapa zostaje w pamięci przez całą grę.
     dispose: () => {},

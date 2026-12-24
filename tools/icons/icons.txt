@@ -245,3 +245,8 @@
 🔸 arrowhead purple
 🪥 spiked-bat purple
 🪃 broadhead-arrow purple
+🌴 palm-tree leaf
+🌳 beech leaf
+🌺 flowers rope
+🌤️ sun-cloud rope
+⚗️ potion-ball water

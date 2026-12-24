@@ -63,6 +63,8 @@ export interface FieldView {
   populate(items: readonly FieldItem[], gathered: readonly number[]): void;
   /** Przywraca rzeczy, które odrosły. */
   restore(ids: readonly number[]): void;
+  /** Usuwa rzeczy na dobre (wersja deweloperska). */
+  erase(ids: readonly number[]): void;
   /** Pokazuje archipelag albo wnętrze. Kąt w radianach, 0 to patrzenie na północ. */
   /** Bez kąta kamera zostaje tam, gdzie była, bo przez drzwi podziemi przechodzi się płynnie. */
   enter(world: World, gathered: ReadonlySet<number>, player: Point, yaw: number | null): void;
@@ -493,6 +495,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     setLoose(items) { loose.set(items); },
     setWeather(next, covered) { if (!weather) Object.assign(air, looks[next]); weather = next; roofed = covered; },
     restore(ids) { archipelago.restore(ids); drawn.x = Infinity; },
+    erase(ids) { archipelago.erase(ids); drawn.x = shaded.x = Infinity; },
     leaveBoat: leaveShip,
     sail(raft, voyage, onDeck = null) {
       aboard = onDeck;

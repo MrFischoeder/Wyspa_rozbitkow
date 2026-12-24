@@ -14,7 +14,7 @@ import { WALK_SPEED, type Walker } from "./walker";
 // Stworzenia, które same się ruszają. Czysta matematyka, bez Three.js. Rany i śmierć liczy `src/game/fight.ts`.
 
 /** Skąd pochodzi stworzenie. Numer jest stały dla danego miejsca, więc zapis pamięta, kto został pokonany. */
-export interface Spawn extends Point { id: number; kind: CreatureId; zone?: number; /** Mieszkaniec osady z listy `people`. */ person?: number; /** Jeniec z listy `captives`. */ captive?: number; /** Który to napastnik w najeździe (`raiders.ts`). */ raider?: number; /** Uciekinier, którego gonią (numer z `captives`). */ runner?: number; /** Mieszka przy spichlerzu, który stoi w tym miejscu. */ base?: string }
+export interface Spawn extends Point { id: number; kind: CreatureId; zone?: number; /** Mieszkaniec osady z listy `people`. */ person?: number; /** Jeniec z listy `captives`. */ captive?: number; /** Który to napastnik w najeździe (`raiders.ts`). */ raider?: number; /** Uciekinier, którego gonią (numer z `captives`). */ runner?: number; /** Mieszka przy spichlerzu, który stoi w tym miejscu. */ base?: string; /** Tubylec z wersji deweloperskiej: chodzi spokojnie i nie walczy. */ tame?: true }
 
 /** Człowiek, którym rządzi osada, a nie zwykłe zachowanie zwierząt. */
 export const isPerson = ({ person, captive, raider, runner }: Spawn) => person !== undefined || captive !== undefined || raider !== undefined || runner !== undefined;
@@ -98,8 +98,8 @@ export interface Herd {
   /** Uzgadnia z zapisem, kto nie żyje. Pozostali wracają do siebie. */
   setSlain(gone: (spawn: Spawn) => boolean): void;
   add(spawns: readonly Spawn[]): void;
-  /** Usuwa napastników z poprzedniego najazdu. */
-  dismiss(): void;
+  /** Usuwa napastników z poprzedniego najazdu albo wszystkich, których wskaże warunek. */
+  dismiss(goes?: (spawn: Spawn) => boolean): void;
 }
 
 export const wake = (spawn: Spawn): Animal => ({
@@ -161,7 +161,7 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
     one.speed = 0;
     if (one.mood === "dead") return false;
     if (isPerson(one.spawn) && (!around.folk || around.folk(one, dt))) return false;
-    if (!threat) {
+    if (!threat || one.spawn.tame) {
       if (one.mood === "flee") {
         if (flies) one.lift += ((one.time < 6 ? FLY : 0) - one.lift) * Math.min(1, dt * (one.time < 6 ? 1.3 : 0.7));
         const run = flies ? 5 : 4.6, angle = Math.atan2(one.x - player.x, one.z - player.z) + Math.sin(one.spawn.id * 7) * 0.6;
@@ -236,7 +236,7 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
       let best: Animal | null = null, closest = Infinity;
       for (const one of near) {
         const { threat } = creatures[one.spawn.kind];
-        if (!threat || one.peace || one.hidden || one.mood === "dead" || Math.abs(walker.footing(one) - walker.footing(player)) > 1.6) continue;
+        if (!threat || one.spawn.tame || one.peace || one.hidden || one.mood === "dead" || Math.abs(walker.footing(one) - walker.footing(player)) > 1.6) continue;
         const away = distance(one, player);
         if (away < threat.reach + FIGHT.reach + further && away < closest) { closest = away; best = one; }
       }
@@ -271,7 +271,7 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
         else if (!down && one.mood === "dead") Object.assign(one, wake(one.spawn));
       }
     },
-    dismiss() { const stays = ({ spawn }: Animal) => spawn.raider === undefined && spawn.runner === undefined; all = all.filter(stays); near = near.filter(stays); },
+    dismiss(goes = (spawn) => spawn.raider !== undefined || spawn.runner !== undefined) { const stays = ({ spawn }: Animal) => !goes(spawn); all = all.filter(stays); near = near.filter(stays); },
     add(spawns) {
       all = [...all, ...spawns.map(wake)];
       this.setSlain(gone);

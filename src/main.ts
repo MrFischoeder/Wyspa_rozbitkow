@@ -77,6 +77,11 @@ import { track, tumbles, type Tumbler } from "./world/tumble";
 import { canLight, causes, createHud, describe, describeRisk, describeSleep, duration, timed } from "./ui/hud";
 import { goFullscreen } from "./ui/fullscreen";
 import { createPanel } from "./ui/panel";
+import { createWorkshop } from "./ui/workshop";
+import { putReady, roomFor } from "./game/workshop";
+import type { Listed } from "./game/data/workshop";
+import { milestoneIds } from "./game/data/milestones";
+import { freeSpot, roomOfThing, thingsAt } from "./world/showcase";
 import { houseSheets } from "./ui/houseSheet";
 import { createPlanner } from "./ui/planner";
 import { raftSheets } from "./ui/raftSheet";
@@ -177,9 +182,12 @@ requestAnimationFrame(() => setTimeout(() => {
 
 function start(): void {
   const params = new URLSearchParams(location.search);
+  // ?warsztat: wersja deweloperska. Pusta mapa z równą polaną i menu, z którego stawia się przed graczem wszystko, co jest w grze.
+  const lab = params.has("warsztat") ? { undying: true, frozen: true, peaceful: false, next: 0, placed: new Map<number, FieldItem[]>() } : null;
+  if (lab) for (const [name, value] of [["heks", "3"], ["x", "40"], ["z", "-62"], ["kat", "0"], ["godzina", "10"]] as const) if (!params.has(name)) params.set(name, value);
   const number = (name: string, fallback: number) => { const n = Number(params.get(name) ?? NaN); return Number.isFinite(n) ? n : fallback; };
   // Adres testowy nie czyta ani nie psuje prawdziwego zapisu.
-  const testing = ["seed", "heks", "miejsce", "x", "z", "kat", "godzina", "morze", "nurkuj", "stwor", "osada", "baza"].some((name) => params.has(name));
+  const testing = ["seed", "heks", "miejsce", "x", "z", "kat", "godzina", "morze", "nurkuj", "stwor", "osada", "baza", "warsztat"].some((name) => params.has(name));
   const store = testing ? noStore : browserStore;
   const saved = loadGame(store);
   // Każda nowa gra to inny świat. Tylko adresy do testów i podglądu mają stały.
@@ -188,6 +196,7 @@ function start(): void {
   const fresh = !testing && !params.has("debug") && state.position === null && state.site === null && state.sailing === null;
   // ?heks=..&x=..&z=..&kat=..&godzina=.. ustawia postać w dowolnym miejscu i czasie, do testów i zrzutów ekranu.
   if (testing) state = { ...state, day: Math.max(1, number("dzien", state.day)), minute: (((number("godzina", CLOCK.dawn / 60) * 60) % 1440) + 1440) % 1440 };
+  if (lab) state = { ...state, milestones: [...milestoneIds] };
   // ?osada stawia postać w osadzie tubylców: `x`, `z` i `kat` liczą się w jej układzie. ?osada=gniew zaczyna od jej gniewu, a ?osada=przyjazn od przyjaźni.
   const settling = params.get("osada");
   if (settling === "gniew" || settling === "przyjazn") state = { ...state, tribe: { met: true, trust: settling === "gniew" ? 0 : 60, angry: settling === "gniew" } };
@@ -321,7 +330,9 @@ function start(): void {
     view.setNuts([...settled.values()].flatMap(({ nuts }) => nuts));
     view.setLoose([...settled.values()].flatMap(({ loose }) => loose));
   };
-  const populate = (zone: number, found: readonly FieldItem[]) => {
+  const populate = (zone: number, all: readonly FieldItem[]) => {
+    // W wersji deweloperskiej zostają tylko budowle i wraki, bo ich ściany są częścią mapy.
+    const found = lab ? all.filter(({ kind, site }) => site !== undefined || isHulk(kind) || ["hull", "station", "village", "wreck", "lava", "water"].includes(kind)) : all;
     unseen.push(...found.filter(({ kind }) => isHulk(kind) || kind === "station" || kind === "village"));
     landHulks.push(...found.filter(({ kind }) => isHulk(kind)));
     const gathered = (state.gathered[zone] ?? []).map((id) => worldId(zone, id));
@@ -479,7 +490,7 @@ function start(): void {
   /** Na tej mapie odrosło jedzenie, więc trzeba ją pokazać na nowo. */
   let outdated = false;
   /** Otwarte okno zatrzymuje zegar i postać. */
-  const resting = () => panel.isOpen() || planner.isOpen() || !element("bed").hidden;
+  const resting = () => workshop?.isOpen() || panel.isOpen() || planner.isOpen() || !element("bed").hidden;
   /** Łódź zsuwa się na wodę albo wjeżdża na brzeg. */
   let glide: { from: Point; to: Point; time: number; done: () => void } | null = null;
   const slide = (from: Point, to: Point, heading: number) => new Promise<void>((done) => {
@@ -519,6 +530,8 @@ function start(): void {
     if (state.minute < EVENING && result.state.minute >= EVENING && !isNight(result.state)) hud.say("Robi się późno. O 20:00 zapadnie noc i zaczną krążyć zwierzęta.");
     const before = state.gathered, { hunted } = state;
     state = result.state;
+    // Nieśmiertelny rozbitek z wersji deweloperskiej jest zawsze syty i wypoczęty.
+    if (lab?.undying && state.status !== "won") state = { ...state, status: "playing", health: 100, hunger: 100, thirst: 100, stamina: 100 };
     if (state.hunted !== hunted && result.events.some((e) => e.type === "creatureSlain" || e.type === "dayStarted")) countSlain();
     for (const event of result.events) {
       const text = describe(event);
@@ -1600,7 +1613,7 @@ function start(): void {
     if (!herd) return;
     if (herd === wildlife) zones.forEach((_, zone) => {
       if (peopled.has(zone) || depthInZone(zone, player) < -SPAWN_NEAR) return;
-      const spawns = spawnLand(isles, zone);
+      const spawns = lab ? [] : spawnLand(isles, zone);
       if (zone === state.zone || params.has("spokoj")) invite(spawns, zone);
       peopled.set(zone, spawns);
       wildlife.add(spawns);
@@ -1617,7 +1630,7 @@ function start(): void {
         captive: (who) => (state.crew.some((one) => one.who === who) ? "away" : state.freed.includes(who) ? "guest" : heldNow(state).includes(who) ? "held" : "away"),
       })),
       sneaking, moving: moving && !busy, running: sprinting && !busy, lit: hasLight(state) || !(isNight(state) || state.site !== null),
-      prey: state.sailing === null && !state.swimming && !(busy && !job && !angling && !stove && !dozing),
+      prey: !lab?.peaceful && state.sailing === null && !state.swimming && !(busy && !job && !angling && !stove && !dozing),
       isSafe: (p) => herd === wildlife && (havens.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.reach) || mainland.walker.homes().some((home) => home.distance(p) < 1.2)),
     });
     for (const one of bites) {
@@ -1833,6 +1846,94 @@ function start(): void {
   element("bed-sleep").addEventListener("click", () => { bed.hidden = true; lieDown(); });
   element("bed-close").addEventListener("click", () => { bed.hidden = true; });
   element("again").addEventListener("click", again);
+
+  /** Menu wersji deweloperskiej. */
+  const workshop = lab && (() => {
+    const DAY = 1440, DAWN = CLOCK.dawn;
+    /** Zajęte miejsca: to, co już stoi albo leży. */
+    const taken = (): { x: number; z: number; radius: number }[] => [
+      ...[...lab.placed].flatMap(([zone, list]) => { const gone = new Set(state.gathered[zone]); return list.filter(({ id }) => !gone.has(idInZone(id))).map(({ kind, x, z }) => ({ x, z, radius: roomOfThing(kind) })); }),
+      ...state.dropped.map(({ x, z }) => ({ x, z, radius: 0.5 })), ...structures(), ...state.houses.map(({ place: { x, z } }) => ({ x, z, radius: 7 })),
+      ...wildlife.near().filter(({ mood }) => mood !== "dead").map(({ x, z }) => ({ x, z, radius: 0.8 })),
+    ];
+    const put = (wares: readonly Listed[], name: string) => {
+      if (busy || state.site !== null || state.dive || state.sailing !== null || state.swimming) return hud.say("Stawiać można tylko na lądzie, gdy nic nie robisz.");
+      const way = inFront(), turn = Math.atan2(-way.x, -way.z), full = taken(), grown = new Map<number, FieldItem[]>(), born: Spawn[] = [];
+      let missed = 0;
+      // Drobne rzeczy z przodu, a drzewa i domy za nimi, żeby niczego nie zasłaniały.
+      const lined = wares.map(({ ware }) => ({ ware, radius: ware.type === "thing" ? roomOfThing(ware.kind) : roomFor(ware) })).sort((a, b) => a.radius - b.radius);
+      for (const { ware, radius } of lined) {
+        const p = freeSpot(player, way, radius, (o, r) => isles.heightAt(o.x, o.z) > 0.4 && isles.shoreAt(o.x, o.z) > r + 1 && !isles.stations.some((ruin) => ruin.covers(o)) && full.every((one) => Math.hypot(one.x - o.x, one.z - o.z) > one.radius + r));
+        if (!p) { missed++; continue; }
+        const zone = zoneUnder(p), at = { ...p, zone, turn, y: isles.heightAt(p.x, p.z) };
+        full.push({ ...p, radius });
+        if (ware.type === "thing") grown.set(zone, [...(grown.get(zone) ?? []), ...thingsAt(ware.kind, p, turn, () => worldId(zone, 1_000 + lab.next++), isles.heightAt)]);
+        else if (ware.type === "creature") {
+          const list = peopled.get(zone) ?? [], one: Spawn = { id: list.length, kind: ware.id, x: p.x, z: p.z, zone, ...(creatures[ware.id].folk && { tame: true as const }) };
+          peopled.set(zone, [...list, one]);
+          born.push(one);
+        } else state = putReady(state, ware, at);
+      }
+      for (const [zone, list] of grown) {
+        const here = settled.get(zone);
+        if (!here) continue;
+        lab.placed.set(zone, [...(lab.placed.get(zone) ?? []), ...list]);
+        mainland.walker.add(list);
+        view.populate(list, []);
+        here.fixed = [...here.fixed, ...list];
+        refind(zone);
+      }
+      if (born.length) { wildlife.add(born); countSlain(); }
+      showCamp();
+      hud.update(state);
+      hud.say(missed < wares.length ? `Przed tobą: ${name.toLowerCase()}.${missed ? ` Nie zmieściło się: ${missed}.` : ""}` : "Przed tobą nie ma wolnego miejsca. Obróć się albo podejdź dalej.");
+    };
+    /** Usuwa rzeczy z mapy tak, jakby nigdy ich nie było. */
+    const wipe = (goes: (p: Point) => boolean) => {
+      for (const [zone, list] of lab.placed) {
+        const gone = list.filter(goes), here = settled.get(zone);
+        if (!gone.length || !here) continue;
+        lab.placed.set(zone, list.filter((one) => !gone.includes(one)));
+        mainland.walker.swap(gone, []);
+        view.erase(gone.map(({ id }) => id));
+        here.fixed = here.fixed.filter((one) => !gone.includes(one));
+        refind(zone);
+      }
+      const stays = (p: Point) => !goes(p);
+      state = { ...state, buildings: state.buildings.filter(stays), stores: state.stores.filter(stays), dropped: state.dropped.filter(stays), boats: state.boats.filter(stays), houses: state.houses.filter(({ place }) => stays(place)) };
+      showCamp();
+      hud.update(state);
+    };
+    const nearest = () => {
+      const all: Point[] = [...[...lab.placed].flatMap(([zone, list]) => list.filter(({ id }) => !state.gathered[zone]?.includes(idInZone(id)))), ...state.buildings, ...state.stores, ...state.dropped, ...state.boats, ...state.houses.map(({ place }) => place)];
+      const way = inFront(), ahead = { x: player.x + way.x * 2, z: player.z + way.z * 2 }, away = (p: Point) => Math.hypot(p.x - ahead.x, p.z - ahead.z);
+      const best = all.sort((a, b) => away(a) - away(b))[0];
+      if (best && away(best) < 14) wipe((p) => p === best || (p.x === best.x && p.z === best.z)); else hud.say("Nic tu nie stoi.");
+    };
+    const at = (minute: number) => () => { state = { ...state, minute }; view.setTime(state.minute, state.day); hud.update(state); };
+    const flip = (name: "undying" | "frozen" | "peaceful", label: string) => ({ label, on: () => lab[name], run: () => { lab[name] = !lab[name]; } });
+    const everything = Object.keys(recipes) as RecipeId[];
+    return createWorkshop({
+      put,
+      knobs: [
+        { title: "Mapa", list: [
+          { label: "Usuń to, co przede mną", run: nearest },
+          { label: "Usuń stworzenia i ludzi", run: () => wildlife.dismiss(() => true) },
+          { label: "Wyczyść całą mapę", run: () => { wildlife.dismiss(() => true); wipe(() => true); } },
+          { label: "Opróżnij plecak", run: () => { state = { ...state, inventory: [], hand: null, carrying: null, worn: {} }; void apply({ state, events: [] }); } },
+        ] },
+        { title: "Zasady", list: [
+          flip("undying", "Bez śmierci i głodu"),
+          flip("peaceful", "Nikt nie atakuje"),
+          flip("frozen", "Zegar stoi"),
+          { label: "Wszystko już ułożone na siatce", on: () => state.mastered.length === everything.length, run: () => { state = { ...state, mastered: state.mastered.length === everything.length ? [] : everything }; } },
+        ] },
+        { title: "Pora dnia", list: [{ label: "Świt", run: at(DAWN) }, { label: "Południe", run: at(12 * 60) }, { label: "Zachód", run: at(19 * 60 + 20) }, { label: "Noc", run: at(23 * 60) }, { label: "Następny dzień", run: () => void apply(wait(state, (DAWN - state.minute + DAY) % DAY || DAY)) }] },
+        { title: "Pogoda", list: (Object.keys(weathers) as WeatherId[]).map((weather) => ({ label: weathers[weather].name, run: () => void apply({ state: { ...state, weather }, events: [] }) })) },
+      ],
+    });
+  })();
+  if (lab) hud.say("Wersja deweloperska. Naciśnij „Postaw”. Nic się tu nie zapisuje.");
   // Pozycja zmienia się co krok, więc ostatni zapis robimy przy wychodzeniu ze strony.
   window.addEventListener("pagehide", () => { saveGame(store, heir ?? state); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) saveGame(store, heir ?? state); });
@@ -2233,7 +2334,7 @@ function start(): void {
       angling.now = fishOn(angling.now, dt, pulling, Math.random);
       showFishing();
     }
-    if ((free || job || angling || stove) && !under) {
+    if ((free || job || angling || stove) && !under && !lab?.frozen) {
       if (moved > 0 || (voyage && voyage.speed > 0.4)) active += dt * CLOCK.perSecond;
       else idle += dt * CLOCK.perSecond;
       if (active + idle >= 1 && (!busy || job || angling || stove)) {
