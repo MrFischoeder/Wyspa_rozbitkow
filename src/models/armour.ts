@@ -66,3 +66,10 @@ export const createVestCase = (): BufferGeometry => merge([
   ...[-0.08, 0.08].map((z) => part(new BoxGeometry(0.62, 0.02, 0.04), palette.kevlarDark, { at: [0, 0.445, z] })),
   ...[-0.3, 0.3].map((x) => part(new BoxGeometry(0.05, 0.36, 0.63), palette.plateDark, { at: [x, 0.17, 0] })),
 ]);
+
+/** Biała skrzynka z czerwonym krzyżem na wieku. */
+export const createFirstAidBox = (): BufferGeometry => merge([
+  part(new BoxGeometry(0.62, 0.3, 0.42), palette.shell, { at: [0, 0.16, 0] }), part(new BoxGeometry(0.64, 0.03, 0.44), palette.plateDark, { at: [0, 0.24, 0] }),
+  part(new BoxGeometry(0.24, 0.02, 0.08), palette.flag, { at: [0, 0.32, 0] }), part(new BoxGeometry(0.08, 0.02, 0.24), palette.flag, { at: [0, 0.32, 0] }),
+  part(new BoxGeometry(0.16, 0.05, 0.01), palette.flag, { at: [0, 0.13, 0.215] }), part(new BoxGeometry(0.05, 0.16, 0.01), palette.flag, { at: [0, 0.13, 0.215] }), part(new BoxGeometry(0.2, 0.04, 0.05), palette.plateDark, { at: [0, 0.27, 0.23] }),
+]);

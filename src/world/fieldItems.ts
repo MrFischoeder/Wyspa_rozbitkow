@@ -336,9 +336,15 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
     add("oldSack", p, 1, 0);
     break;
   }
+  // Zioła na leki i skrzynki z lekami przy wrakach.
+  const [herb, clumps] = HERBS[field.biome] ?? ["aloePlant", 0];
+  late(herb, clumps, 30, 0.15, 1, (p) => (herb === "guacoPlant" || open(p)) && shore(p) > 16 && dry(p));
+  for (const { kind, at } of wrecked) if (kind !== "container") beside(more, kind, at, "firstAidBox", 0.3);
   return items;
 }
 
+/** Ile kęp aloesu i guako jest na heksie. */
+const HERBS: Partial<Record<BiomeId, readonly ["aloePlant" | "guacoPlant", number]>> = { beach: ["aloePlant", 4], savanna: ["aloePlant", 4], hills: ["aloePlant", 4], jungle: ["guacoPlant", 5], swamp: ["guacoPlant", 4] };
 /** Ile kęp agawy jest na heksie. */
 const AGAVE: Partial<Record<BiomeId, number>> = { savanna: 7, beach: 4, hills: 3, mountains: 3 };
 /** Tyle węży zwisa z drzew na jednym heksie dżungli. */
@@ -364,7 +370,7 @@ export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | nu
 const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "acacia", "mangrove", "pine", "deadTree", "giantMushroom", "obsidianRock", "oreVein", "glowcap", "vent", "lava", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
-  "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes", "station", "seismograph", "stationLog", "village", "villageFire", "treeSnake", "fallenObsidian", "agavePlant", "oldSack", "vestCase", "armourStand",
+  "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes", "station", "seismograph", "stationLog", "village", "villageFire", "treeSnake", "fallenObsidian", "agavePlant", "aloePlant", "guacoPlant", "firstAidBox", "oldSack", "vestCase", "armourStand",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

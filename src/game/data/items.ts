@@ -1,7 +1,7 @@
 import type { NodeKind } from "./nodes";
 
 export type ItemId =
-  | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "meat" | "roastMeat" | "cannedFood" | "medkit"
+  | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "meat" | "roastMeat" | "cannedFood" | "medkit" | "aloe" | "guaco" | "bandage" | "poultice" | "salve" | "antidote" | "pills" | "balm"
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
   | "crude" | "trunk" | "sledge" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "obsidianBlade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
   | "axe" | "hammer" | "fishingRod" | "castNet" | "knife" | "torch" | "spear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
@@ -22,6 +22,8 @@ export interface Item {
   /** Ile przywraca po zjedzeniu lub wypiciu. */
   /** Ciepły posiłek: przez tyle minut na zegarze stamina wraca szybciej. */
   hearty?: number;
+  /** Co ten lek od razu zatrzymuje. */
+  cures?: readonly Ailment[];
   restores?: { hunger?: number; thirst?: number; health?: number };
   /** Do czego służy, jeśli nie widać tego gdzie indziej. */
   purpose?: string;
@@ -84,7 +86,15 @@ export const items: Record<ItemId, Item> = {
   pottedMeal: { name: "Danie w słoiku", icon: "🏺", category: "food", stack: 6, restores: { hunger: 45, thirst: 10, health: 4 }, purpose: "Ugotowane na zapas, nie psuje się." },
   mush: { name: "Breja", icon: "🫕", category: "food", stack: 6, restores: { hunger: 18 }, spoils: true },
   burntMeal: { name: "Przypalone resztki", icon: "🍘", category: "food", stack: 6, restores: { hunger: 8, health: -3 }, spoils: true },
-  medkit: { name: "Apteczka", icon: "🩹", category: "food", stack: 5, restores: { health: 40 } },
+  medkit: { name: "Apteczka", icon: "🩹", category: "food", stack: 5, restores: { health: 40 }, cures: ["bleeding", "venom"], purpose: "Zatrzymuje krwawienie i jad." },
+  aloe: { name: "Aloes", icon: "🌱", category: "food", stack: 12, restores: { health: 4 }, purpose: "Sam pomaga słabo. Zrób z niego okład albo maść." },
+  guaco: { name: "Guako", icon: "🍃", category: "material", stack: 12, purpose: "Zioło na jad z dżungli. Zagotuj je na odtrutkę." },
+  bandage: { name: "Opatrunek", icon: "⬜", category: "food", stack: 8, restores: { health: 8 }, cures: ["bleeding"], purpose: "Zatrzymuje krwawienie." },
+  poultice: { name: "Okład z aloesu", icon: "🌿", category: "food", stack: 6, restores: { health: 16 }, cures: ["bleeding"], purpose: "Zatrzymuje krwawienie." },
+  salve: { name: "Maść na rany", icon: "🏺", category: "food", stack: 6, restores: { health: 28 }, cures: ["bleeding"], purpose: "Zatrzymuje krwawienie." },
+  antidote: { name: "Odtrutka", icon: "🧪", category: "food", stack: 6, restores: { health: 6 }, cures: ["venom"], purpose: "Zatrzymuje jad węży i pająków." },
+  pills: { name: "Tabletki", icon: "⚪", category: "food", stack: 8, restores: { health: 22 }, purpose: "Uśmierzają ból, ale nie zatrzymują krwawienia ani jadu." },
+  balm: { name: "Balsam szamana", icon: "🍶", category: "food", stack: 4, restores: { health: 60 }, cures: ["bleeding", "venom"], purpose: "Najmocniejszy lek. Robią go tylko w osadzie." },
   trunk: { name: "Pień", icon: "🪾", category: "material", stack: 1, heavy: true, purpose: "Ze ściętego drzewa. Nosisz go w obu rękach. Siekierą porąbiesz go na patyki, z młotkiem rozłupiesz na kłody, a piłą potniesz na deski." },
   wood: { name: "Kłoda", icon: "🪵", category: "material", stack: 10, purpose: "Rozłupany pień. Na palisadę, części tratwy i deski." },
   stick: { name: "Patyk", icon: "🥢", category: "material", stack: 20, hold: 1, strike: 7, purpose: "Na uchwyty narzędzi, ognisko i lekkie ściany. Wzięty do ręki nadaje się do rzucania." },
@@ -200,3 +210,8 @@ export const items: Record<ItemId, Item> = {
   wrench: { name: "Klucz", icon: "🔧", category: "tool", stack: 1, purpose: "Odkręcisz nim blachę z wraków.", wear: { gather: 5, craft: 4 } },
   battery: { name: "Bateria", icon: "🔋", category: "material", stack: 6, purpose: "Do latarki. Wymienia się sama, gdy poprzednia się wyczerpie." },
 };
+
+/** Krwawienie po głębokiej ranie i jad po ukąszeniu. */
+export type Ailment = "bleeding" | "venom";
+/** Lek: przywraca tylko zdrowie. Nie je się go i nie wrzuca do garnka. */
+export const isMedicine = (id: ItemId) => { const { restores } = items[id]; return restores?.health !== undefined && !restores.hunger && !restores.thirst; };

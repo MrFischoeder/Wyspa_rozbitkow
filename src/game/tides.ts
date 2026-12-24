@@ -7,8 +7,9 @@ import type { GameState } from "./state";
 /** Od tych numerów zaczynają się na każdym heksie rzeczy po ostatniej burzy, kokosy leżące pod palmami i te, które jeszcze wiszą. */
 export const FINDS = { storm: 17_000, sprouts: 18_000, rocks: 19_800, nuts: 19_900, hung: 19_950 } as const;
 /** Rośliny, które po ścięciu wyrastają gdzie indziej. */
-export type Roamer = "vine" | "bambooClump" | "agavePlant";
-export const isRoamer = (kind: unknown): kind is Roamer => kind === "vine" || kind === "bambooClump" || kind === "agavePlant";
+export type Roamer = "vine" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant";
+export const isRoamer = (kind: unknown): kind is Roamer => roamers.has(kind as Roamer);
+const roamers: ReadonlySet<Roamer> = new Set(["vine", "bambooClump", "agavePlant", "aloePlant", "guacoPlant"]);
 /** Skały po jednej erupcji mają `each` kolejnych numerów, a erupcje na zmianę `turns` miejsc na liście. */
 export const ROCKS = { each: 10, turns: 10 } as const;
 /** Tyle numerów mają na zmianę, a nowa wyrasta do `late` dni później, niż mówi `regrowDays`. */

@@ -290,6 +290,8 @@ function start(): void {
     const center = zoneCenter(state.zone);
     state = { ...state, inventory: [...state.inventory, { id: "knife", quantity: 1 }, { id: "agave", quantity: 12 }], milestones: ["knife", "workshop"], mastered: [...state.mastered, "crankedFiber", "agaveFiber", "needle", "thread"], buildings: [...state.buildings, { id: "decorticator", zone: state.zone, x: center.x + number("x", 0), z: center.z + number("z", 0) - 1.25, turn: 0 }] };
   }
+  // &rany daje krwawienie, jad i po jednym z każdego leku.
+  if (testing && params.has("rany")) state = { ...state, health: 45, ailments: { bleeding: 170, venom: 290 }, inventory: [...state.inventory, ...(["bandage", "antidote", "poultice", "balm"] as const).map((id) => ({ id, quantity: 1 }))] };
   if (testing && params.has("skrzynie")) {
     // Składowisko przed graczem, do sprawdzania, czy setki pojemników nie spowalniają gry.
     const center = zoneCenter(state.zone), x = center.x + number("x", 0), z = center.z + number("z", 0), ids = (Object.keys(items) as ItemId[]).filter((id) => !items[id].heavy);

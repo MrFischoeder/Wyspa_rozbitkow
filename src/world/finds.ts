@@ -71,7 +71,7 @@ export function findsOn(land: Land, zone: number, items: readonly FieldItem[], {
     for (let attempt = 0; attempt < 400; attempt++) {
       const p = { x: center.x + (rng() * 2 - 1) * CORNER, z: center.z + (rng() * 2 - 1) * CORNER };
       if (land.shoreAt(p.x, p.z) <= 24 || !open(p, 1.6)) continue;
-      lay(id, kind, p, 1 + rng() * 0.3, rng, undefined, kind === "agavePlant" ? 0.3 : 0.55);
+      lay(id, kind, p, 1 + rng() * 0.3, rng, undefined, kind === "bambooClump" ? 0.55 : kind === "agavePlant" ? 0.3 : 0.15);
       return;
     }
   };

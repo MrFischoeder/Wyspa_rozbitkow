@@ -1,7 +1,7 @@
 import { captives, type Trade } from "./data/captives";
 import { CREW, dishes, orders, type Idle, type Order } from "./data/crew";
 import { crops, isCrop, type CropId } from "./data/crops";
-import { items, type ItemId } from "./data/items";
+import { isMedicine, items, type ItemId } from "./data/items";
 import { recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { isBed, stores } from "./data/stores";
 import { traps } from "./data/traps";
@@ -101,7 +101,7 @@ const shared = (state: Base, food: boolean): Store[] => {
 };
 const boxes = (state: Base) => shared(state, false);
 export const inStock = (state: Base, id: ItemId) => boxes(state).reduce((sum, box) => sum + countIn(box.items, id), 0);
-const isFood = (id: ItemId) => items[id].category === "food" || (isCrop(id) && id !== "agave");
+const isFood = (id: ItemId) => (items[id].category === "food" && !isMedicine(id)) || (isCrop(id) && id !== "agave");
 /** Odkłada rzeczy na miejsce i zapisuje, co ktoś dziś zrobił. */
 function store(state: GameState, one: Worker, id: ItemId, quantity: number): number {
   let left = quantity;

@@ -7,7 +7,7 @@ import type { CropId } from "./data/crops";
 import { CLOCK, MAX_STAT, START } from "./data/balance";
 import { insideKey } from "./data/sites";
 import { wreckKey } from "./data/wrecks";
-import type { ArmourSlot, ItemId } from "./data/items";
+import type { Ailment, ArmourSlot, ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
 import type { StoreKind } from "./data/stores";
 import type { WeatherId } from "./data/weather";
@@ -298,6 +298,8 @@ export interface GameState {
   volcano?: number;
   /** Ilu rozbitków zginęło już przed obecnym. Brak oznacza, że śmierć kończy grę. */
   heirs?: number;
+  /** Krwawienie i jad: ile minut jeszcze potrwają. */
+  ailments?: Partial<Record<Ailment, number>>;
   /** Ile minut działa jeszcze ciepły posiłek. */
   hearty?: number;
   /** Segmenty masztu z zatopionej tratwy, którym świat ma jeszcze wskazać miejsce na brzegu. */

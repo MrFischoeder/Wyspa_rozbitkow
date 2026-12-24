@@ -9,7 +9,7 @@ export const patterns: Partial<Record<RecipeId, string | readonly string[]>> = {
   cable: "aaa/.b.", fuel: "aaa/.b./c.c", engine: "bbb/.a./c.d", map: "a/b",
   knife: "a/c/b", axe: "ab/cb", hammer: "aca/.b.", fishingRod: "ab/ab/.c", torch: "b/a", resinTorch: ".c./b.b/aaa", pickaxe: "aba/cbc", shovel: "b./c./aa",
   needle: "a", pot: "a.a/.a./.b.", bucket: ".b./a.a/.a.", canister: "a", coat: "aca/b.b/.a.", barkArmor: "a.a/aba/aba", hideCap: "a/b", sandals: "b.b/.a.", hideBoots: "b.b/a.a", hideJacket: "a.a/bab", pocketVest: "aba/bcb", hideArmor: "aba/bab",
-  helmet: "a/b", plateArmor: "cac/aba", medkit: "aba", waterFilter: "aca/b.b", girderSteel: "aa", metalAxe: "aa/.b", metalPickaxe: "aba/.b.", metalShovel: "a/b", metalSpear: "a./bc/b.",
+  helmet: "a/b", plateArmor: "cac/aba", medkit: "aba", bandage: ["aaa", "a"], poultice: "aa/b.", salve: "aa/b.", antidote: "a.a/.b.", waterFilter: "aca/b.b", girderSteel: "aa", metalAxe: "aa/.b", metalPickaxe: "aba/.b.", metalShovel: "a/b", metalSpear: "a./bc/b.",
   obsidianBlade: "a", obsidianKnife: "a/c/b", obsidianAxe: "aa/cb/.b", obsidianClub: "bab/bab/dc.", obsidianArrow: "b/a/c",
   saw: "ab", pliers: "a.a", wrench: "a/a", spear: "c/b/a", bow: ["ab/a./ab", "ab/ab"], arrow: "b/a/c", crossbow: "bab/dcd/.a.", bolt: "a/b", speargun: "b.b/cac/.d.",
   harpoon: ".c./bab/.a.", snorkel: "a./bc/b.",

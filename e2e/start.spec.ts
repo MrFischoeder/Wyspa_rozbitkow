@@ -1262,6 +1262,24 @@ test("na wieżę wchodzi się po drabinie i strzela z niej z łuku", async ({ pa
   expect(errors).toEqual([]);
 });
 
+test("rany: opatrunek zatrzymuje krwawienie, a odtrutka jad", async ({ page }, info) => {
+  const errors = collectErrors(page), ailments = page.locator("#ailments");
+  await page.goto("?heks=0&x=94.5&z=65&kat=-50&godzina=11&spokoj&rany");
+  await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  await expect(ailments).toContainText("Krwawisz");
+  await expect(ailments).toContainText("Jad");
+  await page.screenshot({ path: `test-results/rany-${info.project.name}.png` });
+  await page.locator("#bag-open").click();
+  await page.locator("[data-key=eat-bandage]").click();
+  await expect(ailments).not.toContainText("Krwawisz");
+  await page.locator("[data-key=eat-antidote]").click();
+  await expect(ailments).toBeHidden();
+  await page.locator("#panel-close").click();
+  await page.locator("#action").click();
+  await carries(page, "aloe", undefined, 20_000);
+  expect(errors).toEqual([]);
+});
+
 test("agawa: igła i trochę włókna nożem, a dużo włókna na skrobaku z korbą", async ({ page }, info) => {
   const errors = collectErrors(page), panel = page.locator("#panel");
   await page.goto("?heks=0&x=0&z=20&kat=60&godzina=11&spokoj&skrobak");

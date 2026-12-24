@@ -1,3 +1,4 @@
+import { wares } from "../game/data/market";
 import { carcasses, carcassIds } from "../game/data/carcasses";
 import { crops, isCrop } from "../game/data/crops";
 import { creatures, type CreatureId } from "../game/data/creatures";
@@ -55,7 +56,8 @@ export function sourcesOf(id: ItemId, atlas: Atlas): Source[] {
     return homes.length ? [{ text: `Pułapka: ${buildings[trap].name.toLowerCase()}`, where: traps[trap].sea ? "płytka woda przy brzegu" : homes.join(", ") }] : [];
   });
   const left = id === "coconutCup" ? [{ text: "Zostaje po zjedzonym kokosie", where: "w plecaku" }] : id === "oldHide" ? [{ text: "Surowa skóra po jednej nocy", where: "w plecaku i skrzyniach" }] : id === "hide" ? [{ text: "Oczyszczona skóra po dwóch suchych dniach na stojaku", where: "w obozie" }] : id === "canister" ? [{ text: "Zostaje po zużytym paliwie", where: "w plecaku" }] : [];
-  return [...from, ...beasts, ...cut, ...grown, ...trapped, ...left];
+  const ware = wares.find((one) => one.id === id), sold = ware ? [{ text: `Osada tubylców: ${ware.price} monet za ${ware.count} szt.`, where: "Wyspa Ognia" }] : [];
+  return [...from, ...beasts, ...cut, ...grown, ...trapped, ...sold, ...left];
 }
 /** Gdzie spotyka się stworzenie. */
 export function haunts(kind: CreatureId, atlas: Atlas): string {

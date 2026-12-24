@@ -496,6 +496,15 @@ function arrange(interior: Interior): FieldItem[] {
     const cell = free[Math.floor(dice() * free.length)];
     if (cell) items.push({ id: items.length, kind: relic, ...center(cell), y: low ? FLOOR - low.drop : FLOOR, scale: 1, turn: dice() * Math.PI * 2, tint: dice(), radius: 0.45 });
   }
+  // Skrzynki z lekami w bunkrze: jedna na górze, druga na dole.
+  if (kind === "bunker") {
+    const dice = createRng(interior.seed * 41 + 23), low = interior.basement;
+    for (const down of low ? [false, true] : [false]) {
+      const possible: readonly Cell[] = down ? low!.cells.filter(({ i }) => i < -3) : cells.filter((cell) => cell.depth >= 3 * TILE), free = [2.4, 1.9, 1.4].map((gap) => possible.filter((cell) => { const p = center(cell); return items.every((o) => Math.hypot(o.x - p.x, o.z - p.z) > gap); })).find((list) => list.length) ?? [];
+      const cell = free[Math.floor(dice() * free.length)];
+      if (cell) items.push({ id: items.length, kind: "firstAidBox", ...center(cell), y: down ? FLOOR - low!.drop : FLOOR, scale: 1, turn: dice() * Math.PI * 2, tint: dice(), radius: 0.3 });
+    }
+  }
   return items;
 }
 

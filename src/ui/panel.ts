@@ -131,7 +131,7 @@ export type Tab = "craft" | "grid" | "boats" | "bag" | "radio" | "cook" | "journ
 /** Co może leżeć na siatce craftingu: narzędzia osobno, składniki osobno. */
 const onGrid = (Object.keys(recipes) as RecipeId[]).filter(hasPattern);
 const benchTools = [...new Set(onGrid.flatMap((id) => recipes[id].tools ?? []))], benchItems = [...new Set(onGrid.flatMap((id) => layoutsOf(id).flatMap(({ needs }) => needsList(needs).map(([item]) => item))))];
-const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["materials", "Materiały"], ["building", "Obóz"], ["stations", "Warsztaty"], ["storage", "Skrzynie i meble"], ["traps", "Pułapki"], ["defence", "Obrona"], ["food", "Jedzenie"]];
+const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["materials", "Materiały"], ["building", "Obóz"], ["stations", "Warsztaty"], ["storage", "Skrzynie i meble"], ["traps", "Pułapki"], ["defence", "Obrona"], ["medicine", "Leki"], ["food", "Jedzenie"]];
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
   const made = document.createElement(tag);

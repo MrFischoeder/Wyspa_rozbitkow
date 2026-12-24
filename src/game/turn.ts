@@ -1,6 +1,7 @@
 import { DIVE, JOB, LIGHT, PER_HOUR, STAMINA, STARVING, type Effort } from "./data/balance";
 import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
+import { ail } from "./ailments";
 import { attackAwake, moveClock } from "./day";
 import { changeStat, countItem, damage, drain, isNight, removeItem, type Rejection, type TurnResult } from "./effects";
 import { reachMilestones } from "./milestones";
@@ -97,6 +98,7 @@ export function passTime(turn: TurnResult, minutes: number, effort: Effort = "li
   if (state.hunger === 0) drain(turn, STARVING.hunger * hours, "hunger");
   if (state.thirst === 0) drain(turn, STARVING.thirst * hours, "thirst");
   if (state.status !== "playing") return;
+  ail(turn, minutes);
   if (state.dropped.some(({ burns }) => burns)) state.dropped = state.dropped.flatMap((one) => (!one.burns ? [one] : one.burns > minutes ? [{ ...one, burns: one.burns - minutes }] : []));
   if (effort !== "sleep" && effort !== "sleepInShelter") attackAwake(turn, before, minutes);
   if (turn.state.status === "playing") moveClock(turn, minutes);

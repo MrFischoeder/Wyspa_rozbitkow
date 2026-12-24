@@ -1,4 +1,4 @@
-import { items, type ItemId } from "./data/items";
+import { isMedicine, items, type ItemId } from "./data/items";
 import { recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { needsList, type Needs } from "./parts";
 import type { GameState } from "./state";
@@ -18,7 +18,7 @@ export const COOKING = {
 };
 export type Quality = "good" | "best" | "burnt";
 
-const isFood = (id: ItemId) => items[id].category === "food" || id === "sweetPotato" || id === "corn" || id === "salt";
+const isFood = (id: ItemId) => (items[id].category === "food" && !isMedicine(id)) || id === "sweetPotato" || id === "corn" || id === "salt";
 /** Przy tych stanowiskach gotuje się samemu. Kamienny piec pracuje bez pilnowania, więc robi z receptur. */
 const hearths: ReadonlySet<BuildingId | undefined> = new Set(["campfire", "tripod", "kitchen"]);
 const cooked = (Object.keys(recipes) as RecipeId[]).filter((id) => recipes[id].category === "food" && hearths.has(recipes[id].station));

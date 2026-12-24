@@ -205,6 +205,26 @@ export function createFiberPlant({ seed }: { seed: number }): BufferGeometry {
   }).flat());
 }
 
+/** Aloes: niska rozeta mięsistych, jasnozielonych liści i pęd z pomarańczowymi kwiatami. */
+export function createAloe({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed), leaves = Array.from({ length: 12 }, (_, i) => {
+    const long = 0.42 + rng() * 0.14;
+    return merge([part(new ConeGeometry(0.075, long, 4), i % 3 ? palette.jungleLeafLight : palette.agaveLight, { at: [0, long / 2, 0], scale: [1, 1, 0.5] })]).rotateX(0.2 + (i / 12) * 0.95).rotateY(i * 2.4 + rng() * 0.3);
+  });
+  const bells = Array.from({ length: 6 }, (_, i) => { const angle = i * 2.4; return part(new ConeGeometry(0.035, 0.11, 4), palette.flame, { at: [Math.sin(angle) * 0.045, 0.62 + i * 0.045, Math.cos(angle) * 0.045], rotate: [Math.PI, 0, 0] }); });
+  return merge([...leaves, part(new CylinderGeometry(0.012, 0.018, 0.9, 4), palette.trunk, { at: [0, 0.45, 0] }), ...bells]);
+}
+
+/** Guako: pnącze na niskim krzaku, z sercowatymi liśćmi i kępkami białych kwiatów. */
+export function createGuaco({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed), stems = Array.from({ length: 5 }, (_, i) => {
+    const turn = i * 1.26 + rng() * 0.4, lean = 0.35 + rng() * 0.4, tall = 0.7 + rng() * 0.35;
+    const leaves = Array.from({ length: 5 }, (_, n) => part(new ConeGeometry(0.11, 0.24, 4), n % 2 ? palette.jungleLeaf : palette.jungleLeafLight, { at: [n % 2 ? 0.1 : -0.1, 0.2 + (n / 5) * tall, 0.02], rotate: [0.5, 0, n % 2 ? -1.9 : 1.9], scale: [1, 1, 0.25] }));
+    return merge([part(new CylinderGeometry(0.012, 0.02, tall, 4), palette.vine, { at: [0, tall / 2, 0] }), ...leaves, ...[-0.05, 0.05].map((x) => part(new OctahedronGeometry(0.05, 0), palette.foam, { at: [x, tall + 0.03, 0] }))]).rotateX(lean).rotateY(turn);
+  });
+  return merge(stems);
+}
+
 /** Agawa: rozeta grubych, szarozielonych liści, a na końcu każdego ciemny kolec. */
 export function createAgave({ seed }: { seed: number }): BufferGeometry {
   const rng = createRng(seed);

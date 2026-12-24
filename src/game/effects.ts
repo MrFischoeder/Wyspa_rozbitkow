@@ -1,3 +1,4 @@
+import { ailmentOf, fallIll } from "./ailments";
 import { vessels, waters } from "./data/liquids";
 import type { PreyId, TrapId } from "./data/traps";
 import { armourSlots, protection, biteLeft, pocketsOf } from "./armour";
@@ -9,7 +10,7 @@ import { HANDS, BUNK, CAMP_RANGE, CLOCK, MAX_STAT, SLOTS } from "./data/balance"
 import type { AnimalId } from "./data/animals";
 import type { CreatureId } from "./data/creatures";
 import type { HazardKind } from "./data/hazards";
-import { items, type ItemId } from "./data/items";
+import { type Ailment, items, type ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
 import { stores, type StoreKind } from "./data/stores";
 import type { WeatherId } from "./data/weather";
@@ -135,6 +136,7 @@ export type GameEvent =
   | { type: "surfaced" }
   | { type: "tankOpened"; left: number }
   | { type: "airLow"; seconds: number }
+  | { type: "ailing" | "cured"; kind: Ailment }
   | { type: "damaged"; cause: DamageCause; amount: number }
   /** Cios gracza. `left` to ile zdrowia zostało stworzeniu, w procentach. */
   | { type: "creatureHit"; kind: CreatureId; left: number }
@@ -249,8 +251,10 @@ export function damage(turn: TurnResult, strength: number, cause: DamageCause): 
   turn.events.push({ type: "damaged", cause, amount: -changeStat(turn, "health", -amount) });
   if (turn.state.health === 0) {
     turn.state.status = "lost";
-    turn.events.push({ type: "gameLost", cause });
+    return void turn.events.push({ type: "gameLost", cause });
   }
+  const ailment = ailmentOf(cause, amount);
+  if (ailment) fallIll(turn, ailment);
 }
 
 /** Powolna utrata zdrowia z głodu albo pragnienia, bez osobnego zdarzenia co minutę. */
