@@ -1197,8 +1197,11 @@ test("wpław też można zanurkować i wypłynąć kawałek dalej", async ({ pag
   await expect(page.locator("#fade")).not.toHaveClass("on");
   await expect(page.getByRole("heading", { name: "Dno morza" })).toBeVisible();
   // Na wolnym komputerze jedna klatka może zanieść nurka głębiej, a stamtąd nie ma skrótu na powierzchnię.
-  if ((await depth(page)) >= -DIVE.boarding) await expect(action).toContainText("Wynurz się");
-  else await expect(action).toBeHidden();
+  // Nurek może jeszcze opadać, więc głębokość i przycisk sprawdza się razem, aż będą z tej samej chwili.
+  await expect(async () => {
+    if ((await depth(page)) >= -DIVE.boarding) await expect(action).toContainText("Wynurz się", { timeout: 500 });
+    else await expect(action).toBeHidden({ timeout: 500 });
+  }).toPass({ timeout: 15_000 });
   await expect(page.locator("#notice")).not.toContainText("tratwa");
   await expect(page.locator("#debug")).toContainText("trójkątów", { timeout: 60_000 });
   const [triangles, calls] = (await page.locator("#debug").innerText()).match(/(\d+) trójkątów\n(\d+) draw/)!.slice(1).map(Number);
