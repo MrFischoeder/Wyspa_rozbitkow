@@ -1,6 +1,8 @@
 import type { LockId } from "../game/data/locks";
 import { createHelicopter, createRotor } from "../models/helicopter";
 import { AmbientLight, BufferGeometry, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer, BufferAttribute, Points, PointsMaterial } from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import bodyFile from "../assets/rozbitek.glb?url";
 import { createCastaway, type DivingGear, type LightSource } from "../models/objects";
 import type { Block, Walker } from "./walker";
 import type { ItemId } from "../game/data/items";
@@ -177,6 +179,8 @@ const GLOW = {
 /** Tyle kropek pokazuje łuk rzutu. */
 const ARC_DOTS = 40;
 
+const loadBody = () => new GLTFLoader().loadAsync(bodyFile);
+
 export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedMotion: () => boolean): FieldView {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   renderer.shadowMap.enabled = true;
@@ -236,6 +240,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
 
   const castaway = createCastaway();
   castaway.group.scale.setScalar(0.92);
+  // Model waży tyle co kilka zrzutów ekranu, więc gra na niego nie czeka. Bez niego zostaje prosta figurka.
+  void loadBody().then((model) => castaway.embody(model, 0.92)).catch((error: unknown) => console.warn("Nie udało się wczytać postaci", error)).finally(() => { document.body.dataset.body = "ready"; });
   const blob = new Mesh(new CircleGeometry(0.45, 14).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
   blob.position.y = 0.07;
   castaway.group.add(blob);
@@ -790,6 +796,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         renderer.shadowMap.needsUpdate = true;
       }
       markerMaterial.opacity = reducedMotion() ? 0.85 : 0.65 + Math.sin(now * 4) * 0.25;
+      castaway.settle(dt);
       renderer.render(scene, camera);
     },
     attack(id, from, player, onHit) {

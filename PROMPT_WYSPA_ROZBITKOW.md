@@ -515,10 +515,16 @@ Dwa miejsca na narzędzia i dziewięć na przedmioty. Rzecz da się zrobić, gdy
 - Kokosy na palmie są najpierw zielone i nie spadają, potem brązowieją i spadają po 5-8 dniach. Brązowe można strącić wcześniej, rzucając kamieniem albo kijem.
 - Rzucanie ma mieć dobrą fizykę: kamień, patyk i pochodnia koziołkują, odbijają się od ziemi, skał i pni i toczą po zboczu. Podczas zamachu widać łuk lotu.
 
-### Postać z Meshy (zamówienie właściciela, następny etap, v0.78.0)
+### Postać z Meshy (zamówienie właściciela, zrobione w v0.78.0)
 
 - Rozbitek dostaje model zrobiony w Meshy, z twarzą wzorowaną na cechach właściciela (tylko z opisu słownego: zdjęcia nie ma w repozytorium ani w Meshy).
 - Limity: najwyżej 4500 trójkątów, jedna siatka i jedno rysowanie, tekstura 512 px, plik do 500 KB, szkielet do 30 kości, wzrost 1,8 m, stopy na poziomie 0, twarz w stronę +Z.
+
+### Bieganie i skakanie (zamówienie właściciela, następny etap, v0.79.0)
+
+- Tryb biegu: szybciej niż zwykły chód, za staminę. Bez staminy, ze skradaniem albo z pniem w rękach się nie biegnie.
+- Skok: z grawitacją i kolizjami, żeby dało się przeskoczyć niskie przeszkody.
+- Przyciski na telefonie i klawisze na komputerze.
 
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 

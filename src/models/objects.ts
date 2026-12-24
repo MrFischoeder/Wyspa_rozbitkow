@@ -1,3 +1,5 @@
+import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { createSkin, fitted, type Skin } from "./skin";
 import { SphereGeometry, BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry } from "three";
 import { createRng } from "../game/rng";
 import { palette } from "../world/palette";
@@ -190,6 +192,10 @@ export interface DivingGear { snorkel: boolean; tank: boolean; fins: boolean }
 
 export interface Castaway {
   group: Group;
+  /** Podmienia prostą figurkę na model ze szkieletem. Do tego czasu (i gdyby plik się nie wczytał) widać figurkę. */
+  embody(model: GLTF, scale: number): void;
+  /** Układa model tak, jak stoi figurka. Wołane raz na klatkę, po wszystkich pozach. */
+  settle(dt: number): void;
   /** Faza kroku. `null` oznacza, że postać stoi. */
   pose(stride: number | null): void;
   /** Pchanie: obie ręce przed sobą i tułów pochylony. Wołane po `pose`. */
@@ -247,7 +253,7 @@ const caps = {
   helmet: () => [part(new IcosahedronGeometry(0.33, 1), palette.plate, { at: [0, 1.74, -0.02], scale: [1, 0.82, 1.05] }), part(new CylinderGeometry(0.36, 0.4, 0.06, 8), palette.plateDark, { at: [0, 1.7, 0] }), part(new BoxGeometry(0.05, 0.12, 0.5), palette.plateDark, { at: [0, 1.98, -0.02] })],
 };
 
-/** Prosta figurka. Właściwa, animowana postać powstanie w etapie 4. */
+/** Prosta figurka. Jej ręce, nogi i tułów opisują każdą pozę, a model z Meshy (`skin.ts`) je naśladuje. */
 export function createCastaway(): Castaway {
   const material = new MeshLambertMaterial({ vertexColors: true });
   const group = new Group(), body = new Group();
@@ -259,14 +265,14 @@ export function createCastaway(): Castaway {
     ...(plate?.() ?? []),
   ];
   // Plecak i pancerz są w tej samej siatce co tułów, więc nie kosztują dodatkowego rysowania.
-  const bagged = () => merge([
-    ...person(),
+  const bagged = () => merge([...person(), ...pack()]);
+  const pack = (front = 0.27) => [
     part(new BoxGeometry(0.46, 0.5, 0.24), palette.thatch, { at: [0, 1.06, -0.38] }),
     part(new BoxGeometry(0.5, 0.16, 0.29), palette.thatchDark, { at: [0, 1.29, -0.38] }),
     part(new BoxGeometry(0.3, 0.2, 0.08), palette.thatchDark, { at: [0, 0.98, -0.53] }),
     part(new CylinderGeometry(0.075, 0.075, 0.54, 6), palette.hat, { at: [0, 1.44, -0.38], rotate: [0, 0, Math.PI / 2] }),
-    ...[-0.15, 0.15].map((x) => part(new BoxGeometry(0.06, 0.62, 0.05), palette.trunkDark, { at: [x, 1.08, 0.27], rotate: [-0.08, 0, 0] })),
-  ]);
+    ...[-0.15, 0.15].map((x) => part(new BoxGeometry(0.06, 0.62, 0.05), palette.trunkDark, { at: [x, 1.08, front], rotate: [-0.08, 0, 0] })),
+  ];
   let plain = merge(person()), loaded = bagged(), dressed = "", bag = false, crouched = false, inside = false;
   const torso = mesh(plain);
   body.add(torso);
@@ -334,8 +340,54 @@ export function createCastaway(): Castaway {
   log.visible = false;
   body.add(log);
   group.add(body);
+
+  // Od tego miejsca: model ze szkieletem.
+  let skin: Skin | null = null, stride: number | null = null, idle: readonly number[] = [0, 0], worn: { chest: string | null; cap: string | null } = { chest: null, cap: null };
+  const kit = mesh(new BufferGeometry()), topper = mesh(new BufferGeometry());
+  /** Pancerz i plecak na modelu. Figurka jest krótsza i szersza od niego. */
+  const outfit = () => {
+    if (!skin) return;
+    const plates = plate?.() ?? [], load = bag && !wet ? pack(0.2) : [], cap = worn.cap !== null && worn.cap in caps ? caps[worn.cap as keyof typeof caps]() : [];
+    for (const one of [kit, topper]) one.geometry.dispose();
+    kit.visible = plates.length + load.length > 0;
+    topper.visible = cap.length > 0;
+    if (kit.visible) kit.geometry = fitted(merge([...plates, ...load]), [0.78, 0.8, 0.8], 0.78, 1.1);
+    if (topper.visible) topper.geometry = fitted(merge(cap), [0.6, 0.6, 0.64], 1.72, 1.9, 0);
+  };
+  /** Woda i sen: plecak znika z pleców. */
+  const soak = (on: boolean) => { if (wet !== on) { wet = on; outfit(); } };
+  /** Figurka znika, a zostają jej ręce, bo trzymają broń i widać je z oczu. */
+  const swap = () => {
+    if (!skin) return;
+    torso.visible = hat.visible = hair.visible = false;
+    for (const leg of legs) leg.children[0]!.visible = false;
+    for (const arm of arms) arm.children[0]!.visible = inside;
+    skin.show(!inside);
+  };
   return {
     group,
+    embody(model, scale) {
+      skin = createSkin(model, { group, body, legs, arms }, scale);
+      skin.chest.add(kit, tank);
+      skin.head.add(topper, snorkel);
+      tank.geometry = fitted(tank.geometry, [0.9, 0.9, 0.86], 0.78, 1.09);
+      snorkel.geometry = fitted(snorkel.geometry, [0.56, 0.56, 0.56], 1.68, 1.79, 0.03);
+      // Płetwy leżą na stopach, a nie zwisają z nóg.
+      flippers.forEach((flipper, i) => {
+        flipper.geometry.dispose();
+        flipper.geometry = part(new BoxGeometry(0.2, 0.04, 0.5), palette.fins, { at: [i ? 0.15 : -0.15, 0.04, 0.3] });
+        skin!.feet[i]!.add(flipper);
+      });
+      log.position.y = 0.12;
+      outfit();
+      swap();
+    },
+    settle(dt) {
+      if (!skin) return;
+      swap();
+      if (inside) return;
+      skin.follow({ stride, crouched, afloat: wet, swinging: arms.map((arm, i) => Math.abs(arm.rotation.x - idle[i]!) < 1e-6 && arm.rotation.z === 0) }, dt);
+    },
     dress(chest, cap) {
       if (dressed === `${chest} ${cap}`) return;
       dressed = `${chest} ${cap}`;
@@ -346,11 +398,15 @@ export function createCastaway(): Castaway {
       loaded = bagged();
       torso.geometry = full ? loaded : plain;
       hat.geometry = cap !== null && cap in caps ? merge(caps[cap as keyof typeof caps]()) : strawHat();
+      worn = { chest, cap };
+      outfit();
     },
     lug(on) { lugging = log.visible = on; },
     carry(on) {
+      if (bag === on) return;
       bag = on;
-      if (hat.visible) torso.geometry = on ? loaded : plain;
+      if (!wet) torso.geometry = on ? loaded : plain;
+      outfit();
     },
     hold(id, lit) {
       held = id === "torch" || id === "flashlight" ? id : null;
@@ -397,6 +453,7 @@ export function createCastaway(): Castaway {
       body.rotation.x = 0.2 - lift * 0.3;
     },
     tinker(time) {
+      stride = null;
       hatchet.visible = false;
       // Lekki przysiad, tułów pochylony, a ręce pracują na zmianę.
       body.rotation.x = 0.55;
@@ -406,10 +463,11 @@ export function createCastaway(): Castaway {
       arms[1]!.rotation.x = -1.15 - Math.sin(time * 9) * 0.3;
     },
     lie(time) {
+      stride = null;
       hatchet.visible = false;
       hat.visible = false;
       hair.visible = true;
-      wet = true;
+      soak(true);
       showHands();
       torso.geometry = plain;
       body.rotation.x = 0;
@@ -427,16 +485,17 @@ export function createCastaway(): Castaway {
       body.position.y = 0;
       showHands();
     },
-    swim(stride, moving, gear) {
+    swim(phase, moving, gear) {
+      stride = null;
       hat.visible = false;
-      wet = true;
+      soak(true);
       showHands();
       // Pod wodą na plecach jest miejsce na butlę.
       torso.geometry = plain;
       hair.visible = true;
       wear(gear);
       body.position.y = 0;
-      const kick = Math.sin(stride * 1.6) * 0.45, stroke = Math.sin(stride * 0.7);
+      const kick = Math.sin(phase * 1.6) * 0.45, stroke = Math.sin(phase * 0.7);
       legs[0]!.rotation.x = kick; legs[1]!.rotation.x = -kick;
       // Ramiona wyciągnięte do przodu i zagarniające wodę na boki.
       const reach = moving ? -2.3 + stroke * 0.6 : -0.5, spread = moving ? 0.35 + stroke * 0.35 : 0.95 + stroke * 0.25;
@@ -446,19 +505,21 @@ export function createCastaway(): Castaway {
     dryOff() {
       torso.scale.z = 1;
       hat.visible = true;
-      wet = false;
+      soak(false);
       showHands();
       torso.geometry = bag ? loaded : plain;
       hair.visible = false;
       wear({ snorkel: false, tank: false, fins: false });
       for (const arm of arms) arm.rotation.set(0, 0, 0);
     },
-    pose(stride) {
+    pose(phase) {
+      stride = phase;
       const swing = stride === null ? 0 : Math.sin(stride) * 0.75;
       if (armed && (armed.mesh.rotation.x !== 0 || armed.mesh.rotation.y !== 0)) { armed.mesh.rotation.set(0, 0, 0); armed.mesh.position.set(0, 0, 0); }
       arms[0]!.rotation.z = arms[1]!.rotation.z = 0;
       legs[0]!.rotation.x = swing; legs[1]!.rotation.x = -swing;
       arms[0]!.rotation.x = -swing; arms[1]!.rotation.x = swing;
+      idle = [-swing, swing];
       if (held) arms[0]!.rotation.x = -1.25 + swing * 0.12;
       if (armed) arms[1]!.rotation.x = -1.2 + swing * 0.1;
       if (lugging) for (const [i, arm] of arms.entries()) arm.rotation.set(-1, 0, i ? 0.12 : -0.12);
