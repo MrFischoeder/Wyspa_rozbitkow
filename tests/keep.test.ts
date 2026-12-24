@@ -95,3 +95,12 @@ it("po resecie serwera telefon oddaje wyspę i gra toczy się dalej pod tym samy
     expect((await stranger.wait("no")).why).toBe("badSave");
   } finally { server.close(); }
 });
+
+it("adres samego serwera przenosi na stronę gry, a sprawdzanie zdrowia działa dalej", async () => {
+  const server = startServer(4392, () => 7, "tajne");
+  try {
+    const home = await fetch("http://localhost:4392/", { redirect: "manual" });
+    expect([home.status, home.headers.get("location")]).toEqual([302, "https://mrfischoeder.github.io/Wyspa_rozbitkow/razem/"]);
+    expect((await fetch("http://localhost:4392/zdrowie")).status).toBe(200);
+  } finally { server.close(); }
+});
