@@ -155,7 +155,7 @@ export function describe(event: GameEvent): string | null {
     case "fishLost": return event.tool === "spear" ? "🔱 Ryba uciekła." : "🎣 Ryba zerwała się z haczyka.";
     case "shot": return null;
     case "shotLost": return `🌊 ${items[event.itemId].name}: przepadło w wodzie.`;
-    case "shotBroke": return `💥 ${items[event.itemId].name}: połamało się przy upadku.`;
+    case "shotBroke": return `💥 ${items[event.itemId].name}: jedna sztuka pękła po kilku strzałach.`;
     case "hazardSlain": return `🪝 Trafione: ${hazards[event.kind].name.toLowerCase()}`;
     case "cooked": return `${items[event.itemId].icon} ${event.quality === "best" ? "Wyszło idealnie" : event.quality === "burnt" ? "Przypalone! Zostały resztki" : "Gotowe"}${event.quality === "burnt" ? "." : `: ${items[event.itemId].name}${event.quantity > 1 ? ` × ${event.quantity}` : ""}`}`;
     case "nothingFound": return "Tym razem się nie udało.";

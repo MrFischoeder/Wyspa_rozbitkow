@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { gather, wait } from "../src/game/actions";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
-import { loadGame, SAVE_KEY, saveGame } from "../src/game/save";
+import { loadGame, SAVE_KEY, SAVE_VERSION, saveGame } from "../src/game/save";
 import type { GameState } from "../src/game/state";
 import { FINDS, SPROUTS } from "../src/game/tides";
 import { idInZone, worldId } from "../src/world/fieldItems";
@@ -54,7 +54,7 @@ it("nowe rośliny są w zapisie, a stara gra zaczyna bez nich", () => {
   const store = memoryStore(), state = game({ sprouted: 1, sprouts: [{ zone: ZONE, id: FINDS.sprouts, kind: "vine" }], regrowing: [{ zone: ZONE, id: 4, day: 9, kind: "bambooClump" }] });
   saveGame(store, state);
   expect(loadGame(store)).toEqual(state);
-  store.setItem(SAVE_KEY, JSON.stringify({ version: 53, state: { ...state, sprouts: [{ zone: ZONE, id: 5, kind: "vine" }] } }));
+  store.setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, state: { ...state, sprouts: [{ zone: ZONE, id: 5, kind: "vine" }] } }));
   expect(loadGame(store)).toBeNull();
   const { sprouts: _, sprouted: __, ...old } = state;
   store.setItem(SAVE_KEY, JSON.stringify({ version: 52, state: { ...old, regrowing: [] } }));

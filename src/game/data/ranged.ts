@@ -5,7 +5,7 @@ export interface Shooter {
   ammo: ItemId;
   /** Siła trafienia przy pełnym naciągu. */
   power: number;
-  /** Metry na sekundę i opadanie w metrach na sekundę do kwadratu. */
+  /** Metry na sekundę i opadanie w metrach na sekundę do kwadratu, już po prostym odcinku. */
   speed: number;
   gravity: number;
   /** Sekundy do pełnego naciągu albo zamachu. Zero oznacza, że strzał ma zawsze pełną siłę. */
@@ -15,8 +15,12 @@ export interface Shooter {
   stamina: number;
   /** Zużycie samej broni przy strzale. */
   wear?: number;
-  /** Szansa w procentach, że pocisk da się podnieść. */
-  lasts: number;
+  /** Tyle metrów pocisk leci prosto przy pełnym naciągu, a dopiero potem opada. */
+  straight: number;
+  /** Z tylu metrów celownik łapie cel. */
+  aim: number;
+  /** Co który strzał pęka jeden pocisk. Bez tego nie pęka żaden. */
+  uses?: number;
   /** Lina: po rzucie broń sama wraca, ale nie leci dalej niż tyle metrów. */
   rope?: number;
   /** Działa też w wodzie. */
@@ -26,14 +30,14 @@ export interface Shooter {
 }
 
 export const shooters: Partial<Record<ItemId, Shooter>> = {
-  bow: { ammo: "arrow", power: 44, speed: 30, gravity: 7, pull: 0.9, load: 0.5, stamina: 7, wear: 2, lasts: 75 },
-  crossbow: { ammo: "bolt", power: 72, speed: 42, gravity: 5, pull: 0, load: 2.6, stamina: 4, wear: 1.5, lasts: 80 },
-  spear: { ammo: "spear", power: 46, speed: 18, gravity: 9, pull: 0.6, load: 0.8, stamina: 12, lasts: 100 },
-  harpoon: { ammo: "harpoon", power: 58, speed: 17, gravity: 8, pull: 0.6, load: 1.4, stamina: 12, lasts: 100, rope: 14, water: true },
-  speargun: { ammo: "speargun", power: 85, speed: 27, gravity: 5, pull: 0, load: 2.4, stamina: 4, lasts: 100, rope: 22, water: true },
-  stone: { ammo: "stone", power: 14, speed: 20, gravity: 9.8, pull: 0.4, load: 0.6, stamina: 4, lasts: 100 },
-  stick: { ammo: "stick", power: 8, speed: 17, gravity: 9.8, pull: 0.4, load: 0.6, stamina: 3, lasts: 100 },
-  torch: { ammo: "torch", power: 16, speed: 14, gravity: 9.8, pull: 0.4, load: 0.8, stamina: 4, lasts: 100, fire: true },
+  bow: { ammo: "arrow", power: 44, speed: 38, gravity: 7, pull: 0.9, load: 0.5, stamina: 7, wear: 2, straight: 34, aim: 55, uses: 4 },
+  crossbow: { ammo: "bolt", power: 72, speed: 50, gravity: 5, pull: 0, load: 2.6, stamina: 4, wear: 1.5, straight: 50, aim: 70, uses: 5 },
+  spear: { ammo: "spear", power: 46, speed: 25, gravity: 9.8, pull: 0.6, load: 0.8, stamina: 12, straight: 18, aim: 30 },
+  harpoon: { ammo: "harpoon", power: 58, speed: 20, gravity: 8, pull: 0.6, load: 1.4, stamina: 12, straight: 14, aim: 14, rope: 14, water: true },
+  speargun: { ammo: "speargun", power: 85, speed: 27, gravity: 5, pull: 0, load: 2.4, stamina: 4, straight: 22, aim: 22, rope: 22, water: true },
+  stone: { ammo: "stone", power: 14, speed: 25, gravity: 9.8, pull: 0.4, load: 0.6, stamina: 4, straight: 14, aim: 24 },
+  stick: { ammo: "stick", power: 8, speed: 20, gravity: 9.8, pull: 0.4, load: 0.6, stamina: 3, straight: 9, aim: 16 },
+  torch: { ammo: "torch", power: 16, speed: 17, gravity: 9.8, pull: 0.4, load: 0.8, stamina: 4, straight: 7, aim: 13, fire: true },
 };
 
 export const SHOOTING = {

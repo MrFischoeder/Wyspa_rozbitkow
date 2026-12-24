@@ -44,7 +44,7 @@ import { createChart } from "./ui/chart";
 import { createControls } from "./ui/controls";
 import { creatures, FIGHT, SNEAK, type CreatureId } from "./game/data/creatures";
 import type { HazardKind } from "./game/data/hazards";
-import { shooters, SHOOTING } from "./game/data/ranged";
+import { shooters, SHOOTING, type Shooter } from "./game/data/ranged";
 import { handful, harpoonHazard, knockNut, laidNear, landShot, lyingNear, pickUp, pullOf, putDown, readyShooter, shoot, waterWeapon } from "./game/shooting";
 import { aimedAt, bodyOf, fly, launch, lineOfSight, type Flight, type Mark } from "./world/projectiles";
 import { endFishing, FISHING, fishingTool, fishOn, hasFish, SEA_SHOAL, startAngling, strikeFish, type Angling, type Shoal } from "./game/fishing";
@@ -1479,21 +1479,27 @@ function start(): void {
     return aimedAt(eye, way, all, range) ?? all.filter((one) => { if (one.nut) return false; const away = Math.hypot(one.x - player.x, one.z - player.z); return !under && away < 3.6 && (one.x - player.x) * way.x + (one.z - player.z) * way.z > away * 0.3; })[0] ?? null;
   };
   const solidAt = (x: number, y: number, z: number) => (under ? under.diver.solid({ x, y, z }) : world.walker.stopsShot(x, y, z));
+  /** Tak daleko sięga celownik, gdy nie ma pod nim żadnego celu. */
+  const SIGHT = 90;
   /** Harpun i włócznia rzucona z tratwy są na lince. */
-  const TETHER = 18, reachOf = (rope?: number) => rope ?? (onDeck && state.hand === "spear" ? TETHER : 45);
+  const TETHER = 18, reachOf = ({ rope, aim }: Shooter) => rope ?? (onDeck && state.hand === "spear" ? TETHER : aim);
+  /** Droga pocisku. Do celu mierzy się z poprawką na opadanie, a w puste miejsce prosto tam, gdzie patrzy celownik. */
+  const flightOf = (shooter: Shooter, itemId: ItemId, to: Point3, locked: boolean, draw: number, wet: boolean): Flight => {
+    const from = view.muzzle(), pull = pullOf(draw), gravity = wet ? 0 : shooter.gravity, straight = shooter.straight * pull;
+    return { ...from, ...launch(from, to, shooter.speed * pull, locked ? gravity : 0, straight), itemId, gravity, straight, draw, gone: 0, range: shooter.rope ?? (onDeck && itemId === "spear" ? TETHER : 200) };
+  };
   /** Wypuszcza pocisk tam, gdzie patrzy celownik, albo w stworzenie tuż obok niego. */
   function release(): void {
     const draw = drawn(), shooter = readyShooter(state), now = performance.now() / 1000;
     if (pullSince === null) return;
     pullSince = null;
     if (!shooter || !aiming || busy || resting() || now < loadedAt) return;
-    const { eye, way, reach } = view.sight(), from = view.muzzle(), range = reachOf(shooter.rope), wet = under !== null || state.swimming;
-    const mark = targetOf(eye, way, range + reach), to = mark ?? lineOfSight(eye, way, reach + 0.5, range + reach, solidAt);
+    const { eye, way, reach } = view.sight(), range = reachOf(shooter), wet = under !== null || state.swimming;
+    const mark = targetOf(eye, way, range + reach), to = mark ?? lineOfSight(eye, way, reach + 0.5, SIGHT, solidAt);
     const result = shoot(state), shot = result.events.find((e) => e.type === "shot");
     if (!apply(result) || !shot) return;
     loadedAt = now + shooter.load;
-    const gravity = wet ? 0 : shooter.gravity;
-    flights.push({ ...from, ...launch(from, to, shooter.speed * pullOf(draw), gravity), itemId: shot.itemId, gravity, draw, gone: 0, range: shooter.rope ?? (onDeck && shot.itemId === "spear" ? TETHER : 200), wear: shot.wear, burns: shot.burns });
+    flights.push({ ...flightOf(shooter, shot.itemId, to, mark !== null, draw, wet), wear: shot.wear, burns: shot.burns });
     view.strike(player, to);
     if (!readyShooter(state)) takeAim(false);
   }
@@ -1544,15 +1550,15 @@ function start(): void {
   function showAim(): void {
     const shooter = readyShooter(state);
     if (!shooter) return takeAim(false);
-    const { eye, way, reach } = view.sight(), mark = targetOf(eye, way, reachOf(shooter.rope) + reach), wait = loadedAt - performance.now() / 1000, left = countItem(state, shooter.ammo);
+    const { eye, way, reach } = view.sight(), mark = targetOf(eye, way, reachOf(shooter) + reach), wait = loadedAt - performance.now() / 1000, left = countItem(state, shooter.ammo);
     view.setTarget(null);
     view.setAiming({ item: state.hand!, draw: drawn() });
-    // Łuk widać tylko przy rzucaniu: im dłuższy zamach, tym dalej sięga.
-    if (shooter.ammo === state.hand && !under && !state.swimming) {
-      const from = view.muzzle(), to = mark ?? lineOfSight(eye, way, reach + 0.5, reachOf(shooter.rope) + reach, solidAt), pull = shooter.speed * pullOf(drawn());
-      const ghost: Flight = { ...from, ...launch(from, to, pull, shooter.gravity), itemId: shooter.ammo, gravity: shooter.gravity, draw: 1, gone: 0, range: 200 }, dots = [{ ...from }];
-      while (dots.length < 40 && !fly(ghost, 0.06, solidAt, mark ? [mark] : [])) dots.push({ x: ghost.x, y: ghost.y, z: ghost.z });
-      view.setArc(dots.slice(1));
+    // Kropki i znacznik pokazują, gdzie pocisk trafi. Zanim gracz zacznie naciągać, widać pełną siłę.
+    if (!under && !state.swimming) {
+      const to = mark ?? lineOfSight(eye, way, reach + 0.5, SIGHT, solidAt), ghost = flightOf(shooter, shooter.ammo, to, mark !== null, pullSince === null ? 1 : drawn(), false), dots = [{ x: ghost.x, y: ghost.y, z: ghost.z }];
+      let landed = false;
+      while (dots.length < 60 && !landed) { landed = fly(ghost, 0.05, solidAt, mark ? [mark] : []) !== null; dots.push({ x: ghost.x, y: ghost.y, z: ghost.z }); }
+      view.setArc(shooter.ammo === state.hand ? dots.slice(1) : dots.slice(-2), landed);
     } else view.setArc(null);
     element("sight").classList.toggle("locked", mark !== null);
     element("sight").style.setProperty("--draw", drawn().toFixed(2));
@@ -1648,7 +1654,7 @@ function start(): void {
         const { one } = event, from = { x: one.x + Math.sin(one.heading) * 0.5, y: mainland.walker.footing(one) + 1.65, z: one.z + Math.cos(one.heading) * 0.5 }, away = distanceTo(one);
         // Z daleka trudno trafić w kogoś, kto się rusza. Kto stoi, ten jest łatwym celem.
         const miss = 0.25 + away * 0.028, to = { x: player.x + (Math.random() * 2 - 1) * miss, y: mainland.walker.footing(player) + 1.05, z: player.z + (Math.random() * 2 - 1) * miss };
-        darts.push({ ...from, ...launch(from, to, 17, 9), itemId: "spear", gravity: 9, draw: 1, gone: 0, range: 60, by: "raider" });
+        darts.push({ ...from, ...launch(from, to, 17, 9, 12), itemId: "spear", gravity: 9, straight: 12, draw: 1, gone: 0, range: 60, by: "raider" });
       } else if (event.type === "strike") {
         if (performance.now() / 1000 < safeUntil) hud.say("💨 Unik!");
         else maul(event.one.spawn.kind);
@@ -1666,7 +1672,7 @@ function start(): void {
     const tower = raid?.seen && state.buildings.find(({ id }) => id === "watchtower"), now = performance.now() / 1000;
     if (tower && now > towerAt && present(state).length > 0) {
       const from = { x: tower.x, y: Math.max(0, isles.heightAt(tower.x, tower.z)) + 4.9, z: tower.z }, aim = alive.filter((one) => Math.hypot(one.x - tower.x, one.z - tower.z) < RAID.tower.reach && one.mood !== "calm").sort((a, b) => Math.hypot(a.x - tower.x, a.z - tower.z) - Math.hypot(b.x - tower.x, b.z - tower.z))[0];
-      if (aim) { towerAt = now + RAID.tower.pause; darts.push({ ...from, ...launch(from, { x: aim.x, y: mainland.walker.footing(aim) + 1.05, z: aim.z }, 30, 7), itemId: "arrow", gravity: 7, draw: 1, gone: 0, range: 60, by: "tower" }); }
+      if (aim) { towerAt = now + RAID.tower.pause; darts.push({ ...from, ...launch(from, { x: aim.x, y: mainland.walker.footing(aim) + 1.05, z: aim.z }, 30, 7, 25), itemId: "arrow", gravity: 7, straight: 25, draw: 1, gone: 0, range: 60, by: "tower" }); }
     }
     for (const one of [...darts]) {
       const body = { x: player.x, y: mainland.walker.footing(player) + 0.95, z: player.z, r: 0.6 }, marks: (Mark & { animal?: Animal })[] = one.by === "raider" ? [body] : alive.map((animal) => ({ x: animal.x, y: mainland.walker.footing(animal) + 1.05, z: animal.z, r: 0.75, animal }));

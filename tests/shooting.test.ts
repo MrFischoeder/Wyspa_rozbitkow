@@ -19,6 +19,7 @@ const armed = (hand: ItemId, ammo: number, changes: Partial<GameState> = {}) => 
 const boar = { id: 3, kind: "wildBoar" as const, zone: 0 };
 const spot = { site: null, x: 1, y: 0, z: 0 };
 
+const load = (version: number, value: unknown) => loadGame({ ...memoryStore(), getItem: () => JSON.stringify({ version, state: value }) });
 describe("strzelanie i rzucanie", () => {
   it("łuk zużywa strzałę, trochę siebie i staminę, a bez strzał nie strzela", () => {
     const result = shoot(armed("bow", 2));
@@ -68,11 +69,14 @@ describe("strzelanie i rzucanie", () => {
     const fresh = shoot(armed("torch", 2));
     expect(countItem(fresh.state, "torch")).toBe(1);
   });
-  it("woda zabiera strzały, a na lądzie większość da się podnieść", () => {
+  it("woda zabiera strzały, a na lądzie pęka dopiero co czwarta", () => {
     expect(eventsOf(landShot(game(), { ...spot, itemId: "arrow" }, { lost: true }), "shotLost")).toHaveLength(1);
-    const kept = seeds(200).filter((rng) => landShot(game({ rng }), { ...spot, itemId: "arrow" }).state.dropped.length).length;
-    expect(kept).toBeGreaterThan(120);
-    expect(kept).toBeLessThan(180);
+    let quiver = game();
+    const broke = Array.from({ length: 8 }, () => { const result = landShot(quiver, { ...spot, itemId: "arrow" }); quiver = result.state; return eventsOf(result, "shotBroke").length; });
+    expect(broke).toEqual([0, 0, 0, 1, 0, 0, 0, 1]);
+    expect(quiver.dropped).toHaveLength(6);
+    expect(load(SAVE_VERSION, { ...quiver, shotWear: { arrow: 2 } })?.shotWear).toEqual({ arrow: 2 });
+    for (const shotWear of [{ arrow: 9 }, { wood: 1 }]) expect(load(SAVE_VERSION, { ...quiver, shotWear })).toBeNull();
     let state = game();
     for (let i = 0; i < SHOOTING.lying + 5; i++) state = landShot(state, { ...spot, x: i, itemId: "stone" }).state;
     expect(state.dropped).toHaveLength(SHOOTING.lying);
@@ -96,7 +100,7 @@ describe("strzelanie i rzucanie", () => {
     const store = memoryStore(), state = game({ dropped: [{ ...spot, itemId: "spear", wear: 12 }, { ...spot, itemId: "torch", burns: 5 }] });
     saveGame(store, state);
     expect(loadGame(store)?.dropped).toEqual(state.dropped);
-    const { dropped: _, ...old } = game(), load = (version: number, value: unknown) => loadGame({ ...memoryStore(), getItem: () => JSON.stringify({ version, state: value }) });
+    const { dropped: _, ...old } = game();
     expect(load(32, old)?.dropped).toEqual([]);
     for (const broken of [{ itemId: "wood" }, { x: null }, { site: 99 }, { burns: 1e6 }]) expect(load(SAVE_VERSION, { ...state, dropped: [{ ...spot, itemId: "arrow", ...broken }] })).toBeNull();
   });
@@ -104,14 +108,21 @@ describe("strzelanie i rzucanie", () => {
 
 describe("lot pocisku", () => {
   const start = { x: 0, y: 1.5, z: 0 }, ground = (_x: number, y: number) => y <= 0;
-  const shot = (to: { x: number; y: number; z: number }, speed: number, gravity: number, range = 200): Flight => ({ ...start, ...launch(start, to, speed, gravity), itemId: "arrow", gravity, draw: 1, gone: 0, range });
+  const shot = (to: { x: number; y: number; z: number }, speed: number, gravity: number, range = 200, straight = 0): Flight => ({ ...start, ...launch(start, to, speed, gravity, straight), itemId: "arrow", gravity, straight, draw: 1, gone: 0, range });
   it("trafia w cel mimo opadania, przy każdej broni i krótkich albo długich klatkach", () => {
-    for (const [id, { speed, gravity, rope }] of Object.entries(shooters)) for (const away of [4, 9, 13]) for (const dt of [0.016, 0.2]) {
-      const mark = { x: away, y: 0.8, z: 2, r: 0.6 }, one = shot(mark, speed, gravity, rope);
+    for (const [id, { speed, gravity, rope, straight, aim }] of Object.entries(shooters)) for (const away of [4, 9, aim - 1]) for (const dt of [0.016, 0.2]) {
+      const mark = { x: away, y: 0.8, z: 2, r: 0.6 }, one = shot(mark, speed, gravity, rope && rope + 1, straight);
       let struck = null;
       for (let t = 0; t < 4 && !struck; t += dt) struck = fly(one, dt, ground, [mark]);
       expect(struck, `${id} ${away} ${dt}`).toBe(mark);
     }
+  });
+  it("kamień leci najpierw prosto, a dopiero potem opada, i to krócej niż włócznia", () => {
+    const far = (id: "stone" | "spear") => { const { speed, gravity, straight } = shooters[id]!, one = shot({ x: 60, y: 1.5, z: 0 }, speed, 0, 200, straight); one.gravity = gravity; const path = [one.y]; while (!fly(one, 0.02, ground, [])) path.push(one.gone < straight ? one.y : -1); return { path: path.filter((y) => y >= 0), end: one.gone }; };
+    const stone = far("stone"), spear = far("spear");
+    for (const y of [...stone.path, ...spear.path]) expect(y).toBeCloseTo(1.5);
+    expect(stone.end).toBeGreaterThan(18);
+    expect(spear.end).toBeGreaterThan(stone.end + 3);
   });
   it("zatrzymuje się na przeszkodzie i na końcu liny", () => {
     const wall = shot({ x: 20, y: 1.5, z: 0 }, 30, 0);

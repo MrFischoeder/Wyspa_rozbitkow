@@ -255,6 +255,8 @@ export interface GameState {
   /** Rośliny, które wyrosły w nowych miejscach. Gdzie rosną, liczy `world/finds.ts` z numeru, a `sprouted` to numer następnej. */
   sprouts: { zone: number; id: number; kind: Roamer }[];
   sprouted: number;
+  /** Ile razy użyto strzał i bełtów od ostatniego, który pękł. */
+  shotWear: Partial<Record<ItemId, number>>;
   /** Ranne i pokonane stworzenia z miejsc jak w `gathered`. `day` to dzień, od którego stworzenie znów jest zdrowe. */
   hunted: Record<number, Hunted[]>;
   /** Zrobione kroki milowe. Odkrywają receptury. */
@@ -339,6 +341,7 @@ export function newGame(seed: number): GameState {
     regrowing: [],
     sprouts: [],
     sprouted: 0,
+    shotWear: {},
     hunted: {},
     boats: [],
     buildings: [],

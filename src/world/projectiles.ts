@@ -9,6 +9,8 @@ export interface Flight extends Spot {
   itemId: ItemId;
   vx: number; vy: number; vz: number;
   gravity: number;
+  /** Tyle metrów leci prosto, a dopiero potem opada. */
+  straight: number;
   /** Naciąg od 0 do 1. */
   draw: number;
   /** Przebyta droga i jej granica: lina harpuna albo zwykły zasięg. */
@@ -27,20 +29,24 @@ const bodies: Partial<Record<CreatureId, readonly [number, number]>> = {
 };
 export const bodyOf = (kind: CreatureId) => bodies[kind] ?? [0.5, 0.7];
 
-/** Prędkość początkowa, przy której pocisk przeleci przez cel. Gdy cel jest za daleko, leci pod kątem 45 stopni. */
-export function launch(from: Spot, to: Spot, speed: number, gravity: number): { vx: number; vy: number; vz: number } {
-  const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, flat = Math.hypot(dx, dz), away = Math.hypot(flat, dy) || 1;
-  if (gravity <= 0 || flat < 0.01) return { vx: (dx / away) * speed, vy: (dy / away) * speed, vz: (dz / away) * speed };
-  const root = speed ** 4 - gravity * (gravity * flat * flat + 2 * dy * speed * speed);
-  const angle = root < 0 ? Math.PI / 4 : Math.atan2(speed * speed - Math.sqrt(root), gravity * flat);
-  return { vx: (dx / flat) * Math.cos(angle) * speed, vy: Math.sin(angle) * speed, vz: (dz / flat) * Math.cos(angle) * speed };
+/** Prędkość początkowa. Pocisk leci prosto, a gdy cel jest dalej niż `straight`, celuje się tyle wyżej, ile pocisk po drodze opadnie. Bez `gravity` zawsze prosto w cel. */
+export function launch(from: Spot, to: Spot, speed: number, gravity: number, straight = 0): { vx: number; vy: number; vz: number } {
+  const dx = to.x - from.x, dz = to.z - from.z, flat = Math.hypot(dx, dz);
+  let dy = to.y - from.y;
+  for (let i = 0; i < 6 && gravity > 0; i++) {
+    const late = Math.max(0, Math.hypot(flat, dy) - straight) / speed;
+    // Wyżej niż pod kątem 45 stopni nie ma sensu rzucać.
+    dy = Math.min(to.y - from.y + (gravity * late * late) / 2, Math.max(flat, to.y - from.y));
+  }
+  const away = Math.hypot(flat, dy) || 1;
+  return { vx: (dx / away) * speed, vy: (dy / away) * speed, vz: (dz / away) * speed };
 }
 
 /** Przesuwa pocisk. Zwraca trafiony cel, "stop", gdy w coś uderzył albo skończyła się lina, a null, gdy leci dalej. */
 export function fly<T extends Mark>(one: Flight, dt: number, solid: (x: number, y: number, z: number) => boolean, marks: readonly T[]): T | "stop" | null {
   const steps = Math.max(1, Math.ceil((Math.hypot(one.vx, one.vy, one.vz) * dt) / 0.25)), part = dt / steps;
   for (let i = 0; i < steps; i++) {
-    one.vy -= one.gravity * part;
+    if (one.gone >= one.straight) one.vy -= one.gravity * part;
     const next = { x: one.x + one.vx * part, y: one.y + one.vy * part, z: one.z + one.vz * part };
     const hit = marks.find((mark) => Math.hypot(mark.x - next.x, mark.y - next.y, mark.z - next.z) < mark.r);
     if (hit) return hit;

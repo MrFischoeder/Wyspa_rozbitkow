@@ -27,6 +27,7 @@ import type { Animal } from "./creatures";
 import { createCreatureView } from "./creatureView";
 import type { Point } from "./hex";
 import { createItemMeshes, type ItemMeshes } from "./itemMeshes";
+import { merge, part } from "../models/mesh";
 import { palette } from "./palette";
 import type { Voyage } from "./ocean";
 import { createDiveMesh, type DiveMesh } from "./diveMesh";
@@ -104,8 +105,8 @@ export interface FieldView {
   /** Skąd wylatuje pocisk. */
   muzzle(): Spot;
   setShots(flights: readonly Flight[], dropped: readonly Dropped[], site: number | null, rolling?: readonly Tumbler[], moving?: ReadonlySet<string>): void;
-  /** Łuk, po którym poleci rzucona rzecz. Null go chowa. */
-  setArc(points: readonly Spot[] | null): void;
+  /** Droga, po której poleci pocisk, a z `landed` także znacznik w miejscu trafienia. Null je chowa. */
+  setArc(points: readonly Spot[] | null, landed?: boolean): void;
   setLugging(on: boolean): void;
   setNuts(nuts: readonly HangingNut[]): void;
   /** Rysuje klatkę. Pod wodą `player.y` to głębokość. `moved` to droga przebyta od poprzedniej klatki. */
@@ -179,7 +180,7 @@ const GLOW = {
 };
 
 /** Tyle kropek pokazuje łuk rzutu. */
-const ARC_DOTS = 40;
+const ARC_DOTS = 60;
 
 const loadBody = () => new GLTFLoader().loadAsync(bodyFile);
 
@@ -270,6 +271,11 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   arc.frustumCulled = false;
   arc.visible = false;
   scene.add(arc);
+  // Krążek z krzyżykiem w miejscu, w które trafi pocisk. Widać go też za trawą.
+  const landing = new Mesh(merge([new RingGeometry(0.75, 1, 14), new RingGeometry(0, 0.2, 4)].map((ring) => part(ring, 0xffffff))), new MeshBasicMaterial({ color: 0xffb02e, transparent: true, opacity: 0.95, fog: false, depthTest: false }));
+  landing.visible = false;
+  landing.renderOrder = 5;
+  scene.add(landing);
   let aiming: { item: ItemId; draw: number } | null = null, blaze: Dropped | null = null;
 
   const camera = new PerspectiveCamera(58, 1, 0.3, 5200);
@@ -888,8 +894,15 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     },
     setLugging(on) { castaway.lug(on); },
     setNuts(nuts) { loose.setNuts(nuts); },
-    setArc(points) {
+    setArc(points, landed = false) {
       arc.visible = points !== null && points.length > 1;
+      landing.visible = arc.visible && landed;
+      if (landing.visible) {
+        const end = points!.at(-1)!;
+        landing.position.set(end.x, end.y, end.z);
+        landing.scale.setScalar(0.12 + landing.position.distanceTo(camera.position) * 0.017);
+        landing.quaternion.copy(camera.quaternion);
+      }
       if (!points || !arc.visible) return;
       const spots = arc.geometry.getAttribute("position") as BufferAttribute, count = Math.min(points.length, ARC_DOTS);
       for (let i = 0; i < count; i++) spots.setXYZ(i, points[i]!.x, points[i]!.y, points[i]!.z);

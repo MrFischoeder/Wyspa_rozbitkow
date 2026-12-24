@@ -4,7 +4,7 @@ import type { HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
 import { shooters, SHOOTING, type Shooter } from "./data/ranged";
 import { placeKey, type Dropped, type GameState } from "./state";
-import { addItem, bagRoom, chance, countItem, put, removeItem, takeTurn, useTool, type TurnResult } from "./turn";
+import { addItem, bagRoom, countItem, put, removeItem, takeTurn, useTool, type TurnResult } from "./turn";
 
 // Strzelanie i rzucanie. Lot pocisku liczy świat, a tu jest to, co ubywa, trafia i zostaje na ziemi.
 
@@ -95,7 +95,12 @@ export function landShot(state: GameState, shot: Dropped, { lost = false, struck
     if (single) {
       one.wear = (shot.wear ?? 0) + (struck ? items[itemId].wear?.hit ?? 0 : 1);
       if (one.wear >= 100) return void turn.events.push({ type: "toolBroke", itemId });
-    } else if (!shooter.fire && !chance(turn, shooter.lasts)) return void turn.events.push({ type: "shotBroke", itemId });
+    } else if (shooter.uses) {
+      // Strzały są w kołczanie razem, więc liczy się zużycie wszystkich naraz: co któryś strzał pęka jedna.
+      const used = (turn.state.shotWear[itemId] ?? 0) + 1, broke = used >= shooter.uses;
+      turn.state.shotWear = { ...turn.state.shotWear, [itemId]: broke ? 0 : used };
+      if (broke) return void turn.events.push({ type: "shotBroke", itemId });
+    }
     leaveShot(turn.state, one);
   });
 }
