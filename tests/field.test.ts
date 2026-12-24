@@ -175,7 +175,7 @@ describe.each(maps)("seed %i, heks %i", (seed, zone) => {
         camp++;
         // Budowla nie może stanąć na graczu ani na czymś, co da się zebrać.
         expect(Math.hypot(place.x - x, place.z - z)).toBeGreaterThan(1.8 + 0.35);
-        expect(items.some((o) => (o.radius > 0 || Object.hasOwn(gatherNodes, o.kind)) && Math.hypot(o.x - place.x, o.z - place.z) < o.radius + 1.8)).toBe(false);
+        expect(items.some((o) => o.kind !== "bush" && (o.radius > 0 || Object.hasOwn(gatherNodes, o.kind)) && Math.hypot(o.x - place.x, o.z - place.z) < o.radius + 1.8)).toBe(false);
       }
       if (!biomes[options.biome].lush && shore < 16) { shoreline++; if (walker.clearSpot({ x, z }, { x: -1, z: 0 }, 2.1)) raft++; }
     }

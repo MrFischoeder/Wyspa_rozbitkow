@@ -140,6 +140,8 @@ export type GameEvent =
   | { type: "boatHit"; amount: number; hull: number }
   | { type: "boatSunk" }
   | { type: "girderFreed" | "unhitched" }
+  /** Znaleziona skrzynia zostaje na miejscu jako pojemnik. `left` mówi, czy coś jeszcze w niej jest. */
+  | { type: "boxOpened"; kind: StoreKind; left: boolean }
   | { type: "hitched"; tow: number }
   | { type: "embarked" }
   | { type: "landed"; zone: number; newIsland: boolean }

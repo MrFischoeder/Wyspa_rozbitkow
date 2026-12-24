@@ -1670,7 +1670,11 @@ test("wrak na lądzie widać z daleka, a łupy obok niego da się zabrać", asyn
   const before = await page.locator("body").getAttribute("data-bag");
   await page.locator("#action").click();
   await expect(page.locator("body")).not.toHaveAttribute("data-bag", before!, { timeout: 45_000 });
-  await expect(page.locator("#action")).not.toContainText("Skrzynia ładunkowa");
+  // Skrzynia zostaje: da się ją wziąć w ręce i odnieść.
+  await expect(page.locator("#lift")).toBeVisible();
+  await page.locator("#lift").click();
+  await expect(page.locator("body")).toHaveAttribute("data-arms", /.+/);
+  await page.screenshot({ path: `test-results/znaleziona-skrzynia-${info.project.name}.png` });
   expect(box.radius).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });

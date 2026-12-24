@@ -31,7 +31,7 @@ export interface Isle {
   /** Krok po lądzie. Na głęboką wodę na razie nie wolno. */
   step(from: Position, way: Point, seconds: number): Position;
   /** Rzecz w takiej postaci, jakiej chcą zasady gry. */
-  node(item: FieldItem & { kind: NodeKind }, from: Point): { id: number; zone: number; kind: NodeKind; at: Point & { turn: number }; lands?: (id: ItemId, index: number) => Point & { y: number }; nuts?: number[] };
+  node(item: FieldItem & { kind: NodeKind }, from: Point): { id: number; zone: number; kind: NodeKind; at?: Point & { turn: number }; lands?: (id: ItemId, index: number) => Point & { y: number }; nuts?: number[] };
   inReach(item: FieldItem, from: Point, slack?: number): boolean;
 }
 
@@ -104,6 +104,8 @@ export function createIsle(seed: number): Isle {
     },
     node(item, from) {
       const node = { id: idInZone(item.id), zone: zoneOf(item.id), kind: item.kind, at: { x: item.x, z: item.z, turn: item.turn } };
+      // W próbie nie da się jeszcze sięgnąć do pojemnika, więc skrzynia nie zostaje, a przy pełnym plecaku czeka zamknięta.
+      if (gatherNodes[item.kind].box) return { id: node.id, zone: node.zone, kind: node.kind };
       if (!gatherNodes[item.kind].spills) return node;
       // Z palmą spadają jej dojrzałe kokosy, a te, które już pod nią leżą, zostają na swoich miejscach.
       const here = settled.get(node.zone), palm = item.kind === "palm";

@@ -3,8 +3,10 @@ import { nextCastaway } from "../src/game/castaway";
 import { loadGame, saveGame } from "../src/game/save";
 import { consume, craft, drop, gather, wait } from "../src/game/actions";
 import { SLOTS } from "../src/game/data/balance";
+import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
 import { items, type ItemId } from "../src/game/data/items";
 import { RAFT_CHEST, stores, type StoreKind } from "../src/game/data/stores";
+import { canLift } from "../src/game/hauling";
 import { buildHouse, changePlan, demolishHouse, nextPieces } from "../src/game/house";
 import { cellCenter, piecesOf, templates } from "../src/game/plan";
 import { cargoSlots, deckAt, toggleTop } from "../src/game/raftPlan";
@@ -196,4 +198,27 @@ it("pojemniki z rzeczami nigdy nie znikają: ani po wielu dniach, ani po zapisie
   saveGame(store, { ...state, status: "playing" });
   expect(loadGame(store)!.stores).toEqual(stand);
   expect(nextCastaway(state, { zone: 0, x: 0, z: 0, turn: 0 }).stores.slice(0, 3)).toEqual(stand);
+});
+
+describe("znalezione skrzynie", () => {
+  const at = { x: 1, z: 1, turn: 0.5 };
+  it("po otwarciu zostają pojemnikiem, który można zapełnić i wziąć w ręce", () => {
+    for (const kind of (Object.keys(gatherNodes) as NodeKind[]).filter((one) => gatherNodes[one].box)) {
+      const { state } = gather(game(), { id: 5, kind, at }), [left] = state.stores;
+      expect([left!.kind, left!.x, left!.z, left!.items, state.gathered[0]], kind).toEqual([gatherNodes[kind].box, 1, 1, [], [5]]);
+      expect(stores[left!.kind].slots, kind).toBeGreaterThanOrEqual(4);
+      expect(canLift(left!.kind), kind).toBe(true);
+      expect(state.inventory.length, kind).toBeGreaterThan(0);
+      expect(putAway(game({ ...state, inventory: [slot("stick", 3)] }), first, "stick", 3).state.stores[0]!.items).toEqual([slot("stick", 3)]);
+    }
+  });
+  it("przy pełnym plecaku reszta łupu czeka w środku, a pustej skrzyni nie da się rozebrać", () => {
+    const full = game({ inventory: kinds(9) }), opened = gather({ ...full, inventory: [...full.inventory, slot("engine", 1)] }, { id: 5, kind: "toolbox", at });
+    expect(opened.state.stores[0]!.items.length).toBeGreaterThan(0);
+    expect(eventsOf(opened, "boxOpened")[0]!.left).toBe(true);
+    expect(rejection(dismantleStore(game({ stores: [box([], { kind: "oldChest" })] }), 0))).toBe("farFromStore");
+  });
+  it("w podziemiach łup trafia do plecaka jak dawniej", () => {
+    expect(gather(game({ site: 1, hand: "torch", light: 60, inventory: [slot("torch", 1)] }), { id: 5, kind: "crate", at }).state.stores).toEqual([]);
+  });
 });

@@ -1681,7 +1681,7 @@ function start(): void {
     apply(result);
     for (const { path } of used.values()) if (path) send(path);
     if (kind === "palm") refind(zoneOf(item.id));
-    if (gatherNodes[kind].leaves) showCamp();
+    if (gatherNodes[kind].leaves || gatherNodes[kind].box) showCamp();
     busy = action.disabled = false;
   }
 

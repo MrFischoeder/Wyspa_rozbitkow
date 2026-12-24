@@ -1,7 +1,11 @@
 import { BoxGeometry, type BufferGeometry, CylinderGeometry, TorusGeometry } from "three";
 import type { StoreKind } from "../game/data/stores";
 import { palette as c } from "../world/palette";
+import { createFirstAidBox } from "./armour";
+import { createShipBox, createSuitcase, createToolbox } from "./hulks";
 import { merge, part } from "./mesh";
+import { createChest } from "./objects";
+import { createCrate, createStrongbox } from "./sites";
 
 /** Skrzynia z desek z płaskim wiekiem. Przód jest od strony +z. */
 export function createStoreChest(): BufferGeometry {
@@ -112,4 +116,5 @@ export function createWoodshed(): BufferGeometry {
   return merge(parts);
 }
 
-export const storeModels: Record<StoreKind, () => BufferGeometry> = { basket: createBasket, chest: createStoreChest, strongChest: createStrongChest, bunk: createBunk, cot: createCot, girder: createGirder, cellar: createCellar, bundle: createBundle, woodBarrel: createWoodBarrel, metalBarrel: createMetalBarrel, granary: createGranary, woodshed: createWoodshed };
+export const storeModels: Record<StoreKind, () => BufferGeometry> = { basket: createBasket, chest: createStoreChest, strongChest: createStrongChest, bunk: createBunk, cot: createCot, girder: createGirder, cellar: createCellar, bundle: createBundle, woodBarrel: createWoodBarrel, metalBarrel: createMetalBarrel, granary: createGranary, woodshed: createWoodshed,
+  oldChest: () => createChest(), suitcase: createSuitcase, shipBox: createShipBox, crate: createCrate, strongbox: createStrongbox, toolbox: createToolbox, firstAidBox: createFirstAidBox };

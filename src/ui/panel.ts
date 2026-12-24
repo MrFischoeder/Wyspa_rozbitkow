@@ -26,7 +26,7 @@ import { hasEngine, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } fro
 import { burnsFor, fits, logs, type Log } from "../game/hearth";
 import { hoursOf } from "./hud";
 import { COOKING, cookProblem, dishOf, pantry } from "../game/cooking";
-import { stores } from "../game/data/stores";
+import { isFound, stores } from "../game/data/stores";
 import { towedTraits } from "../game/towing";
 import { boatNearby, missingRaftPieces, provisionsNeeded } from "../game/sailing";
 import type { GameState, InventorySlot, Store } from "../game/state";
@@ -463,7 +463,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     gulp.disabled = !box.items.some(({ id }) => id === "water" || id === "rawWater");
     const end = make("div", "ends", box.holds ? gulp : everything);
     if (!raft && ["granary", "woodshed"].includes(s.stores[ref.index]!.kind)) end.append(button("crew", "👥 Ludzie", () => show("crew")));
-    if (!raft && box.items.length === 0) end.append(careful("store-raze", "Rozbierz", "Na pewno?", () => actions.dismantleStore(ref.index)));
+    if (!raft && box.items.length === 0 && !isFound(s.stores[ref.index]!.kind)) end.append(careful("store-raze", "Rozbierz", "Na pewno?", () => actions.dismantleStore(ref.index)));
     body.append(end);
   };
   const tileOf = (key: string, id: ItemId, count: number, label: string, onClick: () => void) => {

@@ -23,7 +23,7 @@ import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { isCoastal, hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { addItem, atStation, spills, waterRoom, girdersNearby, isNear, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
+import { put, addItem, atStation, spills, waterRoom, girdersNearby, isNear, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number, running = false): TurnResult {
@@ -125,7 +125,7 @@ const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampf
 
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
-  const { work, effort, gives, min, max, chance: percent, regrowDays, roams, needs, orNeeds, spills, extra, all, leaves, key: lock, hint, page, heart } = gatherNodes[node.kind];
+  const { work, effort, gives, min, max, chance: percent, regrowDays, roams, needs, orNeeds, spills, extra, all, leaves, box, key: lock, hint, page, heart } = gatherNodes[node.kind];
   return takeTurn(state, { work, effort, underwater: true }, (turn) => {
     const key = keyOf(state, node), taken = turn.state.gathered[key] ?? [];
     if (taken.includes(node.id)) return "alreadyGathered";
@@ -165,6 +165,17 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
       if (locked) return locked;
       turn.state.gathered[key] = [...taken, node.id];
       return takeHeart(turn);
+    }
+    if (box && node.at && state.site === null && !state.dive) {
+      const kept: GameState["inventory"] = [], loot = all ? gives.map((id) => [id, 1] as const) : [[gives[randomInt(turn, 0, gives.length - 1)]!, randomInt(turn, min, max)] as const];
+      for (const [id, quantity] of loot) {
+        const taken = Math.min(quantity, bagRoom(turn.state, id));
+        if (taken > 0 && addItem(turn, id, taken)) turn.events.push({ type: "itemFound", itemId: id, quantity: taken });
+        if (taken < quantity) put(kept, id, quantity - taken);
+      }
+      turn.state.stores.push({ kind: box, items: kept, ...placeFor(state, node.at) });
+      turn.state.gathered[key] = [...taken, node.id];
+      return void turn.events.push({ type: "boxOpened", kind: box, left: kept.length > 0 });
     }
     if (all) {
       // Wszystko albo nic: gdy nie ma miejsca na całość, skrzynka czeka.

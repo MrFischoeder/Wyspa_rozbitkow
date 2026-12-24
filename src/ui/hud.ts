@@ -247,6 +247,7 @@ export function describe(event: GameEvent): string | null {
     case "raftPiecesTaken": return `Rozebrane części: ${event.count}.${event.returned.length ? ` Wraca: ${event.returned.map(({ id, quantity }) => `${items[id].icon} ${quantity}`).join(" ")}` : ""}`;
     case "boatRepaired": return `🔧 Kadłub: ${Math.ceil(event.hull)}`;
     case "boatHit": return `💥 Uderzasz w skałę! Kadłub −${event.amount}`;
+    case "boxOpened": return `${stores[event.kind].icon} ${stores[event.kind].name} zostaje tutaj${event.left ? ", a w środku to, co się nie zmieściło" : ""}. Możesz wziąć ją w ręce i zanieść do bazy.`;
     case "girderFreed": return "🏗️ Segment masztu odkręcony. Przepchnij go do tratwy i przywiąż liną.";
     case "hitched": return `🪢 Segment przywiązany do tratwy${event.tow > 1 ? ", razem dwa" : ""}. Popłynie za nią, ale wolniej.`;
     case "unhitched": return "🏗️ Segment odwiązany. Lina wraca do ciebie.";

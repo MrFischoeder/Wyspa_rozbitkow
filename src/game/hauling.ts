@@ -1,5 +1,5 @@
 import { ARMS, HAUL } from "./data/balance";
-import { stores, type StoreKind } from "./data/stores";
+import { isFound, stores, type StoreKind } from "./data/stores";
 import { slotsUsed, takeTurn, type TurnResult } from "./turn";
 import type { GameState, Place, Position } from "./state";
 
@@ -20,7 +20,7 @@ export function weightOf(state: GameState, { kind, index }: Load): number | null
 export const haulPace = (weight: number) => 1 / (1 + weight * HAUL.slows);
 
 /** Co da się wziąć w obie ręce, nawet pełne. Łóżko z drewna i segment masztu są na to za duże. */
-export const canLift = (kind: StoreKind) => ["basket", "chest", "strongChest", "woodBarrel", "metalBarrel", "cot", "bundle"].includes(kind);
+export const canLift = (kind: StoreKind) => ["basket", "chest", "strongChest", "woodBarrel", "metalBarrel", "cot", "bundle"].includes(kind) || isFound(kind);
 /** Tempo chodu z pojemnikiem w rękach. */
 export const armsPace = (weight: number) => Math.min(ARMS.quick, Math.max(ARMS.slow, haulPace(weight)));
 /** Stawia niesiony pojemnik w nowym miejscu, z całą zawartością. */

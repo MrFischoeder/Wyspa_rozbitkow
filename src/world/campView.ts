@@ -11,6 +11,7 @@ import { isTrap } from "../game/data/traps";
 import { isSet } from "../game/trapping";
 import type { TrapState } from "../game/state";
 import { createBuoy, createTrap, SUNK, trapModels, type TrapLook } from "../models/traps";
+import type { StoreKind } from "../game/data/stores";
 import { storeModels } from "../models/stores";
 import { merge, part } from "../models/mesh";
 import { createPier } from "../models/pier";
@@ -98,7 +99,7 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
       standing.add(mesh);
     }
   };
-  const shapes: Partial<Record<BuildingId, BufferGeometry>> = {}, rows: Record<string, BufferGeometry> = {}, boxes = { basket: storeModels.basket(), chest: storeModels.chest(), strongChest: storeModels.strongChest(), bunk: storeModels.bunk(), cot: storeModels.cot(), girder: storeModels.girder(), cellar: storeModels.cellar(), bundle: storeModels.bundle(), woodBarrel: storeModels.woodBarrel(), metalBarrel: storeModels.metalBarrel(), granary: storeModels.granary(), woodshed: storeModels.woodshed() };
+  const shapes: Partial<Record<BuildingId, BufferGeometry>> = {}, rows: Record<string, BufferGeometry> = {}, boxes = Object.fromEntries(Object.entries(storeModels).map(([kind, model]) => [kind, model()])) as Record<StoreKind, BufferGeometry>;
   const crude = Object.fromEntries(Object.entries(boxes).map(([kind, shape]) => [kind, crateOf(shape)])) as typeof boxes;
 
   const put = (geometry: BufferGeometry, place: Place, field: Ground, look: MeshLambertMaterial | MeshBasicMaterial = material) => {

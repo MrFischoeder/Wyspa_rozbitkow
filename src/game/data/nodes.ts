@@ -1,7 +1,7 @@
 import type { Effort } from "./balance";
 import type { LockId } from "./locks";
 import type { ItemId } from "./items";
-import type { StoreKind } from "./stores";
+import type { FoundBox, StoreKind } from "./stores";
 
 /** Rzeczy na mapie, które można zabrać. */
 export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "pine" | "deadTree" | "giantMushroom" | "obsidianRock" | "fallenObsidian" | "oreVein" | "glowcap" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
@@ -34,6 +34,8 @@ export interface GatherNode {
   gives: readonly ItemId[];
   /** Nic nie trafia do plecaka, a na ziemi zostaje ciężka rzecz do pchania. */
   leaves?: StoreKind;
+  /** Skrzynia nie znika po otwarciu: zostaje taki pojemnik, a w nim to, czego gracz nie zmieścił. Tylko na lądzie: pod wodą i w podziemiach pojemników nie ma. */
+  box?: FoundBox;
   /** Wskazówka, gdzie w tych podziemiach leży skarb. */
   hint?: true;
   /** Klucz do bramy w tych samych lochach. Nic nie trafia do plecaka. */
@@ -78,7 +80,7 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   stone: { name: "Kamień", action: "Podnieś", work: 3, effort: "light", gives: ["stone"], min: 1, max: 1 },
   shell: { name: "Muszla", action: "Podnieś", work: 3, effort: "light", gives: ["shell"], min: 1, max: 1 },
   coconut: { name: "Kokos", action: "Podnieś", work: 3, effort: "light", gives: ["coconut"], min: 1, max: 1 },
-  chest: { name: "Skrzynia", action: "Otwórz", work: 10, effort: "light", gives: ["rope", "knife", "water"], min: 1, max: 1 },
+  chest: { name: "Skrzynia", action: "Otwórz", work: 10, effort: "light", gives: ["rope", "knife", "water"], min: 1, max: 1, box: "oldChest" },
   fish: { name: "Ławica ryb", action: "Łów", work: 60, effort: "light", gives: ["fish"], min: 1, max: 1, chance: 45, regrowDays: 6 },
   berryBush: { name: "Jagody", action: "Zbierz", work: 15, effort: "light", gives: ["berries"], min: 2, max: 3, regrowDays: 6 },
   leafPlant: { name: "Duże liście", action: "Zbierz", work: 15, effort: "light", gives: ["leaf"], min: 3, max: 5, regrowDays: 4 },
@@ -88,12 +90,12 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   bush: { name: "Krzak", action: "Połam", work: 16, effort: "light", gives: ["stick"], min: 2, max: 3, regrowDays: 14 },
   fallenFrond: { name: "Liść palmowy", action: "Podnieś", work: 3, effort: "light", gives: ["leaf"], min: 1, max: 1 },
   fiberPlant: { name: "Włóknista trawa", action: "Zbierz", work: 10, effort: "light", gives: ["fiber"], min: 4, max: 6, regrowDays: 4 },
-  vestCase: { name: "Skrzynia z kamizelką", action: "Otwórz", work: 10, effort: "light", gives: ["kevlar"], min: 1, max: 1 },
+  vestCase: { name: "Skrzynia z kamizelką", action: "Otwórz", work: 10, effort: "light", gives: ["kevlar"], min: 1, max: 1, box: "crate" },
   armourStand: { name: "Zbroja konkwistadora", action: "Zdejmij", work: 15, effort: "light", gives: ["cuirass", "morion"], all: true, min: 1, max: 1 },
   oldSack: { name: "Stary worek", action: "Weź", work: 5, effort: "light", gives: ["sack"], min: 1, max: 1 },
   aloePlant: { name: "Aloes", action: "Zerwij", work: 10, effort: "light", gives: ["aloe"], min: 1, max: 2, regrowDays: 5, roams: true },
   guacoPlant: { name: "Guako", action: "Zerwij", work: 10, effort: "light", gives: ["guaco"], min: 1, max: 2, regrowDays: 5, roams: true },
-  firstAidBox: { name: "Skrzynka z lekami", action: "Otwórz", work: 8, effort: "light", gives: ["bandage", "pills", "pills", "antidote", "medkit"], min: 1, max: 2 },
+  firstAidBox: { name: "Skrzynka z lekami", action: "Otwórz", work: 8, effort: "light", gives: ["bandage", "pills", "pills", "antidote", "medkit"], min: 1, max: 2, box: "firstAidBox" },
   compassCase: { name: "Kompas z mostka", action: "Weź", work: 6, effort: "light", gives: ["compass"], min: 1, max: 1 },
   mapCase: { name: "Zwinięta mapa", action: "Weź", work: 5, effort: "light", gives: ["map"], min: 1, max: 1 },
   agavePlant: { name: "Agawa", action: "Zetnij", work: 18, effort: "light", gives: ["agave"], min: 2, max: 3, needs: "knife", regrowDays: 6, roams: true },
@@ -110,7 +112,7 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   wildPotato: { name: "Dziki batat", action: "Wykop", work: 20, effort: "hard", gives: ["sweetPotato"], min: 2, max: 3, needs: "shovel" },
   wildCorn: { name: "Dzika kukurydza", action: "Zerwij", work: 12, effort: "light", gives: ["corn"], min: 1, max: 2 },
   // Przy każdym wraku na lądzie. Nie odrastają.
-  toolbox: { name: "Skrzynka z narzędziami", action: "Otwórz", work: 10, effort: "light", gives: ["saw", "pliers", "wrench"], all: true, min: 1, max: 1 },
+  toolbox: { name: "Skrzynka z narzędziami", action: "Otwórz", work: 10, effort: "light", gives: ["saw", "pliers", "wrench"], all: true, min: 1, max: 1, box: "toolbox" },
   scrapPile: { name: "Złom", action: "Zbierz", work: 15, effort: "light", gives: ["scrap"], min: 3, max: 4 },
   plating: { name: "Blacha z wraku", action: "Odkręć", work: 30, effort: "hard", gives: ["sheet"], min: 1, max: 2, needs: "wrench" },
   fuelCan: { name: "Kanister", action: "Zabierz", work: 5, effort: "light", gives: ["fuel"], min: 1, max: 2 },
@@ -128,8 +130,8 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   urn: { name: "Urna", action: "Zajrzyj", work: 5, effort: "light", gives: ["rope", "tar", "torch"], min: 1, max: 1 },
   altar: { name: "Ołtarz", action: "Zabierz", work: 10, effort: "light", gives: ["obsidian"], min: 1, max: 1 },
   barrel: { name: "Beczka", action: "Otwórz", work: 5, effort: "light", gives: ["rope", "tar", "water"], min: 1, max: 1 },
-  strongbox: { name: "Skrzynia kapitana", action: "Otwórz", work: 10, effort: "light", gives: ["compass"], min: 1, max: 1 },
-  crate: { name: "Skrzynka wojskowa", action: "Otwórz", work: 5, effort: "light", gives: ["cannedFood", "cannedFood", "medkit", "battery"], min: 1, max: 1 },
+  strongbox: { name: "Skrzynia kapitana", action: "Otwórz", work: 10, effort: "light", gives: ["compass"], min: 1, max: 1, box: "strongbox" },
+  crate: { name: "Skrzynka wojskowa", action: "Otwórz", work: 5, effort: "light", gives: ["cannedFood", "cannedFood", "medkit", "battery"], min: 1, max: 1, box: "crate" },
   locker: { name: "Szafka oficera", action: "Otwórz", work: 10, effort: "light", gives: ["flashlight"], min: 1, max: 1, extra: { id: "lighter", min: 1, max: 1 } },
   motor: { name: "Silnik z ciężarówki", action: "Odkręć", work: 45, effort: "hard", gives: ["engine"], min: 1, max: 1 },
   nest: { name: "Gniazdo", action: "Przeszukaj", work: 12, effort: "light", gives: [], hint: true, min: 1, max: 1 },
@@ -145,8 +147,8 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   heartSafe: { name: "Sejf", action: "Otwórz", work: 20, effort: "light", gives: [], heart: true, min: 1, max: 1 },
   cableDrum: { name: "Bęben z kablem", action: "Odwiń", work: 25, effort: "light", gives: ["cable"], min: 2, max: 2 },
   batteryBox: { name: "Pudło baterii", action: "Otwórz", work: 5, effort: "light", gives: ["battery"], min: 2, max: 3 },
-  suitcase: { name: "Walizka", action: "Przeszukaj", work: 10, effort: "light", gives: ["medkit", "torch", "rope", "water"], min: 1, max: 1, extra: { id: "matches", min: 0, max: 3 } },
-  shipBox: { name: "Skrzynia ładunkowa", action: "Otwórz", work: 10, effort: "light", gives: ["rope", "cannedFood", "tar", "stone"], min: 1, max: 2, extra: { id: "matches", min: 1, max: 4 } },
+  suitcase: { name: "Walizka", action: "Przeszukaj", work: 10, effort: "light", gives: ["medkit", "torch", "rope", "water"], min: 1, max: 1, extra: { id: "matches", min: 0, max: 3 }, box: "suitcase" },
+  shipBox: { name: "Skrzynia ładunkowa", action: "Otwórz", work: 10, effort: "light", gives: ["rope", "cannedFood", "tar", "stone"], min: 1, max: 2, extra: { id: "matches", min: 1, max: 4 }, box: "shipBox" },
   goldChest: { name: "Skrzynia ze skarbem", action: "Otwórz", work: 5, effort: "light", gives: ["gold"], min: 8, max: 15 },
   airRack: { name: "Butla tlenowa", action: "Zabierz", work: 2, effort: "light", gives: ["airTank"], min: 1, max: 1 },
   divingGear: { name: "Płetwy nurka", action: "Zabierz", work: 2, effort: "light", gives: ["fins"], min: 1, max: 1 },

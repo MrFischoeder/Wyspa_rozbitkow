@@ -123,7 +123,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
   const add = (more: readonly FieldItem[]) => {
     for (const item of more) {
       if (item.kind === "lava") { wide.push(item); continue; }
-      if (item.radius === 0 && !isTarget(item) && !isHazard(item)) continue;
+      if (item.radius === 0 && !isTarget(item) && item.kind !== "bush" && !isHazard(item)) continue;
       const key = keyOf(Math.floor(item.x / BUCKET), Math.floor(item.z / BUCKET)), bucket = buckets.get(key);
       if (bucket) bucket.push(item);
       else buckets.set(key, [item]);
