@@ -86,7 +86,7 @@ function stockOf(state: GameState): Map<ItemId, number> {
 export const ownedNow = (state: GameState, id: ItemId): number => (items[id].heavy ? countOwned(state, id) : stockOf(state).get(id) ?? 0);
 const aroundPlayer = (state: GameState): Around => {
   const owned = (id: ItemId) => ownedNow(state, id);
-  return { owned, tool: (id) => owned(id) > 0 || hasTool({ ...state, stores: [], boats: [] }, id), near: (id) => atStation(state, id) };
+  return { owned, tool: (id) => owned(id) > 0 || (id === "knife" && owned("shellBlade") > 0) || hasTool({ ...state, stores: [], boats: [] }, id), near: (id) => atStation(state, id) };
 };
 const planFrom = (draft: Draft, { owned, tool }: Around): CraftPlan => {
   const positive = (list: Iterable<readonly [ItemId, number]>): Needs => Object.fromEntries([...list].filter(([, count]) => count > 0));

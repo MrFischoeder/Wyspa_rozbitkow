@@ -16,7 +16,7 @@ const slot = (id: ItemId, quantity = 1) => ({ id, quantity });
 test("każda receptura należy najwyżej do jednego kroku", () => {
   const taught = milestoneIds.flatMap((id) => milestones[id].unlocks);
   expect(new Set(taught).size).toBe(taught.length);
-  expect(all.filter((id) => !taughtBy(id)).sort()).toEqual(["blade", "campfire", "fiber", "knife", "rope", "stick", "torch", "twine"]);
+  expect(all.filter((id) => !taughtBy(id)).sort()).toEqual(["blade", "campfire", "fiber", "knife", "rope", "shellBlade", "stick", "torch", "twine"]);
 });
 
 test("nieznanej receptury nie da się użyć, a nóż odkrywa następne", () => {

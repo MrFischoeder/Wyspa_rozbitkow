@@ -1,3 +1,4 @@
+import { canKindle, fireSource, lightTorch } from "../src/game/fire";
 import { describe, expect, it } from "vitest";
 import { consume, craft, drink, drop, enterSite, enterWater, enterZone, gather, hold, leaveSite, paddle, stepOn, wait, walk } from "../src/game/actions";
 import { CLOCK, PER_HOUR, WORK, SLOTS, STAMINA } from "../src/game/data/balance";
@@ -211,8 +212,11 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     if (!door) return null;
     const { zone } = sites[door.site]!;
     if (zone !== state.zone) return travel(zone);
-    const arrived = goTo(doorstep({ ...door, radius: ENTRANCE })), result = enterSite(arrived.state, door.site);
-    return rejection(result) ? arrived : at(result, mazes[door.site]!.maze.start);
+    // Pochodnię trzeba od czegoś zapalić, więc przed zejściem bot zbiera patyki.
+    const pile = has("flashlight") === 0 && !fireSource({ ...state, weather: "sunny", light: 0 }) ? find("stickPile") ?? find("driftwood") : undefined;
+    if (pile) return take(pile);
+    const arrived = goTo(doorstep({ ...door, radius: ENTRANCE })), entered = enterSite(arrived.state, door.site), result = canKindle(entered.state) ? lightTorch(entered.state) : entered;
+    return rejection(entered) ? arrived : at(result, mazes[door.site]!.maze.start);
   };
   const cave = missing("tar") > 0 ? explore("cave", "tar") : null;
   if (cave) return cave;

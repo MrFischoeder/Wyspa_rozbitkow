@@ -1,3 +1,4 @@
+import { wares } from "../src/game/data/market";
 import { DIVE } from "../src/game/data/balance";
 import { TRAPPING } from "../src/game/data/traps";
 import { VILLAGE_ZONE } from "../src/game/data/tribe";
@@ -1280,6 +1281,22 @@ test("rany: opatrunek zatrzymuje krwawienie, a odtrutka jad", async ({ page }, i
   expect(errors).toEqual([]);
 });
 
+test("pochodnię zapala się patykami, a potem można nią rzucić", async ({ page }, info) => {
+  const errors = collectErrors(page), kindle = page.locator("#kindle");
+  await page.goto("?heks=0&x=95&z=128&kat=0&godzina=22&spokoj&mam=torch&ciemno");
+  await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  await expect(page.locator("#aim")).toBeHidden();
+  await expect(kindle).toBeVisible();
+  await kindle.click();
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `test-results/patyki-${info.project.name}.png` });
+  await expect(page.locator("#aim")).toBeVisible({ timeout: 20_000 });
+  await expect(kindle).toBeHidden();
+  await carries(page, "torch", 5);
+  await page.screenshot({ path: `test-results/pochodnia-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});
+
 test("agawa: igła i trochę włókna nożem, a dużo włókna na skrobaku z korbą", async ({ page }, info) => {
   const errors = collectErrors(page), panel = page.locator("#panel");
   await page.goto("?heks=0&x=0&z=20&kat=60&godzina=11&spokoj&skrobak");
@@ -2263,7 +2280,7 @@ test("osada: handel i wykup jeńca", async ({ page }, info) => {
   await page.locator("[data-key=ransom]").click();
   await carries(page, "gold", 10);
   await expect(panel).toContainText("wolny człowiek", { ignoreCase: true });
-  await page.locator("[data-key=buy-5]").click();
+  await page.locator(`[data-key=buy-${wares.findIndex(({ id }) => id === "rope")}]`).click();
   await carries(page, "rope", 2);
   expect(errors).toEqual([]);
 });

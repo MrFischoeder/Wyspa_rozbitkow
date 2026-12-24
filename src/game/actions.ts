@@ -1,3 +1,4 @@
+import { lightHearth, lightInDark } from "./fire";
 import { cure } from "./ailments";
 import { layDown } from "./shooting";
 import { granaryOf } from "./crew";
@@ -51,6 +52,7 @@ export function hold(state: GameState, itemId: ItemId | null): TurnResult {
     turn.state.hand = itemId;
     turn.events.push({ type: "held", itemId });
     burnLight(turn, 0);
+    lightInDark(turn);
   });
 }
 
@@ -87,7 +89,8 @@ export function enterSite(state: GameState, site: number): TurnResult {
     // Do ciemnego wnętrza gracz sam bierze światło. Potem może je zamienić na broń.
     if (!hasLight(state)) turn.state.hand = (["flashlight", "torch"] as const).find((id) => canHold(state, id) && (id === "torch" || canPower(state))) ?? state.hand;
     burnLight(turn, 0);
-    if (!hasLight(turn.state)) turn.events.push({ type: "lightOut" });
+    lightInDark(turn);
+    if (!hasLight(turn.state) && turn.state.hand !== "torch") turn.events.push({ type: "lightOut" });
   });
 }
 
@@ -131,11 +134,11 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     if (state.site !== null && !hasLight(state)) return "tooDark";
     if (state.carrying) return "handsFull";
     // Ropę da się nabrać do glinianego naczynia, wiadra albo kanistra.
-    const tool = orNeeds && countItem(state, orNeeds) > 0 ? orNeeds : needs;
+    const tool = orNeeds && countItem(state, orNeeds) > 0 ? orNeeds : needs === "knife" && countItem(state, "knife") === 0 && countItem(state, "shellBlade") > 0 ? "shellBlade" : needs;
     if (tool && needs && countItem(state, tool) === 0 && !(needs === "pot" && (countItem(state, "bucket") > 0 || countItem(state, "canister") > 0))) return lacks[needs] ?? "missingTools";
     const helpers = (Object.keys(items) as ItemId[]).filter((id) => countItem(state, id) > 0 && (items[id].gatherBonus?.quantity?.[node.kind] || (percent !== undefined && items[id].gatherBonus?.chance?.[gives[0]!])));
     const tools = helpers.map((id) => items[id].gatherBonus);
-    for (const id of tool && countItem(state, tool) > 0 ? [tool, ...helpers.filter((one) => one !== tool)] : helpers) useTool(turn, id, items[id].wear?.gather ?? 0);
+    for (const id of tool && countItem(state, tool) > 0 ? [tool, ...helpers.filter((one) => one !== tool)] : helpers) useTool(turn, id === "shellBlade" ? "knife" : id, items[id].wear?.gather ?? 0);
     if (percent !== undefined) {
       const extra = tools.reduce((sum, tool) => sum + (tool?.chance?.[gives[0]!] ?? 0), 0);
       if (!chance(turn, percent + extra)) return void turn.events.push({ type: "nothingFound" });
@@ -291,7 +294,7 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
   const plan = planCraft(state, recipeId, times, set);
   return takeTurn(state, { work: plan.work }, (turn) => {
     if (!knows(state, recipeId)) return "unknownRecipe";
-    const { station, result, count = 1, wear: spare, girders = 0 } = recipes[recipeId];
+    const { station, result, count = 1, wear: spare, girders = 0, fire } = recipes[recipeId];
     if (result.kind !== "item" && state.sailing !== null) return "atSea";
     if (result.kind !== "item" && state.site !== null) return "insideSite";
     if (result.kind !== "item" && isTribal(state.zone)) return "tribalLand";
@@ -310,6 +313,8 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
     for (const [tool, points] of wear) useTool(turn, tool, points);
     for (const [id, quantity] of needsList(plan.spare)) if (stow(turn, id, quantity) < quantity) return "inventoryFull";
     turn.state.stores = turn.state.stores.filter((_, index) => !steel.includes(index));
+    const damp = fire && lightHearth(turn);
+    if (damp) return damp;
     if (result.kind === "building") {
       turn.state.buildings.push({ id: result.id, ...placeFor(state, spot), ...(result.id === "well" && { water: WELL.start }), ...(isTrap(result.id) && { trap: { left: traps[result.id].uses } }) });
       turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });

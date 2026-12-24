@@ -17,10 +17,13 @@ import { eventsOf, game, nearby, rejection, seeds, sleep } from "./helpers";
 const torches = (quantity: number) => [{ id: "torch" as const, quantity }];
 
 describe("wchodzenie i światło", () => {
-  it("wchodzi się tylko z właściwego heksu, a pochodnia zapala się sama", () => {
-    const result = enterSite(game({ inventory: torches(2) }), 0);
+  it("wchodzi się tylko z właściwego heksu, a pochodnia zapala się sama, gdy jest od czego", () => {
+    const result = enterSite(game({ inventory: [...torches(2), { id: "matches", quantity: 1 }] }), 0);
     expect(result.state).toMatchObject({ zone: 0, site: 0, light: LIGHT.torch, inventory: torches(1), minute: 360 });
-    expect(result.events).toEqual([{ type: "siteEntered", site: 0 }, { type: "torchLit", left: 1 }]);
+    expect(result.events).toEqual([{ type: "siteEntered", site: 0 }, { type: "torchLit", left: 1, source: "matches" }]);
+    const cold = enterSite(game({ inventory: torches(2) }), 0);
+    expect(cold.state).toMatchObject({ hand: "torch", light: 0, inventory: torches(2) });
+    expect(cold.events).toContainEqual({ type: "torchCold" });
     expect(rejection(enterSite(game(), 1))).toBe("notHere");
     expect(rejection(enterSite(game(), 99))).toBe("notHere");
     expect(rejection(enterSite(result.state, 0))).toBe("notHere");

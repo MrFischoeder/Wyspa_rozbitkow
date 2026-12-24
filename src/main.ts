@@ -1,3 +1,4 @@
+import { canKindle, fireSource, KINDLE, lightTorch } from "./game/fire";
 import { carcassIds, HIDES, isCarcass } from "./game/data/carcasses";
 import { dress, hangable, hangHides, takeHides } from "./game/hides";
 import { isDry as isCured } from "./game/rot";
@@ -221,7 +222,7 @@ function start(): void {
   const gift = params.get("mam") ?? "";
   // Do łuku i kuszy dochodzi zapas pocisków.
   const ammo = shooters[gift as ItemId]?.ammo, gifts = Object.hasOwn(items, gift) ? [{ id: gift as ItemId, quantity: Math.min(items[gift as ItemId].stack, 6) }, ...(ammo && ammo !== gift ? [{ id: ammo, quantity: 8 }] : [])] : [];
-  if (testing && gifts.length) state = { ...state, hand: items[gift as ItemId].hold ? (gift as ItemId) : state.hand, inventory: [...state.inventory, ...gifts] };
+  if (testing && gifts.length) state = { ...state, ...(gift === "torch" && { light: params.has("ciemno") ? 0 : LIGHT.torch }), hand: items[gift as ItemId].hold ? (gift as ItemId) : state.hand, inventory: [...state.inventory, ...gifts] };
 
   // ?morze=home zaczyna rejs tratwą z gotowego planu o tej nazwie.
   // ?nosze=plateArmor,helmet zakłada pancerz.
@@ -1507,6 +1508,12 @@ function start(): void {
     element("stroll").textContent = onDeck ? "☸️ Do steru" : "🚶 Po pokładzie";
     document.body.dataset.deck = onDeck ? `${onDeck.x.toFixed(1)},${onDeck.z.toFixed(1)}` : "";
   };
+  element("kindle").addEventListener("click", async () => {
+    element("kindle").blur();
+    if (busy || !canKindle(state)) return;
+    const source = fireSource(state), way = inFront(), result = await toil(source === "sticks" ? "Pocierasz patyki…" : "Zapalasz pochodnię…", source ? KINDLE.work[source] : 0, () => lightTorch(state), { x: player.x + way.x, z: player.z + way.z }, source === "sticks" ? "drill" : null);
+    if (result) apply(result);
+  });
   element("split").addEventListener("click", () => {
     const beast = quarry();
     if (busy) return;
@@ -2383,7 +2390,7 @@ function start(): void {
     const inside = world.field.place === "site" ? world.field : null;
     if (inside?.tunnel && distanceTo(inside.tunnel.mouth) < 7) hud.setNotice(`🌊 Zalany tunel: ${describeTunnel(inside.tunnel.length)}${state.hand === "torch" ? " Pochodnia w wodzie zgaśnie." : ""}`);
     else if (inside) hud.setNotice(`${state.hand === "flashlight" && hasLight(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}${locks.map(({ icon }, lock) => (hasKey(state, lock as LockId) && !isUnlocked(state, lock as LockId) ? ` · ${icon}` : "")).join("")}${clue(inside)}`);
-    else hud.setNotice(lacking() ?? (volcanoPhase(state) === "erupting" ? (houseCover(state) !== null || isles.stations.some((o) => o.covers(player)) ? "🌋 Erupcja! Pod dachem nic ci nie grozi." : "🌋 Erupcja! Uciekaj z czerwonych kręgów.") : null) ?? (canLight(state) ? "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? nearDoor() ?? atVillage() ?? hint));
+    else hud.setNotice(lacking() ?? (volcanoPhase(state) === "erupting" ? (houseCover(state) !== null || isles.stations.some((o) => o.covers(player)) ? "🌋 Erupcja! Pod dachem nic ci nie grozi." : "🌋 Erupcja! Uciekaj z czerwonych kręgów.") : null) ?? (canLight(state) ? state.hand === "torch" ? "🌑 Ciemno. Zapal pochodnię." : "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? nearDoor() ?? atVillage() ?? hint));
     // Skradający się widzi, na co uważać przy najbliższym groźnym stworzeniu.
     const threat = sneaking ? herd?.near().filter((one) => creatures[one.spawn.kind].threat && one.mood !== "dead" && distanceTo(one) < 18).sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined;
     if (threat) { const { icon, name, threat: danger } = creatures[threat.spawn.kind]; hud.setNotice(`${icon} ${name}: ${unaware(threat) ? danger!.habit : "zauważa cię!"}`); }
@@ -2650,6 +2657,7 @@ function start(): void {
     const beast = quarry() >= 0;
     element("split").textContent = beast ? "✋ Podnieś" : "🪓 Porąb pień";
     element("split").hidden = !free || busy || aiming || hauled !== null || (!beast && (state.site !== null || !knows(state, "chopSticks") || countOwned(state, "trunk") === 0));
+    element("kindle").hidden = !free || busy || placing !== null || hauled !== null || !canKindle(state);
     element("haul").hidden = state.carrying !== null || !movable || hauled !== null || Boolean(herd?.hunters());
     document.body.dataset.haul = hauled ? `${hauled.kind}:${hauled.index}` : "";
     element("aim").hidden = !aiming && (!free || busy || placing !== null || (!readyShooter(state) && !waterWeapon(state)) || hauled !== null || (state.sailing !== null && !state.dive && !onDeck));

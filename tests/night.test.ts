@@ -97,7 +97,7 @@ describe("noc jest grywalna", () => {
     }
   }, 30_000);
   it("pochodnia w ręce świeci nocą, a schowana się nie pali", () => {
-    const torch = [{ id: "torch" as const, quantity: 2 }];
+    const torch = [{ id: "matches" as const, quantity: 1 }, { id: "torch" as const, quantity: 2 }];
     // W dzień można ją trzymać, ale się nie zapala.
     expect(hold(morning({ inventory: torch }), "torch").state).toMatchObject({ hand: "torch", light: 0, inventory: torch });
     expect(rejection(hold(game({ inventory: [] }), "torch"))).toBe("missingItem");

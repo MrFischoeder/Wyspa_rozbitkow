@@ -48,12 +48,13 @@ export function takeTurn(state: GameState, { minutes = 0, work = 0, effort = "li
 /** Czy gracz ma tę rzecz i może ją trzymać. Zapalonej pochodni nie ma już w ekwipunku. */
 export const canHold = (state: GameState, id: ItemId) => items[id].hold !== undefined && (countItem(state, id) > 0 || (id === "torch" && state.light > 0));
 
-/** Światło w ręce zużywa się tylko w ciemności: we wnętrzach i nocą na lądzie. Po pochodni od razu zapala się następna, a do latarki sama trafia nowa bateria. Latarka świeci też w wodzie. */
+/** Światło w ręce zużywa się tylko w ciemności: we wnętrzach i nocą na lądzie. Od gasnącej pochodni od razu zapala się następna, ale pierwszą trzeba czymś zapalić (`fire.ts`), a do latarki sama trafia nowa bateria. Latarka świeci też w wodzie. */
 export function burnLight(turn: TurnResult, minutes: number): void {
   const { state } = turn, before = state.light;
   if (state.site === null && (!isNight(state) || state.sailing !== null)) return;
   if (state.hand === "flashlight") return drainBattery(turn, minutes);
   if (state.hand !== "torch" || state.swimming) return;
+  if (before <= 0) return;
   state.light -= minutes;
   while (state.light <= 0 && removeItem(turn, "torch", 1)) {
     state.light += LIGHT.torch;

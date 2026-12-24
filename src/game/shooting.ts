@@ -18,7 +18,7 @@ export function readyShooter(state: GameState): Shooter | null {
   const shooter = state.hand && shooters[state.hand];
   if (!shooter || state.carrying || (state.sailing !== null && !state.dive && !onBigRaft(state)) || ((state.dive || state.swimming) && !shooter.water)) return null;
   if (shooter.best && countItem(state, shooter.best.ammo) > 0) return upgraded(shooter);
-  return countItem(state, shooter.ammo) > 0 || (shooter.fire && state.light > 0) ? shooter : null;
+  return (shooter.fire ? state.light > 0 : countItem(state, shooter.ammo) > 0) ? shooter : null;
 }
 
 /** Broń z plecaka, po którą da się sięgnąć w wodzie, gdy w ręce jest coś, co tam nie działa. */
@@ -43,10 +43,9 @@ export function shoot(state: GameState): TurnResult {
     const { ammo, rope, fire, wear } = ready;
     if (rope || (items[ammo].stack === 1 && onBigRaft(state))) return void turn.events.push({ type: "shot", itemId: ammo });
     if (fire) {
-      // Zapalona pochodnia leci ta sama, a zgaszoną zapala się przed rzutem.
-      const burns = Math.min(SHOOTING.burns, state.light > 0 ? state.light : LIGHT.torch);
-      if (state.light > 0) turn.state.light = 0;
-      else removeItem(turn, ammo, 1);
+      // Leci zapalona pochodnia, a następną gracz odpala od niej tuż przed rzutem.
+      const burns = Math.min(SHOOTING.burns, state.light);
+      turn.state.light = removeItem(turn, ammo, 1) ? LIGHT.torch : 0;
       return void turn.events.push({ type: "shot", itemId: ammo, burns });
     }
     if (items[ammo].stack > 1) removeItem(turn, ammo, 1);

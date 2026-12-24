@@ -1,3 +1,4 @@
+import type { FireSource } from "./fire";
 import { ailmentOf, fallIll } from "./ailments";
 import { vessels, waters } from "./data/liquids";
 import type { PreyId, TrapId } from "./data/traps";
@@ -28,6 +29,7 @@ export type Rejection =
   | "gameOver" | "notWorn" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
   | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsDecorticator" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsVessel" | "needsCanister" | "wrongLiquid" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
+  | "needsFire" | "tooWetForFire"
   | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
   | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "noFuel" | "liftDead" | "hatchBolted" | "needsKey" | "needsCode" | "swimming" | "cantHold" | "unknownRecipe"
@@ -62,7 +64,9 @@ export type GameEvent =
   | { type: "generatorStarted" | "hatchOpened" | "hintFound" | "tabletsRead" | "heartFound" | "heartReturned" }
   | { type: "pageFound"; page: PageId }
   /** Zapala się następna pochodnia. */
-  | { type: "torchLit"; left: number }
+  | { type: "torchLit"; left: number; source?: FireSource }
+  | { type: "fireLit"; source: FireSource }
+  | { type: "torchCold" }
   | { type: "batteryLoaded"; left: number }
   /** Woda zgasiła pochodnię. */
   | { type: "torchSoaked" }
@@ -188,7 +192,7 @@ export const atStation = (state: GameState, id: BuildingId): boolean => hasNearb
 /** Budowle z otwartym ogniem: można przy nich gotować, a stworzenia je omijają. */
 export const isHearth = (id: BuildingId): boolean => id === "campfire" || (better.campfire?.includes(id) ?? false);
 /** Czy jest czym pracować. Przy trójnogu i w kuchni garnek wisi już nad ogniem. */
-export const hasTool = (state: GameState, id: ItemId): boolean => countOwned(state, id) > 0 || (id === "pot" && atStation(state, "tripod"));
+export const hasTool = (state: GameState, id: ItemId): boolean => countOwned(state, id) > 0 || (id === "pot" && atStation(state, "tripod")) || (id === "knife" && countOwned(state, "shellBlade") > 0);
 /** Czy gracz jest w zamkniętym, murowanym pokoju. */
 export function inBrickHouse(state: GameState): boolean {
   const { position, houses } = state;
@@ -399,7 +403,10 @@ export function transfer(from: InventorySlot[], to: InventorySlot[], id: ItemId,
 }
 
 /** Zużywa najbardziej zniszczone narzędzie tego rodzaju, najpierw to przy graczu. Zwraca false, gdy żadnego nie ma w zasięgu. */
-export function useTool({ state, events }: TurnResult, id: ItemId, points: number): boolean {
+export function useTool(turn: TurnResult, id: ItemId, points: number): boolean {
+  const { state, events } = turn;
+  // Ostrze z muszli zastępuje nóż tylko raz.
+  if (id === "knife" && countOwned(state, "knife") === 0 && spend(turn, "shellBlade", 1)) return events.push({ type: "toolBroke", itemId: "shellBlade" }), true;
   const list = [state.inventory, ...containersNearby(state).map((box) => box.items)].find((one) => countIn(one, id) > 0);
   if (!list) return false;
   const slot = list.filter((one) => one.id === id).reduce((a, b) => ((b.wear ?? 0) > (a.wear ?? 0) ? b : a)), before = slot.wear ?? 0;

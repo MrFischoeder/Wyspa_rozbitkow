@@ -1,3 +1,4 @@
+import { LIGHT } from "../src/game/data/balance";
 import { describe, expect, it } from "vitest";
 import { hold, wait } from "../src/game/actions";
 import type { ItemId } from "../src/game/data/items";
@@ -60,14 +61,15 @@ describe("strzelanie i rzucanie", () => {
   it("rzucona pochodnia pali się na ziemi i gaśnie z czasem", () => {
     const lit = shoot(armed("torch", 1, { light: 30 }));
     expect(eventsOf(lit, "shot")).toMatchObject([{ itemId: "torch", burns: 30 }]);
-    expect(lit.state.light).toBe(0);
-    expect(countItem(lit.state, "torch")).toBe(1);
+    // Następną gracz odpala od tej, którą rzuca, a zgaszoną nie da się rzucić.
+    expect(lit.state.light).toBe(LIGHT.torch);
+    expect(countItem(lit.state, "torch")).toBe(0);
+    expect(shoot({ ...lit.state, light: 20 }).state.light).toBe(0);
     const down = landShot(lit.state, { ...spot, itemId: "torch", burns: 30 }).state;
     expect(lyingNear({ ...down, position: { x: 1, z: 0 } }, 0)).toBe(-1);
     expect(wait(down, 10).state.dropped[0]!.burns).toBeCloseTo(20);
     expect(wait(down, 31).state.dropped).toEqual([]);
-    const fresh = shoot(armed("torch", 2));
-    expect(countItem(fresh.state, "torch")).toBe(1);
+    expect(rejection(shoot(armed("torch", 2)))).toBe("noAmmo");
   });
   it("woda zabiera strzały, a na lądzie pęka dopiero co czwarta", () => {
     expect(eventsOf(landShot(game(), { ...spot, itemId: "arrow" }, { lost: true }), "shotLost")).toHaveLength(1);

@@ -291,10 +291,15 @@ const cranking: Track = Array.from({ length: 9 }, (_, i) => {
   const angle = (i / 8) * Math.PI * 2, up = Math.cos(angle), out = Math.sin(angle);
   return [i / 8, { grip: [-0.24, 1.02 + up * 0.17, 0.42 + out * 0.17], free: [0.2, 1.02, 0.42], twist: out * 0.12, lean: 0.16 + out * 0.07, feet: READY, drop: 0.08 - up * 0.03, fist: true }] as const;
 });
+/** Rozpalanie ognia: kucnięta postać trze stojący patyk między dłońmi. */
+const drilling: Track = Array.from({ length: 5 }, (_, i) => {
+  const rub = Math.cos((i / 4) * Math.PI * 2) * 0.07;
+  return [i / 4, { grip: [-0.05, 0.66, 0.44 + rub], free: [0.06, 0.66, 0.44 - rub], shaft: [0, -1, 0.05], face: [0, 0, 1], lean: 0.5, feet: READY, drop: 0.3 }] as const;
+});
 /** Praca narzędziem i to, ile sekund trwa jeden ruch: rąbanie drzewa, łupanie na pieńku, przybijanie, piłowanie, kilof, młot i łopata. */
 const jobs = {
   axe: { track: felling, seconds: 0.95 }, split: { track: overhead(1.02, 0.12, 0.14, 0.16), seconds: 1.25 }, hammer: { track: hammering, seconds: 0.62 }, saw: { track: sawing, seconds: 0.85 },
-  pickaxe: { track: overhead(0.92, 0.5, 0.2, 0.06), seconds: 1.1 }, sledge: { track: overhead(0.95, 0.4, 0.2, 0.14), seconds: 1.25 }, shovel: { track: digging, seconds: 1.7 }, haul: { track: roping, seconds: 1.3 }, crank: { track: cranking, seconds: 1.1 },
+  pickaxe: { track: overhead(0.92, 0.5, 0.2, 0.06), seconds: 1.1 }, sledge: { track: overhead(0.95, 0.4, 0.2, 0.14), seconds: 1.25 }, shovel: { track: digging, seconds: 1.7 }, haul: { track: roping, seconds: 1.3 }, crank: { track: cranking, seconds: 1.1 }, drill: { track: drilling, seconds: 0.4 },
 };
 export type Job = keyof typeof jobs;
 export const isJob = (id: string): id is Job => Object.hasOwn(jobs, id);

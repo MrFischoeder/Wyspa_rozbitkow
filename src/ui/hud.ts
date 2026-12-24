@@ -91,7 +91,9 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsAxe: "Potrzebna jest siekiera. Zrobisz ją w księdze receptur.",
   needsShovel: "Potrzebna jest łopata. Zrobisz ją w warsztacie.",
   needsPickaxe: "Potrzebny jest kilof. Zrobisz go w księdze receptur.",
-  needsKnife: "Potrzebny jest nóż. Zrobisz go w księdze receptur.",
+  needsKnife: "Potrzebny jest nóż albo ostrze z muszli. Zrobisz je w księdze receptur.",
+  needsFire: "Nie masz czym zapalić ognia. Wystarczą dwa patyki.",
+  tooWetForFire: "W burzy patyki nie zapłoną. Potrzebne są zapałki, zapalniczka albo krzesiwo z hubką.",
   needsHammer: "Do budowania potrzebny jest młotek. Zrobisz go w księdze receptur.",
   raftUnfinished: "Tratwa jeszcze nie pływa. Dokończ pokład i napęd.",
   boatHasEnough: "Więcej nie trzeba.",
@@ -138,7 +140,9 @@ export function describe(event: GameEvent): string | null {
     case "surfaced": return null;
     case "tankOpened": return `🧯 Otwierasz butlę: ${DIVE.tank} s powietrza. ${event.left > 0 ? `Zostało butli: ${event.left}` : "To ostatnia!"}`;
     case "airLow": return `🫧 Powietrza na ${event.seconds} s. Wypływaj!`;
-    case "torchLit": return `🔥 Zapalasz pochodnię. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatnia!"}`;
+    case "torchLit": return `🔥 Zapalasz pochodnię${event.source && event.source !== "hearth" ? ` ${litBy[event.source]}` : event.source ? " od ognia" : ""}. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatnia!"}`;
+    case "fireLit": return event.source === "hearth" ? null : `🔥 Rozpalasz ogień ${litBy[event.source]}.`;
+    case "torchCold": return "🌑 Pochodnia się nie pali. Zapal ją przyciskiem obok.";
     case "batteryLoaded": return `🔋 Wkładasz do latarki nową baterię. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatnia!"}`;
     case "flashlightDead": return "🔦 Latarka nie świeci, brakuje baterii. Są w wojskowych skrzynkach.";
     case "torchSoaked": return "💦 Woda zgasiła pochodnię.";
@@ -213,7 +217,7 @@ export function describe(event: GameEvent): string | null {
     case "milestoneReached": return `🏁 Krok milowy! Nowe receptury w księdze: ${milestones[event.id].unlocks.map(recipeName).join(", ").toLowerCase()}.`;
     case "dressed": return `${items[event.itemId].icon} ${event.on ? "Zakładasz" : "Zdejmujesz"}: ${items[event.itemId].name.toLowerCase()}`;
     case "itemCrafted": return `${items[event.itemId].icon} Gotowe: ${items[event.itemId].name}${event.quantity > 1 ? ` × ${event.quantity}` : ""}`;
-    case "toolBroke": return `💥 Zużyte do końca: ${items[event.itemId].name.toLowerCase()}. Zrób nowe.`;
+    case "toolBroke": return event.itemId === "shellBlade" ? "🐚 Ostrze z muszli pękło. Starczyło na jedną robotę." : `💥 Zużyte do końca: ${items[event.itemId].name.toLowerCase()}. Zrób nowe.`;
     case "toolWorn": return `⚠️ ${items[event.itemId].icon} ${items[event.itemId].name}: zaraz się złamie. Naostrz albo napraw w warsztacie.`;
     case "toolMended": return `${event.honed ? "🪨 Naostrzone" : "🔧 Naprawione"}: ${items[event.itemId].name.toLowerCase()}, stan ${Math.floor(event.condition)}`;
     case "buildingBuilt": return `${buildings[event.buildingId].icon} Gotowe: ${buildings[event.buildingId].name}`;
@@ -262,6 +266,8 @@ export const useVerb = (id: ItemId) => (items[id].restores?.hunger ? "Zjedz" : i
 const LOW = 25;
 
 /** Czy jest ciemno, a gracz ma przy sobie światło, którego nie trzyma. */
+/** Czym zapalono ogień, jako część zdania. */
+const litBy = { torch: "od palącej się pochodni", lighter: "zapalniczką", fireSteel: "krzesiwem", matches: "zapałką", sticks: "dwoma patykami" } as const;
 export const canLight = (state: GameState) => (isNight(state) || state.site !== null) && !hasLight(state) && state.sailing === null && !state.swimming && (canHold(state, "torch") || (canHold(state, "flashlight") && canPower(state)));
 
 /** Ile potrwa praca na ekranie, np. „10 s”. */
