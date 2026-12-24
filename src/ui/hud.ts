@@ -29,6 +29,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   farFromStore: "Trzeba stać przy pojemniku.",
   storeFull: "Pojemnik jest pełny.",
   storeNotEmpty: "Najpierw opróżnij skrzynię.",
+  handsFull: "Masz pełne ręce. Najpierw połóż pień.",
   tooMuchLying: "Na wyspach leży już za dużo twoich rzeczy. Podnieś coś albo schowaj do skrzyni.",
   backpackInUse: "Najpierw opróżnij plecak. Bez niego tyle nie uniesiesz.",
   missingMaterials: "Brakuje materiałów.",
@@ -195,6 +196,10 @@ export function describe(event: GameEvent): string | null {
     case "attackAvoided": return `Nocą krążyło tu zwierzę: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}. Obóz je odstraszył.`;
     case "damaged": return event.cause === "animal" ? null : event.cause === "worn" ? `Brak sił, toniesz! Zdrowie −${Math.ceil(event.amount)}` : event.cause === "drowning" ? `Brakuje ci powietrza! Zdrowie −${event.amount}` : event.cause === "dark" ? `Potykasz się w ciemności! Zdrowie −${event.amount}` : event.cause in creatures ? `${creatures[event.cause as CreatureId].icon} ${creatures[event.cause as CreatureId].threat!.message} Zdrowie −${event.amount}` : event.cause in hazards ? `${hazards[event.cause as HazardKind].icon} ${hazards[event.cause as HazardKind].message} Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
     case "itemDropped": return event.lost ? `🌊 Wpadło do wody: ${items[event.itemId].name}` : `${items[event.itemId].icon} Leży obok ciebie: ${items[event.itemId].name}${event.quantity > 1 ? ` ×${event.quantity}` : ""}`;
+    case "spilled": return `${event.from === "boulder" || event.from === "obsidianRock" || event.from === "oreVein" ? "Rozbite" : "Ścięte"}! Na ziemi leży: ${(Object.entries(event.items) as [ItemId, number][]).map(([id, count]) => `${items[id].icon} ${items[id].name.toLowerCase()} ${count}`).join(", ")}`;
+    case "nutKnocked": return "🥥 Trafiony! Kokos spadł na ziemię.";
+    case "shouldered": return `${items[event.itemId].icon} Niesiesz pień w obu rękach`;
+    case "putDown": return `${items[event.itemId].icon} Pień leży na ziemi`;
     case "stormBrewing": return "🌧️ Ciemne chmury na horyzoncie. Jutro przyjdzie burza.";
     case "stormPassed": return "🌊 Burza minęła. Morze wyrzuciło na plaże nowe rzeczy, a wiatr nałamał patyków.";
     case "milestoneReached": return `🏁 Krok milowy! Nowe receptury w księdze: ${milestones[event.id].unlocks.map(recipeName).join(", ").toLowerCase()}.`;

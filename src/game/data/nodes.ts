@@ -27,6 +27,10 @@ export interface GatherNode {
   /** Jeden z podanych przedmiotów, wylosowany. */
   /** Bez tego narzędzia nic z tego nie będzie. */
   needs?: ItemId;
+  /** Albo tym. */
+  orNeeds?: ItemId;
+  /** Wszystko spada na ziemię obok, a nie do plecaka. */
+  spills?: true;
   gives: readonly ItemId[];
   /** Nic nie trafia do plecaka, a na ziemi zostaje ciężka rzecz do pchania. */
   leaves?: StoreKind;
@@ -53,19 +57,19 @@ export interface GatherNode {
 /** Wszystko, co się rąbie i co zostawia pień. */
 export const treeKinds: ReadonlySet<string> = new Set(["palm", "tree", "mahogany", "acacia", "mangrove", "pine", "deadTree", "giantMushroom"]);
 
-/** Kłody liczone pod crafting: mała tratwa potrzebuje około 14, czyli czterech drzew. Pierwsze narzędzia powstają z patyków, włókien i kamieni, które zbiera się rękami. */
+/** Drzewa i głazy nigdy nie odrastają. Mała tratwa potrzebuje około 14 kłód, czyli siedmiu pni z trzech drzew. Pierwsze narzędzia powstają z patyków, włókien i kamieni, które zbiera się rękami. */
 export const gatherNodes: Record<NodeKind, GatherNode> = {
-  palm: { name: "Palma", action: "Rąb", work: 35, effort: "hard", gives: ["wood"], min: 2, max: 3, needs: "axe", extra: { id: "leaf", min: 1, max: 2 } },
-  tree: { name: "Drzewo", action: "Rąb", work: 45, effort: "hard", gives: ["wood"], min: 3, max: 4, needs: "axe", extra: { id: "branch", min: 1, max: 2 } },
-  mahogany: { name: "Mahoń", action: "Rąb", work: 60, effort: "hard", gives: ["hardwood"], min: 2, max: 3, needs: "axe" },
-  acacia: { name: "Akacja", action: "Rąb", work: 40, effort: "hard", gives: ["wood"], min: 2, max: 3, needs: "axe", extra: { id: "branch", min: 1, max: 2 } },
-  mangrove: { name: "Namorzyn", action: "Rąb", work: 40, effort: "hard", gives: ["wood"], min: 2, max: 3, needs: "axe", extra: { id: "bark", min: 1, max: 2 } },
-  pine: { name: "Sosna", action: "Rąb", work: 45, effort: "hard", gives: ["wood"], min: 3, max: 4, needs: "axe", extra: { id: "resin", min: 0, max: 1 } },
-  deadTree: { name: "Spalone drzewo", action: "Rąb", work: 25, effort: "hard", gives: ["charcoal"], min: 2, max: 3, needs: "axe" },
-  giantMushroom: { name: "Olbrzymi grzyb", action: "Rąb", work: 25, effort: "hard", gives: ["bark"], min: 3, max: 4, needs: "axe", extra: { id: "fiber", min: 2, max: 4 } },
+  palm: { name: "Palma", action: "Rąb", work: 35, effort: "hard", gives: ["trunk"], min: 1, max: 1, needs: "axe", spills: true, extra: { id: "leaf", min: 4, max: 6 } },
+  tree: { name: "Drzewo", action: "Rąb", work: 45, effort: "hard", gives: ["trunk"], min: 2, max: 3, needs: "axe", spills: true, extra: { id: "branch", min: 2, max: 3 } },
+  mahogany: { name: "Mahoń", action: "Rąb", work: 60, effort: "hard", gives: ["hardwood"], min: 2, max: 3, needs: "axe", spills: true },
+  acacia: { name: "Akacja", action: "Rąb", work: 40, effort: "hard", gives: ["trunk"], min: 1, max: 2, needs: "axe", spills: true, extra: { id: "branch", min: 2, max: 3 } },
+  mangrove: { name: "Namorzyn", action: "Rąb", work: 40, effort: "hard", gives: ["trunk"], min: 1, max: 2, needs: "axe", spills: true, extra: { id: "bark", min: 1, max: 2 } },
+  pine: { name: "Sosna", action: "Rąb", work: 45, effort: "hard", gives: ["trunk"], min: 2, max: 3, needs: "axe", spills: true, extra: { id: "resin", min: 0, max: 1 } },
+  deadTree: { name: "Spalone drzewo", action: "Rąb", work: 25, effort: "hard", gives: ["charcoal"], min: 2, max: 3, needs: "axe", spills: true },
+  giantMushroom: { name: "Olbrzymi grzyb", action: "Rąb", work: 25, effort: "hard", gives: ["bark"], min: 3, max: 4, needs: "axe", spills: true, extra: { id: "fiber", min: 2, max: 4 } },
   // Bogactwa Wyspy Ognia.
-  obsidianRock: { name: "Obsydian", action: "Rozbij", work: 45, effort: "hard", gives: ["obsidian"], min: 1, max: 2, needs: "pickaxe" },
-  oreVein: { name: "Ruda żelaza", action: "Rozbij", work: 45, effort: "hard", gives: ["scrap"], min: 3, max: 5, needs: "pickaxe" },
+  obsidianRock: { name: "Obsydian", action: "Rozbij", work: 45, effort: "hard", gives: ["obsidian"], min: 1, max: 2, needs: "pickaxe", orNeeds: "sledge", spills: true },
+  oreVein: { name: "Ruda żelaza", action: "Rozbij", work: 45, effort: "hard", gives: ["scrap"], min: 3, max: 5, needs: "pickaxe", orNeeds: "sledge", spills: true },
   glowcap: { name: "Świecące grzybki", action: "Zbierz", work: 10, effort: "light", gives: ["compost"], min: 1, max: 2, regrowDays: 6 },
   driftwood: { name: "Drewno z morza", action: "Podnieś", work: 3, effort: "light", gives: ["stick"], min: 3, max: 4 },
   stone: { name: "Kamień", action: "Podnieś", work: 3, effort: "light", gives: ["stone"], min: 1, max: 1 },
@@ -83,7 +87,7 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   fallenLog: { name: "Zwalony pień", action: "Okoruj", work: 18, effort: "light", gives: ["bark"], min: 4, max: 6, needs: "knife", regrowDays: 8 },
   resinStump: { name: "Pień z żywicą", action: "Zbierz", work: 14, effort: "light", gives: ["resin"], min: 2, max: 3, needs: "knife", regrowDays: 6 },
   clayPit: { name: "Glina", action: "Kop", work: 35, effort: "hard", gives: ["clay"], min: 5, max: 7, needs: "shovel", regrowDays: 7 },
-  boulder: { name: "Skałka", action: "Rozbij", work: 40, effort: "hard", gives: ["stone"], min: 5, max: 7, needs: "pickaxe" },
+  boulder: { name: "Głaz", action: "Rozbij", work: 40, effort: "hard", gives: ["stone"], min: 8, max: 11, needs: "pickaxe", orNeeds: "sledge", spills: true },
   bananaPlant: { name: "Bananowiec", action: "Zbierz", work: 15, effort: "light", gives: ["banana"], min: 2, max: 3, regrowDays: 10 },
   mangoTree: { name: "Drzewko mango", action: "Zbierz", work: 15, effort: "light", gives: ["mango"], min: 2, max: 3, regrowDays: 10 },
   pineapplePlant: { name: "Ananas", action: "Zerwij", work: 10, effort: "light", gives: ["pineapple"], min: 1, max: 2, regrowDays: 10 },

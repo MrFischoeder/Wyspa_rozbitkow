@@ -46,7 +46,8 @@ function take(draft: Draft, id: ItemId, wanted: number, around: Around): Draft {
   // Bez noża włókien z liany nie będzie, ale można je zebrać z trawy.
   // Półprodukt ze stanowiska powstanie po drodze tylko wtedy, gdy ono stoi obok. Z kilku sposobów wygrywa najoszczędniejszy, na który są narzędzia.
   const options = (makers.get(id) ?? []).filter((one) => !recipes[one].station || near(recipes[one].station)), ready = options.filter((one) => (recipes[one].tools ?? []).every(around.tool));
-  const maker = ready.sort((a, b) => (recipes[b].count ?? 1) - (recipes[a].count ?? 1))[0] ?? options[0];
+  const thrifty = ready.sort((a, b) => (recipes[b].count ?? 1) - (recipes[a].count ?? 1));
+  const maker = thrifty.find((one) => short(make(copy(next), one, Math.ceil(left / (recipes[one].count ?? 1)), around).missing) === short(next.missing)) ?? (options[0] && ready.includes(options[0]) ? options[0] : thrifty[0]) ?? options[0];
   if (maker && !(found.has(id) && ready.length === 0)) {
     const { count = 1 } = recipes[maker], times = Math.ceil(left / count), tried = make(copy(next), maker, times, around);
     if (short(tried.missing) === short(next.missing) || !found.has(id)) {

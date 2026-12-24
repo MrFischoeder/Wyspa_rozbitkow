@@ -189,3 +189,6 @@ export const ERUPTION = {
   /** Szansa, że po kamieniu coś zostanie, i że będzie to obsydian. */
   leaves: 40, obsidian: 35,
 } as const;
+
+/** Noszenie pnia w obu rękach: z tylu metrów się go podnosi i obrabia, i jaka część zwykłego chodu zostaje. */
+export const HANDS = { reach: 2.6, pace: 0.68 };

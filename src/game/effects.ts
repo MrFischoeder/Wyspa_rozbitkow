@@ -2,9 +2,10 @@ import { vessels, waters } from "./data/liquids";
 import type { PreyId, TrapId } from "./data/traps";
 import { armourSlots, protection } from "./armour";
 import type { PageId } from "./data/story";
+import type { NodeKind } from "./data/nodes";
 import type { MilestoneId } from "./data/milestones";
 import type { CropId } from "./data/crops";
-import { BUNK, CAMP_RANGE, CLOCK, MAX_STAT, SLOTS } from "./data/balance";
+import { HANDS, BUNK, CAMP_RANGE, CLOCK, MAX_STAT, SLOTS } from "./data/balance";
 import type { AnimalId } from "./data/animals";
 import type { CreatureId } from "./data/creatures";
 import type { HazardKind } from "./data/hazards";
@@ -29,7 +30,7 @@ export type Rejection =
   | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
   | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "noFuel" | "liftDead" | "hatchBolted" | "needsKey" | "needsCode" | "swimming" | "cantHold" | "unknownRecipe"
-  | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse" | "tooMuchLying";
+  | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse" | "tooMuchLying" | "handsFull";
 
 export type DamageCause = HazardKind | CreatureId | "dark" | "sea" | "drowning" | "worn" | "eruption" | "animal" | "storm" | "hunger" | "thirst";
 
@@ -79,6 +80,11 @@ export type GameEvent =
   | { type: "foodSpoiled"; itemId: ItemId; quantity: number; /** Zepsuło się w pojemniku, a nie przy graczu. */ stored?: boolean }
   | { type: "foodRegrown"; zones: number[] }
   | { type: "stormBrewing" }
+  /** Drzewo albo głaz: rzeczy leżą na ziemi. */
+  | { type: "spilled"; from: NodeKind; items: Partial<Record<ItemId, number>> }
+  | { type: "nutKnocked" }
+  | { type: "shouldered"; itemId: ItemId }
+  | { type: "putDown"; itemId: ItemId }
   | { type: "stormPassed" }
   | { type: "drank"; thirst: number }
   /** Kanister wlany do baku. */
@@ -273,7 +279,7 @@ const hasBackpack = (state: GameState) => countItem(state, "backpack") > 0;
 /** Miejsca, które ma gracz, i te już zajęte. Noszony plecak sam nie zajmuje miejsca. */
 export const bagSlots = (state: GameState) => SLOTS.pockets + (hasBackpack(state) ? SLOTS.backpack : 0);
 export const bagUsed = (state: GameState) => slotsUsed(state.inventory) - (hasBackpack(state) ? 1 : 0);
-export const bagRoom = (state: GameState, id: ItemId) => (id === "backpack" && !hasBackpack(state) ? 1 : roomIn(state.inventory, bagSlots(state) + (hasBackpack(state) ? 1 : 0), id));
+export const bagRoom = (state: GameState, id: ItemId) => (items[id].heavy ? 0 : id === "backpack" && !hasBackpack(state) ? 1 : roomIn(state.inventory, bagSlots(state) + (hasBackpack(state) ? 1 : 0), id));
 /** Czy można oddać tę rzecz: ostatniego plecaka nie da się zdjąć, dopóki coś w nim jest. */
 export const keepsBackpack = (state: GameState, id: ItemId) => id !== "backpack" || countItem(state, id) > 1 || bagUsed(state) <= SLOTS.pockets;
 
@@ -303,6 +309,7 @@ export interface ContainerRef { kind: "store" | "raft"; index: number }
 export interface Container { ref: ContainerRef; name: string; icon: string; slots: number; /** Beczka: co i ile się w niej mieści. */ holds?: Partial<Record<ItemId, number>>; /** Ta sama lista co w stanie gry. */ items: InventorySlot[] }
 /** Ile sztuk zmieści się w pojemniku. Beczka przyjmuje tylko płyny, a nowego nie doleje do innego. */
 export function roomInBox({ items: list, slots, holds }: Pick<Container, "items" | "slots" | "holds">, id: ItemId): number {
+  if (items[id].heavy) return 0;
   if (!holds) return roomIn(list, slots, id);
   return list.some((one) => one.id !== id) ? 0 : (holds[id] ?? 0) - countIn(list, id);
 }
@@ -327,8 +334,14 @@ export function containersNearby(state: GameState): Container[] {
 }
 /** Segmenty masztu leżące obok gracza, jako numery w `stores`. */
 export const girdersNearby = (state: GameState): number[] => state.stores.flatMap((one, index) => (one.kind === "girder" && isNear(state, one) ? [index] : []));
-/** Ile sztuk gracz może zużyć: przy sobie i w pojemnikach obok. */
-export const countOwned = (state: GameState, id: ItemId) => containersNearby(state).reduce((sum, box) => sum + countIn(box.items, id), countItem(state, id));
+/** Ciężkie rzeczy leżące na ziemi w zasięgu rąk, od najbliższej, jako numery w `dropped`. */
+export function heavyNearby({ position, dropped, site }: GameState, id: ItemId): number[] {
+  if (!items[id].heavy || !position) return [];
+  const away = (i: number) => Math.hypot(dropped[i]!.x - position.x, dropped[i]!.z - position.z);
+  return dropped.flatMap((one, i) => (one.itemId === id && one.site === site && away(i) < HANDS.reach ? [i] : [])).sort((a, b) => away(a) - away(b));
+}
+/** Ile sztuk gracz może zużyć: przy sobie, w pojemnikach obok, a ciężkie w rękach i na ziemi. */
+export const countOwned = (state: GameState, id: ItemId) => (items[id].heavy ? heavyNearby(state, id).length + (state.carrying === id ? 1 : 0) : 0) + containersNearby(state).reduce((sum, box) => sum + countIn(box.items, id), countItem(state, id));
 
 /** Dodaje przedmiot. Zwraca false i nic nie zmienia, gdy całość się nie zmieści. */
 export function addItem({ state }: TurnResult, id: ItemId, quantity: number): boolean {
@@ -378,6 +391,12 @@ export function useTool({ state, events }: TurnResult, id: ItemId, points: numbe
 /** Zużywa materiały: najpierw te przy sobie, potem z pojemników obok. */
 export function spend({ state }: TurnResult, id: ItemId, quantity: number): boolean {
   if (countOwned(state, id) < quantity) return false;
+  if (items[id].heavy) {
+    const inHands = state.carrying === id && quantity > 0 ? 1 : 0, used = new Set(heavyNearby(state, id).slice(0, quantity - inHands));
+    if (inHands) state.carrying = null;
+    state.dropped = state.dropped.filter((_, i) => !used.has(i));
+    return true;
+  }
   let left = quantity - takeFrom(state.inventory, id, quantity);
   for (const box of containersNearby(state)) left -= takeFrom(box.items, id, left);
   return true;

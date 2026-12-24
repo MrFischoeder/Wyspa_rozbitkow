@@ -13,6 +13,7 @@ import { createAirRack, createBuoy, createCoral, createDivingGear, createFunnel,
 import { TRUNK, VINE_ARM } from "./boughs";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
+import { PALMS } from "./finds";
 import { treeKinds } from "../game/data/nodes";
 import { createAcacia, createDeadTree, createFarAcacia, createFarDeadTree, createFarMangrove, createFarMushroom, createFarPine, createGiantMushroom, createGlowcap, createMangrove, createObsidianRock, createOreVein, createPine, createVent } from "../models/biomes";
 import { createMoai, createTiki } from "../models/statues";
@@ -29,7 +30,7 @@ export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "flowers", "k
 
 /** Modele powstają dopiero, gdy na mapie jest dana rzecz. */
 export const itemModels: Record<ItemKind, () => Model[]> = {
-  palm: () => [{ height: 2.9, bend: 0.8, seed: 1 }, { height: 3.5, bend: 0.4, seed: 2 }].map((p) => ({ near: createPalm(p), far: createFarPalm(p), range: Infinity })),
+  palm: () => PALMS.map((p) => ({ near: createPalm(p), far: createFarPalm(p), range: Infinity })),
   tree: () => [{ near: createJungleTree({ height: TRUNK, seed: 3 }), far: createFarTree({ height: TRUNK }), range: Infinity }],
   acacia: () => [{ near: createAcacia({ seed: 41 }), far: createFarAcacia(), range: Infinity }],
   mangrove: () => [{ near: createMangrove({ seed: 42 }), far: createFarMangrove(), range: Infinity }],

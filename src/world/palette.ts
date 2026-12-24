@@ -5,7 +5,7 @@ export const palette = {
   sand: 0xf3d99b, wetSand: 0xd8b87a, seabed: 0xc9b27a, rock: 0x948a83, rockDark: 0x6d6663, cloud: 0xf7fafa,
   meadow: 0xa9cc5c, meadowDry: 0xc9cc74, jungleFloor: 0x3f7a3e, jungleClearing: 0x7fb04a, pondBed: 0x7a7a4e, pond: 0x4fc3dc,
   groveFloor: 0x5f9a48, forestFloor: 0x4a8a45,
-  trunk: 0x9a6b43, trunkDark: 0x6b4a33, palmLeaf: 0x4fa848, jungleLeaf: 0x2f8444, jungleLeafLight: 0x55a63f,
+  nutGreen: 0x8fbf3f, trunk: 0x9a6b43, trunkDark: 0x6b4a33, palmLeaf: 0x4fa848, jungleLeaf: 0x2f8444, jungleLeafLight: 0x55a63f,
   bambooStem: 0xb5c95a, bambooLeaf: 0x86b53c, mangroveLeaf: 0x6f8f45, bush: 0x4b9443, grass: 0x9ccb4e,
   petals: [0xf0476b, 0xffc83d, 0xffffff, 0xb465e0, 0xff8a3c],
   plankLight: 0xc4955f, thatch: 0xd9b45c, brickDark: 0xa3502c, clayWet: 0xb9683c, bamboo: 0x9fb34a, bambooDark: 0x7d9238, bambooDry: 0xcdbb6a, reed: 0x86a04e, reedTip: 0x7a4b2c, banana: 0xf5d13d, mango: 0xf08a35, pineapple: 0xd9992b, soil: 0x5f4028, soilDark: 0x4a301d, amber: 0xf0a024, straw: 0xe2c766, strawTip: 0xf6ecc4, driftwood: 0xb99a72, thatchDark: 0xc79e49, door: 0x3f7f86, planOk: 0x7ce08a, planBad: 0xff6a55,

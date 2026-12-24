@@ -31,8 +31,9 @@ export const shooters: Partial<Record<ItemId, Shooter>> = {
   spear: { ammo: "spear", power: 46, speed: 18, gravity: 9, pull: 0.6, load: 0.8, stamina: 12, lasts: 100 },
   harpoon: { ammo: "harpoon", power: 58, speed: 17, gravity: 8, pull: 0.6, load: 1.4, stamina: 12, lasts: 100, rope: 14, water: true },
   speargun: { ammo: "speargun", power: 85, speed: 27, gravity: 5, pull: 0, load: 2.4, stamina: 4, lasts: 100, rope: 22, water: true },
-  stone: { ammo: "stone", power: 14, speed: 19, gravity: 10, pull: 0.4, load: 0.6, stamina: 4, lasts: 100 },
-  torch: { ammo: "torch", power: 16, speed: 14, gravity: 10, pull: 0.4, load: 0.8, stamina: 4, lasts: 100, fire: true },
+  stone: { ammo: "stone", power: 14, speed: 20, gravity: 9.8, pull: 0.4, load: 0.6, stamina: 4, lasts: 100 },
+  stick: { ammo: "stick", power: 8, speed: 17, gravity: 9.8, pull: 0.4, load: 0.6, stamina: 3, lasts: 100 },
+  torch: { ammo: "torch", power: 16, speed: 14, gravity: 9.8, pull: 0.4, load: 0.8, stamina: 4, lasts: 100, fire: true },
 };
 
 export const SHOOTING = {
@@ -45,7 +46,9 @@ export const SHOOTING = {
   /** Najwięcej rzeczy, które mogą leżeć po strzałach. Najstarsze przepadają. */
   lying: 40,
   /** Tyle miejsc z rzeczami wyrzuconymi z plecaka mieści się w świecie. Te nigdy nie przepadają. */
-  laid: 150,
+  laid: 400,
+  /** Gdy leży ich więcej niż tyle, odłamki i gałęzie układają się w stosy zamiast leżeć osobno. */
+  loose: 250,
   /** Z tylu metrów gracz sam podnosi pocisk. */
   pick: 1.3,
   /** Z tylu metrów sięga po rzeczy, które sam położył. */

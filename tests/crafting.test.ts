@@ -95,7 +95,7 @@ describe("zużywanie się narzędzi", () => {
       const result = gather({ ...state, stamina: 100, hunger: 100, thirst: 100, inventory: state.inventory.filter(({ id }) => id === "axe") }, { id: trees++, kind: "tree" });
       worn += eventsOf(result, "toolWorn").length;
       broke += eventsOf(result, "toolBroke").length;
-      expect(countItem(result.state, "wood")).toBeGreaterThan(0);
+      expect(result.state.dropped.some(({ itemId }) => itemId === "trunk")).toBe(true);
       state = result.state;
     }
     expect([worn, trees, countItem(state, "axe")]).toEqual([1, 100 / items.axe.wear!.gather!, 0]);

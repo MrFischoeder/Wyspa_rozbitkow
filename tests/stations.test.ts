@@ -48,7 +48,9 @@ describe("łopata, kilof i glina", () => {
   it("bez narzędzia nic z tego, a z nim łup jest duży", () => {
     for (const [kind, tool, reason, id] of [["clayPit", "shovel", "needsShovel", "clay"], ["boulder", "pickaxe", "needsPickaxe", "stone"]] as const) {
       expect(rejection(gather(game(), { id: 1, kind }))).toBe(reason);
-      expect(countItem(gather(game({ inventory: [slot(tool)] }), { id: 1, kind }).state, id)).toBeGreaterThanOrEqual(5);
+      const { state } = gather(game({ inventory: [slot(tool)] }), { id: 1, kind });
+      // Glina trafia do plecaka, a kamienie z głazu leżą na ziemi.
+      expect(countItem(state, id) + state.dropped.filter(({ itemId }) => itemId === id).length).toBeGreaterThanOrEqual(5);
     }
   });
   it.each([1, 7, 42])("glina i skałki są na każdym heksie (seed %i)", (seed) => {

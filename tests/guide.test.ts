@@ -54,7 +54,7 @@ describe("poradnik", () => {
   it("rozkłada koszt na surowce, licząc całe partie", () => {
     expect(rawNeeds({ nails: 12, rope: 1 })).toEqual({ scrap: 4, fiber: 9 });
     expect(rawNeeds({ nails: 7 })).toEqual(rawNeeds({ nails: 12 }));
-    expect(rawNeeds(recipes.radio.requirements)).toMatchObject({ brokenRadio: 1, electronics: 2, wood: 2 });
+    expect(rawNeeds(recipes.radio.requirements)).toMatchObject({ brokenRadio: 1, electronics: 2 });
   });
   it("strona ma miejsce na poradnik, a gra do niej prowadzi", () => {
     expect(readFileSync("poradnik/index.html", "utf8")).toContain("<!--poradnik-->");

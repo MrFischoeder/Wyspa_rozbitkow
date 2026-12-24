@@ -6,8 +6,8 @@ import type { DefenceId } from "./raid";
 /** Stanowiska pracy. Trzeba stać obok, żeby z nich korzystać. */
 export type StationId = "workshop" | "loom" | "tailor" | "kiln" | "collector" | "kitchen" | "dryer" | "tripod" | "oven" | "bed" | "well" | "composter" | "forge" | "electrics" | "refinery" | "solar" | "lamp" | "pump" | "tower" | "radio";
 export type BuildingId = "shelter" | "campfire" | StationId | TrapId | DefenceId;
-export type MaterialRecipe = "stick" | "fiber" | "twine" | "rope" | "blade" | "weave" | "plank" | "canvas" | "sailcloth" | "sealant" | "brick" | "charcoal" | "compost" | "sawnPlank" | "metal" | "nails" | "sheet" | "metalAxe" | "metalPickaxe" | "metalShovel" | "metalSpear" | "strongChest" | "bunk" | "engine" | "fuel" | "wire" | "cable" | "salt" | "jar" | "saw" | "pliers" | "wrench";
-export type RecipeId = MaterialRecipe | "cookedLobster" | "bucket" | "canister" | "woodBarrel" | "metalBarrel" | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "speargun" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet" | "medkit" | "waterFilter" | "map" | "cookedFish" | "roastMeat" | "boiledWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | BuildingId | Exclude<StoreKind, "girder" | "bundle">;
+export type MaterialRecipe = "stick" | "chopSticks" | "splitLog" | "trunkPlank" | "fiber" | "twine" | "rope" | "blade" | "weave" | "plank" | "canvas" | "sailcloth" | "sealant" | "brick" | "charcoal" | "compost" | "sawnPlank" | "metal" | "nails" | "sheet" | "metalAxe" | "metalPickaxe" | "metalShovel" | "metalSpear" | "strongChest" | "bunk" | "engine" | "fuel" | "wire" | "cable" | "salt" | "jar" | "saw" | "pliers" | "wrench";
+export type RecipeId = MaterialRecipe | "sledge" | "cookedLobster" | "bucket" | "canister" | "woodBarrel" | "metalBarrel" | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "speargun" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet" | "medkit" | "waterFilter" | "map" | "cookedFish" | "roastMeat" | "boiledWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | BuildingId | Exclude<StoreKind, "girder" | "bundle">;
 
 export interface Recipe {
   category: "materials" | "tools" | "building" | "stations" | "storage" | "traps" | "defence" | "food";
@@ -25,6 +25,8 @@ export interface Recipe {
   name?: string;
   /** Metalowe narzędzie zaczyna z zapasem: ujemne zużycie, więc starcza na dłużej. */
   wear?: number;
+  /** Ile naprawdę zużywa narzędzia zwykła praca z tą recepturą. Rozłupanie pnia tępi siekierę mniej niż ciosanie deski. */
+  ease?: number;
   /** Tyle segmentów masztu musi leżeć obok. */
   girders?: number;
   /** Potrzebna woda morska, więc tylko na heksie z brzegiem. */
@@ -71,6 +73,9 @@ export const buildings: Record<BuildingId, { name: string; icon: string; /** Ile
 export const recipes: Record<RecipeId, Recipe> = {
   // Materiały. Kolejność i koszty: `KATALOG_CRAFTINGU.md`.
   stick: { category: "materials", purpose: "Patyki leżą też na ziemi.", work: 14, requirements: { branch: 1 }, tools: ["knife"], count: 3, result: { kind: "item", id: "stick" } },
+  chopSticks: { category: "materials", ease: 0.25, name: "Patyki z pnia", purpose: "Połóż pień obok siebie i porąb go siekierą.", work: 27, requirements: { trunk: 1 }, tools: ["axe"], count: 8, result: { kind: "item", id: "stick" } },
+  splitLog: { category: "materials", ease: 0.25, name: "Kłody z pnia", purpose: "Siekiera służy za klin, a młotek ją wbija. Na palisadę, wieżę i tratwę.", work: 22, requirements: { trunk: 1 }, tools: ["axe", "hammer"], count: 2, result: { kind: "item", id: "wood" } },
+  trunkPlank: { category: "materials", ease: 0.25, name: "Deski z pnia", purpose: "Piła daje z pnia najwięcej desek.", work: 31, requirements: { trunk: 1 }, tools: ["saw"], count: 6, result: { kind: "item", id: "plank" } },
   fiber: { category: "materials", purpose: "Włókna daje też włóknista trawa.", work: 14, requirements: { vine: 1 }, or: [{ bark: 1 }], tools: ["knife"], count: 3, result: { kind: "item", id: "fiber" } },
   twine: { category: "materials", purpose: "Wiąże narzędzia i kosze.", work: 18, requirements: { fiber: 3 }, result: { kind: "item", id: "twine" } },
   rope: { category: "materials", purpose: "Potrzebna do schronienia, skrzyni i tratwy.", work: 27, requirements: { twine: 3 }, or: [{ vine: 3 }], result: { kind: "item", id: "rope" } },
@@ -101,6 +106,7 @@ export const recipes: Record<RecipeId, Recipe> = {
   torch: { category: "tools", purpose: "Światło na 2,5 godziny w jaskiniach, ruinach i nocą. Weź kilka.", work: 10, requirements: { stick: 1, leaf: 1 }, or: [{ stick: 1, fiber: 1 }], result: { kind: "item", id: "torch" } },
   resinTorch: { category: "tools", purpose: "Jedna porcja żywicy starcza na trzy pochodnie.", work: 18, requirements: { stick: 3, fiber: 2, resin: 1 }, count: 3, result: { kind: "item", id: "torch" } },
   pickaxe: { category: "tools", purpose: "Rozbija skałki. Z jednej jest 5-7 kamieni.", work: 54, requirements: { blade: 2, stick: 2, rope: 2 }, tools: ["knife", "hammer"], result: { kind: "item", id: "pickaxe" } },
+  sledge: { category: "tools", purpose: "Rozbija głazy na jeszcze więcej kamieni niż kilof.", work: 54, requirements: { metal: 3, stick: 2 }, tools: ["hammer", "pliers"], station: "forge", result: { kind: "item", id: "sledge" } },
   shovel: { category: "tools", purpose: "Kopie glinę na piec, cegły i naczynia.", work: 40, requirements: { plank: 2, stick: 1, rope: 1 }, tools: ["knife", "axe"], station: "workshop", result: { kind: "item", id: "shovel" } },
   needle: { category: "tools", purpose: "Do szycia żagla i płaszcza.", work: 14, requirements: { shell: 1 }, tools: ["knife"], result: { kind: "item", id: "needle" } },
   pot: { category: "tools", purpose: "Do gotowania i na 2 porcje wody.", work: 36, requirements: { clay: 3, stick: 1 }, station: "kiln", result: { kind: "item", id: "pot" } },
@@ -168,7 +174,7 @@ export const recipes: Record<RecipeId, Recipe> = {
   palisade: { category: "defence", purpose: "Odcinek muru z pali. Następne same się do niego dostawiają. Zatrzymuje ludzi, zwierzęta i oszczepy.", work: 36, requirements: { wood: 2, twine: 1 }, tools: ["axe"], result: { kind: "building", id: "palisade" } },
   gate: { category: "defence", purpose: "Przejście w palisadzie. Ty i twoi ludzie przechodzicie, a obcy muszą ją wyważyć.", work: 54, requirements: { wood: 2, plank: 2, rope: 1 }, tools: ["axe", "hammer"], result: { kind: "building", id: "gate" } },
   spikes: { category: "defence", purpose: "Kto na nie wbiegnie, ten się rani i zwalnia. Ty możesz przejść ostrożnie.", work: 36, requirements: { stick: 6, twine: 1 }, tools: ["knife"], result: { kind: "building", id: "spikes" } },
-  watchtower: { category: "defence", purpose: "Łodzie widać z niej dwa razy wcześniej. Podczas najazdu ktoś z twoich ludzi strzela z niej z łuku.", work: 90, requirements: { wood: 6, plank: 6, rope: 4 }, tools: ["axe", "hammer"], result: { kind: "building", id: "watchtower" } },
+  watchtower: { category: "defence", purpose: "Łodzie widać z niej dwa razy wcześniej. Podczas najazdu ktoś z twoich ludzi strzela z niej z łuku.", work: 90, requirements: { trunk: 4, plank: 6, rope: 4 }, tools: ["axe", "hammer"], result: { kind: "building", id: "watchtower" } },
   bell: { category: "defence", purpose: "Bije, gdy widać łodzie. Słychać go na całej wyspie, także przez sen.", work: 45, requirements: { metal: 2, wood: 2, rope: 1 }, tools: ["hammer"], result: { kind: "building", id: "bell" } },
   cookedFish: { category: "food", purpose: "Syci bardziej niż surowa, leczy i się nie psuje. Nadaje się na zapas.", work: 20, requirements: { fish: 1 }, station: "campfire", result: { kind: "item", id: "cookedFish" } },
   cookedLobster: { category: "food", purpose: "Syci najlepiej ze wszystkiego, co pieczesz na ognisku.", work: 20, requirements: { lobster: 1 }, station: "campfire", result: { kind: "item", id: "cookedLobster" } },

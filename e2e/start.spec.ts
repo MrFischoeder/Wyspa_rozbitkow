@@ -15,7 +15,7 @@ import { newGame, type GameState } from "../src/game/state";
 import { rollLayout } from "../src/game/layout";
 import { createLand } from "../src/world/field";
 import { idInZone, scatterField } from "../src/world/fieldItems";
-import { findsOn } from "../src/world/finds";
+import { crownOf, findsOn, hangingOn } from "../src/world/finds";
 import { APOTHEM } from "../src/world/hex";
 import { createWalker } from "../src/world/walker";
 import { createOcean, launchPoint, seaward } from "../src/world/ocean";
@@ -107,8 +107,10 @@ test("rąbanie, jedzenie i sen", async ({ page }, info) => {
   await expect(page.locator("#work")).toBeVisible();
   await page.waitForTimeout(3000);
   await page.screenshot({ path: `test-results/rabanie-${info.project.name}.png` });
+  // Palma leży na ziemi, a do plecaka nic samo nie wpada.
+  await expect(page.locator("body")).toHaveAttribute("data-laid", /trunk:1/, { timeout: 60_000 });
+  await expect(page.locator("body")).toHaveAttribute("data-laid", /leaf:[4-6]/);
   await carries(page, "wood", 3);
-  await expect(page.locator("body")).toHaveAttribute("data-bag", /\bwood:[56]\b/, { timeout: 60_000 });
   expect((await clock(page)) - before).toBeLessThanOrEqual(((Date.now() - start) / 1000) * 1.2 + 3);
   // Rąbanie zabiera staminę, a ta sama wraca.
   await expect(page.locator("#stamina")).not.toContainText("100");
@@ -1470,6 +1472,53 @@ test("pierwsze narzędzie powstaje z tego, co leży na ziemi", async ({ page }, 
   expect(errors).toEqual([]);
 });
 
+test("pień nosi się w obu rękach i rąbie na patyki, a kamienie z głazu leżą osobno", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body"), action = page.locator("#action"), walker = createWalker(field, items);
+  await resume(page, { inventory: [{ id: "axe", quantity: 1 }], dropped: [{ itemId: "trunk", site: null, x: beach.x + 0.8, y: field.heightAt(beach.x + 0.8, beach.z), z: beach.z, quantity: 1, turn: 0.4 }] });
+  await expect(action).toContainText("Podnieś");
+  await expect(action).toContainText("Pień");
+  await action.click();
+  await expect(body).toHaveAttribute("data-carrying", "trunk");
+  await expect(action).toContainText("Połóż");
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `test-results/pien-${info.project.name}.png` });
+  await action.click();
+  await expect(body).toHaveAttribute("data-carrying", "");
+  await expect(body).toHaveAttribute("data-laid", /trunk:1/);
+  const split = page.locator("#split");
+  expect((await split.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await split.click();
+  await page.getByRole("button", { name: "Zrób: Patyki z pnia" }).click();
+  await carries(page, "stick", 8);
+  await expect(body).toHaveAttribute("data-laid", "");
+
+  const rock = items.find((o) => o.kind === "boulder" && walker.nearest({ x: o.x, z: o.z + o.radius + 0.9 })?.id === o.id)!;
+  await resume(page, { position: { x: rock.x, z: rock.z + rock.radius + 0.9 }, inventory: [{ id: "pickaxe", quantity: 1 }] });
+  await action.click();
+  await expect.poll(() => body.getAttribute("data-laid"), { timeout: 60_000 }).toMatch(/^(stone:1 ?){8,}$/);
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: `test-results/glaz-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});
+
+test("rzucony kamień strąca dojrzały kokos", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body"), walker = createWalker(field, items);
+  // Dzień i palma, na której wisi brązowy kokos, a wokół jest wolne miejsce.
+  const found = Array.from({ length: 12 }, (_, i) => i + 2).flatMap((day) => hangingOn(field, 0, items, day).filter(({ ripe }) => ripe).flatMap(({ palm }) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => ({ day, palm, at: { x: crownOf(palm).x + Math.sin(k * 0.785) * 5, z: crownOf(palm).z + Math.cos(k * 0.785) * 5 } }))))
+    .find(({ at }) => walker.clearSpot(at, { x: 0, z: -1 }, 1.5) && !walker.nearest(at) && field.heightAt(at.x, at.z) > 0.8)!;
+  await resume(page, { day: found.day, stormDay: 60, minute: 11 * 60, position: found.at, hand: "stone", inventory: [{ id: "stone", quantity: 9 }] });
+  await page.locator("#aim").click();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `test-results/kokosy-${info.project.name}.png` });
+  await expect(page.locator("#notice")).toContainText("kokos");
+  await expect(async () => {
+    await release(page);
+    await expect(body).toHaveAttribute("data-laid", /coconut:1/, { timeout: 4000 });
+  }).toPass({ timeout: 70_000, intervals: [100] });
+  await page.screenshot({ path: `test-results/kokos-spadl-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});
+
 test("bambus ścina się nożem", async ({ page }, info) => {
   const walker = createWalker(field, items), spot = (o: { x: number; z: number }) => ({ x: o.x, z: o.z + 2 }), clump = items.find((o) => o.kind === "bambooClump" && walker.nearest(spot(o))?.id === o.id)!;
   const action = page.locator("#action"), log = page.locator("#log");
@@ -1999,7 +2048,7 @@ test("widok z oczu w domu i przy rąbaniu drzewa", async ({ page }, info) => {
   await expect(page.locator("#work")).toBeVisible();
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `test-results/oczy-praca-${info.project.name}.png` });
-  await expect.poll(() => body.getAttribute("data-bag"), { timeout: 40_000 }).toMatch(/wood|log|coconut/);
+  await expect.poll(() => body.getAttribute("data-laid"), { timeout: 40_000 }).toMatch(/trunk/);
   expect(errors).toEqual([]);
 });
 

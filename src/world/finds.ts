@@ -1,7 +1,7 @@
 import { biomes, zones } from "../game/data/zones";
 import { createRng } from "../game/rng";
 import type { GameState } from "../game/state";
-import { FINDS, NUTS, nutTurn } from "../game/tides";
+import { FINDS, NUTS, nutState, nutTurn } from "../game/tides";
 import type { Land } from "./field";
 import { worldId, type FieldItem, type ItemKind } from "./fieldItems";
 import { CORNER, nearestSide, type Point } from "./hex";
@@ -20,13 +20,18 @@ const washed: readonly { kind: ItemKind; count: number; odds?: number; beach: bo
   { kind: "stone", count: 10, beach: false, scale: 1.1 },
 ];
 
+/** Czy w tym miejscu heksu może coś leżeć: sucha, wolna ziemia z dala od ruin, stawu i lawy. */
+function openOn(land: Land, zone: number, items: readonly FieldItem[]) {
+  const { center, ruins, stations, pond, lava } = land.fields[zone]!, solid = items.filter((o) => o.radius > 0 || o.kind === "water"), structures = [...ruins, ...stations];
+  return (p: Point, room: number) => nearestSide({ x: p.x - center.x, z: p.z - center.z }).distance > 3 && land.heightAt(p.x, p.z) > 0.3 && !structures.some((o) => o.within(p, 2)) &&
+    !(pond && Math.hypot(p.x - pond.x, p.z - pond.z) < 18) && !(lava && Math.hypot(p.x - lava.x, p.z - lava.z) < 36) && !solid.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + room);
+}
+const freeUnder = (land: Land, zone: number, items: readonly FieldItem[]) => { const open = openOn(land, zone, items); return (p: Point) => open(p, 0.4); };
+
 /** Co leży teraz na heksie poza tym, co było tam od początku. `items` to stałe rzeczy z tego heksu, także ścięte, a `gone` to numery ściętych: spod ściętej palmy kokos znika. */
 export function findsOn(land: Land, zone: number, items: readonly FieldItem[], { storms, day }: Pick<GameState, "storms" | "day">, gone: ReadonlySet<number> = new Set()): FieldItem[] {
-  const { center, ruins, stations, pond, lava } = land.fields[zone]!, found: FieldItem[] = [];
-  const solid = items.filter((o) => o.radius > 0 || o.kind === "water"), structures = [...ruins, ...stations];
-  const free = (p: Point, room: number) => nearestSide({ x: p.x - center.x, z: p.z - center.z }).distance > 3 && land.heightAt(p.x, p.z) > 0.3 && !structures.some((o) => o.within(p, 2)) &&
-    !(pond && Math.hypot(p.x - pond.x, p.z - pond.z) < 18) && !(lava && Math.hypot(p.x - lava.x, p.z - lava.z) < 36) &&
-    !solid.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + room) && !found.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 2.5);
+  const { center } = land.fields[zone]!, found: FieldItem[] = [];
+  const open = openOn(land, zone, items), free = (p: Point, room: number) => open(p, room) && !found.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 2.5);
   const lay = (id: number, kind: ItemKind, { x, z }: Point, scale: number, rng: () => number) => found.push({ id: worldId(zone, id), kind, x, z, y: land.heightAt(x, z), scale, turn: rng() * Math.PI * 2, tint: rng(), radius: 0 });
 
   if (storms > 0) {
@@ -43,19 +48,42 @@ export function findsOn(land: Land, zone: number, items: readonly FieldItem[], {
       }
     }
   }
-  const palms = items.filter(({ kind }) => kind === "palm");
-  // W dżungli i na wzgórzach rosną owoce, więc kokosów prawie tam nie ma.
-  const { rich, biome } = zones[zone]!, nuts = rich === "food" ? NUTS.most : biomes[biome].lush ? 1 : NUTS.days;
-  for (let slot = 0; slot < nuts; slot++) {
-    const turn = nutTurn(day, slot);
-    if (turn === 0 || palms.length === 0) continue;
-    const rng = createRng(land.seed * 89 + zone * 6151 + turn * 15_485 + slot);
-    for (let attempt = 0; attempt < 60; attempt++) {
-      const palm = palms[Math.floor(rng() * palms.length)]!, angle = rng() * Math.PI * 2, away = palm.radius + 0.9 + rng() * 1.8, p = { x: palm.x + Math.sin(angle) * away, z: palm.z + Math.cos(angle) * away };
-      if (land.shoreAt(p.x, p.z) > 60 || !free(p, 0.4)) continue;
-      if (!gone.has(palm.id)) lay(FINDS.nuts + slot, "coconut", p, 1.45, rng);
-      break;
-    }
+  for (let slot = 0; slot < nutsOn(zone); slot++) {
+    const turn = nutTurn(day, slot), nut = turn > 0 ? nutFrom(land, zone, items, slot, turn, freeUnder(land, zone, items)) : null;
+    if (nut && !gone.has(nut.palm.id)) lay(FINDS.nuts + slot, "coconut", nut.at, 1.45, nut.rng);
   }
   return found;
+}
+
+/** Ile kokosów rośnie naraz na heksie. W dżungli i na wzgórzach rosną owoce, więc kokosów prawie tam nie ma. */
+const nutsOn = (zone: number) => { const { rich, biome } = zones[zone]!; return rich === "food" ? NUTS.most : biomes[biome].lush ? 1 : NUTS.days; };
+/** Z której palmy pochodzi kokos i gdzie pod nią spadnie. */
+function nutFrom(land: Land, zone: number, items: readonly FieldItem[], slot: number, turn: number, free: (p: Point) => boolean) {
+  const palms = items.filter(({ kind }) => kind === "palm"), rng = createRng(land.seed * 89 + zone * 6151 + turn * 15_485 + slot);
+  for (let attempt = 0; attempt < 60 && palms.length; attempt++) {
+    const palm = palms[Math.floor(rng() * palms.length)]!, angle = rng() * Math.PI * 2, away = palm.radius + 0.9 + rng() * 1.8, at = { x: palm.x + Math.sin(angle) * away, z: palm.z + Math.cos(angle) * away };
+    if (land.shoreAt(at.x, at.z) <= 60 && free(at)) return { palm, at, rng };
+  }
+  return null;
+}
+
+/** Odmiany palmy: wysokość i wygięcie pnia przed przeskalowaniem. */
+export const PALMS = [{ height: 2.9, bend: 0.8, seed: 1 }, { height: 3.5, bend: 0.4, seed: 2 }] as const;
+/** Środek korony palmy. */
+export function crownOf({ id, x, y, z, turn, scale }: FieldItem): { x: number; y: number; z: number } {
+  const { height, bend } = PALMS[id % PALMS.length]!;
+  return { x: x + Math.cos(turn) * bend * scale, y: y + height * scale - 0.05, z: z - Math.sin(turn) * bend * scale };
+}
+/** Kokos wiszący na palmie. `id` to numer w grze, liczony razem z heksem. */
+export interface HangingNut { id: number; palm: FieldItem; ripe: boolean; x: number; y: number; z: number }
+/** Kokosy, które widać teraz na palmach: zielone się trzymają, a brązowe można strącić. */
+export function hangingOn(land: Land, zone: number, items: readonly FieldItem[], day: number, gone: ReadonlySet<number> = new Set()): HangingNut[] {
+  return Array.from({ length: nutsOn(zone) }, (_, slot) => slot).flatMap((slot) => {
+    const look = nutState(day, slot), id = worldId(zone, FINDS.hung + slot);
+    // Miejsce pod palmą sprawdza dopiero spadający kokos, więc tu wystarczy sama palma.
+    const nut = look && !gone.has(id) ? nutFrom(land, zone, items, slot, nutTurn(day, slot) + 1, freeUnder(land, zone, items)) : null;
+    if (!nut || gone.has(nut.palm.id)) return [];
+    const crown = crownOf(nut.palm), angle = slot * 2.4, out = 0.17 * nut.palm.scale;
+    return [{ id, palm: nut.palm, ripe: look === "ripe", x: crown.x + Math.sin(angle) * out, y: crown.y - 0.16 * nut.palm.scale, z: crown.z + Math.cos(angle) * out }];
+  });
 }

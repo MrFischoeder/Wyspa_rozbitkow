@@ -1,6 +1,6 @@
 import type { LockId } from "../game/data/locks";
 import { createHelicopter, createRotor } from "../models/helicopter";
-import { AmbientLight, type BufferGeometry, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer } from "three";
+import { AmbientLight, BufferGeometry, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer, BufferAttribute, Points, PointsMaterial } from "three";
 import { createCastaway, type DivingGear, type LightSource } from "../models/objects";
 import type { Block, Walker } from "./walker";
 import type { ItemId } from "../game/data/items";
@@ -31,6 +31,8 @@ import { createDiveMesh, type DiveMesh } from "./diveMesh";
 import { createSky } from "./sky";
 import { LEVEL, type Underwater } from "./underwater";
 import { createShotView } from "./shotView";
+import type { HangingNut } from "./finds";
+import type { Tumbler } from "./tumble";
 import type { Flight, Spot } from "./projectiles";
 import { createFishingLine } from "./fishingLine";
 import { createVolcanoView } from "./volcanoView";
@@ -99,7 +101,11 @@ export interface FieldView {
   sight(): { eye: Spot; way: Spot; reach: number };
   /** Skąd wylatuje pocisk. */
   muzzle(): Spot;
-  setShots(flights: readonly Flight[], dropped: readonly Dropped[], site: number | null): void;
+  setShots(flights: readonly Flight[], dropped: readonly Dropped[], site: number | null, rolling?: readonly Tumbler[], moving?: ReadonlySet<string>): void;
+  /** Łuk, po którym poleci rzucona rzecz. Null go chowa. */
+  setArc(points: readonly Spot[] | null): void;
+  setLugging(on: boolean): void;
+  setNuts(nuts: readonly HangingNut[]): void;
   /** Rysuje klatkę. Pod wodą `player.y` to głębokość. `moved` to droga przebyta od poprzedniej klatki. */
   render(now: number, dt: number, player: Position & { y?: number }, moved: number): void;
   /** Nocny atak: zwierzę wybiega z ciemności i skacze na gracza. */
@@ -167,6 +173,9 @@ const GLOW = {
   flashlight: { color: palette.flashlight, power: 19, reach: 34, sight: 34 },
   none: { color: palette.moonlight, power: 3, reach: 8, sight: 9 },
 };
+
+/** Tyle kropek pokazuje łuk rzutu. */
+const ARC_DOTS = 40;
 
 export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedMotion: () => boolean): FieldView {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
@@ -248,6 +257,10 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   const swellAt = (x: number, z: number) => waveAt(x, z, waterTime.value, -field.heightAt(x, z));
   let weather: WeatherId | null = null, roofed = false;
   scene.add(loose.object, rain.object);
+  const arc = new Points(new BufferGeometry().setAttribute("position", new BufferAttribute(new Float32Array(ARC_DOTS * 3), 3)), new PointsMaterial({ color: 0xfff1c9, size: 0.13, transparent: true, opacity: 0.9, fog: false }));
+  arc.frustumCulled = false;
+  arc.visible = false;
+  scene.add(arc);
   let aiming: { item: ItemId; draw: number } | null = null, blaze: Dropped | null = null;
 
   const camera = new PerspectiveCamera(58, 1, 0.3, 5200);
@@ -714,6 +727,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       const nearest = free;
       if (inside) while (free < WALL_VIEW && blocked(free + 0.6)) free += 0.3;
       reach = Math.min(free, farthest, Math.max(free > nearest ? free : under ? 0.6 : 1.6, reach + dt * 5));
+      // Kto mierzy w górę, ma kamerę bliżej, bo inaczej weszłaby w ziemię i nie dało się wyżej podnieść celownika.
+      if (aiming && pitch < 0 && !under) reach = Math.max(1, Math.min(reach, (EYE - 0.45) / Math.sin(-pitch)));
       if (first) {
         // Oczy są tuż przed środkiem głowy, a po przebudzeniu najpierw nisko nad piaskiem.
         const up = rising === null ? 1 : rising * rising * (3 - 2 * rising), ahead = yaw + Math.PI;
@@ -809,7 +824,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       yaw += dYaw;
       if (rising !== null) return;
       if (first) pitch = Math.min(1.3, Math.max(-1.3, pitch + dPitch));
-      else pitch = Math.min(1.1, Math.max(field.place === "dive" ? -1.1 : aiming ? -0.4 : -0.12, pitch + dPitch));
+      else pitch = Math.min(1.1, Math.max(field.place === "dive" ? -1.1 : aiming ? -0.8 : -0.12, pitch + dPitch));
     },
     setOwnEyes(on) { ownEyes = on; },
     setWaking(on) {
@@ -857,10 +872,20 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       // Pływak wystawia nad wodę tylko głowę, a w wodzie środek postaci jest wyżej niż jej stopy.
       return { x: from.x + Math.sin(ahead) * 0.5 - Math.cos(yaw) * 0.25, y: from.y + 1.5, z: from.z + Math.cos(ahead) * 0.5 + Math.sin(yaw) * 0.25 };
     },
-    setShots(flights, dropped, site) {
+    setLugging(on) { castaway.lug(on); },
+    setNuts(nuts) { loose.setNuts(nuts); },
+    setArc(points) {
+      arc.visible = points !== null && points.length > 1;
+      if (!points || !arc.visible) return;
+      const spots = arc.geometry.getAttribute("position") as BufferAttribute, count = Math.min(points.length, ARC_DOTS);
+      for (let i = 0; i < count; i++) spots.setXYZ(i, points[i]!.x, points[i]!.y, points[i]!.z);
+      spots.needsUpdate = true;
+      arc.geometry.setDrawRange(0, count);
+    },
+    setShots(flights, dropped, site, rolling, moving) {
       const { x, y, z } = castaway.group.position;
-      shots.setFlying(flights, { x, y: y + 1.2, z });
-      shots.setLying(dropped, site);
+      shots.setFlying(flights, { x, y: y + 1.2, z }, rolling);
+      shots.setLying(dropped, site, moving);
       blaze = dropped.find((one) => one.burns && one.site === site && Math.hypot(one.x - x, one.z - z) < 40) ?? null;
     },
     strike(from, at) {

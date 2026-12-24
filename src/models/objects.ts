@@ -208,6 +208,8 @@ export interface Castaway {
   dress(chest: string | null, cap: string | null): void;
   /** Plecak na plecach. */
   carry(on: boolean): void;
+  /** Pień niesiony w obu rękach przed sobą. */
+  lug(on: boolean): void;
   /** Pływanie i nurkowanie. Postać leży w wodzie, ma puste ręce, a sprzęt nurka widać tylko tu. */
   swim(stride: number, moving: boolean, gear: DivingGear): void;
   /** Praca rękami przy czymś, co leży nisko. Czas w sekundach. */
@@ -327,6 +329,10 @@ export function createCastaway(): Castaway {
     if (armed) armed.mesh.visible = (!wet || armed.id === "harpoon" || armed.id === "speargun") && !hatchet.visible;
   };
   for (const light of Object.values(lights)) { light.visible = false; arms[0]!.add(light); }
+  let lugging = false;
+  const log = mesh(merge([part(new CylinderGeometry(0.15, 0.18, 1.9, 7), palette.trunk, { at: [0, 0.98, 0.5], rotate: [0, 0, Math.PI / 2] }), ...[-1, 1].map((end) => part(new CylinderGeometry(0.125, 0.125, 0.03, 7), palette.plankLight, { at: [end * 0.95, 0.98, 0.5], rotate: [0, 0, Math.PI / 2] }))]));
+  log.visible = false;
+  body.add(log);
   group.add(body);
   return {
     group,
@@ -341,6 +347,7 @@ export function createCastaway(): Castaway {
       torso.geometry = full ? loaded : plain;
       hat.geometry = cap !== null && cap in caps ? merge(caps[cap as keyof typeof caps]()) : strawHat();
     },
+    lug(on) { lugging = log.visible = on; },
     carry(on) {
       bag = on;
       if (hat.visible) torso.geometry = on ? loaded : plain;
@@ -454,6 +461,7 @@ export function createCastaway(): Castaway {
       arms[0]!.rotation.x = -swing; arms[1]!.rotation.x = swing;
       if (held) arms[0]!.rotation.x = -1.25 + swing * 0.12;
       if (armed) arms[1]!.rotation.x = -1.2 + swing * 0.1;
+      if (lugging) for (const [i, arm] of arms.entries()) arm.rotation.set(-1, 0, i ? 0.12 : -0.12);
       body.position.y = stride === null ? 0 : Math.abs(Math.cos(stride)) * 0.1;
       if (!crouched) return;
       legs[0]!.rotation.x = swing * 0.4 - 0.95; legs[1]!.rotation.x = -swing * 0.4 + 0.25;
@@ -478,7 +486,7 @@ export function createCastaway(): Castaway {
       body.rotation.x = body.position.y = 0;
       arms.forEach((arm, i) => {
         // Pusta ręka zwisa poza kadrem, a trzymaną rzecz widać z boku.
-        if (eyes.rest) arm.rotation.set((i ? armed : held) ? arm.rotation.x + 0.12 : 0, 0, 0);
+        if (eyes.rest) arm.rotation.set(lugging || (i ? armed : held) ? arm.rotation.x + 0.12 : 0, 0, 0);
         // Z oczu broń jest po prawej stronie ekranu, a światło po lewej.
         arm.position.set((i ? -1 : 1) * eyes.spread, 1.3 - Math.sin(eyes.pitch) * 0.3, 0.34);
         arm.rotation.z *= -1;

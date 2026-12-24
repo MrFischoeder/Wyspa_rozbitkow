@@ -9,7 +9,7 @@ import { crops, WELL } from "./game/data/crops";
 import { drinkFromWell, emptyBed, harvest, isThirsty, plant, plantable, waterBeds } from "./game/garden";
 import { daysLeft, isRipe } from "./game/growth";
 import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, leaveSite, paddle, drawWater, stepOn, wait, walk } from "./game/actions";
-import { POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE, DIVE, ERUPTION, LIGHT, SEA, SLEEP, TIRED_SPEED, WORK, TOW } from "./game/data/balance";
+import { HANDS, POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE, DIVE, ERUPTION, LIGHT, SEA, SLEEP, TIRED_SPEED, WORK, TOW } from "./game/data/balance";
 import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores } from "./game/data/stores";
 import { insideKey, siteAt, sites } from "./game/data/sites";
@@ -45,7 +45,7 @@ import { createControls } from "./ui/controls";
 import { creatures, FIGHT, SNEAK, type CreatureId } from "./game/data/creatures";
 import type { HazardKind } from "./game/data/hazards";
 import { shooters, SHOOTING } from "./game/data/ranged";
-import { harpoonHazard, laidNear, landShot, lyingNear, pickUp, pullOf, readyShooter, shoot, waterWeapon } from "./game/shooting";
+import { handful, harpoonHazard, knockNut, laidNear, landShot, lyingNear, pickUp, pullOf, putDown, readyShooter, shoot, waterWeapon } from "./game/shooting";
 import { aimedAt, bodyOf, fly, launch, lineOfSight, type Flight, type Mark } from "./world/projectiles";
 import { endFishing, FISHING, fishingTool, fishOn, hasFish, SEA_SHOAL, startAngling, strikeFish, type Angling, type Shoal } from "./game/fishing";
 import { dodge, hitCreature, lungeOf, swingOf, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
@@ -71,7 +71,9 @@ import { waterTime, waveAt } from "./world/water";
 import type { AnimalId } from "./game/data/animals";
 import { callRescue, listen, rescueState } from "./game/radio";
 import { weathers, type WeatherId } from "./game/data/weather";
-import { findsOn } from "./world/finds";
+import { findsOn, hangingOn, type HangingNut } from "./world/finds";
+import { landingsOf, type Landing as Fallen } from "./world/felling";
+import { track, tumbles, type Tumbler } from "./world/tumble";
 import { canLight, causes, createHud, describe, describeRisk, describeSleep, duration, timed } from "./ui/hud";
 import { goFullscreen } from "./ui/fullscreen";
 import { createPanel } from "./ui/panel";
@@ -305,12 +307,14 @@ function start(): void {
   /** Wraki na lądzie, których gracz jeszcze nie zauważył. */
   const unseen: FieldItem[] = [], landHulks: FieldItem[] = [];
   /** Rzeczy z każdego wczytanego heksu: stałe oraz te po burzy i kokosy, które co jakiś czas leżą gdzie indziej. */
-  const settled = new Map<number, { fixed: readonly FieldItem[]; loose: readonly FieldItem[] }>(), overdue = new Set<number>();
+  const settled = new Map<number, { fixed: readonly FieldItem[]; loose: readonly FieldItem[]; nuts: readonly HangingNut[] }>(), overdue = new Set<number>();
   const refind = (zone: number) => {
     const here = settled.get(zone)!, taken = new Set((state.gathered[zone] ?? []).map((id) => worldId(zone, id)));
     const next = findsOn(isles, zone, here.fixed, state, taken).filter(({ id }) => !taken.has(id));
     mainland.walker.swap(here.loose, next);
     here.loose = next;
+    here.nuts = hangingOn(isles, zone, here.fixed, state.day, taken);
+    view.setNuts([...settled.values()].flatMap(({ nuts }) => nuts));
     view.setLoose([...settled.values()].flatMap(({ loose }) => loose));
   };
   const populate = (zone: number, found: readonly FieldItem[]) => {
@@ -322,7 +326,7 @@ function start(): void {
     mainland.walker.add(found);
     for (const id of gathered) mainland.walker.remove(id);
     view.populate(found, gathered);
-    settled.set(zone, { fixed: found, loose: [] });
+    settled.set(zone, { fixed: found, loose: [], nuts: [] });
     refind(zone);
     // Drzewa pod ścianami domu znikają, więc domy trzeba przymierzyć jeszcze raz.
     if (state.houses.length) standUp();
@@ -1318,6 +1322,7 @@ function start(): void {
     element("stroll").textContent = onDeck ? "☸️ Do steru" : "🚶 Po pokładzie";
     document.body.dataset.deck = onDeck ? `${onDeck.x.toFixed(1)},${onDeck.z.toFixed(1)}` : "";
   };
+  element("split").addEventListener("click", () => { if (!busy) panel.open("craft", "materials"); element("split").blur(); });
   element("stroll").addEventListener("click", () => { if (!busy) stroll(!onDeck); element("stroll").blur(); });
   /** Łowisko pod tratwą. Null, gdy gracz nie ma wędki albo ryby jeszcze nie wróciły. */
   const seaShoal = (): Shoal | null => { const shoal = { id: SEA_SHOAL, zone: wreckKey(openSeaAt(player)) }; return state.sailing !== null && !state.dive && (countItem(state, "fishingRod") > 0 || (onDeck !== null && fishingTool(state))) && hasFish(state, shoal) ? shoal : null; };
@@ -1336,7 +1341,12 @@ function start(): void {
       const result = await toil("Pijesz…", WORK.drink, () => drink(state), item);
       return void (result && apply(result));
     }
-    const kind = item.kind as NodeKind, node = { ...inGame(item, kind), at: { x: item.x, z: item.z, turn: item.turn } }, { action: verb, work: effort } = gatherNodes[kind];
+    const kind = item.kind as NodeKind, spills = gatherNodes[kind].spills, here = spills ? settled.get(zoneOf(item.id)) : undefined;
+    // Z palmą spadają jej dojrzałe kokosy, a te, które już pod nią leżą, zostają na swoich miejscach.
+    const ripe = kind === "palm" ? here?.nuts.filter((nut) => nut.palm.id === item.id && nut.ripe) ?? [] : [], lyingNuts = kind === "palm" ? here?.loose.filter((o) => o.kind === "coconut" && Math.hypot(o.x - item.x, o.z - item.z) < item.radius + 2.8) ?? [] : [];
+    const landing = spills ? landingsOf(item, player, grounds, isDryLand) : null, used = new Map<string, Fallen>();
+    const lands = landing && ((id: ItemId, index: number) => { const resting = id === "coconut" ? lyingNuts[index - ripe.length] : undefined, spot: Fallen = resting ? { x: resting.x, y: resting.y, z: resting.z } : landing(id, index); used.set(`${id}${index}`, spot); return spot; });
+    const node = { ...inGame(item, kind), at: { x: item.x, z: item.z, turn: item.turn }, ...(lands && { lands, nuts: [...ripe, ...lyingNuts].map(({ id }) => idInZone(id)) }) }, { action: verb, work: effort } = gatherNodes[kind];
     const result = await toil(`${verb}: ${gatherNodes[kind].name}`, effort, () => gather(state, node), item, isTree(kind));
     if (!result) return;
     busy = action.disabled = true;
@@ -1347,6 +1357,8 @@ function start(): void {
       under?.diver.remove(item.id);
     }
     apply(result);
+    for (const { path } of used.values()) if (path) send(path);
+    if (kind === "palm") refind(zoneOf(item.id));
     if (gatherNodes[kind].leaves) showCamp();
     busy = action.disabled = false;
   }
@@ -1381,7 +1393,21 @@ function start(): void {
   /** Celowanie: `pullSince` to chwila, od której gracz naciąga cięciwę albo bierze zamach. */
   let aiming = false, pullSince: number | null = null, loadedAt = 0;
   const flights: Flight[] = [];
-  type Prey = Mark & { animal?: Animal; hazard?: { id: number; kind: HazardKind } };
+  /** Rzeczy, które się jeszcze odbijają i toczą. Gdzie się zatrzymają, wiadomo z góry, więc to już tylko obraz. */
+  const airborne: { path: Tumbler[]; time: number }[] = [];
+  const send = (path: Tumbler[]) => { if (!motion.matches && path.length > 1) airborne.push({ path, time: 0 }); };
+  const atFrame = ({ path, time }: { path: Tumbler[]; time: number }): Tumbler => {
+    const at = Math.min(path.length - 1, time * 30), i = Math.floor(at), a = path[i]!, b = path[Math.min(i + 1, path.length - 1)]!, t = at - i, mix = (k: "x" | "y" | "z" | "roll") => a[k] + (b[k] - a[k]) * t;
+    return { ...a, x: mix("x"), y: mix("y"), z: mix("z"), roll: mix("roll") };
+  };
+  /** Podłoże dla rzuconych rzeczy: ziemia, ruiny i podłogi domów. */
+  const grounds = {
+    ground: (x: number, z: number, y: number) => { const low = world.walker.footing({ x, z }); return y > low + 0.35 && solidAt(x, y - 0.12, z) && !solidAt(x, y + 0.15, z) ? y - 0.04 : low; },
+    solid: (x: number, y: number, z: number) => solidAt(x, y, z),
+  };
+  /** Woda jest tu tak płytka, że rzecz da się z niej podnieść. */
+  const isDryLand = ({ x, z }: Point) => world.field.heightAt(x, z) > (world.field.waterAt?.(x, z) ?? 0) + WADE_DEPTH;
+  type Prey = Mark & { animal?: Animal; hazard?: { id: number; kind: HazardKind }; nut?: HangingNut };
   const takeAim = (on: boolean) => {
     // W wodzie nie da się otworzyć plecaka, więc przycisk sam wyjmuje harpun albo podwodną kuszę.
     const drawn = on ? waterWeapon(state) : null;
@@ -1392,14 +1418,17 @@ function start(): void {
     document.body.classList.toggle("aiming", on);
     element("aim").setAttribute("aria-pressed", String(on));
     element("sight").hidden = !on;
-    if (!on) return view.setAiming(null);
+    if (!on) { view.setArc(null); return view.setAiming(null); }
     // Kamera od razu patrzy na najbliższe groźne stworzenie przed graczem.
-    const way = inFront(), near = prey().filter((one) => { const away = Math.hypot(one.x - player.x, one.z - player.z); return away < 25 && (one.x - player.x) * way.x + (one.z - player.z) * way.z > away * 0.35; }).sort((a, b) => distanceTo(a) - distanceTo(b))[0];
+    const way = inFront(), near = prey().filter((one) => { if (one.nut) return false; const away = Math.hypot(one.x - player.x, one.z - player.z); return away < 25 && (one.x - player.x) * way.x + (one.z - player.z) * way.z > away * 0.35; }).sort((a, b) => distanceTo(a) - distanceTo(b))[0]
+      // Gdy nic nie grozi, a w ręce jest coś do rzucania, kamera patrzy w górę na najbliższy dojrzały kokos.
+      ?? (tumbles(state.hand!) ? prey().filter((one) => one.nut?.ripe && distanceTo(one) < 14).sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined);
     view.setAiming({ item: state.hand!, draw: 0 });
     if (!near) return;
     // Kamera stoi z boku postaci, więc patrzy trochę obok, żeby cel wypadł pod celownikiem.
     const away = distanceTo(near) || 1;
     view.lookAt(player, { x: near.x - ((near.z - player.z) / away) * 0.85, z: near.z + ((near.x - player.x) / away) * 0.85 });
+    if (near.nut) view.look(0, -Math.atan2(near.y - world.walker.footing(player) - 1.65, away) - view.pitch());
   };
   element("aim").addEventListener("click", () => { takeAim(!aiming); element("aim").blur(); });
   const drawn = () => { const pull = readyShooter(state)?.pull ?? 0; return pullSince === null ? 0 : pull === 0 ? 1 : Math.min(1, (performance.now() / 1000 - pullSince) / pull); };
@@ -1407,15 +1436,16 @@ function start(): void {
   const prey = (): Prey[] => {
     if (under) return under.diver.prey(performance.now() / 1000).map((o) => ({ x: o.x, y: o.y, z: o.z, r: o.kind === "shark" ? 1.2 : 0.75, hazard: { id: o.id, kind: o.kind } }));
     const land = state.swimming ? [] : herd?.near() ?? [], sea = world.field.place === "land" ? seaLife.near() : [];
-    return [...land, ...sea].filter(({ spawn, mood, hidden }) => (creatures[spawn.kind].threat || creatures[spawn.kind].folk && !hidden && spawn.base === undefined && spawn.runner === undefined) && mood !== "dead").map((animal) => {
+    const nuts = world.field.place === "land" && !state.swimming ? settled.get(state.zone)?.nuts ?? [] : [];
+    return [...nuts.flatMap((nut): Prey[] => (distanceTo(nut) < 40 ? [{ x: nut.x, y: nut.y, z: nut.z, r: 0.5, nut }] : [])), ...[...land, ...sea].filter(({ spawn, mood, hidden }) => (creatures[spawn.kind].threat || creatures[spawn.kind].folk && !hidden && spawn.base === undefined && spawn.runner === undefined) && mood !== "dead").map((animal) => {
       const [up, r] = bodyOf(animal.spawn.kind);
       return { x: animal.x, y: animal.y ?? world.walker.footing(animal) + animal.lift + up, z: animal.z, r, animal };
-    });
+    })];
   };
   /** Cel pod celownikiem, a gdy ktoś jest na wyciągnięcie ręki przed graczem, to on. */
   const targetOf = (eye: Point3, way: Point3, range: number): Prey | null => {
     const all = prey();
-    return aimedAt(eye, way, all, range) ?? all.filter((one) => { const away = Math.hypot(one.x - player.x, one.z - player.z); return !under && away < 3.6 && (one.x - player.x) * way.x + (one.z - player.z) * way.z > away * 0.3; })[0] ?? null;
+    return aimedAt(eye, way, all, range) ?? all.filter((one) => { if (one.nut) return false; const away = Math.hypot(one.x - player.x, one.z - player.z); return !under && away < 3.6 && (one.x - player.x) * way.x + (one.z - player.z) * way.z > away * 0.3; })[0] ?? null;
   };
   const solidAt = (x: number, y: number, z: number) => (under ? under.diver.solid({ x, y, z }) : world.walker.stopsShot(x, y, z));
   /** Harpun i włócznia rzucona z tratwy są na lince. */
@@ -1440,13 +1470,21 @@ function start(): void {
   let shotsAt = NaN;
   function flyShots(dt: number): void {
     const here = state.site ?? (under ? -2 : -1);
-    if (here !== shotsAt) { shotsAt = here; flights.length = 0; }
+    if (here !== shotsAt) { shotsAt = here; flights.length = airborne.length = 0; }
+    for (const one of [...airborne]) { one.time += dt; if (one.time * 30 >= one.path.length - 1) airborne.splice(airborne.indexOf(one), 1); }
     for (const one of [...flights]) {
       const struck = fly(one, dt, solidAt, prey());
       if (!struck) continue;
       flights.splice(flights.indexOf(one), 1);
       const hit = struck === "stop" ? null : struck, shooter = Object.values(shooters).find(({ ammo }) => ammo === one.itemId)!;
-      if (hit?.hazard) {
+      if (hit?.nut) {
+        const { nut } = hit;
+        if (!nut.ripe) hud.say("🥥 Zielony kokos trzyma się mocno. Poczekaj, aż zbrązowieje.");
+        else {
+          const path = track({ itemId: "coconut", x: nut.x, y: nut.y - 0.2, z: nut.z, vx: one.vx * 0.12, vy: -0.5, vz: one.vz * 0.12, roll: 0, time: 0 }, grounds), end = path.at(-1)!, spot = isDryLand(end) ? end : { ...nut.palm, x: player.x, z: player.z, y: world.walker.footing(player) };
+          if (apply(knockNut(state, { id: idInZone(nut.id), zone: zoneOf(nut.id) }, { x: spot.x, y: spot.y, z: spot.z }))) { send(path); refind(zoneOf(nut.id)); }
+        }
+      } else if (hit?.hazard) {
         if (apply(harpoonHazard(state, hit.hazard))) { under?.diver.remove(hit.hazard.id); view.remove(hit.hazard.id); }
       } else if (hit?.animal) {
         const { animal } = hit;
@@ -1456,7 +1494,16 @@ function start(): void {
           if (shooter.fire) herd?.frighten(animal);
         }
       }
-      const wet = under !== null || state.swimming, water = world.field.waterAt?.(one.x, one.z) ?? 0, ground = wet ? 0 : world.field.heightAt(one.x, one.z), lost = !wet && ground < water + WADE_DEPTH;
+      const dampened = under !== null || state.swimming;
+      // Kamień, patyk i pochodnia odbijają się i toczą, a od trafionego celu odskakują.
+      if (tumbles(one.itemId) && !dampened && !onDeck) {
+        const back = hit ? -0.22 : 1, path = track({ itemId: one.itemId, x: one.x, y: one.y, z: one.z, vx: one.vx * back, vy: one.vy * (hit ? 0.1 : 1), vz: one.vz * back, roll: one.gone * 1.3, time: 0 }, grounds);
+        // W głębokiej wodzie rzecz przepada tam, gdzie wpadła.
+        const sunk = path.findIndex((p) => !isDryLand(p) && p.y < (world.field.waterAt?.(p.x, p.z) ?? 0) + 0.1), shown = sunk < 0 ? path : path.slice(0, sunk + 1), end = shown.at(-1)!;
+        Object.assign(one, { x: end.x, y: end.y, z: end.z });
+        send(shown);
+      }
+      const wet = dampened, water = world.field.waterAt?.(one.x, one.z) ?? 0, ground = wet ? 0 : world.field.heightAt(one.x, one.z), lost = !wet && ground < water + WADE_DEPTH;
       const y = wet || lost ? one.y : world.walker.stopsShot(one.x, one.y - 0.4, one.z) ? one.y : ground;
       apply(landShot(state, { itemId: one.itemId, site: state.site, x: one.x, y, z: one.z, ...(one.wear !== undefined && { wear: one.wear }), ...(one.burns !== undefined && { burns: one.burns }) }, { lost, struck: hit !== null }));
       if (!wet) herd?.noise(one);
@@ -1469,11 +1516,18 @@ function start(): void {
     const { eye, way, reach } = view.sight(), mark = targetOf(eye, way, reachOf(shooter.rope) + reach), wait = loadedAt - performance.now() / 1000, left = countItem(state, shooter.ammo);
     view.setTarget(null);
     view.setAiming({ item: state.hand!, draw: drawn() });
+    // Łuk widać tylko przy rzucaniu: im dłuższy zamach, tym dalej sięga.
+    if (shooter.ammo === state.hand && !under && !state.swimming) {
+      const from = view.muzzle(), to = mark ?? lineOfSight(eye, way, reach + 0.5, reachOf(shooter.rope) + reach, solidAt), pull = shooter.speed * pullOf(drawn());
+      const ghost: Flight = { ...from, ...launch(from, to, pull, shooter.gravity), itemId: shooter.ammo, gravity: shooter.gravity, draw: 1, gone: 0, range: 200 }, dots = [{ ...from }];
+      while (dots.length < 40 && !fly(ghost, 0.06, solidAt, mark ? [mark] : [])) dots.push({ x: ghost.x, y: ghost.y, z: ghost.z });
+      view.setArc(dots.slice(1));
+    } else view.setArc(null);
     element("sight").classList.toggle("locked", mark !== null);
     element("sight").style.setProperty("--draw", drawn().toFixed(2));
     hud.setAction(wait > 0 ? { verb: shooter.pull === 0 ? "Ładujesz" : "Chwila", detail: `${items[shooter.ammo].name} × ${left}` } : { verb: shooter.ammo === state.hand ? "Rzuć" : "Strzel", detail: pullSince !== null && shooter.pull > 0 ? (drawn() < 1 ? "Naciągasz…" : "Puść!") : shooter.rope ? "Na linie" : `${items[shooter.ammo].name} × ${left}` });
     const animal = mark?.animal;
-    hud.setNotice(animal ? `${creatures[animal.spawn.kind].icon} ${creatures[animal.spawn.kind].name} ❤️ ${vigor(state, beastOf(animal))}% · ${Math.round(distanceTo(animal))} m` : shooter.pull === 0 ? "Przesuń palcem, żeby mierzyć. Dotknij, żeby strzelić." : "Przytrzymaj przycisk, mierz tym samym palcem i puść.");
+    hud.setNotice(mark?.nut ? (mark.nut.ripe ? "🥥 Dojrzały kokos. Traf go, a spadnie." : "🥥 Zielony kokos. Jeszcze nie spadnie.") : animal ? `${creatures[animal.spawn.kind].icon} ${creatures[animal.spawn.kind].name} ❤️ ${vigor(state, beastOf(animal))}% · ${Math.round(distanceTo(animal))} m` : shooter.pull === 0 ? "Przesuń palcem, żeby mierzyć. Dotknij, żeby strzelić." : "Przytrzymaj przycisk, mierz tym samym palcem i puść.");
   }
   const unaware = (rival: Animal) => rival.mood === "calm" || rival.mood === "tired";
   /** Unik: szybki odskok tam, dokąd gracz idzie, a gdy stoi, do tyłu od wroga. */
@@ -1933,19 +1987,21 @@ function start(): void {
       hud.setAction({ verb: "Puść", detail: name });
       return hud.setNotice(shoreward ? "Idź przed siebie, aż cała tratwa będzie na wodzie." : "Idź przodem, żeby pchać, albo tyłem, żeby ciągnąć.");
     }
-    const laid = laidNear(state, world.walker.footing(player));
-    target = laid >= 0 ? null : world.walker.nearest(player);
+    const laid = state.carrying ? -1 : laidNear(state, world.walker.footing(player));
+    target = laid >= 0 || state.carrying ? null : world.walker.nearest(player);
     foe = herd?.foe(player, lungeOf(state.hand)) ?? null;
     view.setTarget(foe ? null : target);
-    const job = laid >= 0 ? { verb: "Podnieś", detail: `${items[state.dropped[laid]!.itemId].name}${state.dropped[laid]!.quantity! > 1 ? ` ×${state.dropped[laid]!.quantity}` : ""}`, run: () => void apply(pickUp(state, laid)) } : target ? null : findErrand();
+    const heap = laid >= 0 ? handful(state, laid).reduce((sum, i) => sum + state.dropped[i]!.quantity!, 0) : 0;
+    const job = state.carrying ? { verb: "Połóż", detail: items[state.carrying].name, run: () => void apply(putDown(state, { ...dropSpot(), turn: Math.atan2(inFront().x, inFront().z) + Math.PI / 2 })) }
+      : laid >= 0 ? { verb: "Podnieś", detail: `${items[state.dropped[laid]!.itemId].name}${heap > 1 ? ` ×${heap}` : ""}`, run: () => void apply(pickUp(state, laid)) } : target ? null : findErrand();
     errand = job?.run ?? null;
     const ready = foe !== null && charged();
     action.classList.toggle("charged", ready);
     if (foe) hud.setAction({ verb: ready ? "Mocny cios" : unaware(foe) ? "Zaskocz" : "Uderz", detail: `${creatures[foe.spawn.kind].name} ❤️ ${vigor(state, beastOf(foe))}%` });
     else if (target?.kind === "water") hud.setAction({ verb: "Pij", detail: "Słodka woda" });
     else if (target) {
-      const { action: verb, name, work: effort, needs: tool } = gatherNodes[target.kind as NodeKind];
-      hud.setAction({ verb, detail: tool && countItem(state, tool) === 0 ? `${name} · ${tool === "axe" || tool === "shovel" ? "potrzebna" : tool === "pliers" ? "potrzebne" : "potrzebny"} ${items[tool].name.toLowerCase()}` : timed(name, effort) });
+      const { action: verb, name, work: effort, needs: tool, orNeeds: orTool } = gatherNodes[target.kind as NodeKind];
+      hud.setAction({ verb, detail: tool && countItem(state, tool) === 0 && !(orTool && countItem(state, orTool) > 0) ? `${name} · ${tool === "axe" || tool === "shovel" ? "potrzebna" : tool === "pliers" ? "potrzebne" : "potrzebny"} ${items[tool].name.toLowerCase()}` : timed(name, effort) });
     } else if (job) hud.setAction(job);
     else hud.setAction(null);
     const inside = world.field.place === "site" ? world.field : null;
@@ -2066,7 +2122,7 @@ function start(): void {
       // Krótkie kroki, tak jak przy zwykłym chodzeniu.
       if (wish.x !== 0 || wish.y !== 0) for (let left = dt; left > 0 && hauled; left -= 0.05) haul(way, Math.min(left, 0.05));
     } else if (free && (wish.x !== 0 || wish.y !== 0)) {
-      const direction = view.toWorld(wish.x, wish.y), pace = (state.stamina > 0 ? 1 : TIRED_SPEED) * (state.swimming && countItem(state, "fins") > 0 ? DIVE.fins : 1) * (sneaking ? SNEAK.pace : 1) * (aiming ? 0.55 : 1);
+      const direction = view.toWorld(wish.x, wish.y), pace = (state.stamina > 0 ? 1 : TIRED_SPEED) * (state.swimming && countItem(state, "fins") > 0 ? DIVE.fins : 1) * (sneaking ? SNEAK.pace : 1) * (aiming ? 0.55 : 1) * (state.carrying ? HANDS.pace : 1);
       // Krótkie kroki, żeby przy słabej płynności nie przeskakiwać przez przeszkody.
       for (let left = dt; left > 0; left -= 0.05) player = world.walker.step(player, direction, Math.min(left, 0.05) * pace);
     }
@@ -2185,7 +2241,8 @@ function start(): void {
     if (overdue.size && !busy) { const zone = overdue.has(state.zone) ? state.zone : [...overdue][0]!; overdue.delete(zone); refind(zone); }
     const lying = free && !busy && !under && !voyage ? lyingNear(state, world.walker.footing(player)) : -1;
     if (lying >= 0) apply(pickUp(state, lying));
-    view.setShots(darts.length ? [...flights, ...darts] : flights, state.dropped, state.site);
+    view.setShots(darts.length ? [...flights, ...darts] : flights, state.dropped, state.site, airborne.map(atFrame), new Set(airborne.map(({ path }) => `${path.at(-1)!.x},${path.at(-1)!.z}`)));
+    view.setLugging(state.carrying !== null);
     if (free && !busy) lookAround(now / 1000);
     if (free && !busy) { if (aiming) showAim(); }
     else {
@@ -2207,7 +2264,8 @@ function start(): void {
     element("sneak").hidden = !free || busy || !canSneak();
     element("dodge").hidden = !free || busy || !canSneak() || !herd?.hunters();
     const movable = free && !busy && !placing && !aiming && loadNear();
-    element("haul").hidden = !movable || hauled !== null || Boolean(herd?.hunters());
+    element("split").hidden = !free || busy || aiming || hauled !== null || state.site !== null || !knows(state, "chopSticks") || countOwned(state, "trunk") === 0;
+    element("haul").hidden = state.carrying !== null || !movable || hauled !== null || Boolean(herd?.hunters());
     document.body.dataset.haul = hauled ? `${hauled.kind}:${hauled.index}` : "";
     element("aim").hidden = !aiming && (!free || busy || placing !== null || (!readyShooter(state) && !waterWeapon(state)) || hauled !== null || (state.sailing !== null && !state.dive && !onDeck));
     document.body.dataset.shots = `${flights.length}|${state.dropped.map(({ itemId }) => itemId).join(" ")}`;
@@ -2220,6 +2278,8 @@ function start(): void {
     document.body.dataset.beasts = inSight(now / 1000).map(({ spawn, mood, x, y, z }) => `${spawn.kind}:${mood}:${x.toFixed(1)}:${z.toFixed(1)}:${y?.toFixed(1) ?? ""}`).join(" ");
     document.body.dataset.bag = state.inventory.map(({ id, quantity }) => `${id}:${quantity}`).join(" ");
     document.body.dataset.hand = state.hand ?? "";
+    document.body.dataset.carrying = state.carrying ?? "";
+    document.body.dataset.laid = state.dropped.filter((one) => one.quantity !== undefined).map(({ itemId, quantity }) => `${itemId}:${quantity}`).join(" ");
     document.body.dataset.zone = String(state.zone);
     document.body.dataset.swimming = String(state.swimming);
     document.body.dataset.site = String(state.site ?? "");

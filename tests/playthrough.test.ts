@@ -18,6 +18,7 @@ import { buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaf
 import { stores } from "../src/game/data/stores";
 import { dismantleStore, putAway, putMaterials, takeOut } from "../src/game/storage";
 import { builtTraits, cargoSlots, oceanGoing, raftCost, raftPieces, raftTemplates, seaworthy, setDeck, setStrong, toggleTop, topKinds } from "../src/game/raftPlan";
+import { pickUp } from "../src/game/shooting";
 import { newGame, type GameState, type Position } from "../src/game/state";
 import { bagUsed, countItem, hasLight, jobSeconds, containersNearby, hasNearby, slotsUsed, isNear, isNight, type TurnResult } from "../src/game/turn";
 import { createRng } from "../src/game/rng";
@@ -78,8 +79,9 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     // Kto doszedł na miejsce bez sił, ten najpierw musi się przespać.
     if (rejection(result) === "inventoryFull") return makeRoom(arrived.state, tally);
     if (rejection(result)) return arrived;
-    tally.hardwood += countItem(result.state, "hardwood") - has("hardwood");
-    return result;
+    const tidy = collected(result);
+    tally.hardwood += countItem(tidy.state, "hardwood") - has("hardwood");
+    return tidy;
   };
   /** Na inną wyspę płynie się łodzią, która stoi tam, gdzie gracz ją zostawił. */
   const travel = (goal: number): TurnResult => {
@@ -187,7 +189,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
   }
   const wanted: NodeKind[] = ["coconut"];
   if (state.hunger < 60 && has("berries") === 0) wanted.push("berryBush");
-  const sources: Partial<Record<ItemId, NodeKind[]>> = { stick: ["stickPile", "driftwood"], fiber: ["fiberPlant", "vine"], leaf: ["leafPlant"], stone: ["stone"], wood: has("axe") ? ["tree", "palm"] : [] };
+  const sources: Partial<Record<ItemId, NodeKind[]>> = { stick: ["stickPile", "driftwood"], fiber: ["fiberPlant", "vine"], leaf: ["leafPlant"], stone: ["stone"], trunk: has("axe") && has("hammer") ? ["tree", "palm"] : [] };
   const useful = needsList(need).flatMap(([id]) => sources[id] ?? []);
   // Drzewa są wszędzie, więc najpierw to, co leży na ziemi.
   const loose = find(...wanted, ...useful.filter((kind) => kind !== "tree" && kind !== "palm" && (kind !== "vine" || state.hunger > 0)));
@@ -256,6 +258,18 @@ function toil(result: TurnResult, work: number): TurnResult {
   if (rejection(result)) return result;
   const after = wait(result.state, jobSeconds(work) * CLOCK.perSecond, true);
   return { state: after.state, events: [...result.events, ...after.events] };
+}
+
+/** Po ścięciu drzewa bot zbiera drobiazgi i od razu łupie pnie na kłody. */
+function collected(result: TurnResult): TurnResult {
+  let { state } = result;
+  const events = [...result.events], step = (next: TurnResult) => { if (rejection(next)) return false; state = next.state; events.push(...next.events); return true; };
+  while (state.dropped.some(({ itemId }) => itemId === "trunk") && countItem(state, "wood") < 40 && step(toil(craft({ ...state, stamina: STAMINA.most }, "splitLog"), recipes.splitLog.work)));
+  // Liści i gałęzi jest z każdego drzewa dużo, więc zapas mu wystarczy.
+  const enough = (id: ItemId) => id === "trunk" || ((id === "leaf" || id === "branch") && countItem(state, id) >= 15);
+  for (let i = 0; i < state.dropped.length;) if (enough(state.dropped[i]!.itemId) || !step(pickUp(state, i))) i++;
+  // Czego nie uniesie, to zostawia.
+  return { state: { ...state, dropped: [] }, events };
 }
 
 /** Pełny ekwipunek: bot wyrzuca najmniej potrzebną rzecz. */

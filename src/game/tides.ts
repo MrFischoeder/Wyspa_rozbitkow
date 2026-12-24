@@ -4,21 +4,36 @@ import type { GameState } from "./state";
 
 // Co pojawia się na wyspach samo: rzeczy po burzy i spadające kokosy. Gdzie dokładnie leżą, mówi `world/finds.ts`.
 
-/** Od tych numerów zaczynają się na każdym heksie rzeczy po ostatniej burzy i kokosy pod palmami. */
-export const FINDS = { storm: 17_000, nuts: 19_900 } as const;
-/** Najwięcej kokosów, które mogą naraz leżeć na heksie, i co ile dni każdy z nich spada od nowa. */
-export const NUTS = { most: 10, days: 7 } as const;
+/** Od tych numerów zaczynają się na każdym heksie rzeczy po ostatniej burzy, kokosy leżące pod palmami i te, które jeszcze wiszą. */
+export const FINDS = { storm: 17_000, nuts: 19_900, hung: 19_950 } as const;
+/** Najwięcej kokosów z jednego heksu naraz. Każdy dojrzewa co `days` dni, spada między `falls` a dniem po nich, a brązowy jest na `ripe` dni przed spadnięciem. */
+export const NUTS = { most: 10, days: 7, falls: [5, 8], ripe: 2 } as const;
 
+/** Dzień, w którym zawiązuje się kolejny kokos z tego miejsca na liście. */
+const budding = (slot: number, turn: number) => 1 + (turn - 1) * NUTS.days - (slot % NUTS.days);
+/** Dzień, w którym spada. */
+export const nutFall = (slot: number, turn: number) => budding(slot, turn) + NUTS.falls[0] + (Math.imul(slot * 31 + turn * 17 + 7, 2_654_435_761) >>> 9) % (NUTS.falls[1] - NUTS.falls[0] + 1);
 /** Który to już kokos z tego miejsca na liście. Zero oznacza, że żaden jeszcze nie spadł. */
-export const nutTurn = (day: number, slot: number) => Math.floor((day - 1 + (slot % NUTS.days)) / NUTS.days);
+export function nutTurn(day: number, slot: number): number {
+  let turn = Math.max(0, Math.floor((day - 1 + (slot % NUTS.days)) / NUTS.days) - 1);
+  while (nutFall(slot, turn + 1) <= day) turn++;
+  return turn;
+}
+/** Jaki jest kokos, który wisi na palmie i spadnie jako następny. Null, gdy jeszcze go nie ma. */
+export function nutState(day: number, slot: number): "green" | "ripe" | null {
+  const next = nutTurn(day, slot) + 1;
+  return day < budding(slot, next) ? null : day >= nutFall(slot, next) - NUTS.ripe ? "ripe" : "green";
+}
 
 /** Świt: spada kilka nowych kokosów, a po burzy na plażach i w lesie leżą nowe rzeczy zamiast poprzednich. */
 export function dropFinds(turn: TurnResult, stormy: boolean): void {
   const { state } = turn, fallen = new Set(Array.from({ length: NUTS.most }, (_, i) => i).filter((i) => nutTurn(state.day, i) !== nutTurn(state.day - 1, i)).map((i) => FINDS.nuts + i));
   if (stormy) state.storms++;
   for (const [key, ids] of Object.entries(state.gathered)) {
-    const left = ids.filter((id) => !fallen.has(id) && !(stormy && id >= FINDS.storm && id < FINDS.nuts));
-    if (left.length < ids.length) state.gathered[Number(key)] = left;
+    // Kokos strącony wcześniej już nie spadnie, więc jego miejsce pod palmą od razu jest puste.
+    const early = [...fallen].filter((id) => ids.includes(id - FINDS.nuts + FINDS.hung));
+    const left = ids.filter((id) => !fallen.has(id) && !fallen.has(id - FINDS.hung + FINDS.nuts) && !(stormy && id >= FINDS.storm && id < FINDS.nuts));
+    if (left.length < ids.length) state.gathered[Number(key)] = [...left, ...early];
   }
   if (stormy) turn.events.push({ type: "stormPassed" });
 }

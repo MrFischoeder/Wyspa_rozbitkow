@@ -150,6 +150,7 @@ export function sailHome(state: GameState): TurnResult {
 export function embark(state: GameState, at: { x: number; z: number }): TurnResult {
   return takeTurn(state, { work: WORK.embark }, (turn) => {
     const near = boatNearby(state);
+    if (state.carrying) return "handsFull";
     if (!near) return state.sailing !== null ? "atSea" : "farFromBoat";
     if (!seaworthy(near.boat)) return "raftUnfinished";
     turn.state.sailing = near.index;

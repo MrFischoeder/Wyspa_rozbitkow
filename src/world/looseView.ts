@@ -1,5 +1,7 @@
-import { BufferGeometry, Color, Group, Matrix4, Mesh, MeshLambertMaterial, Quaternion, Vector3 } from "three";
-import { merge } from "../models/mesh";
+import { BufferGeometry, Color, IcosahedronGeometry, Group, Matrix4, Mesh, MeshLambertMaterial, Quaternion, Vector3 } from "three";
+import { merge, part } from "../models/mesh";
+import type { HangingNut } from "./finds";
+import { palette } from "./palette";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
 import { itemModels, itemTint } from "./itemMeshes";
@@ -10,7 +12,7 @@ const SEEN = 75, STEP = 14;
 /** Rzeczy po burzy i kokosy: wszystkie w pobliżu gracza to jedna siatka, układana od nowa, gdy gracz odejdzie. */
 export function createLooseView() {
   const object = new Group(), material = new MeshLambertMaterial({ vertexColors: true }), models = new Map<ItemKind, BufferGeometry>(), up = new Vector3(0, 1, 0), tint = new Color();
-  let items: readonly FieldItem[] = [], mesh: Mesh | null = null, at: Point = { x: Infinity, z: 0 };
+  let nuts: readonly HangingNut[] = [], items: readonly FieldItem[] = [], mesh: Mesh | null = null, at: Point = { x: Infinity, z: 0 };
   const shape = (item: FieldItem, from: Point) => {
     if (!models.has(item.kind)) models.set(item.kind, itemModels[item.kind]()[0]!.near);
     const model = models.get(item.kind)!.clone(), one = model.index ? model.toNonIndexed() : model, colors = one.getAttribute("color");
@@ -22,6 +24,8 @@ export function createLooseView() {
   const clear = () => { if (mesh) { object.remove(mesh); mesh.geometry.dispose(); mesh = null; } };
   return {
     object,
+    /** Kokosy wiszące na palmach: zielone i brązowe kulki. */
+    setNuts(next: readonly HangingNut[]) { nuts = next; at = { x: Infinity, z: 0 }; },
     set(next: readonly FieldItem[]) { items = next; at = { x: Infinity, z: 0 }; },
     remove(id: number) { if (items.some((one) => one.id === id)) { items = items.filter((one) => one.id !== id); at = { x: Infinity, z: 0 }; } },
     update(player: Point) {
@@ -29,8 +33,9 @@ export function createLooseView() {
       at = { x: player.x, z: player.z };
       clear();
       const near = items.filter((one) => Math.hypot(one.x - at.x, one.z - at.z) < SEEN);
-      if (near.length === 0) return;
-      mesh = new Mesh(merge(near.map((one) => shape(one, at))), material);
+      const up = nuts.filter((one) => Math.hypot(one.x - at.x, one.z - at.z) < SEEN);
+      if (near.length + up.length === 0) return;
+      mesh = new Mesh(merge([...near.map((one) => shape(one, at)), ...up.map((one) => part(new IcosahedronGeometry(one.ripe ? 0.25 : 0.2, 0), one.ripe ? palette.trunkDark : palette.nutGreen, { at: [one.x - at.x, one.y, one.z - at.z] }))]), material);
       mesh.position.set(at.x, 0, at.z);
       mesh.receiveShadow = true;
       object.add(mesh);

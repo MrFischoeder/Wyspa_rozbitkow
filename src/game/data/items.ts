@@ -3,7 +3,7 @@ import type { NodeKind } from "./nodes";
 export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "meat" | "roastMeat" | "cannedFood" | "medkit"
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
-  | "crude" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
+  | "crude" | "trunk" | "sledge" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
   | "axe" | "hammer" | "fishingRod" | "knife" | "torch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "fins" | "backpack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "lobster" | "cookedLobster" | "coconutCup" | "bucket" | "canister" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map"
   | "hide" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet";
@@ -17,6 +17,8 @@ export interface Item {
   category: "food" | "material" | "tool";
   /** Ile sztuk mieści się w jednym miejscu ekwipunku albo skrzyni. */
   stack: number;
+  /** Za duże do plecaka i skrzyni: nosi się to w obu rękach. */
+  heavy?: true;
   /** Ile przywraca po zjedzeniu lub wypiciu. */
   /** Ciepły posiłek: przez tyle minut na zegarze stamina wraca szybciej. */
   hearty?: number;
@@ -81,8 +83,9 @@ export const items: Record<ItemId, Item> = {
   mush: { name: "Breja", icon: "🫕", category: "food", stack: 6, restores: { hunger: 18 }, spoils: true },
   burntMeal: { name: "Przypalone resztki", icon: "🍘", category: "food", stack: 6, restores: { hunger: 8, health: -3 }, spoils: true },
   medkit: { name: "Apteczka", icon: "🩹", category: "food", stack: 5, restores: { health: 40 } },
-  wood: { name: "Kłoda", icon: "🪵", category: "material", stack: 10, purpose: "Prosto z drzewa. Siekierą zrobisz z niej deski." },
-  stick: { name: "Patyk", icon: "🥢", category: "material", stack: 20, purpose: "Na uchwyty narzędzi, ognisko i lekkie ściany." },
+  trunk: { name: "Pień", icon: "🪾", category: "material", stack: 1, heavy: true, purpose: "Ze ściętego drzewa. Nosisz go w obu rękach. Siekierą porąbiesz go na patyki, z młotkiem rozłupiesz na kłody, a piłą potniesz na deski." },
+  wood: { name: "Kłoda", icon: "🪵", category: "material", stack: 10, purpose: "Rozłupany pień. Na palisadę, części tratwy i deski." },
+  stick: { name: "Patyk", icon: "🥢", category: "material", stack: 20, hold: 1, strike: 7, purpose: "Na uchwyty narzędzi, ognisko i lekkie ściany. Wzięty do ręki nadaje się do rzucania." },
   branch: { name: "Gałąź", icon: "🌱", category: "material", stack: 20, purpose: "Zostaje po ścięciu drzewa. Nożem zrobisz z niej 3 patyki." },
   plank: { name: "Deska", icon: "📏", category: "material", stack: 20, purpose: "Na dom, tratwę i skrzynie." },
   fiber: { name: "Włókno", icon: "🌾", category: "material", stack: 20, purpose: "Z trzech włókien skręcisz sznurek." },
@@ -147,6 +150,7 @@ export const items: Record<ItemId, Item> = {
   fins: { name: "Płetwy", icon: "🐸", category: "tool", stack: 1, purpose: "Pływasz szybciej o prawie połowę." },
   backpack: { name: "Plecak", icon: "🎒", category: "tool", stack: 1, purpose: "8 dodatkowych miejsc na rzeczy. Sam nie zajmuje miejsca." },
   shovel: { name: "Łopata", icon: "🥄", category: "tool", stack: 1, purpose: "Wykopiesz nią glinę.", wear: { gather: 8, craft: 5 } },
+  sledge: { name: "Młot kamieniarski", icon: "🦯", category: "tool", stack: 1, hold: 0.8, strike: 34, swing: 1.25, purpose: "Rozbija głazy szybciej niż kilof i daje więcej kamieni. W walce bije mocno, ale wolno.", wear: { gather: 3, hit: 4 }, gatherBonus: { quantity: { boulder: 4, obsidianRock: 1, oreVein: 1 } } },
   pickaxe: { name: "Kilof", icon: "⛏️", category: "tool", stack: 1, purpose: "Rozbijesz nim skałki na kamienie.", wear: { gather: 8 } },
   needle: { name: "Igła", icon: "🪡", category: "tool", stack: 1, purpose: "Do szycia przy stole krawieckim.", wear: { craft: 8 } },
   pot: { name: "Naczynie gliniane", icon: "🏺", category: "tool", stack: 4, purpose: "Pijąc ze zbiornika, nabierasz do niego 2 porcje surowej wody na drogę." },

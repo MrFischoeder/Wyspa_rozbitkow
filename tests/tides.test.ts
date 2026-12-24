@@ -58,11 +58,12 @@ describe("burze", () => {
 describe("znaleziska", () => {
   it("po każdej burzy leżą gdzie indziej, na lądzie, i mają własne numery", () => {
     for (const { zone, items } of fixed) {
+      const litter = (...[where, list, when]: [number, typeof items, { storms: number; day: number }]) => findsOn(isles, where, list, when).filter(({ kind }) => kind !== "coconut");
       const own = new Set(items.map(({ id }) => id));
       expect(items.length).toBeLessThan(FINDS.storm);
-      expect(findsOn(isles, zone, items, { storms: 0, day: 1 })).toEqual([]);
-      const [first, second] = [1, 2].map((storms) => findsOn(isles, zone, items, { storms, day: 1 }));
-      expect(first).toEqual(findsOn(isles, zone, items, { storms: 1, day: 1 }));
+      expect(litter(zone, items, { storms: 0, day: 1 })).toEqual([]);
+      const [first, second] = [1, 2].map((storms) => litter(zone, items, { storms, day: 1 }));
+      expect(first).toEqual(litter(zone, items, { storms: 1, day: 1 }));
       for (const list of [first!, second!]) {
         expect(list.filter(({ kind }) => kind === "stickPile").length).toBeGreaterThan(8);
         expect(list.filter(({ kind }) => kind === "stone").length).toBeGreaterThan(8);

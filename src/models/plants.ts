@@ -16,7 +16,6 @@ export function createPalm({ seed, height, bend }: { seed: number; height: numbe
   for (let i = 0; i < 7; i++) {
     parts.push(part(frond(1.7 + rng() * 0.4, 0.5 + rng() * 0.5), i % 2 ? palette.palmLeaf : palette.jungleLeafLight, { at: [bend, height, 0], rotate: [0, (i / 7) * Math.PI * 2 + rng() * 0.4, 0] }));
   }
-  parts.push(part(new IcosahedronGeometry(0.17, 0), palette.trunkDark, { at: [bend + 0.14, height - 0.14, 0.1] }));
   return merge(parts);
 }
 

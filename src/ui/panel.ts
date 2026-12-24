@@ -116,7 +116,7 @@ export interface PanelActions {
 export interface Panel {
   isOpen(): boolean;
   /** Z podaną zakładką albo tą, która była ostatnio. */
-  open(tab?: Tab): void;
+  open(tab?: Tab, category?: Recipe["category"]): void;
   /** Co mówi osoba, z którą gracz rozmawia. */
   speak(words: { name: string; role: string; line: string; captive?: number }): void;
   close(): void;
@@ -647,7 +647,8 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   return {
     isOpen: () => !root.hidden,
     speak(next) { words = next; },
-    open(next) {
+    open(next, category) {
+      if (category) group = category;
       if (next && next !== tab) { tab = next; body.scrollTop = 0; }
       root.hidden = false;
       draw();

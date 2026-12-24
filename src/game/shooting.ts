@@ -1,5 +1,5 @@
 import { walkable } from "./coupling";
-import { LIGHT } from "./data/balance";
+import { HANDS, LIGHT } from "./data/balance";
 import type { HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
 import { shooters, SHOOTING, type Shooter } from "./data/ranged";
@@ -16,7 +16,7 @@ export function onBigRaft(state: GameState): boolean {
 /** Broń w ręce, z której da się teraz strzelić albo którą da się rzucić. */
 export function readyShooter(state: GameState): Shooter | null {
   const shooter = state.hand && shooters[state.hand];
-  if (!shooter || (state.sailing !== null && !state.dive && !onBigRaft(state)) || ((state.dive || state.swimming) && !shooter.water)) return null;
+  if (!shooter || state.carrying || (state.sailing !== null && !state.dive && !onBigRaft(state)) || ((state.dive || state.swimming) && !shooter.water)) return null;
   return countItem(state, shooter.ammo) > 0 || (shooter.fire && state.light > 0) ? shooter : null;
 }
 
@@ -35,6 +35,7 @@ export function shoot(state: GameState): TurnResult {
   return takeTurn(state, { work: 1, stamina: shooter?.stamina ?? 0, underwater: shooter?.water ?? false }, (turn) => {
     const { hand } = state;
     if (!shooter || !hand) return "cantHold";
+    if (state.carrying) return "handsFull";
     if (state.sailing !== null && !state.dive && !onBigRaft(state)) return "atSea";
     if (!readyShooter(state)) return "noAmmo";
     const { ammo, rope, fire, wear } = shooter;
@@ -64,21 +65,21 @@ export function leaveShot(state: GameState, shot: Dropped): void {
   state.dropped = [...state.dropped.filter((_, i) => i !== old), shot];
 }
 /** Kładzie rzeczy z plecaka na ziemi. Takie same leżące obok układa na jednym stosie. Zwraca false, gdy leży już za dużo. */
-export function layDown({ state }: TurnResult, one: Dropped): boolean {
+export function layDown({ state }: TurnResult, one: Dropped, apart = false): boolean {
   const { itemId, site, x, y, z, quantity = 1 } = one;
-  const pile = items[itemId].stack > 1 ? state.dropped.findIndex((o) => o.quantity !== undefined && o.itemId === itemId && o.site === site && Math.hypot(o.x - x, o.z - z) < 1.5 && Math.abs(o.y - y) < 1) : -1;
+  const loose = state.dropped.filter((o) => o.quantity !== undefined).length, pile = items[itemId].stack > 1 && !(apart && loose < SHOOTING.loose) ? state.dropped.findIndex((o) => o.quantity !== undefined && o.itemId === itemId && o.site === site && Math.hypot(o.x - x, o.z - z) < 1.5 && Math.abs(o.y - y) < 1) : -1;
   if (pile >= 0) { state.dropped = state.dropped.map((o, i) => (i === pile ? { ...o, quantity: o.quantity! + quantity } : o)); return true; }
-  if (state.dropped.filter((o) => o.quantity !== undefined).length >= SHOOTING.laid) return false;
+  if (loose >= SHOOTING.laid) return false;
   state.dropped = [...state.dropped, { ...one, quantity }];
   return true;
 }
 /** Najbliższa rzecz położona na ziemi, którą gracz może podnieść przyciskiem. */
 export function laidNear({ position, dropped, site, sailing, swimming }: GameState, y: number): number {
   if (!position || sailing !== null || swimming) return -1;
-  let best = -1, away: number = SHOOTING.reach;
+  let best = -1, away = Infinity;
   dropped.forEach((one, i) => {
     const d = Math.hypot(one.x - position.x, one.z - position.z);
-    if (one.quantity !== undefined && one.site === site && d < away && Math.abs(one.y - y) < 2) { best = i; away = d; }
+    if (one.quantity !== undefined && one.site === site && d < away && d < (items[one.itemId].heavy ? HANDS.reach : SHOOTING.reach) && Math.abs(one.y - y) < 2) { best = i; away = d; }
   });
   return best;
 }
@@ -106,20 +107,55 @@ export function lyingNear(state: GameState, y: number): number {
   return dropped.findIndex((one) => one.site === site && !one.burns && one.quantity === undefined && Math.hypot(one.x - position.x, one.z - position.z) < SHOOTING.pick && Math.abs(one.y - y) < 2 && bagRoom(state, one.itemId) > 0);
 }
 
-/** Podnosi rzecz po strzale. Rzucona broń wraca od razu do pustej ręki. */
+/** Wszystkie takie same rzeczy leżące obok, jako numery w `dropped`: odłamki głazu podnosi się garścią. */
+export function handful({ dropped, position, site }: GameState, index: number): number[] {
+  const one = dropped[index]!;
+  if (one.quantity === undefined || items[one.itemId].stack === 1 || !position) return [index];
+  return [index, ...dropped.flatMap((o, i) => (i !== index && o.quantity !== undefined && o.itemId === one.itemId && o.site === site && Math.hypot(o.x - position.x, o.z - position.z) < SHOOTING.reach && Math.abs(o.y - one.y) < 2 ? [i] : []))];
+}
+/** Podnosi rzecz z ziemi, a z drobiazgów wszystkie takie same obok. Rzucona broń wraca od razu do pustej ręki, a pień bierze się w obie. */
 export function pickUp(state: GameState, index: number): TurnResult {
   return takeTurn(state, {}, (turn) => {
     const one = state.dropped[index];
     if (!one || one.site !== state.site) return "missingItem";
-    const quantity = Math.min(one.quantity ?? 1, bagRoom(state, one.itemId)), left = (one.quantity ?? 1) - quantity;
-    if (quantity < 1) return "inventoryFull";
+    if (state.carrying) return "handsFull";
+    if (items[one.itemId].heavy) {
+      turn.state.dropped.splice(index, 1);
+      turn.state.carrying = one.itemId;
+      turn.state.hand = null;
+      return void turn.events.push({ type: "shouldered", itemId: one.itemId });
+    }
+    const all = handful(state, index), room = bagRoom(state, one.itemId);
+    if (room < 1) return "inventoryFull";
+    let taken = 0;
+    const left = new Map<number, number>();
+    for (const i of all) { const have = state.dropped[i]!.quantity ?? 1, part = Math.min(have, room - taken); taken += part; left.set(i, have - part); }
     if (one.wear !== undefined) turn.state.inventory.push({ id: one.itemId, quantity: 1, wear: one.wear });
-    else put(turn.state.inventory, one.itemId, quantity);
+    else put(turn.state.inventory, one.itemId, taken);
     // Czego gracz nie uniesie, to dalej leży.
-    if (left > 0) turn.state.dropped[index] = { ...one, quantity: left };
-    else turn.state.dropped.splice(index, 1);
+    turn.state.dropped = turn.state.dropped.flatMap((o, i) => { const rest = left.get(i); return rest === undefined ? [o] : rest > 0 ? [{ ...o, quantity: rest }] : []; });
     if (one.quantity === undefined && !turn.state.hand && shooters[one.itemId]) turn.state.hand = one.itemId;
-    turn.events.push({ type: "itemFound", itemId: one.itemId, quantity });
+    turn.events.push({ type: "itemFound", itemId: one.itemId, quantity: taken });
+  });
+}
+/** Kładzie na ziemi to, co gracz niesie w obu rękach. */
+export function putDown(state: GameState, at: { x: number; y: number; z: number; turn?: number }): TurnResult {
+  return takeTurn(state, { underwater: true }, (turn) => {
+    const { carrying } = state;
+    if (!carrying) return "missingItem";
+    if (!layDown(turn, { itemId: carrying, site: state.site, ...at })) return "tooMuchLying";
+    turn.state.carrying = null;
+    turn.events.push({ type: "putDown", itemId: carrying });
+  });
+}
+/** Trafiony brązowy kokos spada wcześniej, niż spadłby sam. */
+export function knockNut(state: GameState, { id, zone }: { id: number; zone: number }, at: { x: number; y: number; z: number }): TurnResult {
+  return takeTurn(state, {}, (turn) => {
+    const taken = state.gathered[zone] ?? [];
+    if (taken.includes(id)) return "alreadyGathered";
+    turn.state.gathered[zone] = [...taken, id];
+    if (!layDown(turn, { itemId: "coconut", site: null, ...at }, true)) return "tooMuchLying";
+    turn.events.push({ type: "nutKnocked" });
   });
 }
 

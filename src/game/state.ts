@@ -187,6 +187,8 @@ export interface Dropped {
   wear?: number;
   /** Ile sztuk gracz tu położył. Brak oznacza jedną rzecz po strzale. */
   quantity?: number;
+  /** W którą stronę leży pień. */
+  turn?: number;
   /** Ile minut będzie się jeszcze palić rzucona pochodnia. */
   burns?: number;
 }
@@ -275,6 +277,8 @@ export interface GameState {
   stores: Store[];
   /** Pociski i rzucona broń, które leżą na ziemi. */
   dropped: Dropped[];
+  /** Ciężka rzecz niesiona w obu rękach. */
+  carrying: ItemId | null;
   /** Znalezione strony dziennika, w kolejności znajdowania. */
   journal: PageId[];
   /** Serce Góry: przy graczu albo oddane górze. Brak oznacza, że leży w sejfie. */
@@ -335,7 +339,7 @@ export function newGame(seed: number): GameState {
     buildings: [],
     houses: [],
     stores: [],
-    dropped: [],
+    dropped: [], carrying: null,
     journal: [],
     volcano: firstEruption(seed >>> 0),
     stats: { itemsCrafted: 0, distanceTraveled: 0, foodEaten: 0 },

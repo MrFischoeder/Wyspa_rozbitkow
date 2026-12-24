@@ -42,9 +42,9 @@ export interface Source { text: string; where: string }
 /** Wszystkie sposoby zdobycia przedmiotu poza wytwarzaniem. */
 export function sourcesOf(id: ItemId, atlas: Atlas): Source[] {
   const from = nodeIds.filter((kind) => gatherNodes[kind].gives.includes(id) || gatherNodes[kind].extra?.id === id).map((kind) => {
-    const { name, needs, gives, all, min, max, extra, chance } = gatherNodes[kind], mine = gives.includes(id);
+    const { name, needs, orNeeds, gives, all, min, max, extra, chance } = gatherNodes[kind], mine = gives.includes(id);
     const amount = all ? "1" : mine ? (min === max ? `${min}` : `${min}-${max}`) : `${extra!.min}-${extra!.max}`, odds = mine && !all && gives.length > 1 ? Math.round((gives.filter((one) => one === id).length / gives.length) * 100) : chance;
-    return { text: `${name}: ${amount} szt.${odds ? `, szansa ${odds}%` : ""}${needs ? `, potrzebne: ${items[needs].name.toLowerCase()}` : ""}`, where: placesOf(kind, atlas) };
+    return { text: `${name}: ${amount} szt.${odds ? `, szansa ${odds}%` : ""}${needs ? `, potrzebne: ${items[needs].name.toLowerCase()}${orNeeds ? ` albo ${items[orNeeds].name.toLowerCase()}` : ""}` : ""}`, where: placesOf(kind, atlas) };
   });
   const beasts = (Object.keys(creatures) as CreatureId[]).flatMap((kind) => { const drop = creatures[kind].threat?.loot.find((one) => one.id === id); return drop ? [{ text: `${creatures[kind].name}: szansa ${drop.chance}%`, where: haunts(kind, atlas) }] : []; });
   const grown = isCrop(id) ? [{ text: `Grządka: ${crops[id].yields} szt. po ${crops[id].days} dniach podlewania`, where: "w obozie" }] : [];

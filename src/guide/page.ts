@@ -1,3 +1,4 @@
+import { NUTS } from "../game/tides";
 import { isArmour } from "../game/armour";
 import { BUNK, CAMP_RANGE, CELLAR, CLOCK, COLLECTOR, DIVE, ERUPTION, LIGHT, POWER, SEA, SLOTS, STORM, TOW, VOYAGE } from "../game/data/balance";
 import { animals, nightAnimals } from "../game/data/animals";
@@ -265,6 +266,7 @@ function story(): string {
 <h3>Strony dziennika</h3><p>Możesz je zbierać w dowolnej kolejności. Tablice widać jako znaki, a listy po hiszpańsku, dopóki nie masz słowników.</p>${each(keys<ChapterId>(chapters), (id) => `<h4 class="chapter">${chapters[id].icon} ${chapters[id].name}</h4>${each(pageIds.filter((page) => pages[page].chapter === id), (page) => `<details id="strona-${page}"><summary><span>${pages[page].title}</span><em>${pagePlace(page)}</em></summary><blockquote>${safe(pages[page].text)}</blockquote></details>`)}`)}`;
 }
 
+const felling = () => `<h3>Drzewa, głazy i kokosy</h3><ul><li><strong>Drzewa i głazy nie odrastają.</strong> Wszystko, co z nich zostaje, leży na ziemi. Drobiazgi podnosisz garścią: wszystkie takie same naraz.</li><li><strong>Pień</strong> nosi się w obu rękach, wolniej i bez broni. Obrabiasz go tam, gdzie leży: siekiera daje ${recipes.chopSticks.count} patyków, siekiera z młotkiem ${recipes.splitLog.count} kłody, a piła ${recipes.trunkPlank.count} desek.</li><li><strong>Kokosy dojrzewają co tydzień.</strong> Zielone trzymają się mocno. Na ${NUTS.ripe} dni przed spadnięciem brązowieją, a po ${NUTS.falls[0]}-${NUTS.falls[1]} dniach spadają pod palmę. Brązowy strącisz wcześniej, gdy trafisz go kamieniem albo patykiem.</li><li><strong>Rzucanie:</strong> weź kamień lub patyk do ręki, naciśnij „Celuj” i przytrzymaj. Kropki pokazują łuk lotu, a dłuższy zamach rzuca dalej.</li></ul>`;
 const chapterList = [["maszt", "Ratunek"], ["mapa", "Gdzie co jest"], ["wytwarzanie", "Receptury"], ["zasoby", "Zasoby"], ["narzedzia", "Narzędzia"], ["budowle", "Budynki"], ["tratwy", "Tratwy"], ["jedzenie", "Jedzenie"], ["podziemia", "Podziemia i wraki"], ["stworzenia", "Stworzenia"], ["wulkan", "Wulkan"], ["fabula", "Fabuła"]] as const;
 
 export function renderGuide(atlas: Atlas, version: string): string {
@@ -274,7 +276,7 @@ export function renderGuide(atlas: Atlas, version: string): string {
 ${section("maszt", "Jak wezwać ratunek przez radio", `Główny cel gry: panel z akumulatorem, maszt i radiostacja, wszystko do ${POWER.reach} m od siebie.`, rescue(atlas))}
 ${section("mapa", "Gdzie co jest", `Archipelag ma ${islands.length} wysp i ${zones.length} terenów. W każdej nowej grze wyspy leżą inaczej, ale Wyspa Rozbitków jest zawsze w środku, a Wyspa Bunkrów i Wyspa Mgieł daleko. Mapa na górze to tylko przykład. Tereny, wraki i podziemia zostają na swoich wyspach, a dokładne miejsce na terenie jest za każdym razem inne. Liczby to średnia z kilku światów.`, each(islands, ({ name, about }, island) => `<h3>${name}</h3><p>${about}</p><div class="zones">${each(zones.flatMap((zone, id) => (zone.island === island ? [id] : [])), (id) => zoneCard(id, atlas))}</div>`))}
 ${section("wytwarzanie", "Wszystkie receptury", "Brakujące półprodukty gra dorabia sama, jeśli masz na nie surowce. Materiały ze skrzyń obok też się liczą.", crafting())}
-${section("zasoby", "Zasoby", "Skąd pochodzi każdy materiał i do czego służy.", resources(atlas))}
+${section("zasoby", "Zasoby", "Skąd pochodzi każdy materiał i do czego służy.", `${felling()}${resources(atlas)}`)}
 ${section("narzedzia", "Narzędzia i broń", "Narzędzie wystarczy mieć przy sobie. Broń i światło trzyma się w ręce, naraz jedną rzecz.", gear(atlas))}
 ${section("budowle", "Budynki", "", structures())}
 ${section("tratwy", "Pojazdy: tratwy", "", rafts())}

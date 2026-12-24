@@ -39,6 +39,7 @@ export function hold(state: GameState, itemId: ItemId | null): TurnResult {
   // W wodzie da się sięgnąć tylko po broń, która tam działa.
   return takeTurn(state, { underwater: itemId !== null && shooters[itemId]?.water === true }, (turn) => {
     if (itemId && items[itemId].hold === undefined) return "cantHold";
+    if (itemId && state.carrying) return "handsFull";
     if (itemId && !canHold(state, itemId)) return "missingItem";
     turn.state.hand = itemId;
     turn.events.push({ type: "held", itemId });
@@ -51,6 +52,8 @@ export function enterWater(state: GameState, swimming: boolean): TurnResult {
   return takeTurn(state, { underwater: true }, (turn) => {
     if (state.sailing !== null || state.dive) return "notHere";
     turn.state.swimming = swimming;
+    // Z pniem się nie popłynie: zostaje na brzegu.
+    if (swimming && state.carrying && layDown(turn, { itemId: state.carrying, site: state.site, x: state.position?.x ?? 0, y: 0, z: state.position?.z ?? 0 })) { turn.state.carrying = null; turn.events.push({ type: "putDown", itemId: state.carrying }); }
     turn.state.tunnel = swimming && state.site !== null ? { breath: DIVE.lungs, under: false } : null;
     if (!swimming || state.light <= 0) return;
     turn.state.light = 0;
@@ -104,7 +107,7 @@ export function enterZone(state: GameState, to: number): TurnResult {
 }
 
 /** Rzecz na mapie: jej numer w heksie i sam heks, gdy to inny niż ten, na którym stoi gracz. */
-interface Thing<Kind> { id: number; kind: Kind; zone?: number; /** Gdzie leży. Potrzebne tylko ciężkim rzeczom, które zostają na ziemi. */ at?: Spot }
+interface Thing<Kind> { id: number; kind: Kind; zone?: number; /** Gdzie leży. Potrzebne tylko ciężkim rzeczom, które zostają na ziemi. */ at?: Spot; /** Gdzie spada kolejna rzecz ze ściętego drzewa albo rozbitego głazu. Liczy to świat. */ lands?: (itemId: ItemId, index: number) => { x: number; y: number; z: number; turn?: number }; /** Numery kokosów, które spadają razem z palmą. */ nuts?: readonly number[] }
 const keyOf = (state: GameState, { zone }: Thing<unknown>) => (state.site !== null || state.dive ? placeKey(state) : zone ?? placeKey(state));
 
 const lacks: Partial<Record<ItemId, Rejection>> = { axe: "needsAxe", knife: "needsKnife", shovel: "needsShovel", pickaxe: "needsPickaxe", wrench: "needsWrench", pliers: "needsPliers", spear: "needsSpear", pot: "needsPot" };
@@ -112,18 +115,20 @@ const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampf
 
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
-  const { work, effort, gives, min, max, chance: percent, regrowDays, needs, extra, all, leaves, key: lock, hint, page, heart } = gatherNodes[node.kind];
+  const { work, effort, gives, min, max, chance: percent, regrowDays, needs, orNeeds, spills, extra, all, leaves, key: lock, hint, page, heart } = gatherNodes[node.kind];
   return takeTurn(state, { work, effort, underwater: true }, (turn) => {
     const key = keyOf(state, node), taken = turn.state.gathered[key] ?? [];
     if (taken.includes(node.id)) return "alreadyGathered";
     if (state.swimming && !state.dive) return "swimming";
     if (state.sailing !== null && !state.dive) return "atSea";
     if (state.site !== null && !hasLight(state)) return "tooDark";
+    if (state.carrying) return "handsFull";
     // Ropę da się nabrać do glinianego naczynia, wiadra albo kanistra.
-    if (needs && countItem(state, needs) === 0 && !(needs === "pot" && (countItem(state, "bucket") > 0 || countItem(state, "canister") > 0))) return lacks[needs] ?? "missingTools";
+    const tool = orNeeds && countItem(state, orNeeds) > 0 ? orNeeds : needs;
+    if (tool && needs && countItem(state, tool) === 0 && !(needs === "pot" && (countItem(state, "bucket") > 0 || countItem(state, "canister") > 0))) return lacks[needs] ?? "missingTools";
     const helpers = (Object.keys(items) as ItemId[]).filter((id) => countItem(state, id) > 0 && (items[id].gatherBonus?.quantity?.[node.kind] || (percent !== undefined && items[id].gatherBonus?.chance?.[gives[0]!])));
     const tools = helpers.map((id) => items[id].gatherBonus);
-    for (const id of needs && countItem(state, needs) > 0 ? [needs, ...helpers] : helpers) useTool(turn, id, items[id].wear?.gather ?? 0);
+    for (const id of tool && countItem(state, tool) > 0 ? [tool, ...helpers.filter((one) => one !== tool)] : helpers) useTool(turn, id, items[id].wear?.gather ?? 0);
     if (percent !== undefined) {
       const extra = tools.reduce((sum, tool) => sum + (tool?.chance?.[gives[0]!] ?? 0), 0);
       if (!chance(turn, percent + extra)) return void turn.events.push({ type: "nothingFound" });
@@ -160,6 +165,19 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     const itemId = gives[randomInt(turn, 0, gives.length - 1)]!;
     const bonus = tools.reduce((sum, tool) => sum + (tool?.quantity?.[node.kind] ?? 0), 0);
     const quantity = randomInt(turn, min, max) + bonus;
+    if (spills) {
+      const spot = (id: ItemId, index: number) => {
+        const { x, y, z, turn: way } = node.lands?.(id, index) ?? { x: state.position?.x ?? 0, y: 0, z: state.position?.z ?? 0 };
+        return { site: state.site, x, y, z, ...(way !== undefined && { turn: way }) };
+      };
+      const more = extra ? randomInt(turn, extra.min, extra.max) : 0, nuts = node.nuts ?? [];
+      // Odłamki i kokosy leżą osobno, a liście i gałęzie na jednym stosie.
+      for (let i = 0; i < quantity; i++) if (!layDown(turn, { itemId, ...spot(itemId, i) }, true)) return "tooMuchLying";
+      if (extra && more > 0 && !layDown(turn, { itemId: extra.id, quantity: more, ...spot(extra.id, 0) }, true)) return "tooMuchLying";
+      for (let i = 0; i < nuts.length; i++) if (!layDown(turn, { itemId: "coconut", ...spot("coconut", i) }, true)) return "tooMuchLying";
+      turn.state.gathered[key] = [...taken, node.id, ...nuts.filter((id) => !taken.includes(id))];
+      return void turn.events.push({ type: "spilled", from: node.kind, items: { [itemId]: quantity, ...(extra && more > 0 && { [extra.id]: more }), ...(nuts.length > 0 && { coconut: nuts.length }) } });
+    }
     if (!addItem(turn, itemId, quantity)) return "inventoryFull";
     if (extra) {
       const more = Math.min(randomInt(turn, extra.min, extra.max), bagRoom(turn.state, extra.id));
@@ -277,7 +295,7 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
     for (const [id, quantity] of needsList(plan.spent)) if (!spend(turn, id, quantity)) return "missingMaterials";
     // Narzędzie może się złamać dopiero na końcu, więc zaczętą robotę zawsze da się skończyć.
     const wear = new Map<ItemId, number>();
-    for (const step of plan.steps) for (const tool of recipes[step.id].tools ?? []) wear.set(tool, (wear.get(tool) ?? 0) + craftWear(tool, step.times));
+    for (const step of plan.steps) for (const tool of recipes[step.id].tools ?? []) wear.set(tool, (wear.get(tool) ?? 0) + Math.ceil(craftWear(tool, step.times) * (recipes[step.id].ease ?? 1)));
     for (const [tool, points] of wear) useTool(turn, tool, points);
     for (const [id, quantity] of needsList(plan.spare)) if (stow(turn, id, quantity) < quantity) return "inventoryFull";
     turn.state.stores = turn.state.stores.filter((_, index) => !steel.includes(index));

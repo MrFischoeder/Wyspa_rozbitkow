@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { gather } from "../src/game/actions";
 import { SLOTS } from "../src/game/data/balance";
-import { newGame } from "../src/game/state";
+import { newGame, type GameState } from "../src/game/state";
 import { seeds, tools } from "./helpers";
 import { countItem } from "../src/game/turn";
 
@@ -12,7 +12,7 @@ describe("zbieranie rzeczy z mapy", () => {
     const state = { ...newGame(1), inventory: tools }, chopped = gather(state, palm).state, picked = gather(state, shell).state;
     expect(chopped.minute).toBe(state.minute);
     expect(chopped.stamina).toBeLessThan(picked.stamina - 5);
-    expect(countItem(chopped, "wood")).toBeGreaterThanOrEqual(2);
+    expect(chopped.dropped.filter(({ itemId }) => itemId === "trunk")).toHaveLength(1);
     expect(picked.minute).toBe(state.minute);
     expect(countItem(picked, "shell")).toBe(1);
     expect(state.gathered).toEqual({});
@@ -22,14 +22,16 @@ describe("zbieranie rzeczy z mapy", () => {
     expect(again.events).toEqual([{ type: "actionRejected", reason: "alreadyGathered" }]);
     expect(again.state).toBe(state);
   });
-  it("bez siekiery nie ma kłód, a z drzewa spadają przy okazji gałęzie i liście", () => {
+  it("bez siekiery nie ma pni, a ścięte drzewo leży na ziemi razem z gałęziami i liśćmi", () => {
     const bare = newGame(1), ready = { ...bare, inventory: tools }, tree = { id: 7, kind: "tree" } as const;
     expect(gather(bare, tree).events).toEqual([{ type: "actionRejected", reason: "needsAxe" }]);
-    expect(countItem(gather(ready, tree).state, "branch")).toBeGreaterThan(0);
-    expect(countItem(gather(ready, palm).state, "leaf")).toBeGreaterThan(0);
-    // Gdy na gałęzie nie ma miejsca, kłody i tak się zmieszczą.
+    const lies = (state: GameState, id: string) => state.dropped.filter(({ itemId }) => itemId === id).reduce((sum, { quantity = 0 }) => sum + quantity, 0);
+    expect(lies(gather(ready, tree).state, "branch")).toBeGreaterThan(0);
+    expect(lies(gather(ready, palm).state, "leaf")).toBeGreaterThan(3);
+    expect(lies(gather(ready, tree).state, "leaf") + lies(gather(ready, tree).state, "coconut")).toBe(0);
+    // Nic nie trafia do plecaka, więc pełny plecak nie przeszkadza.
     const full = { ...bare, inventory: [...tools, ...Array.from({ length: SLOTS.pockets - 4 }, () => tools[1]!)] }, result = gather(full, tree);
-    expect([countItem(result.state, "wood") > 0, countItem(result.state, "branch")]).toEqual([true, 0]);
+    expect([lies(result.state, "trunk") >= 2, result.state.inventory.length]).toEqual([true, full.inventory.length]);
   });
   it("nóż daje +1 do lian i liści, a drugi taki sam nic nie dodaje (błąd 7)", () => {
     const base = newGame(1), knife = { id: "knife" as const, quantity: 1 };
