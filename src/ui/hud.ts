@@ -309,7 +309,23 @@ export interface Hud {
   setNotice(text: string): void;
 }
 
+/** Jak długo wisi napis, w milisekundach: tyle, żeby spokojnie go przeczytać. */
+const READ = { least: 3200, most: 16_000, start: 500, letter: 70, spare: 1000, lines: 5, waiting: 8 };
 export function createHud(find: (id: string) => HTMLElement): Hud {
+  const waiting: string[] = [];
+  let readBy = 0;
+  function say(text: string): void {
+    // Czego nie widać, bo jest już pełno napisów, to poczeka na swoją kolej, np. wieści o świcie.
+    if (find("log").childElementCount >= READ.lines) { waiting.push(text); if (waiting.length > READ.waiting) waiting.shift(); return; }
+    const line = document.createElement("p"), now = performance.now();
+    // Napisy czyta się po kolei, więc następny wisi też przez czas czytania poprzednich.
+    readBy = Math.max(now, readBy) + READ.start + text.length * READ.letter;
+    const life = Math.min(READ.most, Math.max(READ.least, readBy - now + READ.spare));
+    line.textContent = text;
+    line.style.setProperty("--life", `${Math.round(life)}ms`);
+    find("log").append(line);
+    setTimeout(() => { line.remove(); const next = waiting.shift(); if (next !== undefined) say(next); }, life);
+  }
   const action = find("action") as HTMLButtonElement;
   let shown: string | undefined;
   return {
@@ -373,13 +389,7 @@ export function createHud(find: (id: string) => HTMLElement): Hud {
       void hurt.offsetWidth;
       hurt.classList.add("on");
     },
-    say(text) {
-      const line = document.createElement("p");
-      line.textContent = text;
-      find("log").append(line);
-      while (find("log").childElementCount > 5) find("log").firstElementChild!.remove();
-      setTimeout(() => line.remove(), 3200);
-    },
+    say,
     setNotice(text) {
       const notice = find("notice");
       if (notice.textContent !== text) notice.textContent = text;

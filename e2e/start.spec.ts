@@ -2492,6 +2492,17 @@ test("mapa: przycisk pokazuje odkryty teren wzdłuż drogi i miejsce gracza", as
   expect(errors).toEqual([]);
 });
 
+test("o świcie i o zmroku napisy wiszą tak długo, żeby zdążyć je przeczytać", async ({ page }) => {
+  await resume(page, { day: 3, minute: 20 * 60 - 1 });
+  const lines = page.locator("#log p"), night = lines.filter({ hasText: "Zapadła noc" });
+  await expect(night).toBeVisible({ timeout: 30_000 });
+  const lives = await lines.evaluateAll((all) => all.map((one) => ({ length: one.textContent!.length, life: parseFloat(getComputedStyle(one).getPropertyValue("--life")) })));
+  // Zwykłe czytanie to kilkanaście znaków na sekundę.
+  for (const { length, life } of lives) expect(life).toBeGreaterThanOrEqual(Math.max(3200, length * 70));
+  expect(Math.max(...lives.map(({ life }) => life))).toBeGreaterThan(5000);
+  await expect(lines).toHaveCount(0, { timeout: 40_000 });
+});
+
 test("księga mówi, że przed pierwszym ułożeniem brakujący sznurek trzeba zrobić osobno", async ({ page }) => {
   await resume(page, { mastered: [], inventory: [{ id: "knife", quantity: 1 }, { id: "weave", quantity: 1 }, { id: "twine", quantity: 1 }, { id: "fiber", quantity: 3 }] });
   await book(page);
