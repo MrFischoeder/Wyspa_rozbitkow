@@ -718,7 +718,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         castaway.strike(Math.min(1, blow / BLOW_SECONDS));
         if (blow >= BLOW_SECONDS && !work) facing = null;
       }
-      beasts.update(animals, now, height, reducedMotion());
+      beasts.update(animals, now, height, reducedMotion(), camera);
 
       const roof = cave?.ceilingAt(player.x, player.z) ?? 99;
       const center = ship && aboard ? castaway.group.position : player;

@@ -187,8 +187,9 @@ export function createLandView(land: Land): LandView {
     }
     object.add(new Mesh(geometryOf(positions, colors, depths), open));
   }
-  for (const { pond } of land.fields) if (pond) object.add(createPond(pond));
-  for (const { lava } of land.fields) if (lava) object.add(createLava(lava));
+  // Z daleka nie widać oczek wodnych między drzewami, a każde to osobne rysowanie.
+  const puddles = land.fields.flatMap(({ pond, lava }) => [...(pond ? [{ at: pond as Point, look: createPond(pond) }] : []), ...(lava ? [{ at: lava as Point, look: createLava(lava) }] : [])]);
+  for (const { look } of puddles) object.add(look);
 
   const models = new Map<ItemKind, Model[]>(), batches = new Map<string, Batch>();
   const modelsOf = (kind: ItemKind) => { let found = models.get(kind); if (!found) models.set(kind, (found = itemModels[kind]())); return found; };
@@ -442,6 +443,7 @@ export function createLandView(land: Land): LandView {
       } while (all);
       // Jedna rzecz na klatkę: najpierw nowe kawałki, potem płyty, żeby gra nie szarpała.
       if (queue.length > 0 || (changed && !all)) return changed;
+      for (const { at, look } of puddles) look.visible = Math.hypot(at.x - player.x, at.z - player.z) < 280;
       if (tide) { tide = false; for (const one of farSeas) reindex(one.mesh, one.chunks, "water"); }
       for (const tile of tiles.values()) if (tile.dirty) { refresh(tile); changed = true; if (!all) break; }
       return changed;

@@ -1,4 +1,4 @@
-import { CircleGeometry, Color, OctahedronGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, MeshBasicMaterial, MeshLambertMaterial, Object3D } from "three";
+import { CircleGeometry, Color, Frustum, Matrix4, OctahedronGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, Sphere, type Camera } from "three";
 import { creatures, type CreatureId } from "../game/data/creatures";
 import { creatureModels } from "../models/creatures";
 import { PACE, type Animal } from "./creatures";
@@ -30,11 +30,11 @@ function createSkin(): MeshLambertMaterial {
 
 export interface CreatureView {
   object: Group;
-  update(animals: readonly Animal[], now: number, heightOf: (animal: Animal) => number, still: boolean): void;
+  update(animals: readonly Animal[], now: number, heightOf: (animal: Animal) => number, still: boolean, camera: Camera): void;
 }
 
 export function createCreatureView(): CreatureView {
-  const object = new Group(), skin = createSkin(), helper = new Object3D();
+  const object = new Group(), skin = createSkin(), helper = new Object3D(), seen = new Frustum(), lens = new Matrix4(), body = new Sphere(undefined, 3.5);
   const flocks = new Map<CreatureId, { mesh: InstancedMesh; gait: InstancedBufferAttribute }>();
   const shade = new InstancedMesh(new CircleGeometry(0.5, 12).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.26, depthWrite: false }), 60);
   shade.frustumCulled = false;
@@ -62,14 +62,19 @@ export function createCreatureView(): CreatureView {
   };
   return {
     object,
-    update(animals, now, heightOf, still) {
+    update(animals, now, heightOf, still, camera) {
+      camera.updateMatrixWorld();
+      seen.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       for (const { mesh } of flocks.values()) mesh.count = 0;
       shade.count = signs.count = 0;
       for (const one of animals) {
         if (one.hidden) continue;
+        const ground = one.y ?? heightOf(one);
+        // Kogo nie widać w kadrze, tego nie rysujemy, bo każdy gatunek to osobne wywołanie.
+        if (!seen.intersectsSphere((body.center.set(one.x, ground + one.lift + 1, one.z), body))) continue;
         const { kind } = one.spawn, { mesh, gait } = flockOf(kind), i = mesh.count;
         if (i >= MOST) continue;
-        const ground = one.y ?? heightOf(one), { flies, swims } = creatures[kind], fast = Math.min(1, one.speed / 2.5), dying = one.mood === "dead" ? Math.min(1, one.time / 0.6) : 0;
+        const { flies, swims } = creatures[kind], fast = Math.min(1, one.speed / 2.5), dying = one.mood === "dead" ? Math.min(1, one.time / 0.6) : 0;
         const bob = still || one.y !== undefined ? 0 : flies && one.lift > 0.1 ? Math.sin(now * 3 + one.spawn.id) * 0.12 : Math.abs(Math.sin(one.stride)) * 0.05 * fast + (one.speed === 0 ? Math.sin(now * 1.8 + one.spawn.id) * 0.008 : 0);
         // Zamach: najpierw cofnięcie, potem rzut do przodu.
         const swing = one.mood === "lunge" ? one.time / PACE.lunge : 0, thrust = still ? 0 : swing < 0.6 ? -swing * 0.35 : (swing - 0.6) * 1.9;
