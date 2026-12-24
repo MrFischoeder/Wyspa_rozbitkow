@@ -3,6 +3,8 @@ import { createHelicopter, createRotor } from "../models/helicopter";
 import { AmbientLight, BufferGeometry, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer, BufferAttribute, Points, PointsMaterial } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import bodyFile from "../assets/rozbitek.glb?url";
+import { jobTime, type Job } from "../models/moves";
+import { type Bench, createBenchView } from "./benchView";
 import { createCastaway, type DivingGear, type LightSource } from "../models/objects";
 import type { Block, Walker } from "./walker";
 import type { ItemId } from "../game/data/items";
@@ -138,7 +140,7 @@ export interface FieldView {
   toWorld(x: number, y: number): Point;
   setTarget(item: FieldItem | null): void;
   /** Postać pracuje zwrócona do miejsca: rąbie albo robi coś rękami. Null kończy pracę. */
-  setWork(work: { at: Point; chopping: boolean | "hammer" } | null, player?: Point): void;
+  setWork(work: { at: Point; job: Job | null } | null, player?: Point): void;
   /** Przewraca ścięte drzewo i spełnia obietnicę, gdy upadnie. */
   fell(item: FieldItem, player: Point): Promise<void>;
   /** Cios w stronę punktu. */
@@ -160,7 +162,6 @@ const SEA_DISTANCE = 13;
 const EYE = 1.7;
 /** Tak daleko kamera może się cofnąć w głąb ściany we wnętrzu. */
 const WALL_VIEW = 3.6;
-const CHOP_SECONDS = 0.95;
 /** W walce kamera przesuwa się w bok, żeby postać nie zasłaniała przeciwnika. */
 const SHOULDER = 1.15;
 const BLOW_SECONDS = 0.46;
@@ -252,6 +253,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   castaway.group.add(blob);
   let leaping: { lift: number; rise: number } | null = null;
   scene.add(castaway.group);
+  const bench = createBenchView();
+  scene.add(bench.object);
 
   const markerMaterial = new MeshBasicMaterial({ color: palette.marker, transparent: true, depthWrite: false, depthTest: false });
   const marker = new Mesh(new RingGeometry(0.82, 1, 28).rotateX(-Math.PI / 2), markerMaterial);
@@ -282,7 +285,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
 
   const camera = new PerspectiveCamera(58, 1, 0.3, 5200);
   let yaw = 0, pitch = 0.24, eyeLine = 1.62, crouched = false, stride = 0, reach = DISTANCE;
-  let work: { chopping: boolean | "hammer"; time: number } | null = null, asleep = false;
+  let work: { job: Job | null; time: number } | null = null, asleep = false;
   let falling: { item: FieldItem; time: number; tree: Mesh; axis: Vector3; done: () => void } | null = null;
   const drawn = { x: Infinity, z: 0, yaw: 0 }, shaded = { x: Infinity, z: 0, minute: 0 };
   /** Widok z oczu: włączony przez gracza, w tej klatce, kąt, w który obraca się praca albo cios, i wstawanie po przebudzeniu od 0 do 1. */
@@ -301,7 +304,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   const stepWork = (dt: number) => {
     if (work) {
       work.time += dt;
-      if (work.chopping) castaway.swing((work.time % CHOP_SECONDS) / CHOP_SECONDS, work.chopping === "hammer");
+      if (work.job) castaway.swing((work.time / jobTime(work.job)) % 1, work.job);
       else castaway.tinker(work.time);
     }
     if (!falling) return;
@@ -683,7 +686,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         const turned = castaway.group.rotation.y;
         castaway.group.position.set(player.x - Math.sin(turned) * Math.sin(tilt) * 0.95, y - Math.cos(tilt) * 0.95, player.z - Math.cos(turned) * Math.sin(tilt) * 0.95);
         stride += Math.max(dt * 1.6, Math.hypot(sideways, lift) * 2.2);
-        castaway.swim(stride, sideways > 0.001 || Math.abs(lift) > 0.001, diving.gear);
+        castaway.swim(stride, sideways > 0.001 || Math.abs(lift) > 0.001, diving.gear, true);
         depthBefore = y;
         const behind = turned + Math.PI - yaw, turn = Math.atan2(Math.sin(behind), Math.cos(behind));
         if (!aiming && !first && sideways > 0.001 && Math.abs(turn) < 2.2) yaw += turn * Math.min(1, dt * 0.9) * Math.min(1, sideways / dt / 3);
@@ -698,7 +701,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
           castaway.group.rotation.x = tilt;
           castaway.group.position.set(player.x - Math.sin(turned) * Math.sin(tilt) * 0.95, y - sunk, player.z - Math.cos(turned) * Math.sin(tilt) * 0.95);
           stride += Math.max(dt * 1.6, moved * 2.6);
-          castaway.swim(stride, moving, diving.gear);
+          castaway.swim(stride, moving, diving.gear, false);
         } else {
           stride += moved * 2.6;
           castaway.pose(stride);
@@ -811,6 +814,12 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         sun.position.set(player.x + light.direction.x * 110, y + light.direction.y * 110, player.z + light.direction.z * 110);
         renderer.shadowMap.needsUpdate = true;
       }
+      const benches: Bench[] = beasts.benches();
+      if (work && (work.job === "saw" || work.job === "split") && !ship && !under) {
+        const turn = facing ?? castaway.group.rotation.y;
+        benches.push({ x: player.x, y, z: player.z, turn, job: work.job, phase: (work.time / jobTime(work.job)) % 1 });
+      }
+      bench.update(benches);
       markerMaterial.opacity = reducedMotion() ? 0.85 : 0.65 + Math.sin(now * 4) * 0.25;
       castaway.settle(dt, reducedMotion());
       renderer.render(scene, camera);
@@ -866,7 +875,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     },
     setWork(next, player) {
       if (work) castaway.relax();
-      work = next && { chopping: next.chopping, time: 0 };
+      work = next && { job: next.job, time: 0 };
       // W wodzie i na tratwie postać ma już swój kierunek.
       if (next && player && !ship && field.place !== "dive" && Math.hypot(next.at.x - player.x, next.at.z - player.z) > 0.1) castaway.group.rotation.y = Math.atan2(next.at.x - player.x, next.at.z - player.z);
       facing = next && player && Math.hypot(next.at.x - player.x, next.at.z - player.z) > 0.1 ? Math.atan2(next.at.x - player.x, next.at.z - player.z) : null;

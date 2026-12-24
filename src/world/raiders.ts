@@ -1,3 +1,4 @@
+import { WORK_BEAT } from "../models/folkMoves";
 import { captives } from "../game/data/captives";
 import { creatures } from "../game/data/creatures";
 import { RAID } from "../game/data/raid";
@@ -287,8 +288,8 @@ export function createRaiders(walker: Walker, dry: (p: Point) => boolean, route:
           if (!box || mind.time > 25) { mind.carries = !box; enter(mind, "run"); return; }
           if (distance(one, box) > 1.5) { mind.wait = 0; travel(one, mind, box, RUN * slow, dt, scene, 1.45); return; }
           turnTo(one, box, dt);
-          one.speed = 0.28;
-          one.stride += dt * 5;
+          one.job = "haul";
+          one.stride += dt * WORK_BEAT;
           mind.wait += dt;
           if (mind.wait < 3) return;
           happened.push({ type: "pillage", at: { x: box.x, z: box.z } });

@@ -1,7 +1,7 @@
 import { Bone, type BufferGeometry, Euler, Group, type KeyframeTrack, Matrix4, MeshLambertMaterial, type MeshStandardMaterial, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { addFists } from "./fingers";
-import type { Move, V3 } from "./moves";
+import type { Move, Pose, V3 } from "./moves";
 
 // Rozbitek z Meshy: siatka na szkielecie, która co klatkę naśladuje pozę prostej figurki z `objects.ts`.
 // Dzięki temu każda poza jest opisana raz, a broń i pochodnia dalej trzymają się tych samych rąk.
@@ -26,6 +26,8 @@ export interface Stance {
   swinging: readonly boolean[];
   /** Ruch z `moves.ts`: dłonie, broń i tułów. Null to sama poza figurki. */
   move: ((going: number, hurry: number) => Move | null) | null;
+  /** Nogi w wodzie, gdy ręce robią co innego, na przykład mierzą z harpuna. */
+  legs?: Pose["legs"] | undefined;
   /** Bez oddychania, gdy gracz ograniczył animacje. */
   still: boolean;
 }
@@ -143,7 +145,7 @@ export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: n
   return {
     chest, head, feet, tool,
     show(on) { root.visible = on; },
-    follow({ stride, crouched, afloat, swinging, move: ask, still }, dt) {
+    follow({ stride, crouched, afloat, swinging, move: ask, legs: paddling, still }, dt) {
       if (!root.visible) return;
       root.getWorldQuaternion(rootTurn);
       const going = stride !== null, lean = body.rotation.x;
@@ -170,13 +172,21 @@ export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: n
       if (move || breath) {
         const { twist = 0, side = 0 } = move ?? {}, bow = (move?.lean ?? 0) + (move && crouched ? lean : 0) + breath;
         for (const one of torso) nudge(one, new Quaternion().setFromEuler(new Euler(bow / 3, twist / 3, -side / 3, "YXZ")));
-        if (!afloat) nudge(neck, new Quaternion().setFromEuler(new Euler(-bow * 0.6, -twist * 0.75, side * 0.6, "YXZ")));
+        if (move?.head) nudge(neck, new Quaternion().setFromEuler(new Euler(-move.head[0], move.head[1], 0, "YXZ")));
+        else if (!afloat) nudge(neck, new Quaternion().setFromEuler(new Euler(-bow * 0.6, -twist * 0.75, side * 0.6, "YXZ")));
       }
       /** Miejsce z ruchu przełożone na układ postaci. */
       const drop = move?.drop ?? 0, spot = (at: V3) => (move!.firm ? new Vector3(at[0], at[1] + drop, at[2]) : group.worldToLocal(chest.localToWorld(new Vector3(...at))));
       const chestTurn = move && !move.firm ? facing(torso[2]!, new Quaternion()).multiply(bind.get(torso[2]!)!.facing.clone().invert()) : new Quaternion(), heading = (way: V3) => new Vector3(...way).normalize().applyQuaternion(chestTurn);
       for (const i of [0, 1]) {
-        if (going) {
+        const paddle = (move?.legs ?? paddling)?.[i];
+        if (paddle) {
+          // W wodzie noga idzie od biodra, a stopa jest wyciągnięta. Przy kopnięciu w bok zadziera się na zewnątrz.
+          const [thigh, knee, out] = paddle, away = (angle: number) => new Quaternion().setFromEuler(new Euler(angle, 0, (i ? 1 : -1) * out, "ZXY"));
+          face(thighs[i]!, away(thigh).multiply(bind.get(thighs[i]!)!.facing));
+          face(shins[i]!, away(thigh + knee).multiply(bind.get(shins[i]!)!.facing));
+          face(soles[i]!, away(thigh + knee + (knee > 1 ? 0.2 : 1)).multiply(bind.get(soles[i]!)!.facing));
+        } else if (going) {
           if (crouched) { nudge(thighs[i]!, about(-0.55)); nudge(shins[i]!, about(0.75)); }
         } else if (move?.feet) {
           const [x, y, z] = move.feet[i]!;
@@ -204,7 +214,7 @@ export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: n
           // Chwyt jest w środku dłoni, a kość kończy się w nadgarstku.
           const wrist = target.clone().addScaledVector(target.clone().sub(from).normalize(), -PALM);
           const fore = bendTo(armsOf[i]!, wrist, pole);
-          turnHand(armsOf[i]!, fore, (main || move.second) && shaft ? shaft : new Vector3(-out * 0.6, 0.8, 0.2));
+          turnHand(armsOf[i]!, fore, (main || move.second) && shaft ? shaft : move.legs ? new Vector3(-out, 0, 0.15) : new Vector3(-out * 0.6, 0.8, 0.2));
           continue;
         }
         // Wolna ręka macha w chodzie, a na postoju wisi.

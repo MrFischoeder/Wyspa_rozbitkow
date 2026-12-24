@@ -10,7 +10,8 @@ import { createFallenPalm, createFarPalm, createGrass, createSprig, createPalm, 
 import { createBoulder, createFarRock, createFarSpire, createLump, createRock, createShell, createSpire, createStone } from "../src/models/objects";
 import { createCrawlingSnake, createHangingSnake, createSnake, SNAKE_HANGS } from "../src/models/snakes";
 import { worldOf } from "./world";
-import { createPerson } from "../src/models/people";
+import { ARMS, type FolkJob, type FolkPose, folkPose, gripTilt, jobSpan, KIT, WORK_BEAT } from "../src/models/folkMoves";
+import { createPerson, isArmed } from "../src/models/people";
 import { lumpsOf, MEADOW, sprigsOf } from "../src/world/boughs";
 import { PALMS } from "../src/world/finds";
 
@@ -90,7 +91,7 @@ it("węże są lekkie, a wiszące zwisają na wysokości twarzy z prawdziwych dr
 });
 
 it("potwory i zwierzęta z Meshy stoją na ziemi, patrzą w stronę +z, mają się czym ruszać i mieszczą się w limicie", () => {
-  const limits = { wildBoar: 500, jaguar: 800, crocodile: 500, monitor: 500, bat: 300, giantSpider: 650, crab: 450, turtle: 420, skeleton: 860, zombie: 860, mummy: 860, reefShark: 420, manta: 300, seaTurtle: 420 } as const;
+  const limits = { wildBoar: 500, jaguar: 800, crocodile: 500, monitor: 500, bat: 300, giantSpider: 650, crab: 450, turtle: 420, reefShark: 420, manta: 300, seaTurtle: 420 } as const;
   for (const [kind, most] of Object.entries(limits)) {
     const beast = creatureModels[kind as keyof typeof limits](), limb = beast.getAttribute("limb"), count = beast.getAttribute("position").count;
     expect(count / 3, kind).toBeLessThanOrEqual(most);
@@ -107,18 +108,34 @@ it("potwory i zwierzęta z Meshy stoją na ziemi, patrzą w stronę +z, mają si
   for (const [model, most] of [[createShell(), 80], [createReefFish(0xffffff), 60], [createBarracuda(), 320], [createMoray(), 440]] as const) expect(model.getAttribute("position").count / 3).toBeLessThanOrEqual(most);
 });
 
-it("ludzie mają opuszczone ręce, twarz i broń, a przy chodzeniu ruszają się im ręce i nogi", () => {
-  for (const look of ["chief", "guard", "woman", "villager", "child", "worker", "workerWoman", "hunter", "brute"] as const) {
-    const person = createPerson(look), limb = person.getAttribute("limb"), swings = [...Array(limb.count).keys()].map((i) => limb.getZ(i));
-    expect(person.getAttribute("position").count / 3, look).toBeLessThanOrEqual(920);
-    expect(limb.count).toBe(person.getAttribute("position").count);
-    expect(Math.max(...swings), look).toBeGreaterThan(0.4);
-    expect(Math.min(...swings), look).toBeLessThan(-0.4);
-    person.computeBoundingBox();
-    const { min, max } = person.boundingBox!;
-    expect(min.y, look).toBeGreaterThan(-0.05);
-    expect(min.y, look).toBeLessThan(0.08);
-    expect(max.x - min.x, look).toBeLessThan(1.35);
+it("ludzie mają opuszczone ręce, twarz i broń, a w modelu kończyny do zginania i narzędzia do pracy", () => {
+  for (const look of ["chief", "guard", "woman", "villager", "child", "worker", "workerWoman", "hunter", "brute", "zombie", "skeleton", "mummy"] as const) {
+    const person = createPerson(look), arm = person.getAttribute("arm"), leg = person.getAttribute("leg"), all = [...Array(arm.count).keys()], handy = ["woman", "villager", "worker", "workerWoman"].includes(look);
+    expect(person.getAttribute("position").count / 3, look).toBeLessThanOrEqual(handy ? 1500 : 940);
+    for (const attribute of ["arm", "leg", "rig", "glow"]) expect(person.getAttribute(attribute).count, look).toBe(person.getAttribute("position").count);
+    // Obie ręce mają całe przedramiona, a obie nogi podudzia.
+    for (const side of [-1, 1]) {
+      expect(all.some((i) => arm.getX(i) === side && arm.getW(i) === 0 && arm.getZ(i) > 0.95), look).toBe(true);
+      expect(all.some((i) => leg.getX(i) === side && leg.getZ(i) > 0.95), look).toBe(true);
+    }
+    expect(all.some((i) => arm.getW(i) === KIT.saw), look).toBe(handy);
+    expect(all.some((i) => arm.getW(i) === ARMS), look).toBe(isArmed(look));
+    // Bez narzędzi, których nie widać, póki nie są w użyciu.
+    const plain = all.filter((i) => arm.getW(i) === 0 || arm.getW(i) === ARMS), low = Math.min(...plain.map((i) => person.getAttribute("position").getY(i)));
+    expect(low, look).toBeGreaterThan(isArmed(look) ? -1 : -0.05);
     expect([...person.getAttribute("position").array].every(Number.isFinite), look).toBe(true);
   }
+});
+it("ręce przy pracy i w walce ruszają się płynnie, a broń w spoczynku stoi pionowo", () => {
+  const base = { armed: false, reach: false, speed: 0, stride: 0, lunge: 0, fierce: false, now: 0, still: false }, numbers = (pose: FolkPose) => [...pose.right, ...pose.left, pose.pitch, pose.twist, pose.crouch, pose.aim];
+  for (const job of Object.keys(jobSpan) as FolkJob[]) for (let i = 0; i < 100; i++) {
+    const at = (part: number) => numbers(folkPose({ ...base, job, stride: part * jobSpan[job] * WORK_BEAT })), a = at(i / 100), b = at((i + 1) / 100);
+    expect(Math.max(...a.map((one, k) => Math.abs(one - b[k]!))), job).toBeLessThan(0.45);
+  }
+  for (const stabs of [true, false]) for (let i = 1; i < 100; i++) {
+    const at = (lunge: number) => numbers(folkPose({ ...base, armed: true, stabs, lunge })), a = at(i / 100), b = at((i + 1) / 100);
+    expect(Math.max(...a.map((one, k) => Math.abs(one - b[k]!)))).toBeLessThan(0.45);
+  }
+  expect(folkPose({ ...base, armed: true, still: true }).aim).toBeCloseTo(Math.PI / 2);
+  expect(gripTilt(folkPose({ ...base, armed: true, still: true }), true)).toBeCloseTo(0);
 });

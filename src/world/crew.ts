@@ -2,6 +2,7 @@ import { captives } from "../game/data/captives";
 import { CREW } from "../game/data/crew";
 import { granaryOf, present, roofs, workplaces } from "../game/crew";
 import type { GameState, Position, Worker } from "../game/state";
+import { type FolkJob, WORK_BEAT } from "../models/folkMoves";
 import type { Animal, Spawn } from "./creatures";
 import type { Point } from "./hex";
 import { REACH, WALK_SPEED, type Walker } from "./walker";
@@ -10,7 +11,7 @@ import { REACH, WALK_SPEED, type Walker } from "./walker";
 // Wyniki pracy liczą zasady (`crew.ts` w `src/game`), a tu ludzie tylko chodzą tam, gdzie właśnie pracują.
 
 const PACE = 1.4, HOP = 0.5, LOOKED = 3500, FRESH = 12;
-interface Task extends Point { pose: "stand" | "work" | "sleep"; look: Point }
+interface Task extends Point { pose: "stand" | "work" | "sleep"; look: Point; job?: FolkJob; carries?: boolean }
 interface Plan { key: string; task: Task; route: Point[]; x: number; z: number; minute: number }
 
 export interface Crew {
@@ -91,10 +92,15 @@ export function createCrew(walker: Walker, dry: (p: Point) => boolean): Crew {
     if (one.job === "wood" && stage % 3) {
       // Dwie trzecie czasu przy drzewie, a potem z drewnem do składziku.
       const trees = walker.obstacles(heart).filter((o) => o.tree && distance(o, heart) < CREW.reach).sort((a, b) => distance(a, heart) - distance(b, heart)), tree = trees[(Math.floor(stage / 3) + one.who) % Math.min(8, trees.length || 1)];
-      if (tree) return { ...beside(tree, heart, 0, tree.radius + 0.6), look: tree, pose: "work" };
+      if (tree) return { ...beside(tree, heart, 0, tree.radius + 0.6), look: tree, pose: "work", job: "chop" };
     }
     const place = places[stage % places.length]!;
-    return { ...beside(reachable(place, heart), heart, one.who * 0.5 - 1, one.job === "traps" ? 1.2 : 1.6), look: place, pose: one.idle ? "stand" : "work" };
+    // Przy składziku raz łupie kłody na pieńku, a raz je piłuje.
+    const job: FolkJob = one.job === "wood" ? (Math.floor(stage / 3) % 2 ? "saw" : "split") : one.job === "garden" ? "hoe" : one.job === "cook" ? "stir" : one.job === "traps" ? "haul" : one.order === "plank" ? "saw" : one.order === "twine" || one.order === "rope" || one.order === "weave" || one.order === "canvas" ? "weave" : "hammer";
+    const bench = job === "saw" || job === "split", spot = beside(reachable(place, heart), heart, one.who * 0.5 - 1, one.job === "traps" ? 1.2 : bench ? 2.6 : 1.6);
+    // Pieniek i kozioł stoją obok celu, a nie w nim.
+    const look = bench ? { x: spot.x + (place.z - spot.z), z: spot.z - (place.x - spot.x) } : place;
+    return { ...spot, look, pose: one.idle ? "stand" : "work", job, carries: one.job === "wood" };
   };
 
   const plans = new Map<number, Plan>();
@@ -115,6 +121,7 @@ export function createCrew(walker: Walker, dry: (p: Point) => boolean): Crew {
       one.mood = "calm";
       one.aware = 0;
       one.asleep = false;
+      one.job = undefined;
       one.hidden = !worker || !heart || one.spawn.base !== nameOf(heart);
       if (one.hidden || !worker || !heart) { plans.delete(one.spawn.captive!); return; }
       // Zmienia się coś tylko co kilka minut gry albo po nowym poleceniu.
@@ -146,6 +153,7 @@ export function createCrew(walker: Walker, dry: (p: Point) => boolean): Crew {
           one.x += ((to.x - one.x) / away) * left;
           one.z += ((to.z - one.z) / away) * left;
           one.speed = PACE;
+          if (task.carries) one.job = "carry";
           one.stride += left * 2.6;
           left = 0;
         }
@@ -153,7 +161,7 @@ export function createCrew(walker: Walker, dry: (p: Point) => boolean): Crew {
           if (task.pose === "sleep") one.asleep = true;
           else {
             turn(one, task.look, dt);
-            if (task.pose === "work") { one.speed = 0.28; one.stride += dt * 4.2; }
+            if (task.pose === "work") { one.job = task.job; one.stride += dt * WORK_BEAT; }
           }
         }
       }

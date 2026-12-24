@@ -1,5 +1,6 @@
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { aimingWith, carrying, LUGGING, PUSHING, striking, tinkering, working, type Move } from "./moves";
+import { aimingWith, carrying, LUGGING, PUSHING, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
+import { createHatchet, createMallet, createPick, createSaw, createSpade } from "./tools";
 import { meshy } from "./meshy";
 import { createSkin, fitted, type Skin } from "./skin";
 import { SphereGeometry, BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry } from "three";
@@ -115,10 +116,6 @@ export function createCairn(): BufferGeometry {
   ]);
 }
 
-/** Siekiera z kamienia, która pojawia się w ręce podczas rąbania. Ostrze patrzy w dół zamachu. */
-const createHatchet = () => meshy("axe", { at: [0, -0.62, -0.1], rotate: [Math.PI / 2, -Math.PI / 2, 0], scale: 0.86 });
-/** Młotek przy budowaniu, a większy to młot kamieniarski. */
-const createMallet = (size = 0.62) => meshy("hammer", { at: [0, -0.64, size * 0.36], rotate: [0, Math.PI / 2, 0], scale: size });
 
 /** Broń w ręce, w układzie ramienia: dłoń jest w punkcie [0, -0.62, 0], a góra przy wyciągniętej ręce to dodatnie z. */
 const weapons = {
@@ -204,8 +201,8 @@ export interface Castaway {
   crouch(on: boolean): void;
   /** Skok: podkurczone nogi i ręce w górze. Wołane po `pose`, `rise` to prędkość w górę od 1 do -1. */
   vault(rise: number): void;
-  /** Zamach siekierą albo młotkiem, od 0 do 1. */
-  swing(progress: number, hammering?: boolean): void;
+  /** Praca narzędziem: jeden zamach albo ruch piły, od 0 do 1. */
+  swing(progress: number, job: Job): void;
   /** Celowanie: naciąg od 0 do 1 i kąt w górę. Wołane po `pose` albo `swim`. */
   aim(id: string, draw: number, up: number): void;
   /** Cios trzymaną bronią albo pięścią, od 0 do 1. */
@@ -218,8 +215,8 @@ export interface Castaway {
   carry(on: boolean): void;
   /** Pień niesiony w obu rękach przed sobą. */
   lug(on: boolean): void;
-  /** Pływanie i nurkowanie. Postać leży w wodzie, ma puste ręce, a sprzęt nurka widać tylko tu. */
-  swim(stride: number, moving: boolean, gear: DivingGear): void;
+  /** Pływanie na powierzchni i pod wodą (`deep`). Postać leży w wodzie, ma puste ręce, a sprzęt nurka widać tylko tu. */
+  swim(stride: number, moving: boolean, gear: DivingGear, deep: boolean): void;
   /** Praca rękami przy czymś, co leży nisko. Czas w sekundach. */
   tinker(time: number): void;
   /** Leży na plecach i oddycha. Czas w sekundach. */
@@ -321,10 +318,12 @@ export function createCastaway(): Castaway {
     for (const flipper of flippers) flipper.visible = gear.fins;
   };
   wear({ snorkel: false, tank: false, fins: false });
-  const hatchet = mesh(createHatchet()), mallet = mesh(createMallet());
-  hatchet.visible = mallet.visible = false;
+  // Narzędzie do pracy powstaje dopiero wtedy, gdy jest potrzebne.
+  const makers = { axe: createHatchet, split: createHatchet, hammer: createMallet, saw: createSaw, pickaxe: createPick, sledge: () => createMallet(1.05), shovel: createSpade } satisfies Record<Job, () => BufferGeometry>, tools: Partial<Record<Job, Mesh>> = {};
+  let busyWith: Job | null = null;
+  const take = (job: Job | null) => { busyWith = job; if (job && !tools[job]) { tools[job] = mesh(makers[job]()); inHand.add(tools[job]); } for (const [id, tool] of Object.entries(tools)) tool.visible = id === job; };
   // Wszystko, co postać trzyma, wisi w jednym miejscu: z oczu na ręce figurki, a z zewnątrz w dłoni modelu.
-  const inHand = new Group().add(hatchet, mallet), inLight = new Group();
+  const inHand = new Group(), inLight = new Group();
   arms[1]!.add(inHand);
   arms[0]!.add(inLight);
   // Pochodnia ma świecący płomień, więc składa się z dwóch siatek.
@@ -336,9 +335,9 @@ export function createCastaway(): Castaway {
   const cord = createString(mesh);
   let held: LightSource | null = null, armed: { id: Weapon; mesh: Mesh } | null = null, wet = false;
   const showHands = () => {
-    for (const id of Object.keys(lights) as LightSource[]) lights[id].visible = id === held && !wet;
+    for (const id of Object.keys(lights) as LightSource[]) lights[id].visible = id === held && !wet && !busyWith;
     // Harpun działa w wodzie, więc widać go także tam.
-    if (armed) armed.mesh.visible = (!wet || armed.id === "harpoon" || armed.id === "speargun") && !hatchet.visible && !mallet.visible;
+    if (armed) armed.mesh.visible = (!wet || armed.id === "harpoon" || armed.id === "speargun") && !busyWith;
   };
   for (const light of Object.values(lights)) { light.visible = false; inLight.add(light); }
   let lugging = false;
@@ -363,6 +362,7 @@ export function createCastaway(): Castaway {
     if (topper.visible) topper.geometry = fitted(merge(cap), [0.6, 0.6, 0.64], 1.72, 1.9, 0);
   };
   /** Woda i sen: plecak znika z pleców. */
+  let paddling: Move["legs"];
   const soak = (on: boolean) => { if (wet !== on) { wet = on; outfit(); } };
   /** Figurka znika, a zostają jej ręce, bo trzymają broń i widać je z oczu. */
   const swap = () => {
@@ -398,7 +398,7 @@ export function createCastaway(): Castaway {
       if (!skin) return;
       swap();
       if (inside) return;
-      skin.follow({ stride, crouched, afloat: wet, swinging: arms.map((arm, i) => Math.abs(arm.rotation.x - idle[i]!) < 1e-6 && arm.rotation.z === 0), move: act, still }, dt);
+      skin.follow({ stride, crouched, afloat: wet, swinging: arms.map((arm, i) => Math.abs(arm.rotation.x - idle[i]!) < 1e-6 && arm.rotation.z === 0), move: act, legs: wet ? paddling : undefined, still }, dt);
     },
     dress(chest, cap) {
       if (dressed === `${chest} ${cap}`) return;
@@ -461,11 +461,10 @@ export function createCastaway(): Castaway {
       body.rotation.x = 0.22 * (1 - lift);
       if (progress >= 1) body.rotation.x = 0;
     },
-    swing(progress, hammering = false) {
-      hatchet.visible = !hammering;
-      mallet.visible = hammering;
+    swing(progress, job) {
+      if (busyWith !== job) take(job);
       stride = null;
-      act = () => working(hammering ? "hammer" : "axe", progress);
+      act = () => working(job, progress);
       showHands();
       // Wolny zamach w górę i szybkie uderzenie w dół.
       const lift = progress < 0.65 ? progress / 0.65 : 1 - (progress - 0.65) / 0.35;
@@ -476,7 +475,7 @@ export function createCastaway(): Castaway {
     tinker(time) {
       stride = null;
       act = () => tinkering(time);
-      hatchet.visible = mallet.visible = false;
+      take(null);
       // Lekki przysiad, tułów pochylony, a ręce pracują na zmianę.
       body.rotation.x = 0.55;
       body.position.y = -0.1;
@@ -487,7 +486,7 @@ export function createCastaway(): Castaway {
     lie(time) {
       stride = null;
       act = null;
-      hatchet.visible = mallet.visible = false;
+      take(null);
       hat.visible = false;
       hair.visible = true;
       soak(true);
@@ -504,14 +503,13 @@ export function createCastaway(): Castaway {
     },
     relax() {
       act = bearing;
-      hatchet.visible = mallet.visible = false;
+      take(null);
       body.rotation.x = 0;
       body.position.y = 0;
       showHands();
     },
-    swim(phase, moving, gear) {
+    swim(phase, moving, gear, deep) {
       stride = null;
-      act = null;
       hat.visible = false;
       soak(true);
       showHands();
@@ -520,12 +518,14 @@ export function createCastaway(): Castaway {
       hair.visible = true;
       wear(gear);
       body.position.y = 0;
-      const kick = Math.sin(phase * 1.6) * 0.45, stroke = Math.sin(phase * 0.7);
-      legs[0]!.rotation.x = kick; legs[1]!.rotation.x = -kick;
-      // Ramiona wyciągnięte do przodu i zagarniające wodę na boki.
-      const reach = moving ? -2.3 + stroke * 0.6 : -0.5, spread = moving ? 0.35 + stroke * 0.35 : 0.95 + stroke * 0.25;
-      arms[0]!.rotation.set(reach, 0, -spread);
-      arms[1]!.rotation.set(reach, 0, spread);
+      const stroke = !moving ? (deep ? "hover" : "tread") : !deep ? "crawl" : gear.fins ? "fins" : "frog", move = swimming(stroke, phase);
+      paddling = move.legs;
+      act = () => move;
+      // Z oczu widać ręce figurki: wyciągnięte do przodu i zagarniające wodę na boki.
+      const wave = Math.sin((phase / STROKE) * Math.PI * 2), reach = moving ? -2.3 + wave * 0.6 : -0.5, spread = moving ? 0.35 + wave * 0.35 : 0.95 + wave * 0.25;
+      legs[0]!.rotation.x = wave * 0.45; legs[1]!.rotation.x = -wave * 0.45;
+      arms[0]!.rotation.set(!deep && moving ? -1.7 + wave * 1.1 : reach, 0, -spread);
+      arms[1]!.rotation.set(!deep && moving ? -1.7 - wave * 1.1 : reach, 0, spread);
     },
     dryOff() {
       torso.scale.z = 1;

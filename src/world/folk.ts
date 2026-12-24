@@ -1,5 +1,6 @@
 import { people, type Role } from "../game/data/tribe";
 import type { Position } from "../game/state";
+import { type FolkJob, WORK_BEAT } from "../models/folkMoves";
 import type { Animal } from "./creatures";
 import type { Land } from "./field";
 import type { Point } from "./hex";
@@ -9,7 +10,7 @@ import { doorAway, huts, PEN, wayOutOf, type Ruin } from "./ruins";
 // Walkę wojowników z graczem prowadzi zwykłe stado z `creatures.ts`, a tu tylko dobiegają oni na odległość wzroku.
 
 /** Co ktoś robi: miejsce w układzie osady, w którą stronę patrzy i jak wygląda. */
-export interface Task extends Point { pose: "stand" | "work" | "sleep"; look: Point }
+export interface Task extends Point { pose: "stand" | "work" | "sleep"; look: Point; job?: FolkJob }
 export interface Scene {
   minute: number;
   day: number;
@@ -52,13 +53,13 @@ const guestSpot = (who: number, night: boolean): Point => (night ? { x: -3.4 + (
 
 const work: Record<Exclude<Role, "warrior" | "fisher" | "cook" | "child">, Task> = {
   chief: { x: 0, z: -8.5, look: FIRE, pose: "stand" },
-  weaver: { x: -9.6, z: -3.2, look: { x: -9.6, z: -5 }, pose: "work" },
-  gardener: { x: 11.9, z: 15, look: { x: 15, z: 15.8 }, pose: "work" },
-  woodcutter: { x: 10.2, z: 5.2, look: { x: 10.2, z: 4 }, pose: "work" },
-  sexton: { x: 0, z: -21, look: { x: 0, z: -32 }, pose: "work" },
+  weaver: { x: -9.6, z: -3.2, look: { x: -9.6, z: -5 }, pose: "work", job: "weave" },
+  gardener: { x: 11.9, z: 15, look: { x: 15, z: 15.8 }, pose: "work", job: "hoe" },
+  woodcutter: { x: 10.2, z: 5.2, look: { x: 10.2, z: 4 }, pose: "work", job: "split" },
+  sexton: { x: 0, z: -21, look: { x: 0, z: -32 }, pose: "work", job: "hoe" },
 };
 /** Miejsce rybaka na brzegu zależy od świata, więc podaje je `shoreSpot`. */
-const SEA = "sea", RACK: Task = { x: -13.4, z: 14.9, look: { x: -13.4, z: 16 }, pose: "work" };
+const SEA = "sea", RACK: Task = { x: -13.4, z: 14.9, look: { x: -13.4, z: 16 }, pose: "work", job: "weave" };
 
 /** Plan dnia. Godziny każdego są trochę przesunięte, żeby nie wychodzili wszyscy naraz. */
 export function taskOf(person: number, minute: number, day: number): Task | typeof SEA {
@@ -76,7 +77,7 @@ export function taskOf(person: number, minute: number, day: number): Task | type
   if (hour < 6 || hour >= 21) return sleep;
   // Co siódmy dzień rano wszyscy spotykają się w ruinach kościoła.
   if (day % 7 === 0 && hour >= 8 && hour < 10) return role === "sexton" ? { x: 0, z: -29.2, look: FIRE, pose: "stand" } : { x: [-2.6, -1.2, 1.2, 2.6][person % 4]!, z: -19.6 - Math.floor(person / 4) * 1.5, look: { x: 0, z: -32 }, pose: "stand" };
-  if (role === "cook") return { x: nth ? 1.9 : -1.9, z: -0.7, look: FIRE, pose: "work" };
+  if (role === "cook") return { x: nth ? 1.9 : -1.9, z: -0.7, look: FIRE, pose: "work", job: "stir" };
   if (hour < 7 || (hour >= 12 && hour < 13) || hour >= 18) return meal;
   // Dzieci gonią się po placu: co kilka minut każde biegnie w następne miejsce kręgu.
   if (role === "child") return { ...around((Math.floor(minute / 4) * 3 + nth * 2) % 10, 10, 5.4), look: FIRE, pose: "stand" };
@@ -197,6 +198,7 @@ export function createFolk(ruin: Ruin, land: Pick<Land, "shoreAt">): Folk {
       const head = (key: string, to: Point) => { if (plan.key !== key) { plan.key = key; plan.route = route(one, to); plan.since = 0; } };
       const target = scene.angry && scene.prey && distance(player, middle) < (plan.fury > 0 ? FURY.reach : GUARDED);
       one.asleep = false;
+      one.job = undefined;
       if (warrior && target) {
         one.peace = false;
         // Z bliska walczy jak każde stworzenie, a zza chat dobiega drogą, żeby nie utknąć na ścianie.
@@ -238,7 +240,7 @@ export function createFolk(ruin: Ruin, land: Pick<Land, "shoreAt">): Folk {
         return keep();
       }
       // W gniewie strażnicy czekają przy bramie i patrzą na napastnika.
-      const planned = warrior && scene.angry ? taskOf(1 + ((person - 1) % 2), 12 * 60, scene.day) : taskOf(person, scene.minute, scene.day), task = planned === SEA ? { ...sea, look: ruin.toWorld(0, 300), pose: "work" as const } : { ...world(planned), look: world(planned.look), pose: planned.pose };
+      const planned = warrior && scene.angry ? taskOf(1 + ((person - 1) % 2), 12 * 60, scene.day) : taskOf(person, scene.minute, scene.day), task: Task = planned === SEA ? { ...sea, look: ruin.toWorld(0, 300), pose: "work", job: "fish" } : { ...world(planned), look: world(planned.look), pose: planned.pose };
       if (fresh) { one.x = task.x; one.z = task.z; plan.key = `${task.x},${task.z}`; plan.route = []; }
       head(`${task.x},${task.z}`, task);
       const beside = distance(one, player) < 2.4, sleeping = task.pose === "sleep" && !plan.route.length;
@@ -249,7 +251,7 @@ export function createFolk(ruin: Ruin, land: Pick<Land, "shoreAt">): Folk {
         else {
           turn(one, warrior && scene.angry ? player : task.look, dt);
           // Przy pracy ruszają się ręce, choć nogi stoją prawie w miejscu.
-          if (task.pose === "work") { one.speed = 0.28; one.stride += dt * 4.2; }
+          if (task.pose === "work") { one.job = task.job; one.stride += dt * WORK_BEAT; }
         }
       }
       return keep();

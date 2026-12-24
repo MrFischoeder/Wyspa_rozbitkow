@@ -1,3 +1,4 @@
+import type { FolkJob } from "../models/folkMoves";
 import { RUN } from "../game/data/balance";
 import { CROCODILES, creatures, dwellers, FIGHT, habitats, JAGUARS, nesting, SNEAK, VIPERS, type CreatureId } from "../game/data/creatures";
 import { zoneAt } from "../game/data/zones";
@@ -46,6 +47,8 @@ export interface Animal extends Position {
   /** Mieszkaniec osady, który nie chce walczyć. */
   peace?: boolean;
   asleep?: boolean;
+  /** Praca, którą teraz widać. Jej rytm liczy `stride`. */
+  job?: FolkJob | undefined;
   crouch?: boolean;
   /** Teraz go tu nie ma. */
   hidden?: boolean;
@@ -159,6 +162,7 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
     one.time += dt;
     one.hurt = Math.max(0, one.hurt - dt * 3);
     one.speed = 0;
+    one.job = undefined;
     if (one.mood === "dead") return false;
     if (isPerson(one.spawn) && (!around.folk || around.folk(one, dt))) return false;
     if (!threat || one.spawn.tame) {

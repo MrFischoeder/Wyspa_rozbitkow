@@ -3,7 +3,7 @@ import type { CreatureId } from "../game/data/creatures";
 import { palette as c } from "../world/palette";
 import { createBat, createBoarBeast, createCrab, createJaguar, createManta, createReptile, createShark, createSpider, createTurtle } from "./beasts";
 import { merge, part, type Placement } from "./mesh";
-import { createPerson } from "./people";
+import { createPerson, type PersonLook } from "./people";
 import { createCrawlingSnake } from "./snakes";
 
 // Każde stworzenie to jedna siatka zwrócona w stronę +z. Atrybut `limb` mówi, wokół czego i jak mocno macha dana część,
@@ -53,11 +53,18 @@ const dolphin = () => merge([
   ...both((side) => [cone(c.dolphin, 0.14, 0.5, { at: [side * 0.36, -0.16, 0.35], rotate: [-0.5, 0, side * -2.1], scale: [1, 1, 0.25] }), box(c.dolphin, [0.36, 0.05, 0.24], [side * 0.18, 0, -1.02], [0, side * 0.5, 0], { a: 0, b: -0.7, swing: 0.4 })]).flat(),
 ]);
 
+/** Które stworzenia są ludźmi albo tym, co z nich zostało. Ruszają się na zgiętych łokciach i kolanach (`folkMoves.ts`). */
+export const personLooks = {
+  skeleton: "skeleton", zombie: "zombie", mummy: "mummy", villager: "villager", villagerWoman: "woman", villageChild: "child", worker: "worker", workerWoman: "workerWoman",
+  warrior: "guard", chief: "chief", cannibal: "hunter", cannibalBrute: "brute",
+} as const satisfies Partial<Record<CreatureId, PersonLook>>;
+export type PersonKind = keyof typeof personLooks;
+export const isPerson = (kind: CreatureId): kind is PersonKind => Object.hasOwn(personLooks, kind);
+
 export const creatureModels: Record<CreatureId, () => BufferGeometry> = {
   wildBoar: createBoarBeast, jaguar: () => createJaguar(), crocodile: () => createReptile("crocodile"), monitor: () => createReptile("monitor"),
   viper: () => moving(createCrawlingSnake(), { swing: 0.13, wave: true }),
   crab: createCrab, turtle: () => createTurtle(true), parrot, capybara, monkey, bat: createBat, giantSpider: createSpider,
-  skeleton: () => createPerson("skeleton"), zombie: () => createPerson("zombie"), mummy: () => createPerson("mummy"),
-  villager: () => createPerson("villager"), villagerWoman: () => createPerson("woman"), villageChild: () => createPerson("child"), worker: () => createPerson("worker"), workerWoman: () => createPerson("workerWoman"), warrior: () => createPerson("guard"), chief: () => createPerson("chief"), cannibal: () => createPerson("hunter"), cannibalBrute: () => createPerson("brute"),
+  ...(Object.fromEntries(Object.entries(personLooks).map(([kind, look]) => [kind, () => createPerson(look)])) as Record<PersonKind, () => BufferGeometry>),
   reefShark: () => moving(createShark()), dolphin, manta: createManta, seaTurtle: () => createTurtle(false),
 };

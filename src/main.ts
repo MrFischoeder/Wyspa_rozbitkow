@@ -24,6 +24,7 @@ import { gaugeOf, GIFT_STONE } from "./world/ruins";
 import { HEART_WORK, isAtRest, returnHeart, truth } from "./game/journal";
 import { hasHint, hasKey, isUnlocked, unlock, UNLOCK_WORK } from "./game/locks";
 import { locks, type LockId } from "./game/data/locks";
+import { isJob, type Job } from "./models/moves";
 import { climbAboard, dive, holdBreath, swim } from "./game/diving";
 import { doze, nightRisk, sleepMinutes, canDoze, sleepQuality, sleepsAtNight, sleepsPastDawn, wakesUp } from "./game/night";
 import { items, type ItemId } from "./game/data/items";
@@ -624,15 +625,24 @@ function start(): void {
     view.setWork(null);
     done(finished);
   };
+  /** Którym narzędziem postać macha przy zbieraniu, a którym przy wytwarzaniu. Null to praca rękami. */
+  const jobAt = (kind: NodeKind): Job | null => {
+    const { needs: tool, orNeeds: other } = gatherNodes[kind], used = tool && countItem(state, tool) === 0 && other ? other : tool;
+    return isTree(kind) ? "axe" : used && isJob(used) && used !== "axe" ? used : null;
+  };
+  const craftJob = (id: RecipeId): Job | null => {
+    const { tools: used = [], requirements } = recipes[id], timber = "trunk" in requirements || "wood" in requirements;
+    return timber && used.includes("saw") ? "saw" : timber && used.includes("axe") ? "split" : used.includes("hammer") || recipes[id].result.kind !== "item" ? "hammer" : null;
+  };
   /** Postać pracuje przez kilka sekund, a wynik przychodzi na końcu. Null oznacza, że nic z tego nie wyszło. */
-  async function toil(text: string, effort: number, run: () => TurnResult, at: Point, chopping: boolean | "hammer" = false): Promise<TurnResult | null> {
+  async function toil(text: string, effort: number, run: () => TurnResult, at: Point, tool: Job | null = null): Promise<TurnResult | null> {
     const first = run();
     if (problemOf(first)) { apply(first); return null; }
     // Otwarte okno zatrzymuje czas, a pracę ma być widać.
     panel.close();
     planner.close();
     busy = action.disabled = true;
-    view.setWork({ at, chopping }, player);
+    view.setWork({ at, job: tool }, player);
     hud.setWork(text);
     if (!(await new Promise<boolean>((done) => { job = { text, time: 0, seconds: jobSeconds(effort), done }; }))) {
       hud.say("Praca przerwana.");
@@ -674,7 +684,7 @@ function start(): void {
       // Wejście jest zwrócone do gracza.
       spot = made.kind === "building" && isFence(made.id) ? (found as Omit<Place, "zone">) : { ...found, turn: Math.atan2(player.x - found.x, player.z - found.z) };
     }
-    const wasOpen = panel.isOpen(), way = inFront(), result = await toil(made.kind !== "item" ? "Budujesz…" : category === "food" ? "Gotujesz…" : "Pracujesz…", effort, () => craft(state, id, spot, times, set), spot ?? { x: player.x + way.x, z: player.z + way.z }, spot !== undefined);
+    const wasOpen = panel.isOpen(), way = inFront(), result = await toil(made.kind !== "item" ? "Budujesz…" : category === "food" ? "Gotujesz…" : "Pracujesz…", effort, () => craft(state, id, spot, times, set), spot ?? { x: player.x + way.x, z: player.z + way.z }, craftJob(id));
     if (!result) return;
     apply(result);
     // Kto robi coś z panelu, zwykle chce zrobić więcej.
@@ -1364,7 +1374,7 @@ function start(): void {
     const landing = spills ? landingsOf(item, player, grounds, isDryLand) : null, used = new Map<string, Fallen>();
     const lands = landing && ((id: ItemId, index: number) => { const resting = id === "coconut" ? lyingNuts[index - ripe.length] : undefined, spot: Fallen = resting ? { x: resting.x, y: resting.y, z: resting.z } : landing(id, index); used.set(`${id}${index}`, spot); return spot; });
     const node = { ...inGame(item, kind), at: { x: item.x, z: item.z, turn: item.turn }, ...(lands && { lands, nuts: [...ripe, ...lyingNuts].map(({ id }) => idInZone(id)) }) }, { action: verb, work: effort } = gatherNodes[kind];
-    const result = await toil(`${verb}: ${gatherNodes[kind].name}`, effort, () => gather(state, node), item, isTree(kind));
+    const result = await toil(`${verb}: ${gatherNodes[kind].name}`, effort, () => gather(state, node), item, jobAt(kind));
     if (!result) return;
     busy = action.disabled = true;
     if (result.state.gathered[node.zone ?? placeKey(state)]?.includes(node.id)) {

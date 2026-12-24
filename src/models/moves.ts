@@ -28,6 +28,9 @@ export interface Pose {
   open?: true;
   /** O ile niżej są biodra. */
   drop?: number;
+  /** W wodzie: prawa i lewa noga, czyli kąt uda (ujemny do przodu), zgięcie kolana i odwiedzenie na bok, oraz głowa: zadarta i odwrócona w lewo. */
+  legs?: readonly [V3, V3];
+  head?: readonly [number, number];
 }
 export interface Move extends Pose {
   /** Ręka, która trzyma: 0 to prawa, 1 to lewa. */
@@ -140,7 +143,8 @@ export function carrying(id: string, going: number, hurry: number): Move | null 
   return { ...between(between(stand, walk, going), run, hurry), hand: LEFT.has(kind) ? 1 : 0, firm: false, sway: (sway[0] + (sway[1] - sway[0]) * hurry) * going };
 }
 
-const READY = [[-0.21, 0.16, -0.3], [0.2, 0.16, 0.24]] as const, LUNGE = [[-0.21, 0.16, -0.42], [0.18, 0.16, 0.42]] as const, WIDE = [[-0.3, 0.16, -0.12], [0.3, 0.16, 0.12]] as const;
+type Feet = readonly [V3, V3];
+const READY: Feet = [[-0.21, 0.16, -0.3], [0.2, 0.16, 0.24]], LUNGE: Feet = [[-0.21, 0.16, -0.42], [0.18, 0.16, 0.42]], WIDE: Feet = [[-0.3, 0.16, -0.12], [0.3, 0.16, 0.12]];
 const strikes: Record<"slash" | "stab" | "thrust" | "smash" | "punch", Track> = {
   // Cięcie z góry na skos, z całym tułowiem.
   slash: [
@@ -234,5 +238,81 @@ const hammering: Track = [
   [0.7, { grip: [-0.28, 1.62, 0.18], shaft: [-0.05, 0.85, -0.3], face: [0, 0.3, 0.85], free: [0.18, 0.9, 0.5], twist: -0.22, lean: 0.2, feet: READY, drop: 0.1 }],
   [1, { grip: [-0.12, 1, 0.5], shaft: [0.1, 0.1, 1], face: [0, -1, 0.1], free: [0.18, 0.9, 0.5], lean: 0.34, feet: READY, drop: 0.12 }, "fast"],
 ];
-/** Rąbanie drzewa i przybijanie. */
-export const working = (job: "axe" | "hammer", progress: number): Move => ({ ...along(job === "axe" ? felling : hammering, progress), hand: 0, firm: true, sway: 0 });
+// Zamach znad głowy w coś, co stoi albo leży z przodu: `low` to wysokość dłoni przy uderzeniu, a `down` pochylenie trzonka.
+const overhead = (low: number, down: number, drop: number, choke: number): Track => {
+  const hit: Pose = { grip: [-0.02, low, 0.36], shaft: [0, -down, 1], face: [0, -1, -down], choke, second: [-0.2, 0], lean: 0.42, feet: WIDE, drop };
+  return [
+    [0, hit], [0.16, { ...hit, grip: [-0.02, low + 0.04, 0.32], lean: 0.36 }],
+    [0.45, { grip: [-0.12, 1.42, 0.4], shaft: [-0.1, 0.95, 0.15], face: [0, -0.15, 0.95], choke: choke + 0.12, second: [-0.28, 0], lean: 0.05, feet: WIDE, drop: 0.05 }],
+    [0.7, { grip: [-0.1, 1.86, -0.02], shaft: [-0.08, 0.3, -0.95], face: [0, 0.95, 0.3], choke: choke + 0.1, second: [-0.22, 0], lean: -0.18, feet: WIDE, drop: 0.02 }],
+    [0.87, { grip: [-0.05, 1.66, 0.42], shaft: [0, 0.75, 0.65], face: [0, -0.65, 0.75], choke: choke + 0.04, second: [-0.2, 0], lean: 0.12, feet: WIDE, drop: 0.08 }, "fast"],
+    [1, hit],
+  ];
+};
+/** Piłowanie: lewa ręka trzyma kłodę, a prawa ciągnie piłę w tył i pcha w przód całym tułowiem. */
+const sawing: Track = [0, 0.5, 1].map((at) => {
+  const push = at === 0.5 ? 0 : 1;
+  return [at, { grip: [-0.13, 1.03 - push * 0.05, 0.02 + push * 0.32], shaft: [0.02, -0.3, 1], face: [0, -1, -0.3], free: [0.3, 0.98, 0.54], twist: -0.35 + push * 0.4, lean: 0.4 + push * 0.12, feet: [[-0.24, 0.16, -0.34], [0.22, 0.16, 0.22]], drop: 0.13 }] as const;
+});
+const digging: Track = [
+  // Wbicie, podważenie i odrzucenie ziemi na bok.
+  [0, { grip: [-0.12, 1.32, 0.18], shaft: [0.05, -0.9, 0.45], face: [0, 0.45, 0.9], choke: -0.16, second: [0.42, 0], lean: 0.22, feet: READY, drop: 0.08 }],
+  [0.22, { grip: [-0.1, 1.02, 0.28], shaft: [0.05, -0.9, 0.4], face: [0, 0.4, 0.9], choke: -0.16, second: [0.4, 0], lean: 0.46, feet: LUNGE, drop: 0.2 }, "fast"],
+  [0.45, { grip: [-0.14, 0.92, 0.14], shaft: [0.05, -0.45, 0.9], face: [0, 0.9, 0.45], choke: -0.16, second: [0.4, 0], lean: 0.48, feet: LUNGE, drop: 0.22 }],
+  [0.68, { grip: [-0.2, 1.12, 0.2], shaft: [0.75, 0, 0.7], face: [0, 1, 0], choke: -0.16, second: [0.4, 0], twist: 0.7, lean: 0.18, feet: READY, drop: 0.08 }],
+  [0.78, { grip: [-0.12, 1.2, 0.26], shaft: [0.95, 0.1, 0.35], face: [0.3, 0.5, 0.8], choke: -0.16, second: [0.4, 0], twist: 0.9, lean: 0.14, feet: READY, drop: 0.06 }],
+  [1, { grip: [-0.12, 1.32, 0.18], shaft: [0.05, -0.9, 0.45], face: [0, 0.45, 0.9], choke: -0.16, second: [0.42, 0], lean: 0.22, feet: READY, drop: 0.08 }],
+];
+/** Praca narzędziem i to, ile sekund trwa jeden ruch: rąbanie drzewa, łupanie na pieńku, przybijanie, piłowanie, kilof, młot i łopata. */
+const jobs = {
+  axe: { track: felling, seconds: 0.95 }, split: { track: overhead(1.02, 0.12, 0.14, 0.16), seconds: 1.25 }, hammer: { track: hammering, seconds: 0.62 }, saw: { track: sawing, seconds: 0.85 },
+  pickaxe: { track: overhead(0.92, 0.5, 0.2, 0.06), seconds: 1.1 }, sledge: { track: overhead(0.95, 0.4, 0.2, 0.14), seconds: 1.25 }, shovel: { track: digging, seconds: 1.7 },
+};
+export type Job = keyof typeof jobs;
+export const isJob = (id: string): id is Job => Object.hasOwn(jobs, id);
+export const jobTime = (job: Job): number => jobs[job].seconds;
+export const working = (job: Job, progress: number): Move => ({ ...along(jobs[job].track, progress), hand: 0, firm: true, sway: 0 });
+
+// Pływanie. Postać leży w wodzie, więc w jej układzie przód to -z do nieba i +z do dna, a y w górę to kierunek płynięcia.
+/** Płynna pętla przez kolejne miejsca, bez zatrzymywania się w żadnym z nich. */
+function loop(points: readonly (readonly [number, V3])[], at: number): V3 {
+  const t = ((at % 1) + 1) % 1, n = points.length;
+  let i = points.findIndex(([when]) => when > t) - 1;
+  if (i < 0) i = n - 1;
+  const [from, b] = points[i]!, [next, c] = points[(i + 1) % n]!, a = points[(i + n - 1) % n]![1], d = points[(i + 2) % n]![1], u = (t - from) / ((next <= from ? next + 1 : next) - from);
+  return [0, 1, 2].map((k) => 0.5 * (2 * b[k]! + (c[k]! - a[k]!) * u + (2 * a[k]! - 5 * b[k]! + 4 * c[k]! - d[k]!) * u * u + (3 * b[k]! - a[k]! - 3 * c[k]! + d[k]!) * u ** 3)) as unknown as V3;
+}
+const mirrored = ([x, y, z]: V3): V3 => [-x, y, z];
+/** Prawa ręka w kraulu: wejście przed głową, pociągnięcie pod brzuchem, wyjście przy biodrze i powrót nad wodą z wysokim łokciem. */
+const CRAWL = [[0, [-0.2, 2.2, 0.02]], [0.14, [-0.21, 2.18, 0.16]], [0.3, [-0.14, 1.8, 0.52]], [0.44, [-0.1, 1.24, 0.44]], [0.56, [-0.27, 0.98, 0.14]], [0.64, [-0.36, 1, -0.12]], [0.77, [-0.46, 1.42, -0.36]], [0.89, [-0.32, 1.98, -0.24]]] as const satisfies readonly (readonly [number, V3])[];
+/** Prawa ręka w żabce: ślizg, rozgarnięcie wody na boki, dłonie pod klatkę i wyprost. */
+const FROG = [[0, [-0.08, 2.2, 0.04]], [0.12, [-0.13, 2.18, 0.05]], [0.28, [-0.58, 1.95, 0.12]], [0.42, [-0.46, 1.45, 0.4]], [0.54, [-0.12, 1.34, 0.4]], [0.7, [-0.07, 1.8, 0.28]], [0.84, [-0.07, 2.14, 0.09]]] as const satisfies readonly (readonly [number, V3])[];
+/** Nogi w żabce: wyprost, podciągnięcie pięt, kopnięcie na boki i złączenie. */
+const KICK = [[0, [0.05, 0.05, 0.03]], [0.3, [0.05, 0.08, 0.03]], [0.5, [-0.75, 1.75, 0.35]], [0.62, [-0.8, 1.9, 0.6]], [0.74, [-0.15, 0.4, 0.55]], [0.86, [0.05, 0.05, 0.1]]] as const satisfies readonly (readonly [number, V3])[];
+/** Nożyce: `turn` to faza jednej nogi. */
+const flutter = (turn: number, size: number): V3 => [Math.sin(turn) * size, 0.12 + Math.max(0, Math.sin(turn + 1.1)) * size * 1.5, 0.03];
+
+export type Stroke = "crawl" | "frog" | "fins" | "tread" | "hover";
+/** Ile faz `swim` mija w jednym pełnym ruchu. */
+export const STROKE = 9;
+/** Kraul na powierzchni, żabka pod wodą, nożyce w płetwach i utrzymywanie się w miejscu. */
+export function swimming(stroke: Stroke, phase: number): Move {
+  const p = phase / STROKE, turn = p * Math.PI * 2, base = { hand: 0, firm: true, sway: 0, open: true } as const;
+  if (stroke === "crawl") {
+    // Bark ręki, która wraca nad wodą, unosi się, a co drugi obrót głowa odwraca się po wdech.
+    const roll = Math.sin(turn - 0.53 * Math.PI * 2), breath = Math.max(0, Math.sin(turn - 0.55 * Math.PI * 2)) * (Math.floor(p) % 2 === 0 ? 1 : 0);
+    return { ...base, grip: loop(CRAWL, p), free: mirrored(loop(CRAWL, p + 0.5)), twist: -roll * 0.42, legs: [flutter(turn * 3, 0.24), flutter(turn * 3 + Math.PI, 0.24)], head: [0.5 - breath * 0.25, roll * 0.42 - breath * 1.05] };
+  }
+  if (stroke === "frog") {
+    const right = loop(FROG, p), [thigh, knee, out] = loop(KICK, p), pull = Math.max(0, Math.sin(turn - 0.18 * Math.PI * 2)), leg: V3 = [thigh, Math.max(0, knee), out];
+    return { ...base, grip: right, free: mirrored(right), lean: -pull * 0.22, legs: [leg, leg], head: [0.55 + pull * 0.15, 0] };
+  }
+  if (stroke === "fins") {
+    // Ręce prowadzą, a pracują długie nożyce z bioder.
+    const drift = Math.sin(turn) * 0.03;
+    return { ...base, grip: [-0.08, 2.18, 0.06 + drift], free: [0.08, 2.18, 0.06 - drift], twist: Math.sin(turn * 2) * 0.12, legs: [flutter(turn * 2, 0.38), flutter(turn * 2 + Math.PI, 0.38)], head: [0.55, 0] };
+  }
+  // Pionowo w wodzie: dłonie zataczają ósemki, a nogi kręcą na zmianę.
+  const calm = stroke === "hover" ? 0.7 : 1, sweep = Math.sin(turn * 2), side = Math.cos(turn * 2), leg = (at: number): V3 => [-0.55 + Math.sin(at) * 0.35 * calm, 0.85 + Math.cos(at) * 0.5 * calm, 0.22 + Math.cos(at) * 0.12];
+  return { ...base, grip: [-0.5 - sweep * 0.14, 1.32 + side * 0.05, 0.3 - sweep * 0.04], free: [0.5 + sweep * 0.14, 1.32 + side * 0.05, 0.3 - sweep * 0.04], legs: [leg(turn * 2), leg(turn * 2 + Math.PI)], head: [0.12, 0] };
+}
