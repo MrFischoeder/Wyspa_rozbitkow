@@ -20,7 +20,7 @@ export type Quality = "good" | "best" | "burnt";
 
 const isFood = (id: ItemId) => (items[id].category === "food" && !isMedicine(id)) || id === "sweetPotato" || id === "corn" || id === "salt";
 /** Przy tych stanowiskach gotuje się samemu. Kamienny piec pracuje bez pilnowania, więc robi z receptur. */
-const hearths: ReadonlySet<BuildingId | undefined> = new Set(["campfire", "tripod", "kitchen"]);
+const hearths: ReadonlySet<BuildingId | undefined> = new Set(["campfire", "fireRing", "spit", "tripod", "kitchen"]);
 const cooked = (Object.keys(recipes) as RecipeId[]).filter((id) => recipes[id].category === "food" && hearths.has(recipes[id].station));
 const sets = cooked.flatMap((id) => [recipes[id].requirements, ...(recipes[id].or ?? [])].map((needs) => ({ id, needs, food: needsList(needs).filter(([item]) => isFood(item)) })));
 /** Co w ogóle można włożyć do garnka. */
@@ -38,7 +38,7 @@ export function cookProblem(state: GameState, pot: readonly ItemId[]): Rejection
   const dish = dishOf(pot), { station = "tripod", tools = [] } = dish ? { station: recipes[dish.id].station, tools: recipes[dish.id].tools ?? [] } : {};
   if (pot.length === 0 || pot.length > COOKING.pot || (!dish && pot.length < 2)) return "missingMaterials";
   if (state.sailing !== null || state.site !== null) return "notHere";
-  if (!atStation(state, station)) return station === "kitchen" ? "needsKitchen" : station === "tripod" ? "needsTripod" : "needsCampfire";
+  if (!atStation(state, station)) return station === "kitchen" ? "needsKitchen" : station === "tripod" ? "needsTripod" : station === "spit" ? "needsSpit" : station === "fireRing" ? "needsRing" : "needsCampfire";
   if (tools.some((id) => !hasTool(state, id))) return "missingTools";
   return needsList(dish?.needs ?? tally(pot)).some(([id, count]) => countOwned(state, id) < count) ? "missingMaterials" : null;
 }

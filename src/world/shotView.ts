@@ -32,7 +32,7 @@ const models: Partial<Record<ItemId, (burning: boolean) => BufferGeometry>> = {
   scrap: () => part(new BoxGeometry(0.2, 0.05, 0.16), palette.iron),
   torch: (burning) => merge([
     meshy("torch", { at: [0, 0, -0.42], rotate: [Math.PI / 2, 0, 0], scale: 0.85 }),
-    ...(burning ? [part(new ConeGeometry(0.17, 0.5, 5), palette.flame, { at: [0, 0.2, 0.34] }), part(new ConeGeometry(0.1, 0.36, 5), palette.flameCore, { at: [0.03, 0.2, 0.38] })] : []),
+    ...(burning ? [meshy("torchFlame", { at: [0, 0.02, 0.34], scale: 0.52 })] : []),
   ]),
 };
 

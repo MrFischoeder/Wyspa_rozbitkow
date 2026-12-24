@@ -43,7 +43,7 @@ describe("rozpalanie ognia", () => {
   });
   const cold = (bag: ReturnType<typeof slot>[], more: Partial<GameState> = {}) => game({ inventory: bag, buildings: [{ id: "campfire", zone: 0, x: 1, z: 0, turn: 0, cold: true }], ...more });
   it("ognisko najpierw się układa, a pali się dopiero po rozpaleniu", () => {
-    const { state } = craft(game({ inventory: [slot("stick", 6), slot("stone", 6), slot("dryFrond"), slot("fish")] }), "campfire");
+    const { state } = craft(game({ inventory: [slot("stick", 7), slot("dryFrond"), slot("fish")] }), "campfire");
     expect(state.buildings).toMatchObject([{ id: "campfire", cold: true }]);
     expect([hasNearby(state, "campfire"), state.milestones.includes("fire"), rejection(craft(state, "cookedFish"))]).toEqual([false, game().milestones.includes("fire"), "needsCampfire"]);
     const lit = lightHearth(state, 0);

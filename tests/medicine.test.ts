@@ -53,7 +53,7 @@ describe("leki", () => {
     for (const id of ["medkit", "balm"] as const) expect(use(sick, id).ailments, id).toBeUndefined();
   });
   it("własne leki robi się z ziół, a mocniejsze przy ogniu", () => {
-    const fire = [{ id: "campfire" as const, zone: 0, x: 1, z: 0, turn: 0 }], make = (id: "poultice" | "salve" | "antidote" | "bandage", bag: ReturnType<typeof slot>[], buildings = fire) => craft(game({ inventory: bag, buildings }), id);
+    const fire = [{ id: "fireRing" as const, zone: 0, x: 1, z: 0, turn: 0 }], make = (id: "poultice" | "salve" | "antidote" | "bandage", bag: ReturnType<typeof slot>[], buildings = fire) => craft(game({ inventory: bag, buildings }), id);
     expect(countItem(make("poultice", [slot("aloe", 2), slot("leaf"), slot("knife")]).state, "poultice")).toBe(1);
     expect(countItem(make("salve", [slot("aloe", 4), slot("resin"), slot("pot")]).state, "salve")).toBe(2);
     expect(countItem(make("antidote", [slot("guaco", 2), slot("water")]).state, "antidote")).toBe(1);

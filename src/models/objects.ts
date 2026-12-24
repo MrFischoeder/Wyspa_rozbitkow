@@ -1,3 +1,4 @@
+import { createTorchFlame, flameMaterial } from "./flames";
 import { caps, shoes, vests } from "./armour";
 import { packs } from "./packs";
 import type { ItemId } from "../game/data/items";
@@ -315,8 +316,10 @@ export function createCastaway(): Castaway {
   arms[1]!.add(inHand);
   arms[0]!.add(inLight);
   // Pochodnia ma świecący płomień, więc składa się z dwóch siatek.
-  const torch = new Group().add(mesh(meshy("torch", { at: [0, -0.66, -0.15], rotate: [Math.PI / 2, 0, 0], scale: 0.85 })),
-    new Mesh(merge([part(new ConeGeometry(0.13, 0.42, 5), palette.flame, { at: [0, -0.66, 0.68], rotate: [Math.PI / 2, 0, 0] }), part(new ConeGeometry(0.08, 0.3, 5), palette.flameCore, { at: [0.03, -0.62, 0.64], rotate: [Math.PI / 2, 0, 0] })]), new MeshBasicMaterial({ vertexColors: true, fog: false })));
+  const torchFire = new Mesh(createTorchFlame(), flameMaterial(false));
+  torchFire.position.set(0, -0.66, 0.5);
+  torchFire.rotation.x = Math.PI / 2;
+  const torch = new Group().add(mesh(meshy("torch", { at: [0, -0.66, -0.15], rotate: [Math.PI / 2, 0, 0], scale: 0.85 })), torchFire);
   const flashlight = new Group().add(mesh(part(new CylinderGeometry(0.06, 0.05, 0.36, 7), palette.armyDark, { at: [0, -0.72, 0], rotate: [0, 0, 0] })),
     new Mesh(part(new CylinderGeometry(0.075, 0.075, 0.05, 7), palette.flashlight, { at: [0, -0.92, 0] }), new MeshBasicMaterial({ vertexColors: true, fog: false })));
   const lights = { torch, flashlight };

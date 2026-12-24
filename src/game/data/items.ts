@@ -1,7 +1,7 @@
 import type { NodeKind } from "./nodes";
 
 export type ItemId =
-  | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "meat" | "roastMeat" | "cannedFood" | "medkit" | "aloe" | "guaco" | "bandage" | "poultice" | "salve" | "antidote" | "pills" | "balm"
+  | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "skewers" | "meat" | "roastMeat" | "cannedFood" | "medkit" | "aloe" | "guaco" | "bandage" | "poultice" | "salve" | "antidote" | "pills" | "balm"
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
   | "crude" | "trunk" | "sledge" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "obsidianBlade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
   | "axe" | "hammer" | "fishingRod" | "castNet" | "knife" | "torch" | "lighter" | "matches" | "fireSteel" | "tinder" | "shellBlade" | "sharpStick" | "shavings" | "dryFrond" | "spear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
@@ -59,6 +59,7 @@ export const items: Record<ItemId, Item> = {
   water: { name: "Woda pitna", icon: "💧", category: "food", stack: 5, restores: { thirst: 50 } },
   meat: { name: "Surowe mięso", icon: "🥩", category: "food", stack: 6, restores: { hunger: 18 }, spoils: true },
   roastMeat: { name: "Pieczone mięso", icon: "🍗", category: "food", stack: 8, restores: { hunger: 40, health: 5 } },
+  skewers: { name: "Szaszłyki", icon: "🍢", category: "food", stack: 8, restores: { hunger: 34, health: 6 }, hearty: 120 },
   cookedFish: { name: "Gotowana ryba", icon: "🍖", category: "food", stack: 8, restores: { hunger: 60, health: 5 } },
   cookedLobster: { name: "Pieczony homar", icon: "🍤", category: "food", stack: 6, restores: { hunger: 72, health: 8 } },
   cannedFood: { name: "Konserwa", icon: "🥫", category: "food", stack: 8, restores: { hunger: 50 } },

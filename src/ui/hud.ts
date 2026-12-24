@@ -34,6 +34,10 @@ export const rejections: Partial<Record<Rejection, string>> = {
   backpackInUse: "Najpierw opróżnij plecak. Bez niego tyle nie uniesiesz.",
   missingMaterials: "Brakuje materiałów.",
   needsCampfire: "Stań przy ognisku.",
+  needsRing: "Do tego trzeba ogniska w kamieniach. Obłóż ognisko sześcioma kamieniami.",
+  needsSpit: "Do tego trzeba rusztu. Dostaw stojaki do ogniska w kamieniach.",
+  needsFuel: "Drewno się wypaliło. Najpierw dołóż patyków.",
+  fireFull: "Więcej drewna się nie zmieści.",
   notWorn: "Jest jeszcze w dobrym stanie.",
   needsWorkshop: "Stań przy warsztacie.",
   needsLoom: "Stań przy krośnie.",
@@ -123,6 +127,9 @@ export const causes = {
   dark: "upadek w ciemności", animal: "dzikie zwierzę", sea: "zatonięcie tratwy", drowning: "utonięcie", worn: "utonięcie z braku sił", storm: "burza", eruption: "kamień z wulkanu", hunger: "głód", thirst: "pragnienie",
 } as const;
 
+/** Czas gry słowami, np. „3 h” albo „40 min”. */
+export const hoursOf = (minutes: number): string => (minutes >= 90 ? `${Math.round(minutes / 60)} h` : `${Math.max(1, Math.round(minutes))} min`);
+
 const taken = (list: readonly { id: ItemId; quantity: number }[]) => list.map(({ id, quantity }) => `${items[id].icon} ${quantity}`).join(", ");
 /** Tekst dla gracza albo null, gdy zdarzenia nie trzeba ogłaszać. */
 export function describe(event: GameEvent): string | null {
@@ -142,6 +149,10 @@ export function describe(event: GameEvent): string | null {
     case "tankOpened": return `🧯 Otwierasz butlę: ${DIVE.tank} s powietrza. ${event.left > 0 ? `Zostało butli: ${event.left}` : "To ostatnia!"}`;
     case "airLow": return `🫧 Powietrza na ${event.seconds} s. Wypływaj!`;
     case "torchLit": return `🔥 Zapalasz pochodnię${event.source && event.source !== "hearth" ? ` ${litBy[event.source]}` : event.source ? " od ognia" : ""}. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatnia!"}`;
+    case "fireOut": return event.near ? "🔥 Ogień zgasł, bo drewno się wypaliło. Dołóż patyków i rozpal go na nowo." : null;
+    case "fireLow": return event.near ? "🔥 Ogień dogasa. Dołóż drewna." : null;
+    case "fireFed": return `${items[event.itemId].icon} Dokładasz do ognia. Starczy na ${hoursOf(event.minutes)}.`;
+    case "fireTended": return null;
     case "fireLit": return event.source === "hearth" ? null : `🔥 Rozpalasz ogień ${litBy[event.source]}.`;
     case "torchCold": return "🌑 Pochodnia się nie pali. Zapal ją przyciskiem obok.";
     case "batteryLoaded": return `🔋 Wkładasz do latarki nową baterię. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatnia!"}`;

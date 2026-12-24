@@ -1,3 +1,4 @@
+import { stirFlames } from "../models/flames";
 import type { LockId } from "../game/data/locks";
 import { createHelicopter, createRotor } from "../models/helicopter";
 import { AmbientLight, BufferGeometry, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer, BufferAttribute, Points, PointsMaterial } from "three";
@@ -666,6 +667,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         const behind = heading + Math.PI - yaw;
         yaw += Math.atan2(Math.sin(behind), Math.cos(behind)) * (aboard ? 0 : Math.min(1, dt * 0.9) * Math.min(1, speed / 3));
       }
+      if (!reducedMotion()) stirFlames(now);
       camp.update(now, light.dark, player, reducedMotion());
       castaway.group.position.set(sailor.x, y, sailor.z);
       if (under) {

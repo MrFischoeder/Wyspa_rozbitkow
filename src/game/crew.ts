@@ -5,7 +5,9 @@ import { isMedicine, items, type ItemId } from "./data/items";
 import { recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { isBed, stores } from "./data/stores";
 import { traps } from "./data/traps";
-import { burns, countIn, put, roomIn, standsIn, takeFrom, type TurnResult, type Rejection } from "./effects";
+import { HEARTH } from "./data/balance";
+import { fits, fuelIn, lay, logs } from "./hearth";
+import { burns, isHearth, countIn, put, roomIn, standsIn, takeFrom, type TurnResult, type Rejection } from "./effects";
 import { isRipe } from "./growth";
 import { coverAt } from "./joining";
 import { knows } from "./milestones";
@@ -192,6 +194,17 @@ const tasks: Record<Trade, Task> = {
     }
     return why;
   },
+  /** Dokłada drewna do każdego ognia w bazie, a zgaszony rozpala na nowo. Bierze patyki, a kłody dopiero na końcu. */
+  fire({ state, events }) {
+    const hearths = atBase(state).filter(({ id }) => isHearth(id));
+    let done = false;
+    for (const one of hearths) {
+      for (const log of logs) while (fits(one, log) && inStock(state, log) > 0) { take(state, log, 1); lay(one, log); done = true; }
+      if (one.cold && fuelIn(one) > 0) { delete one.cold; done = true; }
+    }
+    if (done) events.push({ type: "fireTended" });
+    return !hearths.length ? "noHearth" : hearths.some((one) => fuelIn(one) < HEARTH.start) ? "noFuel" : null;
+  },
   craft({ state }, one) {
     if (!one.order) return "noOrder";
     const { result } = recipes[one.order];
@@ -203,7 +216,7 @@ const tasks: Record<Trade, Task> = {
 function work(turn: TurnResult): void {
   if (!granaryOf(turn.state)) return;
   for (const one of present(turn.state)) {
-    if (one.sulk > 0 || !one.job) continue;
+    if (one.sulk > 0 || !one.job || one.job === "fire") continue;
     delete one.idle;
     const [usual, skilled] = CREW.pace[one.job];
     for (let i = 0; i < (captives[one.who]!.skill === one.job ? skilled : usual); i++) {
@@ -215,16 +228,28 @@ function work(turn: TurnResult): void {
     }
   }
 }
+/** Ognia ktoś pilnuje także w nocy. */
+export function tendFires(turn: TurnResult): void {
+  if (!granaryOf(turn.state)) return;
+  for (const one of present(turn.state)) {
+    if (one.job !== "fire" || one.sulk > 0) continue;
+    const idle = tasks.fire(turn, one);
+    if (idle) one.idle = idle; else delete one.idle;
+  }
+}
 /** Mija czas od jednej do drugiej minuty tego samego dnia. */
 export function crewWorks(turn: TurnResult, from: number, to: number): void {
-  if (turn.state.crew.length) for (const hour of CREW.hours) if (from < hour * 60 && hour * 60 <= to) work(turn);
+  if (!turn.state.crew.length) return;
+  const strikes = (hour: number) => from < hour * 60 && hour * 60 <= to;
+  for (const hour of CREW.hours) if (strikes(hour)) work(turn);
+  if (HEARTH.keeps.some(strikes)) tendFires(turn);
 }
 
 /** Przy czym ktoś teraz pracuje, do pokazania na mapie. */
 export function workplaces(state: Base, { job, order }: Worker): Position[] {
   const here = atBase(state), heart = granaryOf(state), sheds = state.stores.filter((one) => one.kind === "woodshed" && isAtBase(state, one));
   const station: BuildingId | undefined = order && recipes[order].station;
-  const found: readonly Position[] = job === "garden" ? here.filter(({ id }) => id === "bed") : job === "traps" ? atBase(state, CREW.traps).filter(isSet) : job === "cook" ? here.filter(burns) : job === "wood" ? sheds
+  const found: readonly Position[] = job === "garden" ? here.filter(({ id }) => id === "bed") : job === "traps" ? atBase(state, CREW.traps).filter(isSet) : job === "cook" ? here.filter(burns) : job === "fire" ? here.filter(({ id }) => isHearth(id)) : job === "wood" ? sheds
     : job === "craft" ? (station ? here.filter(({ id }) => id === station) : here.filter(({ id }) => id === "workshop").concat(sheds as never[])) : [];
   return (found.length ? found : heart ? [heart] : []).map(({ x, z }) => ({ x, z }));
 }

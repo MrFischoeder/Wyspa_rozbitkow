@@ -1,7 +1,7 @@
 import { BoxGeometry, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
 import { palette as c } from "../world/palette";
 import { PEN, ruinShape } from "../world/ruins";
-import { createFlames } from "./camp";
+import { createFlames, createTorchFlame } from "./flames";
 import { merge, part } from "./mesh";
 import { meshy } from "./meshy";
 import { stationModels } from "./stations";
@@ -71,6 +71,6 @@ export const villageProp = (kind: VillageProp): BufferGeometry[] => models[kind]
 
 /** Płomienie ogniska i pochodni. Osobno, bo świecą w nocy. */
 export function createVillageFlames(): BufferGeometry {
-  const at = (x: number, y: number, z: number, scale: number) => createFlames().scale(scale, scale, scale).translate(x, y, z);
-  return merge(ruinShape("village").props.flatMap(({ kind, x, z }) => (kind === "hearth" ? [at(x, 0, z, 1.3)] : kind === "torch" ? [at(x, 1.95, z, 0.45)] : [])));
+  const at = (flame: BufferGeometry, x: number, y: number, z: number, scale: number) => flame.scale(scale, scale, scale).translate(x, y, z);
+  return merge(ruinShape("village").props.flatMap(({ kind, x, z }) => (kind === "hearth" ? [at(createFlames(), x, 0, z, 1.3)] : kind === "torch" ? [at(createTorchFlame(), x, 2.08, z, 1.3)] : [])));
 }

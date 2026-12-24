@@ -1,3 +1,4 @@
+import { flameMaterial } from "../models/flames";
 import { troddenAt } from "./ruins";
 import type { BiomeId } from "../game/data/zones";
 import { createNoise } from "./noise";
@@ -77,7 +78,7 @@ export interface LandView extends ItemMeshes {
 
 export function createLandView(land: Land): LandView {
   const object = new Group(), helper = new Object3D(), color = new Paint();
-  const soil = carvable(new MeshLambertMaterial({ vertexColors: true })), leaves = carvable(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })), glowing = new MeshBasicMaterial({ vertexColors: true });
+  const soil = carvable(new MeshLambertMaterial({ vertexColors: true })), leaves = carvable(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })), blazing = flameMaterial(), glowing = new MeshBasicMaterial({ vertexColors: true });
   const shallows = createWaterMaterial(true), open = createWaterMaterial(false);
   const paint = createGroundPaint(land), rng = createRng(land.seed + 5);
   const chunks = new Map<number, Chunk>(), tiles = new Map<number, Tile>(), byId = new Map<number, FieldItem>();
@@ -212,7 +213,7 @@ export function createLandView(land: Land): LandView {
     if (batch) return batch;
     const model = variants[variant];
     if (!model) return null;
-    batch = { near: roomy(model.near, 1500, !shadowless.has(item.kind), item.kind === "glowcap" || item.kind === "villageFire" || item.kind === "vent" ? glowing : undefined), far: model.far ? roomy(model.far, 4000, false) : null, range: model.range, close: model.close ?? NEAR };
+    batch = { near: roomy(model.near, 1500, !shadowless.has(item.kind), item.kind === "villageFire" ? blazing : item.kind === "glowcap" || item.kind === "vent" ? glowing : undefined), far: model.far ? roomy(model.far, 4000, false) : null, range: model.range, close: model.close ?? NEAR };
     batches.set(key, batch);
     return batch;
   };

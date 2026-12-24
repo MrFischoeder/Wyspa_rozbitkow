@@ -1,6 +1,6 @@
 import type { Trade } from "./data/captives";
 import { orders, type Order } from "./data/crew";
-import { bedOf, freeBeds, giveBed, hiringProblem, isAtBase } from "./crew";
+import { tendFires, bedOf, freeBeds, giveBed, hiringProblem, isAtBase } from "./crew";
 import { inVillage } from "./tribe";
 import { takeTurn, type TurnResult } from "./turn";
 import type { GameState } from "./state";
@@ -27,6 +27,8 @@ export function assign(state: GameState, who: number, job: Trade | null, order?:
     one.job = job;
     delete one.idle;
     if (order) one.order = order;
+    // Do ognia zagląda od razu.
+    if (job === "fire") tendFires(turn);
   });
 }
 /** Przydziela łóżko: pierwsze wolne, a kto już ma swoje, dostaje następne. */

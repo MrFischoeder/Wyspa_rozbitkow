@@ -1,4 +1,4 @@
-import { BoxGeometry, type BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
+import { BoxGeometry, type BufferGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
 import { palette } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
 
@@ -19,26 +19,19 @@ export function createShelter(): BufferGeometry {
   return merge(parts);
 }
 
-export function createCampfire(): BufferGeometry {
-  const parts: BufferGeometry[] = [];
-  for (let i = 0; i < 8; i++) {
+/** Ognisko z samych patyków, w kamieniach albo z rusztem na dwóch stojakach. */
+export function createCampfire(stage: 0 | 1 | 2 = 0): BufferGeometry {
+  const parts: BufferGeometry[] = [part(new CylinderGeometry(0.42, 0.5, 0.05, 9), palette.ash, { at: [0, 0.02, 0] })];
+  for (let i = 0; i < 8 && stage > 0; i++) {
     const angle = (i / 8) * Math.PI * 2;
     parts.push(part(roughen(new IcosahedronGeometry(0.17, 0), 0.2, i), i % 2 ? palette.rock : palette.rockDark, { at: [Math.cos(angle) * 0.56, 0.09, Math.sin(angle) * 0.56] }));
   }
-  for (let i = 0; i < 4; i++) {
-    parts.push(part(new CylinderGeometry(0.06, 0.07, 0.85, 5), palette.trunkDark, { at: [0, 0.2, 0], rotate: [0, (i / 4) * Math.PI * 2, 0.95] }));
+  for (let i = 0; i < 5; i++) {
+    parts.push(part(new CylinderGeometry(0.045, 0.06, 0.85, 5), palette.trunkDark, { at: [0, 0.2, 0], rotate: [0, (i / 5) * Math.PI * 2, 0.95] }));
   }
+  if (stage < 2) return merge(parts);
   // Kijek do pieczenia, oparty na dwóch widełkach.
   for (const x of [-0.8, 0.8]) parts.push(part(new CylinderGeometry(0.03, 0.04, 0.95, 5), palette.trunk, { at: [x, 0.47, 0] }));
   parts.push(part(new CylinderGeometry(0.022, 0.022, 1.9, 5), palette.trunkDark, { at: [0, 0.95, 0], rotate: [0, 0, Math.PI / 2] }));
   return merge(parts);
-}
-
-/** Płomienie mają własny, świecący materiał, więc są osobną siatką. */
-export function createFlames(): BufferGeometry {
-  return merge([
-    part(new ConeGeometry(0.26, 0.85, 5), palette.flame, { at: [0, 0.6, 0] }),
-    part(new ConeGeometry(0.17, 0.55, 5), palette.flameCore, { at: [0.12, 0.48, 0.14], rotate: [0.1, 0.6, -0.12] }),
-    part(new ConeGeometry(0.15, 0.5, 5), palette.flameCore, { at: [-0.15, 0.45, 0.05], rotate: [0, 0.2, 0.16] }),
-  ]);
 }

@@ -1,9 +1,9 @@
 import type { CreatureId } from "./creatures";
 
 /** Zajęcia, które potrafią wolni ludzie. */
-export type Trade = "garden" | "traps" | "wood" | "cook" | "craft";
+export type Trade = "garden" | "traps" | "wood" | "cook" | "craft" | "fire";
 /** Na czym się zna: „najlepiej zna się na …”. */
-export const trades: Record<Trade, string> = { garden: "ogrodzie", traps: "pułapkach i sieciach", wood: "rąbaniu drewna", cook: "gotowaniu", craft: "pracy w warsztacie" };
+export const trades: Record<Trade, string> = { garden: "ogrodzie", traps: "pułapkach i sieciach", wood: "rąbaniu drewna", cook: "gotowaniu", fire: "pilnowaniu ognia", craft: "pracy w warsztacie" };
 export interface Captive {
   name: string;
   kind: Extract<CreatureId, "villager" | "villagerWoman">;

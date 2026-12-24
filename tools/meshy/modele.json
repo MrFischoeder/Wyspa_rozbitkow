@@ -47,5 +47,7 @@
   "shellBody": {"file": "s_muszle", "triangles": 80, "size": ["y", 1], "base": "center", "tint": [1.25, 1.25, 1.25]},
   "shipwreckBody": {"file": "s_wrak", "triangles": 1400, "size": ["z", 9], "base": "bottom", "tint": [1.25, 1.25, 1.25]},
   "hutBody": {"file": "s_chata", "triangles": 700, "size": ["x", 7], "base": "bottom", "tint": [1.25, 1.25, 1.25]},
-  "chiefHutBody": {"file": "s_chatawodza", "triangles": 1000, "size": ["z", 9], "base": "bottom", "tint": [1.25, 1.25, 1.25]}
+  "chiefHutBody": {"file": "s_chatawodza", "triangles": 1000, "size": ["z", 9], "base": "bottom", "tint": [1.25, 1.25, 1.25]},
+  "campFlame": {"file": "s_ognisko", "triangles": 170, "size": ["y", 1], "base": "bottom"},
+  "torchFlame": {"file": "s_pochodnia", "triangles": 120, "size": ["y", 1], "base": "bottom"}
 }

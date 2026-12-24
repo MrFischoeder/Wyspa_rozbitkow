@@ -27,7 +27,7 @@ import type { GameState, InventorySlot, Place } from "./state";
 export type Rejection =
   | "tribalLand" | "tribeAngry" | "giftToday" | "fedToday" | "weaponOut" | "noTrust" | "notFriend" | "tooPoor" | "soldOut" | "emptyPurse" | "needsGranary" | "needsRoof" | "needsBed" | "needsStock" | "oneGranary"
   | "gameOver" | "notWorn" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
-  | "missingMaterials" | "needsCampfire" | "needsWorkshop" | "needsLoom" | "needsDecorticator" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsVessel" | "needsCanister" | "wrongLiquid" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
+  | "missingMaterials" | "needsCampfire" | "needsRing" | "needsSpit" | "needsFuel" | "fireFull" | "needsWorkshop" | "needsLoom" | "needsDecorticator" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsVessel" | "needsCanister" | "wrongLiquid" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "needsFire" | "needsKindling" | "tooWetForFire"
   | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
@@ -70,6 +70,11 @@ export type GameEvent =
   | { type: "batteryLoaded"; left: number }
   /** Woda zgasiła pochodnię. */
   | { type: "torchSoaked" }
+  /** Drewno się wypaliło albo dogasa. `near`: gracz jest obok. */
+  | { type: "fireOut" | "fireLow"; near: boolean }
+  | { type: "fireFed"; itemId: ItemId; minutes: number }
+  /** Pomocnik dołożył drewna albo rozpalił ogień. */
+  | { type: "fireTended" }
   | { type: "held"; itemId: ItemId | null }
   | { type: "shot"; itemId: ItemId; wear?: number; burns?: number }
   | { type: "shotLost" | "shotBroke"; itemId: ItemId }
@@ -183,8 +188,8 @@ export function houseCover({ site, sailing, position, houses }: GameState): Cove
   const covers = houses.map((house) => coverAt(house, position.level ?? 0, cellUnder(house.place, position), houses));
   return covers.find((cover) => cover === "closed") ?? covers.find((cover) => cover === "frail") ?? covers.find((cover) => cover) ?? null;
 }
-/** Co zastępuje prostsze stanowisko: trójnóg ma własne ognisko, a w kuchni jest i ogień, i garnek. */
-const better: Partial<Record<BuildingId, readonly BuildingId[]>> = { campfire: ["tripod", "kitchen"], tripod: ["kitchen"] };
+/** Co zastępuje prostsze stanowisko: ognisko obkłada się kamieniami i stawia nad nim ruszt, trójnóg ma własne ognisko, a w kuchni jest i ogień, i garnek. */
+const better: Partial<Record<BuildingId, readonly BuildingId[]>> = { campfire: ["fireRing", "spit", "tripod", "kitchen"], fireRing: ["spit", "tripod", "kitchen"], spit: ["tripod", "kitchen"], tripod: ["kitchen"] };
 /** Czy wśród tych budowli jest to stanowisko albo lepsze. */
 export const standsIn = (list: readonly { id: BuildingId; cold?: true }[], id: BuildingId): boolean => list.some((one) => !one.cold && (one.id === id || (better[id]?.includes(one.id) ?? false)));
 /** Czy gracz stoi przy tym stanowisku albo przy lepszym. */

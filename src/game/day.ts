@@ -51,7 +51,7 @@ const bestWeapon = (state: GameState): ItemId | null => state.inventory.map(({ i
 
 /** Co grozi nocą graczowi tam, gdzie teraz stoi. */
 export function nightRisk(state: GameState, awake = false): NightRisk {
-  const animal = nightAnimals[zoneAt(state.zone).biome], shelter = isSheltered(state), cover = houseCover(state), indoors = cover === "closed", frail = cover === "frail", campfire = hasNearby(state, "campfire") || hasNearby(state, "tripod"), lamp = byLamp(state);
+  const animal = nightAnimals[zoneAt(state.zone).biome], shelter = isSheltered(state), cover = houseCover(state), indoors = cover === "closed", frail = cover === "frail", campfire = (["campfire", "fireRing", "spit", "tripod"] as const).some((id) => hasNearby(state, id)), lamp = byLamp(state);
   const atSea = state.sailing !== null, factor = atSea || indoors || lamp ? 0 : shelter && campfire ? 0 : frail ? PROTECTION.palmHouseChance : (shelter ? PROTECTION.shelterChance : 1) * (campfire ? PROTECTION.campfireChance : 1);
   return { animal, atSea, chance: Math.round(animals[animal].chance * factor), shelter, campfire, lamp, weapon: awake ? (state.hand && armor(state.hand) < 1 ? state.hand : null) : bestWeapon(state), indoors, frail };
 }

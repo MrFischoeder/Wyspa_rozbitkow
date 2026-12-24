@@ -88,6 +88,8 @@ export interface Building extends Place {
   crop?: Crop;
   /** Ułożone, ale jeszcze nierozpalone ognisko, trójnóg albo kuchnia. */
   cold?: true;
+  /** Ile drewna zostało w ognisku (`HEARTH`). Bez tej liczby jest pełne. */
+  fuel?: number;
   /** Skóry na stojaku i po ilu suchych dniach. */
   hides?: { count: number; dried: number };
   /** Stan pułapki. */

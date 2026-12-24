@@ -21,6 +21,18 @@ export const CLOCK = {
   perSecond: 1.2,
 };
 
+/** Drewno w ognisku, liczone w minutach gry w ognisku bez kamieni. */
+export const HEARTH = {
+  /** Tyle się mieści, tyle jest od razu po ułożeniu i od kiedy ogień dogasa. */
+  holds: 600, start: 240, low: 60,
+  /** Jak szybko się wypala. Kamienie trzymają żar, więc drewna idzie mniej. */
+  spends: { campfire: 1, fireRing: 0.6, spit: 0.6, tripod: 0.6, kitchen: 0.5 },
+  /** Na ile starcza jeden kawałek. */
+  logs: { stick: 60, branch: 150, wood: 400 },
+  /** O tych godzinach dokłada pomocnik, także w nocy. */
+  keeps: [4, 8, 12, 16, 20, 24],
+} as const;
+
 /** Księżyc: co ile dni wraca ta sama faza i jaki jest wiek księżyca pierwszego dnia (0 to nów, 0,5 pełnia). */
 export const MOON = { days: 16, first: 0.3 } as const;
 

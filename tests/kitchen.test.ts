@@ -37,7 +37,7 @@ describe("woda", () => {
     expect([countItem(raw, "rawWater"), countItem(raw, "water")]).toEqual([4, 0]);
     expect([countItem(clean, "rawWater"), countItem(clean, "water")]).toEqual([0, 4]);
     expect(clean.inventory.find(({ id }) => id === "waterFilter")!.wear).toBe(items.waterFilter.wear!.craft);
-    expect(countItem(craft({ ...raw, buildings: at("campfire") }, "boiledWater", undefined, 4).state, "water")).toBe(4);
+    expect(countItem(craft({ ...raw, buildings: at("fireRing") }, "boiledWater", undefined, 4).state, "water")).toBe(4);
   });
   it("zapis pamięta wodę w zbieraczu, a zepsutej liczby nie przyjmuje", () => {
     const load = (water: unknown) => { const store = memoryStore(); store.setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, state: game({ buildings: [{ ...nearby("collector"), water: water as number }] }) })); return loadGame(store); };
@@ -58,7 +58,7 @@ describe("kuchnia i zapasy", () => {
     const soup = [...tools, slot("fish"), slot("coconut"), slot("rawWater")];
     expect(countItem(craft(game({ inventory: soup, buildings: at("kitchen") }), "stew").state, "stew")).toBe(2);
     for (const station of ["tripod", "kitchen"] as const) expect(countItem(craft(game({ inventory: [slot("rawWater")], buildings: at(station) }), "boiledWater").state, "water"), station).toBe(1);
-    expect(rejection(craft(game({ inventory: [slot("rawWater")], buildings: at("campfire") }), "boiledWater"))).toBe("missingTools");
+    expect(rejection(craft(game({ inventory: [slot("rawWater")], buildings: at("fireRing") }), "boiledWater"))).toBe("missingTools");
     expect(rejection(craft(game({ inventory: [slot("fish")], buildings: at("oven") }), "cookedFish"))).toBe("needsCampfire");
     // Garnek wisi na trójnogu, więc do budowy trzeba go oddać.
     const built = craft(game({ inventory: [...tools, slot("pot"), slot("stick", 5), slot("stone", 6), slot("rope")] }), "tripod").state;

@@ -7,7 +7,7 @@ import { isHeavy } from "./armour";
 import { safeProblem, takeHeart, takePage } from "./journal";
 import { takeHint, takeKey } from "./locks";
 import { knows } from "./milestones";
-import { DARK, DIVE, JUMP, DRINK_THIRST, LIGHT, PADDLE, WORK, STAMINA } from "./data/balance";
+import { DARK, DIVE, HEARTH, JUMP, DRINK_THIRST, LIGHT, PADDLE, WORK, STAMINA } from "./data/balance";
 import { WELL } from "./data/crops";
 import { CUPS } from "./data/liquids";
 import { isTrap, traps } from "./data/traps";
@@ -121,7 +121,7 @@ interface Thing<Kind> { id: number; kind: Kind; zone?: number; /** Gdzie leży. 
 const keyOf = (state: GameState, { zone }: Thing<unknown>) => (state.site !== null || state.dive ? placeKey(state) : zone ?? placeKey(state));
 
 const lacks: Partial<Record<ItemId, Rejection>> = { axe: "needsAxe", knife: "needsKnife", shovel: "needsShovel", pickaxe: "needsPickaxe", wrench: "needsWrench", pliers: "needsPliers", spear: "needsSpear", pot: "needsPot" };
-const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampfire", workshop: "needsWorkshop", loom: "needsLoom", decorticator: "needsDecorticator", tailor: "needsTailor", kiln: "needsKiln", kitchen: "needsKitchen", dryer: "needsDryer", tripod: "needsTripod", oven: "needsOven", composter: "needsComposter", forge: "needsForge", refinery: "needsRefinery" };
+const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampfire", fireRing: "needsRing", spit: "needsSpit", workshop: "needsWorkshop", loom: "needsLoom", decorticator: "needsDecorticator", tailor: "needsTailor", kiln: "needsKiln", kitchen: "needsKitchen", dryer: "needsDryer", tripod: "needsTripod", oven: "needsOven", composter: "needsComposter", forge: "needsForge", refinery: "needsRefinery" };
 
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
@@ -294,11 +294,13 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
   const plan = planCraft(state, recipeId, times, set);
   return takeTurn(state, { work: plan.work }, (turn) => {
     if (!knows(state, recipeId)) return "unknownRecipe";
-    const { station, result, count = 1, wear: spare, girders = 0, fire } = recipes[recipeId];
+    const { station, result, count = 1, wear: spare, girders = 0, fire, upgrades } = recipes[recipeId];
     if (result.kind !== "item" && state.sailing !== null) return "atSea";
     if (result.kind !== "item" && state.site !== null) return "insideSite";
     if (result.kind !== "item" && isTribal(state.zone)) return "tribalLand";
     if (result.kind === "building" && state.buildings.filter((one) => one.id === result.id && isNear(state, one)).length >= (buildings[result.id].many ?? 1)) return "alreadyBuilt";
+    const base = upgrades ? state.buildings.findIndex((one) => one.id === upgrades && isNear(state, one)) : -1;
+    if (upgrades && base < 0) return awayFrom[upgrades] ?? "notHere";
     if (station && !atStation(state, station)) return awayFrom[station] ?? "needsWorkshop";
     if (!Number.isInteger(times) || times < 1 || times > (inBulk(recipeId) ? AT_ONCE : 1)) return "missingMaterials";
     if (plan.tools.length > 0) return "missingTools";
@@ -315,8 +317,12 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
     for (const { id, times: done } of plan.steps) for (const [left, quantity] of needsList(recipes[id].also ?? {})) stow(turn, left, quantity * done);
     for (const [id, quantity] of needsList(plan.spare)) if (stow(turn, id, quantity) < quantity) return "inventoryFull";
     turn.state.stores = turn.state.stores.filter((_, index) => !steel.includes(index));
-    if (result.kind === "building") {
-      turn.state.buildings.push({ id: result.id, ...placeFor(state, spot), ...(fire && { cold: true as const }), ...(result.id === "well" && { water: WELL.start }), ...(isTrap(result.id) && { trap: { left: traps[result.id].uses } }) });
+    if (result.kind === "building" && upgrades) {
+      // Dobudowuje się do tego, co już stoi, więc ogień może się dalej palić.
+      turn.state.buildings[base]!.id = result.id;
+      turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });
+    } else if (result.kind === "building") {
+      turn.state.buildings.push({ id: result.id, ...placeFor(state, spot), ...(fire && { cold: true as const, fuel: HEARTH.start }), ...(result.id === "well" && { water: WELL.start }), ...(isTrap(result.id) && { trap: { left: traps[result.id].uses } }) });
       turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });
     } else if (result.kind === "store") {
       if (result.id === "granary" && granaryOf(state)) return "oneGranary";

@@ -23,7 +23,7 @@ export interface Milestone {
  */
 export const milestones: Record<MilestoneId, Milestone> = {
   knife: { icon: "🔪", goal: "Zrób nóż.", made: ["knife"], unlocks: ["carveStick", "axe", "hammer", "weave", "basket", "snare", "fishingRod", "needle", "agaveFiber", "bandage", "poultice", "thread", "scrapedHide", "rack", "palmBasket", "sandals"] },
-  fire: { icon: "🔥", goal: "Rozpal ognisko.", built: ["campfire", "tripod", "kitchen"], unlocks: ["antidote", "cookedFish", "cookedLobster", "roastMeat", "bakedPotato", "roastedCorn", "charcoal", "resinTorch", "fireSteel", "tinder"] },
+  fire: { icon: "🔥", goal: "Rozpal ognisko.", built: ["campfire", "fireRing", "spit", "tripod", "kitchen"], unlocks: ["fireRing", "spit", "skewers", "antidote", "cookedFish", "cookedLobster", "roastMeat", "bakedPotato", "roastedCorn", "charcoal", "resinTorch", "fireSteel", "tinder"] },
   axe: { icon: "🪓", goal: "Zrób siekierę.", made: ["axe"], unlocks: ["plank", "chopSticks", "shelter", "chest", "backpack", "bow", "arrow"] },
   hammer: { icon: "🔨", goal: "Zrób młotek.", made: ["hammer"], unlocks: ["splitLog", "spear", "obsidianBlade", "obsidianKnife", "obsidianAxe", "obsidianClub", "obsidianArrow"] },
   camp: { icon: "⛺", goal: "Postaw schronienie albo zacznij budować dom.", built: ["shelter"], house: true, unlocks: ["workshop", "cage", "loom", "collector", "dryer", "driedFruit", "barkArmor"] },

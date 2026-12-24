@@ -1,3 +1,4 @@
+import { burnsFor, fits, fuelIn, lay, type Log } from "./hearth";
 import { atStation, countOwned, hasLight, isHearth, isNear, houseCover, isNight, isSheltered, removeItem, spend, takeTurn, useTool, type TurnResult } from "./turn";
 import { LIGHT } from "./data/balance";
 import type { Building, GameState } from "./state";
@@ -41,6 +42,7 @@ export function lightHearth(state: GameState, index: number): TurnResult {
   const source = fireSource(state), hearth = state.buildings[index];
   return takeTurn(state, { work: source ? KINDLE.work[source] : 0, effort: source === "sticks" ? "hard" : "light" }, (turn) => {
     if (!hearth || !isNear(state, hearth) || !isCold(hearth)) return "notHere";
+    if (fuelIn(hearth) <= 0) return "needsFuel";
     const under = kindlingOf(state);
     if (!under) return "needsKindling";
     if (!source) return tooWet(state) ? "tooWetForFire" : "needsFire";
@@ -50,6 +52,17 @@ export function lightHearth(state: GameState, index: number): TurnResult {
     if (!spend(turn, under, Math.min(kindling[under], countOwned(turn.state, under)))) return "needsKindling";
     delete turn.state.buildings[index]!.cold;
     turn.events.push({ type: "fireLit", source });
+  });
+}
+/** Dokłada do ognia jeden kawałek drewna. Do zimnego też można, na zapas. */
+export function feedHearth(state: GameState, index: number, log: Log): TurnResult {
+  return takeTurn(state, { work: 2 }, (turn) => {
+    const hearth = turn.state.buildings[index];
+    if (!hearth || !isNear(state, hearth) || !isHearth(hearth.id)) return "notHere";
+    if (!fits(hearth, log)) return "fireFull";
+    if (!spend(turn, log, 1)) return "missingMaterials";
+    lay(hearth, log);
+    turn.events.push({ type: "fireFed", itemId: log, minutes: Math.round(burnsFor(hearth)) });
   });
 }
 function ignite(turn: TurnResult, source: FireSource): void {

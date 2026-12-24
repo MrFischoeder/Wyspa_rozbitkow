@@ -1,4 +1,5 @@
-import { canKindle, fireSource, isCold, kindlingOf, lightHearth, lightTorch } from "../src/game/fire";
+import { fuelIn } from "../src/game/hearth";
+import { feedHearth, canKindle, fireSource, isCold, kindlingOf, lightHearth, lightTorch } from "../src/game/fire";
 import { describe, expect, it } from "vitest";
 import { consume, craft, drink, drop, enterSite, enterWater, enterZone, gather, hold, leaveSite, paddle, stepOn, wait, walk } from "../src/game/actions";
 import { CLOCK, PER_HOUR, WORK, SLOTS, STAMINA } from "../src/game/data/balance";
@@ -21,7 +22,7 @@ import { dismantleStore, putAway, putMaterials, takeOut } from "../src/game/stor
 import { builtTraits, cargoSlots, oceanGoing, raftCost, raftPieces, raftTemplates, seaworthy, setDeck, setStrong, toggleTop, topKinds } from "../src/game/raftPlan";
 import { pickUp } from "../src/game/shooting";
 import { newGame, type GameState, type Position } from "../src/game/state";
-import { bagUsed, countItem, hasLight, jobSeconds, containersNearby, hasNearby, slotsUsed, isNear, isNight, type TurnResult } from "../src/game/turn";
+import { bagUsed, countItem, hasLight, jobSeconds, containersNearby, hasNearby, slotsUsed, isHearth, isNear, isNight, type TurnResult } from "../src/game/turn";
 import { createRng } from "../src/game/rng";
 import { createLand, ENTRANCE } from "../src/world/field";
 import { idInZone, scatterField, type FieldItem } from "../src/world/fieldItems";
@@ -166,6 +167,9 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     const lit = kindlingOf(state) ? toil(lightHearth(state, cold), 30) : toil(craft(state, "carveStick"), 12);
     if (!rejection(lit)) return lit;
   }
+  // Do dogasającego ognia dokłada, zanim zgaśnie.
+  const hungry = state.buildings.findIndex((b) => isHearth(b.id) && isNear(state, b) && fuelIn(b) < 120);
+  if (hungry >= 0 && has("stick")) return toil(feedHearth(state, hungry, "stick"), 2);
   for (const goal of goals) {
     const result = toil(craft(state, goal), planCraft(state, goal).work);
     if (!rejection(result)) return result;

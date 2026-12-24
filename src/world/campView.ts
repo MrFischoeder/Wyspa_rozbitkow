@@ -14,7 +14,11 @@ import { createBuoy, createTrap, SUNK, trapModels, type TrapLook } from "../mode
 import { storeModels } from "../models/stores";
 import { merge, part } from "../models/mesh";
 import { createPier } from "../models/pier";
-import { createCampfire, createFlames, createShelter } from "../models/camp";
+import { HEARTH } from "../game/data/balance";
+import { burns } from "../game/effects";
+import { burnsFor } from "../game/hearth";
+import { createCampfire, createShelter } from "../models/camp";
+import { createFlames, flameMaterial } from "../models/flames";
 import type { Ground } from "./field";
 import type { Point } from "./hex";
 import { palette } from "./palette";
@@ -37,7 +41,7 @@ export interface CampView {
 }
 
 export const lookOf = ({ prey, left, bait }: TrapState): TrapLook => prey ?? (left <= 0 ? "broken" : bait ? "baited" : "set");
-const buildingModels: Record<BuildingId, () => BufferGeometry> = { shelter: createShelter, campfire: createCampfire, pier: createPier, ...stationModels, ...trapModels, ...defenceModels };
+const buildingModels: Record<BuildingId, () => BufferGeometry> = { shelter: createShelter, campfire: () => createCampfire(0), fireRing: () => createCampfire(1), spit: () => createCampfire(2), pier: createPier, ...stationModels, ...trapModels, ...defenceModels };
 
 /** Tyle najbliższych pojemników rysuje się dokładnie. */
 const CLOSE = 90;
@@ -57,7 +61,7 @@ function crateOf(shape: BufferGeometry): BufferGeometry {
 
 export function createCampView(hearths: readonly { x: number; y: number; z: number }[] = []): CampView {
   const object = new Group(), standing = new Group();
-  const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true }), glow = new MeshBasicMaterial({ vertexColors: true });
+  const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true }), glow = new MeshBasicMaterial({ vertexColors: true }), blazing = flameMaterial();
   const flames = createFlames(), bulb = createBulb();
   // Światło istnieje cały czas, bo dodanie go później zmusiłoby telefon do przebudowy shaderów.
   const light = new PointLight(palette.flame, 0, 22, 1.4);
@@ -133,7 +137,12 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
         const placed = (geometry: BufferGeometry, { x, z, turn }: Place, y = Math.max(0, field.heightAt(x, z))) => geometry.clone().rotateY(turn).translate(x, y, z);
         const geometry = merge(state.buildings.flatMap((building) => {
           const { id, crop } = building;
-          if ((id === "campfire" || id === "tripod") && !building.cold) fires.push(put(flames, building, field, glow));
+          if (id !== "kitchen" && burns(building)) {
+            const fire = put(flames, building, field, blazing);
+            // Dogasający ogień jest niski.
+            if (burnsFor(building) <= HEARTH.low) fire.userData.low = 0.55;
+            fires.push(fire);
+          }
           // Żarówka świeci tylko w nocy, a widać ją, dopóki lampa ma prąd.
           if (id === "lamp" && sourceFor(state.buildings, building)) bulbs.push(put(bulb, building, field, glow));
           const look = isSet(building) ? lookOf(building.trap) : null, parts = [placed(building.hurt && (id === "palisade" || id === "gate") ? (rows[`${id}-broken`] ??= (id === "gate" ? createGate : createPalisade)(true)) : look && isTrap(id) ? (rows[`${id}-${look}`] ??= createTrap(id, look)) : id === "rack" && building.hides ? (rows[`rack-${building.hides.count}-${isDry(building)}`] ??= createRack(building.hides.count, isDry(building))) : (shapes[id] ??= buildingModels[id]()), building, id === "pier" ? PIER.deck : id === "cage" && look !== "broken" ? -SUNK : undefined)];
@@ -168,7 +177,7 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
       for (const one of bulbs) one.visible = darkness > 0.35;
       const nearest = [...fires, ...(outdoors ? steady : []), ...bulbs.filter((one) => one.visible)].reduce<Object3D | null>((best, fire) => (!best || distance(fire) < distance(best) ? fire : best), null);
       const flicker = still ? 0 : Math.sin(now * 11) * 0.08 + Math.sin(now * 7.3) * 0.06;
-      for (const fire of fires) fire.scale.set(1 - flicker * 0.5, 1 + flicker, 1 - flicker * 0.5);
+      for (const fire of fires) fire.scale.set(1 - flicker * 0.5, 1 + flicker, 1 - flicker * 0.5).multiplyScalar((fire.userData.low as number | undefined) ?? 1);
       light.intensity = 0;
       if (!nearest) return;
       const dark = Math.max(0.12, darkness);

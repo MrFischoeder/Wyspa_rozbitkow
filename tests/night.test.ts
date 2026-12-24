@@ -216,7 +216,8 @@ describe("ataki na czuwającego", () => {
     expect(Math.abs(awake({ hand: "flashlight", charge: 600, inventory: [{ id: "flashlight", quantity: 1 }] }) - expected(animals.panther.chance * PROTECTION.lightChance))).toBeLessThan(7);
     // Latarka w plecaku nie pomaga.
     expect(Math.abs(awake({ inventory: [{ id: "flashlight", quantity: 1 }] }) - expected(animals.panther.chance))).toBeLessThan(7);
-    expect(awake({ buildings: placed(1, "both") })).toBe(0);
+    // Samo ognisko z patyków zgasłoby przed świtem, a w kamieniach pali się całą noc.
+    expect(awake({ buildings: placed(1, "both").map((one) => (one.id === "campfire" ? { ...one, id: "fireRing" as const } : one)) })).toBe(0);
   });
   it("w dzień, we wnętrzach i na morzu nikt nie atakuje", () => {
     for (const rng of seeds(200)) {

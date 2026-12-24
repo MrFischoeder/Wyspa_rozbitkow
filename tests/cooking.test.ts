@@ -11,7 +11,7 @@ import { countItem } from "../src/game/turn";
 import { eventsOf, game, memoryStore, rejection } from "./helpers";
 
 const slot = (id: ItemId, quantity = 1) => ({ id, quantity });
-const kitchen = [{ id: "kitchen" as const, zone: 0, x: 0, z: 0, turn: 0 }], fire = [{ ...kitchen[0]!, id: "campfire" as const }], here = { x: 1, z: 0 };
+const kitchen = [{ id: "kitchen" as const, zone: 0, x: 0, z: 0, turn: 0 }], fire = [{ ...kitchen[0]!, id: "fireRing" as const }], here = { x: 1, z: 0 };
 const camp = (inventory: { id: ItemId; quantity: number }[], buildings: typeof kitchen | typeof fire = kitchen) => game({ position: here, inventory, buildings });
 
 /** Kilka minut przed świtem i zaraz po nim. */

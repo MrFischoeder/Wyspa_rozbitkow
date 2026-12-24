@@ -327,7 +327,7 @@ test("narzędzia, obóz i powrót do zapisanej gry", async ({ page }, info) => {
   await expect(page.locator("#log")).toContainText("Gotowe: Schronienie", { timeout: 45_000 });
   await expect(page.locator("#panel")).toBeHidden();
   await book(page);
-  await page.getByRole("button", { name: "Zbuduj: Ognisko" }).click();
+  await page.getByRole("button", { name: "Zbuduj: Ognisko", exact: true }).click();
   await expect(page.locator("#log")).toContainText("Gotowe: Ognisko", { timeout: 45_000 });
   await page.waitForTimeout(1500);
   await shot("oboz");
@@ -1300,6 +1300,28 @@ test("pochodnię zapala się patykami, a potem można nią rzucić", async ({ pa
   expect(errors).toEqual([]);
 });
 
+test("ogień dogasa, dokłada się do niego drewna i obkłada go kamieniami", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action"), spot = { x: zoneCenter(0).x + 95, z: zoneCenter(0).z + 128 };
+  const hearth = () => page.evaluate((key) => (JSON.parse(localStorage.getItem(key)!).state as GameState).buildings[0]!, SAVE_KEY);
+  await resume(page, { minute: 600, position: { x: spot.x, z: spot.z }, inventory: [{ id: "stick", quantity: 6 }, { id: "stone", quantity: 6 }, { id: "fish", quantity: 1 }], buildings: [{ id: "campfire", zone: 0, x: spot.x + 1.4, z: spot.z, turn: 0, fuel: 40 }] });
+  await expect(action).toContainText("Dołóż");
+  await action.click();
+  await expect.poll(async () => (await hearth()).fuel ?? 0).toBeGreaterThan(60);
+  // W oknie gotowania widać, na ile starczy drewna, i można wybrać, co dołożyć.
+  await expect(action).toContainText("Ugotuj");
+  await action.click();
+  await expect(page.locator("#panel")).toContainText("Ogień będzie się palił jeszcze");
+  await page.getByRole("button", { name: /Dołóż: Patyk/ }).click();
+  await expect.poll(async () => (await hearth()).fuel ?? 0).toBeGreaterThan(110);
+  await page.screenshot({ path: `test-results/ogien-panel-${info.project.name}.png` });
+  await page.keyboard.press("Escape");
+  await book(page);
+  await page.getByRole("button", { name: "Obóz" }).click();
+  await page.getByRole("button", { name: "Zbuduj: Ognisko w kamieniach" }).click();
+  await expect.poll(async () => (await hearth()).id, { timeout: 45_000 }).toBe("fireRing");
+  expect((await hearth()).cold).toBeUndefined();
+  expect(errors).toEqual([]);
+});
 test("ognisko: układa się je, dokłada podpałkę i dopiero rozpala", async ({ page }, info) => {
   const errors = collectErrors(page), action = page.locator("#action"), cold = () => page.evaluate((key) => (JSON.parse(localStorage.getItem(key)!).state as GameState).buildings[0]?.cold ?? false, SAVE_KEY), spot = { x: zoneCenter(0).x + 95, z: zoneCenter(0).z + 128 };
   await resume(page, { minute: 600, position: { x: spot.x, z: spot.z }, inventory: [{ id: "stick", quantity: 4 }, { id: "shavings", quantity: 1 }], buildings: [{ id: "campfire", zone: 0, x: spot.x, z: spot.z - 1.2, turn: 0, cold: true }] });

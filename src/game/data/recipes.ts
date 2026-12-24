@@ -5,9 +5,9 @@ import type { DefenceId } from "./raid";
 
 /** Stanowiska pracy. Trzeba stać obok, żeby z nich korzystać. */
 export type StationId = "workshop" | "loom" | "tailor" | "kiln" | "collector" | "kitchen" | "dryer" | "rack" | "tripod" | "oven" | "bed" | "well" | "composter" | "forge" | "electrics" | "decorticator" | "refinery" | "solar" | "lamp" | "pump" | "tower" | "radio";
-export type BuildingId = "shelter" | "campfire" | "pier" | StationId | TrapId | DefenceId;
+export type BuildingId = "shelter" | "campfire" | "fireRing" | "spit" | "pier" | StationId | TrapId | DefenceId;
 export type MaterialRecipe = "agaveFiber" | "crankedFiber" | "roller" | "crank" | "scrapedHide" | "thread" | "stick" | "chopSticks" | "splitLog" | "trunkPlank" | "fiber" | "twine" | "rope" | "blade" | "obsidianBlade" | "weave" | "plank" | "canvas" | "sailcloth" | "sealant" | "brick" | "charcoal" | "compost" | "sawnPlank" | "metal" | "nails" | "sheet" | "metalAxe" | "metalPickaxe" | "metalShovel" | "metalSpear" | "strongChest" | "bunk" | "engine" | "fuel" | "wire" | "cable" | "salt" | "jar" | "saw" | "pliers" | "wrench";
-export type RecipeId = MaterialRecipe | "shellBlade" | "carveStick" | "fireSteel" | "tinder" | "bandage" | "poultice" | "salve" | "antidote" | "sledge" | "cot" | "hideJacket" | "pocketVest" | "sandals" | "hideBoots" | "palmBasket" | "bigSack" | "hidePack" | "girderSteel" | "cookedLobster" | "bucket" | "canister" | "woodBarrel" | "metalBarrel" | "castNet" | "axe" | "obsidianKnife" | "obsidianAxe" | "obsidianClub" | "obsidianArrow" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "speargun" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet" | "medkit" | "waterFilter" | "map" | "cookedFish" | "roastMeat" | "boiledWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | BuildingId | Exclude<StoreKind, "girder" | "bundle">;
+export type RecipeId = "skewers" | MaterialRecipe | "shellBlade" | "carveStick" | "fireSteel" | "tinder" | "bandage" | "poultice" | "salve" | "antidote" | "sledge" | "cot" | "hideJacket" | "pocketVest" | "sandals" | "hideBoots" | "palmBasket" | "bigSack" | "hidePack" | "girderSteel" | "cookedLobster" | "bucket" | "canister" | "woodBarrel" | "metalBarrel" | "castNet" | "axe" | "obsidianKnife" | "obsidianAxe" | "obsidianClub" | "obsidianArrow" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "speargun" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet" | "medkit" | "waterFilter" | "map" | "cookedFish" | "roastMeat" | "boiledWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | BuildingId | Exclude<StoreKind, "girder" | "bundle">;
 
 export interface Recipe {
   category: "materials" | "tools" | "building" | "stations" | "storage" | "traps" | "defence" | "medicine" | "food";
@@ -35,6 +35,8 @@ export interface Recipe {
   also?: Partial<Record<ItemId, number>>;
   /** Po zbudowaniu jest zimne i trzeba to rozpalić (`fire.ts`). */
   fire?: true;
+  /** Dobudowuje się do tej budowli, zamiast stawiać nową. */
+  upgrades?: BuildingId;
   /** Przy czym trzeba stać. */
   station?: BuildingId;
   result: { kind: "item"; id: ItemId } | { kind: "building"; id: BuildingId } | { kind: "store"; id: StoreKind };
@@ -43,6 +45,8 @@ export interface Recipe {
 export const buildings: Record<BuildingId, { name: string; icon: string; /** Ile może stać w jednym obozie, gdy więcej niż jedno. */ many?: number }> = {
   shelter: { name: "Schronienie", icon: "⛺" },
   campfire: { name: "Ognisko", icon: "🔥" },
+  fireRing: { name: "Ognisko w kamieniach", icon: "🔥" },
+  spit: { name: "Ruszt nad ogniem", icon: "🍢" },
   pier: { name: "Pomost", icon: "🚣", many: 24 },
   workshop: { name: "Warsztat", icon: "🧰" },
   loom: { name: "Krosno", icon: "🧶" },
@@ -107,7 +111,7 @@ export const recipes: Record<RecipeId, Recipe> = {
   nails: { category: "materials", purpose: "Na wzmocnioną skrzynię i łóżko.", work: 18, requirements: { metal: 1 }, count: 6, tools: ["hammer"], station: "workshop", result: { kind: "item", id: "nails" } },
   sheet: { category: "materials", purpose: "Można ją też odkręcić z wraku.", work: 36, requirements: { metal: 2 }, tools: ["hammer", "pliers"], station: "forge", result: { kind: "item", id: "sheet" } },
   wire: { category: "materials", purpose: "Przewody są też przy wrakach.", work: 27, requirements: { metal: 1, resin: 1 }, count: 3, tools: ["pliers"], station: "workshop", result: { kind: "item", id: "wire" } },
-  salt: { category: "materials", purpose: "Odparowana woda morska. Tylko na heksie z brzegiem.", work: 24, requirements: { stick: 2 }, count: 3, tools: ["pot"], station: "campfire", sea: true, result: { kind: "item", id: "salt" } },
+  salt: { category: "materials", purpose: "Odparowana woda morska. Tylko na heksie z brzegiem.", work: 24, requirements: { stick: 2 }, count: 3, tools: ["pot"], station: "fireRing", sea: true, result: { kind: "item", id: "salt" } },
   jar: { category: "materials", purpose: "Na przetwory, które się nie psują.", work: 30, requirements: { clay: 2, stick: 1 }, count: 3, station: "kiln", result: { kind: "item", id: "jar" } },
   cable: { category: "materials", purpose: "Łączy antenę na maszcie z radiostacją.", work: 36, requirements: { wire: 3, tar: 1 }, or: [{ wire: 3, resin: 2 }], tools: ["pliers"], station: "workshop", result: { kind: "item", id: "cable" } },
   fuel: { category: "materials", purpose: "Ropa sączy się z ziemi na bagnach, na sawannie Wyspy Fortów i w górach.", work: 54, requirements: { crude: 3, charcoal: 1, canister: 2 }, count: 2, station: "refinery", result: { kind: "item", id: "fuel" } },
@@ -148,7 +152,7 @@ export const recipes: Record<RecipeId, Recipe> = {
   // Leki: im więcej pracy, tym mocniejszy.
   bandage: { category: "medicine", purpose: "Zatrzymuje krwawienie po głębokiej ranie i leczy 8 punktów.", work: 18, requirements: { agaveFiber: 3 }, or: [{ canvas: 1 }], tools: ["knife"], count: 2, result: { kind: "item", id: "bandage" } },
   poultice: { category: "medicine", purpose: "Zatrzymuje krwawienie i leczy 16 punktów. Aloes rośnie na plażach i zboczach.", work: 22, requirements: { aloe: 2, leaf: 1 }, tools: ["knife"], result: { kind: "item", id: "poultice" } },
-  salve: { category: "medicine", purpose: "Aloes z żywicą. Zatrzymuje krwawienie i leczy 28 punktów.", work: 36, requirements: { aloe: 4, resin: 1 }, tools: ["pot"], station: "campfire", count: 2, result: { kind: "item", id: "salve" } },
+  salve: { category: "medicine", purpose: "Aloes z żywicą. Zatrzymuje krwawienie i leczy 28 punktów.", work: 36, requirements: { aloe: 4, resin: 1 }, tools: ["pot"], station: "fireRing", count: 2, result: { kind: "item", id: "salve" } },
   antidote: { category: "medicine", purpose: "Zatrzymuje jad węży i pająków. Guako rośnie w dżungli.", work: 27, requirements: { guaco: 2, water: 1 }, station: "campfire", result: { kind: "item", id: "antidote" } },
   medkit: { category: "medicine", purpose: "Leczy 40 punktów zdrowia, zatrzymuje krwawienie i jad.", work: 36, requirements: { canvas: 2, resin: 1 }, tools: ["knife"], station: "workshop", result: { kind: "item", id: "medkit" } },
   waterFilter: { category: "tools", purpose: "Czysta woda prosto ze zbiornika, bez gotowania.", work: 36, requirements: { canvas: 2, charcoal: 2, bamboo: 1 }, tools: ["knife"], station: "workshop", result: { kind: "item", id: "waterFilter" } },
@@ -169,7 +173,9 @@ export const recipes: Record<RecipeId, Recipe> = {
   harpoon: { category: "tools", purpose: "Broni przed rekinami i mureną, także pod wodą.", work: 45, requirements: { stick: 3, rope: 2, obsidian: 1 }, or: [{ stick: 3, rope: 2, metal: 1 }], tools: ["knife"], result: { kind: "item", id: "harpoon" } },
   snorkel: { category: "tools", purpose: "Pod wodą oddychasz przez nią do 3 metrów głębokości. Dobra na początek nurkowania.", work: 30, requirements: { stick: 1, shell: 2, tar: 1 }, or: [{ bamboo: 1, shell: 2, resin: 1 }], tools: ["knife"], result: { kind: "item", id: "snorkel" } },
   shelter: { category: "building", purpose: "Lepszy sen i ochrona przed burzą. Zwierzęta atakują rzadziej i słabiej.", work: 58, requirements: { stick: 6, leaf: 8, rope: 2 }, or: [{ bamboo: 5, leaf: 8, rope: 2 }], tools: ["knife", "hammer"], result: { kind: "building", id: "shelter" } },
-  campfire: { category: "building", purpose: "Ułóż je z patyków i kamieni, a potem rozpal podpałką. Odstrasza nocne zwierzęta i pozwala gotować. Razem ze schronieniem daje pełne bezpieczeństwo.", work: 36, requirements: { stick: 4, stone: 6 }, fire: true, result: { kind: "building", id: "campfire" } },
+  campfire: { category: "building", purpose: "Ułóż patyki, a potem rozpal je podpałką. Upieczesz nad nim rybę i warzywa. Trzeba dokładać drewna, bo zgaśnie. Odstrasza nocne zwierzęta, a razem ze schronieniem daje pełne bezpieczeństwo.", work: 18, requirements: { stick: 5 }, fire: true, result: { kind: "building", id: "campfire" } },
+  fireRing: { category: "building", purpose: "Obkładasz ognisko kamieniami. Drewno starcza prawie dwa razy dłużej, a na kamieniach można postawić garnek: gotować wodę, sól, maść i homara.", work: 18, requirements: { stone: 6 }, upgrades: "campfire", result: { kind: "building", id: "fireRing" } },
+  spit: { category: "building", purpose: "Dwa stojaki i kij nad ogniskiem w kamieniach. Upieczesz na nim mięso i szaszłyki.", work: 22, requirements: { stick: 3, twine: 1 }, upgrades: "fireRing", result: { kind: "building", id: "spit" } },
   pier: { category: "building", purpose: "Odcinek pomostu od plaży w głąb morza, 3 metry. Następne dostawiasz z jego końca. Przy pomoście cumuje się tratwę i nie trzeba jej spychać z piasku.", work: 45, requirements: { wood: 2, plank: 2, rope: 1 }, or: [{ bamboo: 5, plank: 2, rope: 1 }], tools: ["axe", "hammer"], result: { kind: "building", id: "pier" } },
   workshop: { category: "stations", purpose: "Tu powstaje łopata, apteczka i smoła z żywicy.", work: 63, requirements: { plank: 8, stick: 4, rope: 2 }, tools: ["axe", "hammer"], result: { kind: "building", id: "workshop" } },
   loom: { category: "stations", purpose: "Tka płótno z włókien.", work: 63, requirements: { bamboo: 6, plank: 4, rope: 2 }, tools: ["knife", "hammer"], result: { kind: "building", id: "loom" } },
@@ -217,9 +223,10 @@ export const recipes: Record<RecipeId, Recipe> = {
   watchtower: { category: "defence", purpose: "Wejdziesz na nią po drabinie i postrzelasz z góry z łuku, a nikt cię tam nie dosięgnie. Łodzie widać z niej dwa razy wcześniej, a podczas najazdu ktoś z twoich ludzi strzela z niej z łuku.", work: 90, requirements: { trunk: 4, plank: 6, rope: 4 }, tools: ["axe", "hammer"], result: { kind: "building", id: "watchtower" } },
   bell: { category: "defence", purpose: "Bije, gdy widać łodzie. Słychać go na całej wyspie, także przez sen.", work: 45, requirements: { metal: 2, wood: 2, rope: 1 }, tools: ["hammer"], result: { kind: "building", id: "bell" } },
   cookedFish: { category: "food", purpose: "Syci bardziej niż surowa, leczy i się nie psuje. Nadaje się na zapas.", work: 20, requirements: { fish: 1 }, station: "campfire", result: { kind: "item", id: "cookedFish" } },
-  cookedLobster: { category: "food", purpose: "Syci najlepiej ze wszystkiego, co pieczesz na ognisku.", work: 20, requirements: { lobster: 1 }, station: "campfire", result: { kind: "item", id: "cookedLobster" } },
-  roastMeat: { category: "food", purpose: "Syci dwa razy bardziej niż surowe i się nie psuje.", work: 20, requirements: { meat: 1 }, station: "campfire", result: { kind: "item", id: "roastMeat" } },
-  boiledWater: { category: "food", purpose: "Poi dwa razy lepiej niż surowa.", work: 9, requirements: { rawWater: 1 }, tools: ["pot"], station: "campfire", result: { kind: "item", id: "water" } },
+  cookedLobster: { category: "food", purpose: "Syci najlepiej ze wszystkiego, co robisz przy ognisku.", work: 20, requirements: { lobster: 1 }, station: "fireRing", result: { kind: "item", id: "cookedLobster" } },
+  roastMeat: { category: "food", purpose: "Syci dwa razy bardziej niż surowe i się nie psuje.", work: 20, requirements: { meat: 1 }, station: "spit", result: { kind: "item", id: "roastMeat" } },
+  skewers: { category: "food", purpose: "Mięso z warzywem albo owocem. Z jednego kawałka mięsa są dwie porcje.", work: 24, requirements: { meat: 1, sweetPotato: 1 }, or: [{ meat: 1, corn: 1 }, { meat: 1, pineapple: 1 }], count: 2, station: "spit", result: { kind: "item", id: "skewers" } },
+  boiledWater: { category: "food", purpose: "Poi dwa razy lepiej niż surowa.", work: 9, requirements: { rawWater: 1 }, tools: ["pot"], station: "fireRing", result: { kind: "item", id: "water" } },
   smokedFish: { category: "food", purpose: "Syci najbardziej i się nie psuje.", work: 27, requirements: { fish: 1, stick: 1 }, tools: ["knife"], station: "oven", result: { kind: "item", id: "smokedFish" } },
   smokedMeat: { category: "food", purpose: "Mięso na długą drogę. Nie psuje się.", work: 40, requirements: { meat: 2, stick: 2 }, count: 2, tools: ["knife"], station: "oven", result: { kind: "item", id: "smokedMeat" } },
   cornBread: { category: "food", purpose: "Chleb z kukurydzy, który się nie psuje.", work: 36, requirements: { corn: 2, water: 1 }, or: [{ corn: 2, rawWater: 1 }], count: 3, station: "oven", result: { kind: "item", id: "cornBread" } },

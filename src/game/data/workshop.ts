@@ -80,11 +80,11 @@ export function wholeShelf({ name, wares }: Shelf): readonly Listed[] {
 
 /** Co trzeba mieć, żeby kilka razy zrobić rzecz z tej receptury. */
 export function kitOf(id: RecipeId, times = 3): { slots: { id: ItemId; quantity: number }[]; heavy: ItemId[]; station: BuildingId | null; girders: number } {
-  const { requirements, tools = [], station, girders = 0 } = recipes[id], needs = Object.entries(requirements) as [ItemId, number][];
+  const { requirements, tools = [], station, upgrades, girders = 0 } = recipes[id], needs = Object.entries(requirements) as [ItemId, number][];
   return {
     slots: [...tools.flatMap((tool) => slotsOf(tool, 1)), ...needs.filter(([need]) => !items[need].heavy).flatMap(([need, quantity]) => slotsOf(need, quantity * times))],
     heavy: needs.filter(([need]) => items[need].heavy).flatMap(([need, quantity]) => Array.from({ length: quantity * times }, () => need)),
-    station: station ?? null, girders,
+    station: station ?? upgrades ?? null, girders,
   };
 }
 /** Podzielone na stosy takiej wielkości, jaka mieści się w jednym miejscu. */

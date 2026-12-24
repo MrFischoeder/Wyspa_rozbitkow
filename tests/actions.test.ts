@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { consume, craft, drink, drop, enterZone, gather, stepOn, wait, walk } from "../src/game/actions";
 import { isAdjacent, neighborOf, sides, zoneCenter, zones, zoneUnder } from "../src/game/data/zones";
 import { newGame } from "../src/game/state";
-import { SLOTS } from "../src/game/data/balance";
+import { HEARTH, SLOTS } from "../src/game/data/balance";
 import { gatherNodes } from "../src/game/data/nodes";
 import { recipes } from "../src/game/data/recipes";
 import { countItem, jobSeconds } from "../src/game/turn";
@@ -144,12 +144,12 @@ describe("crafting", () => {
   });
   it("budowlę stawia się raz i nie zajmuje ona ekwipunku", () => {
     const first = craft(game({ inventory: [{ id: "stick", quantity: 10 }, { id: "stone", quantity: 13 }, { id: "leaf", quantity: 5 }] }), "campfire");
-    expect(first.state.buildings).toEqual([{ id: "campfire", zone: 0, x: 0, z: 0, turn: 0, cold: true }]);
+    expect(first.state.buildings).toEqual([{ id: "campfire", zone: 0, x: 0, z: 0, turn: 0, cold: true, fuel: HEARTH.start }]);
     expect(first.state.inventory).toHaveLength(3);
     expect(rejection(craft(first.state, "campfire"))).toBe("alreadyBuilt");
     // Dalej od pierwszego można założyć drugi obóz.
     const second = craft({ ...first.state, position: { x: 50, z: 0 } }, "campfire", { x: 52, z: 1, turn: 2 });
-    expect(second.state.buildings[1]).toEqual({ id: "campfire", zone: 0, x: 52, z: 1, turn: 2, cold: true });
+    expect(second.state.buildings[1]).toEqual({ id: "campfire", zone: 0, x: 52, z: 1, turn: 2, cold: true, fuel: HEARTH.start });
   });
   it("rybę gotuje się tylko przy zbudowanym ognisku", () => {
     const inventory = [{ id: "fish" as const, quantity: 1 }];

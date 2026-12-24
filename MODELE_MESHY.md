@@ -80,6 +80,7 @@ Postać rozbitka to jedyny model na szkielecie i z teksturą. Jego limity są w 
 | Rzecz | Najwięcej trójkątów |
 |---|---|
 | Źdźbło, kamyk, konar | 10-25 |
+| Płomień | 170 |
 | Kępka trawy | 20 |
 | Skała, kawałek skały | 40 |
 | Drzewo bez konarów | 110 |

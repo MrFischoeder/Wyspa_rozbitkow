@@ -22,6 +22,8 @@ import { emptyBed } from "../game/garden";
 import { zoneAt, zoneCenter, biomes, zones, type BiomeId } from "../game/data/zones";
 import { POWER, SEA } from "../game/data/balance";
 import { hasEngine, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
+import { burnsFor, fits, logs, type Log } from "../game/hearth";
+import { hoursOf } from "./hud";
 import { COOKING, cookProblem, dishOf, pantry } from "../game/cooking";
 import { stores } from "../game/data/stores";
 import { towedTraits } from "../game/towing";
@@ -67,6 +69,9 @@ export interface PanelActions {
   joinRafts(): void;
   /** Stawia wybrane składniki na ogniu. */
   cook(pot: readonly ItemId[]): void;
+  /** Ogień obok gracza: numer budowli albo -1. */
+  hearth(): number;
+  feed(log: Log): void;
   repairProblem(): Rejection | null;
   packFood(id: ItemId): void;
   packProblem(id: ItemId): Rejection | null;
@@ -493,6 +498,11 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       one.setAttribute("aria-label", `${label}: ${items[id].name}`);
       return one;
     };
+    const near = s.buildings[actions.hearth()];
+    if (near) {
+      body.append(make("h3", "", `🔥 ${buildings[near.id].name}`), make("p", "lead", near.cold ? `Ogień się nie pali. Drewna jest na ${hoursOf(burnsFor(near))}.` : `Ogień będzie się palił jeszcze ${hoursOf(burnsFor(near))}.`));
+      body.append(make("div", "groups", ...logs.map((log) => { const one = button(`log-${log}`, `${items[log].icon} Dołóż: ${items[log].name} (${countOwned(s, log)})`, () => actions.feed(log)); one.disabled = !fits(near, log) || countOwned(s, log) < 1; return one; })));
+    }
     const dish = dishOf(pot), known = dish && knows(s, dish.id), problem = cookProblem(s, pot);
     body.append(make("h3", "", `🍲 Na ogniu ${pot.length}/${COOKING.pot}`));
     body.append(pot.length ? make("div", "tiles pot", ...pot.map((id, i) => tile(`pot-${i}`, id, 1, "Wyjmij z garnka", () => pot.splice(i, 1)))) : make("p", "lead", "Dotknij składników, które chcesz ugotować. Jedna rzecz się upiecze, a z kilku wyjdzie danie."));
@@ -580,10 +590,10 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     body.append(make("h3", "", "Sprzedaj"), make("p", "lead", goods.length ? `Osada ma dziś jeszcze ${purseOf(s)} 🪙.` : "Kupią od ciebie dobre jedzenie, skóry, płótno, metal i apteczki."));
     for (const id of goods) body.append(row(items[id].icon, `${items[id].name} × ${countItem(s, id)}`, `Dostaniesz ${wanted[id]} 🪙`, [], [button(`sell-${id}`, "Sprzedaj", () => actions.sell(id), actions.sellProblem(id))]));
   };
-  const jobs: readonly [Trade, string][] = [["garden", "🌱 Ogród"], ["traps", "🪤 Pułapki"], ["wood", "🪓 Drewno"], ["cook", "🍲 Kuchnia"], ["craft", "🛠️ Warsztat"]];
+  const jobs: readonly [Trade, string][] = [["garden", "🌱 Ogród"], ["traps", "🪤 Pułapki"], ["wood", "🪓 Drewno"], ["cook", "🍲 Kuchnia"], ["fire", "🔥 Ogień"], ["craft", "🛠️ Warsztat"]];
   const idles: Record<Idle, string> = {
     noBeds: "Nie ma tu żadnej grządki.", noSeeds: "Brakuje sadzonek. Włóż do spichlerza bataty, kukurydzę albo ananasy.", noTraps: "Nie ma pułapek w pobliżu.", noWoodshed: "Nie ma gdzie odkładać drewna. Zbuduj składzik.", full: "Nie ma już miejsca w spichlerzu albo w składziku.",
-    noFire: "Potrzebuje ogniska, trójnogu albo kuchni.", nothingToCook: "W spichlerzu nie ma nic do ugotowania.", noOrder: "Czeka, aż powiesz, co robić.", noStation: "Brakuje w bazie stanowiska do tej pracy.", noMaterials: "Brakuje materiałów w składziku i w spichlerzu.", enough: "Zapas jest już pełny.",
+    noFire: "Nie ma się przy czym gotować: ogień zgasł albo nie ma ogniska. Ktoś może go pilnować.", noHearth: "Nie ma tu żadnego ogniska.", noFuel: "Brakuje drewna do ognia. Włóż patyki do składziku albo do spichlerza.", nothingToCook: "W spichlerzu nie ma nic do ugotowania.", noOrder: "Czeka, aż powiesz, co robić.", noStation: "Brakuje w bazie stanowiska do tej pracy.", noMaterials: "Brakuje materiałów w składziku i w spichlerzu.", enough: "Zapas jest już pełny.",
   };
   /** Ludzie w bazie: kto co robi, czego brakuje i co dziś powstało. */
   const drawCrew = (s: GameState) => {
