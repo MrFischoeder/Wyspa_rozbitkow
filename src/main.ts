@@ -1727,9 +1727,14 @@ function start(): void {
     if (e.code === "KeyQ") takeAim(!aiming);
     if (e.code === "Escape") takeAim(false);
     if (aiming && (e.code === "KeyE" || e.code === "Space")) pullSince = performance.now() / 1000;
-    if (e.code === "ShiftLeft" || e.code === "ShiftRight") { shift = true; if (herd?.hunters()) evadeNow(); }
     if (e.code === "Space" && !aiming && !under && canSneak()) leapNow();
     if (e.code === "KeyF" && foe && !busy) fight(foe, true);
+  });
+  // Shift działa też wtedy, gdy ostatnio kliknięty był przycisk.
+  window.addEventListener("keydown", (e) => {
+    if (e.repeat || (e.code !== "ShiftLeft" && e.code !== "ShiftRight") || resting()) return;
+    shift = true;
+    if (herd?.hunters()) evadeNow();
   });
   window.addEventListener("keyup", (e) => { if (e.code === "ShiftLeft" || e.code === "ShiftRight") shift = false; });
   window.addEventListener("blur", () => { shift = false; });
