@@ -110,6 +110,8 @@ export type GameEvent =
   | { type: "trapSprung"; trap: TrapId; prey: PreyId }
   | { type: "trapBaited"; trap: TrapId; bait: ItemId }
   | { type: "trapMended"; trap: TrapId }
+  /** Zrobiona rzecz nie zmieściła się w plecaku i leży przed graczem. */
+  | { type: "laidAtFeet"; itemId: ItemId; quantity: number }
   | { type: "itemDropped"; itemId: ItemId; quantity: number; /** Wpadło do wody. */ lost?: true }
   | { type: "consumed"; itemId: ItemId }
   | { type: "milestoneReached"; id: MilestoneId }

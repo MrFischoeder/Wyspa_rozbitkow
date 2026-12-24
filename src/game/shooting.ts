@@ -3,6 +3,7 @@ import { HANDS, LIGHT } from "./data/balance";
 import type { HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
 import { shooterFor, shooters, SHOOTING, upgraded, type Shooter } from "./data/ranged";
+import { waters } from "./data/liquids";
 import { placeKey, type Dropped, type GameState } from "./state";
 import { addItem, bagRoom, countItem, put, removeItem, takeTurn, useTool, type TurnResult } from "./turn";
 
@@ -72,6 +73,25 @@ export function layDown({ state }: TurnResult, one: Dropped, apart = false): boo
   if (pile >= 0) { state.dropped = state.dropped.map((o, i) => (i === pile ? { ...o, quantity: o.quantity! + quantity } : o)); return true; }
   if (loose >= SHOOTING.laid) return false;
   state.dropped = [...state.dropped, { ...one, quantity }];
+  return true;
+}
+/** Miejsce pod nogami, które podaje świat, bo zasady nie znają wysokości ziemi. */
+export interface Feet { x: number; y: number; z: number }
+/**
+ * Oddaje zrobioną rzecz: do plecaka, a czego nie zmieści, to kładzie przed graczem, więc robota nigdy się nie marnuje.
+ * Zwraca false, gdy nie ma gdzie położyć: w wodzie, na tratwie, gdy na ziemi leży już za dużo, albo gdy to woda, która potrzebuje naczynia.
+ */
+export function handOver(turn: TurnResult, itemId: ItemId, quantity: number, feet?: Feet, wear?: number): boolean {
+  const { state } = turn, fits = Math.min(quantity, bagRoom(state, itemId)), left = quantity - fits;
+  if (fits > 0) {
+    addItem(turn, itemId, fits);
+    if (wear !== undefined) state.inventory.filter(({ id }) => id === itemId).at(-1)!.wear = wear;
+  }
+  if (left <= 0) return true;
+  if (state.sailing !== null || state.swimming || state.dive || !state.position || waters.includes(itemId)) return false;
+  const { x, y, z } = feet ?? { ...state.position, y: 0 }, single = items[itemId].stack === 1;
+  for (let i = 0; i < (single ? left : 1); i++) if (!layDown(turn, { itemId, site: state.site, x: x + i * 0.35, y, z, quantity: single ? 1 : left, ...(wear !== undefined && { wear }) })) return false;
+  turn.events.push({ type: "laidAtFeet", itemId, quantity: left });
   return true;
 }
 /** Najbliższa rzecz położona na ziemi, którą gracz może podnieść przyciskiem. */

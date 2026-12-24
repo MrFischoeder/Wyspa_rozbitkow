@@ -1,6 +1,6 @@
 import { lightInDark } from "./fire";
 import { cure } from "./ailments";
-import { layDown } from "./shooting";
+import { layDown, handOver, type Feet } from "./shooting";
 import { granaryOf } from "./crew";
 import { isTribal } from "./data/tribe";
 import { isHeavy } from "./armour";
@@ -291,7 +291,7 @@ export type Spot = Omit<Place, "zone">;
 export const placeFor = (state: GameState, spot?: Spot): Place => ({ zone: state.zone, turn: 0, x: state.position?.x ?? 0, z: state.position?.z ?? 0, ...spot });
 
 /** Robi rzecz razem z brakującymi półproduktami. `times` to liczba powtórzeń, tylko dla materiałów. */
-export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times = 1, set?: number): TurnResult {
+export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times = 1, set?: number, feet?: Feet): TurnResult {
   const plan = planCraft(state, recipeId, times, set);
   return takeTurn(state, { work: plan.work }, (turn) => {
     if (!knows(state, recipeId)) return "unknownRecipe";
@@ -315,8 +315,8 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
     for (const step of plan.steps) for (const tool of recipes[step.id].tools ?? []) wear.set(tool, (wear.get(tool) ?? 0) + Math.ceil(craftWear(tool, step.times) * (recipes[step.id].ease ?? 1)));
     for (const [tool, points] of wear) useTool(turn, tool, points);
     // Przy struganiu patyka zostają wióry.
-    for (const { id, times: done } of plan.steps) for (const [left, quantity] of needsList(recipes[id].also ?? {})) stow(turn, left, quantity * done);
-    for (const [id, quantity] of needsList(plan.spare)) if (stow(turn, id, quantity) < quantity) return "inventoryFull";
+    for (const { id, times: done } of plan.steps) for (const [left, quantity] of needsList(recipes[id].also ?? {})) { const kept = stow(turn, left, quantity * done); if (kept < quantity * done) handOver(turn, left, quantity * done - kept, feet); }
+    for (const [id, quantity] of needsList(plan.spare)) { const kept = stow(turn, id, quantity); if (kept < quantity && !handOver(turn, id, quantity - kept, feet)) return "inventoryFull"; }
     turn.state.stores = turn.state.stores.filter((_, index) => !steel.includes(index));
     if (result.kind === "building" && upgrades) {
       // Dobudowuje się do tego, co już stoi, więc ogień może się dalej palić.
@@ -330,9 +330,8 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
       turn.state.stores.push({ kind: result.id, items: [], ...placeFor(state, spot) });
       turn.events.push({ type: "storeBuilt", kind: result.id });
     } else {
-      if (!addItem(turn, result.id, count * times)) return "inventoryFull";
+      if (!handOver(turn, result.id, count * times, feet, spare)) return "inventoryFull";
       if (result.id === "water" && spills(state, turn.state)) return "needsVessel";
-      if (spare !== undefined) turn.state.inventory.filter((slot) => slot.id === result.id).at(-1)!.wear = spare;
       turn.events.push({ type: "itemCrafted", itemId: result.id, quantity: count * times });
     }
     turn.state.stats.itemsCrafted++;

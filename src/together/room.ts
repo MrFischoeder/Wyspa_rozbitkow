@@ -131,7 +131,7 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
         };
         const at = place();
         if (at === null) return void one.send?.({ t: "cramped" });
-        return begin(one, result.kind === "item" ? "Pracujesz…" : "Budujesz…", planCraft(now(), recipe).work, result.kind === "item" ? null : "hammer", at ?? { x: here().x + way.x, z: here().z + way.z }, () => craft(now(), recipe, place() ?? undefined));
+        return begin(one, result.kind === "item" ? "Pracujesz…" : "Budujesz…", planCraft(now(), recipe).work, result.kind === "item" ? null : "hammer", at ?? { x: here().x + way.x, z: here().z + way.z }, () => craft(now(), recipe, place() ?? undefined, 1, undefined, { ...here(), y: isle.walker.footing(here()) }));
       }
       case "light": {
         const hearth = common().buildings[wish.index], source = fireSource(now());

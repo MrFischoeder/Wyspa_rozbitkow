@@ -94,6 +94,10 @@ body:has(#bed:not([hidden])) :is(#stick, #action, #aim, #haul, #stroll, #split, 
 @keyframes lower-lid { 0%, 12%, 27%, 48%, 74% { transform: none; } 19% { transform: translateY(26%); } 36%, 41% { transform: translateY(52%); } 58%, 68% { transform: translateY(78%); } 86%, 100% { transform: translateY(104%); } }
 @keyframes focus { 0%, 25% { backdrop-filter: blur(14px) saturate(0.3); } 50% { backdrop-filter: blur(8px) saturate(0.55); } 75% { backdrop-filter: blur(3px) saturate(0.8); } 100% { backdrop-filter: blur(0) saturate(1); } }
 @media (prefers-reduced-motion: reduce) { #eyes { display: none; } }
+/* Pierwsze myśli rozbitka po przebudzeniu. Nie zasłaniają przycisków i nie łapią dotknięć. */
+#thoughts { position: fixed; left: 50%; top: 36%; width: min(88vw, 560px); margin: 0; transform: translate(-50%, -50%); pointer-events: none; text-align: center;
+  font-family: var(--brush); font-size: 1.7rem; line-height: 1.3; color: var(--cream); text-shadow: var(--hang); opacity: 0; transition: opacity 0.6s; }
+#thoughts.on { opacity: 1; }
 /* Nim gracz wybierze zasadę i wstanie, na ekranie nie ma nic poza wyspą. */
 body.waking #sleep, body.waking #bag-open, body.waking #notice, body.waking #stick, body.waking #action { visibility: hidden; }
 

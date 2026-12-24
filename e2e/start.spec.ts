@@ -1837,6 +1837,12 @@ test("nowa gra pyta o postać i zasadę śmierci, a rozbitek budzi się na plaż
   await page.screenshot({ path: `test-results/zasada-${info.project.name}.png` });
   await page.getByRole("button", { name: "Kolejny rozbitek" }).click();
   await expect(body).toHaveClass(/waking/);
+  await expect(page.locator("#thoughts")).toContainText("gdzie ja jestem", { timeout: 30_000 });
+  await expect(page.locator("#thoughts")).toContainText("Statek się rozbił", { timeout: 30_000 });
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `test-results/mysli-${info.project.name}.png` });
+  await expect(page.locator("#thoughts")).toContainText("radio na statku", { timeout: 30_000 });
+  await expect(page.locator("#thoughts")).toBeHidden({ timeout: 30_000 });
   await expect(body).not.toHaveClass(/waking/, { timeout: 30_000 });
   await expect(page.locator("#bag-open")).toBeVisible();
   await expect(page.locator("#eyes")).toBeHidden({ timeout: 30_000 });
@@ -2478,5 +2484,18 @@ test("wyrzucanie: ze stosu wybiera się, ile sztuk zostawić na ziemi", async ({
   for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
   await key("toss-go").click();
   await carries(page, "scrap", 7);
+  expect(errors).toEqual([]);
+});
+
+test("pełny plecak: zrobiona siekiera leży przed graczem i da się ją podnieść", async ({ page }, info) => {
+  const errors = collectErrors(page), junk = Array.from({ length: 9 }, (_, i) => ({ id: i ? ("engine" as const) : ("knife" as const), quantity: 1 }));
+  await resume(page, { inventory: [{ id: "stick", quantity: 9 }, { id: "stone", quantity: 9 }, { id: "twine", quantity: 9 }, ...junk] });
+  await book(page);
+  await page.getByRole("button", { name: "Zrób: Siekiera" }).click();
+  await expect(page.locator("#log")).toContainText("leży przed tobą: Siekiera", { timeout: 60_000 });
+  await expect(page.locator("body")).toHaveAttribute("data-laid", /axe:1/);
+  if (await page.locator("#panel-close").isVisible()) await page.locator("#panel-close").click();
+  await expect(page.locator("#action")).toContainText("Podnieś");
+  await page.screenshot({ path: `test-results/pelny-plecak-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });

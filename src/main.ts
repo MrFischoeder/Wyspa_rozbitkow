@@ -774,11 +774,11 @@ function start(): void {
       // Wejście jest zwrócone do gracza.
       spot = pier || (made.kind === "building" && isFence(made.id)) ? (found as Omit<Place, "zone">) : { ...found, turn: Math.atan2(player.x - found.x, player.z - found.z) };
     }
-    const wasOpen = panel.isOpen(), way = inFront(), result = await toil(made.kind !== "item" ? "Budujesz…" : category === "food" ? "Gotujesz…" : "Pracujesz…", effort, () => craft(state, id, spot, times, set), spot ?? (id === "crankedFiber" ? state.buildings.filter((one) => one.id === "decorticator").sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined) ?? { x: player.x + way.x, z: player.z + way.z }, craftJob(id));
+    const wasOpen = panel.isOpen(), way = inFront(), result = await toil(made.kind !== "item" ? "Budujesz…" : category === "food" ? "Gotujesz…" : "Pracujesz…", effort, () => craft(state, id, spot, times, set, dropSpot()), spot ?? (id === "crankedFiber" ? state.buildings.filter((one) => one.id === "decorticator").sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined) ?? { x: player.x + way.x, z: player.z + way.z }, craftJob(id));
     if (!result) return;
     apply(result);
     // Nowe narzędzie albo broń od razu ląduje w pustej ręce.
-    if (made.kind === "item" && state.hand === null && !state.carrying && typeof items[made.id].hold === "number" && items[made.id].category === "tool") apply(hold(state, made.id));
+    if (made.kind === "item" && state.hand === null && !state.carrying && typeof items[made.id].hold === "number" && items[made.id].category === "tool" && countItem(state, made.id) > 0) apply(hold(state, made.id));
     // Kto robi coś z panelu, zwykle chce zrobić więcej.
     if (!spot && wasOpen && state.status === "playing") panel.open();
     if (!spot) return;
@@ -1537,7 +1537,7 @@ function start(): void {
     const quality = verdict(stove.now), { pot } = stove;
     if (!quality) return hud.say("Jeszcze surowe. Poczekaj chwilę.");
     stopCooking();
-    apply(cook(state, pot, quality));
+    apply(cook(state, pot, quality, dropSpot()));
   }
   for (const [name, from, to] of [["ready", COOKING.ready, COOKING.burnt], ["best", ...COOKING.best], ["burnt", COOKING.burnt, STOVE_END]] as const) Object.assign(document.querySelector<HTMLElement>(`#stove-bar .${name}`)!.style, { left: `${(from! / STOVE_END) * 100}%`, width: `${((to! - from!) / STOVE_END) * 100}%` });
   element("angling-stop").addEventListener("click", stopFishing);
@@ -2225,7 +2225,7 @@ function start(): void {
   toGoals.addEventListener("click", () => { if (busy) return; endHint(); panel.open("journal"); });
   /** Najpierw sterowanie, dopóki gracz nie zrobi kilku kroków, a potem pierwszy cel. */
   const stepHint = (dt: number, went: boolean) => {
-    if (explained) return;
+    if (explained || !element("thoughts").hidden) return;
     hinted += dt;
     if (!told && (went || hinted > HINTS.controls)) {
       const goal = nextGoal(state);
@@ -2510,7 +2510,22 @@ function start(): void {
     sheet.hidden = false;
   });
   /** Nowy rozbitek leży na plaży, tam gdzie wyrzuciło go morze. Otwiera oczy i wstaje. */
+  /** Pierwsze myśli rozbitka. Kolejny rozbitek po śmierci poprzednika już ich nie ma. */
+  async function think(): Promise<void> {
+    const line = element("thoughts");
+    line.hidden = false;
+    await pause(1300);
+    for (const text of ["Och… gdzie ja jestem?", "Statek się rozbił… To jakaś wyspa.", "Muszę znaleźć drogę do domu.", "Mam nadzieję, że radio na statku jeszcze działa."]) {
+      line.textContent = text;
+      line.classList.add("on");
+      await pause(2700);
+      line.classList.remove("on");
+      await pause(600);
+    }
+    line.hidden = true;
+  }
   async function wakeUp(): Promise<void> {
+    if (!state.heirs) void think();
     const eyes = element("eyes");
     eyes.hidden = false;
     // Powieki są jeszcze zamknięte, więc widok może przejść z zewnątrz do oczu rozbitka.

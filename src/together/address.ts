@@ -1,5 +1,5 @@
-/** Adres serwera wspólnej wyspy. Pusty oznacza, że serwer jeszcze nie działa. */
-const SERVER = "";
+/** Adres serwera wspólnej wyspy na render.com. Pusty oznacza, że serwer nie działa. */
+const SERVER = "wss://wyspa-rozbitkow.onrender.com";
 
 /** Do prób na jednym komputerze: ?serwer=ws://localhost:4180. Innych adresów strona nie przyjmuje. */
 export function serverAddress(params: URLSearchParams): string {

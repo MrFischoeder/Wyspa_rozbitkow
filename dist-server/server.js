@@ -13316,6 +13316,38 @@ function layDown({ state }, one, apart = false) {
 	}];
 	return true;
 }
+/**
+* Oddaje zrobioną rzecz: do plecaka, a czego nie zmieści, to kładzie przed graczem, więc robota nigdy się nie marnuje.
+* Zwraca false, gdy nie ma gdzie położyć: w wodzie, na tratwie, gdy na ziemi leży już za dużo, albo gdy to woda, która potrzebuje naczynia.
+*/
+function handOver(turn, itemId, quantity, feet, wear) {
+	const { state } = turn, fits = Math.min(quantity, bagRoom(state, itemId)), left = quantity - fits;
+	if (fits > 0) {
+		addItem(turn, itemId, fits);
+		if (wear !== void 0) state.inventory.filter(({ id }) => id === itemId).at(-1).wear = wear;
+	}
+	if (left <= 0) return true;
+	if (state.sailing !== null || state.swimming || state.dive || !state.position || waters.includes(itemId)) return false;
+	const { x, y, z } = feet ?? {
+		...state.position,
+		y: 0
+	}, single = items[itemId].stack === 1;
+	for (let i = 0; i < (single ? left : 1); i++) if (!layDown(turn, {
+		itemId,
+		site: state.site,
+		x: x + i * .35,
+		y,
+		z,
+		quantity: single ? 1 : left,
+		...wear !== void 0 && { wear }
+	})) return false;
+	turn.events.push({
+		type: "laidAtFeet",
+		itemId,
+		quantity: left
+	});
+	return true;
+}
 /** Najbliższa rzecz położona na ziemi, którą gracz może podnieść przyciskiem. */
 function laidNear({ position, dropped, site, sailing, swimming }, y) {
 	if (!position || sailing !== null || swimming) return -1;
@@ -13950,7 +13982,7 @@ var placeFor = (state, spot) => ({
 	...spot
 });
 /** Robi rzecz razem z brakującymi półproduktami. `times` to liczba powtórzeń, tylko dla materiałów. */
-function craft(state, recipeId, spot, times = 1, set) {
+function craft(state, recipeId, spot, times = 1, set, feet) {
 	const plan = planCraft(state, recipeId, times, set);
 	return takeTurn(state, { work: plan.work }, (turn) => {
 		if (!knows$1(state, recipeId)) return "unknownRecipe";
@@ -13972,8 +14004,14 @@ function craft(state, recipeId, spot, times = 1, set) {
 		const wear = /* @__PURE__ */ new Map();
 		for (const step of plan.steps) for (const tool of recipes[step.id].tools ?? []) wear.set(tool, (wear.get(tool) ?? 0) + Math.ceil(craftWear(tool, step.times) * (recipes[step.id].ease ?? 1)));
 		for (const [tool, points] of wear) useTool(turn, tool, points);
-		for (const { id, times: done } of plan.steps) for (const [left, quantity] of needsList(recipes[id].also ?? {})) stow(turn, left, quantity * done);
-		for (const [id, quantity] of needsList(plan.spare)) if (stow(turn, id, quantity) < quantity) return "inventoryFull";
+		for (const { id, times: done } of plan.steps) for (const [left, quantity] of needsList(recipes[id].also ?? {})) {
+			const kept = stow(turn, left, quantity * done);
+			if (kept < quantity * done) handOver(turn, left, quantity * done - kept, feet);
+		}
+		for (const [id, quantity] of needsList(plan.spare)) {
+			const kept = stow(turn, id, quantity);
+			if (kept < quantity && !handOver(turn, id, quantity - kept, feet)) return "inventoryFull";
+		}
 		turn.state.stores = turn.state.stores.filter((_, index) => !steel.includes(index));
 		if (result.kind === "building" && upgrades) {
 			turn.state.buildings[base].id = result.id;
@@ -14010,9 +14048,8 @@ function craft(state, recipeId, spot, times = 1, set) {
 				kind: result.id
 			});
 		} else {
-			if (!addItem(turn, result.id, count * times)) return "inventoryFull";
+			if (!handOver(turn, result.id, count * times, feet, spare)) return "inventoryFull";
 			if (result.id === "water" && spills(state, turn.state)) return "needsVessel";
-			if (spare !== void 0) turn.state.inventory.filter((slot) => slot.id === result.id).at(-1).wear = spare;
 			turn.events.push({
 				type: "itemCrafted",
 				itemId: result.id,
@@ -17871,7 +17908,10 @@ function createRoom(code, seed, newKey) {
 				return begin(one, result.kind === "item" ? "Pracujesz…" : "Budujesz…", planCraft(now(), recipe).work, result.kind === "item" ? null : "hammer", at ?? {
 					x: here().x + way.x,
 					z: here().z + way.z
-				}, () => craft(now(), recipe, place() ?? void 0));
+				}, () => craft(now(), recipe, place() ?? void 0, 1, void 0, {
+					...here(),
+					y: isle.walker.footing(here())
+				}));
 			}
 			case "light": {
 				const hearth = common().buildings[wish.index], source = fireSource(now());

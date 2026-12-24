@@ -196,7 +196,8 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
   if (needsList(need).length === 0 && plan.steps[0] && plan.tools.length === 0) {
     const { id, times } = plan.steps[0], batch = Math.min(AT_ONCE, times);
     const result = toil(craft(state, id, undefined, batch), planCraft(state, id, batch).work);
-    return rejection(result) === "inventoryFull" ? makeRoom(state, tally) : result;
+    // Co się nie zmieściło, leżałoby na ziemi, a bot woli najpierw zrobić miejsce.
+    return rejection(result) === "inventoryFull" || result.events.some(({ type }) => type === "laidAtFeet") ? makeRoom(state, tally) : result;
   }
   // Więcej kokosów, niż trzeba na podróż, tylko zajmuje miejsce na materiały.
   const wanted: NodeKind[] = has("coconut") * items.coconut.restores!.hunger! < provisionsNeeded(state) + 50 ? ["coconut"] : [];

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { pickUp } from "../src/game/shooting";
 import { consume, craft, drink, drop, enterZone, gather, stepOn, wait, walk } from "../src/game/actions";
 import { isAdjacent, neighborOf, sides, zoneCenter, zones, zoneUnder } from "../src/game/data/zones";
 import { newGame } from "../src/game/state";
@@ -134,13 +135,23 @@ describe("crafting", () => {
     expect(rejection(result)).toBe("missingMaterials");
     expect(result.state).toBe(state);
   });
-  it("przy pełnym ekwipunku nie zabiera materiałów (błąd starej wersji)", () => {
+  it("zrobiona rzecz, która nie mieści się w plecaku, leży przed graczem", () => {
     const state = game({
       inventory: [{ id: "stick", quantity: 9 }, { id: "stone", quantity: 9 }, { id: "twine", quantity: 9 }, ...Array.from({ length: SLOTS.pockets - 3 }, () => ({ id: "knife" as const, quantity: 1 }))],
     });
     const result = craft(state, "axe");
-    expect(rejection(result)).toBe("inventoryFull");
-    expect(result.state).toBe(state);
+    expect(rejection(result)).toBeUndefined();
+    expect(eventsOf(result, "laidAtFeet")).toEqual([{ type: "laidAtFeet", itemId: "axe", quantity: 1 }]);
+    expect(result.state.dropped).toMatchObject([{ itemId: "axe", quantity: 1 }]);
+    expect(countItem(result.state, "stick")).toBeLessThan(9);
+    // Wystarczy zrobić miejsce i ją podnieść.
+    const room = drop(result.state, "knife", { x: 3, y: 0, z: 3 }).state;
+    expect(countItem(pickUp(room, 0).state, "axe")).toBe(1);
+    // Miejsce pod nogami podaje świat.
+    expect(craft(state, "axe", undefined, 1, undefined, { x: 5, y: 2, z: 6 }).state.dropped).toMatchObject([{ x: 5, y: 2, z: 6 }]);
+    // W wodzie nie ma gdzie położyć, więc nic się nie dzieje i materiały zostają.
+    const raft = craft({ ...state, swimming: true }, "axe");
+    expect(raft.state.inventory).toEqual(state.inventory);
   });
   it("budowlę stawia się raz i nie zajmuje ona ekwipunku", () => {
     const first = craft(game({ inventory: [{ id: "stick", quantity: 10 }, { id: "stone", quantity: 13 }, { id: "leaf", quantity: 5 }] }), "campfire");

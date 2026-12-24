@@ -1,6 +1,7 @@
 import { isMedicine, items, type ItemId } from "./data/items";
 import { recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { needsList, type Needs } from "./parts";
+import { handOver, type Feet } from "./shooting";
 import type { GameState } from "./state";
 import { addItem, atStation, bagRoom, chance, countOwned, hasTool, spend, spills, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
@@ -44,7 +45,7 @@ export function cookProblem(state: GameState, pot: readonly ItemId[]): Rejection
 }
 
 /** Danie zdjęte z ognia. Nieznana mieszanka daje breję, a przypalone jedzenie ledwo da się zjeść. */
-export function cook(state: GameState, pot: readonly ItemId[], quality: Quality): TurnResult {
+export function cook(state: GameState, pot: readonly ItemId[], quality: Quality, feet?: Feet): TurnResult {
   const dish = dishOf(pot), recipe = dish && recipes[dish.id];
   return takeTurn(state, { work: recipe?.work ?? COOKING.mush }, (turn) => {
     const problem = cookProblem(state, pot);
@@ -52,7 +53,7 @@ export function cook(state: GameState, pot: readonly ItemId[], quality: Quality)
     for (const [id, count] of needsList(dish?.needs ?? tally(pot))) if (!spend(turn, id, count)) return "missingMaterials";
     for (const tool of recipe?.tools ?? []) if (countOwned(turn.state, tool) > 0) useTool(turn, tool, items[tool].wear?.craft ?? 0);
     const made = quality === "burnt" ? "burntMeal" : recipe?.result.kind === "item" ? recipe.result.id : "mush", count = quality === "burnt" ? 1 : recipe?.count ?? 1;
-    if (!addItem(turn, made, count)) return "inventoryFull";
+    if (!handOver(turn, made, count, feet)) return "inventoryFull";
     if (made === "water" && spills(state, turn.state)) return "needsVessel";
     // Woda i breja nie wychodzą lepiej, choćby stały na ogniu idealnie długo.
     const extra = quality === "best" && dish && made !== "water" && (count > 1 || chance(turn, COOKING.luck)) && bagRoom(turn.state, made) > 0 && addItem(turn, made, 1);
