@@ -42,6 +42,8 @@ test.setTimeout(180_000);
 placeIslands(rollLayout(7));
 const field = createLand(7), ocean = createOcean(field);
 const items = scatterField(field, 0), jungleItems = scatterField(field, 1);
+/** Pierwszego dnia pod palmami leżą też liście i kokosy. */
+const lying = [...items, ...findsOn(field, 0, items, { storms: 0, day: 1 })];
 /** Adres testowy liczy miejsce od środka heksu, a świat od środka mapy. */
 const at = (zone: number, { x, z }: { x: number; z: number }) => { const c = zoneCenter(zone); return `&heks=${zone}&x=${x - c.x}&z=${z - c.z}`; };
 
@@ -97,7 +99,7 @@ const sleep = async (page: Page) => {
 test("rąbanie, jedzenie i sen", async ({ page }, info) => {
   const errors = collectErrors(page);
   // Palma, przy której nic innego nie leży bliżej.
-  const walker = createWalker(field, items);
+  const walker = createWalker(field, lying);
   const palm = items.find((o) => o.kind === "palm" && field.shoreAt(o.x, o.z) < 60 && walker.nearest({ x: o.x, z: o.z + 1.6 })?.id === o.id)!;
   await resume(page, { health: 97, position: { x: palm.x, z: palm.z + 1.6 }, inventory: [{ id: "coconut", quantity: 2 }, { id: "wood", quantity: 3 }, { id: "axe", quantity: 1 }] });
   await carries(page, "wood", 3);
@@ -262,7 +264,7 @@ test("noc jest grywalna: zmrok, pochodnia, chodzenie i sen", async ({ page }, in
 });
 
 test("bez staminy trzeba odpocząć przed ciężką pracą", async ({ page }) => {
-  const tree = createWalker(field, items), palm = items.find((o) => o.kind === "palm" && tree.nearest({ x: o.x, z: o.z + 1.6 })?.id === o.id)!;
+  const tree = createWalker(field, lying), palm = items.find((o) => o.kind === "palm" && tree.nearest({ x: o.x, z: o.z + 1.6 })?.id === o.id)!;
   await resume(page, { position: { x: palm.x, z: palm.z + 1.6 }, stamina: 0, inventory: [{ id: "axe", quantity: 1 }] });
   await expect(page.locator("#stamina")).toHaveClass("low");
   await page.locator("#action").click();
@@ -350,7 +352,9 @@ test("narzędzia, obóz i powrót do zapisanej gry", async ({ page }, info) => {
   await shot("ekwipunek");
   await page.locator("[data-key=pick-shell]").click();
   await page.locator(".picked").getByRole("button", { name: "Wyrzuć" }).click();
-  await page.locator(".picked").getByRole("button", { name: "Na pewno?" }).click();
+  // Kilka muszli wyrzuca się po wybraniu liczby, a jedną po potwierdzeniu.
+  await page.locator('#panel [data-key="toss-all"]').or(page.locator(".picked").getByRole("button", { name: "Na pewno?" })).first().click();
+  if (await page.locator('#panel [data-key="toss-go"]').isVisible()) await page.locator('#panel [data-key="toss-go"]').click();
   await carries(page, "shell", 0);
   await page.getByRole("button", { name: "Zamknij" }).click();
 
