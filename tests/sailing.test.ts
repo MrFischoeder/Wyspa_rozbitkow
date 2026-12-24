@@ -208,7 +208,7 @@ describe("powrót do domu", () => {
     expect(rejection(sailHome(game({ boats: [raftOf()] })))).toBe("notOceanGoing");
     // Bez jednego wzmocnienia, żagla, steru albo kajuty ani rusz.
     for (const kind of ["strong", "sail", "rudder", "cabin"]) { const whole = raftOf("home", { food: VOYAGE.food }); expect(rejection(sailHome(game({ boats: [{ ...whole, built: whole.built.filter((id) => id !== whole.built.find((one) => one.startsWith(kind))) }] })))).toBe("notOceanGoing"); }
-    expect(rejection(sailHome(game({ boats: [raftOf("home", { food: VOYAGE.food - 1 })] })))).toBe("needsProvisions");
+    expect(rejection(sailHome(game({ inventory: [], boats: [raftOf("home", { food: VOYAGE.food - 1 })] })))).toBe("needsProvisions");
     expect(rejection(sailHome(game({ boats: [raftOf("home", { food: VOYAGE.food, hull: hull / 2 - 1 })] })))).toBe("boatDamaged");
     const won = sailHome(game({ boats: [raftOf("home", { food: VOYAGE.food, hull: hull / 2 })] }));
     expect(won.state.status).toBe("won");

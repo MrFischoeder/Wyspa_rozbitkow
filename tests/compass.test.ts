@@ -25,7 +25,7 @@ describe("kompas", () => {
     const { itemsOf } = worldOf(seed);
     for (const zone of new Set(hulks.map((one) => one.zone))) expect(itemsOf(zone).filter(({ kind }) => kind === "compassCase").length, String(zone)).toBe(hulks.filter((one) => one.zone === zone && one.kind !== "container").length);
     expect(gatherNodes.compassCase.regrowDays).toBeUndefined();
-    expect(countItem(gather(game(), { id: 1, kind: "compassCase" }).state, "compass")).toBe(1);
+    expect(countItem(gather(game({ inventory: [] }), { id: 1, kind: "compassCase" }).state, "compass")).toBe(1);
   });
   it("da się go zrobić przy kuźni", () => {
     const forge = { id: "forge" as const, zone: 0, x: 0, z: 0, turn: 0 };

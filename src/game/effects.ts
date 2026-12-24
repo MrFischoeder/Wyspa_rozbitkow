@@ -27,7 +27,7 @@ import type { GameState, InventorySlot, Place } from "./state";
 export type Rejection =
   | "tribalLand" | "tribeAngry" | "giftToday" | "fedToday" | "weaponOut" | "noTrust" | "notFriend" | "tooPoor" | "soldOut" | "emptyPurse" | "needsGranary" | "needsRoof" | "needsBed" | "needsStock" | "oneGranary"
   | "gameOver" | "notWorn" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
-  | "missingMaterials" | "needsCampfire" | "needsRing" | "needsSpit" | "needsFuel" | "fireFull" | "needsWorkshop" | "needsLoom" | "needsDecorticator" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsVessel" | "needsCanister" | "wrongLiquid" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
+  | "missingMaterials" | "needsCampfire" | "needsRing" | "needsVesselInBox" | "needsSpit" | "needsFuel" | "fireFull" | "needsWorkshop" | "needsLoom" | "needsDecorticator" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsVessel" | "needsCanister" | "wrongLiquid" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "needsFire" | "needsKindling" | "tooWetForFire"
   | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
@@ -112,7 +112,7 @@ export type GameEvent =
   | { type: "trapMended"; trap: TrapId }
   /** Zrobiona rzecz nie zmieściła się w plecaku i leży przed graczem. */
   | { type: "laidAtFeet"; itemId: ItemId; quantity: number }
-  | { type: "itemDropped"; itemId: ItemId; quantity: number; /** Wpadło do wody. */ lost?: true }
+  | { type: "itemDropped"; itemId: ItemId; quantity: number; /** Wpadło do wody. */ lost?: true; /** Wylane na ziemię. */ poured?: true }
   | { type: "consumed"; itemId: ItemId }
   | { type: "milestoneReached"; id: MilestoneId }
   | { type: "itemCrafted"; itemId: ItemId; quantity: number }
@@ -349,13 +349,28 @@ export interface Container { ref: ContainerRef; name: string; icon: string; slot
 /** Ile sztuk zmieści się w pojemniku. Beczka przyjmuje tylko płyny, a nowego nie doleje do innego. */
 export function roomInBox({ items: list, slots, holds }: Pick<Container, "items" | "slots" | "holds">, id: ItemId): number {
   if (items[id].heavy) return 0;
-  if (!holds) return roomIn(list, slots, id);
+  // Woda w skrzyni stoi tylko w naczyniach, które też tam leżą.
+  if (!holds) return waters.includes(id) ? Math.max(0, Math.min(roomIn(list, slots, id), vesselRoom(list))) : roomIn(list, slots, id);
   return list.some((one) => one.id !== id) ? 0 : (holds[id] ?? 0) - countIn(list, id);
 }
 /** Jak pełny jest pojemnik: zajęte i wszystkie miejsca, a w beczce porcje. */
 export function fullness({ items: list, slots, holds }: Pick<Container, "items" | "slots" | "holds">): [number, number] {
   const inside = list[0];
   return holds ? [inside?.quantity ?? 0, inside ? holds[inside.id] ?? 0 : Math.max(...Object.values(holds))] : [slotsUsed(list), slots];
+}
+/** Ile wody zmieści się jeszcze w naczyniach z listy. Ujemne, gdy wody jest za dużo. */
+export const vesselRoom = (list: readonly InventorySlot[]) => list.reduce((sum, { id, quantity }) => sum + ((vessels[id] ?? 0) - (waters.includes(id) ? 1 : 0)) * quantity, 0);
+/** Z zabranym naczyniem idzie woda, która się w nim trzymała. `had` to `vesselRoom` sprzed zabrania. Zwraca false, gdy nie ma dla niej miejsca. */
+export function pourAlong(list: InventorySlot[], had: number, onto: (id: ItemId, quantity: number) => boolean): boolean {
+  let over = Math.min(0, had) - vesselRoom(list);
+  for (const id of waters) {
+    const part = Math.min(over, countIn(list, id));
+    if (part <= 0) continue;
+    takeFrom(list, id, part);
+    over -= part;
+    if (!onto(id, part)) return false;
+  }
+  return true;
 }
 /** Ile jeszcze porcji wody zmieści się w naczyniach, które gracz ma przy sobie. */
 export const waterRoom = (state: GameState) => Math.max(0, state.inventory.reduce((sum, { id, quantity }) => sum + (vessels[id] ?? 0) * quantity, 0) - waters.reduce((sum, id) => sum + countItem(state, id), 0));

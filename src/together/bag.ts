@@ -1,13 +1,14 @@
 import { craft } from "../game/actions";
 import { isMastered, layoutOf } from "../game/bench";
 import { items, type ItemId } from "../game/data/items";
+import { waters } from "../game/data/liquids";
 import { buildings, recipes, type RecipeId } from "../game/data/recipes";
 import { ownedNow, planCraft } from "../game/crafting";
 import { knows } from "../game/milestones";
 import { needsList } from "../game/parts";
 import type { GameState } from "../game/state";
 import { atStation, hasTool } from "../game/turn";
-import { createGrid, make, need, sketch } from "../ui/grid";
+import { createGrid, heldIn, make, need, sketch } from "../ui/grid";
 import { madeBy, recipeName, useVerb } from "../ui/hud";
 import { isTogether } from "./isle";
 import type { Wish } from "./protocol";
@@ -34,7 +35,7 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
       if (seen.has(id)) continue;
       seen.add(id);
       const { icon, name, restores, hold } = items[id], many = s.inventory.filter((one) => one.id === id).reduce((sum, one) => sum + one.quantity, 0);
-      body.append(row(icon, many > 1 ? `${name} ×${many}` : name, [], [
+      body.append(row(icon, many > 1 ? `${name} ×${many}` : name, waters.includes(id) ? [make("p", "", heldIn(s))] : [], [
         ...(restores ? [button(`eat-${id}`, useVerb(id), () => ask({ t: "eat", item: id }))] : []),
         ...(hold ? [button(`hold-${id}`, s.hand === id ? "Schowaj" : "Do ręki", () => ask({ t: "hold", item: id }))] : []),
         ...(many > 1 ? [button(`drop-one-${id}`, "Połóż 1", () => ask({ t: "drop", item: id, amount: 1 }), true)] : []),

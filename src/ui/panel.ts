@@ -11,6 +11,7 @@ import { chapters, pageIds, pages, type ChapterId } from "../game/data/story";
 import { goalsOf, nextGoal } from "../game/goals";
 import { readPage } from "../game/journal";
 import { items, type ArmourSlot, type ItemId } from "../game/data/items";
+import { waters } from "../game/data/liquids";
 import { buildings, recipes, type Recipe, type RecipeId } from "../game/data/recipes";
 import { isMastered, layoutOf } from "../game/bench";
 import { AT_ONCE, inBulk, mostTimes, ownedNow as countOwned, planCraft, stationOf } from "../game/crafting";
@@ -34,7 +35,7 @@ import { bagSlots, bagUsed, canHold, containersNearby, countItem, atStation, has
 import type { Point } from "../world/hex";
 import type { IslandOutline } from "../world/outline";
 import { createChart, type Landmark } from "./chart";
-import { createGrid, need, reason, sketch, steelChip } from "./grid";
+import { createGrid, heldIn, need, reason, sketch, steelChip } from "./grid";
 import { createLandMap, type Whereabouts } from "./landMap";
 import { duration, madeBy, recipeName, useVerb } from "./hud";
 
@@ -418,7 +419,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       // Z kilku sztuk gracz wybiera, ile wyrzuca. Jedną potwierdza drugim dotknięciem.
       if (!many) side.push(careful(`drop-${id}-${index}`, "Wyrzuć", "Na pewno?", () => actions.drop(id)));
       else if (!tossing) { const start = button(`drop-${id}-${index}`, "Wyrzuć", () => { tossing = { id, count: 1 }; draw(); }); start.classList.add("plain"); side.push(start); }
-      const one = row(icon, stack === 1 ? `${name}${wearsOut(id) ? ` · stan ${Math.max(1, Math.floor(conditionOf(slot)))}${wear < 0 ? ", mocne ostrze" : "/100"}` : ""}` : `${name} × ${quantity}`, [gains, weapon].filter(Boolean).join(" "),
+      const one = row(icon, stack === 1 ? `${name}${wearsOut(id) ? ` · stan ${Math.max(1, Math.floor(conditionOf(slot)))}${wear < 0 ? ", mocne ostrze" : "/100"}` : ""}` : `${name} × ${quantity}`, [gains, weapon, waters.includes(id) && heldIn(s)].filter(Boolean).join(" "),
         mending ? needsList(mending).map(([one, count]) => need(one, countOwned(s, one), count)) : [], [], mending && mendProblem(s, index) === "needsWorkshop" ? "Naprawisz w warsztacie." : "");
       one.querySelector(".side")!.replaceWith(button("unpick", "✕", () => { taken = null; draw(); }));
       card.append(one, make("div", "ends", ...side));

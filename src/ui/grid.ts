@@ -1,6 +1,7 @@
 import { GRID, hasPattern, layoutOf, layoutsOf, readGrid, settledAt, type Layout } from "../game/bench";
 import { ownedNow as countOwned } from "../game/crafting";
 import { items, type ItemId } from "../game/data/items";
+import { vessels } from "../game/data/liquids";
 import { buildings, recipes, type RecipeId } from "../game/data/recipes";
 import { stores } from "../game/data/stores";
 import { knows } from "../game/milestones";
@@ -20,6 +21,11 @@ export const make = (tag: string, className = "", ...children: (Node | string)[]
   if (className) made.className = className;
   made.append(...children);
   return made;
+};
+/** W czym stoi woda, którą niesie gracz. */
+export const heldIn = ({ inventory }: GameState): string => {
+  const list = inventory.filter(({ id }) => vessels[id]).map(({ id }) => items[id].name.toLowerCase());
+  return list.length ? `Stoi w: ${[...new Set(list)].join(", ")}.` : "";
 };
 /** Ile czego trzeba, a ile gracz ma. */
 export const need = (id: ItemId, have: number, wanted: number) => make("span", have >= wanted ? "need ok" : "need", `${items[id].icon} ${items[id].name} ${Math.min(have, 99)}/${wanted}`);

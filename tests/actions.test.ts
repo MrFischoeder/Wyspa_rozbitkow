@@ -13,7 +13,7 @@ describe("start", () => {
   it("zaczyna według zasad", () => {
     const state = newGame(7);
     expect(state).toMatchObject({ day: 1, zone: 0, minute: 360, health: 100, hunger: 100, thirst: 100, status: "playing" });
-    expect(state.inventory).toEqual([{ id: "coconut", quantity: 2 }, { id: "stick", quantity: 3 }]);
+    expect(state.inventory).toEqual([{ id: "coconut", quantity: 2 }, { id: "stick", quantity: 3 }, { id: "compass", quantity: 1 }]);
     expect(state.discovered.filter(Boolean)).toHaveLength(1);
   });
 });

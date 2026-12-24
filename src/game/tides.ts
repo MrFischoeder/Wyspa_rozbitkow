@@ -31,7 +31,7 @@ export function nutTurn(day: number, slot: number): number {
   return turn;
 }
 /** Liście pod palmami: najwyżej `most` na heksie, a każdy zmienia miejsce co `days` dni, żeby codziennie spadał jakiś nowy. */
-export const FRONDS = { most: 380, share: 0.6, days: 4 } as const;
+export const FRONDS = { most: 380, share: 0.3, days: 4 } as const;
 export const frondTurn = (day: number, slot: number) => Math.floor((day + slot) / FRONDS.days);
 /** Jaki jest kokos, który wisi na palmie i spadnie jako następny. Null, gdy jeszcze go nie ma. */
 export function nutState(day: number, slot: number): "green" | "ripe" | null {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { consume, craft, drawWater, drink, gather } from "../src/game/actions";
+import { consume, craft, drawWater, drink, drop, gather } from "../src/game/actions";
 import { CUPS, vessels } from "../src/game/data/liquids";
+import { gatherNodes } from "../src/game/data/nodes";
+import { laidNear, pickUp } from "../src/game/shooting";
 import type { ItemId } from "../src/game/data/items";
 import { stores, type StoreKind } from "../src/game/data/stores";
 import { waterBeds } from "../src/game/garden";
@@ -8,7 +10,7 @@ import { loadGame, SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import type { GameState, InventorySlot } from "../src/game/state";
 import { dismantleStore, putAway, putMaterials, sip, takeOut } from "../src/game/storage";
 import { countItem, fullness, containersNearby, waterRoom, type ContainerRef } from "../src/game/turn";
-import { eventsOf, game, memoryStore, nearby, rejection, tools } from "./helpers";
+import { eventsOf, game, memoryStore, nearby, rejection, seeds, tools } from "./helpers";
 
 const slot = (id: ItemId, quantity = 1): InventorySlot => ({ id, quantity });
 const first: ContainerRef = { kind: "store", index: 0 };
@@ -90,4 +92,37 @@ it("beczki, wiadro i kanister da się zrobić", () => {
   expect(countItem(made("canister", "forge", [slot("sheet")]), "canister")).toBe(2);
   expect(made("woodBarrel", "workshop", [slot("plank", 6), slot("rope", 2), slot("resin")]).stores[0]!.kind).toBe("woodBarrel");
   expect(made("metalBarrel", "workshop", [slot("sheet", 3), slot("nails", 4)]).stores[0]!.kind).toBe("metalBarrel");
+});
+
+describe("woda zawsze stoi w naczyniu", () => {
+  const chest = (items: InventorySlot[]) => ({ kind: "chest" as const, items, zone: 0, x: 1, z: 0, turn: 0 }), ref: ContainerRef = { kind: "store", index: 0 };
+  it("ze skrzyni, walizki i beczki wychodzi butelka z wodą, a nie sama woda", () => {
+    for (const kind of ["chest", "suitcase", "barrel"] as const) {
+      expect(gatherNodes[kind].gives).not.toContain("water");
+      const found = seeds(60).map((seed) => gather(game({ seed, rng: seed, inventory: [] }), { id: 1, kind }).state.inventory).filter((list) => list.some(({ id }) => id === "bottle" || id === "water"));
+      expect(found.length, kind).toBeGreaterThan(0);
+      for (const list of found) expect(list).toEqual(expect.arrayContaining([slot("bottle"), slot("water")]));
+    }
+  });
+  it("do skrzyni nie da się wlać samej wody, a z naczyniem idzie i woda, w obie strony", () => {
+    const full = game({ inventory: [slot("bottle"), slot("water", 2)], stores: [chest([])] });
+    expect(rejection(putAway(full, ref, "water", 1))).toBe("needsVesselInBox");
+    const put = putAway(full, ref, "bottle", 1).state;
+    expect([put.inventory, put.stores[0]!.items]).toEqual([[], [slot("bottle"), slot("water", 2)]]);
+    expect(rejection(takeOut(put, ref, "water", 1))).toBe("needsVessel");
+    const back = takeOut(put, ref, "bottle", 1).state;
+    expect([back.inventory, back.stores[0]!.items]).toEqual([[slot("bottle"), slot("water", 2)], []]);
+    // Zostaje tyle wody, ile mieści to, co jeszcze jest w plecaku.
+    const two = putAway(game({ inventory: [slot("bottle"), slot("coconutCup"), slot("water", 3)], stores: [chest([])] }), ref, "bottle", 1).state;
+    expect([two.inventory, two.stores[0]!.items]).toEqual([[slot("coconutCup"), slot("water", 1)], [slot("bottle"), slot("water", 2)]]);
+  });
+  it("sama woda się wylewa, a butelkę kładzie się i podnosi razem z wodą", () => {
+    const full = game({ inventory: [slot("bottle"), slot("water", 2)] });
+    const poured = drop(full, "water", undefined, 1).state;
+    expect([poured.inventory, poured.dropped]).toEqual([[slot("bottle"), slot("water", 1)], []]);
+    let state = drop(full, "bottle").state;
+    expect([state.inventory, state.dropped.map(({ itemId, quantity }) => [itemId, quantity]).sort()]).toEqual([[], [["bottle", 1], ["water", 2]]]);
+    for (let i = 0; i < 2; i++) state = pickUp(state, laidNear(state, 0)).state;
+    expect([state.inventory, state.dropped]).toEqual([[slot("bottle"), slot("water", 2)], []]);
+  });
 });

@@ -9,7 +9,7 @@ import { takeHint, takeKey } from "./locks";
 import { knows } from "./milestones";
 import { DARK, DIVE, HEARTH, JUMP, DRINK_THIRST, LIGHT, PADDLE, WORK, STAMINA } from "./data/balance";
 import { WELL } from "./data/crops";
-import { CUPS } from "./data/liquids";
+import { BOTTLED, CUPS, waters } from "./data/liquids";
 import { isTrap, traps } from "./data/traps";
 import { hazards, type HazardKind } from "./data/hazards";
 import { shooters } from "./data/ranged";
@@ -23,7 +23,7 @@ import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { isCoastal, hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { put, addItem, atStation, spills, waterRoom, girdersNearby, isNear, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
+import { pourAlong, vesselRoom, put, addItem, atStation, spills, waterRoom, girdersNearby, isNear, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number, running = false): TurnResult {
@@ -167,9 +167,10 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
       return takeHeart(turn);
     }
     if (box && node.at && state.site === null && !state.dive) {
-      const kept: GameState["inventory"] = [], loot = all ? gives.map((id) => [id, 1] as const) : [[gives[randomInt(turn, 0, gives.length - 1)]!, randomInt(turn, min, max)] as const];
+      const kept: GameState["inventory"] = [], loot: [ItemId, number][] = all ? gives.map((id): [ItemId, number] => [id, 1]) : [[gives[randomInt(turn, 0, gives.length - 1)]!, randomInt(turn, min, max)] as [ItemId, number]];
+      if (loot.some(([id]) => id === "bottle")) loot.push(["water", BOTTLED]);
       for (const [id, quantity] of loot) {
-        const taken = Math.min(quantity, bagRoom(turn.state, id));
+        const taken = Math.min(quantity, bagRoom(turn.state, id), waters.includes(id) ? waterRoom(turn.state) : Infinity);
         if (taken > 0 && addItem(turn, id, taken)) turn.events.push({ type: "itemFound", itemId: id, quantity: taken });
         if (taken < quantity) put(kept, id, quantity - taken);
       }
@@ -206,6 +207,7 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
       const more = Math.min(randomInt(turn, extra.min, extra.max), bagRoom(turn.state, extra.id));
       if (more > 0 && addItem(turn, extra.id, more)) turn.events.push({ type: "itemFound", itemId: extra.id, quantity: more });
     }
+    if (itemId === "bottle" && bagRoom(turn.state, "water") >= BOTTLED && addItem(turn, "water", BOTTLED)) turn.events.push({ type: "itemFound", itemId: "water", quantity: BOTTLED });
     // Znaleziona latarka ma w środku świeżą baterię.
     if (itemId === "flashlight") turn.state.charge = LIGHT.battery;
     turn.state.gathered[key] = [...taken, node.id];
@@ -291,9 +293,13 @@ export function drop(state: GameState, itemId: ItemId, at?: { x: number; y: numb
     const quantity = items[itemId].stack > 1 ? Math.min(countItem(state, itemId), Math.max(1, Math.floor(amount))) : 1;
     if (countItem(state, itemId) > 0 && !keepsBackpack(state, itemId)) return "backpackInUse";
     const wear = turn.state.inventory.find(({ id }) => id === itemId)?.wear;
+    const room = vesselRoom(turn.state.inventory);
     if (quantity === 0 || !removeItem(turn, itemId, quantity)) return "missingItem";
+    // Woda bez naczynia się wylewa, a naczynie kładzie się razem z nią.
+    if (waters.includes(itemId)) return void turn.events.push({ type: "itemDropped", itemId, quantity, poured: true });
     const lost = state.sailing !== null || state.swimming || state.dive !== null || !state.position;
     if (!lost && !layDown(turn, { itemId, site: state.site, x: at?.x ?? state.position!.x, y: at?.y ?? 0, z: at?.z ?? state.position!.z, quantity, ...(wear !== undefined && { wear }) })) return "tooMuchLying";
+    pourAlong(turn.state.inventory, room, (id, part) => lost || layDown(turn, { itemId: id, site: state.site, x: at?.x ?? state.position!.x, y: at?.y ?? 0, z: at?.z ?? state.position!.z, quantity: part }));
     turn.events.push({ type: "itemDropped", itemId, quantity, ...(lost && { lost }) });
   });
 }

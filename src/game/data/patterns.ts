@@ -12,7 +12,7 @@ export const patterns: Partial<Record<RecipeId, string | readonly string[]>> = {
   needle: "a", compass: "a/b/c", pot: "a.a/.a./.b.", bucket: ".b./a.a/.a.", canister: "a", coat: "aca/b.b/.a.", barkArmor: "a.a/aba/aba", hideCap: "a/b", sandals: "b.b/.a.", hideBoots: "b.b/a.a", hideJacket: "a.a/bab", pocketVest: "aba/bcb", hideArmor: "aba/bab",
   helmet: "a/b", plateArmor: "cac/aba", medkit: "aba", bandage: ["aaa", "a"], poultice: "aa/b.", salve: "aa/b.", antidote: "a.a/.b.", herbBandage: "a.a/b.b", mintTea: "aa/.b", toadDrops: "a.b/.c.", strongBrew: "aba/.c.", nightSalve: "aca/b.b/.c.", elixir: "aca/bdb/.e.", waterFilter: "aca/b.b", girderSteel: "aa", metalAxe: "aa/.b", metalPickaxe: "aba/.b.", metalShovel: "a/b", metalSpear: "a./bc/b.",
   obsidianBlade: "a", obsidianKnife: "a/c/b", obsidianAxe: "aa/cb/.b", obsidianClub: "bab/bab/dc.", obsidianArrow: "b/a/c",
-  saw: "ab", pliers: "a.a", wrench: "a/a", spear: "c/b/a", stickSpear: ["a/a", "b/a/a"], bambooSpear: "a/a", bow: ["ab/a./ab", "ab/ab"], arrow: "b/a/c", crossbow: "bab/dcd/.a.", bolt: "a/b", speargun: "b.b/cac/.d.",
+  saw: "ab", pliers: "a.a", wrench: "a/a", spear: "c/b/a", stickSpear: "a/a", bambooSpear: "a/a", bow: ["ab/a./ab", "ab/ab"], arrow: "b/a/c", crossbow: "bab/dcd/.a.", bolt: "a/b", speargun: "b.b/cac/.d.",
   harpoon: ".c./bab/.a.", snorkel: "a./bc/b.",
   shelter: ".b./bab/aca", campfire: ".a./aaa", fireRing: "aaa/a.a/aaa", spit: "a.a/aba", pier: "bcb/a.a",
   workshop: "aaa/bcb", loom: "aca/a.a/bbb", tailor: "aca/b.b", kiln: "aaa/a.a/bbb", collector: "bbb/aca", kitchen: "cdc/bab/a.a", dryer: "aba/c.c/a.a", tripod: ".c./ada/bbb",

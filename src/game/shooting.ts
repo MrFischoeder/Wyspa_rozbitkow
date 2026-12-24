@@ -5,7 +5,7 @@ import { items, type ItemId } from "./data/items";
 import { shooterFor, shooters, SHOOTING, upgraded, type Shooter } from "./data/ranged";
 import { waters } from "./data/liquids";
 import { placeKey, type Dropped, type GameState } from "./state";
-import { addItem, bagRoom, countItem, put, removeItem, takeTurn, useTool, type TurnResult } from "./turn";
+import { addItem, bagRoom, countItem, put, removeItem, takeTurn, useTool, waterRoom, type TurnResult } from "./turn";
 
 // Strzelanie i rzucanie. Lot pocisku liczy świat, a tu jest to, co ubywa, trafia i zostaje na ziemi.
 
@@ -95,12 +95,14 @@ export function handOver(turn: TurnResult, itemId: ItemId, quantity: number, fee
   return true;
 }
 /** Najbliższa rzecz położona na ziemi, którą gracz może podnieść przyciskiem. */
-export function laidNear({ position, dropped, site, sailing, swimming }: GameState, y: number): number {
+export function laidNear(state: GameState, y: number): number {
+  const { position, dropped, site, sailing, swimming } = state, dry = waterRoom(state) === 0;
   if (!position || sailing !== null || swimming) return -1;
   let best = -1, away = Infinity;
   dropped.forEach((one, i) => {
     const d = Math.hypot(one.x - position.x, one.z - position.z);
-    if (one.quantity !== undefined && one.site === site && d < away && d < (items[one.itemId].heavy ? HANDS.reach : SHOOTING.reach) && Math.abs(one.y - y) < 2) { best = i; away = d; }
+    // Wody z ziemi nie da się podnieść bez naczynia, więc najpierw bierze się naczynie.
+    if (one.quantity !== undefined && !(dry && waters.includes(one.itemId)) && one.site === site && d < away && d < (items[one.itemId].heavy ? HANDS.reach : SHOOTING.reach) && Math.abs(one.y - y) < 2) { best = i; away = d; }
   });
   return best;
 }
@@ -151,8 +153,8 @@ export function pickUp(state: GameState, index: number): TurnResult {
       turn.state.hand = null;
       return void turn.events.push({ type: "shouldered", itemId: one.itemId });
     }
-    const all = handful(state, index), room = bagRoom(state, one.itemId);
-    if (room < 1) return "inventoryFull";
+    const all = handful(state, index), wet = waters.includes(one.itemId), room = Math.min(bagRoom(state, one.itemId), wet ? waterRoom(state) : Infinity);
+    if (room < 1) return wet && waterRoom(state) < 1 ? "needsVessel" : "inventoryFull";
     let taken = 0;
     const left = new Map<number, number>();
     for (const i of all) { const have = state.dropped[i]!.quantity ?? 1, part = Math.min(have, room - taken); taken += part; left.set(i, have - part); }

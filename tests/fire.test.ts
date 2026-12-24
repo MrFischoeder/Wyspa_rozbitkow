@@ -100,8 +100,9 @@ describe("rozpalanie ognia", () => {
   });
   it("liście leżą pod stojącymi palmami i co kilka dni spadają nowe", () => {
     const { land, itemsOf } = worldOf(7), palms = itemsOf(0).filter(({ kind }) => kind === "palm"), on = (day: number, gone?: ReadonlySet<number>) => findsOn(land, 0, itemsOf(0), { storms: 0, day }, gone).filter(({ kind }) => kind === "fallenFrond");
-    // Mniej więcej pod co drugą palmą.
-    expect(on(1).length / palms.length).toBeGreaterThan(0.45);
+    // Mniej więcej pod co trzecią palmą.
+    expect(on(1).length / palms.length).toBeGreaterThan(0.25);
+    expect(on(1).length / palms.length).toBeLessThan(0.35);
     for (const leaf of on(1)) expect(Math.min(...palms.map((o) => Math.hypot(o.x - leaf.x, o.z - leaf.z)))).toBeLessThan(4);
     const spots = (day: number) => on(day).map(({ x }) => x);
     const fresh = spots(2).filter((x) => !spots(1).includes(x)).length / on(2).length;
