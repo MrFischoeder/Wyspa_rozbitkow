@@ -1,5 +1,6 @@
 import { Bone, type BufferGeometry, Euler, Group, type KeyframeTrack, Matrix4, MeshLambertMaterial, type MeshStandardMaterial, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { addFists } from "./fingers";
 import type { Move, V3 } from "./moves";
 
 // Rozbitek z Meshy: siatka na szkielecie, która co klatkę naśladuje pozę prostej figurki z `objects.ts`.
@@ -46,12 +47,16 @@ export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: n
   root.add(scene);
   root.scale.setScalar(1 / scale);
   const bones = new Map<string, Bone>();
+  let hands: number[] = [];
   scene.traverse((one) => {
     if (one instanceof Bone) bones.set(one.name.replace(/^mixamorig:?/, ""), one);
     if (!(one as SkinnedMesh).isSkinnedMesh) return;
     const skinned = one as SkinnedMesh, { map } = skinned.material as MeshStandardMaterial;
     skinned.material = new MeshLambertMaterial({ map });
     skinned.frustumCulled = false;
+    addFists(skinned.geometry);
+    skinned.updateMorphTargets();
+    hands = skinned.morphTargetInfluences!;
   });
   const bone = (name: string) => { const found = bones.get(name); if (!found) throw new Error(`Brak kości ${name}`); return found; };
   const all = [...bones.values()], hips = bone("Hips"), spine = bone("Spine"), sides = ["Right", "Left"] as const;
@@ -112,7 +117,9 @@ export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: n
   const turnHand = ({ middle, end, next }: ReturnType<typeof limbOf>, fore: Vector3, thumb: Vector3) => {
     const turn = basis(fore, thumb).multiply(next);
     face(middle, facing(middle, new Quaternion()).slerp(turn.clone().multiply(bind.get(middle)!.facing), 0.5));
-    face(end, turn.multiply(bind.get(end)!.facing));
+    // Nadgarstek ugina się tak, żeby trzonek leżał w poprzek dłoni.
+    const tip = fore.clone().addScaledVector(thumb, -Math.max(-0.75, Math.min(0.75, fore.dot(thumb)))).normalize();
+    face(end, basis(tip, thumb).multiply(next).multiply(bind.get(end)!.facing));
   };
   const wrists = armsOf.map(({ end }) => end), torso = [spine, bone("Spine1"), bone("Spine2")], neck = bone("Head");
   /** Średnie miejsce nadgarstka w chodzie i w biegu. Różnica od niego to samo machanie ręką. */
@@ -127,7 +134,7 @@ export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: n
     root.updateMatrixWorld(true);
     return sum;
   });
-  const sways = new Vector3(), tool = new Group(), toolTurn = new Quaternion(), GRIP = new Vector3(0, -0.64, 0), PALM = 0.1;
+  const sways = new Vector3(), tool = new Group(), toolTurn = new Quaternion(), GRIP = new Vector3(0, -0.64, 0), PALM = 0.108, DEEP = 0.012;
   let armed = false, going01 = 0, clock = 0;
 
   let pace = 0, before: number | null = null;
@@ -231,9 +238,14 @@ export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: n
         toolTurn.slerp(turn, armed && dt > 0 ? 1 - Math.exp(-dt * 26) : 1);
         const wrist = wrists[move.hand]!, palm = spotOf(wrist), fingers = spotOf(bone(`${sides[move.hand]!}HandMiddle4`), v2).sub(palm).normalize();
         tool.quaternion.copy(toolTurn);
-        tool.position.copy(palm).addScaledVector(fingers, PALM).sub(v1.copy(GRIP).add(v2.set(0, 0, move.choke ?? 0)).applyQuaternion(toolTurn));
+        const inner = v2.clone().set(0, -1, 0).applyQuaternion(facing(wrist, new Quaternion()).multiply(bind.get(wrist)!.facing.clone().invert()));
+        tool.position.copy(palm).addScaledVector(fingers, PALM).addScaledVector(inner, DEEP).sub(v1.copy(GRIP).add(v2.set(0, 0, move.choke ?? 0)).applyQuaternion(toolTurn));
       }
       armed = tool.visible;
+      for (const i of [0, 1]) {
+        const holds = move && (move.hand === i ? move.shaft ?? move.fist : move.second ?? move.fist), fist = holds ? 1 : move?.open || afloat ? 0.08 : 0.32;
+        hands[i] = hands[i]! + (fist - hands[i]!) * Math.min(1, dt * 14);
+      }
       // Ręce figurki wracają na prawdziwe barki, a z nimi broń.
       body.updateWorldMatrix(true, false);
       for (const i of [0, 1]) arms[i]!.position.copy(body.worldToLocal(upper[i]!.getWorldPosition(v2)));

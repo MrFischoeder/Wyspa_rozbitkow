@@ -23,6 +23,9 @@ export interface Pose {
   side?: number;
   /** Kostki: prawa i lewa. Bez nich nogi idą za animacją. */
   feet?: readonly [V3, V3];
+  /** Puste dłonie: zaciśnięte w pięść albo wyprostowane. Zwykle są luźno zgięte. */
+  fist?: true;
+  open?: true;
   /** O ile niżej są biodra. */
   drop?: number;
 }
@@ -78,9 +81,9 @@ const carries: Record<Kind, { stand: Pose; walk: Pose; run: Pose; sway: readonly
   },
   // Siekiera wisi przy nodze, a w biegu idzie przed klatkę piersiową, żeby nie obijała kolan.
   axe: {
-    stand: { grip: [-0.34, 0.97, 0.03], shaft: [0.02, -0.75, 0.66], face: [0, -0.66, -0.75], choke: 0.26 },
-    walk: { grip: [-0.34, 0.99, 0.06], shaft: [0.04, -0.4, 0.92], face: [0, -0.92, -0.4], choke: 0.26 },
-    run: { grip: [-0.29, 1.2, 0.22], shaft: [0.25, 0.75, 0.6], face: [0, -0.6, 0.75], choke: 0.2, lean: 0.06 },
+    stand: { grip: [-0.34, 0.97, 0.03], shaft: [0.02, -0.75, 0.66], face: [0, -0.66, -0.75], choke: 0.14 },
+    walk: { grip: [-0.34, 0.99, 0.06], shaft: [0.04, -0.4, 0.92], face: [0, -0.92, -0.4], choke: 0.14 },
+    run: { grip: [-0.29, 1.2, 0.22], shaft: [0.25, 0.75, 0.6], face: [0, -0.6, 0.75], choke: 0.12, lean: 0.06 },
     sway: [0.75, 0.7],
   },
   club: {
@@ -178,7 +181,7 @@ const strikes: Record<"slash" | "stab" | "thrust" | "smash" | "punch", Track> = 
 /** Cios tym, co jest w prawej ręce, albo pięścią. */
 export function striking(id: string | null, progress: number): Move {
   const kind = id === null ? undefined : kinds[id], blow = kind === "axe" || kind === "club" ? "slash" : kind === "spear" ? "thrust" : kind === "sledge" ? "smash" : id === "stick" ? "slash" : id === "knife" ? "stab" : "punch";
-  return { ...along(strikes[blow], progress), hand: 0, firm: true, sway: 0 };
+  return { ...along(strikes[blow], progress), hand: 0, firm: true, sway: 0, ...(blow === "punch" && { fist: true as const }) };
 }
 
 /** Obraca klatkę w górę albo w dół wokół barków, żeby broń patrzyła tam, gdzie gracz. */
@@ -205,7 +208,7 @@ export function aimingWith(id: string, draw: number, up: number, still: boolean)
 }
 
 /** Obie ręce na rzeczy, którą postać pcha. */
-export const PUSHING: Move = { grip: [-0.24, 1.3, 0.56], free: [0.24, 1.3, 0.56], lean: 0.38, hand: 0, firm: false, sway: 0 };
+export const PUSHING: Move = { grip: [-0.24, 1.3, 0.56], free: [0.24, 1.3, 0.56], lean: 0.38, open: true, hand: 0, firm: false, sway: 0 };
 /** Pień niesiony w objęciach. */
 export const LUGGING: Move = { grip: [-0.3, 1.02, 0.4], free: [0.3, 1.02, 0.4], lean: -0.1, hand: 0, firm: false, sway: 0 };
 /** Praca rękami przy ziemi: przyklęk i dłonie na zmianę. */
