@@ -1,5 +1,5 @@
-import { createDryFrond } from "../models/plants";
-import { createArmourStand, createFirstAidBox, createVestCase } from "../models/armour";
+import { createFallenLeaf } from "../models/plants";
+import { createArmourStand, createCompassCase, createFirstAidBox, createVestCase } from "../models/armour";
 import { createSack } from "../models/packs";
 import { createCamp, createHeartSafe, createLetter, createOldBook, createReport, createSeismograph, createStationLog, createStoryCase, createTablet } from "../models/story";
 import { createCableDrum, createKeyStand, createNest } from "../models/machines";
@@ -60,7 +60,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   coconut: () => [{ near: createCoconut(), range: 60 }],
   berryBush: () => [{ near: createBerryBush({ seed: 14 }), range: 110 }],
   leafPlant: () => [{ near: createLeafPlant({ seed: 15 }), range: 90 }],
-  fallenFrond: () => [{ near: createDryFrond(), range: 70 }],
+  fallenFrond: () => [{ near: createFallenLeaf(), range: 70 }],
   stickPile: () => [{ near: createStickPile({ seed: 23 }), range: 80 }],
   fiberPlant: () => [{ near: createFiberPlant({ seed: 24 }), range: 90 }],
   vestCase: () => [{ near: createVestCase(), range: 60 }],
@@ -69,6 +69,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   aloePlant: () => [{ near: createAloe({ seed: 31 }), range: 90 }],
   guacoPlant: () => [{ near: createGuaco({ seed: 33 }), range: 90 }],
   firstAidBox: () => [{ near: createFirstAidBox(), range: 70 }],
+  compassCase: () => [{ near: createCompassCase(), range: 60 }],
   agavePlant: () => [{ near: createAgave({ seed: 27 }), range: 110 }],
   bambooClump: () => [{ near: createBamboo({ seed: 25 }), range: 170 }],
   reedBed: () => [{ near: createReeds({ seed: 26 }), range: 100 }],

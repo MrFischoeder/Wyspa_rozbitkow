@@ -12,7 +12,7 @@ export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "p
   // Przy wrakach na lądzie.
   | "suitcase" | "shipBox"
   // Leżą i rosną na ziemi.
-  | "stickPile" | "fallenFrond" | "fiberPlant" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant" | "firstAidBox" | "vestCase" | "armourStand" | "oldSack" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn" | "toolbox" | "scrapPile" | "plating" | "fuelCan" | "wreckEngine" | "wiring" | "console" | "wreckPanel" | "wreckRadio"
+  | "stickPile" | "fallenFrond" | "fiberPlant" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant" | "firstAidBox" | "compassCase" | "vestCase" | "armourStand" | "oldSack" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn" | "toolbox" | "scrapPile" | "plating" | "fuelCan" | "wreckEngine" | "wiring" | "console" | "wreckPanel" | "wreckRadio"
   | "mastPart"
   // Tylko na dnie morza.
   | "goldChest" | "airRack" | "divingGear" | "timber" | "grouper" | "clam";
@@ -84,7 +84,7 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   leafPlant: { name: "Duże liście", action: "Zbierz", work: 15, effort: "light", gives: ["leaf"], min: 3, max: 5, regrowDays: 4 },
   vine: { name: "Liana", action: "Zerwij", work: 25, effort: "hard", gives: ["vine"], min: 3, max: 4, regrowDays: 6, roams: true },
   stickPile: { name: "Patyki", action: "Zbierz", work: 8, effort: "light", gives: ["stick"], min: 2, max: 4 },
-  fallenFrond: { name: "Suchy liść palmy", action: "Podnieś", work: 3, effort: "light", gives: ["dryFrond"], min: 1, max: 1 },
+  fallenFrond: { name: "Liść palmowy", action: "Podnieś", work: 3, effort: "light", gives: ["leaf"], min: 1, max: 1 },
   fiberPlant: { name: "Włóknista trawa", action: "Zbierz", work: 10, effort: "light", gives: ["fiber"], min: 4, max: 6, regrowDays: 4 },
   vestCase: { name: "Skrzynia z kamizelką", action: "Otwórz", work: 10, effort: "light", gives: ["kevlar"], min: 1, max: 1 },
   armourStand: { name: "Zbroja konkwistadora", action: "Zdejmij", work: 15, effort: "light", gives: ["cuirass", "morion"], all: true, min: 1, max: 1 },
@@ -92,6 +92,7 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   aloePlant: { name: "Aloes", action: "Zerwij", work: 10, effort: "light", gives: ["aloe"], min: 1, max: 2, regrowDays: 5, roams: true },
   guacoPlant: { name: "Guako", action: "Zerwij", work: 10, effort: "light", gives: ["guaco"], min: 1, max: 2, regrowDays: 5, roams: true },
   firstAidBox: { name: "Skrzynka z lekami", action: "Otwórz", work: 8, effort: "light", gives: ["bandage", "pills", "pills", "antidote", "medkit"], min: 1, max: 2 },
+  compassCase: { name: "Kompas z mostka", action: "Weź", work: 6, effort: "light", gives: ["compass"], min: 1, max: 1 },
   agavePlant: { name: "Agawa", action: "Zetnij", work: 18, effort: "light", gives: ["agave"], min: 2, max: 3, needs: "knife", regrowDays: 6, roams: true },
   bambooClump: { name: "Bambus", action: "Zetnij", work: 25, effort: "hard", gives: ["bamboo"], min: 6, max: 8, needs: "knife", regrowDays: 5, roams: true },
   reedBed: { name: "Trzciny", action: "Zetnij", work: 14, effort: "light", gives: ["reed"], min: 5, max: 7, needs: "knife", regrowDays: 4 },

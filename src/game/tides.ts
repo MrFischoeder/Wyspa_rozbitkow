@@ -5,7 +5,7 @@ import type { GameState } from "./state";
 // Co pojawia się na wyspach samo: rzeczy po burzy i spadające kokosy. Gdzie dokładnie leżą, mówi `world/finds.ts`.
 
 /** Od tych numerów zaczynają się na każdym heksie rzeczy po ostatniej burzy, kokosy leżące pod palmami i te, które jeszcze wiszą. */
-export const FINDS = { storm: 17_000, sprouts: 18_000, rocks: 19_800, nuts: 19_900, fronds: 19_920, hung: 19_950 } as const;
+export const FINDS = { fronds: 16_000, storm: 17_000, sprouts: 18_000, rocks: 19_800, nuts: 19_900, hung: 19_950 } as const;
 /** Rośliny, które po ścięciu wyrastają gdzie indziej. */
 export type Roamer = "vine" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant";
 export const isRoamer = (kind: unknown): kind is Roamer => roamers.has(kind as Roamer);
@@ -27,8 +27,8 @@ export function nutTurn(day: number, slot: number): number {
   while (nutFall(slot, turn + 1) <= day) turn++;
   return turn;
 }
-/** Suche liście pod palmami: najwyżej `most` na heksie, a każdy zmienia miejsce co `days` dni, żeby codziennie spadał jakiś nowy. */
-export const FRONDS = { most: 8, days: 4 } as const;
+/** Liście pod palmami: najwyżej `most` na heksie, a każdy zmienia miejsce co `days` dni, żeby codziennie spadał jakiś nowy. */
+export const FRONDS = { most: 380, share: 0.6, days: 4 } as const;
 export const frondTurn = (day: number, slot: number) => Math.floor((day + slot) / FRONDS.days);
 /** Jaki jest kokos, który wisi na palmie i spadnie jako następny. Null, gdy jeszcze go nie ma. */
 export function nutState(day: number, slot: number): "green" | "ripe" | null {

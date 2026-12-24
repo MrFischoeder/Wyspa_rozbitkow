@@ -83,6 +83,7 @@ import { weathers, type WeatherId } from "./game/data/weather";
 import { findsOn, hangingOn, type HangingNut } from "./world/finds";
 import { landingsOf, type Landing as Fallen } from "./world/felling";
 import { track, tumbles, type Tumbler } from "./world/tumble";
+import { createCompass } from "./ui/compass";
 import { canLight, causes, createHud, describe, hoursOf, describeRisk, describeSleep, duration, timed } from "./ui/hud";
 import { goFullscreen } from "./ui/fullscreen";
 import { createPanel } from "./ui/panel";
@@ -547,6 +548,7 @@ function start(): void {
   }
   state = { ...state, position: player };
   const outlines = islands.map((_, island) => outlineIsland(isles, island));
+  const compass = createCompass(element("compass"));
   const minimap = createChart(false, outlines);
   minimap.mark(sea.wrecks);
   element("minimap").append(minimap.element);
@@ -2731,6 +2733,7 @@ function start(): void {
     // Przy sterze żagiel i ściany tratwy zasłaniałyby morze, więc żegluje się zawsze zza pleców.
     const steering = state.sailing !== null && !state.dive && !onDeck;
     view.setOwnEyes(ownEyes && !steering && !placing && !farewell && !document.body.classList.contains("cinematic"));
+    compass.update(state, view.yaw(), under ? under.at : player);
     view.render(now / 1000, dt, under ? under.at : ride ? { ...player, y: mix(ride.low, ride.high, rideAt()) } : leap ? { ...player, y: leap.y } : player, farewell ? 0 : moved);
     hud.setClock(view.shownMinute());
     if (!document.body.dataset.ready) {

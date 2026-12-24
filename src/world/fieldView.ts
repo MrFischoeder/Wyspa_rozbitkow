@@ -142,6 +142,8 @@ export interface FieldView {
   setLook(look: LookId): Promise<void>;
   /** Pochylenie kamery: dodatnie patrzy w dół. */
   pitch(): number;
+  /** Kąt kamery w poziomie. Kamera patrzy w stronę (-sin, -cos). */
+  yaw(): number;
   /** Kamera wraca do patrzenia prosto. */
   level(): void;
   /** Zamienia wychylenie joysticka na kierunek na mapie. */
@@ -952,6 +954,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       if (on) { rising = 0; pitch = LEVEL + 0.02; }
     },
     // Widok zza pleców patrzy w poziomie, gdy kamera jest trochę wyżej, a z oczu, gdy patrzy na wprost.
+    yaw: () => yaw,
     pitch: () => (first ? pitch + LEVEL : pitch),
     level() { pitch = first ? 0 : 0.24; },
     toWorld: (x, y) => ({ x: x * Math.cos(yaw) + y * Math.sin(yaw), z: -x * Math.sin(yaw) + y * Math.cos(yaw) }),

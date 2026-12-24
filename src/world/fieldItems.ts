@@ -340,6 +340,8 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   const [herb, clumps] = HERBS[field.biome] ?? ["aloePlant", 0];
   late(herb, clumps, 30, 0.15, 1, (p) => (herb === "guacoPlant" || open(p)) && shore(p) > 16 && dry(p));
   for (const { kind, at } of wrecked) if (kind !== "container") beside(more, kind, at, "firstAidBox", 0.3);
+  // Kompasy z mostków i kokpitów.
+  for (const { kind, at } of wrecked) if (kind !== "container") beside(more, kind, at, "compassCase", 0.2);
   return items;
 }
 

@@ -4,7 +4,7 @@ export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "skewers" | "meat" | "roastMeat" | "cannedFood" | "medkit" | "aloe" | "guaco" | "bandage" | "poultice" | "salve" | "antidote" | "pills" | "balm"
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
   | "crude" | "trunk" | "sledge" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "obsidianBlade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
-  | "axe" | "hammer" | "fishingRod" | "castNet" | "knife" | "torch" | "lighter" | "matches" | "fireSteel" | "tinder" | "shellBlade" | "sharpStick" | "shavings" | "dryFrond" | "spear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
+  | "axe" | "hammer" | "fishingRod" | "castNet" | "knife" | "torch" | "lighter" | "matches" | "fireSteel" | "tinder" | "shellBlade" | "sharpStick" | "shavings" | "spear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "fins" | "backpack" | "hideJacket" | "pocketVest" | "kevlar" | "cuirass" | "morion" | "sandals" | "hideBoots" | "sack" | "palmBasket" | "bigSack" | "hidePack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "lobster" | "cookedLobster" | "coconutCup" | "bucket" | "canister" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map"
   | "hide" | "boarCarcass" | "jaguarCarcass" | "crocodileCarcass" | "monitorCarcass" | "rawHide" | "oldHide" | "scrapedHide" | "bone" | "sinew" | "thread" | "agave" | "agaveFiber" | "roller" | "crank" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet";
 
@@ -134,7 +134,7 @@ export const items: Record<ItemId, Item> = {
   brokenRadio: { name: "Uszkodzone radio", icon: "📻", category: "material", stack: 1, purpose: "Po naprawie stanie się radiostacją i wezwie ratunek." },
   stone: { name: "Kamień", icon: "🪨", category: "material", stack: 10, hold: 1, strike: 9, purpose: "Na narzędzia i budowę. Wzięty do ręki nadaje się do rzucania." },
   rope: { name: "Lina", icon: "🪢", category: "material", stack: 10 },
-  leaf: { name: "Liść palmowy", icon: "🌿", category: "material", stack: 20 },
+  leaf: { name: "Liść palmowy", icon: "🌿", category: "material", stack: 20, purpose: "Podpałka pod ognisko, pochodnie, dachy i plecionki. Leży pod palmami, a co kilka dni spadają nowe." },
   shell: { name: "Muszla", icon: "🐚", category: "material", stack: 20 },
   tar: { name: "Smoła", icon: "🛢️", category: "material", stack: 6, purpose: "Uszczelnia wzmocniony pokład tratwy. Zrobisz ją też z żywicy w warsztacie." },
   boarCarcass: { name: "Tusza dzika", icon: "🐗", category: "material", stack: 1, heavy: true, purpose: "Opraw ją nożem na miejscu albo zanieś do obozu. Do rana się zepsuje." },
@@ -167,7 +167,6 @@ export const items: Record<ItemId, Item> = {
   fireSteel: { name: "Krzesiwo", icon: "⚡", category: "tool", stack: 1, purpose: "Krzesze iskry. Do każdego zapalenia potrzebna jest hubka.", wear: { craft: 4 } },
   sharpStick: { name: "Zaostrzony patyk", icon: "🔺", category: "material", stack: 10, hold: 1, strike: 12, purpose: "Prosta broń na początek, lepsza niż zwykły patyk, i gotowe pale." },
   shavings: { name: "Wióry", icon: "➰", category: "material", stack: 20, purpose: "Podpałka pod ognisko. Łapią też iskry z krzesiwa." },
-  dryFrond: { name: "Suchy liść palmy", icon: "🌾", category: "material", stack: 10, purpose: "Najlepsza podpałka pod ognisko. Spada z palm co kilka dni." },
   tinder: { name: "Hubka", icon: "🟤", category: "material", stack: 10, purpose: "Łapie iskry z krzesiwa. Nadaje się też na podpałkę." },
   matches: { name: "Zapałki", icon: "💥", category: "material", stack: 10, purpose: "Jedna zapałka to jedno zapalenie. Działają nawet w burzy." },
   shellBlade: { name: "Ostrze z muszli", icon: "🐚", category: "tool", stack: 5, hold: 0.97, strike: 13, swing: 0.42, purpose: "Zastępuje nóż przy jednej robocie, a potem pęka." },
@@ -183,7 +182,7 @@ export const items: Record<ItemId, Item> = {
   speargun: { name: "Podwodna kusza", icon: "🤿", category: "tool", stack: 1, hold: 0.8, wear: { hit: 4 }, purpose: "Strzela w wodzie dalej i mocniej niż harpun, ale długo się ładuje. Grot jest na lince." },
   flashlight: { name: "Latarka", icon: "🔦", category: "tool", stack: 1, hold: "light", purpose: "Trzymana w ręce świeci w ciemności, także pod wodą. Potrzebuje baterii." },
   map: { name: "Mapa archipelagu", icon: "🗺️", category: "tool", stack: 1, purpose: "Zaznacza jaskinie, ruiny i wraki na odkrytych terenach. Zobaczysz je w zakładce Tratwa." },
-  compass: { name: "Kompas", icon: "🧭", category: "tool", stack: 1, purpose: "Znasz kurs, więc na drogę wystarczy mniej jedzenia." },
+  compass: { name: "Kompas", icon: "🧭", category: "tool", stack: 1, purpose: "Pokazuje na ekranie strony świata i drogę do domu, dopóki masz go w plecaku. Na drogę tratwą wystarczy też mniej jedzenia." },
   snorkel: { name: "Rurka do nurkowania", icon: "🤿", category: "tool", stack: 1, purpose: "Oddychasz przez nią do 3 metrów pod wodą." },
   airTank: { name: "Butla tlenowa", icon: "🧯", category: "tool", stack: 3, purpose: "Daje 75 sekund powietrza. Otwiera się sama, gdy pod wodą skończy się wdech." },
   fins: { name: "Płetwy", icon: "🐸", category: "tool", stack: 1, purpose: "Pływasz szybciej o prawie połowę." },

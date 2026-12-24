@@ -6,8 +6,8 @@ import { LIGHT } from "../src/game/data/balance";
 import { hitCreature } from "../src/game/fight";
 import { fireSource, isCold, KINDLE, kindling, lightHearth, lightTorch, type Kindling } from "../src/game/fire";
 import type { GameState } from "../src/game/state";
-import { loadGame, saveGame } from "../src/game/save";
-import { dropFinds, FINDS, FRONDS } from "../src/game/tides";
+import { loadGame, SAVE_KEY, saveGame } from "../src/game/save";
+import { dropFinds, FINDS } from "../src/game/tides";
 import { countItem, hasNearby } from "../src/game/turn";
 import { findsOn } from "../src/world/finds";
 import { createWalker } from "../src/world/walker";
@@ -44,19 +44,18 @@ describe("rozpalanie ognia", () => {
   });
   const cold = (bag: ReturnType<typeof slot>[], more: Partial<GameState> = {}) => game({ inventory: bag, buildings: [{ id: "campfire", zone: 0, x: 1, z: 0, turn: 0, cold: true }], ...more });
   it("ognisko najpierw się układa, a pali się dopiero po rozpaleniu", () => {
-    const { state } = craft(game({ inventory: [slot("stick", 7), slot("dryFrond"), slot("fish")] }), "campfire");
+    const { state } = craft(game({ inventory: [slot("stick", 7), slot("leaf"), slot("fish")] }), "campfire");
     expect(state.buildings).toMatchObject([{ id: "campfire", cold: true }]);
     expect([hasNearby(state, "campfire"), state.milestones.includes("fire"), rejection(craft(state, "cookedFish"))]).toEqual([false, game().milestones.includes("fire"), "needsCampfire"]);
     const lit = lightHearth(state, 0);
     expect(lit.events).toContainEqual({ type: "fireLit", source: "sticks" });
-    expect([isCold(lit.state.buildings[0]!), countItem(lit.state, "dryFrond"), countItem(lit.state, "stick")]).toEqual([false, 0, 0]);
+    expect([isCold(lit.state.buildings[0]!), countItem(lit.state, "leaf"), countItem(lit.state, "stick")]).toEqual([false, 0, 0]);
     expect(rejection(craft(lit.state, "cookedFish"))).toBeUndefined();
     expect(rejection(lightHearth(lit.state, 0))).toBe("notHere");
   });
-  it("podpałką są suche i świeże liście, wióry, kora i hubka", () => {
+  it("podpałką są liście, wióry, kora i hubka", () => {
     for (const [id, count] of Object.entries(kindling) as [Kindling, number][]) {
       expect(countItem(lightHearth(cold([slot(id, count), slot("matches")]), 0).state, id), id).toBe(0);
-      if (count > 1) expect(rejection(lightHearth(cold([slot(id, count - 1), slot("matches")]), 0)), id).toBe("needsKindling");
     }
     expect(rejection(lightHearth(cold([slot("matches")]), 0))).toBe("needsKindling");
     expect(rejection(lightHearth(cold([slot("shavings")]), 0))).toBe("needsFire");
@@ -79,6 +78,16 @@ describe("rozpalanie ognia", () => {
     saveGame(store, { ...state, buildings: [{ ...state.buildings[0]!, id: "workshop" }] });
     expect(loadGame(store)).toBeNull();
   });
+  it("suche liście ze starego zapisu stają się zwykłymi", () => {
+    const store = memoryStore(), state = game({ inventory: [slot("leaf", 3)], stores: [{ kind: "chest", zone: 0, x: 3, z: 0, turn: 0, items: [slot("stone", 2)] }] });
+    const old = JSON.parse(JSON.stringify(state)) as { inventory: { id: string; quantity: number }[]; stores: { items: { id: string; quantity: number }[] }[] };
+    old.inventory.push({ id: "dryFrond", quantity: 4 });
+    old.stores[0]!.items.push({ id: "dryFrond", quantity: 2 });
+    store.setItem(SAVE_KEY, JSON.stringify({ version: 61, state: old }));
+    const loaded = loadGame(store)!;
+    expect(loaded.inventory).toEqual([slot("leaf", 7)]);
+    expect(loaded.stores[0]!.items).toEqual([slot("stone", 2), slot("leaf", 2)]);
+  });
   it("bez siekiery przycisk wybiera liść, a nie palmę obok", () => {
     const { land, itemsOf } = worldOf(7), items = [...itemsOf(0), ...findsOn(land, 0, itemsOf(0), { storms: 0, day: 1 })], walker = createWalker(land, items);
     for (const leaf of items.filter(({ kind }) => kind === "fallenFrond")) {
@@ -89,12 +98,18 @@ describe("rozpalanie ognia", () => {
     const lone = items.find((o) => o.kind === "palm" && !items.some((one) => one !== o && Math.hypot(one.x - o.x, one.z - o.z) < 5))!;
     expect(walker.nearest({ x: lone.x + lone.radius + 0.5, z: lone.z }, (kind) => kind !== "palm")?.kind).toBe("palm");
   });
-  it("suche liście leżą pod stojącymi palmami i co kilka dni spadają nowe", () => {
+  it("liście leżą pod stojącymi palmami i co kilka dni spadają nowe", () => {
     const { land, itemsOf } = worldOf(7), palms = itemsOf(0).filter(({ kind }) => kind === "palm"), on = (day: number, gone?: ReadonlySet<number>) => findsOn(land, 0, itemsOf(0), { storms: 0, day }, gone).filter(({ kind }) => kind === "fallenFrond");
-    expect(on(1).length).toBeGreaterThanOrEqual(6);
+    // Mniej więcej pod co drugą palmą.
+    expect(on(1).length / palms.length).toBeGreaterThan(0.45);
     for (const leaf of on(1)) expect(Math.min(...palms.map((o) => Math.hypot(o.x - leaf.x, o.z - leaf.z)))).toBeLessThan(4);
     const spots = (day: number) => on(day).map(({ x }) => x);
-    expect(spots(2).filter((x) => !spots(1).includes(x)).length).toBe(FRONDS.most / FRONDS.days);
+    const fresh = spots(2).filter((x) => !spots(1).includes(x)).length / on(2).length;
+    expect(fresh).toBeGreaterThan(0.2);
+    expect(fresh).toBeLessThan(0.35);
+    // Ścięcie jednej palmy nie rusza liści pod innymi.
+    const kept = on(1, new Set([palms[0]!.id])).map(({ x }) => x);
+    expect(kept.every((x) => spots(1).includes(x))).toBe(true);
     expect(on(1, new Set(palms.map(({ id }) => id)))).toEqual([]);
     // Podniesiony liść wraca dopiero jako nowy, w innym miejscu.
     const state = structuredClone({ ...game(), day: 2, gathered: { 0: [FINDS.fronds + 1, FINDS.fronds + 2] } as Record<number, number[]> });

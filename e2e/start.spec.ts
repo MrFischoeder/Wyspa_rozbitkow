@@ -2410,3 +2410,19 @@ test("najazd: ścigany uciekinier dobiega do bazy i zostaje w niej", async ({ pa
   await expect.poll(() => page.evaluate((key) => (JSON.parse(localStorage.getItem(key)!).state as GameState).crew.map(({ who }) => who), SAVE_KEY), { timeout: 40_000 }).toEqual([5]);
   expect(errors).toEqual([]);
 });
+
+test("kompas z plecaka sam pokazuje się na ekranie i obraca z kamerą", async ({ page }, info) => {
+  const errors = collectErrors(page), compass = page.locator("#compass");
+  await page.goto("?heks=0&x=94.5&z=65&kat=0&godzina=11&spokoj&mam=compass");
+  await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  await expect(compass).toContainText("północ");
+  const box = (await compass.boundingBox())!, stats = (await page.locator("#stats").boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(stats.y + stats.height - 1);
+  await page.screenshot({ path: `test-results/kompas-${info.project.name}.png` });
+  await page.goto("?heks=0&x=94.5&z=65&kat=-90&godzina=11&spokoj&mam=compass");
+  await expect(compass).toContainText("wschód", { timeout: 60_000 });
+  await page.goto("?heks=0&x=94.5&z=65&kat=0&godzina=11&spokoj&mam=axe");
+  await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  await expect(compass).toBeHidden();
+  expect(errors).toEqual([]);
+});

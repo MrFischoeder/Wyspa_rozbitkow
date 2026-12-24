@@ -67,6 +67,12 @@ export const createVestCase = (): BufferGeometry => merge([
   ...[-0.3, 0.3].map((x) => part(new BoxGeometry(0.05, 0.36, 0.63), palette.plateDark, { at: [x, 0.17, 0] })),
 ]);
 
+/** Okrętowy kompas w drewnianej skrzynce z otwartym wiekiem. */
+export const createCompassCase = (): BufferGeometry => merge([
+  part(new BoxGeometry(0.42, 0.2, 0.42), palette.trunkDark, { at: [0, 0.1, 0] }), part(new BoxGeometry(0.42, 0.4, 0.04), palette.trunk, { at: [0, 0.38, -0.25], rotate: [-0.3, 0, 0] }),
+  part(new CylinderGeometry(0.17, 0.17, 0.06, 12), palette.gold, { at: [0, 0.22, 0] }), part(new CylinderGeometry(0.14, 0.14, 0.02, 12), palette.sail, { at: [0, 0.255, 0] }),
+  part(new BoxGeometry(0.03, 0.015, 0.12), palette.flag, { at: [0, 0.272, -0.055] }), part(new BoxGeometry(0.03, 0.015, 0.12), palette.trunkDark, { at: [0, 0.272, 0.055] }),
+]);
 /** Biała skrzynka z czerwonym krzyżem na wieku. */
 export const createFirstAidBox = (): BufferGeometry => merge([
   part(new BoxGeometry(0.62, 0.3, 0.42), palette.shell, { at: [0, 0.16, 0] }), part(new BoxGeometry(0.64, 0.03, 0.44), palette.plateDark, { at: [0, 0.24, 0] }),

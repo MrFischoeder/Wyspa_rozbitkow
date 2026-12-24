@@ -48,10 +48,10 @@ export function createFallenPalm({ seed }: { seed: number }): BufferGeometry {
     ...[0.1, -0.5, 0.75, -1.15, 1.45].map((turn, i) => palmFrond({ length: 1.35 + rng() * 0.3, wide: 0.42, fall: 0.12 + i * 0.03, pairs: 7, turn, tilt: 0.1, at: [1.05, 0.22, 0], shade: i })),
   ]);
 }
-/** Suchy, brązowy liść, który spadł z palmy. */
-export function createDryFrond(): BufferGeometry {
-  const leaf = palmFrond({ length: 1.7, wide: 0.42, fall: 0.05, pairs: 8, turn: 0, tilt: 0.02, at: [-0.8, 0.1, 0] }), color = leaf.getAttribute("color"), dry = [new Color(0xb58a4c), new Color(0xa0763c), new Color(0xc79c5c)];
-  for (let i = 0; i < color.count; i++) { const tone = dry[Math.floor(i / 3) % 3]!; color.setXYZ(i, tone.r, tone.g, tone.b); }
+/** Liść, który spadł z palmy: trochę jaśniejszy niż na drzewie, żeby było go widać w trawie. */
+export function createFallenLeaf(): BufferGeometry {
+  const leaf = palmFrond({ length: 1.7, wide: 0.42, fall: 0.05, pairs: 8, turn: 0, tilt: 0.02, at: [-0.8, 0.1, 0] }), color = leaf.getAttribute("color"), tones = [new Color(0xb9ab55), new Color(0x9d9443), new Color(0xd0bf6c)];
+  for (let i = 0; i < color.count; i++) { const tone = tones[Math.floor(i / 3) % 3]!; color.setXYZ(i, tone.r, tone.g, tone.b); }
   return leaf;
 }
 /** Liść leżący na ziemi. */

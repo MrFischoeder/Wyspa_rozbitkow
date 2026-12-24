@@ -8,7 +8,7 @@ export interface Goal { icon: string; text: string; how: string; done: boolean }
 /** Kroki milowe na głównej drodze i wskazówka do każdego. Reszta kroków jest w księdze receptur. */
 const way: readonly [MilestoneId, string][] = [
   ["knife", "Zbierz patyki, kamienie i włókna. Nóż ułożysz na siatce craftingu w plecaku."],
-  ["fire", "Ułóż ognisko z patyków, a potem rozpal je suchym liściem spod palmy i dwoma patykami."],
+  ["fire", "Ułóż ognisko z patyków, a potem rozpal je liściem palmowym i dwoma patykami."],
   ["axe", "Siekierą zetniesz drzewa i palmy."],
   ["hammer", "Bez młotka nie postawisz domu ani warsztatu."],
   ["camp", "Pod dachem nocne zwierzęta są mniej groźne."],

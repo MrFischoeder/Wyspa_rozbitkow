@@ -55,14 +55,14 @@ export function findsOn(land: Land, zone: number, items: readonly FieldItem[], {
     const turn = nutTurn(day, slot), nut = turn > 0 ? nutFrom(land, zone, items, slot, turn, freeUnder(land, zone, items)) : null;
     if (nut && !gone.has(nut.palm.id)) lay(FINDS.nuts + slot, "coconut", nut.at, 1.45, nut.rng);
   }
-  // Suche liście leżą pod palmami, które jeszcze stoją.
-  const palms = items.filter(({ kind, id }) => kind === "palm" && !gone.has(id));
-  for (let slot = 0; slot < frondsOn(zone) && palms.length; slot++) {
+  // Liście leżą pod palmami, które jeszcze stoją. Palmę losuje się ze wszystkich, żeby po ścięciu jednej reszta liści została na swoich miejscach.
+  const palms = items.filter(({ kind }) => kind === "palm"), litter = Math.min(FRONDS.most, Math.round(palms.length * FRONDS.share));
+  for (let slot = 0; slot < litter; slot++) {
     const rng = createRng(land.seed * 71 + zone * 3_917 + frondTurn(day, slot) * 12_289 + slot);
     for (let attempt = 0; attempt < 60; attempt++) {
       const palm = palms[Math.floor(rng() * palms.length)]!, angle = rng() * Math.PI * 2, away = palm.radius + 1.1 + rng() * 1.6, at = { x: palm.x + Math.sin(angle) * away, z: palm.z + Math.cos(angle) * away };
       if (!free(at, 0.5)) continue;
-      lay(FINDS.fronds + slot, "fallenFrond", at, 1, rng);
+      if (!gone.has(palm.id)) lay(FINDS.fronds + slot, "fallenFrond", at, 1, rng);
       break;
     }
   }
@@ -111,8 +111,6 @@ export function findsOn(land: Land, zone: number, items: readonly FieldItem[], {
 
 /** Ile kokosów rośnie naraz na heksie. W dżungli i na wzgórzach rosną owoce, więc kokosów prawie tam nie ma. */
 const nutsOn = (zone: number) => { const { rich, biome } = zones[zone]!; return rich === "food" ? NUTS.most : biomes[biome].lush ? 1 : NUTS.days; };
-/** Ile suchych liści leży naraz na heksie: najwięcej tam, gdzie rośnie dużo palm. */
-const frondsOn = (zone: number) => (biomes[zones[zone]!.biome].lush ? 3 : FRONDS.most);
 /** Z której palmy pochodzi kokos i gdzie pod nią spadnie. */
 function nutFrom(land: Land, zone: number, items: readonly FieldItem[], slot: number, turn: number, free: (p: Point) => boolean) {
   const palms = items.filter(({ kind }) => kind === "palm"), rng = createRng(land.seed * 89 + zone * 6151 + turn * 15_485 + slot);

@@ -30,8 +30,8 @@ function useUp(turn: TurnResult, source: FireSource): void {
   spend(turn, countOwned(turn.state, "shavings") > 0 ? "shavings" : "tinder", 1);
   useTool(turn, "fireSteel", 4);
 }
-/** Podpałka pod ognisko i ile jej trzeba, od najłatwiejszej do zdobycia. Świeże liście palą się najgorzej, więc idą na końcu. */
-export const kindling = { dryFrond: 1, shavings: 1, bark: 1, tinder: 1, leaf: 2 } as const;
+/** Podpałka pod ognisko i ile jej trzeba, od najłatwiejszej do zdobycia. Liści palmowych jest najwięcej, więc idą pierwsze. */
+export const kindling = { leaf: 1, shavings: 1, bark: 1, tinder: 1 } as const;
 export type Kindling = keyof typeof kindling;
 export const kindlingOf = (state: GameState): Kindling | null => (Object.keys(kindling) as Kindling[]).find((id) => countOwned(state, id) >= kindling[id]) ?? null;
 /** Ułożone, ale jeszcze zimne ognisko, trójnóg albo kuchnia. */
