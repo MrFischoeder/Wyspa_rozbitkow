@@ -4,7 +4,7 @@ import { gatherNodes, type NodeKind } from "../game/data/nodes";
 import { placeIslands, zones } from "../game/data/zones";
 import { rollLayout } from "../game/layout";
 import type { ItemId } from "../game/data/items";
-import type { GameState, Position } from "../game/state";
+import type { Dropped, GameState, Position } from "../game/state";
 import { createLand, depthInZone, WADE_DEPTH, type Land } from "../world/field";
 import { idInZone, scatterField, worldId, zoneOf, type FieldItem } from "../world/fieldItems";
 import { landingsOf } from "../world/felling";
@@ -50,7 +50,7 @@ export function createIsle(seed: number): Isle {
     const here = settled.get(zone)!, taken = new Set((state.gathered[zone] ?? []).map((id) => worldId(zone, id))), blocks = blocksOf(state);
     const next = findsOn(land, zone, here.fixed, state, taken).filter((one) => !taken.has(one.id) && !(one.kind === "bambooClump" && blocks.some((o) => Math.hypot(o.x - one.x, o.z - one.z) < o.radius + 2)));
     walker.swap(here.loose, next);
-    settled.set(zone, { ...here, loose: next, nuts: hangingOn(land, zone, here.fixed, state.day, taken) });
+    settled.set(zone, { ...here, loose: next, nuts: hangingOn(land, zone, here.fixed, state.day, taken, state.plenty) });
   };
   const isDry = ({ x, z }: Point) => land.heightAt(x, z) > (land.waterAt?.(x, z) ?? 0) + WADE_DEPTH;
   const wades = (p: Position) => walker.footing(p) > (land.waterAt?.(p.x, p.z) ?? 0) + WADE_DEPTH + 0.05;
@@ -120,6 +120,18 @@ export function createIsle(seed: number): Isle {
 export function towards(isle: Isle, from: Position, to: Point): Position {
   const away = Math.hypot(to.x - from.x, to.z - from.z);
   return away < 1e-3 ? from : isle.step(from, { x: (to.x - from.x) / away, z: (to.z - from.z) / away }, away / WALK_SPEED);
+}
+/** Co morze wyrzuca razem z nowym rozbitkiem: szczątki łodzi i trochę jedzenia, dla każdego, kto je znajdzie. */
+const wreckage: readonly [ItemId, number][] = [["coconut", 2], ["coconut", 1], ["cannedFood", 1], ["plank", 2], ["stick", 3]];
+export function washAshore(isle: Isle, at: Position, nth: number): Dropped[] {
+  return wreckage.flatMap(([itemId, quantity], i) => {
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const turn = i * 1.26 + nth * 0.6 + attempt * 2.4, away = 3 + ((i * 7 + attempt * 3) % 5), x = at.x + Math.sin(turn) * away, z = at.z + Math.cos(turn) * away;
+      if (isle.land.heightAt(x, z) < 0.15 || isle.walker.stopsShot(x, isle.land.heightAt(x, z) + 0.2, z)) continue;
+      return [{ itemId, quantity, site: null, x, y: isle.land.heightAt(x, z), z, turn }];
+    }
+    return [{ itemId, quantity, site: null, x: at.x, y: isle.walker.footing(at), z: at.z }];
+  });
 }
 /** Rozbitkowie budzą się na plaży obok siebie. */
 export const startOf = (isle: Isle, zone: number, nth: number): Position => { const { start } = isle.land.fields[zone]!; return isle.walker.arrival({ x: start.x + nth * 1.8, z: start.z }); };

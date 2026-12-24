@@ -15,7 +15,7 @@ import { hazards, type HazardKind } from "./data/hazards";
 import { shooters } from "./data/ranged";
 import { items, type ItemId } from "./data/items";
 import { gatherNodes, type NodeKind } from "./data/nodes";
-import { SPROUTS, type Roamer } from "./tides";
+import { SPROUTS, type Roamer, shareOf } from "./tides";
 import { buildings, recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { AT_ONCE, craftWear, inBulk, planCraft } from "./crafting";
 import { needsList } from "./parts";
@@ -174,7 +174,9 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     }
     const itemId = gives[randomInt(turn, 0, gives.length - 1)]!;
     const bonus = tools.reduce((sum, tool) => sum + (tool?.quantity?.[node.kind] ?? 0), 0);
-    const quantity = randomInt(turn, min, max) + bonus;
+    // Na wspólnej wyspie owoce i ryby odrastają szybciej i jest ich więcej naraz. Ułamek to szansa na jeszcze jeden.
+    const share = regrowDays !== undefined && items[itemId].category === "food" ? Math.sqrt(shareOf(state)) : 1, plain = randomInt(turn, min, max), more = plain * (share - 1);
+    const quantity = plain + bonus + (more > 0 ? Math.floor(more) + (chance(turn, (more % 1) * 100) ? 1 : 0) : 0), returns = regrowDays && Math.max(1, Math.round(regrowDays / share));
     if (spills) {
       const spot = (id: ItemId, index: number) => {
         const { x, y, z, turn: way } = node.lands?.(id, index) ?? { x: state.position?.x ?? 0, y: 0, z: state.position?.z ?? 0 };
@@ -199,8 +201,8 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     if (roams) {
       turn.state.sprouts = turn.state.sprouts.filter((one) => one.zone !== key || one.id !== node.id);
       turn.state.regrowing.push({ zone: key, id: node.id, day: turn.state.day + regrowDays! + randomInt(turn, 0, SPROUTS.late), kind: node.kind as Roamer });
-    } else if (regrowDays !== undefined) turn.state.regrowing.push({ zone: key, id: node.id, day: turn.state.day + regrowDays });
-    turn.events.push({ type: "itemFound", itemId, quantity, ...(regrowDays !== undefined && { regrowDays }), ...(roams && { roams }) });
+    } else if (regrowDays !== undefined) turn.state.regrowing.push({ zone: key, id: node.id, day: turn.state.day + returns! });
+    turn.events.push({ type: "itemFound", itemId, quantity, ...(returns !== undefined && { regrowDays: returns }), ...(roams && { roams }) });
   });
 }
 

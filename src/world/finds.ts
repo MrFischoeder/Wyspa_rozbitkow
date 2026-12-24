@@ -3,7 +3,7 @@ import { biomes, zones } from "../game/data/zones";
 import { fromCrater } from "../game/eruption";
 import { createRng } from "../game/rng";
 import type { GameState } from "../game/state";
-import { FINDS, FRONDS, frondTurn, NUTS, nutState, nutTurn, ROCKS, type Roamer } from "../game/tides";
+import { FINDS, FRONDS, frondTurn, NUTS, NUT_SLOTS, nutShare, nutState, nutTurn, ROCKS, type Roamer } from "../game/tides";
 import { VINE_ARM } from "./boughs";
 import type { Land } from "./field";
 import { worldId, type FieldItem, type ItemKind } from "./fieldItems";
@@ -41,7 +41,7 @@ function openOn(land: Land, zone: number, items: readonly FieldItem[]) {
 const freeUnder = (land: Land, zone: number, items: readonly FieldItem[]) => { const open = openOn(land, zone, items); return (p: Point) => open(p, 0.4); };
 
 /** Co leży teraz na heksie poza tym, co było tam od początku. `items` to stałe rzeczy z tego heksu, także ścięte, a `gone` to numery ściętych: spod ściętej palmy kokos znika. */
-export function findsOn(land: Land, zone: number, items: readonly FieldItem[], { storms, day, sprouts = [], eruptions = [] }: Pick<GameState, "storms" | "day"> & Partial<Pick<GameState, "sprouts" | "eruptions">>, gone: ReadonlySet<number> = new Set()): FieldItem[] {
+export function findsOn(land: Land, zone: number, items: readonly FieldItem[], { storms, day, sprouts = [], eruptions = [], plenty }: Pick<GameState, "storms" | "day"> & Partial<Pick<GameState, "sprouts" | "eruptions" | "plenty">>, gone: ReadonlySet<number> = new Set()): FieldItem[] {
   const { center } = land.fields[zone]!, found: FieldItem[] = [];
   const open = openOn(land, zone, items), free = (p: Point, room: number) => open(p, room) && !found.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 2.5);
   const lay = (id: number, kind: ItemKind, { x, z }: Point, scale: number, rng: () => number, turn = rng() * Math.PI * 2, radius = 0) => found.push({ id: worldId(zone, id), kind, x, z, y: land.heightAt(x, z), scale, turn, tint: rng(), radius });
@@ -60,8 +60,8 @@ export function findsOn(land: Land, zone: number, items: readonly FieldItem[], {
       }
     }
   }
-  for (let slot = 0; slot < nutsOn(zone); slot++) {
-    const turn = nutTurn(day, slot), nut = turn > 0 ? nutFrom(land, zone, items, slot, turn, freeUnder(land, zone, items)) : null;
+  for (let slot = 0; slot < (plenty ? NUT_SLOTS : nutsOn(zone)); slot++) {
+    const turn = nutTurn(day, slot), nut = turn > 0 && slot < nutsOn(zone) * nutShare(plenty, day, slot, turn) ? nutFrom(land, zone, items, slot, turn, freeUnder(land, zone, items)) : null;
     if (nut && !gone.has(nut.palm.id)) lay(FINDS.nuts + slot, "coconut", nut.at, 1.45, nut.rng);
   }
   // Liście leżą pod palmami, które jeszcze stoją. Palmę losuje się ze wszystkich, żeby po ścięciu jednej reszta liści została na swoich miejscach.
@@ -140,8 +140,8 @@ export function crownOf({ id, x, y, z, turn, scale }: FieldItem): { x: number; y
 /** Kokos wiszący na palmie. `id` to numer w grze, liczony razem z heksem. */
 export interface HangingNut { id: number; palm: FieldItem; ripe: boolean; x: number; y: number; z: number }
 /** Kokosy, które widać teraz na palmach: zielone się trzymają, a brązowe można strącić. */
-export function hangingOn(land: Land, zone: number, items: readonly FieldItem[], day: number, gone: ReadonlySet<number> = new Set()): HangingNut[] {
-  return Array.from({ length: nutsOn(zone) }, (_, slot) => slot).flatMap((slot) => {
+export function hangingOn(land: Land, zone: number, items: readonly FieldItem[], day: number, gone: ReadonlySet<number> = new Set(), plenty?: readonly number[]): HangingNut[] {
+  return Array.from({ length: plenty ? NUT_SLOTS : nutsOn(zone) }, (_, slot) => slot).filter((slot) => slot < nutsOn(zone) * nutShare(plenty, day, slot, nutTurn(day, slot) + 1)).flatMap((slot) => {
     const look = nutState(day, slot), id = worldId(zone, FINDS.hung + slot);
     // Miejsce pod palmą sprawdza dopiero spadający kokos, więc tu wystarczy sama palma.
     const nut = look && !gone.has(id) ? nutFrom(land, zone, items, slot, nutTurn(day, slot) + 1, freeUnder(land, zone, items)) : null;

@@ -13,7 +13,7 @@ import { byLamp, flow, runPumps } from "./power";
 import type { GameState } from "./state";
 import { stirRaid } from "./raid";
 import { springTraps } from "./trapping";
-import { buryRocks, dropFinds, FINDS, isBrewing, planStorm, SPROUTS } from "./tides";
+import { buryRocks, dropFinds, fillIsle, FINDS, isBrewing, planStorm, SPROUTS } from "./tides";
 import { nextWeather } from "./weather";
 
 // To, co przychodzi z porą doby: zwierzęta w nocy i nowy dzień o świcie.
@@ -141,6 +141,7 @@ function dawn(turn: TurnResult): void {
   rotCarcasses(turn);
   ageHides(turn);
   regrow(turn);
+  fillIsle(turn);
   for (const [key, list] of Object.entries(next.hunted)) {
     const left = list.filter(({ day }) => day > next.day);
     if (left.length) next.hunted[Number(key)] = left;

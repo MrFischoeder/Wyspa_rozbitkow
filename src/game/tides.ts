@@ -17,6 +17,9 @@ export const SPROUTS = { ids: 1_800, late: 3 } as const;
 /** Najwięcej kokosów z jednego heksu naraz. Każdy dojrzewa co `days` dni, spada między `falls` a dniem po nich, a brązowy jest na `ripe` dni przed spadnięciem. */
 export const NUTS = { most: 11, usual: 8, days: 7, falls: [5, 8], ripe: 2 } as const;
 
+/** Tyle miejsc na kokosy ma heks, gdy na wyspie jest więcej osób. */
+export const NUT_SLOTS = FINDS.hung - FINDS.nuts;
+
 /** Dzień, w którym zawiązuje się kolejny kokos z tego miejsca na liście. */
 const budding = (slot: number, turn: number) => 1 + (turn - 1) * NUTS.days - (slot % NUTS.days);
 /** Dzień, w którym spada. */
@@ -36,9 +39,30 @@ export function nutState(day: number, slot: number): "green" | "ripe" | null {
   return day < budding(slot, next) ? null : day >= nutFall(slot, next) - NUTS.ripe ? "ripe" : "green";
 }
 
+/**
+ * Jedzenie na wspólnej wyspie: każda następna osoba dokłada `each` tego, co jest dla jednej, ale najwyżej o `step` na dobę,
+ * więc nic nie wyrasta nagle. Tak samo powoli wraca do dawnej ilości, gdy ktoś odejdzie. `keeps` to pamiętane dni: tyle żyje kokos.
+ */
+export const CROWD = { each: 0.8, step: 0.2, keeps: 20 } as const;
+/** Ile razy więcej jest dziś jedzenia niż dla jednej osoby. */
+export const shareOf = ({ plenty }: Pick<GameState, "plenty">): number => plenty?.[0] ?? 1;
+/** Świt na wspólnej wyspie: jedzenia przybywa albo ubywa o jeden krok. */
+export function fillIsle({ state }: TurnResult): void {
+  if (!state.castaways) return;
+  const now = shareOf(state), aim = 1 + CROWD.each * (state.castaways - 1), next = aim > now ? Math.min(aim, now + CROWD.step) : Math.max(aim, now - CROWD.step);
+  state.plenty = [Math.round(next * 100) / 100, ...(state.plenty ?? [1])].slice(0, CROWD.keeps);
+}
+/** Ile razy więcej kokosów mogło się zawiązać, zanim spadł ten jeden. Dzięki temu nowe najpierw dojrzewają na palmie, a te, które już wiszą, nie znikają. */
+export function nutShare(plenty: readonly number[] | undefined, day: number, slot: number, turn: number): number {
+  if (!plenty) return 1;
+  let most = 0;
+  for (let when = budding(slot, turn); when <= Math.min(day, nutFall(slot, turn)); when++) most = Math.max(most, plenty[day - when] ?? 1);
+  return most || 1;
+}
+
 /** Świt: spada kilka nowych kokosów, a po burzy na plażach i w lesie leżą nowe rzeczy zamiast poprzednich. */
 export function dropFinds(turn: TurnResult, stormy: boolean): void {
-  const { state } = turn, fallen = new Set(Array.from({ length: NUTS.most }, (_, i) => i).filter((i) => nutTurn(state.day, i) !== nutTurn(state.day - 1, i)).map((i) => FINDS.nuts + i));
+  const { state } = turn, fallen = new Set(Array.from({ length: state.plenty ? NUT_SLOTS : NUTS.most }, (_, i) => i).filter((i) => nutTurn(state.day, i) !== nutTurn(state.day - 1, i)).map((i) => FINDS.nuts + i));
   if (stormy) state.storms++;
   const fresh = (id: number) => id >= FINDS.fronds && id < FINDS.fronds + FRONDS.most && frondTurn(state.day, id - FINDS.fronds) !== frondTurn(state.day - 1, id - FINDS.fronds);
   for (const [key, ids] of Object.entries(state.gathered)) {

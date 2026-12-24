@@ -270,6 +270,10 @@ export interface GameState {
   shotWear: Partial<Record<ItemId, number>>;
   /** Erupcje, po których leżą jeszcze obsydianowe skały: numer na liście i dzień. */
   eruptions: { id: number; day: number }[];
+  /** Tylko na wspólnej wyspie: ile osób naprawdę tu ostatnio grało. */
+  castaways?: number;
+  /** Tylko na wspólnej wyspie: ile razy więcej jest jedzenia niż dla jednej osoby. Pierwszy jest dzisiejszy dzień, dalej poprzednie. */
+  plenty?: number[];
   /** Ranne i pokonane stworzenia z miejsc jak w `gathered`. `day` to dzień, od którego stworzenie znów jest zdrowe. */
   hunted: Record<number, Hunted[]>;
   /** Zrobione kroki milowe. Odkrywają receptury. */
