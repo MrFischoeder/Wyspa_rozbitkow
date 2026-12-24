@@ -31,6 +31,8 @@ test("bieg i skok: przyciski, klawisze i stamina", async ({ page }, info) => {
   await expect(run).toHaveAttribute("aria-pressed", "false");
   // Skok trwa niecałą sekundę, więc pilnuje go sama strona, a nie wolny test.
   await page.evaluate(() => new MutationObserver(() => { const { pace, leaps } = document.body.dataset; if (pace === "skok") document.body.dataset.leaps = leaps ?? "1"; }).observe(document.body, { attributeFilter: ["data-pace"] }));
+  // Spacja na zaznaczonym przycisku wciska ten przycisk, więc najpierw trzeba z niego zejść.
+  await run.blur();
   await page.keyboard.press("Space");
   await expect(body).toHaveAttribute("data-leaps", "1", { timeout: 20_000 });
   await expect(body).toHaveAttribute("data-pace", "", { timeout: 20_000 });
