@@ -95,6 +95,9 @@ Postać rozbitka to jedyny model na szkielecie i z teksturą. Jego limity są w 
 | Jaguar razem z cętkami | 800 |
 | Pająk olbrzym | 650 |
 | Szkielet, zombi, mumia (z bronią) | 860 |
+| Chatka | 700 |
+| Długi dom wodza | 1000 |
+| Wrak statku ze startu | 1400 |
 | Drzewo widziane z daleka | 20, a na horyzoncie 12 |
 
 - Cała scena: do 150 tys. trójkątów i 100 draw calls na każdym heksie. Mierz po każdej zmianie, bo rzeczy na horyzoncie są tysiące i nawet kilka trójkątów więcej robi dużą różnicę.

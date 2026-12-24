@@ -3,7 +3,7 @@ import type { Position } from "../game/state";
 import type { Animal } from "./creatures";
 import type { Land } from "./field";
 import type { Point } from "./hex";
-import { HUT, huts, PEN, wayOutOf, type Ruin } from "./ruins";
+import { doorAway, huts, PEN, wayOutOf, type Ruin } from "./ruins";
 
 // Życie osady: kto gdzie jest o danej godzinie, którędy tam idzie i co robi w niebezpieczeństwie. Bez Three.js.
 // Walkę wojowników z graczem prowadzi zwykłe stado z `creatures.ts`, a tu tylko dobiegają oni na odległość wzroku.
@@ -111,7 +111,7 @@ export function createFolk(ruin: Ruin, land: Pick<Land, "shoreAt">): Folk {
   };
   // Punkty, przez które prowadzą drogi: progi chat, krąg wokół ogniska, brama i drzwi kościoła.
   const nodes = [
-    ...huts.flatMap((_, i) => [inHut(i, 0, HUT - 1), inHut(i, 0, HUT + 1.1)]), ...Array.from({ length: 10 }, (_, i) => around(i, 10, 5.4)),
+    ...huts.flatMap((_, i) => [inHut(i, 0, doorAway(i) - 1), inHut(i, 0, doorAway(i) + 1.1)]), ...Array.from({ length: 10 }, (_, i) => around(i, 10, 5.4)),
     { x: 0, z: 13 }, { x: 0, z: 22 }, { x: 0, z: -14 }, { x: 0, z: -18 }, { x: 0, z: -28 }, { x: -11, z: 4 }, { x: 11, z: -4 }, { x: -11, z: 12.4 }, { x: 11, z: 12 }, { x: -11, z: -12.4 }, { x: 11, z: -12.4 }, { x: -20, z: 21 }, { x: 20, z: 21 }, { x: -20, z: -13 }, { x: -9.6, z: -19 }, { x: -9.6, z: -15 }, { x: 20, z: -13 },
   ].map(world);
   const links: number[][] = nodes.map(() => []);

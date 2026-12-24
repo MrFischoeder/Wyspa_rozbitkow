@@ -1,8 +1,9 @@
-import { BoxGeometry, type BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
+import { BoxGeometry, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
 import { palette as c } from "../world/palette";
-import { HUT, PEN, ruinShape } from "../world/ruins";
+import { PEN, ruinShape } from "../world/ruins";
 import { createFlames } from "./camp";
 import { merge, part } from "./mesh";
+import { meshy } from "./meshy";
 import { stationModels } from "./stations";
 
 // To, co w osadzie nie jest zwykłą bryłą: strzechy, ognisko z garnkiem, krosno, ogród, dzwon i krzyż.
@@ -12,14 +13,21 @@ const box = (color: number, w: number, h: number, d: number, at: V3, rotate: V3 
 const rod = (color: number, top: number, bottom: number, h: number, at: V3, rotate: V3 = [0, 0, 0], sides = 5) => part(new CylinderGeometry(top, bottom, h, sides), color, { at, rotate });
 const ball = (color: number, r: number, at: V3, scale: V3 = [1, 1, 1]) => part(new IcosahedronGeometry(r, 1), color, { at, scale });
 
-/** Dach, słupy, próg i posłania. Ściany rysuje ruina, bo to zwykłe bryły. */
-const hut = () => [
-  part(new ConeGeometry(4.75, 2.6, 4), c.thatch, { at: [0, 3.35, 0], rotate: [0, Math.PI / 4, 0] }),
-  part(new ConeGeometry(1.7, 1, 4), c.thatchDark, { at: [0, 4.35, 0], rotate: [0, Math.PI / 4, 0] }),
-  ...[-1, 1].flatMap((x) => [-1, 1].map((z) => rod(c.trunkDark, 0.1, 0.13, 2.3, [x * HUT, 1.15, z * HUT]))),
-  rod(c.trunk, 0.08, 0.08, 1.9, [0, 2.08, HUT], [0, 0, Math.PI / 2]), box(c.plankDark, 1.7, 0.06, 0.5, [0, 0.05, HUT + 0.2]),
-  ...[-1.35, 1.35].map((x) => box(c.straw, 1, 0.16, 2, [x, 0.1, -1.1])), ...[-1.35, 1.35].map((x) => box(c.hide, 0.9, 0.05, 1.1, [x, 0.2, -0.75])),
-];
+/** Posłania pod tylną ścianą. */
+const beds = () => [...[-1.35, 1.35].map((x) => box(c.straw, 1, 0.16, 2, [x, 0.1, -1.1])), ...[-1.35, 1.35].map((x) => box(c.hide, 0.9, 0.05, 1.1, [x, 0.2, -0.75]))];
+/** Okrągła chata ze strzechą i długi dom wodza. Ściany do chodzenia są w `village` w `ruins.ts`, więc rozmiary muszą się zgadzać. */
+const hut = () => [meshy("hutBody", { scale: 1.08 }), ...beds()];
+const chiefHut = () => {
+  // Ściany z mat: projekt miał je niebieskawe, a tu mają kolor suchej trzciny.
+  const house = meshy("chiefHutBody"), colors = house.getAttribute("color"), color = new Color(), mat = new Color(c.straw);
+  for (let i = 0; i < colors.count; i++) {
+    color.fromBufferAttribute(colors, i);
+    if (color.b < color.r * 0.55) continue;
+    const light = 0.6 + (Math.floor(i / 3) % 3) * 0.08;
+    colors.setXYZ(i, mat.r * light, mat.g * light, mat.b * light);
+  }
+  return [house, ...beds()];
+};
 const hearth = () => [
   ...Array.from({ length: 9 }, (_, i) => ball(i % 2 ? c.rock : c.rockDark, 0.27, [Math.sin(i * 0.7) * 0.85, 0.12, Math.cos(i * 0.7) * 0.85], [1, 0.8, 1])),
   ...[0, 2.1, 4.2].flatMap((a) => [rod(c.trunkDark, 0.07, 0.09, 1.1, [Math.sin(a) * 0.25, 0.18, Math.cos(a) * 0.25], [Math.PI / 2 - 0.25, a, 0]), rod(c.trunk, 0.04, 0.05, 2.5, [Math.sin(a) * 0.52, 1.15, Math.cos(a) * 0.52], [Math.cos(a) * -0.42, 0, Math.sin(a) * 0.42])]),
@@ -56,7 +64,7 @@ const pen = () => {
     ...[-1.3, 1.3].map((x) => box(c.straw, 1, 0.14, 1.9, [x, 0.08, -1.35])),
   ];
 };
-const models = { hut, hearth, loom: () => [stationModels.loom()], rack, block, garden, bell, cross, seat, giftStone, torch, pen } as const;
+const models = { hut, chiefHut, hearth, loom: () => [stationModels.loom()], rack, block, garden, bell, cross, seat, giftStone, torch, pen } as const;
 export type VillageProp = keyof typeof models;
 export const isVillageProp = (kind: string): kind is VillageProp => Object.hasOwn(models, kind);
 export const villageProp = (kind: VillageProp): BufferGeometry[] => models[kind]();

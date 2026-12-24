@@ -34,3 +34,22 @@ describe.each([1, 7, 42].flatMap((seed) => [...new Set(hulks.map(({ zone }) => z
     }
   });
 });
+
+describe.each([1, 7, 42])("statek ze startu: seed %i", (seed) => {
+  const { land, itemsOf, walkerOn } = worldOf(seed), zone = land.fields.findIndex(({ wreck }) => wreck !== null), items = itemsOf(zone), walker = walkerOn(zone), ship = items.find(({ kind }) => kind === "wreck")!;
+  const at = (across: number, along: number) => ({ x: ship.x + Math.cos(ship.turn) * across + Math.sin(ship.turn) * along, z: ship.z - Math.sin(ship.turn) * across + Math.cos(ship.turn) * along });
+  it("leży dziobem w stronę lądu, a kadłub jest na końcu listy", () => {
+    expect(land.shoreAt(at(0, 5).x, at(0, 5).z)).toBeGreaterThan(land.shoreAt(at(0, -5).x, at(0, -5).z) + 4);
+    expect(items.slice(-5).map(({ kind }) => kind)).toEqual(Array(5).fill("hull"));
+  });
+  it("nie da się przez niego przejść, a nic w nim nie leży", () => {
+    for (const along of [-4, 0, 4]) {
+      let p = at(6, along);
+      const to = at(-6, along);
+      for (let i = 0; i < 60; i++) p = walker.step(p, { x: (to.x - p.x) / 12, z: (to.z - p.z) / 12 }, 0.05);
+      const local = (p.x - ship.x) * Math.cos(ship.turn) - (p.z - ship.z) * Math.sin(ship.turn);
+      expect(Math.abs(local)).toBeGreaterThan(1.2);
+    }
+    for (const hull of items.slice(-5)) expect(items.some((o) => o.kind !== "hull" && isNode(o) && Math.hypot(o.x - hull.x, o.z - hull.z) < hull.radius + 0.4)).toBe(false);
+  });
+});

@@ -8,13 +8,13 @@ import { isVillageProp, villageProp } from "./village";
 
 /** Kolory: ściana, jej ciemniejsza odmiana i góra bryły. */
 type Tones = readonly [wall: number, alt: number, top: number];
-const drift: Tones = [c.ash, c.ashDark, c.ashSand], plate: Tones = [c.rust, c.wreckSteel, c.ash], reed: Tones = [c.bambooDry, c.thatchDark, c.thatchDark];
+const drift: Tones = [c.ash, c.ashDark, c.ashSand], plate: Tones = [c.rust, c.wreckSteel, c.ash];
 const tones: Record<RuinKind | Outpost, Record<Stuff, Tones>> = {
-  station: { stone: [c.concrete, c.concreteDark, c.ashSand], stoneDark: [c.concreteDark, c.concrete, c.ashSand], steps: [c.concrete, c.concreteDark, c.concrete], rubble: [c.concreteDark, c.ash, c.ashSand], metal: plate, ash: drift, wicker: reed },
-  village: { stone: [c.sail, c.fort, c.moss], stoneDark: [c.fortDark, c.fort, c.fort], steps: [c.fortDark, c.fort, c.fortDark], rubble: [c.fort, c.fortDark, c.moss], metal: plate, ash: drift, wicker: reed },
-  temple: { stone: [c.temple, c.templeDark, c.moss], stoneDark: [c.templeDark, c.temple, c.moss], steps: [c.temple, c.templeDark, c.temple], rubble: [c.templeDark, c.moss, c.moss], metal: plate, ash: drift, wicker: reed },
-  fort: { stone: [c.fort, c.fortDark, c.fortDark], stoneDark: [c.fortDark, c.fort, c.fort], steps: [c.fort, c.fortDark, c.fort], rubble: [c.fortDark, c.fort, c.moss], metal: plate, ash: drift, wicker: reed },
-  bunker: { stone: [c.concrete, c.concreteDark, c.moss], stoneDark: [c.concreteDark, c.concrete, c.concreteDark], steps: [c.concrete, c.concreteDark, c.concrete], rubble: [c.concreteDark, c.concrete, c.moss], metal: plate, ash: drift, wicker: reed },
+  station: { stone: [c.concrete, c.concreteDark, c.ashSand], stoneDark: [c.concreteDark, c.concrete, c.ashSand], steps: [c.concrete, c.concreteDark, c.concrete], rubble: [c.concreteDark, c.ash, c.ashSand], metal: plate, ash: drift },
+  village: { stone: [c.sail, c.fort, c.moss], stoneDark: [c.fortDark, c.fort, c.fort], steps: [c.fortDark, c.fort, c.fortDark], rubble: [c.fort, c.fortDark, c.moss], metal: plate, ash: drift },
+  temple: { stone: [c.temple, c.templeDark, c.moss], stoneDark: [c.templeDark, c.temple, c.moss], steps: [c.temple, c.templeDark, c.temple], rubble: [c.templeDark, c.moss, c.moss], metal: plate, ash: drift },
+  fort: { stone: [c.fort, c.fortDark, c.fortDark], stoneDark: [c.fortDark, c.fort, c.fort], steps: [c.fort, c.fortDark, c.fort], rubble: [c.fortDark, c.fort, c.moss], metal: plate, ash: drift },
+  bunker: { stone: [c.concrete, c.concreteDark, c.moss], stoneDark: [c.concreteDark, c.concrete, c.concreteDark], steps: [c.concrete, c.concreteDark, c.concrete], rubble: [c.concreteDark, c.concrete, c.moss], metal: plate, ash: drift },
 };
 /** Bok płyty, na jakie dzielą się ściany, w metrach. */
 const PANEL = 5, COURSE = 3.4;

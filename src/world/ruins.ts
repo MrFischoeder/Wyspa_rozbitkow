@@ -13,7 +13,7 @@ export type Outpost = "station" | "village";
 export const isRuin = (kind: string): kind is RuinKind => kind === "temple" || kind === "fort" || kind === "bunker";
 
 /** Z jakiego materiału jest bryła. Kolor dobiera model. */
-export type Stuff = "stone" | "stoneDark" | "steps" | "rubble" | "metal" | "ash" | "wicker";
+export type Stuff = "stone" | "stoneDark" | "steps" | "rubble" | "metal" | "ash";
 
 /**
  * Prostopadłościan w układzie ruiny: x w prawo, z w stronę wyjścia, y od poziomu gruntu.
@@ -52,7 +52,7 @@ interface Shape {
   /** Gdzie stoi sejsmograf. */
   gauge?: Point;
   /** Działa i inne ozdoby, które zajmują miejsce. */
-  props: readonly { kind: "cannon" | "gun" | "well" | "tooth" | "antenna" | "tank" | "sign" | "hut" | "hearth" | "loom" | "rack" | "block" | "garden" | "bell" | "cross" | "seat" | "giftStone" | "torch" | "pen"; x: number; z: number; y: number; turn: number }[];
+  props: readonly { kind: "cannon" | "gun" | "well" | "tooth" | "antenna" | "tank" | "sign" | "hut" | "chiefHut" | "hearth" | "loom" | "rack" | "block" | "garden" | "bell" | "cross" | "seat" | "giftStone" | "torch" | "pen"; x: number; z: number; y: number; turn: number }[];
 }
 
 const slab = (x: number, z: number, w: number, d: number, top: number, more: Partial<Slab> = {}): Slab => ({ x, z, w, d, top, base: 0, gx: 0, gz: 0, stuff: "stone", ...more });
@@ -173,7 +173,8 @@ export const huts: readonly (Point & { way: 0 | 1 | 2 | 3 })[] = [
   { x: 15, z: -8, way: 3 }, { x: -7, z: 15, way: 2 }, { x: 7, z: 15, way: 2 }, { x: -15, z: -8, way: 1 },
   { x: -15, z: 0, way: 1 }, { x: -15, z: 8, way: 1 }, { x: 15, z: 8, way: 3 }, { x: 15, z: 0, way: 3 },
 ];
-export const HUT = 2.5;
+/** Odległość od środka chaty do drzwi. Długi dom wodza (chata 0) jest otwarty z obu końców. */
+export const doorAway = (hut: number) => (hut === 0 ? 4.3 : 2.9);
 /** Zagroda, w której siedzą jeńcy. */
 export const PEN = { x: -14, z: -21, half: 2.6 };
 /** Miejsce na ziemi, na którym leżą dary i przeprosiny, i koniec ścieżki od bramy. */
@@ -183,15 +184,15 @@ export const wayOutOf = (hut: number) => waysOut[huts[hut]!.way];
 
 /** Osada tubylców: osiem chat wokół ogniska, a za nimi ruiny kościoła misjonarzy. Przód jest od strony morza. */
 function village(): Shape {
-  const reed = { stuff: "wicker" as const }, high = 2.1, thin = 0.24, gap = 0.85, bare = { bare: true };
-  const hut = ({ x, z, way }: (typeof huts)[number]): Slab[] => {
-    const [ox, oz] = waysOut[way], walls: Slab[] = [];
-    for (const [wx, wz] of waysOut) {
-      const across = wz !== 0, at = HUT - thin / 2;
-      const wall = (from: number, to: number) => (across ? span(x + from, x + to, z + wz * at - thin / 2, z + wz * at + thin / 2, high, reed) : span(x + wx * at - thin / 2, x + wx * at + thin / 2, z + from, z + to, high, reed));
-      if (wx === ox && wz === oz) walls.push(wall(-HUT, -gap), wall(gap, HUT)); else walls.push(wall(-HUT, HUT));
-    }
-    return [...walls, slab(x, z, 6.4, 6.4, high + 1.2, { base: high, over: true, ...bare })];
+  const high = 2.1, bare = { bare: true };
+  // Chaty rysuje `village.ts`, a tu są tylko ściany, w które nie da się wejść, i dach, który osłania. Okrągłe są w przybliżeniu ośmiokątem.
+  const hut = ({ x, z, way }: (typeof huts)[number], number: number): Slab[] => {
+    const [ox] = waysOut[way], chief = number === 0;
+    // Ściana we własnym układzie chaty: `u` w poprzek drzwi, `v` w ich stronę.
+    const wall = (u0: number, u1: number, v0: number, v1: number, top = high + 0.4, more: Partial<Slab> = {}) => (ox === 0 ? span(x + u0, x + u1, z + v0, z + v1, top, { ...bare, ...more }) : span(x + v0, x + v1, z + u0, z + u1, top, { ...bare, ...more }));
+    const both = (u0: number, u1: number, v0: number, v1: number) => [wall(u0, u1, v0, v1), wall(-u1, -u0, v0, v1)];
+    return chief ? [...both(2.05, 2.5, -4.35, 4.35), ...both(0.6, 2.05, 3.95, 4.35), ...both(0.6, 2.05, -4.35, -3.95), wall(-2.7, 2.7, -4.5, 4.5, high + 1.2, { base: high, over: true })]
+      : [...both(2.45, 3, -2.1, 2.1), ...both(0.6, 2.1, 2.45, 3), ...both(0.6, 2.1, -3, -2.45), wall(-3.5, 3.5, -3.5, 3.5, high + 1.2, { base: high, over: true })];
   };
   const [px, pz] = [PEN.x, PEN.z], pole = { bare: true };
   const slabs: Slab[] = [
@@ -213,7 +214,7 @@ function village(): Shape {
   return {
     slabs, bounds: { x: 0, z: -1, w: 42, d: 66 }, door: Infinity, loot: [],
     props: [
-      ...huts.map(({ x, z, way }) => ({ kind: "hut" as const, x, z, y: 0, turn: (way * Math.PI) / 2 })),
+      ...huts.map(({ x, z, way }, number) => ({ kind: number === 0 ? ("chiefHut" as const) : ("hut" as const), x, z, y: 0, turn: (way * Math.PI) / 2 })),
       { kind: "hearth", x: 0, z: 0, y: 0, turn: 0 }, { kind: "loom", x: -9.6, z: -4.1, y: 0, turn: 0 }, { kind: "block", x: 10.2, z: 4.1, y: 0, turn: 0 }, { kind: "rack", x: -14, z: 16, y: 0, turn: 0 },
       { kind: "garden", x: 15.2, z: 15.8, y: 0, turn: 0 }, { kind: "bell", x: 8.4, z: -12.6, y: 0, turn: 0.4 }, { kind: "cross", x: 0, z: -32, y: 0, turn: 0 }, { kind: "seat", x: 0, z: -9.6, y: 0, turn: 0 },
       { kind: "pen", x: PEN.x, z: PEN.z, y: 0, turn: 0 },
@@ -360,7 +361,7 @@ export function debrisOf(kind: RuinKind | Outpost): { x: number; z: number; size
   const { slabs, bounds } = shapes[kind], rng = createRng(kind.length * 97 + 3), found: { x: number; z: number; size: number; turn: number }[] = [];
   for (let attempt = 0; attempt < 400 && found.length < 34; attempt++) {
     const x = bounds.x + (rng() - 0.5) * bounds.w, z = bounds.z + (rng() - 0.5) * bounds.d, size = 0.25 + rng() * 0.35;
-    const close = Math.min(...slabs.filter((o) => !o.over && o.top > 2 && o.stuff !== "wicker").map((o) => Math.hypot(Math.max(0, Math.abs(x - o.x) - o.w / 2), Math.max(0, Math.abs(z - o.z) - o.d / 2))));
+    const close = Math.min(...slabs.filter((o) => !o.over && o.top > 2 && !o.bare).map((o) => Math.hypot(Math.max(0, Math.abs(x - o.x) - o.w / 2), Math.max(0, Math.abs(z - o.z) - o.d / 2))));
     if (close > 0.3 && close < 3 && !(Math.abs(x) < 5 && z > 0)) found.push({ x, z, size, turn: rng() * 3 });
   }
   return found;

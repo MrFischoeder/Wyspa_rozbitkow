@@ -26,19 +26,9 @@ export const createFarRock = () => meshy("stoneA", { at: [0, -0.16, 0], scale: [
 export const createFarSpire = ({ height }: { height: number }) => meshy("basaltLow", { at: [0.1, -0.25, 0], scale: [2.1, height + 0.1, 2.3] });
 
 /** Szczątki statku na plaży startowej. */
-export function createWreck({ seed }: { seed: number }): BufferGeometry {
-  const rng = createRng(seed);
-  const parts: BufferGeometry[] = [part(new BoxGeometry(3.8, 0.18, 0.3), palette.plankDark, { at: [0, 0.1, 0] })];
-  for (let i = 0; i < 6; i++) {
-    for (const side of [-1, 1]) {
-      const height = (0.8 + rng() * 0.9) * (side > 0 ? 1 : 0.7);
-      parts.push(part(new BoxGeometry(0.14, height, 0.12), palette.plankDark, { at: [-1.6 + i * 0.62, height / 2, side * 0.62], rotate: [side * 0.45, 0, 0] }));
-    }
-  }
-  for (let i = 0; i < 4; i++) parts.push(part(new BoxGeometry(2.1 + rng(), 0.07, 0.24), palette.plank, { at: [-0.5, 0.25 + i * 0.27, -0.55 - i * 0.12], rotate: [-0.45, 0, (rng() - 0.5) * 0.06] }));
-  parts.push(part(new CylinderGeometry(0.07, 0.1, 3.4, 5), palette.trunk, { at: [0.5, 1.4, 0], rotate: [0, 0, -0.45] }));
-  parts.push(part(new BoxGeometry(1.1, 0.9, 0.04), palette.sail, { at: [0.75, 1.7, 0.06], rotate: [0.1, 0, -0.45] }));
-  return merge(parts);
+/** Statek, z którego wypadł rozbitek: przechylony, z dziobem na piasku. Rysowany w skali 2,6, więc ma 13 metrów. */
+export function createWreck(): BufferGeometry {
+  return meshy("shipwreckBody", { at: [0, -0.3, 0], rotate: [-0.05, 0, 0.2], scale: 5 / 9 });
 }
 
 export function createDriftwood({ seed }: { seed: number }): BufferGeometry {

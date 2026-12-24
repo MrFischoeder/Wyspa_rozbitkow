@@ -93,7 +93,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   // Brzeg jeziorka to samo miejsce do picia, bez modelu.
   water: () => [],
   chest: () => [{ near: createChest(), range: 200 }],
-  wreck: () => [{ near: createWreck({ seed: 21 }), range: Infinity }],
+  wreck: () => [{ near: createWreck(), range: Infinity }],
   cave: () => [{ near: createCaveMouth(), range: Infinity }],
   temple: () => [{ near: createRuinModel("temple"), range: Infinity }],
   fort: () => [{ near: createRuinModel("fort"), range: Infinity }],

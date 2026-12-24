@@ -86,7 +86,12 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
 
   const lush = biomes[field.biome].lush, plants = flora[field.biome];
   if (field.lava) add("lava", field.lava, 1, field.lava.radius + 3, field.lava.level);
-  if (field.wreck) add("wreck", field.wreck, 2.6, 0);
+  if (field.wreck) {
+    add("wreck", field.wreck, 2.6, 0);
+    // Dziób wjechał na plażę trochę na ukos.
+    const { x, z } = field.wreck, inland = (dx: number, dz: number) => field.shoreAt(x + dx, z + dz) - field.shoreAt(x - dx, z - dz);
+    items.at(-1)!.turn = Math.atan2(inland(4, 0), inland(0, 4)) + 0.55;
+  }
   for (const { site, turn, ...p } of field.entrances) {
     add(siteAt(site).kind, p, 1, ENTRANCE);
     Object.assign(items.at(-1)!, { site, turn });
@@ -319,6 +324,9 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   // Zapasowe części przy wrakach.
   const more = createRng(field.seed * 101 + 17);
   for (const { kind, at } of wrecked) for (const one of hulks.find((hulk) => hulk.zone === zone && hulk.kind === kind)?.spare ?? []) beside(more, kind, at, one, one === "mastPart" ? 0.8 : one === "wreckEngine" ? 0.5 : 0);
+  // Kadłub statku, z którego wypadł rozbitek. Na samym końcu, bo dawniej dało się przez niego przejść.
+  const ship = items.find(({ kind }) => kind === "wreck");
+  if (ship) for (const [along, radius] of WRECK_HULL) add("hull", { x: ship.x + Math.sin(ship.turn) * along, z: ship.z + Math.cos(ship.turn) * along }, 1, radius);
   return items;
 }
 
@@ -328,6 +336,9 @@ const ELECTRIC: Record<HulkKind, readonly NodeKind[]> = { plane: ["wiring", "con
 const FUEL: Record<HulkKind, number> = { plane: 1, ship: 3, freighter: 3, container: 1 };
 /** Ile złomu i blach leży przy wraku. */
 const SALVAGE: Record<HulkKind, readonly [number, number]> = { plane: [5, 3], ship: [6, 3], freighter: [6, 3], container: [3, 2] };
+
+/** Kadłub statku ze startu: odległość od środka w stronę dziobu i promień. */
+const WRECK_HULL: readonly (readonly [number, number])[] = [[-5, 1.4], [-2.8, 2.1], [0, 2.3], [2.8, 2.1], [5, 1.4]];
 
 /** Drzewo, z którego zwisa liana. */
 export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | null {
