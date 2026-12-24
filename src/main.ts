@@ -551,6 +551,12 @@ function start(): void {
   const outlines = islands.map((_, island) => outlineIsland(isles, island));
   const compass = createCompass(element("compass"));
   let surveyed: Point | null = null;
+  /** Zapisuje na mapie okolicę gracza, najwyżej raz na kilkanaście metrów. */
+  const noteLand = () => {
+    if (state.site !== null || state.dive || (surveyed && Math.hypot(player.x - surveyed.x, player.z - surveyed.z) <= 15)) return;
+    surveyed = { x: player.x, z: player.z };
+    state = survey(state, surveyed);
+  };
   const minimap = createChart(false, outlines);
   minimap.mark(sea.wrecks);
   element("minimap").append(minimap.element);
@@ -1410,7 +1416,7 @@ function start(): void {
     takeOff: (slot) => { if (!busy) apply(takeArmour(state, slot)); },
     newGame: restart,
   });
-  element("map-open").addEventListener("click", () => { if (!busy) panel.open("map"); });
+  element("map-open").addEventListener("click", () => { if (busy) return; noteLand(); panel.update(state); panel.open("map"); });
   element("bag-open").addEventListener("click", () => { if (!busy) panel.open("bag"); });
 
   /** Przejście przez drzwi podziemi. To ta sama mapa, więc postać po prostu idzie dalej, a zmienia się tylko to, co jest wokół niej. */
@@ -2739,7 +2745,7 @@ function start(): void {
     view.setOwnEyes(ownEyes && !steering && !placing && !farewell && !document.body.classList.contains("cinematic"));
     compass.update(state, view.yaw(), under ? under.at : player);
     // Mapa rysuje się po drodze, na lądzie i na morzu. Pod ziemią i pod wodą nie widać okolicy.
-    if (state.site === null && !state.dive && (!surveyed || Math.hypot(player.x - surveyed.x, player.z - surveyed.z) > 15)) { surveyed = { x: player.x, z: player.z }; state = survey(state, surveyed); }
+    noteLand();
     view.render(now / 1000, dt, under ? under.at : ride ? { ...player, y: mix(ride.low, ride.high, rideAt()) } : leap ? { ...player, y: leap.y } : player, farewell ? 0 : moved);
     hud.setClock(view.shownMinute());
     if (!document.body.dataset.ready) {
