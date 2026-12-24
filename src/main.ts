@@ -2869,7 +2869,7 @@ function start(): void {
     document.body.dataset.shots = `${flights.length}|${state.dropped.map(({ itemId }) => itemId).join(" ")}`;
     document.body.dataset.sneaking = String(sneaking);
     element("run").hidden = !free || busy || !canSneak() || state.carrying !== null || hauled !== null;
-    element("jump").hidden = true;
+    document.body.dataset.pace = leap ? "skok" : sprinting ? "bieg" : "";
     const aboard = state.sailing === null ? undefined : state.boats[state.sailing];
     element("stroll").hidden = !free || busy || state.dive !== null || !aboard || !walkable(aboard);
     element("fish").hidden = !free || busy || seaShoal() === null;
