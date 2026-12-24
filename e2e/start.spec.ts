@@ -1106,7 +1106,7 @@ test("skradanie, mocny cios i unik", async ({ page }, info) => {
   await page.evaluate(() => {
     const button = document.getElementById("action")!;
     const turn = () => {
-      if (document.body.dataset.bag?.includes("meat:")) return;
+      if (document.body.dataset.laid?.includes("boarCarcass")) return;
       button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
       setTimeout(() => { button.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); setTimeout(turn, 400); }, 800);
     };
@@ -1114,7 +1114,7 @@ test("skradanie, mocny cios i unik", async ({ page }, info) => {
   });
   await expect(async () => {
     for (const key of ["KeyW", "KeyS"]) { await page.keyboard.down(key); await page.waitForTimeout(200); await page.keyboard.up(key); }
-    expect(await body.getAttribute("data-bag")).toContain("meat:");
+    expect(await body.getAttribute("data-laid")).toContain("boarCarcass");
   }).toPass({ timeout: 90_000, intervals: [100] });
   expect(errors).toEqual([]);
 });
@@ -1734,7 +1734,7 @@ test("pułapki: klatka staje w wodzie, a ze wnyków zabiera się zdobycz", async
     buildings: [{ id: "snare", zone: 0, x: waterside.x + 1.6, z: waterside.z, turn: 0, trap: { left: 2, prey: "monitor", since: 1 } }] });
   await expect(action).toContainText("Waran");
   await action.click();
-  await carries(page, "hide", 1, 20_000);
+  await carries(page, "rawHide", 1, 20_000);
   await expect(action).toContainText("Zanęć");
   await action.click();
   await carries(page, "berries", 0, 20_000);
