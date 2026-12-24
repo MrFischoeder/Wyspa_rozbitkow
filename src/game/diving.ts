@@ -26,6 +26,22 @@ export function climbAboard(state: GameState, at?: Position): TurnResult {
   });
 }
 
+/** Głowa nad wodą: nurek płynie dalej wpław z miejsca `at`. Tratwa, z której skoczył, stoi na kotwicy tam, gdzie ją zostawił. */
+export function emerge(state: GameState, at: Position, turn = 0): TurnResult {
+  return takeTurn(state, { underwater: true }, (result) => {
+    const { state: next } = result;
+    if (!state.dive || !next.dive) return "notHere";
+    if (state.dive.y < -DIVE.boarding) return "tooDeep";
+    if (state.sailing !== null) {
+      Object.assign(next.boats[state.sailing]!, { x: state.dive.from.x, z: state.dive.from.z, turn });
+      next.sailing = null;
+      next.swimming = true;
+    }
+    next.dive.from = at;
+    comeUp(result);
+  });
+}
+
 /** Kolejne sekundy w zalanym tunelu. `under` mówi, czy sufit jest pod wodą. Zegar i zmęczenie liczy `paddle`. */
 export function holdBreath(state: GameState, seconds: number, under: boolean): TurnResult {
   return takeTurn(state, { underwater: true }, (turn) => {

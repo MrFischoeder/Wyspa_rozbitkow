@@ -14,7 +14,7 @@ import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores } from "./game/data/stores";
 import { insideKey, siteAt, sites } from "./game/data/sites";
 import { islands, placeIslands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
-import { isDiveSpot, isOpenSea, openSeaAt, openSeaCenter, spotName, wreckAt, wreckKey } from "./game/data/wrecks";
+import { isDiveSpot, isOpenSea, openSeaAt, openSeaCenter, wreckAt, wreckKey } from "./game/data/wrecks";
 import { BUNKER_WORK, isRunning, isUnbolted, openHatch, startGenerator } from "./game/bunker";
 import { heirsAllowed, nextCastaway } from "./game/castaway";
 import { CRATER_ZONE, fromCrater, rockPause, seismograph, volcanoPhase } from "./game/eruption";
@@ -25,7 +25,7 @@ import { HEART_WORK, isAtRest, returnHeart, truth } from "./game/journal";
 import { hasHint, hasKey, isUnlocked, unlock, UNLOCK_WORK } from "./game/locks";
 import { locks, type LockId } from "./game/data/locks";
 import { isJob, type Job } from "./models/moves";
-import { climbAboard, dive, holdBreath, swim } from "./game/diving";
+import { climbAboard, dive, emerge, holdBreath, swim } from "./game/diving";
 import { doze, nightRisk, sleepMinutes, canDoze, sleepQuality, sleepsAtNight, sleepsPastDawn, wakesUp } from "./game/night";
 import { items, type ItemId } from "./game/data/items";
 import { planCraft } from "./game/crafting";
@@ -287,21 +287,21 @@ function start(): void {
   const emptyWreck = (wreck: number) => emptied(wreckKey(wreck), () => createUnderwater(state.seed, wreck).items);
   /** Generator i zamknięte kraty: przez nie nie da się przejść. */
   const fences = ({ basement: works, gates }: Interior): Block[] => [...(works ? [{ ...works.generator, radius: 0.75 }] : []), ...gates.filter(({ lock }) => lock === null || !isUnlocked(state, lock)).flatMap(barsOf)];
+  const keep = (key: number, make: () => { field: World["field"]; items: World["items"] }) => {
+    const known = maps.get(key);
+    if (known) return known;
+    if (maps.size >= KEPT_MAPS) maps.delete(maps.keys().next().value!);
+    const made = make();
+    maps.set(key, made);
+    return made;
+  };
+  /** Dno pod pływakiem powstaje, zanim zanurkuje, żeby zanurzenie nie zatrzymywało gry. */
+  const seabed = (wreck: number) => keep(wreckKey(wreck), () => { const field = createUnderwater(state.seed, wreck, bedShore(wreck)); return { field, items: field.items }; });
+  let foreseen = -1;
+  const foresee = (wreck: number) => { if (foreseen !== wreck) { foreseen = wreck; setTimeout(() => seabed(wreck), 60); } };
   const load = (): World => {
     if (state.site === null && !state.dive) return mainland;
-    const key = placeKey(state);
-    let map = maps.get(key);
-    if (!map) {
-      if (state.dive) {
-        const field = createUnderwater(state.seed, state.dive.wreck, bedShore(state.dive.wreck));
-        map = { field, items: field.items };
-      } else {
-        const field = cellarOf(state.site!);
-        map = { field, items: furnish(field) };
-      }
-      if (maps.size >= KEPT_MAPS) maps.delete(maps.keys().next().value!);
-      maps.set(key, map);
-    }
+    const key = placeKey(state), map = state.dive ? seabed(state.dive.wreck) : keep(key, () => { const field = cellarOf(state.site!); return { field, items: furnish(field) }; });
     const walker = createWalker(map.field, map.items);
     for (const id of state.gathered[key] ?? []) walker.remove(id);
     if (map.field.place === "site") walker.setBlocks(fences(map.field));
@@ -356,7 +356,7 @@ function start(): void {
     view.setCamp(hauled ? { ...state, stores: state.stores.filter((_, i) => !isHauled("store", i)), boats: state.boats.filter((_, i) => !isHauled("raft", i)) } : state, blocks, mainland.walker);
   };
   const gear = () => ({ snorkel: countItem(state, "snorkel") > 0, tank: state.air > 0 || countItem(state, "airTank") > 0, fins: countItem(state, "fins") > 0 });
-  const show = (yaw: number) => {
+  const show = (yaw: number | null) => {
     settleHerd();
     if (state.sailing !== null || state.dive) view.setDiving(state.boats[state.sailing ?? -1] ?? null, gear());
     view.enter(world, new Set(state.gathered[placeKey(state)] ?? []), player, yaw);
@@ -862,8 +862,14 @@ function start(): void {
     const near = boatNearby(state);
     if (busy || !near) return;
     if (seaworthy(near.boat) && !isAfloat(isles, near.boat)) return pushToSea(near.index);
-    const { x, z } = near.boat, at = launchPoint(sea, { x, z }), result = embark(state, at);
+    const { x, z, turn } = near.boat, moored = isles.shoreAt(x, z) < -12.5, at = moored ? { x, z } : launchPoint(sea, { x, z }), result = embark(state, at);
     if (problemOf(result)) return void apply(result);
+    if (moored) {
+      apply(result);
+      setSail(at, turn);
+      showCamp();
+      return;
+    }
     busy = action.disabled = true;
     hud.setWork("Odbijasz od brzegu…");
     apply(result);
@@ -893,37 +899,60 @@ function start(): void {
     showCamp();
     busy = action.disabled = false;
   }
+  /** Woda przelewa się przez kamerę, a pod tą zasłoną świat zmienia się w dno albo z powrotem. Kamera i ruch postaci zostają takie same. */
+  async function throughSurface(change: () => number | null): Promise<void> {
+    const wash = element("wash");
+    busy = true;
+    wash.classList.add("on");
+    await pause(motion.matches ? 0 : 90);
+    const yaw = change();
+    state = { ...state, position: player };
+    show(yaw);
+    apply({ state, events: [] });
+    busy = action.disabled = false;
+    await pause(30);
+    wash.classList.remove("on");
+  }
   /** Skok pod wodę: nad wrakiem albo w dowolnym miejscu morza. */
   async function plunge(wreck: number): Promise<void> {
     if (busy) return;
     const result = dive(state, wreck);
     if (problemOf(result)) return void apply(result);
-    await crossShore(isOpenSea(wreck) ? "Nurkujesz…" : `${spotName(wreck)}: skaczesz do wody…`, () => {
+    panel.close();
+    await throughSurface(() => {
+      const free = state.swimming;
       apply(result);
-      if (!state.dive) return voyage ? voyage.heading + Math.PI : 0;
-      world = load();
-      goUnder({ ...world.field.start, y: state.dive.y });
-      return 0;
+      if (!state.dive) return null;
+      const { field } = (world = load());
+      goUnder({ ...(free ? { x: 0, z: 0 } : field.start), y: state.dive.y });
+      return free ? null : 0;
     });
   }
-  /** Powrót na łódź. */
+  /** Głowa nad wodą. Pływak płynie dalej wpław tam, dokąd dopłynął, a tratwa czeka na kotwicy. Nad płycizną, skałą i na skraju wody wypływa tam, skąd zanurkował. */
   async function surface(): Promise<void> {
-    if (busy) return;
-    // Wpław wypływa się tam, dokąd się dopłynęło, chyba że to już płycizna albo skała.
-    const from = state.dive?.from, there = from && { x: from.x + player.x, z: from.z + player.z };
-    const free = there && isles.shoreAt(there.x, there.z) < SWIM_DIVE && !sea.items.some((o) => o.radius > 0 && Math.hypot(o.x - there.x, o.z - there.z) < o.radius + 1);
-    const result = climbAboard(state, free ? there : undefined);
+    if (busy || !state.dive) return;
+    const { from } = state.dive, there = { x: from.x + player.x, z: from.z + player.z };
+    const free = isles.shoreAt(there.x, there.z) < SWIM_DIVE && !sea.items.some((o) => o.radius > 0 && Math.hypot(o.x - there.x, o.z - there.z) < o.radius + 1);
+    const result = emerge(state, free ? there : state.swimming ? from : { x: from.x + 3, z: from.z - 3 }, seaward(sea, from));
     if (problemOf(result)) return void apply(result);
-    await crossShore(state.swimming ? "Wypływasz na powierzchnię…" : "Wciągasz się na tratwę…", () => {
+    await throughSurface(() => {
+      apply(result);
+      under = null;
+      world = load();
+      player = state.position!;
+      return null;
+    });
+  }
+  /** Z wody prosto na tratwę, spod której zaczęło się nurkowanie. */
+  async function boardAgain(): Promise<void> {
+    if (busy) return;
+    const result = climbAboard(state);
+    if (problemOf(result)) return void apply(result);
+    await throughSurface(() => {
       apply(result);
       under = null;
       view.level();
       world = load();
-      if (state.sailing === null) {
-        player = state.position!;
-        const out = toSea(player);
-        return Math.atan2(out.x, out.z);
-      }
       setSail(state.position!, seaward(sea, state.position!));
       return voyage!.heading + Math.PI;
     });
@@ -2066,11 +2095,11 @@ function start(): void {
     target = diver.nearest(at);
     view.setTarget(target);
     const alone = state.sailing === null, boat = !target && (alone ? at.y >= -DIVE.boarding : diver.byTheBoat(at));
-    errand = boat ? () => void surface() : null;
+    errand = boat ? () => void (alone ? surface() : boardAgain()) : null;
     if (target) {
       const { action: verb, name } = gatherNodes[target.kind as NodeKind];
       hud.setAction({ verb, detail: name });
-    } else hud.setAction(boat ? alone ? { verb: "Wynurz się", detail: "Koniec nurkowania" } : { verb: "Na tratwę", detail: "Koniec nurkowania" } : null);
+    } else hud.setAction(boat ? alone ? { verb: "Wynurz się", detail: "Głowa nad wodę" } : { verb: "Na tratwę", detail: "Koniec nurkowania" } : null);
     const away = Math.hypot(at.x, at.z);
     hud.setNotice(`Głębokość ${Math.max(0, -at.y).toFixed(0)} m${alone ? "" : ` · ${away < 6 ? "tratwa jest nad tobą" : `tratwa na ${directionTo({ x: 0, z: 0 })}, ${Math.round(away)} m`}`}`);
     const hazard = diver.hazardAt(at, time);
@@ -2093,8 +2122,11 @@ function start(): void {
       const { tunnel } = world.field;
       return hud.setNotice(state.tunnel?.under ? `🌊 Nad tobą jest skała. ${distanceTo(tunnel!.chamber) < distanceTo(tunnel!.mouth) ? "Bliżej jest na drugą stronę" : "Bliżej jest z powrotem"}.` : `🌊 Zalany tunel: ${describeTunnel(tunnel!.length)}`);
     }
-    const deep = isles.shoreAt(player.x, player.z) < SWIM_DIVE, below = sea.wrecks.findIndex((spot) => distanceTo(spot) < DIVE_RANGE);
-    hud.setAction(null);
+    const deep = isles.shoreAt(player.x, player.z) < SWIM_DIVE, below = sea.wrecks.findIndex((spot) => distanceTo(spot) < DIVE_RANGE), raft = boatNearby(state)?.boat, aboard = raft && seaworthy(raft) && distanceTo(raft) < builtTraits(raft).radius + 3.5;
+    if (deep) foresee(below >= 0 ? below : openSeaAt(player));
+    // Na tratwę na kotwicy wchodzi się prosto z wody.
+    if (aboard) errand = () => void putToSea();
+    hud.setAction(aboard ? { verb: "Na tratwę", detail: "Z wody na pokład" } : null);
     const out = toSea(player), away = Math.max(5, Math.round(-isles.shoreAt(player.x, player.z) / 5) * 5);
     hud.setNotice(`🏊 Brzeg na ${directionTo({ x: player.x - out.x, z: player.z - out.z })}, ${away} m${state.stamina <= 0 ? " · ⚠️ Toniesz z braku sił!" : state.stamina < 30 ? " · Zostało mało sił, wracaj!" : ""}${deep ? ` · 🤿 Popatrz w dół i płyń, a zanurkujesz. ${below >= 0 ? `Wrak, ${wreckAt(below).depth} m w dół${emptyWreck(below)}` : bedNote()}` : ""}`);
   };
@@ -2248,7 +2280,7 @@ function start(): void {
         player = { x: under.at.x, z: under.at.z };
         state = { ...state, position: player, dive: { ...state.dive, y: under.at.y } };
         // Pływak wynurza się sam, gdy dopłynie do powierzchni i dalej płynie w górę.
-        if (state.sailing === null && lift > 0.2 && atSurface(under.at.y)) void surface();
+        if (lift > 0.2 && atSurface(under.at.y)) void surface();
       }
       // Oddech ucieka także przy pracy.
       if (free || job) swum += dt;

@@ -94,7 +94,12 @@ body.waking #sleep, body.waking #bag-open, body.waking #notice, body.waking #sti
 #fade { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: radial-gradient(#4a2c17, #1c0f07); color: var(--cream); text-align: center;
   font-family: var(--brush); font-size: 1.7rem; line-height: 1.3; opacity: 0; pointer-events: none; transition: opacity 0.35s; }
 #fade.on { opacity: 1; pointer-events: auto; }
-@media (prefers-reduced-motion: reduce) { #fade { transition: none; } #hurt.on { animation-duration: 0.3s; } }
+@media (prefers-reduced-motion: reduce) { #fade, #wash, #wash.on { transition: none; } #hurt.on { animation-duration: 0.3s; } }
+
+/* Woda spływająca po kamerze, gdy przechodzi się przez powierzchnię. */
+#wash { position: fixed; inset: 0; pointer-events: none; opacity: 0; transform: translateY(-6%) scale(1.15); transition: opacity 0.55s ease-out, transform 0.55s ease-out;
+  background: radial-gradient(circle at 22% 70%, rgb(255 255 255 / 0.5) 0 2%, transparent 5%), radial-gradient(circle at 74% 30%, rgb(255 255 255 / 0.42) 0 3%, transparent 7%), radial-gradient(circle at 48% 48%, rgb(255 255 255 / 0.35) 0 1.5%, transparent 4%), linear-gradient(rgb(178 232 238 / 0.94), rgb(54 150 172 / 0.96) 45%, rgb(30 104 134 / 0.96)); }
+#wash.on { opacity: 1; transform: none; transition: opacity 0.08s linear, transform 0.08s linear; }
 
 #clock { font-variant-numeric: tabular-nums; }
 #stamina { background: linear-gradient(#e0a800, #e0a800) bottom left / var(--left, 100%) 3px no-repeat; }

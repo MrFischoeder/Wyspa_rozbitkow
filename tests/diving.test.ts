@@ -4,8 +4,8 @@ import { consume, craft, gather, stepOn } from "../src/game/actions";
 import { CLOCK, DIVE } from "../src/game/data/balance";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
 import { isDiveSpot, isOpenSea, openSeaAt, openSeaCenter, wreckKey, wrecks } from "../src/game/data/wrecks";
-import { climbAboard, dive, swim } from "../src/game/diving";
-import { hitRock, land, sail } from "../src/game/sailing";
+import { climbAboard, dive, emerge, swim } from "../src/game/diving";
+import { embark, hitRock, land, sail } from "../src/game/sailing";
 import { loadGame, saveGame } from "../src/game/save";
 import type { GameState } from "../src/game/state";
 import { jobSeconds, airLeft } from "../src/game/turn";
@@ -14,7 +14,7 @@ import { createLand } from "../src/world/field";
 import { createOcean, nearestShore, seaCenter } from "../src/world/ocean";
 import { bedDepth, BOARDING, createDiver, createUnderwater, DIVE_RADIUS, whereIs, type Point3, type Underwater } from "../src/world/underwater";
 import { isLoot, isNode } from "../src/world/walker";
-import { eventsOf, game, rejection, seeds, raftOf, sleep } from "./helpers";
+import { eventsOf, game, rejection, seeds, raftOf, sleep, memoryStore } from "./helpers";
 
 const FROM = { x: 300, z: 100 };
 const aboard = (changes: Partial<GameState> = {}) => game({ sailing: 0, position: FROM, boats: [raftOf()], ...changes });
@@ -34,6 +34,20 @@ describe("zasady nurkowania", () => {
     expect(rejection(dive(aboard({ weather: "storm" }), 0))).toBe("roughSea");
     expect(rejection(climbAboard(deep()))).toBe("tooDeep");
     expect(rejection(climbAboard(aboard()))).toBe("notHere");
+  });
+  it("nurek wynurza głowę i płynie dalej wpław, a tratwa czeka na kotwicy i można na nią wejść z wody", () => {
+    const at = { x: FROM.x + 4, z: FROM.z - 3 }, up = emerge(deep({}, -0.6), at, 1.2);
+    expect(up.state).toMatchObject({ sailing: null, swimming: true, dive: null, position: at, boats: [{ ...FROM, turn: 1.2 }] });
+    expect(rejection(emerge(deep(), at))).toBe("tooDeep");
+    expect(rejection(emerge(aboard(), at))).toBe("notHere");
+    const store = memoryStore();
+    saveGame(store, up.state);
+    expect(loadGame(store)).toMatchObject({ swimming: true, boats: [FROM] });
+    const back = embark(up.state, FROM);
+    expect(back.state).toMatchObject({ sailing: 0, swimming: false, position: FROM });
+    // Kto zanurkował wpław, ten dalej płynie wpław.
+    const free = dive(game({ swimming: true, position: FROM }), openSeaAt(FROM)).state;
+    expect(emerge(free, at).state).toMatchObject({ sailing: null, swimming: true, dive: null, position: at, boats: [] });
   });
   it("pod wodą nie da się jeść, spać, żeglować ani tworzyć", () => {
     const state = deep({ inventory: [{ id: "coconut", quantity: 1 }, { id: "leaf", quantity: 9 }] });

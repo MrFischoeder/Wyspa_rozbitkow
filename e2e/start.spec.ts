@@ -1008,10 +1008,13 @@ test("skok do wody z łodzi, oddech i powrót", async ({ page }, info) => {
   await page.goto("./?debug");
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 45_000 });
   expect(Math.abs((await depth(page)) - deepest)).toBeLessThan(0.6);
-  await swim(-330, async () => (await depth(page)) > -0.8);
-  await expect.poll(() => breath(page), { timeout: 60_000 }).toBe(40);
-  // Tratwa mogła zostać kawałek z tyłu.
-  await swimBack(page, { x: 0, z: 0 }, "Na tratwę");
+  // Nurek sam wynurza głowę, a tratwa czeka na kotwicy.
+  const body = page.locator("body");
+  await swim(-330, async () => (await body.getAttribute("data-dive")) === "");
+  await expect(body).toHaveAttribute("data-swimming", "true");
+  await expect(page.locator("#breath")).toBeHidden();
+  await shot("glowa-nad-woda");
+  await swimBack(page, { x: spots[0]!.x + 9, z: spots[0]!.z }, "Na tratwę");
   await page.locator("#action").click();
   await expect(page.locator("body")).toHaveAttribute("data-dive", "", { timeout: 40_000 });
   await expect(page.getByRole("heading", { name: "Otwarte morze" })).toBeVisible();

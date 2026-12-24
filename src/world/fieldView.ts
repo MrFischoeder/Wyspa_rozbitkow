@@ -349,6 +349,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     setGates: (opened) => cellar?.view.unlock(opened),
     setMachines: (lift, powered, unbolted) => cellar?.view.work(lift, powered, unbolted),
     enter(world, gathered, player, startYaw) {
+      // Przez powierzchnię wody przepływa się bez zmiany pozy i kamery.
+      const swims = startYaw === null && (world.field.place === "dive" || field?.place === "dive");
       if (land) {
         scene.remove(land);
         meshes.dispose();
@@ -367,9 +369,10 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       if (field.place === "site") approach(field);
       deep = field.place === "dive" ? createDiveMesh(field, gathered, diving.boat && createRaft(diving.boat)) : null;
       if (deep) land!.add(deep.object);
-      else castaway.dryOff();
-      castaway.group.rotation.x = tilt = 0;
-      floating = false;
+      else if (!swims) castaway.dryOff();
+      if (!swims) castaway.group.rotation.x = tilt = 0;
+      depthBefore = -0.9;
+      floating = swims && field.place !== "dive";
       if (field.place !== "land") leaveShip();
       blob.visible = field.place !== "dive";
       dome.color.copy(field.place === "dive" ? domeSea : domeAir);
@@ -696,7 +699,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         if (afloat) {
           // W ruchu postać leży na wodzie, a w miejscu utrzymuje się na niej prawie pionowo, z głową nad powierzchnią.
           tilt += ((moving ? 1.3 : 0.25) - tilt) * Math.min(1, dt * 4);
-          const turned = castaway.group.rotation.y, sunk = 1.12 * Math.cos(tilt) - 0.17 * Math.sin(tilt);
+          const turned = castaway.group.rotation.y, sunk = 1.38 * Math.cos(tilt) - 0.17 * Math.sin(tilt);
           castaway.group.rotation.order = "YXZ";
           castaway.group.rotation.x = tilt;
           castaway.group.position.set(player.x - Math.sin(turned) * Math.sin(tilt) * 0.95, y - sunk, player.z - Math.cos(turned) * Math.sin(tilt) * 0.95);

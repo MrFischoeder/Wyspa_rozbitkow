@@ -146,14 +146,15 @@ export function sailHome(state: GameState): TurnResult {
   });
 }
 
-/** Wypłynięcie. `at` to miejsce na mapie morza. */
+/** Wypłynięcie z brzegu albo wejście z wody na tratwę na kotwicy. `at` to miejsce na mapie morza. */
 export function embark(state: GameState, at: { x: number; z: number }): TurnResult {
-  return takeTurn(state, { work: WORK.embark }, (turn) => {
+  return takeTurn(state, { work: WORK.embark, underwater: state.swimming && !state.dive }, (turn) => {
     const near = boatNearby(state);
     if (state.carrying) return "handsFull";
     if (!near) return state.sailing !== null ? "atSea" : "farFromBoat";
     if (!seaworthy(near.boat)) return "raftUnfinished";
     turn.state.sailing = near.index;
+    turn.state.swimming = false;
     burnFuel(turn, 0);
     turn.state.position = { x: at.x, z: at.z };
     turn.events.push({ type: "embarked" });
