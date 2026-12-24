@@ -7,6 +7,7 @@ import type { LookId } from "../game/data/looks";
 import { recipes } from "../game/data/recipes";
 import { feedHearth, fireSource, KINDLE, lightHearth } from "../game/fire";
 import { planCraft } from "../game/crafting";
+import { SAVE_VERSION } from "../game/save";
 import { laidNear, pickUp } from "../game/shooting";
 import { newGame, type GameState, type Position } from "../game/state";
 import { jobSeconds, type GameEvent, type TurnResult } from "../game/turn";
@@ -38,8 +39,17 @@ interface Player {
   /** To, co telefon już wie: każda część stanu jako tekst. */
   known: Map<string, string>;
 }
+/** Cała wyspa do przechowania poza serwerem. */
+export interface Packed { /** Wersja zapisu gry, żeby nowsza gra umiała go przerobić. */ version: number; code: string; seed: number; /** Sekundy gry od początku wyspy. */ age: number; shared: Own; players: { key: string; look: LookId; own: Own; played: [number, number] }[] }
 export interface Room {
   code: string;
+  /** Sekundy gry od początku wyspy. */
+  age(): number;
+  pack(): Packed;
+  /** Cofa albo posuwa wyspę do zapisu. Kto jest połączony, zostaje w grze. */
+  load(isle: Packed): void;
+  /** Mówi coś wszystkim, którzy są połączeni. */
+  tell(message: ToPhone): void;
   /** Ilu graczy ma teraz połączenie. */
   awake(): number;
   join(look: LookId, key: string | null, send: (message: ToPhone) => void): { id: number } | { why: Refusal };
@@ -64,7 +74,7 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
   // Nikt nie ma własnego zapasu: rzeczy wyrzuca na plażę morze, razem z rozbitkiem.
   const { volcano: _asleep, ...started } = newGame(seed), fresh = { ...started, inventory: [], castaways: 1, plenty: [1] };
   const isle: Isle = createIsle(seed), players: Player[] = [];
-  let shared: Own = Object.fromEntries(Object.entries(fresh).filter(([key]) => !isOwn(key))), beat = 0, stale = true;
+  let shared: Own = Object.fromEntries(Object.entries(fresh).filter(([key]) => !isOwn(key))), beat = 0, stale = true, age = 0;
   const ownOf = (state: GameState): Own => Object.fromEntries(OWN.filter((key) => state[key] !== undefined).map((key) => [key, state[key]]));
   const view = (one: Player, common = shared): GameState => ({ ...common, ...one.own }) as GameState;
   const common = () => shared as GameState;
@@ -156,6 +166,12 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
     return { id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, lit: hand === "torch" && light > 0, ...(one.work && { work: { job: one.work.job, ...one.work.at } }), ...(!one.send && { away: true as const }) };
   };
   /** Wysyła każdemu tylko to, co się zmieniło: wspólne wszystkim, a własne tylko właścicielowi. Swoje miejsce telefon zna sam, a gdy się pomyli, dostaje `pull`. */
+  const welcome = (one: Player): void => {
+    one.work = null;
+    const state = view(one);
+    one.known = new Map(Object.entries(state).filter(([name, value]) => name !== "position" && value !== undefined).map(([name, value]) => [name, JSON.stringify(value)]));
+    one.send?.({ t: "room", code, key: one.key, you: one.id, state });
+  };
   const share = (): void => {
     if (!stale) return;
     stale = false;
@@ -183,6 +199,25 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
 
   return {
     code,
+    age: () => age,
+    pack: () => ({ version: SAVE_VERSION, code, seed, age, shared, players: players.map(({ key, look, own, played }) => ({ key, look, own, played })) }),
+    tell: (message) => { for (const one of live()) one.send?.(message); },
+    load(saved) {
+      isle.use();
+      const before = common();
+      ({ age, shared } = saved);
+      // Kto dołączył dopiero po chwili, z której jest zapis, zostaje na końcu listy.
+      const old = players.splice(0);
+      for (const [id, one] of saved.players.entries()) {
+        const same = old.findIndex(({ key }) => key === one.key), was = same >= 0 ? old.splice(same, 1)[0]! : null;
+        players.push({ ...one, id, send: was?.send ?? null, budget: 0, walked: 0, strode: 0, work: null, known: new Map() });
+      }
+      for (const one of old) if (players.length < ROOM.players) players.push({ ...one, id: players.length, work: null });
+      isle.sync(before, common());
+      for (const one of players) isle.settleAround(one.own.position!, common());
+      stale = true;
+      for (const one of players) welcome(one);
+    },
     awake: () => live().length,
     view: (id) => view(players[id]!),
     join(look, key, send) {
@@ -199,10 +234,7 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
         stale = true;
       }
       one.send = send;
-      one.work = null;
-      const state = view(one);
-      one.known = new Map(Object.entries(state).filter(([name, value]) => name !== "position" && value !== undefined).map(([name, value]) => [name, JSON.stringify(value)]));
-      send({ t: "room", code, key: one.key, you: one.id, state });
+      welcome(one);
       return { id: one.id };
     },
     leave(id, send) {
@@ -241,6 +273,7 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
     tick(seconds) {
       if (!live().length) return;
       isle.use();
+      age += seconds;
       for (const one of live()) {
         const pace = WALK_SPEED * ((one.own.stamina ?? 0) > 0 ? RUN.pace : TIRED_SPEED) * SLACK;
         one.budget = Math.min(one.budget + pace * seconds, pace * BURST);

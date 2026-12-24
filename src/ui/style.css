@@ -394,6 +394,8 @@ body.placing :is(#sleep, #bag-open) { display: none; }
 #lobby a { color: #ffd77e; padding: 12px; }
 #lobby-note:empty { display: none; }
 #lobby-note { color: #ffd77e; }
+#lobby-saves { display: grid; gap: 8px; }
+#lobby-saves:empty { display: none; }
 #lobby-looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 #lobby button, #invite { min-height: 50px; padding: 0 18px; background: var(--plank) center / 100% 100%; color: var(--cream); font-family: var(--brush); font-size: 1.3rem; text-shadow: var(--hang); }
 #lobby button:disabled { opacity: 0.55; }

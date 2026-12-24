@@ -17,6 +17,10 @@ export const ROOM = {
   code: 5,
   /** Tyle sekund gry w ciągu dwóch ostatnich dni trzeba, żeby wyspa liczyła gracza. Samo zajrzenie po owoce nic nie daje. */
   counts: 300,
+  /** Co tyle sekund telefony dostają świeży zapis wyspy na przechowanie. */
+  keep: 60,
+  /** Najdłuższy zapis, jaki przyjmie serwer, w znakach. */
+  save: 600_000,
 } as const;
 
 /** To, co każdy ma swoje. Reszta stanu gry jest wspólna dla całej wyspy. */
@@ -37,14 +41,17 @@ export type Wish =
   | { t: "drop"; item: ItemId; amount: number }
   | { t: "pick"; index: number }
   | { t: "stop" };
-export type ToServer = { t: "join"; code: string | null; look: LookId; key: string | null } | { t: "at"; x: number; z: number } | Wish;
+export type ToServer = { t: "join"; code: string | null; look: LookId; key: string | null; /** Ile sekund gry ma zapis w telefonie. */ age?: number; /** Sam zapis, gdy serwer o niego poprosi. */ save?: string } | { t: "at"; x: number; z: number } | Wish;
 
 /** Drugi rozbitek widziany z daleka: to samo, co rysuje `mateView.ts`. */
 export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; lit: boolean; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number }; /** Stracił połączenie i śpi. */ away?: true }
-export type Refusal = "noRoom" | "full" | "lookTaken" | "crowded";
+/** `older`: serwer nie ma tej wyspy albo ma jej starszą wersję i prosi telefon o zapis. */
+export type Refusal = "older" | "badSave" | "noRoom" | "full" | "lookTaken" | "crowded";
 export type ToPhone =
   | { t: "room"; code: string; key: string; you: number; state: GameState }
   | { t: "no"; why: Refusal }
+  /** Zapis wyspy na przechowanie. */
+  | { t: "save"; text: string; age: number; day: number }
   | { t: "mates"; list: Mate[] }
   /** Zmienione części stanu. Klucze z `gone` zniknęły. */
   | { t: "state"; patch: Partial<GameState>; gone?: string[] }
@@ -65,9 +72,9 @@ export function readWish(text: string): ToServer | null {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return null; }
   if (typeof raw !== "object" || raw === null) return null;
-  const { t, x, z, id, index, recipe, turn, log, item, amount, code, look, key } = raw as Record<string, unknown>;
+  const { t, x, z, id, index, recipe, turn, log, item, amount, code, look, key, age, save } = raw as Record<string, unknown>;
   switch (t) {
-    case "join": return isLook(look) && (code === null || (typeof code === "string" && code.length <= 12)) && (key === null || (typeof key === "string" && key.length <= 64)) ? { t, code, look, key } : null;
+    case "join": return isLook(look) && (code === null || (typeof code === "string" && code.length <= 12)) && (key === null || (typeof key === "string" && key.length <= 64)) && (age === undefined || isNumber(age, 1e9)) && (save === undefined || (typeof save === "string" && save.length <= ROOM.save)) ? { t, code, look, key, ...(age !== undefined && { age }), ...(save !== undefined && { save }) } : null;
     case "at": return isNumber(x, 1e5) && isNumber(z, 1e5) ? { t, x, z } : null;
     case "gather": return isIndex(id) ? { t, id } : null;
     case "craft": return isKeyOf(recipes, recipe) && isNumber(turn, 100) ? { t, recipe, turn } : null;

@@ -54,7 +54,10 @@ test("dwie osoby spotykają się na jednej wyspie, widzą się i dzielą rzeczam
   // Kto wyjdzie i wróci, dostaje swoją postać.
   await other.reload();
   await expect(page.locator("#notice")).toContainText("brak połączenia", { timeout: 20_000 });
-  await other.getByRole("button", { name: "Dołącz" }).click();
+  // Telefon pamięta wyspę i sam proponuje powrót.
+  await expect(other.locator(`[data-isle="${code}"]`)).toContainText("Wróć na wyspę");
+  await other.screenshot({ path: `test-results/razem-powrot-${info.project.name}.png` });
+  await other.locator(`[data-isle="${code}"]`).click();
   await isReady(other);
   await expect(page.locator("#notice")).not.toContainText("brak połączenia");
   await expect(other.locator("body")).toHaveAttribute("data-mates", /bearded:/);

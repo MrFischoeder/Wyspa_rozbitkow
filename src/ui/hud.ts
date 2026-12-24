@@ -287,7 +287,7 @@ export const canLight = (state: GameState) => (isNight(state) || state.site !== 
 /** Ile potrwa praca na ekranie, np. „10 s”. */
 export const duration = (work: number) => `${Math.max(1, Math.round(jobSeconds(work)))} s`;
 /** To samo jako dopisek do nazwy. Drobne czynności są prawie od razu, więc nic nie dopisujemy. */
-export const timed = (name: string, work: number) => (jobSeconds(work) < 2 ? name : `${name} · ${duration(work)}`);
+export const timed = (name: string, work: number) => (jobSeconds(work) < 2 ? name : `${name} · ${duration(work).replace(" ", "\u00a0")}`);
 /** Podsumowanie snu po wstaniu. */
 export function describeSleep(state: GameState, before: { health: number }): string {
   const place = state.sailing !== null ? (isSheltered(state) ? "Sen w kajucie" : "Sen na kotwicy") : state.site !== null ? "Sen na zimnej podłodze" : isSheltered(state) ? "Sen w schronieniu" : "Sen pod gołym niebem";

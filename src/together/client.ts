@@ -32,6 +32,8 @@ carve(document.documentElement);
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const params = new URLSearchParams(location.search), address = serverAddress(params);
 const refusals: Record<Refusal, string> = {
+  older: "Wczytuję zapis wyspy…",
+  badSave: "Tego zapisu nie da się już wczytać. Zacznij nową wyspę.",
   noRoom: "Nie ma wyspy o takim kodzie. Sprawdź kod albo zacznij nową.",
   full: "Na tej wyspie są już dwie osoby.",
   lookTaken: "Tą postacią gra już druga osoba. Wybierz inną.",
@@ -43,18 +45,48 @@ const keyName = (code: string) => `wyspa-razem-${code}`;
 const remember = (code: string, key: string) => { try { localStorage.setItem(keyName(code), key); } catch { /* Bez tego po zerwaniu połączenia działa jeszcze klucz z pamięci strony. */ } };
 const recall = (code: string) => { try { return localStorage.getItem(keyName(code)); } catch { return null; } };
 
-let look: LookId = "bearded", code: string | null = null, key: string | null = null, socket: WebSocket | null = null, hear: ((message: ToPhone) => void) | null = null;
+/** Zapisy wysp, które serwer oddał temu telefonowi na przechowanie. Najwyżej trzy, od ostatnio granej. */
+interface Kept { text: string; age: number; day: number; when: number; look: LookId }
+const saveName = "wyspa-razem-zapis-";
+let latest: { code: string; kept: Kept } | null = null;
+const keptIsles = (): { code: string; kept: Kept }[] => {
+  try {
+    return Object.keys(localStorage).filter((name) => name.startsWith(saveName)).map((name) => ({ code: name.slice(saveName.length), kept: JSON.parse(localStorage.getItem(name)!) as Kept })).sort((a, b) => b.kept.when - a.kept.when);
+  } catch { return []; }
+};
+const keptOf = (wanted: string | null) => (wanted === null ? undefined : latest?.code === wanted ? latest.kept : keptIsles().find((one) => one.code === wanted)?.kept);
+const keepIsle = (wanted: string, kept: Kept) => {
+  latest = { code: wanted, kept };
+  try {
+    for (const old of keptIsles().filter((one) => one.code !== wanted).slice(2)) localStorage.removeItem(saveName + old.code);
+    localStorage.setItem(saveName + wanted, JSON.stringify(kept));
+  } catch { /* Brak miejsca albo tryb prywatny: zostaje zapis w pamięci strony. */ }
+};
+
+let handing = false, look: LookId = "bearded", code: string | null = null, key: string | null = null, socket: WebSocket | null = null, hear: ((message: ToPhone) => void) | null = null;
 const send = (message: ToServer) => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message)); };
 const lobby = element("lobby"), note = element("lobby-note"), codeField = element<HTMLInputElement>("code"), start = element<HTMLButtonElement>("new-isle"), enter = element<HTMLButtonElement>("join-isle");
-const waiting = (on: boolean, text = "") => { start.disabled = enter.disabled = on; note.textContent = text; };
+const waiting = (on: boolean, text = "") => { for (const one of element("lobby-saves").children) (one as HTMLButtonElement).disabled = on; start.disabled = enter.disabled = on; note.textContent = text; };
 
 /** Łączy z serwerem i po zerwaniu połączenia próbuje dalej, dopóki gracz jest na wyspie. */
 function connect(): void {
   const mine = new WebSocket(address);
   socket = mine;
-  mine.addEventListener("open", () => send({ t: "join", code, look, key }));
+  mine.addEventListener("open", () => {
+    const kept = keptOf(code);
+    send({ t: "join", code, look, key, ...(kept && { age: kept.age, ...(handing && { save: kept.text }) }) });
+    handing = false;
+  });
   mine.addEventListener("message", ({ data }) => {
     const message = JSON.parse(String(data)) as ToPhone;
+    if (message.t === "save") return void (code && keepIsle(code, { text: message.text, age: message.age, day: message.day, when: Date.now(), look }));
+    if (message.t === "no" && message.why === "older" && keptOf(code)) {
+      // Serwer wstał od nowa, więc telefon oddaje mu wyspę.
+      handing = true;
+      socket = null;
+      mine.close();
+      return connect();
+    }
     if (message.t === "no") {
       // Odmowa to nie awaria, więc zamknięcie tego połączenia nie próbuje go wznawiać.
       socket = null;
@@ -65,6 +97,7 @@ function connect(): void {
     }
     if (message.t === "room") {
       ({ code, key } = message);
+      look = message.state.look ?? look;
       remember(code, key);
       history.replaceState(null, "", `?${new URLSearchParams({ ...(params.has("serwer") && { serwer: params.get("serwer")! }), wyspa: code })}`);
       if (!hear) { lobby.hidden = true; element("fade").classList.add("on"); return void requestAnimationFrame(() => setTimeout(() => play(message), 30)); }
@@ -95,10 +128,18 @@ element("lobby-looks").append(...lookIds.map((id) => {
   name.textContent = looks[id].name;
   button.append(face, name);
   button.addEventListener("click", () => {
-    look = id;
-    for (const one of element("lobby-looks").children) one.setAttribute("aria-pressed", String(one === button));
+    pickLook(id);
   });
   return button;
+}));
+const saved = element("lobby-saves"), pickLook = (id: LookId) => { look = id; for (const one of element("lobby-looks").children) one.setAttribute("aria-pressed", String((one as HTMLElement).dataset.look === id)); };
+saved.append(...keptIsles().map(({ code: name, kept }) => {
+  const back = document.createElement("button");
+  back.type = "button";
+  back.dataset.isle = name;
+  back.textContent = `Wróć na wyspę ${name}, dzień ${kept.day}`;
+  back.addEventListener("click", () => { pickLook(kept.look); codeField.value = name; begin(name); });
+  return back;
 }));
 codeField.value = tidyCode(params.get("wyspa") ?? "");
 codeField.addEventListener("input", () => { codeField.value = tidyCode(codeField.value); });

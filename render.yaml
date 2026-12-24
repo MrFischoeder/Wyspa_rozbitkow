@@ -12,3 +12,6 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      # Klucz do zapisów wysp, które przechowują telefony. Render losuje go raz i nikomu nie pokazuje.
+      - key: ISLE_KEY
+        generateValue: true
