@@ -12,10 +12,12 @@ import type { TrapState } from "../game/state";
 import { createTrap, trapModels, type TrapLook } from "../models/traps";
 import { storeModels } from "../models/stores";
 import { merge } from "../models/mesh";
+import { createPier } from "../models/pier";
 import { createCampfire, createFlames, createShelter } from "../models/camp";
 import type { Ground } from "./field";
 import type { Point } from "./hex";
 import { palette } from "./palette";
+import { PIER } from "./pier";
 import { lie } from "./shore";
 
 export interface CampView {
@@ -33,7 +35,7 @@ export interface CampView {
 }
 
 const lookOf = ({ prey, left, bait }: TrapState): TrapLook => prey ?? (left <= 0 ? "broken" : bait ? "baited" : "set");
-const buildingModels: Record<BuildingId, () => BufferGeometry> = { shelter: createShelter, campfire: createCampfire, ...stationModels, ...trapModels, ...defenceModels };
+const buildingModels: Record<BuildingId, () => BufferGeometry> = { shelter: createShelter, campfire: createCampfire, pier: createPier, ...stationModels, ...trapModels, ...defenceModels };
 
 export function createCampView(hearths: readonly { x: number; y: number; z: number }[] = []): CampView {
   const object = new Group(), standing = new Group();
@@ -73,13 +75,13 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
       if (!outdoors) return;
       // Wszystkie budowle to jedna siatka, bo rozbudowany obóz ma ich kilkanaście. Osobno są tylko płomienie, bo się ruszają.
       if (state.buildings.length > 0) {
-        const placed = (geometry: BufferGeometry, { x, z, turn }: Place) => geometry.clone().rotateY(turn).translate(x, Math.max(0, field.heightAt(x, z)), z);
+        const placed = (geometry: BufferGeometry, { x, z, turn }: Place, y = Math.max(0, field.heightAt(x, z))) => geometry.clone().rotateY(turn).translate(x, y, z);
         const geometry = merge(state.buildings.flatMap((building) => {
           const { id, crop } = building;
           if (id === "campfire" || id === "tripod") fires.push(put(flames, building, field, glow));
           // Żarówka świeci tylko w nocy, a widać ją, dopóki lampa ma prąd.
           if (id === "lamp" && sourceFor(state.buildings, building)) bulbs.push(put(bulb, building, field, glow));
-          const look = isSet(building) ? lookOf(building.trap) : null, parts = [placed(building.hurt && (id === "palisade" || id === "gate") ? (rows[`${id}-broken`] ??= (id === "gate" ? createGate : createPalisade)(true)) : look && isTrap(id) ? (rows[`${id}-${look}`] ??= createTrap(id, look)) : (shapes[id] ??= buildingModels[id]()), building)];
+          const look = isSet(building) ? lookOf(building.trap) : null, parts = [placed(building.hurt && (id === "palisade" || id === "gate") ? (rows[`${id}-broken`] ??= (id === "gate" ? createGate : createPalisade)(true)) : look && isTrap(id) ? (rows[`${id}-${look}`] ??= createTrap(id, look)) : (shapes[id] ??= buildingModels[id]()), building, id === "pier" ? PIER.deck : undefined)];
           if (crop) parts.push(placed(rows[`${crop.kind}${stageOf(crop)}`] ??= createCropRows(crop.kind, stageOf(crop)), building));
           return parts;
         })), mesh = new Mesh(geometry, material);

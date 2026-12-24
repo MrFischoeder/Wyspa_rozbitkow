@@ -572,7 +572,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       for (const { made } of houses) made.mesh.visible = open;
       if (cellar) { cellar.view.object.visible = !under; cellar.view.update(outdoors, !cave, light.sky); }
       const sunken = cave?.isFlooded(player) ?? false;
-      const afloat = (field.place === "land" || cave !== null) && !ship && field.heightAt(player.x, player.z) < water + WADE_DEPTH;
+      const afloat = (field.place === "land" || cave !== null) && !ship && walker.footing(player) < water + WADE_DEPTH;
       if (floating && !afloat) {
         castaway.dryOff();
         castaway.group.rotation.x = tilt = 0;

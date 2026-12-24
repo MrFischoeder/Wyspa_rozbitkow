@@ -5,7 +5,7 @@ import type { DefenceId } from "./raid";
 
 /** Stanowiska pracy. Trzeba stać obok, żeby z nich korzystać. */
 export type StationId = "workshop" | "loom" | "tailor" | "kiln" | "collector" | "kitchen" | "dryer" | "tripod" | "oven" | "bed" | "well" | "composter" | "forge" | "electrics" | "refinery" | "solar" | "lamp" | "pump" | "tower" | "radio";
-export type BuildingId = "shelter" | "campfire" | StationId | TrapId | DefenceId;
+export type BuildingId = "shelter" | "campfire" | "pier" | StationId | TrapId | DefenceId;
 export type MaterialRecipe = "stick" | "chopSticks" | "splitLog" | "trunkPlank" | "fiber" | "twine" | "rope" | "blade" | "obsidianBlade" | "weave" | "plank" | "canvas" | "sailcloth" | "sealant" | "brick" | "charcoal" | "compost" | "sawnPlank" | "metal" | "nails" | "sheet" | "metalAxe" | "metalPickaxe" | "metalShovel" | "metalSpear" | "strongChest" | "bunk" | "engine" | "fuel" | "wire" | "cable" | "salt" | "jar" | "saw" | "pliers" | "wrench";
 export type RecipeId = MaterialRecipe | "sledge" | "girderSteel" | "cookedLobster" | "bucket" | "canister" | "woodBarrel" | "metalBarrel" | "axe" | "obsidianKnife" | "obsidianAxe" | "obsidianClub" | "obsidianArrow" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "speargun" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet" | "medkit" | "waterFilter" | "map" | "cookedFish" | "roastMeat" | "boiledWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | BuildingId | Exclude<StoreKind, "girder" | "bundle">;
 
@@ -39,6 +39,7 @@ export interface Recipe {
 export const buildings: Record<BuildingId, { name: string; icon: string; /** Ile może stać w jednym obozie, gdy więcej niż jedno. */ many?: number }> = {
   shelter: { name: "Schronienie", icon: "⛺" },
   campfire: { name: "Ognisko", icon: "🔥" },
+  pier: { name: "Pomost", icon: "🚣", many: 24 },
   workshop: { name: "Warsztat", icon: "🧰" },
   loom: { name: "Krosno", icon: "🧶" },
   tailor: { name: "Stół krawiecki", icon: "✂️" },
@@ -143,6 +144,7 @@ export const recipes: Record<RecipeId, Recipe> = {
   snorkel: { category: "tools", purpose: "Pod wodą oddychasz przez nią do 3 metrów głębokości. Dobra na początek nurkowania.", work: 30, requirements: { stick: 1, shell: 2, tar: 1 }, or: [{ bamboo: 1, shell: 2, resin: 1 }], tools: ["knife"], result: { kind: "item", id: "snorkel" } },
   shelter: { category: "building", purpose: "Lepszy sen i ochrona przed burzą. Zwierzęta atakują rzadziej i słabiej.", work: 58, requirements: { stick: 6, leaf: 8, rope: 2 }, or: [{ bamboo: 5, leaf: 8, rope: 2 }], tools: ["knife", "hammer"], result: { kind: "building", id: "shelter" } },
   campfire: { category: "building", purpose: "Odstrasza nocne zwierzęta i pozwala gotować ryby. Razem ze schronieniem daje pełne bezpieczeństwo.", work: 36, requirements: { stick: 4, stone: 6, leaf: 2 }, or: [{ stick: 4, stone: 6, fiber: 2 }, { stick: 4, stone: 6, bark: 1 }], result: { kind: "building", id: "campfire" } },
+  pier: { category: "building", purpose: "Odcinek pomostu od plaży w głąb morza, 3 metry. Następne dostawiasz z jego końca. Przy pomoście cumuje się tratwę i nie trzeba jej spychać z piasku.", work: 45, requirements: { wood: 2, plank: 2, rope: 1 }, or: [{ bamboo: 5, plank: 2, rope: 1 }], tools: ["axe", "hammer"], result: { kind: "building", id: "pier" } },
   workshop: { category: "stations", purpose: "Tu powstaje łopata, apteczka i smoła z żywicy.", work: 63, requirements: { plank: 8, stick: 4, rope: 2 }, tools: ["axe", "hammer"], result: { kind: "building", id: "workshop" } },
   loom: { category: "stations", purpose: "Tka płótno z włókien.", work: 63, requirements: { bamboo: 6, plank: 4, rope: 2 }, tools: ["knife", "hammer"], result: { kind: "building", id: "loom" } },
   tailor: { category: "stations", purpose: "Tu uszyjesz żagiel i płaszcz.", work: 63, requirements: { plank: 6, stick: 2, rope: 2 }, tools: ["knife", "hammer"], result: { kind: "building", id: "tailor" } },

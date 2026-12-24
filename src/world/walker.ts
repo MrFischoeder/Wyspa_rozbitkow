@@ -8,6 +8,7 @@ import type { House, HousePlan, Place, Position } from "../game/state";
 import type { Point } from "./hex";
 import { climbable, isRuin } from "./ruins";
 import { aligned } from "../game/joining";
+import { crossesPier, PIER, pierUnder } from "./pier";
 import { createHomes, siteProblem, THRESHOLD, type Home, type SiteProblem } from "./home";
 
 /** Metry na sekundę przy pełnym wychyleniu. Jeden heks to około 2,5 minuty marszu. */
@@ -71,6 +72,8 @@ export interface Walker {
   /** Domy gracza. Można po nich chodzić, a rzeczy pod nimi znikają. */
   setHouses(houses: readonly House[]): void;
   homes(): readonly Home[];
+  /** Odcinki pomostów. Chodzi się po nich nad wodą. */
+  setPiers(piers: readonly Omit<Place, "zone">[]): void;
   /** Wysokość, na której stoi postać: grunt, podłoga albo schody. */
   footing(p: Position): number;
   /** Co przeszkadza w postawieniu domu. Numer pomija przebudowywany dom. */
@@ -105,7 +108,7 @@ export const isNode = (item: FieldItem): item is FieldItem & { kind: NodeKind } 
 export function createWalker(field: Ground, items: readonly FieldItem[]): Walker {
   const buckets = new Map<number, FieldItem[]>(), removed = new Set<number>();
   const keyOf = (i: number, j: number) => (i + 20_000) * 40_000 + j + 20_000;
-  let blocks: readonly Block[] = [], homes: readonly Home[] = [], covered: ReadonlySet<number> = new Set();
+  let blocks: readonly Block[] = [], homes: readonly Home[] = [], piers: readonly Omit<Place, "zone">[] = [], covered: ReadonlySet<number> = new Set();
   /** Większe niż kratka, np. jezioro lawy: sprawdzane zawsze. */
   const wide: FieldItem[] = [];
   const add = (more: readonly FieldItem[]) => {
@@ -128,7 +131,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
   const ruinsAt = (p: Point, pad = 2) => walls.filter((ruin) => ruin.within(p, pad));
   /** Góra ruiny, na której stoi postać. */
   const ruinTop = (p: Point) => { for (const ruin of ruinsAt(p, 0)) { const y = ruin.topAt(p); if (y !== null) return y; } return null; };
-  const groundAt = (p: Point) => ruinTop(p) ?? field.heightAt(p.x, p.z);
+  const groundAt = (p: Point) => (piers.length && pierUnder(piers, p) ? PIER.deck : null) ?? ruinTop(p) ?? field.heightAt(p.x, p.z);
   /** Czy przeszkoda jest na tej samej wysokości. Mury są wysokie, więc beczka pod nimi nie zatrzymuje kogoś na górze. */
   const level = (item: FieldItem, y: number) => ruinsAt(item).length === 0 || Math.abs(item.y - y) < 2;
   /** Bryła ruin i skały jaskini zatrzymują same, więc wejście do nich nie ma własnego koła. */
@@ -140,7 +143,9 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     const home = homes.find((one) => one.cellAt(p) >= 0), level = home?.levelAt(p) ?? 0;
     return level ? { x: p.x, z: p.z, level } : { x: p.x, z: p.z };
   };
-  const allowed = (from: Position, to: Position) => {
+  const allowed = (from: Position, to: Position, lift = 0) => {
+    const crossing = piers.length ? crossesPier(piers, from, to, (p) => field.heightAt(p.x, p.z), lift) : null;
+    if (crossing !== null) return crossing;
     if (homes.length) {
       const a = floorAt(from), b = floorAt(to);
       // Wejście na próg i zejście z niego. W środku o tym, dokąd wolno, decydują ściany.
@@ -161,7 +166,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     const facing = Math.atan2(direction.x, direction.z);
     const fits = (p: Point) => {
       const ring = Array.from({ length: 8 }, (_, i) => field.heightAt(p.x + Math.cos((i * Math.PI) / 4) * radius, p.z + Math.sin((i * Math.PI) / 4) * radius));
-      return field.margin(p) >= radius + field.inset && !inHouse(p, radius + 0.4) && ruinsAt(p, radius).every((ruin) => ruin.distance(p) > radius + 0.4) && Math.min(...ring) > 0.15 && Math.max(...ring) - Math.min(...ring) < 0.35 + radius * 0.35 &&
+      return field.margin(p) >= radius + field.inset && !pierUnder(piers, p, radius) && !inHouse(p, radius + 0.4) && ruinsAt(p, radius).every((ruin) => ruin.distance(p) > radius + 0.4) && Math.min(...ring) > 0.15 && Math.max(...ring) - Math.min(...ring) < 0.35 + radius * 0.35 &&
         ![...around(p).filter((o) => !isRuin(o.kind)), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius + 0.4);
     };
     return spiral(from, facing, radius + near, radius + 6, 0.7, fits);
@@ -179,13 +184,13 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const strength = Math.hypot(direction.x, direction.z);
       if (strength < 0.05) return from;
       const speed = (WALK_SPEED * Math.min(1, strength)) / strength;
-      const slow = field.heightAt(from.x, from.z) < waterAt(from.x, from.z) - 0.15 ? SWIM_PACE : 1;
+      const slow = !(piers.length && pierUnder(piers, from)) && field.heightAt(from.x, from.z) < waterAt(from.x, from.z) - 0.15 ? SWIM_PACE : 1;
       const dx = direction.x * speed * slow * dt, dz = direction.z * speed * slow * dt;
       const upstairs = from.level, ruins = ruinsAt(from), stood = ruins.length ? groundAt(from) : 0;
       const slide = (p: Position): Position => ruins.reduce<Position>((at, ruin) => ({ ...ruin.push(at, BODY, stood), level: upstairs }), p);
       // Wzdłuż krawędzi muru idzie się też na ukos, bo ruiny stoją pod dowolnym kątem.
       const aslant = ruins.length ? [0.5, -0.5, 1, -1, 1.35, -1.35].map((turn) => ({ x: from.x + (dx * Math.cos(turn) - dz * Math.sin(turn)) * Math.cos(turn), z: from.z + (dx * Math.sin(turn) + dz * Math.cos(turn)) * Math.cos(turn), level: upstairs })) : [];
-      const to = [{ x: from.x + dx, z: from.z + dz, level: upstairs }, ...aslant, { x: from.x + dx, z: from.z, level: upstairs }, { x: from.x, z: from.z + dz, level: upstairs }].map(slide).find((p) => allowed(from, p));
+      const to = [{ x: from.x + dx, z: from.z + dz, level: upstairs }, ...aslant, { x: from.x + dx, z: from.z, level: upstairs }, { x: from.x, z: from.z + dz, level: upstairs }].map(slide).find((p) => allowed(from, p, lift));
       if (!to) return from;
       const feet = lift > 0 ? (ruins.length ? stood : field.heightAt(from.x, from.z)) + lift : -Infinity, cleared = (o: FieldItem) => hops[o.kind] !== undefined && feet > o.y + hops[o.kind]! * o.scale;
       const near = around(to).filter((o) => isObstacle(o) && !cleared(o) && (ruins.length === 0 || level(o, stood)));
@@ -205,6 +210,8 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
         if (!allowed(from, safe)) return from;
         Object.assign(to, safe);
       }
+      // Burta tratwy nie zepchnie nikogo z pomostu.
+      if (piers.length && !allowed(from, to, lift)) return from;
       // Beczka przy ścianie podziemi nie może przepchnąć postaci na drugą stronę ściany.
       const waist = field.heightAt(from.x, from.z) + 1;
       if (field.solid(to.x, waist, to.z) && !field.solid(from.x, waist, from.z)) return from;
@@ -233,7 +240,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     arrival(wish, lowest = 0.3) {
       if (homes.some((home) => home.floorAt(wish) !== null)) return settle(wish);
       // Na ruinach wolno stanąć wszędzie, gdzie nie ma ściany.
-      if (ruinTop(wish) !== null) return { x: wish.x, z: wish.z };
+      if (ruinTop(wish) !== null || pierUnder(piers, wish)) return { x: wish.x, z: wish.z };
       // Oddalamy się od wybranego punktu po coraz większych okręgach.
       for (let r = 0; r < 250; r += 1.5) {
         const count = Math.max(1, Math.round(r * 2));
@@ -268,7 +275,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 0.7);
       for (let i = 1; i <= steps; i++) {
         const p = { x: from.x + ((to.x - from.x) * i) / steps, z: from.z + ((to.z - from.z) * i) / steps };
-        if (field.heightAt(p.x, p.z) < waterAt(p.x, p.z) + WADE_DEPTH || field.solid(p.x, field.heightAt(p.x, p.z) + 0.5, p.z) || inHouse(p, 0.5) || (ruinsAt(p).length > 0 && !climbable(groundAt(from), groundAt(p), 0.7)) || [...around(p).filter(isObstacle), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 0.5)) return false;
+        if ((field.heightAt(p.x, p.z) < waterAt(p.x, p.z) + WADE_DEPTH && !pierUnder(piers, p)) || field.solid(p.x, field.heightAt(p.x, p.z) + 0.5, p.z) || inHouse(p, 0.5) || (ruinsAt(p).length > 0 && !climbable(groundAt(from), groundAt(p), 0.7)) || [...around(p).filter(isObstacle), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 0.5)) return false;
       }
       return true;
     },
@@ -297,6 +304,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     },
     obstacles,
     blockAt: (p, radius, counts = () => true) => blocks.some((o) => !o.level && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius && counts(o)),
+    setPiers: (next) => { piers = next; },
     setBlocks: (next) => { blocks = next; },
     remove: (id) => { removed.add(id); },
   };

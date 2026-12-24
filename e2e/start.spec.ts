@@ -19,6 +19,7 @@ import { crownOf, findsOn, hangingOn } from "../src/world/finds";
 import { APOTHEM } from "../src/world/hex";
 import { createWalker } from "../src/world/walker";
 import { createOcean, launchPoint, seaward } from "../src/world/ocean";
+import { mooring, pierEnds, pierSpot } from "../src/world/pier";
 import { createUnderwater } from "../src/world/underwater";
 import { spawnInside } from "../src/world/creatures";
 import { doorwaysOf, interiorBelow } from "../src/world/doors";
@@ -1207,6 +1208,30 @@ test("wpław też można zanurkować i wypłynąć kawałek dalej", async ({ pag
   await page.keyboard.up("KeyW");
   await expect(body).toHaveAttribute("data-swimming", "true");
   await expect(page.locator("#notice")).toContainText("Brzeg na");
+  expect(errors).toEqual([]);
+});
+
+test("po pomoście chodzi się nad wodą, a tratwa odbija od niego i cumuje z powrotem", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action"), built: GameState["buildings"] = [];
+  for (let end: { x: number; z: number } = field.landing(zoneCenter(0)); built.length < 7;) {
+    built.push({ id: "pier", zone: 0, ...pierSpot(field, built, end, [], !built.length)! });
+    end = pierEnds(built)[0]!.at;
+  }
+  const plan = raft, berth = mooring(field, built, [], plan, built[5]!)!;
+  // Ławice przy pomoście zabrałyby przycisk, więc w tym teście są już złowione.
+  const gathered = { 0: scatterField(field, 0).filter(({ kind }) => kind === "fish").map(({ id }) => idInZone(id)) };
+  await resume(page, { gathered, position: berth.ashore, buildings: built, boats: [{ ...plan, zone: 0, ...berth.place }] });
+  await expect(page.locator("body")).toHaveAttribute("data-swimming", "false");
+  await page.screenshot({ path: `test-results/pomost-${info.project.name}.png` });
+  await expect(action).toContainText("Wypłyń");
+  await action.click();
+  await expect(page.getByRole("heading", { name: "Otwarte morze" })).toBeVisible();
+  await expect(action).toContainText("Przycumuj");
+  await action.click();
+  await expect(page.getByRole("heading", { name: "Otwarte morze" })).toBeHidden({ timeout: 40_000 });
+  await expect(page.locator("body")).toHaveAttribute("data-swimming", "false");
+  const [x, z] = (await page.locator("body").getAttribute("data-pos"))!.split(",").map(Number);
+  expect(Math.hypot(x! - berth.ashore.x, z! - berth.ashore.z)).toBeLessThan(3);
   expect(errors).toEqual([]);
 });
 

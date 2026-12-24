@@ -1,3 +1,4 @@
+import { PIER } from "../world/pier";
 import { NUTS } from "../game/tides";
 import { isArmour } from "../game/armour";
 import { BUNK, CAMP_RANGE, CELLAR, CLOCK, COLLECTOR, DIVE, ERUPTION, JUMP, LIGHT, MOON, POWER, RUN, SEA, SLOTS, STAMINA, STORM, TOW, VOYAGE } from "../game/data/balance";
@@ -224,6 +225,9 @@ function beasts(atlas: Atlas): string {
 <p>Nocą do śpiących podchodzi ${night}. Ognisko razem ze schronieniem chroni całkowicie, a w świetle lampy nie zaatakuje cię żadne zwierzę.</p>${moonlight}`;
 }
 
+/** Pomost: gdzie go zacząć i co daje. */
+const piers = () => `<h3>Pomost</h3><p>Stań na plaży blisko wody i zbuduj pierwszy odcinek (${recipeLink("pier")}). Zaczyna się równo z piaskiem i biegnie prosto w morze, a każdy ma ${PIER.span} m. Następne dostawiasz z końca pomostu przyciskiem „Dostaw”. Gdy pod końcem jest dość głęboko, podpłyń tratwą i wybierz „Przycumuj”: tratwa zostaje na wodzie, więc nie trzeba jej potem spychać z piasku. Z pokładu nie spadniesz przypadkiem, ale możesz zeskoczyć do wody. Wraca się przyciskiem „Na pomost”.</p>`;
+
 /** Osada tubylców: jak się zachować, co przynieść i co grozi za napaść. */
 function tribe(): string {
   const price = amends.map((set) => needsList(set).map(([id, count]) => `${low(items[id].name)} × ${count}`).join(", ")).join(" albo ");
@@ -282,7 +286,7 @@ ${section("wytwarzanie", "Wszystkie receptury", "Brakujące półprodukty gra do
 ${section("zasoby", "Zasoby", "Skąd pochodzi każdy materiał i do czego służy.", `${moving()}${felling()}${resources(atlas)}`)}
 ${section("narzedzia", "Narzędzia i broń", "Narzędzie wystarczy mieć przy sobie. Broń i światło trzyma się w ręce, naraz jedną rzecz.", gear(atlas))}
 ${section("budowle", "Budynki", "", structures())}
-${section("tratwy", "Pojazdy: tratwy", "", rafts())}
+${section("tratwy", "Pojazdy: tratwy", "", `${rafts()}${piers()}`)}
 ${section("jedzenie", "Jedzenie i woda", `Doba trwa ${minutes} minut, a dzień ${day} godzin na zegarze gry, od ${CLOCK.dawn / 60}:00 do ${CLOCK.dusk / 60}:00. Głód i pragnienie rosną cały czas, a szybciej przy ciężkiej pracy.`, food(atlas))}
 ${section("podziemia", "Podziemia i zatopione wraki", "Do środka po prostu się wchodzi. Weź światło, broń i coś do jedzenia.", undergrounds(atlas))}
 ${section("stworzenia", "Stworzenia i zagrożenia", `Pogoda też szkodzi: burza przychodzi co ${STORM.every[0]}-${STORM.every[1]} dni i bez dachu zabiera nocą ${weathers.storm.nightDamageWithoutShelter} zdrowia. Dzień wcześniej zbierają się chmury. Na morzu są wtedy wielkie fale, a wiatr znosi tratwę. Rano po burzy na plażach leżą nowe rzeczy, a w lesie nowe patyki i kamienie, za każdym razem gdzie indziej. Zebrane nie wracają w to samo miejsce. Kokosy spadają co kilka dni pod losowymi palmami.`, beasts(atlas))}

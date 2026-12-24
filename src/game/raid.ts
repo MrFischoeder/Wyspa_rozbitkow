@@ -18,8 +18,8 @@ export function baseHeart(state: Pick<GameState, "stores" | "houses" | "building
 }
 const around = (heart: Position, p: Position, reach: number) => Math.hypot(heart.x - p.x, heart.z - p.z) <= reach;
 const REACH = 40;
-export const isDefence = ({ id }: Building) => isFence(id) || id === "watchtower" || id === "bell";
-/** Ile jest warta baza. Obrona się nie liczy, żeby nikt nie bał się jej stawiać. */
+export const isDefence = ({ id }: Building) => isFence(id) || id === "pier" || id === "watchtower" || id === "bell";
+/** Ile jest warta baza. Obrona i pomost się nie liczą, żeby nikt nie bał się jej stawiać. */
 export function baseWorth(state: GameState): number {
   const heart = baseHeart(state);
   if (!heart) return 0;

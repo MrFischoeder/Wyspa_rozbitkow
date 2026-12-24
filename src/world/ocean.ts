@@ -131,7 +131,7 @@ export function galeAt(time: number): Point {
 }
 
 /** Jeden krok żeglugi. `hit` to prędkość uderzenia w skałę, 0 gdy żadnego nie było. */
-export function steer(boat: Voyage, wish: Point, dt: number, type: Pick<RaftTraits, "speed" | "turning" | "radius">, ocean: Ocean, gale: Point | null = null): { boat: Voyage; hit: number } {
+export function steer(boat: Voyage, wish: Point, dt: number, type: Pick<RaftTraits, "speed" | "turning" | "radius">, ocean: Ocean, gale: Point | null = null, soft: readonly (Point & { radius: number })[] = []): { boat: Voyage; hit: number } {
   const power = Math.min(1, Math.hypot(wish.x, wish.z));
   let { x, z, heading, speed } = boat;
   if (gale) type = { ...type, speed: type.speed * STORM.speed, turning: type.turning * STORM.turning };
@@ -155,6 +155,8 @@ export function steer(boat: Voyage, wish: Point, dt: number, type: Pick<RaftTrai
     to.z = o.z + nz * (gap + 0.05);
     speed *= hit > SCRAPE ? 0.15 : 0.9;
   }
+  // O pomost tratwa tylko się opiera i nic się jej nie dzieje.
+  if (soft.some((o) => { const d = Math.hypot(to.x - o.x, to.z - o.z); return d < o.radius + type.radius * 0.8 && d < Math.hypot(x - o.x, z - o.z); })) return { boat: { x, z, heading, speed: speed * 0.5 }, hit: 0 };
   if (ocean.shoreAt(to.x, to.z) > DRAFT && ocean.shoreAt(to.x, to.z) > ocean.shoreAt(x, z)) return { boat: { x, z, heading, speed: speed * 0.5 }, hit: 0 };
   const out = Math.hypot(to.x - seaCenter.x, to.z - seaCenter.z);
   if (out > archipelago.radius) {
