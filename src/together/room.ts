@@ -15,7 +15,7 @@ import { depthInZone } from "../world/field";
 import { idInZone, zoneOf } from "../world/fieldItems";
 import { isNode, WALK_SPEED } from "../world/walker";
 import { zoneUnder } from "../game/data/zones";
-import { createIsle, footprints, isTogether, startOf, towards, type Isle } from "./isle";
+import { createIsle, footprints, isTogether, startOf, towards, washAshore, type Isle } from "./isle";
 import { isOwn, OWN, ROOM, type Mate, type Refusal, type ToPhone, type Wish } from "./protocol";
 
 // Jedna wspólna wyspa na serwerze. Nie zna sieci: dostaje życzenia graczy i czas, a oddaje wiadomości. Wszystko rozstrzygają te same zasady co w zwykłej grze.
@@ -32,6 +32,8 @@ interface Player {
   budget: number;
   walked: number;
   strode: number;
+  /** Sekundy gry dzisiaj i wczoraj. */
+  played: [today: number, yesterday: number];
   work: Task | null;
   /** To, co telefon już wie: każda część stanu jako tekst. */
   known: Map<string, string>;
@@ -59,7 +61,8 @@ const BEAT = 1;
 
 export function createRoom(code: string, seed: number, newKey: () => string): Room {
   // W próbie wulkan śpi, a podziemia, morze i zwierzęta czekają na następne etapy.
-  const { volcano: _asleep, ...fresh } = newGame(seed);
+  // Nikt nie ma własnego zapasu: rzeczy wyrzuca na plażę morze, razem z rozbitkiem.
+  const { volcano: _asleep, ...started } = newGame(seed), fresh = { ...started, inventory: [], castaways: 1, plenty: [1] };
   const isle: Isle = createIsle(seed), players: Player[] = [];
   let shared: Own = Object.fromEntries(Object.entries(fresh).filter(([key]) => !isOwn(key))), beat = 0, stale = true;
   const ownOf = (state: GameState): Own => Object.fromEntries(OWN.filter((key) => state[key] !== undefined).map((key) => [key, state[key]]));
@@ -84,7 +87,7 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
     const state = view(one), { day, minute } = state, at = state.position ?? startOf(isle, 0, one.id);
     stopWork(one);
     const next = nextCastaway(state, { zone: zoneUnder(at), x: at.x, z: at.z, turn: 0 });
-    one.own = { ...ownOf(next), look: one.look, position: startOf(isle, 0, one.id) };
+    one.own = { ...ownOf(next), look: one.look, inventory: [], position: startOf(isle, 0, one.id) };
     const before = common();
     shared = { ...shared, stores: next.stores, day, minute };
     isle.sync(before, common());
@@ -139,7 +142,7 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
       case "hold": return items[wish.item].hold ? instant(one, hold(now(), one.own.hand === wish.item ? null : wish.item)) : undefined;
       case "drop": {
         const { x, z } = here();
-        return instant(one, drop(now(), wish.item, { x, y: isle.walker.footing(here()), z }));
+        return instant(one, drop(now(), wish.item, { x, y: isle.walker.footing(here()), z }, wish.amount));
       }
       case "pick": {
         const index = laidNear(now(), isle.walker.footing(here()));
@@ -166,6 +169,8 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
     }
   };
   const pass = (seconds: number): void => {
+    for (const one of live()) one.played[0] += seconds;
+    shared = { ...shared, castaways: Math.max(1, players.filter(({ played: [today, yesterday] }) => today + yesterday >= ROOM.counts).length) };
     const minutes = seconds * CLOCK.perSecond, before = shared;
     // Zegar i wspólne rzeczy posuwa pierwszy gracz, a pozostałym ten sam czas zmienia tylko ich własne siły.
     live().forEach((one, nth) => {
@@ -173,6 +178,7 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
       accept(one, one.work ? wait(state, minutes, true) : pace > 0.5 ? walk(state, minutes, running) : wait(state, minutes), nth === 0);
       one.walked = 0;
     });
+    if (shared.day !== before.day) for (const one of players) one.played = [0, one.played[0]];
   };
 
   return {
@@ -186,9 +192,11 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
         if (players.length >= ROOM.players) return { why: "full" };
         if (players.some((o) => o.look === look)) return { why: "lookTaken" };
         const id = players.length, at = startOf(isle, 0, id);
-        one = { id, key: newKey(), look, own: { ...ownOf(fresh as GameState), look, heirs: 0, position: at }, send: null, budget: 0, walked: 0, strode: 0, work: null, known: new Map() };
+        one = { id, key: newKey(), look, own: { ...ownOf(fresh as GameState), inventory: [], look, heirs: 0, position: at }, send: null, budget: 0, walked: 0, strode: 0, played: [0, 0], work: null, known: new Map() };
         players.push(one);
         isle.settleAround(at, common());
+        shared = { ...shared, dropped: [...common().dropped, ...washAshore(isle, at, id)] };
+        stale = true;
       }
       one.send = send;
       one.work = null;

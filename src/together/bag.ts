@@ -35,7 +35,8 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
       body.append(row(icon, many > 1 ? `${name} ×${many}` : name, [], [
         ...(restores ? [button(`eat-${id}`, useVerb(id), () => ask({ t: "eat", item: id }))] : []),
         ...(hold ? [button(`hold-${id}`, s.hand === id ? "Schowaj" : "Do ręki", () => ask({ t: "hold", item: id }))] : []),
-        button(`drop-${id}`, "Połóż", () => ask({ t: "drop", item: id }), true),
+        ...(many > 1 ? [button(`drop-one-${id}`, "Połóż 1", () => ask({ t: "drop", item: id, amount: 1 }), true)] : []),
+        button(`drop-${id}`, many > 1 ? "Połóż wszystko" : "Połóż", () => ask({ t: "drop", item: id, amount: many }), true),
       ]));
     }
     body.append(make("p", "lead", "Położoną rzecz może podnieść druga osoba."));

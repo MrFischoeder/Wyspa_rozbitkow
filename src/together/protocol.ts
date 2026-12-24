@@ -15,6 +15,8 @@ export const ROOM = {
   /** Znaki w kodzie wyspy, bez podobnych do siebie (0 i O, 1 i I). */
   letters: "ABCDEFGHJKLMNPRSTUWXYZ23456789",
   code: 5,
+  /** Tyle sekund gry w ciągu dwóch ostatnich dni trzeba, żeby wyspa liczyła gracza. Samo zajrzenie po owoce nic nie daje. */
+  counts: 300,
 } as const;
 
 /** To, co każdy ma swoje. Reszta stanu gry jest wspólna dla całej wyspy. */
@@ -31,7 +33,8 @@ export type Wish =
   | { t: "craft"; recipe: RecipeId; turn: number }
   | { t: "light"; index: number }
   | { t: "feed"; index: number; log: Log }
-  | { t: "eat" | "drop" | "hold"; item: ItemId }
+  | { t: "eat" | "hold"; item: ItemId }
+  | { t: "drop"; item: ItemId; amount: number }
   | { t: "pick"; index: number }
   | { t: "stop" };
 export type ToServer = { t: "join"; code: string | null; look: LookId; key: string | null } | { t: "at"; x: number; z: number } | Wish;
@@ -62,7 +65,7 @@ export function readWish(text: string): ToServer | null {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return null; }
   if (typeof raw !== "object" || raw === null) return null;
-  const { t, x, z, id, index, recipe, turn, log, item, code, look, key } = raw as Record<string, unknown>;
+  const { t, x, z, id, index, recipe, turn, log, item, amount, code, look, key } = raw as Record<string, unknown>;
   switch (t) {
     case "join": return isLook(look) && (code === null || (typeof code === "string" && code.length <= 12)) && (key === null || (typeof key === "string" && key.length <= 64)) ? { t, code, look, key } : null;
     case "at": return isNumber(x, 1e5) && isNumber(z, 1e5) ? { t, x, z } : null;
@@ -70,7 +73,8 @@ export function readWish(text: string): ToServer | null {
     case "craft": return isKeyOf(recipes, recipe) && isNumber(turn, 100) ? { t, recipe, turn } : null;
     case "light": case "pick": return isIndex(index) ? { t, index } : null;
     case "feed": return isIndex(index) && isKeyOf(items, log) && isLog(log) ? { t, index, log } : null;
-    case "eat": case "drop": case "hold": return isKeyOf(items, item) ? { t, item } : null;
+    case "drop": return isKeyOf(items, item) && isIndex(amount) && amount > 0 && amount < 1000 ? { t, item, amount } : null;
+    case "eat": case "hold": return isKeyOf(items, item) ? { t, item } : null;
     case "stop": return { t };
     default: return null;
   }

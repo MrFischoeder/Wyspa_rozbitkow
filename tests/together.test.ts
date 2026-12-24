@@ -7,6 +7,10 @@ import { createIsle } from "../src/together/isle";
 import { createRoom, type Room } from "../src/together/room";
 import { placeIslands } from "../src/game/data/zones";
 import { afterEach } from "vitest";
+import { gather } from "../src/game/actions";
+import { newGame } from "../src/game/state";
+import { FINDS, nutTurn } from "../src/game/tides";
+import { findsOn } from "../src/world/finds";
 
 afterEach(() => placeIslands(null));
 
@@ -100,7 +104,7 @@ describe("wspólna wyspa", () => {
     goTo(room, 1, at, 1.5);
     // Rzeczy podajemy z ziemi: tak samo gracze będą się nimi dzielić.
     const give = (id: number, list: [string, number][]) => { const one = room.view(id); for (const [item, quantity] of list) one.inventory.push({ id: item as never, quantity }); };
-    give(0, [["stick", 12], ["stone", 6], ["dryFrond", 2]]);
+    give(0, [["stick", 12], ["stone", 6], ["leaf", 2]]);
     give(1, [["stick", 5]]);
     room.wish(0, { t: "craft", recipe: "campfire", turn: 0 });
     run(room, 16);
@@ -122,8 +126,11 @@ describe("wspólna wyspa", () => {
   it("rzecz położona na ziemi może podnieść druga osoba", () => {
     const { room } = island();
     goTo(room, 1, where(room, 0), 1.2);
+    for (const id of [0, 1]) room.view(id).inventory.push({ id: "coconut", quantity: 2 });
     const have = (id: number) => room.view(id).inventory.filter((one) => one.id === "coconut").reduce((sum, one) => sum + one.quantity, 0);
-    room.wish(0, { t: "drop", item: "coconut" });
+    // Szczątki łodzi leżą tuż obok, więc na czas tego testu znikają.
+    room.view(0).dropped.length = 0;
+    room.wish(0, { t: "drop", item: "coconut", amount: 9 });
     expect(have(0)).toBe(0);
     room.wish(1, { t: "pick", index: 0 });
     expect(have(1)).toBe(4);
@@ -132,13 +139,79 @@ describe("wspólna wyspa", () => {
   it("telefon dostaje tylko to, co się zmieniło, i nigdy cudzego plecaka", () => {
     const { room, heard } = island();
     run(room, 1);
+    room.view(0).inventory.push({ id: "coconut", quantity: 2 });
     heard[0]!.length = heard[1]!.length = 0;
-    room.wish(0, { t: "drop", item: "coconut" });
+    room.wish(0, { t: "drop", item: "coconut", amount: 9 });
     room.tick(0.1);
     const patch = heard[1]!.find((m) => m.t === "state");
-    expect(patch).toMatchObject({ patch: { dropped: [{ itemId: "coconut" }] } });
+    expect(patch).toMatchObject({ patch: { dropped: expect.arrayContaining([expect.objectContaining({ itemId: "coconut" })]) as unknown } });
     expect(patch).not.toHaveProperty("patch.inventory");
     expect(patch).not.toHaveProperty("patch.seed");
+  });
+});
+
+describe("jedzenie dla większej liczby osób", () => {
+  const DAWN = 1200;
+  const nuts = (isle: ReturnType<typeof createIsle>, day: number, plenty?: number[]) => findsOn(isle.land, 0, isle.settled.get(0)!.fixed, { storms: 0, day, ...(plenty && { plenty }) }).filter(({ kind }) => kind === "coconut").map(({ id }) => id);
+
+  it("nikt nie ma własnego zapasu, a z każdym nowym rozbitkiem morze wyrzuca trochę rzeczy", () => {
+    const { room } = island();
+    for (const id of [0, 1]) expect(room.view(id).inventory).toEqual([]);
+    const lying = room.view(0).dropped;
+    expect(lying.filter(({ itemId }) => itemId === "cannedFood")).toHaveLength(2);
+    for (const { x, z } of lying) expect(Math.min(...[0, 1].map((id) => Math.hypot(where(room, id).x - x, where(room, id).z - z)))).toBeLessThan(9);
+    // Ponowne wejście tej samej osoby nic nie dokłada.
+    room.join("curly", "klucz1", () => {});
+    expect(room.view(0).dropped).toHaveLength(lying.length);
+  });
+
+  it("po dołączeniu drugiej osoby jedzenia przybywa przez cztery dni, a po jej odejściu tak samo powoli ubywa", () => {
+    const room = createRoom("TEST4", 7, () => "k"), other = () => {};
+    room.join("bearded", null, () => {});
+    const share = () => room.view(0).plenty![0], day = () => { for (let i = 0; i < DAWN; i++) room.tick(1); };
+    for (let i = 0; i < 20; i++) room.tick(1);
+    day();
+    expect(share()).toBe(1);
+    room.join("curly", null, other);
+    const grown = [1, 2, 3, 4, 5].map(() => { day(); return share(); });
+    expect(grown).toEqual([1.2, 1.4, 1.6, 1.8, 1.8]);
+    room.leave(1, other);
+    const left = [1, 2, 3].map(() => { day(); return share(); });
+    // Pierwszego dnia wyspa jeszcze pamięta wczorajszą grę.
+    expect(left).toEqual([1.8, 1.6, 1.4]);
+  });
+
+  it("krótkie zajrzenie na wyspę nic nie daje", () => {
+    const room = createRoom("TEST5", 7, () => "k"), other = () => {};
+    room.join("bearded", null, () => {});
+    room.join("curly", null, other);
+    for (let i = 0; i < 60; i++) room.tick(1);
+    room.leave(1, other);
+    for (let i = 0; i < DAWN * 2; i++) room.tick(1);
+    expect(room.view(0).plenty).toEqual([1, 1, 1]);
+  });
+
+  it("kokosów robi się więcej, ale żaden nie zjawia się nagle ani nie znika przed czasem", () => {
+    const isle = createIsle(7), START = 20;
+    isle.settle(0, newGame(7));
+    const grow = (day: number) => Array.from({ length: Math.min(20, day - START + 1) }, (_, back) => Math.min(1.8, 1 + 0.2 * (day - back - START)));
+    // Pierwszego dnia leży dokładnie to samo co dla jednej osoby.
+    expect(nuts(isle, START, grow(START))).toEqual(nuts(isle, START));
+    const many = Array.from({ length: 14 }, (_, i) => nuts(isle, START + 20 + i, grow(START + 20 + i)).length), few = Array.from({ length: 14 }, (_, i) => nuts(isle, START + 20 + i).length), sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
+    expect(sum(many) / sum(few)).toBeGreaterThan(1.5);
+    expect(sum(many) / sum(few)).toBeLessThan(2.1);
+    for (let day = START + 1; day < START + 12; day++) expect(nuts(isle, day, grow(day)).length - nuts(isle, day - 1, grow(day - 1)).length).toBeLessThanOrEqual(6);
+    // Gdy ktoś odejdzie, to, co już leży, leży dalej.
+    const before = grow(START + 20), after = [1.6, ...before].slice(0, 20), lying = nuts(isle, START + 20, before), next = new Set(nuts(isle, START + 21, after));
+    expect(lying.filter((id) => nutTurn(START + 20, idInZone(id) - FINDS.nuts) === nutTurn(START + 21, idInZone(id) - FINDS.nuts)).every((id) => next.has(id))).toBe(true);
+  });
+
+  it("z krzaka jest więcej owoców i szybciej odrastają", () => {
+    const pick = (plenty?: number[]) => Array.from({ length: 200 }, (_, rng) => gather({ ...newGame(7), position: { x: 0, z: 0 }, inventory: [], rng, ...(plenty && { plenty }) }, { id: 5, kind: "berryBush" })).map(({ state }) => ({ found: state.inventory.reduce((all, { quantity }) => all + quantity, 0), back: state.regrowing[0]!.day }));
+    const mean = (list: { found: number }[]) => list.reduce((all, { found }) => all + found, 0) / list.length, alone = pick(), pair = pick([1.8]);
+    expect(mean(pair) / mean(alone)).toBeCloseTo(Math.sqrt(1.8), 1);
+    expect([alone[0]!.back, pair[0]!.back]).toEqual([7, 5]);
+    expect(pick([1])).toEqual(alone);
   });
 });
 

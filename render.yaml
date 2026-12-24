@@ -1,0 +1,14 @@
+# Serwer wspólnej wyspy (próba dla dwóch osób) na render.com, plan darmowy.
+services:
+  - type: web
+    name: wyspa-rozbitkow
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: npm ci --include=dev && npm run build:server
+    startCommand: npm run server
+    healthCheckPath: /zdrowie
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

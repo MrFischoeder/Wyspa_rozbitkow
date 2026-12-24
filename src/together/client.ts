@@ -161,6 +161,7 @@ function play(first: ToPhone & { t: "room" }): void {
     if (before.buildings !== state.buildings || before.stores !== state.stores) showCamp();
     show();
   };
+  let met: Set<number> | null = null;
   hear = (message) => {
     switch (message.t) {
       case "room": {
@@ -176,7 +177,12 @@ function play(first: ToPhone & { t: "room" }): void {
         for (const gone of message.gone ?? []) delete next[gone as keyof GameState];
         return take(next);
       }
-      case "mates": mates = message.list; document.body.dataset.mates = mates.map(({ look: who, x, z, away }) => `${who}:${x.toFixed(1)},${z.toFixed(1)}${away ? ":śpi" : ""}`).join(" "); return view.setMates(mates);
+      case "mates": {
+        // Kogo jeszcze tu nie było, tego właśnie wyrzuciło morze. Kto sam dopiero wchodzi, zastaje innych na miejscu.
+        if (met) for (const { id, look: who } of message.list) if (!met.has(id)) hud.say(`🌊 Morze wyrzuciło na plażę nowego rozbitka: ${looks[who].name}. Obok leżą rzeczy z rozbitej łodzi.`);
+        met = new Set([...(met ?? []), ...message.list.map(({ id }) => id)]);
+        mates = message.list; document.body.dataset.mates = mates.map(({ look: who, x, z, away }) => `${who}:${x.toFixed(1)},${z.toFixed(1)}${away ? ":śpi" : ""}`).join(" "); return view.setMates(mates);
+      }
       case "events": for (const event of message.list) { const text = describe(event); if (text) hud.say(text); if (event.type === "damaged") hud.flash(); } return;
       case "work": job = { text: message.text, seconds: message.seconds, time: 0 }; bag.close(); return view.setWork({ at: message, job: message.job }, player);
       case "rest": job = null; hud.setWork(null); return view.setWork(null);

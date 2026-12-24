@@ -121,12 +121,12 @@ export function towards(isle: Isle, from: Position, to: Point): Position {
   const away = Math.hypot(to.x - from.x, to.z - from.z);
   return away < 1e-3 ? from : isle.step(from, { x: (to.x - from.x) / away, z: (to.z - from.z) / away }, away / WALK_SPEED);
 }
-/** Co morze wyrzuca razem z nowym rozbitkiem: szczątki łodzi i trochę jedzenia, dla każdego, kto je znajdzie. */
+/** Co morze wyrzuca razem z nowym rozbitkiem: szczątki łodzi i trochę jedzenia, dla każdego, kto je znajdzie. Pierwsze leżą tuż obok, żeby od razu je zauważył. */
 const wreckage: readonly [ItemId, number][] = [["coconut", 2], ["coconut", 1], ["cannedFood", 1], ["plank", 2], ["stick", 3]];
 export function washAshore(isle: Isle, at: Position, nth: number): Dropped[] {
   return wreckage.flatMap(([itemId, quantity], i) => {
     for (let attempt = 0; attempt < 40; attempt++) {
-      const turn = i * 1.26 + nth * 0.6 + attempt * 2.4, away = 3 + ((i * 7 + attempt * 3) % 5), x = at.x + Math.sin(turn) * away, z = at.z + Math.cos(turn) * away;
+      const turn = i * 1.26 + nth * 0.6 + attempt * 2.4, away = i === 0 && attempt < 12 ? 1.3 : 3 + ((i * 7 + attempt * 3) % 5), x = at.x + Math.sin(turn) * away, z = at.z + Math.cos(turn) * away;
       if (isle.land.heightAt(x, z) < 0.15 || isle.walker.stopsShot(x, isle.land.heightAt(x, z) + 0.2, z)) continue;
       return [{ itemId, quantity, site: null, x, y: isle.land.heightAt(x, z), z, turn }];
     }

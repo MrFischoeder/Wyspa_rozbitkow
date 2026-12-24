@@ -24,9 +24,16 @@ test("dwie osoby spotykają się na jednej wyspie, widzą się i dzielą rzeczam
   await other.screenshot({ path: `test-results/razem-wejscie-${info.project.name}.png` });
   await other.locator('[data-look="curly"]').click();
   await other.getByRole("button", { name: "Dołącz" }).click();
+  // Morze wyrzuciło drugą osobę razem z rzeczami, a pierwsza dostaje o tym wiadomość.
+  await expect(page.locator("#log")).toContainText("Morze wyrzuciło na plażę", { timeout: 60_000 });
   await isReady(other);
   await expect(page.locator("body")).toHaveAttribute("data-mates", /curly:/);
   await expect(other.locator("body")).toHaveAttribute("data-mates", /bearded:/);
+  await expect(other.locator("body")).toHaveAttribute("data-bag", "");
+  await expect(other.locator("#action")).toContainText("Podnieś", { timeout: 20_000 });
+  await other.screenshot({ path: `test-results/razem-szczatki-${info.project.name}.png` });
+  await other.locator("#action").click();
+  await expect(other.locator("body")).toHaveAttribute("data-bag", /coconut/);
   // Druga osoba idzie, a pierwsza widzi ją w tym samym miejscu.
   await other.keyboard.down("KeyW");
   await other.waitForTimeout(1500);

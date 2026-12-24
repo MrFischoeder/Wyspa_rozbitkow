@@ -4466,7 +4466,8 @@ var items = {
 		name: "Liść palmowy",
 		icon: "🌿",
 		category: "material",
-		stack: 20
+		stack: 20,
+		purpose: "Podpałka pod ognisko, pochodnie, dachy i plecionki. Leży pod palmami, a co kilka dni spadają nowe."
 	},
 	shell: {
 		name: "Muszla",
@@ -4727,13 +4728,6 @@ var items = {
 		stack: 20,
 		purpose: "Podpałka pod ognisko. Łapią też iskry z krzesiwa."
 	},
-	dryFrond: {
-		name: "Suchy liść palmy",
-		icon: "🌾",
-		category: "material",
-		stack: 10,
-		purpose: "Najlepsza podpałka pod ognisko. Spada z palm co kilka dni."
-	},
 	tinder: {
 		name: "Hubka",
 		icon: "🟤",
@@ -4765,6 +4759,30 @@ var items = {
 		stack: 6,
 		hold: "light",
 		purpose: "Trzymana w ręce świeci w ciemności: nocą, w jaskiniach i ruinach. Zapala się od ogniska, innej pochodni, zapalniczki, zapałek, krzesiwa albo dwóch patyków. Woda ją gasi. Rzucona pali się na ziemi i odstrasza zwierzęta."
+	},
+	stickSpear: {
+		name: "Zaostrzony kij",
+		icon: "🔱",
+		category: "tool",
+		stack: 1,
+		hold: .7,
+		strike: 20,
+		swing: .65,
+		lunge: .35,
+		wear: { hit: 13 },
+		purpose: "Najprostsza włócznia: krótka, ale szybka. Można nią dźgać i rzucać."
+	},
+	bambooSpear: {
+		name: "Bambusowa włócznia",
+		icon: "🔱",
+		category: "tool",
+		stack: 1,
+		hold: .6,
+		strike: 25,
+		swing: .8,
+		lunge: .9,
+		wear: { hit: 12 },
+		purpose: "Długa, więc sięga najdalej. Można nią dźgać i rzucać."
 	},
 	spear: {
 		name: "Włócznia",
@@ -4868,7 +4886,7 @@ var items = {
 		icon: "🧭",
 		category: "tool",
 		stack: 1,
-		purpose: "Znasz kurs, więc na drogę wystarczy mniej jedzenia."
+		purpose: "Pokazuje na ekranie strony świata i drogę do domu, dopóki masz go w plecaku. Na drogę tratwą wystarczy też mniej jedzenia."
 	},
 	snorkel: {
 		name: "Rurka do nurkowania",
@@ -6122,6 +6140,22 @@ var recipes = {
 			id: "shovel"
 		}
 	},
+	compass: {
+		category: "tools",
+		purpose: "Namagnesowana igła kręci się w drewnianym pudełku i zawsze pokazuje północ. Gotowe kompasy leżą przy wrakach.",
+		work: 30,
+		requirements: {
+			metal: 1,
+			needle: 1,
+			plank: 1
+		},
+		tools: ["pliers"],
+		station: "forge",
+		result: {
+			kind: "item",
+			id: "compass"
+		}
+	},
 	needle: {
 		category: "tools",
 		purpose: "Z kolca na końcu liścia agawy, z kości albo z ości ryby. Do szycia skór, żagla i płaszcza.",
@@ -6534,6 +6568,32 @@ var recipes = {
 		result: {
 			kind: "item",
 			id: "wrench"
+		}
+	},
+	stickSpear: {
+		category: "tools",
+		purpose: "Zaostrz nożem gruby kij, a drugim go wzmocnij. Wystarczy też ostrze z muszli.",
+		work: 14,
+		requirements: { branch: 2 },
+		or: [{
+			stick: 2,
+			twine: 1
+		}],
+		tools: ["knife"],
+		result: {
+			kind: "item",
+			id: "stickSpear"
+		}
+	},
+	bambooSpear: {
+		category: "tools",
+		purpose: "Ścięty na ukos bambus. Dłuższa niż kij i mocniejsza.",
+		work: 16,
+		requirements: { bamboo: 2 },
+		tools: ["knife"],
+		result: {
+			kind: "item",
+			id: "bambooSpear"
 		}
 	},
 	spear: {
@@ -9268,7 +9328,9 @@ var ROOM = {
 	rate: 10,
 	/** Znaki w kodzie wyspy, bez podobnych do siebie (0 i O, 1 i I). */
 	letters: "ABCDEFGHJKLMNPRSTUWXYZ23456789",
-	code: 5
+	code: 5,
+	/** Tyle sekund gry w ciągu dwóch ostatnich dni trzeba, żeby wyspa liczyła gracza. Samo zajrzenie po owoce nic nie daje. */
+	counts: 300
 };
 /** To, co każdy ma swoje. Reszta stanu gry jest wspólna dla całej wyspy. */
 var OWN = [
@@ -9315,7 +9377,7 @@ function readWish(text) {
 		return null;
 	}
 	if (typeof raw !== "object" || raw === null) return null;
-	const { t, x, z, id, index, recipe, turn, log, item, code, look, key } = raw;
+	const { t, x, z, id, index, recipe, turn, log, item, amount, code, look, key } = raw;
 	switch (t) {
 		case "join": return isLook(look) && (code === null || typeof code === "string" && code.length <= 12) && (key === null || typeof key === "string" && key.length <= 64) ? {
 			t,
@@ -9347,8 +9409,12 @@ function readWish(text) {
 			index,
 			log
 		} : null;
+		case "drop": return isKeyOf(items, item) && isIndex(amount) && amount > 0 && amount < 1e3 ? {
+			t,
+			item,
+			amount
+		} : null;
 		case "eat":
-		case "drop":
 		case "hold": return isKeyOf(items, item) ? {
 			t,
 			item
@@ -10611,6 +10677,7 @@ var milestones = {
 		unlocks: [
 			"pliers",
 			"wrench",
+			"compass",
 			"canister",
 			"metalBarrel",
 			"bell",
@@ -10974,11 +11041,11 @@ function crewWorks(turn, from, to) {
 // src/game/tides.ts
 /** Od tych numerów zaczynają się na każdym heksie rzeczy po ostatniej burzy, kokosy leżące pod palmami i te, które jeszcze wiszą. */
 var FINDS = {
+	fronds: 16e3,
 	storm: 17e3,
 	sprouts: 18e3,
 	rocks: 19800,
 	nuts: 19900,
-	fronds: 19920,
 	hung: 19950
 };
 /** Skały po jednej erupcji mają `each` kolejnych numerów, a erupcje na zmianę `turns` miejsc na liście. */
@@ -10993,11 +11060,14 @@ var SPROUTS = {
 };
 /** Najwięcej kokosów z jednego heksu naraz. Każdy dojrzewa co `days` dni, spada między `falls` a dniem po nich, a brązowy jest na `ripe` dni przed spadnięciem. */
 var NUTS = {
-	most: 10,
+	most: 11,
+	usual: 8,
 	days: 7,
 	falls: [5, 8],
 	ripe: 2
 };
+/** Tyle miejsc na kokosy ma heks, gdy na wyspie jest więcej osób. */
+var NUT_SLOTS = FINDS.hung - FINDS.nuts;
 /** Dzień, w którym zawiązuje się kolejny kokos z tego miejsca na liście. */
 var budding = (slot, turn) => 1 + (turn - 1) * NUTS.days - slot % NUTS.days;
 /** Dzień, w którym spada. */
@@ -11008,9 +11078,10 @@ function nutTurn(day, slot) {
 	while (nutFall(slot, turn + 1) <= day) turn++;
 	return turn;
 }
-/** Suche liście pod palmami: najwyżej `most` na heksie, a każdy zmienia miejsce co `days` dni, żeby codziennie spadał jakiś nowy. */
+/** Liście pod palmami: najwyżej `most` na heksie, a każdy zmienia miejsce co `days` dni, żeby codziennie spadał jakiś nowy. */
 var FRONDS = {
-	most: 8,
+	most: 380,
+	share: .6,
 	days: 4
 };
 var frondTurn = (day, slot) => Math.floor((day + slot) / FRONDS.days);
@@ -11019,9 +11090,33 @@ function nutState(day, slot) {
 	const next = nutTurn(day, slot) + 1;
 	return day < budding(slot, next) ? null : day >= nutFall(slot, next) - NUTS.ripe ? "ripe" : "green";
 }
+/**
+* Jedzenie na wspólnej wyspie: każda następna osoba dokłada `each` tego, co jest dla jednej, ale najwyżej o `step` na dobę,
+* więc nic nie wyrasta nagle. Tak samo powoli wraca do dawnej ilości, gdy ktoś odejdzie. `keeps` to pamiętane dni: tyle żyje kokos.
+*/
+var CROWD = {
+	each: .8,
+	step: .2,
+	keeps: 20
+};
+/** Ile razy więcej jest dziś jedzenia niż dla jednej osoby. */
+var shareOf = ({ plenty }) => plenty?.[0] ?? 1;
+/** Świt na wspólnej wyspie: jedzenia przybywa albo ubywa o jeden krok. */
+function fillIsle({ state }) {
+	if (!state.castaways) return;
+	const now = shareOf(state), aim = 1 + CROWD.each * (state.castaways - 1), next = aim > now ? Math.min(aim, now + CROWD.step) : Math.max(aim, now - CROWD.step);
+	state.plenty = [Math.round(next * 100) / 100, ...state.plenty ?? [1]].slice(0, CROWD.keeps);
+}
+/** Ile razy więcej kokosów mogło się zawiązać, zanim spadł ten jeden. Dzięki temu nowe najpierw dojrzewają na palmie, a te, które już wiszą, nie znikają. */
+function nutShare(plenty, day, slot, turn) {
+	if (!plenty) return 1;
+	let most = 0;
+	for (let when = budding(slot, turn); when <= Math.min(day, nutFall(slot, turn)); when++) most = Math.max(most, plenty[day - when] ?? 1);
+	return most || 1;
+}
 /** Świt: spada kilka nowych kokosów, a po burzy na plażach i w lesie leżą nowe rzeczy zamiast poprzednich. */
 function dropFinds(turn, stormy) {
-	const { state } = turn, fallen = new Set(Array.from({ length: NUTS.most }, (_, i) => i).filter((i) => nutTurn(state.day, i) !== nutTurn(state.day - 1, i)).map((i) => FINDS.nuts + i));
+	const { state } = turn, fallen = new Set(Array.from({ length: state.plenty ? NUT_SLOTS : NUTS.most }, (_, i) => i).filter((i) => nutTurn(state.day, i) !== nutTurn(state.day - 1, i)).map((i) => FINDS.nuts + i));
 	if (stormy) state.storms++;
 	const fresh = (id) => id >= FINDS.fronds && id < FINDS.fronds + FRONDS.most && frondTurn(state.day, id - FINDS.fronds) !== frondTurn(state.day - 1, id - FINDS.fronds);
 	for (const [key, ids] of Object.entries(state.gathered)) {
@@ -11518,6 +11613,7 @@ function dawn(turn) {
 	rotCarcasses(turn);
 	ageHides(turn);
 	regrow(turn);
+	fillIsle(turn);
 	for (const [key, list] of Object.entries(next.hunted)) {
 		const left = list.filter(({ day }) => day > next.day);
 		if (left.length) next.hunted[Number(key)] = left;
@@ -11728,13 +11824,12 @@ function useUp(turn, source) {
 	spend(turn, countOwned(turn.state, "shavings") > 0 ? "shavings" : "tinder", 1);
 	useTool(turn, "fireSteel", 4);
 }
-/** Podpałka pod ognisko i ile jej trzeba, od najłatwiejszej do zdobycia. Świeże liście palą się najgorzej, więc idą na końcu. */
+/** Podpałka pod ognisko i ile jej trzeba, od najłatwiejszej do zdobycia. Liści palmowych jest najwięcej, więc idą pierwsze. */
 var kindling = {
-	dryFrond: 1,
+	leaf: 1,
 	shavings: 1,
 	bark: 1,
-	tinder: 1,
-	leaf: 2
+	tinder: 1
 };
 var kindlingOf = (state) => Object.keys(kindling).find((id) => countOwned(state, id) >= kindling[id]) ?? null;
 /** Ułożone, ale jeszcze zimne ognisko, trójnóg albo kuchnia. */
@@ -12073,11 +12168,11 @@ var gatherNodes = {
 		max: 4
 	},
 	fallenFrond: {
-		name: "Suchy liść palmy",
+		name: "Liść palmowy",
 		action: "Podnieś",
 		work: 3,
 		effort: "light",
-		gives: ["dryFrond"],
+		gives: ["leaf"],
 		min: 1,
 		max: 1
 	},
@@ -12155,6 +12250,24 @@ var gatherNodes = {
 		],
 		min: 1,
 		max: 2
+	},
+	compassCase: {
+		name: "Kompas z mostka",
+		action: "Weź",
+		work: 6,
+		effort: "light",
+		gives: ["compass"],
+		min: 1,
+		max: 1
+	},
+	mapCase: {
+		name: "Zwinięta mapa",
+		action: "Weź",
+		work: 5,
+		effort: "light",
+		gives: ["map"],
+		min: 1,
+		max: 1
 	},
 	agavePlant: {
 		name: "Agawa",
@@ -12894,6 +13007,28 @@ var shooters = {
 		straight: 18,
 		aim: 30
 	},
+	stickSpear: {
+		ammo: "stickSpear",
+		power: 27,
+		speed: 22,
+		gravity: 9.8,
+		pull: .5,
+		load: .7,
+		stamina: 9,
+		straight: 12,
+		aim: 22
+	},
+	bambooSpear: {
+		ammo: "bambooSpear",
+		power: 35,
+		speed: 24,
+		gravity: 9.8,
+		pull: .6,
+		load: .8,
+		stamina: 11,
+		straight: 16,
+		aim: 27
+	},
 	harpoon: {
 		ammo: "harpoon",
 		power: 58,
@@ -13122,6 +13257,7 @@ function newGame(seed) {
 		bitten: false,
 		position: null,
 		discovered: zones.map((_, id) => id === START.zone),
+		seen: [],
 		health: 100,
 		hunger: 100,
 		thirst: 100,
@@ -13647,7 +13783,8 @@ function gather(state, node) {
 		}
 		const itemId = gives[randomInt(turn, 0, gives.length - 1)];
 		const bonus = tools.reduce((sum, tool) => sum + (tool?.quantity?.[node.kind] ?? 0), 0);
-		const quantity = randomInt(turn, min, max) + bonus;
+		const share = regrowDays !== void 0 && items[itemId].category === "food" ? Math.sqrt(shareOf(state)) : 1, plain = randomInt(turn, min, max), more = plain * (share - 1);
+		const quantity = plain + bonus + (more > 0 ? Math.floor(more) + (chance(turn, more % 1 * 100) ? 1 : 0) : 0), returns = regrowDays && Math.max(1, Math.round(regrowDays / share));
 		if (spills) {
 			const spot = (id, index) => {
 				const { x, y, z, turn: way } = node.lands?.(id, index) ?? {
@@ -13715,13 +13852,13 @@ function gather(state, node) {
 		} else if (regrowDays !== void 0) turn.state.regrowing.push({
 			zone: key,
 			id: node.id,
-			day: turn.state.day + regrowDays
+			day: turn.state.day + returns
 		});
 		turn.events.push({
 			type: "itemFound",
 			itemId,
 			quantity,
-			...regrowDays !== void 0 && { regrowDays },
+			...returns !== void 0 && { regrowDays: returns },
 			...roams && { roams }
 		});
 	});
@@ -13780,11 +13917,10 @@ function consume(state, itemId) {
 		});
 	});
 }
-/** Wyrzuca cały stos albo jedno narzędzie, żeby zwolnić miejsce w ekwipunku. */
-/** Wyrzuca rzecz na ziemię. Miejsce podaje świat, a bez niego rzecz ląduje pod nogami. Do wody wpada na zawsze. */
-function drop(state, itemId, at) {
+/** Wyrzuca na ziemię tyle sztuk, ile chce gracz (bez `amount` wszystkie), a z narzędzi zawsze jedno. Miejsce podaje świat, a bez niego rzecz ląduje pod nogami. Do wody wpada na zawsze. */
+function drop(state, itemId, at, amount = 1e400) {
 	return takeTurn(state, { underwater: true }, (turn) => {
-		const quantity = items[itemId].stack > 1 ? countItem(state, itemId) : 1;
+		const quantity = items[itemId].stack > 1 ? Math.min(countItem(state, itemId), Math.max(1, Math.floor(amount))) : 1;
 		if (countItem(state, itemId) > 0 && !keepsBackpack(state, itemId)) return "backpackInUse";
 		const wear = turn.state.inventory.find(({ id }) => id === itemId)?.wear;
 		if (quantity === 0 || !removeItem(turn, itemId, quantity)) return "missingItem";
@@ -16187,8 +16323,36 @@ function scatterField(land, zone) {
 	const [herb, clumps] = HERBS[field.biome] ?? ["aloePlant", 0];
 	late(herb, clumps, 30, .15, 1, (p) => (herb === "guacoPlant" || open(p)) && shore(p) > 16 && dry(p));
 	for (const { kind, at } of wrecked) if (kind !== "container") beside(more, kind, at, "firstAidBox", .3);
+	for (const { kind, at } of wrecked) if (kind !== "container") beside(more, kind, at, "compassCase", .2);
+	if (ship) for (const [kind, side] of [["compassCase", 1], ["mapCase", -1]]) for (let i = 0; i < 40; i++) {
+		const angle = ship.turn + side * (.55 + i * .07), away = 7 + i % 4, p = {
+			x: ship.x + Math.sin(angle) * away,
+			z: ship.z + Math.cos(angle) * away
+		};
+		if (!dry(p) || near(p, 1.4).length) continue;
+		add(kind, p, 1, 0);
+		break;
+	}
+	if (ship) {
+		const palms = items.filter(({ kind }) => kind === "palm").map((palm) => ({
+			palm,
+			away: Math.hypot(palm.x - ship.x, palm.z - ship.z)
+		})).filter(({ away }) => away > 9).sort((a, b) => a.away - b.away);
+		let left = WINDFALL;
+		for (let i = 0; i < palms.length && left > 0; i += 2) {
+			const { palm } = palms[i], angle = rng() * Math.PI * 2, p = {
+				x: palm.x + Math.sin(angle) * (palm.radius + 1.5),
+				z: palm.z + Math.cos(angle) * (palm.radius + 1.5)
+			};
+			if (!dry(p) || near(p, 1.4).length) continue;
+			add("coconut", p, 1.4, 0);
+			left--;
+		}
+	}
 	return items;
 }
+/** Tyle kokosów leży na początku gry pod palmami przy statku. */
+var WINDFALL = 10;
 /** Ile kęp aloesu i guako jest na heksie. */
 var HERBS = {
 	beach: ["aloePlant", 4],
@@ -17212,17 +17376,29 @@ var washed = [
 /** Czy w tym miejscu heksu może coś leżeć: sucha, wolna ziemia z dala od ruin, stawu i lawy. */
 function openOn(land, zone, items) {
 	const { center, ruins, stations, pond, lava } = land.fields[zone], solid = items.filter((o) => o.radius > 0 || o.kind === "water"), structures = [...ruins, ...stations];
+	const CELL = 8, REACH = 4, key = (x, z) => Math.floor(x / CELL) * 65536 + Math.floor(z / CELL), cells = /* @__PURE__ */ new Map(), big = solid.filter((o) => o.radius > REACH);
+	for (const o of solid) if (o.radius <= REACH) {
+		const at = key(o.x, o.z), list = cells.get(at);
+		if (list) list.push(o);
+		else cells.set(at, [o]);
+	}
+	const blocked = (list, p, room) => list !== void 0 && list.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + room);
+	const clear = (p, room) => {
+		if (blocked(big, p, room)) return false;
+		for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (blocked(cells.get(key(p.x + i * CELL, p.z + j * CELL)), p, room)) return false;
+		return true;
+	};
 	return (p, room) => nearestSide({
 		x: p.x - center.x,
 		z: p.z - center.z
-	}).distance > 3 && land.heightAt(p.x, p.z) > .3 && !structures.some((o) => o.within(p, 2)) && !(pond && Math.hypot(p.x - pond.x, p.z - pond.z) < 18) && !(lava && Math.hypot(p.x - lava.x, p.z - lava.z) < 36) && !solid.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + room);
+	}).distance > 3 && !(pond && Math.hypot(p.x - pond.x, p.z - pond.z) < 18) && !(lava && Math.hypot(p.x - lava.x, p.z - lava.z) < 36) && clear(p, room) && land.heightAt(p.x, p.z) > .3 && !structures.some((o) => o.within(p, 2));
 }
 var freeUnder = (land, zone, items) => {
 	const open = openOn(land, zone, items);
 	return (p) => open(p, .4);
 };
 /** Co leży teraz na heksie poza tym, co było tam od początku. `items` to stałe rzeczy z tego heksu, także ścięte, a `gone` to numery ściętych: spod ściętej palmy kokos znika. */
-function findsOn(land, zone, items, { storms, day, sprouts = [], eruptions = [] }, gone = /* @__PURE__ */ new Set()) {
+function findsOn(land, zone, items, { storms, day, sprouts = [], eruptions = [], plenty }, gone = /* @__PURE__ */ new Set()) {
 	const { center } = land.fields[zone], found = [];
 	const open = openOn(land, zone, items), free = (p, room) => open(p, room) && !found.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 2.5);
 	const lay = (id, kind, { x, z }, scale, rng, turn = rng() * Math.PI * 2, radius = 0) => found.push({
@@ -17252,12 +17428,12 @@ function findsOn(land, zone, items, { storms, day, sprouts = [], eruptions = [] 
 			}
 		}
 	}
-	for (let slot = 0; slot < nutsOn(zone); slot++) {
-		const turn = nutTurn(day, slot), nut = turn > 0 ? nutFrom(land, zone, items, slot, turn, freeUnder(land, zone, items)) : null;
+	for (let slot = 0; slot < (plenty ? NUT_SLOTS : nutsOn(zone)); slot++) {
+		const turn = nutTurn(day, slot), nut = turn > 0 && slot < nutsOn(zone) * nutShare(plenty, day, slot, turn) ? nutFrom(land, zone, items, slot, turn, freeUnder(land, zone, items)) : null;
 		if (nut && !gone.has(nut.palm.id)) lay(FINDS.nuts + slot, "coconut", nut.at, 1.45, nut.rng);
 	}
-	const palms = items.filter(({ kind, id }) => kind === "palm" && !gone.has(id));
-	for (let slot = 0; slot < frondsOn(zone) && palms.length; slot++) {
+	const palms = items.filter(({ kind }) => kind === "palm"), litter = Math.min(FRONDS.most, Math.round(palms.length * FRONDS.share));
+	for (let slot = 0; slot < litter; slot++) {
 		const rng = createRng(land.seed * 71 + zone * 3917 + frondTurn(day, slot) * 12289 + slot);
 		for (let attempt = 0; attempt < 60; attempt++) {
 			const palm = palms[Math.floor(rng() * palms.length)], angle = rng() * Math.PI * 2, away = palm.radius + 1.1 + rng() * 1.6, at = {
@@ -17265,7 +17441,7 @@ function findsOn(land, zone, items, { storms, day, sprouts = [], eruptions = [] 
 				z: palm.z + Math.cos(angle) * away
 			};
 			if (!free(at, .5)) continue;
-			lay(FINDS.fronds + slot, "fallenFrond", at, 1, rng);
+			if (!gone.has(palm.id)) lay(FINDS.fronds + slot, "fallenFrond", at, 1, rng);
 			break;
 		}
 	}
@@ -17322,10 +17498,8 @@ function findsOn(land, zone, items, { storms, day, sprouts = [], eruptions = [] 
 /** Ile kokosów rośnie naraz na heksie. W dżungli i na wzgórzach rosną owoce, więc kokosów prawie tam nie ma. */
 var nutsOn = (zone) => {
 	const { rich, biome } = zones[zone];
-	return rich === "food" ? NUTS.most : biomes[biome].lush ? 1 : NUTS.days;
+	return rich === "food" ? NUTS.most : biomes[biome].lush ? 1 : NUTS.usual;
 };
-/** Ile suchych liści leży naraz na heksie: najwięcej tam, gdzie rośnie dużo palm. */
-var frondsOn = (zone) => biomes[zones[zone].biome].lush ? 3 : FRONDS.most;
 /** Z której palmy pochodzi kokos i gdzie pod nią spadnie. */
 function nutFrom(land, zone, items, slot, turn, free) {
 	const palms = items.filter(({ kind }) => kind === "palm"), rng = createRng(land.seed * 89 + zone * 6151 + turn * 15485 + slot);
@@ -17344,12 +17518,12 @@ function nutFrom(land, zone, items, slot, turn, free) {
 }
 /** Odmiany palmy: wysokość i wygięcie pnia przed przeskalowaniem. */
 var PALMS = [{
-	height: 2.9,
-	bend: .8,
+	height: 3.4,
+	bend: .9,
 	seed: 1
 }, {
-	height: 3.5,
-	bend: .4,
+	height: 4.1,
+	bend: .45,
 	seed: 2
 }];
 /** Środek korony palmy. */
@@ -17362,8 +17536,8 @@ function crownOf({ id, x, y, z, turn, scale }) {
 	};
 }
 /** Kokosy, które widać teraz na palmach: zielone się trzymają, a brązowe można strącić. */
-function hangingOn(land, zone, items, day, gone = /* @__PURE__ */ new Set()) {
-	return Array.from({ length: nutsOn(zone) }, (_, slot) => slot).flatMap((slot) => {
+function hangingOn(land, zone, items, day, gone = /* @__PURE__ */ new Set(), plenty) {
+	return Array.from({ length: plenty ? NUT_SLOTS : nutsOn(zone) }, (_, slot) => slot).filter((slot) => slot < nutsOn(zone) * nutShare(plenty, day, slot, nutTurn(day, slot) + 1)).flatMap((slot) => {
 		const look = nutState(day, slot), id = worldId(zone, FINDS.hung + slot);
 		const nut = look && !gone.has(id) ? nutFrom(land, zone, items, slot, nutTurn(day, slot) + 1, freeUnder(land, zone, items)) : null;
 		if (!nut || gone.has(nut.palm.id)) return [];
@@ -17413,7 +17587,7 @@ function createIsle(seed) {
 		settled.set(zone, {
 			...here,
 			loose: next,
-			nuts: hangingOn(land, zone, here.fixed, state.day, taken)
+			nuts: hangingOn(land, zone, here.fixed, state.day, taken, state.plenty)
 		});
 	};
 	const isDry = ({ x, z }) => land.heightAt(x, z) > (land.waterAt?.(x, z) ?? 0) + WADE_DEPTH;
@@ -17512,6 +17686,39 @@ function towards(isle, from, to) {
 		z: (to.z - from.z) / away
 	}, away / 4);
 }
+/** Co morze wyrzuca razem z nowym rozbitkiem: szczątki łodzi i trochę jedzenia, dla każdego, kto je znajdzie. Pierwsze leżą tuż obok, żeby od razu je zauważył. */
+var wreckage = [
+	["coconut", 2],
+	["coconut", 1],
+	["cannedFood", 1],
+	["plank", 2],
+	["stick", 3]
+];
+function washAshore(isle, at, nth) {
+	return wreckage.flatMap(([itemId, quantity], i) => {
+		for (let attempt = 0; attempt < 40; attempt++) {
+			const turn = i * 1.26 + nth * .6 + attempt * 2.4, away = i === 0 && attempt < 12 ? 1.3 : 3 + (i * 7 + attempt * 3) % 5, x = at.x + Math.sin(turn) * away, z = at.z + Math.cos(turn) * away;
+			if (isle.land.heightAt(x, z) < .15 || isle.walker.stopsShot(x, isle.land.heightAt(x, z) + .2, z)) continue;
+			return [{
+				itemId,
+				quantity,
+				site: null,
+				x,
+				y: isle.land.heightAt(x, z),
+				z,
+				turn
+			}];
+		}
+		return [{
+			itemId,
+			quantity,
+			site: null,
+			x: at.x,
+			y: isle.walker.footing(at),
+			z: at.z
+		}];
+	});
+}
 /** Rozbitkowie budzą się na plaży obok siebie. */
 var startOf = (isle, zone, nth) => {
 	const { start } = isle.land.fields[zone];
@@ -17530,7 +17737,12 @@ var REACH_SLACK = .8;
 /** Co tyle sekund zasady liczą upływ czasu. */
 var BEAT = 1;
 function createRoom(code, seed, newKey) {
-	const { volcano: _asleep, ...fresh } = newGame(seed);
+	const { volcano: _asleep, ...started } = newGame(seed), fresh = {
+		...started,
+		inventory: [],
+		castaways: 1,
+		plenty: [1]
+	};
 	const isle = createIsle(seed), players = [];
 	let shared = Object.fromEntries(Object.entries(fresh).filter(([key]) => !isOwn(key))), beat = 0, stale = true;
 	const ownOf = (state) => Object.fromEntries(OWN.filter((key) => state[key] !== void 0).map((key) => [key, state[key]]));
@@ -17568,6 +17780,7 @@ function createRoom(code, seed, newKey) {
 		one.own = {
 			...ownOf(next),
 			look: one.look,
+			inventory: [],
 			position: startOf(isle, 0, one.id)
 		};
 		const before = common();
@@ -17673,7 +17886,7 @@ function createRoom(code, seed, newKey) {
 					x,
 					y: isle.walker.footing(here()),
 					z
-				}));
+				}, wish.amount));
 			}
 			case "pick": {
 				const index = laidNear(now(), isle.walker.footing(here()));
@@ -17715,12 +17928,18 @@ function createRoom(code, seed, newKey) {
 		}
 	};
 	const pass = (seconds) => {
+		for (const one of live()) one.played[0] += seconds;
+		shared = {
+			...shared,
+			castaways: Math.max(1, players.filter(({ played: [today, yesterday] }) => today + yesterday >= ROOM.counts).length)
+		};
 		const minutes = seconds * CLOCK.perSecond, before = shared;
 		live().forEach((one, nth) => {
 			const state = view(one, nth === 0 ? shared : before), pace = one.walked / seconds, running = pace > 4.8;
 			accept(one, one.work ? wait(state, minutes, true) : pace > .5 ? walk(state, minutes, running) : wait(state, minutes), nth === 0);
 			one.walked = 0;
 		});
+		if (shared.day !== before.day) for (const one of players) one.played = [0, one.played[0]];
 	};
 	return {
 		code,
@@ -17739,6 +17958,7 @@ function createRoom(code, seed, newKey) {
 					look,
 					own: {
 						...ownOf(fresh),
+						inventory: [],
 						look,
 						heirs: 0,
 						position: at
@@ -17747,11 +17967,17 @@ function createRoom(code, seed, newKey) {
 					budget: 0,
 					walked: 0,
 					strode: 0,
+					played: [0, 0],
 					work: null,
 					known: /* @__PURE__ */ new Map()
 				};
 				players.push(one);
 				isle.settleAround(at, common());
+				shared = {
+					...shared,
+					dropped: [...common().dropped, ...washAshore(isle, at, id)]
+				};
+				stale = true;
 			}
 			one.send = send;
 			one.work = null;
