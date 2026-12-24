@@ -19,7 +19,7 @@ import { createAcacia, createDeadTree, createFarAcacia, createFarDeadTree, creat
 import { createMoai, createTiki } from "../models/statues";
 import { palette } from "./palette";
 
-export interface Model { near: BufferGeometry; far?: BufferGeometry; /** Dalej niż tyle metrów rzecz znika. */ range: number }
+export interface Model { near: BufferGeometry; far?: BufferGeometry; /** Dalej niż tyle metrów rzecz znika. */ range: number; /** Jeszcze prostszy, na horyzont. */ distant?: BufferGeometry; /** Do tylu metrów widać pełny model, zamiast `NEAR`. */ close?: number }
 
 /** Bliżej rysujemy pełne modele, dalej uproszczone. */
 export const NEAR = 55;
@@ -30,7 +30,7 @@ export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "flowers", "k
 
 /** Modele powstają dopiero, gdy na mapie jest dana rzecz. */
 export const itemModels: Record<ItemKind, () => Model[]> = {
-  palm: () => PALMS.map((p) => ({ near: createPalm(p), far: createFarPalm(p), range: Infinity })),
+  palm: () => PALMS.map((p) => ({ near: createPalm(p), far: createFarPalm(p), distant: createFarPalm(p, 4), range: Infinity, close: 34 })),
   tree: () => [{ near: createJungleTree({ height: TRUNK, seed: 3 }), far: createFarTree({ height: TRUNK }), range: Infinity }],
   acacia: () => [{ near: createAcacia({ seed: 41 }), far: createFarAcacia(), range: Infinity }],
   mangrove: () => [{ near: createMangrove({ seed: 42 }), far: createFarMangrove(), range: Infinity }],

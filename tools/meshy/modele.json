@@ -1,5 +1,5 @@
 {
-  "palmTrunk": {"file": "pien", "triangles": 96, "size": ["y", 1]},
+  "palmTrunk": {"file": "pien", "triangles": 60, "size": ["y", 1]},
   "log": {"file": "kloda", "triangles": 110, "size": ["x", 1], "base": "center"},
   "nut": {"file": "kokos", "triangles": 60, "turn": [-90, 0, 0], "size": ["y", 1], "base": "center"},
   "nutGreen": {"file": "kokos", "triangles": 40, "turn": [-90, 0, 0], "size": ["y", 1], "base": "center", "tint": [0.95, 1.75, 0.75]}

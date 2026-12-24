@@ -33,11 +33,11 @@ function palmFrond({ length, wide, fall, pairs, turn, tilt, at = [0, 0, 0], shad
 function palmCrown(rng: () => number, count: number, size: number, droop: number): BufferGeometry[] {
   return Array.from({ length: count }, (_, i) => {
     const upper = i % 3 === 2, length = size * (upper ? 0.82 : 0.95 + rng() * 0.2), fall = droop * (upper ? 0.35 : 0.8 + rng() * 0.5);
-    return palmFrond({ length, wide: 0.42, fall, pairs: 6, turn: (i / count) * Math.PI * 2 + rng() * 0.35, tilt: upper ? 0.75 : 0.35, shade: i });
+    return palmFrond({ length, wide: 0.42, fall, pairs: 5, turn: (i / count) * Math.PI * 2 + rng() * 0.35, tilt: upper ? 0.75 : 0.35, shade: i });
   });
 }
 export function createPalm({ seed, height, bend }: { seed: number; height: number; bend: number }): BufferGeometry {
-  return merge([palmStem(height, bend), ...palmCrown(createRng(seed), 9, 1.95, 0.6).map((leaf) => leaf.translate(bend, height - 0.03, 0))]);
+  return merge([palmStem(height, bend), ...palmCrown(createRng(seed), 8, 1.95, 0.6).map((leaf) => leaf.translate(bend, height - 0.03, 0))]);
 }
 
 /** Powalona palma: pień leży wzdłuż x, a korona się rozłożyła. */
@@ -126,13 +126,13 @@ export function createFlowers({ seed }: { seed: number }): BufferGeometry {
 }
 
 /** Uproszczona palma na dużą odległość. */
-export function createFarPalm({ height, bend }: { height: number; bend: number }): BufferGeometry {
-  const parts = [part(new CylinderGeometry(0.08, 0.17, height, 3, 1, true), 0xa06a45, { at: [bend / 2, height / 2, 0], rotate: [0, 0, -Math.atan2(bend, height)] })];
+export function createFarPalm({ height, bend }: { height: number; bend: number }, leaves = 6): BufferGeometry {
+  const parts = [part(new ConeGeometry(0.19, height * 1.15, 3, 1, true), 0xa06a45, { at: [bend / 2, height * 0.575, 0], rotate: [0, 0, -Math.atan2(bend, height)] })];
   // Sześć złamanych liści z dwóch trójkątów każdy: z daleka widać pióropusz, a nie parasol.
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < leaves; i++) {
     const leaf = new BufferGeometry();
     leaf.setAttribute("position", new BufferAttribute(new Float32Array([0, 0, 0, 0.95, 0.12, 0.42, 1.95, -0.62, 0, 0, 0, 0, 1.95, -0.62, 0, 0.95, 0.12, -0.42]), 3));
-    parts.push(part(leaf, frondColors[i % 4]!, { at: [bend, height, 0], rotate: [0, (i / 6) * Math.PI * 2, i % 2 ? 0.42 : 0.12] }));
+    parts.push(part(leaf, frondColors[i % 4]!, { at: [bend, height, 0], rotate: [0, (i / leaves) * Math.PI * 2, i % 2 ? 0.42 : 0.12] }));
   }
   return merge(parts);
 }

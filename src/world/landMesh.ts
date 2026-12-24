@@ -58,7 +58,7 @@ interface Chunk {
   water: [number, number] | null;
 }
 interface Tile { chunks: Chunk[]; ground: Mesh | null; distant: Map<string, { mesh: InstancedMesh; count: number }>; dirty: boolean; center: Point; /** Dokładne kawałki, które znikną, gdy płyta je zastąpi. */ old: Group[] }
-interface Batch { near: InstancedMesh; far: InstancedMesh | null; range: number }
+interface Batch { near: InstancedMesh; far: InstancedMesh | null; range: number; close: number }
 
 export interface LandView extends ItemMeshes {
   /** Dokłada rzeczy, gdy proces w tle skończy kolejny heks. */
@@ -203,7 +203,7 @@ export function createLandView(land: Land): LandView {
     if (batch) return batch;
     const model = variants[variant];
     if (!model) return null;
-    batch = { near: roomy(model.near, 1500, !shadowless.has(item.kind), item.kind === "glowcap" || item.kind === "villageFire" || item.kind === "vent" ? glowing : undefined), far: model.far ? roomy(model.far, 4000, false) : null, range: model.range };
+    batch = { near: roomy(model.near, 1500, !shadowless.has(item.kind), item.kind === "glowcap" || item.kind === "villageFire" || item.kind === "vent" ? glowing : undefined), far: model.far ? roomy(model.far, 4000, false) : null, range: model.range, close: model.close ?? NEAR };
     batches.set(key, batch);
     return batch;
   };
@@ -308,7 +308,7 @@ export function createLandView(land: Land): LandView {
       if (!mesh || mesh.instanceMatrix.count < items.length) {
         if (mesh) { object.remove(mesh); mesh.dispose(); }
         const model = modelsOf(key as ItemKind)[0]!;
-        mesh = instanced(model.far ?? model.near, items.length + 60, false);
+        mesh = instanced(model.distant ?? model.far ?? model.near, items.length + 60, false);
         mesh.receiveShadow = false;
       }
       items.forEach((item, i) => { mesh.setMatrixAt(i, place(item, isTree(item) ? FULLER : 1)); mesh.setColorAt(i, itemTint(item, color)); });
@@ -335,7 +335,7 @@ export function createLandView(land: Land): LandView {
       if (!pool || pool.instanceMatrix.count < count) {
         if (pool) { object.remove(pool); pool.dispose(); }
         const model = modelsOf(kind as ItemKind)[0]!;
-        pool = roomy(model.far ?? model.near, Math.ceil(count * 1.4) + 60, false);
+        pool = roomy(model.distant ?? model.far ?? model.near, Math.ceil(count * 1.4) + 60, false);
         pool.receiveShadow = false;
         pools.set(kind, pool);
       }
@@ -461,7 +461,7 @@ export function createLandView(land: Land): LandView {
           // Korona wystaje daleko poza pień, więc blisko kamery bierzemy szerszy kadr.
           const seen = depth < 14 || (dx * fx + dz * fz) / depth > limit;
           // To, co rzuca cień w kadr, rysujemy zawsze, nawet za plecami. Konary cienia nie rzucają.
-          if (distance < NEAR) { if (seen || distance < SHADED) push(batch.near, chunk, i); if (seen) pushBoughs(chunk, i); }
+          if (distance < batch.close) { if (seen || distance < SHADED) push(batch.near, chunk, i); if (seen) pushBoughs(chunk, i); }
           else if (seen) push(batch.far ?? batch.near, chunk, i);
         });
       }
