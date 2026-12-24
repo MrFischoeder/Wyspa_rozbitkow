@@ -68,7 +68,7 @@ export function along(track: Track, time: number): Pose {
 
 type Kind = "rod" | "net" | "small" | "axe" | "club" | "sledge" | "spear" | "bow" | "gun" | "torch" | "flashlight";
 const kinds: Record<string, Kind> = {
-  axe: "axe", knife: "small", stone: "small", stick: "small", sharpStick: "small", shellBlade: "small", hammer: "small", saw: "small", pickaxe: "axe", shovel: "axe", obsidianClub: "club", sledge: "sledge", spear: "spear", stickSpear: "spear", bambooSpear: "spear", harpoon: "spear",
+  axe: "axe", knife: "small", stone: "small", stick: "small", sharpStick: "small", shellBlade: "small", shell: "small", hammer: "small", saw: "small", pickaxe: "axe", shovel: "axe", obsidianClub: "club", sledge: "sledge", spear: "spear", stickSpear: "spear", bambooSpear: "spear", harpoon: "spear",
   fishingRod: "rod", castNet: "net",
   bow: "bow", crossbow: "gun", speargun: "gun", torch: "torch", flashlight: "flashlight",
 };
@@ -393,4 +393,10 @@ export function swimming(stroke: Stroke, phase: number): Move {
   // Pionowo w wodzie: dłonie zataczają ósemki, a nogi kręcą na zmianę.
   const calm = stroke === "hover" ? 0.7 : 1, sweep = Math.sin(turn * 2), side = Math.cos(turn * 2), leg = (at: number): V3 => [-0.55 + Math.sin(at) * 0.35 * calm, 0.85 + Math.cos(at) * 0.5 * calm, 0.22 + Math.cos(at) * 0.12];
   return { ...base, grip: [-0.5 - sweep * 0.14, 1.32 + side * 0.05, 0.3 - sweep * 0.04], free: [0.5 + sweep * 0.14, 1.32 + side * 0.05, 0.3 - sweep * 0.04], legs: [leg(turn * 2), leg(turn * 2 + Math.PI)], head: [0.12, 0] };
+}
+
+/** Sen na prawym boku, skulony: kolana podciągnięte, plecy zgięte, prawa dłoń pod policzkiem, a lewa przy piersi. Liczone na stojąco, kładzie dopiero widok. */
+export function sleeping(time: number): Move {
+  const breath = Math.sin(time * 1.7);
+  return { hand: 0, firm: true, sway: 0, lean: 0.62 + breath * 0.025, grip: [-0.1, 1.42, 0.42], free: [-0.04, 1.14 + breath * 0.012, 0.46], legs: [[-1.2, 1.65, 0], [-1.5, 1.9, 0]], head: [-0.22, 0] };
 }

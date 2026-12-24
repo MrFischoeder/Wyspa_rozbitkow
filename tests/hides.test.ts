@@ -109,3 +109,12 @@ describe("szycie", () => {
     expect(plant(state, 0, "agave").state.buildings[0]!.crop!.kind).toBe("agave");
   });
 });
+
+it("kapibara, małpa i żółw zostawiają tuszę, a bije się je nawet gołą ręką", () => {
+  for (const [kind, itemId] of [["capybara", "capybaraCarcass"], ["monkey", "monkeyCarcass"], ["turtle", "turtleCarcass"]] as const) {
+    let state = game({ inventory: [knife], stamina: 100 });
+    for (let i = 0; i < 12 && !state.dropped.length; i++) state = { ...hitCreature(state, { id: 3, kind, at: { x: 1, y: 0, z: 0 } }).state, stamina: 100 };
+    expect(state.dropped.map((one) => one.itemId), kind).toEqual([itemId]);
+    expect(dress(state, 0).state.inventory).toEqual(expect.arrayContaining([expect.objectContaining({ id: "meat" })]));
+  }
+});

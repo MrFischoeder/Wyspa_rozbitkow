@@ -254,6 +254,7 @@ function play(first: ToPhone & { t: "room" }): void {
     errand = null;
     const offer = (verb: string, detail: string, wish: Wish) => { errand = () => ask(wish); hud.setAction({ verb, detail }); };
     if (laid >= 0) return offer("Podnieś", items[state.dropped[laid]!.itemId].name, { t: "pick", index: laid });
+    if (state.hand === "shell" && walker.rockAt(player)) { view.setTarget(null); return offer("Rozbij", "Muszla o skałę", { t: "crack" }); }
     const hearth = state.buildings.findIndex((one) => isHearth(one.id) && Math.hypot(one.x - player.x, one.z - player.z) < 2.6), fire = state.buildings[hearth];
     const log = fire && logs.find((id) => countOwned(here, id) > 0 && fits(fire, id));
     if (fire && isCold(fire) && fuelIn(fire) > 0) { const under = kindlingOf(here); return offer("Rozpal", under ? `Podpałka: ${items[under].name.toLowerCase()}` : "Potrzebna podpałka", { t: "light", index: hearth }); }

@@ -763,11 +763,12 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       }
       renderer.setClearColor(fog.color);
       if (asleep) {
-        // Leży na plecach, środkiem ciała tam, gdzie stał. Trochę nad ziemią, żeby nie zapadał się w nierówności.
+        // Leży skulony na prawym boku, środkiem ciała tam, gdzie stał, twarzą w stronę, w którą był obrócony.
         const { y: turned } = castaway.group.rotation;
         castaway.group.rotation.order = "YXZ";
-        castaway.group.rotation.x = -Math.PI / 2;
-        castaway.group.position.set(sailor.x + Math.sin(turned) * 0.85, y + 0.3, sailor.z + Math.cos(turned) * 0.85);
+        castaway.group.rotation.x = 0;
+        castaway.group.rotation.z = Math.PI / 2;
+        castaway.group.position.set(sailor.x + Math.cos(turned) * 0.95, y + 0.24, sailor.z - Math.sin(turned) * 0.95);
         castaway.lie(reducedMotion() ? 0 : now);
       } else if (under) {
         const facing = Math.atan2(player.x - last.x, player.z - last.z), sideways = Math.hypot(player.x - last.x, player.z - last.z), lift = y - depthBefore;
@@ -1044,9 +1045,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     setAsleep(on) {
       if (asleep === on) return;
       asleep = on;
-      castaway.group.rotation.x = tilt = 0;
-      // Kładzie się trochę bokiem do kamery, żeby było ją widać w całości.
-      if (on && !ship) castaway.group.rotation.y = yaw + Math.PI + 0.95;
+      castaway.group.rotation.x = castaway.group.rotation.z = tilt = 0;
+      // Kładzie się przodem do kamery, żeby było ją widać w całości.
+      if (on && !ship) castaway.group.rotation.y = yaw + 0.35;
       blob.visible = !on;
       if (!on) { castaway.dryOff(); castaway.pose(null); }
     },

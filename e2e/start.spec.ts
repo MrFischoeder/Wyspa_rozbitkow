@@ -2597,3 +2597,32 @@ test("krzak można połamać na patyki", async ({ page }, info) => {
   await page.screenshot({ path: `test-results/polamany-krzak-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
+
+test("gołą pięścią da się zranić spokojną kapibarę", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body");
+  await page.goto("?heks=1&x=95&z=128&kat=0&godzina=11&stwor=capybara&dalej=1.4&spokoj&mam=knife");
+  await expect(body).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  // Nóż do plecaka: bije pięść.
+  await page.locator("#bag-open").click();
+  await page.locator('[data-key="hold-none"], [data-id="hold-none"]').or(page.getByRole("button", { name: "Schowaj" })).first().click();
+  await page.keyboard.press("Escape");
+  await expect(body).toHaveAttribute("data-hand", "");
+  await expect(page.locator("#action-verb")).toHaveText(/Zaskocz|Uderz/, { timeout: 30_000 });
+  await page.locator("#action").click();
+  // Rana krwawi, a kapibara ucieka. Tuszę sprawdzają testy zasad.
+  await expect(body).not.toHaveAttribute("data-blood", "0", { timeout: 20_000 });
+  await page.screenshot({ path: `test-results/kapibara-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});
+
+test("muszla trzymana w ręce rozbija się o skałę na ostrze", async ({ page }, info) => {
+  const errors = collectErrors(page), walker = createWalker(field, items);
+  const spot = items.filter(({ kind }) => kind === "rock" || kind === "boulder").map((o) => ({ x: o.x, z: o.z + o.radius + 1 })).find((at) => walker.arrival(at).x === at.x && walker.arrival(at).z === at.z && walker.rockAt(at))!;
+  await resume(page, { position: spot, inventory: [{ id: "shell", quantity: 1 }], hand: "shell" });
+  await expect(page.locator("#action")).toContainText("Rozbij");
+  await page.screenshot({ path: `test-results/muszla-${info.project.name}.png` });
+  await page.locator("#action").click();
+  await carries(page, "shellBlade", 1);
+  await expect(page.locator("body")).toHaveAttribute("data-hand", "shellBlade");
+  expect(errors).toEqual([]);
+});

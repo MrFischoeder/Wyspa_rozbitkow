@@ -5,7 +5,7 @@ import { gatherNodes, treeKinds } from "../game/data/nodes";
 import { items } from "../game/data/items";
 import type { LookId } from "../game/data/looks";
 import { recipes } from "../game/data/recipes";
-import { feedHearth, fireSource, KINDLE, lightHearth } from "../game/fire";
+import { crackShell, feedHearth, fireSource, KINDLE, lightHearth } from "../game/fire";
 import { planCraft } from "../game/crafting";
 import { SAVE_VERSION } from "../game/save";
 import { laidNear, pickUp } from "../game/shooting";
@@ -156,6 +156,7 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
         const { x, z } = here();
         return instant(one, drop(now(), wish.item, { x, y: isle.walker.footing(here()), z }, wish.amount));
       }
+      case "crack": return isle.walker.rockAt(here()) ? instant(one, crackShell(now())) : undefined;
       case "pick": {
         const index = laidNear(now(), isle.walker.footing(here()));
         return index >= 0 ? instant(one, pickUp(now(), index)) : undefined;

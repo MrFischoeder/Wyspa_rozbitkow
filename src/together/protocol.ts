@@ -40,6 +40,8 @@ export type Wish =
   | { t: "eat" | "hold"; item: ItemId }
   | { t: "drop"; item: ItemId; amount: number }
   | { t: "pick"; index: number }
+  /** Rozbija trzymaną muszlę o skałę. */
+  | { t: "crack" }
   | { t: "stop" };
 export type ToServer = { t: "join"; code: string | null; look: LookId; key: string | null; /** Ile sekund gry ma zapis w telefonie. */ age?: number; /** Sam zapis, gdy serwer o niego poprosi. */ save?: string } | { t: "at"; x: number; z: number } | Wish;
 
@@ -82,7 +84,7 @@ export function readWish(text: string): ToServer | null {
     case "feed": return isIndex(index) && isKeyOf(items, log) && isLog(log) ? { t, index, log } : null;
     case "drop": return isKeyOf(items, item) && isIndex(amount) && amount > 0 && amount < 1000 ? { t, item, amount } : null;
     case "eat": case "hold": return isKeyOf(items, item) ? { t, item } : null;
-    case "stop": return { t };
+    case "stop": case "crack": return { t };
     default: return null;
   }
 }

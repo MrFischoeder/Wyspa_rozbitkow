@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { shoot } from "../src/game/shooting";
-import { countItem } from "../src/game/turn";
+
 import { gather, wait } from "../src/game/actions";
 import { creatures, dwellers, nesting, FIGHT, lifeOf, SNEAK, type CreatureId } from "../src/game/data/creatures";
 import { items } from "../src/game/data/items";
@@ -344,10 +344,10 @@ describe("morze", () => {
 
 describe("polowanie i proste włócznie", () => {
   const with_ = (hand: "knife" | "stickSpear" | "bambooSpear" | "spear", extra = {}) => game({ hand, inventory: [{ id: hand, quantity: 1 }], ...extra });
-  it("spokojne zwierzę da się upolować nożem i zostaje z niego mięso", () => {
+  it("spokojne zwierzę da się upolować nożem i zostaje z niego tusza", () => {
     let state = with_("knife");
     for (let i = 0; i < 6 && hurtOf(state, { id: 4, kind: "capybara", zone: 0 }) < 35; i++) state = hitCreature(state, { id: 4, kind: "capybara", zone: 0 }).state;
-    expect(countItem(state, "meat")).toBe(1);
+    expect(state.dropped.map(({ itemId }) => itemId)).toEqual(["capybaraCarcass"]);
     expect(rejection(hitCreature(state, { id: 4, kind: "capybara", zone: 0 }))).toBe("alreadyGathered");
   });
   it("bez sił cios jest słabszy, ale zawsze można się bronić przed krokodylem", () => {

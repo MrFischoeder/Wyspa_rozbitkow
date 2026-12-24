@@ -57,6 +57,8 @@ export interface Walker {
   insideRock(x: number, y: number, z: number): boolean;
   /** Krzak do połamania. Krzaków jest pełno, więc nie liczą się w `nearest` i nie zasłaniają ważniejszych rzeczy. */
   bushAt(from: Position): Target | null;
+  /** Skała albo głaz, o który da się coś rozbić. */
+  rockAt(from: Position): Point | null;
   /** Czy w tym miejscu jest pień drzewa. */
   insideTrunk(x: number, z: number): boolean;
   /** Czy w tym punkcie zatrzymuje się pocisk: grunt, skała, mur, pień drzewa albo budowla. */
@@ -106,6 +108,7 @@ const hops: Partial<Record<FieldItem["kind"], number>> = { rock: 0.8, boulder: 0
 /** Na ciasnym podeście chodzi się wolniej. */
 const TOWER_PACE = 0.5;
 const BUSH_REACH = 1.5;
+const ROCKS: ReadonlySet<string> = new Set(["rock", "spire", "boulder", "obsidianRock", "fallenObsidian", "oreVein"]);
 /** Tak wysoki jest pojemnik gracza. */
 const STORE_TOP = 0.85;
 /** Rzecz, która jest łupem: raz zabrana nie wraca. Muszle i drewno z dna się nie liczą. */
@@ -255,6 +258,11 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       if (from.level) return null;
       const away = (o: Point) => Math.hypot(o.x - from.x, o.z - from.z);
       return around(from).filter((o): o is Target => o.kind === "bush" && away(o) < BUSH_REACH).sort((a, b) => away(a) - away(b))[0] ?? null;
+    },
+    rockAt(from) {
+      if (from.level) return null;
+      const away = (o: FieldItem) => Math.hypot(o.x - from.x, o.z - from.z) - o.radius;
+      return around(from).filter((o) => ROCKS.has(o.kind) && away(o) < REACH).sort((a, b) => away(a) - away(b))[0] ?? null;
     },
     hazardAt: (from) => (from.level ? [] : around(from)).filter(isHazard).find((o) => Math.hypot(o.x - from.x, o.z - from.z) < HAZARD_REACH) ?? null,
     arrival(wish, lowest = 0.3) {

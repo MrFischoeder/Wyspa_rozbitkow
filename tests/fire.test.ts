@@ -4,7 +4,7 @@ import { planCraft } from "../src/game/crafting";
 import type { ItemId } from "../src/game/data/items";
 import { LIGHT } from "../src/game/data/balance";
 import { hitCreature } from "../src/game/fight";
-import { fireSource, isCold, KINDLE, kindling, lightHearth, lightTorch, type Kindling } from "../src/game/fire";
+import { crackShell, fireSource, isCold, KINDLE, kindling, lightHearth, lightTorch, type Kindling } from "../src/game/fire";
 import type { GameState } from "../src/game/state";
 import { loadGame, SAVE_KEY, saveGame } from "../src/game/save";
 import { dropFinds, FINDS } from "../src/game/tides";
@@ -151,4 +151,13 @@ describe("ostrze z muszli", () => {
     expect(countItem(state, "shellBlade")).toBe(1);
     expect(state.inventory.find(({ id }) => id === "knife")!.wear).toBeGreaterThan(0);
   });
+});
+
+it("muszla trzymana w ręce rozbija się o skałę na ostrze, bez kamienia w plecaku", () => {
+  const held = hold(game({ inventory: [slot("shell", 2)] }), "shell").state, { state } = crackShell(held);
+  expect([countItem(state, "shell"), countItem(state, "shellBlade"), state.hand]).toEqual([1, 1, "shellBlade"]);
+  expect(rejection(crackShell(game({ inventory: [slot("shell")] })))).toBe("missingItem");
+  const { land, itemsOf } = worldOf(7), items = itemsOf(0), rock = items.find(({ kind }) => kind === "rock" || kind === "boulder")!, walker = createWalker(land, items);
+  expect(walker.rockAt({ x: rock.x + rock.radius + 0.8, z: rock.z })).not.toBeNull();
+  expect(walker.rockAt({ x: rock.x + 400, z: rock.z })).toBeNull();
 });

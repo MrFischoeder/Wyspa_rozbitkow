@@ -7,7 +7,7 @@ import { createLoad } from "./carcass";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { storeModels } from "./stores";
 import type { StoreKind } from "../game/data/stores";
-import { aimingWith, carrying, fishingWith, RELEASE, LUGGING, PUSHING, SORE, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
+import { aimingWith, carrying, fishingWith, RELEASE, LUGGING, PUSHING, sleeping, SORE, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
 import { createHatchet, createMallet, createNetBundle, createPick, createRod, ROD, createSaw, createSpade } from "./tools";
 import { meshy } from "./meshy";
 import type { LookId } from "../game/data/looks";
@@ -152,6 +152,7 @@ const weapons = {
   pickaxe: createPick,
   shovel: createSpade,
   saw: createSaw,
+  shell: () => meshy("shellBody", { at: [0, -0.66, 0.1], scale: 0.42 }),
   shellBlade: () => meshy("shellBody", { at: [0, -0.64, 0.12], rotate: [0, 0, Math.PI / 2], scale: 0.3 }),
   // Płaska pałka wzdłuż z, a po obu wąskich bokach rząd czarnych ostrzy.
   obsidianClub: () => merge([
@@ -553,7 +554,7 @@ export function createCastaway(): Castaway {
     },
     lie(time) {
       stride = null;
-      act = null;
+      act = () => sleeping(time);
       take(null);
       hat.visible = false;
       hair.visible = true;
@@ -564,10 +565,9 @@ export function createCastaway(): Castaway {
       body.position.y = 0;
       const breath = Math.sin(time * 1.7);
       torso.scale.z = 1 + breath * 0.05;
-      legs[0]!.rotation.x = 0; legs[1]!.rotation.x = -0.12;
-      arms[0]!.rotation.set(0, 0, -0.3);
-      // Jedna ręka leży na brzuchu i unosi się z oddechem.
-      arms[1]!.rotation.set(-0.5 - breath * 0.04, 0, -0.55);
+      legs[0]!.rotation.x = -1.1; legs[1]!.rotation.x = -1.3;
+      arms[0]!.rotation.set(-1.4, 0, 0.3);
+      arms[1]!.rotation.set(-1.2 - breath * 0.04, 0, -0.3);
     },
     relax() {
       act = bearing;

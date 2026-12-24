@@ -6,8 +6,8 @@ import { creatureModels } from "./creatures";
 export function createCarcass(id: CarcassId): BufferGeometry {
   const shape = creatureModels[carcasses[id].kind]();
   for (const name of Object.keys(shape.attributes)) if (name !== "position" && name !== "normal" && name !== "color") shape.deleteAttribute(name);
-  // Krokodyl i waran padają na brzuch, bo na boku nie widać, co to jest.
-  shape.rotateZ(id === "crocodileCarcass" || id === "monitorCarcass" ? 0.12 : Math.PI / 2 - 0.12).computeBoundingBox();
+  // Krokodyl, waran i żółw padają na brzuch, bo na boku nie widać, co to jest.
+  shape.rotateZ(id === "crocodileCarcass" || id === "monitorCarcass" || id === "turtleCarcass" ? 0.12 : Math.PI / 2 - 0.12).computeBoundingBox();
   const { min, max } = shape.boundingBox!;
   return shape.translate(-(min.x + max.x) / 2, -min.y, -(min.z + max.z) / 2);
 }

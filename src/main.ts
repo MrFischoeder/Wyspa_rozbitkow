@@ -1,5 +1,5 @@
 import { burnsFor, fits, fuelIn, logs, type Log } from "./game/hearth";
-import { canKindle, feedHearth, fireSource, isCold, KINDLE, kindlingOf, lightHearth, lightTorch, tooWet } from "./game/fire";
+import { canKindle, crackShell, feedHearth, fireSource, isCold, KINDLE, kindlingOf, lightHearth, lightTorch, tooWet } from "./game/fire";
 import { carcassIds, HIDES, isCarcass } from "./game/data/carcasses";
 import { dress, hangable, hangHides, takeHides } from "./game/hides";
 import { isDry as isCured } from "./game/rot";
@@ -2515,11 +2515,15 @@ function start(): void {
     target = laid >= 0 || state.carrying ? null : world.walker.nearest(player, (kind) => !(isGatherable(kind) && lacksTool(kind)));
     // Zdobycz w pułapce jest ważniejsza niż ławica, która pływa obok.
     if (target?.kind === "fish" && state.buildings.some((one) => one.trap?.prey && distanceTo(one) < SIZE[one.id] + OPENING)) target = null;
-    foe = herd?.foe(player, lungeOf(state.hand), isArmed(state) && !state.carrying ? (target ? distanceTo(target) : Infinity) : 0) ?? null;
+    foe = herd?.foe(player, lungeOf(state.hand), state.carrying ? 0 : target ? distanceTo(target) : Infinity) ?? null;
+    const rock = state.hand === "shell" && laid < 0 && !foe ? world.walker.rockAt(player) : null;
+    if (rock) target = null;
     const heap = laid >= 0 ? handful(state, laid).reduce((sum, i) => sum + state.dropped[i]!.quantity!, 0) : 0;
     const job = state.carrying ? { verb: "Połóż", detail: items[state.carrying].name, run: () => void apply(putDown(state, { ...dropSpot(), turn: Math.atan2(inFront().x, inFront().z) + Math.PI / 2 })) }
       : laid >= 0 && isCarcass(state.dropped[laid]!.itemId) && hasTool(state, "knife") ? { verb: "Oprawiaj", detail: `${items[state.dropped[laid]!.itemId].name} · ${duration(HIDES.dress)}`, run: () => void butcher(laid) }
-      : laid >= 0 ? { verb: "Podnieś", detail: `${items[state.dropped[laid]!.itemId].name}${heap > 1 ? ` ×${heap}` : ""}`, run: () => void apply(pickUp(state, laid)) } : target ? null : findErrand();
+      : laid >= 0 ? { verb: "Podnieś", detail: `${items[state.dropped[laid]!.itemId].name}${heap > 1 ? ` ×${heap}` : ""}`, run: () => void apply(pickUp(state, laid)) } : rock ? { verb: "Rozbij", detail: "Muszla o skałę", run: () => { view.strike(player, rock); void apply(crackShell(state)); } } : target ? null : findErrand();
+    // Gołą ręką nikt nie zaczepia spokojnego zwierzęcia, gdy obok jest coś do zrobienia.
+    if (foe && job && !isArmed(state) && !creatures[foe.spawn.kind].threat) foe = null;
     errand = job?.run ?? null;
     // Krzak dopiero wtedy, gdy obok nie ma nic innego do zrobienia.
     if (!target && !job && !foe) target = world.walker.bushAt(player);

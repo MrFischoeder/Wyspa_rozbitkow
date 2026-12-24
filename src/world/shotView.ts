@@ -48,7 +48,7 @@ const pelt = (color: number) => [part(new BoxGeometry(0.6, 0.03, 0.85), color, {
 /** Rzeczy wyrzucone z plecaka, leżące na ziemi. */
 const laid: Partial<Record<ItemId, (quantity: number) => BufferGeometry[]>> = {
   trunk: () => [meshy("log", { at: [0, 0.2, 0], rotate: [0, Math.PI / 2, 0], scale: [TRUNK_LENGTH, 1.15, 1.15] })],
-  boarCarcass: () => [createCarcass("boarCarcass")], jaguarCarcass: () => [createCarcass("jaguarCarcass")], crocodileCarcass: () => [createCarcass("crocodileCarcass")], monitorCarcass: () => [createCarcass("monitorCarcass")],
+  boarCarcass: () => [createCarcass("boarCarcass")], jaguarCarcass: () => [createCarcass("jaguarCarcass")], crocodileCarcass: () => [createCarcass("crocodileCarcass")], monitorCarcass: () => [createCarcass("monitorCarcass")], capybaraCarcass: () => [createCarcass("capybaraCarcass")], monkeyCarcass: () => [createCarcass("monkeyCarcass")], turtleCarcass: () => [createCarcass("turtleCarcass")],
   bone: (n) => Array.from({ length: Math.min(n, 4) }, (_, i) => [part(new CylinderGeometry(0.022, 0.022, 0.42, 5), palette.bone, { at: [0, 0.05 + i * 0.035, 0], rotate: [Math.PI / 2, i * 1.1, 0] }), ...[-1, 1].map((end) => part(new IcosahedronGeometry(0.045, 0), palette.bone, { at: [Math.sin(i * 1.1) * end * 0.21, 0.05 + i * 0.035, Math.cos(i * 1.1) * end * 0.21] }))]).flat(),
   rawHide: () => pelt(palette.rawHide), oldHide: () => pelt(palette.boneDark), scrapedHide: () => pelt(palette.rawHide), hide: () => pelt(palette.hide), agave: () => rods(3, 0.8, 0.07, palette.agave), agaveFiber: () => rods(6, 0.6, 0.015, palette.sail),
   leaf: (n) => Array.from({ length: Math.min(n, 4) }, (_, i) => createPalmLeaf([-0.5 + i * 0.07, 0.08 + i * 0.05, (i - 1.5) * 0.12], (i - 1.5) * 0.45)),
