@@ -198,7 +198,8 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     const result = toil(craft(state, id, undefined, batch), planCraft(state, id, batch).work);
     return rejection(result) === "inventoryFull" ? makeRoom(state, tally) : result;
   }
-  const wanted: NodeKind[] = ["coconut"];
+  // Więcej kokosów, niż trzeba na podróż, tylko zajmuje miejsce na materiały.
+  const wanted: NodeKind[] = has("coconut") * items.coconut.restores!.hunger! < provisionsNeeded(state) + 50 ? ["coconut"] : [];
   if (state.hunger < 60 && has("berries") === 0) wanted.push("berryBush");
   const sources: Partial<Record<ItemId, NodeKind[]>> = { stick: ["stickPile", "driftwood"], fiber: ["fiberPlant", "vine"], leaf: ["leafPlant"], stone: ["stone"], trunk: has("axe") && has("hammer") ? ["tree", "palm"] : [] };
   const useful = needsList(need).flatMap(([id]) => sources[id] ?? []);
