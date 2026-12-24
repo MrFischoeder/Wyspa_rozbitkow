@@ -52,9 +52,10 @@ Cienkich i pasiastych rzeczy (liście, trawa, węże) narzędzie nie uprości be
 
 - **Surowo i dorośle.** Prawdziwe proporcje ciała, normalna głowa i dłonie, twarde twarze, zmęczenie i blizny. Nic dziecinnego ani bajkowego.
 - Do stałego opisu dopisz: „Gritty mature, realistic human proportions, hard serious expression, muted earthy colours. Not cartoonish, not cute, not chibi”.
-- **Wszyscy mieszkańcy wysp to jeden indiański lud**: osada, dzieci, pracownicy (dawni jeńcy) i kanibale. Rysy rdzennych mieszkańców Ameryki, wyraźne kości policzkowe, długie proste czarne włosy (u starych siwe), bez bród. Zawsze napisz to wprost („Indigenous American facial features, high cheekbones, long straight black hair, no beard”), bo inaczej każda postać wyjdzie z innego świata.
-- **Skóra jest brązowa, w różnych ciemniejszych odcieniach** („dark brown skin, natural brown skin tone, not red, not pale”). Odcień nie zależy od tego, kto jest dobry, a kto zły.
-- Stroje z tego, co jest na wyspie: plecione włókna, sucha trawa, kora, skóry, muszle, kości i pióra. Bez butów i strojów europejskich.
+- **Wszyscy mieszkańcy wysp to jeden zmyślony lud**: osada, dzieci, pracownicy (dawni jeńcy) i kanibale. Wyglądają jak mieszanka rdzennych mieszkańców Karaibów i Samoańczyków, a każda postać może mieć trochę inne rysy. To nie są Indianie z prerii: bez pióropuszy sięgających pleców i skór z frędzlami.
+- Zawsze napisz wprost: „Islander of an invented tropical island people, a mix of indigenous Caribbean and Samoan Polynesian looks”, a potem rysy tej osoby. Włosy są czarne, gęste, falowane albo kręcone (u starych siwe).
+- **Skóra jest brązowa, w różnych ciemniejszych odcieniach** („natural brown skin, not red, not pale”). Odcień nie zależy od tego, kto jest dobry, a kto zły.
+- Stroje z tego, co jest na wyspie: wzorzysta kora, plecione liście i włókna, sucha trawa, muszle, kły, kości, pióra i kwiaty, do tego geometryczne tatuaże. Bez butów i strojów europejskich.
 - Lud jest zmyślony, więc nie kopiuj prawdziwych plemion. Dzieci są zawsze w pełni ubrane i nigdy nie walczą.
 - Znaki rozpoznawcze: osada ma morski kolor (teal), nasi pracownicy czerwoną spódnicę i opaskę, a kanibale czaszki, kości, czerń i biel.
 
