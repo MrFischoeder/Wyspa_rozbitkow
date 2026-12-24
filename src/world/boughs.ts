@@ -2,8 +2,8 @@ import { createRng } from "../game/rng";
 
 // Konary drzew. Każde drzewo ma własny, losowy układ, który zawsze wynika z jego numeru. Bez Three.js.
 
-/** Wysokość pnia modelu drzewa z dżungli, przed skalowaniem. */
-export const TRUNK = 2.7;
+/** Wysokość pnia modelu drzewa z dżungli, przed skalowaniem. Korona zaczyna się nad kamerą zza pleców, żeby nie zasłaniała widoku. */
+export const TRUNK = 3.6;
 
 export interface Bough {
   /** Wysokość nad ziemią i długość, w miarach modelu drzewa. */
@@ -18,7 +18,7 @@ export interface Bough {
 export function boughsOf(tree: number): Bough[] {
   const rng = createRng(tree * 31 + 17), count = 3 + Math.floor(rng() * 3), first = rng() * Math.PI * 2;
   return Array.from({ length: count }, (_, i) => ({
-    height: TRUNK * (0.4 + (0.42 * (i + rng() * 0.9)) / count),
+    height: TRUNK * (0.6 + (0.25 * (i + rng() * 0.9)) / count),
     length: 0.75 + rng() * 0.75,
     // Złoty kąt rozkłada konary nierówno, ale bez skupisk.
     angle: first + i * 2.4 + (rng() - 0.5) * 0.9,

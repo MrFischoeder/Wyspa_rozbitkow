@@ -131,7 +131,7 @@ function nutFrom(land: Land, zone: number, items: readonly FieldItem[], slot: nu
 }
 
 /** Odmiany palmy: wysokość i wygięcie pnia przed przeskalowaniem. */
-export const PALMS = [{ height: 2.9, bend: 0.8, seed: 1 }, { height: 3.5, bend: 0.4, seed: 2 }] as const;
+export const PALMS = [{ height: 3.4, bend: 0.9, seed: 1 }, { height: 4.1, bend: 0.45, seed: 2 }] as const;
 /** Środek korony palmy. */
 export function crownOf({ id, x, y, z, turn, scale }: FieldItem): { x: number; y: number; z: number } {
   const { height, bend } = PALMS[id % PALMS.length]!;

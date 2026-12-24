@@ -25,6 +25,13 @@ import { palette } from "./palette";
 
 export interface Model { near: BufferGeometry; far?: BufferGeometry; /** Dalej niż tyle metrów rzecz znika. */ range: number; /** Jeszcze prostszy, na horyzont. */ distant?: BufferGeometry; /** Do tylu metrów widać pełny model, zamiast `NEAR`. */ close?: number }
 
+/** Podnosi koronę: pień do wysokości `base` się wydłuża, a wszystko wyżej jedzie w górę o `by`. */
+function raised(geometry: BufferGeometry, base: number, by: number): BufferGeometry {
+  const at = geometry.getAttribute("position");
+  for (let i = 0; i < at.count; i++) at.setY(i, at.getY(i) + by * Math.min(1, Math.max(0, at.getY(i) / base)));
+  return geometry;
+}
+
 /** Bliżej rysujemy pełne modele, dalej uproszczone. */
 export const NEAR = 55;
 /** Bliżej niż tyle metrów rzecz może rzucać cień w kadr, nawet gdy sama jest poza nim. */
@@ -36,9 +43,9 @@ export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "fallenFrond"
 export const itemModels: Record<ItemKind, () => Model[]> = {
   palm: () => PALMS.map((p) => ({ near: createPalm(p), far: createFarPalm(p), distant: createFarPalm(p, 4), range: Infinity, close: 34 })),
   tree: () => ([0, 1] as const).map((kind) => ({ near: createJungleTree({ height: TRUNK, kind }), far: createFarTree({ height: TRUNK }), range: Infinity, close: 36 })),
-  acacia: () => [{ near: createAcacia({ seed: 41 }), far: createFarAcacia(), range: Infinity }],
-  mangrove: () => [{ near: createMangrove({ seed: 42 }), far: createFarMangrove(), range: Infinity }],
-  pine: () => [{ near: createPine({ seed: 43 }), far: createFarPine(), range: Infinity }],
+  acacia: () => [{ near: raised(createAcacia({ seed: 41 }), 1, 0.75), far: raised(createFarAcacia(), 1, 0.75), range: Infinity }],
+  mangrove: () => [{ near: raised(createMangrove({ seed: 42 }), 1.5, 0.7), far: raised(createFarMangrove(), 1.5, 0.7), range: Infinity }],
+  pine: () => [{ near: raised(createPine({ seed: 43 }), 0.6, 0.7), far: raised(createFarPine(), 0.6, 0.7), range: Infinity }],
   deadTree: () => [{ near: createDeadTree({ seed: 44 }), far: createFarDeadTree(), range: 500 }],
   giantMushroom: () => [0, 1].map((look) => ({ near: createGiantMushroom({ seed: 45 + look, look }), far: createFarMushroom(look), range: Infinity })),
   fallenObsidian: () => [{ near: createFallenObsidian(), range: 90 }],
@@ -47,7 +54,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   glowcap: () => [{ near: createGlowcap({ seed: 49 }), range: 120 }],
   vent: () => [{ near: createVent({ seed: 50 }), range: 90 }],
   lava: () => [],
-  mahogany: () => [{ near: createMahogany({ height: 3.2 }), range: Infinity }],
+  mahogany: () => [{ near: createMahogany({ height: 3.9 }), range: Infinity }],
   sailRoll: () => [{ near: createSailRoll(), range: 60 }],
   bush: () => [{ near: createBush({ seed: 7 }), range: 130 }],
   grass: () => ([0, 1, 2] as const).map((kind) => ({ near: createGrass({ kind }), range: 48 })),
