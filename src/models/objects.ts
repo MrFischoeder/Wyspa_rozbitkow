@@ -138,26 +138,18 @@ export function createCairn(): BufferGeometry {
   ]);
 }
 
-/** Siekiera z kamienia, która pojawia się w ręce podczas rąbania. */
-function createHatchet(): BufferGeometry {
-  return merge([
-    part(new CylinderGeometry(0.03, 0.035, 0.75, 4), palette.trunk, { at: [0, -0.62, 0.3], rotate: [Math.PI / 2, 0, 0] }),
-    part(new BoxGeometry(0.08, 0.3, 0.16), palette.rockDark, { at: [0, -0.68, 0.62] }),
-  ]);
-}
+/** Siekiera z kamienia, która pojawia się w ręce podczas rąbania. Ostrze patrzy w dół zamachu. */
+const createHatchet = () => meshy("axe", { at: [0, -0.62, -0.1], rotate: [Math.PI / 2, -Math.PI / 2, 0], scale: 0.86 });
+/** Młotek przy budowaniu, a większy to młot kamieniarski. */
+const createMallet = (size = 0.62) => meshy("hammer", { at: [0, -0.64, size * 0.36], rotate: [0, Math.PI / 2, 0], scale: size });
 
 /** Broń w ręce, w układzie ramienia: dłoń jest w punkcie [0, -0.62, 0], a góra przy wyciągniętej ręce to dodatnie z. */
 const weapons = {
   axe: createHatchet,
-  spear: () => merge([
-    part(new CylinderGeometry(0.028, 0.032, 2.1, 5), palette.trunk, { at: [0, -0.64, 0.15], rotate: [Math.PI / 2, 0, 0] }),
-    part(new ConeGeometry(0.075, 0.36, 4), palette.obsidianLight, { at: [0, -0.64, 1.36], rotate: [Math.PI / 2, 0, 0] }),
-    part(new CylinderGeometry(0.05, 0.05, 0.12, 5), palette.thatch, { at: [0, -0.64, 1.16], rotate: [Math.PI / 2, 0, 0] }),
-  ]),
-  knife: () => merge([
-    part(new BoxGeometry(0.055, 0.07, 0.2), palette.trunkDark, { at: [0, -0.64, 0.06] }),
-    part(new BoxGeometry(0.03, 0.1, 0.34), palette.rock, { at: [0, -0.64, 0.32] }),
-  ]),
+  spear: () => meshy("spear", { at: [0, -0.64, -0.95], rotate: [Math.PI / 2, 0, 0], scale: [2, 2.45, 2] }),
+  knife: () => meshy("knife", { at: [0, -0.64, 0.2], rotate: [0, Math.PI / 2, 0], scale: 0.56 }),
+  sledge: () => createMallet(1.05),
+  stick: () => part(new CylinderGeometry(0.03, 0.025, 0.8, 5), palette.trunk, { at: [0, -0.64, 0.2], rotate: [Math.PI / 2, 0, 0] }),
   // Łuk stoi pionowo przy wyciągniętej ręce: ramiona wzdłuż z, a brzuśce w stronę celu, czyli w -y.
   bow: () => merge([
     part(new CylinderGeometry(0.035, 0.035, 0.3, 5), palette.trunkDark, { at: [0, -0.7, 0], rotate: [Math.PI / 2, 0, 0] }),
@@ -185,10 +177,10 @@ const weapons = {
     ...[-1, 1].map((side) => part(new BoxGeometry(0.03, 0.03, 0.2), palette.iron, { at: [side * 0.07, -0.64, 1.03], rotate: [0, side * -0.7, 0] })),
     part(new CylinderGeometry(0.075, 0.075, 0.16, 6), palette.thatch, { at: [0, -0.64, -0.55], rotate: [Math.PI / 2, 0, 0] }),
   ]),
-  stone: () => part(new IcosahedronGeometry(0.11, 0), palette.rock, { at: [0, -0.68, 0.03] }),
+  stone: () => meshy("stoneB", { at: [0, -0.78, 0.03], scale: 0.2 }),
 };
 /** Rzucana broń przy zamachu leży wzdłuż kierunku rzutu, a łuk i kusza patrzą na cel. */
-const thrown = new Set<string>(["spear", "harpoon", "stone", "torch"]);
+const thrown = new Set<string>(["spear", "harpoon", "stone", "stick", "torch"]);
 type Weapon = keyof typeof weapons;
 const isWeapon = (id: string): id is Weapon => Object.hasOwn(weapons, id);
 
@@ -211,8 +203,8 @@ export interface Castaway {
   crouch(on: boolean): void;
   /** Skok: podkurczone nogi i ręce w górze. Wołane po `pose`, `rise` to prędkość w górę od 1 do -1. */
   vault(rise: number): void;
-  /** Zamach siekierą, od 0 do 1. */
-  swing(progress: number): void;
+  /** Zamach siekierą albo młotkiem, od 0 do 1. */
+  swing(progress: number, hammering?: boolean): void;
   /** Celowanie: naciąg od 0 do 1, a null kończy. Wołane po `pose` albo `swim`. */
   aim(id: string, draw: number): void;
   /** Cios trzymaną bronią albo pięścią, od 0 do 1. */
@@ -328,11 +320,11 @@ export function createCastaway(): Castaway {
     for (const flipper of flippers) flipper.visible = gear.fins;
   };
   wear({ snorkel: false, tank: false, fins: false });
-  const hatchet = mesh(createHatchet());
-  hatchet.visible = false;
-  arms[1]!.add(hatchet);
+  const hatchet = mesh(createHatchet()), mallet = mesh(createMallet());
+  hatchet.visible = mallet.visible = false;
+  arms[1]!.add(hatchet, mallet);
   // Pochodnia ma świecący płomień, więc składa się z dwóch siatek.
-  const torch = new Group().add(mesh(part(new CylinderGeometry(0.035, 0.05, 0.7, 5), palette.trunkDark, { at: [0, -0.66, 0.2], rotate: [Math.PI / 2, 0, 0] })),
+  const torch = new Group().add(mesh(meshy("torch", { at: [0, -0.66, -0.15], rotate: [Math.PI / 2, 0, 0], scale: 0.85 })),
     new Mesh(merge([part(new ConeGeometry(0.13, 0.42, 5), palette.flame, { at: [0, -0.66, 0.68], rotate: [Math.PI / 2, 0, 0] }), part(new ConeGeometry(0.08, 0.3, 5), palette.flameCore, { at: [0.03, -0.62, 0.64], rotate: [Math.PI / 2, 0, 0] })]), new MeshBasicMaterial({ vertexColors: true, fog: false })));
   const flashlight = new Group().add(mesh(part(new CylinderGeometry(0.06, 0.05, 0.36, 7), palette.armyDark, { at: [0, -0.72, 0], rotate: [0, 0, 0] })),
     new Mesh(part(new CylinderGeometry(0.075, 0.075, 0.05, 7), palette.flashlight, { at: [0, -0.92, 0] }), new MeshBasicMaterial({ vertexColors: true, fog: false })));
@@ -341,7 +333,7 @@ export function createCastaway(): Castaway {
   const showHands = () => {
     for (const id of Object.keys(lights) as LightSource[]) lights[id].visible = id === held && !wet;
     // Harpun działa w wodzie, więc widać go także tam.
-    if (armed) armed.mesh.visible = (!wet || armed.id === "harpoon" || armed.id === "speargun") && !hatchet.visible;
+    if (armed) armed.mesh.visible = (!wet || armed.id === "harpoon" || armed.id === "speargun") && !hatchet.visible && !mallet.visible;
   };
   for (const light of Object.values(lights)) { light.visible = false; arms[0]!.add(light); }
   let lugging = false;
@@ -441,7 +433,7 @@ export function createCastaway(): Castaway {
       arms[1]!.rotation.set(lift, 0, 0);
       arms[0]!.rotation.set(-1.3, 0, 0);
       // Broń obraca się w dłoni, więc przy każdym zamachu celuje do przodu.
-      if (armed && id !== "stone") {
+      if (armed && id !== "stone" && id !== "stick") {
         armed.mesh.rotation.x = -lift;
         armed.mesh.position.set(0, -0.64 + 0.64 * Math.cos(lift), -0.64 * Math.sin(lift));
       }
@@ -452,8 +444,9 @@ export function createCastaway(): Castaway {
       body.rotation.x = 0.22 * (1 - lift);
       if (progress >= 1) body.rotation.x = 0;
     },
-    swing(progress) {
-      hatchet.visible = true;
+    swing(progress, hammering = false) {
+      hatchet.visible = !hammering;
+      mallet.visible = hammering;
       showHands();
       // Wolny zamach w górę i szybkie uderzenie w dół.
       const lift = progress < 0.65 ? progress / 0.65 : 1 - (progress - 0.65) / 0.35;
@@ -463,7 +456,7 @@ export function createCastaway(): Castaway {
     },
     tinker(time) {
       stride = null;
-      hatchet.visible = false;
+      hatchet.visible = mallet.visible = false;
       // Lekki przysiad, tułów pochylony, a ręce pracują na zmianę.
       body.rotation.x = 0.55;
       body.position.y = -0.1;
@@ -473,7 +466,7 @@ export function createCastaway(): Castaway {
     },
     lie(time) {
       stride = null;
-      hatchet.visible = false;
+      hatchet.visible = mallet.visible = false;
       hat.visible = false;
       hair.visible = true;
       soak(true);
@@ -489,7 +482,7 @@ export function createCastaway(): Castaway {
       arms[1]!.rotation.set(-0.5 - breath * 0.04, 0, -0.55);
     },
     relax() {
-      hatchet.visible = false;
+      hatchet.visible = mallet.visible = false;
       body.rotation.x = 0;
       body.position.y = 0;
       showHands();

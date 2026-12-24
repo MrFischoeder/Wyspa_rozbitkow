@@ -20,16 +20,16 @@ function shaft(length: number, thick: number, wood: number, tip: number, tail?: 
 const models: Partial<Record<ItemId, (burning: boolean) => BufferGeometry>> = {
   arrow: () => shaft(0.8, 0.018, palette.trunk, palette.rockDark, palette.flag),
   bolt: () => shaft(0.45, 0.024, palette.trunkDark, palette.iron, palette.flag),
-  spear: () => shaft(2.1, 0.032, palette.trunk, palette.obsidianLight),
+  spear: () => meshy("spear", { at: [0, 0, -1.2], rotate: [Math.PI / 2, 0, 0], scale: [2, 2.45, 2] }),
   harpoon: () => shaft(1.9, 0.032, palette.trunkDark, palette.iron),
   speargun: () => shaft(1.1, 0.022, palette.iron, palette.iron),
-  stone: () => part(new IcosahedronGeometry(0.12, 0), palette.rock),
+  stone: () => meshy("stoneB", { at: [0, -0.11, 0], scale: 0.24 }),
   obsidian: () => part(new IcosahedronGeometry(0.15, 0), palette.obsidianLight, { scale: [1, 0.7, 1.3] }),
   stick: () => part(new CylinderGeometry(0.03, 0.025, 0.8, 5), palette.trunk, { rotate: [Math.PI / 2, 0, 0] }),
   coconut: () => meshy("nut", { scale: 0.4 }),
   scrap: () => part(new BoxGeometry(0.2, 0.05, 0.16), palette.iron),
   torch: (burning) => merge([
-    part(new CylinderGeometry(0.05, 0.035, 0.7, 5), palette.trunkDark, { rotate: [Math.PI / 2, 0, 0] }),
+    meshy("torch", { at: [0, 0, -0.42], rotate: [Math.PI / 2, 0, 0], scale: 0.85 }),
     ...(burning ? [part(new ConeGeometry(0.17, 0.5, 5), palette.flame, { at: [0, 0.2, 0.34] }), part(new ConeGeometry(0.1, 0.36, 5), palette.flameCore, { at: [0.03, 0.2, 0.38] })] : []),
   ]),
 };
@@ -42,9 +42,11 @@ const sack = () => [part(new IcosahedronGeometry(0.24, 1), palette.sail, { at: [
 const laid: Partial<Record<ItemId, (quantity: number) => BufferGeometry[]>> = {
   trunk: () => [meshy("log", { at: [0, 0.2, 0], rotate: [0, Math.PI / 2, 0], scale: [TRUNK_LENGTH, 1.15, 1.15] })],
   leaf: (n) => Array.from({ length: Math.min(n, 4) }, (_, i) => createPalmLeaf([-0.5 + i * 0.07, 0.08 + i * 0.05, (i - 1.5) * 0.12], (i - 1.5) * 0.45)),
+  axe: () => [meshy("axe", { at: [0, 0.09, -0.4], rotate: [Math.PI / 2, 0, 0], scale: 0.86 })], hammer: () => [meshy("hammer", { at: [0, 0.14, 0], scale: 0.62 })], sledge: () => [meshy("hammer", { at: [0, 0.2, 0], scale: 1.05 })],
+  knife: () => [meshy("knife", { at: [0, 0.06, 0], rotate: [Math.PI / 2, 0, 0], scale: 0.56 })], spear: () => [meshy("spear", { at: [0, 0.08, -1.2], rotate: [Math.PI / 2, 0, 0], scale: [2, 2.45, 2] })], torch: () => [meshy("torch", { at: [0, 0.08, -0.42], rotate: [Math.PI / 2, 0, 0], scale: 0.85 })],
   stick: (n) => rods(Math.min(n, 5), 0.8, 0.03, palette.trunk), branch: (n) => rods(Math.min(n, 3), 1.1, 0.045, palette.trunkDark), bamboo: () => rods(5, 1.2, 0.04, palette.bamboo), reed: () => rods(6, 1, 0.025, palette.reed),
   wood: (n) => rods(Math.min(n, 3), 1.2, 0.12, palette.trunk), hardwood: (n) => rods(Math.min(n, 3), 1.2, 0.12, palette.trunkDark), plank: () => [0, 1, 2].map((i) => part(new BoxGeometry(0.26, 0.05, 1.2), palette.trunk, { at: [i % 2 * 0.05, 0.03 + i * 0.055, 0] })),
-  stone: (n) => lumps(palette.rock, 0.13, Math.min(n, 3)), clay: () => lumps(palette.trunk, 0.16), coconut: (n) => Array.from({ length: Math.min(n, 3) }, (_, i) => meshy("nut", { at: [Math.sin(i * 2.1) * 0.17, 0.14, Math.cos(i * 2.1) * 0.17], rotate: [1.2, i * 2, 0], scale: 0.4 })), obsidian: (n) => lumps(palette.obsidianLight, 0.14, Math.min(n, 3)), charcoal: (n) => lumps(palette.rockDark, 0.09, Math.min(n, 4)), scrap: (n) => lumps(palette.iron, 0.12, Math.min(n, 4)),
+  stone: (n) => Array.from({ length: Math.min(n, 3) }, (_, i) => meshy(i % 2 ? "stoneA" : "stoneB", { at: [Math.sin(i * 2.1) * 0.16, 0, Math.cos(i * 2.1) * 0.16], rotate: [0, i * 2, 0], scale: 0.28 })), clay: () => lumps(palette.trunk, 0.16), coconut: (n) => Array.from({ length: Math.min(n, 3) }, (_, i) => meshy("nut", { at: [Math.sin(i * 2.1) * 0.17, 0.14, Math.cos(i * 2.1) * 0.17], rotate: [1.2, i * 2, 0], scale: 0.4 })), obsidian: (n) => lumps(palette.obsidianLight, 0.14, Math.min(n, 3)), charcoal: (n) => lumps(palette.rockDark, 0.09, Math.min(n, 4)), scrap: (n) => lumps(palette.iron, 0.12, Math.min(n, 4)),
 };
 
 /** Pociski w locie, te leżące na ziemi i lina harpuna. Leżące są jedną siatką. */

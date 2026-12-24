@@ -135,7 +135,7 @@ export interface FieldView {
   toWorld(x: number, y: number): Point;
   setTarget(item: FieldItem | null): void;
   /** Postać pracuje zwrócona do miejsca: rąbie albo robi coś rękami. Null kończy pracę. */
-  setWork(work: { at: Point; chopping: boolean } | null, player?: Point): void;
+  setWork(work: { at: Point; chopping: boolean | "hammer" } | null, player?: Point): void;
   /** Przewraca ścięte drzewo i spełnia obietnicę, gdy upadnie. */
   fell(item: FieldItem, player: Point): Promise<void>;
   /** Cios w stronę punktu. */
@@ -274,7 +274,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
 
   const camera = new PerspectiveCamera(58, 1, 0.3, 5200);
   let yaw = 0, pitch = 0.24, eyeLine = 1.62, crouched = false, stride = 0, reach = DISTANCE;
-  let work: { chopping: boolean; time: number } | null = null, asleep = false;
+  let work: { chopping: boolean | "hammer"; time: number } | null = null, asleep = false;
   let falling: { item: FieldItem; time: number; tree: Mesh; axis: Vector3; done: () => void } | null = null;
   const drawn = { x: Infinity, z: 0, yaw: 0 }, shaded = { x: Infinity, z: 0, minute: 0 };
   /** Widok z oczu: włączony przez gracza, w tej klatce, kąt, w który obraca się praca albo cios, i wstawanie po przebudzeniu od 0 do 1. */
@@ -293,7 +293,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   const stepWork = (dt: number) => {
     if (work) {
       work.time += dt;
-      if (work.chopping) castaway.swing((work.time % CHOP_SECONDS) / CHOP_SECONDS);
+      if (work.chopping) castaway.swing((work.time % CHOP_SECONDS) / CHOP_SECONDS, work.chopping === "hammer");
       else castaway.tinker(work.time);
     }
     if (!falling) return;

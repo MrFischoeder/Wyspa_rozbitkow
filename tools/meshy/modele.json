@@ -15,5 +15,10 @@
   "stoneA": {"file": "skalaB", "triangles": 16, "size": ["x", 1]},
   "stoneB": {"file": "glaz1", "triangles": 20, "size": ["x", 1]},
   "tuft": {"file": "glaz1", "triangles": 12, "size": ["x", 1], "base": "center", "tint": [0.72, 1.28, 0.75]},
-  "basaltLow": {"file": "glaz3", "triangles": 16, "size": ["y", 1], "tint": [1.7, 1.75, 1.8]}
+  "basaltLow": {"file": "glaz3", "triangles": 16, "size": ["y", 1], "tint": [1.7, 1.75, 1.8]},
+  "knife": {"file": "noz", "triangles": 70, "size": ["x", 1], "base": "center"},
+  "axe": {"file": "siekiera", "triangles": 100, "size": ["y", 1]},
+  "hammer": {"file": "mlotek", "triangles": 100, "size": ["x", 1], "base": "center"},
+  "spear": {"file": "wlocznia", "triangles": 70, "size": ["y", 1]},
+  "torch": {"file": "pochodnia", "triangles": 90, "size": ["y", 1]}
 }

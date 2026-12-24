@@ -608,7 +608,7 @@ function start(): void {
     done(finished);
   };
   /** Postać pracuje przez kilka sekund, a wynik przychodzi na końcu. Null oznacza, że nic z tego nie wyszło. */
-  async function toil(text: string, effort: number, run: () => TurnResult, at: Point, chopping = false): Promise<TurnResult | null> {
+  async function toil(text: string, effort: number, run: () => TurnResult, at: Point, chopping: boolean | "hammer" = false): Promise<TurnResult | null> {
     const first = run();
     if (problemOf(first)) { apply(first); return null; }
     // Otwarte okno zatrzymuje czas, a pracę ma być widać.
@@ -724,7 +724,7 @@ function start(): void {
 
   async function build(text: string, effort: number, run: () => TurnResult, at?: Point): Promise<void> {
     if (busy) return;
-    const way = inFront(), result = await toil(`${text}…`, effort, run, at ?? { x: player.x + way.x, z: player.z + way.z }, true);
+    const way = inFront(), result = await toil(`${text}…`, effort, run, at ?? { x: player.x + way.x, z: player.z + way.z }, "hammer");
     if (!result) return;
     apply(result);
     showCamp();
@@ -806,7 +806,7 @@ function start(): void {
   }
   /** Przywiązuje segment masztu do tratwy obok. */
   async function tie(): Promise<void> {
-    const result = await toil("Wiążesz linę…", TOW.work, () => hitch(state), boatNearby(state)?.boat ?? player, true);
+    const result = await toil("Wiążesz linę…", TOW.work, () => hitch(state), boatNearby(state)?.boat ?? player);
     if (result && apply(result)) showCamp();
   }
   /** Oddaje Serce Góry kraterowi, przy którym stoi gracz. */
@@ -828,7 +828,7 @@ function start(): void {
     const spot = mainland.walker.storeSpot(player, inFront(), stores.girder.size);
     panel.close();
     if (!spot) return hud.say("Za ciasno. Stań tak, żeby przed tobą było wolne miejsce.");
-    const result = await toil("Odwiązujesz linę…", TOW.work, () => unhitch(state, { x: spot.x, z: spot.z, turn: Math.atan2(spot.x - player.x, spot.z - player.z) }), spot, true);
+    const result = await toil("Odwiązujesz linę…", TOW.work, () => unhitch(state, { x: spot.x, z: spot.z, turn: Math.atan2(spot.x - player.x, spot.z - player.z) }), spot);
     if (result && apply(result)) showCamp();
   }
   async function putToSea(): Promise<void> {
