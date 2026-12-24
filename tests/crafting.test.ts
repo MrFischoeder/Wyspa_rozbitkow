@@ -2,7 +2,8 @@ import { creatures } from "../src/game/data/creatures";
 import { isTrap, preys, traps } from "../src/game/data/traps";
 import { describe, expect, it } from "vitest";
 import { consume, craft, gather } from "../src/game/actions";
-import { AT_ONCE, inBulk, mostTimes, planCraft } from "../src/game/crafting";
+import { AT_ONCE, inBulk, mostTimes, ownedNow, planCraft } from "../src/game/crafting";
+import { countOwned } from "../src/game/effects";
 import { START } from "../src/game/data/balance";
 import { items, type ItemId } from "../src/game/data/items";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
@@ -134,4 +135,18 @@ describe("zużywanie się narzędzi", () => {
     const { state } = buildRaft(game({ inventory: materials, ...raft, stores: [{ kind: "chest", items: [slot("hammer")], zone: 0, x: 2, z: 0, turn: 0 }] }));
     expect(state.stores[0]!.items).toEqual([slot("hammer", 1, 4 * items.hammer.wear!.craft!)]);
   });
+});
+
+it("setki pełnych skrzyń obok liczą się raz, a zapas zgadza się po każdej zmianie", () => {
+  const at = { x: 0, z: 0 }, state = game({ position: at, stores: Array.from({ length: 300 }, () => ({ kind: "chest" as const, zone: 0, ...at, turn: 0, items: [{ id: "fiber" as const, quantity: 1 }] })) });
+  let reads = 0;
+  const watched = { ...state, get stores() { reads++; return state.stores; } };
+  for (const id of ["twine", "rope", "knife", "axe"] as const) planCraft(watched, id);
+  const once = reads;
+  for (let i = 0; i < 50; i++) planCraft(watched, "twine");
+  expect(reads - once).toBeLessThanOrEqual(50 * 2);
+  expect(planCraft(state, "twine", 100).missing).toEqual({});
+  expect(planCraft(state, "twine", 101).missing).toEqual({ fiber: 3 });
+  for (const id of ["fiber", "stone"] as const) expect(ownedNow(state, id)).toBe(countOwned(state, id));
+  expect(planCraft({ ...state, stores: [] }, "twine").missing).toEqual({ fiber: 3 });
 });

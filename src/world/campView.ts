@@ -1,6 +1,6 @@
-import { type BufferGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PointLight } from "three";
+import { BoxGeometry, type BufferGeometry, Color, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PointLight, Vector3 } from "three";
 import type { BuildingId } from "../game/data/recipes";
-import type { GameState, Place, Position } from "../game/state";
+import type { GameState, Place, Position, Store } from "../game/state";
 import { createRaft } from "../models/boats";
 import { stageOf } from "../game/growth";
 import { sourceFor } from "../game/power";
@@ -11,7 +11,7 @@ import { isSet } from "../game/trapping";
 import type { TrapState } from "../game/state";
 import { createBuoy, createTrap, SUNK, trapModels, type TrapLook } from "../models/traps";
 import { storeModels } from "../models/stores";
-import { merge } from "../models/mesh";
+import { merge, part } from "../models/mesh";
 import { createPier } from "../models/pier";
 import { createCampfire, createFlames, createShelter } from "../models/camp";
 import type { Ground } from "./field";
@@ -38,6 +38,22 @@ export interface CampView {
 export const lookOf = ({ prey, left, bait }: TrapState): TrapLook => prey ?? (left <= 0 ? "broken" : bait ? "baited" : "set");
 const buildingModels: Record<BuildingId, () => BufferGeometry> = { shelter: createShelter, campfire: createCampfire, pier: createPier, ...stationModels, ...trapModels, ...defenceModels };
 
+/** Tyle najbliższych pojemników rysuje się dokładnie. */
+const CLOSE = 90;
+/** Pudełko w miejsce dalekiego pojemnika: ta sama wielkość i główny kolor. */
+function crateOf(shape: BufferGeometry): BufferGeometry {
+  shape.computeBoundingBox();
+  const { min, max } = shape.boundingBox!, colors = shape.getAttribute("color"), points = shape.getAttribute("position"), areas = new Map<number, number>(), [a, b, c] = [new Vector3(), new Vector3(), new Vector3()], color = new Color();
+  // Liczy się kolor, który zajmuje najwięcej miejsca, bo średnia z desek i okuć jest bura.
+  for (let i = 0; i < points.count; i += 3) {
+    a.fromBufferAttribute(points, i); b.fromBufferAttribute(points, i + 1); c.fromBufferAttribute(points, i + 2);
+    const hex = color.fromBufferAttribute(colors, i).getHex();
+    areas.set(hex, (areas.get(hex) ?? 0) + b.sub(a).cross(c.sub(a)).length());
+  }
+  const main = [...areas].reduce((most, one) => (one[1] > most[1] ? one : most))[0];
+  return part(new BoxGeometry(max.x - min.x, max.y - min.y, max.z - min.z), main, { at: [(min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2] });
+}
+
 export function createCampView(hearths: readonly { x: number; y: number; z: number }[] = []): CampView {
   const object = new Group(), standing = new Group();
   const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true }), glow = new MeshBasicMaterial({ vertexColors: true });
@@ -56,8 +72,29 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
   const steady = hearths.map(({ x, y, z }) => { const spot = new Object3D(); spot.position.set(x, y, z); return spot; });
   /** Siatki łodzi zależą od gry, więc powstają na nowo przy każdej zmianie. */
   const hulls: BufferGeometry[] = [];
-  let stored: { geometry: BufferGeometry; ground: number } | null = null;
+  /** Wszystkie pojemniki to dwie siatki: najbliższe `CLOSE` dokładne, a reszta jako zwykłe pudełka, żeby setki skrzyń nie spowalniały gry. */
+  let boxed: { stores: (Store & { y: number })[]; at: Point | null } = { stores: [], at: null }, piles: { mesh: Mesh; ground: number }[] = [], above = true;
+  const fillStores = (player: Point) => {
+    for (const { mesh } of piles) { standing.remove(mesh); mesh.geometry.dispose(); }
+    piles = [];
+    boxed.at = { x: player.x, z: player.z };
+    const away = ({ x, z }: Point) => Math.hypot(x - player.x, z - player.z), sorted = [...boxed.stores].sort((a, b) => away(a) - away(b));
+    for (const [list, fine] of [[sorted.slice(0, CLOSE), true], [sorted.slice(CLOSE), false]] as const) {
+      if (!list.length) continue;
+      // Te z piętra są na końcu, więc wystarczy ich nie dorysować.
+      const parts = [...list].sort((a, b) => (a.level ?? 0) - (b.level ?? 0)).map((store) => ({ level: store.level ?? 0, shape: (fine ? boxes : crude)[store.kind].clone().rotateY(store.turn).translate(store.x, store.y, store.z) }));
+      const size = (some: typeof parts) => some.reduce((sum, { shape }) => sum + (shape.index?.count ?? shape.getAttribute("position").count), 0);
+      const mesh = new Mesh(merge(parts.map(({ shape }) => shape)), material), ground = size(parts.filter(({ level }) => level === 0));
+      for (const { shape } of parts) shape.dispose();
+      mesh.castShadow = fine;
+      mesh.receiveShadow = true;
+      if (!above) mesh.geometry.setDrawRange(0, ground);
+      piles.push({ mesh, ground });
+      standing.add(mesh);
+    }
+  };
   const shapes: Partial<Record<BuildingId, BufferGeometry>> = {}, rows: Record<string, BufferGeometry> = {}, boxes = { basket: storeModels.basket(), chest: storeModels.chest(), strongChest: storeModels.strongChest(), bunk: storeModels.bunk(), girder: storeModels.girder(), cellar: storeModels.cellar(), bundle: storeModels.bundle(), woodBarrel: storeModels.woodBarrel(), metalBarrel: storeModels.metalBarrel(), granary: storeModels.granary(), woodshed: storeModels.woodshed() };
+  const crude = Object.fromEntries(Object.entries(boxes).map(([kind, shape]) => [kind, crateOf(shape)])) as typeof boxes;
 
   const put = (geometry: BufferGeometry, place: Place, field: Ground, look: MeshLambertMaterial | MeshBasicMaterial = material) => {
     const mesh = new Mesh(geometry, look);
@@ -71,9 +108,14 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
     object,
     reveal(on) { standing.visible = buoys.visible = on; },
     light,
-    upstairs(visible) { stored?.geometry.setDrawRange(0, visible ? Infinity : stored.ground); },
+    upstairs(visible) {
+      above = visible;
+      for (const { mesh, ground } of piles) mesh.geometry.setDrawRange(0, visible ? Infinity : ground);
+    },
     show(field, state, footing) {
-      stored = null;
+      for (const { mesh } of piles) mesh.geometry.dispose();
+      piles = [];
+      boxed = { stores: [], at: null };
       standing.clear();
       for (const old of hulls.splice(0)) old.dispose();
       fires = [];
@@ -101,16 +143,8 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
         hulls.push(geometry);
         standing.add(mesh);
       }
-      // Wszystkie pojemniki to jedna siatka. Te z piętra są na końcu, więc wystarczy ich nie dorysować.
-      if (state.stores.length > 0) {
-        const parts = [...state.stores].sort((a, b) => (a.level ?? 0) - (b.level ?? 0)).map((store) => ({ level: store.level ?? 0, shape: boxes[store.kind].clone().rotateY(store.turn).translate(store.x, Math.max(0, footing(store)), store.z) }));
-        const size = (list: typeof parts) => list.reduce((sum, { shape }) => sum + (shape.index?.count ?? shape.getAttribute("position").count), 0);
-        const geometry = merge(parts.map(({ shape }) => shape)), mesh = new Mesh(geometry, material);
-        mesh.castShadow = mesh.receiveShadow = true;
-        hulls.push(geometry);
-        standing.add(mesh);
-        stored = { geometry, ground: size(parts.filter(({ level }) => level === 0)) };
-      }
+      // Pojemniki dorysuje `update`, gdy wiadomo, które są blisko gracza.
+      boxed = { stores: state.stores.map((store) => ({ ...store, y: Math.max(0, footing(store)) })), at: null };
       for (const [index, raft] of state.boats.entries()) {
         if (index === state.sailing) continue;
         const geometry = createRaft(raft, true), mesh = put(geometry, raft, field), { y, pitch, roll } = lie(field, raft.plan, raft);
@@ -120,6 +154,7 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
       }
     },
     update(now, darkness, player, still) {
+      if (boxed.stores.length && (!boxed.at || (boxed.stores.length > CLOSE && Math.hypot(boxed.at.x - player.x, boxed.at.z - player.z) > 6))) fillStores(player);
       const distance = (fire: Object3D) => Math.hypot(fire.position.x - player.x, fire.position.z - player.z);
       for (const [i, { x, z, turn, depth, tugged }] of floats.entries()) {
         const beat = still ? 0 : now * (tugged ? 7 : 1.6) + i * 2, dip = tugged ? Math.max(0, Math.sin(beat)) * 0.14 : 0;

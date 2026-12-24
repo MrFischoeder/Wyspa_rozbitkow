@@ -266,6 +266,11 @@ function start(): void {
     state = { ...state, position: built.at(-1)!, buildings: [...state.buildings, ...built], boats: berth ? [{ ...raft, zone: state.zone, ...berth.place }] : [] };
   }
   // Z &klatka obok stoi klatka na homary ze zdobyczą, a &klatka=pusta czeka na przynętę.
+  if (testing && params.has("skrzynie")) {
+    // Składowisko przed graczem, do sprawdzania, czy setki pojemników nie spowalniają gry.
+    const center = zoneCenter(state.zone), x = center.x + number("x", 0), z = center.z + number("z", 0), ids = (Object.keys(items) as ItemId[]).filter((id) => !items[id].heavy);
+    state = { ...state, stores: Array.from({ length: number("skrzynie", 100) }, (_, i) => ({ kind: "chest" as const, zone: state.zone, x: x + (i % 20) * 1.1 - 10, z: z - 3 - Math.floor(i / 20) * 1.1, turn: 0, items: Array.from({ length: 12 }, (_, j) => ({ id: ids[(i * 7 + j) % ids.length]!, quantity: 1 })) })) };
+  }
   if (testing && params.has("klatka") && state.position) {
     const from = state.position, out = seaward(sea, from), spot = wetSpot(isles, from, { x: Math.sin(out), z: Math.cos(out) }, TRAPPING.depth, SIZE.cage, []);
     if (spot) state = { ...state, position: { x: spot.x + Math.sin(out + Math.PI) * 1.9, z: spot.z + Math.cos(out + Math.PI) * 1.9 }, buildings: [...state.buildings, { id: "cage", zone: state.zone, ...spot, turn: 0, trap: params.get("klatka") === "pusta" ? { left: 5 } : { left: 5, prey: "lobster", since: state.day } }] };

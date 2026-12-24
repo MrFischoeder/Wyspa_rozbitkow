@@ -3,7 +3,7 @@ import { items, type ItemId } from "./data/items";
 import { recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { needsList, type Needs } from "./parts";
 import type { GameState } from "./state";
-import { atStation, countOwned, hasTool } from "./effects";
+import { atStation, containersNearby, countOwned, hasTool } from "./effects";
 
 // Wytwarzanie razem z półproduktami: kto chce siekierę, a ma same włókna, ten nie musi osobno zlecać sznurka i liny.
 
@@ -71,13 +71,29 @@ function make(draft: Draft, id: RecipeId, times: number, around: Around, set?: n
   return best;
 }
 
-const aroundPlayer = (state: GameState): Around => ({ owned: (id) => countOwned(state, id), tool: (id) => hasTool(state, id), near: (id) => atStation(state, id) });
-const planFrom = (state: GameState, draft: Draft, { owned }: Around): CraftPlan => {
+/** Zapasy obok gracza policzone raz na stan gry, bo księga pyta o nie tysiące razy, a skrzyń mogą być setki. Stan nigdy się nie zmienia, tylko powstaje nowy. */
+const counted = new WeakMap<GameState, Map<ItemId, number>>();
+function stockOf(state: GameState): Map<ItemId, number> {
+  let stock = counted.get(state);
+  if (!stock) {
+    stock = new Map();
+    for (const list of [state.inventory, ...containersNearby(state).map((box) => box.items)]) for (const { id, quantity } of list) stock.set(id, (stock.get(id) ?? 0) + quantity);
+    counted.set(state, stock);
+  }
+  return stock;
+}
+/** To samo co `countOwned`, ale z pamięcią. Tylko dla gotowego stanu, nigdy dla tego, który akcja właśnie zmienia. */
+export const ownedNow = (state: GameState, id: ItemId): number => (items[id].heavy ? countOwned(state, id) : stockOf(state).get(id) ?? 0);
+const aroundPlayer = (state: GameState): Around => {
+  const owned = (id: ItemId) => ownedNow(state, id);
+  return { owned, tool: (id) => owned(id) > 0 || hasTool({ ...state, stores: [], boats: [] }, id), near: (id) => atStation(state, id) };
+};
+const planFrom = (draft: Draft, { owned, tool }: Around): CraftPlan => {
   const positive = (list: Iterable<readonly [ItemId, number]>): Needs => Object.fromEntries([...list].filter(([, count]) => count > 0));
   const steps = [...draft.steps].map(([id, times]) => ({ id, times }));
   return {
     steps, missing: draft.missing, spare: positive(draft.made), spent: positive([...draft.stock].map(([id, left]) => [id, owned(id) - left] as const)),
-    tools: [...new Set(steps.flatMap(({ id }) => recipes[id].tools ?? []))].filter((id) => !hasTool(state, id)),
+    tools: [...new Set(steps.flatMap(({ id }) => recipes[id].tools ?? []))].filter((id) => !tool(id)),
     work: steps.reduce((sum, { id, times }) => sum + recipes[id].work * times, 0),
   };
 };
@@ -86,12 +102,12 @@ const empty = (): Draft => ({ stock: new Map(), made: new Map(), steps: new Map(
 /** Jak zrobić tę rzecz z tego, co gracz ma teraz. `set` wybiera zestaw składników, gdy gracz sam je ułożył. */
 export function planCraft(state: GameState, id: RecipeId, times = 1, set?: number): CraftPlan {
   const around = aroundPlayer(state);
-  return planFrom(state, make(empty(), id, times, around, set), around);
+  return planFrom(make(empty(), id, times, around, set), around);
 }
 /** Jak zebrać podane materiały, na przykład na części tratwy. */
 export function planNeeds(state: GameState, needs: Needs): CraftPlan {
   const around = aroundPlayer(state);
-  return planFrom(state, needsList(needs).reduce((draft, [id, count]) => take(draft, id, count, around), empty()), around);
+  return planFrom(needsList(needs).reduce((draft, [id, count]) => take(draft, id, count, around), empty()), around);
 }
 /** Ile razy naraz da się to zrobić, najwyżej `limit`. */
 export function mostTimes(state: GameState, id: RecipeId, limit: number): number {

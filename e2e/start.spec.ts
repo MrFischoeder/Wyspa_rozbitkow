@@ -19,7 +19,7 @@ import { crownOf, findsOn, hangingOn } from "../src/world/finds";
 import { APOTHEM } from "../src/world/hex";
 import { createWalker } from "../src/world/walker";
 import { createOcean, launchPoint, seaward } from "../src/world/ocean";
-import { mooring, pierEnds, pierSpot } from "../src/world/pier";
+import { PIER, mooring, pierEnds, pierSpot } from "../src/world/pier";
 import { createUnderwater } from "../src/world/underwater";
 import { spawnInside } from "../src/world/creatures";
 import { doorwaysOf, interiorBelow } from "../src/world/doors";
@@ -1260,7 +1260,8 @@ test("po pomoście chodzi się nad wodą, a tratwa odbija od niego i cumuje z po
   await expect(page.getByRole("heading", { name: "Otwarte morze" })).toBeHidden({ timeout: 40_000 });
   await expect(page.locator("body")).toHaveAttribute("data-swimming", "false");
   const [x, z] = (await page.locator("body").getAttribute("data-pos"))!.split(",").map(Number);
-  expect(Math.hypot(x! - berth.ashore.x, z! - berth.ashore.z)).toBeLessThan(3);
+  // Tratwa w tym czasie dryfuje, więc może zacumować przy sąsiednim odcinku.
+  expect(Math.hypot(x! - berth.ashore.x, z! - berth.ashore.z)).toBeLessThan(PIER.span + 1);
   expect(errors).toEqual([]);
 });
 
