@@ -1,4 +1,4 @@
-import { canKindle, fireSource, KINDLE, lightTorch } from "./game/fire";
+import { canKindle, fireSource, isCold, KINDLE, kindlingOf, lightHearth, lightTorch, tooWet } from "./game/fire";
 import { carcassIds, HIDES, isCarcass } from "./game/data/carcasses";
 import { dress, hangable, hangHides, takeHides } from "./game/hides";
 import { isDry as isCured } from "./game/rot";
@@ -42,7 +42,7 @@ import { needsList, type Needs } from "./game/parts";
 import { buildHouse, changePlan, demolishHouse, houseCost, houseNearby, missingPieces, nextPieces, placeHouse, refit } from "./game/house";
 import { cellCenter, edgeParts, levelNames, materialOf, fromPlan, toPlan, piecesOf, pieceType, STOREY, wallsOf } from "./game/plan";
 import { newGame, placeKey, type Building, type GameState, type HousePlan, type Place, type Position, type Raft, type RaftPlan, type Store } from "./game/state";
-import { containersNearby, countItem, countOwned, hasTool, wornPack, hasLight, houseCover, isHearth, isNight, jobSeconds, fullness, waterRoom, type Rejection, type TurnResult } from "./game/turn";
+import { containersNearby, countItem, countOwned, hasTool, wornPack, hasLight, houseCover, burns, isNight, jobSeconds, fullness, waterRoom, type Rejection, type TurnResult } from "./game/turn";
 import { outlineIsland } from "./world/outline";
 import { carve } from "./ui/carving";
 import { createChart } from "./ui/chart";
@@ -683,6 +683,12 @@ function start(): void {
     done(finished);
   };
   /** Którym narzędziem postać macha przy zbieraniu, a którym przy wytwarzaniu. Null to praca rękami. */
+  const isGatherable = (kind: string): kind is NodeKind => Object.hasOwn(gatherNodes, kind);
+  /** Czy na tę rzecz nie ma teraz czym pracować. Nóż zastępuje raz ostrze z muszli. */
+  const lacksTool = (kind: NodeKind): boolean => {
+    const { needs, orNeeds } = gatherNodes[kind], has = (id: ItemId) => countItem(state, id) > 0;
+    return needs !== undefined && !has(needs) && !(orNeeds && has(orNeeds)) && !(needs === "knife" && has("shellBlade"));
+  };
   const jobAt = (kind: NodeKind): Job | null => {
     const { needs: tool, orNeeds: other } = gatherNodes[kind], used = tool && countItem(state, tool) === 0 && other ? other : tool;
     return isTree(kind) ? "axe" : used && isJob(used) && used !== "axe" ? used : null;
@@ -758,6 +764,11 @@ function start(): void {
   async function tend(text: string, effort: number, index: number, run: () => TurnResult): Promise<void> {
     if (busy) return;
     const result = await toil(`${text}…`, effort, run, state.buildings[index]!);
+    if (result && apply(result)) showCamp();
+  }
+  async function kindleHearth(index: number): Promise<void> {
+    if (busy) return;
+    const source = fireSource(state), result = await toil(source === "sticks" ? "Pocierasz patyki…" : "Rozpalasz ogień…", source ? KINDLE.work[source] : 0, () => lightHearth(state, index), state.buildings[index]!, source === "sticks" ? "drill" : null);
     if (result && apply(result)) showCamp();
   }
   /** Pułapki morskie wyciąga się z wody: klatkę na linie, a sieć rękami. */
@@ -1471,7 +1482,7 @@ function start(): void {
     document.body.classList.add("fishing");
     element("stove").hidden = false;
     hud.setNotice("");
-    const fire = state.buildings.filter(({ id }) => isHearth(id)).sort((a, b) => distanceTo(a) - distanceTo(b))[0];
+    const fire = state.buildings.filter(burns).sort((a, b) => distanceTo(a) - distanceTo(b))[0];
     if (fire) view.lookAt(player, fire);
     showCooking();
   }
@@ -1835,7 +1846,7 @@ function start(): void {
     });
     const joining = herd === wildlife ? crew.spawns(state) : [];
     if (joining.length) wildlife.add(joining);
-    const lit = isNight(state) && hasLight(state), havens = [...state.buildings.filter(({ id }) => isHearth(id)).map(({ x, z }) => ({ x, z, reach: HAVEN })), ...state.buildings.filter((one) => isLit(state, one)).map(({ x, z }) => ({ x, z, reach: CAMP_RANGE })), ...state.dropped.filter(({ burns, site }) => burns && site === null).map(({ x, z }) => ({ x, z, reach: SHOOTING.scares }))];
+    const lit = isNight(state) && hasLight(state), havens = [...state.buildings.filter(burns).map(({ x, z }) => ({ x, z, reach: HAVEN })), ...state.buildings.filter((one) => isLit(state, one)).map(({ x, z }) => ({ x, z, reach: CAMP_RANGE })), ...state.dropped.filter(({ burns, site }) => burns && site === null).map(({ x, z }) => ({ x, z, reach: SHOOTING.scares }))];
     const bites = herd.update(dt, {
       player, caution: lit && herd === wildlife ? 0.6 : 1,
       folk: (one, step) => (one.spawn.raider !== undefined || one.spawn.runner !== undefined ? (raiders.guide(one, step, { state, player, prey: state.sailing === null && !state.swimming && state.site === null && state.status === "playing" }), true) : one.spawn.base ? (crew.guide(one, step, state, player), true) : folk.guide(one, step, {
@@ -2202,6 +2213,9 @@ function start(): void {
     if (byLadder && ladder.away < 0.75) return byLadder;
     const tower = towerJob();
     if (tower) return tower;
+    // Ułożone ognisko czeka na podpałkę i ogień.
+    const cold = state.buildings.findIndex((o) => isCold(o) && distanceTo(o) <= SIZE[o.id] + AT_HAND);
+    if (cold >= 0) { const under = kindlingOf(state); return { verb: "Rozpal", detail: !under ? "Potrzebna podpałka" : fireSource(state) ? `Podpałka: ${items[under].name.toLowerCase()}` : tooWet(state) ? "Patyki są za mokre" : "Potrzebne 2 patyki", run: () => void kindleHearth(cold) }; }
     const box = containersNearby(state).find(({ ref }) => {
       const store = ref.kind === "store" ? state.stores[ref.index]! : null;
       return store && stores[store.kind].slots > 0 && (store.level ?? 0) === (player.level ?? 0) && distanceTo(store) < stores[store.kind].size + OPENING;
@@ -2231,7 +2245,7 @@ function start(): void {
     if (barrel >= 0) return { verb: waterRoom(state) ? "Nabierz" : "Pij", detail: `Deszczówka ${state.buildings[barrel]!.water}/${COLLECTOR.holds}`, run: () => void tend(waterRoom(state) ? "Nabierasz wodę" : "Pijesz", WORK.drink, barrel, () => drawWater(state, barrel)) };
     const well = state.buildings.findIndex((o) => o.id === "well" && distanceTo(o) <= SIZE.well + OPENING);
     if (well >= 0) return { verb: "Pij", detail: `Studnia ${state.buildings[well]!.water ?? 0}/${WELL.holds}`, run: () => void tend("Pijesz", WORK.drink, well, () => drinkFromWell(state, well)) };
-    const fire = state.buildings.find((o) => isHearth(o.id) && distanceTo(o) <= SIZE[o.id] + AT_HAND);
+    const fire = state.buildings.find((o) => burns(o) && distanceTo(o) <= SIZE[o.id] + AT_HAND);
     if (fire && canCook(state)) return { verb: "Ugotuj", detail: "Wybierz składniki", run: () => panel.open("cook") };
     const near = boatNearby(state);
     if (!near || distanceTo(near.boat) > CAMP_RANGE - 0.5) return null;
@@ -2368,7 +2382,7 @@ function start(): void {
       return hud.setNotice(shoreward ? "Idź przed siebie, aż cała tratwa będzie na wodzie." : "Idź przodem, żeby pchać, albo tyłem, żeby ciągnąć.");
     }
     const laid = state.carrying ? -1 : laidNear(state, world.walker.footing(player));
-    target = laid >= 0 || state.carrying ? null : world.walker.nearest(player);
+    target = laid >= 0 || state.carrying ? null : world.walker.nearest(player, (kind) => !(isGatherable(kind) && lacksTool(kind)));
     // Zdobycz w pułapce jest ważniejsza niż ławica, która pływa obok.
     if (target?.kind === "fish" && state.buildings.some((one) => one.trap?.prey && distanceTo(one) < SIZE[one.id] + OPENING)) target = null;
     foe = herd?.foe(player, lungeOf(state.hand)) ?? null;
@@ -2383,8 +2397,8 @@ function start(): void {
     if (foe) hud.setAction({ verb: ready ? "Mocny cios" : unaware(foe) ? "Zaskocz" : "Uderz", detail: `${creatures[foe.spawn.kind].name} ❤️ ${vigor(state, beastOf(foe))}%` });
     else if (target?.kind === "water") hud.setAction({ verb: "Pij", detail: "Słodka woda" });
     else if (target) {
-      const { action: verb, name, work: effort, needs: tool, orNeeds: orTool } = gatherNodes[target.kind as NodeKind];
-      hud.setAction({ verb, detail: tool && countItem(state, tool) === 0 && !(orTool && countItem(state, orTool) > 0) ? `${name} · ${tool === "axe" || tool === "shovel" ? "potrzebna" : tool === "pliers" ? "potrzebne" : "potrzebny"} ${items[tool].name.toLowerCase()}` : timed(name, effort) });
+      const { action: verb, name, work: effort, needs: tool } = gatherNodes[target.kind as NodeKind];
+      hud.setAction({ verb, detail: tool && lacksTool(target.kind as NodeKind) ? `${name} · ${tool === "axe" || tool === "shovel" ? "potrzebna" : tool === "pliers" ? "potrzebne" : "potrzebny"} ${items[tool].name.toLowerCase()}` : timed(name, effort) });
     } else if (job) hud.setAction(job);
     else hud.setAction(null);
     const inside = world.field.place === "site" ? world.field : null;

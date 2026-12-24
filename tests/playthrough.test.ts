@@ -1,4 +1,4 @@
-import { canKindle, fireSource, lightTorch } from "../src/game/fire";
+import { canKindle, fireSource, isCold, kindlingOf, lightHearth, lightTorch } from "../src/game/fire";
 import { describe, expect, it } from "vitest";
 import { consume, craft, drink, drop, enterSite, enterWater, enterZone, gather, hold, leaveSite, paddle, stepOn, wait, walk } from "../src/game/actions";
 import { CLOCK, PER_HOUR, WORK, SLOTS, STAMINA } from "../src/game/data/balance";
@@ -160,6 +160,12 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
   if (!goals.includes("axe") && (missing("tar") > 0 || missing("sailcloth") > 0) && has("torch") < 3 && (has("flashlight") === 0 || (state.charge < 200 && has("battery") === 0))) goals.push("torch");
   if (wantsCamp && !afloat && !state.buildings.some((b) => b.id === "shelter")) goals.push("shelter");
   if (wantsCamp && !afloat && !state.buildings.some((b) => b.id === "campfire")) goals.push("campfire");
+  // Ułożone ognisko trzeba jeszcze rozpalić: na podpałkę bot struga patyk.
+  const cold = state.buildings.findIndex((b) => isCold(b) && isNear(state, b));
+  if (cold >= 0 && has("knife")) {
+    const lit = kindlingOf(state) ? toil(lightHearth(state, cold), 30) : toil(craft(state, "carveStick"), 12);
+    if (!rejection(lit)) return lit;
+  }
   for (const goal of goals) {
     const result = toil(craft(state, goal), planCraft(state, goal).work);
     if (!rejection(result)) return result;
@@ -302,7 +308,7 @@ describe("ile jedzenia daje wyspa", () => {
     if (!regrowDays || !items[gives[0]!].restores?.hunger) return sum;
     const id = gives[0]! === "fish" ? "cookedFish" : gives[0]!;
     return sum + ((min + max) / 2) * items[id].restores!.hunger! / regrowDays;
-  }, findsOn(isles, zone, fixed[zone]!, { storms: 0, day: 1 + NUTS.days }).length * items.coconut.restores!.hunger! / NUTS.days);
+  }, findsOn(isles, zone, fixed[zone]!, { storms: 0, day: 1 + NUTS.days }).filter(({ kind }) => kind === "coconut").length * items.coconut.restores!.hunger! / NUTS.days);
   const daily = (PER_HOUR.light.hunger * (CLOCK.dusk - CLOCK.dawn) + PER_HOUR.sleep.hunger * (24 * 60 - CLOCK.dusk + CLOCK.dawn)) / 60;
   it("jeden heks nie wyżywi gracza, trzeba wędrować", () => {
     for (let zone = 0; zone < zones.length; zone++) {

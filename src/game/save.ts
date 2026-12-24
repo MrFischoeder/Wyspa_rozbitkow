@@ -1,3 +1,4 @@
+import { isHearth } from "./effects";
 import { milestoneIds, type MilestoneId } from "./data/milestones";
 import { AILMENTS, COLLECTOR, DIVE, ERUPTION, LIGHT, MAX_STAT, POWER, SEA, VOYAGE } from "./data/balance";
 import { WELL } from "./data/crops";
@@ -27,7 +28,7 @@ import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft,
 import { FINDS, isRoamer, ROCKS, SPROUTS } from "./tides";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 58;
+export const SAVE_VERSION = 59;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -386,7 +387,7 @@ function isPlayableState(value: unknown): value is GameState {
     isRecord(value.shotWear) && Object.entries(value.shotWear).every(([id, used]) => isInt(used, 0, (shooterFor(id as ItemId)?.shooter.uses ?? 0) - 1)) &&
     isInt(value.sprouted, 0) && Array.isArray(value.sprouts) && value.sprouts.length <= SPROUTS.ids && value.sprouts.every((one) => isRecord(one) && isZone(one.zone) && isInt(one.id, FINDS.sprouts, FINDS.sprouts + SPROUTS.ids - 1) && isRoamer(one.kind)) &&
     Array.isArray(boats) && boats.every(isRaft) &&
-    Array.isArray(buildings) && buildings.every((b) => isPlace(b) && isRecord(b) && typeof b.id === "string" && Object.hasOwn(buildingTypes, b.id) && isGoodTrap(b.id, b.trap) && isGoodRack(b.id, b.hides) && (b.hurt === undefined || isInt(b.hurt, 1, 100)) && (b.crop === undefined || (b.id === "bed" && isGoodCrop(b.crop))) && (b.power === undefined || (b.id === "solar" && isNumber(b.power, 0, POWER.holds))) && (b.water === undefined || (Number.isInteger(b.water) && (b.water as number) >= 0 && (b.water as number) <= (b.id === "well" ? WELL : COLLECTOR).holds))) &&
+    Array.isArray(buildings) && buildings.every((b) => isPlace(b) && isRecord(b) && typeof b.id === "string" && Object.hasOwn(buildingTypes, b.id) && isGoodTrap(b.id, b.trap) && isGoodRack(b.id, b.hides) && (b.cold === undefined || (b.cold === true && isHearth(b.id as "campfire"))) && (b.hurt === undefined || isInt(b.hurt, 1, 100)) && (b.crop === undefined || (b.id === "bed" && isGoodCrop(b.crop))) && (b.power === undefined || (b.id === "solar" && isNumber(b.power, 0, POWER.holds))) && (b.water === undefined || (Number.isInteger(b.water) && (b.water as number) >= 0 && (b.water as number) <= (b.id === "well" ? WELL : COLLECTOR).holds))) &&
     (value.ailments === undefined || (isRecord(value.ailments) && Object.keys(value.ailments).length > 0 && Object.entries(value.ailments).every(([kind, left]) => Object.hasOwn(AILMENTS.lasts, kind) && isNumber(left, 0, 600) && left !== 0))) &&
     (value.hearty === undefined || (isNumber(value.hearty, 0, 600) && value.hearty !== 0)) &&
     Array.isArray(value.journal) && new Set(value.journal).size === value.journal.length && value.journal.every((id) => pageIds.includes(id as PageId)) &&

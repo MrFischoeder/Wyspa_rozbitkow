@@ -144,12 +144,12 @@ describe("crafting", () => {
   });
   it("budowlę stawia się raz i nie zajmuje ona ekwipunku", () => {
     const first = craft(game({ inventory: [{ id: "stick", quantity: 10 }, { id: "stone", quantity: 13 }, { id: "leaf", quantity: 5 }] }), "campfire");
-    expect(first.state.buildings).toEqual([{ id: "campfire", zone: 0, x: 0, z: 0, turn: 0 }]);
+    expect(first.state.buildings).toEqual([{ id: "campfire", zone: 0, x: 0, z: 0, turn: 0, cold: true }]);
     expect(first.state.inventory).toHaveLength(3);
     expect(rejection(craft(first.state, "campfire"))).toBe("alreadyBuilt");
     // Dalej od pierwszego można założyć drugi obóz.
     const second = craft({ ...first.state, position: { x: 50, z: 0 } }, "campfire", { x: 52, z: 1, turn: 2 });
-    expect(second.state.buildings[1]).toEqual({ id: "campfire", zone: 0, x: 52, z: 1, turn: 2 });
+    expect(second.state.buildings[1]).toEqual({ id: "campfire", zone: 0, x: 52, z: 1, turn: 2, cold: true });
   });
   it("rybę gotuje się tylko przy zbudowanym ognisku", () => {
     const inventory = [{ id: "fish" as const, quantity: 1 }];

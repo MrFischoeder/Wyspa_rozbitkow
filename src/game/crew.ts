@@ -5,7 +5,7 @@ import { isMedicine, items, type ItemId } from "./data/items";
 import { recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { isBed, stores } from "./data/stores";
 import { traps } from "./data/traps";
-import { countIn, isHearth, put, roomIn, standsIn, takeFrom, type TurnResult, type Rejection } from "./effects";
+import { burns, countIn, put, roomIn, standsIn, takeFrom, type TurnResult, type Rejection } from "./effects";
 import { isRipe } from "./growth";
 import { coverAt } from "./joining";
 import { knows } from "./milestones";
@@ -183,7 +183,7 @@ const tasks: Record<Trade, Task> = {
     return null;
   },
   cook({ state }, one) {
-    if (!atBase(state).some(({ id }) => isHearth(id))) return "noFire";
+    if (!atBase(state).some(burns)) return "noFire";
     let why: Idle = "nothingToCook";
     for (const id of dishes) {
       const problem = knows(state, id) ? make(state, one, id) : "noMaterials";
@@ -224,7 +224,7 @@ export function crewWorks(turn: TurnResult, from: number, to: number): void {
 export function workplaces(state: Base, { job, order }: Worker): Position[] {
   const here = atBase(state), heart = granaryOf(state), sheds = state.stores.filter((one) => one.kind === "woodshed" && isAtBase(state, one));
   const station: BuildingId | undefined = order && recipes[order].station;
-  const found: readonly Position[] = job === "garden" ? here.filter(({ id }) => id === "bed") : job === "traps" ? atBase(state, CREW.traps).filter(isSet) : job === "cook" ? here.filter(({ id }) => isHearth(id)) : job === "wood" ? sheds
+  const found: readonly Position[] = job === "garden" ? here.filter(({ id }) => id === "bed") : job === "traps" ? atBase(state, CREW.traps).filter(isSet) : job === "cook" ? here.filter(burns) : job === "wood" ? sheds
     : job === "craft" ? (station ? here.filter(({ id }) => id === station) : here.filter(({ id }) => id === "workshop").concat(sheds as never[])) : [];
   return (found.length ? found : heart ? [heart] : []).map(({ x, z }) => ({ x, z }));
 }

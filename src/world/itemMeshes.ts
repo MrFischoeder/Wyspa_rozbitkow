@@ -1,3 +1,4 @@
+import { createDryFrond } from "../models/plants";
 import { createArmourStand, createFirstAidBox, createVestCase } from "../models/armour";
 import { createSack } from "../models/packs";
 import { createCamp, createHeartSafe, createLetter, createOldBook, createReport, createSeismograph, createStationLog, createStoryCase, createTablet } from "../models/story";
@@ -29,7 +30,7 @@ export const NEAR = 55;
 /** Bliżej niż tyle metrów rzecz może rzucać cień w kadr, nawet gdy sama jest poza nim. */
 export const SHADED = 40;
 /** Te są za małe albo za płaskie, żeby ich cień było widać. */
-export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "flowers", "leafPlant", "berryBush", "vent", "resinStump", "treeSnake", "kelp", "coral", "seaFan", "tubeSponge", "seaGrass", "starfish", "urchin", "shell", "stone", "coconut", "snake", "fish", "urn", "crate", "batteryBox", "suitcase", "stickPile", "fiberPlant", "reedBed", "clayPit", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "washedCan", "oilSeep", "wiring", "console", "wreckRadio"]);
+export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "fallenFrond", "flowers", "leafPlant", "berryBush", "vent", "resinStump", "treeSnake", "kelp", "coral", "seaFan", "tubeSponge", "seaGrass", "starfish", "urchin", "shell", "stone", "coconut", "snake", "fish", "urn", "crate", "batteryBox", "suitcase", "stickPile", "fiberPlant", "reedBed", "clayPit", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "washedCan", "oilSeep", "wiring", "console", "wreckRadio"]);
 
 /** Modele powstają dopiero, gdy na mapie jest dana rzecz. */
 export const itemModels: Record<ItemKind, () => Model[]> = {
@@ -59,6 +60,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   coconut: () => [{ near: createCoconut(), range: 60 }],
   berryBush: () => [{ near: createBerryBush({ seed: 14 }), range: 110 }],
   leafPlant: () => [{ near: createLeafPlant({ seed: 15 }), range: 90 }],
+  fallenFrond: () => [{ near: createDryFrond(), range: 70 }],
   stickPile: () => [{ near: createStickPile({ seed: 23 }), range: 80 }],
   fiberPlant: () => [{ near: createFiberPlant({ seed: 24 }), range: 90 }],
   vestCase: () => [{ near: createVestCase(), range: 60 }],

@@ -1,4 +1,4 @@
-import { CircleGeometry, BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry, TorusGeometry } from "three";
+import { CircleGeometry, Color, BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry, TorusGeometry } from "three";
 import { createRng } from "../game/rng";
 import { palette } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
@@ -47,6 +47,12 @@ export function createFallenPalm({ seed }: { seed: number }): BufferGeometry {
     meshy("palmTrunk", { at: [-1.5, 0.2, 0], rotate: [0, 0, -Math.PI / 2 + 0.02], scale: [1.9, 2.7, 1.9] }),
     ...[0.1, -0.5, 0.75, -1.15, 1.45].map((turn, i) => palmFrond({ length: 1.35 + rng() * 0.3, wide: 0.42, fall: 0.12 + i * 0.03, pairs: 7, turn, tilt: 0.1, at: [1.05, 0.22, 0], shade: i })),
   ]);
+}
+/** Suchy, brązowy liść, który spadł z palmy. */
+export function createDryFrond(): BufferGeometry {
+  const leaf = palmFrond({ length: 1.7, wide: 0.42, fall: 0.05, pairs: 8, turn: 0, tilt: 0.02, at: [-0.8, 0.1, 0] }), color = leaf.getAttribute("color"), dry = [new Color(0xb58a4c), new Color(0xa0763c), new Color(0xc79c5c)];
+  for (let i = 0; i < color.count; i++) { const tone = dry[Math.floor(i / 3) % 3]!; color.setXYZ(i, tone.r, tone.g, tone.b); }
+  return leaf;
 }
 /** Liść leżący na ziemi. */
 export const createPalmLeaf = (at: [number, number, number] = [-0.6, 0.1, 0], turn = 0): BufferGeometry => palmFrond({ length: 1.3, wide: 0.36, fall: 0.07, pairs: 8, turn, tilt: 0.02, at });

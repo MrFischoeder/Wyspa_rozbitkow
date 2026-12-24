@@ -86,6 +86,8 @@ export interface Building extends Place {
   power?: number;
   /** Co rośnie w grządce. */
   crop?: Crop;
+  /** Ułożone, ale jeszcze nierozpalone ognisko, trójnóg albo kuchnia. */
+  cold?: true;
   /** Skóry na stojaku i po ilu suchych dniach. */
   hides?: { count: number; dried: number };
   /** Stan pułapki. */

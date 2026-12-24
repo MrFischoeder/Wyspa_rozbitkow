@@ -309,7 +309,7 @@ async function resume(page: Page, changes: Partial<GameState>) {
 test("narzędzia, obóz i powrót do zapisanej gry", async ({ page }, info) => {
   const errors = collectErrors(page);
   const shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
-  await resume(page, { inventory: [{ id: "stick", quantity: 12 }, { id: "stone", quantity: 8 }, { id: "leaf", quantity: 10 }, { id: "rope", quantity: 3 }, { id: "knife", quantity: 1 }, { id: "hammer", quantity: 1 }, { id: "fish", quantity: 1 }, { id: "shell", quantity: 4 }], health: 94 });
+  await resume(page, { inventory: [{ id: "stick", quantity: 16 }, { id: "stone", quantity: 8 }, { id: "leaf", quantity: 10 }, { id: "rope", quantity: 3 }, { id: "knife", quantity: 1 }, { id: "hammer", quantity: 1 }, { id: "fish", quantity: 1 }, { id: "shell", quantity: 4 }], health: 94 });
   await book(page);
   await expect(page.getByRole("button", { name: "Zrób: Siekiera" })).toBeEnabled();
   for (const box of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(44);
@@ -332,7 +332,10 @@ test("narzędzia, obóz i powrót do zapisanej gry", async ({ page }, info) => {
   await page.waitForTimeout(1500);
   await shot("oboz");
   // Przy ognisku duży przycisk sam proponuje gotowanie.
-  await expect(page.locator("#action")).toContainText("Ugotuj");
+  // Ułożone ognisko trzeba jeszcze rozpalić.
+  await expect(page.locator("#action")).toContainText("Rozpal");
+  await page.locator("#action").click();
+  await expect(page.locator("#action")).toContainText("Ugotuj", { timeout: 20_000 });
   await page.locator("#action").click();
   await page.getByRole("button", { name: "Do garnka: Ryba" }).click();
   await expect(page.locator("#panel")).toContainText("Wyjdzie: Gotowana ryba");
@@ -1294,6 +1297,20 @@ test("pochodnię zapala się patykami, a potem można nią rzucić", async ({ pa
   await expect(kindle).toBeHidden();
   await carries(page, "torch", 5);
   await page.screenshot({ path: `test-results/pochodnia-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});
+
+test("ognisko: układa się je, dokłada podpałkę i dopiero rozpala", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action"), cold = () => page.evaluate((key) => (JSON.parse(localStorage.getItem(key)!).state as GameState).buildings[0]?.cold ?? false, SAVE_KEY), spot = { x: zoneCenter(0).x + 95, z: zoneCenter(0).z + 128 };
+  await resume(page, { minute: 600, position: { x: spot.x, z: spot.z }, inventory: [{ id: "stick", quantity: 4 }, { id: "shavings", quantity: 1 }], buildings: [{ id: "campfire", zone: 0, x: spot.x, z: spot.z - 1.2, turn: 0, cold: true }] });
+  await expect(action).toContainText("Rozpal");
+  await expect(action).toContainText("wióry");
+  expect(await cold()).toBe(true);
+  await page.screenshot({ path: `test-results/ognisko-zimne-${info.project.name}.png` });
+  await action.click();
+  await expect.poll(cold, { timeout: 20_000 }).toBe(false);
+  await expect(action).toBeHidden();
+  await page.screenshot({ path: `test-results/ognisko-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
 

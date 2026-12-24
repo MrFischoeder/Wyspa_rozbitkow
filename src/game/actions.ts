@@ -1,4 +1,4 @@
-import { lightHearth, lightInDark } from "./fire";
+import { lightInDark } from "./fire";
 import { cure } from "./ailments";
 import { layDown } from "./shooting";
 import { granaryOf } from "./crew";
@@ -311,12 +311,12 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
     const wear = new Map<ItemId, number>();
     for (const step of plan.steps) for (const tool of recipes[step.id].tools ?? []) wear.set(tool, (wear.get(tool) ?? 0) + Math.ceil(craftWear(tool, step.times) * (recipes[step.id].ease ?? 1)));
     for (const [tool, points] of wear) useTool(turn, tool, points);
+    // Przy struganiu patyka zostają wióry.
+    for (const { id, times: done } of plan.steps) for (const [left, quantity] of needsList(recipes[id].also ?? {})) stow(turn, left, quantity * done);
     for (const [id, quantity] of needsList(plan.spare)) if (stow(turn, id, quantity) < quantity) return "inventoryFull";
     turn.state.stores = turn.state.stores.filter((_, index) => !steel.includes(index));
-    const damp = fire && lightHearth(turn);
-    if (damp) return damp;
     if (result.kind === "building") {
-      turn.state.buildings.push({ id: result.id, ...placeFor(state, spot), ...(result.id === "well" && { water: WELL.start }), ...(isTrap(result.id) && { trap: { left: traps[result.id].uses } }) });
+      turn.state.buildings.push({ id: result.id, ...placeFor(state, spot), ...(fire && { cold: true as const }), ...(result.id === "well" && { water: WELL.start }), ...(isTrap(result.id) && { trap: { left: traps[result.id].uses } }) });
       turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });
     } else if (result.kind === "store") {
       if (result.id === "granary" && granaryOf(state)) return "oneGranary";

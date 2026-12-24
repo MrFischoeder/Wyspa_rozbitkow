@@ -92,6 +92,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsShovel: "Potrzebna jest łopata. Zrobisz ją w warsztacie.",
   needsPickaxe: "Potrzebny jest kilof. Zrobisz go w księdze receptur.",
   needsKnife: "Potrzebny jest nóż albo ostrze z muszli. Zrobisz je w księdze receptur.",
+  needsKindling: "Brakuje podpałki. Weź suchy liść spod palmy, wióry ze struganego patyka, korę albo 2 duże liście.",
   needsFire: "Nie masz czym zapalić ognia. Wystarczą dwa patyki.",
   tooWetForFire: "W burzy patyki nie zapłoną. Potrzebne są zapałki, zapalniczka albo krzesiwo z hubką.",
   needsHammer: "Do budowania potrzebny jest młotek. Zrobisz go w księdze receptur.",

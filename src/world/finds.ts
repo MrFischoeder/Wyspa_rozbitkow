@@ -3,7 +3,7 @@ import { biomes, zones } from "../game/data/zones";
 import { fromCrater } from "../game/eruption";
 import { createRng } from "../game/rng";
 import type { GameState } from "../game/state";
-import { FINDS, NUTS, nutState, nutTurn, ROCKS, type Roamer } from "../game/tides";
+import { FINDS, FRONDS, frondTurn, NUTS, nutState, nutTurn, ROCKS, type Roamer } from "../game/tides";
 import { VINE_ARM } from "./boughs";
 import type { Land } from "./field";
 import { worldId, type FieldItem, type ItemKind } from "./fieldItems";
@@ -55,6 +55,17 @@ export function findsOn(land: Land, zone: number, items: readonly FieldItem[], {
     const turn = nutTurn(day, slot), nut = turn > 0 ? nutFrom(land, zone, items, slot, turn, freeUnder(land, zone, items)) : null;
     if (nut && !gone.has(nut.palm.id)) lay(FINDS.nuts + slot, "coconut", nut.at, 1.45, nut.rng);
   }
+  // Suche liście leżą pod palmami, które jeszcze stoją.
+  const palms = items.filter(({ kind, id }) => kind === "palm" && !gone.has(id));
+  for (let slot = 0; slot < frondsOn(zone) && palms.length; slot++) {
+    const rng = createRng(land.seed * 71 + zone * 3_917 + frondTurn(day, slot) * 12_289 + slot);
+    for (let attempt = 0; attempt < 60; attempt++) {
+      const palm = palms[Math.floor(rng() * palms.length)]!, angle = rng() * Math.PI * 2, away = palm.radius + 1.1 + rng() * 1.6, at = { x: palm.x + Math.sin(angle) * away, z: palm.z + Math.cos(angle) * away };
+      if (!free(at, 0.5)) continue;
+      lay(FINDS.fronds + slot, "fallenFrond", at, 1, rng);
+      break;
+    }
+  }
   /** Liana zwisa z losowego drzewa, które jeszcze stoi, a bambus wyrasta na wolnej ziemi. Miejsce zależy tylko od numeru, więc nie zmienia się do ścięcia. */
   const sprout = (id: number, kind: Roamer): void => {
     const rng = createRng(land.seed * 83 + zone * 5_471 + id * 131);
@@ -100,6 +111,8 @@ export function findsOn(land: Land, zone: number, items: readonly FieldItem[], {
 
 /** Ile kokosów rośnie naraz na heksie. W dżungli i na wzgórzach rosną owoce, więc kokosów prawie tam nie ma. */
 const nutsOn = (zone: number) => { const { rich, biome } = zones[zone]!; return rich === "food" ? NUTS.most : biomes[biome].lush ? 1 : NUTS.days; };
+/** Ile suchych liści leży naraz na heksie: najwięcej tam, gdzie rośnie dużo palm. */
+const frondsOn = (zone: number) => (biomes[zones[zone]!.biome].lush ? 3 : FRONDS.most);
 /** Z której palmy pochodzi kokos i gdzie pod nią spadnie. */
 function nutFrom(land: Land, zone: number, items: readonly FieldItem[], slot: number, turn: number, free: (p: Point) => boolean) {
   const palms = items.filter(({ kind }) => kind === "palm"), rng = createRng(land.seed * 89 + zone * 6151 + turn * 15_485 + slot);

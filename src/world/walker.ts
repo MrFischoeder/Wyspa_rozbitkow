@@ -47,7 +47,8 @@ export interface Walker {
   /** Przesuwa punkt w zadanym kierunku. Ślizga się po przeszkodach. Na głębokiej wodzie postać płynie. `lift` to wysokość nad ziemią przy skoku: tyle da się przeskoczyć. */
   step(from: Position, direction: Point, dt: number, stranger?: boolean, lift?: number): Position;
   /** Najbliższa rzecz w zasięgu ręki, z którą da się coś zrobić. */
-  nearest(from: Position): Target | null;
+  /** Gdy podano `can`, rzecz, na którą nie ma teraz narzędzia, ustępuje każdej innej w zasięgu ręki. */
+  nearest(from: Position, can?: (kind: Target["kind"]) => boolean): Target | null;
   /** Wąż albo pułapka, na którą gracz właśnie nadepnął. */
   hazardAt(from: Position): (FieldItem & { kind: HazardKind }) | null;
   /** Suche miejsce bez przeszkód przy krawędzi, najbliżej podanego punktu. */
@@ -228,8 +229,8 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const at = settle(to);
       return at.level ? at : field.keep(at, BODY);
     },
-    nearest(from) {
-      let best: Target | null = null, bestDistance = REACH;
+    nearest(from, can) {
+      let best: Target | null = null, bestDistance = REACH * 2;
       // Z piętra nie sięga się do ziemi.
       if (from.level) return null;
       const barred = blocks.filter((o) => o.bars && Math.hypot(o.x - from.x, o.z - from.z) < REACH + 1);
@@ -239,7 +240,9 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
         if (!isTarget(item)) continue;
         const d = Math.hypot(item.x - from.x, item.z - from.z) - item.radius;
         if (ruins.length && Math.abs(item.y - stood) > 1.6) continue;
-        if (d < bestDistance && !(barred.length && behindBars(from, item))) { bestDistance = d; best = item; }
+        if (d >= REACH) continue;
+        const rank = d + (can && !can(item.kind) ? REACH : 0);
+        if (rank < bestDistance && !(barred.length && behindBars(from, item))) { bestDistance = rank; best = item; }
       }
       // Póki z drzewa zwisa liana, najpierw zbiera się ją.
       if (best?.kind === "tree") { const tree = best, near = around(from); return near.find((o): o is Target => o.kind === "vine" && hostOf(o, near) === tree) ?? best; }

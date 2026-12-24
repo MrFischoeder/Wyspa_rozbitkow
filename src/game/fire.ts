@@ -1,9 +1,8 @@
-import type { ItemId } from "./data/items";
-import { atStation, countOwned, hasLight, houseCover, isNight, isSheltered, removeItem, spend, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
+import { atStation, countOwned, hasLight, isHearth, isNear, houseCover, isNight, isSheltered, removeItem, spend, takeTurn, useTool, type TurnResult } from "./turn";
 import { LIGHT } from "./data/balance";
-import type { GameState } from "./state";
+import type { Building, GameState } from "./state";
 
-// Skąd wziąć ogień: z ogniska obok, z palącej się pochodni, z zapalniczki, z krzesiwa i hubki, z zapałek albo z dwóch patyków.
+// Skąd wziąć ogień: z ogniska obok, z palącej się pochodni, z zapalniczki, z krzesiwa i hubki albo wiórów, z zapałek albo z dwóch patyków.
 
 export type FireSource = "hearth" | "torch" | "lighter" | "fireSteel" | "matches" | "sticks";
 /** Wysiłek przy każdym sposobie. Pocieranie patyków trwa najdłużej i zabiera najwięcej sił. */
@@ -15,7 +14,7 @@ const ready: Record<FireSource, (state: GameState) => boolean> = {
   hearth: (state) => state.site === null && atStation(state, "campfire"),
   torch: (state) => state.light > 0,
   lighter: (state) => countOwned(state, "lighter") > 0,
-  fireSteel: (state) => countOwned(state, "fireSteel") > 0 && countOwned(state, "tinder") > 0,
+  fireSteel: (state) => countOwned(state, "fireSteel") > 0 && (countOwned(state, "shavings") > 0 || countOwned(state, "tinder") > 0),
   matches: (state) => countOwned(state, "matches") > 0,
   sticks: (state) => countOwned(state, "stick") >= KINDLE.sticks && !tooWet(state),
 };
@@ -27,15 +26,31 @@ function useUp(turn: TurnResult, source: FireSource): void {
   if (source === "matches") spend(turn, "matches", 1);
   if (source === "sticks") spend(turn, "stick", KINDLE.sticks);
   if (source !== "fireSteel") return;
-  spend(turn, "tinder", 1);
+  spend(turn, countOwned(turn.state, "shavings") > 0 ? "shavings" : "tinder", 1);
   useTool(turn, "fireSteel", 4);
 }
-/** Rozpala ognisko. Patyki i tak trafiają do ognia, więc bierze się je z samego ogniska, a zapałki dopiero wtedy, gdy jest za mokro. */
-export function lightHearth(turn: TurnResult): Rejection | void {
-  const before = structuredClone(turn.state), source = ready.hearth(before) ? "hearth" : ready.torch(before) ? "torch" : tooWet(before) ? fireSource(before) : "sticks";
-  if (!source) return "tooWetForFire";
-  if (source !== "sticks") useUp(turn, source);
-  turn.events.push({ type: "fireLit", source });
+/** Podpałka pod ognisko i ile jej trzeba, od najłatwiejszej do zdobycia. Świeże liście palą się najgorzej, więc idą na końcu. */
+export const kindling = { dryFrond: 1, shavings: 1, bark: 1, tinder: 1, leaf: 2 } as const;
+export type Kindling = keyof typeof kindling;
+export const kindlingOf = (state: GameState): Kindling | null => (Object.keys(kindling) as Kindling[]).find((id) => countOwned(state, id) >= kindling[id]) ?? null;
+/** Ułożone, ale jeszcze zimne ognisko, trójnóg albo kuchnia. */
+export const isCold = ({ id, cold }: Building) => isHearth(id) && cold === true;
+
+/** Rozpala ułożone ognisko: podpałka idzie pod patyki, a potem trzeba ją od czegoś zapalić. */
+export function lightHearth(state: GameState, index: number): TurnResult {
+  const source = fireSource(state), hearth = state.buildings[index];
+  return takeTurn(state, { work: source ? KINDLE.work[source] : 0, effort: source === "sticks" ? "hard" : "light" }, (turn) => {
+    if (!hearth || !isNear(state, hearth) || !isCold(hearth)) return "notHere";
+    const under = kindlingOf(state);
+    if (!under) return "needsKindling";
+    if (!source) return tooWet(state) ? "tooWetForFire" : "needsFire";
+    // Iskry z krzesiwa łapie ta sama hubka albo wióry, które leżą już pod patykami.
+    if (source === "fireSteel" && (under === "shavings" || under === "tinder")) useTool(turn, "fireSteel", 4);
+    else useUp(turn, source);
+    if (!spend(turn, under, Math.min(kindling[under], countOwned(turn.state, under)))) return "needsKindling";
+    delete turn.state.buildings[index]!.cold;
+    turn.events.push({ type: "fireLit", source });
+  });
 }
 function ignite(turn: TurnResult, source: FireSource): void {
   removeItem(turn, "torch", 1);
@@ -64,4 +79,3 @@ export function lightInDark(turn: TurnResult): void {
 }
 /** Czy pokazać przycisk zapalania. */
 export const canKindle = (state: GameState): boolean => state.hand === "torch" && state.light <= 0 && state.sailing === null && !state.swimming && state.inventory.some(({ id }) => id === "torch");
-export const fireItems: readonly ItemId[] = ["lighter", "fireSteel", "matches"];

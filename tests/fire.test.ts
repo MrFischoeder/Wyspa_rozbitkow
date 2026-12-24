@@ -3,10 +3,15 @@ import { craft, gather } from "../src/game/actions";
 import { planCraft } from "../src/game/crafting";
 import { LIGHT } from "../src/game/data/balance";
 import { items, type ItemId } from "../src/game/data/items";
-import { fireSource, KINDLE, lightTorch } from "../src/game/fire";
+import { fireSource, isCold, KINDLE, kindling, lightHearth, lightTorch, type Kindling } from "../src/game/fire";
 import type { GameState } from "../src/game/state";
-import { countItem } from "../src/game/turn";
-import { eventsOf, game, rejection } from "./helpers";
+import { loadGame, saveGame } from "../src/game/save";
+import { dropFinds, FINDS, FRONDS } from "../src/game/tides";
+import { countItem, hasNearby } from "../src/game/turn";
+import { findsOn } from "../src/world/finds";
+import { createWalker } from "../src/world/walker";
+import { eventsOf, game, memoryStore, rejection } from "./helpers";
+import { worldOf } from "./world";
 
 const slot = (id: ItemId, quantity = 1) => ({ id, quantity });
 const holding = (bag: ReturnType<typeof slot>[], more: Partial<GameState> = {}) => game({ hand: "torch", inventory: [slot("torch", 2), ...bag], ...more });
@@ -36,12 +41,64 @@ describe("rozpalanie ognia", () => {
     expect(lightTorch(holding([slot("stick", 5)], { ...storm, site: 0 })).state.light).toBe(LIGHT.torch);
     expect(fireSource(holding([slot("stick", 5), slot("matches")], storm))).toBe("matches");
   });
-  it("ognisko rozpala się patykami, które w nim spłoną, a w burzy zapałką", () => {
-    const bag = [slot("stick", 4), slot("stone", 6), slot("leaf", 2)], dry = craft(game({ inventory: [...bag, slot("matches", 2)] }), "campfire");
-    expect(dry.events).toContainEqual({ type: "fireLit", source: "sticks" });
-    expect([dry.state.buildings.length, countItem(dry.state, "matches")]).toEqual([1, 2]);
-    expect(rejection(craft(game({ weather: "storm", inventory: bag }), "campfire"))).toBe("tooWetForFire");
-    expect(countItem(craft(game({ weather: "storm", inventory: [...bag, slot("matches", 2)] }), "campfire").state, "matches")).toBe(1);
+  const cold = (bag: ReturnType<typeof slot>[], more: Partial<GameState> = {}) => game({ inventory: bag, buildings: [{ id: "campfire", zone: 0, x: 1, z: 0, turn: 0, cold: true }], ...more });
+  it("ognisko najpierw się układa, a pali się dopiero po rozpaleniu", () => {
+    const { state } = craft(game({ inventory: [slot("stick", 6), slot("stone", 6), slot("dryFrond"), slot("fish")] }), "campfire");
+    expect(state.buildings).toMatchObject([{ id: "campfire", cold: true }]);
+    expect([hasNearby(state, "campfire"), state.milestones.includes("fire"), rejection(craft(state, "cookedFish"))]).toEqual([false, game().milestones.includes("fire"), "needsCampfire"]);
+    const lit = lightHearth(state, 0);
+    expect(lit.events).toContainEqual({ type: "fireLit", source: "sticks" });
+    expect([isCold(lit.state.buildings[0]!), countItem(lit.state, "dryFrond"), countItem(lit.state, "stick")]).toEqual([false, 0, 0]);
+    expect(rejection(craft(lit.state, "cookedFish"))).toBeUndefined();
+    expect(rejection(lightHearth(lit.state, 0))).toBe("notHere");
+  });
+  it("podpałką są suche i świeże liście, wióry, kora i hubka", () => {
+    for (const [id, count] of Object.entries(kindling) as [Kindling, number][]) {
+      expect(countItem(lightHearth(cold([slot(id, count), slot("matches")]), 0).state, id), id).toBe(0);
+      if (count > 1) expect(rejection(lightHearth(cold([slot(id, count - 1), slot("matches")]), 0)), id).toBe("needsKindling");
+    }
+    expect(rejection(lightHearth(cold([slot("matches")]), 0))).toBe("needsKindling");
+    expect(rejection(lightHearth(cold([slot("shavings")]), 0))).toBe("needsFire");
+    // Jedna porcja wiórów wystarczy i pod patyki, i na iskry.
+    expect(rejection(lightHearth(cold([slot("shavings"), slot("fireSteel")]), 0))).toBeUndefined();
+  });
+  it("w burzy ogniska nie rozpali się patykami, ale zapałką tak", () => {
+    const storm = { weather: "storm" as const };
+    expect(rejection(lightHearth(cold([slot("shavings"), slot("stick", 4)], storm), 0))).toBe("tooWetForFire");
+    expect(isCold(lightHearth(cold([slot("shavings"), slot("matches")], storm), 0).state.buildings[0]!)).toBe(false);
+  });
+  it("strugany patyk daje ostry patyk i wióry, także po drodze do pali", () => {
+    const { state } = craft(game({ inventory: [slot("knife"), slot("stick")] }), "carveStick");
+    expect([countItem(state, "sharpStick"), countItem(state, "shavings")]).toEqual([1, 3]);
+  });
+  it("zimne ognisko jest w zapisie, ale zimny warsztat już nie", () => {
+    const store = memoryStore(), state = cold([]);
+    saveGame(store, state);
+    expect(loadGame(store)).toEqual(state);
+    saveGame(store, { ...state, buildings: [{ ...state.buildings[0]!, id: "workshop" }] });
+    expect(loadGame(store)).toBeNull();
+  });
+  it("bez siekiery przycisk wybiera liść, a nie palmę obok", () => {
+    const { land, itemsOf } = worldOf(7), items = [...itemsOf(0), ...findsOn(land, 0, itemsOf(0), { storms: 0, day: 1 })], walker = createWalker(land, items);
+    for (const leaf of items.filter(({ kind }) => kind === "fallenFrond")) {
+      const palm = items.filter(({ kind }) => kind === "palm").sort((a, b) => Math.hypot(a.x - leaf.x, a.z - leaf.z) - Math.hypot(b.x - leaf.x, b.z - leaf.z))[0]!, at = { x: (palm.x + leaf.x) / 2, z: (palm.z + leaf.z) / 2 };
+      expect(walker.nearest(at, (kind) => kind !== "palm")?.kind).not.toBe("palm");
+    }
+    // Gdy nic innego nie ma w zasięgu, dalej wskazuje palmę.
+    const lone = items.find((o) => o.kind === "palm" && !items.some((one) => one !== o && Math.hypot(one.x - o.x, one.z - o.z) < 5))!;
+    expect(walker.nearest({ x: lone.x + lone.radius + 0.5, z: lone.z }, (kind) => kind !== "palm")?.kind).toBe("palm");
+  });
+  it("suche liście leżą pod stojącymi palmami i co kilka dni spadają nowe", () => {
+    const { land, itemsOf } = worldOf(7), palms = itemsOf(0).filter(({ kind }) => kind === "palm"), on = (day: number, gone?: ReadonlySet<number>) => findsOn(land, 0, itemsOf(0), { storms: 0, day }, gone).filter(({ kind }) => kind === "fallenFrond");
+    expect(on(1).length).toBeGreaterThanOrEqual(6);
+    for (const leaf of on(1)) expect(Math.min(...palms.map((o) => Math.hypot(o.x - leaf.x, o.z - leaf.z)))).toBeLessThan(4);
+    const spots = (day: number) => on(day).map(({ x }) => x);
+    expect(spots(2).filter((x) => !spots(1).includes(x)).length).toBe(FRONDS.most / FRONDS.days);
+    expect(on(1, new Set(palms.map(({ id }) => id)))).toEqual([]);
+    // Podniesiony liść wraca dopiero jako nowy, w innym miejscu.
+    const state = structuredClone({ ...game(), day: 2, gathered: { 0: [FINDS.fronds + 1, FINDS.fronds + 2] } as Record<number, number[]> });
+    dropFinds({ state, events: [] }, false);
+    expect(state.gathered[0]).toEqual([FINDS.fronds + 1]);
   });
   it("zapalniczka starcza na 20 razy, a krzesiwo i hubkę robi się samemu", () => {
     let state = holding([slot("lighter")]);

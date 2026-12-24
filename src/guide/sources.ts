@@ -20,7 +20,7 @@ export const itemIds = Object.keys(items) as ItemId[];
 export const nodeIds = Object.keys(gatherNodes) as NodeKind[];
 const siteNames: Record<SiteKind, string> = { cave: "we wszystkich jaskiniach", temple: "w świątyniach", fort: "w lochach fortów", bunker: "w bunkrach" };
 /** Tych rzeczy nie ma na wyspach od początku: rozstawia je `underwater.ts` albo `finds.ts`. */
-const seabed: Partial<Record<NodeKind, string>> = { clam: "na dnie morza", grouper: "na dnie morza, przy rafach i wrakach", fallenObsidian: "na wszystkich wyspach po każdej erupcji, najwięcej przy wulkanie" };
+const seabed: Partial<Record<NodeKind, string>> = { clam: "na dnie morza", grouper: "na dnie morza, przy rafach i wrakach", fallenFrond: "pod palmami, co kilka dni spadają nowe", fallenObsidian: "na wszystkich wyspach po każdej erupcji, najwięcej przy wulkanie" };
 
 /** Gdzie leży dana rzecz: tereny od najbogatszego, podziemia i zatopione wraki. */
 export function placesOf(kind: NodeKind, atlas: Atlas): string {
@@ -66,7 +66,7 @@ export function haunts(kind: CreatureId, atlas: Atlas): string {
   return [lands.length > 5 ? `${lands.slice(0, 4).join(", ")} i ${lands.length - 4} inne tereny` : lands.join(", "), ...kinds].filter(Boolean).join("; ");
 }
 
-export const makersOf = (id: ItemId) => recipeIds.filter((recipe) => { const { result } = recipes[recipe]; return result.kind === "item" && result.id === id; });
+export const makersOf = (id: ItemId) => recipeIds.filter((recipe) => { const { result, also } = recipes[recipe]; return (result.kind === "item" && result.id === id) || also?.[id] !== undefined; });
 export const usedIn = (id: ItemId) => recipeIds.filter((recipe) => [recipes[recipe].requirements, ...(recipes[recipe].or ?? [])].some((needs) => needs[id]));
 
 /** Te półprodukty łatwiej nazbierać, niż zrobić. */

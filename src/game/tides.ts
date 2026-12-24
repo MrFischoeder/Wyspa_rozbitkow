@@ -5,7 +5,7 @@ import type { GameState } from "./state";
 // Co pojawia się na wyspach samo: rzeczy po burzy i spadające kokosy. Gdzie dokładnie leżą, mówi `world/finds.ts`.
 
 /** Od tych numerów zaczynają się na każdym heksie rzeczy po ostatniej burzy, kokosy leżące pod palmami i te, które jeszcze wiszą. */
-export const FINDS = { storm: 17_000, sprouts: 18_000, rocks: 19_800, nuts: 19_900, hung: 19_950 } as const;
+export const FINDS = { storm: 17_000, sprouts: 18_000, rocks: 19_800, nuts: 19_900, fronds: 19_920, hung: 19_950 } as const;
 /** Rośliny, które po ścięciu wyrastają gdzie indziej. */
 export type Roamer = "vine" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant";
 export const isRoamer = (kind: unknown): kind is Roamer => roamers.has(kind as Roamer);
@@ -27,6 +27,9 @@ export function nutTurn(day: number, slot: number): number {
   while (nutFall(slot, turn + 1) <= day) turn++;
   return turn;
 }
+/** Suche liście pod palmami: najwyżej `most` na heksie, a każdy zmienia miejsce co `days` dni, żeby codziennie spadał jakiś nowy. */
+export const FRONDS = { most: 8, days: 4 } as const;
+export const frondTurn = (day: number, slot: number) => Math.floor((day + slot) / FRONDS.days);
 /** Jaki jest kokos, który wisi na palmie i spadnie jako następny. Null, gdy jeszcze go nie ma. */
 export function nutState(day: number, slot: number): "green" | "ripe" | null {
   const next = nutTurn(day, slot) + 1;
@@ -37,10 +40,11 @@ export function nutState(day: number, slot: number): "green" | "ripe" | null {
 export function dropFinds(turn: TurnResult, stormy: boolean): void {
   const { state } = turn, fallen = new Set(Array.from({ length: NUTS.most }, (_, i) => i).filter((i) => nutTurn(state.day, i) !== nutTurn(state.day - 1, i)).map((i) => FINDS.nuts + i));
   if (stormy) state.storms++;
+  const fresh = (id: number) => id >= FINDS.fronds && id < FINDS.fronds + FRONDS.most && frondTurn(state.day, id - FINDS.fronds) !== frondTurn(state.day - 1, id - FINDS.fronds);
   for (const [key, ids] of Object.entries(state.gathered)) {
     // Kokos strącony wcześniej już nie spadnie, więc jego miejsce pod palmą od razu jest puste.
     const early = [...fallen].filter((id) => ids.includes(id - FINDS.nuts + FINDS.hung));
-    const left = ids.filter((id) => !fallen.has(id) && !fallen.has(id - FINDS.hung + FINDS.nuts) && !(stormy && id >= FINDS.storm && id < FINDS.sprouts));
+    const left = ids.filter((id) => !fresh(id) && !fallen.has(id) && !fallen.has(id - FINDS.hung + FINDS.nuts) && !(stormy && id >= FINDS.storm && id < FINDS.sprouts));
     if (left.length < ids.length) state.gathered[Number(key)] = [...left, ...early];
   }
   if (stormy) turn.events.push({ type: "stormPassed" });

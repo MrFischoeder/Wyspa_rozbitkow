@@ -26,10 +26,12 @@ describe("pływanie z plaży", () => {
     const lit = game({ minute: CLOCK.dusk + 30, hand: "torch", light: LIGHT.torch, inventory: [{ id: "torch", quantity: 2 }] }), wet = enterWater(lit, true);
     expect(wet.state).toMatchObject({ swimming: true, light: 0, hand: "torch", inventory: [{ id: "torch", quantity: 2 }] });
     expect(eventsOf(wet, "torchSoaked")).toHaveLength(1);
-    // W wodzie nowa się nie zapali, a na brzegu tak.
+    // W wodzie nowa się nie zapali, a na brzegu tak, gdy jest od czego.
     const swum = paddle(wet.state, 5, true).state;
     expect(swum.light).toBe(0);
-    expect(hold(enterWater(swum, false).state, "torch").state).toMatchObject({ light: LIGHT.torch, inventory: [{ id: "torch", quantity: 1 }] });
+    const ashore = enterWater(swum, false).state;
+    expect(hold(ashore, "torch").state.light).toBe(0);
+    expect(hold({ ...ashore, inventory: [...ashore.inventory, { id: "matches", quantity: 1 }] }, "torch").state).toMatchObject({ light: LIGHT.torch, inventory: [{ id: "torch", quantity: 1 }] });
   });
   it("sił starcza na okolice brzegu, a nie na drugą wyspę", () => {
     let state = enterWater(game(), true).state, minutes = 0;

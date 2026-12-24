@@ -137,6 +137,7 @@ const weapons = {
     part(new BoxGeometry(0.05, 0.13, 0.78), palette.trunk, { at: [0, -0.64, 0.57] }),
     ...[0, 1, 2, 3].flatMap((i) => [-1, 1].map((side) => part(new ConeGeometry(0.085, 0.1, 4), i % 2 ? palette.obsidianLight : palette.obsidian, { at: [0, -0.64 + side * 0.105, 0.27 + i * 0.19], rotate: [side > 0 ? 0 : Math.PI, 0, 0], scale: [0.35, 1, 1.05] }))),
   ]),
+  sharpStick: () => merge([part(new CylinderGeometry(0.028, 0.025, 0.72, 5), palette.trunk, { at: [0, -0.64, 0.16], rotate: [Math.PI / 2, 0, 0] }), part(new ConeGeometry(0.028, 0.2, 5), palette.plankLight, { at: [0, -0.64, 0.62], rotate: [Math.PI / 2, 0, 0] })]),
   stick: () => part(new CylinderGeometry(0.03, 0.025, 0.8, 5), palette.trunk, { at: [0, -0.64, 0.2], rotate: [Math.PI / 2, 0, 0] }),
   // Łuk stoi pionowo przy wyciągniętej ręce: ramiona wzdłuż z, a brzuśce w stronę celu, czyli w -y.
   bow: () => merge([
@@ -454,7 +455,7 @@ export function createCastaway(): Castaway {
       arms[1]!.rotation.set(lift, 0, 0);
       arms[0]!.rotation.set(-1.3, 0, 0);
       // Broń obraca się w dłoni, więc przy każdym zamachu celuje do przodu.
-      if (armed && id !== "stone" && id !== "stick") {
+      if (armed && id !== "stone" && id !== "stick" && id !== "sharpStick") {
         armed.mesh.rotation.x = -lift;
         armed.mesh.position.set(0, -0.64 + 0.64 * Math.cos(lift), -0.64 * Math.sin(lift));
       }
