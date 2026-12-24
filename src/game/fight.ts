@@ -1,7 +1,7 @@
 import { carcassOf } from "./data/carcasses";
 import { layDown } from "./shooting";
 import { bite, heldTool } from "./upkeep";
-import { randomInt, armor, bagRoom, chance, damage, put, useTool, type TurnResult } from "./effects";
+import { randomInt, armor, bagRoom, chance, damage, put, removeItem, useTool, type TurnResult } from "./effects";
 import { creatures, FIGHT, FIST, type CreatureId } from "./data/creatures";
 import { items, type ItemId } from "./data/items";
 import { shooterFor, shooters, SHOOTING } from "./data/ranged";
@@ -76,6 +76,8 @@ export function hitCreature(state: GameState, beast: Beast, { heavy = false, amb
     if (!threat || hurtOf(state, beast) >= threat.health) return "alreadyGathered";
     const next = turn.state, weapon = next.hand, power = shot ? (shot.with ? shooterFor(shot.with)!.shooter : shooters[shot.by]!).power * shot.pull * (ambush ? SHOOTING.ambush : 1) : ((weapon && items[weapon].strike) || FIST) * bite(heldTool(next)?.condition ?? 100) * (heavy ? FIGHT.heavy : 1) * (ambush ? FIGHT.ambush : 1);
     if (!shot && weapon && items[weapon].strike && items[weapon].stack === 1) useTool(turn, weapon, heavy ? 2 : 1);
+    // Kruche ostrze z muszli starcza na jeden cios.
+    if (!shot && weapon === "shellBlade" && removeItem(turn, weapon, 1)) turn.events.push({ type: "toolBroke", itemId: weapon });
     if (ambush) turn.events.push({ type: "ambushed", kind: beast.kind });
     wound(turn, beast, randomInt(turn, Math.round(power * 0.8), Math.round(power * 1.2)));
   });

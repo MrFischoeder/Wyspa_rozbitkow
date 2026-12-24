@@ -121,6 +121,7 @@ test("rąbanie, jedzenie i sen", async ({ page }, info) => {
   // Ikon rzeczy nie ma na ekranie. Widać je dopiero w plecaku.
   await expect(page.locator("#top")).not.toContainText("🥥");
   await page.locator("#bag-open").click();
+  await page.locator('#panel [data-key="pick-coconut"]').click();
   await page.locator('#panel [data-key="eat-coconut"]').click();
   await carries(page, "coconut", 1);
   await page.locator("#panel-close").click();
@@ -463,7 +464,7 @@ test("plecak, skrzynia i przekładanie rzeczy", async ({ page }, info) => {
   await page.waitForTimeout(800);
   await shot("skrzynia");
   await action.click();
-  await expect(panel).toContainText("Przy sobie 8/20");
+  await expect(panel).toContainText("Plecak 8/20");
   // Dotknięcie przekłada stos, a przycisk wszystkie materiały.
   await page.getByRole("button", { name: "Schowaj: Kokos, sztuk: 2" }).click();
   await expect(panel).toContainText("Skrzynia 1/16");
@@ -471,7 +472,7 @@ test("plecak, skrzynia i przekładanie rzeczy", async ({ page }, info) => {
   await expect(panel).toContainText("Skrzynia 5/16");
   await expect(room).toContainText("3/20");
   await page.getByRole("button", { name: "Wyjmij: Kokos, sztuk: 2" }).click();
-  await expect(panel).toContainText("Przy sobie 4/20");
+  await expect(panel).toContainText("Plecak 4/20");
   for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
   expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await shot("skrzynia-otwarta");
@@ -746,6 +747,7 @@ test("rzeczy wyrzucone z plecaka leżą obok i da się je podnieść", async ({ 
   const errors = collectErrors(page);
   await resume(page, { inventory: [{ id: "stick", quantity: 7 }] });
   await page.locator("#bag-open").click();
+  await page.locator("[data-key=pick-stick]").click();
   await page.getByRole("button", { name: "Wyrzuć" }).click();
   await page.getByRole("button", { name: "Na pewno?" }).click();
   await carries(page, "stick", 0);
@@ -1280,8 +1282,10 @@ test("rany: opatrunek zatrzymuje krwawienie, a odtrutka jad", async ({ page }, i
   await expect(ailments).toContainText("Jad");
   await page.screenshot({ path: `test-results/rany-${info.project.name}.png` });
   await page.locator("#bag-open").click();
+  await page.locator("[data-key=pick-bandage]").click();
   await page.locator("[data-key=eat-bandage]").click();
   await expect(ailments).not.toContainText("Krwawisz");
+  await page.locator("[data-key=pick-antidote]").click();
   await page.locator("[data-key=eat-antidote]").click();
   await expect(ailments).toBeHidden();
   await page.locator("#panel-close").click();
@@ -1527,8 +1531,13 @@ test("dom: plan, wybór miejsca, budowa i bezpieczna noc", async ({ page }, info
 
 test("w ekwipunku wybiera się broń albo pochodnię do ręki", async ({ page }, info) => {
   const errors = collectErrors(page);
-  await resume(page, { inventory: [{ id: "spear", quantity: 1 }, { id: "torch", quantity: 2 }] });
+  await resume(page, { inventory: [{ id: "spear", quantity: 1 }, { id: "torch", quantity: 2 }, { id: "shellBlade", quantity: 2 }, { id: "coconut", quantity: 3 }, { id: "stone", quantity: 5 }] });
   await page.locator("#bag-open").click();
+  // Rzeczy są na samej górze, a ostrze z muszli też da się wziąć do ręki.
+  await expect(page.locator('[data-key="pick-stone"]')).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Weź do ręki: Ostrze z muszli", exact: true }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-hand", "shellBlade");
+  await page.screenshot({ path: `test-results/plecak-${info.project.name}.png` });
   const spear = page.getByRole("button", { name: "Weź do ręki: Włócznia", exact: true }), torch = page.getByRole("button", { name: "Weź do ręki: Pochodnia", exact: true });
   await spear.click();
   await expect(spear).toHaveAttribute("aria-pressed", "true");
@@ -2274,15 +2283,18 @@ test("stan broni w ręce, ostrzenie kamieniem i naprawa w warsztacie", async ({ 
   const stats = (await page.locator("#stats").boundingBox())!;
   expect(stats.x + stats.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   await page.locator("#bag-open").click();
+  await page.locator("[data-key=hold-spear]").click();
   await page.screenshot({ path: `test-results/naprawa-${info.project.name}.png` });
   for (const name of ["Naostrz", "Napraw"]) expect((await page.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.getByRole("button", { name: "Naostrz", exact: true }).click();
   await expect(tool).toHaveText("🔱 35", { timeout: 45_000 });
   await expect(tool).not.toHaveClass(/low/);
   await page.locator("#bag-open").click();
+  await page.locator("[data-key=hold-spear]").click();
   await page.getByRole("button", { name: "Napraw", exact: true }).click();
   await expect(tool).toHaveText("🔱 95", { timeout: 45_000 });
   await page.locator("#bag-open").click();
+  await page.locator("[data-key=hold-spear]").click();
   await expect(page.getByRole("button", { name: "Napraw", exact: true })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -2292,9 +2304,10 @@ test("pancerz: założenie, mniejsze rany i zdjęcie", async ({ page }, info) =>
   await resume(page, { inventory: [{ id: "hideArmor", quantity: 1 }, { id: "helmet", quantity: 1 }] });
   await bag.click();
   await expect(body).toContainText("Pancerz zrobisz z kory");
-  for (const left of [1, 0]) {
-    await page.getByRole("button", { name: "Załóż", exact: true }).first().click();
-    await expect(page.getByRole("button", { name: "Załóż", exact: true })).toHaveCount(left);
+  for (const id of ["hideArmor", "helmet"]) {
+    await page.locator(`[data-key=pick-${id}]`).click();
+    await page.getByRole("button", { name: "Załóż", exact: true }).click();
+    await expect(page.locator(`[data-key=pick-${id}]`)).toHaveCount(0);
   }
   await expect(body).toContainText("Rany są mniejsze o 35%");
   const off = page.getByRole("button", { name: "Zdejmij", exact: true });

@@ -767,6 +767,8 @@ function start(): void {
     const wasOpen = panel.isOpen(), way = inFront(), result = await toil(made.kind !== "item" ? "Budujesz…" : category === "food" ? "Gotujesz…" : "Pracujesz…", effort, () => craft(state, id, spot, times, set), spot ?? (id === "crankedFiber" ? state.buildings.filter((one) => one.id === "decorticator").sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined) ?? { x: player.x + way.x, z: player.z + way.z }, craftJob(id));
     if (!result) return;
     apply(result);
+    // Nowe narzędzie albo broń od razu ląduje w pustej ręce.
+    if (made.kind === "item" && state.hand === null && !state.carrying && typeof items[made.id].hold === "number" && items[made.id].category === "tool") apply(hold(state, made.id));
     // Kto robi coś z panelu, zwykle chce zrobić więcej.
     if (!spot && wasOpen && state.status === "playing") panel.open();
     if (!spot) return;
@@ -2264,7 +2266,7 @@ function start(): void {
       const store = ref.kind === "store" ? state.stores[ref.index]! : null;
       return store && stores[store.kind].slots > 0 && (store.level ?? 0) === (player.level ?? 0) && distanceTo(store) < stores[store.kind].size + OPENING;
     });
-    if (box) return { verb: "Otwórz", detail: `${box.name} ${fullness(box).join("/")}`, run: () => panel.open("bag") };
+    if (box) return { verb: "Otwórz", detail: `${box.name} ${fullness(box).join("/")}`, run: () => panel.open("bag", undefined, true) };
     const steel = segmentNearby(state);
     if (steel >= 0 && distanceTo(state.stores[steel]!) < stores.girder.size + OPENING && !problemOf(hitch(state))) return { verb: "Przywiąż", detail: "Segment do tratwy · 1 lina", run: () => void tie() };
     const index = houseNearby(state), house = state.houses[index], pieces = house ? nextPieces(state, house) : [];

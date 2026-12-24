@@ -133,6 +133,11 @@ const weapons = {
   spear: () => meshy("spear", { at: [0, -0.64, -0.95], rotate: [Math.PI / 2, 0, 0], scale: [2, 2.45, 2] }),
   knife: () => meshy("knife", { at: [0, -0.64, 0.2], rotate: [0, Math.PI / 2, 0], scale: 0.56 }),
   sledge: () => createMallet(1.05),
+  hammer: () => createMallet(),
+  pickaxe: createPick,
+  shovel: createSpade,
+  saw: createSaw,
+  shellBlade: () => meshy("shellBody", { at: [0, -0.64, 0.12], rotate: [0, 0, Math.PI / 2], scale: 0.3 }),
   // Płaska pałka wzdłuż z, a po obu wąskich bokach rząd czarnych ostrzy.
   obsidianClub: () => merge([
     part(new CylinderGeometry(0.03, 0.036, 0.42, 6), palette.trunkDark, { at: [0, -0.64, -0.02], rotate: [Math.PI / 2, 0, 0] }),

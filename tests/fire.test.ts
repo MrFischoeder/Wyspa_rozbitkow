@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { craft, gather } from "../src/game/actions";
+import { craft, gather, hold } from "../src/game/actions";
 import { planCraft } from "../src/game/crafting";
+import type { ItemId } from "../src/game/data/items";
 import { LIGHT } from "../src/game/data/balance";
-import { items, type ItemId } from "../src/game/data/items";
+import { hitCreature } from "../src/game/fight";
 import { fireSource, isCold, KINDLE, kindling, lightHearth, lightTorch, type Kindling } from "../src/game/fire";
 import type { GameState } from "../src/game/state";
 import { loadGame, saveGame } from "../src/game/save";
@@ -114,7 +115,12 @@ describe("ostrze z muszli", () => {
     const { state } = craft(game({ inventory: [slot("shell"), slot("stone")] }), "shellBlade");
     expect([countItem(state, "shellBlade"), countItem(state, "stone"), countItem(state, "shell")]).toEqual([1, 1, 0]);
     expect(rejection(craft(game({ inventory: [slot("shell")] }), "shellBlade"))).toBe("missingTools");
-    expect(items.shellBlade.hold).toBeUndefined();
+    expect(hold(state, "shellBlade").state.hand).toBe("shellBlade");
+  });
+  it("w ręce starcza na jeden cios", () => {
+    const { state, events } = hitCreature(game({ inventory: [slot("shellBlade")], hand: "shellBlade" }), { id: 1, kind: "wildBoar" });
+    expect([countItem(state, "shellBlade"), state.hand]).toEqual([0, null]);
+    expect(events).toContainEqual({ type: "toolBroke", itemId: "shellBlade" });
   });
   it("zastępuje nóż przy zbieraniu i robieniu rzeczy, ale tylko raz", () => {
     const reeds = { id: 1, kind: "reedBed" as const }, cut = gather(game({ inventory: [slot("shellBlade", 2)] }), reeds);
