@@ -6,7 +6,10 @@ import { loadGame, SAVE_KEY, SAVE_VERSION, saveGame, startNewGame, type SaveStor
 import { piecesOf, templates } from "../src/game/plan";
 import { zones, zoneCenter } from "../src/game/data/zones";
 import { finished, raftTemplates, traitsOf } from "../src/game/raftPlan";
-import { memoryStore, game, nearby, raftOf, sleep } from "./helpers";
+import { memoryStore, game as fresh, nearby, raftOf, sleep } from "./helpers";
+
+/** Dawne zapisy nie znały siatki craftingu, więc po wczytaniu żadna rzecz nie jest jeszcze ułożona. */
+const game: typeof fresh = (changes = {}) => fresh({ mastered: [], ...changes });
 
 /** Plan domu w takim kształcie, jaki miał, gdy były tylko dwa poziomy. */
 const twoLevels = ({ rooms, edges, stairs }: HousePlan) => ({ rooms: rooms.slice(0, 2), edges: edges.slice(0, 2), stairs: stairs[0] });

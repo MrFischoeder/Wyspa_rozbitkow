@@ -2,6 +2,7 @@ import type { Trade } from "./data/captives";
 import type { Idle, Order } from "./data/crew";
 import type { PreyId } from "./data/traps";
 import type { MilestoneId } from "./data/milestones";
+import type { RecipeId } from "./data/recipes";
 import type { CropId } from "./data/crops";
 import { CLOCK, MAX_STAT, START } from "./data/balance";
 import { insideKey } from "./data/sites";
@@ -253,6 +254,8 @@ export interface GameState {
   hunted: Record<number, Hunted[]>;
   /** Zrobione kroki milowe. Odkrywają receptury. */
   milestones: MilestoneId[];
+  /** Rzeczy ułożone już kiedyś na siatce craftingu: dalej robi się je prosto z księgi. */
+  mastered: RecipeId[];
   /** Stosunki z osadą na Wyspie Ognia. `gave` i `fed` to dzień ostatniego daru i ostatniej gościny. */
   tribe: { trust: number; met: boolean; angry: boolean; gave?: number; fed?: number; market?: { day: number; bought: Record<number, number>; earned: number } };
   /** Wykupieni jeńcy, numery z `captives`. */
@@ -321,7 +324,7 @@ export function newGame(seed: number): GameState {
     weather,
     stormDay: firstStorm(seed >>> 0),
     storms: 0,
-    milestones: [],
+    milestones: [], mastered: [],
     tribe: { trust: 0, met: false, angry: false },
     freed: [],
     crew: [],

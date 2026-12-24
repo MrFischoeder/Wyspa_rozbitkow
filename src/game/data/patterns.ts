@@ -1,0 +1,23 @@
+import type { RecipeId } from "./recipes";
+
+// Układy na siatce craftingu. Litera to kolejny składnik receptury (a to pierwszy), kropka to puste pole, a ukośnik zaczyna nowy rząd.
+// Zamienniki używają tego samego układu, chyba że mają własny: wtedy jest lista, w kolejności zestawów.
+// Układu nie mają tylko dania z ogniska, trójnogu i kuchni, bo te wrzuca się do garnka.
+export const patterns: Partial<Record<RecipeId, string | readonly string[]>> = {
+  stick: "a", fiber: "a", twine: "aaa", rope: "a/a/a", blade: "aa", weave: "aa/aa", plank: "a", canvas: "aa/aa/aa", sailcloth: "aaa/b.b", sealant: "aa/bb",
+  brick: "aa/b.", charcoal: "a", compost: "aaa/aaa", sawnPlank: "a", metal: "aa", nails: "a", sheet: "a/a", wire: "ab", salt: "aa", jar: "a.a/.b.",
+  cable: "aaa/.b.", fuel: "aaa/.b./c.c", engine: "bbb/.a./c.d", map: "a/b",
+  knife: "a/c/b", axe: "ab/cb", hammer: "aca/.b.", fishingRod: "ab/ab/.c", torch: "b/a", resinTorch: ".c./b.b/aaa", pickaxe: "aba/cbc", shovel: "b./c./aa",
+  needle: "a", pot: "a.a/.a./.b.", bucket: ".b./a.a/.a.", canister: "a", coat: "aca/b.b/.a.", barkArmor: "a.a/aba/aba", hideCap: "a/b", hideArmor: "aba/bab",
+  helmet: "a/b", plateArmor: "cac/aba", medkit: "aba", waterFilter: "aca/b.b", metalAxe: "aa/.b", metalPickaxe: "aba/.b.", metalShovel: "a/b", metalSpear: "a./bc/b.",
+  saw: "ab", pliers: "a.a", wrench: "a/a", spear: "c/b/a", bow: ["ab/a./ab", "ab/ab"], arrow: "b/a/c", crossbow: "bab/dcd/.a.", bolt: "a/b", speargun: "b.b/cac/.d.",
+  harpoon: ".c./bab/.a.", snorkel: "a./bc/b.",
+  shelter: ".b./bab/aca", campfire: "aca/bbb",
+  workshop: "aaa/bcb", loom: "aca/a.a/bbb", tailor: "aca/b.b", kiln: "aaa/a.a/bbb", collector: "bbb/aca", kitchen: "cdc/bab/a.a", dryer: "aba/c.c/a.a", tripod: ".c./ada/bbb",
+  oven: "aaa/aba/aca", bed: "aba/aba", composter: "a.a/aba", well: "cdc/aba/aaa", forge: "aca/a.a/bbb", electrics: "bcb/aaa", refinery: "bcb/ada/a.a", solar: ".a./dcd/beb",
+  lamp: ".a./bcb/.d.", pump: "bab/ccc", tower: "afa/bcb/ded", radio: "cac/bdb/eee",
+  strongChest: "aca/b.b/aca", bunk: "bbb/aca", backpack: "bab/aaa", basket: "a.a/aba", cellar: "ccc/aba/aaa", granary: "ddd/aca/b.b", woodshed: "ddd/bcb/aaa", chest: "aba/a.a",
+  woodBarrel: "aba/aca/aba", metalBarrel: "bab/a.a",
+  snare: ".a./b.b", pit: "aba/bab", cage: "aba/bab", net: "bab/aaa", palisade: "aba", gate: "aba/.c.", spikes: "a.a/.b./a.a", watchtower: "bbb/aca/a.a", bell: "bcb/.a.",
+  smokedFish: "a/b", smokedMeat: "aa/bb", cornBread: "aa/b.", roast: "ab/ba", driedFruit: "aa", saltedFish: "aba", saltedMeat: "aba", pickles: ".b./a.a/.c.",
+};

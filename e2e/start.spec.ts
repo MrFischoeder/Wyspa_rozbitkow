@@ -6,7 +6,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { placeIslands, zoneCenter, zones } from "../src/game/data/zones";
 import { wrecks } from "../src/game/data/wrecks";
 import { insideKey, sites } from "../src/game/data/sites";
-import type { BuildingId } from "../src/game/data/recipes";
+import { recipes, type BuildingId, type RecipeId } from "../src/game/data/recipes";
 import { placeHouse } from "../src/game/house";
 import { piecesOf, templates } from "../src/game/plan";
 import { SAVE_KEY, SAVE_VERSION } from "../src/game/save";
@@ -289,7 +289,7 @@ async function book(page: Page) {
 
 /** Wczytuje przygotowany zapis, tak jak po powrocie na stronę. */
 async function resume(page: Page, changes: Partial<GameState>) {
-  const state: GameState = { ...newGame(7), weather: "sunny", position: beach, milestones: [...milestoneIds], ...changes };
+  const state: GameState = { ...newGame(7), weather: "sunny", position: beach, milestones: [...milestoneIds], mastered: Object.keys(recipes) as RecipeId[], ...changes };
   await page.goto("./?debug");
   // Ładowanie mogło już zacząć własną grę, więc podmieniamy zapis po jej starcie i blokujemy ostatni zapis starej strony.
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 45_000 });
@@ -1803,6 +1803,39 @@ test("rekin: płetwa ostrzega pływaka, a potem gryzie", async ({ page }, info) 
   await expect(page.locator("body")).toHaveAttribute("data-beasts", /reefShark:chase/, { timeout: 60_000 });
   await page.screenshot({ path: `test-results/rekin-${info.project.name}.png` });
   await expect(page.locator("#log")).toContainText("Ugryzł cię rekin", { timeout: 60_000 });
+  expect(errors).toEqual([]);
+});
+
+test("siatka craftingu: dwa kamienie obok siebie dają ostrze, a wzór z księgi prowadzi przez nóż", async ({ page }, info) => {
+  const errors = collectErrors(page), panel = page.locator("#panel"), go = page.locator('#panel [data-key="grid-go"]');
+  const shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
+  await resume(page, { milestones: [], mastered: [], inventory: [{ id: "stone", quantity: 3 }, { id: "stick", quantity: 2 }, { id: "twine", quantity: 1 }] });
+  await page.locator("#bag-open").click();
+  await page.locator('#panel [data-key="bench"]').click();
+  // Kamienie jeden pod drugim to jeszcze nie ostrze.
+  await page.getByRole("button", { name: "Przedmiot: Kamień" }).click();
+  await page.getByRole("button", { name: "Pole 5: puste" }).click();
+  await page.getByRole("button", { name: "Pole 8: puste" }).click();
+  await expect(panel).toContainText("ułóż je inaczej");
+  await expect(go).toBeDisabled();
+  await page.getByRole("button", { name: "Pole 8: Kamień" }).click();
+  await page.getByRole("button", { name: "Pole 6: puste" }).click();
+  await expect(panel).toContainText("Wyjdzie: Kamienne ostrze");
+  await shot("siatka-ostrze");
+  for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
+  expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await go.click();
+  await expect(page.locator("#log")).toContainText("Gotowe: Kamienne ostrze", { timeout: 45_000 });
+  if (!(await panel.isVisible())) await page.locator("#bag-open").click();
+  await page.locator('#panel [data-key="grid-book"]').click();
+  await page.getByRole("button", { name: "Narzędzia" }).click();
+  await shot("ksiega-wzory");
+  await page.getByRole("button", { name: "Ułóż: Nóż" }).click();
+  await shot("siatka-wzor");
+  for (const name of ["Kamienne ostrze", "Patyk", "Sznurek"]) await page.getByRole("button", { name: `Przedmiot: ${name}` }).click();
+  await expect(panel).toContainText("Wyjdzie: Nóż");
+  await go.click();
+  await expect(page.locator("#log")).toContainText("Krok milowy!", { timeout: 45_000 });
   expect(errors).toEqual([]);
 });
 

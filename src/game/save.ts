@@ -4,7 +4,7 @@ import { WELL } from "./data/crops";
 import { CRATER_ZONE } from "./eruption";
 import { isGoodCrop } from "./growth";
 import { items, type ItemId } from "./data/items";
-import { buildings as buildingTypes } from "./data/recipes";
+import { buildings as buildingTypes, recipes, type RecipeId } from "./data/recipes";
 import { stores as storeTypes, type StoreKind } from "./data/stores";
 import { pageIds, type PageId } from "./data/story";
 import { insideKey, sites } from "./data/sites";
@@ -25,7 +25,7 @@ import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 50;
+export const SAVE_VERSION = 51;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -54,7 +54,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -69,6 +69,8 @@ function withTribe(old: unknown): unknown {
   return { ...old, tribe: { trust: 0, met: false, angry: false }, gathered: without(old.gathered), hunted: without(old.hunted), regrowing: old.regrowing.filter((one) => isRecord(one) && one.zone !== VILLAGE_ZONE) };
 }
 /** Od wersji 50 burza ma swój dzień, a po niej na plażach leżą nowe rzeczy. */
+/** Siatka craftingu: w starej grze każdą rzecz też trzeba raz ułożyć. */
+const withGrid = (old: unknown) => (isRecord(old) ? { ...old, mastered: [] } : old);
 const withStorms = (old: unknown) => (isRecord(old) ? { ...old, storms: 0, stormDay: Number(old.day) + 3 } : old);
 /** Od wersji 47 można wykupić jeńców. */
 const withFreed = (old: unknown) => (isRecord(old) ? { ...old, freed: [] } : old);
@@ -353,6 +355,7 @@ function isPlayableState(value: unknown): value is GameState {
     (value.hand === null || (typeof value.hand === "string" && Object.hasOwn(items, value.hand) && canHold(value as unknown as GameState, value.hand as ItemId))) &&
     (value.worn === undefined || (isRecord(value.worn) && Object.entries(value.worn).every(([slot, one]) => isItems([one], 1) && items[(one as InventorySlot).id].guard?.slot === slot))) &&
     typeof value.bitten === "boolean" &&
+    Array.isArray(value.mastered) && new Set(value.mastered).size === value.mastered.length && value.mastered.every((id) => typeof id === "string" && Object.hasOwn(recipes, id as RecipeId)) &&
     Array.isArray(value.milestones) && new Set(value.milestones).size === value.milestones.length && value.milestones.every((id) => milestoneIds.includes(id as MilestoneId)) &&
     isRecord(value.hunted) && Object.entries(value.hunted).every(([key, list]) => isKey(Number(key)) && Array.isArray(list) && list.every((one) => isRecord(one) && isInt(one.id, 0) && isNumber(one.hurt, 0, 10_000) && isInt(one.day, 1))) &&
     (value.swimming === false || (value.swimming === true && value.sailing === null)) &&

@@ -11,6 +11,7 @@ import { chapters, pageIds, pages, type ChapterId } from "../game/data/story";
 import { readPage } from "../game/journal";
 import { items, type ArmourSlot, type ItemId } from "../game/data/items";
 import { buildings, recipes, type Recipe, type RecipeId } from "../game/data/recipes";
+import { GRID, hasPattern, isMastered, layoutOf, layoutsOf, readGrid, settledAt, type Layout } from "../game/bench";
 import { AT_ONCE, inBulk, mostTimes, planCraft, stationOf } from "../game/crafting";
 import { milestoneIds, milestones, type MilestoneId } from "../game/data/milestones";
 import { knows, taughtBy } from "../game/milestones";
@@ -41,9 +42,10 @@ export interface PanelActions {
   /** Miejsca na lądzie, które pokazuje mapa albo radio. */
   landmarks(): readonly Landmark[];
   /** Powód, dla którego czegoś nie da się teraz zrobić, albo null. */
-  craftProblem(id: RecipeId): Rejection | null;
+  craftProblem(id: RecipeId, set?: number): Rejection | null;
   /** `times`: ile razy pod rząd, tylko dla materiałów. */
-  craft(id: RecipeId, times?: number): void;
+  /** `set` to zestaw składników, który gracz ułożył na siatce. */
+  craft(id: RecipeId, times?: number, set?: number): void;
   /** Otwiera plan domu: nowego albo tego obok. */
   planHouse(): void;
   planProblem(): Rejection | null;
@@ -124,7 +126,10 @@ export interface Panel {
 
 /** Radio nie ma własnej zakładki: otwiera się z plecaka albo przy radiostacji. */
 export type Opening = "wall" | "door" | "window";
-export type Tab = "craft" | "boats" | "bag" | "radio" | "cook" | "journal" | "tribe" | "crew";
+export type Tab = "craft" | "grid" | "boats" | "bag" | "radio" | "cook" | "journal" | "tribe" | "crew";
+/** Co może leżeć na siatce craftingu: narzędzia osobno, składniki osobno. */
+const onGrid = (Object.keys(recipes) as RecipeId[]).filter(hasPattern);
+const benchTools = [...new Set(onGrid.flatMap((id) => recipes[id].tools ?? []))], benchItems = [...new Set(onGrid.flatMap((id) => layoutsOf(id).flatMap(({ needs }) => needsList(needs).map(([item]) => item))))];
 const groups: readonly [Recipe["category"], string][] = [["tools", "Narzędzia"], ["materials", "Materiały"], ["building", "Obóz"], ["stations", "Warsztaty"], ["storage", "Skrzynie i meble"], ["traps", "Pułapki"], ["defence", "Obrona"], ["food", "Jedzenie"]];
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -201,6 +206,9 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       return pick;
     })));
     if (group === "steps") return drawSteps(s);
+    const bench = button("grid", "🔨 Siatka craftingu", () => { hint = null; show("grid"); });
+    bench.classList.add("wide");
+    body.append(bench);
     for (const category of [group]) {
       if (category === "building") {
         const here = actions.houseHere(), blocked = actions.planProblem(), plan = button("house", here ? "Przebuduj" : "Narysuj plan", actions.planHouse, blocked);
@@ -230,7 +238,9 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
         if (recipe.girders) tools.push(steelChip(s, recipe.girders));
         const label = recipe.result.kind !== "item" ? "Zbuduj" : recipe.category === "food" ? "Ugotuj" : "Zrób", go = button(id, label, () => actions.craft(id), problem);
         go.setAttribute("aria-label", `${label}: ${recipe.name ?? name}`);
-        const side: Node[] = [go, make("small", "", duration(plan.work))], most = inBulk(id) && !problem ? mostTimes(s, id, AT_ONCE) : 0;
+        const learnt = isMastered(s, id), lay = button(`lay-${id}`, "Ułóż", () => { hint = id; hintSet = sets.indexOf(shown); cells.fill(null); held.fill(null); picked = null; show("grid"); });
+        lay.setAttribute("aria-label", `Ułóż: ${recipe.name ?? name}`);
+        const side: Node[] = [learnt ? go : lay, make("small", "", duration(plan.work))], most = learnt && inBulk(id) && !problem ? mostTimes(s, id, AT_ONCE) : 0;
         if (most > 1) {
           const many = button(`${id}-many`, `× ${most}`, () => actions.craft(id, most));
           many.classList.add("plain");
@@ -243,6 +253,8 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
         const made = row(icon, `${recipe.name ?? name}${recipe.count ? ` × ${recipe.count}` : ""}${owned > 0 ? ` (masz${owned > 1 ? ` ${owned}` : ""})` : ""}`, recipe.purpose, [...needs, ...tools], side, note);
         // Czerwony jest tylko prawdziwy brak.
         if (between.length && !problem) made.querySelector(".note")?.classList.add("fine");
+        const layout = layoutOf(id, sets.indexOf(shown));
+        if (layout) made.querySelector(".about")!.append(sketch(layout));
         body.append(made);
       }
       // Czego jeszcze nie ma w tej grupie i jaki krok to odkryje.
@@ -250,6 +262,80 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       const steps = milestoneIds.map((step) => [step, hidden.filter((id) => taughtBy(id) === step).length] as const).filter(([, count]) => count > 0);
       if (hidden.length) body.append(row("🔒", `Nieodkryte: ${hidden.length}`, steps.map(([step]) => milestones[step].goal).join(" "), [], [button("steps", "Kroki", () => { group = "steps"; body.scrollTop = 0; draw(); })]));
     }
+  };
+  /** Mały rysunek układu w księdze. */
+  const sketch = (layout: Layout) => {
+    const made = make("div", "sketch", ...layout.cells.map((id) => make("i", "", id ? items[id].icon : "")));
+    made.setAttribute("role", "img");
+    made.setAttribute("aria-label", `Układ: ${[0, 1, 2].map((y) => layout.cells.slice(y * 3, y * 3 + 3).map((id) => (id ? items[id].name.toLowerCase() : "puste")).join(", ")).join("; ")}`);
+    return made;
+  };
+  /** Siatka craftingu: dwa narzędzia i dziewięć pól. Wzór z księgi (`hint`) widać na niej jako cień. */
+  const cells: (ItemId | null)[] = Array.from({ length: GRID.cells }, () => null), held: (ItemId | null)[] = Array.from({ length: GRID.tools }, () => null);
+  let hint: RecipeId | null = null, hintSet = 0, picked: ItemId | null = null;
+  const drawGrid = (s: GameState) => {
+    const laid = (id: ItemId) => cells.filter((one) => one === id).length, left = (id: ItemId) => countOwned(s, id) - laid(id);
+    // Czego już nie ma, to znika z siatki.
+    cells.forEach((id, i) => { if (id && left(id) < 0) cells[i] = null; });
+    held.forEach((id, i) => { if (id && !hasTool(s, id)) held[i] = null; });
+    if (picked && left(picked) <= 0) picked = null;
+    const pattern = hint ? layoutOf(hint, hintSet) : null, wanted = hint ? recipes[hint].tools ?? [] : [], ghosts = wanted.filter((id) => !held.includes(id));
+    const field = (key: string, id: ItemId | null, ghost: ItemId | null, count: number, where: string, tap: () => void) => {
+      const made = button(key, "", () => { tap(); draw(); }), shown = id ?? ghost;
+      made.className = id ? "cell" : "cell ghost";
+      made.append(make("span", "icon", shown ? items[shown].icon : ""), make("b", "", count > 1 ? `×${count}` : ""));
+      made.setAttribute("aria-label", `${where}: ${id ? items[id].name : ghost ? `tu połóż: ${items[ghost].name}` : "puste"}`);
+      return made;
+    };
+    const reading = readGrid(cells, held.filter((id) => id !== null)), match = reading.kind === "match" ? reading.layout : null, known = match && knows(s, match.id), offset = match ? settledAt(cells) : 0;
+    if (hint) body.append(make("p", "lead", `Wzór: ${madeBy(hint).icon} ${recipeName(hint)}. Dotykaj rzeczy na dole, a same trafią na swoje pola.`));
+    else body.append(make("p", "lead", "Dotknij rzeczy na dole, a potem pól, na których ma leżeć. Dotknięcie pełnego pola ją zabiera."));
+    let ghost = 0;
+    const slots = held.map((id, i) => field(`hold-${i}`, id, id ? null : (ghosts[ghost++] ?? null), 1, `Narzędzie ${i + 1}`, () => { held[i] = null; }));
+    const squares = cells.map((id, i) => field(`cell-${i}`, id, pattern?.cells[i] ?? null, match && known && id ? match.counts[i - offset]! : 1, `Pole ${i + 1}`, () => {
+      const put = picked ?? pattern?.cells[i] ?? null;
+      if (id) cells[i] = null;
+      else if (put && left(put) > 0) cells[i] = put;
+    }));
+    body.append(make("div", "bench", make("div", "holds", make("small", "", "Narzędzia"), ...slots), make("div", "grid", ...squares)));
+    const problem = match && known ? (needsList(match.needs).some(([id, count]) => countOwned(s, id) < count) ? "missingMaterials" : actions.craftProblem(match.id, match.set)) : null;
+    const text = { empty: "Połóż coś na siatce.", nothing: "Z tego nic nie wyjdzie.", order: "To dobre rzeczy, ale ułóż je inaczej.", tools: "Układ się zgadza. Zmień narzędzia.", match: "" }[reading.kind];
+    body.append(make("p", "outcome", match ? (known ? `${madeBy(match.id).icon} Wyjdzie: ${recipeName(match.id)}${recipes[match.id].count ? ` × ${recipes[match.id].count}` : ""}` : "🤔 Coś z tego będzie, ale jeszcze nie umiesz tego zrobić. Zajrzyj do kroków w księdze.") : text));
+    if (match && known) {
+      const { station, girders } = recipes[match.id], chips = needsList(match.needs).map(([id, count]) => need(id, countOwned(s, id), count));
+      if (station) chips.push(make("span", atStation(s, station) ? "need ok" : "need", `${buildings[station].icon} ${buildings[station].name}`));
+      if (girders) chips.push(steelChip(s, girders));
+      body.append(make("div", "needs", ...chips));
+      if (reason(problem)) body.append(make("p", "note", reason(problem)));
+    }
+    const go = button("grid-go", match && known && recipes[match.id].result.kind !== "item" ? "Zbuduj" : "Zrób", () => { if (match) actions.craft(match.id, 1, match.set); });
+    go.disabled = !match || !known || problem !== null;
+    const clear = button("grid-clear", hint ? "Bez wzoru" : "Zdejmij wszystko", () => { cells.fill(null); held.fill(null); hint = null; picked = null; draw(); });
+    clear.classList.add("plain");
+    body.append(make("div", "ends", go, clear));
+    const near = (list: readonly ItemId[], tools: boolean) => list.map((id) => {
+      const ofHint = tools ? ghosts.includes(id) : !!pattern?.cells.some((one, i) => one === id && !cells[i]), count = tools ? 1 : left(id);
+      const made = button(`${tools ? "tool" : "item"}-${id}`, "", () => {
+        if (tools) { const at = held.indexOf(id), free = held.indexOf(null); if (at >= 0) held[at] = null; else held[free < 0 ? held.length - 1 : free] = id; }
+        else {
+          const spot = pattern ? pattern.cells.findIndex((one, i) => one === id && !cells[i]) : -1;
+          if (spot >= 0) cells[spot] = id;
+          else picked = picked === id ? null : id;
+        }
+        draw();
+      });
+      made.className = ofHint ? "tile wanted" : "tile";
+      made.setAttribute("aria-pressed", String(tools ? held.includes(id) : picked === id));
+      made.setAttribute("aria-label", `${tools ? "Narzędzie" : "Przedmiot"}: ${items[id].name}`);
+      made.append(make("span", "icon", items[id].icon), make("b", "", count > 1 ? String(count) : ""), make("small", "", items[id].name));
+      return made;
+    });
+    const tools = benchTools.filter((id) => hasTool(s, id)), things = benchItems.filter((id) => left(id) > 0);
+    // Najpierw to, czego chce wzór.
+    if (pattern) things.sort((a, b) => Number(pattern.cells.includes(b)) - Number(pattern.cells.includes(a)));
+    body.append(make("h3", "", "Twoje narzędzia"), tools.length ? make("div", "tiles picks", ...near(tools, true)) : make("p", "lead", "Nie masz jeszcze narzędzi. Kamienne ostrze i nóż zrobisz bez nich."));
+    body.append(make("h3", "", "Przedmioty"), things.length ? make("div", "tiles picks", ...near(things, false)) : make("p", "lead", "Nie masz nic, z czego da się coś zrobić."));
+    body.append(button("grid-book", "📖 Wzory w księdze", () => show("craft")));
   };
   const chart = createChart(true, actions.outlines);
   chart.mark(actions.wrecks);
@@ -425,7 +511,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   const drawBag = (s: GameState) => {
     drawHand(s);
     drawWorn(s);
-    body.append(row("📖", "Księga receptur", "Narzędzia, materiały, obóz i jedzenie.", [], [button("book", "Otwórz", () => show("craft"))]), row("📻", "Ratunek przez radio", "Zbuduj zasilanie, maszt i radiostację, a wezwiesz pomoc.", rescueNeeds(s), [button("rescue", "Otwórz", () => show("radio"))]), row("📜", "Dziennik", s.journal.length ? `Strony: ${s.journal.length} z ${pageIds.length}.${s.heart === "carried" ? " Masz przy sobie Serce Góry." : ""}` : "Tu trafią zapiski tych, którzy byli na wyspach przed tobą.", [], [button("journal", "Otwórz", () => show("journal"))]));
+    body.append(row("📖", "Księga receptur", "Narzędzia, materiały, obóz i jedzenie.", [], [button("book", "Otwórz", () => show("craft"))]), row("🔨", "Siatka craftingu", "Ułóż narzędzia i przedmioty, a powstanie nowa rzecz.", [], [button("bench", "Układaj", () => { hint = null; show("grid"); })]), row("📻", "Ratunek przez radio", "Zbuduj zasilanie, maszt i radiostację, a wezwiesz pomoc.", rescueNeeds(s), [button("rescue", "Otwórz", () => show("radio"))]), row("📜", "Dziennik", s.journal.length ? `Strony: ${s.journal.length} z ${pageIds.length}.${s.heart === "carried" ? " Masz przy sobie Serce Góry." : ""}` : "Tu trafią zapiski tych, którzy byli na wyspach przed tobą.", [], [button("journal", "Otwórz", () => show("journal"))]));
     drawStores(s);
     if (s.inventory.length === 0) body.append(make("p", "lead", "Nic nie masz przy sobie."));
     s.inventory.forEach((slot, index) => {
@@ -541,10 +627,10 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   function draw(): void {
     if (!state) return;
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.key : undefined, top = body.scrollTop;
-    for (const name of ["bag", "craft", "boats"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === (ofBag() ? "bag" : tab)));
-    body.setAttribute("aria-labelledby", `tab-${ofBag() ? "bag" : tab}`);
+    for (const name of ["bag", "craft", "boats"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === (ofBag() ? "bag" : tab === "grid" ? "craft" : tab)));
+    body.setAttribute("aria-labelledby", `tab-${ofBag() ? "bag" : tab === "grid" ? "craft" : tab}`);
     body.replaceChildren();
-    ({ craft: drawCraft, boats: drawBoats, bag: drawBag, radio: drawRadio, cook: drawCook, journal: drawJournal, tribe: drawTribe, crew: drawCrew })[tab](state);
+    ({ craft: drawCraft, grid: drawGrid, boats: drawBoats, bag: drawBag, radio: drawRadio, cook: drawCook, journal: drawJournal, tribe: drawTribe, crew: drawCrew })[tab](state);
     body.scrollTop = top;
     if (focused) body.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
   }

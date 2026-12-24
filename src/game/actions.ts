@@ -258,8 +258,8 @@ export type Spot = Omit<Place, "zone">;
 export const placeFor = (state: GameState, spot?: Spot): Place => ({ zone: state.zone, turn: 0, x: state.position?.x ?? 0, z: state.position?.z ?? 0, ...spot });
 
 /** Robi rzecz razem z brakującymi półproduktami. `times` to liczba powtórzeń, tylko dla materiałów. */
-export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times = 1): TurnResult {
-  const plan = planCraft(state, recipeId, times);
+export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times = 1, set?: number): TurnResult {
+  const plan = planCraft(state, recipeId, times, set);
   return takeTurn(state, { work: plan.work }, (turn) => {
     if (!knows(state, recipeId)) return "unknownRecipe";
     const { station, result, count = 1, wear: spare, girders = 0 } = recipes[recipeId];
@@ -295,5 +295,6 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
       turn.events.push({ type: "itemCrafted", itemId: result.id, quantity: count * times });
     }
     turn.state.stats.itemsCrafted++;
+    if (!state.mastered.includes(recipeId)) turn.state.mastered.push(recipeId);
   });
 }

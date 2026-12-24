@@ -144,7 +144,7 @@ describe("rzeczy wyrzucone z plecaka", () => {
     saveGame(store, state);
     expect(loadGame(store)).toEqual(state);
     const { storms: _storms, stormDay: _day, ...old } = game({ day: 12 });
-    memory.set(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION - 1, state: old }));
+    memory.set(SAVE_KEY, JSON.stringify({ version: 49, state: old }));
     expect(loadGame(store)).toMatchObject({ storms: 0, stormDay: 15 });
   });
 });

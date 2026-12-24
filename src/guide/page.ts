@@ -34,6 +34,7 @@ import { TILE } from "../world/interior";
 import { ruinShape } from "../world/ruins";
 import { cargo } from "../world/underwater";
 import type { Atlas } from "./atlas";
+import { layoutsOf, type Layout } from "../game/bench";
 import { haunts, itemIds, makersOf, rawNeeds, recipeIds, sourcesOf, usedIn } from "./sources";
 
 // Cały poradnik jako jeden tekst HTML. Składa go build strony, więc liczby i receptury są zawsze takie jak w grze.
@@ -124,15 +125,23 @@ function rescue(atlas: Atlas): string {
 <h3>Skąd wziąć najtrudniejsze części</h3><dl class="where">${each(hard, (id) => `<dt>${chip(id)}</dt><dd>${sourcesOf(id, atlas).map(({ text, where }) => `${safe(text)}${where ? ` <em>${where}</em>` : ""}`).join("<br>")}</dd>`)}</dl>`;
 }
 
+/** Układ receptury na siatce craftingu, z zamiennikami, które leżą inaczej. */
+function drawing(id: RecipeId): string {
+  const all = layoutsOf(id), shape = (one: Layout) => one.cells.map((item) => (item ? "x" : ".")).join("");
+  const shown = all.filter((one, i) => i === 0 || shape(one) !== shape(all[0]!));
+  if (!shown.length) return "<p class=\"meta\">Tego nie układa się na siatce: składniki wrzuca się do garnka.</p>";
+  return shown.map((one) => `<div class="pattern" role="img" aria-label="Układ na siatce">${one.cells.map((item, i) => `<i${item ? ` title="${safe(items[item].name)}"` : ""}>${item ? items[item].icon : ""}${one.counts[i]! > 1 ? `<b>${one.counts[i]}</b>` : ""}</i>`).join("")}</div>`).join("");
+}
 function crafting(): string {
   const row = (id: RecipeId) => {
     const { requirements, or = [], tools: wanted = [], station, count = 1, work, purpose, category, girders, sea } = recipes[id];
     return `<article class="recipe" id="przepis-${id}" data-group="${category}" data-find="${safe([recipeName(id), purpose, ...[requirements, ...or].flatMap((needs) => needsList(needs).map(([one]) => items[one].name))].join(" ").toLowerCase())}">
 <h3><i>${recipeIcon(id)}</i>${safe(recipeName(id))}${count > 1 ? ` <small>× ${count}</small>` : ""}</h3><p>${safe(purpose)}</p>
 <div class="chips">${chips(requirements)}${girders ? `<span class="chip"><i>🏗️</i>Segment masztu<b>${girders}</b></span>` : ""}</div>${each(or, (needs) => `<div class="chips"><span class="or">albo</span>${chips(needs)}</div>`)}
+${drawing(id)}
 <p class="meta">${[station && `Gdzie: ${low(buildings[station].name)}${station === "campfire" ? ", trójnóg albo kuchnia" : station === "tripod" ? " albo kuchnia" : ""}`, sea && "na terenie z brzegiem morza", wanted.length && `Narzędzia: ${wanted.map((one) => low(items[one].name)).join(", ")}`, `Praca: ${seconds(work)}`, `Znasz ją ${learned(id)}`].filter(Boolean).join(". ")}.</p></article>`;
   };
-  return `<div class="tools"><label for="find">Szukaj receptury albo składnika</label><input id="find" type="search" placeholder="np. lina, siekiera, glina" autocomplete="off"><div class="scroll" role="group" aria-label="Rodzaj receptur" id="groups"><button type="button" data-group="" aria-pressed="true">Wszystkie</button>${each(keys(categories), (id) => `<button type="button" data-group="${id}" aria-pressed="false">${categories[id]}</button>`)}</div><p id="found" role="status">Receptury: ${recipeIds.length}</p></div>
+  return `<p>Za pierwszym razem każdą rzecz układasz na siatce: narzędzia na dwóch polach z boku, a przedmioty na dziewięciu polach pośrodku. Układ może leżeć w dowolnym rogu, byle rzeczy leżały względem siebie tak jak na rysunku. Liczba na polu mówi, ile sztuk z niego zejdzie. Gdy raz coś zrobisz, następne zrobisz już jednym przyciskiem w księdze. W grze przycisk „Ułóż” przy recepturze pokazuje jej wzór na siatce.</p><div class="tools"><label for="find">Szukaj receptury albo składnika</label><input id="find" type="search" placeholder="np. lina, siekiera, glina" autocomplete="off"><div class="scroll" role="group" aria-label="Rodzaj receptur" id="groups"><button type="button" data-group="" aria-pressed="true">Wszystkie</button>${each(keys(categories), (id) => `<button type="button" data-group="${id}" aria-pressed="false">${categories[id]}</button>`)}</div><p id="found" role="status">Receptury: ${recipeIds.length}</p></div>
 <div class="list" id="recipes">${each(keys(categories), (group) => each(recipeIds.filter((id) => recipes[id].category === group).sort((a, b) => order(a) - order(b)), row))}</div>
 <h3>Kroki, które odkrywają receptury</h3>${table(["Krok", "Nowe receptury"], milestoneIds.map((id) => [`${milestones[id].icon} ${milestones[id].goal}`, milestones[id].unlocks.map((one) => recipeLink(one)).join(", ")]))}`;
 }

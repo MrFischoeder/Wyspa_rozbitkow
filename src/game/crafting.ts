@@ -59,9 +59,9 @@ function take(draft: Draft, id: ItemId, wanted: number, around: Around): Draft {
   return next;
 }
 /** Jedna receptura. Z zamienników wybiera pierwszy, na który wystarczy. */
-function make(draft: Draft, id: RecipeId, times: number, around: Around): Draft {
-  const { requirements, or = [] } = recipes[id];
-  const tried = [requirements, ...or].map((needs) => needsList(needs).reduce((next, [item, count]) => take(next, item, count * times, around), copy(draft)));
+function make(draft: Draft, id: RecipeId, times: number, around: Around, set?: number): Draft {
+  const { requirements, or = [] } = recipes[id], sets = [requirements, ...or];
+  const tried = (set === undefined ? sets : [sets[set] ?? requirements]).map((needs) => needsList(needs).reduce((next, [item, count]) => take(next, item, count * times, around), copy(draft)));
   const best = tried.find((one) => short(one.missing) === short(draft.missing)) ?? tried[0]!;
   // Zlecenie trafia na koniec, bo najpierw powstają składniki.
   const before = best.steps.get(id) ?? 0;
@@ -82,10 +82,10 @@ const planFrom = (state: GameState, draft: Draft, { owned }: Around): CraftPlan 
 };
 const empty = (): Draft => ({ stock: new Map(), made: new Map(), steps: new Map(), missing: {} });
 
-/** Jak zrobić tę rzecz z tego, co gracz ma teraz. */
-export function planCraft(state: GameState, id: RecipeId, times = 1): CraftPlan {
+/** Jak zrobić tę rzecz z tego, co gracz ma teraz. `set` wybiera zestaw składników, gdy gracz sam je ułożył. */
+export function planCraft(state: GameState, id: RecipeId, times = 1, set?: number): CraftPlan {
   const around = aroundPlayer(state);
-  return planFrom(state, make(empty(), id, times, around), around);
+  return planFrom(state, make(empty(), id, times, around, set), around);
 }
 /** Jak zebrać podane materiały, na przykład na części tratwy. */
 export function planNeeds(state: GameState, needs: Needs): CraftPlan {

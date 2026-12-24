@@ -503,9 +503,17 @@ Inna czcionka, drewniany joystick, mniej okien, napisy wiszące w powietrzu i kl
 
 Rzeczy wyrzucone z plecaka leżą obok gracza. Zebrane patyki, kamienie i muszle nie wracają w to samo miejsce: nowe pojawiają się po burzy, co kilka dni i za każdym razem gdzie indziej. Kokosy spadają losowo pod palmami. Podczas burzy są duże fale, a tratwą płynie się dużo trudniej.
 
-### Siatka craftingu (zamówienie właściciela, następny etap, v0.76.0)
+### Siatka craftingu (zamówienie właściciela, zrobiona w v0.76.0)
 
-Dwa miejsca na narzędzia i dziewięć na przedmioty. Rzecz da się zrobić, gdy wszystko leży we właściwym układzie.
+Dwa miejsca na narzędzia i dziewięć na przedmioty. Rzecz da się zrobić, gdy wszystko leży we właściwym układzie. Za pierwszym razem układa się ją ręcznie (księga pokazuje wzór), a potem wystarcza przycisk w księdze.
+
+### Głazy, palmy i rzucanie (zamówienie właściciela, następny etap, v0.77.0)
+
+- Głaz rozbity kilofem albo dużym młotem rozpada się na wiele mniejszych kamieni i już nie wraca.
+- Ścięta palma przewraca się na ziemię i nie odrasta. Zostają po niej liście i pień, a jeśli miała dojrzałe kokosy, to także one. Inne drzewa dają więcej pni, ale bez kokosów i liści palmy.
+- Pień nosi się w dwóch rękach. Siekierą rąbie się go na patyki, a piłą na deski. Każdy materiał ma inne zastosowanie.
+- Kokosy na palmie są najpierw zielone i nie spadają, potem brązowieją i spadają po 5-8 dniach. Brązowe można strącić wcześniej, rzucając kamieniem albo kijem.
+- Rzucanie ma mieć dobrą fizykę.
 
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 

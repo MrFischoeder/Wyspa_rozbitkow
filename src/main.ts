@@ -641,9 +641,9 @@ function start(): void {
     busy = action.disabled = false;
   }
 
-  async function make(id: RecipeId, times = 1): Promise<void> {
+  async function make(id: RecipeId, times = 1, set?: number): Promise<void> {
     if (busy) return;
-    const { result: made, category } = recipes[id], { work: effort } = planCraft(state, id, times);
+    const { result: made, category } = recipes[id], { work: effort } = planCraft(state, id, times, set);
     let spot: Omit<Place, "zone"> | undefined;
     if (made.kind !== "item") {
       const way = inFront(), sea = isTrap(made.id) && traps[made.id].sea, found = made.kind === "building" && isFence(made.id) ? fenceSpot(isles, state.buildings, player, way, world.walker.obstacles(player)) : made.kind === "store" ? world.walker.storeSpot(player, way, stores[made.id].size) : sea ? wetSpot(isles, player, way, TRAPPING.depth, SIZE[made.id as BuildingId] * 0.6, structures()) : world.walker.clearSpot(player, way, SIZE[made.id]);
@@ -653,7 +653,7 @@ function start(): void {
       // Wejście jest zwrócone do gracza.
       spot = made.kind === "building" && isFence(made.id) ? (found as Omit<Place, "zone">) : { ...found, turn: Math.atan2(player.x - found.x, player.z - found.z) };
     }
-    const wasOpen = panel.isOpen(), way = inFront(), result = await toil(made.kind !== "item" ? "Budujesz…" : category === "food" ? "Gotujesz…" : "Pracujesz…", effort, () => craft(state, id, spot, times), spot ?? { x: player.x + way.x, z: player.z + way.z }, spot !== undefined);
+    const wasOpen = panel.isOpen(), way = inFront(), result = await toil(made.kind !== "item" ? "Budujesz…" : category === "food" ? "Gotujesz…" : "Pracujesz…", effort, () => craft(state, id, spot, times, set), spot ?? { x: player.x + way.x, z: player.z + way.z }, spot !== undefined);
     if (!result) return;
     apply(result);
     // Kto robi coś z panelu, zwykle chce zrobić więcej.
@@ -1148,8 +1148,8 @@ function start(): void {
     wrecks: sea.wrecks,
     outlines,
     landmarks: () => [...isles.entrances.map(({ x, z, site }) => ({ x, z, zone: siteAt(site).zone, icon: siteAt(site).kind === "cave" ? "🕳️" : "🏛️" })), ...(state.discovered[VILLAGE_ZONE] ? [{ x: village.x, z: village.z, zone: VILLAGE_ZONE, icon: "🛖" }] : []), ...landHulks.map(({ id, x, z }) => ({ x, z, zone: zoneOf(id), icon: "🔩" })), ...isles.stations.map(({ x, z }) => ({ x, z, zone: CRATER_ZONE, icon: "🔬" }))],
-    craftProblem: (id) => problemOf(craft(state, id)),
-    craft: (id, times) => void make(id, times),
+    craftProblem: (id, set) => problemOf(craft(state, id, undefined, 1, set)),
+    craft: (id, times, set) => void make(id, times, set),
     planRaft: () => { if (busy) return; panel.close(); planner.open(raftSheet(boatNearby(state)?.boat ?? null)); },
     raftProblem: () => (state.sailing !== null ? "atSea" : state.site !== null ? "insideSite" : null),
     embark: () => { panel.close(); void putToSea(); },

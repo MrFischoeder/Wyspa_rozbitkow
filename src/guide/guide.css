@@ -92,3 +92,4 @@ footer { background: var(--deep); color: #fff; padding: 32px max(16px, 4vw) calc
 }
 
 h1, h2, h3 { font-family: "Ikony", "Caveat Brush", "Overpass Variable", sans-serif; font-weight: 400; font-synthesis: none; }
+.pattern { display: inline-grid; grid-template-columns: repeat(3, 38px); gap: 3px; margin: 2px 14px 6px 0; } .pattern i { position: relative; display: grid; place-items: center; height: 38px; border-radius: 6px; background: var(--chip); font-style: normal; font-size: 20px; } .pattern b { position: absolute; right: 3px; bottom: 0; font-size: 12px; }

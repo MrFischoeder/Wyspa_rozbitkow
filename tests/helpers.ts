@@ -1,7 +1,7 @@
 import type { SaveStore } from "../src/game/save";
 import { ERUPTION } from "../src/game/data/balance";
 import { milestoneIds } from "../src/game/data/milestones";
-import type { BuildingId } from "../src/game/data/recipes";
+import { recipes, type BuildingId, type RecipeId } from "../src/game/data/recipes";
 import { doze, wakesUp } from "../src/game/night";
 import { finished, raftTemplates, type RaftTemplate } from "../src/game/raftPlan";
 import { newGame, type Building, type GameState, type Raft } from "../src/game/state";
@@ -15,7 +15,7 @@ export function freeze<T>(value: T): T {
 
 /** Wulkan stoi tak, jak po wczytaniu dawnego zapisu. */
 export function game(changes: Partial<GameState> = {}): GameState {
-  return freeze({ ...newGame(1), weather: "cloudy" as const, position: { x: 0, z: 0 }, milestones: [...milestoneIds], stormDay: (changes.day ?? 1) + 3, volcano: ERUPTION.migrated * 24 * 60, ...changes });
+  return freeze({ ...newGame(1), weather: "cloudy" as const, position: { x: 0, z: 0 }, milestones: [...milestoneIds], mastered: Object.keys(recipes) as RecipeId[], stormDay: (changes.day ?? 1) + 3, volcano: ERUPTION.migrated * 24 * 60, ...changes });
 }
 
 /** Nowe narzędzia, których wymaga większość robót. */
