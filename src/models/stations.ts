@@ -2,7 +2,7 @@ import { BoxGeometry, type BufferGeometry, ConeGeometry, CylinderGeometry, Icosa
 import type { CropId } from "../game/data/crops";
 import type { StationId } from "../game/data/recipes";
 import { palette as c } from "../world/palette";
-import { createCornPlant, createPineapple, createYucca, createPotatoPlant } from "./plants";
+import { createCornPlant, createPineapple, createAgave, createPotatoPlant } from "./plants";
 import { merge, part, roughen } from "./mesh";
 
 // Stanowiska pracy. Przód jest od strony +z, tak jak w skrzyniach.
@@ -32,6 +32,23 @@ function createLoom(): BufferGeometry {
     ...[0.55, 1.85].map((y, i) => pole(0.06, 1.7, i ? c.bambooDry : c.bambooDark, [0, y, i ? 0 : -0.16], [0, 0, Math.PI / 2])),
     ...Array.from({ length: 9 }, (_, i) => box(0.03, 1.3, 0.03, c.straw, [-0.56 + i * 0.14, 1.2, -0.08], [0.12, 0, 0])),
     box(1.25, 0.6, 0.05, c.sail, [0, 0.88, -0.1], [0.12, 0, 0]), box(1.25, 0.08, 0.055, c.flag, [0, 1, -0.085], [0.12, 0, 0]), pole(0.035, 1.5, c.trunk, [0, 1.25, 0.02], [0, 0, Math.PI / 2]),
+  ]);
+}
+
+/** Skrobak na korbę: rama z desek, bęben z ostrzami, kamień, który dociska liść, i korba z prawej strony. */
+function createDecorticator(): BufferGeometry {
+  const high = 1.02, knives = 8;
+  return merge([
+    ...[-0.42, 0.42].flatMap((x) => [...[-0.32, 0.32].map((z) => box(0.09, 1.05, 0.09, c.trunkDark, [x, 0.52, z], [z * -0.25, 0, 0])), box(0.1, 0.1, 0.8, c.plank, [x, high, 0]), box(0.07, 0.07, 0.7, c.trunkDark, [x, 0.32, 0])]),
+    box(0.9, 0.08, 0.08, c.plank, [0, 0.32, -0.28]), box(0.9, 0.08, 0.08, c.plank, [0, 0.32, 0.28]),
+    pole(0.2, 0.7, c.trunk, [0, high, 0], [0, 0, Math.PI / 2]), ...[-0.36, 0.36].map((x) => pole(0.21, 0.03, c.plankLight, [x, high, 0], [0, 0, Math.PI / 2])),
+    ...Array.from({ length: knives }, (_, i) => { const angle = (i / knives) * Math.PI * 2; return box(0.62, 0.09, 0.025, c.rockDark, [0, high + Math.cos(angle) * 0.22, Math.sin(angle) * 0.22], [angle, 0, 0]); }),
+    // Podajnik z liściem, kamień pod bębnem i gotowe włókna z tyłu.
+    box(0.62, 0.05, 0.55, c.plankLight, [0, high - 0.13, 0.5], [0.16, 0, 0]), box(0.13, 0.05, 0.8, c.agave, [0.08, high - 0.06, 0.5], [0.16, 0, 0]), box(0.13, 0.05, 0.7, c.agaveLight, [-0.13, high - 0.06, 0.52], [0.16, 0.08, 0]),
+    part(roughen(new IcosahedronGeometry(0.22, 0), 0.12, 5), c.rock, { at: [0, high - 0.4, 0.02], scale: [1.4, 0.7, 0.9] }),
+    ...Array.from({ length: 7 }, (_, i) => box(0.05, 0.5 + (i % 3) * 0.09, 0.03, i % 2 ? c.straw : c.sail, [-0.27 + i * 0.09, high - 0.32, -0.34], [0.1, 0, 0])),
+    // Korba.
+    pole(0.035, 0.34, c.trunkDark, [0.52, high, 0], [0, 0, Math.PI / 2]), box(0.05, 0.36, 0.06, c.plankDark, [0.66, high + 0.13, 0.05], [0.4, 0, 0]), pole(0.03, 0.24, c.trunk, [0.77, high + 0.27, 0.11], [0, 0, Math.PI / 2]),
   ]);
 }
 
@@ -233,9 +250,9 @@ function createRadio(): BufferGeometry {
 
 /** Roślina w grządce na każdym etapie: rządki sadzonek, podrośnięte i dojrzałe. */
 export function createCropRows(kind: CropId, stage: number): BufferGeometry {
-  const one = stage === 0 ? merge([0, 1].map((i) => part(new ConeGeometry(0.05, 0.24, 3), c.jungleLeafLight, { at: [i ? 0.05 : -0.05, 0.1, 0], rotate: [0, 0, i ? -0.5 : 0.5] }))) : { sweetPotato: createPotatoPlant, corn: createCornPlant, yucca: createYucca, pineapple: createPineapple }[kind]({ seed: 40 });
+  const one = stage === 0 ? merge([0, 1].map((i) => part(new ConeGeometry(0.05, 0.24, 3), c.jungleLeafLight, { at: [i ? 0.05 : -0.05, 0.1, 0], rotate: [0, 0, i ? -0.5 : 0.5] }))) : { sweetPotato: createPotatoPlant, corn: createCornPlant, agave: createAgave, pineapple: createPineapple }[kind]({ seed: 40 });
   const size = stage === 0 ? 1 : (stage === 1 ? 0.5 : 0.85) * (kind === "corn" ? 0.8 : 0.85);
   return merge([-0.5, 0, 0.5].flatMap((x) => [-0.32, 0.32].map((z) => one.clone().scale(size, size, size).rotateY(x * 7 + z * 3).translate(x, 0.27, z))));
 }
 
-export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, rack: () => createRack(), tripod: createTripod, oven: createOven, bed: createBed, well: createWell, composter: createComposter, forge: createForge, electrics: createElectrics, refinery: createRefinery, solar: createSolar, lamp: createLamp, pump: createPump, tower: createTower, radio: createRadio };
+export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, decorticator: createDecorticator, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, rack: () => createRack(), tripod: createTripod, oven: createOven, bed: createBed, well: createWell, composter: createComposter, forge: createForge, electrics: createElectrics, refinery: createRefinery, solar: createSolar, lamp: createLamp, pump: createPump, tower: createTower, radio: createRadio };

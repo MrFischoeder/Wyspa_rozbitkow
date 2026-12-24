@@ -1,6 +1,6 @@
 import type { ItemId } from "./items";
 
-export type CropId = "sweetPotato" | "corn" | "pineapple" | "yucca";
+export type CropId = "sweetPotato" | "corn" | "pineapple" | "agave";
 
 export interface Crop {
   name: string;
@@ -15,7 +15,7 @@ export const crops: Record<CropId, Crop> = {
   sweetPotato: { name: "Bataty", days: 5, yields: 4 },
   corn: { name: "Kukurydza", days: 4, yields: 4 },
   pineapple: { name: "Ananasy", days: 7, yields: 4 },
-  yucca: { name: "Juka", days: 6, yields: 5 },
+  agave: { name: "Agawa", days: 6, yields: 5 },
 };
 export const isCrop = (id: ItemId | string): id is CropId => Object.hasOwn(crops, id);
 

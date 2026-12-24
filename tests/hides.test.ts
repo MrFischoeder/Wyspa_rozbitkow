@@ -86,13 +86,26 @@ describe("skóry", () => {
 });
 
 describe("szycie", () => {
-  it("igła jest z kości albo z ości, a nić ze ścięgna albo z juki", () => {
-    for (const id of ["bone", "fish"] as const) expect(countItem(craft(game({ inventory: [knife, slot(id)] }), "needle").state, "needle")).toBe(1);
-    for (const id of ["sinew", "yucca"] as const) expect(countItem(craft(game({ inventory: [knife, slot(id)] }), "thread").state, "thread")).toBe(2);
+  it("igła jest z agawy, kości albo ości, a nić z włókna agawy albo ze ścięgna", () => {
+    for (const id of ["agave", "bone", "fish"] as const) expect(countItem(craft(game({ inventory: [knife, slot(id)] }), "needle").state, "needle")).toBe(1);
+    for (const id of ["agaveFiber", "sinew"] as const) expect(countItem(craft(game({ inventory: [knife, slot(id)] }), "thread").state, "thread")).toBe(2);
     for (const id of ["hideCap", "hideArmor", "coat"] as const) expect(recipes[id].requirements.thread, items[recipes[id].result.id as ItemId].name).toBeGreaterThan(0);
   });
-  it("jukę sadzi się w grządce", () => {
-    const state = game({ position: at, inventory: [slot("yucca")], buildings: [{ id: "bed", zone: 0, x: 1, z: 0, turn: 0 }] });
-    expect(plant(state, 0, "yucca").state.buildings[0]!.crop!.kind).toBe("yucca");
+  it("nóż wyskrobuje z agawy mało włókna, a skrobak na korbę trzy razy więcej", () => {
+    const per = (id: "agaveFiber" | "crankedFiber") => recipes[id].count! / recipes[id].requirements.agave!;
+    expect([per("agaveFiber"), per("crankedFiber")]).toEqual([1, 3]);
+    const leaves = slot("agave", 6), device = { id: "decorticator" as const, zone: 0, x: at.x + 1, z: at.z, turn: 0 };
+    expect(countItem(craft(game({ position: at, inventory: [leaves], buildings: [device] }), "crankedFiber").state, "agaveFiber")).toBe(9);
+    expect(rejection(craft(game({ position: at, inventory: [leaves, knife] }), "crankedFiber"))).toBe("needsDecorticator");
+    expect(rejection(craft(game({ position: at, inventory: [leaves] }), "agaveFiber"))).not.toBeNull();
+  });
+  it("pierwszy strój da się uszyć z samej agawy, bez kości i ścięgien", () => {
+    let state = game({ position: at, inventory: [knife, slot("agave", 5), slot("hide")] });
+    for (const id of ["needle", "agaveFiber", "thread", "hideCap"] as const) state = craft(state, id).state;
+    expect(countItem(state, "hideCap")).toBe(1);
+  });
+  it("agawę sadzi się w grządce", () => {
+    const state = game({ position: at, inventory: [slot("agave")], buildings: [{ id: "bed", zone: 0, x: 1, z: 0, turn: 0 }] });
+    expect(plant(state, 0, "agave").state.buildings[0]!.crop!.kind).toBe("agave");
   });
 });

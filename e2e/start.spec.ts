@@ -1262,6 +1262,28 @@ test("na wieżę wchodzi się po drabinie i strzela z niej z łuku", async ({ pa
   expect(errors).toEqual([]);
 });
 
+test("agawa: igła i trochę włókna nożem, a dużo włókna na skrobaku z korbą", async ({ page }, info) => {
+  const errors = collectErrors(page), panel = page.locator("#panel");
+  await page.goto("?heks=0&x=0&z=20&kat=60&godzina=11&spokoj&skrobak");
+  await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  const make = async (id: string) => {
+    if (!(await panel.isVisible())) await page.locator("#bag-open").click();
+    await page.locator("#tab-craft").click();
+    await panel.getByRole("button", { name: id === "needle" ? "Narzędzia" : "Materiały", exact: true }).click();
+    await page.locator(`[data-key=${id}]`).click();
+  };
+  await make("needle");
+  await carries(page, "needle", 1, 20_000);
+  await make("agaveFiber");
+  await carries(page, "agaveFiber", 2, 20_000);
+  await make("crankedFiber");
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `test-results/skrobak-${info.project.name}.png` });
+  await carries(page, "agaveFiber", 11, 20_000);
+  await carries(page, "agave", 6);
+  expect(errors).toEqual([]);
+});
+
 test("upolowane zwierzę oprawia się nożem albo niesie w rękach", async ({ page }, info) => {
   const errors = collectErrors(page), action = page.locator("#action"), body = page.locator("body");
   await page.goto("?heks=0&x=0&z=20&kat=0&godzina=11&spokoj&tusze");

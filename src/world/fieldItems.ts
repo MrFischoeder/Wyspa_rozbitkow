@@ -327,8 +327,8 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   // Kadłub statku, z którego wypadł rozbitek. Na samym końcu, bo dawniej dało się przez niego przejść.
   const ship = items.find(({ kind }) => kind === "wreck");
   if (ship) for (const [along, radius] of WRECK_HULL) add("hull", { x: ship.x + Math.sin(ship.turn) * along, z: ship.z + Math.cos(ship.turn) * along }, 1, radius);
-  // Juka lubi słońce, więc rośnie na plażach, sawannie i zboczach. Też dopisana na końcu.
-  late("yuccaPlant", YUCCA[field.biome] ?? 0, 24, 0.3, 1.2, (p) => open(p) && shore(p) > 16 && dry(p));
+  // Agawa lubi słońce, więc rośnie na plażach, sawannie i zboczach. Też dopisana na końcu.
+  late("agavePlant", AGAVE[field.biome] ?? 0, 24, 0.3, 1.2, (p) => open(p) && shore(p) > 16 && dry(p));
   // Worek, który fale wyrzuciły obok statku.
   for (let i = 0; ship && i < 24; i++) {
     const angle = ship.turn + (i % 2 ? -1 : 1) * i * 0.13, away = 7.5 + (i % 3), p = { x: ship.x + Math.sin(angle) * away, z: ship.z + Math.cos(angle) * away };
@@ -339,8 +339,8 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   return items;
 }
 
-/** Ile kęp juki jest na heksie. */
-const YUCCA: Partial<Record<BiomeId, number>> = { savanna: 7, beach: 4, hills: 3, mountains: 3 };
+/** Ile kęp agawy jest na heksie. */
+const AGAVE: Partial<Record<BiomeId, number>> = { savanna: 7, beach: 4, hills: 3, mountains: 3 };
 /** Tyle węży zwisa z drzew na jednym heksie dżungli. */
 const TREE_SNAKES = 7;
 const ELECTRIC: Record<HulkKind, readonly NodeKind[]> = { plane: ["wiring", "console", "console", "wreckRadio"], ship: ["wiring", "wiring", "console", "wreckPanel"], freighter: ["wiring", "wiring", "console", "wreckPanel"], container: ["wiring", "wreckPanel"] };
@@ -364,7 +364,7 @@ export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | nu
 const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "acacia", "mangrove", "pine", "deadTree", "giantMushroom", "obsidianRock", "oreVein", "glowcap", "vent", "lava", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
-  "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes", "station", "seismograph", "stationLog", "village", "villageFire", "treeSnake", "fallenObsidian", "yuccaPlant", "oldSack", "vestCase", "armourStand",
+  "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes", "station", "seismograph", "stationLog", "village", "villageFire", "treeSnake", "fallenObsidian", "agavePlant", "oldSack", "vestCase", "armourStand",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

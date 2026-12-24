@@ -16,9 +16,9 @@ const dawn = (state: GameState) => wait(fresh(state), 10).state;
 /** Wszystko, co teraz rośnie na heksie. */
 const growing = (state: GameState, kind: NodeKind, ZONE = 1, fixed = itemsOf(ZONE)) => { const gone = new Set((state.gathered[ZONE] ?? []).map((id) => worldId(ZONE, id))); return [...fixed, ...findsOn(land, ZONE, fixed, state, gone)].filter((o) => o.kind === kind && !gone.has(o.id)); };
 
-it.each(["vine", "bambooClump", "yuccaPlant"] as const)("%s po ścięciu wyrasta gdzie indziej i nigdy nie ma ich więcej niż na początku", (kind) => {
-  // Juka nie rośnie w dżungli.
-  const ZONE = kind === "yuccaPlant" ? 3 : 1, fixed = itemsOf(ZONE);
+it.each(["vine", "bambooClump", "agavePlant"] as const)("%s po ścięciu wyrasta gdzie indziej i nigdy nie ma ich więcej niż na początku", (kind) => {
+  // Agawa nie rośnie w dżungli.
+  const ZONE = kind === "agavePlant" ? 3 : 1, fixed = itemsOf(ZONE);
   let state = game({ zone: ZONE, inventory: [knife] });
   const start = growing(state, kind, ZONE), most = start.length;
   for (const plant of start) {

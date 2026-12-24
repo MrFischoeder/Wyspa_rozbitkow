@@ -133,7 +133,7 @@ const AT_HAND = 4.5;
 /** Z tak bliska otwiera się skrzynię. */
 const OPENING = 1.8;
 /** Ile miejsca zajmują budowle, w metrach od środka. */
-const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, workshop: 1.1, loom: 1, tailor: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, rack: 0.9, tripod: 0.8, oven: 1, bed: 1, well: 1.1, composter: 0.9, forge: 1.2, electrics: 1.1, refinery: 1.3, solar: 1.2, lamp: 0.45, pump: 0.8, tower: 1.5, radio: 1.1, snare: 0.5, pit: 1.2, cage: 0.6, net: 1.2, palisade: 1.2, gate: 1.2, spikes: 1.2, pier: 1.5, watchtower: 1.45, bell: 0.75 };
+const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, workshop: 1.1, loom: 1, decorticator: 1, tailor: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, rack: 0.9, tripod: 0.8, oven: 1, bed: 1, well: 1.1, composter: 0.9, forge: 1.2, electrics: 1.1, refinery: 1.3, solar: 1.2, lamp: 0.45, pump: 0.8, tower: 1.5, radio: 1.1, snare: 0.5, pit: 1.2, cage: 0.6, net: 1.2, palisade: 1.2, gate: 1.2, spikes: 1.2, pier: 1.5, watchtower: 1.45, bell: 0.75 };
 /** Większa tratwa i tak wjedzie na brzeg, najwyżej wystaje trochę nad wodę. */
 const LARGEST_SPOT = 4;
 /** Tyle wnętrz i wraków naraz trzymamy w pamięci. */
@@ -273,7 +273,7 @@ function start(): void {
   // Z &klatka obok stoi klatka na homary ze zdobyczą, a &klatka=pusta czeka na przynętę.
   if (testing && params.has("tusze")) {
     // Tusze i skóry przed graczem oraz stojaki: pusty, z mokrymi i z suchymi skórami.
-    const center = zoneCenter(state.zone), x = center.x + number("x", 0), z = center.z + number("z", 0), y = createLand(state.seed).heightAt(x, z), lie = [...carcassIds, "bone", "rawHide", "hide", "yucca"] as const;
+    const center = zoneCenter(state.zone), x = center.x + number("x", 0), z = center.z + number("z", 0), y = createLand(state.seed).heightAt(x, z), lie = [...carcassIds, "bone", "rawHide", "hide", "agave"] as const;
     state = {
       ...state, inventory: [...state.inventory, { id: "knife", quantity: 1 }], carrying: carcassIds.find((id) => id === params.get("tusze")) ?? null,
       dropped: lie.map((itemId, i) => ({ itemId, site: null, x: x + (i % 4) * 2 - 3, y, z: z - 2 - Math.floor(i / 4) * 1.8, quantity: itemId === "bone" ? 3 : 1, turn: 1.2 })),
@@ -284,6 +284,11 @@ function start(): void {
   if (testing && params.has("wieza")) {
     const center = zoneCenter(state.zone), foot = ladderFoot({ x: 0, z: 0, turn: 0 }).z;
     state = { ...state, buildings: [...state.buildings, { id: "watchtower", zone: state.zone, x: center.x + number("x", 0), z: center.z + number("z", 0) - foot, turn: 0 }] };
+  }
+  // &skrobak stawia przed graczem skrobak na korbę i daje mu liście agawy.
+  if (testing && params.has("skrobak")) {
+    const center = zoneCenter(state.zone);
+    state = { ...state, inventory: [...state.inventory, { id: "knife", quantity: 1 }, { id: "agave", quantity: 12 }], milestones: ["knife", "workshop"], mastered: [...state.mastered, "crankedFiber", "agaveFiber", "needle", "thread"], buildings: [...state.buildings, { id: "decorticator", zone: state.zone, x: center.x + number("x", 0), z: center.z + number("z", 0) - 1.25, turn: 0 }] };
   }
   if (testing && params.has("skrzynie")) {
     // Składowisko przed graczem, do sprawdzania, czy setki pojemników nie spowalniają gry.
@@ -681,6 +686,7 @@ function start(): void {
   };
   const craftJob = (id: RecipeId): Job | null => {
     const { tools: used = [], requirements } = recipes[id], timber = "trunk" in requirements || "wood" in requirements;
+    if (id === "crankedFiber") return "crank";
     return timber && used.includes("saw") ? "saw" : timber && used.includes("axe") ? "split" : used.includes("hammer") || recipes[id].result.kind !== "item" ? "hammer" : null;
   };
   /** Postać pracuje przez kilka sekund, a wynik przychodzi na końcu. Null oznacza, że nic z tego nie wyszło. */
@@ -733,7 +739,7 @@ function start(): void {
       // Wejście jest zwrócone do gracza.
       spot = pier || (made.kind === "building" && isFence(made.id)) ? (found as Omit<Place, "zone">) : { ...found, turn: Math.atan2(player.x - found.x, player.z - found.z) };
     }
-    const wasOpen = panel.isOpen(), way = inFront(), result = await toil(made.kind !== "item" ? "Budujesz…" : category === "food" ? "Gotujesz…" : "Pracujesz…", effort, () => craft(state, id, spot, times, set), spot ?? { x: player.x + way.x, z: player.z + way.z }, craftJob(id));
+    const wasOpen = panel.isOpen(), way = inFront(), result = await toil(made.kind !== "item" ? "Budujesz…" : category === "food" ? "Gotujesz…" : "Pracujesz…", effort, () => craft(state, id, spot, times, set), spot ?? (id === "crankedFiber" ? state.buildings.filter((one) => one.id === "decorticator").sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined) ?? { x: player.x + way.x, z: player.z + way.z }, craftJob(id));
     if (!result) return;
     apply(result);
     // Kto robi coś z panelu, zwykle chce zrobić więcej.

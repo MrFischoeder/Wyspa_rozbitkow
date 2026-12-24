@@ -205,14 +205,15 @@ export function createFiberPlant({ seed }: { seed: number }): BufferGeometry {
   }).flat());
 }
 
-/** Juka: rozeta sztywnych, szablastych liści, a w środku pęd z białymi dzwonkami. */
-export function createYucca({ seed }: { seed: number }): BufferGeometry {
-  const rng = createRng(seed), leaves = Array.from({ length: 16 }, (_, i) => {
-    const angle = i * 2.4 + rng() * 0.3, lean = 0.2 + (i / 16) * 1.05, long = 0.85 + rng() * 0.3, half = long / 2;
-    return part(new ConeGeometry(0.075, long, 3), i % 3 ? palette.yucca : palette.yuccaLight, { at: [Math.sin(angle) * Math.sin(lean) * half, 0.1 + Math.cos(lean) * half, Math.cos(angle) * Math.sin(lean) * half], rotate: [lean, angle, 0], scale: 1 });
-  });
-  const bells = Array.from({ length: 11 }, (_, i) => { const angle = i * 2.4, out = 0.13 * (1 - i / 15); return part(new OctahedronGeometry(0.07, 0), palette.foam, { at: [Math.sin(angle) * out, 1.05 + i * 0.055, Math.cos(angle) * out], scale: [1, 1.3, 1] }); });
-  return merge([...leaves, part(new CylinderGeometry(0.018, 0.03, 1.6, 4), palette.yuccaLight, { at: [0, 0.85, 0] }), ...bells]);
+/** Agawa: rozeta grubych, szarozielonych liści, a na końcu każdego ciemny kolec. */
+export function createAgave({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge(Array.from({ length: 17 }, (_, i) => {
+    const angle = i * 2.4 + rng() * 0.25, lean = 0.1 + (i / 17) * 1.1, long = 0.85 + (i / 17) * 0.35 + rng() * 0.15, color = i % 3 ? palette.agave : palette.agaveLight;
+    // Liść stoi najpierw prosto, spłaszczony i najszerszy w połowie, a potem cały pochyla się na bok.
+    const piece = (from: number, to: number, base: number, tip: number, paint: number) => part(new CylinderGeometry(tip, base, to - from, 4), paint, { at: [0, (from + to) / 2, 0], scale: [1, 1, 0.32] });
+    return merge([piece(0, long * 0.45, 0.08, 0.15, color), piece(long * 0.45, long, 0.15, 0.02, color), piece(long, long + 0.13, 0.024, 0.001, palette.trunkDark)]).rotateX(lean).rotateY(angle).translate(0, 0.03, 0);
+  }));
 }
 
 /** Kępa wysokiego bambusa z kolankami i pękami liści. */

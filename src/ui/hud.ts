@@ -37,6 +37,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   notWorn: "Jest jeszcze w dobrym stanie.",
   needsWorkshop: "Stań przy warsztacie.",
   needsLoom: "Stań przy krośnie.",
+  needsDecorticator: "Stań przy skrobaku na korbę.",
   needsTailor: "Stań przy stole krawieckim.",
   needsKiln: "Stań przy piecu glinianym.",
   needsKitchen: "Stań przy kuchni.",

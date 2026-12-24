@@ -28,6 +28,6 @@ export const palette = {
   tank: 0xe0b52c, rubber: 0x24313a, fins: 0xf0c330, buoy: 0xe4572e,
   flag: 0xe4572e, iron: 0x4d4a48, gold: 0xf2c14e, marker: 0xfff3b0,
   kevlar: 0x34393d, kevlarDark: 0x1f2326, steel: 0x9aa3a8, brass: 0xb08a3c,
-  yucca: 0x5f8a5a, yuccaLight: 0x9db86a, rawHide: 0xc98f7a,
+  agave: 0x6f9c8c, agaveLight: 0x8fb59a, rawHide: 0xc98f7a,
   hide: 0x8a5a34, hideDark: 0x5c3a22, plate: 0x8e989d, plateDark: 0x59636a,
 } as const;

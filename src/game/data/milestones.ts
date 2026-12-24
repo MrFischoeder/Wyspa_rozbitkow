@@ -22,12 +22,12 @@ export interface Milestone {
  * Krok to zawsze zrobione narzędzie albo postawiona budowla, nigdy samo znalezisko (decyzja właściciela).
  */
 export const milestones: Record<MilestoneId, Milestone> = {
-  knife: { icon: "🔪", goal: "Zrób nóż.", made: ["knife"], unlocks: ["axe", "hammer", "weave", "basket", "snare", "fishingRod", "needle", "thread", "scrapedHide", "rack", "palmBasket", "sandals"] },
+  knife: { icon: "🔪", goal: "Zrób nóż.", made: ["knife"], unlocks: ["axe", "hammer", "weave", "basket", "snare", "fishingRod", "needle", "agaveFiber", "thread", "scrapedHide", "rack", "palmBasket", "sandals"] },
   fire: { icon: "🔥", goal: "Rozpal ognisko.", built: ["campfire", "tripod", "kitchen"], unlocks: ["cookedFish", "cookedLobster", "roastMeat", "bakedPotato", "roastedCorn", "charcoal", "resinTorch"] },
   axe: { icon: "🪓", goal: "Zrób siekierę.", made: ["axe"], unlocks: ["plank", "chopSticks", "shelter", "chest", "backpack", "bow", "arrow"] },
   hammer: { icon: "🔨", goal: "Zrób młotek.", made: ["hammer"], unlocks: ["splitLog", "spear", "obsidianBlade", "obsidianKnife", "obsidianAxe", "obsidianClub", "obsidianArrow"] },
   camp: { icon: "⛺", goal: "Postaw schronienie albo zacznij budować dom.", built: ["shelter"], house: true, unlocks: ["workshop", "cage", "loom", "collector", "dryer", "driedFruit", "barkArmor"] },
-  workshop: { icon: "🛠️", goal: "Zbuduj warsztat.", built: ["workshop"], unlocks: ["trunkPlank", "pier", "shovel", "granary", "cot", "woodshed", "palisade", "gate", "spikes", "watchtower", "pit", "bucket", "woodBarrel", "pickaxe", "harpoon", "snorkel", "kiln", "bed", "oven", "sealant", "medkit"] },
+  workshop: { icon: "🛠️", goal: "Zbuduj warsztat.", built: ["workshop"], unlocks: ["trunkPlank", "pier", "shovel", "granary", "cot", "roller", "crank", "decorticator", "crankedFiber", "woodshed", "palisade", "gate", "spikes", "watchtower", "pit", "bucket", "woodBarrel", "pickaxe", "harpoon", "snorkel", "kiln", "bed", "oven", "sealant", "medkit"] },
   loom: { icon: "🧶", goal: "Zbuduj krosno.", built: ["loom"], unlocks: ["canvas", "net", "castNet", "tailor", "waterFilter", "map"] },
   needle: { icon: "🪡", goal: "Zrób igłę.", made: ["needle"], unlocks: ["bigSack", "hidePack", "hideBoots"] },
   tailor: { icon: "✂️", goal: "Zbuduj stół krawiecki.", built: ["tailor"], unlocks: ["sailcloth", "coat", "hideCap", "hideArmor", "hideJacket", "pocketVest"] },

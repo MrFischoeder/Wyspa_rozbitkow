@@ -286,15 +286,20 @@ const roping: Track = [
   [0.72, { grip: [-0.16, 1.24, 0.34], free: [0.12, 1.08, 0.46], twist: -0.05, lean: 0.12, feet: READY, drop: 0.13, fist: true }],
   [1, { grip: [-0.08, 1.12, 0.64], free: [0.24, 1.02, 0.12], twist: 0.3, lean: 0.24, feet: READY, drop: 0.12, fist: true }],
 ];
+/** Kręcenie korbą: prawa dłoń zatacza koło, a lewa przytrzymuje liść. */
+const cranking: Track = Array.from({ length: 9 }, (_, i) => {
+  const angle = (i / 8) * Math.PI * 2, up = Math.cos(angle), out = Math.sin(angle);
+  return [i / 8, { grip: [-0.24, 1.02 + up * 0.17, 0.42 + out * 0.17], free: [0.2, 1.02, 0.42], twist: out * 0.12, lean: 0.16 + out * 0.07, feet: READY, drop: 0.08 - up * 0.03, fist: true }] as const;
+});
 /** Praca narzędziem i to, ile sekund trwa jeden ruch: rąbanie drzewa, łupanie na pieńku, przybijanie, piłowanie, kilof, młot i łopata. */
 const jobs = {
   axe: { track: felling, seconds: 0.95 }, split: { track: overhead(1.02, 0.12, 0.14, 0.16), seconds: 1.25 }, hammer: { track: hammering, seconds: 0.62 }, saw: { track: sawing, seconds: 0.85 },
-  pickaxe: { track: overhead(0.92, 0.5, 0.2, 0.06), seconds: 1.1 }, sledge: { track: overhead(0.95, 0.4, 0.2, 0.14), seconds: 1.25 }, shovel: { track: digging, seconds: 1.7 }, haul: { track: roping, seconds: 1.3 },
+  pickaxe: { track: overhead(0.92, 0.5, 0.2, 0.06), seconds: 1.1 }, sledge: { track: overhead(0.95, 0.4, 0.2, 0.14), seconds: 1.25 }, shovel: { track: digging, seconds: 1.7 }, haul: { track: roping, seconds: 1.3 }, crank: { track: cranking, seconds: 1.1 },
 };
 export type Job = keyof typeof jobs;
 export const isJob = (id: string): id is Job => Object.hasOwn(jobs, id);
 export const jobTime = (job: Job): number => jobs[job].seconds;
-export const working = (job: Job, progress: number): Move => ({ ...along(jobs[job].track, progress), hand: 0, firm: true, sway: 0, ...(job === "haul" && { fist: true as const }) });
+export const working = (job: Job, progress: number): Move => ({ ...along(jobs[job].track, progress), hand: 0, firm: true, sway: 0, ...((job === "haul" || job === "crank") && { fist: true as const }) });
 
 /** Wędka czeka w obu rękach. */
 const WATCH: Pose = { grip: [-0.13, 1.12, 0.36], shaft: [0.02, 0.5, 0.88], face: [0, -0.88, 0.5], second: [-0.24, 0], lean: 0.05, feet: READY, drop: 0.05 };
