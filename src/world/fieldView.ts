@@ -142,6 +142,8 @@ export interface FieldView {
   strike(from: Point, at: Point): void;
   /** Stworzenia w pobliżu gracza, wołane co klatkę przed `render`. */
   setSneaking(on: boolean): void;
+  /** Skok: wysokość nad ziemią i prędkość w górę od 1 do -1. Null, gdy postać stoi na ziemi. */
+  setLeap(leap: { lift: number; rise: number } | null): void;
   setCreatures(animals: readonly Animal[], fighting: boolean): void;
   /** Postać kładzie się spać albo wstaje. */
   setAsleep(on: boolean): void;
@@ -245,6 +247,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   const blob = new Mesh(new CircleGeometry(0.45, 14).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
   blob.position.y = 0.07;
   castaway.group.add(blob);
+  let leaping: { lift: number; rise: number } | null = null;
   scene.add(castaway.group);
 
   const markerMaterial = new MeshBasicMaterial({ color: palette.marker, transparent: true, depthWrite: false, depthTest: false });
@@ -699,6 +702,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         stride += Math.hypot(dx, dz) * 2.6;
         castaway.pose(stride);
       } else if (!work) castaway.pose(null);
+      if (leaping && !afloat && !load) castaway.vault(leaping.rise);
       strolled = ship && aboard;
       if (load && moved <= 0.001) castaway.pose(null);
       if (load) {
@@ -899,6 +903,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       blow = 0;
       castaway.group.rotation.y = facing = Math.atan2(at.x - from.x, at.z - from.z);
     },
+    setLeap(next) { leaping = next; blob.position.y = 0.07 - (next?.lift ?? 0) / 0.92; },
     setSneaking(on) { crouched = on; castaway.crouch(on); },
     setCreatures: (next, fighting) => { animals = next; shoulder = fighting ? (field.place === "site" ? 0.75 : SHOULDER) : 0; },
     setAsleep(on) {

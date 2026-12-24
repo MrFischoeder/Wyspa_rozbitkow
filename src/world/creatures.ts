@@ -1,3 +1,4 @@
+import { RUN } from "../game/data/balance";
 import { CROCODILES, creatures, dwellers, FIGHT, habitats, JAGUARS, nesting, SNEAK, type CreatureId } from "../game/data/creatures";
 import { zoneAt } from "../game/data/zones";
 import { createRng } from "../game/rng";
@@ -61,6 +62,8 @@ export interface Surroundings {
   /** Gracz się skrada, idzie i ma światło w ręce. Bez tego liczy się zwykły chód ze światłem. */
   sneaking?: boolean;
   moving?: boolean;
+  /** Biegnie, więc słychać go z daleka. */
+  running?: boolean;
   lit?: boolean;
   /** Prowadzi mieszkańców osady (`folk.ts`). Fałsz oznacza, że wojownik walczy jak każde stworzenie. */
   folk?: (one: Animal, dt: number) => boolean;
@@ -142,10 +145,10 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
 
   /** Jak mocno stworzenie wyczuwa gracza: 0 to wcale, 1 to z samego bliska. Każdy gatunek ma inny wzrok i słuch. */
   const senses = (one: Animal, away: number, around: Surroundings): number => {
-    const { player, sneaking = false, moving = true, lit = true } = around, { sight, view, hearing, darkSight } = creatures[one.spawn.kind].threat!;
+    const { player, sneaking = false, moving = true, running = false, lit = true } = around, { sight, view, hearing, darkSight } = creatures[one.spawn.kind].threat!;
     const off = Math.atan2(player.x - one.x, player.z - one.z) - one.heading, ahead = Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < view;
     if (away < SNEAK.touch && (ahead || !sneaking)) return 1;
-    const eyes = ahead ? (lit ? sight : darkSight ?? sight) * around.caution * (sneaking ? SNEAK.seen : 1) : 0, ears = moving ? hearing * (sneaking ? SNEAK.noise : 1) : 0;
+    const eyes = ahead ? (lit ? sight : darkSight ?? sight) * around.caution * (sneaking ? SNEAK.seen : 1) : 0, ears = moving ? hearing * (sneaking ? SNEAK.noise : running ? RUN.noise : 1) : 0;
     const clear = walker.clearLine(one, player), seen = clear && away < eyes ? 1 - away / eyes : 0, heard = away < ears * (clear ? 1 : 0.5) ? 1 - away / (ears * (clear ? 1 : 0.5)) : 0;
     return Math.max(seen, heard, seen + heard > 0 ? 0.05 : 0);
   };
@@ -172,7 +175,7 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
       return false;
     }
     const safe = !around.prey || around.isSafe(player), astray = distance(one, one.spawn);
-    const sees = !safe && level && away < Math.max(threat.sight, threat.hearing) * around.caution * (one.mood === "chase" ? 1.7 : 1) && (away < 2 || walker.clearLine(one, player));
+    const sees = !safe && level && away < Math.max(threat.sight, threat.hearing * (around.running ? RUN.noise : 1)) * around.caution * (one.mood === "chase" ? 1.7 : 1) && (away < 2 || walker.clearLine(one, player));
     // Spokojne stworzenie musi najpierw gracza zauważyć. Z bliska trwa to chwilę, z daleka dłużej.
     const felt = safe || !level ? 0 : senses(one, away, around);
     if (one.mood === "calm") one.aware = Math.max(0, Math.min(1, one.aware + (felt > 0 ? dt / (SNEAK.fast + (1 - felt) * SNEAK.slow) : -dt * SNEAK.calm)));

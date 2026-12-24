@@ -520,11 +520,19 @@ Dwa miejsca na narzędzia i dziewięć na przedmioty. Rzecz da się zrobić, gdy
 - Rozbitek dostaje model zrobiony w Meshy, z twarzą wzorowaną na cechach właściciela (tylko z opisu słownego: zdjęcia nie ma w repozytorium ani w Meshy).
 - Limity: najwyżej 4500 trójkątów, jedna siatka i jedno rysowanie, tekstura 512 px, plik do 500 KB, szkielet do 30 kości, wzrost 1,8 m, stopy na poziomie 0, twarz w stronę +Z.
 
-### Bieganie i skakanie (zamówienie właściciela, następny etap, v0.79.0)
+### Bieganie i skakanie (zamówienie właściciela, zrobione w v0.79.0)
 
 - Tryb biegu: szybciej niż zwykły chód, za staminę. Bez staminy, ze skradaniem albo z pniem w rękach się nie biegnie.
 - Skok: z grawitacją i kolizjami, żeby dało się przeskoczyć niskie przeszkody.
 - Przyciski na telefonie i klawisze na komputerze.
+
+### Modele z Meshy (zamówienie właściciela)
+
+- v0.80.0: palma w częściach (pień, liść, kokos brązowy i zielony), powalona palma, ścięty pień. Stany palmy powstają z dołożonych kokosów.
+- v0.81.0: kilka rodzajów drzew dżungli, liany, głazy i kamienie.
+- v0.82.0: pierwsze narzędzia: kamienny nóż, siekiera, młot, włócznia i pochodnia.
+- v0.83.0: wąż zwinięty, pełzający i zwisający z drzewa.
+- Każdy model jest uproszczony, a kolory z tekstury są przeniesione na trójkąty, więc skleja się z resztą mapy bez dodatkowych tekstur.
 
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 

@@ -8,8 +8,8 @@ import "./ui/style.css";
 import { crops, WELL } from "./game/data/crops";
 import { drinkFromWell, emptyBed, harvest, isThirsty, plant, plantable, waterBeds } from "./game/garden";
 import { daysLeft, isRipe } from "./game/growth";
-import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, leaveSite, paddle, drawWater, stepOn, wait, walk } from "./game/actions";
-import { HANDS, POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE, DIVE, ERUPTION, LIGHT, SEA, SLEEP, TIRED_SPEED, WORK, TOW } from "./game/data/balance";
+import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, jump, leaveSite, paddle, drawWater, stepOn, wait, walk } from "./game/actions";
+import { HANDS, POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE, DIVE, ERUPTION, JUMP, LIGHT, RUN, SEA, SLEEP, TIRED_SPEED, WORK, TOW } from "./game/data/balance";
 import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores } from "./game/data/stores";
 import { insideKey, siteAt, sites } from "./game/data/sites";
@@ -1370,11 +1370,40 @@ function start(): void {
   const canSneak = () => state.sailing === null && !state.swimming && !state.dive;
   const sneak = (on: boolean) => {
     if (on && !canSneak()) return;
+    if (on) run(false);
     sneaking = on;
     element("sneak").setAttribute("aria-pressed", String(on));
     view.setSneaking(on);
   };
   element("sneak").addEventListener("click", () => sneak(!sneaking));
+  /** Bieg: włącza go przycisk albo przytrzymany Shift. Zdyszany gracz musi najpierw odetchnąć. */
+  let runs = false, shift = false, sprinting = false, winded = false, leap: { y: number; speed: number } | null = null;
+  const run = (on: boolean) => {
+    runs = on;
+    element("run").setAttribute("aria-pressed", String(on));
+    if (on) sneak(false);
+  };
+  element("run").addEventListener("click", () => run(!runs));
+  const canRun = () => canSneak() && !state.carrying && !hauled && !aiming && !sneaking && !winded;
+  const leapNow = () => {
+    if (leap || busy || hauled || placing || ride || resting() || !canSneak() || !apply(jump(state))) return;
+    leap = { y: world.walker.footing(player), speed: JUMP.speed };
+  };
+  element("jump").addEventListener("click", leapNow);
+  /** Lot przy skoku. Koniec, gdy postać wróci na ziemię, podłogę albo mur. */
+  const stepLeap = (dt: number) => {
+    if (leap) {
+      leap.speed -= JUMP.gravity * dt;
+      leap.y += leap.speed * dt;
+      if (leap.y <= world.walker.footing(player) || !canSneak() || ride) {
+        leap = null;
+        // Kto wylądował na przeszkodzie, zsuwa się z niej.
+        const ahead = inFront();
+        player = world.walker.step(player, ahead, 0.02);
+      }
+    }
+    view.setLeap(leap && { lift: leap.y - world.walker.footing(player), rise: Math.max(-1, leap.speed / JUMP.speed) });
+  };
   // Wybór widoku zostaje w przeglądarce, a nie w zapisie gry, bo to ustawienie, a nie część rozgrywki.
   let ownEyes = false;
   try { ownEyes = localStorage.getItem(VIEW_KEY) === "oczy"; } catch { /* Bez pamięci przeglądarki gra zaczyna zza pleców. */ }
@@ -1577,7 +1606,7 @@ function start(): void {
         beasts: wildlife.near().filter(({ spawn, mood }) => !isPerson(spawn) && creatures[spawn.kind].threat && mood !== "dead" && mood !== "tired"), scare: (beast) => wildlife.frighten(beast),
         captive: (who) => (state.crew.some((one) => one.who === who) ? "away" : state.freed.includes(who) ? "guest" : heldNow(state).includes(who) ? "held" : "away"),
       })),
-      sneaking, moving: moving && !busy, lit: hasLight(state) || !(isNight(state) || state.site !== null),
+      sneaking, moving: moving && !busy, running: sprinting && !busy, lit: hasLight(state) || !(isNight(state) || state.site !== null),
       prey: state.sailing === null && !state.swimming && !(busy && !job && !angling && !stove && !dozing),
       isSafe: (p) => herd === wildlife && (havens.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.reach) || mainland.walker.homes().some((home) => home.distance(p) < 1.2)),
     });
@@ -1698,9 +1727,12 @@ function start(): void {
     if (e.code === "KeyQ") takeAim(!aiming);
     if (e.code === "Escape") takeAim(false);
     if (aiming && (e.code === "KeyE" || e.code === "Space")) pullSince = performance.now() / 1000;
-    if (e.code === "ShiftLeft" || e.code === "ShiftRight") evadeNow();
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight") { shift = true; if (herd?.hunters()) evadeNow(); }
+    if (e.code === "Space" && !aiming && !under && canSneak()) leapNow();
     if (e.code === "KeyF" && foe && !busy) fight(foe, true);
   });
+  window.addEventListener("keyup", (e) => { if (e.code === "ShiftLeft" || e.code === "ShiftRight") shift = false; });
+  window.addEventListener("blur", () => { shift = false; });
   for (const name of ["pointerup", "pointercancel", "blur"]) window.addEventListener(name, () => { pulling = false; pressed = Infinity; if (name !== "pointerup") pullSince = finger = null; });
   window.addEventListener("keydown", (e) => { if (angling && (e.code === "KeyE" || e.code === "Space")) pulling = true; });
   window.addEventListener("keyup", (e) => {
@@ -1708,7 +1740,7 @@ function start(): void {
     pulling = false;
     if (aiming) release();
   });
-  window.addEventListener("keydown", (e) => { if ((e.code === "KeyE" || (e.code === "Space" && !under)) && !e.repeat && !(e.target instanceof HTMLButtonElement)) void act(); });
+  window.addEventListener("keydown", (e) => { if ((e.code === "KeyE" || (e.code === "Space" && !under && !canSneak())) && !e.repeat && !(e.target instanceof HTMLButtonElement)) void act(); });
   /** Skąd wybiega zwierzę: z przodu, trochę z boku, żeby gracz go nie zasłaniał. */
   function ambush(): Point {
     if (state.site !== null) {
@@ -2011,7 +2043,8 @@ function start(): void {
     // Skradający się widzi, na co uważać przy najbliższym groźnym stworzeniu.
     const threat = sneaking ? herd?.near().filter((one) => creatures[one.spawn.kind].threat && one.mood !== "dead" && distanceTo(one) < 18).sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined;
     if (threat) { const { icon, name, threat: danger } = creatures[threat.spawn.kind]; hud.setNotice(`${icon} ${name}: ${unaware(threat) ? danger!.habit : "zauważa cię!"}`); }
-    const hazard = world.walker.hazardAt(player);
+    // Węża i pułapkę da się przeskoczyć.
+    const hazard = leap && leap.y - world.walker.footing(player) > 0.35 ? null : world.walker.hazardAt(player);
     if (hazard) {
       world.walker.remove(hazard.id);
       view.remove(hazard.id);
@@ -2078,6 +2111,9 @@ function start(): void {
     const looked = controls.takeLook();
     view.look(-looked.x * 0.006, looked.y * 0.004);
     const wish = controls.direction(), from = player;
+    if (state.stamina <= 0) winded = true;
+    else if (state.stamina >= RUN.from) winded = false;
+    sprinting = false;
     const free = !busy && state.status === "playing" && !resting();
     if (under && state.dive) {
       if (free) {
@@ -2122,10 +2158,12 @@ function start(): void {
       // Krótkie kroki, tak jak przy zwykłym chodzeniu.
       if (wish.x !== 0 || wish.y !== 0) for (let left = dt; left > 0 && hauled; left -= 0.05) haul(way, Math.min(left, 0.05));
     } else if (free && (wish.x !== 0 || wish.y !== 0)) {
-      const direction = view.toWorld(wish.x, wish.y), pace = (state.stamina > 0 ? 1 : TIRED_SPEED) * (state.swimming && countItem(state, "fins") > 0 ? DIVE.fins : 1) * (sneaking ? SNEAK.pace : 1) * (aiming ? 0.55 : 1) * (state.carrying ? HANDS.pace : 1);
+      sprinting = (runs || shift) && canRun();
+      const direction = view.toWorld(wish.x, wish.y), pace = (state.stamina > 0 ? 1 : TIRED_SPEED) * (state.swimming && countItem(state, "fins") > 0 ? DIVE.fins : 1) * (sneaking ? SNEAK.pace : 1) * (aiming ? 0.55 : 1) * (state.carrying ? HANDS.pace : 1) * (sprinting ? RUN.pace : 1);
       // Krótkie kroki, żeby przy słabej płynności nie przeskakiwać przez przeszkody.
-      for (let left = dt; left > 0; left -= 0.05) player = world.walker.step(player, direction, Math.min(left, 0.05) * pace);
+      for (let left = dt; left > 0; left -= 0.05) player = world.walker.step(player, direction, Math.min(left, 0.05) * pace, false, leap ? leap.y - world.walker.footing(player) : 0);
     }
+    stepLeap(dt);
     if (free && !under && !voyage) duck(dt, wish.y < -0.4);
     if (free && !voyage) crossDoor();
     stepRide(dt);
@@ -2150,7 +2188,7 @@ function start(): void {
       else if (state.tunnel && world.field.place === "site") apply(holdBreath(state, swum, world.field.isFlooded(player)));
       swum = 0;
     }
-    const moved = voyage || under ? 0 : Math.min(WALK_SPEED * dt, Math.hypot(player.x - from.x, player.z - from.z));
+    const moved = voyage || under ? 0 : Math.min(WALK_SPEED * (sprinting ? RUN.pace : 1) * dt, Math.hypot(player.x - from.x, player.z - from.z));
     walked += moved;
     if (walked > 12) hint = explained ? "" : goal;
     if (moved > 0 && !ride) state = { ...state, position: player };
@@ -2184,7 +2222,7 @@ function start(): void {
       if (moved > 0 || (voyage && voyage.speed > 0.4)) active += dt * CLOCK.perSecond;
       else idle += dt * CLOCK.perSecond;
       if (active + idle >= 1 && (!busy || job || angling || stove)) {
-        const minutes = active + idle, result = state.swimming ? paddle(state, minutes, active >= idle) : job || angling || stove ? wait(state, minutes, true) : active < idle ? wait(state, minutes) : voyage ? sail(state, minutes, nearestShore(player)) : walk(state, minutes);
+        const minutes = active + idle, result = state.swimming ? paddle(state, minutes, active >= idle) : job || angling || stove ? wait(state, minutes, true) : active < idle ? wait(state, minutes) : voyage ? sail(state, minutes, nearestShore(player)) : walk(state, minutes, sprinting);
         active = idle = 0;
         if (result.events.some((e) => e.type === "attacked")) {
           endJob(false);
@@ -2253,7 +2291,7 @@ function start(): void {
     // Przy sterze żagiel i ściany tratwy zasłaniałyby morze, więc żegluje się zawsze zza pleców.
     const steering = state.sailing !== null && !state.dive && !onDeck;
     view.setOwnEyes(ownEyes && !steering && !placing && !farewell && !document.body.classList.contains("cinematic"));
-    view.render(now / 1000, dt, under ? under.at : ride ? { ...player, y: mix(ride.low, ride.high, rideAt()) } : player, farewell ? 0 : moved);
+    view.render(now / 1000, dt, under ? under.at : ride ? { ...player, y: mix(ride.low, ride.high, rideAt()) } : leap ? { ...player, y: leap.y } : player, farewell ? 0 : moved);
     hud.setClock(view.shownMinute());
     if (!document.body.dataset.ready) {
       document.body.dataset.ready = "true";
@@ -2270,6 +2308,9 @@ function start(): void {
     element("aim").hidden = !aiming && (!free || busy || placing !== null || (!readyShooter(state) && !waterWeapon(state)) || hauled !== null || (state.sailing !== null && !state.dive && !onDeck));
     document.body.dataset.shots = `${flights.length}|${state.dropped.map(({ itemId }) => itemId).join(" ")}`;
     document.body.dataset.sneaking = String(sneaking);
+    element("run").hidden = !free || busy || !canSneak() || state.carrying !== null || hauled !== null;
+    element("jump").hidden = !free || busy || !canSneak() || placing !== null || aiming || hauled !== null || state.carrying !== null;
+    document.body.dataset.pace = leap ? "skok" : sprinting ? "bieg" : "";
     const aboard = state.sailing === null ? undefined : state.boats[state.sailing];
     element("stroll").hidden = !free || busy || state.dive !== null || !aboard || !walkable(aboard);
     element("fish").hidden = !free || busy || seaShoal() === null;

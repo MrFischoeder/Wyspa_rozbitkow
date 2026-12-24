@@ -241,3 +241,4 @@
 ↻ clockwise-rotation ink
 🪾 wood-beam wood
 🦯 warhammer iron
+🦘 jump-across ink

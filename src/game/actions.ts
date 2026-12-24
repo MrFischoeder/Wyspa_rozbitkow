@@ -5,7 +5,7 @@ import { isHeavy } from "./armour";
 import { safeProblem, takeHeart, takePage } from "./journal";
 import { takeHint, takeKey } from "./locks";
 import { knows } from "./milestones";
-import { DARK, DIVE, DRINK_THIRST, LIGHT, PADDLE, WORK, STAMINA } from "./data/balance";
+import { DARK, DIVE, JUMP, DRINK_THIRST, LIGHT, PADDLE, WORK, STAMINA } from "./data/balance";
 import { WELL } from "./data/crops";
 import { CUPS } from "./data/liquids";
 import { isTrap, traps } from "./data/traps";
@@ -23,10 +23,15 @@ import { placeKey, type GameState, type Place } from "./state";
 import { addItem, atStation, spills, waterRoom, girdersNearby, isNear, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
-export function walk(state: GameState, minutes: number): TurnResult {
-  return takeTurn(state, { minutes, effort: "walk" }, (turn) => {
+export function walk(state: GameState, minutes: number, running = false): TurnResult {
+  return takeTurn(state, { minutes, effort: running ? "run" : "walk" }, (turn) => {
     if (state.site !== null && !hasLight(turn.state) && chance(turn, DARK.chance * minutes)) damage(turn, randomInt(turn, DARK.minDamage, DARK.maxDamage), "dark");
   });
+}
+
+/** Skok. Z pniem w rękach się nie podskoczy. */
+export function jump(state: GameState): TurnResult {
+  return takeTurn(state, { stamina: JUMP.stamina }, () => (state.sailing !== null ? "notHere" : state.carrying ? "handsFull" : undefined));
 }
 
 /** Czas mija także wtedy, gdy gracz stoi, pracuje albo siedzi na zakotwiczonej łodzi. Przy pracy siły nie wracają. */

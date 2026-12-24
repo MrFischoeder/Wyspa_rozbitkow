@@ -26,6 +26,7 @@ export const PER_HOUR = {
   idle: { hunger: 3, thirst: 2.6 },
   busy: { hunger: 3, thirst: 2.6 },
   walk: { hunger: 3.5, thirst: 3 },
+  run: { hunger: 6, thirst: 6 },
   swim: { hunger: 4, thirst: 3 },
   /** Pływanie wpław. */
   paddle: { hunger: 6, thirst: 4 },
@@ -35,10 +36,10 @@ export const PER_HOUR = {
   sleepInShelter: { hunger: 1, thirst: 1.5 },
 };
 export type Effort = keyof typeof PER_HOUR;
-/** Stamina wraca sama. Zabierają ją tylko ciężka praca, walka i pływanie. */
+/** Stamina wraca sama. Zabierają ją tylko ciężka praca, walka, pływanie, bieg i skoki. */
 export const STAMINA = {
   /** Tyle przybywa (albo ubywa) przez minutę na zegarze. Stojąc odpoczywa się najszybciej: od zera do pełna w 24 sekundy. Pływając, starcza jej na około 500 metrów. */
-  perMinute: { idle: 3.5, busy: 0, walk: 2, light: 2, hard: 0, swim: -0.13, paddle: -0.4, sleep: 3.5, sleepInShelter: 3.5 } satisfies Record<Effort, number>,
+  perMinute: { idle: 3.5, busy: 0, walk: 2, run: -3.3, light: 2, hard: 0, swim: -0.13, paddle: -0.4, sleep: 3.5, sleepInShelter: 3.5 } satisfies Record<Effort, number>,
   /** Koszt minuty ciężkiej pracy i najdroższej czynności. */
   work: 0.6,
   most: 45,
@@ -51,6 +52,10 @@ export const STAMINA = {
 export const STARVING = { hunger: 2, thirst: 3 };
 /** Bez sił postać ledwo płynie. */
 export const TIRED_SPEED = 0.5;
+/** Bieg: ile razy szybszy od chodu, od ilu staminy da się go zacząć i ile razy dalej go słychać. Pełna stamina starcza na około 25 sekund. */
+export const RUN = { pace: 1.65, from: 12, noise: 1.6 };
+/** Skok: prędkość w górę i ciążenie (metry i sekundy, więc wznosi na nieco ponad metr) oraz koszt. */
+export const JUMP = { speed: 5, gravity: 11, stamina: 4 };
 
 /**
  * Praca nie przesuwa zegara. Zabiera siły jak dawniej tyle minut wysiłku, ile ma w opisie, a na ekranie trwa kilka sekund:

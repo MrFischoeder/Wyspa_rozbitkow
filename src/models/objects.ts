@@ -202,6 +202,8 @@ export interface Castaway {
   shove(): void;
   /** Skradanie: ugięte nogi i pochylony tułów. */
   crouch(on: boolean): void;
+  /** Skok: podkurczone nogi i ręce w górze. Wołane po `pose`, `rise` to prędkość w górę od 1 do -1. */
+  vault(rise: number): void;
   /** Zamach siekierą, od 0 do 1. */
   swing(progress: number): void;
   /** Celowanie: naciąg od 0 do 1, a null kończy. Wołane po `pose` albo `swim`. */
@@ -528,6 +530,14 @@ export function createCastaway(): Castaway {
       legs[0]!.rotation.x = swing * 0.4 - 0.95; legs[1]!.rotation.x = -swing * 0.4 + 0.25;
       body.position.y = -0.2;
       body.rotation.x = 0.42;
+    },
+    vault(rise) {
+      stride = null;
+      legs[0]!.rotation.x = -0.75 - rise * 0.35; legs[1]!.rotation.x = 0.25 + rise * 0.3;
+      body.position.y = 0;
+      // Zajęta ręka zostaje przy swojej rzeczy, a wolna wymachuje.
+      if (!held) arms[0]!.rotation.set(-0.9 - rise * 0.5, 0, -0.35);
+      if (!armed) arms[1]!.rotation.set(-0.5 - rise * 0.3, 0, 0.45);
     },
     shove() {
       for (const arm of arms) arm.rotation.set(-1.35, 0, 0);

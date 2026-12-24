@@ -42,8 +42,8 @@ export interface Block extends Point {
 export type Obstacle = Block & { tree?: boolean; building?: boolean };
 
 export interface Walker {
-  /** Przesuwa punkt w zadanym kierunku. Ślizga się po przeszkodach. Na głębokiej wodzie postać płynie. */
-  step(from: Position, direction: Point, dt: number, stranger?: boolean): Position;
+  /** Przesuwa punkt w zadanym kierunku. Ślizga się po przeszkodach. Na głębokiej wodzie postać płynie. `lift` to wysokość nad ziemią przy skoku: tyle da się przeskoczyć. */
+  step(from: Position, direction: Point, dt: number, stranger?: boolean, lift?: number): Position;
   /** Najbliższa rzecz w zasięgu ręki, z którą da się coś zrobić. */
   nearest(from: Position): Target | null;
   /** Wąż albo pułapka, na którą gracz właśnie nadepnął. */
@@ -90,6 +90,10 @@ const isTarget = (item: FieldItem): item is Target => item.kind === "water" || i
 export const doorstep = (item: Point & { turn: number; radius: number }, away = 0): Point => ({ x: item.x + Math.sin(item.turn) * (item.radius + away), z: item.z + Math.cos(item.turn) * (item.radius + away) });
 /** Jak wysoko sięgają przeszkody, które zasłaniają kamerę. */
 const heights: Partial<Record<FieldItem["kind"], number>> = { rock: 0.9, spire: 2.6, hull: 2.4, lava: 0.1, tiki: 3.4, moai: 3.1 };
+/** Niskie przeszkody, które da się przeskoczyć, z wysokością przed przeskalowaniem. */
+const hops: Partial<Record<FieldItem["kind"], number>> = { rock: 0.8, boulder: 0.9, fallenLog: 0.6, crate: 0.8, barrel: 0.9, seaBoulder: 0.8 };
+/** Tak wysoki jest pojemnik gracza. */
+const STORE_TOP = 0.85;
 /** Rzecz, która jest łupem: raz zabrana nie wraca. Muszle i drewno z dna się nie liczą. */
 export const isLoot = (item: FieldItem) => isNode(item) && gatherNodes[item.kind].regrowDays === undefined && item.kind !== "shell" && item.kind !== "driftwood";
 /** Czy z tego miejsca zabrano już wszystkie łupy. */
@@ -169,7 +173,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     return null;
   };
   return {
-    step(from, direction, dt, stranger = false) {
+    step(from, direction, dt, stranger = false, lift = 0) {
       const strength = Math.hypot(direction.x, direction.z);
       if (strength < 0.05) return from;
       const speed = (WALK_SPEED * Math.min(1, strength)) / strength;
@@ -181,8 +185,9 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const aslant = ruins.length ? [0.5, -0.5, 1, -1, 1.35, -1.35].map((turn) => ({ x: from.x + (dx * Math.cos(turn) - dz * Math.sin(turn)) * Math.cos(turn), z: from.z + (dx * Math.sin(turn) + dz * Math.cos(turn)) * Math.cos(turn), level: upstairs })) : [];
       const to = [{ x: from.x + dx, z: from.z + dz, level: upstairs }, ...aslant, { x: from.x + dx, z: from.z, level: upstairs }, { x: from.x, z: from.z + dz, level: upstairs }].map(slide).find((p) => allowed(from, p));
       if (!to) return from;
-      const near = around(to).filter((o) => isObstacle(o) && (ruins.length === 0 || level(o, stood)));
-      for (const o of [...near, ...blocks.filter((block) => (block.level ?? 0) === (to.level ?? 0) && (stranger || !block.gate))]) {
+      const feet = lift > 0 ? (ruins.length ? stood : field.heightAt(from.x, from.z)) + lift : -Infinity, cleared = (o: FieldItem) => hops[o.kind] !== undefined && feet > o.y + hops[o.kind]! * o.scale;
+      const near = around(to).filter((o) => isObstacle(o) && !cleared(o) && (ruins.length === 0 || level(o, stood)));
+      for (const o of [...near, ...blocks.filter((block) => (block.level ?? 0) === (to.level ?? 0) && (stranger || !block.gate) && !(block.store && lift > STORE_TOP))]) {
         if (o.radius === 0) continue;
         const gap = o.radius + BODY, d = Math.hypot(to.x - o.x, to.z - o.z);
         if (d >= gap || d === 0) continue;
