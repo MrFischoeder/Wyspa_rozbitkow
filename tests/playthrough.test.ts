@@ -311,7 +311,8 @@ describe("ile jedzenia daje wyspa", () => {
   /** Sytość na dzień z jednego heksu, gdy gracz zbiera wszystko, co odrasta, i gotuje ryby. */
   const perDay = (zone: number) => world[zone]!.reduce((sum, { kind }) => {
     const { gives, min, max, regrowDays } = gatherNodes[kind];
-    if (!regrowDays || !items[gives[0]!].restores?.hunger) return sum;
+    // Trujących jagód i grzybów nikt nie je dla sytości.
+    if (!regrowDays || !items[gives[0]!].restores?.hunger || items[gives[0]!].poisons) return sum;
     const id = gives[0]! === "fish" ? "cookedFish" : gives[0]!;
     return sum + ((min + max) / 2) * items[id].restores!.hunger! / regrowDays;
   }, findsOn(isles, zone, fixed[zone]!, { storms: 0, day: 1 + NUTS.days }).filter(({ kind }) => kind === "coconut").length * items.coconut.restores!.hunger! / NUTS.days);

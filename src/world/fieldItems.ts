@@ -368,7 +368,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
 /** Co dziko rośnie na heksie i ile tego jest. */
 const FORAGE: Partial<Record<BiomeId, readonly (readonly ["redBerryBush" | "wolfBerryBush" | "mintPatch" | "plantainPatch" | "boleteRing" | "amanitaRing", number])[]>> = {
   beach: [["plantainPatch", 5], ["redBerryBush", 3], ["mintPatch", 2]],
-  jungle: [["redBerryBush", 4], ["wolfBerryBush", 4], ["mintPatch", 4], ["boleteRing", 4]],
+  jungle: [["redBerryBush", 3], ["wolfBerryBush", 4], ["mintPatch", 4], ["boleteRing", 2]],
   savanna: [["plantainPatch", 5], ["redBerryBush", 4]],
   swamp: [["mintPatch", 5], ["amanitaRing", 5], ["wolfBerryBush", 4]],
   hills: [["plantainPatch", 4], ["mintPatch", 3], ["boleteRing", 4]],

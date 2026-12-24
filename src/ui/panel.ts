@@ -249,8 +249,8 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
         const sets = [recipe.requirements, ...(recipe.or ?? [])], shown = sets.find((set) => needsList(set).every(([item, wanted]) => countOwned(s, item) >= wanted)) ?? sets[0]!;
         const needs = needsList(shown).map(([item, wanted]) => {
           const chip = need(item, countOwned(s, item), wanted);
-          // Półprodukt, który powstanie po drodze, też wystarcza.
-          if (needsList(plan.missing).length === 0) chip.classList.add("ok");
+          // Półprodukt, który powstanie po drodze, też wystarcza. Na siatce trzeba go mieć gotowego.
+          if (isMastered(s, id) && needsList(plan.missing).length === 0) chip.classList.add("ok");
           return chip;
         });
         const tools = (recipe.tools ?? []).map((tool) => make("span", hasTool(s, tool) ? "need ok" : "need", `${items[tool].icon} ${items[tool].name}`));
@@ -269,10 +269,10 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
         }
         const names = (list: readonly [ItemId, number][]) => list.map(([item, count]) => `${items[item].icon} ${items[item].name.toLowerCase()} ${count}`).join(", ");
         const between = plan.steps.slice(0, -1).map(({ id: step, times }): [ItemId, number] => [recipes[step].result.id as ItemId, times * (recipes[step].count ?? 1)]);
-        const note = needsList(plan.missing).length ? lacking(needsList(plan.missing), names) : between.length && !problem ? `Po drodze zrobisz: ${names(between)}.` : plan.tools.length ? "" : reason(problem);
+        const note = needsList(plan.missing).length ? lacking(needsList(plan.missing), names) : between.length && !problem ? (learnt ? `Brakujące zrobi się samo: ${names(between)}.` : `Najpierw zrób osobno: ${names(between)}. Masz na to materiały.`) : plan.tools.length ? "" : reason(problem);
         const made = row(icon, `${recipe.name ?? name}${recipe.count ? ` × ${recipe.count}` : ""}${owned > 0 ? ` (masz${owned > 1 ? ` ${owned}` : ""})` : ""}`, recipe.purpose, [...needs, ...tools], side, note);
         // Czerwony jest tylko prawdziwy brak.
-        if (between.length && !problem) made.querySelector(".note")?.classList.add("fine");
+        if (learnt && between.length && !problem) made.querySelector(".note")?.classList.add("fine");
         const layout = layoutOf(id, sets.indexOf(shown));
         if (layout) made.querySelector(".about")!.append(sketch(layout));
         body.append(made);

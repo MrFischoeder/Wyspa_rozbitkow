@@ -1694,7 +1694,7 @@ test("pierwsze narzędzie powstaje z tego, co leży na ziemi", async ({ page }, 
   await action.click();
   await expect(log).toContainText("Włókno +", { timeout: 45_000 });
   await book(page);
-  await expect(panel).toContainText("Po drodze zrobisz: 🔻 kamienne ostrze 1, 🧵 sznurek 1.");
+  await expect(panel).toContainText("Brakujące zrobi się samo: 🔻 kamienne ostrze 1, 🧵 sznurek 1.");
   await page.screenshot({ path: `test-results/noz-${info.project.name}.png` });
   await page.getByRole("button", { name: "Zrób: Nóż" }).click();
   await expect(log).toContainText("Gotowe: Nóż", { timeout: 45_000 });
@@ -1844,7 +1844,7 @@ test("metalowa siekiera z kuźni", async ({ page }, info) => {
   await resume(page, { position: slipway, inventory, buildings: [{ id: "forge", zone: 0, x: slipway.x + 4, z: slipway.z, turn: 0 }, { id: "kiln", zone: 0, x: slipway.x - 4, z: slipway.z, turn: 0 }] });
   await book(page);
   // Złom przetapia się po drodze, bo piec stoi obok.
-  await expect(panel).toContainText("Po drodze zrobisz: ⬛ metal 2.");
+  await expect(panel).toContainText("Brakujące zrobi się samo: ⬛ metal 2.");
   await page.getByRole("button", { name: "Zrób: Metalowa siekiera" }).click();
   await carries(page, "axe", undefined, 45_000);
   if (!(await panel.isVisible())) await page.locator("#bag-open").click();
@@ -2490,6 +2490,14 @@ test("mapa: przycisk pokazuje odkryty teren wzdłuż drogi i miejsce gracza", as
   for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
   await page.screenshot({ path: `test-results/mapa-${info.project.name}.png` });
   expect(errors).toEqual([]);
+});
+
+test("księga mówi, że przed pierwszym ułożeniem brakujący sznurek trzeba zrobić osobno", async ({ page }) => {
+  await resume(page, { mastered: [], inventory: [{ id: "knife", quantity: 1 }, { id: "weave", quantity: 1 }, { id: "twine", quantity: 1 }, { id: "fiber", quantity: 3 }] });
+  await book(page);
+  const sandals = page.locator("#panel .row", { has: page.getByRole("button", { name: "Ułóż: Sandały" }) });
+  await expect(sandals).toContainText("Najpierw zrób osobno: 🧵 sznurek 1. Masz na to materiały.");
+  await expect(sandals.locator(".need", { hasText: "Sznurek" })).not.toHaveClass(/ok/);
 });
 
 test("siatka craftingu: kamień z ręki i z plecaka razem wchodzą na pola wzoru, a nie na miejsce narzędzia", async ({ page }) => {
