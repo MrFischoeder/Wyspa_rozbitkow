@@ -1,7 +1,9 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Line, LineBasicMaterial, Mesh, MeshLambertMaterial, Vector3 } from "three";
+import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, Line, LineBasicMaterial, Mesh, MeshLambertMaterial, Vector3 } from "three";
 import type { ItemId } from "../game/data/items";
 import type { Dropped } from "../game/state";
 import { merge, part } from "../models/mesh";
+import { meshy } from "../models/meshy";
+import { createPalmLeaf } from "../models/plants";
 import { palette } from "./palette";
 import { TRUNK_LENGTH } from "./felling";
 import type { Flight, Spot } from "./projectiles";
@@ -24,7 +26,7 @@ const models: Partial<Record<ItemId, (burning: boolean) => BufferGeometry>> = {
   stone: () => part(new IcosahedronGeometry(0.12, 0), palette.rock),
   obsidian: () => part(new IcosahedronGeometry(0.15, 0), palette.obsidianLight, { scale: [1, 0.7, 1.3] }),
   stick: () => part(new CylinderGeometry(0.03, 0.025, 0.8, 5), palette.trunk, { rotate: [Math.PI / 2, 0, 0] }),
-  coconut: () => part(new IcosahedronGeometry(0.14, 1), palette.trunkDark, { scale: [1, 1.12, 1] }),
+  coconut: () => meshy("nut", { scale: 0.4 }),
   scrap: () => part(new BoxGeometry(0.2, 0.05, 0.16), palette.iron),
   torch: (burning) => merge([
     part(new CylinderGeometry(0.05, 0.035, 0.7, 5), palette.trunkDark, { rotate: [Math.PI / 2, 0, 0] }),
@@ -38,15 +40,16 @@ const lumps = (color: number, size: number, count = 3) => Array.from({ length: c
 const sack = () => [part(new IcosahedronGeometry(0.24, 1), palette.sail, { at: [0, 0.2, 0], scale: [1, 0.85, 1] }), part(new ConeGeometry(0.1, 0.2, 6), palette.sail, { at: [0, 0.46, 0], rotate: [Math.PI, 0, 0] }), part(new CylinderGeometry(0.06, 0.06, 0.04, 6), palette.trunkDark, { at: [0, 0.38, 0] })];
 /** Rzeczy wyrzucone z plecaka, leżące na ziemi. */
 const laid: Partial<Record<ItemId, (quantity: number) => BufferGeometry[]>> = {
-  trunk: () => [part(new CylinderGeometry(0.16, 0.2, TRUNK_LENGTH, 7), palette.trunk, { at: [0, 0.18, 0], rotate: [Math.PI / 2, 0, 0] }), ...[-1, 1].map((end) => part(new CylinderGeometry(0.135, 0.135, 0.03, 7), palette.plankLight, { at: [0, 0.18, end * TRUNK_LENGTH * 0.5], rotate: [Math.PI / 2, 0, 0] }))],
+  trunk: () => [meshy("log", { at: [0, 0.2, 0], rotate: [0, Math.PI / 2, 0], scale: [TRUNK_LENGTH, 1.15, 1.15] })],
+  leaf: (n) => Array.from({ length: Math.min(n, 4) }, (_, i) => createPalmLeaf([-0.5 + i * 0.07, 0.08 + i * 0.05, (i - 1.5) * 0.12], (i - 1.5) * 0.45)),
   stick: (n) => rods(Math.min(n, 5), 0.8, 0.03, palette.trunk), branch: (n) => rods(Math.min(n, 3), 1.1, 0.045, palette.trunkDark), bamboo: () => rods(5, 1.2, 0.04, palette.bamboo), reed: () => rods(6, 1, 0.025, palette.reed),
   wood: (n) => rods(Math.min(n, 3), 1.2, 0.12, palette.trunk), hardwood: (n) => rods(Math.min(n, 3), 1.2, 0.12, palette.trunkDark), plank: () => [0, 1, 2].map((i) => part(new BoxGeometry(0.26, 0.05, 1.2), palette.trunk, { at: [i % 2 * 0.05, 0.03 + i * 0.055, 0] })),
-  stone: (n) => lumps(palette.rock, 0.13, Math.min(n, 3)), clay: () => lumps(palette.trunk, 0.16), coconut: () => lumps(palette.trunkDark, 0.14, 1), obsidian: (n) => lumps(palette.obsidianLight, 0.14, Math.min(n, 3)), charcoal: (n) => lumps(palette.rockDark, 0.09, Math.min(n, 4)), scrap: (n) => lumps(palette.iron, 0.12, Math.min(n, 4)),
+  stone: (n) => lumps(palette.rock, 0.13, Math.min(n, 3)), clay: () => lumps(palette.trunk, 0.16), coconut: (n) => Array.from({ length: Math.min(n, 3) }, (_, i) => meshy("nut", { at: [Math.sin(i * 2.1) * 0.17, 0.14, Math.cos(i * 2.1) * 0.17], rotate: [1.2, i * 2, 0], scale: 0.4 })), obsidian: (n) => lumps(palette.obsidianLight, 0.14, Math.min(n, 3)), charcoal: (n) => lumps(palette.rockDark, 0.09, Math.min(n, 4)), scrap: (n) => lumps(palette.iron, 0.12, Math.min(n, 4)),
 };
 
 /** Pociski w locie, te leżące na ziemi i lina harpuna. Leżące są jedną siatką. */
 export function createShotView() {
-  const object = new Group(), solid = new MeshLambertMaterial({ vertexColors: true, flatShading: true }), way = new Vector3();
+  const object = new Group(), solid = new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: DoubleSide }), way = new Vector3();
   const flying: Mesh[] = [], made = new Map<ItemId, BufferGeometry>();
   const points = new BufferAttribute(new Float32Array(6), 3), rope = new Line(new BufferGeometry().setAttribute("position", points), new LineBasicMaterial({ color: palette.hat }));
   rope.frustumCulled = false;

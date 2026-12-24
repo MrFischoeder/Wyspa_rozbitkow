@@ -1,4 +1,5 @@
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { meshy } from "./meshy";
 import { createSkin, fitted, type Skin } from "./skin";
 import { SphereGeometry, BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry } from "three";
 import { createRng } from "../game/rng";
@@ -61,7 +62,7 @@ export function createClam(): BufferGeometry {
 }
 
 export function createCoconut(): BufferGeometry {
-  return part(new IcosahedronGeometry(0.17, 1), palette.coconut, { at: [0, 0.15, 0], scale: [1, 1.1, 1] });
+  return meshy("nut", { at: [0, 0.14, 0], rotate: [1.2, 0.4, 0], scale: 0.4 });
 }
 
 export function createChest(): BufferGeometry {
@@ -338,7 +339,7 @@ export function createCastaway(): Castaway {
   };
   for (const light of Object.values(lights)) { light.visible = false; arms[0]!.add(light); }
   let lugging = false;
-  const log = mesh(merge([part(new CylinderGeometry(0.15, 0.18, 1.9, 7), palette.trunk, { at: [0, 0.98, 0.5], rotate: [0, 0, Math.PI / 2] }), ...[-1, 1].map((end) => part(new CylinderGeometry(0.125, 0.125, 0.03, 7), palette.plankLight, { at: [end * 0.95, 0.98, 0.5], rotate: [0, 0, Math.PI / 2] }))]));
+  const log = mesh(meshy("log", { at: [0, 0.98, 0.5], scale: [1.9, 1.05, 1.05] }));
   log.visible = false;
   body.add(log);
   group.add(body);

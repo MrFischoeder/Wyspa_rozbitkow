@@ -2,7 +2,7 @@ import { troddenAt } from "./ruins";
 import type { BiomeId } from "../game/data/zones";
 import { createNoise } from "./noise";
 import { treeKinds } from "../game/data/nodes";
-import { BufferAttribute, BufferGeometry, type Color, Color as Paint, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, MeshBasicMaterial, Object3D, Sphere, Vector3, type Material } from "three";
+import { DoubleSide, BufferAttribute, BufferGeometry, type Color, Color as Paint, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, MeshBasicMaterial, Object3D, Sphere, Vector3, type Material } from "three";
 import { createRng } from "../game/rng";
 import { createBough, createStump } from "../models/plants";
 import { boughsOf, stretchOf } from "./boughs";
@@ -72,7 +72,7 @@ export interface LandView extends ItemMeshes {
 
 export function createLandView(land: Land): LandView {
   const object = new Group(), helper = new Object3D(), color = new Paint();
-  const soil = carvable(new MeshLambertMaterial({ vertexColors: true })), leaves = carvable(new MeshLambertMaterial({ vertexColors: true })), glowing = new MeshBasicMaterial({ vertexColors: true });
+  const soil = carvable(new MeshLambertMaterial({ vertexColors: true })), leaves = carvable(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })), glowing = new MeshBasicMaterial({ vertexColors: true });
   const shallows = createWaterMaterial(true), open = createWaterMaterial(false);
   const paint = createGroundPaint(land), rng = createRng(land.seed + 5);
   const chunks = new Map<number, Chunk>(), tiles = new Map<number, Tile>(), byId = new Map<number, FieldItem>();

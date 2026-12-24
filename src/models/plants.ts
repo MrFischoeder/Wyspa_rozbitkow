@@ -2,24 +2,56 @@ import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeo
 import { createRng } from "../game/rng";
 import { palette } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
+import { meshy } from "./meshy";
 
+/** Pień palmy z Meshy, wygięty tak, żeby korona wypadła dokładnie nad `bend`. */
+const palmStem = (height: number, bend: number) => meshy("palmTrunk", { scale: [2.3, height + 0.12, 2.3] }, (p) => { p.x += (bend / 2.3 - 0.03) * p.y * p.y; });
+const frondColors = [0x8fa83c, 0x6f9436, 0xa3ac48, 0x5d8733];
+/**
+ * Liść palmy według projektu z Meshy: żebro i pary szerokich listków, każdy złamany wzdłuż na dwa trójkąty.
+ * Leży wzdłuż x, ma długość 1, a `fall` mówi, jak mocno zwisa. `pairs` to liczba par listków.
+ */
+function palmFrond({ length, wide, fall, pairs, turn, tilt, at = [0, 0, 0], shade = 0 }: { length: number; wide: number; fall: number; pairs: number; turn: number; tilt: number; at?: [number, number, number]; shade?: number }): BufferGeometry {
+  const rib = (t: number, side = 0, down = 0): [number, number, number] => [t, -fall * t * t - down, side], sheets: number[][] = frondColors.map(() => []), spine: number[] = [];
+  const face = (to: number[], ...points: [number, number, number][]) => { for (const p of points) to.push(...p); };
+  for (let i = 0; i < pairs; i++) {
+    const t = 0.13 + (i / pairs) * 0.83, step = 0.95 / pairs, reach = wide * Math.sin(Math.PI * Math.min(1, 0.24 + (i / pairs) * 0.72)), sheet = (side: number) => sheets[(i * 2 + (side > 0 ? 1 : 0) + shade) % 2 + (i % 3 === 2 ? 2 : 0)]!;
+    for (const side of [-1, 1]) {
+      const a = rib(t), b = rib(Math.min(1, t + step)), tip = rib(Math.min(1.02, t + step * 1.35 + reach * 0.42), side * reach, 0.16 * reach), fold = rib(t + step * 0.72 + reach * 0.2, side * reach * 0.52, -0.055);
+      face(sheet(side), ...(side > 0 ? [a, tip, fold, fold, tip, b] as const : [a, fold, tip, fold, b, tip] as const));
+    }
+  }
+  for (const [from, to] of [[0, 0.5], [0.5, 1]] as const) face(spine, rib(from, -0.022, -0.012), rib(from, 0.022, -0.012), rib(to, 0, -0.012));
+  const made = (points: number[], color: number) => {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new BufferAttribute(new Float32Array(points), 3));
+    return part(geometry, color, { at, rotate: [0, turn, tilt], scale: [length, length, length] });
+  };
+  return merge([...sheets.map((points, i) => made(points, frondColors[i]!)), made(spine, 0xb9b04a)].filter((one) => one.getAttribute("position").count > 0));
+}
+/** Korona: dolne liście zwisają, a górne sterczą. */
+function palmCrown(rng: () => number, count: number, size: number, droop: number): BufferGeometry[] {
+  return Array.from({ length: count }, (_, i) => {
+    const upper = i % 3 === 2, length = size * (upper ? 0.82 : 0.95 + rng() * 0.2), fall = droop * (upper ? 0.35 : 0.8 + rng() * 0.5);
+    return palmFrond({ length, wide: 0.42, fall, pairs: 6, turn: (i / count) * Math.PI * 2 + rng() * 0.35, tilt: upper ? 0.75 : 0.35, shade: i });
+  });
+}
 export function createPalm({ seed, height, bend }: { seed: number; height: number; bend: number }): BufferGeometry {
-  const rng = createRng(seed);
-  const parts: BufferGeometry[] = [];
-  const segments = 4;
-  const lean = (t: number) => bend * t * t;
-  for (let i = 0; i < segments; i++) {
-    const t = (i + 0.5) / segments;
-    const tilt = Math.atan2(lean((i + 1) / segments) - lean(i / segments), height / segments);
-    parts.push(part(new CylinderGeometry(0.11 - i * 0.012, 0.16 - i * 0.012, height / segments + 0.06, 5, 1, true), i % 2 ? palette.trunkDark : palette.trunk, { at: [lean(t), t * height, 0], rotate: [0, 0, -tilt] }));
-  }
-  for (let i = 0; i < 7; i++) {
-    parts.push(part(frond(1.7 + rng() * 0.4, 0.5 + rng() * 0.5), i % 2 ? palette.palmLeaf : palette.jungleLeafLight, { at: [bend, height, 0], rotate: [0, (i / 7) * Math.PI * 2 + rng() * 0.4, 0] }));
-  }
-  return merge(parts);
+  return merge([palmStem(height, bend), ...palmCrown(createRng(seed), 9, 1.95, 0.6).map((leaf) => leaf.translate(bend, height - 0.03, 0))]);
 }
 
-/** Liść palmy: załamana na środku wstęga, która opada łukiem. */
+/** Powalona palma: pień leży wzdłuż x, a korona się rozłożyła. */
+export function createFallenPalm({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge([
+    meshy("palmTrunk", { at: [-1.5, 0.2, 0], rotate: [0, 0, -Math.PI / 2 + 0.02], scale: [1.9, 2.7, 1.9] }),
+    ...[0.1, -0.5, 0.75, -1.15, 1.45].map((turn, i) => palmFrond({ length: 1.35 + rng() * 0.3, wide: 0.42, fall: 0.12 + i * 0.03, pairs: 7, turn, tilt: 0.1, at: [1.05, 0.22, 0], shade: i })),
+  ]);
+}
+/** Liść leżący na ziemi. */
+export const createPalmLeaf = (at: [number, number, number] = [-0.6, 0.1, 0], turn = 0): BufferGeometry => palmFrond({ length: 1.3, wide: 0.36, fall: 0.07, pairs: 8, turn, tilt: 0.02, at });
+
+/** Zwykły długi liść: załamana na środku wstęga, która opada łukiem. */
 function frond(length: number, drop: number): BufferGeometry {
   const steps = 3, vertices: number[] = [];
   const at = (i: number, side: number) => {
@@ -95,8 +127,13 @@ export function createFlowers({ seed }: { seed: number }): BufferGeometry {
 
 /** Uproszczona palma na dużą odległość. */
 export function createFarPalm({ height, bend }: { height: number; bend: number }): BufferGeometry {
-  const parts = [part(new CylinderGeometry(0.08, 0.15, height, 3, 1, true), palette.trunk, { at: [bend / 2, height / 2, 0], rotate: [0, 0, -Math.atan2(bend, height)] })];
-  parts.push(part(new ConeGeometry(1.45, 0.75, 5, 1, true), palette.palmLeaf, { at: [bend, height - 0.05, 0] }));
+  const parts = [part(new CylinderGeometry(0.08, 0.17, height, 3, 1, true), 0xa06a45, { at: [bend / 2, height / 2, 0], rotate: [0, 0, -Math.atan2(bend, height)] })];
+  // Sześć złamanych liści z dwóch trójkątów każdy: z daleka widać pióropusz, a nie parasol.
+  for (let i = 0; i < 6; i++) {
+    const leaf = new BufferGeometry();
+    leaf.setAttribute("position", new BufferAttribute(new Float32Array([0, 0, 0, 0.95, 0.12, 0.42, 1.95, -0.62, 0, 0, 0, 0, 1.95, -0.62, 0, 0.95, 0.12, -0.42]), 3));
+    parts.push(part(leaf, frondColors[i % 4]!, { at: [bend, height, 0], rotate: [0, (i / 6) * Math.PI * 2, i % 2 ? 0.42 : 0.12] }));
+  }
   return merge(parts);
 }
 
@@ -167,16 +204,6 @@ export function createReeds({ seed }: { seed: number }): BufferGeometry {
 }
 
 /** Zwalony pień z odstającą korą i mchem. */
-export function createFallenLog({ seed }: { seed: number }): BufferGeometry {
-  const rng = createRng(seed);
-  return merge([
-    part(roughen(new CylinderGeometry(0.3, 0.36, 2.3, 7, 2), 0.04, seed), palette.trunkDark, { at: [0, 0.3, 0], rotate: [0, 0, Math.PI / 2] }),
-    ...[-1, 1].map((side) => part(new CylinderGeometry(0.25, 0.25, 0.03, 7), palette.plankLight, { at: [side * 1.17, 0.3, 0], rotate: [0, 0, Math.PI / 2] })),
-    ...[-0.7, 0, 0.6].map((x, i) => part(new BoxGeometry(0.5, 0.05, 0.34), palette.trunk, { at: [x, 0.5 + rng() * 0.08, i % 2 ? 0.26 : -0.24], rotate: [i % 2 ? 0.8 : -0.8, rng() * 0.4, 0] })),
-    part(new IcosahedronGeometry(0.2, 0), palette.moss, { at: [-0.35, 0.6, 0.02], scale: [1.7, 0.4, 1] }), part(new CylinderGeometry(0.05, 0.09, 0.5, 5), palette.trunk, { at: [0.5, 0.72, 0], rotate: [0.3, 0, -0.5] }),
-  ]);
-}
-
 /** Złamany pień, po którym ścieka jasna żywica. */
 export function createResinStump({ seed }: { seed: number }): BufferGeometry {
   const rng = createRng(seed);
