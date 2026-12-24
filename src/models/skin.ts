@@ -1,6 +1,8 @@
-import { Bone, type BufferGeometry, Euler, Group, type KeyframeTrack, Matrix4, MeshLambertMaterial, type MeshStandardMaterial, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from "three";
+import { Bone, type BufferGeometry, Euler, Group, type KeyframeTrack, Matrix4, Mesh, MeshLambertMaterial, type MeshStandardMaterial, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { addFists } from "./fingers";
+import type { LookId } from "../game/data/looks";
+import { addFists, HANDS } from "./fingers";
+import { bodyOf, builds, createCollar, createHead, isNewLook, recolour } from "./looks";
 import type { Move, Pose, V3 } from "./moves";
 
 // Rozbitek z Meshy: siatka na szkielecie, która co klatkę naśladuje pozę prostej figurki z `objects.ts`.
@@ -37,6 +39,8 @@ export interface Skin {
   /** Trzymana rzecz w układzie, w którym chwyt to [0, -0.64, 0], trzonek to +z, a ostrze -y. */
   tool: Group;
   show(on: boolean): void;
+  /** Zdejmuje model, bo gracz wybrał inną postać. */
+  drop(): void;
   follow(stance: Stance, dt: number): void;
 }
 
@@ -44,19 +48,20 @@ const X = new Vector3(1, 0, 0), q1 = new Quaternion(), q2 = new Quaternion(), q3
 const about = (angle: number) => new Quaternion().setFromAxisAngle(X, angle);
 
 /** `scale` to skala całej postaci na mapie, więc model dostaje odwrotną, żeby miał prawdziwy wzrost. */
-export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: number): Skin {
-  const { group, body, legs, arms } = puppet, root = new Group();
+export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: number, look: LookId = "bearded"): Skin {
+  const { group, body, legs, arms } = puppet, root = new Group(), kind = bodyOf(look), build = builds[kind];
   root.add(scene);
-  root.scale.setScalar(1 / scale);
+  root.scale.setScalar(build.size / scale);
   const bones = new Map<string, Bone>();
   let hands: number[] = [];
   scene.traverse((one) => {
     if (one instanceof Bone) bones.set(one.name.replace(/^mixamorig:?/, ""), one);
     if (!(one as SkinnedMesh).isSkinnedMesh) return;
     const skinned = one as SkinnedMesh, { map } = skinned.material as MeshStandardMaterial;
-    skinned.material = new MeshLambertMaterial({ map });
+    skinned.material = isNewLook(look) ? new MeshLambertMaterial({ vertexColors: true, flatShading: true }) : new MeshLambertMaterial({ map });
     skinned.frustumCulled = false;
-    addFists(skinned.geometry);
+    addFists(skinned.geometry, HANDS[kind]);
+    if (isNewLook(look)) skinned.geometry = recolour(skinned.geometry, skinned.skeleton.bones.map(({ name }) => name), look);
     skinned.updateMorphTargets();
     hands = skinned.morphTargetInfluences!;
   });
@@ -71,8 +76,16 @@ export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: n
   const local = (one: Object3D) => one.getWorldQuaternion(new Quaternion()), bind = new Map(all.map((one) => [one, { turn: one.quaternion.clone(), at: one.position.clone(), facing: local(one) }]));
   /** Kostki i palce z ich wysokością nad ziemią, gdy postać stoi. */
   const ground = [...soles, ...sides.flatMap((side) => [bone(`${side}ToeBase`), bone(`${side}Toe_End`)])].map((one) => ({ one, rest: one.getWorldPosition(v1).y }));
-  const pinned = (to: Bone) => { const holder = new Group(); holder.matrixAutoUpdate = false; holder.matrix.copy(new Matrix4().copy(to.matrixWorld).invert()); to.add(holder); return holder; };
+  const pinned = (to: Bone) => { const holder = new Group(); holder.matrixAutoUpdate = false; holder.matrix.copy(new Matrix4().copy(to.matrixWorld).invert().scale(new Vector3().setScalar(build.size))); to.add(holder); return holder; };
   const chest = pinned(bone("Spine2")), head = pinned(bone("Head")), feet = soles.map(pinned);
+  // Rzeczy są modelowane na brodatego rozbitka. Na drobniejszej postaci są węższe, a buty stoją bliżej siebie.
+  const holder = (to: Group, size: readonly [number, number, number], x = 0) => { const one = new Group(); one.scale.set(...size); one.position.set(x, 0, -0.04 * (1 - size[2])); to.add(one); return one; };
+  const onChest = holder(chest, build.chest), onHead = holder(head, build.head), onFeet = feet.map((foot, i) => holder(foot, [1, 1, 1], (i ? -1 : 1) * build.foot));
+  if (isNewLook(look)) {
+    const paint = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    head.add(new Mesh(createHead(look), paint));
+    if (kind === "man") chest.add(new Mesh(createCollar(look), paint));
+  }
   /** Zwieszona ręka: obrót z pozy T w dół, a potem wszystko tak, jak obraca ją figurka. */
   const hanging = [1, -1].map((side) => new Quaternion().setFromEuler(new Euler(0, 0, side * Math.PI / 2)));
   const splay = [-1, 1].map((side) => new Quaternion().setFromEuler(new Euler(0, 0, side * 0.2)));
@@ -136,15 +149,16 @@ export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: n
     root.updateMatrixWorld(true);
     return sum;
   });
-  const sways = new Vector3(), tool = new Group(), toolTurn = new Quaternion(), GRIP = new Vector3(0, -0.64, 0), PALM = 0.108, DEEP = 0.012;
+  const sways = new Vector3(), tool = new Group(), toolTurn = new Quaternion(), GRIP = new Vector3(0, -0.64, 0), PALM = build.palm, DEEP = 0.012;
   let armed = false, going01 = 0, clock = 0;
 
   let pace = 0, before: number | null = null;
   group.add(root);
   group.add(tool);
   return {
-    chest, head, feet, tool,
+    chest: onChest, head: onHead, feet: onFeet, tool,
     show(on) { root.visible = on; },
+    drop() { group.remove(root, tool); },
     follow({ stride, crouched, afloat, swinging, move: ask, legs: paddling, still }, dt) {
       if (!root.visible) return;
       root.getWorldQuaternion(rootTurn);

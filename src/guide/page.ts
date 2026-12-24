@@ -1,3 +1,4 @@
+import { lookIds, looks } from "../game/data/looks";
 import { logs } from "../game/hearth";
 import { hoursOf } from "../ui/hud";
 import { PIER } from "../world/pier";
@@ -293,12 +294,14 @@ const fires = () => `<h3>Skąd wziąć ogień</h3><p><strong>Ognisko</strong> na
 ${table(["Drewno", "Ognisko z patyków", "Z kamieniami, z rusztem i trójnóg", "Kuchnia"], logs.map((log) => [`${items[log].icon} ${items[log].name}`, ...(["campfire", "fireRing", "kitchen"] as const).map((id) => hoursOf(HEARTH.logs[log] / HEARTH.spends[id]))]))}
 <ul><li><strong>Ognisko z patyków:</strong> ryba, bataty, kukurydza i węgiel.</li><li><strong>Kamienie dookoła</strong> trzymają żar i można na nich postawić garnek: woda, sól, maść i homar.</li><li><strong>Ruszt na dwóch stojakach</strong> dostawiasz do ogniska w kamieniach: mięso i szaszłyki.</li></ul>
 <h3>Ostrze z muszli</h3><p>Rozbij muszlę kamieniem. Ostrze zastąpi nóż przy jednej robocie, na przykład przy cięciu agawy, i pęknie.</p>`;
-const chapterList = [["maszt", "Ratunek"], ["mapa", "Gdzie co jest"], ["wytwarzanie", "Receptury"], ["zasoby", "Zasoby"], ["narzedzia", "Narzędzia"], ["budowle", "Budynki"], ["tratwy", "Tratwy"], ["jedzenie", "Jedzenie"], ["leki", "Rany i leki"], ["podziemia", "Podziemia i wraki"], ["stworzenia", "Stworzenia"], ["wulkan", "Wulkan"], ["fabula", "Fabuła"]] as const;
+const beginning = () => `<ul>${each(lookIds, (id) => `<li><strong>${looks[id].name}:</strong> ${looks[id].about.toLowerCase()}.</li>`)}</ul><p>Postacie różnią się tylko wyglądem. Potem wybierasz, co się stanie po śmierci: przy „Jednym życiu” gra się kończy, a przy „Kolejnym rozbitku” na plaży budzi się następna osoba, którą znów wybierasz. Wyspa, budowle i zapasy wtedy zostają. Tej zasady nie da się zmienić w trakcie gry.</p>`;
+const chapterList = [["poczatek", "Początek"], ["maszt", "Ratunek"], ["mapa", "Gdzie co jest"], ["wytwarzanie", "Receptury"], ["zasoby", "Zasoby"], ["narzedzia", "Narzędzia"], ["budowle", "Budynki"], ["tratwy", "Tratwy"], ["jedzenie", "Jedzenie"], ["leki", "Rany i leki"], ["podziemia", "Podziemia i wraki"], ["stworzenia", "Stworzenia"], ["wulkan", "Wulkan"], ["fabula", "Fabuła"]] as const;
 
 export function renderGuide(atlas: Atlas, version: string): string {
   const day = CLOCK.dusk / 60 - CLOCK.dawn / 60, minutes = Math.round((24 * 60) / CLOCK.perSecond / 60);
   return `<header><div class="title"><h1>Poradnik rozbitka</h1><p>Receptury, mapa i droga do domu w grze Wyspa Rozbitków. Dotknij terenu na mapie, żeby zobaczyć, co na nim znajdziesz.</p><p><a class="play" href="../">Zagraj</a></p></div>${map(atlas)}<div id="picked" aria-live="polite">${zoneCard(0, atlas).replace('id="teren-0"', "")}</div></header>
 <nav aria-label="Rozdziały"><div class="scroll">${each(chapterList, ([id, name]) => `<a href="#${id}">${name}</a>`)}</div></nav><main>
+${section("poczatek", "Początek gry", "Na początku wybierasz jedną z czterech postaci.", beginning())}
 ${section("maszt", "Jak wezwać ratunek przez radio", `Główny cel gry: panel z akumulatorem, maszt i radiostacja, wszystko do ${POWER.reach} m od siebie.`, rescue(atlas))}
 ${section("mapa", "Gdzie co jest", `Archipelag ma ${islands.length} wysp i ${zones.length} terenów. W każdej nowej grze wyspy leżą inaczej, ale Wyspa Rozbitków jest zawsze w środku, a Wyspa Bunkrów i Wyspa Mgieł daleko. Mapa na górze to tylko przykład. Tereny, wraki i podziemia zostają na swoich wyspach, a dokładne miejsce na terenie jest za każdym razem inne. Liczby to średnia z kilku światów.`, each(islands, ({ name, about }, island) => `<h3>${name}</h3><p>${about}</p><div class="zones">${each(zones.flatMap((zone, id) => (zone.island === island ? [id] : [])), (id) => zoneCard(id, atlas))}</div>`))}
 ${section("wytwarzanie", "Wszystkie receptury", "Brakujące półprodukty gra dorabia sama, jeśli masz na nie surowce. Materiały ze skrzyń obok też się liczą.", crafting())}

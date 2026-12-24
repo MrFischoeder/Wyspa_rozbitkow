@@ -8,6 +8,8 @@ import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { aimingWith, carrying, fishingWith, RELEASE, LUGGING, PUSHING, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
 import { createHatchet, createMallet, createNetBundle, createPick, createRod, ROD, createSaw, createSpade } from "./tools";
 import { meshy } from "./meshy";
+import type { LookId } from "../game/data/looks";
+import { skinOf } from "./looks";
 import { createSkin, fitted, type Skin } from "./skin";
 import { SphereGeometry, BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry, type Vector3 } from "three";
 import { createRng } from "../game/rng";
@@ -201,7 +203,7 @@ export interface DivingGear { snorkel: boolean; tank: boolean; fins: boolean }
 export interface Castaway {
   group: Group;
   /** Podmienia prostą figurkę na model ze szkieletem. Do tego czasu (i gdyby plik się nie wczytał) widać figurkę. */
-  embody(model: GLTF, scale: number): void;
+  embody(model: GLTF, scale: number, look: LookId): void;
   /** Układa model tak, jak stoi figurka. Wołane raz na klatkę, po wszystkich pozach. */
   settle(dt: number, still: boolean): void;
   /** Faza kroku. `null` oznacza, że postać stoi. */
@@ -374,12 +376,16 @@ export function createCastaway(): Castaway {
   };
   return {
     group,
-    embody(model, scale) {
-      skin = createSkin(model, { group, body, legs, arms }, scale);
+    embody(model, scale, look) {
+      const first = skin === null;
+      skin?.drop();
+      skin = createSkin(model, { group, body, legs, arms }, scale, look);
+      // Z oczu widać ręce figurki, więc też mają kolor skóry tej postaci.
+      for (const arm of arms) { const one = arm.children[0] as Mesh, was = one.geometry; one.geometry = part(was, skinOf(look)); }
       skin.chest.add(kit, tank);
       skin.head.add(topper, snorkel);
-      tank.geometry = fitted(tank.geometry, [0.9, 0.9, 0.86], 0.78, 1.09);
-      snorkel.geometry = fitted(snorkel.geometry, [0.56, 0.56, 0.56], 1.68, 1.79, 0.03);
+      if (first) tank.geometry = fitted(tank.geometry, [0.9, 0.9, 0.86], 0.78, 1.09);
+      if (first) snorkel.geometry = fitted(snorkel.geometry, [0.56, 0.56, 0.56], 1.68, 1.79, 0.03);
       // Płetwy leżą na stopach, a nie zwisają z nóg.
       flippers.forEach((flipper, i) => {
         flipper.geometry.dispose();

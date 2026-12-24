@@ -3,7 +3,10 @@ import type { LockId } from "../game/data/locks";
 import { createHelicopter, createRotor } from "../models/helicopter";
 import { AmbientLight, BufferGeometry, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer, BufferAttribute, Points, PointsMaterial } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import bodyFile from "../assets/rozbitek.glb?url";
+import manFile from "../assets/rozbitek.glb?url";
+import womanFile from "../assets/rozbitka.glb?url";
+import type { LookId } from "../game/data/looks";
+import { bodyOf } from "../models/looks";
 import { jobTime, RELEASE, type Job } from "../models/moves";
 import { type Bench, createBenchView } from "./benchView";
 import { createCastaway, type DivingGear, type LightSource } from "../models/objects";
@@ -135,6 +138,8 @@ export interface FieldView {
   setOwnEyes(on: boolean): void;
   /** Przebudzenie z oczu rozbitka: `true` kładzie go na piasku, a `false` powoli go podnosi. */
   setWaking(on: boolean): void;
+  /** Zmienia wygląd rozbitka. */
+  setLook(look: LookId): Promise<void>;
   /** Pochylenie kamery: dodatnie patrzy w dół. */
   pitch(): number;
   /** Kamera wraca do patrzenia prosto. */
@@ -189,7 +194,7 @@ const GLOW = {
 /** Tyle kropek pokazuje łuk rzutu. */
 const ARC_DOTS = 60;
 
-const loadBody = () => new GLTFLoader().loadAsync(bodyFile);
+const loadBody = (look: LookId) => new GLTFLoader().loadAsync(bodyOf(look) === "woman" ? womanFile : manFile);
 
 export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedMotion: () => boolean): FieldView {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
@@ -251,7 +256,17 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   const castaway = createCastaway();
   castaway.group.scale.setScalar(0.92);
   // Model waży tyle co kilka zrzutów ekranu, więc gra na niego nie czeka. Bez niego zostaje prosta figurka.
-  void loadBody().then((model) => castaway.embody(model, 0.92)).catch((error: unknown) => console.warn("Nie udało się wczytać postaci", error)).finally(() => { document.body.dataset.body = "ready"; });
+  let guise: LookId | null = null;
+  const setLook = async (next: LookId): Promise<void> => {
+    if (guise === next) return;
+    guise = next;
+    try {
+      const model = await loadBody(next);
+      // Gracz mógł w tym czasie wybrać już kogoś innego.
+      if (guise === next) castaway.embody(model, 0.92, next);
+    } catch (error) { console.warn("Nie udało się wczytać postaci", error); }
+    document.body.dataset.body = "ready";
+  };
   const blob = new Mesh(new CircleGeometry(0.45, 14).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
   blob.position.y = 0.07;
   castaway.group.add(blob);
@@ -931,6 +946,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       else pitch = Math.min(1.1, Math.max(field.place === "dive" ? -1.1 : aiming ? -0.8 : -0.12, pitch + dPitch));
     },
     setOwnEyes(on) { ownEyes = on; },
+    setLook,
     setWaking(on) {
       low = on;
       if (on) { rising = 0; pitch = LEVEL + 0.02; }

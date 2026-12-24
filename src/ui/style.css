@@ -23,7 +23,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 #top { position: fixed; pointer-events: none; left: calc(env(safe-area-inset-left) + var(--edge)); top: var(--top);
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: calc(100% - 2 * var(--edge)); }
 /* Napisy na obrazie gry nie mają okienek. */
-#top, #version, #sleep, #bag-open, #sneak, #own-eyes, #run, #messages, #raid, #ailments, #work, #angling, #stove, #bed, #rules, #end { color: var(--cream); font-family: var(--brush); text-shadow: var(--hang); }
+#top, #version, #sleep, #bag-open, #sneak, #own-eyes, #run, #messages, #raid, #ailments, #work, #angling, #stove, #bed, #rules, #looks, #end { color: var(--cream); font-family: var(--brush); text-shadow: var(--hang); }
 #where, #stats { padding: 0 4px; }
 h1 { font-size: 1.5rem; line-height: 1.1; }
 #day { font-size: 1.1rem; }
@@ -70,8 +70,15 @@ body:has(#bed:not([hidden])) :is(#stick, #action, #aim, #haul, #stroll, #split, 
 :is(#again, #rules button, #bed button, #fish, #dodge, #jump, #aim, #haul, #stroll, #split, #kindle, #placing button, #angling-stop, .do):active { filter: brightness(1.12); transform: translateY(1px); }
 #again { min-height: 54px; padding: 0 28px; }
 
-#rules { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: radial-gradient(rgb(20 9 2 / 0.6), rgb(20 9 2 / 0.25)); text-align: center; }
-#rules > div { max-width: 360px; }
+#rules, #looks { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: radial-gradient(rgb(20 9 2 / 0.6), rgb(20 9 2 / 0.25)); text-align: center; }
+#rules > div, #looks > div { max-width: 360px; }
+#looks h2 { margin: 0 0 10px; font-size: 1.9rem; line-height: 1.1; }
+#looks-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#looks button { display: flex; flex-direction: column; align-items: center; min-height: 44px; padding: 8px 8px 10px; background: var(--plank) center / 100% 100%; color: var(--cream); text-shadow: var(--hang); line-height: 1.15; }
+#looks button:active { filter: brightness(1.12); transform: translateY(1px); }
+#looks img { display: block; width: 100%; max-width: 132px; aspect-ratio: 1; margin: 0 auto 4px; border-radius: 14px; }
+#looks b { display: block; font-size: 1.2rem; }
+#looks span { font-size: 0.95rem; }
 #rules h2 { margin: 0 0 12px; }
 #rules button { display: block; width: 100%; min-height: 84px; margin-bottom: 10px; padding: 14px 20px; line-height: 1.2; }
 #rules b { display: block; font-size: 1.35rem; margin-bottom: 3px; }

@@ -1803,9 +1803,15 @@ test("metalowa siekiera z kuźni", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
-test("nowa gra pyta o zasadę śmierci, a rozbitek budzi się na plaży", async ({ page }, info) => {
+test("nowa gra pyta o postać i zasadę śmierci, a rozbitek budzi się na plaży", async ({ page }, info) => {
   const errors = collectErrors(page), body = page.locator("body"), kept = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).state as GameState, SAVE_KEY);
   await page.goto("./");
+  await expect(page.getByRole("heading", { name: "Kim jesteś?" })).toBeVisible({ timeout: 45_000 });
+  await expect(page.locator("#looks button")).toHaveCount(4);
+  for (const { height, width } of await page.locator("#looks button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect()))) expect(Math.min(height, width)).toBeGreaterThanOrEqual(44);
+  expect(await page.locator("#looks > div").evaluate((one) => one.getBoundingClientRect().height)).toBeLessThanOrEqual(page.viewportSize()!.height);
+  await page.screenshot({ path: `test-results/postacie-${info.project.name}.png` });
+  await page.getByRole("button", { name: "Podróżniczka" }).click();
   await expect(page.getByRole("heading", { name: "Co po śmierci?" })).toBeVisible({ timeout: 45_000 });
   await expect(page.locator("#bag-open")).toBeHidden();
   for (const height of await page.locator("#rules button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
@@ -1815,11 +1821,12 @@ test("nowa gra pyta o zasadę śmierci, a rozbitek budzi się na plaży", async 
   await expect(body).not.toHaveClass(/waking/, { timeout: 30_000 });
   await expect(page.locator("#bag-open")).toBeVisible();
   await expect(page.locator("#eyes")).toBeHidden({ timeout: 30_000 });
-  expect((await kept()).heirs).toBe(0);
+  expect(await kept()).toMatchObject({ heirs: 0, look: "curly" });
   // Po odświeżeniu nikt już o nic nie pyta.
   await page.reload();
   await expect(page.locator("#log")).toContainText("Wracasz do gry", { timeout: 45_000 });
   await expect(page.locator("#rules")).toBeHidden();
+  await expect(page.locator("#looks")).toBeHidden();
   expect(errors).toEqual([]);
 });
 

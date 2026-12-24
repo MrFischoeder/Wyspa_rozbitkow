@@ -1,3 +1,4 @@
+import type { LookId } from "./data/looks";
 import type { Trade } from "./data/captives";
 import type { Idle, Order } from "./data/crew";
 import type { PreyId } from "./data/traps";
@@ -302,6 +303,8 @@ export interface GameState {
   volcano?: number;
   /** Ilu rozbitków zginęło już przed obecnym. Brak oznacza, że śmierć kończy grę. */
   heirs?: number;
+  /** Wygląd rozbitka. Brak oznacza, że gracz jeszcze nie wybrał. */
+  look?: LookId;
   /** Krwawienie i jad: ile minut jeszcze potrwają. */
   ailments?: Partial<Record<Ailment, number>>;
   /** Ile minut działa jeszcze ciepły posiłek. */

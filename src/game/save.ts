@@ -1,3 +1,4 @@
+import { isLook } from "./data/looks";
 import { isHearth } from "./effects";
 import { milestoneIds, type MilestoneId } from "./data/milestones";
 import { AILMENTS, COLLECTOR, DIVE, ERUPTION, HEARTH, LIGHT, MAX_STAT, POWER, SEA, VOYAGE } from "./data/balance";
@@ -28,7 +29,7 @@ import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft,
 import { FINDS, isRoamer, ROCKS, SPROUTS } from "./tides";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 60;
+export const SAVE_VERSION = 61;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -398,6 +399,7 @@ function isPlayableState(value: unknown): value is GameState {
     isGoodTribe(value.tribe) &&
     Array.isArray(value.freed) && new Set(value.freed).size === value.freed.length && value.freed.every((who) => isInt(who, 0, captives.length - 1)) && isGoodCrew(value.crew, value.freed) && isGoodRaid(value.raid) && (value.raidIn === undefined || isNumber(value.raidIn, 0, 100 * 24 * 60)) &&
     (value.heirs === undefined || isInt(value.heirs, 0)) &&
+    (value.look === undefined || isLook(value.look)) &&
     (value.adrift === undefined || isInt(value.adrift, 1, 20)) &&
     Array.isArray(houses) && houses.every(isHouse) &&
     Array.isArray(stores) && stores.every((s) => isPlace(s) && isRecord(s) && typeof s.kind === "string" && Object.hasOwn(storeTypes, s.kind) && (s.owner === undefined || (isBed(s.kind as StoreKind) && Number.isInteger(s.owner))) && inStore(s.items, storeTypes[s.kind as StoreKind])) &&

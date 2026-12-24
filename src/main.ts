@@ -87,6 +87,8 @@ import { canLight, causes, createHud, describe, hoursOf, describeRisk, describeS
 import { goFullscreen } from "./ui/fullscreen";
 import { createPanel } from "./ui/panel";
 import { createWorkshop } from "./ui/workshop";
+import { isLook, lookIds, looks } from "./game/data/looks";
+import { portraits } from "./ui/portraits";
 import { putReady, roomFor } from "./game/workshop";
 import type { Listed } from "./game/data/workshop";
 import { milestoneIds } from "./game/data/milestones";
@@ -318,6 +320,10 @@ function start(): void {
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const canvas = element<HTMLCanvasElement>("scene");
   const view = createFieldView(canvas, isles, () => motion.matches);
+  // ?postac=.. pokazuje wybraną postać. Zanim gracz kogoś wybierze, na plaży leży brodaty rozbitek.
+  const guise = params.get("postac");
+  if (isLook(guise)) state = { ...state, look: guise };
+  void view.setLook(state.look ?? "bearded");
   const controls = createControls(canvas, element("stick"), element("knob"));
   const action = element<HTMLButtonElement>("action"), fade = element("fade");
 
@@ -2169,6 +2175,7 @@ function start(): void {
           { label: "Wyczyść całą mapę", run: () => { wildlife.dismiss(() => true); wipe(() => true); } },
           { label: "Opróżnij plecak", run: () => { state = { ...state, inventory: [], hand: null, carrying: null, worn: {} }; void apply({ state, events: [] }); } },
         ] },
+        { title: "Postać", list: lookIds.map((id) => ({ label: looks[id].name, on: () => (state.look ?? "bearded") === id, run: () => { state = { ...state, look: id }; void view.setLook(id); } })) },
         { title: "Zasady", list: [
           flip("undying", "Bez śmierci i głodu"),
           flip("peaceful", "Nikt nie atakuje"),
@@ -2447,6 +2454,26 @@ function start(): void {
     }
   };
 
+  /** Pyta, kim jest gracz. Pokazuje się raz: na początku gry, po śmierci poprzednika i w starszych zapisach. */
+  const chooseLook = () => new Promise<void>((done) => {
+    const sheet = element("looks");
+    element("looks-list").replaceChildren(...lookIds.map((id) => {
+      const button = document.createElement("button"), face = document.createElement("img"), name = document.createElement("b"), about = document.createElement("span");
+      button.type = "button";
+      face.src = portraits[id];
+      face.alt = "";
+      name.textContent = looks[id].name;
+      about.textContent = looks[id].about;
+      button.append(face, name, about);
+      button.addEventListener("click", () => {
+        state = { ...state, look: id };
+        sheet.hidden = true;
+        void view.setLook(id).then(done);
+      }, { once: true });
+      return button;
+    }));
+    sheet.hidden = false;
+  });
   /** Nowy rozbitek leży na plaży, tam gdzie wyrzuciło go morze. Otwiera oczy i wstaje. */
   async function wakeUp(): Promise<void> {
     const eyes = element("eyes");
@@ -2474,15 +2501,21 @@ function start(): void {
     const wave = toSea(player);
     view.lookAt(player, { x: player.x - wave.z + wave.x * 0.35, z: player.z + wave.x + wave.z * 0.35 });
     view.setAsleep(true);
-    if (heirsAllowed(state)) void wakeUp();
-    else {
+    const begin = () => {
+      if (heirsAllowed(state)) { void wakeUp(); return; }
       element("rules").hidden = false;
       for (const [id, heirs] of [["rules-heirs", true], ["rules-once", false]] as const) element(id).addEventListener("click", () => {
         if (heirs) state = { ...state, heirs: 0 };
         element("rules").hidden = true;
         void wakeUp();
       }, { once: true });
-    }
+    };
+    if (state.look) begin(); else void chooseLook().then(begin);
+  } else if (!testing && !params.has("debug") && !state.look) {
+    // Zapis sprzed wyboru postaci: świat stoi, dopóki gracz nie powie, kim jest.
+    const was = busy;
+    busy = true;
+    void chooseLook().then(() => { busy = was; apply({ state, events: [] }); refresh(); });
   }
 
   const debug = element("debug");
