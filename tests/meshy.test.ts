@@ -2,9 +2,9 @@ import { expect, it } from "vitest";
 import { Vector3 } from "three";
 import { meshy, trianglesOf, type MeshyId } from "../src/models/meshy";
 import { meshyData } from "../src/models/meshyData";
-import { createFallenPalm, createFarPalm, createPalm, createBough, createJungleTree, createMahogany, createPalmLeaf, createVine } from "../src/models/plants";
+import { createFallenPalm, createFarPalm, createGrass, createSprig, createPalm, createBough, createJungleTree, createMahogany, createPalmLeaf, createVine } from "../src/models/plants";
 import { createBoulder, createLump, createRock, createSpire, createStone } from "../src/models/objects";
-import { lumpsOf } from "../src/world/boughs";
+import { lumpsOf, MEADOW, sprigsOf } from "../src/world/boughs";
 import { PALMS } from "../src/world/finds";
 
 const ids = Object.keys(meshyData) as MeshyId[];
@@ -43,6 +43,8 @@ it("drzewa i skały składają się z małych części", () => {
     expect(triangles(createRock({ kind }))).toBeLessThanOrEqual(40);
     expect(triangles(createStone({ kind }))).toBeLessThanOrEqual(24);
   }
+  for (const kind of [0, 1, 2] as const) expect(triangles(createGrass({ kind }))).toBeLessThanOrEqual(20);
+  expect(triangles(createSprig())).toBeLessThanOrEqual(10);
   expect(triangles(createBough())).toBeLessThanOrEqual(20);
   expect(triangles(createLump())).toBeLessThanOrEqual(32);
   expect(triangles(createMahogany({ height: 3.2 }))).toBeLessThanOrEqual(130);
@@ -60,4 +62,10 @@ it("każda skała ma własny układ kawałków, zawsze ten sam i mieszczący si�
     // Wyższą skałę postać ominęłaby inaczej, niż widać.
     expect(y + size).toBeLessThan(1.25);
   }
+});
+it("wokół każdej kępy rośnie inny płat trawy, który nie rozłazi się dalej, niż mówi MEADOW", () => {
+  const patches = Array.from({ length: 200 }, (_, id) => sprigsOf(id));
+  expect(new Set(patches.map((one) => JSON.stringify(one))).size).toBe(200);
+  for (const patch of patches) { expect(patch.length).toBeGreaterThanOrEqual(5); expect(patch.length).toBeLessThanOrEqual(11); }
+  for (const { x, z } of patches.flat()) expect(Math.hypot(x, z)).toBeLessThanOrEqual(MEADOW);
 });

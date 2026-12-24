@@ -45,7 +45,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   mahogany: () => [{ near: createMahogany({ height: 3.2 }), range: Infinity }],
   sailRoll: () => [{ near: createSailRoll(), range: 60 }],
   bush: () => [{ near: createBush({ seed: 7 }), range: 130 }],
-  grass: () => [{ near: createGrass({ seed: 8 }), range: 48 }],
+  grass: () => ([0, 1, 2] as const).map((kind) => ({ near: createGrass({ kind }), range: 48 })),
   rock: () => ([0, 1] as const).map((kind) => ({ near: createRock({ kind }), range: Infinity })),
   spire: () => [{ near: createSpire({ height: 2.6 }), range: Infinity }],
   driftwood: () => [{ near: createDriftwood({ seed: 12 }), range: 120 }],

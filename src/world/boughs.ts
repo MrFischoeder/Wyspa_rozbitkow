@@ -48,3 +48,14 @@ export function lumpsOf(rock: number): Lump[] {
     return { x: Math.cos(angle) * away, z: Math.sin(angle) * away, y: i === 0 ? 0.12 + rng() * 0.14 : 0, turn: rng() * Math.PI * 2, tilt: (rng() - 0.5) * 0.5, size: 0.6 + rng() * 0.35 };
   });
 }
+
+/** Tyle metrów od środka kępy rosną dołożone do niej źdźbła. */
+export const MEADOW = 2.1;
+/** Płat trawy wokół kępy: od pięciu do jedenastu małych kępek, gęściej przy środku. Miejsca w metrach. */
+export function sprigsOf(grass: number): { x: number; z: number; turn: number; size: number }[] {
+  const rng = createRng(grass * 41 + 29), count = 5 + Math.floor(rng() * 7);
+  return Array.from({ length: count }, () => {
+    const angle = rng() * Math.PI * 2, away = MEADOW * rng() ** 0.7;
+    return { x: Math.cos(angle) * away, z: Math.sin(angle) * away, turn: rng() * Math.PI * 2, size: 0.5 + rng() * 0.6 };
+  });
+}

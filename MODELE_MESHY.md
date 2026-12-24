@@ -1,0 +1,74 @@
+# Zasady tworzenia modeli z Meshy
+
+Każdy nowy obiekt z Meshy powstaje według tych zasad, żeby cała gra wyglądała jak zrobiona jedną ręką. Przeczytaj je przed zamówieniem modelu, a po zmianie sposobu pracy popraw ten plik.
+
+## 1. Styl
+
+- **Low-poly z dużymi, płaskimi ściankami.** Kształt poznaje się po obrysie, a nie po drobnych szczegółach.
+- **Jeden kolor na trójkąt, bez tekstur.** Malowany cień i jaśniejszy czubek robi się kolorem ścianek.
+- **Ciepłe, naturalne barwy**, zgodne z `src/world/palette.ts`. Zieleń dżungli jest nasycona, drewno czerwonobrązowe, a kamień szarobrązowy z odrobiną mchu. Gdy Meshy odda inny odcień, popraw go polem `tint`, a nie nowym zamówieniem.
+- **Rzeczy ręcznie zrobione**: krzywe drewno, sznur, łupany kamień. Bez połysku, czystej bieli i czerni.
+- **Lekka przesada proporcji**: grubsze pnie, większe głowice narzędzi i szersze liście, bo gracz ogląda je na telefonie.
+- Bez napisów, znaków firmowych i podobieństwa do istniejących postaci z gier czy filmów.
+
+## 2. Stały opis dla Meshy
+
+Najpierw obraz, potem model z tego obrazu. Opis obrazu zawsze zaczyna się tak samo, a dalej jest jedno albo dwa zdania o samej rzeczy:
+
+> Stylized painterly low-poly game asset, clean chunky facets, warm natural colours, soft even light, no shadows on the ground, isolated on plain light grey background, full object in frame, centered.
+
+- Obraz: `text-to-image`, model `nano-banana-pro`, proporcje 1:1.
+- Model: `image-to-3d`, `meshy-t3-preview`, siatka z trójkątów, tekstura `meshy-7`, zamawiane 120-500 ścianek.
+- Jedna rzecz na obraz. Napisz też, czego ma nie być: podłoża, liści, dodatkowych gałęzi.
+- Obejrzyj obraz, zanim zamówisz model. Poprawienie opisu jest tańsze niż poprawianie siatki.
+- Do Meshy nie wysyłaj zdjęć ani danych prawdziwych osób.
+
+## 3. Najpierw części, potem całość
+
+Rzeczy, których jest dużo, składają się losowo z kilku części, a nie z dziesiątek osobnych modeli:
+
+| Co | Części | Co jest losowe |
+|---|---|---|
+| Drzewa dżungli | dwa pnie, konar z kępą liści | liczba, miejsce i długość konarów, wysokość (`boughsOf`, `stretchOf`) |
+| Skały | dwie bryły i dokładany kawałek | od jednego do trzech kawałków, obrót, wysokość (`lumpsOf`) |
+| Trawa | trzy kępki i małe źdźbła | od pięciu do jedenastu źdźbeł wokół kępy (`sprigsOf`) |
+| Palmy | jedna palma i osobne kokosy | kokosy zielone, brązowe albo ich brak (`hangingOn`) |
+
+- Układ wynika z numeru rzeczy (`src/world/boughs.ts`, losowość z `rng.ts`), więc nie trafia do zapisu i zawsze jest taki sam.
+- Wszystkie dokładane części jednego rodzaju to jedna siatka z egzemplarzami. Nowy kształt nie może dokładać draw calls za każdą sztukę.
+- Część nie może wystawać poza miejsce, o które opiera się postać.
+
+## 4. Droga modelu do gry
+
+1. Pobierz `.glb` poza repozytorium.
+2. Dopisz go do `tools/meshy/modele.json`: plik, liczba trójkątów, wymiar, punkt oparcia i ewentualnie `tint`.
+3. `tools/meshy/bake.py` robi z tego `src/models/meshyData.ts`. Tego pliku nie poprawia się ręcznie.
+4. W kodzie bierze go `meshy(nazwa, ustawienie, wygięcie)` i skleja z resztą przez `merge`.
+5. Obejrzyj model z kilku stron, a potem w grze na ekranie telefonu.
+
+Cienkich i pasiastych rzeczy (liście, trawa, węże) narzędzie nie uprości bez szkody. Wtedy projekt z Meshy jest wzorem, a siatkę o tych samych kształtach i kolorach robi krótka funkcja w `src/models`.
+
+Postać rozbitka to jedyny model na szkielecie i z teksturą. Jego limity są w `SKIN` w `src/models/skin.ts`.
+
+## 5. Limity
+
+| Rzecz | Najwięcej trójkątów |
+|---|---|
+| Źdźbło, kamyk, konar | 10-25 |
+| Kępka trawy | 20 |
+| Skała, kawałek skały | 40 |
+| Drzewo bez konarów | 110 |
+| Narzędzie w ręce | 110 |
+| Wąż i inne małe stworzenie | 200 |
+| Palma z bliska | 260 |
+| Drzewo widziane z daleka | 20, a na horyzoncie 12 |
+
+- Cała scena: do 150 tys. trójkątów i 100 draw calls na każdym heksie. Mierz po każdej zmianie, bo rzeczy na horyzoncie są tysiące i nawet kilka trójkątów więcej robi dużą różnicę.
+- Każda rzecz, którą widać z daleka, ma prostszą wersję w tych samych kolorach, żeby zmiana nie rzucała się w oczy.
+- Limitów pilnuje `tests/meshy.test.ts`. Dopisz tam każdy nowy model.
+
+## 6. Skala
+
+- 1 jednostka to 1 metr, a rozbitek ma około 1,75 m.
+- Rzecz stoi na ziemi w punkcie `y = 0` i jest wyśrodkowana, żeby dało się ją obracać.
+- Broń i narzędzia ustawia się w układzie ramienia: dłoń w punkcie `[0, -0.62, 0]`.

@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry, TorusGeometry } from "three";
+import { CircleGeometry, BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry, TorusGeometry } from "three";
 import { createRng } from "../game/rng";
 import { palette } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
@@ -102,11 +102,40 @@ export function createBush({ seed }: { seed: number }): BufferGeometry {
   ]);
 }
 
-export function createGrass({ seed }: { seed: number }): BufferGeometry {
-  const rng = createRng(seed);
-  return merge(Array.from({ length: 5 }, () =>
-    part(new ConeGeometry(0.06, 0.5 + rng() * 0.3, 3, 1, true), palette.grass, { at: [(rng() - 0.5) * 0.4, 0.25, (rng() - 0.5) * 0.4], rotate: [rng() - 0.5, rng() * 6, rng() - 0.5] })));
+/** Źdźbło: szerokie u nasady, złamane w połowie i ostre. Czubek jest jaśniejszy. */
+function blade(sheets: { base: number[]; tip: number[] }, turn: number, length: number, lean: number, wide: number, from = 0.03): void {
+  const cos = Math.cos(turn), sin = Math.sin(turn), at = (out: number, up: number, side: number) => [cos * out - sin * side, up, sin * out + cos * side];
+  const half = length * 0.58, knee = from + Math.sin(lean) * half, high = Math.cos(lean) * half, bent = lean * 2.1;
+  const a = at(from, 0, -wide), b = at(from, 0, wide), c = at(knee, high, wide * 0.8), d = at(knee, high, -wide * 0.8);
+  sheets.base.push(...a, ...c, ...b, ...a, ...d, ...c);
+  sheets.tip.push(...d, ...at(knee + Math.sin(bent) * length * 0.48, high + Math.cos(bent) * length * 0.48, 0), ...c);
 }
+const tuft = (base: number, tip: number, draw: (sheets: { base: number[]; tip: number[] }) => void) => {
+  const sheets = { base: [] as number[], tip: [] as number[] };
+  draw(sheets);
+  return ([[sheets.base, base], [sheets.tip, tip]] as const).map(([points, color]) => {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new BufferAttribute(new Float32Array(points), 3));
+    return part(geometry, color);
+  });
+};
+/**
+ * Kępki trawy według projektów z Meshy: rozłożysta łąkowa, wysoka z kłosami i niska z koniczyną.
+ * Gra składa z nich różne kępy, dokładając losowo `createSprig` (`sprigsOf` w `boughs.ts`).
+ */
+export function createGrass({ kind }: { kind: 0 | 1 | 2 }): BufferGeometry {
+  if (kind === 1) return merge([
+    ...tuft(0x5f8a35, 0xd2b45c, (to) => { for (const [turn, length, lean] of [[0.3, 0.95, 0.12], [2.2, 0.8, 0.22], [4.1, 0.7, 0.3]] as const) blade(to, turn, length, lean, 0.045); }),
+    part(new OctahedronGeometry(0.05), 0xd9a441, { at: [0.12, 0.92, 0.05], scale: [1, 2.4, 1], rotate: [0, 0, -0.2] }),
+  ]);
+  if (kind === 2) return merge([
+    ...tuft(0x35724a, 0x55935a, (to) => { for (let i = 0; i < 4; i++) blade(to, i * 1.6 + 0.4, 0.42 + (i % 2) * 0.12, 0.35, 0.06, 0.07); }),
+    ...[0, 1].map((i) => part(new CircleGeometry(0.09, 4), 0x9a9a35, { at: [i ? -0.16 : 0.15, 0.27, i ? 0.1 : 0.12], rotate: [-Math.PI / 2 + 0.3, 0, i] })),
+  ]);
+  return merge(tuft(0x6f9a33, 0xa3bd4c, (to) => { for (let i = 0; i < 5; i++) blade(to, i * 1.26, 0.55 + (i % 3) * 0.1, i % 2 ? 0.5 : 0.28, 0.05); }));
+}
+/** Trzy źdźbła, które rosną w losowych miejscach wokół kępy i łączą kępy w łąkę. */
+export const createSprig = (): BufferGeometry => merge(tuft(0x7ba23c, 0xb9c25a, (to) => { blade(to, 0.2, 0.7, 0.2, 0.05); blade(to, 2.5, 0.55, 0.4, 0.05); blade(to, 4.4, 0.6, 0.3, 0.05); }));
 
 /** Kępka kwiatów. Płatki są białe, a właściwy kolor nadaje każdy egzemplarz z osobna. */
 export function createFlowers({ seed }: { seed: number }): BufferGeometry {
