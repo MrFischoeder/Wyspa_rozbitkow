@@ -21,6 +21,10 @@ export function createSpire({ height }: { height: number }): BufferGeometry {
   ]);
 }
 
+/** Skały widziane z daleka: ten sam obrys, a kilka razy mniej trójkątów. */
+export const createFarRock = () => meshy("stoneA", { at: [0, -0.16, 0], scale: [1.5, 1.35, 1.6] });
+export const createFarSpire = ({ height }: { height: number }) => meshy("basaltLow", { at: [0.1, -0.25, 0], scale: [2.1, height + 0.1, 2.3] });
+
 /** Szczątki statku na plaży startowej. */
 export function createWreck({ seed }: { seed: number }): BufferGeometry {
   const rng = createRng(seed);

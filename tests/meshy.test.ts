@@ -3,7 +3,7 @@ import { Vector3 } from "three";
 import { meshy, trianglesOf, type MeshyId } from "../src/models/meshy";
 import { meshyData } from "../src/models/meshyData";
 import { createFallenPalm, createFarPalm, createGrass, createSprig, createPalm, createBough, createJungleTree, createMahogany, createPalmLeaf, createVine } from "../src/models/plants";
-import { createBoulder, createLump, createRock, createSpire, createStone } from "../src/models/objects";
+import { createBoulder, createFarRock, createFarSpire, createLump, createRock, createSpire, createStone } from "../src/models/objects";
 import { lumpsOf, MEADOW, sprigsOf } from "../src/world/boughs";
 import { PALMS } from "../src/world/finds";
 
@@ -49,6 +49,9 @@ it("drzewa i skały składają się z małych części", () => {
   expect(triangles(createLump())).toBeLessThanOrEqual(32);
   expect(triangles(createMahogany({ height: 3.2 }))).toBeLessThanOrEqual(130);
   expect(triangles(createSpire({ height: 2.6 }))).toBeLessThanOrEqual(90);
+  // Z daleka widać skał setki, więc muszą być prostsze.
+  expect(triangles(createFarRock())).toBeLessThanOrEqual(20);
+  expect(triangles(createFarSpire({ height: 2.6 }))).toBeLessThanOrEqual(20);
   expect(triangles(createBoulder())).toBeLessThanOrEqual(130);
   expect(triangles(createVine(1.7))).toBeLessThanOrEqual(250);
 });

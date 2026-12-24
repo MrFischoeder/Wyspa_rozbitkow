@@ -1,7 +1,7 @@
 import { createCamp, createHeartSafe, createLetter, createOldBook, createReport, createSeismograph, createStationLog, createStoryCase, createTablet } from "../models/story";
 import { createCableDrum, createKeyStand, createNest } from "../models/machines";
 import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
-import { createBoulder, createChest, createClayPit, createCoconut, createDriftwood, createStickPile, createFishSchool, createRock, createClam, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
+import { createBoulder, createChest, createClayPit, createCoconut, createDriftwood, createStickPile, createFishSchool, createRock, createFarRock, createFarSpire, createClam, createShell, createSnake, createSpire, createStone, createWreck } from "../models/objects";
 import { createBamboo, createCornPlant, createPotatoPlant, createBananaPlant, createMangoTree, createPineapple, createBerryBush, createBush, createFallenPalm, createReeds, createResinStump, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createFiberPlant, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
 import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon, createCaveMouth, createBatteryBox, createCrate, createDartTrap, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createUrn } from "../models/sites";
 import { createConsole, createWiring, createWreckPanel, createWreckRadio, createFuelCan, createFuelDrum, createOilSeep, createWashedCan, createWreckEngine, createPlating, createScrapPile, createToolbox, createContainer, createFreighter, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
@@ -31,7 +31,7 @@ export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "flowers", "k
 /** Modele powstają dopiero, gdy na mapie jest dana rzecz. */
 export const itemModels: Record<ItemKind, () => Model[]> = {
   palm: () => PALMS.map((p) => ({ near: createPalm(p), far: createFarPalm(p), distant: createFarPalm(p, 4), range: Infinity, close: 34 })),
-  tree: () => ([0, 1] as const).map((kind) => ({ near: createJungleTree({ height: TRUNK, kind }), far: createFarTree({ height: TRUNK }), range: Infinity, close: 46 })),
+  tree: () => ([0, 1] as const).map((kind) => ({ near: createJungleTree({ height: TRUNK, kind }), far: createFarTree({ height: TRUNK }), range: Infinity, close: 36 })),
   acacia: () => [{ near: createAcacia({ seed: 41 }), far: createFarAcacia(), range: Infinity }],
   mangrove: () => [{ near: createMangrove({ seed: 42 }), far: createFarMangrove(), range: Infinity }],
   pine: () => [{ near: createPine({ seed: 43 }), far: createFarPine(), range: Infinity }],
@@ -46,8 +46,8 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   sailRoll: () => [{ near: createSailRoll(), range: 60 }],
   bush: () => [{ near: createBush({ seed: 7 }), range: 130 }],
   grass: () => ([0, 1, 2] as const).map((kind) => ({ near: createGrass({ kind }), range: 48 })),
-  rock: () => ([0, 1] as const).map((kind) => ({ near: createRock({ kind }), range: Infinity })),
-  spire: () => [{ near: createSpire({ height: 2.6 }), range: Infinity }],
+  rock: () => ([0, 1] as const).map((kind) => ({ near: createRock({ kind }), far: createFarRock(), range: Infinity })),
+  spire: () => [{ near: createSpire({ height: 2.6 }), far: createFarSpire({ height: 2.6 }), range: Infinity, close: 50 }],
   driftwood: () => [{ near: createDriftwood({ seed: 12 }), range: 120 }],
   stone: () => ([0, 1] as const).map((kind) => ({ near: createStone({ kind }), range: 60 })),
   shell: () => [{ near: createShell(), range: 60 }],
@@ -83,7 +83,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   console: () => [{ near: createConsole(), range: 80 }],
   wreckPanel: () => [{ near: createWreckPanel(), range: 90 }],
   wreckRadio: () => [{ near: createWreckRadio(), range: 70 }],
-  vine: () => [{ near: createVine(VINE_ARM), range: 110 }],
+  vine: () => [{ near: createVine(VINE_ARM), range: 85 }],
   fish: () => [{ near: createFishSchool({ seed: 16 }), range: 110 }],
   snake: () => [{ near: createSnake(), range: 60 }],
   flowers: () => [{ near: createFlowers({ seed: 9 }), range: 50 }],

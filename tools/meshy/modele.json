@@ -14,5 +14,6 @@
   "clumpLow": {"file": "glaz1", "triangles": 20, "size": ["x", 1], "base": "center", "tint": [0.72, 1.28, 0.75]},
   "stoneA": {"file": "skalaB", "triangles": 16, "size": ["x", 1]},
   "stoneB": {"file": "glaz1", "triangles": 20, "size": ["x", 1]},
-  "tuft": {"file": "glaz1", "triangles": 12, "size": ["x", 1], "base": "center", "tint": [0.72, 1.28, 0.75]}
+  "tuft": {"file": "glaz1", "triangles": 12, "size": ["x", 1], "base": "center", "tint": [0.72, 1.28, 0.75]},
+  "basaltLow": {"file": "glaz3", "triangles": 16, "size": ["y", 1], "tint": [1.7, 1.75, 1.8]}
 }
