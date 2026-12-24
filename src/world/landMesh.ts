@@ -134,7 +134,7 @@ export function createLandView(land: Land): LandView {
   };
 
   // Uproszczony świat: płyty po kilkadziesiąt kawałków, a woda w jednej siatce, bo ma mało trójkątów.
-  const sea: number[] = [], seaColors: number[] = [], seaDepths: number[] = [];
+  const seas = Array.from({ length: 9 }, () => ({ sea: [] as number[], seaColors: [] as number[], seaDepths: [] as number[], chunks: [] as Chunk[] }));
   const lay = (positions: number[], colors: number[], look: MeshLambertMaterial, depths?: number[]) => {
     const geometry = geometryOf(positions, colors, depths);
     geometry.setIndex(new BufferAttribute(new Uint32Array(positions.length / 3), 1));
@@ -163,9 +163,12 @@ export function createLandView(land: Land): LandView {
         }
       }
       if (lowest < 0.3) {
+        // Dalekie morze jest w dziewięciu częściach, żeby nie rysować tego, co za plecami gracza.
+        const third = (at: number, from: number, to: number) => Math.min(2, Math.floor(((at - from) / (to - from + 1)) * 3)), { sea, seaColors, seaDepths, chunks: afloat } = seas[third(tx, left, right) * 3 + third(tz, top, bottom)]!;
         const start = sea.length / 3;
         waterOf(x, z, CHUNK, near ? 2 : 1, near ? land.shapeAt : () => -9, 2.4, sea, seaColors, seaDepths);
         chunk.water = [start, sea.length / 3 - start];
+        afloat.push(chunk);
       }
       tile.chunks.push(chunk);
       chunks.set(keyOf(cx, cz), chunk);
@@ -173,7 +176,7 @@ export function createLandView(land: Land): LandView {
     if (soilAt.length) tile.ground = lay(soilAt, soilColors, soil);
     tiles.set(keyOf(tx, tz), tile);
   }
-  const farSea = lay(sea, seaColors, open, seaDepths);
+  const farSeas = seas.filter(({ sea }) => sea.length).map(({ sea, seaColors, seaDepths, chunks: afloat }) => ({ mesh: lay(sea, seaColors, open, seaDepths), chunks: afloat }));
   // Morze aż po horyzont.
   {
     const size = CHUNK * TILE, x0 = left * size, x1 = (right + 1) * size, z0 = top * size, z1 = (bottom + 1) * size, out = 4000;
@@ -439,7 +442,7 @@ export function createLandView(land: Land): LandView {
       } while (all);
       // Jedna rzecz na klatkę: najpierw nowe kawałki, potem płyty, żeby gra nie szarpała.
       if (queue.length > 0 || (changed && !all)) return changed;
-      if (tide) { tide = false; reindex(farSea, chunks.values(), "water"); }
+      if (tide) { tide = false; for (const one of farSeas) reindex(one.mesh, one.chunks, "water"); }
       for (const tile of tiles.values()) if (tile.dirty) { refresh(tile); changed = true; if (!all) break; }
       return changed;
     },
