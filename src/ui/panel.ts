@@ -104,7 +104,8 @@ export interface PanelActions {
   sailHome(): void;
   homeProblem(): Rejection | null;
   eat(id: ItemId): void;
-  drop(id: ItemId): void;
+  /** `amount` to liczba sztuk. */
+  drop(id: ItemId, amount?: number): void;
   /** Sadzi w wolnej grządce obok. */
   plant(id: ItemId): void;
   /** Ostrzenie kamieniem i naprawa w warsztacie. Numer to miejsce w ekwipunku. */
@@ -423,6 +424,8 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   let chosen: string | null = null;
   /** Rzecz wybrana w plecaku i to, czy dotknięcie przekłada rzeczy do pojemnika obok. */
   let taken: ItemId | null = null, shifting = false;
+  /** Ile sztuk wybranej rzeczy gracz chce wyrzucić. Null oznacza, że jeszcze o tym nie myśli. */
+  let tossing: { id: ItemId; count: number } | null = null;
   const refKey = ({ kind, index }: ContainerRef) => `${kind}${index}`;
   /** Rzeczy jako kafelki, po jednym na każde zajęte miejsce. Dotknięcie przekłada cały stos. */
   const tiles = (from: "in" | "out", list: readonly InventorySlot[], move: (id: ItemId, quantity: number) => void) => {
@@ -458,6 +461,15 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     tile.setAttribute("aria-label", label);
     return tile;
   };
+  /** Wybór, ile sztuk wyrzucić. */
+  const tossRow = (id: ItemId, count: number, owned: number) => {
+    const set = (key: string, label: string, to: number) => { const next = Math.min(owned, Math.max(1, to)), made = button(key, label, () => { tossing = { id, count: next }; draw(); }); made.classList.add("plain"); made.disabled = next === count; return made; };
+    const step = owned > 10, go = button("toss-go", `Wyrzuć ${count}`, () => { tossing = null; actions.drop(id, count); draw(); }), back = button("toss-back", "Anuluj", () => { tossing = null; draw(); });
+    back.classList.add("plain");
+    return make("div", "toss",
+      make("div", "count", ...(step ? [set("toss-less5", "−5", count - 5)] : []), set("toss-less", "−1", count - 1), make("b", "", `${count} z ${owned}`), set("toss-more", "+1", count + 1), ...(step ? [set("toss-more5", "+5", count + 5)] : [])),
+      make("div", "ends", set("toss-half", "Połowa", Math.ceil(owned / 2)), set("toss-all", "Wszystko", owned)), make("div", "ends", go, back));
+  };
   /** Wybrana rzecz: opis i wszystko, co da się z nią zrobić. Karta trzyma się dołu okna, więc nie trzeba jej szukać pod listą. */
   const drawPicked = (s: GameState) => {
     const id = taken, lit = id === "torch" && s.light > 0;
@@ -477,11 +489,16 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
         go.disabled = mendProblem(s, index) !== null;
         side.push(go);
       }
-      side.push(careful(`drop-${id}-${index}`, "Wyrzuć", "Na pewno?", () => actions.drop(id)));
+      const owned = countItem(s, id), many = stack > 1 && owned > 1;
+      if (tossing && (tossing.id !== id || !many)) tossing = null;
+      // Z kilku sztuk gracz wybiera, ile wyrzuca. Jedną potwierdza drugim dotknięciem.
+      if (!many) side.push(careful(`drop-${id}-${index}`, "Wyrzuć", "Na pewno?", () => actions.drop(id)));
+      else if (!tossing) { const start = button(`drop-${id}-${index}`, "Wyrzuć", () => { tossing = { id, count: 1 }; draw(); }); start.classList.add("plain"); side.push(start); }
       const one = row(icon, stack === 1 ? `${name}${wearsOut(id) ? ` · stan ${Math.max(1, Math.floor(conditionOf(slot)))}${wear < 0 ? ", mocne ostrze" : "/100"}` : ""}` : `${name} × ${quantity}`, [gains, weapon].filter(Boolean).join(" "),
         mending ? needsList(mending).map(([one, count]) => need(one, countOwned(s, one), count)) : [], [], mending && mendProblem(s, index) === "needsWorkshop" ? "Naprawisz w warsztacie." : "");
       one.querySelector(".side")!.replaceWith(button("unpick", "✕", () => { taken = null; draw(); }));
       card.append(one, make("div", "ends", ...side));
+      if (tossing && card.querySelector(".toss") === null) card.append(tossRow(id, Math.min(tossing.count, owned), owned));
     });
     if (!card.childElementCount) card.append(row(icon, name, `Pali się w ręce. ${weapon}`, [], []), make("div", "ends", ...grip));
     body.append(card);

@@ -1405,7 +1405,7 @@ function start(): void {
     hone: (index) => void fix("Ostrzysz kamieniem…", UPKEEP.honeWork, () => hone(state, index)),
     mend: (index) => void fix("Naprawiasz…", UPKEEP.mendWork, () => mend(state, index)),
     plant: (id) => { const bed = emptyBed(state); if (busy || bed < 0) return; panel.close(); sow(bed, id); },
-    drop: (id) => { if (!busy) apply(drop(state, id, dropSpot())); },
+    drop: (id, amount) => { if (!busy) apply(drop(state, id, dropSpot(), amount)); },
     putOn: (index) => { if (!busy) apply(putOn(state, index)); },
     takeOff: (slot) => { if (!busy) apply(takeArmour(state, slot)); },
     newGame: restart,

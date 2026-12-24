@@ -178,6 +178,9 @@ body.waking #sleep, body.waking #bag-open, body.waking #notice, body.waking #sti
 .sketch i { display: grid; place-items: center; height: 24px; border-radius: 4px; background: rgb(74 44 20 / 0.18); font-style: normal; font-size: 1.05rem; line-height: 1; }
 .hands .tile[aria-pressed="true"] { background: rgb(240 178 60 / 0.6); box-shadow: inset 0 0 0 3px var(--ink); }
 #panel .picked { position: sticky; bottom: calc(-1 * var(--bottom) - 20px); z-index: 1; margin: 10px -6px 0; padding: 0 10px 12px; border-radius: 12px; background: #ecd6a4; box-shadow: 0 0 0 2px rgb(74 44 20 / 0.55), 0 -8px 16px rgb(74 44 20 / 0.25); }
+.toss .count { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
+.toss .count b { min-width: 84px; font-size: 1.25rem; text-align: center; }
+.toss .count button { min-width: 48px; min-height: 44px; padding: 0 8px; }
 .picked .row { border-bottom: 0; padding-bottom: 0; }
 .picked [data-key="unpick"] { width: 46px; padding: 0; }
 .boxes, .ends { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }

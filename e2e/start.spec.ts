@@ -750,7 +750,8 @@ test("rzeczy wyrzucone z plecaka leżą obok i da się je podnieść", async ({ 
   await page.locator("#bag-open").click();
   await page.locator("[data-key=pick-stick]").click();
   await page.getByRole("button", { name: "Wyrzuć" }).click();
-  await page.getByRole("button", { name: "Na pewno?" }).click();
+  await page.locator("[data-key=toss-all]").click();
+  await page.locator("[data-key=toss-go]").click();
   await carries(page, "stick", 0);
   await page.locator("#panel-close").click();
   await expect(page.locator("#action")).toContainText("Podnieś");
@@ -2457,5 +2458,21 @@ test("siatka craftingu: kamień z ręki i z plecaka razem wchodzą na pola wzoru
   await page.getByRole("button", { name: "Przedmiot: Kamień" }).click();
   await expect(panel).toContainText("Wyjdzie: Kamienne ostrze");
   await expect(page.locator('#panel [data-key="grid-go"]')).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
+test("wyrzucanie: ze stosu wybiera się, ile sztuk zostawić na ziemi", async ({ page }, info) => {
+  const errors = collectErrors(page), key = (id: string) => page.locator(`#panel [data-key="${id}"]`);
+  await resume(page, { inventory: [{ id: "scrap", quantity: 12 }] });
+  await page.locator("#bag-open").click();
+  await key("pick-scrap").click();
+  await page.locator(".picked").getByRole("button", { name: "Wyrzuć" }).click();
+  await key("toss-more5").click();
+  await key("toss-less").click();
+  await expect(page.locator(".toss")).toContainText("5 z 12");
+  await page.screenshot({ path: `test-results/wyrzucanie-${info.project.name}.png` });
+  for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
+  await key("toss-go").click();
+  await carries(page, "scrap", 7);
   expect(errors).toEqual([]);
 });

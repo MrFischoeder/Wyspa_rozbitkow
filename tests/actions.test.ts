@@ -167,6 +167,10 @@ describe("ekwipunek", () => {
     expect(drop(state, "shell").state).toMatchObject({ inventory: [{ id: "axe" }, { id: "axe" }], minute: 360, dropped: [{ itemId: "shell" }] });
     expect(drop(state, "axe").state.inventory).toHaveLength(2);
     expect(rejection(drop(state, "wood"))).toBe("missingItem");
+    // Ze stosu da się wyrzucić tylko część.
+    const heap = drop(game({ position: { x: 0, z: 0 }, inventory: [{ id: "stone", quantity: 9 }] }), "stone", undefined, 4).state;
+    expect([heap.inventory, heap.dropped.map(({ quantity }) => quantity)]).toEqual([[{ id: "stone", quantity: 5 }], [4]]);
+    expect(drop(heap, "stone", undefined, 99).state.inventory).toEqual([]);
   });
 });
 

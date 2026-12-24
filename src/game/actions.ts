@@ -271,11 +271,10 @@ export function consume(state: GameState, itemId: ItemId): TurnResult {
   });
 }
 
-/** Wyrzuca cały stos albo jedno narzędzie, żeby zwolnić miejsce w ekwipunku. */
-/** Wyrzuca rzecz na ziemię. Miejsce podaje świat, a bez niego rzecz ląduje pod nogami. Do wody wpada na zawsze. */
-export function drop(state: GameState, itemId: ItemId, at?: { x: number; y: number; z: number }): TurnResult {
+/** Wyrzuca na ziemię tyle sztuk, ile chce gracz (bez `amount` wszystkie), a z narzędzi zawsze jedno. Miejsce podaje świat, a bez niego rzecz ląduje pod nogami. Do wody wpada na zawsze. */
+export function drop(state: GameState, itemId: ItemId, at?: { x: number; y: number; z: number }, amount = Infinity): TurnResult {
   return takeTurn(state, { underwater: true }, (turn) => {
-    const quantity = items[itemId].stack > 1 ? countItem(state, itemId) : 1;
+    const quantity = items[itemId].stack > 1 ? Math.min(countItem(state, itemId), Math.max(1, Math.floor(amount))) : 1;
     if (countItem(state, itemId) > 0 && !keepsBackpack(state, itemId)) return "backpackInUse";
     const wear = turn.state.inventory.find(({ id }) => id === itemId)?.wear;
     if (quantity === 0 || !removeItem(turn, itemId, quantity)) return "missingItem";
