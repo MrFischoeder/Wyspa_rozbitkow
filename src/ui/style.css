@@ -69,8 +69,8 @@ body:has(#bed:not([hidden])) :is(#stick, #action, #aim, #haul, #lift, #stroll, #
 #end h2, #rules h2, #bed h2 { font-size: 1.9rem; line-height: 1.1; }
 #end p { margin: 8px 0 18px; line-height: 1.45; }
 /* Deski: wszystko, co się naciska kciukiem. */
-#again, #rules button, #bed button, #fish, #dodge, #jump, #aim, #haul, #lift, #stroll, #split, #kindle, #placing button, #angling-stop { background: var(--plank) center / 100% 100%; color: var(--cream); text-shadow: var(--hang); font-size: 1.15rem; }
-:is(#again, #rules button, #bed button, #fish, #dodge, #jump, #aim, #haul, #lift, #stroll, #split, #kindle, #placing button, #angling-stop, .do):active { filter: brightness(1.12); transform: translateY(1px); }
+#again, #rules button, #bed button, #fish, #dodge, #aim, #haul, #lift, #stroll, #split, #kindle, #placing button, #angling-stop { background: var(--plank) center / 100% 100%; color: var(--cream); text-shadow: var(--hang); font-size: 1.15rem; }
+:is(#again, #rules button, #bed button, #fish, #dodge, #aim, #haul, #lift, #stroll, #split, #kindle, #placing button, #angling-stop, .do):active { filter: brightness(1.12); transform: translateY(1px); }
 #again { min-height: 54px; padding: 0 28px; }
 
 #rules, #looks { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: radial-gradient(rgb(20 9 2 / 0.6), rgb(20 9 2 / 0.25)); text-align: center; }
@@ -349,12 +349,11 @@ body.placing :is(#sleep, #bag-open) { display: none; }
 /* Skradanie i walka. */
 #sneak { position: fixed; right: calc(env(safe-area-inset-right) + var(--edge)); top: calc(var(--top) + 198px); min-height: 44px; padding: 0 6px; font-size: 1.2rem; }
 #run { position: fixed; right: calc(env(safe-area-inset-right) + var(--edge)); top: calc(var(--top) + 244px); min-height: 44px; padding: 0 6px; font-size: 1.2rem; }
-#jump { position: fixed; right: calc(env(safe-area-inset-right) + 22px); bottom: calc(var(--bottom) + 232px); min-width: 112px; min-height: 50px; padding: 0 16px; }
 :is(#sneak, #run, #own-eyes)[aria-pressed="true"] { color: #ffc850; }
 #own-eyes { position: fixed; right: calc(env(safe-area-inset-right) + var(--edge) + 90px); top: calc(var(--top) + 148px); width: 44px; height: 44px; font-size: 1.7rem; }
 #own-eyes[aria-pressed="true"] { filter: drop-shadow(0 0 5px #ffc850) drop-shadow(0 0 3px #ffc850); }
 #action.charged { background-image: var(--hot); }
-:is(.cinematic, .asleep, .placing, .fishing) :is(#own-eyes, #sneak, #run, #jump, #dodge, #aim, #sight, #haul, #lift, #stroll, #split, #kindle) { display: none; }
+:is(.cinematic, .asleep, .placing, .fishing) :is(#own-eyes, #sneak, #run, #dodge, #aim, #sight, #haul, #lift, #stroll, #split, #kindle) { display: none; }
 
 #split, #lift { bottom: calc(var(--bottom) + 162px); }
 #split:not([hidden]) ~ #lift { bottom: calc(var(--bottom) + 220px); }

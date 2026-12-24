@@ -10,8 +10,9 @@ test("bieg i skok: przyciski, klawisze i stamina", async ({ page }, info) => {
   const errors = collectErrors(page), body = page.locator("body"), stamina = async () => Number(/\d+/.exec((await page.locator("#stamina").textContent())!)![0]);
   await page.goto("?heks=0&x=-150&z=0&kat=200&godzina=12&spokoj");
   await expect(body).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
-  const run = page.getByRole("button", { name: "Biegnij" }), jump = page.getByRole("button", { name: "Skok" }), sneak = page.getByRole("button", { name: "Skradaj się" });
-  for (const button of [run, jump]) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const run = page.getByRole("button", { name: "Biegnij" }), sneak = page.getByRole("button", { name: "Skradaj się" });
+  await expect(page.getByRole("button", { name: "Skok" })).toHaveCount(0);
+  expect((await run.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await sneak.click();
   await run.click();
   // Biegnąc, nie da się skradać.
@@ -30,7 +31,7 @@ test("bieg i skok: przyciski, klawisze i stamina", async ({ page }, info) => {
   await expect(run).toHaveAttribute("aria-pressed", "false");
   // Skok trwa niecałą sekundę, więc pilnuje go sama strona, a nie wolny test.
   await page.evaluate(() => new MutationObserver(() => { const { pace, leaps } = document.body.dataset; if (pace === "skok") document.body.dataset.leaps = leaps ?? "1"; }).observe(document.body, { attributeFilter: ["data-pace"] }));
-  await jump.click();
+  await page.keyboard.press("Space");
   await expect(body).toHaveAttribute("data-leaps", "1", { timeout: 20_000 });
   await expect(body).toHaveAttribute("data-pace", "", { timeout: 20_000 });
   await page.keyboard.down("ShiftLeft");

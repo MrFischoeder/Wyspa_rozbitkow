@@ -1711,7 +1711,6 @@ function start(): void {
     if (leap || busy || hauled || placing || ride || resting() || !canSneak() || !apply(jump(state))) return;
     leap = { y: world.walker.footing(player), speed: JUMP.speed };
   };
-  element("jump").addEventListener("click", leapNow);
   /** Lot przy skoku. Koniec, gdy postać wróci na ziemię, podłogę albo mur. */
   const stepLeap = (dt: number) => {
     if (leap) {
@@ -2870,8 +2869,7 @@ function start(): void {
     document.body.dataset.shots = `${flights.length}|${state.dropped.map(({ itemId }) => itemId).join(" ")}`;
     document.body.dataset.sneaking = String(sneaking);
     element("run").hidden = !free || busy || !canSneak() || state.carrying !== null || hauled !== null;
-    element("jump").hidden = !free || busy || !canSneak() || placing !== null || aiming || hauled !== null || state.carrying !== null;
-    document.body.dataset.pace = leap ? "skok" : sprinting ? "bieg" : "";
+    element("jump").hidden = true;
     const aboard = state.sailing === null ? undefined : state.boats[state.sailing];
     element("stroll").hidden = !free || busy || state.dive !== null || !aboard || !walkable(aboard);
     element("fish").hidden = !free || busy || seaShoal() === null;
