@@ -66,7 +66,7 @@ export const STAMINA = {
 /** Tyle zdrowia zabiera godzina z pustym żołądkiem albo bez wody. */
 export const STARVING = { hunger: 2, thirst: 3 };
 /** Krwawienie i jad: od jak mocnego ciosu i ukąszenia, ile minut trwają, ile zdrowia zabierają na godzinę i poniżej ilu już nie schodzą. */
-export const AILMENTS = { deep: 14, bite: 4, lasts: { bleeding: 180, venom: 300 }, perHour: { bleeding: 3, venom: 3 }, floor: 10 };
+export const AILMENTS = { deep: 14, bite: 4, lasts: { bleeding: 180, venom: 300, poison: 240 }, perHour: { bleeding: 3, venom: 3, poison: 5 }, floor: 10 };
 /** Bez sił postać ledwo płynie. */
 export const TIRED_SPEED = 0.5;
 /** Bieg: ile razy szybszy od chodu, od ilu staminy da się go zacząć i ile razy dalej go słychać. Pełna stamina starcza na około 25 sekund. */

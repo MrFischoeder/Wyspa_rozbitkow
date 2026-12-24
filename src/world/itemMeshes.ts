@@ -5,7 +5,7 @@ import { createCamp, createHeartSafe, createLetter, createOldBook, createReport,
 import { createCableDrum, createKeyStand, createNest } from "../models/machines";
 import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
 import { createBoulder, createChest, createClayPit, createCoconut, createDriftwood, createStickPile, createFishSchool, createRock, createFarRock, createFarSpire, createClam, createShell, createSpire, createStone, createWreck } from "../models/objects";
-import { createBamboo, createAgave, createAloe, createGuaco, createCornPlant, createPotatoPlant, createBananaPlant, createMangoTree, createPineapple, createBerryBush, createBush, createFallenPalm, createReeds, createResinStump, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createFiberPlant, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
+import { createBamboo, createAgave, createAloe, createForageBush, createMint, createMushrooms, createPlantain, createGuaco, createCornPlant, createPotatoPlant, createBananaPlant, createMangoTree, createPineapple, createBerryBush, createBush, createFallenPalm, createReeds, createResinStump, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createFiberPlant, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
 import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon, createCaveMouth, createBatteryBox, createCrate, createDartTrap, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createUrn } from "../models/sites";
 import { createConsole, createWiring, createWreckPanel, createWreckRadio, createFuelCan, createFuelDrum, createOilSeep, createWashedCan, createWreckEngine, createPlating, createScrapPile, createToolbox, createContainer, createFreighter, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
 import { createRuinModel } from "../models/ruins";
@@ -37,7 +37,7 @@ export const NEAR = 55;
 /** Bliżej niż tyle metrów rzecz może rzucać cień w kadr, nawet gdy sama jest poza nim. */
 export const SHADED = 40;
 /** Te są za małe albo za płaskie, żeby ich cień było widać. */
-export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "fallenFrond", "flowers", "leafPlant", "berryBush", "vent", "resinStump", "treeSnake", "kelp", "coral", "seaFan", "tubeSponge", "seaGrass", "starfish", "urchin", "shell", "stone", "coconut", "snake", "fish", "urn", "crate", "batteryBox", "suitcase", "stickPile", "fiberPlant", "reedBed", "clayPit", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "washedCan", "oilSeep", "wiring", "console", "wreckRadio"]);
+export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "fallenFrond", "flowers", "leafPlant", "berryBush", "redBerryBush", "wolfBerryBush", "mintPatch", "plantainPatch", "boleteRing", "amanitaRing", "vent", "resinStump", "treeSnake", "kelp", "coral", "seaFan", "tubeSponge", "seaGrass", "starfish", "urchin", "shell", "stone", "coconut", "snake", "fish", "urn", "crate", "batteryBox", "suitcase", "stickPile", "fiberPlant", "reedBed", "clayPit", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "washedCan", "oilSeep", "wiring", "console", "wreckRadio"]);
 
 /** Modele powstają dopiero, gdy na mapie jest dana rzecz. */
 export const itemModels: Record<ItemKind, () => Model[]> = {
@@ -74,6 +74,12 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   armourStand: () => [{ near: createArmourStand(), range: 60 }],
   oldSack: () => [{ near: createSack(), range: 60 }],
   aloePlant: () => [{ near: createAloe({ seed: 31 }), range: 90 }],
+  redBerryBush: () => [{ near: createForageBush({ seed: 41, berry: palette.toadRed }), range: 60 }],
+  wolfBerryBush: () => [{ near: createForageBush({ seed: 43, berry: palette.wolfBerry }), range: 60 }],
+  mintPatch: () => [{ near: createMint({ seed: 45 }), range: 50 }],
+  plantainPatch: () => [{ near: createPlantain({ seed: 47 }), range: 50 }],
+  boleteRing: () => [{ near: createMushrooms({ seed: 49 }), range: 50 }],
+  amanitaRing: () => [{ near: createMushrooms({ seed: 51, toad: true }), range: 50 }],
   guacoPlant: () => [{ near: createGuaco({ seed: 33 }), range: 90 }],
   firstAidBox: () => [{ near: createFirstAidBox(), range: 70 }],
   mapCase: () => [{ near: createMapCase(), range: 60 }],

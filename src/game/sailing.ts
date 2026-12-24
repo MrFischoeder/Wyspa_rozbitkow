@@ -121,8 +121,8 @@ export const provisionsNeeded = (state: GameState) => (countItem(state, "compass
 /** Pakuje jedną sztukę trwałego jedzenia na łódź, która dopłynie do domu. */
 export function packFood(state: GameState, itemId: ItemId): TurnResult {
   return takeTurn(state, { work: WORK.packFood }, (turn) => {
-    const { restores, spoils } = items[itemId], near = boatNearby(state, true) ?? boatNearby(state);
-    if (!restores?.hunger) return "notFood";
+    const { restores, spoils, poisons } = items[itemId], near = boatNearby(state, true) ?? boatNearby(state);
+    if (!restores?.hunger || poisons) return "notFood";
     if (spoils) return "foodWouldSpoil";
     if (!near) return "farFromBoat";
     if (!oceanGoing(near.boat)) return "notOceanGoing";

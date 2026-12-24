@@ -1,4 +1,4 @@
-import { CircleGeometry, Color, BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry, TorusGeometry } from "three";
+import { CircleGeometry, Color, BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry, SphereGeometry, TorusGeometry } from "three";
 import { createRng } from "../game/rng";
 import { palette } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
@@ -350,6 +350,49 @@ export function createCornPlant({ seed }: { seed: number }): BufferGeometry {
       part(new CylinderGeometry(0.025, 0.04, height, 4, 1, true), palette.bambooDark, { at: [x, height / 2, z] }), part(new ConeGeometry(0.05, 0.28, 4), palette.straw, { at: [x, height + 0.1, z] }),
       ...[0.35, 0.55, 0.75].map((t, k) => part(new ConeGeometry(0.07, 0.6, 3), k % 2 ? palette.jungleLeafLight : palette.palmLeaf, { at: [x + Math.cos(turn + k * 2.4) * 0.2, height * t + 0.12, z - Math.sin(turn + k * 2.4) * 0.2], rotate: [0, turn + k * 2.4, -1], scale: [1, 1, 0.4] })),
       part(new CylinderGeometry(0.035, 0.055, 0.24, 6), palette.banana, { at: [x + 0.07, height * 0.58, z + 0.03], rotate: [0, 0, -0.35] }),
+    ];
+  }).flat());
+}
+
+/** Krzaczek z gronami jagód. Czerwone rosną na jasnym, a wilcze na ciemnym, żeby trucizna odcinała się z daleka. */
+export function createForageBush({ seed, berry }: { seed: number; berry: number }): BufferGeometry {
+  const rng = createRng(seed), leaf = berry === palette.wolfBerry ? palette.wolfLeaf : palette.jungleLeafLight;
+  const lumps = [[0, 0.32, 0, 0.42], [0.3, 0.22, 0.12, 0.28], [-0.26, 0.24, -0.14, 0.3]] as const;
+  const berries = Array.from({ length: 16 }, () => {
+    const angle = rng() * Math.PI * 2, up = 0.18 + rng() * 0.42, out = 0.5 - up * 0.32;
+    return part(new OctahedronGeometry(0.055), berry, { at: [Math.cos(angle) * out, up, Math.sin(angle) * out * 0.92] });
+  });
+  return merge([...lumps.map(([x, y, z, size], i) => part(roughen(new IcosahedronGeometry(size, 0), 0.1, seed + i), leaf, { at: [x, y, z], scale: [1, 0.85, 1] })), ...berries]);
+}
+
+/** Mięta: kępka pędów z drobnymi listkami i fioletowymi kwiatami. */
+export function createMint({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge(Array.from({ length: 9 }, (_, i) => {
+    const turn = i * 2.4, out = 0.06 + rng() * 0.24, tall = 0.28 + rng() * 0.18, x = Math.sin(turn) * out, z = Math.cos(turn) * out;
+    return [
+      ...[0.35, 0.68, 1].map((k, n) => part(new ConeGeometry(0.1 - n * 0.02, 0.16, 4), palette.mintLeaf, { at: [x, tall * k, z], rotate: [0, n * 0.8 + i, 0], scale: [1.25, 1, 1.25] })),
+      ...(i % 3 === 0 ? [part(new ConeGeometry(0.035, 0.14, 4), palette.mintTip, { at: [x, tall + 0.13, z] })] : []),
+    ];
+  }).flat());
+}
+
+/** Babka: płaska rozeta szerokich liści i kilka cienkich kłosków. */
+export function createPlantain({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed), leaves = Array.from({ length: 9 }, (_, i) => merge([part(new ConeGeometry(0.13, 0.48, 4), i % 2 ? palette.bigLeaf : palette.jungleLeafLight, { at: [0, 0.24, 0], scale: [1, 1, 0.18] })]).rotateX(0.85 + rng() * 0.35).rotateY(i * 0.7));
+  const spikes = Array.from({ length: 4 }, (_, i) => { const x = Math.sin(i * 1.7) * 0.07, z = Math.cos(i * 1.7) * 0.07; return [part(new CylinderGeometry(0.01, 0.012, 0.42, 3), palette.jungleLeaf, { at: [x, 0.21, z] }), part(new CylinderGeometry(0.028, 0.034, 0.16, 5), palette.boleteCap, { at: [x, 0.48, z] })]; });
+  return merge([...leaves, ...spikes.flat()]);
+}
+
+/** Kępka grzybów: brązowe jadalne albo czerwone w białe kropki. */
+export function createMushrooms({ seed, toad = false }: { seed: number; toad?: boolean }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge(Array.from({ length: 5 }, (_, i) => {
+    const turn = i * 1.35, out = i ? 0.2 + rng() * 0.14 : 0, size = i ? 0.55 + rng() * 0.3 : 1, tall = 0.24 * size, x = Math.sin(turn) * out, z = Math.cos(turn) * out, wide = 0.17 * size;
+    return [
+      part(new CylinderGeometry(0.04 * size, 0.065 * size, tall, 6), palette.boleteStem, { at: [x, tall / 2, z] }),
+      part(new SphereGeometry(wide, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2), toad ? palette.toadRed : palette.boleteCap, { at: [x, tall, z], scale: [1, 0.75, 1] }),
+      ...(toad ? [0, 1, 2, 3].map((n) => { const a = n * 1.7 + i, r = n ? wide * 0.62 : 0; return part(new OctahedronGeometry(0.024 * size), palette.foam, { at: [x + Math.sin(a) * r, tall + wide * 0.75 * Math.sqrt(1 - (r / wide) ** 2), z + Math.cos(a) * r] }); }) : []),
     ];
   }).flat());
 }

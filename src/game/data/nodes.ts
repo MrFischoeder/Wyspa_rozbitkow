@@ -12,7 +12,7 @@ export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "p
   // Przy wrakach na lądzie.
   | "suitcase" | "shipBox"
   // Leżą i rosną na ziemi.
-  | "stickPile" | "bush" | "fallenFrond" | "fiberPlant" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant" | "firstAidBox" | "compassCase" | "mapCase" | "vestCase" | "armourStand" | "oldSack" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn" | "toolbox" | "scrapPile" | "plating" | "fuelCan" | "wreckEngine" | "wiring" | "console" | "wreckPanel" | "wreckRadio"
+  | "stickPile" | "bush" | "fallenFrond" | "fiberPlant" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant" | "redBerryBush" | "wolfBerryBush" | "mintPatch" | "plantainPatch" | "boleteRing" | "amanitaRing" | "firstAidBox" | "compassCase" | "mapCase" | "vestCase" | "armourStand" | "oldSack" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn" | "toolbox" | "scrapPile" | "plating" | "fuelCan" | "wreckEngine" | "wiring" | "console" | "wreckPanel" | "wreckRadio"
   | "mastPart"
   // Tylko na dnie morza.
   | "goldChest" | "airRack" | "divingGear" | "timber" | "grouper" | "clam";
@@ -95,6 +95,12 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   oldSack: { name: "Stary worek", action: "Weź", work: 5, effort: "light", gives: ["sack"], min: 1, max: 1 },
   aloePlant: { name: "Aloes", action: "Zerwij", work: 10, effort: "light", gives: ["aloe"], min: 1, max: 2, regrowDays: 5, roams: true },
   guacoPlant: { name: "Guako", action: "Zerwij", work: 10, effort: "light", gives: ["guaco"], min: 1, max: 2, regrowDays: 5, roams: true },
+  redBerryBush: { name: "Czerwone jagody", action: "Zbierz", work: 12, effort: "light", gives: ["redBerries"], min: 2, max: 4, regrowDays: 7 },
+  wolfBerryBush: { name: "Wilcze jagody", action: "Zbierz", work: 12, effort: "light", gives: ["darkBerries"], min: 2, max: 3, regrowDays: 7 },
+  mintPatch: { name: "Mięta", action: "Zerwij", work: 8, effort: "light", gives: ["mint"], min: 2, max: 4, regrowDays: 5 },
+  plantainPatch: { name: "Babka", action: "Zerwij", work: 8, effort: "light", gives: ["plantain"], min: 2, max: 4, regrowDays: 5 },
+  boleteRing: { name: "Brązowe grzyby", action: "Zbierz", work: 8, effort: "light", gives: ["bolete"], min: 1, max: 3, regrowDays: 7 },
+  amanitaRing: { name: "Czerwone grzyby", action: "Zbierz", work: 8, effort: "light", gives: ["amanita"], min: 1, max: 2, regrowDays: 7 },
   firstAidBox: { name: "Skrzynka z lekami", action: "Otwórz", work: 8, effort: "light", gives: ["bandage", "pills", "pills", "antidote", "medkit"], min: 1, max: 2, box: "firstAidBox" },
   compassCase: { name: "Kompas z mostka", action: "Weź", work: 6, effort: "light", gives: ["compass"], min: 1, max: 1 },
   mapCase: { name: "Zwinięta mapa", action: "Weź", work: 5, effort: "light", gives: ["map"], min: 1, max: 1 },

@@ -360,8 +360,21 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
       left--;
     }
   }
+  // Jagody, listki i grzyby na leki. Na każdym terenie rośnie co innego, żeby po pełny zestaw trzeba było wędrować.
+  for (const [kind, count] of FORAGE[field.biome] ?? []) late(kind, count, 26, 0, 1, (p) => shore(p) > 14 && dry(p));
   return items;
 }
+
+/** Co dziko rośnie na heksie i ile tego jest. */
+const FORAGE: Partial<Record<BiomeId, readonly (readonly ["redBerryBush" | "wolfBerryBush" | "mintPatch" | "plantainPatch" | "boleteRing" | "amanitaRing", number])[]>> = {
+  beach: [["plantainPatch", 5], ["redBerryBush", 3], ["mintPatch", 2]],
+  jungle: [["redBerryBush", 4], ["wolfBerryBush", 4], ["mintPatch", 4], ["boleteRing", 4]],
+  savanna: [["plantainPatch", 5], ["redBerryBush", 4]],
+  swamp: [["mintPatch", 5], ["amanitaRing", 5], ["wolfBerryBush", 4]],
+  hills: [["plantainPatch", 4], ["mintPatch", 3], ["boleteRing", 4]],
+  mountains: [["boleteRing", 4], ["amanitaRing", 4], ["plantainPatch", 3]],
+  glowwood: [["amanitaRing", 6], ["boleteRing", 5], ["wolfBerryBush", 4]],
+};
 
 /** Tyle kokosów leży na początku gry pod palmami przy statku. */
 const WINDFALL = 10;
@@ -393,6 +406,7 @@ const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "acacia", "mangrove", "pine", "deadTree", "giantMushroom", "obsidianRock", "oreVein", "glowcap", "vent", "lava", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
   "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fallenFrond", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes", "station", "seismograph", "stationLog", "village", "villageFire", "treeSnake", "fallenObsidian", "agavePlant", "aloePlant", "guacoPlant", "firstAidBox", "compassCase", "mapCase", "oldSack", "vestCase", "armourStand",
+  "redBerryBush", "wolfBerryBush", "mintPatch", "plantainPatch", "boleteRing", "amanitaRing",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

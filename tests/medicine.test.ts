@@ -5,6 +5,8 @@ import { AILMENTS } from "../src/game/data/balance";
 import { isMedicine, items, type ItemId } from "../src/game/data/items";
 import { wares } from "../src/game/data/market";
 import { gatherNodes } from "../src/game/data/nodes";
+import { recipes } from "../src/game/data/recipes";
+import { zones } from "../src/game/data/zones";
 import { sites } from "../src/game/data/sites";
 import { damage, type DamageCause } from "../src/game/effects";
 import { loadGame, saveGame } from "../src/game/save";
@@ -70,5 +72,37 @@ describe("leki", () => {
   it("aloes rośnie w słońcu, a guako w dżungli", () => {
     const { itemsOf } = worldOf(7), of = (zone: number) => new Set(itemsOf(zone).map(({ kind }) => kind).filter((kind) => kind === "aloePlant" || kind === "guacoPlant"));
     expect([[...of(0)], [...of(1)]]).toEqual([["aloePlant"], ["guacoPlant"]]);
+  });
+});
+
+describe("jagody, listki i grzyby", () => {
+  const fires = (["campfire", "fireRing", "tripod"] as const).map((id, i) => ({ id, zone: 0, x: i, z: 1, turn: 0 }));
+  it("trujące zostawiają zatrucie, które zabiera zdrowie i mija po naparze z mięty", () => {
+    for (const id of ["darkBerries", "amanita"] as const) {
+      const sick = use(game(), id);
+      expect(sick.ailments, id).toEqual({ poison: AILMENTS.lasts.poison });
+      expect(wait(sick, 60).state.health).toBe(100 - AILMENTS.perHour.poison);
+      expect(use(sick, "mintTea").ailments).toBeUndefined();
+      expect(use(sick, "bandage").ailments).toEqual(sick.ailments);
+    }
+    for (const id of ["redBerries", "bolete", "berries"] as const) expect(use(game(), id).ailments, id).toBeUndefined();
+    expect(use(game({ health: 50 }), "redBerries")).toMatchObject({ health: 53, hearty: 60 });
+  });
+  it("z różnych zestawów powstają różne leki, a najsilniejszy pomaga na wszystko", () => {
+    for (const id of ["herbBandage", "mintTea", "toadDrops", "strongBrew", "nightSalve", "elixir"] as const) {
+      const needs = Object.entries(recipes[id].requirements).map(([item, count]) => slot(item as ItemId, count)), { state } = craft(game({ inventory: [...needs, slot("pot")], buildings: fires }), id);
+      expect(countItem(state, id), id).toBe(1);
+      for (const { id: used } of needs) expect(countItem(state, used), `${id}: ${used}`).toBe(0);
+    }
+    expect(use(game({ health: 20, ailments: { bleeding: 9, venom: 9, poison: 9 } }), "elixir")).toMatchObject({ health: 70 });
+    expect(use(game({ ailments: { bleeding: 9, venom: 9, poison: 9 } }), "elixir").ailments).toBeUndefined();
+  });
+  it("na każdym terenie rośnie co innego i nigdzie nie ma pełnego zestawu", () => {
+    const wild = ["redBerryBush", "wolfBerryBush", "mintPatch", "plantainPatch", "boleteRing", "amanitaRing"] as const, { itemsOf } = worldOf(7);
+    const found = zones.map((_, zone) => wild.filter((kind) => itemsOf(zone).some((o) => o.kind === kind)));
+    expect(new Set(found.flat()).size).toBe(wild.length);
+    for (const one of found) expect(one.length).toBeLessThan(5);
+    const home = zones.flatMap(({ island }, zone) => (island === 0 ? found[zone]! : []));
+    expect(home).toEqual(expect.arrayContaining(["mintPatch", "plantainPatch", "redBerryBush", "wolfBerryBush"]));
   });
 });

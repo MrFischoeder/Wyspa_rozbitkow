@@ -416,7 +416,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     }
     const { food } = ship.boat;
     const wanted = provisionsNeeded(s), packed = food >= wanted;
-    const durable = (Object.keys(items) as ItemId[]).filter((id) => items[id].restores?.hunger && !items[id].spoils);
+    const durable = (Object.keys(items) as ItemId[]).filter((id) => items[id].restores?.hunger && !items[id].spoils && !items[id].poisons);
     body.append(row("🧺", `Zapas na powrót ${food}/${wanted}`, packed ? "Gotowe." : `${durable.map((id) => `${items[id].name} daje ${items[id].restores!.hunger}`).join(", ")}. Świeże ryby i jagody się psują.`, [],
       packed ? [] : durable.filter((id) => countOwned(s, id) > 0).map((id) => {
         const pack = button(`pack-${id}`, `${items[id].icon} Zapakuj`, () => actions.packFood(id), actions.packProblem(id));
@@ -487,7 +487,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     const id = taken, lit = id === "torch" && s.light > 0;
     if (!id || !(s.inventory.some((one) => one.id === id) || lit)) return;
     const card = make("div", "picked"), { name, icon, restores, stack, purpose, spoils, guard, hold } = items[id];
-    const gains = restores ? [restores.hunger && `sytość +${restores.hunger}`, restores.thirst && `napojenie +${restores.thirst}`, restores.health && `zdrowie +${restores.health}`].filter(Boolean).join(", ") + (spoils ? ". Zepsuje się w nocy." : "") : guard ? `Rany mniejsze o ${guard.blocks}%.` : purpose ?? "";
+    const gains = restores ? [restores.hunger && `sytość +${restores.hunger}`, restores.thirst && `napojenie +${restores.thirst}`, restores.health && `zdrowie +${restores.health}`].filter(Boolean).join(", ") + (spoils ? ". Zepsuje się w nocy." : "") + (purpose ? `. ${purpose}` : "") : guard ? `Rany mniejsze o ${guard.blocks}%.` : purpose ?? "";
     const held = s.hand === id, weapon = held && typeof hold === "number" && hold < 1 ? `Zwierzęta ranią cię słabiej o ${Math.round((1 - hold) * 100)}%.` : held && hold === "light" ? "Świeci w ciemności i odstrasza zwierzęta." : "";
     const grip = canHold(s, id) && !held ? [button(`grip-${id}`, "Weź do ręki", () => actions.hold(id))] : [];
     s.inventory.forEach((slot, index) => {

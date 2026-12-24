@@ -1,5 +1,5 @@
 import { lightInDark } from "./fire";
-import { cure } from "./ailments";
+import { cure, fallIll } from "./ailments";
 import { layDown, handOver, type Feet } from "./shooting";
 import { granaryOf } from "./crew";
 import { isTribal } from "./data/tribe";
@@ -276,6 +276,7 @@ export function consume(state: GameState, itemId: ItemId): TurnResult {
     changeStat(turn, "thirst", restores.thirst ?? 0);
     changeStat(turn, "health", restores.health ?? 0);
     cure(turn, items[itemId].cures ?? []);
+    if (items[itemId].poisons) fallIll(turn, "poison");
     if (items[itemId].hearty) turn.state.hearty = Math.max(turn.state.hearty ?? 0, items[itemId].hearty);
     // Skorupa zostaje jako kubek, o ile jest na nią miejsce.
     if (itemId === "coconut" && countItem(turn.state, "coconutCup") < CUPS) addItem(turn, "coconutCup", 1);

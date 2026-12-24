@@ -213,8 +213,8 @@ export function describe(event: GameEvent): string | null {
     case "creatureHit": return null;
     case "creatureSlain": return `${creatures[event.kind].icon} Pokonane: ${creatures[event.kind].name.toLowerCase()}`;
     case "attackAvoided": return `Nocą krążyło tu zwierzę: ${animals[event.animal].icon} ${animals[event.animal].name.toLowerCase()}. Obóz je odstraszył.`;
-    case "ailing": return event.kind === "bleeding" ? "🩹 Głęboka rana, krwawisz! Załóż opatrunek albo okład." : "🐍 Jad krąży w twojej krwi! Pomoże odtrutka.";
-    case "cured": return event.kind === "bleeding" ? "💚 Krwawienie ustało." : "💚 Jad przestał działać.";
+    case "ailing": return event.kind === "bleeding" ? "🩹 Głęboka rana, krwawisz! Załóż opatrunek albo okład." : event.kind === "poison" ? "🔻 To było trujące! Pomoże napar z mięty." : "🐍 Jad krąży w twojej krwi! Pomoże odtrutka.";
+    case "cured": return event.kind === "bleeding" ? "💚 Krwawienie ustało." : event.kind === "poison" ? "💚 Zatrucie minęło." : "💚 Jad przestał działać.";
     case "damaged": return event.cause === "animal" ? null : event.cause === "worn" ? `Brak sił, toniesz! Zdrowie −${Math.ceil(event.amount)}` : event.cause === "drowning" ? `Brakuje ci powietrza! Zdrowie −${event.amount}` : event.cause === "dark" ? `Potykasz się w ciemności! Zdrowie −${event.amount}` : event.cause in creatures ? `${creatures[event.cause as CreatureId].icon} ${creatures[event.cause as CreatureId].threat!.message} Zdrowie −${event.amount}` : event.cause in hazards ? `${hazards[event.cause as HazardKind].icon} ${hazards[event.cause as HazardKind].message} Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
     case "laidAtFeet": return `${items[event.itemId].icon} Plecak pełny, więc leży przed tobą: ${items[event.itemId].name}${event.quantity > 1 ? ` ×${event.quantity}` : ""}`;
     case "itemDropped": return event.lost ? `🌊 Wpadło do wody: ${items[event.itemId].name}` : `${items[event.itemId].icon} Leży obok ciebie: ${items[event.itemId].name}${event.quantity > 1 ? ` ×${event.quantity}` : ""}`;
@@ -332,9 +332,9 @@ export function createHud(find: (id: string) => HTMLElement): Hud {
       find("hunger").classList.toggle("low", state.hunger < LOW);
       find("thirst").classList.toggle("low", state.thirst < LOW);
       // Krwawienie i jad: ile jeszcze potrwają.
-      const { bleeding, venom } = state.ailments ?? {}, still = (minutes: number) => (minutes >= 60 ? `${Math.ceil(minutes / 60)} h` : `${Math.ceil(minutes)} min`);
+      const { bleeding, venom, poison } = state.ailments ?? {}, still = (minutes: number) => (minutes >= 60 ? `${Math.ceil(minutes / 60)} h` : `${Math.ceil(minutes)} min`);
       find("ailments").hidden = !state.ailments || state.status !== "playing";
-      find("ailments").textContent = [bleeding && `🩹 Krwawisz: ${still(bleeding)}`, venom && `🐍 Jad: ${still(venom)}`].filter(Boolean).join("\n");
+      find("ailments").textContent = [bleeding && `🩹 Krwawisz: ${still(bleeding)}`, venom && `🐍 Jad: ${still(venom)}`, poison && `🔻 Zatrucie: ${still(poison)}`].filter(Boolean).join("\n");
       const dive = state.dive ?? state.tunnel;
       find("breath").hidden = !dive;
       if (dive) {

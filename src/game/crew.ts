@@ -56,7 +56,7 @@ export function giveBed(state: Base, who: number, bed: Store | undefined): void 
 export const present = (state: Pick<GameState, "crew" | "day">): Worker[] => state.crew.filter(({ from }) => from <= state.day);
 
 /** Sytość w jedzeniu, które da się zjeść od razu. */
-const filling = (id: ItemId) => (id === "medkit" ? 0 : items[id].restores?.hunger ?? 0);
+const filling = (id: ItemId) => (id === "medkit" || items[id].poisons ? 0 : items[id].restores?.hunger ?? 0);
 export const foodIn = (list: readonly InventorySlot[]) => list.reduce((sum, { id, quantity }) => sum + filling(id) * quantity, 0);
 /** Czego brakuje w bazie, żeby ktoś chciał w niej zamieszkać. */
 export function hiringProblem(state: GameState): Rejection | null {
