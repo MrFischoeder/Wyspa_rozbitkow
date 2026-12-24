@@ -575,6 +575,35 @@ test("skrzynię można złapać, przesunąć i puścić", async ({ page }, info)
   await expect(page.locator("#action")).toContainText("Skrzynia 1/16");
   expect(errors).toEqual([]);
 });
+test("pełną skrzynię bierze się w ręce, niesie i stawia gdzie indziej", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body"), lift = page.locator("#lift"), { x, z } = toLand(9), at = { x: slipway.x + x, z: slipway.z + z }, way = (200 * Math.PI) / 180 + Math.PI;
+  const placed = { x: at.x + Math.sin(way) * 1.3, z: at.z + Math.cos(way) * 1.3 };
+  await resume(page, { position: at, hand: "axe", inventory: [{ id: "axe", quantity: 1 }], stores: [{ kind: "chest", zone: 0, ...placed, turn: 0, items: [{ id: "wood", quantity: 3 }] }] });
+  await expect(lift).toBeVisible();
+  expect((await lift.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.screenshot({ path: `test-results/przy-skrzyni-${info.project.name}.png` });
+  await page.locator("#bag-open").click();
+  await expect(page.locator(".grip")).toContainText("Siekiera");
+  await page.screenshot({ path: `test-results/w-rekach-${info.project.name}.png` });
+  await page.locator('[data-key="lift"]').click();
+  await expect(body).toHaveAttribute("data-arms", "0");
+  await expect(page.locator("#action")).toContainText("Połóż");
+  const from = await position(page), away = async () => { const to = await position(page); return Math.hypot(to[0] - from[0], to[1] - from[1]); };
+  await expect(async () => {
+    for (const key of ["KeyW", "KeyA", "KeyS"]) if ((await away()) < 2) { await page.keyboard.down(key); await page.waitForTimeout(1800); await page.keyboard.up(key); }
+    expect(await away()).toBeGreaterThan(2);
+  }).toPass({ timeout: 60_000 });
+  await page.screenshot({ path: `test-results/niesienie-skrzyni-${info.project.name}.png` });
+  // Okienko mówi, co jest w rękach, i też pozwala to odłożyć.
+  await page.locator("#bag-open").click();
+  await expect(page.locator(".grip")).toContainText("Skrzynia");
+  await page.screenshot({ path: `test-results/skrzynia-w-rekach-${info.project.name}.png` });
+  await page.locator('[data-key="set-down"]').click();
+  await expect(body).toHaveAttribute("data-arms", "");
+  await expect(page.locator("#action")).toContainText("Skrzynia 1/16");
+  await expect.poll(async () => page.evaluate((key) => { const { stores, hand } = JSON.parse(localStorage.getItem(key)!).state as GameState; return { x: stores[0]!.x, items: stores[0]!.items, hand }; }, SAVE_KEY)).toMatchObject({ items: [{ id: "wood", quantity: 3 }], hand: "axe" });
+  expect(errors).toEqual([]);
+});
 test("rejs tratwą i przybicie do innej wyspy", async ({ page }, info) => {
   const errors = collectErrors(page);
   const shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });

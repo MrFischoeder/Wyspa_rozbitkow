@@ -18,6 +18,7 @@ import { createAnimal } from "../models/animals";
 import { deckHeight, createRaft, helmOf, wholeRaft } from "../models/boats";
 import { builtTraits } from "../game/raftPlan";
 import { lie } from "./shore";
+import type { StoreKind } from "../game/data/stores";
 import { storeModels } from "../models/stores";
 import { createCampView } from "./campView";
 import { createTrap, SUNK, type TrapLook } from "../models/traps";
@@ -115,7 +116,7 @@ export interface FieldView {
   setShots(flights: readonly Flight[], dropped: readonly Dropped[], site: number | null, rolling?: readonly Tumbler[], moving?: ReadonlySet<string>): void;
   /** Droga, po której poleci pocisk, a z `landed` także znacznik w miejscu trafienia. Null je chowa. */
   setArc(points: readonly Spot[] | null, landed?: boolean): void;
-  setLugging(load: ItemId | null): void;
+  setLugging(load: ItemId | null, box?: StoreKind | null): void;
   setNuts(nuts: readonly HangingNut[]): void;
   /** Rysuje klatkę. Pod wodą `player.y` to głębokość. `moved` to droga przebyta od poprzedniej klatki. */
   render(now: number, dt: number, player: Position & { y?: number }, moved: number): void;
@@ -1003,7 +1004,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       // Pływak wystawia nad wodę tylko głowę, a w wodzie środek postaci jest wyżej niż jej stopy.
       return { x: from.x + Math.sin(ahead) * 0.5 - Math.cos(yaw) * 0.25, y: from.y + 1.5, z: from.z + Math.cos(ahead) * 0.5 + Math.sin(yaw) * 0.25 };
     },
-    setLugging(load) { castaway.lug(load); },
+    setLugging(load, box = null) { castaway.lug(load, box); },
     setNuts(nuts) { loose.setNuts(nuts); },
     setArc(points, landed = false) {
       arc.visible = points !== null && points.length > 1;

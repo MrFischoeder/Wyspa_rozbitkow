@@ -29,7 +29,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   farFromStore: "Trzeba stać przy pojemniku.",
   storeFull: "Pojemnik jest pełny.",
   storeNotEmpty: "Najpierw opróżnij skrzynię.",
-  handsFull: "Masz pełne ręce. Najpierw połóż pień.",
+  handsFull: "Masz pełne ręce. Najpierw połóż to, co niesiesz.",
   tooMuchLying: "Na wyspach leży już za dużo twoich rzeczy. Podnieś coś albo schowaj do skrzyni.",
   backpackInUse: "Najpierw opróżnij plecak. Bez niego tyle nie uniesiesz.",
   missingMaterials: "Brakuje materiałów.",

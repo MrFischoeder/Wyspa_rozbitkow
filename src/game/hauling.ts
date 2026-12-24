@@ -1,7 +1,7 @@
-import { HAUL } from "./data/balance";
-import { stores } from "./data/stores";
+import { ARMS, HAUL } from "./data/balance";
+import { stores, type StoreKind } from "./data/stores";
 import { slotsUsed, takeTurn, type TurnResult } from "./turn";
-import type { GameState, Position } from "./state";
+import type { GameState, Place, Position } from "./state";
 
 // Pchanie i ciągnięcie ciężkich rzeczy: pojemników i tratw. Czy rzecz się mieści, sprawdza świat, a tu jest ciężar i siły.
 
@@ -18,6 +18,20 @@ export function weightOf(state: GameState, { kind, index }: Load): number | null
 }
 /** Jaka część zwykłego chodu zostaje przy takim ciężarze. */
 export const haulPace = (weight: number) => 1 / (1 + weight * HAUL.slows);
+
+/** Co da się wziąć w obie ręce, nawet pełne. Łóżko z drewna i segment masztu są na to za duże. */
+export const canLift = (kind: StoreKind) => ["basket", "chest", "strongChest", "woodBarrel", "metalBarrel", "cot", "bundle"].includes(kind);
+/** Tempo chodu z pojemnikiem w rękach. */
+export const armsPace = (weight: number) => Math.min(ARMS.quick, Math.max(ARMS.slow, haulPace(weight)));
+/** Stawia niesiony pojemnik w nowym miejscu, z całą zawartością. */
+export function setStore(state: GameState, index: number, { x, z, zone, turn, level }: Place): GameState {
+  return { ...state, stores: state.stores.map(({ level: _, ...one }, i) => (i === index ? { ...one, x, z, zone, turn, ...(level && { level }) } : state.stores[i]!)) };
+}
+/** Kilka metrów z pojemnikiem w rękach. Bez sił dalej się idzie, tylko wolniej. */
+export function lug(state: GameState, index: number): TurnResult {
+  const weight = weightOf(state, { kind: "store", index }) ?? 0;
+  return takeTurn(state, { work: ARMS.every / 2, stamina: Math.min(state.stamina, weight * HAUL.stamina * ARMS.stamina * ARMS.every) }, () => (weight === 0 ? "farFromStore" : undefined));
+}
 
 /** Przesuwa rzecz razem z graczem. Zmienia tylko miejsce, więc można to robić w każdej klatce. */
 export function shiftLoad(state: GameState, { kind, index }: Load, to: { x: number; z: number }, zone: number): GameState {

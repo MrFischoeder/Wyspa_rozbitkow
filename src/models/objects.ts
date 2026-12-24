@@ -5,6 +5,8 @@ import type { ItemId } from "../game/data/items";
 import { isCarcass } from "../game/data/carcasses";
 import { createLoad } from "./carcass";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { storeModels } from "./stores";
+import type { StoreKind } from "../game/data/stores";
 import { aimingWith, carrying, fishingWith, RELEASE, LUGGING, PUSHING, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
 import { createHatchet, createMallet, createNetBundle, createPick, createRod, ROD, createSaw, createSpade } from "./tools";
 import { meshy } from "./meshy";
@@ -249,7 +251,8 @@ export interface Castaway {
   /** Plecak na plecach: który z `packs`. */
   carry(kind: string | null): void;
   /** Pień albo tusza w obu rękach. */
-  lug(load: ItemId | null): void;
+  /** Pień, tusza albo pojemnik niesiony w obu rękach. */
+  lug(load: ItemId | null, box?: StoreKind | null): void;
   /** Pływanie na powierzchni i pod wodą (`deep`). Postać leży w wodzie, ma puste ręce, a sprzęt nurka widać tylko tu. */
   swim(stride: number, moving: boolean, gear: DivingGear, deep: boolean): void;
   /** Praca rękami przy czymś, co leży nisko. Czas w sekundach. */
@@ -352,8 +355,8 @@ export function createCastaway(): Castaway {
   };
   for (const light of Object.values(lights)) { light.visible = false; inLight.add(light); }
   let lugging = false;
-  let inArms: ItemId = "trunk";
-  const loads: Partial<Record<ItemId, BufferGeometry>> = {}, log = mesh(meshy("log", { scale: [1.9, 1.05, 1.05] }));
+  let inArms = "trunk", clasp = LUGGING;
+  const loads: Partial<Record<string, BufferGeometry>> = {}, log = mesh(meshy("log", { scale: [1.9, 1.05, 1.05] }));
   loads.trunk = log.geometry;
   log.position.set(0, 0.98, 0.5);
   log.visible = false;
@@ -362,7 +365,7 @@ export function createCastaway(): Castaway {
 
   // Od tego miejsca: model ze szkieletem.
   let act: ((going: number, hurry: number) => Move | null) | null = null;
-  const bearing = (going: number, hurry: number) => { const id = lugging ? null : armed?.id ?? held; return lugging ? LUGGING : id ? carrying(id, going, hurry) : null; };
+  const bearing = (going: number, hurry: number) => { const id = lugging ? null : armed?.id ?? held; return lugging ? clasp : id ? carrying(id, going, hurry) : null; };
   let skin: Skin | null = null, stride: number | null = null, idle: readonly number[] = [0, 0], worn: { chest: string | null; cap: string | null } = { chest: null, cap: null };
   /** Buty widać tylko na modelu, bo figurka nie ma stóp. */
   const boots = [0, 1].map(() => { const boot = mesh(new BufferGeometry()); boot.visible = false; return boot; });
@@ -440,10 +443,26 @@ export function createCastaway(): Castaway {
       worn = { chest, cap };
       outfit();
     },
-    lug(load) {
-      lugging = log.visible = load !== null;
-      if (!load || load === inArms) return;
-      inArms = load;
+    lug(load, box = null) {
+      lugging = log.visible = load !== null || box !== null;
+      const id = box ? `box:${box}` : load;
+      if (!id || id === inArms) return;
+      inArms = id;
+      clasp = LUGGING;
+      log.position.set(0, 0.98, 0.5);
+      log.rotation.y = 0;
+      if (box) {
+        const shape = (loads[id] ??= storeModels[box]());
+        shape.computeBoundingBox();
+        const { min, max } = shape.boundingBox!, size = { x: max.x - min.x, z: max.z - min.z }, long = size.z > size.x, wide = Math.max(size.x, size.z), deep = Math.min(size.x, size.z), hands = Math.min(0.46, wide / 2);
+        log.geometry = shape;
+        // Pojemnik opiera się o brzuch, dłuższym bokiem w poprzek, a dłonie trzymają go z boków od spodu.
+        log.rotation.y = long ? Math.PI / 2 : 0;
+        log.position.set(0, 0.84, 0.2 + deep / 2);
+        clasp = { ...LUGGING, grip: [-hands, 0.96, 0.2 + deep * 0.4], free: [hands, 0.96, 0.2 + deep * 0.4], lean: -0.14 };
+        return;
+      }
+      if (!load) return;
       log.geometry = (loads[load] ??= isCarcass(load) ? createLoad(load) : meshy("log", { scale: [1.9, 1.05, 1.05] }));
     },
     carry(kind) {

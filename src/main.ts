@@ -14,7 +14,7 @@ import { crops, WELL } from "./game/data/crops";
 import { drinkFromWell, emptyBed, harvest, isThirsty, plant, plantable, waterBeds } from "./game/garden";
 import { daysLeft, isRipe } from "./game/growth";
 import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, jump, leaveSite, paddle, drawWater, stepOn, wait, walk } from "./game/actions";
-import { HANDS, HEARTH, POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE, DIVE, ERUPTION, JUMP, LIGHT, RUN, SEA, SLEEP, TIRED_SPEED, WORK, TOW } from "./game/data/balance";
+import { ARMS, HANDS, HEARTH, POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE, DIVE, ERUPTION, JUMP, LIGHT, RUN, SEA, SLEEP, TIRED_SPEED, WORK, TOW } from "./game/data/balance";
 import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores } from "./game/data/stores";
 import { insideKey, siteAt, sites } from "./game/data/sites";
@@ -118,7 +118,7 @@ import { canCook, cook, COOKING, lightStove, stoveOn, verdict, type Stove } from
 import { ladderFoot, onDeck as onDeckOf, towerBeside, towersOf, towerUnder } from "./world/tower";
 import { ladderAt, snap, wallBeside } from "./game/joining";
 import { couple, joinRafts, partnerOf, walkable, walkDeck } from "./game/coupling";
-import { haulPace, shiftLoad, strain, weightOf, type Load } from "./game/hauling";
+import { armsPace, canLift, lug, setStore, haulPace, shiftLoad, strain, weightOf, type Load } from "./game/hauling";
 import { raftBlocks, shoreProblem, type ShoreProblem, wetSpot } from "./world/shore";
 import { createWalker, isEmptied, SWIM_PACE, WALK_SPEED, type Block, type Target } from "./world/walker";
 
@@ -376,6 +376,8 @@ function start(): void {
   };
   /** Rzecz, którą gracz pcha albo ciągnie. Wtedy mu nie zagradza. */
   let hauled: Load | null = null;
+  /** Pchana rzecz to `hauled`, a niesiona w rękach ma też `inArms`: co było w ręce i gdzie gracz stał, gdy ostatnio znalazł na nią miejsce. */
+  let inArms: { hand: GameState["hand"]; at: Point; walked: number } | null = null;
   const isHauled = (kind: Load["kind"], index: number) => hauled?.kind === kind && hauled.index === index;
   /** Budowle z całej mapy razem z tratwami, na które nie da się wejść. */
   const structures = (): Block[] => [...state.stores.flatMap(({ kind, x, z, level }, index) => (isHauled("store", index) ? [] : [{ x, z, radius: stores[kind].size, store: true, ...(level && { level }) }])), ...state.buildings.flatMap((one) => (isPier(one) ? [] : isFence(one.id) ? fenceBlocks(one) : [{ x: one.x, z: one.z, radius: SIZE[one.id] }])), ...state.boats.flatMap((raft, index) => (index === state.sailing || isHauled("raft", index) ? [] : raftBlocks(raft, index)))];
@@ -928,14 +930,47 @@ function start(): void {
   };
   function grab(load: Load | null): void {
     if (load && (busy || resting() || placing || !loadPlace(load))) return;
-    const before = hauled;
+    const before = hauled, held = inArms?.hand ?? null;
     hauled = load;
+    inArms = null;
     dragged = 0;
     shoreward = false;
     if (load) { takeAim(false); sneak(false); }
     if (!load) view.setLoad(null);
     if (load || before) showCamp();
+    // Broń wraca do ręki, gdy gracz odłoży pojemnik.
+    if (!load && held && state.hand === null && countItem(state, held) > 0) apply({ ...hold(state, held), events: [] });
   }
+  /** Najbliższy pojemnik, który da się wziąć w ręce, także na piętrze domu. */
+  const boxNear = (): number => {
+    if (state.site !== null || state.sailing !== null || state.swimming || state.dive || state.carrying) return -1;
+    let best = -1, near = 1.5;
+    state.stores.forEach((one, index) => { const away = distanceTo(one) - stores[one.kind].size; if (canLift(one.kind) && (one.level ?? 0) === (player.level ?? 0) && away < near) { best = index; near = away; } });
+    return best;
+  };
+  function lift(index: number): void {
+    if (index < 0 || hauled || busy || placing) return;
+    const { hand } = state, { kind } = state.stores[index]!;
+    if (panel.isOpen()) panel.close();
+    grab({ kind: "store", index });
+    if (!hauled) return;
+    if (hand) apply({ ...hold(state, null), events: [] });
+    inArms = { hand, at: { x: player.x, z: player.z }, walked: 0 };
+    hud.say(`✋ Niesiesz: ${stores[kind].name}. Do środka możesz sięgać jak zwykle.`);
+  }
+  /** Miejsce przed graczem na niesiony pojemnik. Zwraca fałsz, gdy jest za ciasno. */
+  function settleBox(): boolean {
+    const store = hauled && state.stores[hauled.index], way = inFront(), spot = store && mainland.walker.storeSpot(player, way, stores[store.kind].size);
+    if (!hauled || !spot) return false;
+    state = setStore(state, hauled.index, { ...spot, turn: Math.atan2(player.x - spot.x, player.z - spot.z), zone: zoneUnder(spot) });
+    return true;
+  }
+  /** Stawia pojemnik na ziemi. */
+  function setDown(): void {
+    if (!settleBox()) return hud.say("Za ciasno. Znajdź równe, wolne miejsce.");
+    grab(null);
+  }
+  element("lift").addEventListener("click", () => { lift(boxNear()); element("lift").blur(); });
   element("haul").addEventListener("click", () => { grab(loadNear()); element("haul").blur(); });
   /** Krok z ciężarem: gracz i rzecz przesuwają się o tyle samo albo wcale. */
   function haul(way: Point, dt: number): void {
@@ -1407,7 +1442,11 @@ function start(): void {
     sip: (ref) => { if (!busy) apply(sip(state, ref)); },
     putMaterials: (ref) => { if (!busy) apply(putMaterials(state, ref)); },
     dismantleStore: (index) => { panel.close(); void build("Rozbierasz pojemnik", WORK.takeApart, () => dismantleStore(state, index)); },
-    hold: (id) => { if (!busy) apply(hold(state, id)); },
+    hold: (id) => { if (busy) return; if (id && inArms) return hud.say("Masz pełne ręce. Najpierw postaw to, co niesiesz."); apply(hold(state, id)); },
+    inArms: () => (inArms && hauled ? state.stores[hauled.index] ?? null : null),
+    boxNear: () => (hauled ? null : state.stores[boxNear()] ?? null),
+    lift: () => lift(boxNear()),
+    setDown: () => { if (busy) return; panel.close(); if (inArms) setDown(); else if (state.carrying) apply(putDown(state, { ...dropSpot(), turn: Math.atan2(inFront().x, inFront().z) + Math.PI / 2 })); },
     hone: (index) => void fix("Ostrzysz kamieniem…", UPKEEP.honeWork, () => hone(state, index)),
     mend: (index) => void fix("Naprawiasz…", UPKEEP.mendWork, () => mend(state, index)),
     plant: (id) => { const bed = emptyBed(state); if (busy || bed < 0) return; panel.close(); sow(bed, id); },
@@ -1970,6 +2009,7 @@ function start(): void {
     if (angling) return tapFishing();
     if (aiming) return;
     if (busy || resting() || state.status !== "playing") return;
+    if (inArms) return setDown();
     if (hauled) return grab(null);
     if (placing) return void settleProject();
     if (foe) return fight(foe);
@@ -2439,6 +2479,7 @@ function start(): void {
       target = null;
       view.setTarget(null);
       foe = null;
+      if (inArms) { hud.setAction({ verb: "Połóż", detail: name }); return hud.setNotice(""); }
       hud.setAction({ verb: "Puść", detail: name });
       return hud.setNotice(shoreward ? "Idź przed siebie, aż cała tratwa będzie na wodzie." : "Idź przodem, żeby pchać, albo tyłem, żeby ciągnąć.");
     }
@@ -2620,15 +2661,27 @@ function start(): void {
       } else voyage = { ...voyage, speed: voyage.speed * Math.max(0, 1 - dt * 2) };
       view.sail(raft, voyage, perch ?? onDeck);
       minimap.update(state, voyage);
-    } else if (free && hauled) {
+    } else if (free && hauled && !inArms) {
       const way = view.toWorld(wish.x, wish.y);
       // Krótkie kroki, tak jak przy zwykłym chodzeniu.
       if (wish.x !== 0 || wish.y !== 0) for (let left = dt; left > 0 && hauled; left -= 0.05) haul(way, Math.min(left, 0.05));
     } else if (free && (wish.x !== 0 || wish.y !== 0)) {
       sprinting = (runs || shift) && canRun();
-      const direction = view.toWorld(wish.x, wish.y), pace = (state.stamina > 0 ? 1 : TIRED_SPEED) * (state.swimming && countItem(state, "fins") > 0 ? DIVE.fins : 1) * (sneaking ? SNEAK.pace : 1) * (aiming ? 0.55 : 1) * (state.carrying ? HANDS.pace : 1) * (sprinting ? RUN.pace : 1);
+      const direction = view.toWorld(wish.x, wish.y), pace = (state.stamina > 0 ? 1 : TIRED_SPEED) * (state.swimming && countItem(state, "fins") > 0 ? DIVE.fins : 1) * (sneaking ? SNEAK.pace : 1) * (aiming ? 0.55 : 1) * (state.carrying ? HANDS.pace : 1) * (inArms ? armsPace(weightOf(state, hauled!) ?? 0) : 1) * (sprinting ? RUN.pace : 1);
       // Krótkie kroki, żeby przy słabej płynności nie przeskakiwać przez przeszkody.
-      for (let left = dt; left > 0; left -= 0.05) player = world.walker.step(player, direction, Math.min(left, 0.05) * pace, false, leap ? leap.y - world.walker.footing(player) : 0);
+      const from = player;
+      for (let left = dt; left > 0; left -= 0.05) {
+        const next = world.walker.step(player, direction, Math.min(left, 0.05) * pace, false, leap ? leap.y - world.walker.footing(player) : 0);
+        // Ze skrzynią w rękach nie wchodzi się na głęboką wodę.
+        if (inArms && world.walker.footing(next) < WADE_DEPTH + 0.1) break;
+        player = next;
+      }
+      if (inArms) {
+        inArms.walked += Math.hypot(player.x - from.x, player.z - from.z);
+        // Miejsce na pojemnik jest zawsze pod ręką, żeby nic nie przepadło, gdy gracz zamknie stronę.
+        if (Math.hypot(player.x - inArms.at.x, player.z - inArms.at.z) > 0.6) { inArms.at = { x: player.x, z: player.z }; settleBox(); }
+        if (inArms.walked >= ARMS.every) { inArms.walked -= ARMS.every; apply(lug(state, hauled!.index)); }
+      }
     }
     stepLeap(dt);
     if (free && !under && !voyage) duck(dt, wish.y < -0.4);
@@ -2737,8 +2790,8 @@ function start(): void {
     foe = null;
     if (!rescue && !resting() && state.status === "playing") stir(dt);
     view.setCreatures(inSight(now / 1000), (herd?.hunters() ?? 0) > 0);
-    if (hauled && (!free || busy || resting() || state.swimming || evade)) grab(null);
-    if (hauled) view.setLoad(hauled.kind === "raft" ? { raft: state.boats[hauled.index]! } : { store: state.stores[hauled.index]! });
+    if (hauled && (inArms ? busy || state.status !== "playing" || !element("bed").hidden || state.site !== null || state.sailing !== null || state.swimming || evade : !free || busy || resting() || state.swimming || evade)) { if (inArms) settleBox(); grab(null); }
+    if (hauled && !inArms) view.setLoad(hauled.kind === "raft" ? { raft: state.boats[hauled.index]! } : { store: state.stores[hauled.index]! });
     if (aiming && (!free || busy || resting())) takeAim(false);
     if (!resting()) flyShots(dt);
     if (!resting()) stirRaiders(dt);
@@ -2747,7 +2800,7 @@ function start(): void {
     const lying = free && !busy && !under && !voyage ? lyingNear(state, world.walker.footing(player)) : -1;
     if (lying >= 0) apply(pickUp(state, lying));
     view.setShots(darts.length ? [...flights, ...darts] : flights, state.dropped, state.site, airborne.map(atFrame), new Set(airborne.map(({ path }) => `${path.at(-1)!.x},${path.at(-1)!.z}`)));
-    view.setLugging(state.carrying);
+    view.setLugging(state.carrying, inArms && hauled ? state.stores[hauled.index]!.kind : null);
     if (free && !busy) lookAround(now / 1000);
     if (free && !busy) { if (aiming) showAim(); }
     else {
@@ -2778,6 +2831,8 @@ function start(): void {
     element("split").hidden = !free || busy || aiming || hauled !== null || (!beast && (state.site !== null || !knows(state, "chopSticks") || countOwned(state, "trunk") === 0));
     element("kindle").hidden = !free || busy || placing !== null || hauled !== null || !canKindle(state);
     element("haul").hidden = state.carrying !== null || !movable || hauled !== null || Boolean(herd?.hunters());
+    element("lift").hidden = !free || busy || placing !== null || aiming || hauled !== null || boxNear() < 0 || Boolean(herd?.hunters());
+    document.body.dataset.arms = inArms ? String(hauled!.index) : "";
     document.body.dataset.haul = hauled ? `${hauled.kind}:${hauled.index}` : "";
     element("aim").hidden = !aiming && (!free || busy || placing !== null || (!readyShooter(state) && !waterWeapon(state)) || hauled !== null || (state.sailing !== null && !state.dive && !onDeck));
     document.body.dataset.shots = `${flights.length}|${state.dropped.map(({ itemId }) => itemId).join(" ")}`;

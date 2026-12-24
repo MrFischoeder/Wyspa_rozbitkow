@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CAMP_RANGE, HAUL } from "../src/game/data/balance";
 import { isCoastal, zones, zoneCenter } from "../src/game/data/zones";
-import { haulPace, shiftLoad, strain, weightOf } from "../src/game/hauling";
+import { armsPace, canLift, haulPace, lug, setStore, shiftLoad, strain, weightOf } from "../src/game/hauling";
 import type { Store } from "../src/game/state";
 import { beachRaft, boxFits, isAfloat, raftFits } from "../src/world/hauling";
 import { besideBoat, createOcean, launchPoint } from "../src/world/ocean";
@@ -66,5 +66,29 @@ describe("pchanie", () => {
     expect(boxFits(land, walker, { x: palm.x + 2, z: palm.z }, { x: palm.x + 0.3, z: palm.z }, 0.6)).toBe(false);
     const wet = { x: zoneCenter(0).x - 300, z: 0 };
     expect(boxFits(land, walker, { x: wet.x + 1, z: 0 }, wet, 0.6)).toBe(false);
+  });
+});
+
+describe("pojemnik w rękach", () => {
+  it("bierze się kosz i skrzynię, ale nie mebel ani segment masztu", () => {
+    expect((["basket", "chest", "strongChest", "woodBarrel"] as const).every(canLift)).toBe(true);
+    expect((["bunk", "girder", "cellar", "granary", "woodshed"] as const).some(canLift)).toBe(false);
+  });
+  it("stawia się go z zawartością w nowym miejscu, także na piętrze", () => {
+    const full = { ...chest, level: 1 as const, items: [{ id: "wood" as const, quantity: 7 }] }, other = { ...chest, x: 9 }, state = game({ stores: [full, other] });
+    const moved = setStore(state, 0, { x: 5, z: 6, zone: 0, turn: 2 });
+    expect(moved.stores).toEqual([{ ...chest, x: 5, z: 6, turn: 2, items: full.items }, other]);
+    expect(setStore(moved, 0, { x: 1, z: 1, zone: 0, turn: 0, level: 2 }).stores[0]).toMatchObject({ level: 2, items: full.items });
+    expect(state.stores[0]).toBe(full);
+  });
+  it("pełna skrzynia spowalnia bardziej niż pusty kosz, a niesienie męczy mniej niż pchanie", () => {
+    const weigh = (one: Store) => weightOf(game({ stores: [one] }), load)!, basket = weigh({ ...chest, kind: "basket" }), full = weigh({ ...chest, items: [{ id: "stone", quantity: 200 }] });
+    expect(armsPace(full)).toBeLessThan(armsPace(basket));
+    expect(armsPace(100)).toBeGreaterThan(0.4);
+    const state = game({ stores: [chest] }), tired = 100 - lug(state, 0).state.stamina;
+    expect(tired).toBeGreaterThan(0);
+    expect(tired).toBeLessThan((100 - strain(state, load, { x: 2, z: 0 }).state.stamina) * 3);
+    // Bez sił dalej się idzie.
+    expect(rejection(lug({ ...state, stamina: 0 }, 0))).toBeUndefined();
   });
 });
