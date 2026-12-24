@@ -3,7 +3,7 @@ import { drop, gather, wait } from "../src/game/actions";
 import { STORM } from "../src/game/data/balance";
 import { SHOOTING } from "../src/game/data/ranged";
 import { isCoastal, zones } from "../src/game/data/zones";
-import { loadGame, saveGame, SAVE_KEY, SAVE_VERSION } from "../src/game/save";
+import { loadGame, saveGame, SAVE_KEY } from "../src/game/save";
 import { laidNear, leaveShot, lyingNear, pickUp } from "../src/game/shooting";
 import { newGame, type GameState } from "../src/game/state";
 import { FINDS, NUTS, nutTurn } from "../src/game/tides";
