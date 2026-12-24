@@ -5,11 +5,11 @@ export type ItemId =
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
   | "crude" | "trunk" | "sledge" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "obsidianBlade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
   | "axe" | "hammer" | "fishingRod" | "castNet" | "knife" | "torch" | "spear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
-  | "snorkel" | "airTank" | "fins" | "backpack" | "sack" | "palmBasket" | "bigSack" | "hidePack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "lobster" | "cookedLobster" | "coconutCup" | "bucket" | "canister" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map"
+  | "snorkel" | "airTank" | "fins" | "backpack" | "hideJacket" | "pocketVest" | "kevlar" | "cuirass" | "morion" | "sandals" | "hideBoots" | "sack" | "palmBasket" | "bigSack" | "hidePack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "lobster" | "cookedLobster" | "coconutCup" | "bucket" | "canister" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map"
   | "hide" | "boarCarcass" | "jaguarCarcass" | "crocodileCarcass" | "monitorCarcass" | "rawHide" | "oldHide" | "scrapedHide" | "bone" | "sinew" | "thread" | "yucca" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet";
 
 /** Gdzie nosi się pancerz. */
-export type ArmourSlot = "body" | "head";
+export type ArmourSlot = "body" | "head" | "feet";
 
 export interface Item {
   name: string;
@@ -39,7 +39,7 @@ export interface Item {
   /** Pancerz: ile procent rany zatrzymuje i o ile punktów ze 100 zużywa go jeden cios. Ciężki szybciej męczy pływaka. */
   /** Ile miejsc dodaje na plecach. Liczy się tylko największy plecak, a sam nie zajmuje miejsca. */
   carry?: number;
-  guard?: { slot: ArmourSlot; blocks: number; wear: number; heavy?: true };
+  guard?: { slot: ArmourSlot; blocks: number; wear: number; heavy?: true; /** Miejsca w kieszeniach. */ pockets?: number; /** Burza nie rani nocą pod gołym niebem. */ storm?: true; /** Taka część rany zostaje po ukąszeniu węża albo pająka. */ snakes?: number };
   /** Premia do zbierania, gdy narzędzie jest w ekwipunku. */
   gatherBonus?: {
     /** Dodatkowe sztuki z danej rzeczy na mapie. */
@@ -181,6 +181,13 @@ export const items: Record<ItemId, Item> = {
   barkArmor: { name: "Pancerz z kory", icon: "🦺", category: "tool", stack: 1, guard: { slot: "body", blocks: 12, wear: 9 } },
   hideArmor: { name: "Pancerz ze skóry", icon: "🥋", category: "tool", stack: 1, guard: { slot: "body", blocks: 22, wear: 5 } },
   plateArmor: { name: "Pancerz z blachy", icon: "🛡️", category: "tool", stack: 1, guard: { slot: "body", blocks: 35, wear: 3, heavy: true } },
+  hideJacket: { name: "Kurtka skórzana", icon: "🧥", category: "tool", stack: 1, guard: { slot: "body", blocks: 14, wear: 5, storm: true }, purpose: "Lekka osłona. Burza cię w niej nie rani." },
+  pocketVest: { name: "Kamizelka z kieszeniami", icon: "🦺", category: "tool", stack: 1, guard: { slot: "body", blocks: 10, wear: 6, pockets: 4 }, purpose: "4 dodatkowe miejsca na rzeczy, ale chroni słabiej niż pancerz." },
+  kevlar: { name: "Kamizelka kuloodporna", icon: "🦺", category: "tool", stack: 1, guard: { slot: "body", blocks: 42, wear: 2 }, purpose: "Najlepszy pancerz i lekki w wodzie. Leży tylko w bunkrach." },
+  cuirass: { name: "Kirys konkwistadora", icon: "🛡️", category: "tool", stack: 1, guard: { slot: "body", blocks: 38, wear: 2, heavy: true }, purpose: "Hiszpańska stal sprzed wieków. Stoi tylko w fortach." },
+  morion: { name: "Hełm konkwistadora", icon: "🪖", category: "tool", stack: 1, guard: { slot: "head", blocks: 15, wear: 2, heavy: true }, purpose: "Hiszpański hełm z grzebieniem. Stoi tylko w fortach." },
+  sandals: { name: "Sandały z plecionki", icon: "🐾", category: "tool", stack: 1, guard: { slot: "feet", blocks: 2, wear: 8, snakes: 0.75 }, purpose: "Ukąszenia węży i pająków są trochę słabsze." },
+  hideBoots: { name: "Buty ze skóry", icon: "🐾", category: "tool", stack: 1, guard: { slot: "feet", blocks: 5, wear: 5, snakes: 0.4 }, purpose: "Węże i pająki prawie nie przegryzają ich skóry." },
   hideCap: { name: "Czapka ze skóry", icon: "🧢", category: "tool", stack: 1, guard: { slot: "head", blocks: 7, wear: 5 } },
   helmet: { name: "Hełm z blachy", icon: "🪖", category: "tool", stack: 1, guard: { slot: "head", blocks: 13, wear: 3, heavy: true } },
   coat: { name: "Płaszcz", icon: "🧥", category: "tool", stack: 1, purpose: "Burza cię nie rani, nawet pod gołym niebem." },

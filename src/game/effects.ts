@@ -1,6 +1,6 @@
 import { vessels, waters } from "./data/liquids";
 import type { PreyId, TrapId } from "./data/traps";
-import { armourSlots, protection } from "./armour";
+import { armourSlots, protection, biteLeft, pocketsOf } from "./armour";
 import type { PageId } from "./data/story";
 import type { NodeKind } from "./data/nodes";
 import type { MilestoneId } from "./data/milestones";
@@ -225,8 +225,10 @@ export function changeStat({ state }: TurnResult, stat: "health" | "hunger" | "t
 const WORN = 80;
 /** Na to pancerz nie pomaga. */
 const PIERCING: ReadonlySet<DamageCause> = new Set(["sea", "drowning", "worn", "storm", "hunger", "thirst"]);
+/** Kąsa po nogach, więc pomagają na to buty. */
+const LOW: ReadonlySet<DamageCause> = new Set(["snake", "viper", "spider"]);
 /** Ile z tej rany zostanie po uderzeniu w pancerz. */
-export const softened = (state: GameState, amount: number, cause: DamageCause) => (amount <= 0 || PIERCING.has(cause) || !state.worn ? amount : Math.max(1, Math.round(amount * (1 - protection(state) / 100))));
+export const softened = (state: GameState, amount: number, cause: DamageCause) => (amount <= 0 || PIERCING.has(cause) || !state.worn ? amount : Math.max(1, Math.round(amount * (1 - protection(state) / 100) * (LOW.has(cause) ? biteLeft(state) : 1))));
 
 /** Rana. Pancerz ją zmniejsza i sam się przy tym zużywa. */
 export function damage(turn: TurnResult, strength: number, cause: DamageCause): void {
@@ -282,20 +284,21 @@ export function roomIn(list: readonly InventorySlot[], slots: number, id: ItemId
 const packIn = (list: readonly InventorySlot[]) => list.reduce<ItemId | null>((best, { id }) => ((items[id].carry ?? 0) > (best ? items[best].carry! : 0) ? id : best), null);
 export const wornPack = (state: GameState) => packIn(state.inventory);
 /** Miejsca przy sobie i te już zajęte. Noszony plecak sam nie zajmuje miejsca. */
-const room = (list: readonly InventorySlot[]) => { const pack = packIn(list); return { slots: SLOTS.pockets + (pack ? items[pack].carry! : 0), used: slotsUsed(list) - (pack ? 1 : 0) }; };
-export const bagSlots = (state: GameState) => room(state.inventory).slots;
-export const bagUsed = (state: GameState) => room(state.inventory).used;
+const room = (list: readonly InventorySlot[], state: GameState) => { const pack = packIn(list); return { slots: SLOTS.pockets + pocketsOf(state) + (pack ? items[pack].carry! : 0), used: slotsUsed(list) - (pack ? 1 : 0) }; };
+export const bagSlots = (state: GameState) => room(state.inventory, state).slots;
+export const bagUsed = (state: GameState) => room(state.inventory, state).used;
 export function bagRoom(state: GameState, id: ItemId): number {
-  const { slots, used } = room(state.inventory), { heavy, carry = 0 } = items[id], pack = wornPack(state);
+  const { slots, used } = room(state.inventory, state), { heavy, carry = 0 } = items[id], pack = wornPack(state);
   if (heavy) return 0;
   // Większy plecak idzie od razu na plecy, a dotychczasowy trafia do niego.
-  if (carry > (pack ? items[pack].carry! : 0)) return used + (pack ? 1 : 0) <= SLOTS.pockets + carry ? 1 : 0;
+  if (carry > (pack ? items[pack].carry! : 0)) return used + (pack ? 1 : 0) <= SLOTS.pockets + pocketsOf(state) + carry ? 1 : 0;
   return roomIn(state.inventory, slots + (pack ? 1 : 0), id);
 }
 /** Czy można oddać tę rzecz: noszonego plecaka nie da się zdjąć, dopóki reszta nie zmieści się bez niego. */
-export function keepsBackpack({ inventory }: GameState, id: ItemId): boolean {
+export function keepsBackpack(state: GameState, id: ItemId): boolean {
+  const { inventory } = state;
   if (id !== packIn(inventory)) return true;
-  const index = inventory.findIndex((one) => one.id === id), left = inventory.filter((_, i) => i !== index), { slots, used } = room(left);
+  const index = inventory.findIndex((one) => one.id === id), left = inventory.filter((_, i) => i !== index), { slots, used } = room(left, state);
   return packIn(left) === id || used <= slots;
 }
 

@@ -62,7 +62,7 @@ export interface FieldView {
   /** Co gracz trzyma w ręce i czy to teraz świeci. */
   setHand(id: ItemId | null, lit: boolean): void;
   /** Pancerz widoczny na postaci. */
-  setArmour(body: ItemId | null, head: ItemId | null): void;
+  setArmour(body: ItemId | null, head: ItemId | null, feet: ItemId | null): void;
   /** Dokłada rzeczy z kolejnego heksu i chowa te już zebrane. */
   populate(items: readonly FieldItem[], gathered: readonly number[]): void;
   /** Przywraca rzeczy, które odrosły. */
@@ -450,7 +450,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       Object.assign(last, player);
     },
     setBackpack: (on) => castaway.carry(on),
-    setArmour: (body, head) => castaway.dress(body, head),
+    setArmour: (body, head, feet) => castaway.dress(body, head, feet),
     setHand(id, lit) {
       const now = `${id}${lit}`;
       if (now === inHand) return;

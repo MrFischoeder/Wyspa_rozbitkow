@@ -18,6 +18,8 @@ describe("stan narzędzi i broni", () => {
     for (const id of [...edged, ...Object.keys(mends)] as ItemId[]) expect(wearsOut(id), id).toBe(true);
     for (const id of ids.filter(wearsOut)) if (id !== "needle") expect(mends[id], id).toBeDefined();
     for (const [id, needs] of Object.entries(mends)) {
+      // Tych nie da się zrobić, tylko znaleźć.
+      if (["kevlar", "cuirass", "morion"].includes(id)) continue;
       const count = needsList(needs).reduce((sum, [, n]) => sum + n, 0), recipe = Object.values(recipes).find(({ result }) => result.kind === "item" && result.id === id)!;
       expect(count, id).toBeLessThan(needsList(recipe.requirements).reduce((sum, [, n]) => sum + n, 0));
     }

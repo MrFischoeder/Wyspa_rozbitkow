@@ -1,3 +1,4 @@
+import { createArmourStand, createVestCase } from "../models/armour";
 import { createSack } from "../models/packs";
 import { createCamp, createHeartSafe, createLetter, createOldBook, createReport, createSeismograph, createStationLog, createStoryCase, createTablet } from "../models/story";
 import { createCableDrum, createKeyStand, createNest } from "../models/machines";
@@ -60,6 +61,8 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   leafPlant: () => [{ near: createLeafPlant({ seed: 15 }), range: 90 }],
   stickPile: () => [{ near: createStickPile({ seed: 23 }), range: 80 }],
   fiberPlant: () => [{ near: createFiberPlant({ seed: 24 }), range: 90 }],
+  vestCase: () => [{ near: createVestCase(), range: 60 }],
+  armourStand: () => [{ near: createArmourStand(), range: 60 }],
   oldSack: () => [{ near: createSack(), range: 60 }],
   yuccaPlant: () => [{ near: createYucca({ seed: 27 }), range: 110 }],
   bambooClump: () => [{ near: createBamboo({ seed: 25 }), range: 170 }],

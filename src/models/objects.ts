@@ -1,3 +1,4 @@
+import { caps, shoes, vests } from "./armour";
 import { packs } from "./packs";
 import type { ItemId } from "../game/data/items";
 import { isCarcass } from "../game/data/carcasses";
@@ -222,7 +223,7 @@ export interface Castaway {
   /** Co postać trzyma: światło w lewej ręce albo broń w prawej. Zgaszona pochodnia nie ma płomienia. */
   hold(id: string | null, lit: boolean): void;
   /** Pancerz na tułowiu i głowie. Czego nie ma w modelach, tego nie widać. */
-  dress(chest: string | null, cap: string | null): void;
+  dress(chest: string | null, cap: string | null, feet: string | null): void;
   /** Plecak na plecach: który z `packs`. */
   carry(kind: string | null): void;
   /** Pień albo tusza w obu rękach. */
@@ -243,26 +244,6 @@ export interface Castaway {
   /** Koniec pracy: siekiera znika z ręki, a postać się prostuje. */
   relax(): void;
 }
-
-/** Osłona tułowia: płaszcz nad koszulą, naramienniki i to, czym różni się materiał. */
-const vest = (color: number, trim: number, extra: () => BufferGeometry[]) => () => [
-  part(new CylinderGeometry(0.29, 0.34, 0.6, 8), color, { at: [0, 1.07, 0] }),
-  part(new CylinderGeometry(0.345, 0.36, 0.08, 8), trim, { at: [0, 0.78, 0] }),
-  ...[-0.3, 0.3].map((x) => part(new IcosahedronGeometry(0.15, 0), trim, { at: [x, 1.36, 0], scale: [1, 0.6, 1.1] })),
-  ...extra(),
-];
-const vests = {
-  // Pasy kory związane liną.
-  barkArmor: vest(palette.trunk, palette.trunkDark, () => [0.92, 1.2].map((y) => part(new CylinderGeometry(0.335, 0.335, 0.05, 8), palette.thatch, { at: [0, y, 0] }))),
-  // Skóra ze szwem na środku i kołnierzem.
-  hideArmor: vest(palette.hide, palette.hideDark, () => [part(new BoxGeometry(0.05, 0.56, 0.05), palette.thatch, { at: [0, 1.07, 0.3] }), part(new CylinderGeometry(0.2, 0.27, 0.09, 8), palette.hideDark, { at: [0, 1.4, 0] })]),
-  // Napierśnik i plecy z blachy na nitach.
-  plateArmor: vest(palette.plate, palette.plateDark, () => [part(new BoxGeometry(0.42, 0.4, 0.1), palette.plate, { at: [0, 1.14, 0.28] }), ...[-0.16, 0.16].flatMap((x) => [1, 1.28].map((y) => part(new IcosahedronGeometry(0.03, 0), palette.plateDark, { at: [x, y, 0.34] })))]),
-};
-const caps = {
-  hideCap: () => [part(new IcosahedronGeometry(0.31, 1), palette.hide, { at: [0, 1.72, -0.02], scale: [1, 0.72, 1.02] }), part(new CylinderGeometry(0.31, 0.32, 0.08, 8), palette.hideDark, { at: [0, 1.7, -0.01] }), ...[-0.27, 0.27].map((x) => part(new BoxGeometry(0.06, 0.22, 0.16), palette.hideDark, { at: [x, 1.6, -0.02] }))],
-  helmet: () => [part(new IcosahedronGeometry(0.33, 1), palette.plate, { at: [0, 1.74, -0.02], scale: [1, 0.82, 1.05] }), part(new CylinderGeometry(0.36, 0.4, 0.06, 8), palette.plateDark, { at: [0, 1.7, 0] }), part(new BoxGeometry(0.05, 0.12, 0.5), palette.plateDark, { at: [0, 1.98, -0.02] })],
-};
 
 /** Prosta figurka. Jej ręce, nogi i tułów opisują każdą pozę, a model z Meshy (`skin.ts`) je naśladuje. */
 export function createCastaway(): Castaway {
@@ -359,6 +340,8 @@ export function createCastaway(): Castaway {
   let act: ((going: number, hurry: number) => Move | null) | null = null;
   const bearing = (going: number, hurry: number) => { const id = lugging ? null : armed?.id ?? held; return lugging ? LUGGING : id ? carrying(id, going, hurry) : null; };
   let skin: Skin | null = null, stride: number | null = null, idle: readonly number[] = [0, 0], worn: { chest: string | null; cap: string | null } = { chest: null, cap: null };
+  /** Buty widać tylko na modelu, bo figurka nie ma stóp. */
+  const boots = [0, 1].map(() => { const boot = mesh(new BufferGeometry()); boot.visible = false; return boot; });
   const kit = mesh(new BufferGeometry()), topper = mesh(new BufferGeometry());
   /** Pancerz i plecak na modelu. Figurka jest krótsza i szersza od niego. */
   const outfit = () => {
@@ -399,6 +382,7 @@ export function createCastaway(): Castaway {
         flipper.geometry = part(new BoxGeometry(0.2, 0.04, 0.5), palette.fins, { at: [i ? 0.15 : -0.15, 0.04, 0.3] });
         skin!.feet[i]!.add(flipper);
       });
+      boots.forEach((boot, i) => skin!.feet[i]!.add(boot));
       log.position.y = 1.1;
       outfit();
       swap();
@@ -409,9 +393,15 @@ export function createCastaway(): Castaway {
       if (inside) return;
       skin.follow({ stride, crouched, afloat: wet, swinging: arms.map((arm, i) => Math.abs(arm.rotation.x - idle[i]!) < 1e-6 && arm.rotation.z === 0), move: act, legs: wet ? paddling : undefined, still }, dt);
     },
-    dress(chest, cap) {
-      if (dressed === `${chest} ${cap}`) return;
-      dressed = `${chest} ${cap}`;
+    dress(chest, cap, feet) {
+      if (dressed === `${chest} ${cap} ${feet}`) return;
+      dressed = `${chest} ${cap} ${feet}`;
+      boots.forEach((boot, i) => {
+        boot.visible = feet !== null && feet in shoes;
+        if (!boot.visible) return;
+        boot.geometry.dispose();
+        boot.geometry = merge(shoes[feet as keyof typeof shoes](i ? 1 : -1));
+      });
       const full = torso.geometry === loaded;
       for (const old of [plain, loaded, hat.geometry]) old.dispose();
       plate = chest !== null && chest in vests ? vests[chest as keyof typeof vests] : null;

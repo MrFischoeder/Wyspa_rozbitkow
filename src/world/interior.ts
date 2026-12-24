@@ -488,6 +488,14 @@ function arrange(interior: Interior): FieldItem[] {
     const rolled = possible.map((cell) => ({ cell, roll: tale() })).sort((a, b) => Number(b.cell.exits === 1) - Number(a.cell.exits === 1) || a.roll - b.roll), place = [2.4, 1.9, 1.4].flatMap((gap) => rolled.find(({ cell }) => free(cell, gap)) ?? [])[0];
     if (place) items.push({ id: items.length, kind: thing, ...center(place.cell), y: low ? FLOOR - interior.basement!.drop : FLOOR, scale: 1, turn: tale() * Math.PI * 2, tint: tale(), radius: 0.4 });
   }
+  // Pancerze: kamizelka kuloodporna na dolnym poziomie bunkra, a zbroja konkwistadora w głębi fortu.
+  const relic: NodeKind | null = kind === "bunker" ? "vestCase" : kind === "fort" ? "armourStand" : null;
+  if (relic) {
+    const low = interior.basement, dice = createRng(interior.seed * 37 + 11), empty = (gap: number) => (cell: Cell) => { const p = center(cell); return items.every((o) => Math.hypot(o.x - p.x, o.z - p.z) > gap); };
+    const possible: readonly Cell[] = low ? low.cells.filter(({ i }) => i < -3) : cells.filter((cell) => cell.depth >= 4 * TILE), free = [2.4, 1.9, 1.4].map((gap) => possible.filter(empty(gap))).find((list) => list.length) ?? [];
+    const cell = free[Math.floor(dice() * free.length)];
+    if (cell) items.push({ id: items.length, kind: relic, ...center(cell), y: low ? FLOOR - low.drop : FLOOR, scale: 1, turn: dice() * Math.PI * 2, tint: dice(), radius: 0.45 });
+  }
   return items;
 }
 

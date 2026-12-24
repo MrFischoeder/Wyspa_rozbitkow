@@ -1,3 +1,4 @@
+import { isStormProof } from "./armour";
 import { ageHides, dryHides, rotCarcasses } from "./rot";
 import { CELLAR, CLOCK, COLLECTOR, GRANARY, SEA } from "./data/balance";
 import { animals, nightAnimals, PROTECTION, type AnimalId } from "./data/animals";
@@ -127,7 +128,7 @@ function regrow(turn: TurnResult): void {
 function dawn(turn: TurnResult): void {
   const next = turn.state;
   // Pod skałą i w ruinach burza nie grozi, a pod wodą jej nie czuć.
-  if (next.site === null && !next.dive && !isSheltered(next) && countItem(next, "coat") === 0) damage(turn, weathers[next.weather].nightDamageWithoutShelter, "storm");
+  if (next.site === null && !next.dive && !isSheltered(next) && countItem(next, "coat") === 0 && !isStormProof(next)) damage(turn, weathers[next.weather].nightDamageWithoutShelter, "storm");
   // Kotwica trzyma, więc nocna burza uszkadza łódź, ale jej nie zatapia.
   const boat = next.sailing === null ? undefined : next.boats[next.sailing];
   if (boat && next.weather === "storm") boat.hull = Math.max(1, boat.hull - SEA.stormNight);

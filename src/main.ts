@@ -604,7 +604,7 @@ function start(): void {
       hud.say("Nie udało się zapisać gry. Po zamknięciu strony zacznie się od nowa.");
     }
     view.setBackpack(wornPack(state));
-    view.setArmour(state.worn?.body?.id ?? null, state.worn?.head?.id ?? null);
+    view.setArmour(state.worn?.body?.id ?? null, state.worn?.head?.id ?? null, state.worn?.feet?.id ?? null);
     view.setTime(state.minute, state.day);
     view.setWeather(state.weather, houseCover(state) !== null);
     view.setHand(state.hand, !dozing && (state.site !== null || isNight(state)) && hasLight(state));
