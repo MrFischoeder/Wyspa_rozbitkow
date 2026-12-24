@@ -8,6 +8,7 @@ import { giftsOf, isFriend } from "../game/tribe";
 import { armourSlots, isArmour, isHeavy, protection } from "../game/armour";
 import { conditionOf, honeProblem, mendNeeds, mendProblem, wearsOut, worthMending } from "../game/upkeep";
 import { chapters, pageIds, pages, type ChapterId } from "../game/data/story";
+import { goalsOf, nextGoal } from "../game/goals";
 import { readPage } from "../game/journal";
 import { items, type ArmourSlot, type ItemId } from "../game/data/items";
 import { buildings, recipes, type Recipe, type RecipeId } from "../game/data/recipes";
@@ -522,7 +523,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   const drawBag = (s: GameState) => {
     drawHand(s);
     drawWorn(s);
-    body.append(row("📖", "Księga receptur", "Narzędzia, materiały, obóz i jedzenie.", [], [button("book", "Otwórz", () => show("craft"))]), row("🔨", "Siatka craftingu", "Ułóż narzędzia i przedmioty, a powstanie nowa rzecz.", [], [button("bench", "Układaj", () => { hint = null; show("grid"); })]), row("📻", "Ratunek przez radio", "Zbuduj zasilanie, maszt i radiostację, a wezwiesz pomoc.", rescueNeeds(s), [button("rescue", "Otwórz", () => show("radio"))]), row("📜", "Dziennik", s.journal.length ? `Strony: ${s.journal.length} z ${pageIds.length}.${s.heart === "carried" ? " Masz przy sobie Serce Góry." : ""}` : "Tu trafią zapiski tych, którzy byli na wyspach przed tobą.", [], [button("journal", "Otwórz", () => show("journal"))]));
+    body.append(row("📖", "Księga receptur", "Narzędzia, materiały, obóz i jedzenie.", [], [button("book", "Otwórz", () => show("craft"))]), row("🔨", "Siatka craftingu", "Ułóż narzędzia i przedmioty, a powstanie nowa rzecz.", [], [button("bench", "Układaj", () => { hint = null; show("grid"); })]), row("📻", "Ratunek przez radio", "Zbuduj zasilanie, maszt i radiostację, a wezwiesz pomoc.", rescueNeeds(s), [button("rescue", "Otwórz", () => show("radio"))]), row("📜", "Dziennik", `${nextGoal(s) ? `Następny cel: ${nextGoal(s)!.text} ` : ""}Znalezione strony: ${s.journal.length} z ${pageIds.length}.${s.heart === "carried" ? " Masz przy sobie Serce Góry." : ""}`, [], [button("journal", "Otwórz", () => show("journal"))]));
     drawStores(s);
     if (s.inventory.length === 0) body.append(make("p", "lead", "Nic nie masz przy sobie."));
     s.inventory.forEach((slot, index) => {
@@ -622,7 +623,11 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   const purse = (s: GameState) => `Masz ${countItem(s, "gold")} 🪙 i ${countItem(s, "pearl")} ⚪. Perła jest warta ${MARKET.pearl} monet.`;
   /** Dziennik: strony według ludzi, którzy byli tu przed graczem. Czego nie umie przeczytać, widzi jako znaki albo po hiszpańsku. */
   const drawJournal = (s: GameState) => {
-    body.append(make("p", "lead", s.journal.length ? `Znalezione strony: ${s.journal.length} z ${pageIds.length}.` : "Na razie pusty. Ślady tych, którzy byli tu wcześniej, leżą na plażach, w świątyniach, w fortach, w bunkrach i pod wulkanem."));
+    // Najpierw to, co zostało do zrobienia. Ukończone cele idą na koniec.
+    const all = goalsOf(s), left = all.filter(({ done }) => !done), past = all.filter(({ done }) => done);
+    body.append(make("h3", "", `🎯 Cele ${past.length}/${all.length}`), ...left.map(({ icon, text, how }, i) => row(icon, i === 0 ? `Teraz: ${text.toLowerCase()}` : text, how, [], [])));
+    if (past.length) body.append(make("div", "needs", ...past.map(({ text }) => make("span", "need ok", `✅ ${text}`))));
+    body.append(make("h3", "", "📜 Zapiski"), make("p", "lead", s.journal.length ? `Znalezione strony: ${s.journal.length} z ${pageIds.length}.` : "Na razie pusto. Ślady tych, którzy byli tu wcześniej, leżą na plażach, w świątyniach, w fortach, w bunkrach i pod wulkanem."));
     if (s.heart) body.append(row("❤️‍🔥", "Serce Góry", s.heart === "carried" ? "Masz je przy sobie. Zanieś je na brzeg krateru na Wyspie Ognia i oddaj górze." : "Oddane górze. Zmarli odpoczywają.", [], []));
     for (const id of Object.keys(chapters) as ChapterId[]) {
       const found = pageIds.filter((page) => pages[page].chapter === id && s.journal.includes(page));

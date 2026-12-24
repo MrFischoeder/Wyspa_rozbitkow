@@ -99,6 +99,7 @@ import { raftSheets } from "./ui/raftSheet";
 import type { SiteProblem } from "./world/home";
 import { clearRuins } from "./world/relocate";
 import { beforeDoor, doorwaysOf, goesIn, goesOut, interiorBelow, moveBelow } from "./world/doors";
+import { nextGoal } from "./game/goals";
 import { rollLayout } from "./game/layout";
 import { createLand, depthInZone, VOLCANO, WADE_DEPTH } from "./world/field";
 import { hulkName, isHulk, isStranded } from "./game/data/hulks";
@@ -606,6 +607,7 @@ function start(): void {
       const text = describe(event);
       if (text) hud.say(text);
       if (event.type === "damaged") hud.flash();
+      if (event.type === "milestoneReached") { const goal = nextGoal(state); if (goal) hud.say(`🎯 Następny cel w dzienniku: ${goal.text}`); }
       if (event.type === "tremor" || event.type === "eruptionStarted") view.quake(event.type === "tremor" ? 0.8 : 1);
       if (event.type === "houseStruck") {
         // Gdy gracz to widzi, dach znika dopiero wtedy, gdy kamień doleci.
@@ -1401,7 +1403,7 @@ function start(): void {
     takeOff: (slot) => { if (!busy) apply(takeArmour(state, slot)); },
     newGame: restart,
   });
-  element("bag-open").addEventListener("click", () => { if (!busy) { explained = true; panel.open("bag"); } });
+  element("bag-open").addEventListener("click", () => { if (!busy) panel.open("bag"); });
 
   /** Przejście przez drzwi podziemi. To ta sama mapa, więc postać po prostu idzie dalej, a zmienia się tylko to, co jest wokół niej. */
   function crossDoor(): void {
@@ -2201,8 +2203,27 @@ function start(): void {
   goFullscreen(hud.say);
   let hint = touch ? "Lewy kciuk: chodzenie. Przeciągnij po prawej stronie, żeby się rozejrzeć." : "WASD: chodzenie. Mysz: rozglądanie. E: akcja. V: widok.";
 
-  const goal = "Zbieraj patyki, włókna i kamienie. W plecaku jest księga receptur: zrobisz z nich nóż i siekierę, a potem obóz i tratwę. Napraw radio, postaw maszt i zasilanie, a wezwiesz ratunek.";
-  let explained = state.stats.itemsCrafted > 0;
+  // Sterowanie i pierwszy cel widać tylko chwilę, na samym początku gry. Potem cele czekają w dzienniku.
+  const HINTS = { controls: 15, goal: 12 }, toGoals = element<HTMLButtonElement>("to-goals");
+  let explained = saved !== null || testing, hinted = 0, told = false;
+  const endHint = () => { explained = true; hint = ""; toGoals.hidden = true; };
+  if (explained) hint = "";
+  toGoals.addEventListener("click", () => { if (busy) return; endHint(); panel.open("journal"); });
+  /** Najpierw sterowanie, dopóki gracz nie zrobi kilku kroków, a potem pierwszy cel. */
+  const stepHint = (dt: number, went: boolean) => {
+    if (explained) return;
+    hinted += dt;
+    if (!told && (went || hinted > HINTS.controls)) {
+      const goal = nextGoal(state);
+      told = true;
+      hinted = 0;
+      hint = goal ? `🎯 ${goal.text} ${goal.how}` : "";
+      toGoals.hidden = false;
+    } else if (told && hinted > HINTS.goal) {
+      endHint();
+      hud.say("📜 Cele są zapisane: Plecak, a w nim Dziennik.");
+    }
+  };
 
   /** Nastrój osady, gdy gracz w niej jest. */
   const atVillage = (): string | null => {
@@ -2607,7 +2628,7 @@ function start(): void {
     }
     const moved = voyage || under ? 0 : Math.min(WALK_SPEED * (sprinting ? RUN.pace : 1) * dt, Math.hypot(player.x - from.x, player.z - from.z));
     walked += moved;
-    if (walked > 12) hint = explained ? "" : goal;
+    if (free && !busy) stepHint(dt, walked > 12);
     if (moved > 0 && !ride) state = { ...state, position: player };
     if (free && world.field.place !== "dive" && !voyage) {
       // Mały zapas, żeby na samej granicy głębokiej wody nic nie migało.

@@ -44,6 +44,8 @@ h1 { font-size: 1.5rem; line-height: 1.1; }
 @keyframes drift { 0% { opacity: 0; transform: translateY(12px); } 8%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-10px); } }
 @media (prefers-reduced-motion: reduce) { #log p { animation: none; } }
 #messages #notice:empty { display: none; }
+#to-goals { min-height: 44px; padding: 0 18px; pointer-events: auto; background: var(--plank) center / 100% 100%; color: var(--cream); font-family: var(--brush); font-size: 1.15rem; text-shadow: var(--hang); }
+:is(.cinematic, .asleep, .placing, .waking) #to-goals { display: none; }
 #log { display: contents; }
 
 /* Joystick: wygięta gałąź ze sznurem, a w niej plaster pnia. */

@@ -1825,6 +1825,16 @@ test("nowa gra pyta o postać i zasadę śmierci, a rozbitek budzi się na plaż
   await expect(page.locator("#bag-open")).toBeVisible();
   await expect(page.locator("#eyes")).toBeHidden({ timeout: 30_000 });
   expect(await kept()).toMatchObject({ heirs: 0, look: "curly" });
+  // Pierwszy cel widać krótko, a przycisk prowadzi do dziennika, w którym cele zostają.
+  await expect(page.locator("#notice")).toContainText("Zrób nóż", { timeout: 60_000 });
+  await page.screenshot({ path: `test-results/cel-${info.project.name}.png` });
+  await page.locator("#to-goals").click();
+  await expect(page.locator("#panel-body")).toContainText("Teraz: zrób nóż.");
+  await expect(page.locator("#panel-body")).toContainText("Wezwij pomoc przez radio.");
+  await page.screenshot({ path: `test-results/cele-${info.project.name}.png` });
+  await page.locator("#panel-close").click();
+  await expect(page.locator("#to-goals")).toBeHidden();
+  await expect(page.locator("#notice")).not.toContainText("nóż");
   // Po odświeżeniu nikt już o nic nie pyta.
   await page.reload();
   await expect(page.locator("#log")).toContainText("Wracasz do gry", { timeout: 45_000 });
