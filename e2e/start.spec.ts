@@ -1199,7 +1199,10 @@ test("wpław też można zanurkować i wypłynąć kawałek dalej", async ({ pag
   // Na wolnym komputerze jedna klatka może zanieść nurka głębiej, a stamtąd nie ma skrótu na powierzchnię.
   // Nurek może jeszcze opadać, więc głębokość i przycisk sprawdza się razem, aż będą z tej samej chwili.
   await expect(async () => {
-    if ((await depth(page)) >= -DIVE.boarding) await expect(action).toContainText("Wynurz się", { timeout: 500 });
+    // Głębokość jest zaokrąglona do 10 cm, więc na samej granicy przycisk może być albo nie.
+    const over = (await depth(page)) + DIVE.boarding;
+    if (Math.abs(over) < 0.09) return;
+    if (over > 0) await expect(action).toContainText("Wynurz się", { timeout: 500 });
     else await expect(action).toBeHidden({ timeout: 500 });
   }).toPass({ timeout: 15_000 });
   await expect(page.locator("#notice")).not.toContainText("tratwa");
