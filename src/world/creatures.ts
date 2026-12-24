@@ -319,10 +319,13 @@ export function spawnLand(land: Land, zone: number): Spawn[] {
   }
   // Mieszkańcy osady, na końcu listy.
   const village = field.stations.find((ruin) => ruin.kind === "village");
-  if (village) people.forEach(({ kind }, person) => { const bed = bedOf(person); spawns.push({ id: spawns.length, kind, zone, person, ...village.toWorld(bed.x, bed.z) }); });
+  const settle = (young: boolean) => { if (village) people.forEach(({ kind }, person) => { if (Boolean(creatures[kind].child) !== young) return; const bed = bedOf(person); spawns.push({ id: spawns.length, kind, zone, person, ...village.toWorld(bed.x, bed.z) }); }); };
+  settle(false);
   if (village) captives.forEach(({ kind }, captive) => { const at = penSpot(captive); spawns.push({ id: spawns.length, kind, zone, captive, ...village.toWorld(at.x, at.z) }); });
   // Żmije doszły później, więc są na samym końcu, żeby inne stworzenia zachowały numery.
   if (!field.wrecked && !village) for (let n = 0; n < (VIPERS[biome] ?? 0); n++) group("viper", 1, [18, 1000]);
+  // Dzieci też doszły później.
+  settle(true);
   return spawns;
 }
 

@@ -1466,7 +1466,7 @@ function start(): void {
     if (under) return under.diver.prey(performance.now() / 1000).map((o) => ({ x: o.x, y: o.y, z: o.z, r: o.kind === "shark" ? 1.2 : 0.75, hazard: { id: o.id, kind: o.kind } }));
     const land = state.swimming ? [] : herd?.near() ?? [], sea = world.field.place === "land" ? seaLife.near() : [];
     const nuts = world.field.place === "land" && !state.swimming ? settled.get(state.zone)?.nuts ?? [] : [];
-    return [...nuts.flatMap((nut): Prey[] => (distanceTo(nut) < 40 ? [{ x: nut.x, y: nut.y, z: nut.z, r: 0.5, nut }] : [])), ...[...land, ...sea].filter(({ spawn, mood, hidden }) => (creatures[spawn.kind].threat || creatures[spawn.kind].folk && !hidden && spawn.base === undefined && spawn.runner === undefined) && mood !== "dead").map((animal) => {
+    return [...nuts.flatMap((nut): Prey[] => (distanceTo(nut) < 40 ? [{ x: nut.x, y: nut.y, z: nut.z, r: 0.5, nut }] : [])), ...[...land, ...sea].filter(({ spawn, mood, hidden }) => (creatures[spawn.kind].threat || creatures[spawn.kind].folk && !creatures[spawn.kind].child && !hidden && spawn.base === undefined && spawn.runner === undefined) && mood !== "dead").map((animal) => {
       const [up, r] = bodyOf(animal.spawn.kind);
       return { x: animal.x, y: animal.y ?? world.walker.footing(animal) + animal.lift + up, z: animal.z, r, animal };
     })];
@@ -1705,7 +1705,7 @@ function start(): void {
   action.addEventListener("pointerup", () => {
     if (aiming) { finger = null; spent = performance.now() + 350; return release(); }
     // Mieszkańca osady nie da się uderzyć przypadkiem: trzeba mieć broń w ręce i przytrzymać przycisk.
-    const victim = foe ?? (isArmed(state) && !neighbour()?.spawn.base ? neighbour() : null);
+    const local = neighbour(), victim = foe ?? (isArmed(state) && local && !local.spawn.base && !creatures[local.spawn.kind].child ? local : null);
     if (!charged() || !victim || busy) return;
     spent = performance.now() + 350;
     fight(victim, true);

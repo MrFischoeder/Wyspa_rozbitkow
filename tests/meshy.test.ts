@@ -6,6 +6,7 @@ import { createFallenPalm, createFarPalm, createGrass, createSprig, createPalm, 
 import { createBoulder, createFarRock, createFarSpire, createLump, createRock, createSpire, createStone } from "../src/models/objects";
 import { createCrawlingSnake, createHangingSnake, createSnake, SNAKE_HANGS } from "../src/models/snakes";
 import { worldOf } from "./world";
+import { createPerson } from "../src/models/people";
 import { lumpsOf, MEADOW, sprigsOf } from "../src/world/boughs";
 import { PALMS } from "../src/world/finds";
 
@@ -13,17 +14,17 @@ const ids = Object.keys(meshyData) as MeshyId[];
 
 it.each(ids)("%s: model z Meshy jest mały, pokolorowany i bez błędnych liczb", (id) => {
   const geometry = meshy(id), position = geometry.getAttribute("position"), color = geometry.getAttribute("color");
-  expect(trianglesOf(id)).toBeLessThanOrEqual(400);
-  expect(meshyData[id].length).toBeLessThan(8000);
+  expect(trianglesOf(id)).toBeLessThanOrEqual(id.endsWith("Body") ? 800 : 400);
+  expect(meshyData[id].length).toBeLessThan(id.endsWith("Body") ? 14_000 : 8000);
   expect(position.count).toBe(trianglesOf(id) * 3);
   expect(color.count).toBe(position.count);
   for (const attribute of [position, color, geometry.getAttribute("normal")]) expect([...attribute.array].every(Number.isFinite)).toBe(true);
   geometry.computeBoundingBox();
   const size = geometry.boundingBox!.getSize(new Vector3());
-  // Jeden wybrany wymiar ma długość 1, a pozostałe są podobne albo mniejsze.
+  // Jeden wybrany wymiar ma długość 1, a pozostałe są podobne albo mniejsze. Ludzie i ich włócznia są od razu w metrach.
   const longest = Math.max(size.x, size.y, size.z);
   expect(longest).toBeGreaterThan(0.95);
-  expect(longest).toBeLessThan(1.2);
+  expect(longest).toBeLessThan(id.endsWith("Body") || id === "longSpear" ? 2.35 : 1.2);
 });
 it("palmy mieszczą się w budżecie, a pień kończy się tam, gdzie wiszą kokosy", () => {
   const triangles = (one: ReturnType<typeof createPalm>) => one.getAttribute("position").count / 3;
@@ -80,4 +81,20 @@ it("węże są lekkie, a wiszące zwisają na wysokości twarzy z prawdziwych dr
   const items = worldOf(7).itemsOf(1), hung = items.filter((o) => o.kind === "treeSnake");
   expect(hung.length).toBeGreaterThan(5);
   for (const one of hung) expect(items.some((o) => o.kind === "tree" && Math.hypot(o.x - one.x, o.z - one.z) < 2.6)).toBe(true);
+});
+
+it("ludzie mają opuszczone ręce, twarz i broń, a przy chodzeniu ruszają się im ręce i nogi", () => {
+  for (const look of ["chief", "guard", "woman", "villager", "child", "worker", "workerWoman", "hunter", "brute"] as const) {
+    const person = createPerson(look), limb = person.getAttribute("limb"), swings = [...Array(limb.count).keys()].map((i) => limb.getZ(i));
+    expect(person.getAttribute("position").count / 3, look).toBeLessThanOrEqual(920);
+    expect(limb.count).toBe(person.getAttribute("position").count);
+    expect(Math.max(...swings), look).toBeGreaterThan(0.4);
+    expect(Math.min(...swings), look).toBeLessThan(-0.4);
+    person.computeBoundingBox();
+    const { min, max } = person.boundingBox!;
+    expect(min.y, look).toBeGreaterThan(-0.05);
+    expect(min.y, look).toBeLessThan(0.08);
+    expect(max.x - min.x, look).toBeLessThan(1.35);
+    expect([...person.getAttribute("position").array].every(Number.isFinite), look).toBe(true);
+  }
 });

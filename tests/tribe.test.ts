@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { craft } from "../src/game/actions";
 import { amends, gifts, lines, people, TRIBE, VILLAGE_ZONE } from "../src/game/data/tribe";
 import { items, type ItemId } from "../src/game/data/items";
+import { creatures } from "../src/game/data/creatures";
 import { hitCreature, hurtOf } from "../src/game/fight";
 import { placeHouse } from "../src/game/house";
 import { placeIslands } from "../src/game/data/zones";
@@ -59,6 +60,11 @@ describe("zaufanie osady", () => {
     const guard = { ...beast, kind: "warrior" as const };
     expect(hurtOf(hitCreature(before, guard).state, guard)).toBeGreaterThan(0);
   });
+  it("ma dzieci, których nie da się uderzyć ani trafić", () => {
+    const before = visit({ tribe: known }), child = { id: 60, kind: "villageChild" as const, zone: VILLAGE_ZONE };
+    expect(creatures.villageChild.threat).toBeUndefined();
+    expect(rejection(hitCreature(before, child))).toBe("alreadyGathered");
+  });
   it("godzi się dopiero za drogie dary i od zera", () => {
     const angry = { trust: 0, met: true, angry: true };
     expect(rejection(apologize(visit({ tribe: angry, inventory: bag(["pearl", 3]) })))).toBe("missingItem");
@@ -111,6 +117,12 @@ describe("osada na wyspie", () => {
     }
   });
 
+  it("dzieci są na końcu listy, żeby nikt nie zmienił numeru", () => {
+    // Doszły później, więc w starych zapisach nikt inny nie zmienił numeru.
+    const born = spawnLand(settle(7).land, VILLAGE_ZONE);
+    expect(born.slice(-2).map(({ kind }) => kind)).toEqual(["villageChild", "villageChild"]);
+    expect(born.map(({ id }) => id)).toEqual(born.map((_, i) => i));
+  });
   it("prowadzi wszystkich przez cały dzień, a nikt nie przechodzi przez ściany", () => {
     const home = settle(7), { land, village, folk } = home, all = spawnLand(land, VILLAGE_ZONE).filter(({ person }) => person !== undefined).map(wake);
     expect(all).toHaveLength(people.length);

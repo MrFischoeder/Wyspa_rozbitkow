@@ -13,7 +13,7 @@ export type CreatureId =
   // Morze: rekin poluje na pływających wpław, reszta jest niegroźna.
   | "reefShark" | "dolphin" | "manta" | "seaTurtle"
   // Tubylcy z osady. Kto nie ma `threat`, ten nie walczy, tylko się chowa.
-  | "villager" | "villagerWoman" | "warrior" | "chief"
+  | "villager" | "villagerWoman" | "villageChild" | "worker" | "workerWoman" | "warrior" | "chief"
   // Kanibale z długich łodzi. Pojawiają się tylko podczas najazdu (`raid.ts`).
   | "cannibal" | "cannibalBrute"
   // Pełzający wąż. Zwinięte i wiszące na drzewach to zagrożenia z `hazards.ts`.
@@ -60,6 +60,8 @@ export interface Creature {
   swims?: true;
   /** Człowiek z osady, a nie zwierzę. Rozmawia, a nie ucieka (`tribe.ts`). */
   folk?: true;
+  /** Dziecko. Nie da się go uderzyć ani w nie wycelować. */
+  child?: true;
   /** Brak oznacza stworzenie bezpieczne dla gracza. */
   threat?: Threat;
 }
@@ -86,6 +88,9 @@ export const creatures: Record<CreatureId, Creature> = {
   seaTurtle: { name: "Żółw morski", icon: "🐢", pace: 0.8, swims: true },
   villager: { name: "Mieszkaniec osady", icon: "🧑🏽", pace: 1.1, folk: true },
   villagerWoman: { name: "Mieszkanka osady", icon: "👩🏽", pace: 1.1, folk: true },
+  villageChild: { name: "Dziecko z osady", icon: "🧑🏽", pace: 1.4, folk: true, child: true },
+  worker: { name: "Pracownik z bazy", icon: "🧑🏽", pace: 1.1, folk: true },
+  workerWoman: { name: "Pracowniczka z bazy", icon: "👩🏽", pace: 1.1, folk: true },
   warrior: { name: "Wojownik z osady", icon: "🛡️", pace: 1.2, folk: true, threat: { health: 100, minDamage: 11, maxDamage: 19, sight: 24, view: 3.2, hearing: 14, habit: "Zostawia w spokoju każdego, kto nie krzywdzi osady.", chase: 4.4, stamina: 12, reach: 2.6, message: "Wojownik pchnął cię włócznią!", loot: [], returnDays: 3 } },
   chief: { name: "Wódz osady", icon: "👑", pace: 0.9, folk: true },
   cannibal: { name: "Kanibal z oszczepami", icon: "🏹", pace: 1.6, threat: { health: 50, minDamage: 7, maxDamage: 12, sight: 40, view: 2.6, hearing: 25, habit: "Rzuca zza osłony i co chwilę ją zmienia. Traf go, gdy się wychyli albo przebiega.", chase: 4.3, stamina: 7, reach: 2, message: "Kanibal cię zranił!", loot: [{ id: "gold", chance: 45 }, { id: "rope", chance: 25 }], returnDays: 1 } },

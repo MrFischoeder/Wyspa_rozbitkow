@@ -36,7 +36,7 @@ h1 { font-size: 1.5rem; line-height: 1.1; }
 #debug { position: fixed; right: var(--edge); top: calc(var(--top) + 200px); pointer-events: none;
   font-size: 0.72rem; color: #fff; background: rgb(20 9 2 / 0.8); padding: 6px 9px; border-radius: 6px; text-align: right; }
 
-#messages { position: fixed; left: 50%; top: max(31%, var(--top) + 246px); transform: translateX(-50%); width: min(420px, 100% - 40px); pointer-events: none;
+#messages { position: fixed; left: 50%; top: max(31%, var(--top) + 292px); transform: translateX(-50%); width: min(420px, 100% - 40px); pointer-events: none;
   display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
 #messages p { font-size: 1.25rem; line-height: 1.2; text-wrap: balance; }
 #messages #notice { font-size: 1.1rem; }

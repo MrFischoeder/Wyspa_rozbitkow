@@ -107,7 +107,7 @@ export function createCrew(walker: Walker, dry: (p: Point) => boolean): Crew {
       const heart = granaryOf(state);
       if (!heart || known === nameOf(heart)) return [];
       known = nameOf(heart);
-      return captives.map(({ kind }, who) => ({ id: 900 + who, kind, zone: heart.zone, captive: who, base: known, x: heart.x, z: heart.z }));
+      return captives.map(({ kind }, who) => ({ id: 900 + who, kind: kind === "villager" ? "worker" : "workerWoman", zone: heart.zone, captive: who, base: known, x: heart.x, z: heart.z }));
     },
     guide(one, dt, state, player) {
       const heart = granaryOf(state), worker = present(state).find(({ who }) => who === one.spawn.captive);

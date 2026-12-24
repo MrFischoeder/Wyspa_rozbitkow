@@ -63,6 +63,9 @@ Paski i łuski giną przy upraszczaniu siatki. Dlatego według projektu z Meshy 
 - Lud jest zmyślony, więc nie kopiuj prawdziwych plemion. Dzieci są zawsze w pełni ubrane i nigdy nie walczą.
 - Znaki rozpoznawcze: osada ma morski kolor (teal), nasi pracownicy czerwoną spódnicę i opaskę, a kanibale czaszki, kości, czerń i biel.
 
+- **W grze** (`src/models/people.ts`): model zamawiaj z rozłożonymi rękami („a-pose”) i bez broni. Kod opuszcza ręce, daje broń i dokłada oczy, brwi i usta, bo przy upraszczaniu giną.
+- Wzrost: wódz 2,1 m z piórami, strażnik 1,98, kobieta 1,7, dziecko 1,25, robotnik 1,8, kanibal z włócznią 1,95, kanibal z maczugą 2,1.
+
 Postać rozbitka to jedyny model na szkielecie i z teksturą. Jego limity są w `SKIN` w `src/models/skin.ts`.
 
 ## 5. Limity
@@ -76,6 +79,8 @@ Postać rozbitka to jedyny model na szkielecie i z teksturą. Jego limity są w 
 | Narzędzie w ręce | 110 |
 | Wąż i inne małe stworzenie | 200 |
 | Palma z bliska | 260 |
+| Człowiek (bez broni) | 800 |
+| Kunsztowna włócznia | 130 |
 | Drzewo widziane z daleka | 20, a na horyzoncie 12 |
 
 - Cała scena: do 150 tys. trójkątów i 100 draw calls na każdym heksie. Mierz po każdej zmianie, bo rzeczy na horyzoncie są tysiące i nawet kilka trójkątów więcej robi dużą różnicę.

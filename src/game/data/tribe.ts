@@ -11,8 +11,8 @@ export const TRIBE_ISLAND = 6;
 /** Na wyspie tubylców nie wolno niczego budować. */
 export const isTribal = (zone: number) => zoneAt(zone).island === TRIBE_ISLAND;
 
-export type FolkKind = Extract<CreatureId, "villager" | "villagerWoman" | "warrior" | "chief">;
-export type Role = "chief" | "warrior" | "cook" | "fisher" | "weaver" | "gardener" | "woodcutter" | "sexton";
+export type FolkKind = Extract<CreatureId, "villager" | "villagerWoman" | "villageChild" | "warrior" | "chief">;
+export type Role = "chief" | "warrior" | "cook" | "fisher" | "weaver" | "gardener" | "woodcutter" | "sexton" | "child";
 export interface Person { name: string; kind: FolkKind; role: Role; /** Numer chaty. */ hut: number }
 
 /** Mieszkańcy. Numery są w zapisie (kto jest ranny), więc nowych dopisuj na końcu. */
@@ -30,8 +30,10 @@ export const people: readonly Person[] = [
   { name: "Izydor", kind: "villager", role: "gardener", hut: 6 },
   { name: "Józef", kind: "villager", role: "woodcutter", hut: 7 },
   { name: "Scholastyka", kind: "villagerWoman", role: "sexton", hut: 7 },
+  { name: "Jasiek", kind: "villageChild", role: "child", hut: 6 },
+  { name: "Hania", kind: "villageChild", role: "child", hut: 4 },
 ];
-export const roles: Record<Role, string> = { chief: "wódz", warrior: "strażnik osady", cook: "gotuje dla wszystkich", fisher: "łowi ryby", weaver: "plecie i tka", gardener: "uprawia ogród", woodcutter: "rąbie drewno", sexton: "dogląda ruin kościoła" };
+export const roles: Record<Role, string> = { chief: "wódz", warrior: "strażnik osady", cook: "gotuje dla wszystkich", fisher: "łowi ryby", weaver: "plecie i tka", gardener: "uprawia ogród", woodcutter: "rąbie drewno", sexton: "dogląda ruin kościoła", child: "dziecko z osady" };
 
 export const TRIBE = {
   /** Zaufanie od 0 do `most`. Od `friend` gracz jest przyjacielem osady. */
@@ -65,5 +67,6 @@ export const lines: Record<Role | "all" | "friend", readonly string[]> = {
   weaver: ["Z trzciny plecie się szybciej, ale płótno trzyma dłużej.", "Tę chustę mam jeszcze po babce. Uczyła ją siostra Klara."],
   gardener: ["Ziemia pod wulkanem jest najlepsza na świecie. Byle nie za gorąca.", "Bataty podlewaj co dzień, a podziękują."],
   woodcutter: ["Wielkie grzyby rąbie się lekko, ale palą się marnie.", "Dobra siekiera to ostra siekiera. Kamień masz?"],
+  child: ["Berek! Goń mnie dookoła ognia!", "Wódz mówi, że w kraterze mieszka olbrzym i chrapie. Dlatego trzęsie się ziemia.", "Wczoraj w trawie był wąż. Zwinięty! Uciekaliśmy aż do bramy."],
   sexton: ["Zamiatam tu co rano. Dachu nie ma, ale podłoga ma być czysta.", "Dzwon spadł, a wciąż czasem dzwoni. Przed drżeniem ziemi."],
 };

@@ -50,7 +50,7 @@ export const penSpot = (who: number, night = false): Point => (night ? { x: PEN.
 /** Wykupiony czeka jako gość: w dzień na placu, w nocy śpi w ruinach kościoła. */
 const guestSpot = (who: number, night: boolean): Point => (night ? { x: -3.4 + (who % 3) * 1.5, z: -22.5 - Math.floor(who / 3) * 2.4 } : { x: [-6.8, 6.8, -5, 5, 7.6][who % 5]!, z: [5.4, 5, 8, 8, -3][who % 5]! + Math.floor(who / 5) * 1.2 });
 
-const work: Record<Exclude<Role, "warrior" | "fisher" | "cook">, Task> = {
+const work: Record<Exclude<Role, "warrior" | "fisher" | "cook" | "child">, Task> = {
   chief: { x: 0, z: -8.5, look: FIRE, pose: "stand" },
   weaver: { x: -9.6, z: -3.2, look: { x: -9.6, z: -5 }, pose: "work" },
   gardener: { x: 11.9, z: 15, look: { x: 15, z: 15.8 }, pose: "work" },
@@ -78,6 +78,8 @@ export function taskOf(person: number, minute: number, day: number): Task | type
   if (day % 7 === 0 && hour >= 8 && hour < 10) return role === "sexton" ? { x: 0, z: -29.2, look: FIRE, pose: "stand" } : { x: [-2.6, -1.2, 1.2, 2.6][person % 4]!, z: -19.6 - Math.floor(person / 4) * 1.5, look: { x: 0, z: -32 }, pose: "stand" };
   if (role === "cook") return { x: nth ? 1.9 : -1.9, z: -0.7, look: FIRE, pose: "work" };
   if (hour < 7 || (hour >= 12 && hour < 13) || hour >= 18) return meal;
+  // Dzieci gonią się po placu: co kilka minut każde biegnie w następne miejsce kręgu.
+  if (role === "child") return { ...around((Math.floor(minute / 4) * 3 + nth * 2) % 10, 10, 5.4), look: FIRE, pose: "stand" };
   if (role === "fisher") return (hour < 12) === (nth === 0) ? SEA : RACK;
   return work[role];
 }
@@ -242,7 +244,7 @@ export function createFolk(ruin: Ruin, land: Pick<Land, "shoreAt">): Folk {
       const beside = distance(one, player) < 2.4, sleeping = task.pose === "sleep" && !plan.route.length;
       // Kto kogoś spotka po drodze, ten przystaje i patrzy na niego.
       if (beside && !sleeping && !scene.angry) { turn(one, player, dt); return keep(); }
-      if (follow(one, plan, kind === "chief" ? 1 : 1.35, dt)) {
+      if (follow(one, plan, kind === "chief" ? 1 : role === "child" ? 2.4 : 1.35, dt)) {
         if (sleeping) { const out = wayOutOf(people[person]!.hut), door = ruin.toWorld(out[0] * 50, out[1] * 50), zero = ruin.toWorld(0, 0); one.asleep = true; one.heading = Math.atan2(door.x - zero.x, door.z - zero.z); }
         else {
           turn(one, warrior && scene.angry ? player : task.look, dt);
