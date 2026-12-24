@@ -342,6 +342,13 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   for (const { kind, at } of wrecked) if (kind !== "container") beside(more, kind, at, "firstAidBox", 0.3);
   // Kompasy z mostków i kokpitów.
   for (const { kind, at } of wrecked) if (kind !== "container") beside(more, kind, at, "compassCase", 0.2);
+  // Kompas i mapa ze statku, z którego wypadł rozbitek: leżą na piasku, po dwóch stronach worka.
+  if (ship) for (const [kind, side] of [["compassCase", 1], ["mapCase", -1]] as const) for (let i = 0; i < 40; i++) {
+    const angle = ship.turn + side * (0.55 + i * 0.07), away = 7 + (i % 4), p = { x: ship.x + Math.sin(angle) * away, z: ship.z + Math.cos(angle) * away };
+    if (!dry(p) || near(p, 1.4).length) continue;
+    add(kind, p, 1, 0);
+    break;
+  }
   return items;
 }
 
@@ -372,7 +379,7 @@ export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | nu
 const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "acacia", "mangrove", "pine", "deadTree", "giantMushroom", "obsidianRock", "oreVein", "glowcap", "vent", "lava", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
-  "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fallenFrond", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes", "station", "seismograph", "stationLog", "village", "villageFire", "treeSnake", "fallenObsidian", "agavePlant", "aloePlant", "guacoPlant", "firstAidBox", "oldSack", "vestCase", "armourStand",
+  "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fallenFrond", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes", "station", "seismograph", "stationLog", "village", "villageFire", "treeSnake", "fallenObsidian", "agavePlant", "aloePlant", "guacoPlant", "firstAidBox", "compassCase", "mapCase", "oldSack", "vestCase", "armourStand",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

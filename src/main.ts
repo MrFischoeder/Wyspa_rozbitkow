@@ -100,6 +100,7 @@ import { raftSheets } from "./ui/raftSheet";
 import type { SiteProblem } from "./world/home";
 import { clearRuins } from "./world/relocate";
 import { beforeDoor, doorwaysOf, goesIn, goesOut, interiorBelow, moveBelow } from "./world/doors";
+import { survey } from "./game/explore";
 import { nextGoal } from "./game/goals";
 import { rollLayout } from "./game/layout";
 import { createLand, depthInZone, VOLCANO, WADE_DEPTH } from "./world/field";
@@ -549,6 +550,7 @@ function start(): void {
   state = { ...state, position: player };
   const outlines = islands.map((_, island) => outlineIsland(isles, island));
   const compass = createCompass(element("compass"));
+  let surveyed: Point | null = null;
   const minimap = createChart(false, outlines);
   minimap.mark(sea.wrecks);
   element("minimap").append(minimap.element);
@@ -640,7 +642,7 @@ function start(): void {
     view.setWeather(state.weather, houseCover(state) !== null);
     view.setHand(state.hand, !dozing && (state.site !== null || isNight(state)) && hasLight(state));
     const diving = state.dive !== null;
-    element("sleep").hidden = element("bag-open").hidden = diving || state.swimming;
+    element("sleep").hidden = element("bag-open").hidden = element("map-open").hidden = diving || state.swimming;
     element("minimap").hidden = state.sailing === null || diving;
     document.body.classList.toggle("at-sea", state.sailing !== null && !diving);
     document.body.classList.toggle("diving", diving);
@@ -1370,6 +1372,7 @@ function start(): void {
     },
     wrecks: sea.wrecks,
     outlines,
+    whereabouts: () => { const { x, z } = state.dive && state.position ? state.position : player; return { x, z, heading: view.yaw() + Math.PI }; },
     landmarks: () => [...isles.entrances.map(({ x, z, site }) => ({ x, z, zone: siteAt(site).zone, icon: siteAt(site).kind === "cave" ? "🕳️" : "🏛️" })), ...(state.discovered[VILLAGE_ZONE] ? [{ x: village.x, z: village.z, zone: VILLAGE_ZONE, icon: "🛖" }] : []), ...landHulks.map(({ id, x, z }) => ({ x, z, zone: zoneOf(id), icon: "🔩" })), ...isles.stations.map(({ x, z }) => ({ x, z, zone: CRATER_ZONE, icon: "🔬" }))],
     craftProblem: (id, set) => problemOf(craft(state, id, undefined, 1, set)),
     craft: (id, times, set) => void make(id, times, set),
@@ -1407,6 +1410,7 @@ function start(): void {
     takeOff: (slot) => { if (!busy) apply(takeArmour(state, slot)); },
     newGame: restart,
   });
+  element("map-open").addEventListener("click", () => { if (!busy) panel.open("map"); });
   element("bag-open").addEventListener("click", () => { if (!busy) panel.open("bag"); });
 
   /** Przejście przez drzwi podziemi. To ta sama mapa, więc postać po prostu idzie dalej, a zmienia się tylko to, co jest wokół niej. */
@@ -2734,6 +2738,8 @@ function start(): void {
     const steering = state.sailing !== null && !state.dive && !onDeck;
     view.setOwnEyes(ownEyes && !steering && !placing && !farewell && !document.body.classList.contains("cinematic"));
     compass.update(state, view.yaw(), under ? under.at : player);
+    // Mapa rysuje się po drodze, na lądzie i na morzu. Pod ziemią i pod wodą nie widać okolicy.
+    if (state.site === null && !state.dive && (!surveyed || Math.hypot(player.x - surveyed.x, player.z - surveyed.z) > 15)) { surveyed = { x: player.x, z: player.z }; state = survey(state, surveyed); }
     view.render(now / 1000, dt, under ? under.at : ride ? { ...player, y: mix(ride.low, ride.high, rideAt()) } : leap ? { ...player, y: leap.y } : player, farewell ? 0 : moved);
     hud.setClock(view.shownMinute());
     if (!document.body.dataset.ready) {

@@ -34,6 +34,7 @@ import { bagSlots, bagUsed, canHold, containersNearby, countItem, atStation, has
 import type { Point } from "../world/hex";
 import type { IslandOutline } from "../world/outline";
 import { createChart, type Landmark } from "./chart";
+import { createLandMap, type Whereabouts } from "./landMap";
 import { duration, madeBy, recipeName, rejections, useVerb } from "./hud";
 
 /** Co panel może zlecić grze. */
@@ -44,6 +45,8 @@ export interface PanelActions {
   outlines: readonly IslandOutline[];
   /** Miejsca na lądzie, które pokazuje mapa albo radio. */
   landmarks(): readonly Landmark[];
+  /** Gdzie na mapie jest gracz i w którą stronę patrzy. */
+  whereabouts(): Whereabouts;
   /** Powód, dla którego czegoś nie da się teraz zrobić, albo null. */
   craftProblem(id: RecipeId, set?: number): Rejection | null;
   /** `times`: ile razy pod rząd, tylko dla materiałów. */
@@ -134,7 +137,7 @@ export interface Panel {
 
 /** Radio nie ma własnej zakładki: otwiera się z plecaka albo przy radiostacji. */
 export type Opening = "wall" | "door" | "window";
-export type Tab = "craft" | "grid" | "boats" | "bag" | "radio" | "cook" | "journal" | "tribe" | "crew";
+export type Tab = "craft" | "grid" | "boats" | "bag" | "radio" | "cook" | "journal" | "tribe" | "crew" | "map";
 /** Co może leżeć na siatce craftingu: narzędzia osobno, składniki osobno. */
 const onGrid = (Object.keys(recipes) as RecipeId[]).filter(hasPattern);
 const benchTools = [...new Set(onGrid.flatMap((id) => recipes[id].tools ?? []))], benchItems = [...new Set(onGrid.flatMap((id) => layoutsOf(id).flatMap(({ needs }) => needsList(needs).map(([item]) => item))))];
@@ -297,9 +300,14 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     };
     const reading = readGrid(cells, held.filter((id) => id !== null)), match = reading.kind === "match" ? reading.layout : null, known = match && knows(s, match.id), offset = match ? settledAt(cells) : 0;
     if (hint) body.append(make("p", "lead", `Wzór: ${madeBy(hint).icon} ${recipeName(hint)}. Dotykaj rzeczy na dole, a same trafią na swoje pola.`));
-    else body.append(make("p", "lead", "Dotknij rzeczy na dole, a potem pól, na których ma leżeć. Dotknięcie pełnego pola ją zabiera."));
+    else body.append(make("p", "lead", "Dotknij rzeczy na dole, a potem pól, na których ma leżeć. Dotknięcie pełnego pola ją zabiera. Rzecz z ręki też się liczy."));
     let ghost = 0;
-    const slots = held.map((id, i) => field(`hold-${i}`, id, id ? null : (ghosts[ghost++] ?? null), 1, `Narzędzie ${i + 1}`, () => { held[i] = null; }));
+    const isTool = (id: ItemId) => benchTools.includes(id), wantedAt = (slot: number) => ghosts[held.slice(0, slot).filter((one) => !one).length];
+    const slots = held.map((id, i) => field(`hold-${i}`, id, id ? null : (ghosts[ghost++] ?? null), 1, `Narzędzie ${i + 1}`, () => {
+      // Kamień bywa i materiałem, i narzędziem. Narzędziem zostaje dopiero, gdy gracz położy go na tym polu.
+      const put = id ? null : picked && isTool(picked) ? picked : (wantedAt(i) ?? null);
+      held[i] = put && hasTool(s, put) && !held.includes(put) ? put : null;
+    }));
     const squares = cells.map((id, i) => field(`cell-${i}`, id, pattern?.cells[i] ?? null, match && known && id ? match.counts[i - offset]! : 1, `Pole ${i + 1}`, () => {
       const put = picked ?? pattern?.cells[i] ?? null;
       if (id) cells[i] = null;
@@ -322,12 +330,15 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     clear.classList.add("plain");
     body.append(make("div", "ends", go, clear));
     const near = (list: readonly ItemId[], tools: boolean) => list.map((id) => {
-      const ofHint = tools ? ghosts.includes(id) : !!pattern?.cells.some((one, i) => one === id && !cells[i]), count = tools ? 1 : left(id);
+      const ofHint = tools ? ghosts.includes(id) : ghosts.includes(id) || !!pattern?.cells.some((one, i) => one === id && !cells[i]), count = tools ? 1 : left(id);
       const made = button(`${tools ? "tool" : "item"}-${id}`, "", () => {
         if (tools) { const at = held.indexOf(id), free = held.indexOf(null); if (at >= 0) held[at] = null; else held[free < 0 ? held.length - 1 : free] = id; }
         else {
           const spot = pattern ? pattern.cells.findIndex((one, i) => one === id && !cells[i]) : -1;
-          if (spot >= 0) cells[spot] = id;
+          // Dotknięta rzecz zajmuje od razu wszystkie swoje pola we wzorze, a potem dopiero miejsce na narzędzie.
+          const free = held.indexOf(null);
+          if (spot >= 0) pattern!.cells.forEach((one, i) => { if (one === id && !cells[i] && left(id) > 0) cells[i] = id; });
+          else if (free >= 0 && ghosts.includes(id)) held[free] = id;
           else picked = picked === id ? null : id;
         }
         draw();
@@ -338,7 +349,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       made.append(make("span", "icon", items[id].icon), make("b", "", count > 1 ? String(count) : ""), make("small", "", items[id].name));
       return made;
     });
-    const tools = benchTools.filter((id) => hasTool(s, id)), things = benchItems.filter((id) => left(id) > 0);
+    const tools = benchTools.filter((id) => hasTool(s, id) && !benchItems.includes(id)), things = benchItems.filter((id) => left(id) > 0);
     // Najpierw to, czego chce wzór.
     if (pattern) things.sort((a, b) => Number(pattern.cells.includes(b)) - Number(pattern.cells.includes(a)));
     body.append(make("h3", "", "Twoje narzędzia"), tools.length ? make("div", "tiles picks", ...near(tools, true)) : make("p", "lead", "Nie masz jeszcze narzędzi. Kamienne ostrze i nóż zrobisz bez nich."));
@@ -353,6 +364,13 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     fill.style.width = `${Math.round((value / best) * 100)}%`;
     bar.append(fill);
     return make("div", "trait", make("span", "", label), bar);
+  };
+  const landMap = createLandMap(actions.outlines);
+  const drawMap = (s: GameState) => {
+    landMap.update(s, actions.whereabouts(), actions.landmarks());
+    const zoom = (key: string, label: string, step: number) => { const made = button(key, label, () => { landMap.zoom(step); draw(); }); made.disabled = !landMap.canZoom(step); return made; };
+    body.append(landMap.element, make("div", "ends", zoom("map-in", "Bliżej", -1), zoom("map-out", "Dalej", 1), button("map-me", "Gdzie jestem", () => landMap.center())));
+    body.append(make("p", "lead", `Strzałka to ty. Mapa rysuje się sama wzdłuż twojej drogi. ${countItem(s, "map") || s.charted ? "🕳️ to jaskinie, 🏛️ ruiny, a 🔩 wraki." : "Zwinięta mapa ze statku zaznaczy też jaskinie, ruiny i wraki."}`), legend(s));
   };
   const drawBoats = (s: GameState) => {
     const near = boatNearby(s), problem = actions.raftProblem();
@@ -582,7 +600,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     body.append(again);
   };
 
-  const ofBag = () => tab === "radio" || tab === "cook" || tab === "journal" || tab === "tribe" || tab === "crew";
+  const ofBag = () => tab === "radio" || tab === "cook" || tab === "journal" || tab === "tribe" || tab === "crew" || tab === "map";
   /** Rozmowa w osadzie: słowa, zaufanie, dary i gościna. */
   let words: { name: string; role: string; line: string; captive?: number } | null = null;
   const drawTribe = (s: GameState) => {
@@ -676,7 +694,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     for (const name of ["bag", "craft", "boats"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === (ofBag() ? "bag" : tab === "grid" ? "craft" : tab)));
     body.setAttribute("aria-labelledby", `tab-${ofBag() ? "bag" : tab === "grid" ? "craft" : tab}`);
     body.replaceChildren();
-    ({ craft: drawCraft, grid: drawGrid, boats: drawBoats, bag: drawBag, radio: drawRadio, cook: drawCook, journal: drawJournal, tribe: drawTribe, crew: drawCrew })[tab](state);
+    ({ craft: drawCraft, grid: drawGrid, boats: drawBoats, bag: drawBag, radio: drawRadio, cook: drawCook, journal: drawJournal, tribe: drawTribe, crew: drawCrew, map: drawMap })[tab](state);
     body.scrollTop = top;
     if (focused) body.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
   }
@@ -699,6 +717,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       if (next && next !== tab) { tab = next; body.scrollTop = 0; }
       root.hidden = false;
       draw();
+      if (tab === "map") landMap.center();
       find("panel-close").focus({ preventScroll: true });
     },
     close,

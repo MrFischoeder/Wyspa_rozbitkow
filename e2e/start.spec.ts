@@ -2426,3 +2426,32 @@ test("kompas z plecaka sam pokazuje się na ekranie i obraca z kamerą", async (
   await expect(compass).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test("mapa: przycisk pokazuje odkryty teren wzdłuż drogi i miejsce gracza", async ({ page }, info) => {
+  const errors = collectErrors(page), map = page.locator(".land-map");
+  await page.goto("?heks=0&x=60&z=125&kat=200&godzina=11&spokoj&mam=map");
+  await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  await page.locator("#map-open").click();
+  await expect(map).toBeVisible();
+  await expect(map).toContainText("Plaża Rozbitków");
+  expect(await map.locator("clipPath path").getAttribute("d")).toContain("M");
+  const near = await map.getAttribute("viewBox");
+  await page.locator('#panel [data-key="map-out"]').click();
+  expect(await map.getAttribute("viewBox")).not.toBe(near);
+  for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
+  await page.screenshot({ path: `test-results/mapa-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});
+
+test("siatka craftingu: kamień z ręki i z plecaka razem wchodzą na pola wzoru, a nie na miejsce narzędzia", async ({ page }) => {
+  const errors = collectErrors(page), panel = page.locator("#panel");
+  await resume(page, { milestones: [], mastered: [], hand: "stone", inventory: [{ id: "stone", quantity: 2 }] });
+  await book(page);
+  await page.getByRole("button", { name: "Materiały" }).click();
+  await page.getByRole("button", { name: "Ułóż: Kamienne ostrze" }).click();
+  await expect(page.getByRole("button", { name: "Narzędzie: Kamień" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Przedmiot: Kamień" }).click();
+  await expect(panel).toContainText("Wyjdzie: Kamienne ostrze");
+  await expect(page.locator('#panel [data-key="grid-go"]')).toBeEnabled();
+  expect(errors).toEqual([]);
+});

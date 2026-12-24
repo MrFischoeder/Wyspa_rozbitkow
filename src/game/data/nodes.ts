@@ -12,7 +12,7 @@ export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "p
   // Przy wrakach na lądzie.
   | "suitcase" | "shipBox"
   // Leżą i rosną na ziemi.
-  | "stickPile" | "fallenFrond" | "fiberPlant" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant" | "firstAidBox" | "compassCase" | "vestCase" | "armourStand" | "oldSack" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn" | "toolbox" | "scrapPile" | "plating" | "fuelCan" | "wreckEngine" | "wiring" | "console" | "wreckPanel" | "wreckRadio"
+  | "stickPile" | "fallenFrond" | "fiberPlant" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant" | "firstAidBox" | "compassCase" | "mapCase" | "vestCase" | "armourStand" | "oldSack" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn" | "toolbox" | "scrapPile" | "plating" | "fuelCan" | "wreckEngine" | "wiring" | "console" | "wreckPanel" | "wreckRadio"
   | "mastPart"
   // Tylko na dnie morza.
   | "goldChest" | "airRack" | "divingGear" | "timber" | "grouper" | "clam";
@@ -93,6 +93,7 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   guacoPlant: { name: "Guako", action: "Zerwij", work: 10, effort: "light", gives: ["guaco"], min: 1, max: 2, regrowDays: 5, roams: true },
   firstAidBox: { name: "Skrzynka z lekami", action: "Otwórz", work: 8, effort: "light", gives: ["bandage", "pills", "pills", "antidote", "medkit"], min: 1, max: 2 },
   compassCase: { name: "Kompas z mostka", action: "Weź", work: 6, effort: "light", gives: ["compass"], min: 1, max: 1 },
+  mapCase: { name: "Zwinięta mapa", action: "Weź", work: 5, effort: "light", gives: ["map"], min: 1, max: 1 },
   agavePlant: { name: "Agawa", action: "Zetnij", work: 18, effort: "light", gives: ["agave"], min: 2, max: 3, needs: "knife", regrowDays: 6, roams: true },
   bambooClump: { name: "Bambus", action: "Zetnij", work: 25, effort: "hard", gives: ["bamboo"], min: 6, max: 8, needs: "knife", regrowDays: 5, roams: true },
   reedBed: { name: "Trzciny", action: "Zetnij", work: 14, effort: "light", gives: ["reed"], min: 5, max: 7, needs: "knife", regrowDays: 4 },

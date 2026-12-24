@@ -6,7 +6,7 @@ import type { IslandOutline } from "../world/outline";
 import { islandCenters, seaCenter } from "../world/ocean";
 
 const NS = "http://www.w3.org/2000/svg";
-const shape = <K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number>, text = ""): SVGElementTagNameMap[K] => {
+export const shape = <K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number>, text = ""): SVGElementTagNameMap[K] => {
   const made = document.createElementNS(NS, tag);
   for (const [name, value] of Object.entries(attributes)) made.setAttribute(name, String(value));
   if (text) made.textContent = text;
@@ -26,7 +26,7 @@ export interface Chart {
 }
 
 /** Gładka linia przez środki odcinków. */
-const trace = (lines: readonly (readonly Point[])[]) => lines.map((line) => {
+export const trace = (lines: readonly (readonly Point[])[]) => lines.map((line) => {
   const at = (i: number) => line[i % line.length]!, middle = (i: number) => `${((at(i).x + at(i + 1).x) / 2).toFixed(0)} ${((at(i).z + at(i + 1).z) / 2).toFixed(0)}`;
   return `M${middle(0)}${line.map((_, i) => `Q${at(i + 1).x.toFixed(0)} ${at(i + 1).z.toFixed(0)} ${middle(i + 1)}`).join("")}Z`;
 }).join("");

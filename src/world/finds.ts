@@ -26,8 +26,17 @@ const washed: readonly { kind: ItemKind; count: number; odds?: number; beach: bo
 /** Czy w tym miejscu heksu może coś leżeć: sucha, wolna ziemia z dala od ruin, stawu i lawy. */
 function openOn(land: Land, zone: number, items: readonly FieldItem[]) {
   const { center, ruins, stations, pond, lava } = land.fields[zone]!, solid = items.filter((o) => o.radius > 0 || o.kind === "water"), structures = [...ruins, ...stations];
-  return (p: Point, room: number) => nearestSide({ x: p.x - center.x, z: p.z - center.z }).distance > 3 && land.heightAt(p.x, p.z) > 0.3 && !structures.some((o) => o.within(p, 2)) &&
-    !(pond && Math.hypot(p.x - pond.x, p.z - pond.z) < 18) && !(lava && Math.hypot(p.x - lava.x, p.z - lava.z) < 36) && !solid.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + room);
+  // Setki liści pytają o miejsce na heksie z tysiącem drzew, więc drzewa są w kratkach, a najdroższe pytania idą na koniec.
+  const CELL = 8, REACH = 4, key = (x: number, z: number) => Math.floor(x / CELL) * 65_536 + Math.floor(z / CELL), cells = new Map<number, FieldItem[]>(), big = solid.filter((o) => o.radius > REACH);
+  for (const o of solid) if (o.radius <= REACH) { const at = key(o.x, o.z), list = cells.get(at); if (list) list.push(o); else cells.set(at, [o]); }
+  const blocked = (list: readonly FieldItem[] | undefined, p: Point, room: number) => list !== undefined && list.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + room);
+  const clear = (p: Point, room: number) => {
+    if (blocked(big, p, room)) return false;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (blocked(cells.get(key(p.x + i * CELL, p.z + j * CELL)), p, room)) return false;
+    return true;
+  };
+  return (p: Point, room: number) => nearestSide({ x: p.x - center.x, z: p.z - center.z }).distance > 3 && !(pond && Math.hypot(p.x - pond.x, p.z - pond.z) < 18) && !(lava && Math.hypot(p.x - lava.x, p.z - lava.z) < 36) &&
+    clear(p, room) && land.heightAt(p.x, p.z) > 0.3 && !structures.some((o) => o.within(p, 2));
 }
 const freeUnder = (land: Land, zone: number, items: readonly FieldItem[]) => { const open = openOn(land, zone, items); return (p: Point) => open(p, 0.4); };
 
