@@ -1,14 +1,15 @@
 import { BufferAttribute, BufferGeometry, CircleGeometry, Color, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry } from "three";
 import { POND } from "./field";
+import { lerp, smoothstep } from "./noise";
 import { palette } from "./palette";
 
-/** Wspólny zegar wody dla wszystkich shaderów. */
-export const waterTime = { value: 0 };
+/** Wspólny zegar wody dla wszystkich shaderów i wzburzenie morza od 0 do 1. */
+export const waterTime = { value: 0 }, waterRough = { value: 0 };
 
 /** Wysokość fal: przy brzegu małe, na otwartym morzu wyraźne. */
-const SWELL = { shore: 0.07, open: 0.22 };
-/** Poziom wody pod łodzią, ten sam wzór co w shaderze. */
-export const waveAt = (x: number, z: number, time: number) => (Math.sin(x * 0.16 + time * 0.9) + Math.sin(z * 0.2 + x * 0.06 - time * 0.7)) * SWELL.open;
+const SWELL = { shore: 0.07, open: 0.22, /** O tyle rosną fale podczas burzy. */ stormShore: 0.1, storm: 0.75 };
+/** Poziom wody pod łodzią, ten sam wzór co w shaderze. Przy brzegu fale są mniejsze, więc na płyciźnie trzeba podać głębokość. */
+export const waveAt = (x: number, z: number, time: number, depth = 9) => (Math.sin(x * 0.16 + time * 0.9) + Math.sin(z * 0.2 + x * 0.06 - time * 0.7)) * lerp(SWELL.shore + SWELL.stormShore * waterRough.value, SWELL.open + SWELL.storm * waterRough.value, smoothstep(1, 3, depth));
 
 const deep = new Color(palette.seaDeep), mid = new Color(palette.seaMid), shallow = new Color(palette.seaShallow);
 /** Im głębiej, tym woda jest ciemniejsza. */
@@ -19,11 +20,12 @@ export function createWaterMaterial(transparent: boolean): MeshLambertMaterial {
   const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = waterTime;
-    shader.vertexShader = `uniform float uTime; attribute float depth; varying float vDepth;\n${shader.vertexShader}`.replace(
+    shader.uniforms.uRough = waterRough;
+    shader.vertexShader = `uniform float uTime; uniform float uRough; attribute float depth; varying float vDepth;\n${shader.vertexShader}`.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
       vDepth = depth;
-      transformed.y += (sin(position.x * 0.16 + uTime * 0.9) + sin(position.z * 0.2 + position.x * 0.06 - uTime * 0.7)) * mix(${SWELL.shore}, ${SWELL.open}, smoothstep(1.0, 3.0, depth));`,
+      transformed.y += (sin(position.x * 0.16 + uTime * 0.9) + sin(position.z * 0.2 + position.x * 0.06 - uTime * 0.7)) * mix(${SWELL.shore} + ${SWELL.stormShore} * uRough, ${SWELL.open} + ${SWELL.storm} * uRough, smoothstep(1.0, 3.0, depth));`,
     );
     shader.fragmentShader = `uniform float uTime; varying float vDepth;\n${shader.fragmentShader}`.replace(
       "#include <color_fragment>",

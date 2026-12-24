@@ -58,6 +58,31 @@ export function shoot(state: GameState): TurnResult {
   });
 }
 
+/** Zostawia pocisk na ziemi. Gdy leży ich za dużo, przepada najstarszy, ale nigdy rzeczy wyrzucone z plecaka. */
+export function leaveShot(state: GameState, shot: Dropped): void {
+  const old = state.dropped.filter(({ quantity }) => quantity === undefined).length >= SHOOTING.lying ? state.dropped.findIndex(({ quantity }) => quantity === undefined) : -1;
+  state.dropped = [...state.dropped.filter((_, i) => i !== old), shot];
+}
+/** Kładzie rzeczy z plecaka na ziemi. Takie same leżące obok układa na jednym stosie. Zwraca false, gdy leży już za dużo. */
+export function layDown({ state }: TurnResult, one: Dropped): boolean {
+  const { itemId, site, x, y, z, quantity = 1 } = one;
+  const pile = items[itemId].stack > 1 ? state.dropped.findIndex((o) => o.quantity !== undefined && o.itemId === itemId && o.site === site && Math.hypot(o.x - x, o.z - z) < 1.5 && Math.abs(o.y - y) < 1) : -1;
+  if (pile >= 0) { state.dropped = state.dropped.map((o, i) => (i === pile ? { ...o, quantity: o.quantity! + quantity } : o)); return true; }
+  if (state.dropped.filter((o) => o.quantity !== undefined).length >= SHOOTING.laid) return false;
+  state.dropped = [...state.dropped, { ...one, quantity }];
+  return true;
+}
+/** Najbliższa rzecz położona na ziemi, którą gracz może podnieść przyciskiem. */
+export function laidNear({ position, dropped, site, sailing, swimming }: GameState, y: number): number {
+  if (!position || sailing !== null || swimming) return -1;
+  let best = -1, away: number = SHOOTING.reach;
+  dropped.forEach((one, i) => {
+    const d = Math.hypot(one.x - position.x, one.z - position.z);
+    if (one.quantity !== undefined && one.site === site && d < away && Math.abs(one.y - y) < 2) { best = i; away = d; }
+  });
+  return best;
+}
+
 /** Pocisk spadł. `lost` oznacza głęboką wodę, a `struck`, że trafił w stworzenie. */
 export function landShot(state: GameState, shot: Dropped, { lost = false, struck = false } = {}): TurnResult {
   return takeTurn(state, { underwater: true }, (turn) => {
@@ -70,7 +95,7 @@ export function landShot(state: GameState, shot: Dropped, { lost = false, struck
       one.wear = (shot.wear ?? 0) + (struck ? items[itemId].wear?.hit ?? 0 : 1);
       if (one.wear >= 100) return void turn.events.push({ type: "toolBroke", itemId });
     } else if (!shooter.fire && !chance(turn, shooter.lasts)) return void turn.events.push({ type: "shotBroke", itemId });
-    turn.state.dropped = [...turn.state.dropped, one].slice(-SHOOTING.lying);
+    leaveShot(turn.state, one);
   });
 }
 
@@ -78,7 +103,7 @@ export function landShot(state: GameState, shot: Dropped, { lost = false, struck
 export function lyingNear(state: GameState, y: number): number {
   const { position, dropped, site } = state;
   if (!position || state.sailing !== null || state.swimming) return -1;
-  return dropped.findIndex((one) => one.site === site && !one.burns && Math.hypot(one.x - position.x, one.z - position.z) < SHOOTING.pick && Math.abs(one.y - y) < 2 && bagRoom(state, one.itemId) > 0);
+  return dropped.findIndex((one) => one.site === site && !one.burns && one.quantity === undefined && Math.hypot(one.x - position.x, one.z - position.z) < SHOOTING.pick && Math.abs(one.y - y) < 2 && bagRoom(state, one.itemId) > 0);
 }
 
 /** Podnosi rzecz po strzale. Rzucona broń wraca od razu do pustej ręki. */
@@ -86,12 +111,15 @@ export function pickUp(state: GameState, index: number): TurnResult {
   return takeTurn(state, {}, (turn) => {
     const one = state.dropped[index];
     if (!one || one.site !== state.site) return "missingItem";
-    if (bagRoom(state, one.itemId) < 1) return "inventoryFull";
+    const quantity = Math.min(one.quantity ?? 1, bagRoom(state, one.itemId)), left = (one.quantity ?? 1) - quantity;
+    if (quantity < 1) return "inventoryFull";
     if (one.wear !== undefined) turn.state.inventory.push({ id: one.itemId, quantity: 1, wear: one.wear });
-    else put(turn.state.inventory, one.itemId, 1);
-    turn.state.dropped.splice(index, 1);
-    if (!turn.state.hand && shooters[one.itemId]) turn.state.hand = one.itemId;
-    turn.events.push({ type: "itemFound", itemId: one.itemId, quantity: 1 });
+    else put(turn.state.inventory, one.itemId, quantity);
+    // Czego gracz nie uniesie, to dalej leży.
+    if (left > 0) turn.state.dropped[index] = { ...one, quantity: left };
+    else turn.state.dropped.splice(index, 1);
+    if (one.quantity === undefined && !turn.state.hand && shooters[one.itemId]) turn.state.hand = one.itemId;
+    turn.events.push({ type: "itemFound", itemId: one.itemId, quantity });
   });
 }
 

@@ -15,6 +15,7 @@ import { newGame, type GameState } from "../src/game/state";
 import { rollLayout } from "../src/game/layout";
 import { createLand } from "../src/world/field";
 import { idInZone, scatterField } from "../src/world/fieldItems";
+import { findsOn } from "../src/world/finds";
 import { APOTHEM } from "../src/world/hex";
 import { createWalker } from "../src/world/walker";
 import { createOcean, launchPoint, seaward } from "../src/world/ocean";
@@ -717,20 +718,45 @@ test("w pełnym obozie noc jest bezpieczna", async ({ page }) => {
 
 test("jedzenie psuje się w nocy, a zebrane odrasta na mapie", async ({ page }) => {
   const errors = collectErrors(page);
-  const coconut = items.find((o) => o.kind === "coconut")!;
+  const grass = items.find((o) => o.kind === "fiberPlant")!;
   await resume(page, {
-    position: { x: coconut.x, z: coconut.z + 1 }, minute: 300, gathered: { 0: [idInZone(coconut.id)] }, regrowing: [{ zone: 0, id: idInZone(coconut.id), day: 2 }],
-    inventory: [{ id: "fish", quantity: 1 }], buildings: (["shelter", "campfire"] as const).map((id, i) => ({ id, zone: 0, x: coconut.x + 5, z: coconut.z + i * 5, turn: 0 })),
+    position: { x: grass.x, z: grass.z + 1 }, minute: 300, gathered: { 0: [idInZone(grass.id)] }, regrowing: [{ zone: 0, id: idInZone(grass.id), day: 2 }],
+    inventory: [{ id: "fish", quantity: 1 }], buildings: (["shelter", "campfire"] as const).map((id, i) => ({ id, zone: 0, x: grass.x + 5, z: grass.z + i * 5, turn: 0 })),
   });
   await page.locator("#sleep").click();
   await expect(page.locator("#bed-text")).toContainText("zepsuje się do rana");
   await page.locator("#bed-sleep").click();
   await expect(page.locator("#log")).toContainText("Zepsuło się w nocy", { timeout: 60_000 });
   await carries(page, "fish", 0);
-  // Kokos wrócił i da się go podnieść.
-  await expect(page.locator("#action")).toContainText("Kokos");
+  // Trawa odrosła i da się ją zebrać.
+  await expect(page.locator("#action")).toContainText("Włóknista trawa");
   await page.locator("#action").click();
-  await expect(page.locator("#log")).toContainText("odrośnie za 7 dni");
+  await expect(page.locator("#log")).toContainText("odrośnie za 4 dni");
+  expect(errors).toEqual([]);
+});
+
+test("rzeczy wyrzucone z plecaka leżą obok i da się je podnieść", async ({ page }) => {
+  const errors = collectErrors(page);
+  await resume(page, { inventory: [{ id: "stick", quantity: 7 }] });
+  await page.locator("#bag-open").click();
+  await page.getByRole("button", { name: "Wyrzuć" }).click();
+  await page.getByRole("button", { name: "Na pewno?" }).click();
+  await carries(page, "stick", 0);
+  await page.locator("#panel-close").click();
+  await expect(page.locator("#action")).toContainText("Podnieś");
+  await expect(page.locator("#action")).toContainText("×7");
+  await page.locator("#action").click();
+  await carries(page, "stick", 7);
+  expect(errors).toEqual([]);
+});
+test("po burzy na plaży leżą nowe patyki", async ({ page }, info) => {
+  const errors = collectErrors(page), pile = findsOn(field, 0, items, { storms: 1, day: 4 }).find((o) => o.kind === "stickPile")!;
+  await resume(page, { position: { x: pile.x, z: pile.z + 0.8 }, minute: 356, day: 3, weather: "storm", stormDay: 9, inventory: [], buildings: [{ id: "shelter", zone: 0, x: pile.x + 5, z: pile.z, turn: 0 }] });
+  await page.screenshot({ path: `test-results/burza-${info.project.name}.png` });
+  await expect(page.locator("#log")).toContainText("Burza minęła", { timeout: 40_000 });
+  await expect(page.locator("#action")).toContainText("Patyki");
+  await page.locator("#action").click();
+  await expect(page.locator("#log")).toContainText("Patyk", { timeout: 20_000 });
   expect(errors).toEqual([]);
 });
 

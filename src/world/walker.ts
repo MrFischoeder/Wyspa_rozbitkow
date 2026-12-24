@@ -62,6 +62,8 @@ export interface Walker {
   clearLine(from: Point, to: Point): boolean;
   /** Dokłada rzeczy z kolejnego heksu. */
   add(items: readonly FieldItem[]): void;
+  /** Podmienia rzeczy po burzy i kokosy z jednego heksu na nowe. */
+  swap(old: readonly FieldItem[], items: readonly FieldItem[]): void;
   /** Przywraca rzeczy, które odrosły. */
   restore(ids: readonly number[]): void;
   /** Domy gracza. Można po nich chodzić, a rzeczy pod nimi znikają. */
@@ -268,6 +270,15 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       covered = new Set(homes.flatMap((home) => around(home.house.place, 2).filter((item) => home.distance(item) < 0.6).map(({ id }) => id)));
     },
     add,
+    swap(old, next) {
+      for (const one of old) {
+        removed.delete(one.id);
+        const list = buckets.get(keyOf(Math.floor(one.x / BUCKET), Math.floor(one.z / BUCKET))), at = list?.indexOf(one) ?? -1;
+        if (at >= 0) list!.splice(at, 1);
+      }
+      for (const { id } of next) removed.delete(id);
+      add(next);
+    },
     restore: (ids) => { for (const id of ids) removed.delete(id); },
     homes: () => homes,
     footing: (p) => floorAt(p) ?? groundAt(p),

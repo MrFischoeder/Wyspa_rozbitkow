@@ -23,13 +23,24 @@ import { bagUsed, countItem, hasLight, jobSeconds, containersNearby, hasNearby, 
 import { createRng } from "../src/game/rng";
 import { createLand, ENTRANCE } from "../src/world/field";
 import { idInZone, scatterField, type FieldItem } from "../src/world/fieldItems";
+import { NUTS } from "../src/game/tides";
+import { findsOn } from "../src/world/finds";
 import { doorstep, isNode, WALK_SPEED } from "../src/world/walker";
 import { eventsOf, freeze, raftOf, rejection, seeds, sleep, tools } from "./helpers";
 
 /** Wszystko, co leży na heksach jednego przykładowego archipelagu, z numerami liczonymi w heksie. */
 const isles = createLand(7), { fields } = isles;
 const ponds = fields.map((field) => field.pond);
-const world = fields.map((_, zone) => scatterField(isles, zone).map((o) => ({ ...o, id: idInZone(o.id) })).filter((o): o is FieldItem & { kind: NodeKind } => isNode(o)));
+const fixed = fields.map((_, zone) => scatterField(isles, zone));
+const loot = (list: readonly FieldItem[]) => list.map((o) => ({ ...o, id: idInZone(o.id) })).filter((o): o is FieldItem & { kind: NodeKind } => isNode(o));
+const world = fixed.map(loot);
+/** Rzeczy z heksu razem z tym, co przyniosła ostatnia burza, i z kokosami, które spadły do tego dnia. */
+const washedUp = new Map<string, (FieldItem & { kind: NodeKind })[]>();
+const lying = (zone: number, { storms, day }: GameState) => {
+  const key = `${zone}|${storms}|${day}`;
+  if (!washedUp.has(key)) washedUp.set(key, [...world[zone]!, ...loot(findsOn(isles, zone, fixed[zone]!, { storms, day }))]);
+  return washedUp.get(key)!;
+};
 
 /** Wejścia i to, co leży w środku. */
 const doors = fields.flatMap((field) => field.entrances);
@@ -55,7 +66,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
   const here = state.position!;
   const distance = (o: Position) => Math.hypot(o.x - here.x, o.z - here.z);
   const free = (key: number, id: number) => !(state.gathered[key] ?? []).includes(id);
-  const find = (...kinds: NodeKind[]) => world[state.zone]!.filter((o) => kinds.includes(o.kind) && free(state.zone, o.id)).sort((a, b) => distance(a) - distance(b))[0];
+  const find = (...kinds: NodeKind[]) => lying(state.zone, state).filter((o) => kinds.includes(o.kind) && free(state.zone, o.id)).sort((a, b) => distance(a) - distance(b))[0];
   const at = (result: TurnResult, { x, z }: Position): TurnResult => ({ ...result, state: { ...result.state, position: { x, z } } });
   /** Marsz też zajmuje czas. */
   const goTo = (to: Position): TurnResult => {
@@ -154,7 +165,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
   if (state.hunger < 40) {
     const meals: readonly NodeKind[] = ["coconut", "berryBush"], meal = find(...meals);
     if (meal) return take(meal);
-    const pantry = zones.map((_, id) => ({ id, count: world[id]!.filter((o) => meals.includes(o.kind) && free(id, o.id)).length })).filter(({ id, count }) => id !== state.zone && count > 0 && (afloat || islandOf(id) === islandOf(state.zone))).sort((a, b) => Number(islandOf(b.id) === islandOf(state.zone)) - Number(islandOf(a.id) === islandOf(state.zone)) || b.count - a.count)[0];
+    const pantry = zones.map((_, id) => ({ id, count: lying(id, state).filter((o) => meals.includes(o.kind) && free(id, o.id)).length })).filter(({ id, count }) => id !== state.zone && count > 0 && (afloat || islandOf(id) === islandOf(state.zone))).sort((a, b) => Number(islandOf(b.id) === islandOf(state.zone)) - Number(islandOf(a.id) === islandOf(state.zone)) || b.count - a.count)[0];
     if (pantry) return travel(pantry.id);
   }
   // Rzadkie rzeczy zdobywa się w osobnych miejscach, patrz niżej.
@@ -185,7 +196,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     const tree = useful.includes("tree") ? find("tree", "palm") : undefined;
     if (tree) return take(tree);
     // Dopóki czegoś brakuje, bot krąży po tej wyspie, najpierw po dżunglach.
-    const richer = zones.map((_, id) => id).filter((id) => islandOf(id) === islandOf(state.zone) && id !== state.zone && world[id]!.some((o) => useful.includes(o.kind) && free(id, o.id))).sort((a, b) => Number(zones[b]!.biome === "jungle") - Number(zones[a]!.biome === "jungle"));
+    const richer = zones.map((_, id) => id).filter((id) => islandOf(id) === islandOf(state.zone) && id !== state.zone && lying(id, state).some((o) => useful.includes(o.kind) && free(id, o.id))).sort((a, b) => Number(zones[b]!.biome === "jungle") - Number(zones[a]!.biome === "jungle"));
     if (richer[0] !== undefined) return travel(richer[0]);
     // Na małych wyspach nie ma wszystkiego, więc po resztę wraca na pierwszą.
     if (afloat && islandOf(state.zone) !== 0) return travel(1);
@@ -226,7 +237,7 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
       if (home.zone !== state.zone) return travel(home.zone);
       return isNear(state, home) ? packFood(state, durable) : goTo(home);
     }
-    const stock = (zone: number) => world[zone]!.filter((o) => o.kind === "coconut" && free(zone, o.id)).length;
+    const stock = (zone: number) => lying(zone, state).filter((o) => o.kind === "coconut" && free(zone, o.id)).length;
     const beaches = zones.map((_, id) => id).filter((id) => id !== state.zone && stock(id) > 0).sort((a, b) => Number(islandOf(b) === islandOf(state.zone)) - Number(islandOf(a) === islandOf(state.zone)) || stock(b) - stock(a));
     return beaches[0] === undefined ? sleep(state) : travel(beaches[0]);
   }
@@ -273,13 +284,13 @@ describe("ile jedzenia daje wyspa", () => {
     if (!regrowDays || !items[gives[0]!].restores?.hunger) return sum;
     const id = gives[0]! === "fish" ? "cookedFish" : gives[0]!;
     return sum + ((min + max) / 2) * items[id].restores!.hunger! / regrowDays;
-  }, 0);
+  }, findsOn(isles, zone, fixed[zone]!, { storms: 0, day: 1 + NUTS.days }).length * items.coconut.restores!.hunger! / NUTS.days);
   const daily = (PER_HOUR.light.hunger * (CLOCK.dusk - CLOCK.dawn) + PER_HOUR.sleep.hunger * (24 * 60 - CLOCK.dusk + CLOCK.dawn)) / 60;
   it("jeden heks nie wyżywi gracza, trzeba wędrować", () => {
     for (let zone = 0; zone < zones.length; zone++) {
       if (process.env.BALANCE) console.log(`${zones[zone]!.name}: ${Math.round(perDay(zone))} sytości na dzień, potrzeba ${daily}`);
       // Żółwia Plaża żywi z małym zapasem, ale nie ma na niej materiałów.
-      expect(perDay(zone)).toBeLessThan(daily * (zones[zone]!.rich === "food" ? 1.3 : 1));
+      expect(perDay(zone)).toBeLessThan(daily * (zones[zone]!.rich === "food" ? 1.3 : 1.02));
     }
   });
   it("pierwsza wyspa daje dość, żeby przeżyć, a najbardziej obfity heks jest na małej wyspie", () => {

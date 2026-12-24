@@ -45,7 +45,7 @@ import { createControls } from "./ui/controls";
 import { creatures, FIGHT, SNEAK, type CreatureId } from "./game/data/creatures";
 import type { HazardKind } from "./game/data/hazards";
 import { shooters, SHOOTING } from "./game/data/ranged";
-import { harpoonHazard, landShot, lyingNear, pickUp, pullOf, readyShooter, shoot, waterWeapon } from "./game/shooting";
+import { harpoonHazard, laidNear, landShot, lyingNear, pickUp, pullOf, readyShooter, shoot, waterWeapon } from "./game/shooting";
 import { aimedAt, bodyOf, fly, launch, lineOfSight, type Flight, type Mark } from "./world/projectiles";
 import { endFishing, FISHING, fishingTool, fishOn, hasFish, SEA_SHOAL, startAngling, strikeFish, type Angling, type Shoal } from "./game/fishing";
 import { dodge, hitCreature, lungeOf, swingOf, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
@@ -70,7 +70,8 @@ import { createSeaLife, visitorsOf } from "./world/seaLife";
 import { waterTime, waveAt } from "./world/water";
 import type { AnimalId } from "./game/data/animals";
 import { callRescue, listen, rescueState } from "./game/radio";
-import { weathers } from "./game/data/weather";
+import { weathers, type WeatherId } from "./game/data/weather";
+import { findsOn } from "./world/finds";
 import { canLight, causes, createHud, describe, describeRisk, describeSleep, duration, timed } from "./ui/hud";
 import { goFullscreen } from "./ui/fullscreen";
 import { createPanel } from "./ui/panel";
@@ -88,7 +89,7 @@ import { createFieldView, type World } from "./world/fieldView";
 import type { Point } from "./world/hex";
 import { createInterior, furnish, barsOf, treasuresOf, type Interior, type Shaft } from "./world/interior";
 import { atSurface, bedDepth, DIVE_LOOK, swimWay, createDiver, createUnderwater, type Diver, type Point3 } from "./world/underwater";
-import { createOcean, DIVE_RANGE, SWIM_DIVE, DOCK, islandCenters, launchPoint, nearestShore, besideBoat, seaward, steer, type Voyage } from "./world/ocean";
+import { createOcean, galeAt, DIVE_RANGE, SWIM_DIVE, DOCK, islandCenters, launchPoint, nearestShore, besideBoat, seaward, steer, type Voyage } from "./world/ocean";
 import { scatterAll } from "./world/scatter";
 import { beachRaft, boxFits, isAfloat, raftFits } from "./world/hauling";
 import { castUp, hitch, segmentNearby, towedTraits, unhitch } from "./game/towing";
@@ -207,6 +208,9 @@ function start(): void {
   for (const id of (params.get("nosze") ?? "").split(",")) if (Object.hasOwn(items, id) && items[id as ItemId].guard) state = { ...state, worn: { ...state.worn, [items[id as ItemId].guard!.slot]: { id: id as ItemId, quantity: 1 } } };
   const volcanoes: Record<string, number> = { drzenie: ERUPTION.warning + 1, erupcja: 1, spokoj: 5000 }, stirred = volcanoes[params.get("wulkan") ?? ""];
   if (stirred !== undefined) state = { ...state, volcano: stirred };
+  const sky = params.get("pogoda") ?? "";
+  if (Object.hasOwn(weathers, sky)) state = { ...state, weather: sky as WeatherId };
+  if (params.has("poburzy")) state = { ...state, storms: 1, day: 9 };
   const testBoat = params.get("morze");
   const testRaft = (name: RaftTemplate): Raft => ({ ...finished(raftTemplates[name].plan), zone: state.zone, x: 0, z: 0, turn: 0 });
   if (testBoat && Object.hasOwn(raftTemplates, testBoat)) state = { ...state, sailing: 0, boats: [testRaft(testBoat as RaftTemplate)] };
@@ -300,6 +304,15 @@ function start(): void {
   };
   /** Wraki na lądzie, których gracz jeszcze nie zauważył. */
   const unseen: FieldItem[] = [], landHulks: FieldItem[] = [];
+  /** Rzeczy z każdego wczytanego heksu: stałe oraz te po burzy i kokosy, które co jakiś czas leżą gdzie indziej. */
+  const settled = new Map<number, { fixed: readonly FieldItem[]; loose: readonly FieldItem[] }>(), overdue = new Set<number>();
+  const refind = (zone: number) => {
+    const here = settled.get(zone)!, taken = new Set((state.gathered[zone] ?? []).map((id) => worldId(zone, id)));
+    const next = findsOn(isles, zone, here.fixed, state, taken).filter(({ id }) => !taken.has(id));
+    mainland.walker.swap(here.loose, next);
+    here.loose = next;
+    view.setLoose([...settled.values()].flatMap(({ loose }) => loose));
+  };
   const populate = (zone: number, found: readonly FieldItem[]) => {
     unseen.push(...found.filter(({ kind }) => isHulk(kind) || kind === "station" || kind === "village"));
     landHulks.push(...found.filter(({ kind }) => isHulk(kind)));
@@ -309,6 +322,8 @@ function start(): void {
     mainland.walker.add(found);
     for (const id of gathered) mainland.walker.remove(id);
     view.populate(found, gathered);
+    settled.set(zone, { fixed: found, loose: [] });
+    refind(zone);
     // Drzewa pod ścianami domu znikają, więc domy trzeba przymierzyć jeszcze raz.
     if (state.houses.length) standUp();
   };
@@ -508,6 +523,7 @@ function start(): void {
         if (home && state.site === null && !state.dive && distanceTo(event.at) < 150) fallout.strike({ ...event.at, y: home.base + (event.level + 1) * STOREY });
         else showCamp();
       }
+      if (event.type === "dayStarted") for (const zone of settled.keys()) overdue.add(zone);
       if (event.type === "nightFell") hud.say(describeRisk(nightRisk(state)));
       if (event.type === "dayStarted" || event.type === "nightFell") { if (state.buildings.some(({ crop, trap }) => crop || trap)) showCamp(); }
       if (event.type === "foodRegrown") for (const key of event.zones) {
@@ -526,6 +542,7 @@ function start(): void {
     view.setBackpack(countItem(state, "backpack") > 0);
     view.setArmour(state.worn?.body?.id ?? null, state.worn?.head?.id ?? null);
     view.setTime(state.minute);
+    view.setWeather(state.weather, houseCover(state) !== null);
     view.setHand(state.hand, !dozing && (state.site !== null || isNight(state)) && hasLight(state));
     const diving = state.dive !== null;
     element("sleep").hidden = element("bag-open").hidden = diving || state.swimming;
@@ -1160,7 +1177,7 @@ function start(): void {
     hone: (index) => void fix("Ostrzysz kamieniem…", UPKEEP.honeWork, () => hone(state, index)),
     mend: (index) => void fix("Naprawiasz…", UPKEEP.mendWork, () => mend(state, index)),
     plant: (id) => { const bed = emptyBed(state); if (busy || bed < 0) return; panel.close(); sow(bed, id); },
-    drop: (id) => { if (!busy) apply(drop(state, id)); },
+    drop: (id) => { if (!busy) apply(drop(state, id, dropSpot())); },
     putOn: (index) => { if (!busy) apply(putOn(state, index)); },
     takeOff: (slot) => { if (!busy) apply(takeArmour(state, slot)); },
     newGame: restart,
@@ -1739,6 +1756,15 @@ function start(): void {
     return state.tribe.met ? `🛖 Osada · zaufanie ${Math.round(state.tribe.trust)}/${TRIBE.most}${isFriend(state) ? " · przyjaciel" : ""}` : "🛖 Osada tubylców. Podejdź do kogoś i się przywitaj.";
   };
   /** Praca przy budowli, obok której stoi gracz. */
+  /** Miejsce na rzecz wyrzuconą z plecaka: krok przed graczem albo pod nogami, gdy przed nim jest ściana lub woda. */
+  const dropSpot = () => {
+    const way = inFront(), level = player.level, here = world.walker.footing(player), fan = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1];
+    for (const turn of fan) {
+      const p = { x: player.x + (way.x * Math.cos(turn) - way.z * Math.sin(turn)) * 1.1, z: player.z + (way.x * Math.sin(turn) + way.z * Math.cos(turn)) * 1.1 }, y = world.walker.footing({ ...p, ...(level && { level }) });
+      if (Math.abs(y - here) < 0.6 && y > (world.field.waterAt?.(p.x, p.z) ?? 0) - 0.1 && !world.field.solid(p.x, y + 0.5, p.z) && !state.dropped.some((o) => o.site === state.site && Math.hypot(o.x - p.x, o.z - p.z) < 0.45)) return { ...p, y };
+    }
+    return { x: player.x, z: player.z, y: here };
+  };
   const findErrand = (): { verb: string; detail: string; run: () => void } | null => {
     if (state.site !== null) return findMachine();
     if (state.tribe.angry && distanceTo(giftStone) < 2.4) return { verb: "Przeproś", detail: amendsFor(state) ? "Połóż dary na kamieniu" : "4 perły albo 20 monet", run: () => void apply(apologize(state)) };
@@ -1907,10 +1933,11 @@ function start(): void {
       hud.setAction({ verb: "Puść", detail: name });
       return hud.setNotice(shoreward ? "Idź przed siebie, aż cała tratwa będzie na wodzie." : "Idź przodem, żeby pchać, albo tyłem, żeby ciągnąć.");
     }
-    target = world.walker.nearest(player);
+    const laid = laidNear(state, world.walker.footing(player));
+    target = laid >= 0 ? null : world.walker.nearest(player);
     foe = herd?.foe(player, lungeOf(state.hand)) ?? null;
     view.setTarget(foe ? null : target);
-    const job = target ? null : findErrand();
+    const job = laid >= 0 ? { verb: "Podnieś", detail: `${items[state.dropped[laid]!.itemId].name}${state.dropped[laid]!.quantity! > 1 ? ` ×${state.dropped[laid]!.quantity}` : ""}`, run: () => void apply(pickUp(state, laid)) } : target ? null : findErrand();
     errand = job?.run ?? null;
     const ready = foe !== null && charged();
     action.classList.toggle("charged", ready);
@@ -2016,10 +2043,10 @@ function start(): void {
         for (let left = dt; left > 0; left -= 0.05) onDeck = walkDeck(raft, onDeck, local.x * pace * Math.min(left, 0.05), local.z * pace * Math.min(left, 0.05));
         document.body.dataset.deck = `${onDeck.x.toFixed(1)},${onDeck.z.toFixed(1)}`;
       } else if (free) {
-        const traits = towedTraits(raft);
+        const traits = towedTraits(raft), gale = state.weather === "storm" ? galeAt(now / 1000) : null;
         let hit = 0;
         for (let left = dt; left > 0; left -= 0.05) {
-          const step = steer(voyage, way, Math.min(left, 0.05), traits, sea);
+          const step = steer(voyage, way, Math.min(left, 0.05), traits, sea, gale);
           voyage = step.boat;
           hit = Math.max(hit, step.hit);
         }
@@ -2154,6 +2181,8 @@ function start(): void {
     if (aiming && (!free || busy || resting())) takeAim(false);
     if (!resting()) flyShots(dt);
     if (!resting()) stirRaiders(dt);
+    // Po burzy każda klatka układa rzeczy na jednym heksie, najpierw na tym, na którym jest gracz.
+    if (overdue.size && !busy) { const zone = overdue.has(state.zone) ? state.zone : [...overdue][0]!; overdue.delete(zone); refind(zone); }
     const lying = free && !busy && !under && !voyage ? lyingNear(state, world.walker.footing(player)) : -1;
     if (lying >= 0) apply(pickUp(state, lying));
     view.setShots(darts.length ? [...flights, ...darts] : flights, state.dropped, state.site);

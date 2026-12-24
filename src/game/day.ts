@@ -11,7 +11,8 @@ import { byLamp, flow, runPumps } from "./power";
 import type { GameState } from "./state";
 import { stirRaid } from "./raid";
 import { springTraps } from "./trapping";
-import { rollWeather } from "./weather";
+import { dropFinds, isBrewing, planStorm } from "./tides";
+import { nextWeather } from "./weather";
 
 // To, co przychodzi z porą doby: zwierzęta w nocy i nowy dzień o świcie.
 
@@ -101,6 +102,9 @@ function spoilFood(turn: TurnResult): void {
   }
 }
 
+/** Jedzenie leżące na ziemi też nie doczeka rana. */
+const rotOnGround = ({ state }: TurnResult) => { if (state.dropped.some(({ itemId }) => items[itemId].spoils)) state.dropped = state.dropped.filter(({ itemId }) => !items[itemId].spoils); };
+
 /** Zebrane jedzenie wraca na mapę, gdy przyjdzie jego dzień. */
 function regrow(turn: TurnResult): void {
   const { state } = turn, ready = state.regrowing.filter(({ day }) => day <= state.day);
@@ -123,16 +127,19 @@ function dawn(turn: TurnResult): void {
   next.bitten = false;
   crewMorning(turn);
   spoilFood(turn);
+  rotOnGround(turn);
   regrow(turn);
   for (const [key, list] of Object.entries(next.hunted)) {
     const left = list.filter(({ day }) => day > next.day);
     if (left.length) next.hunted[Number(key)] = left;
     else delete next.hunted[Number(key)];
   }
-  const stormy = next.weather === "storm", roll = next.forecast ? { weather: next.forecast, rng: next.rng } : rollWeather(next.rng);
+  const stormy = next.weather === "storm", roll = next.forecast ? { weather: next.forecast, rng: next.rng } : nextWeather({ ...next, day: next.day - 1 });
   delete next.forecast;
   next.rng = roll.rng;
   next.weather = roll.weather;
+  dropFinds(turn, stormy);
+  planStorm(turn);
   const rainy = roll.weather === "rain" || roll.weather === "storm";
   for (const one of next.buildings) if (one.id === "collector") one.water = Math.min(COLLECTOR.holds, (one.water ?? 0) + (rainy ? COLLECTOR.rain : COLLECTOR.dew));
   growGarden(next.buildings, rainy);
@@ -140,6 +147,7 @@ function dawn(turn: TurnResult): void {
   runPumps(next);
   const thirst = changeStat(turn, "thirst", weathers[roll.weather].thirstBonus);
   turn.events.push({ type: "dayStarted", day: next.day, weather: roll.weather, thirst });
+  if (isBrewing(next)) turn.events.push({ type: "stormBrewing" });
 }
 
 /** Przesuwa zegar. Zmrok i świt przychodzą same, także w środku czynności. */

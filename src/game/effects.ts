@@ -29,7 +29,7 @@ export type Rejection =
   | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
   | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "noFuel" | "liftDead" | "hatchBolted" | "needsKey" | "needsCode" | "swimming" | "cantHold" | "unknownRecipe"
-  | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse";
+  | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse" | "tooMuchLying";
 
 export type DamageCause = HazardKind | CreatureId | "dark" | "sea" | "drowning" | "worn" | "eruption" | "animal" | "storm" | "hunger" | "thirst";
 
@@ -78,6 +78,8 @@ export type GameEvent =
   | { type: "fishLost"; tool: ItemId }
   | { type: "foodSpoiled"; itemId: ItemId; quantity: number; /** Zepsuło się w pojemniku, a nie przy graczu. */ stored?: boolean }
   | { type: "foodRegrown"; zones: number[] }
+  | { type: "stormBrewing" }
+  | { type: "stormPassed" }
   | { type: "drank"; thirst: number }
   /** Kanister wlany do baku. */
   | { type: "refueled"; left: number }
@@ -88,7 +90,7 @@ export type GameEvent =
   | { type: "trapSprung"; trap: TrapId; prey: PreyId }
   | { type: "trapBaited"; trap: TrapId; bait: ItemId }
   | { type: "trapMended"; trap: TrapId }
-  | { type: "itemDropped"; itemId: ItemId; quantity: number }
+  | { type: "itemDropped"; itemId: ItemId; quantity: number; /** Wpadło do wody. */ lost?: true }
   | { type: "consumed"; itemId: ItemId }
   | { type: "milestoneReached"; id: MilestoneId }
   | { type: "itemCrafted"; itemId: ItemId; quantity: number }

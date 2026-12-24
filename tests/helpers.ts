@@ -15,7 +15,7 @@ export function freeze<T>(value: T): T {
 
 /** Wulkan stoi tak, jak po wczytaniu dawnego zapisu. */
 export function game(changes: Partial<GameState> = {}): GameState {
-  return freeze({ ...newGame(1), weather: "cloudy" as const, position: { x: 0, z: 0 }, milestones: [...milestoneIds], volcano: ERUPTION.migrated * 24 * 60, ...changes });
+  return freeze({ ...newGame(1), weather: "cloudy" as const, position: { x: 0, z: 0 }, milestones: [...milestoneIds], stormDay: (changes.day ?? 1) + 3, volcano: ERUPTION.migrated * 24 * 60, ...changes });
 }
 
 /** Nowe narzędzia, których wymaga większość robót. */

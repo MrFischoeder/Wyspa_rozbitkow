@@ -25,7 +25,7 @@ import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 49;
+export const SAVE_VERSION = 50;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -54,7 +54,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -68,6 +68,8 @@ function withTribe(old: unknown): unknown {
   const without = (list: unknown) => (isRecord(list) ? Object.fromEntries(Object.entries(list).filter(([key]) => Number(key) !== VILLAGE_ZONE)) : list);
   return { ...old, tribe: { trust: 0, met: false, angry: false }, gathered: without(old.gathered), hunted: without(old.hunted), regrowing: old.regrowing.filter((one) => isRecord(one) && one.zone !== VILLAGE_ZONE) };
 }
+/** Od wersji 50 burza ma swój dzień, a po niej na plażach leżą nowe rzeczy. */
+const withStorms = (old: unknown) => (isRecord(old) ? { ...old, storms: 0, stormDay: Number(old.day) + 3 } : old);
 /** Od wersji 47 można wykupić jeńców. */
 const withFreed = (old: unknown) => (isRecord(old) ? { ...old, freed: [] } : old);
 /** Od wersji 48 wolni ludzie mogą pracować w bazie. */
@@ -363,7 +365,7 @@ function isPlayableState(value: unknown): value is GameState {
     isNumber(value.thirst, 0, MAX_STAT) &&
     isNumber(value.stamina, 0, MAX_STAT) &&
     (value.forecast === undefined || (typeof value.forecast === "string" && Object.hasOwn(weathers, value.forecast))) && (value.charted === undefined || typeof value.charted === "boolean") &&
-    typeof value.weather === "string" && Object.hasOwn(weathers, value.weather) &&
+    typeof value.weather === "string" && Object.hasOwn(weathers, value.weather) && isInt(value.storms, 0) && isInt(value.stormDay, 1) &&
     Array.isArray(discovered) && discovered.length === zones.length && discovered.every((d) => typeof d === "boolean") &&
     // Ze starego zapisu można mieć przy sobie więcej, niż pozwalają miejsca.
     isItems(inventory, Infinity) &&
@@ -381,7 +383,8 @@ function isPlayableState(value: unknown): value is GameState {
     (value.adrift === undefined || isInt(value.adrift, 1, 20)) &&
     Array.isArray(houses) && houses.every(isHouse) &&
     Array.isArray(stores) && stores.every((s) => isPlace(s) && isRecord(s) && typeof s.kind === "string" && Object.hasOwn(storeTypes, s.kind) && inStore(s.items, storeTypes[s.kind as StoreKind])) &&
-    Array.isArray(value.dropped) && value.dropped.length <= SHOOTING.lying && value.dropped.every((one) => isPosition(one) && isRecord(one) && isNumber(one.y, -100, 500) && (one.itemId === "obsidian" || Object.values(shooters).some(({ ammo }) => ammo === one.itemId)) &&
+    Array.isArray(value.dropped) && value.dropped.length <= SHOOTING.lying + SHOOTING.laid && value.dropped.every((one) => isPosition(one) && isRecord(one) && isNumber(one.y, -100, 500) && typeof one.itemId === "string" && Object.hasOwn(items, one.itemId) &&
+      (one.quantity === undefined ? one.itemId === "obsidian" || Object.values(shooters).some(({ ammo }) => ammo === one.itemId) : isInt(one.quantity, 1)) &&
       (one.site === null || isInt(one.site, 0, sites.length - 1)) && (one.wear === undefined || isNumber(one.wear, -1000, 100)) && (one.burns === undefined || isNumber(one.burns, 0, SHOOTING.burns))) &&
     isRecord(stats) && [stats.itemsCrafted, stats.distanceTraveled, stats.foodEaten].every((n) => isInt(n, 0))
   );

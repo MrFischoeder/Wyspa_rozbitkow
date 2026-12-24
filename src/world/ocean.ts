@@ -1,6 +1,7 @@
 import type { RaftTraits } from "../game/raftPlan";
 import { archipelago, isCoastal, islands, zoneCenter, zones, zoneUnder } from "../game/data/zones";
 import { wrecks, type WreckKind } from "../game/data/wrecks";
+import { STORM } from "../game/data/balance";
 import { createRng } from "../game/rng";
 import type { Land } from "./field";
 import type { FieldItem, ItemKind } from "./fieldItems";
@@ -123,10 +124,17 @@ export interface Voyage {
   speed: number;
 }
 
+/** Wiatr podczas burzy: znosi tratwę i co chwilę zmienia kierunek. `time` w sekundach. */
+export function galeAt(time: number): Point {
+  const angle = time * 0.03 + Math.sin(time * 0.11) * 1.3, gust = STORM.drift * (0.75 + 0.45 * Math.sin(time * 0.4));
+  return { x: Math.sin(angle) * gust, z: Math.cos(angle) * gust };
+}
+
 /** Jeden krok żeglugi. `hit` to prędkość uderzenia w skałę, 0 gdy żadnego nie było. */
-export function steer(boat: Voyage, wish: Point, dt: number, type: Pick<RaftTraits, "speed" | "turning" | "radius">, ocean: Ocean): { boat: Voyage; hit: number } {
+export function steer(boat: Voyage, wish: Point, dt: number, type: Pick<RaftTraits, "speed" | "turning" | "radius">, ocean: Ocean, gale: Point | null = null): { boat: Voyage; hit: number } {
   const power = Math.min(1, Math.hypot(wish.x, wish.z));
   let { x, z, heading, speed } = boat;
+  if (gale) type = { ...type, speed: type.speed * STORM.speed, turning: type.turning * STORM.turning };
   if (power > 0.05) {
     const turn = Math.atan2(wish.x, wish.z) - heading, delta = Math.atan2(Math.sin(turn), Math.cos(turn));
     // Stojąca łódź skręca wolniej, a przy ostrym zakręcie zwalnia.
@@ -135,7 +143,7 @@ export function steer(boat: Voyage, wish: Point, dt: number, type: Pick<RaftTrai
     speed += (type.speed * power * (0.35 + 0.65 * Math.max(0, Math.cos(delta))) - speed) * Math.min(1, dt * 0.8);
   } else speed -= speed * Math.min(1, dt * 0.7);
   let hit = 0;
-  const to = { x: x + Math.sin(heading) * speed * dt, z: z + Math.cos(heading) * speed * dt };
+  const to = { x: x + (Math.sin(heading) * speed + (gale?.x ?? 0)) * dt, z: z + (Math.cos(heading) * speed + (gale?.z ?? 0)) * dt };
   for (const o of ocean.items) {
     if (o.radius === 0) continue;
     const gap = o.radius + type.radius, d = Math.hypot(to.x - o.x, to.z - o.z);

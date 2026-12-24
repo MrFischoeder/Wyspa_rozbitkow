@@ -499,6 +499,14 @@ Każdy krok to osobna wersja. Kolejność wynika z zależności: najpierw to, z 
 
 Inna czcionka, drewniany joystick, mniej okien, napisy wiszące w powietrzu i klimatyczne ikony zamiast sterylnych.
 
+### Burze i znaleziska (zamówienie właściciela, zrobione w v0.75.0)
+
+Rzeczy wyrzucone z plecaka leżą obok gracza. Zebrane patyki, kamienie i muszle nie wracają w to samo miejsce: nowe pojawiają się po burzy, co kilka dni i za każdym razem gdzie indziej. Kokosy spadają losowo pod palmami. Podczas burzy są duże fale, a tratwą płynie się dużo trudniej.
+
+### Siatka craftingu (zamówienie właściciela, następny etap, v0.76.0)
+
+Dwa miejsca na narzędzia i dziewięć na przedmioty. Rzecz da się zrobić, gdy wszystko leży we właściwym układzie.
+
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 
 Gra ma zmierzać w stronę prawdziwej walki o przetrwanie: zaczyna brakować jedzenia, więc gracz ryzykuje i przeszukuje kolejne miejsca. Liczb z rozdziałów 4 i 5 na razie nie zmieniamy. Do ustalenia z właścicielem po etapie 3:

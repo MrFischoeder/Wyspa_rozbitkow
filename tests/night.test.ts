@@ -132,12 +132,12 @@ describe("nowy dzień", () => {
     }
   });
   it("zebrane jedzenie odrasta w swoim dniu, a drewno nie", () => {
-    let state = gather(gather(morning({ rng: quiet }), { id: 4, kind: "coconut" }).state, { id: 7, kind: "driftwood" }).state;
-    for (let day = 2; day <= 1 + gatherNodes.coconut.regrowDays!; day++) {
+    let state = gather(gather(morning({ rng: quiet }), { id: 4, kind: "berryBush" }).state, { id: 7, kind: "driftwood" }).state;
+    for (let day = 2; day <= 1 + gatherNodes.berryBush.regrowDays!; day++) {
       expect(state.gathered[0]).toEqual([4, 7]);
       const result = sleep({ ...state, minute: CLOCK.dusk, health: 100, hunger: 100, thirst: 100, zone: 1, rng: quiet });
       state = result.state;
-      expect(eventsOf(result, "foodRegrown")).toEqual(day <= gatherNodes.coconut.regrowDays! ? [] : [{ type: "foodRegrown", zones: [0] }]);
+      expect(eventsOf(result, "foodRegrown")).toEqual(day <= gatherNodes.berryBush.regrowDays! ? [] : [{ type: "foodRegrown", zones: [0] }]);
     }
     expect(state.gathered[0]).toEqual([7]);
     expect(state.regrowing).toEqual([]);
@@ -246,8 +246,8 @@ describe("pogoda (błąd 6)", () => {
     expect(rainy).toBeGreaterThan(0);
     for (const seed of seeds(300)) expect(newGame(seed).thirst).toBe(100);
   });
-  it("trafia się z szansami 60/25/10/5", () => {
-    expect(Object.values(weathers).map((w) => w.chance)).toEqual([60, 25, 10, 5]);
+  it("w zwykły dzień trafia się z szansami 62/26/12, bez burzy", () => {
+    expect(Object.values(weathers).map((w) => w.chance)).toEqual([62, 26, 12, 0]);
     const count = { sunny: 0, cloudy: 0, rain: 0, storm: 0 };
     let rng = 1;
     for (let i = 0; i < 20_000; i++) {

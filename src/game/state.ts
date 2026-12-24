@@ -15,6 +15,7 @@ import { zones } from "./data/zones";
 import { firstEruption } from "./eruption";
 import type { EdgeKind } from "./plan";
 import type { TopKind } from "./raftPlan";
+import { firstStorm } from "./tides";
 import { rollWeather } from "./weather";
 
 export interface InventorySlot {
@@ -175,7 +176,7 @@ export interface Dive {
   from: Position;
 }
 
-/** Strzała, kamień albo rzucona broń, która leży na ziemi. */
+/** Strzała, kamień albo rzucona broń, która leży na ziemi, albo rzeczy wyrzucone z plecaka. */
 export interface Dropped {
   itemId: ItemId;
   site: number | null;
@@ -183,6 +184,8 @@ export interface Dropped {
   y: number;
   z: number;
   wear?: number;
+  /** Ile sztuk gracz tu położył. Brak oznacza jedną rzecz po strzale. */
+  quantity?: number;
   /** Ile minut będzie się jeszcze palić rzucona pochodnia. */
   burns?: number;
 }
@@ -235,6 +238,9 @@ export interface GameState {
   stamina: number;
   inventory: InventorySlot[];
   weather: WeatherId;
+  /** Dzień najbliższej burzy i ile burz już przeszło. Od ich liczby zależy, co i gdzie leży na plażach. */
+  stormDay: number;
+  storms: number;
   /** Pogoda na jutro, jeśli gracz usłyszał ją przez radio. */
   forecast?: WeatherId;
   /** Czy gracz zna z radia całą mapę. */
@@ -313,6 +319,8 @@ export function newGame(seed: number): GameState {
     stamina: MAX_STAT,
     inventory: START.items.map((slot) => ({ ...slot })),
     weather,
+    stormDay: firstStorm(seed >>> 0),
+    storms: 0,
     milestones: [],
     tribe: { trust: 0, met: false, angry: false },
     freed: [],

@@ -56,10 +56,10 @@ describe("przejście na inny heks", () => {
     });
   });
   it("rzecz tuż za granicą heksu zapisuje się przy swoim heksie", () => {
-    const state = gather(game(), { id: 4, kind: "coconut", zone: 1 }).state;
+    const state = gather(game(), { id: 4, kind: "berryBush", zone: 1 }).state;
     expect(state).toMatchObject({ gathered: { 1: [4] }, regrowing: [{ zone: 1, id: 4 }] });
     expect(gather(state, { id: 4, kind: "stone" }).state.gathered).toEqual({ 0: [4], 1: [4] });
-    expect(rejection(gather(state, { id: 4, kind: "coconut", zone: 1 }))).toBe("alreadyGathered");
+    expect(rejection(gather(state, { id: 4, kind: "berryBush", zone: 1 }))).toBe("alreadyGathered");
   });
 });
 
@@ -164,7 +164,7 @@ describe("crafting", () => {
 describe("ekwipunek", () => {
   it("wyrzucenie zwalnia miejsce: cały stos albo jedno narzędzie", () => {
     const state = game({ inventory: [{ id: "shell", quantity: 9 }, { id: "axe", quantity: 1 }, { id: "axe", quantity: 1 }] });
-    expect(drop(state, "shell").state).toMatchObject({ inventory: [{ id: "axe" }, { id: "axe" }], minute: 360 });
+    expect(drop(state, "shell").state).toMatchObject({ inventory: [{ id: "axe" }, { id: "axe" }], minute: 360, dropped: [{ itemId: "shell" }] });
     expect(drop(state, "axe").state.inventory).toHaveLength(2);
     expect(rejection(drop(state, "wood"))).toBe("missingItem");
   });

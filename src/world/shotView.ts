@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Line, LineBasicMaterial, Mesh, MeshLambertMaterial, Vector3 } from "three";
+import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Line, LineBasicMaterial, Mesh, MeshLambertMaterial, Vector3 } from "three";
 import type { ItemId } from "../game/data/items";
 import type { Dropped } from "../game/state";
 import { merge, part } from "../models/mesh";
@@ -25,6 +25,17 @@ const models: Partial<Record<ItemId, (burning: boolean) => BufferGeometry>> = {
     part(new CylinderGeometry(0.05, 0.035, 0.7, 5), palette.trunkDark, { rotate: [Math.PI / 2, 0, 0] }),
     ...(burning ? [part(new ConeGeometry(0.17, 0.5, 5), palette.flame, { at: [0, 0.2, 0.34] }), part(new ConeGeometry(0.1, 0.36, 5), palette.flameCore, { at: [0.03, 0.2, 0.38] })] : []),
   ]),
+};
+
+const rods = (count: number, length: number, thick: number, color: number) => Array.from({ length: count }, (_, i) => part(new CylinderGeometry(thick, thick, length * (1 - (i % 3) * 0.08), 5), color, { at: [(i % 3 - 1) * thick * 2.1, thick + Math.floor(i / 3) * thick * 1.8, (i % 2) * 0.05], rotate: [Math.PI / 2, 0, (i % 3 - 1) * 0.05] }));
+const lumps = (color: number, size: number, count = 3) => Array.from({ length: count }, (_, i) => part(new IcosahedronGeometry(size, 0), color, { at: [Math.sin(i * 2.1) * size * 1.1, size * 0.8, Math.cos(i * 2.1) * size * 1.1] }));
+/** Węzełek z płótna na wszystko, co nie ma własnego kształtu. */
+const sack = () => [part(new IcosahedronGeometry(0.24, 1), palette.sail, { at: [0, 0.2, 0], scale: [1, 0.85, 1] }), part(new ConeGeometry(0.1, 0.2, 6), palette.sail, { at: [0, 0.46, 0], rotate: [Math.PI, 0, 0] }), part(new CylinderGeometry(0.06, 0.06, 0.04, 6), palette.trunkDark, { at: [0, 0.38, 0] })];
+/** Rzeczy wyrzucone z plecaka, leżące na ziemi. */
+const laid: Partial<Record<ItemId, () => BufferGeometry[]>> = {
+  stick: () => rods(5, 0.8, 0.03, palette.trunk), branch: () => rods(3, 1.1, 0.045, palette.trunkDark), bamboo: () => rods(5, 1.2, 0.04, palette.bamboo), reed: () => rods(6, 1, 0.025, palette.reed),
+  wood: () => rods(3, 1.2, 0.12, palette.trunk), hardwood: () => rods(3, 1.2, 0.12, palette.trunkDark), plank: () => [0, 1, 2].map((i) => part(new BoxGeometry(0.26, 0.05, 1.2), palette.trunk, { at: [i % 2 * 0.05, 0.03 + i * 0.055, 0] })),
+  stone: () => lumps(palette.rock, 0.13), clay: () => lumps(palette.trunk, 0.16), coconut: () => lumps(palette.trunkDark, 0.14, 1), obsidian: () => lumps(palette.obsidianLight, 0.14), charcoal: () => lumps(palette.rockDark, 0.09, 4), scrap: () => lumps(palette.iron, 0.12, 4),
 };
 
 /** Pociski w locie, te leżące na ziemi i lina harpuna. Leżące są jedną siatką. */
@@ -69,6 +80,7 @@ export function createShotView() {
       const mid = here[0]!;
       lying = new Mesh(merge(here.map((one, i) => {
         // Strzały i włócznie wbijają się skosem, a kamienie i pochodnie leżą.
+        if (one.quantity !== undefined) return merge((laid[one.itemId] ?? sack)()).rotateY(one.x * 5).translate(one.x - mid.x, one.y - mid.y + 0.01, one.z - mid.z);
         const geometry = models[one.itemId]!(Boolean(one.burns)), flat = one.itemId === "stone" || one.itemId === "obsidian" || one.itemId === "torch", length = one.itemId === "spear" ? 0.75 : one.itemId === "bolt" ? 0.14 : 0.28;
         if (!flat) geometry.rotateX(1.05);
         geometry.rotateY(i * 2.4 + one.x);

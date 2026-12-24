@@ -115,6 +115,9 @@ export const SLEEP = {
 /** Zapas na powrót do domu, liczony w sytości. To 6 gotowanych ryb albo 15 kokosów, a z kompasem 4 ryby albo 10 kokosów. */
 export const VOYAGE = { food: 360, foodWithCompass: 240 };
 
+/** Burze: najwcześniejszy dzień pierwszej i co ile dni przychodzą następne. */
+export const STORM = { first: 3, every: [4, 6] as const, /** O ile wolniej tratwa płynie i skręca podczas burzy i jak szybko znosi ją wiatr, w metrach na sekundę. */ speed: 0.65, turning: 0.5, drift: 1.9 };
+
 export const SEA = {
   /** Uszkodzenia kadłuba: uderzenie w skałę od lekkiego do bardzo mocnego. */
   minHit: 4,
@@ -122,7 +125,7 @@ export const SEA = {
   /** Uderzenie przy tej prędkości jest najmocniejsze. */
   hitSpeed: 13,
   /** Burza na morzu niszczy kadłub: tyle na minutę żeglugi i tyle w nocy. */
-  stormPerMinute: 0.25,
+  stormPerMinute: 0.5,
   stormNight: 20,
   /** Obrażenia rozbitka, któremu zatonęła łódź. */
   wreckDamage: 25,

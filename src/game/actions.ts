@@ -1,3 +1,4 @@
+import { layDown } from "./shooting";
 import { granaryOf } from "./crew";
 import { isTribal } from "./data/tribe";
 import { isHeavy } from "./armour";
@@ -239,12 +240,16 @@ export function consume(state: GameState, itemId: ItemId): TurnResult {
 }
 
 /** Wyrzuca cały stos albo jedno narzędzie, żeby zwolnić miejsce w ekwipunku. */
-export function drop(state: GameState, itemId: ItemId): TurnResult {
+/** Wyrzuca rzecz na ziemię. Miejsce podaje świat, a bez niego rzecz ląduje pod nogami. Do wody wpada na zawsze. */
+export function drop(state: GameState, itemId: ItemId, at?: { x: number; y: number; z: number }): TurnResult {
   return takeTurn(state, { underwater: true }, (turn) => {
     const quantity = items[itemId].stack > 1 ? countItem(state, itemId) : 1;
     if (countItem(state, itemId) > 0 && !keepsBackpack(state, itemId)) return "backpackInUse";
+    const wear = turn.state.inventory.find(({ id }) => id === itemId)?.wear;
     if (quantity === 0 || !removeItem(turn, itemId, quantity)) return "missingItem";
-    turn.events.push({ type: "itemDropped", itemId, quantity });
+    const lost = state.sailing !== null || state.swimming || state.dive !== null || !state.position;
+    if (!lost && !layDown(turn, { itemId, site: state.site, x: at?.x ?? state.position!.x, y: at?.y ?? 0, z: at?.z ?? state.position!.z, quantity, ...(wear !== undefined && { wear }) })) return "tooMuchLying";
+    turn.events.push({ type: "itemDropped", itemId, quantity, ...(lost && { lost }) });
   });
 }
 

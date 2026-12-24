@@ -44,6 +44,10 @@ export const SHOOTING = {
   burns: 45, scares: 6,
   /** Najwięcej rzeczy, które mogą leżeć po strzałach. Najstarsze przepadają. */
   lying: 40,
+  /** Tyle miejsc z rzeczami wyrzuconymi z plecaka mieści się w świecie. Te nigdy nie przepadają. */
+  laid: 150,
   /** Z tylu metrów gracz sam podnosi pocisk. */
   pick: 1.3,
+  /** Z tylu metrów sięga po rzeczy, które sam położył. */
+  reach: 1.7,
 };

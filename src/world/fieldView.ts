@@ -37,7 +37,10 @@ import { createVolcanoView } from "./volcanoView";
 import type { VolcanoPhase } from "../game/eruption";
 import type { Rock } from "./fallout";
 import { createCanoe } from "../models/defences";
-import { waterTime, createSpray, waveAt, type Spray } from "./water";
+import { waterRough, waterTime, createSpray, waveAt, type Spray } from "./water";
+import { createLooseView } from "./looseView";
+import { createRain, lightning, looks } from "./weatherView";
+import type { WeatherId } from "../game/data/weather";
 
 /** Cały archipelag, wnętrze albo dno morza. */
 export interface World {
@@ -103,6 +106,10 @@ export interface FieldView {
   attack(animal: AnimalId, from: Point, player: Point, onHit: () => void): Promise<void>;
   /** Ustawia godzinę. Światło i zegar dochodzą do niej płynnie, chyba że ma się zmienić od razu. */
   setTime(minute: number, instant?: boolean): void;
+  /** Pogoda. `covered` chowa deszcz, gdy gracz jest pod dachem. */
+  setWeather(weather: WeatherId, covered: boolean): void;
+  /** Rzeczy po burzy i kokosy, które teraz leżą na wyspach. */
+  setLoose(items: readonly FieldItem[]): void;
   /** Godzina widoczna teraz na ekranie. */
   shownMinute(): number;
   resize(width: number, height: number): void;
@@ -236,6 +243,11 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   const fire = createVolcanoView(), haze = new Color(), volcano: { phase: VolcanoPhase; rocks: readonly Rock[]; gloom: number } = { phase: "calm", rocks: [], gloom: 0 };
   scene.add(fire.object);
   let shaking = 0, dimmed = 0;
+  const loose = createLooseView(), rain = createRain(), air = { ...looks.sunny };
+  /** Poziom falującej wody w tym miejscu, z uwzględnieniem dna. */
+  const swellAt = (x: number, z: number) => waveAt(x, z, waterTime.value, -field.heightAt(x, z));
+  let weather: WeatherId | null = null, roofed = false;
+  scene.add(loose.object, rain.object);
   let aiming: { item: ItemId; draw: number } | null = null, blaze: Dropped | null = null;
 
   const camera = new PerspectiveCamera(58, 1, 0.3, 5200);
@@ -435,7 +447,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         if (!boat || !mesh.visible) continue;
         mesh.geometry = canoeShapes[boat.crewed ? "full" : "empty"] ??= createCanoe(boat.crewed);
         const rock = boat.crewed && !reducedMotion() ? Math.sin(waterTime.value * 2.2 + i * 2) : 0;
-        mesh.position.set(boat.x, boat.crewed ? waveAt(boat.x, boat.z, waterTime.value) - 0.05 : Math.max(0, field.heightAt(boat.x, boat.z)) + 0.05, boat.z);
+        mesh.position.set(boat.x, boat.crewed ? swellAt(boat.x, boat.z) - 0.05 : Math.max(0, field.heightAt(boat.x, boat.z)) + 0.05, boat.z);
         mesh.rotation.set(rock * 0.04, boat.turn, rock * 0.05, "YXZ");
       }
     },
@@ -450,6 +462,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       archipelago.add(items);
       drawn.x = shaded.x = Infinity;
     },
+    setLoose(items) { loose.set(items); },
+    setWeather(next, covered) { if (!weather) Object.assign(air, looks[next]); weather = next; roofed = covered; },
     restore(ids) { archipelago.restore(ids); drawn.x = Infinity; },
     leaveBoat: leaveShip,
     sail(raft, voyage, onDeck = null) {
@@ -473,6 +487,14 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       dimmed += (volcano.gloom - dimmed) * Math.min(1, reducedMotion() ? 1 : dt * 0.8);
       light.sky.multiply(haze.setRGB(1 - dimmed * 0.28, 1 - dimmed * 0.52, 1 - dimmed * 0.62));
       light.sunPower *= 1 - dimmed * 0.55;
+      // Pogoda zmienia się powoli, tak jak naprawdę nadciągają chmury.
+      for (const key of ["grey", "rain", "wind", "sea"] as const) air[key] += (looks[weather ?? "sunny"][key] - air[key]) * (reducedMotion() ? 1 : Math.min(1, dt * 0.25));
+      waterRough.value = reducedMotion() ? 0 : air.sea;
+      const flash = weather === "storm" && field.place === "land" && !reducedMotion() ? lightning(now) * air.grey : 0;
+      light.sky.multiply(haze.setRGB(1 - air.grey * 0.5, 1 - air.grey * 0.54, 1 - air.grey * 0.64));
+      if (flash) light.sky.lerp(haze.setRGB(0.8, 0.86, 0.95), flash * 0.5);
+      light.sunPower *= 1 - air.grey * 0.78;
+      light.ambient = light.ambient * (1 - air.grey * 0.15) + flash * 0.8;
       sky.setTint(light.sky, light.dark);
       fog.color.copy(horizon).multiply(light.sky);
       sun.color.copy(light.sun);
@@ -519,16 +541,18 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       }
       if (floating !== afloat) blob.visible = !afloat && field.place !== "dive";
       floating = afloat;
-      if (afloat) y = cave ? Math.min(water - 0.12, cave.ceilingAt(player.x, player.z) - 1.4) : waveAt(player.x, player.z, waterTime.value) - 0.12;
+      if (afloat) y = cave ? Math.min(water - 0.12, cave.ceilingAt(player.x, player.z) - 1.4) : swellAt(player.x, player.z) - 0.12;
       const sailor = { x: player.x, z: player.z };
       if (ship) {
         const { voyage: { heading, speed }, mesh, helm: { deck, along, aside } } = ship, still = reducedMotion();
         const turned = heading - mesh.rotation.y;
         ship.lean += ((still ? 0 : Math.max(-0.22, Math.min(0.22, (Math.atan2(Math.sin(turned), Math.cos(turned)) / dt) * speed * 0.02))) - ship.lean) * Math.min(1, dt * 3);
         // Przy spychaniu i wciąganiu na brzeg łódź sunie po piasku.
-        mesh.position.set(player.x, Math.max(waveAt(player.x, player.z, waterTime.value) + 0.06, field.heightAt(player.x, player.z) + 0.05), player.z);
+        mesh.position.set(player.x, Math.max(swellAt(player.x, player.z) + 0.06, field.heightAt(player.x, player.z) + 0.05), player.z);
         ship.spray.update({ x: player.x, z: player.z, heading, speed }, waterTime.value);
-        mesh.rotation.set(still ? 0 : Math.sin(now * 1.2) * 0.025 - speed * 0.004, heading, ship.lean + (still ? 0 : Math.sin(now * 0.9) * 0.03), "YXZ");
+        // Na dużej fali tratwa wspina się i opada razem z wodą.
+        const slope = (dx: number, dz: number) => (still || waterRough.value < 0.05 ? 0 : Math.atan2(swellAt(player.x + dx * 4, player.z + dz * 4) - swellAt(player.x - dx * 4, player.z - dz * 4), 8) * waterRough.value);
+        mesh.rotation.set((still ? 0 : Math.sin(now * 1.2) * 0.025 - speed * 0.004) - slope(Math.sin(heading), Math.cos(heading)), heading, ship.lean + (still ? 0 : Math.sin(now * 0.9) * 0.03) + slope(Math.cos(heading), -Math.sin(heading)), "YXZ");
         y = mesh.position.y + deck;
         const spot = aboard ?? { x: aside, z: along };
         if (aboard) y = mesh.position.y + deckHeight(ship.raft, aboard);
@@ -587,6 +611,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         const sight = ship ? NIGHT_SIGHT.sea : NIGHT_SIGHT.land, dark = light.dark ** 0.35;
         fog.near = 500 + (sight * 0.12 - 500) * dark;
         fog.far = 2300 + (sight - 2300) * dark;
+        // Deszcz i burza zasłaniają dal.
+        fog.near *= 1 - air.rain * 0.93;
+        fog.far *= 1 - air.rain * 0.7;
         camp.light.color.set(palette.flame);
         camp.light.distance = 22;
         const fire = camp.light.intensity > 0 ? Math.hypot(camp.light.position.x - player.x, camp.light.position.z - player.z) : Infinity;
@@ -727,6 +754,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         }
       } else camera.lookAt(look);
       sky.object.position.set(eye.x, 0, eye.z);
+      loose.object.visible = field.place === "land";
+      rain.update(field.place !== "land" || roofed || reducedMotion() ? 0 : air.rain, air.wind, camera.position, now);
       fire.object.visible = open;
       if (open) fire.update(now, dt, volcano.phase, volcano.rocks, eye, height, reducedMotion());
 
@@ -734,6 +763,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       if (Math.hypot(player.x - drawn.x, player.z - drawn.z) > 1.5 || Math.abs(yaw - drawn.yaw) > 0.05) {
         Object.assign(drawn, { x: player.x, z: player.z, yaw });
         const halfWidth = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
+        if (field.place === "land") loose.update(player);
         meshes.update(player, camera.position, camera.getWorldDirection(forward), halfWidth + 0.2);
         if (cave && open) archipelago.update(player, camera.position, forward, halfWidth + 0.2);
       }
@@ -859,6 +889,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     },
     remove(id) {
       meshes.remove(id);
+      loose.remove(id);
       deep?.remove(id);
       drawn.x = shaded.x = Infinity;
     },

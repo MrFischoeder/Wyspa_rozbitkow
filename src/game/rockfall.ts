@@ -1,5 +1,5 @@
 import { ERUPTION } from "./data/balance";
-import { SHOOTING } from "./data/ranged";
+import { leaveShot } from "./shooting";
 import type { Dropped, GameState } from "./state";
 import { chance, damage, houseCover, takeTurn, type TurnResult } from "./turn";
 
@@ -21,6 +21,6 @@ export function rockLands(state: GameState, away: number, spot: Omit<Dropped, "i
       turn.events.push({ type: "boatHit", amount: Math.round(lost), hull: raft.hull });
     }
     if (!spot || turn.state.status !== "playing" || !chance(turn, ERUPTION.leaves)) return;
-    turn.state.dropped = [...turn.state.dropped, { ...spot, itemId: chance(turn, ERUPTION.obsidian) ? "obsidian" as const : "stone" as const }].slice(-SHOOTING.lying);
+    leaveShot(turn.state, { ...spot, itemId: chance(turn, ERUPTION.obsidian) ? "obsidian" : "stone" });
   });
 }

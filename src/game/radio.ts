@@ -2,7 +2,7 @@ import { POWER, WORK } from "./data/balance";
 import { sourceFor } from "./power";
 import type { Building, GameState } from "./state";
 import { isNear, takeTurn, type Rejection, type TurnResult } from "./turn";
-import { rollWeather } from "./weather";
+import { nextWeather } from "./weather";
 
 // Radiostacja działa, gdy w zasięgu przewodów stoją maszt i panel z naładowanym akumulatorem.
 
@@ -22,7 +22,7 @@ export function listen(state: GameState, index: number): TurnResult {
     if (!source) return "noPower";
     source.power! -= POWER.radio;
     if (!next.forecast) {
-      const roll = rollWeather(next.rng);
+      const roll = nextWeather(next);
       next.rng = roll.rng;
       next.forecast = roll.weather;
     }

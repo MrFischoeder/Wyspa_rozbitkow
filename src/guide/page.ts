@@ -1,5 +1,5 @@
 import { isArmour } from "../game/armour";
-import { BUNK, CAMP_RANGE, CELLAR, CLOCK, COLLECTOR, DIVE, ERUPTION, LIGHT, POWER, SEA, SLOTS, TOW, VOYAGE } from "../game/data/balance";
+import { BUNK, CAMP_RANGE, CELLAR, CLOCK, COLLECTOR, DIVE, ERUPTION, LIGHT, POWER, SEA, SLOTS, STORM, TOW, VOYAGE } from "../game/data/balance";
 import { animals, nightAnimals } from "../game/data/animals";
 import { creatures, type CreatureId } from "../game/data/creatures";
 import { crops, GROWTH, WELL } from "../game/data/crops";
@@ -271,7 +271,7 @@ ${section("budowle", "Budynki", "", structures())}
 ${section("tratwy", "Pojazdy: tratwy", "", rafts())}
 ${section("jedzenie", "Jedzenie i woda", `Doba trwa ${minutes} minut, a dzień ${day} godzin na zegarze gry, od ${CLOCK.dawn / 60}:00 do ${CLOCK.dusk / 60}:00. Głód i pragnienie rosną cały czas, a szybciej przy ciężkiej pracy.`, food(atlas))}
 ${section("podziemia", "Podziemia i zatopione wraki", "Do środka po prostu się wchodzi. Weź światło, broń i coś do jedzenia.", undergrounds(atlas))}
-${section("stworzenia", "Stworzenia i zagrożenia", `Pogoda też szkodzi: ${low(weathers.storm.name)} zdarza się w ${weathers.storm.chance}% dni i bez dachu zabiera nocą ${weathers.storm.nightDamageWithoutShelter} zdrowia.`, beasts(atlas))}
+${section("stworzenia", "Stworzenia i zagrożenia", `Pogoda też szkodzi: burza przychodzi co ${STORM.every[0]}-${STORM.every[1]} dni i bez dachu zabiera nocą ${weathers.storm.nightDamageWithoutShelter} zdrowia. Dzień wcześniej zbierają się chmury. Na morzu są wtedy wielkie fale, a wiatr znosi tratwę. Rano po burzy na plażach leżą nowe rzeczy, a w lesie nowe patyki i kamienie, za każdym razem gdzie indziej. Zebrane nie wracają w to samo miejsce. Kokosy spadają co kilka dni pod losowymi palmami.`, beasts(atlas))}
 ${section("wulkan", "Wulkan i stacja badawcza", "Erupcje są rzadkie i zawsze zapowiada je drżenie ziemi.", volcano())}
 ${section("kanibale", "Kanibale i obrona bazy", "Najazdy są rzadkie, ale lepiej być na nie gotowym.", raids())}
 ${section("osada", "Osada tubylców", "Można ją odwiedzać i się z nią zaprzyjaźnić.", tribe())}
