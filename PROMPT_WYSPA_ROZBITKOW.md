@@ -495,6 +495,10 @@ Każdy krok to osobna wersja. Kolejność wynika z zależności: najpierw to, z 
 10. **(gotowe, v0.73.0) Uciekinierzy.** Kanibale czasem gonią bezbronnego tubylca. Uratowany dołącza do bazy jako pracownik.
 11. **(odłożone) Tryb dla wielu graczy.** Właściciel zdecydował po v0.73.0, że na razie gra zostaje dla jednej osoby. Nie zaczynać bez jego nowej decyzji.
 
+### Interfejs w klimacie gry (zamówienie właściciela, zrobione w v0.74.0)
+
+Inna czcionka, drewniany joystick, mniej okien, napisy wiszące w powietrzu i klimatyczne ikony zamiast sterylnych.
+
 ### Kierunek rozwoju: przetrwanie (po etapie 3)
 
 Gra ma zmierzać w stronę prawdziwej walki o przetrwanie: zaczyna brakować jedzenia, więc gracz ryzykuje i przeszukuje kolejne miejsca. Liczb z rozdziałów 4 i 5 na razie nie zmieniamy. Do ustalenia z właścicielem po etapie 3:

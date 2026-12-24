@@ -1,4 +1,6 @@
 import "@fontsource-variable/overpass";
+import "@fontsource/caveat-brush/latin-400.css";
+import "@fontsource/caveat-brush/latin-ext-400.css";
 import "./guide.css";
 
 // Cała treść jest już na stronie. Skrypt tylko obsługuje mapę, wyszukiwarkę i odsyłacze.

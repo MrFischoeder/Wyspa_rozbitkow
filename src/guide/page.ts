@@ -276,5 +276,5 @@ ${section("wulkan", "Wulkan i stacja badawcza", "Erupcje są rzadkie i zawsze za
 ${section("kanibale", "Kanibale i obrona bazy", "Najazdy są rzadkie, ale lepiej być na nie gotowym.", raids())}
 ${section("osada", "Osada tubylców", "Można ją odwiedzać i się z nią zaprzyjaźnić.", tribe())}
 ${section("fabula", "Fabuła: Serce Góry", "", story())}
-</main><footer><p>Poradnik powstaje z danych gry przy każdej publikacji. Wersja ${safe(version)}.</p><p><a href="../">Wróć do gry</a></p></footer>`;
+</main><footer><p>Poradnik powstaje z danych gry przy każdej publikacji. Wersja ${safe(version)}.</p><p>Rysunki ikon: autorzy <a href="https://game-icons.net">game-icons.net</a>, licencja <a href="https://creativecommons.org/licenses/by/3.0/deed.pl">CC BY 3.0</a>, dodane kolory i kontury.</p><p><a href="../">Wróć do gry</a></p></footer>`;
 }
