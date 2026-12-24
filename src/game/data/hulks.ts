@@ -12,22 +12,26 @@ export interface Hulk {
   loot: readonly NodeKind[];
   /** Ile stalowych segmentów na maszt da się z niego odkręcić. Tylko poza pierwszą wyspą. */
   girders?: number;
+  /** Rzadkie części dołożone później. `scatterField` rozstawia je na samym końcu, więc numery innych rzeczy się nie zmieniają. */
+  spare?: readonly NodeKind[];
 }
+/** Ile segmentów masztu leży przy wraku. */
+export const steelAt = ({ girders = 0, spare = [] }: Hulk) => girders + spare.filter((one) => one === "mastPart").length;
 
 /** Płótno i silniki zostają na swoich wyspach (Fortów i Bunkrów), więc tu ich nie ma. Kolejność i łupy ustalają numery rzeczy zapisane w grze, więc na danym heksie nowe dopisuj na końcu. */
 export const hulks: readonly Hulk[] = [
-  { name: "Rozbity samolot", kind: "plane", zone: 3, loot: ["shipBox", "suitcase", "suitcase", "suitcase", "crate", "batteryBox"] },
+  { name: "Rozbity samolot", kind: "plane", zone: 3, loot: ["shipBox", "suitcase", "suitcase", "suitcase", "crate", "batteryBox"], spare: ["wreckRadio", "batteryBox"] },
   { name: "Kontener", kind: "container", zone: 2, loot: ["shipBox", "suitcase"] },
   { name: "Kontener", kind: "container", zone: 4, loot: ["shipBox", "shipBox"] },
-  { name: "Wrak kutra", kind: "ship", zone: 5, loot: ["shipBox", "shipBox", "barrel", "barrel", "crate"] },
-  { name: "Wrak frachtowca", kind: "freighter", zone: 8, loot: ["shipBox", "shipBox", "barrel", "crate", "barrel"], girders: 2 },
-  { name: "Rozbity samolot", kind: "plane", zone: 9, loot: ["suitcase", "suitcase", "crate", "crate", "shipBox", "batteryBox"] },
-  { name: "Kontener", kind: "container", zone: 13, loot: ["shipBox", "barrel"], girders: 1 },
-  { name: "Kontener", kind: "container", zone: 14, loot: ["crate", "shipBox"], girders: 1 },
-  { name: "Wrak kutra", kind: "ship", zone: 16, loot: ["shipBox", "barrel", "barrel", "crate"], girders: 1 },
-  { name: "Kontener", kind: "container", zone: 16, loot: ["shipBox", "suitcase"] },
+  { name: "Wrak kutra", kind: "ship", zone: 5, loot: ["shipBox", "shipBox", "barrel", "barrel", "crate"], spare: ["batteryBox"] },
+  { name: "Wrak frachtowca", kind: "freighter", zone: 8, loot: ["shipBox", "shipBox", "barrel", "crate", "barrel"], girders: 2, spare: ["mastPart", "wreckEngine"] },
+  { name: "Rozbity samolot", kind: "plane", zone: 9, loot: ["suitcase", "suitcase", "crate", "crate", "shipBox", "batteryBox"], spare: ["wreckRadio", "wreckEngine"] },
+  { name: "Kontener", kind: "container", zone: 13, loot: ["shipBox", "barrel"], girders: 1, spare: ["mastPart"] },
+  { name: "Kontener", kind: "container", zone: 14, loot: ["crate", "shipBox"], girders: 1, spare: ["mastPart"] },
+  { name: "Wrak kutra", kind: "ship", zone: 16, loot: ["shipBox", "barrel", "barrel", "crate"], girders: 1, spare: ["mastPart", "batteryBox"] },
+  { name: "Kontener", kind: "container", zone: 16, loot: ["shipBox", "suitcase"], spare: ["mastPart"] },
   { name: "Kontener", kind: "container", zone: 20, loot: ["shipBox", "barrel"], girders: 1 },
-  { name: "Rozbity samolot", kind: "plane", zone: 22, loot: ["suitcase", "suitcase", "crate", "shipBox"] },
+  { name: "Rozbity samolot", kind: "plane", zone: 22, loot: ["suitcase", "suitcase", "crate", "shipBox"], spare: ["wreckRadio", "batteryBox"] },
 ];
 
 export const isHulk = (kind: string): kind is HulkKind => kind === "plane" || kind === "ship" || kind === "freighter" || kind === "container";

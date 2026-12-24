@@ -6,7 +6,7 @@ import { animals, nightAnimals } from "../game/data/animals";
 import { creatures, type CreatureId } from "../game/data/creatures";
 import { crops, GROWTH, WELL } from "../game/data/crops";
 import { hazards } from "../game/data/hazards";
-import { hulks } from "../game/data/hulks";
+import { hulks, steelAt } from "../game/data/hulks";
 import { items, type ItemId } from "../game/data/items";
 import { trapIds, TRAPPING, traps } from "../game/data/traps";
 import { RAID, toughness } from "../game/data/raid";
@@ -73,7 +73,7 @@ const pagePlace = (id: (typeof pageIds)[number]) => { const { site, zone, behind
 /** Co można pokazać na mapie i na których terenach to jest. */
 const layers = [
   { id: "podziemia", name: "Podziemia", icon: "🕳️", zones: sites.map(({ zone }) => zone) },
-  { id: "maszt", name: "Segmenty masztu", icon: "🏗️", zones: hulks.flatMap(({ zone, girders }) => (girders ? [zone] : [])) },
+  { id: "maszt", name: "Segmenty masztu", icon: "🏗️", zones: hulks.flatMap((hulk) => (steelAt(hulk) ? [hulk.zone] : [])) },
   { id: "wraki", name: "Wraki na lądzie", icon: "✈️", zones: hulks.map(({ zone }) => zone) },
   { id: "ropa", name: "Ropa", icon: "🛢️", zones: zones.flatMap(({ oil }, id) => (oil ? [id] : [])) },
   { id: "woda", name: "Słodka woda", icon: "💧", zones: zones.flatMap((_, id) => (hasFreshWater(id) ? [id] : [])) },
@@ -98,7 +98,7 @@ function zoneCard(id: number, atlas: Atlas): string {
   const line = (label: string, text: string) => (text ? `<dt>${label}</dt><dd>${text}</dd>` : "");
   return `<article class="zone" id="teren-${id}"><h4>${name}</h4><p>${biomes[biome].name}, ${islandOf(id)}</p><dl>${
     line("Podziemia", doors.map((site) => `${siteIcon[site.kind]} <a href="#podziemia-${sites.indexOf(site)}">${site.name}</a>`).join(", "))}${
-    line("Wraki", here.map((hulk) => `${hulk.name}: ${nodeList(hulk.loot)}${hulk.girders ? `, <strong>segmenty masztu × ${hulk.girders}</strong>` : ""}`).join("; "))}${
+    line("Wraki", here.map((hulk) => `${hulk.name}: ${nodeList([...hulk.loot, ...(hulk.spare ?? []).filter((one) => one !== "mastPart")])}${steelAt(hulk) ? `, <strong>segmenty masztu × ${steelAt(hulk)}</strong>` : ""}`).join("; "))}${
     line("Wyróżnia się", [rich === "hardwood" && "dużo mahoniu", rich === "food" && "dużo jedzenia", oil && "złoża ropy", statues === "tiki" && "posąg strażnika", statues === "moai" && "rząd kamiennych głów", id === CRATER_ZONE && '<a href="#wulkan">wulkan i stacja badawcza</a>', id === VILLAGE_ZONE && '<a href="#osada">osada tubylców</a>', hasFreshWater(id) && "słodka woda"].filter(Boolean).join(", "))}${
     line("Rzeczy (średnio)", own.map((kind) => `${low(gatherNodes[kind].name)} ${Math.round(things[kind]!)}`).join(", "))}${
     line("Stworzenia", foes.map((kind) => `${creatures[kind].icon} ${low(creatures[kind].name)}${creatures[kind].threat ? " ⚠️" : ""}`).join(", "))}${
@@ -107,7 +107,7 @@ function zoneCard(id: number, atlas: Atlas): string {
 
 /** Droga do ratunku: kroki, koszty i to, skąd wziąć najtrudniejsze części. */
 function rescue(atlas: Atlas): string {
-  const trio = ["solar", "tower", "radio"] as const, needs = total(trio.map((id) => ({ name: "", work: 0, needs: recipes[id].requirements }))).needs, raw = rawNeeds(needs), steel = hulks.filter(({ girders }) => girders), girders = recipes.tower.girders!;
+  const trio = ["solar", "tower", "radio"] as const, needs = total(trio.map((id) => ({ name: "", work: 0, needs: recipes[id].requirements }))).needs, raw = rawNeeds(needs), steel = hulks.map((hulk) => ({ ...hulk, girders: steelAt(hulk) })).filter(({ girders }) => girders), girders = recipes.tower.girders!;
   const hard = ["brokenPanel", "brokenRadio", "electronics", "wire", "battery", "sheet", "scrap", "tar"] as const satisfies readonly ItemId[], hours = Math.ceil(POWER.call / POWER.perHour.sunny);
   const steps: [string, string][] = [
     ["Zrób pierwsze narzędzia", `Zbierz patyki, włókna i kamienie. Najpierw zrób ${recipeLink("knife", "nóż")}, potem ${recipeLink("axe", "siekierę")} i ${recipeLink("hammer", "młotek")}. Każde z nich odkrywa następne receptury.`],
@@ -121,7 +121,7 @@ function rescue(atlas: Atlas): string {
     ["Wezwij pomoc", "Podejdź do radiostacji i wybierz „Wezwij pomoc”. Przylatuje helikopter i to jest wygrana."],
   ];
   return `<ol class="steps">${each(steps, ([title, text]) => `<li><h3>${title}</h3><p>${text}</p></li>`)}</ol>
-<h3>Gdzie są segmenty masztu</h3><p>Potrzebujesz ${girders}, a na archipelagu jest ich ${steel.reduce((sum, { girders: count }) => sum + count!, 0)}.</p><div class="bars">${each(steel, ({ name, zone, girders: count }) => `<div><span><strong>${zoneAt(zone).name}</strong> ${islandOf(zone)}, ${low(name)}</span><b>${"🏗️".repeat(count!)} ${count}</b></div>`)}</div>
+<h3>Gdzie są segmenty masztu</h3><p>Potrzebujesz ${girders}, a na archipelagu jest ich ${steel.reduce((sum, { girders: count }) => sum + count!, 0)}. Nadmiar potniesz w kuźni: ${recipeLink("girderSteel", "jeden segment")} daje ${recipes.girderSteel.count} sztuk metalu na bazę. Nowych nie przybędzie, więc trzy zostaw na maszt.</p><div class="bars">${each(steel, ({ name, zone, girders: count }) => `<div><span><strong>${zoneAt(zone).name}</strong> ${islandOf(zone)}, ${low(name)}</span><b>${"🏗️".repeat(count!)} ${count}</b></div>`)}</div>
 <h3>Koszt trzech urządzeń</h3>${table(["Urządzenie", "Materiały", "Narzędzia"], trio.map((id) => [`${buildings[id].icon} ${recipeLink(id)}`, chips(recipes[id].requirements) + (recipes[id].girders ? `<span class="chip"><i>🏗️</i>Segment masztu<b>${recipes[id].girders}</b></span>` : ""), tools(recipes[id].tools ?? [])]))}
 <h3>Razem, w tym, co trzeba przynieść</h3><p>Półprodukty są tu rozłożone na surowce. Nie ma w tym kosztu warsztatów, narzędzi i tratwy.</p><p class="chips">${chips(raw)}</p>
 <h3>Skąd wziąć najtrudniejsze części</h3><dl class="where">${each(hard, (id) => `<dt>${chip(id)}</dt><dd>${sourcesOf(id, atlas).map(({ text, where }) => `${safe(text)}${where ? ` <em>${where}</em>` : ""}`).join("<br>")}</dd>`)}</dl>`;

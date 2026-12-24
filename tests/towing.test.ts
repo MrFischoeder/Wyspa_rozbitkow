@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { craft, gather } from "../src/game/actions";
 import { TOW } from "../src/game/data/balance";
-import { hulks } from "../src/game/data/hulks";
+import { hulks, steelAt } from "../src/game/data/hulks";
+import { planCraft } from "../src/game/crafting";
 import { recipes } from "../src/game/data/recipes";
 import type { ItemId } from "../src/game/data/items";
 import { zones } from "../src/game/data/zones";
@@ -9,7 +10,7 @@ import { weightOf } from "../src/game/hauling";
 import { builtTraits } from "../src/game/raftPlan";
 import { dismantleRaft, hitRock } from "../src/game/sailing";
 import { loadGame, SAVE_KEY, SAVE_VERSION, saveGame } from "../src/game/save";
-import type { Store } from "../src/game/state";
+import type { GameState, Store } from "../src/game/state";
 import { containersNearby } from "../src/game/turn";
 import { castUp, hitch, segmentNearby, towedTraits, towLimit, unhitch } from "../src/game/towing";
 import { boxFits } from "../src/world/hauling";
@@ -72,11 +73,19 @@ describe("segmenty masztu", () => {
     disk.setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, state: { ...state, boats: [raftOf("big", { tow: 5 })] } }));
     expect(loadGame(disk)).toBeNull();
   });
+  it("segment da się pociąć w kuźni na metal, ale samo dorabianie metalu nigdy go nie rusza", () => {
+    const own = game({ inventory: [slot("charcoal", 9), slot("saw"), slot("hammer")], stores: [girder(1), girder(2)], buildings: [{ id: "forge", zone: 0, x: 1, z: 1 }, { id: "kiln", zone: 0, x: -1, z: 1 }] as GameState["buildings"] });
+    const { state } = craft(own, "girderSteel");
+    expect(state.stores).toHaveLength(1);
+    expect(state.inventory.find(({ id }) => id === "metal")?.quantity).toBe(recipes.girderSteel.count);
+    expect(rejection(craft({ ...own, stores: [] }, "girderSteel"))).toBe("needsGirders");
+    expect(planCraft(own, "sheet").missing).not.toEqual({});
+  });
   it("jest ich więcej, niż trzeba, tylko na innych wyspach, i z każdego miejsca da się je dopchać do morza", () => {
-    expect(hulks.reduce((sum, { girders = 0 }) => sum + girders, 0)).toBeGreaterThan(recipes.tower.girders!);
+    expect(hulks.reduce((sum, hulk) => sum + steelAt(hulk), 0)).toBeGreaterThanOrEqual(recipes.tower.girders! * 3);
     for (const seed of [7, 42]) for (const zone of zones.keys()) {
       const { land, itemsOf, walkerOn } = worldOf(seed), walker = walkerOn(zone), parts = itemsOf(zone).filter(({ kind }) => kind === "mastPart");
-      expect(parts).toHaveLength(hulks.filter((hulk) => hulk.zone === zone).reduce((sum, { girders = 0 }) => sum + girders, 0));
+      expect(parts).toHaveLength(hulks.filter((hulk) => hulk.zone === zone).reduce((sum, hulk) => sum + steelAt(hulk), 0));
       if (parts.length) expect(zones[zone]!.island).toBeGreaterThan(0);
       for (const part of parts) {
         walker.remove(part.id);

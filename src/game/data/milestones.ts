@@ -35,7 +35,7 @@ export const milestones: Record<MilestoneId, Milestone> = {
   oven: { icon: "💨", goal: "Zbuduj kamienny piec.", built: ["oven"], unlocks: ["smokedFish", "smokedMeat", "cornBread", "roast"] },
   kitchen: { icon: "🍲", goal: "Zbuduj kuchnię.", built: ["kitchen"], unlocks: ["fruitSalad", "jam", "pickles", "pottedMeal"] },
   garden: { icon: "🌱", goal: "Załóż grządkę.", built: ["bed"], unlocks: ["composter", "compost"] },
-  forge: { icon: "⚒️", goal: "Zbuduj kuźnię.", built: ["forge"], unlocks: ["pliers", "wrench", "canister", "metalBarrel", "bell", "nails", "wire", "sheet", "saw", "sawnPlank", "sledge", "metalAxe", "metalPickaxe", "metalShovel", "metalSpear", "helmet", "plateArmor", "crossbow", "bolt", "speargun", "strongChest", "bunk", "engine", "electrics", "refinery"] },
+  forge: { icon: "⚒️", goal: "Zbuduj kuźnię.", built: ["forge"], unlocks: ["pliers", "wrench", "canister", "metalBarrel", "bell", "nails", "wire", "sheet", "saw", "sawnPlank", "sledge", "girderSteel", "metalAxe", "metalPickaxe", "metalShovel", "metalSpear", "helmet", "plateArmor", "crossbow", "bolt", "speargun", "strongChest", "bunk", "engine", "electrics", "refinery"] },
   electrics: { icon: "🔌", goal: "Zbuduj stół elektryka.", built: ["electrics"], unlocks: ["cable", "solar", "lamp", "pump", "tower", "radio"] },
   refinery: { icon: "🛢️", goal: "Zbuduj rafinerię.", built: ["refinery"], unlocks: ["fuel"] },
 };

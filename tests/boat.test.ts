@@ -92,7 +92,7 @@ describe("silnik i paliwo", () => {
     for (const zone of new Set(hulks.map((hulk) => hulk.zone))) {
       const things = itemsOf(zone), here = hulks.filter((hulk) => hulk.zone === zone), count = (kind: string) => things.filter((o) => o.kind === kind).length;
       expect(count("fuelCan"), `paliwo ${zone}`).toBeGreaterThanOrEqual(here.length);
-      expect(count("wreckEngine"), `silniki ${zone}`).toBe(zones[zone]!.island === 0 ? 0 : here.filter(({ kind }) => kind === "ship" || kind === "freighter").length);
+      expect(count("wreckEngine"), `silniki ${zone}`).toBe((zones[zone]!.island === 0 ? 0 : here.filter(({ kind }) => kind === "ship" || kind === "freighter").length) + here.flatMap(({ spare = [] }) => spare).filter((one) => one === "wreckEngine").length);
     }
   }, 60_000);
 });

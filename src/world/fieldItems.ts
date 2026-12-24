@@ -316,6 +316,9 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
       hung.push(p);
     }
   }
+  // Zapasowe części przy wrakach.
+  const more = createRng(field.seed * 101 + 17);
+  for (const { kind, at } of wrecked) for (const one of hulks.find((hulk) => hulk.zone === zone && hulk.kind === kind)?.spare ?? []) beside(more, kind, at, one, one === "mastPart" ? 0.8 : one === "wreckEngine" ? 0.5 : 0);
   return items;
 }
 
