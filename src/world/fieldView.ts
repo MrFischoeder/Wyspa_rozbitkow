@@ -113,7 +113,7 @@ export interface FieldView {
   /** Nocny atak: zwierzę wybiega z ciemności i skacze na gracza. */
   attack(animal: AnimalId, from: Point, player: Point, onHit: () => void): Promise<void>;
   /** Ustawia godzinę. Światło i zegar dochodzą do niej płynnie, chyba że ma się zmienić od razu. */
-  setTime(minute: number, instant?: boolean): void;
+  setTime(minute: number, day: number): void;
   /** Pogoda. `covered` chowa deszcz, gdy gracz jest pod dachem. */
   setWeather(weather: WeatherId, covered: boolean): void;
   /** Rzeczy po burzy i kokosy, które teraz leżą na wyspach. */
@@ -200,8 +200,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   sun.shadow.normalBias = 0.08;
   const dome = new HemisphereLight(palette.skyLight, palette.groundLight, 1.5), ambient = new AmbientLight(0xffffff, 0.35);
   scene.add(dome, ambient, sun, sun.target);
-  const light: Daylight = { sky: new Color(), sun: new Color(), sunPower: 0, ambient: 0, dark: 0, direction: { x: 0, y: 1, z: 0 } };
-  let minute = 0, shown = Infinity;
+  const light: Daylight = { sky: new Color(), sun: new Color(), sunPower: 0, ambient: 0, dark: 0, direction: { x: 0, y: 1, z: 0 }, sunAt: { x: 0, y: 1, z: 0 }, moonAt: { x: 0, y: -1, z: 0 }, moonAge: 0 };
+  let minute = 0, today = 1, shown = Infinity;
 
   const sky = createSky(7);
   scene.add(sky.object);
@@ -505,7 +505,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       if (!reducedMotion()) waterTime.value = now;
       // Pierwsza godzina i cofnięcie zegara przychodzą od razu. O północy zegar wraca do zera.
       shown = minute < shown + 0.5 || reducedMotion() ? minute : shown + (minute - shown) * Math.min(1, dt * 2.2);
-      daylightAt(shown, light);
+      daylightAt(shown, today, light);
       dimmed += (volcano.gloom - dimmed) * Math.min(1, reducedMotion() ? 1 : dt * 0.8);
       light.sky.multiply(haze.setRGB(1 - dimmed * 0.28, 1 - dimmed * 0.52, 1 - dimmed * 0.62));
       light.sunPower *= 1 - dimmed * 0.55;
@@ -518,6 +518,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       light.sunPower *= 1 - air.grey * 0.78;
       light.ambient = light.ambient * (1 - air.grey * 0.15) + flash * 0.8;
       sky.setTint(light.sky, light.dark);
+      sky.setLamps(light, Math.max(air.grey, dimmed));
       fog.color.copy(horizon).multiply(light.sky);
       sun.color.copy(light.sun);
       sun.intensity = light.sunPower;
@@ -820,9 +821,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         } };
       });
     },
-    setTime(next, instant = false) {
+    setTime(next, day) {
       minute = next;
-      if (instant) shown = next;
+      today = day;
     },
     shownMinute: () => shown,
     resize(width, heightPx) {

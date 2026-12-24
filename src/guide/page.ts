@@ -1,6 +1,7 @@
 import { NUTS } from "../game/tides";
 import { isArmour } from "../game/armour";
-import { BUNK, CAMP_RANGE, CELLAR, CLOCK, COLLECTOR, DIVE, ERUPTION, JUMP, LIGHT, POWER, RUN, SEA, SLOTS, STAMINA, STORM, TOW, VOYAGE } from "../game/data/balance";
+import { BUNK, CAMP_RANGE, CELLAR, CLOCK, COLLECTOR, DIVE, ERUPTION, JUMP, LIGHT, MOON, POWER, RUN, SEA, SLOTS, STAMINA, STORM, TOW, VOYAGE } from "../game/data/balance";
+import { nextFullMoon } from "../game/moon";
 import { animals, nightAnimals } from "../game/data/animals";
 import { creatures, type CreatureId } from "../game/data/creatures";
 import { crops, GROWTH, WELL } from "../game/data/crops";
@@ -216,10 +217,11 @@ function undergrounds(atlas: Atlas): string {
 function beasts(atlas: Atlas): string {
   const all = keys<CreatureId>(creatures), foes = all.filter((id) => creatures[id].threat), sea: Partial<Record<CreatureId, string>> = { reefShark: "morze, przy pływających wpław", dolphin: "morze, przy tratwie", manta: "morze, przy wrakach", seaTurtle: "morze, przy wrakach", cannibal: "przy bazie, podczas najazdu", cannibalBrute: "przy bazie, podczas najazdu", worker: "twoja baza", workerWoman: "twoja baza" };
   const night = [...new Set(Object.values(nightAnimals))].map((id) => `${low(animals[id].name)} (rany ${animals[id].minDamage}-${animals[id].maxDamage})`).join(" i ");
+  const moonlight = `<p>Noc bywa jasna albo ciemna. Księżyc przechodzi wszystkie fazy co ${MOON.days} dni: w pełni wschodzi o zmroku i świeci do rana, a w nów nie widać go wcale. Pierwsza pełnia wypada około ${nextFullMoon(1)}. dnia.</p>`;
   return `<h3>Groźne</h3>${table(["Stworzenie", "Zdrowie", "Rany", "Jak je podejść", "Gdzie", "Zostawia"], foes.map((id) => { const { name, icon, threat } = creatures[id]; return [`${icon} ${name}`, String(threat!.health), `${threat!.minDamage}-${threat!.maxDamage}`, threat!.habit, sea[id] ?? haunts(id, atlas), threat!.loot.map((one) => `${low(items[one.id].name)} ${one.chance}%`).join(", ") || "nic"]; }))}
 <h3>Bezpieczne</h3><ul>${each(all.filter((id) => !creatures[id].threat), (id) => `<li><strong>${creatures[id].icon} ${creatures[id].name}.</strong> ${sea[id] ? `${sea[id]!.charAt(0).toUpperCase()}${sea[id]!.slice(1)}` : haunts(id, atlas)}.</li>`)}</ul>
 <h3>Pułapki i inne zagrożenia</h3><ul class="columns">${each(keys(hazards), (id) => `<li>${hazards[id].icon} ${hazards[id].name}: rany ${hazards[id].minDamage}-${hazards[id].maxDamage}</li>`)}</ul>
-<p>Nocą do śpiących podchodzi ${night}. Ognisko razem ze schronieniem chroni całkowicie, a w świetle lampy nie zaatakuje cię żadne zwierzę.</p>`;
+<p>Nocą do śpiących podchodzi ${night}. Ognisko razem ze schronieniem chroni całkowicie, a w świetle lampy nie zaatakuje cię żadne zwierzę.</p>${moonlight}`;
 }
 
 /** Osada tubylców: jak się zachować, co przynieść i co grozi za napaść. */

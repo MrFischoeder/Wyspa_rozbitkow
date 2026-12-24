@@ -187,7 +187,7 @@ function start(): void {
   // Rozbitek, który nie zrobił jeszcze ani kroku, dopiero się budzi. Adresy do testów i podglądu to pomijają.
   const fresh = !testing && !params.has("debug") && state.position === null && state.site === null && state.sailing === null;
   // ?heks=..&x=..&z=..&kat=..&godzina=.. ustawia postać w dowolnym miejscu i czasie, do testów i zrzutów ekranu.
-  if (testing) state = { ...state, minute: (((number("godzina", CLOCK.dawn / 60) * 60) % 1440) + 1440) % 1440 };
+  if (testing) state = { ...state, day: Math.max(1, number("dzien", state.day)), minute: (((number("godzina", CLOCK.dawn / 60) * 60) % 1440) + 1440) % 1440 };
   // ?osada stawia postać w osadzie tubylców: `x`, `z` i `kat` liczą się w jej układzie. ?osada=gniew zaczyna od jej gniewu, a ?osada=przyjazn od przyjaźni.
   const settling = params.get("osada");
   if (settling === "gniew" || settling === "przyjazn") state = { ...state, tribe: { met: true, trust: settling === "gniew" ? 0 : 60, angry: settling === "gniew" } };
@@ -547,7 +547,7 @@ function start(): void {
     }
     view.setBackpack(countItem(state, "backpack") > 0);
     view.setArmour(state.worn?.body?.id ?? null, state.worn?.head?.id ?? null);
-    view.setTime(state.minute);
+    view.setTime(state.minute, state.day);
     view.setWeather(state.weather, houseCover(state) !== null);
     view.setHand(state.hand, !dozing && (state.site !== null || isNight(state)) && hasLight(state));
     const diving = state.dive !== null;

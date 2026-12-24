@@ -1,6 +1,7 @@
 import { Color } from "three";
 import { CLOCK } from "../game/data/balance";
-import { lerp } from "./noise";
+import { moonAge, moonLit } from "../game/moon";
+import { lerp, smoothstep } from "./noise";
 
 /** Wygląd światła o podanej godzinie: kolor nieba (mnożnik), słońca oraz siła obu świateł. `dark` to 0 w dzień i 1 w środku nocy. */
 interface Light { minute: number; sky: number; sun: number; sunPower: number; ambient: number; dark: number }
@@ -28,12 +29,31 @@ export interface Daylight {
   ambient: number;
   dark: number;
   /** Kierunek do słońca albo księżyca: wschodzą na wschodzie, zachodzą na zachodzie. */
-  direction: { x: number; y: number; z: number };
+  direction: Way;
+  /** Gdzie na niebie widać słońce i księżyc. Pod horyzontem `y` jest ujemne. */
+  sunAt: Way;
+  moonAt: Way;
+  /** Wiek księżyca od nowiu do nowiu, od 0 do 1. */
+  moonAge: number;
 }
+export interface Way { x: number; y: number; z: number }
+
+const NIGHT = DAY - SUNSET + SUNRISE, HIGH = 1.06;
+/** Miejsce na niebie słońca o tej godzinie. Księżyc idzie tą samą drogą, tylko spóźniony o swój wiek. */
+export function pathAt(minute: number): Way {
+  const m = ((minute % DAY) + DAY) % DAY, up = m >= SUNRISE && m < SUNSET;
+  const way = up ? (m - SUNRISE) / (SUNSET - SUNRISE) : 1 + ((m - SUNSET + DAY) % DAY) / NIGHT, height = Math.sin(way * Math.PI) * HIGH;
+  const x = Math.cos(way * Math.PI) * Math.cos(height), z = 0.55 * Math.cos(height), y = Math.sin(height), length = Math.hypot(x, y, z) || 1;
+  return { x: x / length, y: y / length, z: z / length };
+}
+/** Jak mocno świeci księżyc w pełni i o ile jaśniej jest bez niego, żeby w nów dało się chodzić. */
+const MOONLIGHT = 0.95, STARLIGHT = 0.1;
+/** Niżej światło nie schodzi, bo cienie byłyby dłuższe niż cała plaża. */
+const LOW = 0.25;
 
 const from = new Color(), to = new Color();
 
-export function daylightAt(minute: number, into: Daylight): void {
+export function daylightAt(minute: number, day: number, into: Daylight): void {
   const m = ((minute % DAY) + DAY) % DAY;
   let i = 1;
   while (i < lights.length - 1 && lights[i]!.minute < m) i++;
@@ -43,7 +63,16 @@ export function daylightAt(minute: number, into: Daylight): void {
   into.sunPower = lerp(a.sunPower, b.sunPower, t);
   into.ambient = lerp(a.ambient, b.ambient, t);
   into.dark = lerp(a.dark, b.dark, t);
-  const day = m >= SUNRISE && m < SUNSET, night = DAY - SUNSET + SUNRISE;
-  const way = day ? (m - SUNRISE) / (SUNSET - SUNRISE) : ((m - SUNSET + DAY) % DAY) / night, height = 0.26 + Math.sin(way * Math.PI) * 0.8;
-  into.direction = { x: Math.cos(way * Math.PI) * Math.cos(height), y: Math.sin(height), z: 0.55 * Math.cos(height) };
+  into.moonAge = moonAge(day, m);
+  into.sunAt = pathAt(m);
+  into.moonAt = pathAt(m - into.moonAge * DAY);
+  let lamp = into.sunAt;
+  if (m < SUNRISE || m >= SUNSET) {
+    // Nocą świeci sam księżyc: im pełniejszy i wyższy, tym jaśniej.
+    lamp = into.moonAt;
+    const glow = moonLit(into.moonAge) * smoothstep(0, 0.3, lamp.y);
+    into.sunPower *= (glow * MOONLIGHT) / 0.55;
+    into.ambient += into.dark * STARLIGHT * (1 - glow * 0.5);
+  }
+  into.direction = { x: lamp.x, y: Math.max(LOW, lamp.y), z: lamp.z };
 }

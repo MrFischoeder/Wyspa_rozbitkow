@@ -21,6 +21,9 @@ export const CLOCK = {
   perSecond: 1.2,
 };
 
+/** Księżyc: co ile dni wraca ta sama faza i jaki jest wiek księżyca pierwszego dnia (0 to nów, 0,5 pełnia). */
+export const MOON = { days: 16, first: 0.3 } as const;
+
 /** Ile sytości i napojenia zabiera godzina. Stanie męczy najmniej, ciężka praca najbardziej. */
 export const PER_HOUR = {
   idle: { hunger: 3, thirst: 2.6 },
