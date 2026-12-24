@@ -40,6 +40,8 @@ import type { Voyage } from "./ocean";
 import { createDiveMesh, type DiveMesh } from "./diveMesh";
 import { createSky } from "./sky";
 import { LEVEL, type Underwater } from "./underwater";
+import type { Blood } from "./blood";
+import { createBloodView } from "./bloodView";
 import { createShotView } from "./shotView";
 import type { HangingNut } from "./finds";
 import type { Tumbler } from "./tumble";
@@ -116,6 +118,8 @@ export interface FieldView {
   setShots(flights: readonly Flight[], dropped: readonly Dropped[], site: number | null, rolling?: readonly Tumbler[], moving?: ReadonlySet<string>): void;
   /** Droga, po której poleci pocisk, a z `landed` także znacznik w miejscu trafienia. Null je chowa. */
   setArc(points: readonly Spot[] | null, landed?: boolean): void;
+  /** Krople i ślady krwi, i to, czy rozbitek krwawi. */
+  setBlood(blood: Blood, sore: boolean): void;
   setLugging(load: ItemId | null, box?: StoreKind | null): void;
   setNuts(nuts: readonly HangingNut[]): void;
   /** Rysuje klatkę. Pod wodą `player.y` to głębokość. `moved` to droga przebyta od poprzedniej klatki. */
@@ -286,6 +290,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   scene.add(fishing.object);
   const shots = createShotView();
   scene.add(shots.object);
+  const bloodied = createBloodView((at) => walker.footing(at));
+  scene.add(bloodied.object);
   const fire = createVolcanoView(), haze = new Color(), volcano: { phase: VolcanoPhase; rocks: readonly Rock[]; gloom: number } = { phase: "calm", rocks: [], gloom: 0 };
   scene.add(fire.object);
   let shaking = 0, dimmed = 0;
@@ -1004,6 +1010,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       // Pływak wystawia nad wodę tylko głowę, a w wodzie środek postaci jest wyżej niż jej stopy.
       return { x: from.x + Math.sin(ahead) * 0.5 - Math.cos(yaw) * 0.25, y: from.y + 1.5, z: from.z + Math.cos(ahead) * 0.5 + Math.sin(yaw) * 0.25 };
     },
+    setBlood(blood, sore) { bloodied.set(blood); castaway.bleed(sore); },
     setLugging(load, box = null) { castaway.lug(load, box); },
     setNuts(nuts) { loose.setNuts(nuts); },
     setArc(points, landed = false) {

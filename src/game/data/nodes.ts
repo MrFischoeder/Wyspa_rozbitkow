@@ -12,7 +12,7 @@ export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "p
   // Przy wrakach na lądzie.
   | "suitcase" | "shipBox"
   // Leżą i rosną na ziemi.
-  | "stickPile" | "fallenFrond" | "fiberPlant" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant" | "firstAidBox" | "compassCase" | "mapCase" | "vestCase" | "armourStand" | "oldSack" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn" | "toolbox" | "scrapPile" | "plating" | "fuelCan" | "wreckEngine" | "wiring" | "console" | "wreckPanel" | "wreckRadio"
+  | "stickPile" | "bush" | "fallenFrond" | "fiberPlant" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant" | "firstAidBox" | "compassCase" | "mapCase" | "vestCase" | "armourStand" | "oldSack" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn" | "toolbox" | "scrapPile" | "plating" | "fuelCan" | "wreckEngine" | "wiring" | "console" | "wreckPanel" | "wreckRadio"
   | "mastPart"
   // Tylko na dnie morza.
   | "goldChest" | "airRack" | "divingGear" | "timber" | "grouper" | "clam";
@@ -84,6 +84,8 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   leafPlant: { name: "Duże liście", action: "Zbierz", work: 15, effort: "light", gives: ["leaf"], min: 3, max: 5, regrowDays: 4 },
   vine: { name: "Liana", action: "Zerwij", work: 25, effort: "hard", gives: ["vine"], min: 3, max: 4, regrowDays: 6, roams: true },
   stickPile: { name: "Patyki", action: "Zbierz", work: 8, effort: "light", gives: ["stick"], min: 2, max: 4 },
+  /** Krzaków jest pełno, więc gałązek na ognisko nigdy nie zabraknie. */
+  bush: { name: "Krzak", action: "Połam", work: 16, effort: "light", gives: ["stick"], min: 2, max: 3, regrowDays: 14 },
   fallenFrond: { name: "Liść palmowy", action: "Podnieś", work: 3, effort: "light", gives: ["leaf"], min: 1, max: 1 },
   fiberPlant: { name: "Włóknista trawa", action: "Zbierz", work: 10, effort: "light", gives: ["fiber"], min: 4, max: 6, regrowDays: 4 },
   vestCase: { name: "Skrzynia z kamizelką", action: "Otwórz", work: 10, effort: "light", gives: ["kevlar"], min: 1, max: 1 },

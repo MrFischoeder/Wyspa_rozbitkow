@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { consume, craft, drop, gather } from "../src/game/actions";
+import { nextCastaway } from "../src/game/castaway";
+import { loadGame, saveGame } from "../src/game/save";
+import { consume, craft, drop, gather, wait } from "../src/game/actions";
 import { SLOTS } from "../src/game/data/balance";
 import { items, type ItemId } from "../src/game/data/items";
 import { RAFT_CHEST, stores, type StoreKind } from "../src/game/data/stores";
@@ -8,7 +10,7 @@ import { cellCenter, piecesOf, templates } from "../src/game/plan";
 import { cargoSlots, deckAt, toggleTop } from "../src/game/raftPlan";
 import { buildRaft, changeRaft, dismantleRaft, hitRock, repairBoat } from "../src/game/sailing";
 import type { GameState, InventorySlot, Raft, Store } from "../src/game/state";
-import { dismantleStore, putAway, putMaterials, takeOut } from "../src/game/storage";
+import { dismantleStore, moveBetween, putAway, putMaterials, takeOut } from "../src/game/storage";
 import { bagRoom, bagSlots, bagUsed, containersNearby, countItem, countOwned, roomIn, slotsUsed, type ContainerRef } from "../src/game/turn";
 import { eventsOf, game, nearby, raftOf, rejection, sleep, tools } from "./helpers";
 
@@ -166,4 +168,32 @@ describe("skrzynia na tratwie", () => {
   it("pojemności się zgadzają", () => {
     expect(stores.basket.slots).toBeLessThan(stores.chest.slots);
   });
+});
+
+describe("z pojemnika do pojemnika", () => {
+  const second: ContainerRef = { kind: "store", index: 1 };
+  it("przenosi wybraną liczbę, a narzędzia zachowują zużycie", () => {
+    const state = game({ stores: [box([slot("wood", 9), { id: "axe", quantity: 1, wear: 40 }]), box([], { kind: "basket", x: 1 })] });
+    const some = moveBetween(state, first, second, "wood", 4).state;
+    expect(some.stores.map((one) => one.items)).toEqual([[slot("wood", 5), { id: "axe", quantity: 1, wear: 40 }], [slot("wood", 4)]]);
+    expect(moveBetween(some, first, second, "axe", 1).state.stores[1]!.items).toContainEqual({ id: "axe", quantity: 1, wear: 40 });
+    expect(some.inventory).toEqual(state.inventory);
+  });
+  it("przenosi tyle, ile się zmieści, a z daleka i do beczki wcale", () => {
+    const full = game({ stores: [box([slot("wood", 60)]), box(kinds(5), { kind: "basket", x: 1 })] });
+    expect(moveBetween(full, first, second, "wood", 60).state.stores[1]!.items.at(-1)).toEqual(slot("wood", 10));
+    expect(rejection(moveBetween(game({ stores: [box([slot("wood", 1)]), box(kinds(6), { kind: "basket", x: 1 })] }), first, second, "wood", 1))).toBe("storeFull");
+    expect(rejection(moveBetween(game({ stores: [box([slot("wood", 1)]), box([], { x: 500 })] }), first, second, "wood", 1))).toBe("farFromStore");
+    expect(rejection(moveBetween(game({ stores: [box([slot("fuel", 1)]), box([], { kind: "metalBarrel", x: 1 })] }), first, second, "fuel", 1))).toBe("wrongLiquid");
+  });
+});
+it("pojemniki z rzeczami nigdy nie znikają: ani po wielu dniach, ani po zapisie, ani po śmierci", () => {
+  const stand = [box([slot("wood", 9), slot("stone", 4)]), box([slot("twine", 3)], { kind: "basket", x: 80, z: 40 }), box([], { kind: "strongChest", x: -60, z: 10 })];
+  let state = game({ stores: stand, volcano: undefined, raid: undefined });
+  for (let i = 0; i < 160; i++) state = wait({ ...state, health: 100, hunger: 100, thirst: 100, stamina: 100 }, 360).state;
+  expect(state.day).toBeGreaterThan(30);
+  const kept = new Map<string, string>(), store = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) };
+  saveGame(store, { ...state, status: "playing" });
+  expect(loadGame(store)!.stores).toEqual(stand);
+  expect(nextCastaway(state, { zone: 0, x: 0, z: 0, turn: 0 }).stores.slice(0, 3)).toEqual(stand);
 });

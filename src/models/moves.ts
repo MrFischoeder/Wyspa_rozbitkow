@@ -228,6 +228,8 @@ export function aimingWith(id: string, draw: number, up: number, still: boolean)
 
 /** Obie ręce na rzeczy, którą postać pcha. */
 export const PUSHING: Move = { grip: [-0.24, 1.3, 0.56], free: [0.24, 1.3, 0.56], lean: 0.38, open: true, hand: 0, firm: false, sway: 0 };
+/** Ranny bez niczego w rękach przyciska dłoń do boku i trochę się pochyla. */
+export const SORE: Move = { grip: [-0.3, 0.84, 0.08], free: [0.1, 1.04, 0.17], lean: 0.16, twist: 0.06, hand: 0, firm: false, sway: 0 };
 /** Pień niesiony w objęciach. */
 export const LUGGING: Move = { grip: [-0.3, 1.02, 0.4], free: [0.3, 1.02, 0.4], lean: -0.1, hand: 0, firm: false, sway: 0 };
 /** Praca rękami przy ziemi: przyklęk i dłonie na zmianę. */

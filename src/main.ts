@@ -38,7 +38,7 @@ import { buildings, recipes, type BuildingId, type RecipeId } from "./game/data/
 import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
 import { boatNearby, buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaftPieces, nextRaftPieces, packFood, placeRaft, repairBoat, sail, sailHome } from "./game/sailing";
 import { DECK, deckCenter, deckSpots, hasEngine, helmCell, builtPlan, builtTraits, finished, movedPlace, raftCost, raftParts, raftTemplates, seaworthy, type RaftTemplate } from "./game/raftPlan";
-import { dismantleStore, putAway, putMaterials, sip, takeOut } from "./game/storage";
+import { moveBetween, dismantleStore, putAway, putMaterials, sip, takeOut } from "./game/storage";
 import { needsList, type Needs } from "./game/parts";
 import { buildHouse, changePlan, demolishHouse, houseCost, houseNearby, missingPieces, nextPieces, placeHouse, refit } from "./game/house";
 import { cellCenter, edgeParts, levelNames, materialOf, fromPlan, toPlan, piecesOf, pieceType, STOREY, wallsOf } from "./game/plan";
@@ -48,13 +48,13 @@ import { outlineIsland } from "./world/outline";
 import { carve } from "./ui/carving";
 import { createChart } from "./ui/chart";
 import { createControls } from "./ui/controls";
-import { creatures, lifeOf, FIGHT, SNEAK, type CreatureId } from "./game/data/creatures";
+import { BLOODY, creatures, lifeOf, FIGHT, SNEAK, type CreatureId } from "./game/data/creatures";
 import type { HazardKind } from "./game/data/hazards";
 import { shooterFor, shooters, SHOOTING, type Shooter, spears } from "./game/data/ranged";
 import { handful, harpoonHazard, knockNut, laidNear, landShot, lyingNear, pickUp, pullOf, putDown, readyShooter, shoot, waterWeapon } from "./game/shooting";
 import { aimedAt, bodyOf, fly, launch, lineOfSight, type Flight, type Mark } from "./world/projectiles";
 import { endFishing, fieldOf, fishingTool, fishOn, hasFish, SEA_SHOAL, startAngling, strikeFish, type Angling, type Shoal } from "./game/fishing";
-import { dodge, hitCreature, lungeOf, swingOf, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
+import { dodge, hitCreature, hurtOf, lungeOf, swingOf, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
 import { isLit } from "./game/power";
 import { captives } from "./game/data/captives";
 import { assign, assignBed, invite as hire, sendAway } from "./game/hiring";
@@ -74,6 +74,7 @@ import { buy, heldNow, ransom, sell } from "./game/trade";
 import { amendsFor, apologize, feast, greet, isArmed, isFriend, lineOf, give } from "./game/tribe";
 import { isTribal, people, roles, TRIBE, VILLAGE_ZONE, welcome } from "./game/data/tribe";
 import { createFolk } from "./world/folk";
+import { createBlood, type Bleeder } from "./world/blood";
 import { createHerd, isPerson, SPAWN_NEAR, spawnInside, spawnLand, type Animal, type Herd, type Spawn } from "./world/creatures";
 import { createSeaLife, visitorsOf } from "./world/seaLife";
 import { waterTime, waveAt } from "./world/water";
@@ -302,6 +303,8 @@ function start(): void {
     state = { ...state, inventory: [...state.inventory, { id: "knife", quantity: 1 }, { id: "agave", quantity: 12 }], milestones: ["knife", "workshop"], mastered: [...state.mastered, "crankedFiber", "agaveFiber", "needle", "thread"], buildings: [...state.buildings, { id: "decorticator", zone: state.zone, x: center.x + number("x", 0), z: center.z + number("z", 0) - 1.25, turn: 0 }] };
   }
   // &rany daje krwawienie, jad i po jednym z każdego leku.
+  // &ranne rani stworzenie z ?stwor, żeby było widać ślady krwi.
+  const maimed = testing && params.has("ranne");
   if (testing && params.has("rany")) state = { ...state, health: 45, ailments: { bleeding: 170, venom: 290 }, inventory: [...state.inventory, ...(["bandage", "antidote", "poultice", "balm"] as const).map((id) => ({ id, quantity: 1 }))] };
   if (testing && params.has("skrzynie")) {
     // Składowisko przed graczem, do sprawdzania, czy setki pojemników nie spowalniają gry.
@@ -1439,6 +1442,7 @@ function start(): void {
     eat: (id) => { if (!busy) apply(consume(state, id)); },
     putAway: (ref, id, quantity) => { if (!busy) apply(putAway(state, ref, id, quantity)); },
     takeOut: (ref, id, quantity) => { if (!busy) apply(takeOut(state, ref, id, quantity)); },
+    moveBetween: (from, to, id, quantity) => { if (!busy) apply(moveBetween(state, from, to, id, quantity)); },
     sip: (ref) => { if (!busy) apply(sip(state, ref)); },
     putMaterials: (ref) => { if (!busy) apply(putMaterials(state, ref)); },
     dismantleStore: (index) => { panel.close(); void build("Rozbierasz pojemnik", WORK.takeApart, () => dismantleStore(state, index)); },
@@ -1903,6 +1907,31 @@ function start(): void {
   }
   /** Kogo widać w tej klatce. */
   const inSight = (time: number): readonly Animal[] => (visitors ? visitors(time) : world.field.place === "land" ? [...herd!.near(), ...seaLife.near()] : herd?.near() ?? []);
+  const blood = createBlood(), wounds = new WeakMap<Animal, number>();
+  let hurting = false;
+  /** Krwawiący rozbitek i ranne zwierzęta zostawiają ślady, po których da się je wytropić. */
+  function bleed(dt: number, moved: number): void {
+    const list: Bleeder[] = [], ill = Boolean(state.ailments?.bleeding) && state.status === "playing", dry = state.sailing === null && !state.dive && !state.swimming;
+    if (ill && dry) {
+      const me: Bleeder = { id: "me", x: player.x, z: player.z, y: world.walker.footing(player), wound: 1, size: 1, speed: moved / Math.max(dt, 0.001) };
+      list.push(me);
+      if (!hurting) blood.burst(me);
+    }
+    hurting = ill;
+    if (dry && herd) for (const one of herd.near()) {
+      if (maimed && lifeOf(one.spawn.kind) && hurtOf(state, beastOf(one)) === 0) state = { ...state, hunted: { ...state.hunted, [one.spawn.zone ?? state.zone]: [...(state.hunted[one.spawn.zone ?? state.zone] ?? []), { id: one.spawn.id, hurt: 5, day: state.day + 1 }] } };
+      const size = BLOODY[one.spawn.kind], was = wounds.get(one) ?? 0;
+      wounds.set(one, one.hurt);
+      if (!size || one.hidden || hurtOf(state, beastOf(one)) <= 0) continue;
+      const it: Bleeder = { id: `${one.spawn.zone ?? "s"}:${one.spawn.id}`, x: one.x, z: one.z, y: world.walker.footing(one) + one.lift, wound: 0.45 + Math.min(size, 1) * 0.35, size, speed: one.mood === "dead" ? 0 : one.speed };
+      list.push(it);
+      if (one.hurt > was + 0.3) blood.burst(it);
+    }
+    const land = world.field.place === "land";
+    blood.update(dt, list, (at) => { const y = world.walker.footing(at); return land && y < 0.03 ? null : y; }, land && (state.weather === "rain" || state.weather === "storm"));
+    view.setBlood(blood, ill);
+    document.body.dataset.blood = String(blood.stains.length);
+  }
   /** Rana od stworzenia przerywa pracę i sen. */
   function maul(kind: CreatureId): void {
     endJob(false);
@@ -2488,12 +2517,14 @@ function start(): void {
     // Zdobycz w pułapce jest ważniejsza niż ławica, która pływa obok.
     if (target?.kind === "fish" && state.buildings.some((one) => one.trap?.prey && distanceTo(one) < SIZE[one.id] + OPENING)) target = null;
     foe = herd?.foe(player, lungeOf(state.hand), isArmed(state) && !state.carrying ? (target ? distanceTo(target) : Infinity) : 0) ?? null;
-    view.setTarget(foe ? null : target);
     const heap = laid >= 0 ? handful(state, laid).reduce((sum, i) => sum + state.dropped[i]!.quantity!, 0) : 0;
     const job = state.carrying ? { verb: "Połóż", detail: items[state.carrying].name, run: () => void apply(putDown(state, { ...dropSpot(), turn: Math.atan2(inFront().x, inFront().z) + Math.PI / 2 })) }
       : laid >= 0 && isCarcass(state.dropped[laid]!.itemId) && hasTool(state, "knife") ? { verb: "Oprawiaj", detail: `${items[state.dropped[laid]!.itemId].name} · ${duration(HIDES.dress)}`, run: () => void butcher(laid) }
       : laid >= 0 ? { verb: "Podnieś", detail: `${items[state.dropped[laid]!.itemId].name}${heap > 1 ? ` ×${heap}` : ""}`, run: () => void apply(pickUp(state, laid)) } : target ? null : findErrand();
     errand = job?.run ?? null;
+    // Krzak dopiero wtedy, gdy obok nie ma nic innego do zrobienia.
+    if (!target && !job && !foe) target = world.walker.bushAt(player);
+    view.setTarget(foe ? null : target);
     const ready = foe !== null && charged();
     action.classList.toggle("charged", ready);
     if (foe) hud.setAction({ verb: ready ? "Mocny cios" : unaware(foe) ? "Zaskocz" : "Uderz", detail: `${creatures[foe.spawn.kind].name} ❤️ ${vigor(state, beastOf(foe))}%` });
@@ -2800,6 +2831,7 @@ function start(): void {
     const lying = free && !busy && !under && !voyage ? lyingNear(state, world.walker.footing(player)) : -1;
     if (lying >= 0) apply(pickUp(state, lying));
     view.setShots(darts.length ? [...flights, ...darts] : flights, state.dropped, state.site, airborne.map(atFrame), new Set(airborne.map(({ path }) => `${path.at(-1)!.x},${path.at(-1)!.z}`)));
+    bleed(dt, moved);
     view.setLugging(state.carrying, inArms && hauled ? state.stores[hauled.index]!.kind : null);
     if (free && !busy) lookAround(now / 1000);
     if (free && !busy) { if (aiming) showAim(); }

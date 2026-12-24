@@ -205,6 +205,9 @@ function play(first: ToPhone & { t: "room" }): void {
     if (target?.kind === "water") return offer("Pij", "Słodka woda", { t: "gather", id: target.id });
     if (target && isNode(target)) { const { action: verb, name, work, needs } = gatherNodes[target.kind as NodeKind]; return offer(verb, needs && countItem(state, needs) === 0 ? `${name} · potrzeba: ${items[needs].name.toLowerCase()}` : timed(name, work), { t: "gather", id: target.id }); }
     if (fire && log) return offer("Dołóż", `${items[log].name} do ognia`, { t: "feed", index: hearth, log });
+    target = walker.bushAt(player);
+    view.setTarget(target);
+    if (target) { const { action: verb, name, work } = gatherNodes.bush; return offer(verb, timed(name, work), { t: "gather", id: target.id }); }
     hud.setAction(null);
   };
   const act = () => { if (job) return ask({ t: "stop" }); if (!bag.isOpen()) errand?.(); };

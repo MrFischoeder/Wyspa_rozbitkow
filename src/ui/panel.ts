@@ -127,6 +127,8 @@ export interface PanelActions {
   takeOut(ref: ContainerRef, id: ItemId, quantity: number): void;
   putMaterials(ref: ContainerRef): void;
   dismantleStore(index: number): void;
+  /** Prosto z pojemnika do pojemnika. */
+  moveBetween(from: ContainerRef, to: ContainerRef, id: ItemId, quantity: number): void;
   sip(ref: ContainerRef): void;
   newGame(): void;
 }
@@ -226,8 +228,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     })));
     if (group === "steps") return drawSteps(s);
     const bench = button("grid", "🔨 Siatka craftingu", () => { hint = null; show("grid"); });
-    bench.classList.add("wide");
-    body.append(bench);
+    body.append(make("div", "ends halves", bench, button("rescue", "📻 Ratunek przez radio", () => show("radio"))));
     for (const category of [group]) {
       if (category === "building") {
         const here = actions.houseHere(), blocked = actions.planProblem(), plan = button("house", here ? "Przebuduj" : "Narysuj plan", actions.planHouse, blocked);
@@ -435,10 +436,14 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   let tossing: { id: ItemId; count: number } | null = null;
   const refKey = ({ kind, index }: ContainerRef) => `${kind}${index}`;
   /** Rzeczy jako kafelki, po jednym na każde zajęte miejsce. Dotknięcie przekłada cały stos. */
+  /** Po ile sztuk przechodzi za jednym dotknięciem. */
+  const portions = [["one", "1", () => 1], ["five", "5", () => 5], ["half", "Połowa", (count: number) => Math.ceil(count / 2)], ["all", "Cały stos", (count: number) => count]] as const;
+  let portion: (typeof portions)[number][0] = "all", upper = "bag";
+  const share = (count: number) => Math.min(count, portions.find(([key]) => key === portion)![2](count));
   const tiles = (from: "in" | "out", list: readonly InventorySlot[], move: (id: ItemId, quantity: number) => void) => {
     const seen = new Map<ItemId, number>();
     return make("div", "tiles", ...list.flatMap(({ id, quantity }) => Array.from({ length: Math.ceil(quantity / items[id].stack) }, (_, i) => {
-      const count = Math.min(items[id].stack, quantity - i * items[id].stack), n = seen.get(id) ?? 0, tile = button(`${from}-${id}-${n}`, "", () => move(id, count));
+      const count = Math.min(items[id].stack, quantity - i * items[id].stack), n = seen.get(id) ?? 0, tile = button(`${from}-${id}-${n}`, "", () => move(id, share(count)));
       seen.set(id, n + 1);
       tile.className = "tile";
       tile.append(make("span", "icon", items[id].icon), make("b", "", count > 1 ? String(count) : ""), make("small", "", items[id].name));
@@ -447,11 +452,11 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     })));
   };
   /** Pojemnik obok: jego zawartość i przyciski. */
-  const drawBox = (s: GameState, box: ReturnType<typeof containersNearby>[number]) => {
+  const drawBox = (s: GameState, box: ReturnType<typeof containersNearby>[number], into?: ContainerRef) => {
     const { ref } = box, raft = ref.kind === "raft";
     if (box.slots === 0) return body.append(make("h3", "", `${box.icon} ${box.name}`), make("p", "lead", "Śpij obok, pod dachem, a szybciej odzyskasz siły."), make("div", "ends", careful("store-raze", "Rozbierz", "Na pewno?", () => actions.dismantleStore(ref.index))));
     body.append(make("h3", "", `${box.icon} ${box.name} ${fullness(box).join("/")}`));
-    body.append(box.items.length ? tiles("out", box.items, (id, quantity) => actions.takeOut(ref, id, quantity)) : make("p", "lead", box.holds ? "Pusto. Dotknij wody albo paliwa wyżej, żeby je tu przelać." : raft ? "Pusto. Gdy tratwa zatonie, ładunek przepadnie." : "Pusto. Rzeczy stąd zużyjesz też przy budowaniu i wytwarzaniu obok."));
+    body.append(box.items.length ? tiles("out", box.items, (id, quantity) => (into ? actions.moveBetween(ref, into, id, quantity) : actions.takeOut(ref, id, quantity))) : make("p", "lead", box.holds ? "Pusto. Dotknij wody albo paliwa wyżej, żeby je tu przelać." : raft ? "Pusto. Gdy tratwa zatonie, ładunek przepadnie." : "Pusto. Rzeczy stąd zużyjesz też przy budowaniu i wytwarzaniu obok."));
     const everything = button("stash", "Schowaj materiały", () => actions.putMaterials(ref));
     everything.disabled = !s.inventory.some(({ id }) => items[id].category === "material");
     const gulp = button("sip", "Napij się", () => actions.sip(ref));
@@ -576,23 +581,33 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   };
   const show = (next: Tab) => { tab = next; asked = null; body.scrollTop = 0; draw(); };
   /** Rzeczy z plecaka są na samej górze: najpierw to, co bierze się do ręki, potem reszta. Wszystko inne jest pod nimi. */
+  type Box = ReturnType<typeof containersNearby>[number];
+  const boxChips = (boxes: readonly Box[], box: Box) => make("div", "boxes", ...boxes.map((one) => {
+    const pick = button(`box-${refKey(one.ref)}`, one.slots ? `${one.icon} ${fullness(one).join("/")}` : one.icon, () => { chosen = refKey(one.ref); if (upper === chosen) upper = "bag"; draw(); });
+    pick.setAttribute("aria-pressed", String(one === box));
+    pick.setAttribute("aria-label", `${one.name}, zajęte ${fullness(one).join(" z ")}`);
+    return pick;
+  }));
   const drawBag = (s: GameState) => {
     const boxes = containersNearby(s), box = boxes.find(({ ref }) => refKey(ref) === chosen) ?? boxes[0], moving = shifting && box !== undefined && box.slots > 0;
-    if (moving) body.append(make("h3", "", `🎒 Plecak ${bagUsed(s)}/${bagSlots(s)}`));
     if (box) {
       const mode = (key: string, label: string, on: boolean) => { const made = button(key, label, () => { shifting = on; draw(); }); made.setAttribute("aria-pressed", String(on === moving)); return made; };
       if (boxes.some(({ slots }) => slots > 0)) body.append(make("div", "boxes", mode("mode-use", "Używaj", false), mode("mode-move", "Przekładaj", true),
         ...(!moving && boxes.some(({ ref }) => ref.kind === "store" && ["granary", "woodshed"].includes(s.stores[ref.index]!.kind)) ? [button("crew", "👥 Ludzie", () => show("crew"))] : [])));
-      if (boxes.length > 1 && (moving || box.slots === 0)) body.append(make("div", "boxes", ...boxes.map((one) => {
-        const pick = button(`box-${refKey(one.ref)}`, one.slots ? `${one.icon} ${fullness(one).join("/")}` : one.icon, () => { chosen = refKey(one.ref); draw(); });
-        pick.setAttribute("aria-pressed", String(one === box));
-        pick.setAttribute("aria-label", `${one.name}, zajęte ${fullness(one).join(" z ")}`);
-        return pick;
-      })));
+      if (boxes.length > 1 && !moving && box.slots === 0) body.append(boxChips(boxes, box));
     }
     if (moving) {
-      body.append(make("p", "lead", s.inventory.length ? "Dotknij rzeczy, żeby ją przełożyć." : "Nic nie masz przy sobie."), tiles("in", s.inventory, (id, quantity) => actions.putAway(box.ref, id, quantity)));
-      return void drawBox(s, box);
+      // U góry plecak albo inny pojemnik, na dole wybrany pojemnik. Dotknięta rzecz przechodzi na drugą stronę.
+      const others = box.holds ? [] : boxes.filter((one) => one !== box && one.slots > 0 && !one.holds), other = others.find(({ ref }) => refKey(ref) === upper) ?? null;
+      const pick = (key: string, label: string, name: string, on: boolean, run: () => void) => { const made = button(key, label, () => { run(); draw(); }); made.setAttribute("aria-pressed", String(on)); made.setAttribute("aria-label", name); return made; };
+      body.append(make("p", "lead", "Ile przenieść jednym dotknięciem:"), make("div", "boxes portions", ...portions.map(([key, label]) => pick(`portion-${key}`, label, `Przenoś: ${label}`, portion === key, () => { portion = key; }))));
+      body.append(make("h3", "", other ? `${other.icon} ${other.name} ${fullness(other).join("/")}` : `🎒 Plecak ${bagUsed(s)}/${bagSlots(s)}`));
+      if (others.length) body.append(make("div", "boxes", pick("upper-bag", "🎒 Plecak", "Z plecaka", !other, () => { upper = "bag"; }), ...others.map((one) => pick(`upper-${refKey(one.ref)}`, `${one.icon} ${fullness(one).join("/")}`, `Z pojemnika: ${one.name}`, one === other, () => { upper = refKey(one.ref); }))));
+      const list = other ? other.items : s.inventory;
+      body.append(list.length ? tiles("in", list, (id, quantity) => (other ? actions.moveBetween(other.ref, box.ref, id, quantity) : actions.putAway(box.ref, id, quantity))) : make("p", "lead", other ? "Pusto." : "Nic nie masz przy sobie."));
+      body.append(make("p", "swap", "⇅ Dotknij rzeczy, żeby ją przenieść"));
+      if (boxes.length > 1) body.append(boxChips(boxes, box));
+      return void drawBox(s, box, other?.ref);
     }
     const isGear = (id: ItemId) => canHold(s, id) && (items[id].category === "tool" || (items[id].strike ?? 0) > 9), gear = (Object.keys(items) as ItemId[]).filter(isGear);
     // Ręce mają osobne okienko: co teraz trzymają i co można do nich wziąć.
@@ -621,7 +636,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     if (seeds.length) body.append(make("div", "ends", ...seeds));
     drawPicked(s);
     drawWorn(s);
-    body.append(row("📖", "Księga receptur", "Narzędzia, materiały, obóz i jedzenie.", [], [button("book", "Otwórz", () => show("craft"))]), row("🔨", "Siatka craftingu", "Ułóż narzędzia i przedmioty, a powstanie nowa rzecz.", [], [button("bench", "Układaj", () => { hint = null; show("grid"); })]), row("📻", "Ratunek przez radio", "Zbuduj zasilanie, maszt i radiostację, a wezwiesz pomoc.", rescueNeeds(s), [button("rescue", "Otwórz", () => show("radio"))]), row("📜", "Dziennik", `${nextGoal(s) ? `Następny cel: ${nextGoal(s)!.text} ` : ""}Znalezione strony: ${s.journal.length} z ${pageIds.length}.${s.heart === "carried" ? " Masz przy sobie Serce Góry." : ""}`, [], [button("journal", "Otwórz", () => show("journal"))]));
+    body.append(row("📜", "Dziennik", `${nextGoal(s) ? `Następny cel: ${nextGoal(s)!.text} ` : ""}Znalezione strony: ${s.journal.length} z ${pageIds.length}.${s.heart === "carried" ? " Masz przy sobie Serce Góry." : ""}`, [], [button("journal", "Otwórz", () => show("journal"))]));
     if (box && box.slots === 0) drawBox(s, box);
     body.append(make("h3", "", "Gra"), make("p", "lead", "Gra zapisuje się sama w tej przeglądarce. Możesz zamknąć stronę i wrócić później."));
     const guide = make("a", "do wide", "📘 Poradnik: receptury, mapa i fabuła");
@@ -634,7 +649,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     body.append(again);
   };
 
-  const ofBag = () => tab === "radio" || tab === "cook" || tab === "journal" || tab === "tribe" || tab === "crew" || tab === "map";
+  const ofBag = () => tab === "cook" || tab === "journal" || tab === "tribe" || tab === "crew" || tab === "map";
   /** Rozmowa w osadzie: słowa, zaufanie, dary i gościna. */
   let words: { name: string; role: string; line: string; captive?: number } | null = null;
   const drawTribe = (s: GameState) => {
@@ -725,8 +740,8 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   function draw(): void {
     if (!state) return;
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.key : undefined, top = body.scrollTop;
-    for (const name of ["bag", "craft", "boats"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === (ofBag() ? "bag" : tab === "grid" ? "craft" : tab)));
-    body.setAttribute("aria-labelledby", `tab-${ofBag() ? "bag" : tab === "grid" ? "craft" : tab}`);
+    for (const name of ["bag", "craft", "boats"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === (ofBag() ? "bag" : tab === "grid" || tab === "radio" ? "craft" : tab)));
+    body.setAttribute("aria-labelledby", `tab-${ofBag() ? "bag" : tab === "grid" || tab === "radio" ? "craft" : tab}`);
     body.replaceChildren();
     ({ craft: drawCraft, grid: drawGrid, boats: drawBoats, bag: drawBag, radio: drawRadio, cook: drawCook, journal: drawJournal, tribe: drawTribe, crew: drawCrew, map: drawMap })[tab](state);
     body.scrollTop = top;

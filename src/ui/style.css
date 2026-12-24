@@ -195,6 +195,9 @@ body.waking #sleep, body.waking #bag-open, body.waking #notice, body.waking #sti
 .picked .row { border-bottom: 0; padding-bottom: 0; }
 .picked [data-key="unpick"] { width: 46px; padding: 0; }
 .boxes, .ends { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.portions .do { flex: 1 1 20%; min-height: 46px; padding: 0 6px; }
+#panel .swap { text-align: center; margin: 4px 0; font-size: 1.05rem; }
+.halves .do { flex: 1 1 46%; min-height: 50px; padding: 0 8px; }
 .boxes .do { background-image: var(--pale); }
 .boxes .do[aria-pressed="true"] { background-image: var(--dark); color: var(--cream); }
 .side { display: grid; gap: 4px; justify-items: stretch; min-width: 88px; }

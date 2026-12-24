@@ -7,7 +7,7 @@ import { createLoad } from "./carcass";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { storeModels } from "./stores";
 import type { StoreKind } from "../game/data/stores";
-import { aimingWith, carrying, fishingWith, RELEASE, LUGGING, PUSHING, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
+import { aimingWith, carrying, fishingWith, RELEASE, LUGGING, PUSHING, SORE, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
 import { createHatchet, createMallet, createNetBundle, createPick, createRod, ROD, createSaw, createSpade } from "./tools";
 import { meshy } from "./meshy";
 import type { LookId } from "../game/data/looks";
@@ -252,6 +252,8 @@ export interface Castaway {
   carry(kind: string | null): void;
   /** Pień albo tusza w obu rękach. */
   /** Pień, tusza albo pojemnik niesiony w obu rękach. */
+  /** Krwawi, więc trzyma się za bok. */
+  bleed(on: boolean): void;
   lug(load: ItemId | null, box?: StoreKind | null): void;
   /** Pływanie na powierzchni i pod wodą (`deep`). Postać leży w wodzie, ma puste ręce, a sprzęt nurka widać tylko tu. */
   swim(stride: number, moving: boolean, gear: DivingGear, deep: boolean): void;
@@ -354,7 +356,7 @@ export function createCastaway(): Castaway {
     if (armed) armed.mesh.visible = (!wet || armed.id === "harpoon" || armed.id === "speargun") && !busyWith;
   };
   for (const light of Object.values(lights)) { light.visible = false; inLight.add(light); }
-  let lugging = false;
+  let lugging = false, sore = false;
   let inArms = "trunk", clasp = LUGGING;
   const loads: Partial<Record<string, BufferGeometry>> = {}, log = mesh(meshy("log", { scale: [1.9, 1.05, 1.05] }));
   loads.trunk = log.geometry;
@@ -365,7 +367,7 @@ export function createCastaway(): Castaway {
 
   // Od tego miejsca: model ze szkieletem.
   let act: ((going: number, hurry: number) => Move | null) | null = null;
-  const bearing = (going: number, hurry: number) => { const id = lugging ? null : armed?.id ?? held; return lugging ? clasp : id ? carrying(id, going, hurry) : null; };
+  const bearing = (going: number, hurry: number) => { const id = lugging ? null : armed?.id ?? held; return lugging ? clasp : id ? carrying(id, going, hurry) : sore ? SORE : null; };
   let skin: Skin | null = null, stride: number | null = null, idle: readonly number[] = [0, 0], worn: { chest: string | null; cap: string | null } = { chest: null, cap: null };
   /** Buty widać tylko na modelu, bo figurka nie ma stóp. */
   const boots = [0, 1].map(() => { const boot = mesh(new BufferGeometry()); boot.visible = false; return boot; });
@@ -443,6 +445,7 @@ export function createCastaway(): Castaway {
       worn = { chest, cap };
       outfit();
     },
+    bleed(on) { sore = on; },
     lug(load, box = null) {
       lugging = log.visible = load !== null || box !== null;
       const id = box ? `box:${box}` : load;

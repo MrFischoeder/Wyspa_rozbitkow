@@ -45,6 +45,20 @@ export function takeOut(state: GameState, ref: ContainerRef, id: ItemId, quantit
   });
 }
 
+/** Przekłada rzeczy prosto z jednego pojemnika do drugiego. Płyny z beczek i do beczek idą tylko przez ręce gracza. */
+export function moveBetween(state: GameState, from: ContainerRef, to: ContainerRef, id: ItemId, quantity: number): TurnResult {
+  return takeTurn(state, {}, (turn) => {
+    const source = containerAt(turn.state, from), target = containerAt(turn.state, to);
+    if (!source || !target || sameRef(from, to)) return "farFromStore";
+    if (source.holds || target.holds) return "wrongLiquid";
+    const moved = Math.min(quantity, countIn(source.items, id), roomInBox(target, id));
+    if (countIn(source.items, id) === 0) return "missingItem";
+    if (moved <= 0) return "storeFull";
+    transfer(source.items, target.items, id, moved);
+    turn.events.push({ type: "itemsMoved", into: "store", moved: [{ id, quantity: moved }] });
+  });
+}
+
 /** Napić się prosto z beczki, bez żadnego naczynia. */
 export function sip(state: GameState, ref: ContainerRef): TurnResult {
   return takeTurn(state, {}, (turn) => {

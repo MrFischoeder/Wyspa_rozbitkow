@@ -11,7 +11,7 @@ import { fromHulk, hulkShapes } from "./hulks";
 import { gaugeOf, onPath, ruinShape, type Outpost } from "./ruins";
 import { CORNER, nearestSide, type Point } from "./hex";
 
-export type ItemKind = NodeKind | HazardKind | SiteKind | HulkKind | "station" | "village" | "villageFire" | "seismograph" | "water" | "bush" | "grass" | "flowers" | "rock" | "spire" | "wreck"
+export type ItemKind = NodeKind | HazardKind | SiteKind | HulkKind | "station" | "village" | "villageFire" | "seismograph" | "water" | "grass" | "flowers" | "rock" | "spire" | "wreck"
   // Część wraku na lądzie, której nie widać, bo rysuje ją jeden model. Tylko zatrzymuje postać.
   | "hull"
   // Jezioro lawy: zatrzymuje postać, a rysuje je `landMesh.ts`.

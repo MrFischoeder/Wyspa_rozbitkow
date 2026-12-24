@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { gather } from "../src/game/actions";
 import { SLOTS } from "../src/game/data/balance";
 import { newGame, type GameState } from "../src/game/state";
-import { seeds, tools } from "./helpers";
+import { game, seeds, tools } from "./helpers";
+import { worldOf } from "./world";
 import { countItem } from "../src/game/turn";
 
 const palm = { id: 5, kind: "palm" } as const, shell = { id: 6, kind: "shell" } as const;
@@ -57,4 +58,13 @@ describe("zbieranie rzeczy z mapy", () => {
     expect(result.events).toEqual([{ type: "actionRejected", reason: "inventoryFull" }]);
     expect(result.state.gathered).toEqual({});
   });
+});
+
+it("krzak daje gałązki gołymi rękami, ale nie zasłania ważniejszych rzeczy", () => {
+  const { state } = gather(game(), { id: 3, kind: "bush" });
+  expect(countItem(state, "stick")).toBeGreaterThanOrEqual(2);
+  expect(state.regrowing).toHaveLength(1);
+  const world = worldOf(1), walker = world.walkerOn(1), bushes = world.itemsOf(1).filter((o) => o.kind === "bush");
+  expect(bushes.length).toBeGreaterThan(200);
+  for (const bush of bushes.slice(0, 200)) { expect(walker.nearest(bush)?.kind).not.toBe("bush"); expect(walker.bushAt(bush)?.id).toBe(bush.id); }
 });

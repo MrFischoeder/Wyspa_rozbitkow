@@ -291,7 +291,7 @@ async function carries(page: Page, id: string, count?: number, timeout = 10_000)
 /** Otwiera plecak na księdze receptur. */
 async function book(page: Page) {
   await page.locator("#bag-open").click();
-  await page.locator('#panel [data-key="book"]').click();
+  await page.locator("#tab-craft").click();
 }
 
 /** Wczytuje przygotowany zapis, tak jak po powrocie na stronę. */
@@ -2126,7 +2126,8 @@ test("siatka craftingu: dwa kamienie obok siebie dają ostrze, a wzór z księgi
   const shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
   await resume(page, { milestones: [], mastered: [], inventory: [{ id: "stone", quantity: 3 }, { id: "stick", quantity: 2 }, { id: "twine", quantity: 1 }] });
   await page.locator("#bag-open").click();
-  await page.locator('#panel [data-key="bench"]').click();
+  await page.locator("#tab-craft").click();
+  await page.locator('#panel [data-key="grid"]').click();
   // Kamienie jeden pod drugim to jeszcze nie ostrze.
   await page.getByRole("button", { name: "Przedmiot: Kamień" }).click();
   await page.getByRole("button", { name: "Pole 5: puste" }).click();
@@ -2526,5 +2527,50 @@ test("pełny plecak: zrobiona siekiera leży przed graczem i da się ją podnie�
   if (await page.locator("#panel-close").isVisible()) await page.locator("#panel-close").click();
   await expect(page.locator("#action")).toContainText("Podnieś");
   await page.screenshot({ path: `test-results/pelny-plecak-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});
+
+test("krew: ranny zostawia ślady, a opatrunek je kończy", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body"), stains = async () => Number(await body.getAttribute("data-blood"));
+  await page.goto("./?heks=1&spokoj&rany&godzina=12");
+  await expect(body).toHaveAttribute("data-ready", "true", { timeout: 45_000 });
+  await expect.poll(stains, { timeout: 30_000 }).toBeGreaterThan(1);
+  await page.keyboard.down("KeyW");
+  await page.waitForTimeout(4000);
+  await page.keyboard.up("KeyW");
+  await expect.poll(stains, { timeout: 30_000 }).toBeGreaterThan(5);
+  await page.screenshot({ path: `test-results/krew-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});
+
+test("rzeczy przenosi się po wybranej liczbie, także ze skrzyni prosto do kosza", async ({ page }, info) => {
+  const errors = collectErrors(page), near = (dx: number) => ({ zone: 0, x: slipway.x + dx, z: slipway.z + 1.4, turn: 0 });
+  await resume(page, { position: slipway, inventory: [{ id: "stick", quantity: 7 }], stores: [{ kind: "chest", items: [{ id: "wood", quantity: 8 }], ...near(0) }, { kind: "basket", items: [], ...near(1.3) }] });
+  await page.locator("#bag-open").click();
+  await page.locator("[data-key=mode-move]").click();
+  await page.locator("[data-key=box-store1]").click();
+  await page.locator("[data-key=portion-one]").click();
+  await page.locator("[data-key=in-stick-0]").click();
+  await carries(page, "stick", 6);
+  await page.locator("[data-key=upper-store0]").click();
+  await page.locator("[data-key=portion-half]").click();
+  await page.locator("[data-key=in-wood-0]").click();
+  await expect(page.locator("[data-key=out-wood-0]")).toContainText("4");
+  await expect(page.locator("[data-key=in-wood-0]")).toContainText("4");
+  for (const height of await page.locator(".portions button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
+  await page.screenshot({ path: `test-results/przenoszenie-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});
+
+test("krzak można połamać na patyki", async ({ page }, info) => {
+  const errors = collectErrors(page), walker = createWalker(field, items);
+  const bush = items.find((o) => { const at = { x: o.x, z: o.z + 0.9 }; return o.kind === "bush" && walker.arrival(at).x === at.x && !walker.nearest(at) && walker.bushAt(at)?.id === o.id; })!;
+  await resume(page, { position: { x: bush.x, z: bush.z + 0.9 }, inventory: [] });
+  await expect(page.locator("#action")).toContainText("Połam");
+  await page.screenshot({ path: `test-results/krzak-${info.project.name}.png` });
+  await page.locator("#action").click();
+  await carries(page, "stick", undefined, 45_000);
+  await expect(page.locator("body")).toHaveAttribute("data-ready", "true");
+  await page.screenshot({ path: `test-results/polamany-krzak-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });

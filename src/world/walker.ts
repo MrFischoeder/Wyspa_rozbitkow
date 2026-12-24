@@ -55,6 +55,8 @@ export interface Walker {
   arrival(wish: Position, lowest?: number): Position;
   /** Czy punkt leży w dużej skale. Kamera nie może tam stanąć. */
   insideRock(x: number, y: number, z: number): boolean;
+  /** Krzak do połamania. Krzaków jest pełno, więc nie liczą się w `nearest` i nie zasłaniają ważniejszych rzeczy. */
+  bushAt(from: Position): Target | null;
   /** Czy w tym miejscu jest pień drzewa. */
   insideTrunk(x: number, z: number): boolean;
   /** Czy w tym punkcie zatrzymuje się pocisk: grunt, skała, mur, pień drzewa albo budowla. */
@@ -94,7 +96,7 @@ export interface Walker {
 
 const isHazard = (item: FieldItem): item is FieldItem & { kind: HazardKind } => Object.hasOwn(hazards, item.kind);
 export const isEntrance = (item: FieldItem): item is FieldItem & { kind: SiteKind; site: number } => item.site !== undefined;
-const isTarget = (item: FieldItem): item is Target => item.kind === "water" || isNode(item);
+const isTarget = (item: FieldItem): item is Target => item.kind === "water" || (isNode(item) && item.kind !== "bush");
 /** Punkt przed drzwiami wejścia. */
 export const doorstep = (item: Point & { turn: number; radius: number }, away = 0): Point => ({ x: item.x + Math.sin(item.turn) * (item.radius + away), z: item.z + Math.cos(item.turn) * (item.radius + away) });
 /** Jak wysoko sięgają przeszkody, które zasłaniają kamerę. */
@@ -103,6 +105,7 @@ const heights: Partial<Record<FieldItem["kind"], number>> = { rock: 0.9, spire: 
 const hops: Partial<Record<FieldItem["kind"], number>> = { rock: 0.8, boulder: 0.9, fallenObsidian: 1, fallenLog: 0.6, crate: 0.8, barrel: 0.9, seaBoulder: 0.8 };
 /** Na ciasnym podeście chodzi się wolniej. */
 const TOWER_PACE = 0.5;
+const BUSH_REACH = 1.5;
 /** Tak wysoki jest pojemnik gracza. */
 const STORE_TOP = 0.85;
 /** Rzecz, która jest łupem: raz zabrana nie wraca. Muszle i drewno z dna się nie liczą. */
@@ -247,6 +250,11 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       // Póki z drzewa zwisa liana, najpierw zbiera się ją.
       if (best?.kind === "tree") { const tree = best, near = around(from); return near.find((o): o is Target => o.kind === "vine" && hostOf(o, near) === tree) ?? best; }
       return best;
+    },
+    bushAt(from) {
+      if (from.level) return null;
+      const away = (o: Point) => Math.hypot(o.x - from.x, o.z - from.z);
+      return around(from).filter((o): o is Target => o.kind === "bush" && away(o) < BUSH_REACH).sort((a, b) => away(a) - away(b))[0] ?? null;
     },
     hazardAt: (from) => (from.level ? [] : around(from)).filter(isHazard).find((o) => Math.hypot(o.x - from.x, o.z - from.z) < HAZARD_REACH) ?? null,
     arrival(wish, lowest = 0.3) {

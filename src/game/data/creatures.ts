@@ -102,6 +102,12 @@ export const creatures: Record<CreatureId, Creature> = {
 /** Zdrowie i zdobycz każdego, kogo da się zranić. */
 export const lifeOf = (kind: CreatureId): Pick<Threat, "health" | "loot" | "returnDays"> | undefined => creatures[kind].threat ?? creatures[kind].game;
 
+/** Rozmiar ciała tych, które po zranieniu krwawią: od niego zależą ślady na ziemi. Bez krwi są kości, bandaże, pancerzyki i wszystko, co pływa. */
+export const BLOODY: Partial<Record<CreatureId, number>> = {
+  wildBoar: 1.6, jaguar: 1.7, crocodile: 1.9, monitor: 0.9, viper: 0.4, turtle: 0.8, parrot: 0.35, capybara: 1.1, monkey: 0.6, bat: 0.5, warrior: 1, cannibal: 1, cannibalBrute: 1.2,
+};
+export const bleeds = (kind: CreatureId) => BLOODY[kind] !== undefined;
+
 /** Skradanie i czujność stworzeń. Czujność rośnie od 0 do 1, a pełna oznacza pogoń. */
 export const SNEAK = {
   /** Tempo chodu, zasięg wzroku i głośność kroków skradającego się. */
