@@ -60,6 +60,14 @@ export function createBunk(): BufferGeometry {
   return merge(parts);
 }
 
+/** Posłanie: rama z patyków, plecionka i koc. */
+export function createCot(): BufferGeometry {
+  const parts = [part(new BoxGeometry(1.8, 0.06, 0.78), c.thatch, { at: [0, 0.27, 0] }), part(new BoxGeometry(1.1, 0.05, 0.82), c.sail, { at: [0.3, 0.31, 0] }), part(new BoxGeometry(0.34, 0.11, 0.56), c.thatchDark, { at: [-0.68, 0.34, 0] })];
+  for (const z of [-0.4, 0.4]) parts.push(part(new CylinderGeometry(0.045, 0.045, 1.95, 5), c.trunk, { at: [0, 0.27, z], rotate: [0, 0, Math.PI / 2] }));
+  for (const x of [-0.85, 0.85]) for (const z of [-0.4, 0.4]) parts.push(part(new CylinderGeometry(0.045, 0.05, 0.42, 5), c.trunkDark, { at: [x, 0.2, z] }));
+  return merge(parts);
+}
+
 /** Piwniczka: krąg kamieni i uchylona klapa z desek. */
 export function createCellar(): BufferGeometry {
   const parts = Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2; return part(new BoxGeometry(0.44, 0.26 + (i % 3) * 0.05, 0.3), i % 2 ? c.rock : c.rockDark, { at: [Math.cos(a) * 0.68, 0.13, Math.sin(a) * 0.68], rotate: [0, -a + Math.PI / 2, 0] }); });
@@ -104,4 +112,4 @@ export function createWoodshed(): BufferGeometry {
   return merge(parts);
 }
 
-export const storeModels: Record<StoreKind, () => BufferGeometry> = { basket: createBasket, chest: createStoreChest, strongChest: createStrongChest, bunk: createBunk, girder: createGirder, cellar: createCellar, bundle: createBundle, woodBarrel: createWoodBarrel, metalBarrel: createMetalBarrel, granary: createGranary, woodshed: createWoodshed };
+export const storeModels: Record<StoreKind, () => BufferGeometry> = { basket: createBasket, chest: createStoreChest, strongChest: createStrongChest, bunk: createBunk, cot: createCot, girder: createGirder, cellar: createCellar, bundle: createBundle, woodBarrel: createWoodBarrel, metalBarrel: createMetalBarrel, granary: createGranary, woodshed: createWoodshed };

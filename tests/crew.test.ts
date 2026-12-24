@@ -3,10 +3,10 @@ import { CLOCK } from "../src/game/data/balance";
 import { CREW } from "../src/game/data/crew";
 import type { ItemId } from "../src/game/data/items";
 import { VILLAGE_ZONE } from "../src/game/data/tribe";
-import { foodIn, granaryOf, inStock, roofs } from "../src/game/crew";
+import { bedOf, bedsUnderRoof, foodIn, freeBeds, granaryOf, inStock, roofs } from "../src/game/crew";
 import { moveClock } from "../src/game/day";
 import type { TurnResult } from "../src/game/effects";
-import { assign, invite, sendAway } from "../src/game/hiring";
+import { assign, assignBed, invite, sendAway } from "../src/game/hiring";
 import { loadGame, SAVE_KEY, saveGame } from "../src/game/save";
 import type { Building, GameState, Store, Worker } from "../src/game/state";
 import { zoneCenter } from "../src/game/data/zones";
@@ -18,11 +18,12 @@ const home = zoneCenter(0), spot = (dx: number, dz = 0) => ({ zone: 0, x: home.x
 const slots = (...list: [ItemId, number][]) => list.map(([id, quantity]) => ({ id, quantity }));
 const store = (kind: Store["kind"], dx: number, ...list: [ItemId, number][]): Store => ({ kind, ...spot(dx), items: slots(...list) });
 const building = (id: Building["id"], dx: number, more: Partial<Building> = {}): Building => ({ id, ...spot(dx, 4), ...more });
+const cot = (dx: number, owner?: number): Store => ({ ...store("cot", dx), ...spot(dx, 2), ...(owner !== undefined && { owner }) });
 const worker = (who: number, more: Partial<Worker> = {}): Worker => ({ who, job: null, from: 1, sulk: 0, made: [], ...more });
 /** Baza z jedzeniem i jednym schronieniem na osobę. */
 const base = (crew: Worker[], more: Partial<GameState> = {}, food: [ItemId, number][] = [["cannedFood", 8]]): GameState => game({
   zone: 0, position: { x: home.x, z: home.z }, minute: 7 * 60, crew, freed: crew.map(({ who }) => who), weather: "sunny",
-  stores: [store("granary", 3, ...food), store("woodshed", -3)], buildings: crew.map((_, i) => building("shelter", -6 + i * 2)), ...more,
+  stores: [store("granary", 3, ...food), store("woodshed", -3), ...crew.map(({ who }, i) => cot(-6 + i * 2, who))], buildings: crew.map((_, i) => building("shelter", -6 + i * 2)), ...more,
 });
 const pass = (state: GameState, minutes: number): TurnResult => { const turn: TurnResult = { state: structuredClone(state), events: [] }; moveClock(turn, minutes); return turn; };
 const DAY = 24 * 60, toDawn = (state: GameState) => (CLOCK.dawn - state.minute + DAY) % DAY;
@@ -30,13 +31,15 @@ const count = (state: GameState, id: ItemId) => inStock(state, id);
 
 describe("wspólnota", () => {
   it("zaprosić można tylko do bazy ze spichlerzem, dachem i jedzeniem", () => {
-    const ready = base([], { zone: VILLAGE_ZONE, freed: [0, 1], position: zoneCenter(VILLAGE_ZONE), tribe: { trust: 60, met: true, angry: false }, buildings: [building("shelter", 0)] });
+    const ready = base([], { zone: VILLAGE_ZONE, freed: [0, 1], position: zoneCenter(VILLAGE_ZONE), tribe: { trust: 60, met: true, angry: false }, buildings: [building("shelter", 0)], stores: [store("granary", 3, ["cannedFood", 8]), cot(0)] });
     expect(rejection(invite({ ...ready, stores: [] }, 0, "wood"))).toBe("needsGranary");
     expect(rejection(invite({ ...ready, buildings: [] }, 0, "wood"))).toBe("needsRoof");
-    expect(rejection(invite({ ...ready, stores: [store("granary", 3)] }, 0, "wood"))).toBe("needsStock");
+    expect(rejection(invite({ ...ready, stores: [store("granary", 3), cot(0)] }, 0, "wood"))).toBe("needsStock");
+    expect(rejection(invite({ ...ready, stores: [store("granary", 3, ["cannedFood", 8])] }, 0, "wood"))).toBe("needsBed");
     expect(rejection(invite({ ...ready, freed: [] }, 0, "wood"))).toBe("notHere");
     const { state } = invite(ready, 0, "wood");
     expect(state.crew).toEqual([{ who: 0, job: "wood", sulk: 0, from: ready.day + 1, made: [] }]);
+    expect(state.stores[1]!.owner).toBe(0);
     expect(rejection(invite(state, 0, "wood"))).toBe("notHere");
     expect(rejection(invite(state, 1, "wood"))).toBe("needsRoof");
   });
@@ -62,13 +65,48 @@ describe("wspólnota", () => {
   it("bez dachu też się skarży, a potem wybacza", () => {
     const state = base([worker(0)], { buildings: [] }), one = pass(state, toDawn(state)).state;
     expect(one.crew[0]).toMatchObject({ sulk: 1, why: "roof" });
-    const again = pass({ ...one, buildings: [building("shelter", 0)] }, DAY).state;
+    const again = pass({ ...one, buildings: [building("shelter", -6)] }, DAY).state;
     expect(again.crew[0]!.sulk).toBe(0);
     expect(again.crew[0]!.why).toBeUndefined();
   });
   it("miejsca do spania to schronienia i pokoje pod dachem", () => {
     const place = spot(8), house = { place, plan: { rooms: [[12, 13], [], [], []] as never, edges: [{}, {}, {}, {}] as never, stairs: [null, null, null, null] as never }, built: ["floor0:12", "roof0:12", "floor0:13"] };
     expect(roofs(base([], { houses: [house as never], buildings: [building("shelter", 0), building("shelter", CREW.reach + 20)] }))).toHaveLength(2);
+  });
+});
+
+describe("łóżka", () => {
+  const morning = (state: GameState) => pass(state, toDawn(state)).state;
+  it("bez własnego łóżka pod dachem nikt nie pracuje, ale też nie odchodzi", () => {
+    let state = base([worker(0, { job: "wood" })], { stores: [store("granary", 3, ["cannedFood", 40]), store("woodshed", -3)] });
+    for (let day = 0; day < 5; day++) state = morning(state);
+    expect(state.crew[0]).toMatchObject({ sulk: 1, why: "bed" });
+    expect(count(state, "wood")).toBe(0);
+    // Łóżko trzeba jeszcze przydzielić.
+    const waiting = morning({ ...state, stores: [...state.stores, cot(-6)] });
+    expect(waiting.crew[0]!.why).toBe("bed");
+    const given = assignBed({ ...waiting, position: { x: home.x, z: home.z } }, 0).state;
+    expect([given.crew[0]!.sulk, given.stores[2]!.owner]).toEqual([0, 0]);
+    expect(morning(given).crew[0]!.sulk).toBe(0);
+  });
+  it("łóżko liczy się tylko pod dachem, a jedno schronienie osłania jedno", () => {
+    const state = base([], { buildings: [building("shelter", 0)], stores: [store("granary", 3), cot(0), cot(1), cot(20)] });
+    expect(bedsUnderRoof(state)).toEqual([state.stores[1]]);
+  });
+  it("można dać komuś inne łóżko, ale nie cudze, a po odejściu łóżko jest wolne", () => {
+    const state = base([worker(0), worker(1)]), roomy = { ...state, buildings: [...state.buildings, building("shelter", 4)], stores: [...state.stores, cot(4)] };
+    expect(rejection(assignBed(state, 0))).toBe("needsBed");
+    const moved = assignBed(roomy, 0).state;
+    expect([bedOf(moved, 0)!.x, bedOf(moved, 1)!.x]).toEqual([spot(4).x, spot(-4).x]);
+    expect(freeBeds(moved)).toHaveLength(1);
+    expect(freeBeds(sendAway(moved, 1).state)).toHaveLength(2);
+  });
+  it("właściciela ma w zapisie tylko łóżko", () => {
+    const disk = memoryStore(), state = base([worker(0)]);
+    saveGame(disk, state);
+    expect(loadGame(disk)).toEqual(state);
+    saveGame(disk, { ...state, stores: [{ ...store("granary", 3), owner: 0 }] });
+    expect(loadGame(disk)).toBeNull();
   });
 });
 

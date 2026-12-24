@@ -4,6 +4,8 @@ import type { RecipeId } from "./recipes";
 export const CREW = {
   /** Tak daleko od spichlerza sięga baza i tak daleko są pułapki, do których ktoś chodzi. */
   reach: 32, traps: 45,
+  /** Tak blisko schronienia stoi łóżko, które ono osłania. */
+  bedside: 3.6,
   /** Tyle sytości ze spichlerza zjada jedna osoba na dobę. */
   eats: 50,
   /** Po tylu złych dniach z rzędu ktoś odchodzi. */

@@ -15,7 +15,7 @@ const box = (kind: Store["kind"], x: number, items: [string, number][]): Store =
 const thing = (id: GameState["buildings"][number]["id"], x: number, z = 4) => ({ id, zone: 1, x, z, turn: 0 });
 const base = (more: Partial<GameState> = {}): GameState => game({
   day: 20, minute: 10 * 60, zone: 1, position: { x: 0, z: 0 },
-  stores: [box("granary", 3, [["smokedFish", 12], ["corn", 6]]), box("woodshed", -3, [["wood", 10]])],
+  stores: [box("granary", 3, [["smokedFish", 12], ["corn", 6]]), box("woodshed", -3, [["wood", 10]]), { ...box("cot", 8, []), z: 2 }],
   buildings: ["campfire", "workshop", "bed", "bed", "bed", "bed", "loom", "kiln", "shelter"].map((id, i) => thing(id as "bed", i * 2 - 8)), ...more,
 });
 const raid = (more: Partial<Raid> = {}): Raid => ({ day: 20, zone: 1, phase: "ashore", left: 100, size: 4, loot: [], ...more });

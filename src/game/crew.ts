@@ -3,14 +3,14 @@ import { CREW, dishes, orders, type Idle, type Order } from "./data/crew";
 import { crops, isCrop, type CropId } from "./data/crops";
 import { items, type ItemId } from "./data/items";
 import { recipes, type BuildingId, type RecipeId } from "./data/recipes";
-import { stores } from "./data/stores";
+import { isBed, stores } from "./data/stores";
 import { traps } from "./data/traps";
 import { countIn, isHearth, put, roomIn, standsIn, takeFrom, type TurnResult, type Rejection } from "./effects";
 import { isRipe } from "./growth";
 import { coverAt } from "./joining";
 import { knows } from "./milestones";
 import { needsList } from "./parts";
-import { cellCenter, fromPlan } from "./plan";
+import { cellCenter, cellUnder, fromPlan } from "./plan";
 import type { Building, GameState, InventorySlot, Position, Store, Worker } from "./state";
 import { isSet, takePrey } from "./trapping";
 
@@ -30,6 +30,26 @@ export function roofs(state: Base): Position[] {
     ...state.houses.filter((house) => isAtBase(state, house.place)).flatMap((house) => house.plan.rooms[0].filter((cell) => house.built.includes(`floor0:${cell}`) && coverAt(house, 0, cell, state.houses)).map((cell) => fromPlan(house.place, cellCenter(cell)))),
   ];
 }
+/** Łóżka pod dachem: na parterze domu albo przy schronieniu, a każde schronienie osłania jedno. */
+export function bedsUnderRoof(state: Base): Store[] {
+  const free = atBase(state).filter(({ id }) => id === "shelter");
+  return state.stores.filter((one) => {
+    if (!isBed(one.kind) || (one.level ?? 0) !== 0 || !isAtBase(state, one)) return false;
+    if (state.houses.some((house) => coverAt(house, 0, cellUnder(house.place, one), state.houses))) return true;
+    const near = free.findIndex((roof) => Math.hypot(roof.x - one.x, roof.z - one.z) < CREW.bedside);
+    if (near >= 0) free.splice(near, 1);
+    return near >= 0;
+  });
+}
+export const bedOf = (state: Base, who: number): Store | null => bedsUnderRoof(state).find(({ owner }) => owner === who) ?? null;
+/** Łóżka, w których nikt nie śpi. Po kimś, kto odszedł, łóżko jest wolne. */
+export const freeBeds = (state: Base & Pick<GameState, "crew">): Store[] => bedsUnderRoof(state).filter(({ owner }) => !state.crew.some(({ who }) => who === owner));
+/** Oddaje łóżko nowej osobie. Dotychczasowe zwalnia. */
+export function giveBed(state: Base, who: number, bed: Store | undefined): void {
+  if (!bed) return;
+  for (const one of state.stores) if (one.owner === who) delete one.owner;
+  bed.owner = who;
+}
 /** Kto już jest w bazie. Zaproszony przypływa o najbliższym świcie. */
 export const present = (state: Pick<GameState, "crew" | "day">): Worker[] => state.crew.filter(({ from }) => from <= state.day);
 
@@ -39,7 +59,7 @@ export const foodIn = (list: readonly InventorySlot[]) => list.reduce((sum, { id
 /** Czego brakuje w bazie, żeby ktoś chciał w niej zamieszkać. */
 export function hiringProblem(state: GameState): Rejection | null {
   const heart = granaryOf(state);
-  return !heart ? "needsGranary" : roofs(state).length <= state.crew.length ? "needsRoof" : foodIn(heart.items) < CREW.eats * (state.crew.length + 1) ? "needsStock" : null;
+  return !heart ? "needsGranary" : roofs(state).length <= state.crew.length ? "needsRoof" : !freeBeds(state).length ? "needsBed" : foodIn(heart.items) < CREW.eats * (state.crew.length + 1) ? "needsStock" : null;
 }
 
 /** Posiłek jednej osoby: najpierw to, co się zepsuje, potem to, czego najmniej szkoda. */
@@ -59,12 +79,13 @@ export function crewMorning(turn: TurnResult): void {
   let slept = 0;
   // Kolejność jest zawsze ta sama, więc gdy czegoś brakuje, to ostatniemu zaproszonemu.
   for (const one of present(state)) {
-    const fed = heart !== null && eat(heart), roofed = ++slept <= places;
+    const fed = heart !== null && eat(heart), roofed = ++slept <= places, rested = bedOf(state, one.who) !== null;
     delete one.idle;
     one.made = [];
-    if (fed && roofed) { one.sulk = 0; delete one.why; continue; }
-    one.sulk++;
-    one.why = fed ? "roof" : "food";
+    if (fed && roofed && rested) { one.sulk = 0; delete one.why; continue; }
+    one.why = !fed ? "food" : !roofed ? "roof" : "bed";
+    // Z braku łóżka nikt nie odchodzi, tylko nie chce pracować.
+    one.sulk = one.why === "bed" ? 1 : one.sulk + 1;
     if (one.sulk < CREW.patience) turn.events.push({ type: "crewSulks", who: one.who, why: one.why, left: CREW.patience - one.sulk });
     else {
       state.crew = state.crew.filter((other) => other !== one);

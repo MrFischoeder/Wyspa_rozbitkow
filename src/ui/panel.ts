@@ -1,6 +1,6 @@
 import { captives, trades, type Trade } from "../game/data/captives";
 import { CREW, orders, type Idle, type Order } from "../game/data/crew";
-import { foodIn, granaryOf, present, roofs } from "../game/crew";
+import { foodIn, granaryOf, present, roofs, bedOf, bedsUnderRoof, freeBeds } from "../game/crew";
 import { MARKET, wanted, wares } from "../game/data/market";
 import { leftOf, priceFor, purseOf } from "../game/trade";
 import { gifts, TRIBE } from "../game/data/tribe";
@@ -87,6 +87,7 @@ export interface PanelActions {
   inviteProblem(who: number): Rejection | null;
   invite(who: number): void;
   assign(who: number, job: Trade | null, order?: Order): void;
+  assignBed(who: number): void;
   sendAway(who: number): void;
   crewHere(): boolean;
   callRescue(index: number): void;
@@ -589,21 +590,23 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     const heart = granaryOf(s), all = s.crew.length, days = heart && all ? Math.floor(foodIn(heart.items) / (CREW.eats * all)) : 0, here = actions.crewHere();
     body.append(make("h3", "", `👥 Ludzie w bazie ${all}`));
     if (!heart) return body.append(make("p", "lead", "Zbuduj spichlerz. To z niego jedzą pracownicy i on wyznacza środek bazy."));
-    body.append(make("div", "needs", make("span", all && days < 2 ? "need" : "need ok", all ? `🍽️ Jedzenie na ${days} ${days === 1 ? "dzień" : "dni"}` : `🍽️ Sytość w spichlerzu ${foodIn(heart.items)}`), make("span", roofs(s).length >= all ? "need ok" : "need", `🛖 Miejsca do spania ${roofs(s).length}`)));
+    body.append(make("div", "needs", make("span", all && days < 2 ? "need" : "need ok", all ? `🍽️ Jedzenie na ${days} ${days === 1 ? "dzień" : "dni"}` : `🍽️ Sytość w spichlerzu ${foodIn(heart.items)}`), make("span", roofs(s).length >= all ? "need ok" : "need", `🛖 Miejsca pod dachem ${roofs(s).length}`), make("span", bedsUnderRoof(s).length >= all ? "need ok" : "need", `🛏️ Łóżka pod dachem ${bedsUnderRoof(s).length}`)));
     body.append(make("p", "lead", all ? "Biorą i odkładają rzeczy tylko w spichlerzu i w składziku. Twoich skrzyń nie ruszają." : "Nikt tu jeszcze nie pracuje. Wykup jeńca w osadzie na Wyspie Ognia, a potem zaproś go do siebie."));
     if (all && !here) body.append(make("p", "note", "Pracę rozdzielisz tylko w bazie."));
     for (const one of s.crew) {
       const { name, skill } = captives[one.who]!, there = present(s).includes(one);
-      const state = !there ? "Przypłynie o świcie." : one.sulk ? `⚠️ ${one.why === "food" ? "Głoduje" : "Nie ma gdzie spać"} i nie pracuje. Odejdzie za ${CREW.patience - one.sulk} dni.` : !one.job ? "Odpoczywa." : one.idle ? idles[one.idle] : "Pracuje.";
+      const state = !there ? "Przypłynie o świcie." : one.sulk ? `⚠️ ${one.why === "bed" ? "Nie ma łóżka pod dachem i nie pracuje." : `${one.why === "food" ? "Głoduje" : "Nie ma gdzie spać"} i nie pracuje. Odejdzie za ${CREW.patience - one.sulk} dni.`}` : !one.job ? "Odpoczywa." : one.idle ? idles[one.idle] : "Pracuje.";
       const chips = one.made.map(({ id, quantity }) => make("span", "need ok", `${items[id].icon} ${quantity}`)), card = row("🧑‍🌾", name, `Najlepiej zna się na ${trades[skill]}.`, chips, [], state);
       if (there && !one.sulk && !one.idle) card.querySelector(".note")?.classList.add("fine");
       body.append(card);
       const pick = (key: string, title: string, on: boolean, run: () => void) => { const made = button(key, title, run); made.setAttribute("aria-pressed", String(on)); made.disabled = !here; return made; };
       body.append(make("div", "groups", ...jobs.map(([job, title]) => pick(`job-${one.who}-${job}`, title, one.job === job, () => actions.assign(one.who, one.job === job ? null : job)))));
       if (one.job === "craft") body.append(make("div", "groups", ...orders.filter((id) => knows(s, id)).map((id) => pick(`order-${one.who}-${id}`, `${madeBy(id).icon} ${recipeName(id)}`, one.order === id, () => actions.assign(one.who, "craft", id)))));
+      const bed = button(`bed-${one.who}`, bedOf(s, one.who) ? "🛏️ Inne łóżko" : "🛏️ Przydziel łóżko", () => actions.assignBed(one.who));
+      bed.disabled = !here || !freeBeds(s).length;
       const away = careful(`away-${one.who}`, "Odeślij do osady", "Na pewno?", () => actions.sendAway(one.who));
       away.disabled = !here;
-      body.append(make("div", "ends", away));
+      body.append(make("div", "ends", bed, away));
     }
   };
   const purse = (s: GameState) => `Masz ${countItem(s, "gold")} 🪙 i ${countItem(s, "pearl")} ⚪. Perła jest warta ${MARKET.pearl} monet.`;

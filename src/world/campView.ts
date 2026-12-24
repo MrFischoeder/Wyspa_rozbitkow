@@ -94,7 +94,7 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
       standing.add(mesh);
     }
   };
-  const shapes: Partial<Record<BuildingId, BufferGeometry>> = {}, rows: Record<string, BufferGeometry> = {}, boxes = { basket: storeModels.basket(), chest: storeModels.chest(), strongChest: storeModels.strongChest(), bunk: storeModels.bunk(), girder: storeModels.girder(), cellar: storeModels.cellar(), bundle: storeModels.bundle(), woodBarrel: storeModels.woodBarrel(), metalBarrel: storeModels.metalBarrel(), granary: storeModels.granary(), woodshed: storeModels.woodshed() };
+  const shapes: Partial<Record<BuildingId, BufferGeometry>> = {}, rows: Record<string, BufferGeometry> = {}, boxes = { basket: storeModels.basket(), chest: storeModels.chest(), strongChest: storeModels.strongChest(), bunk: storeModels.bunk(), cot: storeModels.cot(), girder: storeModels.girder(), cellar: storeModels.cellar(), bundle: storeModels.bundle(), woodBarrel: storeModels.woodBarrel(), metalBarrel: storeModels.metalBarrel(), granary: storeModels.granary(), woodshed: storeModels.woodshed() };
   const crude = Object.fromEntries(Object.entries(boxes).map(([kind, shape]) => [kind, crateOf(shape)])) as typeof boxes;
 
   const put = (geometry: BufferGeometry, place: Place, field: Ground, look: MeshLambertMaterial | MeshBasicMaterial = material) => {

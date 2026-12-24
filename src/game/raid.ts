@@ -4,7 +4,7 @@ import { zoneAt } from "./data/zones";
 import { captives, runaways } from "./data/captives";
 import { creatures } from "./data/creatures";
 import { chance, countIn, put, randomInt, stow, takeFrom, type TurnResult } from "./effects";
-import { granaryOf, hiringProblem, present } from "./crew";
+import { freeBeds, giveBed, granaryOf, hiringProblem, present } from "./crew";
 import type { Building, GameState, House, InventorySlot, Position, Raid, Store } from "./state";
 
 // Najazdy kanibali bez akcji gracza: kiedy przypływają, co robią, gdy nikogo nie ma, i jak silna jest obrona. Woła to zegar.
@@ -59,6 +59,7 @@ export const add = (list: InventorySlot[], one: InventorySlot) => put(list, one.
 function rescue(turn: TurnResult, who: number): void {
   const { state } = turn, stays = hiringProblem(state) === null;
   state.freed.push(who);
+  if (stays) giveBed(state, who, freeBeds(state)[0]);
   if (stays) state.crew.push({ who, job: captives[who]!.skill, sulk: 0, from: state.day, made: [] });
   turn.events.push({ type: "runawaySaved", who, stays });
 }

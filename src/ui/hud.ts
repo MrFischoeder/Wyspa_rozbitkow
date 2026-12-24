@@ -52,6 +52,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   giftToday: "Dziś już dostali od ciebie dar. Przyjdź jutro.",
   fedToday: "Dzisiejsza miska już zjedzona. Przyjdź jutro.",
   needsGranary: "Najpierw zbuduj spichlerz w swojej bazie.",
+  needsBed: "Brakuje wolnego łóżka pod dachem. Postaw posłanie w domu albo obok schronienia.",
   needsRoof: "Brakuje miejsca pod dachem: schronienia albo pokoju na parterze obok spichlerza.",
   needsStock: "W spichlerzu jest za mało jedzenia, żeby kogoś zaprosić.",
   oneGranary: "Spichlerz może stać tylko jeden.",
@@ -187,7 +188,8 @@ export function describe(event: GameEvent): string | null {
     case "fenceBroken": return `💥 ${buildings[event.id].name} nie wytrzymała!`;
     case "fenceMended": return `🔨 ${buildings[event.id].name} jest znowu cała.`;
     case "crewLeft": return event.asked ? `👋 ${captives[event.who]!.name} wraca do osady.` : `😔 ${captives[event.who]!.name} odchodzi z bazy. Zabrakło jedzenia albo dachu.`;
-    case "crewSulks": return `⚠️ ${captives[event.who]!.name}: ${event.why === "food" ? "głoduję, w spichlerzu brakuje jedzenia" : "nie mam gdzie spać"}. ${event.left === 1 ? "Jutro odejdę" : `Zostanę jeszcze ${event.left} dni`}, jeśli to się nie zmieni.`;
+    case "bedGiven": return `🛏️ ${captives[event.who]!.name} ma swoje łóżko.`;
+    case "crewSulks": return event.why === "bed" ? `⚠️ ${captives[event.who]!.name}: nie mam własnego łóżka pod dachem. Dziś nie pracuję.` : `⚠️ ${captives[event.who]!.name}: ${event.why === "food" ? "głoduję, w spichlerzu brakuje jedzenia" : "nie mam gdzie spać"}. ${event.left === 1 ? "Jutro odejdę" : `Zostanę jeszcze ${event.left} dni`}, jeśli to się nie zmieni.`;
     case "tribeFed": return "🍲 Miska gulaszu z osadą. Od razu lepiej.";
     case "tribeAngered": return "⚔️ Napaść na osadę! Teraz wszyscy są przeciwko tobie.";
     case "tribePeace": return "🕊️ Osada przyjęła przeprosiny. Zaufanie trzeba zbudować od nowa.";

@@ -1,6 +1,6 @@
 import { captives } from "../game/data/captives";
 import { CREW } from "../game/data/crew";
-import { granaryOf, present, roofs, workplaces } from "../game/crew";
+import { bedOf, granaryOf, present, roofs, workplaces } from "../game/crew";
 import type { GameState, Position, Worker } from "../game/state";
 import { type FolkJob, WORK_BEAT } from "../models/folkMoves";
 import type { Animal, Spawn } from "./creatures";
@@ -10,8 +10,10 @@ import { REACH, WALK_SPEED, type Walker } from "./walker";
 // Pracownicy na oczach gracza: gdzie kto jest o danej porze i którędy idzie. Bez Three.js.
 // Wyniki pracy liczą zasady (`crew.ts` w `src/game`), a tu ludzie tylko chodzą tam, gdzie właśnie pracują.
 
+/** Tak wysoko nad podłogą leży ktoś w łóżku. */
+const BED = 0.2;
 const PACE = 1.4, HOP = 0.5, LOOKED = 3500, FRESH = 12;
-interface Task extends Point { pose: "stand" | "work" | "sleep"; look: Point; job?: FolkJob; carries?: boolean }
+interface Task extends Point { pose: "stand" | "work" | "sleep"; look: Point; job?: FolkJob; carries?: boolean; /** Łóżko i jego obrót. */ along?: number }
 interface Plan { key: string; task: Task; route: Point[]; x: number; z: number; minute: number }
 
 export interface Crew {
@@ -81,10 +83,10 @@ export function createCrew(walker: Walker, dry: (p: Point) => boolean): Crew {
   const reachable = (to: Point, heart: Point): Point => { for (let t = 0; t < 1; t += 0.04) { const p = { x: to.x + (heart.x - to.x) * t, z: to.z + (heart.z - to.z) * t }; if (dry(p)) return p; } return heart; };
   const taskOf = (state: GameState, one: Worker, heart: Position): Task => {
     const crew = present(state), nth = crew.indexOf(one), { minute } = state, hour = minute / 60 - nth * 0.05;
-    const bed = roofs(state)[nth], ring = (radius: number, at: Point = heart): Task => ({ ...beside(at, { x: at.x, z: at.z + 1 }, (nth / Math.max(3, crew.length)) * Math.PI * 2, radius), look: at, pose: "stand" });
+    const own = bedOf(state, one.who), bed: (Point & { turn?: number }) | undefined = own ?? roofs(state)[nth], ring = (radius: number, at: Point = heart): Task => ({ ...beside(at, { x: at.x, z: at.z + 1 }, (nth / Math.max(3, crew.length)) * Math.PI * 2, radius), look: at, pose: "stand" });
     // Podczas najazdu wszyscy chowają się pod dachem.
-    if (state.raid?.phase === "ashore") return bed ? { ...bed, look: heart, pose: "stand" } : ring(1.6);
-    if (hour < 6 || hour >= 21) return bed ? { ...bed, look: bed, pose: "sleep" } : ring(1.6);
+    if (state.raid?.phase === "ashore") return bed ? { x: bed.x, z: bed.z, look: heart, pose: "stand" } : ring(1.6);
+    if (hour < 6 || hour >= 21) return bed ? { x: bed.x, z: bed.z, look: bed, pose: "sleep", ...(own && { along: own.turn }) } : ring(1.6);
     const works = hour >= 7 && hour < 18 && one.sulk === 0 && one.job;
     const fires = works ? [] : workplaces(state, { ...one, job: "cook" });
     if (!works) return ring(fires[0] ? 2 : 1.8, fires[0] ?? heart);
@@ -121,11 +123,12 @@ export function createCrew(walker: Walker, dry: (p: Point) => boolean): Crew {
       one.mood = "calm";
       one.aware = 0;
       one.asleep = false;
+      one.y = undefined;
       one.job = undefined;
       one.hidden = !worker || !heart || one.spawn.base !== nameOf(heart);
       if (one.hidden || !worker || !heart) { plans.delete(one.spawn.captive!); return; }
       // Zmienia się coś tylko co kilka minut gry albo po nowym poleceniu.
-      const key = `${state.raid?.phase}|${Math.floor(state.minute / 5)}|${worker.job}|${worker.order}|${worker.sulk > 0}|${worker.idle}|${state.buildings.length}|${state.houses.length}`;
+      const key = `${state.raid?.phase}|${Math.floor(state.minute / 5)}|${worker.job}|${worker.order}|${worker.sulk > 0}|${worker.idle}|${state.buildings.length}|${state.houses.length}|${bedOf(state, worker.who)?.x}`;
       let plan = plans.get(worker.who);
       const late = !plan || Math.abs(state.minute - plan.minute) > FRESH || distance(plan, one) > 4;
       if (!plan || plan.key !== key) {
@@ -133,7 +136,7 @@ export function createCrew(walker: Walker, dry: (p: Point) => boolean): Crew {
         plan = { key, task, x: one.x, z: one.z, minute: state.minute, route: moved ? [] : plan!.route };
         if (moved && !late) {
           // Pod schronienie wchodzi się na końcu prosto, bo jego środek jest zasłonięty.
-          const near = task.pose === "sleep" && !walker.homes().some((home) => home.cellAt(task) >= 0) ? walker.arrival(task) : task, way = route(one, near);
+          const near = task.pose === "sleep" && (task.along !== undefined || !walker.homes().some((home) => home.cellAt(task) >= 0)) ? walker.arrival(task) : task, way = route(one, near);
           if (way) plan.route = near === task ? way : [...way, task];
           else if (distance(one, player) > 25) { one.x = task.x; one.z = task.z; }
           else plan.route = [task];
@@ -158,7 +161,7 @@ export function createCrew(walker: Walker, dry: (p: Point) => boolean): Crew {
           left = 0;
         }
         if (!plan.route.length) {
-          if (task.pose === "sleep") one.asleep = true;
+          if (task.pose === "sleep") { one.asleep = true; if (task.along !== undefined) { one.heading = task.along + Math.PI / 2; one.y = walker.footing(task) + BED; } }
           else {
             turn(one, task.look, dt);
             if (task.pose === "work") { one.job = task.job; one.stride += dt * WORK_BEAT; }

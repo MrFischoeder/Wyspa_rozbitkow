@@ -55,7 +55,7 @@ import { endFishing, fieldOf, fishingTool, fishOn, hasFish, SEA_SHOAL, startAngl
 import { dodge, hitCreature, lungeOf, swingOf, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
 import { isLit } from "./game/power";
 import { captives } from "./game/data/captives";
-import { assign, invite as hire, sendAway } from "./game/hiring";
+import { assign, assignBed, invite as hire, sendAway } from "./game/hiring";
 import { isAtBase } from "./game/crew";
 import { createCrew } from "./world/crew";
 import { canoes, createRaiders, landingFor, type Landing } from "./world/raiders";
@@ -246,7 +246,7 @@ function start(): void {
     const jobs = ["wood", "garden", "traps", "cook", "craft"] as const, bed = (dx: number, grown: number) => ({ id: "bed" as const, ...at(dx, -9), crop: { kind: "corn" as const, grown, watered: false } });
     state = {
       ...state, freed: jobs.map((_, who) => who), crew: jobs.map((job, who) => ({ who, job, from: 1, sulk: 0, made: [], ...(job === "craft" && { order: "plank" as const }) })),
-      stores: [{ kind: "granary", items: filled([["smokedFish", 12], ["corn", 6], ["fish", 6]]), ...at(0, -5) }, { kind: "woodshed", items: filled([["wood", 10], ["stick", 12]]), ...at(5, -5) }],
+      stores: [{ kind: "granary", items: filled([["smokedFish", 12], ["corn", 6], ["fish", 6]]), ...at(0, -5) }, { kind: "woodshed", items: filled([["wood", 10], ["stick", 12]]), ...at(5, -5) }, ...[-8, -4, 0, 4, 8].map((dx, owner) => ({ kind: "cot" as const, items: [], ...at(dx, 2.4), owner }))],
       buildings: [{ id: "campfire", ...at(-4, -4) }, { id: "workshop", ...at(8, -2) }, bed(-3, 3), bed(0, 1), bed(3, 4), { id: "snare", ...at(-9, -8), trap: { left: 3 } }, ...[-8, -4, 0, 4, 8].map((dx) => ({ id: "shelter" as const, ...at(dx, 5, Math.PI) }))],
     };
   }
@@ -1293,6 +1293,7 @@ function start(): void {
     inviteProblem: (who) => (neighbour(6) ? problemOf(hire(state, who, captives[who]!.skill)) ?? hiringProblem(state) : "notHere"),
     invite: (who) => { if (!busy && neighbour(6)) apply(hire(state, who, captives[who]!.skill)); },
     assign: (who, job, order) => { if (!busy) apply(assign(state, who, job, order)); },
+    assignBed: (who) => { if (!busy) apply(assignBed(state, who)); },
     sendAway: (who) => { if (!busy) apply(sendAway(state, who)); },
     crewHere: () => state.site === null && state.sailing === null && isAtBase(state, player),
     feastProblem: () => (neighbour(6) ? problemOf(feast(state)) : "notHere"),

@@ -125,7 +125,7 @@ export interface Worker {
   from: number;
   /** Ile dni z rzędu czegoś mu brakuje i czego. */
   sulk: number;
-  why?: "food" | "roof";
+  why?: "food" | "roof" | "bed";
   /** Dlaczego nie ma co robić. */
   idle?: Idle;
   /** Co zrobił dzisiaj. */
@@ -136,6 +136,8 @@ export interface Worker {
 export interface Store extends Place {
   kind: StoreKind;
   items: InventorySlot[];
+  /** Łóżko: który pracownik w nim śpi (numer z `captives`). */
+  owner?: number;
 }
 
 /** Plan tratwy na siatce pól, patrz `raftPlan.ts`. */

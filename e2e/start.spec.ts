@@ -2210,12 +2210,14 @@ test("baza: pracownik dostaje zajęcie i chodzi po obozie", async ({ page }, inf
   const errors = collectErrors(page), at = { x: zoneCenter(3).x + 66, z: zoneCenter(3).z - 30 }, spot = (dx: number, dz: number) => ({ zone: 3, x: at.x + dx, z: at.z + dz, turn: 0 }), panel = page.locator("#panel");
   await resume(page, {
     zone: 3, position: at, minute: 9 * 60, freed: [0], crew: [{ who: 0, job: null, from: 1, sulk: 0, made: [] }],
-    stores: [{ kind: "granary", items: [{ id: "smokedFish", quantity: 6 }], ...spot(0, -3) }, { kind: "woodshed", items: [], ...spot(4, -4) }], buildings: [{ id: "shelter", ...spot(-6, 4) }],
+    stores: [{ kind: "granary", items: [{ id: "smokedFish", quantity: 6 }], ...spot(0, -3) }, { kind: "woodshed", items: [], ...spot(4, -4) }, { kind: "cot", items: [], ...spot(-6, 1.6) }], buildings: [{ id: "shelter", ...spot(-6, 4) }],
   });
   await page.locator("#bag-open").click();
   await page.locator("[data-key=crew]").click();
   await expect(panel).toContainText("Tomasz");
   await expect(panel).toContainText("Odpoczywa");
+  await page.locator("[data-key=bed-0]").click();
+  await expect(page.locator("[data-key=bed-0]")).toContainText("Inne łóżko");
   await page.locator("[data-key=job-0-wood]").click();
   await expect(page.locator("[data-key=job-0-wood]")).toHaveAttribute("aria-pressed", "true");
   await page.screenshot({ path: `test-results/baza-${info.project.name}.png` });
@@ -2244,7 +2246,7 @@ test("najazd: kanibale lądują, a palisadę dostawia się przyciskiem", async (
 test("najazd: ścigany uciekinier dobiega do bazy i zostaje w niej", async ({ page }, info) => {
   const errors = collectErrors(page), at = { x: zoneCenter(3).x + 66, z: zoneCenter(3).z - 30 }, spot = (dx: number, dz: number) => ({ zone: 3, x: at.x + dx, z: at.z + dz, turn: 0 });
   await resume(page, {
-    zone: 3, position: at, day: 20, minute: 10 * 60, health: 100, stores: [{ kind: "granary", items: [{ id: "smokedFish", quantity: 12 }], ...spot(0, -5) }], buildings: [{ id: "shelter", ...spot(-6, 4) }],
+    zone: 3, position: at, day: 20, minute: 10 * 60, health: 100, stores: [{ kind: "granary", items: [{ id: "smokedFish", quantity: 12 }], ...spot(0, -5) }, { kind: "cot", items: [], ...spot(-6, 1.6) }], buildings: [{ id: "shelter", ...spot(-6, 4) }],
     raid: { day: 20, zone: 3, phase: "ashore", left: 12, size: 2, loot: [], runaway: 5 },
   });
   await expect(page.locator("#raid")).toContainText("🆘");
