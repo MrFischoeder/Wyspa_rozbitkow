@@ -2470,8 +2470,8 @@ test("kompas z plecaka sam pokazuje się na ekranie i obraca z kamerą", async (
   await page.screenshot({ path: `test-results/kompas-${info.project.name}.png` });
   await page.goto("?heks=0&x=94.5&z=65&kat=-90&godzina=11&spokoj&mam=compass");
   await expect(compass).toContainText("wschód", { timeout: 60_000 });
-  await page.goto("?heks=0&x=94.5&z=65&kat=0&godzina=11&spokoj&mam=axe");
-  await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  // Kto go zgubił, nie widzi go też na ekranie.
+  await resume(page, { inventory: [] });
   await expect(compass).toBeHidden();
   expect(errors).toEqual([]);
 });
