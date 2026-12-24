@@ -5,7 +5,7 @@ export type ItemId =
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
   | "crude" | "trunk" | "sledge" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "obsidianBlade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
   | "axe" | "hammer" | "fishingRod" | "castNet" | "knife" | "torch" | "spear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
-  | "snorkel" | "airTank" | "fins" | "backpack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "lobster" | "cookedLobster" | "coconutCup" | "bucket" | "canister" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map"
+  | "snorkel" | "airTank" | "fins" | "backpack" | "sack" | "palmBasket" | "bigSack" | "hidePack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "lobster" | "cookedLobster" | "coconutCup" | "bucket" | "canister" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map"
   | "hide" | "boarCarcass" | "jaguarCarcass" | "crocodileCarcass" | "monitorCarcass" | "rawHide" | "oldHide" | "scrapedHide" | "bone" | "sinew" | "thread" | "yucca" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet";
 
 /** Gdzie nosi się pancerz. */
@@ -37,6 +37,8 @@ export interface Item {
   /** O ile punktów ze 100 zużywa się narzędzie przy jednym zbieraniu, jednej robocie i jednym ciosie. Brak oznacza, że się nie zużywa. */
   wear?: { gather?: number; craft?: number; hit?: number };
   /** Pancerz: ile procent rany zatrzymuje i o ile punktów ze 100 zużywa go jeden cios. Ciężki szybciej męczy pływaka. */
+  /** Ile miejsc dodaje na plecach. Liczy się tylko największy plecak, a sam nie zajmuje miejsca. */
+  carry?: number;
   guard?: { slot: ArmourSlot; blocks: number; wear: number; heavy?: true };
   /** Premia do zbierania, gdy narzędzie jest w ekwipunku. */
   gatherBonus?: {
@@ -163,7 +165,11 @@ export const items: Record<ItemId, Item> = {
   snorkel: { name: "Rurka do nurkowania", icon: "🤿", category: "tool", stack: 1, purpose: "Oddychasz przez nią do 3 metrów pod wodą." },
   airTank: { name: "Butla tlenowa", icon: "🧯", category: "tool", stack: 3, purpose: "Daje 75 sekund powietrza. Otwiera się sama, gdy pod wodą skończy się wdech." },
   fins: { name: "Płetwy", icon: "🐸", category: "tool", stack: 1, purpose: "Pływasz szybciej o prawie połowę." },
-  backpack: { name: "Plecak", icon: "🎒", category: "tool", stack: 1, purpose: "8 dodatkowych miejsc na rzeczy. Sam nie zajmuje miejsca." },
+  sack: { name: "Stary worek", icon: "🎒", category: "tool", stack: 1, carry: 4, purpose: "4 dodatkowe miejsca na rzeczy. Możesz go powiększyć kawałkiem skóry." },
+  palmBasket: { name: "Kosz na plecy", icon: "🧺", category: "tool", stack: 1, carry: 6, purpose: "6 dodatkowych miejsc na rzeczy. Z liści palmy." },
+  backpack: { name: "Plecak z plecionki", icon: "🎒", category: "tool", stack: 1, carry: 8, purpose: "8 dodatkowych miejsc na rzeczy." },
+  bigSack: { name: "Powiększony worek", icon: "🎒", category: "tool", stack: 1, carry: 10, purpose: "10 dodatkowych miejsc na rzeczy. Stary worek z doszytą skórą." },
+  hidePack: { name: "Plecak ze skóry", icon: "🎒", category: "tool", stack: 1, carry: 14, purpose: "14 dodatkowych miejsc na rzeczy, najwięcej ze wszystkich plecaków." },
   shovel: { name: "Łopata", icon: "🥄", category: "tool", stack: 1, purpose: "Wykopiesz nią glinę.", wear: { gather: 8, craft: 5 } },
   sledge: { name: "Młot kamieniarski", icon: "🦯", category: "tool", stack: 1, hold: 0.8, strike: 34, swing: 1.25, purpose: "Rozbija głazy szybciej niż kilof i daje więcej kamieni. W walce bije mocno, ale wolno.", wear: { gather: 3, hit: 4 }, gatherBonus: { quantity: { boulder: 4, obsidianRock: 1, oreVein: 1 } } },
   pickaxe: { name: "Kilof", icon: "⛏️", category: "tool", stack: 1, purpose: "Rozbijesz nim skałki na kamienie.", wear: { gather: 8 } },

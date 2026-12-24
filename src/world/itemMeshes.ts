@@ -1,3 +1,4 @@
+import { createSack } from "../models/packs";
 import { createCamp, createHeartSafe, createLetter, createOldBook, createReport, createSeismograph, createStationLog, createStoryCase, createTablet } from "../models/story";
 import { createCableDrum, createKeyStand, createNest } from "../models/machines";
 import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
@@ -59,6 +60,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   leafPlant: () => [{ near: createLeafPlant({ seed: 15 }), range: 90 }],
   stickPile: () => [{ near: createStickPile({ seed: 23 }), range: 80 }],
   fiberPlant: () => [{ near: createFiberPlant({ seed: 24 }), range: 90 }],
+  oldSack: () => [{ near: createSack(), range: 60 }],
   yuccaPlant: () => [{ near: createYucca({ seed: 27 }), range: 110 }],
   bambooClump: () => [{ near: createBamboo({ seed: 25 }), range: 170 }],
   reedBed: () => [{ near: createReeds({ seed: 26 }), range: 100 }],

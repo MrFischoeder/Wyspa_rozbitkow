@@ -41,7 +41,7 @@ import { needsList, type Needs } from "./game/parts";
 import { buildHouse, changePlan, demolishHouse, houseCost, houseNearby, missingPieces, nextPieces, placeHouse, refit } from "./game/house";
 import { cellCenter, edgeParts, levelNames, materialOf, fromPlan, toPlan, piecesOf, pieceType, STOREY, wallsOf } from "./game/plan";
 import { newGame, placeKey, type Building, type GameState, type HousePlan, type Place, type Position, type Raft, type RaftPlan, type Store } from "./game/state";
-import { containersNearby, countItem, countOwned, hasTool, hasLight, houseCover, isHearth, isNight, jobSeconds, fullness, waterRoom, type Rejection, type TurnResult } from "./game/turn";
+import { containersNearby, countItem, countOwned, hasTool, wornPack, hasLight, houseCover, isHearth, isNight, jobSeconds, fullness, waterRoom, type Rejection, type TurnResult } from "./game/turn";
 import { outlineIsland } from "./world/outline";
 import { carve } from "./ui/carving";
 import { createChart } from "./ui/chart";
@@ -203,7 +203,8 @@ function start(): void {
   const fresh = !testing && !params.has("debug") && state.position === null && state.site === null && state.sailing === null;
   // ?heks=..&x=..&z=..&kat=..&godzina=.. ustawia postać w dowolnym miejscu i czasie, do testów i zrzutów ekranu.
   if (testing) state = { ...state, day: Math.max(1, number("dzien", state.day)), minute: (((number("godzina", CLOCK.dawn / 60) * 60) % 1440) + 1440) % 1440 };
-  if (lab) state = { ...state, milestones: [...milestoneIds] };
+  // Wersja deweloperska zaczyna z największym plecakiem, zwykła gra bez żadnego.
+  if (lab) state = { ...state, milestones: [...milestoneIds], inventory: [...state.inventory, { id: "hidePack", quantity: 1 }] };
   // ?osada stawia postać w osadzie tubylców: `x`, `z` i `kat` liczą się w jej układzie. ?osada=gniew zaczyna od jej gniewu, a ?osada=przyjazn od przyjaźni.
   const settling = params.get("osada");
   if (settling === "gniew" || settling === "przyjazn") state = { ...state, tribe: { met: true, trust: settling === "gniew" ? 0 : 60, angry: settling === "gniew" } };
@@ -602,7 +603,7 @@ function start(): void {
       saveWarned = true;
       hud.say("Nie udało się zapisać gry. Po zamknięciu strony zacznie się od nowa.");
     }
-    view.setBackpack(countItem(state, "backpack") > 0);
+    view.setBackpack(wornPack(state));
     view.setArmour(state.worn?.body?.id ?? null, state.worn?.head?.id ?? null);
     view.setTime(state.minute, state.day);
     view.setWeather(state.weather, houseCover(state) !== null);

@@ -278,13 +278,26 @@ export function roomIn(list: readonly InventorySlot[], slots: number, id: ItemId
   const { stack } = items[id], had = countIn(list, id);
   return Math.max(0, slots - slotsUsed(list)) * stack + Math.ceil(had / stack) * stack - had;
 }
-const hasBackpack = (state: GameState) => countItem(state, "backpack") > 0;
-/** Miejsca, które ma gracz, i te już zajęte. Noszony plecak sam nie zajmuje miejsca. */
-export const bagSlots = (state: GameState) => SLOTS.pockets + (hasBackpack(state) ? SLOTS.backpack : 0);
-export const bagUsed = (state: GameState) => slotsUsed(state.inventory) - (hasBackpack(state) ? 1 : 0);
-export const bagRoom = (state: GameState, id: ItemId) => (items[id].heavy ? 0 : id === "backpack" && !hasBackpack(state) ? 1 : roomIn(state.inventory, bagSlots(state) + (hasBackpack(state) ? 1 : 0), id));
-/** Czy można oddać tę rzecz: ostatniego plecaka nie da się zdjąć, dopóki coś w nim jest. */
-export const keepsBackpack = (state: GameState, id: ItemId) => id !== "backpack" || countItem(state, id) > 1 || bagUsed(state) <= SLOTS.pockets;
+/** Największy plecak na liście, czyli ten, który gracz nosi. Reszta to zwykły bagaż. */
+const packIn = (list: readonly InventorySlot[]) => list.reduce<ItemId | null>((best, { id }) => ((items[id].carry ?? 0) > (best ? items[best].carry! : 0) ? id : best), null);
+export const wornPack = (state: GameState) => packIn(state.inventory);
+/** Miejsca przy sobie i te już zajęte. Noszony plecak sam nie zajmuje miejsca. */
+const room = (list: readonly InventorySlot[]) => { const pack = packIn(list); return { slots: SLOTS.pockets + (pack ? items[pack].carry! : 0), used: slotsUsed(list) - (pack ? 1 : 0) }; };
+export const bagSlots = (state: GameState) => room(state.inventory).slots;
+export const bagUsed = (state: GameState) => room(state.inventory).used;
+export function bagRoom(state: GameState, id: ItemId): number {
+  const { slots, used } = room(state.inventory), { heavy, carry = 0 } = items[id], pack = wornPack(state);
+  if (heavy) return 0;
+  // Większy plecak idzie od razu na plecy, a dotychczasowy trafia do niego.
+  if (carry > (pack ? items[pack].carry! : 0)) return used + (pack ? 1 : 0) <= SLOTS.pockets + carry ? 1 : 0;
+  return roomIn(state.inventory, slots + (pack ? 1 : 0), id);
+}
+/** Czy można oddać tę rzecz: noszonego plecaka nie da się zdjąć, dopóki reszta nie zmieści się bez niego. */
+export function keepsBackpack({ inventory }: GameState, id: ItemId): boolean {
+  if (id !== packIn(inventory)) return true;
+  const index = inventory.findIndex((one) => one.id === id), left = inventory.filter((_, i) => i !== index), { slots, used } = room(left);
+  return packIn(left) === id || used <= slots;
+}
 
 /** Dokłada rzeczy do listy bez sprawdzania miejsca. Narzędzia leżą osobno. */
 export function put(list: InventorySlot[], id: ItemId, quantity: number): void {

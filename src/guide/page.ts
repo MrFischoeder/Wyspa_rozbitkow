@@ -183,7 +183,7 @@ function structures(): string {
 <h3>Części domu</h3><p>Dom ma do czterech poziomów, na które prowadzą schody albo drabina. Dwa domy postawione obok siebie łączą się drzwiami, a w gotową ścianę można później wstawić okno albo drzwi.</p>${table(["Część", ...materialIds.map((id) => `${houseMaterials[id].icon} ${houseMaterials[id].name}`)], kinds.map((kind) => [pieceTypes[kind].name, ...materialIds.map((id) => (id !== "wood" && pieceType(kind, id) === pieceTypes[kind] ? "jak z desek" : chips(pieceType(kind, id).needs)))]))}
 <ul>${each(materialIds, (id) => `<li><strong>${houseMaterials[id].name}.</strong> ${houseMaterials[id].about}</li>`)}</ul>
 <h3>Pojemniki i meble</h3>${table(["Rzecz", "Miejsca", "Materiały", "Uwagi"], boxes.map((id) => { const one = maker("store", id); return [`${stores[id].icon} ${recipeLink(one)}`, stores[id].holds ? needsList(stores[id].holds).map(([what, count]) => `${low(items[what].name)}: ${count}`).join(" albo ") : stores[id].slots ? String(stores[id].slots) : "brak", chips(recipes[one].requirements), safe(recipes[one].purpose)]; }))}
-<p>Przy sobie masz ${SLOTS.pockets} miejsc, a z plecakiem ${SLOTS.pockets + SLOTS.backpack}. Łóżko pod dachem przyspiesza leczenie we śnie ${number(BUNK.sleep, 2)} raza.</p>`;
+<p>Zaczynasz bez plecaka i masz przy sobie ${SLOTS.pockets} miejsc. Plecak dodaje kolejne: ${keys<ItemId>(items).filter((id) => items[id].carry).map((id) => `${low(items[id].name)} ${items[id].carry}`).join(", ")}. Liczy się tylko największy. Stary worek leży na plaży przy twoim rozbitym statku, a z igłą, skórą i nicią go powiększysz. Łóżko pod dachem przyspiesza leczenie we śnie ${number(BUNK.sleep, 2)} raza.</p>`;
 }
 
 function rafts(): string {

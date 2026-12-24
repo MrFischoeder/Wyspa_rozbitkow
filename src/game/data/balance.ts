@@ -3,7 +3,7 @@ import type { ItemId } from "./items";
 /** Liczby do balansu, które nie należą do konkretnego przedmiotu, strefy ani pogody. */
 export const MAX_STAT = 100;
 /** Ile miejsc na rzeczy ma gracz: w kieszeniach i dodatkowo w plecaku. */
-export const SLOTS = { pockets: 12, backpack: 8 };
+export const SLOTS = { pockets: 12 };
 
 export const START = {
   zone: 0,

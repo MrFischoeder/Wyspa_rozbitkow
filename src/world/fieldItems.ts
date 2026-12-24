@@ -329,6 +329,13 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   if (ship) for (const [along, radius] of WRECK_HULL) add("hull", { x: ship.x + Math.sin(ship.turn) * along, z: ship.z + Math.cos(ship.turn) * along }, 1, radius);
   // Juka lubi słońce, więc rośnie na plażach, sawannie i zboczach. Też dopisana na końcu.
   late("yuccaPlant", YUCCA[field.biome] ?? 0, 24, 0.3, 1.2, (p) => open(p) && shore(p) > 16 && dry(p));
+  // Worek, który fale wyrzuciły obok statku.
+  for (let i = 0; ship && i < 24; i++) {
+    const angle = ship.turn + (i % 2 ? -1 : 1) * i * 0.13, away = 7.5 + (i % 3), p = { x: ship.x + Math.sin(angle) * away, z: ship.z + Math.cos(angle) * away };
+    if (!dry(p) || near(p, 1.4).length) continue;
+    add("oldSack", p, 1, 0);
+    break;
+  }
   return items;
 }
 
@@ -357,7 +364,7 @@ export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | nu
 const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "acacia", "mangrove", "pine", "deadTree", "giantMushroom", "obsidianRock", "oreVein", "glowcap", "vent", "lava", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
-  "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes", "station", "seismograph", "stationLog", "village", "villageFire", "treeSnake", "fallenObsidian", "yuccaPlant",
+  "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes", "station", "seismograph", "stationLog", "village", "villageFire", "treeSnake", "fallenObsidian", "yuccaPlant", "oldSack",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

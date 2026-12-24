@@ -1,3 +1,4 @@
+import { packs } from "./packs";
 import type { ItemId } from "../game/data/items";
 import { isCarcass } from "../game/data/carcasses";
 import { createLoad } from "./carcass";
@@ -222,9 +223,8 @@ export interface Castaway {
   hold(id: string | null, lit: boolean): void;
   /** Pancerz na tułowiu i głowie. Czego nie ma w modelach, tego nie widać. */
   dress(chest: string | null, cap: string | null): void;
-  /** Plecak na plecach. */
-  carry(on: boolean): void;
-  /** Pień niesiony w obu rękach przed sobą. */
+  /** Plecak na plecach: który z `packs`. */
+  carry(kind: string | null): void;
   /** Pień albo tusza w obu rękach. */
   lug(load: ItemId | null): void;
   /** Pływanie na powierzchni i pod wodą (`deep`). Postać leży w wodzie, ma puste ręce, a sprzęt nurka widać tylko tu. */
@@ -276,15 +276,9 @@ export function createCastaway(): Castaway {
     ...(plate?.() ?? []),
   ];
   // Plecak i pancerz są w tej samej siatce co tułów, więc nie kosztują dodatkowego rysowania.
-  const bagged = () => merge([...person(), ...pack()]);
-  const pack = (front = 0.27) => [
-    part(new BoxGeometry(0.46, 0.5, 0.24), palette.thatch, { at: [0, 1.06, -0.38] }),
-    part(new BoxGeometry(0.5, 0.16, 0.29), palette.thatchDark, { at: [0, 1.29, -0.38] }),
-    part(new BoxGeometry(0.3, 0.2, 0.08), palette.thatchDark, { at: [0, 0.98, -0.53] }),
-    part(new CylinderGeometry(0.075, 0.075, 0.54, 6), palette.hat, { at: [0, 1.44, -0.38], rotate: [0, 0, Math.PI / 2] }),
-    ...[-0.15, 0.15].map((x) => part(new BoxGeometry(0.06, 0.62, 0.05), palette.trunkDark, { at: [x, 1.08, front], rotate: [-0.08, 0, 0] })),
-  ];
-  let plain = merge(person()), loaded = bagged(), dressed = "", bag = false, crouched = false, inside = false;
+  const bagged = () => merge([...person(), ...onBack()]);
+  const onBack = (front?: number) => (bag !== null && bag in packs ? packs[bag as keyof typeof packs](front) : []);
+  let bag: string | null = null, plain = merge(person()), loaded = bagged(), dressed = "", crouched = false, inside = false;
   const torso = mesh(plain);
   body.add(torso);
   const strawHat = () => merge([
@@ -369,7 +363,7 @@ export function createCastaway(): Castaway {
   /** Pancerz i plecak na modelu. Figurka jest krótsza i szersza od niego. */
   const outfit = () => {
     if (!skin) return;
-    const plates = plate?.() ?? [], load = bag && !wet ? pack(0.2) : [], cap = worn.cap !== null && worn.cap in caps ? caps[worn.cap as keyof typeof caps]() : [];
+    const plates = plate?.() ?? [], load = !wet ? onBack(0.2) : [], cap = worn.cap !== null && worn.cap in caps ? caps[worn.cap as keyof typeof caps]() : [];
     for (const one of [kit, topper]) one.geometry.dispose();
     kit.visible = plates.length + load.length > 0;
     topper.visible = cap.length > 0;
@@ -434,10 +428,12 @@ export function createCastaway(): Castaway {
       inArms = load;
       log.geometry = (loads[load] ??= isCarcass(load) ? createLoad(load) : meshy("log", { scale: [1.9, 1.05, 1.05] }));
     },
-    carry(on) {
-      if (bag === on) return;
-      bag = on;
-      if (!wet) torso.geometry = on ? loaded : plain;
+    carry(kind) {
+      if (bag === kind) return;
+      bag = kind;
+      loaded.dispose();
+      loaded = bagged();
+      if (!wet) torso.geometry = kind ? loaded : plain;
       outfit();
     },
     hold(id, lit) {

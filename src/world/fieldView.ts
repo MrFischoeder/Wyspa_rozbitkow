@@ -80,7 +80,7 @@ export interface FieldView {
   setGates(opened: (lock: LockId) => boolean): void;
   /** Pokazuje budowle i usuwa spod nich trawę. */
   /** Czy postać nosi plecak. */
-  setBackpack(on: boolean): void;
+  setBackpack(kind: ItemId | null): void;
   setCamp(state: GameState, blocks: readonly Block[], ashore: Walker): void;
   /** Przezroczysty podgląd domu na ziemi: zielony, gdy można go tu postawić. Null go chowa. */
   /** Rzecz, którą gracz właśnie pcha: osobna siatka zamiast tej w obozie. Null ją odkłada, a obóz trzeba potem pokazać od nowa. */

@@ -16,7 +16,7 @@ const box = (contents: InventorySlot[] = [], changes: Partial<Store> = {}): Stor
 const slot = (id: ItemId, quantity: number): InventorySlot => ({ id, quantity });
 const first: ContainerRef = { kind: "store", index: 0 };
 /** Różne rzeczy, po jednej na miejsce. */
-const kinds = (count: number) => (Object.keys(items) as ItemId[]).filter((id) => id !== "backpack" && id !== "wood" && id !== "stick" && id !== "engine").slice(0, count).map((id) => slot(id, 1));
+const kinds = (count: number) => (Object.keys(items) as ItemId[]).filter((id) => !items[id].carry && id !== "wood" && id !== "stick" && id !== "engine").slice(0, count).map((id) => slot(id, 1));
 const withChest = (hold: InventorySlot[] = [], changes: Partial<Raft> = {}): Raft => {
   const small = raftOf("small"), plan = toggleTop(small.plan, deckAt(1, 4), "chest");
   return { ...small, plan, built: [...small.built, `chest:${deckAt(1, 4)}`], cargo: hold, x: 3, ...changes };
@@ -46,7 +46,7 @@ describe("miejsce w ekwipunku", () => {
     const state = game({ inventory: [...kinds(SLOTS.pockets - 3).filter(({ id }) => id !== "leaf" && id !== "rope" && id !== "knife"), slot("knife", 1), slot("leaf", 30), slot("rope", 13)] });
     const made = craft(state, "backpack").state;
     expect(countItem(made, "backpack")).toBe(1);
-    expect(bagSlots(made)).toBe(SLOTS.pockets + SLOTS.backpack);
+    expect(bagSlots(made)).toBe(SLOTS.pockets + items.backpack.carry!);
     expect(bagUsed(made)).toBe(slotsUsed(made.inventory) - 1);
   });
   it("nie da się oddać plecaka, dopóki jest w nim coś, co nie zmieści się w kieszeniach", () => {
