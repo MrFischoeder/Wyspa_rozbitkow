@@ -557,7 +557,8 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     body.append(make("h3", "", `🎒 Plecak ${bagUsed(s)}/${bagSlots(s)}`));
     if (box) {
       const mode = (key: string, label: string, on: boolean) => { const made = button(key, label, () => { shifting = on; draw(); }); made.setAttribute("aria-pressed", String(on === moving)); return made; };
-      if (boxes.some(({ slots }) => slots > 0)) body.append(make("div", "boxes", mode("mode-use", "Używaj", false), mode("mode-move", "Przekładaj", true)));
+      if (boxes.some(({ slots }) => slots > 0)) body.append(make("div", "boxes", mode("mode-use", "Używaj", false), mode("mode-move", "Przekładaj", true),
+        ...(!moving && boxes.some(({ ref }) => ref.kind === "store" && ["granary", "woodshed"].includes(s.stores[ref.index]!.kind)) ? [button("crew", "👥 Ludzie", () => show("crew"))] : [])));
       if (boxes.length > 1 && (moving || box.slots === 0)) body.append(make("div", "boxes", ...boxes.map((one) => {
         const pick = button(`box-${refKey(one.ref)}`, one.slots ? `${one.icon} ${fullness(one).join("/")}` : one.icon, () => { chosen = refKey(one.ref); draw(); });
         pick.setAttribute("aria-pressed", String(one === box));

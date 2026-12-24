@@ -48,9 +48,9 @@ import { outlineIsland } from "./world/outline";
 import { carve } from "./ui/carving";
 import { createChart } from "./ui/chart";
 import { createControls } from "./ui/controls";
-import { creatures, FIGHT, SNEAK, type CreatureId } from "./game/data/creatures";
+import { creatures, lifeOf, FIGHT, SNEAK, type CreatureId } from "./game/data/creatures";
 import type { HazardKind } from "./game/data/hazards";
-import { shooterFor, shooters, SHOOTING, type Shooter } from "./game/data/ranged";
+import { shooterFor, shooters, SHOOTING, type Shooter, spears } from "./game/data/ranged";
 import { handful, harpoonHazard, knockNut, laidNear, landShot, lyingNear, pickUp, pullOf, putDown, readyShooter, shoot, waterWeapon } from "./game/shooting";
 import { aimedAt, bodyOf, fly, launch, lineOfSight, type Flight, type Mark } from "./world/projectiles";
 import { endFishing, fieldOf, fishingTool, fishOn, hasFish, SEA_SHOAL, startAngling, strikeFish, type Angling, type Shoal } from "./game/fishing";
@@ -1739,7 +1739,7 @@ function start(): void {
     if (under) return under.diver.prey(performance.now() / 1000).map((o) => ({ x: o.x, y: o.y, z: o.z, r: o.kind === "shark" ? 1.2 : 0.75, hazard: { id: o.id, kind: o.kind } }));
     const land = state.swimming ? [] : herd?.near() ?? [], sea = world.field.place === "land" ? seaLife.near() : [];
     const nuts = world.field.place === "land" && !state.swimming ? settled.get(state.zone)?.nuts ?? [] : [];
-    return [...nuts.flatMap((nut): Prey[] => (distanceTo(nut) < 40 ? [{ x: nut.x, y: nut.y, z: nut.z, r: 0.5, nut }] : [])), ...[...land, ...sea].filter(({ spawn, mood, hidden }) => (creatures[spawn.kind].threat || creatures[spawn.kind].folk && !creatures[spawn.kind].child && !hidden && spawn.base === undefined && spawn.runner === undefined) && mood !== "dead").map((animal) => {
+    return [...nuts.flatMap((nut): Prey[] => (distanceTo(nut) < 40 ? [{ x: nut.x, y: nut.y, z: nut.z, r: 0.5, nut }] : [])), ...[...land, ...sea].filter(({ spawn, mood, hidden }) => (lifeOf(spawn.kind) || creatures[spawn.kind].folk && !creatures[spawn.kind].child && !hidden && spawn.base === undefined && spawn.runner === undefined) && mood !== "dead").map((animal) => {
       const [up, r] = bodyOf(animal.spawn.kind);
       return { x: animal.x, y: animal.y ?? world.walker.footing(animal) + animal.lift + up, z: animal.z, r, animal };
     })];
@@ -1753,11 +1753,11 @@ function start(): void {
   /** Tak daleko sięga celownik, gdy nie ma pod nim żadnego celu. */
   const SIGHT = 90;
   /** Harpun i włócznia rzucona z tratwy są na lince. */
-  const TETHER = 18, reachOf = ({ rope, aim }: Shooter) => rope ?? (onDeck && state.hand === "spear" ? TETHER : aim);
+  const TETHER = 18, reachOf = ({ rope, aim }: Shooter) => rope ?? (onDeck && state.hand && spears.has(state.hand) ? TETHER : aim);
   /** Droga pocisku. Do celu mierzy się z poprawką na opadanie, a w puste miejsce prosto tam, gdzie patrzy celownik. */
   const flightOf = (shooter: Shooter, itemId: ItemId, to: Point3, locked: boolean, draw: number, wet: boolean): Flight => {
     const from = view.muzzle(), pull = pullOf(draw), gravity = wet ? 0 : shooter.gravity, straight = shooter.straight * pull;
-    return { ...from, ...launch(from, to, shooter.speed * pull, locked ? gravity : 0, straight), itemId, gravity, straight, draw, gone: 0, range: shooter.rope ?? (onDeck && itemId === "spear" ? TETHER : 200) };
+    return { ...from, ...launch(from, to, shooter.speed * pull, locked ? gravity : 0, straight), itemId, gravity, straight, draw, gone: 0, range: shooter.rope ?? (onDeck && spears.has(itemId) ? TETHER : 200) };
   };
   /** Wypuszcza pocisk tam, gdzie patrzy celownik, albo w stworzenie tuż obok niego. */
   function release(): void {
@@ -2440,7 +2440,7 @@ function start(): void {
     target = laid >= 0 || state.carrying ? null : world.walker.nearest(player, (kind) => !(isGatherable(kind) && lacksTool(kind)));
     // Zdobycz w pułapce jest ważniejsza niż ławica, która pływa obok.
     if (target?.kind === "fish" && state.buildings.some((one) => one.trap?.prey && distanceTo(one) < SIZE[one.id] + OPENING)) target = null;
-    foe = herd?.foe(player, lungeOf(state.hand)) ?? null;
+    foe = herd?.foe(player, lungeOf(state.hand), isArmed(state) && !state.carrying ? (target ? distanceTo(target) : Infinity) : 0) ?? null;
     view.setTarget(foe ? null : target);
     const heap = laid >= 0 ? handful(state, laid).reduce((sum, i) => sum + state.dropped[i]!.quantity!, 0) : 0;
     const job = state.carrying ? { verb: "Połóż", detail: items[state.carrying].name, run: () => void apply(putDown(state, { ...dropSpot(), turn: Math.atan2(inFront().x, inFront().z) + Math.PI / 2 })) }

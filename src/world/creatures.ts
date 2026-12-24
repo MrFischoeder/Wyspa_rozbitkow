@@ -89,7 +89,7 @@ export interface Herd {
   /** Rusza stworzeniami i zwraca te, które właśnie dosięgły gracza. */
   update(dt: number, around: Surroundings): Animal[];
   /** Najbliższe groźne stworzenie w zasięgu ciosu. */
-  foe(player: Position, further?: number): Animal | null;
+  foe(player: Position, further?: number, /** Z tak bliska da się też zapolować na spokojne zwierzę. */ hunting?: number): Animal | null;
   /** Czy ktoś właśnie goni gracza. */
   hunters(): number;
   /** Cios odrzuca stworzenie od gracza. */
@@ -236,15 +236,16 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
       for (let left = dt; left > 0; left -= 0.1) for (const one of near) if (live(one, Math.min(left, 0.1), around)) bites.push(one);
       return bites;
     },
-    foe(player, further = 0) {
-      let best: Animal | null = null, closest = Infinity;
+    foe(player, further = 0, hunting = 0) {
+      let best: Animal | null = null, closest = Infinity, tame: Animal | null = null, nearest = Math.min(hunting, FIGHT.game + FIGHT.reach + further);
       for (const one of near) {
-        const { threat } = creatures[one.spawn.kind];
+        const { threat, game } = creatures[one.spawn.kind];
+        if (game && one.mood !== "dead" && one.lift < 1.5 && Math.abs(walker.footing(one) - walker.footing(player)) <= 1.6 && distance(one, player) < nearest) { nearest = distance(one, player); tame = one; }
         if (!threat || one.spawn.tame || one.peace || one.hidden || one.mood === "dead" || Math.abs(walker.footing(one) - walker.footing(player)) > 1.6) continue;
         const away = distance(one, player);
         if (away < threat.reach + FIGHT.reach + further && away < closest) { closest = away; best = one; }
       }
-      return best;
+      return best ?? tame;
     },
     hunters: () => near.filter(({ mood }) => mood === "alert" || mood === "chase" || mood === "lunge" || mood === "retreat").length,
     stagger(one, from) {
@@ -256,6 +257,7 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
       one.hurt = one.aware = 1;
       // Cios przerywa zamach, ale rozzłoszczone stworzenie zaraz wraca.
       if (one.spawn.raider !== undefined) return;
+      if (!creatures[one.spawn.kind].threat) return enter(one, "flee");
       if (one.mood !== "retreat") { enter(one, "retreat"); one.time = PACE.retreat - 0.55; }
       one.stamina = Math.max(one.stamina, 4);
     },

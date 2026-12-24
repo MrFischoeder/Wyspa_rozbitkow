@@ -64,6 +64,8 @@ export interface Creature {
   child?: true;
   /** Brak oznacza stworzenie bezpieczne dla gracza. */
   threat?: Threat;
+  /** Zwierzę, które nie atakuje, ale da się na nie zapolować. */
+  game?: Pick<Threat, "health" | "loot" | "returnDays">;
 }
 
 export const creatures: Record<CreatureId, Creature> = {
@@ -72,11 +74,11 @@ export const creatures: Record<CreatureId, Creature> = {
   crocodile: { name: "Krokodyl", icon: "🐊", pace: 0.5, threat: { health: 110, minDamage: 14, maxDamage: 24, sight: 8, view: 3.2, hearing: 4, habit: "Leży i widzi wszystko dookoła. Obejdź go z daleka.", chase: 3.7, stamina: 5, reach: 3, message: "Krokodyl kłapnął paszczą!", loot: [], returnDays: 25 } },
   monitor: { name: "Waran", icon: "🦎", pace: 0.8, threat: { health: 40, minDamage: 5, maxDamage: 9, sight: 7, view: 1.2, hearing: 6, habit: "Czujny, ale tylko z bliska.", chase: 4.3, stamina: 4, reach: 2.1, message: "Ugryzł cię waran!", loot: [], returnDays: 25 } },
   viper: { name: "Żmija", icon: "🐍", pace: 0.55, threat: { health: 14, minDamage: 5, maxDamage: 14, sight: 5, view: 1.4, hearing: 6, habit: "Atakuje tylko z bliska i jest wolna. Wystarczy ją obejść.", chase: 2.3, stamina: 3, reach: 1.7, message: "Ukąsiła cię żmija!", loot: [{ id: "rawHide", chance: 30 }], returnDays: 25 } },
-  crab: { name: "Krab", icon: "🦀", pace: 0.7, shy: 3 },
-  turtle: { name: "Żółw", icon: "🐢", pace: 0.25 },
-  parrot: { name: "Papuga", icon: "🦜", pace: 0.4, shy: 6, flies: true },
-  capybara: { name: "Kapibara", icon: "🦫", pace: 0.6, shy: 2.2 },
-  monkey: { name: "Małpa", icon: "🐒", pace: 1.4, shy: 4.5 },
+  crab: { name: "Krab", icon: "🦀", pace: 0.7, shy: 3, game: { health: 10, loot: [{ id: "meat", chance: 60 }], returnDays: 14 } },
+  turtle: { name: "Żółw", icon: "🐢", pace: 0.25, game: { health: 45, loot: [{ id: "meat", chance: 100 }, { id: "bone", chance: 60 }], returnDays: 14 } },
+  parrot: { name: "Papuga", icon: "🦜", pace: 0.4, shy: 6, flies: true, game: { health: 9, loot: [{ id: "meat", chance: 50 }], returnDays: 14 } },
+  capybara: { name: "Kapibara", icon: "🦫", pace: 0.6, shy: 2.2, game: { health: 35, loot: [{ id: "meat", chance: 100 }, { id: "bone", chance: 60 }], returnDays: 14 } },
+  monkey: { name: "Małpa", icon: "🐒", pace: 1.4, shy: 4.5, game: { health: 22, loot: [{ id: "meat", chance: 80 }, { id: "bone", chance: 60 }], returnDays: 14 } },
   skeleton: { name: "Szkielet", icon: "💀", pace: 0.7, threat: { health: 45, minDamage: 7, maxDamage: 12, sight: 11, view: 0.9, hearing: 6, habit: "Widzi tylko to, co ma przed sobą.", chase: 3.3, stamina: 14, reach: 1.8, message: "Szkielet ciął cię zardzewiałym ostrzem!", loot: [{ id: "scrap", chance: 35 }], returnDays: 8 } },
   zombie: { name: "Zombi", icon: "🧟", pace: 0.4, threat: { health: 80, minDamage: 9, maxDamage: 15, sight: 3, view: 1, hearing: 12, habit: "Prawie nie widzi, ale słyszy każdy krok.", chase: 2.3, stamina: 30, reach: 1.7, message: "Zombi cię podrapał!", loot: [{ id: "canvas", chance: 40 }, { id: "battery", chance: 15 }], returnDays: 8 } },
   mummy: { name: "Mumia", icon: "🧻", pace: 0.4, threat: { health: 95, minDamage: 10, maxDamage: 17, sight: 9, view: 1.2, hearing: 5, darkSight: 3.5, habit: "Idzie do światła. Po ciemku widzi tylko z bliska.", chase: 2.6, stamina: 24, reach: 1.8, message: "Mumia zacisnęła na tobie bandaże!", loot: [{ id: "canvas", chance: 70 }], returnDays: 8 } },
@@ -96,6 +98,9 @@ export const creatures: Record<CreatureId, Creature> = {
   cannibal: { name: "Kanibal z oszczepami", icon: "🏹", pace: 1.6, threat: { health: 50, minDamage: 7, maxDamage: 12, sight: 40, view: 2.6, hearing: 25, habit: "Rzuca zza osłony i co chwilę ją zmienia. Traf go, gdy się wychyli albo przebiega.", chase: 4.3, stamina: 7, reach: 2, message: "Kanibal cię zranił!", loot: [{ id: "gold", chance: 45 }, { id: "rope", chance: 25 }], returnDays: 1 } },
   cannibalBrute: { name: "Kanibal z maczugą", icon: "🏏", pace: 1.5, threat: { health: 85, minDamage: 11, maxDamage: 18, sight: 40, view: 2.6, hearing: 25, habit: "Podbiega na wprost. Odskocz przed zamachem i uderz, gdy się cofa.", chase: 4.1, stamina: 9, reach: 2.2, message: "Kanibal uderzył cię maczugą!", loot: [{ id: "gold", chance: 60 }, { id: "hide", chance: 35 }], returnDays: 1 } },
 };
+
+/** Zdrowie i zdobycz każdego, kogo da się zranić. */
+export const lifeOf = (kind: CreatureId): Pick<Threat, "health" | "loot" | "returnDays"> | undefined => creatures[kind].threat ?? creatures[kind].game;
 
 /** Skradanie i czujność stworzeń. Czujność rośnie od 0 do 1, a pełna oznacza pogoń. */
 export const SNEAK = {
@@ -119,6 +124,10 @@ export const FIGHT = {
   pause: 0.65,
   /** Zasięg ciosu ponad odległość, z której gryzie samo stworzenie. */
   reach: 0.9,
+  /** Z tylu metrów sięga się zwierzęcia, które nie atakuje. */
+  game: 1.5,
+  /** Tyle siły ma cios kogoś, kto nie ma już staminy. */
+  weary: 0.5,
   /** Mocny cios: tyle sekund trzeba trzymać przycisk, ile razy jest silniejszy i ile zabiera staminy. */
   charge: 0.6, heavy: 1.6, heavyStamina: 20,
   /** Cios w stworzenie, które nie zauważyło gracza. */

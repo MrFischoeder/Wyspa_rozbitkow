@@ -119,7 +119,7 @@ export function findsOn(land: Land, zone: number, items: readonly FieldItem[], {
 }
 
 /** Ile kokosów rośnie naraz na heksie. W dżungli i na wzgórzach rosną owoce, więc kokosów prawie tam nie ma. */
-const nutsOn = (zone: number) => { const { rich, biome } = zones[zone]!; return rich === "food" ? NUTS.most : biomes[biome].lush ? 1 : NUTS.days; };
+const nutsOn = (zone: number) => { const { rich, biome } = zones[zone]!; return rich === "food" ? NUTS.most : biomes[biome].lush ? 1 : NUTS.usual; };
 /** Z której palmy pochodzi kokos i gdzie pod nią spadnie. */
 function nutFrom(land: Land, zone: number, items: readonly FieldItem[], slot: number, turn: number, free: (p: Point) => boolean) {
   const palms = items.filter(({ kind }) => kind === "palm"), rng = createRng(land.seed * 89 + zone * 6151 + turn * 15_485 + slot);

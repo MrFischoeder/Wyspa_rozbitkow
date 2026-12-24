@@ -26,6 +26,7 @@ export interface Mark extends Spot { r: number }
 const bodies: Partial<Record<CreatureId, readonly [number, number]>> = {
   wildBoar: [0.55, 0.8], jaguar: [0.65, 0.85], crocodile: [0.35, 1.05], monitor: [0.3, 0.75], bat: [0.2, 0.6], giantSpider: [0.5, 0.85],
   skeleton: [1.05, 0.75], zombie: [1.05, 0.8], mummy: [1.05, 0.8], cannibal: [1.05, 0.72], cannibalBrute: [1.1, 0.8], reefShark: [0, 1.2], viper: [0.15, 0.6],
+  crab: [0.15, 0.45], turtle: [0.25, 0.55], parrot: [0.3, 0.45], capybara: [0.4, 0.65], monkey: [0.45, 0.55],
 };
 export const bodyOf = (kind: CreatureId) => bodies[kind] ?? [0.5, 0.7];
 

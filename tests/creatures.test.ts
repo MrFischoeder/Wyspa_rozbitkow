@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { shoot } from "../src/game/shooting";
+import { countItem } from "../src/game/turn";
 import { gather, wait } from "../src/game/actions";
-import { creatures, dwellers, nesting, FIGHT, SNEAK, type CreatureId } from "../src/game/data/creatures";
+import { creatures, dwellers, nesting, FIGHT, lifeOf, SNEAK, type CreatureId } from "../src/game/data/creatures";
 import { items } from "../src/game/data/items";
 import { hulks } from "../src/game/data/hulks";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
@@ -47,8 +49,8 @@ describe("walka", () => {
     expect(state.inventory[0]!.wear).toBe(1);
     expect(vigor(state, boar)).toBeLessThan(100);
   });
-  it("niegroźnego stworzenia nie da się uderzyć, a pokonanego nie da się bić dalej", () => {
-    for (const kind of kinds.filter((id) => !creatures[id].threat && !creatures[id].folk)) expect(rejection(hitCreature(game(), { id: 0, kind }))).toBe("alreadyGathered");
+  it("delfina, manty i żółwia morskiego nie da się uderzyć, a pokonanego nie da się bić dalej", () => {
+    for (const kind of kinds.filter((id) => !lifeOf(id) && !creatures[id].folk)) expect(rejection(hitCreature(game(), { id: 0, kind }))).toBe("alreadyGathered");
     const { result } = slay(game(), boar);
     expect(rejection(hitCreature(result.state, boar))).toBe("alreadyGathered");
     expect(eventsOf(result, "carcassLeft").map(({ itemId }) => itemId)).toEqual(["boarCarcass"]);
@@ -157,6 +159,17 @@ describe("ruch", () => {
   // Pusta równina: samo zachowanie, bez drzew i skał.
   const start = land.fields[1]!.start, walker = createWalker(land, []), dry = () => true;
   const meet = (kind: CreatureId, away: number) => createHerd(walker, dry, 1, [{ id: 0, kind, x: start.x + away, z: start.z, zone: 1 }]);
+  it("spokojne zwierzę jest celem dopiero dla kogoś z bronią, a trafione ucieka", () => {
+    const herd = meet("monkey", 1.5), around = { player: start, prey: true, caution: 1, isSafe: () => false, sneaking: true } as unknown as Parameters<typeof herd.update>[1];
+    herd.update(0.01, around);
+    expect(herd.foe(start)).toBeNull();
+    const monkey = herd.foe(start, 0, Infinity)!;
+    expect(monkey.spawn.kind).toBe("monkey");
+    // Rzecz do zebrania leży bliżej niż zwierzę, więc ma pierwszeństwo.
+    expect(herd.foe(start, 0, 0.5)).toBeNull();
+    herd.stagger(monkey, start);
+    expect(monkey.mood).toBe("flee");
+  });
   it("pokonany po ostatnim ciosie już nie wstaje", () => {
     const herd = meet("wildBoar", 2), around = { player: start, prey: true, caution: 1, isSafe: () => false } as unknown as Parameters<typeof herd.update>[1];
     herd.update(0.1, around);
@@ -326,5 +339,27 @@ describe("morze", () => {
         expect(Math.hypot(one.x - sea.center.x, one.z - sea.center.z)).toBeLessThan(DIVE_RADIUS);
       }
     }
+  });
+});
+
+describe("polowanie i proste włócznie", () => {
+  const with_ = (hand: "knife" | "stickSpear" | "bambooSpear" | "spear", extra = {}) => game({ hand, inventory: [{ id: hand, quantity: 1 }], ...extra });
+  it("spokojne zwierzę da się upolować nożem i zostaje z niego mięso", () => {
+    let state = with_("knife");
+    for (let i = 0; i < 6 && hurtOf(state, { id: 4, kind: "capybara", zone: 0 }) < 35; i++) state = hitCreature(state, { id: 4, kind: "capybara", zone: 0 }).state;
+    expect(countItem(state, "meat")).toBe(1);
+    expect(rejection(hitCreature(state, { id: 4, kind: "capybara", zone: 0 }))).toBe("alreadyGathered");
+  });
+  it("bez sił cios jest słabszy, ale zawsze można się bronić przed krokodylem", () => {
+    const beast = { id: 0, kind: "crocodile" as const, zone: 0 }, sum = (stamina: number) => Array.from({ length: 30 }, (_, rng) => hurtOf(hitCreature(with_("knife", { stamina, rng }), beast).state, beast)).reduce((a, b) => a + b, 0);
+    expect(sum(2)).toBeGreaterThan(0);
+    expect(sum(2)).toBeLessThan(sum(100) * 0.7);
+  });
+  it("kij jest najkrótszy, bambus najdłuższy, a prawdziwa włócznia najmocniejsza", () => {
+    expect(lungeOf("stickSpear")).toBeLessThan(lungeOf("spear"));
+    expect(lungeOf("bambooSpear")).toBeGreaterThan(lungeOf("spear"));
+    expect(items.stickSpear.strike!).toBeLessThan(items.bambooSpear.strike!);
+    expect(items.bambooSpear.strike!).toBeLessThan(items.spear.strike!);
+    for (const id of ["stickSpear", "bambooSpear"] as const) expect(eventsOf(shoot(with_(id)), "shot")).toEqual([{ type: "shot", itemId: id }]);
   });
 });

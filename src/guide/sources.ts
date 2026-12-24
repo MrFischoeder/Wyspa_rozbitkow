@@ -1,7 +1,7 @@
 import { wares } from "../game/data/market";
 import { carcasses, carcassIds } from "../game/data/carcasses";
 import { crops, isCrop } from "../game/data/crops";
-import { creatures, type CreatureId } from "../game/data/creatures";
+import { creatures, lifeOf, type CreatureId } from "../game/data/creatures";
 import { items, type ItemId } from "../game/data/items";
 import { gatherNodes, type NodeKind } from "../game/data/nodes";
 import { buildings, recipes, type RecipeId } from "../game/data/recipes";
@@ -48,7 +48,7 @@ export function sourcesOf(id: ItemId, atlas: Atlas): Source[] {
     const amount = all ? "1" : mine ? (min === max ? `${min}` : `${min}-${max}`) : `${extra!.min}-${extra!.max}`, odds = mine && !all && gives.length > 1 ? Math.round((gives.filter((one) => one === id).length / gives.length) * 100) : chance;
     return { text: `${name}: ${amount} szt.${odds ? `, szansa ${odds}%` : ""}${needs ? `, potrzebne: ${items[needs].name.toLowerCase()}${orNeeds ? ` albo ${items[orNeeds].name.toLowerCase()}` : ""}` : ""}`, where: placesOf(kind, atlas) };
   });
-  const beasts = (Object.keys(creatures) as CreatureId[]).flatMap((kind) => { const drop = creatures[kind].threat?.loot.find((one) => one.id === id); return drop ? [{ text: `${creatures[kind].name}: szansa ${drop.chance}%`, where: haunts(kind, atlas) }] : []; });
+  const beasts = (Object.keys(creatures) as CreatureId[]).flatMap((kind) => { const drop = lifeOf(kind)?.loot.find((one) => one.id === id); return drop ? [{ text: `${creatures[kind].name}: szansa ${drop.chance}%`, where: haunts(kind, atlas) }] : []; });
   const cut = carcassIds.flatMap((one) => { const part = carcasses[one].gives.find((given) => given.id === id); return part ? [{ text: `${items[one].name}: ${part.count} szt. po oprawieniu`, where: haunts(carcasses[one].kind, atlas) }] : id === one ? [{ text: `Upolowane zwierzę: ${creatures[carcasses[one].kind].name.toLowerCase()}`, where: haunts(carcasses[one].kind, atlas) }] : []; });
   const grown = isCrop(id) ? [{ text: `Grządka: ${crops[id].yields} szt. po ${crops[id].days} dniach podlewania`, where: "w obozie" }] : [];
   const trapped = trapIds.flatMap((trap) => {

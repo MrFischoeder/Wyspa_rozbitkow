@@ -1,3 +1,5 @@
+import { spears } from "../game/data/ranged";
+import { createBambooSpear, createStickSpear } from "../models/objects";
 import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, Line, LineBasicMaterial, Mesh, MeshLambertMaterial, Vector3 } from "three";
 import type { ItemId } from "../game/data/items";
 import type { Dropped } from "../game/state";
@@ -23,6 +25,7 @@ const models: Partial<Record<ItemId, (burning: boolean) => BufferGeometry>> = {
   obsidianArrow: () => shaft(0.8, 0.018, palette.trunk, palette.obsidianLight, palette.flag),
   bolt: () => shaft(0.45, 0.024, palette.trunkDark, palette.iron, palette.flag),
   spear: () => meshy("spear", { at: [0, 0, -1.2], rotate: [Math.PI / 2, 0, 0], scale: [2, 2.45, 2] }),
+  stickSpear: () => createStickSpear(), bambooSpear: () => createBambooSpear(),
   harpoon: () => shaft(1.9, 0.032, palette.trunkDark, palette.iron),
   speargun: () => shaft(1.1, 0.022, palette.iron, palette.iron),
   stone: () => meshy("stoneB", { at: [0, -0.11, 0], scale: 0.24 }),
@@ -53,6 +56,7 @@ const laid: Partial<Record<ItemId, (quantity: number) => BufferGeometry[]>> = {
   obsidianClub: () => [part(new BoxGeometry(0.13, 0.05, 1.1), palette.trunk, { at: [0, 0.06, 0] }), ...[0, 1, 2, 3].map((i) => part(new BoxGeometry(0.26, 0.025, 0.14), i % 2 ? palette.obsidianLight : palette.obsidian, { at: [0, 0.06, -0.1 + i * 0.18] }))],
   obsidianBlade: () => lumps(palette.obsidianLight, 0.09),
   knife: () => [meshy("knife", { at: [0, 0.06, 0], rotate: [Math.PI / 2, 0, 0], scale: 0.56 })], spear: () => [meshy("spear", { at: [0, 0.08, -1.2], rotate: [Math.PI / 2, 0, 0], scale: [2, 2.45, 2] })], torch: () => [meshy("torch", { at: [0, 0.08, -0.42], rotate: [Math.PI / 2, 0, 0], scale: 0.85 })],
+  stickSpear: () => [createStickSpear().translate(0, 0.05, 0)], bambooSpear: () => [createBambooSpear().translate(0, 0.05, 0)],
   sharpStick: (n) => rods(Math.min(n, 5), 0.8, 0.03, palette.plankLight), shavings: (n) => rods(Math.min(n, 6), 0.22, 0.014, palette.plankLight), stick: (n) => rods(Math.min(n, 5), 0.8, 0.03, palette.trunk), branch: (n) => rods(Math.min(n, 3), 1.1, 0.045, palette.trunkDark), bamboo: () => rods(5, 1.2, 0.04, palette.bamboo), reed: () => rods(6, 1, 0.025, palette.reed),
   wood: (n) => rods(Math.min(n, 3), 1.2, 0.12, palette.trunk), hardwood: (n) => rods(Math.min(n, 3), 1.2, 0.12, palette.trunkDark), plank: () => [0, 1, 2].map((i) => part(new BoxGeometry(0.26, 0.05, 1.2), palette.trunk, { at: [i % 2 * 0.05, 0.03 + i * 0.055, 0] })),
   stone: (n) => Array.from({ length: Math.min(n, 3) }, (_, i) => meshy(i % 2 ? "stoneA" : "stoneB", { at: [Math.sin(i * 2.1) * 0.16, 0, Math.cos(i * 2.1) * 0.16], rotate: [0, i * 2, 0], scale: 0.28 })), clay: () => lumps(palette.trunk, 0.16), coconut: (n) => Array.from({ length: Math.min(n, 3) }, (_, i) => meshy("nut", { at: [Math.sin(i * 2.1) * 0.17, 0.14, Math.cos(i * 2.1) * 0.17], rotate: [1.2, i * 2, 0], scale: 0.4 })), obsidian: (n) => lumps(palette.obsidianLight, 0.14, Math.min(n, 3)), charcoal: (n) => lumps(palette.rockDark, 0.09, Math.min(n, 4)), scrap: (n) => lumps(palette.iron, 0.12, Math.min(n, 4)),
@@ -117,7 +121,7 @@ export function createShotView() {
       lying = new Mesh(merge(here.map((one, i) => {
         // Strzały i włócznie wbijają się skosem, a kamienie i pochodnie leżą.
         if (one.quantity !== undefined) return merge((laid[one.itemId] ?? sack)(one.quantity)).rotateY(one.turn ?? one.x * 5).translate(one.x - mid.x, one.y - mid.y + 0.01, one.z - mid.z);
-        const geometry = models[one.itemId]!(Boolean(one.burns)), flat = one.itemId === "stone" || one.itemId === "stick" || one.itemId === "obsidian" || one.itemId === "torch", length = one.itemId === "spear" ? 0.75 : one.itemId === "bolt" ? 0.14 : 0.28;
+        const geometry = models[one.itemId]!(Boolean(one.burns)), flat = one.itemId === "stone" || one.itemId === "stick" || one.itemId === "obsidian" || one.itemId === "torch", length = spears.has(one.itemId) ? (one.itemId === "stickSpear" ? 0.5 : 0.75) : one.itemId === "bolt" ? 0.14 : 0.28;
         if (!flat) geometry.rotateX(1.05);
         geometry.rotateY(i * 2.4 + one.x);
         return geometry.translate(one.x - mid.x, one.y - mid.y + (flat ? 0.07 : length), one.z - mid.z);

@@ -15,7 +15,7 @@ export const ROCKS = { each: 10, turns: 10 } as const;
 /** Tyle numerów mają na zmianę, a nowa wyrasta do `late` dni później, niż mówi `regrowDays`. */
 export const SPROUTS = { ids: 1_800, late: 3 } as const;
 /** Najwięcej kokosów z jednego heksu naraz. Każdy dojrzewa co `days` dni, spada między `falls` a dniem po nich, a brązowy jest na `ripe` dni przed spadnięciem. */
-export const NUTS = { most: 10, days: 7, falls: [5, 8], ripe: 2 } as const;
+export const NUTS = { most: 11, usual: 8, days: 7, falls: [5, 8], ripe: 2 } as const;
 
 /** Dzień, w którym zawiązuje się kolejny kokos z tego miejsca na liście. */
 const budding = (slot: number, turn: number) => 1 + (turn - 1) * NUTS.days - (slot % NUTS.days);

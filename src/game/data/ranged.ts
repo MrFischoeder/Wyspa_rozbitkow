@@ -35,12 +35,17 @@ export const shooters: Partial<Record<ItemId, Shooter>> = {
   bow: { ammo: "arrow", power: 44, speed: 38, gravity: 7, pull: 0.9, load: 0.5, stamina: 7, wear: 2, straight: 34, aim: 55, uses: 4, best: { ammo: "obsidianArrow", power: 66, uses: 8 } },
   crossbow: { ammo: "bolt", power: 72, speed: 50, gravity: 5, pull: 0, load: 2.6, stamina: 4, wear: 1.5, straight: 50, aim: 70, uses: 5 },
   spear: { ammo: "spear", power: 46, speed: 25, gravity: 9.8, pull: 0.6, load: 0.8, stamina: 12, straight: 18, aim: 30 },
+  stickSpear: { ammo: "stickSpear", power: 27, speed: 22, gravity: 9.8, pull: 0.5, load: 0.7, stamina: 9, straight: 12, aim: 22 },
+  bambooSpear: { ammo: "bambooSpear", power: 35, speed: 24, gravity: 9.8, pull: 0.6, load: 0.8, stamina: 11, straight: 16, aim: 27 },
   harpoon: { ammo: "harpoon", power: 58, speed: 20, gravity: 8, pull: 0.6, load: 1.4, stamina: 12, straight: 14, aim: 14, rope: 14, water: true },
   speargun: { ammo: "speargun", power: 85, speed: 27, gravity: 5, pull: 0, load: 2.4, stamina: 4, straight: 22, aim: 22, rope: 22, water: true },
   stone: { ammo: "stone", power: 14, speed: 25, gravity: 9.8, pull: 0.4, load: 0.6, stamina: 4, straight: 14, aim: 24 },
   stick: { ammo: "stick", power: 8, speed: 20, gravity: 9.8, pull: 0.4, load: 0.6, stamina: 3, straight: 9, aim: 16 },
   torch: { ammo: "torch", power: 16, speed: 17, gravity: 9.8, pull: 0.4, load: 0.8, stamina: 4, straight: 7, aim: 13, fire: true },
 };
+
+/** Włócznie, które rzucone z pokładu wracają na lince. */
+export const spears: ReadonlySet<ItemId> = new Set(["spear", "stickSpear", "bambooSpear"]);
 
 export const SHOOTING = {
   /** Część siły i prędkości przy samym dotknięciu przycisku. */

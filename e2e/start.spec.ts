@@ -348,8 +348,9 @@ test("narzędzia, obóz i powrót do zapisanej gry", async ({ page }, info) => {
 
   await page.locator("#bag-open").click();
   await shot("ekwipunek");
-  await page.locator(".row", { hasText: "Muszla" }).getByRole("button").click();
-  await page.locator(".row", { hasText: "Muszla" }).getByRole("button", { name: "Na pewno?" }).click();
+  await page.locator("[data-key=pick-shell]").click();
+  await page.locator(".picked").getByRole("button", { name: "Wyrzuć" }).click();
+  await page.locator(".picked").getByRole("button", { name: "Na pewno?" }).click();
   await carries(page, "shell", 0);
   await page.getByRole("button", { name: "Zamknij" }).click();
 
@@ -1810,6 +1811,7 @@ test("metalowa siekiera z kuźni", async ({ page }, info) => {
   await carries(page, "axe", undefined, 45_000);
   if (!(await panel.isVisible())) await page.locator("#bag-open").click();
   await page.locator("#tab-bag").click();
+  await page.locator("[data-key=hold-axe]").click();
   await expect(panel).toContainText("Siekiera · stan 300, mocne ostrze");
   await page.screenshot({ path: `test-results/kuznia-${info.project.name}.png` });
   expect(errors).toEqual([]);
@@ -1902,6 +1904,7 @@ test("beczka: przelewanie paliwa i picie wody", async ({ page }) => {
   const near = (dx: number) => ({ zone: 0, x: slipway.x + dx, z: slipway.z + 1.4, turn: 0 });
   await resume(page, { position: slipway, thirst: 30, inventory: [{ id: "fuel", quantity: 2 }], stores: [{ kind: "metalBarrel", items: [], ...near(0) }, { kind: "woodBarrel", items: [{ id: "water", quantity: 9 }], ...near(1.6) }] });
   await page.getByRole("button", { name: /Plecak/ }).first().click();
+  await page.locator("[data-key=mode-move]").click();
   await page.locator("[data-key=box-store0]").click();
   await page.locator("[data-key=in-fuel-0]").click();
   await expect(page.locator("[data-key=box-store0]")).toContainText("2/12");
@@ -2328,6 +2331,7 @@ test("osada: przywitanie, dar i zakaz budowania", async ({ page }, info) => {
   await action.click();
   await expect(page.locator("body")).toContainText("Schowaj ją");
   await page.getByRole("button", { name: /Plecak/ }).first().click();
+  await page.locator("[data-key=hold-spear]").click();
   await page.locator("[data-key=hold-none]").click();
   await page.locator("#panel-close").click();
   await action.click();

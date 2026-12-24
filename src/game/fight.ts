@@ -2,7 +2,7 @@ import { carcassOf } from "./data/carcasses";
 import { layDown } from "./shooting";
 import { bite, heldTool } from "./upkeep";
 import { randomInt, armor, bagRoom, chance, damage, put, removeItem, useTool, type TurnResult } from "./effects";
-import { creatures, FIGHT, FIST, type CreatureId } from "./data/creatures";
+import { creatures, FIGHT, FIST, lifeOf, type CreatureId } from "./data/creatures";
 import { items, type ItemId } from "./data/items";
 import { shooterFor, shooters, SHOOTING } from "./data/ranged";
 import { placeKey, type GameState } from "./state";
@@ -15,10 +15,10 @@ const keyOf = (state: GameState, { zone }: Beast) => (state.site !== null || sta
 /** Ile zdrowia straciło już to stworzenie. */
 export const hurtOf = (state: GameState, beast: Beast) => state.hunted[keyOf(state, beast)]?.find(({ id }) => id === beast.id)?.hurt ?? 0;
 /** Zdrowie stworzenia w procentach. */
-export const vigor = (state: GameState, beast: Beast) => { const { threat } = creatures[beast.kind]; return threat ? Math.max(0, Math.ceil((1 - hurtOf(state, beast) / threat.health) * 100)) : 100; };
+export const vigor = (state: GameState, beast: Beast) => { const life = lifeOf(beast.kind); return life ? Math.max(0, Math.ceil((1 - hurtOf(state, beast) / life.health) * 100)) : 100; };
 /** Numery pokonanych stworzeń, które jeszcze nie wróciły w miejsce o tym kluczu. */
 export const slainAt = (state: GameState, key: number, kindOf: (id: number) => CreatureId | undefined) =>
-  (state.hunted[key] ?? []).filter(({ id, hurt }) => hurt >= (creatures[kindOf(id) ?? "crab"].threat?.health ?? Infinity)).map(({ id }) => id);
+  (state.hunted[key] ?? []).filter(({ id, hurt }) => { const kind = kindOf(id); return hurt >= ((kind && lifeOf(kind)?.health) ?? Infinity); }).map(({ id }) => id);
 
 /** Dzień, który nigdy nie przyjdzie. */
 export const NEVER = 1_000_000;
@@ -39,7 +39,7 @@ export const dodge = (state: GameState): TurnResult => takeTurn(state, { stamina
 
 /** Zadaje ranę i rozlicza śmierć stworzenia. Fałsz oznacza, że nie ma już kogo ranić. */
 export function wound(turn: TurnResult, beast: Beast, strength: number): boolean {
-  const next = turn.state, { threat } = creatures[beast.kind];
+  const next = turn.state, threat = lifeOf(beast.kind);
   if (!threat || hurtOf(next, beast) >= threat.health) return false;
   const list = (next.hunted[keyOf(next, beast)] ??= []), known = list.find(({ id }) => id === beast.id), one = known ?? { id: beast.id, hurt: 0, day: 0 };
   if (!known) list.push(one);
@@ -64,8 +64,9 @@ export function wound(turn: TurnResult, beast: Beast, strength: number): boolean
 
 /** Gracz uderza tym, co trzyma, albo pięścią. Rany groźnych stworzeń goją się do rana, a pokonane na lądzie wracają po kilku dniach. */
 export function hitCreature(state: GameState, beast: Beast, { heavy = false, ambush = false, shot }: Blow = {}): TurnResult {
-  const { threat } = creatures[beast.kind];
-  return takeTurn(state, shot ? { underwater: true } : { work: FIGHT.work, stamina: heavy ? FIGHT.heavyStamina : FIGHT.stamina, underwater: true }, (turn) => {
+  // Zmęczony też się broni, tylko słabiej. Mocny cios wymaga sił.
+  const threat = lifeOf(beast.kind), weary = !shot && !heavy && state.stamina < FIGHT.stamina;
+  return takeTurn(state, shot ? { underwater: true } : { work: FIGHT.work, stamina: heavy ? FIGHT.heavyStamina : weary ? 0 : FIGHT.stamina, underwater: true }, (turn) => {
     if (state.carrying && !shot) return "handsFull";
     if (creatures[beast.kind].child) return "alreadyGathered";
     if (creatures[beast.kind].folk) {
@@ -74,7 +75,7 @@ export function hitCreature(state: GameState, beast: Beast, { heavy = false, amb
       if (!threat) return;
     }
     if (!threat || hurtOf(state, beast) >= threat.health) return "alreadyGathered";
-    const next = turn.state, weapon = next.hand, power = shot ? (shot.with ? shooterFor(shot.with)!.shooter : shooters[shot.by]!).power * shot.pull * (ambush ? SHOOTING.ambush : 1) : ((weapon && items[weapon].strike) || FIST) * bite(heldTool(next)?.condition ?? 100) * (heavy ? FIGHT.heavy : 1) * (ambush ? FIGHT.ambush : 1);
+    const next = turn.state, weapon = next.hand, power = shot ? (shot.with ? shooterFor(shot.with)!.shooter : shooters[shot.by]!).power * shot.pull * (ambush ? SHOOTING.ambush : 1) : ((weapon && items[weapon].strike) || FIST) * (weary ? FIGHT.weary : 1) * bite(heldTool(next)?.condition ?? 100) * (heavy ? FIGHT.heavy : 1) * (ambush ? FIGHT.ambush : 1);
     if (!shot && weapon && items[weapon].strike && items[weapon].stack === 1) useTool(turn, weapon, heavy ? 2 : 1);
     // Kruche ostrze z muszli starcza na jeden cios.
     if (!shot && weapon === "shellBlade" && removeItem(turn, weapon, 1)) turn.events.push({ type: "toolBroke", itemId: weapon });

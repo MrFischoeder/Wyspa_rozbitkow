@@ -349,9 +349,22 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
     add(kind, p, 1, 0);
     break;
   }
+  // Sztorm, który rozbił statek, postrącał też kokosy, więc pierwsze dni są łatwiejsze. Te już nie wracają.
+  if (ship) {
+    const palms = items.filter(({ kind }) => kind === "palm").map((palm) => ({ palm, away: Math.hypot(palm.x - ship.x, palm.z - ship.z) })).filter(({ away }) => away > 9).sort((a, b) => a.away - b.away);
+    let left = WINDFALL;
+    for (let i = 0; i < palms.length && left > 0; i += 2) {
+      const { palm } = palms[i]!, angle = rng() * Math.PI * 2, p = { x: palm.x + Math.sin(angle) * (palm.radius + 1.5), z: palm.z + Math.cos(angle) * (palm.radius + 1.5) };
+      if (!dry(p) || near(p, 1.4).length) continue;
+      add("coconut", p, 1.4, 0);
+      left--;
+    }
+  }
   return items;
 }
 
+/** Tyle kokosów leży na początku gry pod palmami przy statku. */
+const WINDFALL = 10;
 /** Ile kęp aloesu i guako jest na heksie. */
 const HERBS: Partial<Record<BiomeId, readonly ["aloePlant" | "guacoPlant", number]>> = { beach: ["aloePlant", 4], savanna: ["aloePlant", 4], hills: ["aloePlant", 4], jungle: ["guacoPlant", 5], swamp: ["guacoPlant", 4] };
 /** Ile kęp agawy jest na heksie. */

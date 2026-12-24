@@ -125,12 +125,25 @@ export function createCairn(): BufferGeometry {
 }
 
 
+/** Gruby, lekko krzywy kij z jasnym, zastruganym końcem. Środek w zerze, a ostrze w stronę dodatniego z. */
+export const createStickSpear = (): BufferGeometry => merge([
+  part(new CylinderGeometry(0.03, 0.034, 0.9, 6), palette.trunkDark, { at: [0, 0, -0.42], rotate: [Math.PI / 2 - 0.02, 0, 0] }), part(new CylinderGeometry(0.026, 0.03, 0.62, 6), palette.trunk, { at: [0, 0.004, 0.32], rotate: [Math.PI / 2 + 0.03, 0, 0] }),
+  part(new ConeGeometry(0.027, 0.3, 6), palette.plankLight, { at: [0, -0.004, 0.77], rotate: [Math.PI / 2, 0, 0] }), part(new ConeGeometry(0.014, 0.09, 4), palette.trunkDark, { at: [0.035, 0, -0.2], rotate: [0, 0, -1.2] }),
+]);
+/** Bambus z kolankami, ścięty na ukos i przewiązany sznurkiem w miejscu chwytu. */
+export const createBambooSpear = (): BufferGeometry => merge([
+  part(new CylinderGeometry(0.03, 0.034, 2, 7), palette.bamboo, { at: [0, 0, -0.1], rotate: [Math.PI / 2, 0, 0] }), ...[-0.85, -0.4, 0.1, 0.55].map((z) => part(new CylinderGeometry(0.039, 0.039, 0.035, 7), palette.plankLight, { at: [0, 0, z], rotate: [Math.PI / 2, 0, 0] })),
+  part(new ConeGeometry(0.031, 0.42, 7), palette.plankLight, { at: [0, 0, 1.11], rotate: [Math.PI / 2, 0, 0] }), part(new CylinderGeometry(0.041, 0.041, 0.2, 7), palette.thatch, { at: [0, 0, -0.2], rotate: [Math.PI / 2, 0, 0] }),
+]);
+
 /** Broń w ręce, w układzie ramienia: dłoń jest w punkcie [0, -0.62, 0], a góra przy wyciągniętej ręce to dodatnie z. */
 const weapons = {
   axe: createHatchet,
   fishingRod: createRod,
   castNet: createNetBundle,
   spear: () => meshy("spear", { at: [0, -0.64, -0.95], rotate: [Math.PI / 2, 0, 0], scale: [2, 2.45, 2] }),
+  stickSpear: () => createStickSpear().translate(0, -0.64, 0.05),
+  bambooSpear: () => createBambooSpear().translate(0, -0.64, 0.25),
   knife: () => meshy("knife", { at: [0, -0.64, 0.2], rotate: [0, Math.PI / 2, 0], scale: 0.56 }),
   sledge: () => createMallet(1.05),
   hammer: () => createMallet(),
@@ -194,7 +207,7 @@ function createString(mesh: (geometry: BufferGeometry) => Mesh) {
   };
 }
 /** Rzucana broń przy zamachu leży wzdłuż kierunku rzutu, a łuk i kusza patrzą na cel. */
-const thrown = new Set<string>(["spear", "harpoon", "stone", "stick", "torch"]);
+const thrown = new Set<string>(["spear", "stickSpear", "bambooSpear", "harpoon", "stone", "stick", "torch"]);
 type Weapon = keyof typeof weapons;
 /** Co postać trzyma tylko na czas pracy. */
 type Prop = Job | "fishingRod" | "castNet";
