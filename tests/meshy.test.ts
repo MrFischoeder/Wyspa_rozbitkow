@@ -1,9 +1,13 @@
 import { expect, it } from "vitest";
 import { Vector3 } from "three";
+import { createAnimal } from "../src/models/animals";
+import { createBarracuda } from "../src/models/beasts";
+import { creatureModels } from "../src/models/creatures";
+import { createMoray, createReefFish } from "../src/models/sea";
 import { meshy, trianglesOf, type MeshyId } from "../src/models/meshy";
 import { meshyData } from "../src/models/meshyData";
 import { createFallenPalm, createFarPalm, createGrass, createSprig, createPalm, createBough, createJungleTree, createMahogany, createPalmLeaf, createVine } from "../src/models/plants";
-import { createBoulder, createFarRock, createFarSpire, createLump, createRock, createSpire, createStone } from "../src/models/objects";
+import { createBoulder, createFarRock, createFarSpire, createLump, createRock, createShell, createSpire, createStone } from "../src/models/objects";
 import { createCrawlingSnake, createHangingSnake, createSnake, SNAKE_HANGS } from "../src/models/snakes";
 import { worldOf } from "./world";
 import { createPerson } from "../src/models/people";
@@ -14,17 +18,19 @@ const ids = Object.keys(meshyData) as MeshyId[];
 
 it.each(ids)("%s: model z Meshy jest mały, pokolorowany i bez błędnych liczb", (id) => {
   const geometry = meshy(id), position = geometry.getAttribute("position"), color = geometry.getAttribute("color");
-  expect(trianglesOf(id)).toBeLessThanOrEqual(id.endsWith("Body") ? 800 : 400);
-  expect(meshyData[id].length).toBeLessThan(id.endsWith("Body") ? 14_000 : 8000);
+  // Chaty i wrak widać z bliska po jednej sztuce, więc mogą być dokładniejsze.
+  const large = ["hutBody", "chiefHutBody", "shipwreckBody"].includes(id);
+  expect(trianglesOf(id)).toBeLessThanOrEqual(large ? 1400 : id.endsWith("Body") ? 800 : 400);
+  expect(meshyData[id].length).toBeLessThan(large ? 25_000 : id.endsWith("Body") ? 14_000 : 8000);
   expect(position.count).toBe(trianglesOf(id) * 3);
   expect(color.count).toBe(position.count);
   for (const attribute of [position, color, geometry.getAttribute("normal")]) expect([...attribute.array].every(Number.isFinite)).toBe(true);
   geometry.computeBoundingBox();
   const size = geometry.boundingBox!.getSize(new Vector3());
-  // Jeden wybrany wymiar ma długość 1, a pozostałe są podobne albo mniejsze. Ludzie i ich włócznia są od razu w metrach.
+  // Jeden wybrany wymiar ma długość 1, a pozostałe są podobne albo mniejsze. Ludzie, zwierzęta i chaty są od razu w metrach.
   const longest = Math.max(size.x, size.y, size.z);
   expect(longest).toBeGreaterThan(0.95);
-  expect(longest).toBeLessThan(id.endsWith("Body") || id === "longSpear" ? 2.35 : 1.2);
+  expect(longest).toBeLessThan(large ? 9.1 : id.endsWith("Body") || id === "longSpear" ? 4.3 : 1.2);
 });
 it("palmy mieszczą się w budżecie, a pień kończy się tam, gdzie wiszą kokosy", () => {
   const triangles = (one: ReturnType<typeof createPalm>) => one.getAttribute("position").count / 3;
@@ -81,6 +87,24 @@ it("węże są lekkie, a wiszące zwisają na wysokości twarzy z prawdziwych dr
   const items = worldOf(7).itemsOf(1), hung = items.filter((o) => o.kind === "treeSnake");
   expect(hung.length).toBeGreaterThan(5);
   for (const one of hung) expect(items.some((o) => o.kind === "tree" && Math.hypot(o.x - one.x, o.z - one.z) < 2.6)).toBe(true);
+});
+
+it("potwory i zwierzęta z Meshy stoją na ziemi, patrzą w stronę +z, mają się czym ruszać i mieszczą się w limicie", () => {
+  const limits = { wildBoar: 500, jaguar: 800, crocodile: 500, monitor: 500, bat: 300, giantSpider: 650, crab: 450, turtle: 420, skeleton: 860, zombie: 860, mummy: 860, reefShark: 420, manta: 300, seaTurtle: 420 } as const;
+  for (const [kind, most] of Object.entries(limits)) {
+    const beast = creatureModels[kind as keyof typeof limits](), limb = beast.getAttribute("limb"), count = beast.getAttribute("position").count;
+    expect(count / 3, kind).toBeLessThanOrEqual(most);
+    expect(limb.count, kind).toBe(count);
+    expect(beast.getAttribute("glow").count, kind).toBe(count);
+    expect([...beast.getAttribute("position").array, ...limb.array].every(Number.isFinite), kind).toBe(true);
+    beast.computeBoundingBox();
+    if (!["reefShark", "manta", "seaTurtle", "bat"].includes(kind)) expect(Math.abs(beast.boundingBox!.min.y), kind).toBeLessThan(0.06);
+    const swings = [...Array(limb.count).keys()].map((i) => limb.getZ(i));
+    // Rekin płynie całym ciałem, więc nie macha niczym osobno.
+    if (kind !== "reefShark") { expect(Math.max(...swings), kind).toBeGreaterThan(0.3); expect(Math.min(...swings), kind).toBeLessThan(-0.3); }
+  }
+  for (const id of ["boar", "panther"] as const) expect(createAnimal(id).body.getAttribute("position").count / 3).toBeLessThanOrEqual(500);
+  for (const [model, most] of [[createShell(), 80], [createReefFish(0xffffff), 60], [createBarracuda(), 320], [createMoray(), 440]] as const) expect(model.getAttribute("position").count / 3).toBeLessThanOrEqual(most);
 });
 
 it("ludzie mają opuszczone ręce, twarz i broń, a przy chodzeniu ruszają się im ręce i nogi", () => {

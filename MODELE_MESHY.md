@@ -68,6 +68,13 @@ Paski i łuski giną przy upraszczaniu siatki. Dlatego według projektu z Meshy 
 
 Postać rozbitka to jedyny model na szkielecie i z teksturą. Jego limity są w `SKIN` w `src/models/skin.ts`.
 
+## Zwierzęta i potwory
+
+- Projekt pokazuje zwierzę z boku, z rozstawionymi nogami, a potwora jak człowieka, z rozłożonymi rękami i bez broni.
+- W grze przód jest po stronie +z, więc w `modele.json` ustaw `turn`. Nogi, skrzydła i płetwy rusza kod (`src/models/beasts.ts`): każdy róg dostaje własną siłę ruchu, bez szkieletu.
+- Oczy, cętki i inne drobiazgi giną przy upraszczaniu. Dokłada je kod w miejscu znalezionym na powierzchni (`sideAt` i `frontAt` w `src/models/surface.ts`).
+- Jeden model może służyć dwóm gatunkom: pantera to jaguar w czerni, a żółw lądowy to pomniejszony morski.
+
 ## 5. Limity
 
 | Rzecz | Najwięcej trójkątów |
@@ -81,6 +88,13 @@ Postać rozbitka to jedyny model na szkielecie i z teksturą. Jego limity są w 
 | Palma z bliska | 260 |
 | Człowiek (bez broni) | 800 |
 | Kunsztowna włócznia | 130 |
+| Muszla | 80 |
+| Rybka z rafy (z kodu) | 60 |
+| Nietoperz, manta | 300 |
+| Zwierzę lądowe i morskie | 500 |
+| Jaguar razem z cętkami | 800 |
+| Pająk olbrzym | 650 |
+| Szkielet, zombi, mumia (z bronią) | 860 |
 | Drzewo widziane z daleka | 20, a na horyzoncie 12 |
 
 - Cała scena: do 150 tys. trójkątów i 100 draw calls na każdym heksie. Mierz po każdej zmianie, bo rzeczy na horyzoncie są tysiące i nawet kilka trójkątów więcej robi dużą różnicę.

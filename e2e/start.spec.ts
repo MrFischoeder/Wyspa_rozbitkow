@@ -1604,7 +1604,7 @@ test("metalowa siekiera z kuźni", async ({ page }, info) => {
   await carries(page, "axe", undefined, 45_000);
   if (!(await panel.isVisible())) await page.locator("#bag-open").click();
   await page.locator("#tab-bag").click();
-  await expect(panel).toContainText("Siekiera · stan 300, metal");
+  await expect(panel).toContainText("Siekiera · stan 300, mocne ostrze");
   await page.screenshot({ path: `test-results/kuznia-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });

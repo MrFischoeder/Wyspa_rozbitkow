@@ -1,7 +1,8 @@
 import { AdditiveBlending, BoxGeometry, BufferAttribute, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry } from "three";
 import { createRng } from "../game/rng";
 import { merge, part } from "../models/mesh";
-import { createBarracuda, createMoray, createJellyfish, createReefFish, createShark } from "../models/sea";
+import { createBarracuda, createShark } from "../models/beasts";
+import { createMoray, createJellyfish, createReefFish } from "../models/sea";
 import { smoothstep } from "./noise";
 import { palette } from "./palette";
 import { whereIs, type Box, type Point3, type Underwater } from "./underwater";

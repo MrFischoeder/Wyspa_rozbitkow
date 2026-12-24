@@ -4,6 +4,7 @@ python3 -I tools/meshy/bake.py lista.json katalog_z_glb katalog_meshoptimizer sr
 Lista to {nazwa: {"file": plik bez .glb, "triangles": ile najwyżej, "turn": [x, y, z] w stopniach, "size": [oś, długość], "base": "bottom" | "start" | "center", "tint": [mnożnik rgb]}}.
 Pozycje mają 12 bitów dokładności, a kolor po trzy bajty, więc jedna rzecz to 1-4 KB."""
 import base64, io, json, math, struct, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -92,5 +93,7 @@ def bake(name, spec, folder, lib):
 
 
 specs, folder, lib, target = json.loads(Path(sys.argv[1]).read_text()), Path(sys.argv[2]), Path(sys.argv[3]).resolve(), Path(sys.argv[4])
-lines = "".join(f'  {name}: "{bake(name, spec, folder, lib)}",\n' for name, spec in specs.items())
+with ThreadPoolExecutor(4) as pool:
+    baked = dict(zip(specs, pool.map(lambda one: bake(*one, folder, lib), specs.items())))
+lines = "".join(f'  {name}: "{data}",\n' for name, data in baked.items())
 target.write_text(f"// Plik z tools/meshy/bake.py. Nie poprawiaj go ręcznie: zmień tools/meshy/modele.json i uruchom narzędzie.\n\nexport const meshyData = {{\n{lines}}};\n")

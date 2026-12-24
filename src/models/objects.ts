@@ -52,11 +52,9 @@ export function createStone({ kind = 0 }: { kind?: 0 | 1 } = {}): BufferGeometry
   return meshy(kind ? "stoneB" : "stoneA", { at: [0, -0.02, 0], scale: kind ? [0.46, 0.32, 0.4] : [0.56, 0.4, 0.62] });
 }
 
+/** Wielka różowa muszla leżąca otworem do góry. */
 export function createShell(): BufferGeometry {
-  return merge([
-    part(new ConeGeometry(0.17, 0.3, 6), palette.shell, { at: [0, 0.12, 0], rotate: [1.25, 0, 0] }),
-    part(new ConeGeometry(0.1, 0.2, 6), palette.foam, { at: [0, 0.13, -0.12], rotate: [-1.4, 0, 0] }),
-  ]);
+  return meshy("shellBody", { at: [0, 0.12, 0], rotate: [-1.05, -0.75, 0], scale: 0.38 });
 }
 
 /** Otwarty małż: dwie karbowane muszle, jasne wnętrze i perła. */

@@ -1,4 +1,5 @@
 import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry, SphereGeometry } from "three";
+import { createEel } from "./beasts";
 import { palette } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
 
@@ -87,18 +88,6 @@ export const createOctopus = (): BufferGeometry => merge([
   ...Array.from({ length: 8 }, (_, i) => { const a = i * 0.785 + 0.39; return [part(new ConeGeometry(0.085, 0.5, 5), palette.octopus, { at: [Math.sin(a) * 0.36, 0.09, Math.cos(a) * 0.36], rotate: [Math.PI / 2, 0, -a] }), part(new ConeGeometry(0.045, 0.32, 4), palette.octopusLight, { at: [Math.sin(a + 0.3) * 0.62, 0.06, Math.cos(a + 0.3) * 0.62], rotate: [Math.PI / 2, 0, -a - 0.9] })]; }).flat(),
 ]);
 
-/** Pysk jest po stronie dodatniej osi z, tak jak przód postaci. */
-export const createShark = (): BufferGeometry => merge([
-  part(new OctahedronGeometry(0.55, 1), palette.shark, { scale: [0.8, 0.85, 2.9] }),
-  part(new OctahedronGeometry(0.5, 1), palette.sharkBelly, { at: [0, -0.12, 0.12], scale: [0.76, 0.75, 2.6] }),
-  part(new ConeGeometry(0.34, 0.75, 3), palette.shark, { at: [0, 0.62, -0.05], rotate: [-0.45, 0, 0], scale: [0.22, 1, 1] }),
-  ...[-1, 1].map((side) => part(new ConeGeometry(0.3, 1, 3), palette.shark, { at: [side * 0.68, -0.18, 0.25], rotate: [-0.35, 0, side * -1.95], scale: [1, 1, 0.2] })),
-  part(new ConeGeometry(0.3, 1, 3), palette.shark, { at: [0, 0.42, -1.75], rotate: [-0.7, 0, 0], scale: [0.18, 1, 1] }),
-  part(new ConeGeometry(0.24, 0.7, 3), palette.shark, { at: [0, -0.28, -1.68], rotate: [-2.3, 0, 0], scale: [0.18, 1, 1] }),
-  ...[-1, 1].map((side) => part(new IcosahedronGeometry(0.06, 0), palette.rubber, { at: [side * 0.3, 0.12, 1.02] })),
-  part(new BoxGeometry(0.36, 0.05, 0.16), palette.rubber, { at: [0, -0.24, 1.04] }),
-]);
-
 /** Duża, plamista ryba, która stoi przy dnie. */
 export const createGrouper = (): BufferGeometry => merge([
   part(new OctahedronGeometry(0.34, 1), palette.grouper, { at: [0, 0.55, 0], scale: [0.62, 0.95, 1.6] }),
@@ -108,20 +97,10 @@ export const createGrouper = (): BufferGeometry => merge([
   ...[-1, 1].flatMap((side) => [part(new IcosahedronGeometry(0.045, 0), palette.foam, { at: [side * 0.17, 0.63, 0.34] }), part(new ConeGeometry(0.12, 0.26, 3), palette.grouperLight, { at: [side * 0.26, 0.46, 0.08], rotate: [-1.1, 0, side * -0.9], scale: [0.3, 1, 1] })]),
 ]);
 
-/** Długa, srebrna i zębata. */
-export const createBarracuda = (): BufferGeometry => merge([
-  part(new OctahedronGeometry(0.2, 1), palette.barracuda, { scale: [0.6, 0.85, 4.2] }), part(new OctahedronGeometry(0.17, 1), palette.barracudaDark, { at: [0, 0.05, -0.05], scale: [0.55, 0.8, 4.2] }),
-  part(new ConeGeometry(0.09, 0.42, 5), palette.barracuda, { at: [0, -0.02, 0.92], rotate: [Math.PI / 2, 0, 0] }), part(new BoxGeometry(0.1, 0.03, 0.3), palette.tusk, { at: [0, -0.05, 0.86] }),
-  ...[-1, 1].flatMap((side) => [part(new IcosahedronGeometry(0.035, 0), palette.nightEyes, { at: [side * 0.09, 0.05, 0.68] }), part(new ConeGeometry(0.13, 0.4, 3), palette.barracudaDark, { at: [0, side * 0.16, -0.95], rotate: [side > 0 ? -0.8 : -2.3, 0, 0], scale: [0.18, 1, 1] })]),
-  ...[0.1, -0.5].map((z) => part(new ConeGeometry(0.1, 0.24, 3), palette.barracudaDark, { at: [0, 0.2, z], rotate: [-0.5, 0, 0], scale: [0.18, 1, 1] })),
-]);
-
-/** Murena wychylona z nory: wygięta szyja i otwarta paszcza. */
+/** Murena wychylona ukośnie z nory w skale. */
 export const createMoray = (): BufferGeometry => merge([
-  part(roughen(new IcosahedronGeometry(0.62, 1), 0.16, 9), palette.rockDark, { at: [0, 0.12, -0.45], scale: [1.2, 0.75, 0.9] }), part(new CylinderGeometry(0.2, 0.2, 0.08, 7), palette.darkness, { at: [0, 0.42, 0.05], rotate: [1, 0, 0] }),
-  ...[[0.42, 0.05, 0.9], [0.68, 0.24, 0.5], [0.86, 0.5, 1.1]].map(([y, z, tilt], i) => part(new CylinderGeometry(0.13 - i * 0.008, 0.14 - i * 0.008, 0.42, 7), palette.moray, { at: [0, y!, z!], rotate: [tilt!, 0, 0] })),
-  part(new IcosahedronGeometry(0.17, 1), palette.moray, { at: [0, 0.96, 0.74], scale: [0.8, 0.85, 1.1] }), part(new BoxGeometry(0.16, 0.06, 0.34), palette.moray, { at: [0, 1.02, 0.96], rotate: [-0.3, 0, 0] }), part(new BoxGeometry(0.15, 0.05, 0.3), palette.moray, { at: [0, 0.86, 0.92], rotate: [0.35, 0, 0] }),
-  ...[-1, 1].flatMap((side) => [part(new IcosahedronGeometry(0.035, 0), palette.foam, { at: [side * 0.12, 1.04, 0.82] }), part(new ConeGeometry(0.018, 0.09, 4), palette.tusk, { at: [side * 0.05, 0.97, 1.07], rotate: [Math.PI, 0, 0] }), part(new IcosahedronGeometry(0.05, 0), palette.moraySpot, { at: [side * 0.11, 0.7, 0.3] }), part(new IcosahedronGeometry(0.045, 0), palette.moraySpot, { at: [side * 0.1, 0.52, 0.16] })]),
+  part(roughen(new IcosahedronGeometry(0.62, 1), 0.16, 9), palette.rockDark, { at: [0, 0.12, -0.45], scale: [1.2, 0.75, 0.9] }), part(new CylinderGeometry(0.24, 0.24, 0.08, 7), palette.darkness, { at: [0, 0.42, 0.02], rotate: [1, 0, 0] }),
+  createEel().rotateX(-0.62).translate(0, 0.62, 0.28),
 ]);
 
 export const createJellyfish = (): BufferGeometry => merge([
@@ -130,9 +109,13 @@ export const createJellyfish = (): BufferGeometry => merge([
   ...Array.from({ length: 7 }, (_, i) => part(new ConeGeometry(0.045, 0.85 + (i % 3) * 0.28, 3), i % 2 ? palette.jelly : palette.jellyLight, { at: [Math.cos(i * 0.9) * 0.26, -0.42 - (i % 3) * 0.12, Math.sin(i * 0.9) * 0.26], rotate: [Math.PI, 0, 0] })),
 ]);
 
+/** Rybka z rafy według projektu: wysokie, płaskie ciało z ciemnym pasem i żółtymi płetwami. Tak cienką rzecz ładniej zrobić z kodu. */
 export const createReefFish = (color: number): BufferGeometry => merge([
-  part(new OctahedronGeometry(0.2), color, { scale: [0.4, 0.8, 1.5] }),
-  part(new ConeGeometry(0.14, 0.2, 3), color, { at: [0, 0, -0.34], rotate: [Math.PI / 2, 0, 0], scale: [0.3, 1, 1] }),
+  // Kolejne odcinki ciała od pyska: położenie, długość, wysokość z przodu i z tyłu.
+  ...([[0.31, 0.1, 0.03, 0.13, palette.mango], [0.235, 0.05, 0.13, 0.18, palette.darkness], [0.13, 0.16, 0.18, 0.25, color], [-0.02, 0.14, 0.25, 0.22, color], [-0.15, 0.12, 0.22, 0.06, palette.mango]] as const)
+    .map(([z, length, front, back, tone]) => part(new CylinderGeometry(front, back, length, 4, 1, true), tone, { rotate: [Math.PI / 2, 0, 0], at: [0, 0, z], scale: [0.36, 1, 1] })),
+  part(new ConeGeometry(0.15, 0.2, 3), palette.mango, { at: [0, 0, -0.27], rotate: [Math.PI / 2, 0, 0], scale: [0.2, 1, 1] }),
+  ...[-1, 1].map((side) => part(new ConeGeometry(0.12, 0.24, 3), palette.mango, { at: [0, side * 0.24, -0.07], rotate: [side > 0 ? -1 : -2.1, 0, 0], scale: [0.2, 1, 1] })),
 ]);
 
 /** Złamany maszt z resztką żagla, widoczny z daleka na morzu. */
