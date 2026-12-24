@@ -131,7 +131,7 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
         return begin(one, `${action}: ${name}`, work, job, item, () => (present() ? gather(now(), isle.node(item, here())) : { state: now(), events: [{ type: "actionRejected", reason: "alreadyGathered" }] }));
       }
       case "craft": {
-        const { recipe, turn } = wish, { result } = recipes[recipe], way = { x: Math.sin(turn), z: Math.cos(turn) };
+        const { recipe, turn, set } = wish, { result } = recipes[recipe], way = { x: Math.sin(turn), z: Math.cos(turn) };
         if (!isTogether(recipe)) return;
         const radius = result.kind === "building" ? footprints[result.id] ?? 1 : 0;
         const place = () => {
@@ -141,7 +141,7 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
         };
         const at = place();
         if (at === null) return void one.send?.({ t: "cramped" });
-        return begin(one, result.kind === "item" ? "Pracujesz…" : "Budujesz…", planCraft(now(), recipe).work, result.kind === "item" ? null : "hammer", at ?? { x: here().x + way.x, z: here().z + way.z }, () => craft(now(), recipe, place() ?? undefined, 1, undefined, { ...here(), y: isle.walker.footing(here()) }));
+        return begin(one, result.kind === "item" ? "Pracujesz…" : "Budujesz…", planCraft(now(), recipe, 1, set).work, result.kind === "item" ? null : "hammer", at ?? { x: here().x + way.x, z: here().z + way.z }, () => craft(now(), recipe, place() ?? undefined, 1, set, { ...here(), y: isle.walker.footing(here()) }));
       }
       case "light": {
         const hearth = common().buildings[wish.index], source = fireSource(now());

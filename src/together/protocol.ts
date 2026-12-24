@@ -34,7 +34,7 @@ export const isOwn = (key: string): key is OwnKey => own.has(key);
 
 export type Wish =
   | { t: "gather"; id: number }
-  | { t: "craft"; recipe: RecipeId; turn: number }
+  | { t: "craft"; recipe: RecipeId; turn: number; /** Zestaw składników ułożony na siatce. */ set?: number }
   | { t: "light"; index: number }
   | { t: "feed"; index: number; log: Log }
   | { t: "eat" | "hold"; item: ItemId }
@@ -72,12 +72,12 @@ export function readWish(text: string): ToServer | null {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return null; }
   if (typeof raw !== "object" || raw === null) return null;
-  const { t, x, z, id, index, recipe, turn, log, item, amount, code, look, key, age, save } = raw as Record<string, unknown>;
+  const { t, x, z, id, index, recipe, turn, log, item, set, amount, code, look, key, age, save } = raw as Record<string, unknown>;
   switch (t) {
     case "join": return isLook(look) && (code === null || (typeof code === "string" && code.length <= 12)) && (key === null || (typeof key === "string" && key.length <= 64)) && (age === undefined || isNumber(age, 1e9)) && (save === undefined || (typeof save === "string" && save.length <= ROOM.save)) ? { t, code, look, key, ...(age !== undefined && { age }), ...(save !== undefined && { save }) } : null;
     case "at": return isNumber(x, 1e5) && isNumber(z, 1e5) ? { t, x, z } : null;
     case "gather": return isIndex(id) ? { t, id } : null;
-    case "craft": return isKeyOf(recipes, recipe) && isNumber(turn, 100) ? { t, recipe, turn } : null;
+    case "craft": return isKeyOf(recipes, recipe) && isNumber(turn, 100) && (set === undefined || (isIndex(set) && set <= (recipes[recipe].or?.length ?? 0))) ? { t, recipe, turn, ...(set !== undefined && { set }) } : null;
     case "light": case "pick": return isIndex(index) ? { t, index } : null;
     case "feed": return isIndex(index) && isKeyOf(items, log) && isLog(log) ? { t, index, log } : null;
     case "drop": return isKeyOf(items, item) && isIndex(amount) && amount > 0 && amount < 1000 ? { t, item, amount } : null;

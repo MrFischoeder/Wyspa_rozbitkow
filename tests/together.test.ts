@@ -216,7 +216,18 @@ describe("jedzenie dla większej liczby osób", () => {
 });
 
 it("wiadomości z telefonu są czytane bardzo dokładnie", () => {
-  for (const bad of ["", "[]", "null", '{"t":"at","x":"1","z":2}', '{"t":"at","x":1e9,"z":0}', '{"t":"gather","id":-1}', '{"t":"gather","id":1.5}', '{"t":"craft","recipe":"constructor","turn":0}', '{"t":"eat","item":"__proto__"}', '{"t":"feed","index":0,"log":"gold"}', '{"t":"join","look":"king","code":null,"key":null}', '{"t":"win"}']) expect(readWish(bad), bad).toBeNull();
+  for (const bad of ["", "[]", "null", '{"t":"at","x":"1","z":2}', '{"t":"at","x":1e9,"z":0}', '{"t":"gather","id":-1}', '{"t":"gather","id":1.5}', '{"t":"craft","recipe":"constructor","turn":0}', '{"t":"craft","recipe":"blade","turn":0,"set":9}', '{"t":"craft","recipe":"blade","turn":0,"set":-1}', '{"t":"eat","item":"__proto__"}', '{"t":"feed","index":0,"log":"gold"}', '{"t":"join","look":"king","code":null,"key":null}', '{"t":"win"}']) expect(readWish(bad), bad).toBeNull();
   expect(readWish('{"t":"at","x":1,"z":2,"admin":true}')).toEqual({ t: "at", x: 1, z: 2 });
   expect(tidyCode(" ab-c 2d9 ")).toBe("ABC2D");
+});
+
+it("rzecz ułożoną na siatce przez jedną osobę obie robią potem jednym przyciskiem", () => {
+  const { room } = island();
+  expect(readWish('{"t":"craft","recipe":"blade","turn":0,"set":0}')).toEqual({ t: "craft", recipe: "blade", turn: 0, set: 0 });
+  const saved = room.pack();
+  room.load({ ...saved, players: saved.players.map((one) => ({ ...one, own: { ...one.own, inventory: [{ id: "stone", quantity: 6 }] } })) });
+  room.wish(0, { t: "craft", recipe: "blade", turn: 0, set: 0 });
+  run(room, 30);
+  expect(room.view(0).inventory.some(({ id }) => id === "blade")).toBe(true);
+  for (const id of [0, 1]) expect(room.view(id).mastered).toContain("blade");
 });

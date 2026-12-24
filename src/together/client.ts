@@ -14,6 +14,7 @@ import { carve } from "../ui/carving";
 import { createControls } from "../ui/controls";
 import { goFullscreen } from "../ui/fullscreen";
 import { createHud, describe, timed } from "../ui/hud";
+import { make } from "../ui/grid";
 import { portraits } from "../ui/portraits";
 import { depthInZone } from "../world/field";
 import { createFieldView } from "../world/fieldView";
@@ -155,7 +156,19 @@ function play(first: ToPhone & { t: "room" }): void {
   void view.setLook(state.look ?? "bearded");
   view.populate(sea.items, []);
   const inFront = () => view.toWorld(0, -1);
-  const bag = createBag(element, (wish) => ask(wish), () => { const way = inFront(); return Math.atan2(way.x, way.z); });
+  const invite = () => {
+    const link = `${location.origin}${location.pathname}?wyspa=${first.code}`;
+    if (navigator.share) void navigator.share({ title: "Wyspa Rozbitków", text: `Dołącz do mojej wyspy. Kod: ${first.code}`, url: link }).catch(() => { /* Gracz zamknął okno wysyłania. */ });
+    else void navigator.clipboard?.writeText(link).then(() => hud.say("Link skopiowany. Wyślij go drugiej osobie."), () => hud.say(`Podaj drugiej osobie kod: ${first.code}`));
+  };
+  /** Zakładka „Wyspa”: kod, zaproszenie i kto tu jest. */
+  const isleTab = () => {
+    const people = [`${looks[state.look ?? "bearded"].name}: ty`, ...mates.map(({ look: who, away }) => `${looks[who].name}: ${away ? "brak połączenia" : "gra teraz"}`)], ask = make("button", "", "📜 Zaproś drugą osobę");
+    ask.id = "invite";
+    ask.addEventListener("click", invite);
+    return [make("h3", "", `Kod wyspy: ${first.code}`), ...(mates.length ? [] : [ask]), ...people.map((one) => make("p", "", one)), make("p", "lead", "Wyspę zapamiętują wasze telefony. Żeby wrócić, otwórz ten sam link i dotknij „Wróć na wyspę”.")];
+  };
+  const bag = createBag(element, (wish) => ask(wish), () => { const way = inFront(); return Math.atan2(way.x, way.z); }, isleTab);
   const ask = (wish: Wish) => send(wish);
 
   const showFinds = () => {
@@ -260,12 +273,6 @@ function play(first: ToPhone & { t: "room" }): void {
   window.addEventListener("keydown", (e) => { if (e.code.startsWith("Shift")) shift = true; if (e.code === "KeyE" && !e.repeat) act(); });
   window.addEventListener("keyup", (e) => { if (e.code.startsWith("Shift")) shift = false; });
   window.addEventListener("blur", () => { shift = false; });
-  const invite = element("invite");
-  invite.addEventListener("click", () => {
-    const link = `${location.origin}${location.pathname}?wyspa=${first.code}`;
-    if (navigator.share) void navigator.share({ title: "Wyspa Rozbitków", text: `Dołącz do mojej wyspy. Kod: ${first.code}`, url: link }).catch(() => { /* Gracz zamknął okno wysyłania. */ });
-    else void navigator.clipboard?.writeText(link).then(() => hud.say("Link skopiowany. Wyślij go drugiej osobie."), () => hud.say(`Podaj drugiej osobie kod: ${first.code}`));
-  });
   const resize = () => view.resize(window.innerWidth, window.innerHeight);
   resize();
   window.addEventListener("resize", resize);
@@ -276,6 +283,8 @@ function play(first: ToPhone & { t: "room" }): void {
   show();
   const debug = params.has("debug") || params.has("serwer");
   let last = performance.now(), told = 0, sent = { ...player }, winded = false;
+  /** Kod widać na ekranie tylko chwilę na początku. */
+  const codeUntil = last + 14_000;
   const loop = (now: number) => {
     const dt = Math.min(0.4, Math.max(0.001, (now - last) / 1000)), looked = controls.takeLook(), wish = controls.direction(), from = player;
     last = now;
@@ -288,8 +297,7 @@ function play(first: ToPhone & { t: "room" }): void {
     if (now - told > 1000 / ROOM.rate && Math.hypot(player.x - sent.x, player.z - sent.z) > 0.02) { told = now; sent = { ...player }; send({ t: "at", x: player.x, z: player.z }); }
     if (job) { job.time += dt; hud.setWork(job.text, Math.min(1, job.time / job.seconds)); hud.setAction({ verb: "Przerwij", detail: "" }); view.setTarget(null); } else lookAround();
     const mate = mates[0], away = mate ? Math.hypot(mate.x - player.x, mate.z - player.z) : 0;
-    invite.hidden = mate !== undefined;
-    hud.setNotice(document.body.dataset.link === "off" ? "📡 Brak połączenia. Łączę ponownie…" : !mate ? `Kod wyspy: ${first.code}` : mate.away ? `💤 ${looks[mate.look].name}: brak połączenia` : away > 25 ? `${looks[mate.look].name}: ${Math.round(away)} m ${sides[(Math.round(Math.atan2(mate.z - player.z, mate.x - player.x) / (Math.PI / 4)) + 8) % 8]}` : "");
+    hud.setNotice(document.body.dataset.link === "off" ? "📡 Brak połączenia. Łączę ponownie…" : !mate ? (now < codeUntil ? `Kod wyspy: ${first.code}. Zaproszenie jest w plecaku, w zakładce Wyspa.` : "") : mate.away ? `💤 ${looks[mate.look].name}: brak połączenia` : away > 25 ? `${looks[mate.look].name}: ${Math.round(away)} m ${sides[(Math.round(Math.atan2(mate.z - player.z, mate.x - player.x) / (Math.PI / 4)) + 8) % 8]}` : "");
     view.render(now / 1000, dt, player, Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)));
     hud.setClock(view.shownMinute());
     document.body.dataset.pos = `${player.x.toFixed(1)},${player.z.toFixed(1)}`;

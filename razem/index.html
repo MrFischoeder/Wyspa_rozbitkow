@@ -19,7 +19,7 @@
       <div id="breath" hidden><span id="breath-text"></span><i><b id="breath-bar"></b></i></div>
     </header>
     <button id="bag-open" type="button" hidden>🎒 Plecak <b id="bag-room"></b></button>
-    <div id="messages"><p id="notice" role="status"></p><button id="invite" type="button" hidden>📜 Zaproś drugą osobę</button><div id="log" aria-live="polite"></div></div>
+    <div id="messages"><p id="notice" role="status"></p><div id="log" aria-live="polite"></div></div>
     <div id="ailments" role="status" hidden></div>
     <button id="action" type="button" hidden><b id="action-verb"></b><span id="action-name"></span></button>
     <button id="run" type="button" aria-pressed="false" hidden>🏃 Biegnij</button>
@@ -28,6 +28,7 @@
         <nav role="tablist" aria-label="Zakładki">
           <button id="tab-bag" type="button" role="tab" aria-controls="panel-body">🎒 Plecak</button>
           <button id="tab-craft" type="button" role="tab" aria-controls="panel-body">📖 Zrób</button>
+          <button id="tab-isle" type="button" role="tab" aria-controls="panel-body">📜 Wyspa</button>
           <button id="panel-close" type="button" aria-label="Zamknij">✕</button>
         </nav>
         <div id="panel-body" role="tabpanel"></div>
