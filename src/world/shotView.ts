@@ -1,6 +1,7 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, Line, LineBasicMaterial, Mesh, MeshLambertMaterial, Vector3 } from "three";
 import type { ItemId } from "../game/data/items";
 import type { Dropped } from "../game/state";
+import { createCarcass } from "../models/carcass";
 import { merge, part } from "../models/mesh";
 import { meshy } from "../models/meshy";
 import { createPalmLeaf } from "../models/plants";
@@ -39,9 +40,14 @@ const rods = (count: number, length: number, thick: number, color: number) => Ar
 const lumps = (color: number, size: number, count = 3) => Array.from({ length: count }, (_, i) => part(new IcosahedronGeometry(size, 0), color, { at: [Math.sin(i * 2.1) * size * 1.1, size * 0.8, Math.cos(i * 2.1) * size * 1.1] }));
 /** Węzełek z płótna na wszystko, co nie ma własnego kształtu. */
 const sack = () => [part(new IcosahedronGeometry(0.24, 1), palette.sail, { at: [0, 0.2, 0], scale: [1, 0.85, 1] }), part(new ConeGeometry(0.1, 0.2, 6), palette.sail, { at: [0, 0.46, 0], rotate: [Math.PI, 0, 0] }), part(new CylinderGeometry(0.06, 0.06, 0.04, 6), palette.trunkDark, { at: [0, 0.38, 0] })];
+/** Skóra rozłożona na ziemi: płat i cztery łapy. */
+const pelt = (color: number) => [part(new BoxGeometry(0.6, 0.03, 0.85), color, { at: [0, 0.04, 0] }), ...[-1, 1].flatMap((x) => [-1, 1].map((z) => part(new BoxGeometry(0.26, 0.028, 0.15), color, { at: [x * 0.38, 0.035, z * 0.34], rotate: [0, x * z * 0.5, 0] })))];
 /** Rzeczy wyrzucone z plecaka, leżące na ziemi. */
 const laid: Partial<Record<ItemId, (quantity: number) => BufferGeometry[]>> = {
   trunk: () => [meshy("log", { at: [0, 0.2, 0], rotate: [0, Math.PI / 2, 0], scale: [TRUNK_LENGTH, 1.15, 1.15] })],
+  boarCarcass: () => [createCarcass("boarCarcass")], jaguarCarcass: () => [createCarcass("jaguarCarcass")], crocodileCarcass: () => [createCarcass("crocodileCarcass")], monitorCarcass: () => [createCarcass("monitorCarcass")],
+  bone: (n) => Array.from({ length: Math.min(n, 4) }, (_, i) => [part(new CylinderGeometry(0.022, 0.022, 0.42, 5), palette.bone, { at: [0, 0.05 + i * 0.035, 0], rotate: [Math.PI / 2, i * 1.1, 0] }), ...[-1, 1].map((end) => part(new IcosahedronGeometry(0.045, 0), palette.bone, { at: [Math.sin(i * 1.1) * end * 0.21, 0.05 + i * 0.035, Math.cos(i * 1.1) * end * 0.21] }))]).flat(),
+  rawHide: () => pelt(palette.rawHide), oldHide: () => pelt(palette.boneDark), scrapedHide: () => pelt(palette.rawHide), hide: () => pelt(palette.hide), yucca: () => rods(5, 0.9, 0.02, palette.yucca),
   leaf: (n) => Array.from({ length: Math.min(n, 4) }, (_, i) => createPalmLeaf([-0.5 + i * 0.07, 0.08 + i * 0.05, (i - 1.5) * 0.12], (i - 1.5) * 0.45)),
   axe: () => [meshy("axe", { at: [0, 0.09, -0.4], rotate: [Math.PI / 2, 0, 0], scale: 0.86 })], hammer: () => [meshy("hammer", { at: [0, 0.14, 0], scale: 0.62 })], sledge: () => [meshy("hammer", { at: [0, 0.2, 0], scale: 1.05 })],
   obsidianClub: () => [part(new BoxGeometry(0.13, 0.05, 1.1), palette.trunk, { at: [0, 0.06, 0] }), ...[0, 1, 2, 3].map((i) => part(new BoxGeometry(0.26, 0.025, 0.14), i % 2 ? palette.obsidianLight : palette.obsidian, { at: [0, 0.06, -0.1 + i * 0.18] }))],

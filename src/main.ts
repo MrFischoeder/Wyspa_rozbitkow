@@ -1,3 +1,6 @@
+import { carcassIds, HIDES, isCarcass } from "./game/data/carcasses";
+import { dress, hangable, hangHides, takeHides } from "./game/hides";
+import { isDry as isCured } from "./game/rot";
 import { isTrap, preys, TRAPPING, traps } from "./game/data/traps";
 import { isSet } from "./game/trapping";
 import { baitFor, baitTrap, emptyTrap, mendTrap } from "./game/traps";
@@ -38,7 +41,7 @@ import { needsList, type Needs } from "./game/parts";
 import { buildHouse, changePlan, demolishHouse, houseCost, houseNearby, missingPieces, nextPieces, placeHouse, refit } from "./game/house";
 import { cellCenter, edgeParts, levelNames, materialOf, fromPlan, toPlan, piecesOf, pieceType, STOREY, wallsOf } from "./game/plan";
 import { newGame, placeKey, type Building, type GameState, type HousePlan, type Place, type Position, type Raft, type RaftPlan, type Store } from "./game/state";
-import { containersNearby, countItem, countOwned, hasLight, houseCover, isHearth, isNight, jobSeconds, fullness, waterRoom, type Rejection, type TurnResult } from "./game/turn";
+import { containersNearby, countItem, countOwned, hasTool, hasLight, houseCover, isHearth, isNight, jobSeconds, fullness, waterRoom, type Rejection, type TurnResult } from "./game/turn";
 import { outlineIsland } from "./world/outline";
 import { carve } from "./ui/carving";
 import { createChart } from "./ui/chart";
@@ -129,7 +132,7 @@ const AT_HAND = 4.5;
 /** Z tak bliska otwiera się skrzynię. */
 const OPENING = 1.8;
 /** Ile miejsca zajmują budowle, w metrach od środka. */
-const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, workshop: 1.1, loom: 1, tailor: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, tripod: 0.8, oven: 1, bed: 1, well: 1.1, composter: 0.9, forge: 1.2, electrics: 1.1, refinery: 1.3, solar: 1.2, lamp: 0.45, pump: 0.8, tower: 1.5, radio: 1.1, snare: 0.5, pit: 1.2, cage: 0.6, net: 1.2, palisade: 1.2, gate: 1.2, spikes: 1.2, pier: 1.5, watchtower: 1.45, bell: 0.75 };
+const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, workshop: 1.1, loom: 1, tailor: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, rack: 0.9, tripod: 0.8, oven: 1, bed: 1, well: 1.1, composter: 0.9, forge: 1.2, electrics: 1.1, refinery: 1.3, solar: 1.2, lamp: 0.45, pump: 0.8, tower: 1.5, radio: 1.1, snare: 0.5, pit: 1.2, cage: 0.6, net: 1.2, palisade: 1.2, gate: 1.2, spikes: 1.2, pier: 1.5, watchtower: 1.45, bell: 0.75 };
 /** Większa tratwa i tak wjedzie na brzeg, najwyżej wystaje trochę nad wodę. */
 const LARGEST_SPOT = 4;
 /** Tyle wnętrz i wraków naraz trzymamy w pamięci. */
@@ -266,6 +269,15 @@ function start(): void {
     state = { ...state, position: built.at(-1)!, buildings: [...state.buildings, ...built], boats: berth ? [{ ...raft, zone: state.zone, ...berth.place }] : [] };
   }
   // Z &klatka obok stoi klatka na homary ze zdobyczą, a &klatka=pusta czeka na przynętę.
+  if (testing && params.has("tusze")) {
+    // Tusze i skóry przed graczem oraz stojaki: pusty, z mokrymi i z suchymi skórami.
+    const center = zoneCenter(state.zone), x = center.x + number("x", 0), z = center.z + number("z", 0), y = createLand(state.seed).heightAt(x, z), lie = [...carcassIds, "bone", "rawHide", "hide", "yucca"] as const;
+    state = {
+      ...state, inventory: [...state.inventory, { id: "knife", quantity: 1 }], carrying: carcassIds.find((id) => id === params.get("tusze")) ?? null,
+      dropped: lie.map((itemId, i) => ({ itemId, site: null, x: x + (i % 4) * 2 - 3, y, z: z - 2 - Math.floor(i / 4) * 1.8, quantity: itemId === "bone" ? 3 : 1, turn: 1.2 })),
+      buildings: [...state.buildings, ...[undefined, { count: 4, dried: 0 }, { count: 4, dried: 2 }].map((hides, i) => ({ id: "rack" as const, zone: state.zone, x: x + i * 2.6 - 2.6, z: z - 7, turn: 0.3, ...(hides && { hides }) }))],
+    };
+  }
   if (testing && params.has("skrzynie")) {
     // Składowisko przed graczem, do sprawdzania, czy setki pojemników nie spowalniają gry.
     const center = zoneCenter(state.zone), x = center.x + number("x", 0), z = center.z + number("z", 0), ids = (Object.keys(items) as ItemId[]).filter((id) => !items[id].heavy);
@@ -437,7 +449,7 @@ function start(): void {
   const landingNow = (heart: Position): Landing => { const of = `${heart.x},${heart.z}`; if (landing?.of !== of) landing = { of, spot: landingFor(isles, heart) }; return landing.spot; };
   let visitors: ((time: number) => readonly Animal[]) | null = null;
   let herd: Herd | null = null, struck = -Infinity;
-  const beastOf = ({ spawn: { id, kind, zone } }: Animal): Beast => ({ id, kind, ...(zone !== undefined && { zone }) });
+  const beastOf = ({ x, z, spawn: { id, kind, zone } }: Animal): Beast => ({ id, kind, at: { x, y: world.walker.footing({ x, z }), z }, ...(zone !== undefined && { zone }) });
   /** Uzgadnia ze stanem gry, kto jest pokonany. */
   const countSlain = () => {
     if (!herd) return;
@@ -761,6 +773,26 @@ function start(): void {
     if (isRipe(crop)) return { verb: "Zbierz", detail: `${crops[crop.kind].name} × ${crops[crop.kind].yields}`, run: () => void tend("Zbierasz", WORK.garden, index, () => harvest(state, index)) };
     return isThirsty(bed) ? { verb: "Podlej", detail: "Wszystkie grządki obok", run: () => void tend("Podlewasz", WORK.garden, index, () => waterBeds(state)) } : null;
   };
+
+  /** Tusza pod nogami, którą da się oprawić, jako numer w `dropped`. */
+  const quarry = () => { const index = state.carrying ? -1 : laidNear(state, world.walker.footing(player)); return index >= 0 && isCarcass(state.dropped[index]!.itemId) && hasTool(state, "knife") ? index : -1; };
+  /** Stojak przy graczu: zdjęcie suchych skór albo powieszenie oczyszczonych. */
+  const rackJob = (): { verb: string; detail: string; run: () => void } | null => {
+    const [near] = state.buildings.map((one, index) => ({ one, index, away: distanceTo(one) })).filter(({ one, away }) => one.id === "rack" && away < SIZE.rack + OPENING).sort((a, b) => a.away - b.away);
+    if (!near) return null;
+    const { one, index } = near, count = hangable(state, index);
+    if (isCured(one)) return { verb: "Zdejmij", detail: `Suche skóry × ${one.hides!.count}`, run: () => void tend("Zdejmujesz skóry", HIDES.work, index, () => takeHides(state, index)) };
+    return count > 0 ? { verb: "Powieś", detail: `Skóry × ${count}`, run: () => void tend("Wieszasz skóry", HIDES.work, index, () => hangHides(state, index)) } : null;
+  };
+  /** Oprawianie zwierzęcia, które leży na ziemi. */
+  async function butcher(index: number): Promise<void> {
+    const one = state.dropped[index];
+    if (busy || !one) return;
+    // W trakcie pracy zegar kopiuje stan, a numery rzeczy na ziemi się zmieniają, więc tuszę poznajemy po miejscu.
+    const same = () => state.dropped.findIndex(({ itemId, x, z }) => itemId === one.itemId && x === one.x && z === one.z);
+    const result = await toil("Oprawiasz zwierzę…", HIDES.dress, () => dress(state, same()), one);
+    if (result) apply(result);
+  }
 
   /** Pułapka, przy której stoi gracz: zdobycz, naprawa albo przynęta. */
   const trapJob = (): { verb: string; detail: string; run: () => void } | null => {
@@ -1451,7 +1483,13 @@ function start(): void {
     element("stroll").textContent = onDeck ? "☸️ Do steru" : "🚶 Po pokładzie";
     document.body.dataset.deck = onDeck ? `${onDeck.x.toFixed(1)},${onDeck.z.toFixed(1)}` : "";
   };
-  element("split").addEventListener("click", () => { if (!busy) panel.open("craft", "materials"); element("split").blur(); });
+  element("split").addEventListener("click", () => {
+    const beast = quarry();
+    if (busy) return;
+    if (beast >= 0) apply(pickUp(state, beast));
+    else panel.open("craft", "materials");
+    element("split").blur();
+  });
   element("stroll").addEventListener("click", () => { if (!busy) stroll(!onDeck); element("stroll").blur(); });
   /** Miejsce na wodzie, na które da się rzucić z pomostu, omijając tratwę: tam, gdzie patrzy gracz, albo najbliżej tego kierunku. */
   const offPier = (): Point | null => {
@@ -2146,6 +2184,8 @@ function start(): void {
     if (byLadder) return byLadder;
     const garden = gardenJob();
     if (garden) return garden;
+    const drying = rackJob();
+    if (drying) return drying;
     const trapping = trapJob();
     if (trapping) return trapping;
     const fencing = fenceJob();
@@ -2302,6 +2342,7 @@ function start(): void {
     view.setTarget(foe ? null : target);
     const heap = laid >= 0 ? handful(state, laid).reduce((sum, i) => sum + state.dropped[i]!.quantity!, 0) : 0;
     const job = state.carrying ? { verb: "Połóż", detail: items[state.carrying].name, run: () => void apply(putDown(state, { ...dropSpot(), turn: Math.atan2(inFront().x, inFront().z) + Math.PI / 2 })) }
+      : laid >= 0 && isCarcass(state.dropped[laid]!.itemId) && hasTool(state, "knife") ? { verb: "Oprawiaj", detail: `${items[state.dropped[laid]!.itemId].name} · ${duration(HIDES.dress)}`, run: () => void butcher(laid) }
       : laid >= 0 ? { verb: "Podnieś", detail: `${items[state.dropped[laid]!.itemId].name}${heap > 1 ? ` ×${heap}` : ""}`, run: () => void apply(pickUp(state, laid)) } : target ? null : findErrand();
     errand = job?.run ?? null;
     const ready = foe !== null && charged();
@@ -2557,7 +2598,7 @@ function start(): void {
     const lying = free && !busy && !under && !voyage ? lyingNear(state, world.walker.footing(player)) : -1;
     if (lying >= 0) apply(pickUp(state, lying));
     view.setShots(darts.length ? [...flights, ...darts] : flights, state.dropped, state.site, airborne.map(atFrame), new Set(airborne.map(({ path }) => `${path.at(-1)!.x},${path.at(-1)!.z}`)));
-    view.setLugging(state.carrying !== null);
+    view.setLugging(state.carrying);
     if (free && !busy) lookAround(now / 1000);
     if (free && !busy) { if (aiming) showAim(); }
     else {
@@ -2579,7 +2620,10 @@ function start(): void {
     element("sneak").hidden = !free || busy || !canSneak();
     element("dodge").hidden = !free || busy || !canSneak() || !herd?.hunters();
     const movable = free && !busy && !placing && !aiming && loadNear();
-    element("split").hidden = !free || busy || aiming || hauled !== null || state.site !== null || !knows(state, "chopSticks") || countOwned(state, "trunk") === 0;
+    // Ten sam przycisk: rozłupanie pnia albo podniesienie tuszy, którą można też od razu oprawić.
+    const beast = quarry() >= 0;
+    element("split").textContent = beast ? "✋ Podnieś" : "🪓 Porąb pień";
+    element("split").hidden = !free || busy || aiming || hauled !== null || (!beast && (state.site !== null || !knows(state, "chopSticks") || countOwned(state, "trunk") === 0));
     element("haul").hidden = state.carrying !== null || !movable || hauled !== null || Boolean(herd?.hunters());
     document.body.dataset.haul = hauled ? `${hauled.kind}:${hauled.index}` : "";
     element("aim").hidden = !aiming && (!free || busy || placing !== null || (!readyShooter(state) && !waterWeapon(state)) || hauled !== null || (state.sailing !== null && !state.dive && !onDeck));

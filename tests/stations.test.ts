@@ -17,7 +17,7 @@ const at = (id: BuildingId) => [nearby(id)];
 
 describe("stanowiska", () => {
   it("rzeczy ze stanowiska powstają tylko obok niego", () => {
-    const list = [["shovel", "workshop", "needsWorkshop", { plank: 2, stick: 1, rope: 1 }], ["canvas", "loom", "needsLoom", { fiber: 6 }], ["sailcloth", "tailor", "needsTailor", { canvas: 3, twine: 2, needle: 1 }], ["brick", "kiln", "needsKiln", { clay: 2, stick: 1 }], ["medkit", "workshop", "needsWorkshop", { canvas: 2, resin: 1 }], ["coat", "tailor", "needsTailor", { weave: 3, canvas: 2, rope: 1, needle: 1 }], ["pot", "kiln", "needsKiln", { clay: 3, stick: 1 }]] as const;
+    const list = [["shovel", "workshop", "needsWorkshop", { plank: 2, stick: 1, rope: 1 }], ["canvas", "loom", "needsLoom", { fiber: 6 }], ["sailcloth", "tailor", "needsTailor", { canvas: 3, twine: 2, needle: 1 }], ["brick", "kiln", "needsKiln", { clay: 2, stick: 1 }], ["medkit", "workshop", "needsWorkshop", { canvas: 2, resin: 1 }], ["coat", "tailor", "needsTailor", { weave: 3, canvas: 2, thread: 2, needle: 1 }], ["pot", "kiln", "needsKiln", { clay: 3, stick: 1 }]] as const;
     for (const [id, station, reason, needs] of list) {
       const inventory = [...tools, ...Object.entries(needs).map(([item, count]) => slot(item as ItemId, count))], { result, count = 1 } = recipes[id];
       expect(rejection(craft(game({ inventory }), id)), id).toBe(reason);

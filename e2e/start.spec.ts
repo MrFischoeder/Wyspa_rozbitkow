@@ -1240,6 +1240,21 @@ test("rzutką łowi się z pomostu, a klatkę wyciąga się na linie", async ({ 
   await expect(action).not.toContainText("Zabierz", { timeout: 30_000 });
 });
 
+test("upolowane zwierzę oprawia się nożem albo niesie w rękach", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action"), body = page.locator("body");
+  await page.goto("?heks=0&x=0&z=20&kat=0&godzina=11&spokoj&tusze");
+  await expect(body).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  await expect(action).toContainText("Oprawiaj");
+  await page.screenshot({ path: `test-results/tusze-${info.project.name}.png` });
+  await action.click();
+  await expect.poll(async () => (await body.getAttribute("data-laid"))!.match(/Carcass/g)?.length, { timeout: 60_000 }).toBe(3);
+  await page.locator("#split").click();
+  await expect(action).toContainText("Połóż");
+  await action.click();
+  await expect(action).toContainText("Oprawiaj");
+  expect(errors).toEqual([]);
+});
+
 test("po pomoście chodzi się nad wodą, a tratwa odbija od niego i cumuje z powrotem", async ({ page }, info) => {
   const errors = collectErrors(page), action = page.locator("#action"), built: GameState["buildings"] = [];
   for (let end: { x: number; z: number } = field.landing(zoneCenter(0)); built.length < 7;) {

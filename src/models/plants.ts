@@ -205,6 +205,16 @@ export function createFiberPlant({ seed }: { seed: number }): BufferGeometry {
   }).flat());
 }
 
+/** Juka: rozeta sztywnych, szablastych liści, a w środku pęd z białymi dzwonkami. */
+export function createYucca({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed), leaves = Array.from({ length: 16 }, (_, i) => {
+    const angle = i * 2.4 + rng() * 0.3, lean = 0.2 + (i / 16) * 1.05, long = 0.85 + rng() * 0.3, half = long / 2;
+    return part(new ConeGeometry(0.075, long, 3), i % 3 ? palette.yucca : palette.yuccaLight, { at: [Math.sin(angle) * Math.sin(lean) * half, 0.1 + Math.cos(lean) * half, Math.cos(angle) * Math.sin(lean) * half], rotate: [lean, angle, 0], scale: 1 });
+  });
+  const bells = Array.from({ length: 11 }, (_, i) => { const angle = i * 2.4, out = 0.13 * (1 - i / 15); return part(new OctahedronGeometry(0.07, 0), palette.foam, { at: [Math.sin(angle) * out, 1.05 + i * 0.055, Math.cos(angle) * out], scale: [1, 1.3, 1] }); });
+  return merge([...leaves, part(new CylinderGeometry(0.018, 0.03, 1.6, 4), palette.yuccaLight, { at: [0, 0.85, 0] }), ...bells]);
+}
+
 /** Kępa wysokiego bambusa z kolankami i pękami liści. */
 export function createBamboo({ seed }: { seed: number }): BufferGeometry {
   const rng = createRng(seed), parts: BufferGeometry[] = [];

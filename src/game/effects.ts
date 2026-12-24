@@ -83,6 +83,9 @@ export type GameEvent =
   /** Drzewo albo głaz: rzeczy leżą na ziemi. */
   | { type: "spilled"; from: NodeKind; items: Partial<Record<ItemId, number>> }
   | { type: "nutKnocked" }
+  | { type: "hidesRot"; going: number; gone: number }
+  | { type: "hidesHung"; count: number }
+  | { type: "carcassLeft"; itemId: ItemId }
   | { type: "shouldered"; itemId: ItemId }
   | { type: "putDown"; itemId: ItemId }
   | { type: "stormPassed" }

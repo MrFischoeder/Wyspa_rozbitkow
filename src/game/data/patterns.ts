@@ -4,7 +4,7 @@ import type { RecipeId } from "./recipes";
 // Zamienniki używają tego samego układu, chyba że mają własny: wtedy jest lista, w kolejności zestawów.
 // Układu nie mają tylko dania z ogniska, trójnogu i kuchni, bo te wrzuca się do garnka.
 export const patterns: Partial<Record<RecipeId, string | readonly string[]>> = {
-  stick: "a", chopSticks: "a", splitLog: "a", trunkPlank: "a", sledge: "aaa/.b./.b.", fiber: "a", twine: "aaa", rope: "a/a/a", blade: "aa", weave: "aa/aa", plank: "a", canvas: "aa/aa/aa", sailcloth: "aaa/b.b", sealant: "aa/bb",
+  stick: "a", chopSticks: "a", splitLog: "a", trunkPlank: "a", sledge: "aaa/.b./.b.", fiber: "a", twine: "aaa", rope: "a/a/a", thread: "a", scrapedHide: "a", rack: "aba/aba/a.a", blade: "aa", weave: "aa/aa", plank: "a", canvas: "aa/aa/aa", sailcloth: "aaa/b.b", sealant: "aa/bb",
   brick: "aa/b.", charcoal: "a", compost: "aaa/aaa", sawnPlank: "a", metal: "aa", nails: "a", sheet: "a/a", wire: "ab", salt: "aa", jar: "a.a/.b.",
   cable: "aaa/.b.", fuel: "aaa/.b./c.c", engine: "bbb/.a./c.d", map: "a/b",
   knife: "a/c/b", axe: "ab/cb", hammer: "aca/.b.", fishingRod: "ab/ab/.c", torch: "b/a", resinTorch: ".c./b.b/aaa", pickaxe: "aba/cbc", shovel: "b./c./aa",

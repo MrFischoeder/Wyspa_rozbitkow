@@ -56,7 +56,7 @@ Każdy krok to osobna wersja gry. Obecne materiały (drewno, liść, lina, kamie
    - Płótno żaglowe i smołę można teraz zrobić samemu, więc na drogę do domu nie trzeba już szukać ich w ruinach. Samo płótno na żagiel to 24 włókna oraz krosno i stół krawiecki, więc szukanie dalej się opłaca.
    - Klej i uszczelniacz połączone w jedną smołę z żywicy (2 żywice, 2 włókna, warsztat), żeby nie zajmowały dwóch miejsc w plecaku.
    - Cegły robi się prosto z gliny i patyka na opał, bez zaprawy. W murowanym domu sen przywraca siły o ćwierć szybciej.
-   - Igła jest z muszli, bo w grze nie ma jeszcze kości. Naczynie mieści 2 porcje wody i napełnia się przy piciu ze zbiornika.
+   - Igła była z muszli, a od v0.98.0 jest z kości albo z ości ryby. Naczynie mieści 2 porcje wody i napełnia się przy piciu ze zbiornika.
    - Apteczka powstaje z 2 płócien i żywicy, a płaszcz chroni przed burzą.
 4. **K4. Woda i kuchnia (v0.27.0, zrobione).** Deszczówka, filtr, owoce, kuchnia, suszarnia i wędzarnia (od v0.66.0 kamienny piec, a zupy gotuje trójnóg).
    - Ze zbiornika nadal pije się od razu. Do naczyń nabiera się wodę surową, która poi o połowę słabiej, dopóki się jej nie przegotuje. Z filtrem jest od razu czysta.

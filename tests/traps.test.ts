@@ -55,7 +55,7 @@ describe("obsługa pułapek", () => {
   it("zdobycz trafia do plecaka", () => {
     const done = emptyTrap(game({ inventory: [], buildings: [set("pit", { left: 2, prey: "wildBoar", since: 1 })] }), 0);
     expect(countItem(done.state, "meat")).toBeGreaterThanOrEqual(2);
-    expect(countItem(done.state, "hide")).toBeGreaterThanOrEqual(1);
+    expect(countItem(done.state, "rawHide")).toBeGreaterThanOrEqual(1);
     expect(done.state.buildings[0]!.trap).toEqual({ left: 2 });
     expect(rejection(emptyTrap(done.state, 0))).toBe("notHere");
     expect(rejection(emptyTrap(game({ position: { x: 90, z: 0 }, buildings: [set("pit", { prey: "wildBoar", since: 1 })] }), 0))).toBe("notHere");

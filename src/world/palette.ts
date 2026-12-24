@@ -27,5 +27,6 @@ export const palette = {
   barracuda: 0x9fb6bf, barracudaDark: 0x4d6470, moray: 0x8a7a2e, moraySpot: 0xd8c65a, dolphin: 0x6d8fa8, dolphinBelly: 0xdfe8ea, manta: 0x2f4656, mantaBelly: 0xcfdcdf, seaTurtle: 0x5f8a5a, seaTurtleShell: 0x7a5a34,
   tank: 0xe0b52c, rubber: 0x24313a, fins: 0xf0c330, buoy: 0xe4572e,
   flag: 0xe4572e, iron: 0x4d4a48, gold: 0xf2c14e, marker: 0xfff3b0,
+  yucca: 0x5f8a5a, yuccaLight: 0x9db86a, rawHide: 0xc98f7a,
   hide: 0x8a5a34, hideDark: 0x5c3a22, plate: 0x8e989d, plateDark: 0x59636a,
 } as const;

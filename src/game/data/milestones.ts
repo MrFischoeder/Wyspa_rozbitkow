@@ -22,7 +22,7 @@ export interface Milestone {
  * Krok to zawsze zrobione narzędzie albo postawiona budowla, nigdy samo znalezisko (decyzja właściciela).
  */
 export const milestones: Record<MilestoneId, Milestone> = {
-  knife: { icon: "🔪", goal: "Zrób nóż.", made: ["knife"], unlocks: ["axe", "hammer", "weave", "basket", "snare", "fishingRod", "needle"] },
+  knife: { icon: "🔪", goal: "Zrób nóż.", made: ["knife"], unlocks: ["axe", "hammer", "weave", "basket", "snare", "fishingRod", "needle", "thread", "scrapedHide", "rack"] },
   fire: { icon: "🔥", goal: "Rozpal ognisko.", built: ["campfire", "tripod", "kitchen"], unlocks: ["cookedFish", "cookedLobster", "roastMeat", "bakedPotato", "roastedCorn", "charcoal", "resinTorch"] },
   axe: { icon: "🪓", goal: "Zrób siekierę.", made: ["axe"], unlocks: ["plank", "chopSticks", "shelter", "chest", "backpack", "bow", "arrow"] },
   hammer: { icon: "🔨", goal: "Zrób młotek.", made: ["hammer"], unlocks: ["splitLog", "spear", "obsidianBlade", "obsidianKnife", "obsidianAxe", "obsidianClub", "obsidianArrow"] },

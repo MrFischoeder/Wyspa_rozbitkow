@@ -1,3 +1,5 @@
+import { carcassOf } from "./data/carcasses";
+import { layDown } from "./shooting";
 import { bite, heldTool } from "./upkeep";
 import { randomInt, armor, bagRoom, chance, damage, put, useTool, type TurnResult } from "./effects";
 import { creatures, FIGHT, FIST, type CreatureId } from "./data/creatures";
@@ -7,7 +9,7 @@ import { placeKey, type GameState } from "./state";
 import { takeTurn } from "./turn";
 
 /** Stworzenie na mapie: numer liczony w heksie albo we wnętrzu. */
-export interface Beast { id: number; kind: CreatureId; zone?: number }
+export interface Beast { id: number; kind: CreatureId; zone?: number; /** Gdzie stoi, żeby było wiadomo, gdzie padnie. */ at?: { x: number; y: number; z: number } }
 
 const keyOf = (state: GameState, { zone }: Beast) => (state.site !== null || state.dive ? placeKey(state) : zone ?? placeKey(state));
 /** Ile zdrowia straciło już to stworzenie. */
@@ -47,6 +49,12 @@ export function wound(turn: TurnResult, beast: Beast, strength: number): boolean
   // W przeszukanych podziemiach i wrakach nic nowego się nie pojawia.
   one.day = next.site !== null || next.dive ? NEVER : next.day + threat.returnDays;
   turn.events.push({ type: "creatureSlain", kind: beast.kind });
+  // Duże zwierzę zostaje na ziemi. Trzeba je oprawić albo zanieść do obozu.
+  const carcass = carcassOf(beast.kind);
+  if (carcass && !next.dive) {
+    const { x, y, z } = beast.at ?? { x: next.position?.x ?? 0, y: 0, z: next.position?.z ?? 0 };
+    if (layDown(turn, { itemId: carcass, site: next.site, x, y, z, turn: (beast.id * 2.4) % 6 })) turn.events.push({ type: "carcassLeft", itemId: carcass });
+  }
   for (const { id, chance: percent } of threat.loot) if (chance(turn, percent) && bagRoom(next, id) > 0) {
     put(next.inventory, id, 1);
     turn.events.push({ type: "itemFound", itemId: id, quantity: 1 });

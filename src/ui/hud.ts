@@ -198,8 +198,11 @@ export function describe(event: GameEvent): string | null {
     case "itemDropped": return event.lost ? `🌊 Wpadło do wody: ${items[event.itemId].name}` : `${items[event.itemId].icon} Leży obok ciebie: ${items[event.itemId].name}${event.quantity > 1 ? ` ×${event.quantity}` : ""}`;
     case "spilled": return `${event.from === "boulder" || event.from === "obsidianRock" || event.from === "fallenObsidian" || event.from === "oreVein" ? "Rozbite" : "Ścięte"}! Na ziemi leży: ${(Object.entries(event.items) as [ItemId, number][]).map(([id, count]) => `${items[id].icon} ${items[id].name.toLowerCase()} ${count}`).join(", ")}`;
     case "nutKnocked": return "🥥 Trafiony! Kokos spadł na ziemię.";
-    case "shouldered": return `${items[event.itemId].icon} Niesiesz pień w obu rękach`;
-    case "putDown": return `${items[event.itemId].icon} Pień leży na ziemi`;
+    case "hidesRot": return event.gone ? `🦬 Zgniły skóry, których nikt nie oczyścił: ${event.gone}.` : "🦬 Skóry zaczynają gnić. Oczyść je dziś nożem.";
+    case "hidesHung": return `🦬 Skóry na stojaku: +${event.count}. Potrzebują dwóch suchych dni.`;
+    case "carcassLeft": return `${items[event.itemId].icon} ${items[event.itemId].name} leży na ziemi. Opraw ją nożem albo zanieś do obozu.`;
+    case "shouldered": return `${items[event.itemId].icon} Niesiesz w obu rękach: ${items[event.itemId].name.toLowerCase()}`;
+    case "putDown": return `${items[event.itemId].icon} ${items[event.itemId].name} leży na ziemi`;
     case "stormBrewing": return "🌧️ Ciemne chmury na horyzoncie. Jutro przyjdzie burza.";
     case "stormPassed": return "🌊 Burza minęła. Morze wyrzuciło na plaże nowe rzeczy, a wiatr nałamał patyków.";
     case "milestoneReached": return `🏁 Krok milowy! Nowe receptury w księdze: ${milestones[event.id].unlocks.map(recipeName).join(", ").toLowerCase()}.`;

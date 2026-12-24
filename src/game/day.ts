@@ -1,3 +1,4 @@
+import { ageHides, dryHides, rotCarcasses } from "./rot";
 import { CELLAR, CLOCK, COLLECTOR, GRANARY, SEA } from "./data/balance";
 import { animals, nightAnimals, PROTECTION, type AnimalId } from "./data/animals";
 import { items, type ItemId } from "./data/items";
@@ -136,6 +137,8 @@ function dawn(turn: TurnResult): void {
   crewMorning(turn);
   spoilFood(turn);
   rotOnGround(turn);
+  rotCarcasses(turn);
+  ageHides(turn);
   regrow(turn);
   for (const [key, list] of Object.entries(next.hunted)) {
     const left = list.filter(({ day }) => day > next.day);
@@ -152,6 +155,7 @@ function dawn(turn: TurnResult): void {
   const rainy = roll.weather === "rain" || roll.weather === "storm";
   for (const one of next.buildings) if (one.id === "collector") one.water = Math.min(COLLECTOR.holds, (one.water ?? 0) + (rainy ? COLLECTOR.rain : COLLECTOR.dew));
   growGarden(next.buildings, rainy);
+  dryHides(next.buildings, rainy);
   springTraps(turn, stormy);
   runPumps(next);
   const thirst = changeStat(turn, "thirst", weathers[roll.weather].thirstBonus);

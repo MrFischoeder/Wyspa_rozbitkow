@@ -8,11 +8,11 @@ export type PreyId = "capybara" | "monitor" | "monkey" | "wildBoar" | "crocodile
 
 export const preys: Record<PreyId, { name: string; icon: string; gives: readonly { id: ItemId; min: number; max: number }[] }> = {
   capybara: { name: "Kapibara", icon: "🐹", gives: [{ id: "meat", min: 1, max: 2 }] },
-  monitor: { name: "Waran", icon: "🦎", gives: [{ id: "meat", min: 1, max: 1 }, { id: "hide", min: 1, max: 1 }] },
+  monitor: { name: "Waran", icon: "🦎", gives: [{ id: "meat", min: 1, max: 1 }, { id: "rawHide", min: 1, max: 1 }, { id: "bone", min: 1, max: 2 }, { id: "sinew", min: 1, max: 1 }] },
   monkey: { name: "Małpa", icon: "🐒", gives: [{ id: "meat", min: 1, max: 1 }] },
-  wildBoar: { name: "Dzik", icon: "🐗", gives: [{ id: "meat", min: 2, max: 4 }, { id: "hide", min: 1, max: 2 }] },
-  crocodile: { name: "Krokodyl", icon: "🐊", gives: [{ id: "meat", min: 2, max: 3 }, { id: "hide", min: 2, max: 3 }] },
-  jaguar: { name: "Jaguar", icon: "🐆", gives: [{ id: "meat", min: 2, max: 3 }, { id: "hide", min: 2, max: 2 }] },
+  wildBoar: { name: "Dzik", icon: "🐗", gives: [{ id: "meat", min: 2, max: 4 }, { id: "rawHide", min: 1, max: 2 }, { id: "bone", min: 1, max: 2 }, { id: "sinew", min: 1, max: 1 }] },
+  crocodile: { name: "Krokodyl", icon: "🐊", gives: [{ id: "meat", min: 2, max: 3 }, { id: "rawHide", min: 2, max: 3 }, { id: "bone", min: 1, max: 2 }, { id: "sinew", min: 1, max: 2 }] },
+  jaguar: { name: "Jaguar", icon: "🐆", gives: [{ id: "meat", min: 2, max: 3 }, { id: "rawHide", min: 2, max: 2 }, { id: "bone", min: 1, max: 2 }, { id: "sinew", min: 1, max: 2 }] },
   lobster: { name: "Homary", icon: "🦞", gives: [{ id: "lobster", min: 1, max: 2 }] },
   shoal: { name: "Ryby", icon: "🐟", gives: [{ id: "fish", min: 1, max: 3 }] },
 };

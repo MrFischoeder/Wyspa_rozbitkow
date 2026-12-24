@@ -2,7 +2,7 @@ import { createCamp, createHeartSafe, createLetter, createOldBook, createReport,
 import { createCableDrum, createKeyStand, createNest } from "../models/machines";
 import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
 import { createBoulder, createChest, createClayPit, createCoconut, createDriftwood, createStickPile, createFishSchool, createRock, createFarRock, createFarSpire, createClam, createShell, createSpire, createStone, createWreck } from "../models/objects";
-import { createBamboo, createCornPlant, createPotatoPlant, createBananaPlant, createMangoTree, createPineapple, createBerryBush, createBush, createFallenPalm, createReeds, createResinStump, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createFiberPlant, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
+import { createBamboo, createYucca, createCornPlant, createPotatoPlant, createBananaPlant, createMangoTree, createPineapple, createBerryBush, createBush, createFallenPalm, createReeds, createResinStump, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createFiberPlant, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
 import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon, createCaveMouth, createBatteryBox, createCrate, createDartTrap, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createUrn } from "../models/sites";
 import { createConsole, createWiring, createWreckPanel, createWreckRadio, createFuelCan, createFuelDrum, createOilSeep, createWashedCan, createWreckEngine, createPlating, createScrapPile, createToolbox, createContainer, createFreighter, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
 import { createRuinModel } from "../models/ruins";
@@ -59,6 +59,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   leafPlant: () => [{ near: createLeafPlant({ seed: 15 }), range: 90 }],
   stickPile: () => [{ near: createStickPile({ seed: 23 }), range: 80 }],
   fiberPlant: () => [{ near: createFiberPlant({ seed: 24 }), range: 90 }],
+  yuccaPlant: () => [{ near: createYucca({ seed: 27 }), range: 110 }],
   bambooClump: () => [{ near: createBamboo({ seed: 25 }), range: 170 }],
   reedBed: () => [{ near: createReeds({ seed: 26 }), range: 100 }],
   fallenLog: () => [{ near: createFallenPalm({ seed: 27 }), range: 120 }],

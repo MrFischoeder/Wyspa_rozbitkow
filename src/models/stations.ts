@@ -2,7 +2,7 @@ import { BoxGeometry, type BufferGeometry, ConeGeometry, CylinderGeometry, Icosa
 import type { CropId } from "../game/data/crops";
 import type { StationId } from "../game/data/recipes";
 import { palette as c } from "../world/palette";
-import { createCornPlant, createPineapple, createPotatoPlant } from "./plants";
+import { createCornPlant, createPineapple, createYucca, createPotatoPlant } from "./plants";
 import { merge, part, roughen } from "./mesh";
 
 // Stanowiska pracy. Przód jest od strony +z, tak jak w skrzyniach.
@@ -80,6 +80,17 @@ function createDryer(): BufferGeometry {
     ...[-0.8, 0.8].flatMap((x) => [-1, 1].map((z) => pole(0.05, 1.8, c.trunk, [x, 0.87, z * 0.3], [z * -0.32, 0, 0]))), pole(0.045, 1.9, c.trunkDark, [0, 1.68, 0], [0, 0, Math.PI / 2]),
     ...[0.65, 1.15].flatMap((y, row) => [box(1.6, 0.05, row ? 0.5 : 0.8, c.thatch, [0, y, 0]), ...Array.from({ length: 12 }, (_, i) => box(0.15, 0.04, 0.11, colors[(i + row) % 3]!, [-0.62 + (i % 6) * 0.25, y + 0.045, (i < 6 ? -1 : 1) * (row ? 0.12 : 0.2)], [0, i, 0]))]),
   ]);
+}
+
+/** Dwie ramy oparte o siebie. Skóry wiszą na nich rozpięte: mokre są różowe, a suche brązowe. */
+export function createRack(count = 0, dry = false): BufferGeometry {
+  const frames = [-0.75, 0, 0.75].flatMap((x) => [-1, 1].map((side) => pole(0.04, 1.75, c.trunk, [x, 0.8, side * 0.33], [side * -0.4, 0, 0])));
+  const rails = [pole(0.04, 1.8, c.trunkDark, [0, 1.58, 0], [0, 0, Math.PI / 2]), ...[-1, 1].map((side) => pole(0.03, 1.75, c.trunkDark, [0, 0.32, side * 0.56], [0, 0, Math.PI / 2]))];
+  const hides = Array.from({ length: count }, (_, i) => {
+    const side = i % 2 ? -1 : 1, x = i < 2 ? -0.38 : 0.38, skin = dry ? c.hide : c.rawHide, at = (y: number, out = 0.05): [number, number, number] => [x, y, side * ((1.6 - y) * 0.42 + out)];
+    return [box(0.5, 0.8, 0.03, skin, at(0.92), [side * -0.4, 0, 0]), ...[-1, 1].flatMap((end) => [0.58, 1.25].map((y) => box(0.18, 0.13, 0.03, dry ? c.hideDark : skin, [x + end * 0.29, y, side * ((1.6 - y) * 0.42 + 0.05)], [side * -0.4, 0, end * (y > 1 ? 0.5 : -0.5)])))];
+  }).flat();
+  return merge([...frames, ...rails, ...hides]);
 }
 
 /** Trzy żerdzie nad ogniskiem i garnek na lince. Płomienie rysuje osobno `campView.ts`. */
@@ -222,9 +233,9 @@ function createRadio(): BufferGeometry {
 
 /** Roślina w grządce na każdym etapie: rządki sadzonek, podrośnięte i dojrzałe. */
 export function createCropRows(kind: CropId, stage: number): BufferGeometry {
-  const one = stage === 0 ? merge([0, 1].map((i) => part(new ConeGeometry(0.05, 0.24, 3), c.jungleLeafLight, { at: [i ? 0.05 : -0.05, 0.1, 0], rotate: [0, 0, i ? -0.5 : 0.5] }))) : { sweetPotato: createPotatoPlant, corn: createCornPlant, pineapple: createPineapple }[kind]({ seed: 40 });
+  const one = stage === 0 ? merge([0, 1].map((i) => part(new ConeGeometry(0.05, 0.24, 3), c.jungleLeafLight, { at: [i ? 0.05 : -0.05, 0.1, 0], rotate: [0, 0, i ? -0.5 : 0.5] }))) : { sweetPotato: createPotatoPlant, corn: createCornPlant, yucca: createYucca, pineapple: createPineapple }[kind]({ seed: 40 });
   const size = stage === 0 ? 1 : (stage === 1 ? 0.5 : 0.85) * (kind === "corn" ? 0.8 : 0.85);
   return merge([-0.5, 0, 0.5].flatMap((x) => [-0.32, 0.32].map((z) => one.clone().scale(size, size, size).rotateY(x * 7 + z * 3).translate(x, 0.27, z))));
 }
 
-export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, tripod: createTripod, oven: createOven, bed: createBed, well: createWell, composter: createComposter, forge: createForge, electrics: createElectrics, refinery: createRefinery, solar: createSolar, lamp: createLamp, pump: createPump, tower: createTower, radio: createRadio };
+export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, rack: () => createRack(), tripod: createTripod, oven: createOven, bed: createBed, well: createWell, composter: createComposter, forge: createForge, electrics: createElectrics, refinery: createRefinery, solar: createSolar, lamp: createLamp, pump: createPump, tower: createTower, radio: createRadio };

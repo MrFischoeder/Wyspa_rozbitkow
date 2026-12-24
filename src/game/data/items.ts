@@ -6,7 +6,7 @@ export type ItemId =
   | "crude" | "trunk" | "sledge" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "obsidianBlade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
   | "axe" | "hammer" | "fishingRod" | "castNet" | "knife" | "torch" | "spear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "fins" | "backpack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "lobster" | "cookedLobster" | "coconutCup" | "bucket" | "canister" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map"
-  | "hide" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet";
+  | "hide" | "boarCarcass" | "jaguarCarcass" | "crocodileCarcass" | "monitorCarcass" | "rawHide" | "oldHide" | "scrapedHide" | "bone" | "sinew" | "thread" | "yucca" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet";
 
 /** Gdzie nosi się pancerz. */
 export type ArmourSlot = "body" | "head";
@@ -124,7 +124,18 @@ export const items: Record<ItemId, Item> = {
   leaf: { name: "Liść palmowy", icon: "🌿", category: "material", stack: 20 },
   shell: { name: "Muszla", icon: "🐚", category: "material", stack: 20 },
   tar: { name: "Smoła", icon: "🛢️", category: "material", stack: 6, purpose: "Uszczelnia wzmocniony pokład tratwy. Zrobisz ją też z żywicy w warsztacie." },
-  hide: { name: "Skóra", icon: "🦬", category: "material", stack: 6, purpose: "Z dzików, jaguarów, krokodyli i waranów. Na pancerz i czapkę." },
+  boarCarcass: { name: "Tusza dzika", icon: "🐗", category: "material", stack: 1, heavy: true, purpose: "Opraw ją nożem na miejscu albo zanieś do obozu. Do rana się zepsuje." },
+  jaguarCarcass: { name: "Tusza jaguara", icon: "🐆", category: "material", stack: 1, heavy: true, purpose: "Opraw ją nożem na miejscu albo zanieś do obozu. Do rana się zepsuje." },
+  crocodileCarcass: { name: "Tusza krokodyla", icon: "🐊", category: "material", stack: 1, heavy: true, purpose: "Opraw ją nożem na miejscu albo zanieś do obozu. Do rana się zepsuje." },
+  monitorCarcass: { name: "Tusza warana", icon: "🦎", category: "material", stack: 1, heavy: true, purpose: "Opraw ją nożem na miejscu albo zanieś do obozu. Do rana się zepsuje." },
+  rawHide: { name: "Surowa skóra", icon: "🦬", category: "material", stack: 6, purpose: "Oczyść ją nożem, zanim zgnije. Po dwóch nocach jest bezużyteczna." },
+  oldHide: { name: "Skóra, która gnije", icon: "🦬", category: "material", stack: 6, purpose: "Śmierdzi. Oczyść ją nożem jeszcze dziś, bo rano będzie do wyrzucenia." },
+  scrapedHide: { name: "Oczyszczona skóra", icon: "🦬", category: "material", stack: 6, purpose: "Już nie zgnije. Powieś ją na stojaku, a po dwóch suchych dniach będzie gotowa." },
+  hide: { name: "Wyprawiona skóra", icon: "🦬", category: "material", stack: 6, purpose: "Na pancerz, czapkę i ubrania. Schnie na stojaku." },
+  bone: { name: "Kość", icon: "💀", category: "material", stack: 10, purpose: "Z oprawionych zwierząt. Na igłę." },
+  sinew: { name: "Ścięgno", icon: "➰", category: "material", stack: 10, purpose: "Mocna nić do szycia skór." },
+  thread: { name: "Nić", icon: "🧵", category: "material", stack: 20, purpose: "Do szycia. Ze ścięgien albo z włókien juki." },
+  yucca: { name: "Juka", icon: "🎍", category: "material", stack: 12, purpose: "Z włókien w jej liściach jest nić. Możesz ją też posadzić w grządce." },
   obsidian: { name: "Obsydian", icon: "💎", category: "material", stack: 10, purpose: "Odłupiesz z niego najostrzejsze ostrza. Leży po erupcjach, na skałach wulkanu i w świątyniach." },
   hardwood: { name: "Twarde drewno", icon: "🟫", category: "material", stack: 8, purpose: "Wzmacnia pokład tratwy." },
   sailcloth: { name: "Płótno żaglowe", icon: "🏳️", category: "material", stack: 4, purpose: "Na żagle tratwy." },

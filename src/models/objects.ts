@@ -1,3 +1,6 @@
+import type { ItemId } from "../game/data/items";
+import { isCarcass } from "../game/data/carcasses";
+import { createLoad } from "./carcass";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { aimingWith, carrying, fishingWith, RELEASE, LUGGING, PUSHING, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
 import { createHatchet, createMallet, createNetBundle, createPick, createRod, ROD, createSaw, createSpade } from "./tools";
@@ -222,7 +225,8 @@ export interface Castaway {
   /** Plecak na plecach. */
   carry(on: boolean): void;
   /** Pień niesiony w obu rękach przed sobą. */
-  lug(on: boolean): void;
+  /** Pień albo tusza w obu rękach. */
+  lug(load: ItemId | null): void;
   /** Pływanie na powierzchni i pod wodą (`deep`). Postać leży w wodzie, ma puste ręce, a sprzęt nurka widać tylko tu. */
   swim(stride: number, moving: boolean, gear: DivingGear, deep: boolean): void;
   /** Praca rękami przy czymś, co leży nisko. Czas w sekundach. */
@@ -349,7 +353,10 @@ export function createCastaway(): Castaway {
   };
   for (const light of Object.values(lights)) { light.visible = false; inLight.add(light); }
   let lugging = false;
-  const log = mesh(meshy("log", { at: [0, 0.98, 0.5], scale: [1.9, 1.05, 1.05] }));
+  let inArms: ItemId = "trunk";
+  const loads: Partial<Record<ItemId, BufferGeometry>> = {}, log = mesh(meshy("log", { scale: [1.9, 1.05, 1.05] }));
+  loads.trunk = log.geometry;
+  log.position.set(0, 0.98, 0.5);
   log.visible = false;
   body.add(log);
   group.add(body);
@@ -398,7 +405,7 @@ export function createCastaway(): Castaway {
         flipper.geometry = part(new BoxGeometry(0.2, 0.04, 0.5), palette.fins, { at: [i ? 0.15 : -0.15, 0.04, 0.3] });
         skin!.feet[i]!.add(flipper);
       });
-      log.position.y = 0.12;
+      log.position.y = 1.1;
       outfit();
       swap();
     },
@@ -421,7 +428,12 @@ export function createCastaway(): Castaway {
       worn = { chest, cap };
       outfit();
     },
-    lug(on) { lugging = log.visible = on; },
+    lug(load) {
+      lugging = log.visible = load !== null;
+      if (!load || load === inArms) return;
+      inArms = load;
+      log.geometry = (loads[load] ??= isCarcass(load) ? createLoad(load) : meshy("log", { scale: [1.9, 1.05, 1.05] }));
+    },
     carry(on) {
       if (bag === on) return;
       bag = on;

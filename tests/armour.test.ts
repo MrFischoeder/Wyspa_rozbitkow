@@ -58,8 +58,8 @@ describe("pancerz", () => {
     expect(left(full)).toBeLessThan(left());
     expect(left({ body: { id: "hideArmor", quantity: 1 } })).toBe(left());
   });
-  it("skóra zostaje po jaguarze, a pancerz po poprzednim rozbitku", () => {
-    expect(countItem(hitCreature(game({ hand: "spear", inventory: [{ id: "spear", quantity: 1 }], hunted: { 0: [{ id: 3, hurt: 84, day: 1 }] } }), { id: 3, kind: "jaguar" }).state, "hide")).toBe(1);
+  it("tusza zostaje po jaguarze, a pancerz po poprzednim rozbitku", () => {
+    expect(hitCreature(game({ hand: "spear", inventory: [{ id: "spear", quantity: 1 }], hunted: { 0: [{ id: 3, hurt: 84, day: 1 }] } }), { id: 3, kind: "jaguar" }).state.dropped[0]!.itemId).toBe("jaguarCarcass");
     const next = nextCastaway(game({ heirs: 0, worn: full, inventory: [] }), { zone: 0, x: 2, z: 0, turn: 0 });
     expect(next.worn).toBeUndefined();
     expect(next.stores[0]!.items.map(({ id }) => id)).toEqual(["plateArmor", "helmet"]);

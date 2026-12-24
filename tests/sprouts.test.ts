@@ -14,26 +14,28 @@ const ZONE = 1, { land, itemsOf } = worldOf(7), fixed = itemsOf(ZONE), knife = {
 const fresh = (state: GameState): GameState => ({ ...state, minute: 355, health: 100, hunger: 100, thirst: 100, stamina: 100, hand: null, inventory: [knife], weather: "sunny" });
 const dawn = (state: GameState) => wait(fresh(state), 10).state;
 /** Wszystko, co teraz rośnie na heksie. */
-const growing = (state: GameState, kind: NodeKind) => { const gone = new Set((state.gathered[ZONE] ?? []).map((id) => worldId(ZONE, id))); return [...fixed, ...findsOn(land, ZONE, fixed, state, gone)].filter((o) => o.kind === kind && !gone.has(o.id)); };
+const growing = (state: GameState, kind: NodeKind, ZONE = 1, fixed = itemsOf(ZONE)) => { const gone = new Set((state.gathered[ZONE] ?? []).map((id) => worldId(ZONE, id))); return [...fixed, ...findsOn(land, ZONE, fixed, state, gone)].filter((o) => o.kind === kind && !gone.has(o.id)); };
 
-it.each(["vine", "bambooClump"] as const)("%s po ścięciu wyrasta gdzie indziej i nigdy nie ma ich więcej niż na początku", (kind) => {
+it.each(["vine", "bambooClump", "yuccaPlant"] as const)("%s po ścięciu wyrasta gdzie indziej i nigdy nie ma ich więcej niż na początku", (kind) => {
+  // Juka nie rośnie w dżungli.
+  const ZONE = kind === "yuccaPlant" ? 3 : 1, fixed = itemsOf(ZONE);
   let state = game({ zone: ZONE, inventory: [knife] });
-  const start = growing(state, kind), most = start.length;
+  const start = growing(state, kind, ZONE), most = start.length;
   for (const plant of start) {
     const result = gather(fresh(state), { id: idInZone(plant.id), kind, zone: ZONE });
     expect(eventsOf(result, "itemFound")[0]).toMatchObject({ roams: true });
     state = result.state;
   }
-  expect(growing(state, kind)).toEqual([]);
+  expect(growing(state, kind, ZONE)).toEqual([]);
   const { regrowDays } = gatherNodes[kind];
   for (let day = 1; day < regrowDays!; day++) state = dawn(state);
-  expect(growing(state, kind)).toEqual([]);
+  expect(growing(state, kind, ZONE)).toEqual([]);
   for (let day = 0; day <= SPROUTS.late; day++) state = dawn(state);
-  const next = growing(state, kind);
+  const next = growing(state, kind, ZONE);
   expect(next.length).toBeGreaterThan(most * 0.8);
   // Nikt tu nie zagląda przez miesiąc, a roślin nie przybywa i żadna się nie przenosi.
   for (let day = 0; day < 30; day++) state = dawn(state);
-  expect(growing(state, kind).map(({ id, x, z }) => [id, x, z])).toEqual(next.map(({ id, x, z }) => [id, x, z]));
+  expect(growing(state, kind, ZONE).map(({ id, x, z }) => [id, x, z])).toEqual(next.map(({ id, x, z }) => [id, x, z]));
   expect(next.length).toBeLessThanOrEqual(most);
   const moved = next.filter((o) => start.every((old) => Math.hypot(o.x - old.x, o.z - old.z) > 3));
   expect(moved.length).toBeGreaterThan(next.length * 0.8);
@@ -41,7 +43,7 @@ it.each(["vine", "bambooClump"] as const)("%s po ścięciu wyrasta gdzie indziej
   // Nową też można ściąć, a jej następczyni ma inny numer.
   const cut = gather(fresh(state), { id: idInZone(next[0]!.id), kind, zone: ZONE });
   expect(rejection(cut)).toBeUndefined();
-  expect(growing(cut.state, kind)).toHaveLength(next.length - 1);
+  expect(growing(cut.state, kind, ZONE)).toHaveLength(next.length - 1);
   expect(rejection(gather(fresh(cut.state), { id: idInZone(next[0]!.id), kind, zone: ZONE }))).toBe("alreadyGathered");
 });
 it("bez drzew nie ma lian, a drzewa i skały nigdy nie wracają", () => {

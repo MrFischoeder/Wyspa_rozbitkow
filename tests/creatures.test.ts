@@ -51,7 +51,7 @@ describe("walka", () => {
     for (const kind of kinds.filter((id) => !creatures[id].threat && !creatures[id].folk)) expect(rejection(hitCreature(game(), { id: 0, kind }))).toBe("alreadyGathered");
     const { result } = slay(game(), boar);
     expect(rejection(hitCreature(result.state, boar))).toBe("alreadyGathered");
-    expect(eventsOf(result, "itemFound").map(({ itemId }) => itemId)).toEqual(["meat", "hide"]);
+    expect(eventsOf(result, "carcassLeft").map(({ itemId }) => itemId)).toEqual(["boarCarcass"]);
   });
   it("rana goi się do rana, a pokonane stworzenie wraca dopiero po kilku dniach", () => {
     const wounded = hitCreature(game({ minute: 300 }), boar).state;

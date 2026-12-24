@@ -80,7 +80,7 @@ const shared = (state: Base, food: boolean): Store[] => {
 };
 const boxes = (state: Base) => shared(state, false);
 export const inStock = (state: Base, id: ItemId) => boxes(state).reduce((sum, box) => sum + countIn(box.items, id), 0);
-const isFood = (id: ItemId) => items[id].category === "food" || isCrop(id);
+const isFood = (id: ItemId) => items[id].category === "food" || (isCrop(id) && id !== "yucca");
 /** Odkłada rzeczy na miejsce i zapisuje, co ktoś dziś zrobił. */
 function store(state: GameState, one: Worker, id: ItemId, quantity: number): number {
   let left = quantity;
@@ -126,7 +126,7 @@ const tasks: Record<Trade, Task> = {
     const dry = beds.filter(({ crop }) => crop && !crop.watered && !isRipe(crop)).slice(0, CREW.waters);
     if (dry.length) { for (const { crop } of dry) crop!.watered = true; return null; }
     if (!empty) return null;
-    const seed = (Object.keys(crops) as CropId[]).sort((a, b) => inStock(state, b) - inStock(state, a))[0]!;
+    const seed = (Object.keys(crops) as CropId[]).sort((a, b) => inStock(state, b) - inStock(state, a)).sort((a, b) => Number(a === "yucca" || !inStock(state, a)) - Number(b === "yucca" || !inStock(state, b)))[0]!;
     if (!inStock(state, seed)) return "noSeeds";
     take(state, seed, 1);
     empty.crop = { kind: seed, grown: 0, watered: true };
@@ -137,7 +137,7 @@ const tasks: Record<Trade, Task> = {
     if (!set.length) return "noTraps";
     if (full) {
       if (!hasRoom(state, "meat")) return "full";
-      for (const [id, quantity] of takePrey(turn, full.trap)) store(state, one, id, quantity);
+      for (const [id, quantity] of takePrey(turn, full.trap)) store(state, one, id === "rawHide" ? "scrapedHide" : id, quantity);
       return null;
     }
     for (const trap of broken) {

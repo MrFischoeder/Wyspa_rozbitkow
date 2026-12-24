@@ -4,9 +4,9 @@ import type { TrapId } from "./traps";
 import type { DefenceId } from "./raid";
 
 /** Stanowiska pracy. Trzeba stać obok, żeby z nich korzystać. */
-export type StationId = "workshop" | "loom" | "tailor" | "kiln" | "collector" | "kitchen" | "dryer" | "tripod" | "oven" | "bed" | "well" | "composter" | "forge" | "electrics" | "refinery" | "solar" | "lamp" | "pump" | "tower" | "radio";
+export type StationId = "workshop" | "loom" | "tailor" | "kiln" | "collector" | "kitchen" | "dryer" | "rack" | "tripod" | "oven" | "bed" | "well" | "composter" | "forge" | "electrics" | "refinery" | "solar" | "lamp" | "pump" | "tower" | "radio";
 export type BuildingId = "shelter" | "campfire" | "pier" | StationId | TrapId | DefenceId;
-export type MaterialRecipe = "stick" | "chopSticks" | "splitLog" | "trunkPlank" | "fiber" | "twine" | "rope" | "blade" | "obsidianBlade" | "weave" | "plank" | "canvas" | "sailcloth" | "sealant" | "brick" | "charcoal" | "compost" | "sawnPlank" | "metal" | "nails" | "sheet" | "metalAxe" | "metalPickaxe" | "metalShovel" | "metalSpear" | "strongChest" | "bunk" | "engine" | "fuel" | "wire" | "cable" | "salt" | "jar" | "saw" | "pliers" | "wrench";
+export type MaterialRecipe = "scrapedHide" | "thread" | "stick" | "chopSticks" | "splitLog" | "trunkPlank" | "fiber" | "twine" | "rope" | "blade" | "obsidianBlade" | "weave" | "plank" | "canvas" | "sailcloth" | "sealant" | "brick" | "charcoal" | "compost" | "sawnPlank" | "metal" | "nails" | "sheet" | "metalAxe" | "metalPickaxe" | "metalShovel" | "metalSpear" | "strongChest" | "bunk" | "engine" | "fuel" | "wire" | "cable" | "salt" | "jar" | "saw" | "pliers" | "wrench";
 export type RecipeId = MaterialRecipe | "sledge" | "girderSteel" | "cookedLobster" | "bucket" | "canister" | "woodBarrel" | "metalBarrel" | "castNet" | "axe" | "obsidianKnife" | "obsidianAxe" | "obsidianClub" | "obsidianArrow" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "speargun" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet" | "medkit" | "waterFilter" | "map" | "cookedFish" | "roastMeat" | "boiledWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | BuildingId | Exclude<StoreKind, "girder" | "bundle">;
 
 export interface Recipe {
@@ -47,6 +47,7 @@ export const buildings: Record<BuildingId, { name: string; icon: string; /** Ile
   collector: { name: "Zbieracz deszczówki", icon: "☔" },
   kitchen: { name: "Kuchnia", icon: "🍳" },
   dryer: { name: "Suszarnia", icon: "🎐" },
+  rack: { name: "Stojak na skóry", icon: "🦬", many: 3 },
   tripod: { name: "Trójnóg z garnkiem", icon: "🫕" },
   oven: { name: "Kamienny piec", icon: "💨" },
   bed: { name: "Grządka", icon: "🌱", many: 4 },
@@ -79,6 +80,8 @@ export const recipes: Record<RecipeId, Recipe> = {
   trunkPlank: { category: "materials", ease: 0.25, name: "Deski z pnia", purpose: "Piła daje z pnia najwięcej desek.", work: 31, requirements: { trunk: 1 }, tools: ["saw"], count: 6, result: { kind: "item", id: "plank" } },
   fiber: { category: "materials", purpose: "Włókna daje też włóknista trawa.", work: 14, requirements: { vine: 1 }, or: [{ bark: 1 }], tools: ["knife"], count: 3, result: { kind: "item", id: "fiber" } },
   twine: { category: "materials", purpose: "Wiąże narzędzia i kosze.", work: 18, requirements: { fiber: 3 }, result: { kind: "item", id: "twine" } },
+  thread: { category: "materials", purpose: "Do szycia skór i ubrań.", work: 14, requirements: { sinew: 1 }, or: [{ yucca: 1 }], tools: ["knife"], count: 2, result: { kind: "item", id: "thread" } },
+  scrapedHide: { category: "materials", purpose: "Oczyszczona skóra już nie gnije. Potem powieś ją na stojaku.", work: 27, requirements: { rawHide: 1 }, or: [{ oldHide: 1 }], tools: ["knife"], result: { kind: "item", id: "scrapedHide" } },
   rope: { category: "materials", purpose: "Potrzebna do schronienia, skrzyni i tratwy.", work: 27, requirements: { twine: 3 }, or: [{ vine: 3 }], result: { kind: "item", id: "rope" } },
   obsidianBlade: { category: "materials", purpose: "Na mocniejszy nóż, siekierę, strzały i maczugę.", work: 22, requirements: { obsidian: 1 }, tools: ["hammer"], count: 2, result: { kind: "item", id: "obsidianBlade" } },
   blade: { category: "materials", purpose: "Na nóż i siekierę.", work: 18, requirements: { stone: 2 }, result: { kind: "item", id: "blade" } },
@@ -115,14 +118,14 @@ export const recipes: Record<RecipeId, Recipe> = {
   pickaxe: { category: "tools", purpose: "Rozbija skałki. Z jednej jest 5-7 kamieni.", work: 54, requirements: { blade: 2, stick: 2, rope: 2 }, tools: ["knife", "hammer"], result: { kind: "item", id: "pickaxe" } },
   sledge: { category: "tools", purpose: "Rozbija głazy na jeszcze więcej kamieni niż kilof.", work: 54, requirements: { metal: 3, stick: 2 }, tools: ["hammer", "pliers"], station: "forge", result: { kind: "item", id: "sledge" } },
   shovel: { category: "tools", purpose: "Kopie glinę na piec, cegły i naczynia.", work: 40, requirements: { plank: 2, stick: 1, rope: 1 }, tools: ["knife", "axe"], station: "workshop", result: { kind: "item", id: "shovel" } },
-  needle: { category: "tools", purpose: "Do szycia żagla i płaszcza.", work: 14, requirements: { shell: 1 }, tools: ["knife"], result: { kind: "item", id: "needle" } },
+  needle: { category: "tools", purpose: "Z kości albo z ości ryby. Do szycia skór, żagla i płaszcza.", work: 14, requirements: { bone: 1 }, or: [{ fish: 1 }], tools: ["knife"], result: { kind: "item", id: "needle" } },
   pot: { category: "tools", purpose: "Do gotowania i na 2 porcje wody.", work: 36, requirements: { clay: 3, stick: 1 }, station: "kiln", result: { kind: "item", id: "pot" } },
   bucket: { category: "tools", purpose: "Mieści 5 porcji wody.", work: 36, requirements: { plank: 3, rope: 1 }, tools: ["knife", "hammer"], station: "workshop", result: { kind: "item", id: "bucket" } },
   canister: { category: "tools", purpose: "Mieści 4 porcje wody, a rafineria naleje do niego paliwo.", work: 40, requirements: { sheet: 1 }, count: 2, tools: ["hammer", "pliers"], station: "forge", result: { kind: "item", id: "canister" } },
-  coat: { category: "tools", purpose: "Chroni przed burzą, gdy nie masz dachu.", work: 63, requirements: { weave: 3, canvas: 2, rope: 1 }, tools: ["needle"], station: "tailor", result: { kind: "item", id: "coat" } },
+  coat: { category: "tools", purpose: "Chroni przed burzą, gdy nie masz dachu.", work: 63, requirements: { weave: 3, canvas: 2, thread: 2 }, tools: ["needle"], station: "tailor", result: { kind: "item", id: "coat" } },
   barkArmor: { category: "tools", purpose: "Prosty pancerz na początek. Noś go na sobie, a rany będą lżejsze.", work: 40, requirements: { bark: 6, rope: 2 }, tools: ["knife"], result: { kind: "item", id: "barkArmor" } },
-  hideCap: { category: "tools", purpose: "Osłania głowę.", work: 27, requirements: { hide: 1, twine: 1 }, tools: ["needle"], result: { kind: "item", id: "hideCap" } },
-  hideArmor: { category: "tools", purpose: "Lekki i mocniejszy niż kora. Nie przeszkadza w pływaniu.", work: 63, requirements: { hide: 3, twine: 3 }, tools: ["needle", "knife"], station: "tailor", result: { kind: "item", id: "hideArmor" } },
+  hideCap: { category: "tools", purpose: "Osłania głowę.", work: 27, requirements: { hide: 1, thread: 1 }, tools: ["needle"], result: { kind: "item", id: "hideCap" } },
+  hideArmor: { category: "tools", purpose: "Lekki i mocniejszy niż kora. Nie przeszkadza w pływaniu.", work: 63, requirements: { hide: 3, thread: 3 }, tools: ["needle", "knife"], station: "tailor", result: { kind: "item", id: "hideArmor" } },
   helmet: { category: "tools", purpose: "Najlepsza osłona głowy, ale pływa się w nim ciężko.", work: 54, requirements: { sheet: 1, hide: 1 }, tools: ["hammer", "pliers"], station: "forge", result: { kind: "item", id: "helmet" } },
   plateArmor: { category: "tools", purpose: "Zatrzymuje najwięcej. W wodzie jest ciężki, więc zdejmij go przed pływaniem.", work: 72, requirements: { sheet: 3, hide: 1, rope: 2 }, tools: ["hammer", "pliers"], station: "forge", result: { kind: "item", id: "plateArmor" } },
   medkit: { category: "tools", purpose: "Leczy 40 punktów zdrowia.", work: 36, requirements: { canvas: 2, resin: 1 }, tools: ["knife"], station: "workshop", result: { kind: "item", id: "medkit" } },
@@ -152,6 +155,7 @@ export const recipes: Record<RecipeId, Recipe> = {
   kiln: { category: "stations", purpose: "Wypala cegły i naczynia.", work: 63, requirements: { clay: 12, stone: 8 }, tools: ["shovel", "hammer"], result: { kind: "building", id: "kiln" } },
   collector: { category: "stations", purpose: "Zbiera wodę pitną: dużo w deszczowy dzień, po trochu z rosy.", work: 45, requirements: { bamboo: 4, leaf: 6, rope: 2 }, tools: ["knife", "hammer"], result: { kind: "building", id: "collector" } },
   kitchen: { category: "stations", purpose: "Zastępuje ognisko i trójnóg, a do tego robi sałatki, dżem i dania w słoikach.", work: 63, requirements: { stone: 8, clay: 4, plank: 4, pot: 1 }, tools: ["hammer"], result: { kind: "building", id: "kitchen" } },
+  rack: { category: "stations", purpose: "Suszy naraz 4 oczyszczone skóry. Schną dwa dni, a w deszcz dłużej.", work: 27, requirements: { stick: 6, twine: 3 }, tools: ["knife"], result: { kind: "building", id: "rack" } },
   dryer: { category: "stations", purpose: "Suszy owoce na zapas.", work: 45, requirements: { stick: 6, rope: 4, weave: 2 }, tools: ["knife", "hammer"], result: { kind: "building", id: "dryer" } },
   tripod: { category: "stations", purpose: "Zupy, gulasze i kompot. Ma własny ogień, więc zastępuje ognisko, i własny garnek.", work: 45, requirements: { stick: 5, stone: 6, rope: 1, pot: 1 }, or: [{ bamboo: 3, stone: 6, rope: 1, pot: 1 }], tools: ["knife"], result: { kind: "building", id: "tripod" } },
   oven: { category: "stations", purpose: "Piecze i wędzi na zapas. Nie trzeba przy nim pilnować ognia.", work: 63, requirements: { stone: 16, clay: 3, stick: 4 }, tools: ["hammer"], result: { kind: "building", id: "oven" } },
