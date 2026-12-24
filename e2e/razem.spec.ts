@@ -1,0 +1,56 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const enter = async (page: Page, look: string, code: string | null) => {
+  await page.goto(`razem/?serwer=ws://localhost:4180${code ? `&wyspa=${code}` : ""}`);
+  await page.locator(`[data-look="${look}"]`).click();
+  await page.getByRole("button", { name: code ? "Dołącz" : "Nowa wyspa" }).click();
+};
+const isReady = (page: Page) => expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 90_000 });
+
+test("dwie osoby spotykają się na jednej wyspie, widzą się i dzielą rzeczami", async ({ page, browser }, info) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await enter(page, "bearded", null);
+  await expect(page).toHaveURL(/wyspa=[A-Z0-9]{5}/, { timeout: 60_000 });
+  const code = new URL(page.url()).searchParams.get("wyspa")!;
+  await isReady(page);
+  await expect(page.locator("#notice")).toContainText(code);
+  const { viewport, isMobile, hasTouch, deviceScaleFactor, baseURL } = info.project.use, other = await (await browser.newContext({ viewport, isMobile, hasTouch, deviceScaleFactor, baseURL: baseURL ?? "http://localhost:4173/Wyspa_rozbitkow/" })).newPage();
+  other.on("pageerror", (error) => errors.push(error.message));
+  // Zajęta postać odpada, a po wybraniu innej można wejść.
+  await enter(other, "bearded", code);
+  await expect(other.locator("#lobby-note")).toContainText("Tą postacią gra już", { timeout: 60_000 });
+  await other.screenshot({ path: `test-results/razem-wejscie-${info.project.name}.png` });
+  await other.locator('[data-look="curly"]').click();
+  await other.getByRole("button", { name: "Dołącz" }).click();
+  await isReady(other);
+  await expect(page.locator("body")).toHaveAttribute("data-mates", /curly:/);
+  await expect(other.locator("body")).toHaveAttribute("data-mates", /bearded:/);
+  // Druga osoba idzie, a pierwsza widzi ją w tym samym miejscu.
+  await other.keyboard.down("KeyW");
+  await other.waitForTimeout(1500);
+  await other.keyboard.up("KeyW");
+  await expect(async () => {
+    const seen = (await page.locator("body").getAttribute("data-mates"))!.split(":")[1]!.split(",").map(Number), real = (await other.locator("body").getAttribute("data-pos"))!.split(",").map(Number);
+    expect(Math.hypot(seen[0]! - real[0]!, seen[1]! - real[1]!)).toBeLessThan(0.6);
+  }).toPass({ timeout: 20_000 });
+  await page.screenshot({ path: `test-results/razem-${info.project.name}.png` });
+  // Kokosy położone przez jedną osobę leżą także u drugiej.
+  await other.locator("#bag-open").click();
+  await other.locator('[data-key="drop-coconut"]').click();
+  await expect(other.locator("body")).not.toHaveAttribute("data-bag", /coconut/);
+  await other.screenshot({ path: `test-results/razem-plecak-${info.project.name}.png` });
+  const [triangles, calls] = (await page.locator("body").getAttribute("data-cost"))!.split(",").map(Number);
+  expect(triangles).toBeLessThan(150_000);
+  expect(calls).toBeLessThan(100);
+  // Kto wyjdzie i wróci, dostaje swoją postać.
+  await other.reload();
+  await expect(page.locator("#notice")).toContainText("brak połączenia", { timeout: 20_000 });
+  await other.getByRole("button", { name: "Dołącz" }).click();
+  await isReady(other);
+  await expect(page.locator("#notice")).not.toContainText("brak połączenia");
+  await expect(other.locator("body")).toHaveAttribute("data-mates", /bearded:/);
+  await other.close();
+  expect(errors).toEqual([]);
+});

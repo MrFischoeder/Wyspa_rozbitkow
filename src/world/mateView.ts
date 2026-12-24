@@ -1,0 +1,92 @@
+import { CanvasTexture, Group, Sprite, SpriteMaterial } from "three";
+import { looks, type LookId } from "../game/data/looks";
+import type { ItemId } from "../game/data/items";
+import type { Job } from "../models/moves";
+import { jobTime } from "../models/moves";
+import { createCastaway, type Castaway } from "../models/objects";
+import { loadBody } from "./bodies";
+import type { Position } from "../game/state";
+
+/** Drugi gracz: gdzie jest i co robi, według ostatniej wiadomości z serwera. */
+export interface MateLook { id: number; look: LookId; x: number; z: number; hand: ItemId | null; lit: boolean; work?: { job: Job | null; x: number; z: number }; away?: true }
+export interface MateView {
+  object: Group;
+  set(list: readonly MateLook[]): void;
+  step(now: number, dt: number, height: (p: Position) => number, still: boolean): void;
+}
+
+const SCALE = 0.92;
+
+function nameTag(text: string): Sprite {
+  const canvas = document.createElement("canvas"), pen = canvas.getContext("2d")!;
+  canvas.width = 384;
+  canvas.height = 80;
+  pen.font = "52px 'Caveat Brush', cursive";
+  pen.textAlign = "center";
+  pen.textBaseline = "middle";
+  pen.lineWidth = 10;
+  pen.lineJoin = "round";
+  pen.strokeStyle = "#2a170c";
+  pen.fillStyle = "#fff2d2";
+  pen.strokeText(text, 192, 42);
+  pen.fillText(text, 192, 42);
+  const tag = new Sprite(new SpriteMaterial({ map: new CanvasTexture(canvas), transparent: true, depthTest: false, depthWrite: false, fog: false, sizeAttenuation: false }));
+  tag.scale.set(0.24, 0.05, 1);
+  tag.renderOrder = 5;
+  return tag;
+}
+
+export function createMateView(): MateView {
+  const object = new Group(), all = new Map<number, { body: Castaway; tag: Sprite; want: MateLook; at: Position; y: number; stride: number; since: number; held: string; busy: boolean; asleep: boolean }>();
+  return {
+    object,
+    set(list) {
+      for (const want of list) {
+        const known = all.get(want.id);
+        if (known) {
+          if ((known.want.work?.x ?? null) !== (want.work?.x ?? null)) known.since = 0;
+          known.want = want;
+          continue;
+        }
+        const body = createCastaway(), tag = nameTag(looks[want.look].name);
+        body.group.scale.setScalar(SCALE);
+        object.add(body.group, tag);
+        all.set(want.id, { body, tag, want, at: { x: want.x, z: want.z }, y: NaN, stride: 0, since: 0, held: "", busy: false, asleep: false });
+        void loadBody(want.look).then((model) => body.embody(model, SCALE, want.look), (error: unknown) => console.warn("Nie udało się wczytać postaci", error));
+      }
+      for (const [id, one] of all) if (!list.some((want) => want.id === id)) { object.remove(one.body.group, one.tag); all.delete(id); }
+    },
+    step(now, dt, height, still) {
+      for (const one of all.values()) {
+        const { body, want } = one, { group } = body, dx = want.x - one.at.x, dz = want.z - one.at.z, gap = Math.hypot(dx, dz);
+        // Wiadomości przychodzą kilka razy na sekundę, więc postać płynnie dogania ostatnie znane miejsce.
+        const share = gap > 12 ? 1 : Math.min(1, dt * 8), moved = gap > 12 ? 0 : gap * share;
+        one.at = { x: one.at.x + dx * share, z: one.at.z + dz * share };
+        const ground = height(one.at);
+        one.y = Number.isNaN(one.y) || Math.abs(ground - one.y) > 3 ? ground : one.y + (ground - one.y) * Math.min(1, dt * 12);
+        const held = `${want.hand}${want.lit}`;
+        if (held !== one.held) { one.held = held; body.hold(want.hand, want.lit); }
+        const facing = want.work ? Math.atan2(want.work.x - one.at.x, want.work.z - one.at.z) : gap > 0.05 ? Math.atan2(dx, dz) : null;
+        if (facing !== null) { const turn = facing - group.rotation.y; group.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 10); }
+        const asleep = want.away === true;
+        if (one.asleep !== asleep) { one.asleep = asleep; group.rotation.order = "YXZ"; group.rotation.x = asleep ? -Math.PI / 2 : 0; if (!asleep) body.dryOff(); }
+        if (one.busy && !want.work) body.relax();
+        one.busy = want.work !== undefined;
+        one.since += dt;
+        group.position.set(one.at.x, one.y, one.at.z);
+        if (asleep) {
+          group.position.x += Math.sin(group.rotation.y) * 0.85;
+          group.position.z += Math.cos(group.rotation.y) * 0.85;
+          group.position.y += 0.3;
+          body.lie(still ? 0 : now);
+        } else if (want.work) {
+          body.pose(null);
+          if (want.work.job) body.swing((one.since / jobTime(want.work.job)) % 1, want.work.job); else body.tinker(one.since);
+        } else if (moved > 0.004) body.pose((one.stride += moved * 2.6));
+        else body.pose(null);
+        body.settle(dt, still);
+        one.tag.position.set(one.at.x, one.y + (asleep ? 1.1 : 2.25), one.at.z);
+      }
+    },
+  };
+}

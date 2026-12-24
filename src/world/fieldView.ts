@@ -2,11 +2,9 @@ import { stirFlames } from "../models/flames";
 import type { LockId } from "../game/data/locks";
 import { createHelicopter, createRotor } from "../models/helicopter";
 import { AmbientLight, BufferGeometry, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer, BufferAttribute, Points, PointsMaterial } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import manFile from "../assets/rozbitek.glb?url";
-import womanFile from "../assets/rozbitka.glb?url";
 import type { LookId } from "../game/data/looks";
-import { bodyOf } from "../models/looks";
+import { loadBody } from "./bodies";
+import { createMateView, type MateLook } from "./mateView";
 import { jobTime, RELEASE, type Job } from "../models/moves";
 import { type Bench, createBenchView } from "./benchView";
 import { createCastaway, type DivingGear, type LightSource } from "../models/objects";
@@ -138,6 +136,8 @@ export interface FieldView {
   setOwnEyes(on: boolean): void;
   /** Przebudzenie z oczu rozbitka: `true` kładzie go na piasku, a `false` powoli go podnosi. */
   setWaking(on: boolean): void;
+  /** Pozostali gracze na wspólnej wyspie. */
+  setMates(list: readonly MateLook[]): void;
   /** Zmienia wygląd rozbitka. */
   setLook(look: LookId): Promise<void>;
   /** Pochylenie kamery: dodatnie patrzy w dół. */
@@ -195,8 +195,6 @@ const GLOW = {
 
 /** Tyle kropek pokazuje łuk rzutu. */
 const ARC_DOTS = 60;
-
-const loadBody = (look: LookId) => new GLTFLoader().loadAsync(bodyOf(look) === "woman" ? womanFile : manFile);
 
 export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedMotion: () => boolean): FieldView {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
@@ -274,6 +272,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   castaway.group.add(blob);
   let leaping: { lift: number; rise: number } | null = null;
   scene.add(castaway.group);
+  const mates = createMateView();
+  scene.add(mates.object);
   const bench = createBenchView();
   scene.add(bench.object);
 
@@ -580,6 +580,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       drawn.x = shaded.x = Infinity;
     },
     setLoose(items) { loose.set(items); },
+    setMates(list) { mates.set(list); },
     setWeather(next, covered) { if (!weather) Object.assign(air, looks[next]); weather = next; roofed = covered; },
     restore(ids) { archipelago.restore(ids); drawn.x = Infinity; },
     erase(ids) { archipelago.erase(ids); drawn.x = shaded.x = Infinity; },
@@ -910,6 +911,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       bench.update(benches);
       markerMaterial.opacity = reducedMotion() ? 0.85 : 0.65 + Math.sin(now * 4) * 0.25;
       castaway.settle(dt, reducedMotion());
+      if (mates.object.children.length) mates.step(now, dt, height, reducedMotion());
       drawLines();
       renderer.render(scene, camera);
     },
