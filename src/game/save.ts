@@ -56,9 +56,9 @@ export function saveGame(store: SaveStore, state: GameState): boolean {
 }
 
 /** Wczytuje zapis. Brak, uszkodzenie albo inna wersja dają null zamiast błędu. */
-export function loadGame(store: SaveStore): GameState | null {
+export function loadGame(store: SaveStore, key = SAVE_KEY): GameState | null {
   try {
-    const data: unknown = JSON.parse(store.getItem(SAVE_KEY) ?? "null");
+    const data: unknown = JSON.parse(store.getItem(key) ?? "null");
     if (!isRecord(data)) return null;
     const { version } = data;
     const { state: raw } = data;

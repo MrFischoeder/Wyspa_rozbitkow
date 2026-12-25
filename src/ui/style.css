@@ -26,7 +26,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 #top { position: fixed; pointer-events: none; left: calc(env(safe-area-inset-left) + var(--edge)); top: var(--top);
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: calc(100% - 2 * var(--edge)); }
 /* Napisy na obrazie gry nie mają okienek. */
-#top, #version, #sleep, #bag-open, #sneak, #own-eyes, #run, #messages, #raid, #ailments, #work, #angling, #stove, #bed, #rules, #looks, #end { color: var(--cream); font-family: var(--brush); text-shadow: var(--hang); }
+#top, #version, #sleep, #bag-open, #sneak, #own-eyes, #run, #messages, #raid, #ailments, #work, #angling, #stove, #bed, #rules, #looks, #menu, #end { color: var(--cream); font-family: var(--brush); text-shadow: var(--hang); }
 #where, #stats { padding: 0 4px; }
 h1 { font-size: 1.5rem; line-height: 1.1; }
 #day { font-size: 1.1rem; }
@@ -450,3 +450,23 @@ body.fencing :is(#sleep, #bag-open, #map-open, #action, #stick, #own-eyes, #snea
 @media (prefers-reduced-motion: reduce) { #box-menu button { animation: none; } }
 body.choosing :is(#aim, #haul, #fold, #lift, #kindle, #split, #stroll) { visibility: hidden; }
 :is(.cinematic, .asleep, .placing, .fishing, .fencing) #box-menu { display: none; }
+
+/* Menu startowe i menu w czasie gry */
+#menu { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; overflow-y: auto; padding: calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 18px); background: radial-gradient(rgb(20 9 2 / 0.35), rgb(20 9 2 / 0.7)); text-align: center; }
+#menu[hidden] { display: none; }
+#menu > div { width: 100%; max-width: 380px; }
+#menu h2 { margin: 0 0 16px; font-size: 2.3rem; line-height: 1; }
+#menu.first h2 { font-size: 3rem; }
+#menu-body { display: grid; gap: 10px; }
+#menu .entry { display: grid; grid-template-columns: 44px 1fr; align-items: center; column-gap: 10px; width: 100%; min-height: 64px; padding: 8px 18px 10px; box-sizing: border-box; background: var(--plank) center / 100% 100%; color: var(--cream); font-family: var(--brush); text-align: left; text-decoration: none; text-shadow: var(--hang); line-height: 1.15; }
+#menu .entry i { grid-row: span 2; font-style: normal; font-size: 1.9rem; text-align: center; }
+#menu .entry img { grid-row: span 2; width: 44px; height: 44px; border-radius: 10px; }
+#menu .entry b { font-size: 1.35rem; font-weight: 400; }
+#menu .entry b:last-child { grid-row: span 2; }
+#menu .entry span { font-family: var(--hand); font-size: 1rem; }
+#menu .sure { background-image: var(--blood); }
+#menu .slot { display: flex; gap: 8px; align-items: stretch; }
+#menu .drop { flex: none; min-width: 48px; min-height: 44px; padding: 0 12px; background: var(--plank) center / 100% 100%; color: var(--cream); font-family: var(--brush); font-size: 1.1rem; }
+#menu .note { margin: 0; font-size: 1.2rem; }
+#menu .small { margin: 4px 0; font-family: var(--hand); font-size: 1rem; }
+body.menu > :not(#scene, #menu, #fade, #version, script) { display: none !important; }

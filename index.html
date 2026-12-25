@@ -83,13 +83,16 @@
     <div id="wash" aria-hidden="true"></div>
     <div id="eyes" aria-hidden="true" hidden><i></i><i></i></div>
     <p id="thoughts" aria-live="polite" hidden></p>
+    <div id="menu" role="dialog" aria-modal="true" aria-labelledby="menu-title" hidden>
+      <div><h2 id="menu-title">Wyspa Rozbitków</h2><div id="menu-body"></div></div>
+    </div>
     <div id="looks" role="dialog" aria-labelledby="looks-title" hidden>
       <div><h2 id="looks-title">Kim jesteś?</h2><div id="looks-list"></div></div>
     </div>
     <div id="rules" role="dialog" aria-labelledby="rules-title" hidden>
       <div><h2 id="rules-title">Co po śmierci?</h2>
         <button id="rules-heirs" type="button"><b>🏝️ Kolejny rozbitek</b><span>Na plaży budzi się następna osoba. Wyspa, budowle i zapasy zostają.</span></button>
-        <button id="rules-once" type="button"><b>💀 Jedno życie</b><span>Śmierć kończy grę i trzeba zacząć od nowa.</span></button>
+        <button id="rules-once" type="button"><b>💀 Jedno życie</b><span>Śmierć kończy grę. Zostają tylko zapisy, które zrobisz w menu.</span></button>
         <p>Tego wyboru nie da się potem zmienić.</p></div>
     </div>
     <div id="end" role="alertdialog" aria-labelledby="end-title" hidden>

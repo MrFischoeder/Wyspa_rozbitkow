@@ -767,8 +767,10 @@ test("nowa gra z panelu zaczyna od dnia 1 i zostaje po odświeżeniu", async ({ 
   await resume(page, { day: 9 });
   await expect(page.locator("#date")).toContainText("Dzień 9");
   await page.locator("#bag-open").click();
-  await page.getByRole("button", { name: "Nowa gra" }).click();
-  await page.getByRole("button", { name: "Obecna gra przepadnie" }).click();
+  await page.getByRole("button", { name: "Menu: zapisz" }).click();
+  await page.locator('#menu [data-key="new"]').click();
+  await expect(page.locator('#menu [data-key="new"]')).toContainText("Na pewno");
+  await page.locator('#menu [data-key="new"]').click();
   await expect(page.locator("#date")).toContainText("Dzień 1", { timeout: 45_000 });
   await page.reload();
   await expect(page.locator("#date")).toContainText("Dzień 1", { timeout: 45_000 });
@@ -1958,9 +1960,45 @@ test("metalowa siekiera z kuźni", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
+test("menu: zapis, wczytanie i powrót do gry", async ({ page }, info) => {
+  const errors = collectErrors(page), menu = page.locator("#menu"), key = (name: string) => page.locator(`#menu [data-key="${name}"]`), shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
+  await resume(page, { day: 9, look: "curly" });
+  await page.goto("./?debug&menu");
+  await expect(menu).toBeVisible({ timeout: 45_000 });
+  await expect(key("continue")).toContainText("Dzień 9");
+  const stopped = await clock(page);
+  await shot("menu-start");
+  for (const { height, width } of await page.locator("#menu .entry").evaluateAll((all) => all.map((b) => b.getBoundingClientRect()))) expect(Math.min(height, width)).toBeGreaterThanOrEqual(44);
+  // Pod menu czas stoi.
+  await page.waitForTimeout(3000);
+  expect(await clock(page)).toBe(stopped);
+  await key("save").click();
+  await key("slot-1").click();
+  await expect(menu).toContainText("Zapisane w miejscu 2");
+  await shot("menu-zapis");
+  await key("back").click();
+  await key("continue").click();
+  await expect(menu).toBeHidden();
+  await expect(page.locator("#bag-open")).toBeVisible();
+  // Nowa gra nie rusza zapisu, więc da się do niego wrócić.
+  await page.locator("#bag-open").click();
+  await page.getByRole("button", { name: "Menu: zapisz" }).click();
+  await key("new").click();
+  await key("new").click();
+  await expect(page.locator("#date")).toContainText("Dzień 1", { timeout: 45_000 });
+  await page.goto("./?debug&menu");
+  await key("load").click({ timeout: 45_000 });
+  await key("slot-1").click();
+  await key("slot-1").click();
+  await expect(page.locator("#date")).toContainText("Dzień 9", { timeout: 45_000 });
+  await expect(menu).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test("nowa gra pyta o postać i zasadę śmierci, a rozbitek budzi się na plaży", async ({ page }, info) => {
   const errors = collectErrors(page), body = page.locator("body"), kept = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).state as GameState, SAVE_KEY);
   await page.goto("./");
+  await page.locator('#menu [data-key="new"]').click({ timeout: 45_000 });
   await expect(page.getByRole("heading", { name: "Kim jesteś?" })).toBeVisible({ timeout: 45_000 });
   await expect(page.locator("#looks button")).toHaveCount(4);
   for (const { height, width } of await page.locator("#looks button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect()))) expect(Math.min(height, width)).toBeGreaterThanOrEqual(44);
@@ -2006,6 +2044,7 @@ test("przy wolnym łączu widać od razu wybraną postać, bez kapitana i proste
   const gate = new Promise<void>((done) => { open = done; }), body = page.locator("body"), fade = page.locator("#fade");
   await page.route(/rozbit(ek|ka)[^/]*\.glb/, async (route) => { await gate; await route.continue(); });
   await page.goto("./");
+  await page.locator('#menu [data-key="new"]').click({ timeout: 45_000 });
   await expect(page.getByRole("heading", { name: "Kim jesteś?" })).toBeVisible({ timeout: 45_000 });
   // Zanim ktoś wybierze, na plaży nikt nie leży.
   await expect(body).not.toHaveAttribute("data-body");

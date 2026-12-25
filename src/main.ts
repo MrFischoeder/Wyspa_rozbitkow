@@ -97,6 +97,7 @@ import { goFullscreen } from "./ui/fullscreen";
 import { createPanel } from "./ui/panel";
 import { createWorkshop } from "./ui/workshop";
 import { isLook, lookIds, looks } from "./game/data/looks";
+import { createMenu } from "./ui/menu";
 import { portraits } from "./ui/portraits";
 import { putReady, roomFor } from "./game/workshop";
 import type { Listed } from "./game/data/workshop";
@@ -178,6 +179,8 @@ const EVENING = CLOCK.dusk - 60;
 
 /** Pod tą nazwą przeglądarka pamięta wybrany widok. */
 const VIEW_KEY = "wyspa-rozbitkow-widok";
+/** Znak dla następnego wczytania strony, że gracz wybrał już grę w menu. */
+const ENTER_KEY = "wyspa-rozbitkow-wejscie";
 
 /** Sama próba sięgnięcia do localStorage może się nie udać, więc robimy to dopiero w środku funkcji. */
 const browserStore: SaveStore = {
@@ -621,7 +624,7 @@ function start(): void {
   /** Na tej mapie odrosło jedzenie, więc trzeba ją pokazać na nowo. */
   let outdated = false;
   /** Otwarte okno zatrzymuje zegar i postać. */
-  const resting = () => workshop?.isOpen() || panel.isOpen() || planner.isOpen() || !element("bed").hidden;
+  const resting = () => menu.isOpen() || workshop?.isOpen() || panel.isOpen() || planner.isOpen() || !element("bed").hidden;
   /** Łódź zsuwa się na wodę albo wjeżdża na brzeg. */
   let glide: { from: Point; to: Point; time: number; done: () => void } | null = null;
   const slide = (from: Point, to: Point, heading: number) => new Promise<void>((done) => {
@@ -1454,14 +1457,39 @@ function start(): void {
   const again = () => {
     if (!heir) return restart();
     busy = true;
-    location.reload();
+    enter();
   };
+  /** Wczytuje stronę od nowa i wchodzi prosto do gry, bez menu. */
+  const enter = () => { try { sessionStorage.setItem(ENTER_KEY, "1"); } catch { /* Wtedy najpierw pokaże się menu. */ } location.reload(); };
   const restart = () => {
     heir = null;
     busy = true;
     // Najpierw podmieniamy stan, żeby zapis przy zamykaniu strony nie przywrócił starej gry.
     state = startNewGame(store, Math.floor(Math.random() * 1_000_000));
-    location.reload();
+    enter();
+  };
+  /** Menu na początku i w czasie gry. Świat pod nim stoi. */
+  let onStart: (() => void) | null = null;
+  const menu = createMenu({
+    store,
+    current: () => (onStart && fresh ? null : state.status === "playing" ? state : null),
+    onContinue: () => { menu.close(); const begin = onStart; onStart = null; begin?.(); },
+    onNew: () => { if (onStart && fresh) { menu.close(); const begin = onStart; onStart = null; begin(); } else restart(); },
+    onLoad: (loaded) => {
+      heir = null;
+      busy = true;
+      state = loaded;
+      saveGame(store, state);
+      enter();
+    },
+  });
+  /** Pokazuje menu przed grą, a `begin` woła dopiero, gdy gracz do niej wejdzie. Po „Nowej grze” i wczytaniu menu już nie wraca. */
+  const atGate = (begin: () => void) => {
+    let entered = testing || (params.has("debug") && !params.has("menu"));
+    try { entered ||= sessionStorage.getItem(ENTER_KEY) !== null; sessionStorage.removeItem(ENTER_KEY); } catch { /* Bez pamięci przeglądarki menu pokazuje się zawsze. */ }
+    if (entered) return begin();
+    onStart = begin;
+    menu.open(true);
   };
 
   /** Wybieranie miejsca na dom albo tratwę. Podgląd stoi przed graczem i idzie razem z nim. */
@@ -1756,7 +1784,7 @@ function start(): void {
     drop: (id, amount, wet) => { if (!busy) apply(drop(state, id, dropSpot(), amount, wet)); },
     putOn: (index) => { if (!busy) apply(putOn(state, index)); },
     takeOff: (slot) => { if (!busy) apply(takeArmour(state, slot)); },
-    newGame: restart,
+    menu: () => { panel.close(); if (!busy) menu.open(); },
   });
   element("map-open").addEventListener("click", () => { if (busy) return; noteLand(); panel.update(state); panel.open("map"); });
   element("bag-open").addEventListener("click", () => { const near = facedStore(); if (!busy) panel.open("bag", undefined, false, near ? { kind: "store", index: near.index } : undefined); });
@@ -3006,13 +3034,14 @@ function start(): void {
         void wakeUp();
       }, { once: true });
     };
-    if (state.look) begin(); else void chooseLook().then(begin);
-  } else if (!testing && !params.has("debug") && !state.look) {
+    atGate(() => { if (state.look) begin(); else void chooseLook().then(begin); });
+  } else if (!testing) atGate(() => {
+    if (params.has("debug") || state.look) return;
     // Zapis sprzed wyboru postaci: świat stoi, dopóki gracz nie powie, kim jest.
     const was = busy;
     busy = true;
     void chooseLook().then(() => { busy = was; apply({ state, events: [] }); refresh(); });
-  }
+  });
 
   const debug = element("debug");
   debug.hidden = !params.has("debug");

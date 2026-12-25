@@ -148,7 +148,7 @@ export interface PanelActions {
   /** Prosto z pojemnika do pojemnika. */
   moveBetween(from: ContainerRef, to: ContainerRef, id: ItemId, quantity: number, wet?: boolean): void;
   sip(ref: ContainerRef): void;
-  newGame(): void;
+  menu(): void;
 }
 
 export interface Panel {
@@ -659,9 +659,9 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     guide.target = "_blank";
     guide.rel = "noopener";
     body.append(guide);
-    const again = careful("new-game", "Nowa gra", "Na pewno? Obecna gra przepadnie.", actions.newGame);
-    again.classList.add("wide");
-    body.append(again);
+    const menu = button("menu", "🪵 Menu: zapisz, wczytaj, nowa gra", actions.menu);
+    menu.classList.add("wide");
+    body.append(menu);
   };
 
   const ofBag = () => tab === "cook" || tab === "journal" || tab === "tribe" || tab === "crew" || tab === "map";
