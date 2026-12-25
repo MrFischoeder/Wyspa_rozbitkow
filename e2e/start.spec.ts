@@ -356,7 +356,11 @@ test("narzędzia, obóz i powrót do zapisanej gry", async ({ page }, info) => {
   await shot("oboz");
   // Przy ognisku duży przycisk sam proponuje gotowanie.
   // Ułożone ognisko trzeba jeszcze rozpalić.
-  await expect(page.locator("#action")).toContainText("Rozpal");
+  // Przy cieniu postać mogła stanąć obok muszli albo patyka, a wtedy przycisk najpierw podnosi znalezisko.
+  await expect(async () => {
+    if ((await page.locator("#action").textContent())?.includes("Podnieś")) await page.locator("#action").click();
+    await expect(page.locator("#action")).toContainText("Rozpal", { timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
   await page.locator("#action").click();
   await expect(page.locator("#action")).toContainText("Ugotuj", { timeout: 20_000 });
   await page.locator("#action").click();
