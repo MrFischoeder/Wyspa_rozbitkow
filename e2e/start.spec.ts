@@ -2613,9 +2613,12 @@ test("pieczenie na patyku: postać kuca, a przegapiona ryba się spala", async (
   const errors = collectErrors(page), body = page.locator("body"), action = page.locator("#action");
   await page.goto("?heks=1&x=95&z=128&kat=0&godzina=11&spokoj&ogniska&mam=sharpStick,fish");
   await expect(body).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
-  await page.keyboard.down("KeyW");
-  await expect(action).toContainText("Upiecz", { timeout: 20_000 });
-  await page.keyboard.up("KeyW");
+  // Krótkimi krokami, bo na wolnym komputerze postać przeszłaby obok ogniska, zanim test puści klawisz.
+  await expect(async () => {
+    if (!(await action.textContent())?.includes("Upiecz")) await page.keyboard.press("KeyW", { delay: 150 });
+    await page.waitForTimeout(400);
+    expect(await action.textContent()).toContain("Upiecz");
+  }).toPass({ timeout: 40_000 });
   await action.click();
   await expect(page.locator("#stove-text")).toContainText("surowe");
   const stop = page.locator("#stove-stop");

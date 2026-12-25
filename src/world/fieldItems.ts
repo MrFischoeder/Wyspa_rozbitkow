@@ -2,7 +2,7 @@ import { pages } from "../game/data/story";
 import type { HazardKind } from "../game/data/hazards";
 import { hulks, isHulk, isStranded, type HulkKind } from "../game/data/hulks";
 import type { NodeKind } from "../game/data/nodes";
-import { biomes, isCoastal, OLD_ZONES, zoneAt, zones, type BiomeId } from "../game/data/zones";
+import { biomes, currentLayout, isCoastal, yields, OLD_ZONES, zoneAt, zones, type BiomeId } from "../game/data/zones";
 import { siteAt, type SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
 import { VINE_ARM } from "./boughs";
@@ -228,7 +228,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   litter("reedBed", wild ? 9 : 6, 14, anywhere, wet);
   litter("fallenLog", wild ? 8 : 5, 30, anywhere, (p) => shore(p) > 24 && by(p, 9, "tree", "palm"), 0.5);
   litter("resinStump", wild ? 6 : 2, 40, anywhere, (p) => shore(p) > 40, 0.35);
-  litter("clayPit", wild ? 8 : 4, 30, anywhere, (p) => shore(p) > 16 && (!far(p, field.pond, POND.radius + 45) || shore(p) < 80));
+  litter("clayPit", !yields("clay", zone) ? 0 : currentLayout()?.wide && !currentLayout()?.shared ? 14 : wild ? 8 : 4, 30, anywhere, (p) => shore(p) > 16 && (!far(p, field.pond, POND.radius + 45) || shore(p) < 80));
   litter("boulder", wild ? 7 : 9, 26, anywhere, (p) => shore(p) > 20, 0.6);
   // Owoców jest mało: żaden heks nie może sam wyżywić gracza.
   if (wild) litter("bananaPlant", 3, 60, anywhere, (p) => shore(p) > 24, 0.35);

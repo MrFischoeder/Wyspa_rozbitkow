@@ -129,7 +129,7 @@ export const items: Record<ItemId, Item> = {
   reed: { name: "Trzcina", icon: "🎍", category: "material", stack: 20, purpose: "Z czterech trzcin jest plecionka." },
   bark: { name: "Kora", icon: "🟤", category: "material", stack: 20, purpose: "Na rozpałkę. Nożem zrobisz z niej 3 włókna." },
   resin: { name: "Żywica", icon: "🍯", category: "material", stack: 8, purpose: "Dobrze się pali i uszczelnia. Na pochodnie i rurkę do nurkowania." },
-  clay: { name: "Glina", icon: "🟠", category: "material", stack: 12, purpose: "Na piec, cegły i naczynia. Kopie się ją łopatą." },
+  clay: { name: "Glina", icon: "🟠", category: "material", stack: 12, purpose: "Na piec, cegły i naczynia. Kopie się ją łopatą na Wyspie Żółwia." },
   brick: { name: "Cegła", icon: "🧱", category: "material", stack: 20, purpose: "Na murowany dom, w którym najlepiej się śpi." },
   canvas: { name: "Płótno", icon: "⬜", category: "material", stack: 10, purpose: "Prosto z krosna. Na żagiel, płaszcz i apteczkę." },
   charcoal: { name: "Węgiel drzewny", icon: "⚫", category: "material", stack: 20, purpose: "Oczyszcza wodę w filtrze." },

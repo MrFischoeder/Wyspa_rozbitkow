@@ -25,10 +25,10 @@ export const islands: readonly { name: string; about: string }[] = [
   { name: "Wyspa Jaguara", about: "Dżungla ze świątyniami, otoczona rafami." },
   { name: "Wyspa Fortów", about: "Hiszpańskie twierdze z płótnem na żagle." },
   { name: "Wyspa Bunkrów", about: "Daleka i zaminowana. Wojskowe zapasy i latarka." },
-  { name: "Wyspa Żółwia", about: "Mała, ale pełna kokosów i ryb." },
+  { name: "Wyspa Żółwia", about: "Najbliższa. Tylko tu jest glina na piec, garnki i cegły, a do tego dużo kokosów i ryb." },
   { name: "Wyspa Ognia", about: "Wulkan z obsydianem, góry z rudą i las świecących grzybów." },
   { name: "Wyspa Pereł", about: "Ciepła laguna i namorzyny. Wokół są małże z perłami i wrak łodzi poławiaczy." },
-  { name: "Wyspa Mgieł", about: "Wzgórza i góry daleko od domu. Dużo zwierzyny, gliny i rudy." },
+  { name: "Wyspa Mgieł", about: "Wzgórza i góry daleko od domu. Dużo zwierzyny i rudy." },
 ];
 
 /** Wszystkie wyspy leżą na jednej siatce heksów. Położenie wysp to dawny, stały układ: nowa gra przesuwa całe wyspy (`layout.ts`). Mapa rośnie przez dopisanie heksu. Bok, za którym nic nie ma, to morze. */
@@ -134,7 +134,11 @@ export const HEX = 600;
 /** Przesunięcie całej wyspy na siatce heksów. */
 export interface Shift { q: number; r: number }
 /** Układ wysp nowej gry. `wide` to większe wyspy. */
-export interface Layout { wide: boolean; shifts: readonly Shift[] }
+export interface Layout { wide: boolean; shifts: readonly Shift[]; /** Wspólna wyspa, z której nie da się jeszcze odpłynąć: jest na niej wszystko. */ shared?: true }
+/** Surowce, po które w nowym świecie trzeba popłynąć: na której wyspie leżą. */
+export const SPECIAL = { clay: 5 } as const;
+/** Czy na tym terenie jest surowiec, w którym specjalizuje się jedna z wysp. W dawnym świecie i na wspólnej wyspie jest wszędzie. */
+export const yields = (what: keyof typeof SPECIAL, id: number): boolean => !placed?.wide || placed.shared === true || zoneAt(id).island === SPECIAL[what];
 interface Spot { x: number; z: number }
 
 // Świat na raz jest jeden, więc układ wysp jest wspólny dla całej gry. Obiekty zostają te same, zmieniają się tylko liczby.

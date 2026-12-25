@@ -4,7 +4,10 @@ import { planCraft, stationOf } from "../src/game/crafting";
 import { BRICK_SLEEP } from "../src/game/data/balance";
 import type { ItemId } from "../src/game/data/items";
 import { recipes, type BuildingId, type RecipeId } from "../src/game/data/recipes";
-import { zones } from "../src/game/data/zones";
+import { islands, placeIslands, zones } from "../src/game/data/zones";
+import { rollLayout } from "../src/game/layout";
+import { createLand } from "../src/world/field";
+import { scatterField } from "../src/world/fieldItems";
 import { doze, nightRisk, sleepQuality } from "../src/game/night";
 import { piecesOf, pieceType, templates, withMaterial, type HouseMaterial } from "../src/game/plan";
 import type { House } from "../src/game/state";
@@ -66,6 +69,19 @@ describe("łopata, kilof i glina", () => {
       expect(rocks.length, `skałki ${zone}`).toBeGreaterThanOrEqual(5);
       for (const o of [...clay, ...rocks]) expect(land.heightAt(o.x, o.z)).toBeGreaterThan(0);
     }
+  }, 60_000);
+});
+
+describe("wyspy ze specjalizacją", () => {
+  it("w nowym świecie glina jest tylko na Wyspie Żółwia, a na wspólnej wyspie wszędzie", () => {
+    const layout = rollLayout(7);
+    try {
+      placeIslands(layout);
+      const land = createLand(7), clayOn = (zone: number) => scatterField(land, zone).filter((o) => o.kind === "clayPit").length;
+      for (let zone = 0; zone < zones.length; zone++) if (islands[zones[zone]!.island]!.name === "Wyspa Żółwia") expect(clayOn(zone), `glina ${zone}`).toBeGreaterThanOrEqual(8); else expect(clayOn(zone), `glina ${zone}`).toBe(0);
+      placeIslands({ ...layout, shared: true });
+      expect(clayOn(0)).toBeGreaterThanOrEqual(3);
+    } finally { placeIslands(null); }
   }, 60_000);
 });
 
