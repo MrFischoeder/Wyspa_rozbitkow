@@ -207,7 +207,7 @@ Te zasady obowiązywały do v0.12.0. Od v0.13.0 jest energia, a zegar płynie sa
 - Zebrane jedzenie odrasta: kokosy po 7 dniach, ryby i jagody po 6. Drewno, kamienie i liście nie wracają.
 - Świeże ryby i jagody psują się w nocy. Kokosy i gotowane ryby nie.
 - Lekka godzina zabiera 4 sytości, ciężka 10. Głód 0 w nocy zabiera 25 zdrowia.
-- Żaden heks sam nie wyżywi gracza (65 sytości na dzień z plaży, 50 z dżungli, potrzeba 71). Pilnuje tego test.
+- Na przetrwanie wystarcza plaża, gdy zbiera się z niej wszystko (74 sytości na dzień, potrzeba 71). Inny heks sam ledwo wystarczy (69-72). Pilnuje tego test.
 - Na tratwę potrzebny jest zapas 360 sytości z trwałego jedzenia: 6 gotowanych ryb albo 15 kokosów.
 - Zapis z v0.8.0 wczytuje się dalej, tylko rzeczy na mapie wracają na swoje miejsca.
 - Pomiar: automat, który zna mapę, wygrywa 2. dnia, a z obozem 3. dnia. Człowiek musi szukać, więc potrzebuje więcej.

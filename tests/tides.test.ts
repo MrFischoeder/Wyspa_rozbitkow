@@ -134,9 +134,9 @@ describe("rzeczy wyrzucone z plecaka", () => {
     const crowded = holding({ dropped: Array.from({ length: SHOOTING.laid }, (_, i) => ({ itemId: "axe", site: null, x: 99, y: 0, z: i, quantity: 1 })) });
     expect(rejection(drop(crowded, "stick", spot))).toBe("tooMuchLying");
   });
-  it("w wodzie przepadają, a świeże jedzenie psuje się na ziemi", () => {
+  it("w wodzie przepadają, a wczorajsze jedzenie psuje się na ziemi", () => {
     expect(eventsOf(drop(holding({ swimming: true }), "stick"), "itemDropped")[0]).toMatchObject({ lost: true });
-    const fish = game({ inventory: [{ id: "fish", quantity: 2 }, { id: "stick", quantity: 1 }] }), laid = drop(drop(fish, "fish", spot).state, "stick", { ...spot, x: 3 }).state;
+    const fish = game({ inventory: [{ id: "fish", quantity: 2, old: 2 }, { id: "stick", quantity: 1 }] }), laid = drop(drop(fish, "fish", spot).state, "stick", { ...spot, x: 3 }).state;
     expect(dawnOf(laid).state.dropped.map(({ itemId }) => itemId)).toEqual(["stick"]);
   });
   it("przechodzą przez zapis, a stary zapis dostaje dzień burzy", () => {

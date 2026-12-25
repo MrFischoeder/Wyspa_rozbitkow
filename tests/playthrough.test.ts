@@ -317,11 +317,12 @@ describe("ile jedzenia daje wyspa", () => {
     return sum + ((min + max) / 2) * items[id].restores!.hunger! / regrowDays;
   }, findsOn(isles, zone, fixed[zone]!, { storms: 0, day: 1 + NUTS.days }).filter(({ kind }) => kind === "coconut").length * items.coconut.restores!.hunger! / NUTS.days);
   const daily = (PER_HOUR.light.hunger * (CLOCK.dusk - CLOCK.dawn) + PER_HOUR.sleep.hunger * (24 * 60 - CLOCK.dusk + CLOCK.dawn)) / 60;
-  it("jeden heks nie wyżywi gracza, trzeba wędrować", () => {
+  it("plaża ledwo wyżywi gracza, a żaden inny heks sam nie wystarczy", () => {
     for (let zone = 0; zone < zones.length; zone++) {
       if (process.env.BALANCE) console.log(`${zones[zone]!.name}: ${Math.round(perDay(zone))} sytości na dzień, potrzeba ${daily}`);
+      // Na przetrwanie wystarcza plaża (życzenie właściciela), ale tylko temu, kto wyzbiera wszystko.
       // Żółwia Plaża żywi z małym zapasem, ale nie ma na niej materiałów.
-      expect(perDay(zone)).toBeLessThan(daily * (zones[zone]!.rich === "food" ? 1.3 : 1.02));
+      expect(perDay(zone)).toBeLessThan(daily * (zones[zone]!.rich === "food" ? 1.35 : zones[zone]!.biome === "beach" ? 1.12 : 1.02));
     }
   });
   it("pierwsza wyspa daje dość, żeby przeżyć, a najbardziej obfity heks jest na małej wyspie", () => {

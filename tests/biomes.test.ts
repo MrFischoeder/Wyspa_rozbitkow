@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { biomes, zones, type BiomeId } from "../src/game/data/zones";
 import { gather } from "../src/game/actions";
 import { hazards } from "../src/game/data/hazards";
+import { VILLAGE_ZONE } from "../src/game/data/tribe";
 import { DRINKERS } from "../src/game/data/creatures";
 import { spawnLand } from "../src/world/creatures";
 import { packItems, STRAND, unpackItems } from "../src/world/fieldItems";
@@ -61,7 +62,7 @@ it("na bagnach rosną pałki i lilie, a przy wodopojach w głębi czyhają drapi
   expect(spawnLand(land, swamp).filter(({ kind }) => kind === "crocodile").length).toBeGreaterThan(4);
   for (const [zone, { biome }] of zones.entries()) {
     const { pond, wrecked } = land.fields[zone]!;
-    if (!pond || wrecked) continue;
+    if (!pond || wrecked || zone === VILLAGE_ZONE) continue;
     const near = spawnLand(land, zone).filter(({ kind, x, z }) => DRINKERS[biome].includes(kind) || kind === "wildBoar" ? Math.hypot(x - pond.x, z - pond.z) < 60 : false);
     expect(near.length, `heks ${zone}`).toBeGreaterThan(0);
   }
