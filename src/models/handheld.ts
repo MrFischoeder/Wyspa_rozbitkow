@@ -54,7 +54,7 @@ const shapes: Partial<Record<ItemId, () => Parts>> = {
   lighter: () => [block([0.03, 0.09, 0.045], c.flag, [0, 0.03, 0.05])], matches: () => [block([0.05, 0.025, 0.09], c.flag, [0, 0, 0.06])], battery: () => [rod(0.13, 0.03, c.tank)], needle: () => [rod(0.12, 0.006, c.bone)], fireSteel: () => [rod(0.14, 0.014, c.iron)],
   compass: () => [part(new CylinderGeometry(0.065, 0.065, 0.03, 10), c.tank, { at: [0, Y + 0.03, 0.1] }), part(new CylinderGeometry(0.052, 0.052, 0.012, 10), c.sail, { at: [0, Y + 0.048, 0.1] }), block([0.012, 0.008, 0.08], c.flag, [0, 0.058, 0.1])],
   pliers: () => [-1, 1].map((x) => part(new CylinderGeometry(0.012, 0.012, 0.26, 5), c.iron, { at: [0, Y, 0.1], rotate: [Math.PI / 2, 0, x * 0.18] })), wrench: () => [rod(0.28, 0.016, c.iron), block([0.07, 0.03, 0.05], c.iron, [0, 0, 0.26])],
-  electronics: () => gadget(c.groveFloor, c.tank), brokenRadio: () => gadget(c.armyDark, c.rust), brokenPanel: () => gadget(c.obsidian, c.iron),
+  electronics: () => gadget(c.groveFloor, c.tank), brokenRadio: () => gadget(c.armyDark, c.rust), brokenCompressor: () => gadget(c.rust, c.iron), brokenPanel: () => gadget(c.obsidian, c.iron),
   airTank: () => [part(new CylinderGeometry(0.09, 0.09, 0.42, 9), c.tank, { at: [0, Y - 0.12, 0.02] })],
 };
 /** Kolor dania w misce. */

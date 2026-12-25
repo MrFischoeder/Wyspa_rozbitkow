@@ -85,6 +85,7 @@ import { createHerd, isPerson, SPAWN_NEAR, spawnInside, spawnLand, type Animal, 
 import { createSeaLife, visitorsOf } from "./world/seaLife";
 import { waterTime, waveAt } from "./world/water";
 import type { AnimalId } from "./game/data/animals";
+import { fillPlan, fillTanks } from "./game/tanks";
 import { callRescue, listen, rescueState } from "./game/radio";
 import { weathers, type WeatherId } from "./game/data/weather";
 import { findsOn, hangingOn, type HangingNut } from "./world/finds";
@@ -153,7 +154,7 @@ const AT_HAND = 4.5;
 /** Z tak bliska otwiera się skrzynię. */
 const OPENING = 1.8;
 /** Ile miejsca zajmują budowle, w metrach od środka. */
-const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, fireRing: 0.75, spit: 0.75, workshop: 1.1, loom: 1, decorticator: 1, tailor: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, rack: 0.9, tripod: 0.8, oven: 1, bed: 1, waterHole: 0.8, dugWell: 1, well: 1.1, composter: 0.9, forge: 1.2, electrics: 1.1, refinery: 1.3, solar: 1.2, lamp: 0.45, pump: 0.8, tower: 1.5, radio: 1.1, snare: 0.5, pit: 1.2, cage: 0.6, net: 1.2, palisade: 1.2, gate: 1.2, spikes: 1.2, pier: 1.5, watchtower: 1.45, bell: 0.75 };
+const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, fireRing: 0.75, spit: 0.75, workshop: 1.1, loom: 1, decorticator: 1, tailor: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, rack: 0.9, tripod: 0.8, oven: 1, bed: 1, waterHole: 0.8, dugWell: 1, well: 1.1, composter: 0.9, forge: 1.2, electrics: 1.1, refinery: 1.3, solar: 1.2, lamp: 0.45, pump: 0.8, compressor: 1, tower: 1.5, radio: 1.1, snare: 0.5, pit: 1.2, cage: 0.6, net: 1.2, palisade: 1.2, gate: 1.2, spikes: 1.2, pier: 1.5, watchtower: 1.45, bell: 0.75 };
 /** Większa tratwa i tak wjedzie na brzeg, najwyżej wystaje trochę nad wodę. */
 const LARGEST_SPOT = 4;
 /** Tyle wnętrz i wraków naraz trzymamy w pamięci. */
@@ -920,6 +921,15 @@ function start(): void {
     const deep = one.id === "well", drinks = state.thirst < 95 || waterRoom(state) > 0;
     if (deeper && !(left > 0 && drinks)) return deeper;
     return { verb: waterRoom(state) ? "Nabierz" : "Pij", detail: `${buildings[one.id].name}${deep ? "" : left ? ` ${left}/${WELLS[one.id as "dugWell"].holds}` : `: pusto, woda za ${Math.max(1, Math.ceil(hoursToDrink(one)))} godz.`}`, run: () => void tend(deep ? "Spuszczasz wiadro" : "Nabierasz wodę", deep ? WELL.bucket : WELL.scoop, index, () => drinkFromWell(state, index)) };
+  };
+
+  /** Sprężarka, przy której stoi gracz z pustymi butlami. */
+  const fillJob = (): { verb: string; detail: string; run: () => void } | null => {
+    const index = state.buildings.findIndex((one) => one.id === "compressor" && distanceTo(one) <= SIZE.compressor + OPENING);
+    if (index < 0) return null;
+    const { low, power, source } = fillPlan(state, state.buildings[index]!);
+    if (!low.length) return null;
+    return { verb: "Napełnij", detail: `Butle: ${low.length} · ${source ? `prąd ${power}%` : countOwned(state, "fuel") ? "kanister paliwa" : "brak prądu i paliwa"}`, run: () => void tend("Napełniasz butle", WORK.fillTanks, index, () => fillTanks(state, index)) };
   };
 
   /** Tusza pod nogami, którą da się oprawić, jako numer w `dropped`. */
@@ -2732,6 +2742,8 @@ function start(): void {
     if (fencing) return fencing;
     const pier = climbPier() ?? longerPier();
     if (pier) return pier;
+    const filling = fillJob();
+    if (filling) return filling;
     const radio = state.buildings.find((o) => (o.id === "radio" || o.id === "tower") && distanceTo(o) <= SIZE[o.id] + OPENING);
     if (radio) return { verb: "Radio", detail: rescueState(state).power >= POWER.call && !problemOf(callRescue(state, rescueState(state).station)) ? "Możesz wezwać pomoc" : state.forecast ? `Jutro ${weathers[state.forecast].name.toLowerCase()}` : "Pogoda i ratunek", run: () => panel.open("radio") };
     const barrel = state.buildings.findIndex((o) => o.id === "collector" && (o.water ?? 0) > 0 && distanceTo(o) <= SIZE.collector + OPENING);

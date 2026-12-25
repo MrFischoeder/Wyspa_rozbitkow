@@ -18,7 +18,7 @@ export const patterns: Partial<Record<RecipeId, string | readonly string[]>> = {
   shelter: ".b./bab/aca", campfire: ".a./aaa", fireRing: "aaa/a.a/aaa", spit: "a.a/a.a", pier: "bcb/a.a",
   workshop: "aaa/bcb", loom: "aca/a.a/bbb", tailor: "aca/b.b", kiln: "aaa/a.a/bbb", collector: "bbb/aca", kitchen: "cdc/bab/a.a", dryer: "aba/c.c/a.a", tripod: ".c./ada/bbb",
   oven: "aaa/aba/aca", bed: "aba/aba", composter: "a.a/aba", waterHole: ".a./a.a", dugWell: ".a./a.a/.a.", well: "cbc/ded/aba", forge: "aca/a.a/bbb", electrics: "bcb/aaa", decorticator: "aba/bcb/ada", refinery: "bcb/ada/a.a", solar: ".a./dcd/beb",
-  lamp: ".a./bcb/.d.", pump: "bab/ccc", tower: "afa/bcb/ded", radio: "cac/bdb/eee",
+  lamp: ".a./bcb/.d.", pump: "bab/ccc", compressor: "bdb/cac", tower: "afa/bcb/ded", radio: "cac/bdb/eee",
   strongChest: "aca/b.b/aca", bunk: "bbb/aca", cot: "bab/aca/a.a", backpack: "bab/aaa", palmBasket: "aba/a.a/aba", bigSack: "c/a/b", hidePack: "aca/bab/bab", basket: "a.a/aba", cellar: "ccc/aba/aaa", granary: "ddd/aca/b.b", woodshed: "ddd/bcb/aaa", chest: "aba/a.a",
   woodBarrel: "aba/aca/aba", metalBarrel: "bab/a.a",
   castNet: "aaa/b.b", snare: ".a./b.b", pit: "aba/bab", cage: "aba/bab", net: "bab/aaa", palisade: "aba", gate: "aba/.c.", spikes: "a.a/.b./a.a", watchtower: "bbb/aca/a.a", bell: "bcb/.a.",

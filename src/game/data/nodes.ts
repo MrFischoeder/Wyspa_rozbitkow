@@ -12,7 +12,7 @@ export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "p
   // Przy wrakach na lądzie.
   | "suitcase" | "shipBox"
   // Leżą i rosną na ziemi.
-  | "washedPlank" | "rubberTree" | "stickPile" | "bush" | "fallenFrond" | "fiberPlant" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant" | "redBerryBush" | "wolfBerryBush" | "mintPatch" | "plantainPatch" | "boleteRing" | "amanitaRing" | "firstAidBox" | "sewingBox" | "compassCase" | "mapCase" | "vestCase" | "armourStand" | "oldSack" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn" | "toolbox" | "scrapPile" | "plating" | "fuelCan" | "wreckEngine" | "wiring" | "console" | "wreckPanel" | "wreckRadio"
+  | "wreckCompressor" | "washedPlank" | "rubberTree" | "stickPile" | "bush" | "fallenFrond" | "fiberPlant" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant" | "redBerryBush" | "wolfBerryBush" | "mintPatch" | "plantainPatch" | "boleteRing" | "amanitaRing" | "firstAidBox" | "sewingBox" | "compassCase" | "mapCase" | "vestCase" | "armourStand" | "oldSack" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn" | "toolbox" | "scrapPile" | "plating" | "fuelCan" | "wreckEngine" | "wiring" | "console" | "wreckPanel" | "wreckRadio"
   | "mastPart"
   // Przyczepione do wraków i kontenerów.
   | "tornPlate" | "hangingWire" | "cratePlate" | "crateDoor"
@@ -141,6 +141,7 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   wiring: { name: "Przewody z wraku", action: "Wytnij", work: 15, effort: "light", gives: ["wire"], min: 3, max: 5, needs: "pliers" },
   console: { name: "Konsola", action: "Rozbierz", work: 25, effort: "light", gives: ["electronics"], min: 2, max: 2, needs: "pliers" },
   wreckPanel: { name: "Panel słoneczny z wraku", action: "Odkręć", work: 30, effort: "hard", gives: ["brokenPanel"], min: 1, max: 1, needs: "wrench" },
+  wreckCompressor: { name: "Sprężarka nurków", action: "Odkręć", work: 50, effort: "hard", gives: ["brokenCompressor"], min: 1, max: 1, needs: "wrench" },
   wreckRadio: { name: "Radio pokładowe", action: "Zabierz", work: 20, effort: "light", gives: ["brokenRadio"], min: 1, max: 1 },
   mastPart: { name: "Segment masztu", action: "Odkręć", work: 70, effort: "hard", gives: [], leaves: "girder", min: 1, max: 1, needs: "wrench" },
   sailRoll: { name: "Zwój płótna", action: "Zabierz", work: 5, effort: "light", gives: ["sailcloth"], min: 1, max: 1 },

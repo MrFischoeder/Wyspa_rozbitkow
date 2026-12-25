@@ -8,7 +8,7 @@ import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribu
 import { createBoulder, createChest, createClayPit, createCoconut, createDriftwood, createWashedPlank, createStickPile, createFishSchool, createRock, createFarRock, createFarSpire, createClam, createShell, createSpire, createStone, createWreck } from "../models/objects";
 import { createBamboo, createAgave, createAloe, createForageBush, createMint, createMushrooms, createPlantain, createGuaco, createCornPlant, createPotatoPlant, createBananaPlant, createMangoTree, createPineapple, createBerryBush, createBush, createFallenPalm, createReeds, createResinStump, createRubberTree, createFarRubberTree, createFarPalm, createFarTree, createMidTree, createFlowers, createGrass, createJungleTree, createFiberPlant, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
 import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon, createCaveMouth, createBatteryBox, createCrate, createDartTrap, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createUrn } from "../models/sites";
-import { createConsole, createWiring, createWreckPanel, createWreckRadio, createFuelCan, createFuelDrum, createOilSeep, createWashedCan, createWreckEngine, createScrapPile, createToolbox, createContainer, createFreighter, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
+import { createConsole, createWiring, createWreckPanel, createWreckRadio, createWreckCompressor, createFuelCan, createFuelDrum, createOilSeep, createWashedCan, createWreckEngine, createScrapPile, createToolbox, createContainer, createFreighter, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
 import { createRuinModel } from "../models/ruins";
 import { createVillageFlames } from "../models/village";
 import { createSailRoll } from "../models/boats";
@@ -117,6 +117,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   wiring: () => [{ near: createWiring(), range: 70 }],
   console: () => [{ near: createConsole(), range: 80 }],
   wreckPanel: () => [{ near: createWreckPanel(), range: 90 }],
+  wreckCompressor: () => [{ near: createWreckCompressor(), range: 80 }],
   wreckRadio: () => [{ near: createWreckRadio(), range: 70 }],
   vine: () => [{ near: createVine(VINE_ARM), range: 85 }],
   fish: () => [{ near: createFishSchool({ seed: 16 }), range: 110 }],

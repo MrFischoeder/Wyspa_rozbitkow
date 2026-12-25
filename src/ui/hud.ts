@@ -1,3 +1,4 @@
+import { airIn, nextTank } from "../game/air";
 import { waters } from "../game/data/liquids";
 import { pileName } from "./piles";
 import { captives } from "../game/data/captives";
@@ -19,7 +20,7 @@ import { weathers } from "../game/data/weather";
 import { islands, zoneAt } from "../game/data/zones";
 import type { NightRisk } from "../game/night";
 import type { GameState } from "../game/state";
-import { airLeft, bagSlots, bagUsed, canBreathe, canHold, canPower, countItem, hasLight, isNight, isSheltered, jobSeconds, type GameEvent, type Rejection } from "../game/turn";
+import { airLeft, bagSlots, bagUsed, canBreathe, canHold, canPower, hasLight, isNight, isSheltered, jobSeconds, type GameEvent, type Rejection } from "../game/turn";
 import { spotName } from "../game/data/wrecks";
 
 export const rejections: Partial<Record<Rejection, string>> = {
@@ -119,6 +120,9 @@ export const rejections: Partial<Record<Rejection, string>> = {
   foodWouldSpoil: "Świeże jedzenie zepsuje się w drodze.",
   insideSite: "Tu się nie da. Najpierw wyjdź na zewnątrz.",
   needsKey: "Zamknięte. Klucz leży gdzieś w tych lochach.",
+  noTanks: "Nie masz przy sobie żadnej butli do napełnienia.",
+  tanksFull: "Wszystkie butle są już pełne.",
+  compressorDry: "Sprężarka potrzebuje prądu z panelu do 25 m stąd albo kanistra paliwa.",
   noFuel: "Generator nie ma paliwa. Potrzebny jest kanister.",
   liftDead: "Winda nie ma prądu. Uruchom generator, stoi we wnęce obok.",
   hatchBolted: "Właz jest zaryglowany od dołu.",
@@ -156,7 +160,8 @@ export function describe(event: GameEvent): string | null {
     case "hatchOpened": return "🔓 Rygiel puścił. Drabiną można teraz chodzić w obie strony.";
     case "siteEntered": return null;
     case "surfaced": return null;
-    case "tankOpened": return `🧯 Otwierasz butlę: ${DIVE.tank} s powietrza. ${event.left > 0 ? `Zostało butli: ${event.left}` : "To ostatnia!"}`;
+    case "tankOpened": return `🧯 Oddychasz z butli: ${event.seconds} s powietrza. ${event.left > 0 ? `Butle z powietrzem na później: ${event.left}` : "To ostatnia!"}`;
+    case "tanksFilled": return `🫧 ${event.count > 1 ? `Napełnione butle: ${event.count}` : "Butla jest pełna"}. ${event.by === "fuel" ? "Poszedł na to kanister paliwa." : "Każda daje " + event.seconds + " s powietrza."}`;
     case "airLow": return `🫧 Powietrza na ${event.seconds} s. Wypływaj!`;
     case "torchLit": return !event.source ? `🔥 Pochodnia się wypaliła. Zapalasz od niej następną. ${event.left > 0 ? `W zapasie zostało: ${event.left}` : "To ostatnia!"}` : `🔥 Zapalasz pochodnię${event.source && event.source !== "hearth" ? ` ${litBy[event.source]}` : event.source ? " od ognia" : ""}. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatnia!"}`;
     case "fireOut": return event.near ? "🔥 Ogień zgasł, bo drewno się wypaliło. Dołóż patyków i rozpal go na nowo." : null;
@@ -370,9 +375,9 @@ export function createHud(find: (id: string) => HTMLElement): Hud {
       const dive = state.dive ?? state.tunnel;
       find("breath").hidden = !dive;
       if (dive) {
-        const seconds = Math.ceil(airLeft(state)), lungs = dive.breath > 0 || canBreathe(state), tanks = countItem(state, "airTank");
-        find("breath-text").textContent = lungs ? `🫁 ${Math.ceil(Math.max(0, dive.breath))} s${state.air > 0 || tanks > 0 ? ` + 🧯 ${Math.ceil(state.air + tanks * DIVE.tank)} s` : ""}` : state.air > 0 || tanks > 0 ? `🧯 ${seconds} s` : "Brak powietrza!";
-        find("breath-bar").style.width = `${Math.round(100 * (lungs ? Math.max(0, dive.breath) / DIVE.lungs : state.air / DIVE.tank))}%`;
+        const seconds = Math.ceil(airLeft(state)), lungs = dive.breath > 0 || canBreathe(state), spare = airLeft(state) - Math.max(0, dive.breath), tank = nextTank(state.inventory);
+        find("breath-text").textContent = lungs ? `🫁 ${Math.ceil(Math.max(0, dive.breath))} s${spare > 0 ? ` + 🧯 ${Math.ceil(spare)} s` : ""}` : spare > 0 ? `🧯 ${seconds} s` : "Brak powietrza!";
+        find("breath-bar").style.width = `${Math.round(100 * (lungs ? Math.max(0, dive.breath) / DIVE.lungs : (state.air || (tank ? airIn(tank) : 0)) / DIVE.tank))}%`;
         find("breath").classList.toggle("low", seconds <= DIVE.low);
         find("breath").classList.toggle("tank", !lungs);
       }

@@ -53,6 +53,9 @@ export const strandings: readonly Hulk[] = [
   { name: "Wrak frachtowca", kind: "freighter", zone: 48, loot: ["shipBox", "shipBox", "barrel", "suitcase"] },
 ];
 
+/** Tereny, na których przy statku leży sprężarka nurków. `scatterField` kładzie ją na samym końcu. */
+export const DIVERS: readonly number[] = [5, 8, 16, 39, 45];
+
 /** Wraki, które naprawdę leżą na wyspach. Kontenery przynosi teraz sztorm (`crates.ts`), a z dawnych zostały tylko segmenty masztu. */
 export const standing = hulks.filter(({ kind }) => kind !== "container");
 export const isHulk = (kind: string): kind is HulkKind => kind === "plane" || kind === "ship" || kind === "freighter" || kind === "container";

@@ -32,7 +32,8 @@ describe("oddech w zalanym tunelu", () => {
     const drowning = holdBreath(wet, DIVE.lungs + 3, true);
     expect(drowning.state.health).toBe(100 - 3 * DIVE.drowning);
     const saved = holdBreath({ ...wet, inventory: [{ id: "airTank", quantity: 1 }] }, DIVE.lungs + 3, true);
-    expect(saved.state).toMatchObject({ health: 100, air: DIVE.tank - 3, inventory: [] });
+    expect(saved.state).toMatchObject({ health: 100, air: 0 });
+    expect(airLeft(saved.state)).toBeCloseTo(DIVE.tank - 3);
   });
   it("latarka świeci także w wodzie", () => {
     const state = paddle({ ...wet, offhand: "flashlight", charge: 60, inventory: [{ id: "flashlight", quantity: 1 }] }, 10, true).state;

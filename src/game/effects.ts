@@ -32,7 +32,7 @@ export type Rejection =
   | "needsFire" | "needsKindling" | "tooWetForFire"
   | "canoeAlone" | "needsCup" | "sapSlow" | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
-  | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "noFuel" | "liftDead" | "hatchBolted" | "needsKey" | "needsCode" | "swimming" | "cantHold" | "unknownRecipe"
+  | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "noFuel" | "noTanks" | "tanksFull" | "compressorDry" | "liftDead" | "hatchBolted" | "needsKey" | "needsCode" | "swimming" | "cantHold" | "unknownRecipe"
   | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse" | "tooMuchLying" | "handsFull" | "wrongHand";
 
 export type DamageCause = HazardKind | CreatureId | "dark" | "sea" | "drowning" | "worn" | "eruption" | "animal" | "storm" | "hunger" | "thirst";
@@ -151,7 +151,8 @@ export type GameEvent =
   | { type: "landed"; zone: number; newIsland: boolean }
   | { type: "dived"; wreck: number }
   | { type: "surfaced" }
-  | { type: "tankOpened"; left: number }
+  | { type: "tankOpened"; seconds: number; left: number }
+  | { type: "tanksFilled"; count: number; seconds: number; by: "power" | "fuel" }
   | { type: "airLow"; seconds: number }
   | { type: "ailing" | "cured"; kind: Ailment }
   | { type: "damaged"; cause: DamageCause; amount: number }

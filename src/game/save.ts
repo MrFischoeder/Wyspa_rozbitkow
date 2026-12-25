@@ -34,7 +34,7 @@ import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft,
 import { FINDS, isRoamer, ROCKS, SPROUTS } from "./tides";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 65;
+export const SAVE_VERSION = 66;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -63,7 +63,7 @@ export function loadGame(store: SaveStore, key = SAVE_KEY): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands], [65, withMoreZones], [65, withOneFiber], [65, withoutScraperParts]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands], [65, withMoreZones], [65, withOneFiber], [65, withoutScraperParts], [66, withTankAir]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -194,6 +194,11 @@ const withOneLeaf = merge("dryFrond", "leaf");
 const withOneFiber = (old: unknown) => { const next = merge("agaveFiber", "fiber")(old); return isRecord(next) && isRecord(old) ? { ...next, mastered: old.mastered } : next; };
 /** Od v0.128.0 skrobak składa się od razu. Bęben oddaje kłodę, a korba patyk. */
 const withoutScraperParts = (old: unknown) => { const next = isRecord(old) && Array.isArray(old.mastered) ? { ...old, mastered: old.mastered.filter((id) => id !== "roller" && id !== "crank") } : old; return merge("crank", "stick")(merge("roller", "wood")(next)); };
+/** Od wersji 66 każda butla leży osobno, bo sama pamięta, ile ma powietrza. */
+const withTankAir = (old: unknown) => {
+  const apart = (list: unknown) => (Array.isArray(list) ? list.flatMap((one) => (isRecord(one) && one.id === "airTank" ? Array.from({ length: Number(one.quantity) || 0 }, () => ({ ...one, quantity: 1 })) : [one])) : list);
+  return isRecord(old) ? { ...old, inventory: apart(old.inventory), ...(Array.isArray(old.stores) && { stores: old.stores.map((box) => (isRecord(box) ? { ...box, items: apart(box.items) } : box)) }), ...(Array.isArray(old.boats) && { boats: old.boats.map((boat) => (isRecord(boat) ? { ...boat, cargo: apart(boat.cargo) } : boat)) }) } : old;
+};
 const withFuel = (old: unknown) => (isRecord(old) && Array.isArray(old.boats) ? { ...old, boats: old.boats.map((boat) => (isRecord(boat) && Array.isArray(boat.built) && boat.built.some((id) => String(id).startsWith("engine:")) ? { ...boat, fuel: SEA.tank } : boat)) } : null);
 
 /** Od wersji 14 są pojemniki i ładunek na tratwie. Kto miał więcej, niż teraz uniesie, zachowuje wszystko, ale nic nowego nie podniesie. */
@@ -363,7 +368,7 @@ function isPlayableState(value: unknown): value is GameState {
     return !planProblem(plan) && JSON.stringify(same.rooms) === JSON.stringify(plan.rooms) && JSON.stringify(same.stairs) === JSON.stringify(plan.stairs) && JSON.stringify(same.joints) === JSON.stringify(joints) && plan.edges.every((level, i) => sorted(level) === sorted(same.edges[i]!)) &&
       new Set(h.built).size === h.built.length && h.built.every((id) => ids.has(id as string));
   };
-  const isItems = (list: unknown, slots: number) => Array.isArray(list) && list.length <= 2000 && list.every((slot) => isRecord(slot) && typeof slot.id === "string" && Object.hasOwn(items, slot.id) && isInt(slot.quantity, 1) && (slot.old === undefined || isInt(slot.old, 0, slot.quantity as number)) && (slot.wear === undefined || (isNumber(slot.wear, -200, 100) && slot.wear !== 100 && slot.quantity === 1))) && slotsUsed(list as InventorySlot[]) <= slots;
+  const isItems = (list: unknown, slots: number) => Array.isArray(list) && list.length <= 2000 && list.every((slot) => isRecord(slot) && typeof slot.id === "string" && Object.hasOwn(items, slot.id) && isInt(slot.quantity, 1) && (slot.old === undefined || isInt(slot.old, 0, slot.quantity as number)) && (slot.wear === undefined || (isNumber(slot.wear, -200, 100) && (slot.wear !== 100 || slot.id === "airTank") && slot.quantity === 1))) && slotsUsed(list as InventorySlot[]) <= slots;
   /** W beczce jest najwyżej jeden płyn, za to więcej, niż wynosi zwykły stos. */
   const inStore = (list: unknown, { slots, holds }: (typeof storeTypes)[StoreKind]) => holds ? Array.isArray(list) && list.length <= 1 && list.every((one) => isRecord(one) && Object.hasOwn(holds, String(one.id)) && isInt(one.quantity, 1, holds[one.id as ItemId]!)) : isItems(list, slots);
   const isPosition = (p: unknown) => isRecord(p) && isNumber(p.x, -9000, 9000) && isNumber(p.z, -9000, 9000) && (p.level === undefined || isInt(p.level, 0, 3));

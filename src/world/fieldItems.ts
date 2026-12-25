@@ -1,6 +1,6 @@
 import { pages } from "../game/data/story";
 import type { HazardKind } from "../game/data/hazards";
-import { hulks, isHulk, isStranded, strandings, type Hulk, type HulkKind } from "../game/data/hulks";
+import { DIVERS, hulks, isHulk, isStranded, strandings, type Hulk, type HulkKind } from "../game/data/hulks";
 import type { NodeKind } from "../game/data/nodes";
 import { biomes, currentLayout, isCoastal, isSplit, yields, OLD_ZONES, zoneAt, zones, type BiomeId } from "../game/data/zones";
 import { siteAt, type SiteKind } from "../game/data/sites";
@@ -441,6 +441,8 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
     strand(hulk, rng, true);
     for (const one of wrecked.slice(before)) strip(one, rng, false);
   }
+  const divers = DIVERS.includes(zone) ? wrecked.find(({ kind }) => isStranded(kind)) : undefined;
+  if (divers) beside(createRng(field.seed * 109 + 3), divers.kind, divers.at, "wreckCompressor", 0.45);
   for (const o of cleared) { o.kind = "hull"; o.radius = 0; }
   // Ładunek statków leży w ich wnętrzu. Przenosi się dopiero na końcu, więc numery i miejsca reszty się nie zmieniają.
   for (const { kind, at } of wrecked) if (isBeached(kind)) {
@@ -518,7 +520,7 @@ const kinds: readonly ItemKind[] = [
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
   "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fallenFrond", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes", "station", "seismograph", "stationLog", "village", "villageFire", "treeSnake", "fallenObsidian", "agavePlant", "aloePlant", "guacoPlant", "firstAidBox", "compassCase", "mapCase", "oldSack", "vestCase", "armourStand", "washedPlank", "rubberTree",
   "redBerryBush", "wolfBerryBush", "mintPatch", "plantainPatch", "boleteRing", "amanitaRing", "bulrush", "lilyPads", "sewingBox",
-  "tornPlate", "hangingWire", "cratePlate", "crateDoor", "seaCrate", "crateWall",
+  "tornPlate", "hangingWire", "cratePlate", "crateDoor", "seaCrate", "crateWall", "wreckCompressor",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

@@ -1,3 +1,4 @@
+import { sortTanks } from "./air";
 import { isFound } from "./data/stores";
 import { WORK } from "./data/balance";
 import { items, type ItemId } from "./data/items";
@@ -25,6 +26,7 @@ export function putAway(state: GameState, ref: ContainerRef, id: ItemId, quantit
     if (moved <= 0) return waters.includes(id) && roomInBox(box, "bottle") > 0 ? "needsVesselInBox" : "storeFull";
     if (!keepsBackpack(turn.state, id)) return "backpackInUse";
     const along = waterAlong(turn.state.inventory, id, moved, wet);
+    if (id === "airTank") sortTanks(turn.state.inventory, "empty");
     transfer(turn.state.inventory, box.items, id, moved);
     if (!pourAlong(turn.state.inventory, along, intoBox(box))) return "storeFull";
     // Paliwo wlewa się do beczki, a kanistry wracają puste.
@@ -46,6 +48,8 @@ export function takeOut(state: GameState, ref: ContainerRef, id: ItemId, quantit
     if (moved <= 0) return "inventoryFull";
     if (box.holds && id === "fuel") takeFrom(turn.state.inventory, "canister", moved);
     const along = waterAlong(box.items, id, moved, wet);
+    // Z półki bierze się pełniejsze butle, a odkłada puste.
+    if (id === "airTank") sortTanks(box.items, "full");
     transfer(box.items, turn.state.inventory, id, moved);
     if (!box.holds && !pourAlong(box.items, along, (water, part) => bagRoom(turn.state, water) >= part && addItem(turn, water, part))) return "inventoryFull";
     turn.events.push({ type: "itemsMoved", into: "bag", moved: [{ id, quantity: moved }] });
@@ -62,6 +66,7 @@ export function moveBetween(state: GameState, from: ContainerRef, to: ContainerR
     if (countIn(source.items, id) === 0) return "missingItem";
     if (moved <= 0) return waters.includes(id) && roomInBox(target, "bottle") > 0 ? "needsVesselInBox" : "storeFull";
     const along = waterAlong(source.items, id, moved, wet);
+    if (id === "airTank") sortTanks(source.items, "full");
     transfer(source.items, target.items, id, moved);
     if (!pourAlong(source.items, along, intoBox(target))) return "storeFull";
     turn.events.push({ type: "itemsMoved", into: "store", moved: [{ id, quantity: moved }] });

@@ -1,3 +1,4 @@
+import { airIn, nextTank, tankAir, tanksIn, useAir } from "./air";
 import { DIVE, JOB, LIGHT, PER_HOUR, STAMINA, STARVING, type Effort } from "./data/balance";
 import { weathers } from "./data/weather";
 import { ail } from "./ailments";
@@ -122,7 +123,7 @@ export function comeUp({ state, events }: TurnResult): void {
 /** Czy da się tu oddychać: przy powierzchni zawsze, a z rurką trochę niżej. W zalanym tunelu tylko tam, gdzie nad wodą jest powietrze. */
 export const canBreathe = (state: GameState) => state.tunnel ? !state.tunnel.under : state.dive !== null && (state.dive.air === true || state.dive.y >= -(countItem(state, "snorkel") > 0 ? DIVE.snorkel : DIVE.surface));
 /** Ile sekund powietrza zostało razem ze wszystkimi butlami. */
-export const airLeft = (state: GameState) => Math.max(0, (state.dive ?? state.tunnel)?.breath ?? 0) + state.air + countItem(state, "airTank") * DIVE.tank;
+export const airLeft = (state: GameState) => Math.max(0, (state.dive ?? state.tunnel)?.breath ?? 0) + state.air + tankAir(state.inventory);
 
 /** Zużywa powietrze: najpierw wdech, potem butle. Gdy nie ma już nic, gracz zaczyna tonąć. */
 export function breathe(turn: TurnResult, seconds: number): void {
@@ -131,16 +132,18 @@ export function breathe(turn: TurnResult, seconds: number): void {
   if (canBreathe(state)) return void (dive.breath = Math.min(DIVE.lungs, Math.max(0, dive.breath) + seconds * DIVE.refill));
   if (state.dive && state.dive.y < -DIVE.deep) seconds *= 2;
   const before = airLeft(state), lungs = Math.min(seconds, Math.max(0, dive.breath));
+  let fresh = dive.breath > 0;
   dive.breath -= lungs;
   let left = seconds - lungs;
   while (left > 0) {
-    if (state.air <= 0) {
-      if (!removeItem(turn, "airTank", 1)) break;
-      state.air = DIVE.tank;
-      turn.events.push({ type: "tankOpened", left: countItem(state, "airTank") });
-    }
-    const used = Math.min(left, state.air);
-    state.air -= used;
+    // `air` to reszta z butli otwartej w dawnym zapisie.
+    if (state.air > 0) { const used = Math.min(left, state.air); state.air -= used; left -= used; continue; }
+    const tank = nextTank(state.inventory);
+    if (!tank) break;
+    if (fresh) turn.events.push({ type: "tankOpened", seconds: Math.round(airIn(tank)), left: tanksIn(state.inventory).filter((one) => one !== tank && airIn(one) > 0).length });
+    const used = Math.min(left, airIn(tank));
+    useAir(tank, used);
+    fresh = true;
     left -= used;
   }
   const after = airLeft(state);

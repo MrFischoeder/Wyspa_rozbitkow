@@ -1,3 +1,4 @@
+import { airIn } from "../src/game/air";
 import { isVessel } from "../src/world/vessel";
 import { archipelago } from "../src/game/data/zones";
 import { describe, expect, it } from "vitest";
@@ -67,12 +68,14 @@ describe("zasady nurkowania", () => {
     expect(swim(deep({ inventory }, -3.1, 5), 2).state.dive!.breath).toBe(3);
   });
   it("butla otwiera się sama dopiero po wdechu, a niedokończona zostaje na później", () => {
-    const result = swim(deep({ inventory: [{ id: "airTank", quantity: 2 }] }, -6, 4), 10);
-    expect(eventsOf(result, "tankOpened")).toEqual([{ type: "tankOpened", left: 1 }]);
-    expect(result.state).toMatchObject({ air: DIVE.tank - 6, health: 100, inventory: [{ id: "airTank", quantity: 1 }] });
+    const result = swim(deep({ inventory: [{ id: "airTank", quantity: 1 }, { id: "airTank", quantity: 1 }] }, -6, 4), 10);
+    expect(eventsOf(result, "tankOpened")).toEqual([{ type: "tankOpened", seconds: DIVE.tank, left: 1 }]);
+    expect(result.state).toMatchObject({ air: 0, health: 100 });
+    expect(result.state.inventory.map((one) => Math.round(airIn(one)))).toEqual([DIVE.tank - 6, DIVE.tank]);
     expect(airLeft(result.state)).toBe(DIVE.tank * 2 - 6);
     const later = swim(result.state, DIVE.tank).state;
-    expect(later).toMatchObject({ air: DIVE.tank - 6, inventory: [] });
+    // Pusta butla zostaje: da się ją napełnić.
+    expect(later.inventory.map((one) => Math.round(airIn(one)))).toEqual([0, DIVE.tank - 6]);
   });
   it("gra ostrzega raz, a bez powietrza gracz traci zdrowie i w końcu tonie", () => {
     let state: GameState = deep({}, -6, 15), warned = 0, seconds = 0;

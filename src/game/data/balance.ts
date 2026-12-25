@@ -86,7 +86,7 @@ export const JUMP = { speed: 5, gravity: 11, stamina: 4 };
  * ścięcie drzewa (45) 10 sekund, a najdłuższa robota 15.
  */
 export const JOB = { perSecond: 4.5, longest: 15 };
-export const WORK = { listen: 20, call: 45, drink: 5, packFood: 2, repair: 15, embark: 5, land: 5, dive: 5, climbAboard: 5, stakeOut: 10, demolish: 30, takeApart: 10, garden: 8 };
+export const WORK = { listen: 20, call: 45, drink: 5, packFood: 2, repair: 15, embark: 5, land: 5, dive: 5, climbAboard: 5, stakeOut: 10, demolish: 30, takeApart: 10, garden: 8, fillTanks: 30 };
 
 /** Prąd w procentach akumulatora. */
 export const POWER = {
@@ -96,6 +96,8 @@ export const POWER = {
   /** Zużycie: lampa na godzinę nocy, jedno podlewanie, jeden nasłuch, wezwanie pomocy i pełna latarka. */
   lamp: 4,
   pump: 12,
+  /** Napełnienie jednej pustej butli. */
+  compressor: 15,
   radio: 15,
   call: 60,
   flashlight: 25,
@@ -186,6 +188,8 @@ export const DIVE = {
   boarding: 1.8,
   /** Jedna butla tlenowa. Otwiera się sama, gdy skończy się wdech. */
   tank: 100,
+  /** Znaleziona butla: szansa na pełną i zakres procentów powietrza w pozostałych. */
+  found: { full: 25, left: [20, 85] as [number, number] },
   /** Od tej głębokości ciśnienie sprawia, że powietrze ucieka dwa razy szybciej. */
   deep: 24,
   /** Od tylu sekund gra ostrzega, że kończy się powietrze. */

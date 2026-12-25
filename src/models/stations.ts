@@ -243,6 +243,14 @@ function createPump(): BufferGeometry {
     pole(0.07, 0.9, c.wreckSteel, [0.32, 0.9, 0]), pole(0.07, 0.6, c.wreckSteel, [0.6, 1.3, 0], [0, 0, Math.PI / 2]), pole(0.07, 0.3, c.wreckSteel, [0.88, 1.17, 0]), pole(0.07, 0.8, c.wreckSteel, [0.32, 0.25, 0.4], [Math.PI / 2, 0, 0]), part(new CylinderGeometry(0.16, 0.16, 0.04, 8), c.flag, { at: [0.32, 0.75, 0.13], rotate: [Math.PI / 2, 0, 0] }),
   ]);
 }
+/** Naprawiona sprężarka, a obok stojak z butlami i wąż. */
+function createCompressor(): BufferGeometry {
+  return merge([
+  part(new CylinderGeometry(0.3, 0.3, 1.1, 9), c.door, { at: [0, 0.42, 0], rotate: [0, 0, Math.PI / 2] }), ...[-0.4, 0.4].map((x) => box(0.1, 0.2, 0.5, c.iron, [x, 0.1, 0])),
+  box(0.42, 0.32, 0.36, c.iron, [-0.2, 0.84, 0]), part(new CylinderGeometry(0.2, 0.2, 0.08, 9), c.tar, { at: [0.22, 0.86, 0], rotate: [Math.PI / 2, 0, 0] }), part(new CylinderGeometry(0.09, 0.09, 0.05, 8), c.sail, { at: [0.42, 0.78, 0.12], rotate: [Math.PI / 2, 0, 0] }),
+  box(1.5, 0.08, 1, c.plankDark, [0, 0.03, 0.1]), ...[-0.3, 0, 0.3].map((x) => part(new CylinderGeometry(0.12, 0.12, 0.6, 8), c.tank, { at: [x, 0.37, 0.48] })), pole(0.04, 0.5, c.tar, [0.42, 0.6, 0.3], [0.9, 0, 0]),
+  ]);
+}
 /** Kratownica z bali, pomost i antena. */
 function createTower(): BufferGeometry {
   const half = (y: number) => 0.95 - y * 0.075, tall = 6.4;
@@ -275,4 +283,4 @@ export function createCropRows(kind: CropId, stage: number): BufferGeometry {
   return merge([-0.5, 0, 0.5].flatMap((x) => [-0.32, 0.32].map((z) => one.clone().scale(size, size, size).rotateY(x * 7 + z * 3).translate(x, 0.27, z))));
 }
 
-export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, decorticator: createDecorticator, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, rack: () => createRack(), tripod: createTripod, oven: createOven, bed: createBed, waterHole: () => createHole(false), dugWell: () => createHole(true), well: createWell, composter: createComposter, forge: createForge, electrics: createElectrics, refinery: createRefinery, solar: createSolar, lamp: createLamp, pump: createPump, tower: createTower, radio: createRadio };
+export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, decorticator: createDecorticator, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, rack: () => createRack(), tripod: createTripod, oven: createOven, bed: createBed, waterHole: () => createHole(false), dugWell: () => createHole(true), well: createWell, composter: createComposter, forge: createForge, electrics: createElectrics, refinery: createRefinery, solar: createSolar, lamp: createLamp, pump: createPump, compressor: createCompressor, tower: createTower, radio: createRadio };

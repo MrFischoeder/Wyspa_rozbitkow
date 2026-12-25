@@ -178,6 +178,11 @@ export const createConsole = (): BufferGeometry => merge([
 export const createWreckPanel = (): BufferGeometry => merge([
   box(1.3, 0.07, 0.9, c.wreckSteel, [0, 0.36, 0], [0.7, 0, 0]), ...[-0.42, 0, 0.42].flatMap((x) => [-0.2, 0.2].map((z) => box(0.38, 0.05, 0.36, c.solar, [x, 0.4 - z * 0.64, z * 0.76 + 0.03], [0.7, 0, 0]))), box(0.08, 0.5, 0.08, c.rust, [0.4, 0.25, -0.35]),
 ]);
+/** Zardzewiała sprężarka: zbiornik, silnik, koło pasowe i zegar. */
+export const createWreckCompressor = (): BufferGeometry => merge([
+  part(new CylinderGeometry(0.3, 0.3, 1.1, 9), c.rust, { at: [0, 0.42, 0], rotate: [0, 0, Math.PI / 2] }), ...[-0.4, 0.4].map((x) => box(0.1, 0.2, 0.5, c.iron, [x, 0.1, 0])),
+  box(0.42, 0.32, 0.36, c.iron, [-0.2, 0.84, 0]), part(new CylinderGeometry(0.2, 0.2, 0.08, 9), c.tar, { at: [0.22, 0.86, 0], rotate: [Math.PI / 2, 0, 0] }), part(new CylinderGeometry(0.09, 0.09, 0.05, 8), c.sail, { at: [0.42, 0.78, 0.12], rotate: [Math.PI / 2, 0, 0] }),
+]);
 /** Radio pokładowe z anteną. */
 export const createWreckRadio = (): BufferGeometry => merge([
   box(0.62, 0.36, 0.3, c.army, [0, 0.18, 0]), box(0.26, 0.24, 0.03, c.iron, [-0.14, 0.18, 0.16]), box(0.2, 0.08, 0.03, c.sail, [0.17, 0.25, 0.16]), ...[0.1, 0.23].map((x) => box(0.05, 0.05, 0.05, c.gold, [x, 0.12, 0.17])),

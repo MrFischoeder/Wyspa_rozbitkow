@@ -47,4 +47,4 @@ export const RAID = {
 /** Kto przypływa: co trzeci ma maczugę i idzie na wprost, a reszta rzuca oszczepami zza osłony. */
 export const raiderKind = (nth: number): Extract<CreatureId, "cannibal" | "cannibalBrute"> => (nth % 3 === 1 ? "cannibalBrute" : "cannibal");
 /** Tych rzeczy nie da się unieść w biegu. */
-export const tooHeavy: readonly ItemId[] = ["wood", "hardwood", "stone", "engine", "brokenEngine", "brokenPanel", "brokenRadio"];
+export const tooHeavy: readonly ItemId[] = ["wood", "hardwood", "stone", "engine", "brokenEngine", "brokenPanel", "brokenRadio", "brokenCompressor"];

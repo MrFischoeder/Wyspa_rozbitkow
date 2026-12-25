@@ -3128,3 +3128,18 @@ test("gwiazdy: nad morzem Orion i Gwiazda Polarna mają podpisy, a po opuszczeni
   await expect(stars).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test("sprężarka: puste butle napełnia się prądem z panelu, a plecak pokazuje, ile mają powietrza", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action"), [x, z] = [slipway.x, slipway.z];
+  await resume(page, { position: slipway, minute: 700, inventory: [{ id: "airTank", quantity: 1, wear: 100 }, { id: "airTank", quantity: 1, wear: 40 }], buildings: [{ id: "compressor", zone: 0, x: x + 1.2, z, turn: 0.4 }, { id: "solar", zone: 0, x: x - 4, z, turn: 0, power: 80 }] });
+  await expect(action).toContainText("Napełnij", { timeout: 45_000 });
+  await expect(action).toContainText("Butle: 2");
+  await page.screenshot({ path: `test-results/sprezarka-${info.project.name}.png` });
+  await action.click();
+  await expect(page.locator("#log")).toContainText("Napełnione butle: 2", { timeout: 45_000 });
+  await page.locator("#bag-open").click();
+  await page.locator(`#panel [data-key="pick-airTank"]`).click();
+  await expect(page.locator(".picked")).toContainText("Powietrze: 100 s, 100 s");
+  await page.screenshot({ path: `test-results/butle-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});

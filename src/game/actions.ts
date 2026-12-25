@@ -1,3 +1,4 @@
+import { sortTanks, tanksIn } from "./air";
 import { tideOf } from "./crates";
 import { AGAVE, isAgaveSpot } from "./agave";
 import { tapTree } from "./tapping";
@@ -130,6 +131,10 @@ const keyOf = (state: GameState, { zone }: Thing<unknown>) => (state.site !== nu
 const lacks: Partial<Record<ItemId, Rejection>> = { axe: "needsAxe", knife: "needsKnife", shovel: "needsShovel", pickaxe: "needsPickaxe", wrench: "needsWrench", pliers: "needsPliers", spear: "needsSpear", pot: "needsPot" };
 const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampfire", fireRing: "needsRing", spit: "needsSpit", workshop: "needsWorkshop", loom: "needsLoom", decorticator: "needsDecorticator", tailor: "needsTailor", kiln: "needsKiln", kitchen: "needsKitchen", dryer: "needsDryer", tripod: "needsTripod", oven: "needsOven", composter: "needsComposter", forge: "needsForge", refinery: "needsRefinery", waterHole: "needsWaterHole", dugWell: "needsDugWell" };
 
+/** W znalezionych butlach jest różnie: jedna na kilka jest pełna, a w reszcie ktoś już oddychał. */
+function partlyUsed(turn: TurnResult, found: readonly GameState["inventory"][number][]): void {
+  for (const tank of tanksIn(found)) if (!chance(turn, DIVE.found.full)) tank.wear = 100 - randomInt(turn, ...DIVE.found.left);
+}
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
   const { work, effort, gives, min, max, chance: percent, regrowDays, roams, needs, orNeeds, spills, extra, all, leaves, box, key: lock, hint, page, heart } = gatherNodes[node.kind];
@@ -180,6 +185,7 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
       if (loot.some(([id]) => id === "bottle")) loot.push(["water", BOTTLED]);
       if (extra) loot.push([extra.id, randomInt(turn, extra.min, extra.max)]);
       for (const [id, quantity] of loot) if (quantity > 0) put(inside, id, quantity);
+      partlyUsed(turn, inside);
       const washed = tideOf(state, node.zone ?? state.zone, node.id);
       turn.state.stores.push({ kind: box, items: inside, ...placeFor(state, node.at), ...(washed > 0 && { washed }) });
       turn.state.gathered[key] = [...taken, node.id];
@@ -209,11 +215,13 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
       turn.state.gathered[key] = [...taken, node.id, ...nuts.filter((id) => !taken.includes(id))];
       return void turn.events.push({ type: "spilled", from: node.kind, items: { [itemId]: quantity, ...(extra && more > 0 && { [extra.id]: more }), ...(nuts.length > 0 && { coconut: nuts.length }) } });
     }
+    const carried = tanksIn(turn.state.inventory).length;
     if (!addItem(turn, itemId, quantity)) return "inventoryFull";
     if (extra) {
       const more = Math.min(randomInt(turn, extra.min, extra.max), bagRoom(turn.state, extra.id));
       if (more > 0 && addItem(turn, extra.id, more)) turn.events.push({ type: "itemFound", itemId: extra.id, quantity: more });
     }
+    partlyUsed(turn, tanksIn(turn.state.inventory).slice(carried));
     if (itemId === "bottle" && bagRoom(turn.state, "water") >= BOTTLED && addItem(turn, "water", BOTTLED)) turn.events.push({ type: "itemFound", itemId: "water", quantity: BOTTLED });
     // Znaleziona latarka ma w środku świeżą baterię.
     if (itemId === "flashlight") turn.state.charge = LIGHT.battery;
@@ -299,6 +307,7 @@ export function drop(state: GameState, itemId: ItemId, at?: { x: number; y: numb
   return takeTurn(state, { underwater: true }, (turn) => {
     const quantity = items[itemId].stack > 1 ? Math.min(countItem(state, itemId), Math.max(1, Math.floor(amount))) : 1;
     if (countItem(state, itemId) > 0 && !keepsBackpack(state, itemId)) return "backpackInUse";
+    if (itemId === "airTank") sortTanks(turn.state.inventory, "empty");
     const wear = turn.state.inventory.find(({ id }) => id === itemId)?.wear, old = oldAmong(state.inventory, itemId, quantity);
     const filled = waterAlong(turn.state.inventory, itemId, quantity, wet), some = portions(filled) > 0;
     if (quantity === 0 || !removeItem(turn, itemId, quantity)) return "missingItem";
