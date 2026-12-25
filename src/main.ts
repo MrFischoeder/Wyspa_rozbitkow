@@ -2897,7 +2897,9 @@ function start(): void {
       // Blachy wiszą gęsto na kadłubie, więc skrzynia obok ma przed nimi jeszcze większe pierwszeństwo.
       const lead = BOX_FIRST + (isAttached(target.kind) ? 0.8 : 0);
       if (chest && isBoxNode(chest.kind) && gaze(player, way, chest) - lead <= gaze(player, way, target)) target = chest;
-      if (near && near.look - (isBoxNode(target.kind) ? 0 : lead) <= gaze(player, way, target)) target = null;
+      // Spośród rzeczy do otwarcia wygrywa bliższa, żeby po otwarciu skrzyni przycisk nie przeskakiwał na beczkę obok.
+      const box = near && state.stores[near.index]!, closer = box && !isBoxNode(target.kind) && gatherNodes[target.kind as NodeKind]?.action === "Otwórz" && distanceTo(box) - stores[box.kind].size <= distanceTo(target) - target.radius;
+      if (near && (closer || near.look - (isBoxNode(target.kind) ? 0 : lead) <= gaze(player, way, target))) target = null;
     }
     // Zdobycz w pułapce jest ważniejsza niż ławica, która pływa obok.
     if (target?.kind === "fish" && state.buildings.some((one) => one.trap?.prey && distanceTo(one) < SIZE[one.id] + OPENING)) target = null;
