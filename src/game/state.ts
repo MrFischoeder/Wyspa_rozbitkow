@@ -14,7 +14,7 @@ import type { BuildingId } from "./data/recipes";
 import type { StoreKind } from "./data/stores";
 import type { WeatherId } from "./data/weather";
 import type { PageId } from "./data/story";
-import { zones } from "./data/zones";
+import { everyZone } from "./data/zones";
 import { firstEruption } from "./eruption";
 import type { EdgeKind } from "./plan";
 import type { TopKind } from "./raftPlan";
@@ -217,6 +217,8 @@ export interface GameState {
   seed: number;
   /** Położenie wysp wynika z seeda. Brak oznacza dawny, stały układ. */
   scattered?: true;
+  /** Większe wyspy. Brak oznacza świat sprzed wersji 0.128, który zostaje przy swoich. */
+  wide?: true;
   /** Bieżący stan generatora losowego. */
   rng: number;
   status: "playing" | "won" | "lost";
@@ -340,6 +342,7 @@ export function newGame(seed: number): GameState {
   return {
     seed: seed >>> 0,
     scattered: true,
+    wide: true,
     rng,
     status: "playing",
     day: 1,
@@ -357,7 +360,7 @@ export function newGame(seed: number): GameState {
     tunnel: null,
     bitten: false,
     position: null,
-    discovered: zones.map((_, id) => id === START.zone),
+    discovered: everyZone.map((_, id) => id === START.zone),
     seen: [],
     health: MAX_STAT,
     hunger: MAX_STAT,

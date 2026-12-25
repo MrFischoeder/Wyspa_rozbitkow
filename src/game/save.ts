@@ -12,7 +12,7 @@ import { pageIds, type PageId } from "./data/story";
 import { insideKey, sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { isDiveSpot, wreckKey, wrecks } from "./data/wrecks";
-import { zoneCenter, zones } from "./data/zones";
+import { everyZone, OLD_ZONES, zoneCenter, zones } from "./data/zones";
 import { affordable, builtTraits, cargoSlots, COLS, deckAt, finished, raftCost, raftParts, raftPieces, raftProblem, raftTemplates, ROWS, seaworthy, tidyRaft, toggleTop, topKinds, traitsOf, type RaftPart } from "./raftPlan";
 import type { Needs, PartType } from "./parts";
 import { allEdges, GRID, piecesOf, planProblem, tidy } from "./plan";
@@ -32,7 +32,7 @@ import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft,
 import { FINDS, isRoamer, ROCKS, SPROUTS } from "./tides";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 64;
+export const SAVE_VERSION = 65;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -61,7 +61,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands], [65, withMoreZones]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -95,7 +95,7 @@ const withDiving = (old: unknown) => (isRecord(old) ? { ...old, dive: null, air:
 /** Rzeczy na heksach dostały nowe miejsca i numery, więc zebrane i ścięte wracają. Wnętrza i dno morza zostają, jak były. */
 /** Dawne ognisko miało od razu kamienie i kij do pieczenia. */
 const withSpits = (old: unknown) => (isRecord(old) && Array.isArray(old.buildings) ? { ...old, buildings: old.buildings.map((one) => (isRecord(one) && one.id === "campfire" ? { ...one, id: "spit" } : one)) } : old);
-const withFreshLand = (old: unknown) => (isRecord(old) ? { ...old, gathered: isRecord(old.gathered) ? Object.fromEntries(Object.entries(old.gathered).filter(([key]) => Number(key) >= zones.length)) : {}, regrowing: Array.isArray(old.regrowing) ? old.regrowing.filter((one) => isRecord(one) && Number(one.zone) >= zones.length) : [] } : null);
+const withFreshLand = (old: unknown) => (isRecord(old) ? { ...old, gathered: isRecord(old.gathered) ? Object.fromEntries(Object.entries(old.gathered).filter(([key]) => Number(key) >= everyZone.length)) : {}, regrowing: Array.isArray(old.regrowing) ? old.regrowing.filter((one) => isRecord(one) && Number(one.zone) >= everyZone.length) : [] } : null);
 /** Od wersji 37 nad ziemię wystaje tylko mała część bunkrów, więc rzeczy na ich heksach mają nowe numery i wracają. */
 function withLowBunkers(old: unknown): unknown {
   if (!isRecord(old) || !isRecord(old.gathered) || !Array.isArray(old.regrowing)) return old;
@@ -107,7 +107,7 @@ function withIslandOfFire(old: unknown): unknown {
   const fresh = withFreshLand(old);
   if (!isRecord(fresh) || !isRecord(old) || !Array.isArray(old.discovered)) return null;
   const known = old.discovered as unknown[];
-  return { ...fresh, discovered: zones.map((_, id) => known[id] ?? false) };
+  return { ...fresh, discovered: everyZone.map((_, id) => known[id] ?? false) };
 }
 /** Od wersji 31 zamiast energii jest stamina, która sama wraca. */
 function withStamina(old: unknown): unknown {
@@ -165,7 +165,7 @@ function withNewIslands(old: unknown): unknown {
     // Od środka obu nowych heksów na zewnątrz, więc nie trafi na drugi.
     return near ? clear({ ...p, x: x + (x >= near.x ? 60 : -60), z: z + (z >= near.z ? 60 : -60) }) : p;
   };
-  return { ...old, discovered: zones.map((_, id) => known[id] ?? false), ...(afloat && { position: clear(old.position), ...(isRecord(old.dive) && { dive: { ...old.dive, from: clear(old.dive.from) } }) }) };
+  return { ...old, discovered: everyZone.map((_, id) => known[id] ?? false), ...(afloat && { position: clear(old.position), ...(isRecord(old.dive) && { dive: { ...old.dive, from: clear(old.dive.from) } }) }) };
 }
 /** Od wersji 42 kroki to tylko zrobione narzędzia i budowle. Kto poznał receptury w dawnym kroku, zna je dalej. */
 const OLD_STEPS: Record<string, readonly MilestoneId[]> = { axe: ["axe", "hammer"], explorer: ["hammer", "workshop", "loom"], hunt: ["tailor"], loom: ["loom", "tailor"], scrap: ["kiln", "forge"], power: ["electrics"], oil: ["forge", "refinery"] };
@@ -259,7 +259,7 @@ function withOneMap(old: unknown): unknown {
     return { ...place, x: Number(place.x) + center.x, z: Number(place.z) + center.z };
   };
   const list = (value: unknown, change: (one: Record<string, unknown>) => unknown) => (Array.isArray(value) ? value.map((one) => (isRecord(one) ? change(one) : one)) : value);
-  const apart = (key: unknown) => Number(key) >= zones.length, inside = old.site !== null, afloat = old.sailing !== null;
+  const apart = (key: unknown) => Number(key) >= everyZone.length, inside = old.site !== null, afloat = old.sailing !== null;
   return {
     ...old,
     // Na morzu miejsce wskaże świat: przy brzegu ostatnio odwiedzonego heksu.
@@ -271,6 +271,8 @@ function withOneMap(old: unknown): unknown {
   };
 }
 
+/** Od wersji 65 nowe gry mają większe wyspy. Dawny świat zostaje, jaki był, tylko lista odkrytych terenów jest dłuższa. */
+const withMoreZones = (old: unknown) => (isRecord(old) && Array.isArray(old.discovered) ? { ...old, discovered: everyZone.map((_, id) => (old.discovered as unknown[])[id] ?? false) } : old);
 /** Od wersji 11 można budować domy. */
 const withHouses = (old: unknown) => (isRecord(old) ? { ...old, houses: [] } : null);
 
@@ -307,7 +309,7 @@ function upgrade(old: unknown): unknown {
   return {
     light: 0, ...state, site, sailing: null, inventory,
     position: moved ? null : state.position,
-    discovered: zones.map((_, id) => discovered[id] ?? false),
+    discovered: everyZone.map((_, id) => discovered[id] ?? false),
     gathered: isRecord(state.gathered) ? Object.fromEntries(Object.entries(state.gathered).filter(([key]) => inside(key))) : {},
     regrowing: [],
     boats: place && done ? [{ ...place, id: "raft", hull: 60, food: 0 }] : [],
@@ -337,7 +339,7 @@ function isNumber(value: unknown, min: number, max: number): boolean {
 function isPlayableState(value: unknown): value is GameState {
   if (!isRecord(value)) return false;
   const { inventory, discovered, gathered, regrowing, boats, buildings, houses, stores, stats } = value;
-  const isZone = (id: unknown) => isInt(id, 0, zones.length - 1);
+  const isZone = (id: unknown) => isInt(id, 0, (value.wide === true ? everyZone.length : OLD_ZONES) - 1);
   const isKey = (id: unknown) => isZone(id) || sites.some((_, site) => insideKey(site) === id) || wrecks.some((_, wreck) => wreckKey(wreck) === id) || (isInt(id, wreckKey(wrecks.length)) && isDiveSpot(Number(id) - wreckKey(0)));
   /** Plan musi być dokładnie taki, jaki zostawia `tidy`, a gotowe części muszą do niego należeć. */
   const isHouse = (h: unknown) => {
@@ -371,7 +373,7 @@ function isPlayableState(value: unknown): value is GameState {
   return (
     value.status === "playing" &&
     isInt(value.seed, 0, 0xffffffff) &&
-    (value.scattered === undefined || value.scattered === true) &&
+    (value.scattered === undefined || value.scattered === true) && (value.wide === undefined || value.wide === true) &&
     isInt(value.rng, 0, 0xffffffff) &&
     isInt(value.day, 1) &&
     isZone(value.zone) &&
@@ -398,7 +400,7 @@ function isPlayableState(value: unknown): value is GameState {
     isNumber(value.stamina, 0, MAX_STAT) &&
     (value.forecast === undefined || (typeof value.forecast === "string" && Object.hasOwn(weathers, value.forecast))) && (value.seen === undefined || (Array.isArray(value.seen) && value.seen.length <= 40_000 && value.seen.every((one) => isInt(one, 0, 999_999)))) && (value.pins === undefined || (Array.isArray(value.pins) && value.pins.length <= PINS.most && value.pins.every(isPin))) && (value.charted === undefined || typeof value.charted === "boolean") &&
     typeof value.weather === "string" && Object.hasOwn(weathers, value.weather) && isInt(value.storms, 0) && isInt(value.stormDay, 1) &&
-    Array.isArray(discovered) && discovered.length === zones.length && discovered.every((d) => typeof d === "boolean") &&
+    Array.isArray(discovered) && discovered.length === everyZone.length && discovered.every((d) => typeof d === "boolean") &&
     // Ze starego zapisu można mieć przy sobie więcej, niż pozwalają miejsca.
     isItems(inventory, Infinity) &&
     isRecord(gathered) && Object.entries(gathered).every(([zone, ids]) => isKey(Number(zone)) && Array.isArray(ids) && ids.every((id) => isInt(id, 0))) &&

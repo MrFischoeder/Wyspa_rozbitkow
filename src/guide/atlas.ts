@@ -1,7 +1,8 @@
 import type { CreatureId } from "../game/data/creatures";
 import { gatherNodes, type NodeKind } from "../game/data/nodes";
 import { sites } from "../game/data/sites";
-import { islands, zoneCenter, zones, type BiomeId } from "../game/data/zones";
+import { islands, placeIslands, zoneCenter, zones, type BiomeId } from "../game/data/zones";
+import { rollLayout } from "../game/layout";
 import { spawnInside, spawnLand } from "../world/creatures";
 import { createLand } from "../world/field";
 import { scatterField } from "../world/fieldItems";
@@ -27,6 +28,8 @@ const SEEDS = [7, 101, 2024];
 const trace = (lines: readonly (readonly Point[])[]) => lines.map((line) => `M${line.filter((_, i) => i % 2 === 0).map(({ x, z }) => `${Math.round(x)} ${Math.round(z)}`).join("L")}Z`).join("");
 
 export function surveyArchipelago(): Atlas {
+  // Mapa w poradniku pokazuje układ jednej z nowych gier.
+  placeIslands(rollLayout(SEEDS[0]!));
   const lands = SEEDS.map(createLand);
   const average = <Kind extends string>(worlds: readonly (readonly { kind: string }[])[], wanted: (kind: string) => boolean = () => true): Counts<Kind> => {
     const counts: Record<string, number> = {};

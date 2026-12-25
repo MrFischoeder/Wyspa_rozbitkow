@@ -18,7 +18,7 @@ import { ARMS, HANDS, HEARTH, POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE, DIVE,
 import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores } from "./game/data/stores";
 import { insideKey, siteAt, sites } from "./game/data/sites";
-import { islands, placeIslands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
+import { everyZone, islands, placeIslands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
 import { isDiveSpot, isOpenSea, openSeaAt, openSeaCenter, wreckAt, wreckKey } from "./game/data/wrecks";
 import { BUNKER_WORK, isRunning, isUnbolted, openHatch, startGenerator } from "./game/bunker";
 import { heirsAllowed, nextCastaway } from "./game/castaway";
@@ -223,7 +223,7 @@ function start(): void {
   const startZone = number("heks", settling === null ? state.zone : VILLAGE_ZONE);
   // ?miejsce=.. zaczyna od razu we wnętrzu, z kilkoma pochodniami.
   const startSite = sites[number("miejsce", -1)];
-  if (zones[startZone]) state = { ...state, zone: startZone, discovered: state.discovered.map((known, id) => known || id === startZone) };
+  if (everyZone[startZone]) state = { ...state, zone: startZone, discovered: state.discovered.map((known, id) => known || id === startZone) };
   if (startSite) state = { ...state, zone: startSite.zone, site: sites.indexOf(startSite), light: params.has("ciemno") ? 0 : LIGHT.torch, offhand: params.has("ciemno") ? null : "torch", inventory: [...state.inventory, { id: "torch", quantity: params.has("ciemno") ? 0 : 3 }].filter(({ quantity }) => quantity > 0) as typeof state.inventory };
 
   // ?mam=spear daje rzecz do plecaka, a broń i światło do ręki.
@@ -251,7 +251,7 @@ function start(): void {
   const testRaft = (name: RaftTemplate): Raft => ({ ...finished(raftTemplates[name].plan), zone: state.zone, x: 0, z: 0, turn: 0 });
   if (testBoat && Object.hasOwn(raftTemplates, testBoat)) state = { ...state, sailing: 0, boats: [testRaft(testBoat as RaftTemplate)] };
 
-  placeIslands(state.scattered ? rollLayout(state.seed) : null);
+  placeIslands(state.scattered ? rollLayout(state.seed, state.wide === true) : null);
   const isles = createLand(state.seed), sea = createOcean(isles);
   if (saved) state = clearRuins(state, isles, (zone) => scatterField(isles, zone));
   // ?baza stawia dookoła gracza (albo `&oboz=-40` metrów dalej) obóz z pięciorgiem pracowników. Drzew nie omija, więc trzeba wybrać polanę.

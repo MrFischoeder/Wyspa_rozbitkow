@@ -4,7 +4,7 @@ import { enterZone } from "../src/game/actions";
 import { insideKey } from "../src/game/data/sites";
 import { loadGame, SAVE_KEY, SAVE_VERSION, saveGame, startNewGame, type SaveStore } from "../src/game/save";
 import { piecesOf, templates } from "../src/game/plan";
-import { zones, zoneCenter } from "../src/game/data/zones";
+import { everyZone, zoneCenter } from "../src/game/data/zones";
 import { finished, raftTemplates, traitsOf } from "../src/game/raftPlan";
 import { memoryStore, game as fresh, nearby, raftOf, sleep } from "./helpers";
 
@@ -61,7 +61,7 @@ describe("zapis", () => {
     store.setItem(SAVE_KEY, JSON.stringify({ version, state }));
     return loadGame(store);
   };
-  const place = { zone: 0, x: 4, z: 1, turn: 1 }, discovered = [true, true, ...Array.from({ length: zones.length - 2 }, () => false)];
+  const place = { zone: 0, x: 4, z: 1, turn: 1 }, discovered = [true, true, ...Array.from({ length: everyZone.length - 2 }, () => false)];
   it("gra z najstarszej obsługiwanej wersji nie przepada", () => {
     const { regrowing: _, site: _site, light: _light, ...rest } = old({ gathered: { 0: [5, 9] }, buildings: [nearby("shelter")], raft: { wood: 0, rope: 0, place: null } }) as Record<string, unknown>;
     expect(load(5, rest)).toEqual(game({ ...home, day: 4, discovered, buildings: [moved(nearby("shelter"))] }));
@@ -83,7 +83,7 @@ describe("zapis", () => {
     const chest = { kind: "chest" as const, zone: 0, x: 2, z: 3, turn: 1, level: 1 as const, items: [{ id: "wood" as const, quantity: 160 }] }, state = game({ stores: [chest], boats: [raftOf("big", { cargo: [{ id: "gold", quantity: 70 }] })] }), store = memoryStore();
     saveGame(store, state);
     expect(loadGame(store)).toEqual(state);
-    for (const broken of [{ kind: "szafa" }, { items: [{ id: "wood", quantity: 161 }] }, { items: [{ id: "laser", quantity: 1 }] }, { items: [{ id: "wood", quantity: 0 }] }, { items: undefined }, { zone: 44 }]) expect(load(SAVE_VERSION, { ...state, stores: [{ ...chest, ...broken }] })).toBeNull();
+    for (const broken of [{ kind: "szafa" }, { items: [{ id: "wood", quantity: 161 }] }, { items: [{ id: "laser", quantity: 1 }] }, { items: [{ id: "wood", quantity: 0 }] }, { items: undefined }, { zone: 50 }]) expect(load(SAVE_VERSION, { ...state, stores: [{ ...chest, ...broken }] })).toBeNull();
     expect(load(SAVE_VERSION, { ...state, boats: [raftOf("small", { cargo: [{ id: "wood", quantity: 1 }] })] })).toBeNull();
   });
   it("dawne łodzie stają się tratwami, a kuter nadal dopłynie do domu", () => {
@@ -131,7 +131,7 @@ describe("zapis", () => {
     const state = game({ houses: [house], position: { x: 5, z: 2, level: 1 } }), store = memoryStore();
     saveGame(store, state);
     expect(loadGame(store)).toEqual(state);
-    for (const broken of [{ built: ["roof0:99"] }, { built: [house.built[0], house.built[0]] }, { plan: { ...plan, rooms: [[1], [2]] } }, { plan: { ...plan, stairs: null } }, { plan: { ...plan, edges: [{ x: "wall" }, {}] } }, { place: { zone: 40, x: 0, z: 0, turn: 0 } }]) {
+    for (const broken of [{ built: ["roof0:99"] }, { built: [house.built[0], house.built[0]] }, { plan: { ...plan, rooms: [[1], [2]] } }, { plan: { ...plan, stairs: null } }, { plan: { ...plan, edges: [{ x: "wall" }, {}] } }, { place: { zone: 50, x: 0, z: 0, turn: 0 } }]) {
       expect(load(SAVE_VERSION, { ...state, houses: [{ ...house, ...broken }] })).toBeNull();
     }
   });
@@ -174,7 +174,7 @@ describe("zapis", () => {
       null, 5, "tekst", [], {},
       { version: SAVE_VERSION },
       { version: SAVE_VERSION + 1, state: good },
-      { version: SAVE_VERSION, state: { ...good, zone: zones.length } },
+      { version: SAVE_VERSION, state: { ...good, zone: everyZone.length } },
       { version: SAVE_VERSION, state: { ...good, minute: null } },
       { version: SAVE_VERSION, state: { ...good, health: null } },
       { version: SAVE_VERSION, state: { ...good, weather: "toString" } },
@@ -184,7 +184,7 @@ describe("zapis", () => {
       { version: 4, state: good },
       { version: 7, state: good },
       { version: SAVE_VERSION, state: { ...good, boats: [{ id: "ponton", hull: 1, food: 0, zone: 0, x: 0, z: 0, turn: 0 }] } },
-      ...[{ hull: 61 }, { built: ["deck:0"] }, { built: ["oar:16", "oar:16"] }, { food: -1 }, { zone: zones.length }, { plan: { ...raftTemplates.small.plan, tops: { 16: "armata" } } }, { plan: { deck: [1, 2], strong: [], tops: {} } }, { plan: { ...raftTemplates.small.plan, strong: [0] } }, { plan: null }].map((changes) => ({ version: SAVE_VERSION, state: { ...good, boats: [{ ...raftOf(), ...changes }] } })),
+      ...[{ hull: 61 }, { built: ["deck:0"] }, { built: ["oar:16", "oar:16"] }, { food: -1 }, { zone: everyZone.length }, { plan: { ...raftTemplates.small.plan, tops: { 16: "armata" } } }, { plan: { deck: [1, 2], strong: [], tops: {} } }, { plan: { ...raftTemplates.small.plan, strong: [0] } }, { plan: null }].map((changes) => ({ version: SAVE_VERSION, state: { ...good, boats: [{ ...raftOf(), ...changes }] } })),
       { version: SAVE_VERSION, state: { ...good, position: { x: "1", z: 0 } } },
       { version: SAVE_VERSION, state: { ...good, buildings: [{ id: "zamek", zone: 0, x: 0, z: 0, turn: 0 }] } },
     ];

@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import { hulkName, hulks, isHulk } from "../src/game/data/hulks";
 import { fromHulk, hulkShapes } from "../src/world/hulks";
 import { isNode, isEntrance } from "../src/world/walker";
+import { placeIslands } from "../src/game/data/zones";
+import { rollLayout } from "../src/game/layout";
 import { worldOf } from "./world";
+
+placeIslands(rollLayout(7));
 
 it("każdy wrak ma dość miejsc na swoje łupy", () => {
   for (const { kind, loot } of hulks) expect(loot.length).toBeLessThanOrEqual(hulkShapes[kind].spots.length);

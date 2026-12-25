@@ -84,7 +84,7 @@ export function startServer(port: number, seedOf: () => number = () => randomInt
           if (!oldest) return send({ t: "no", why: "crowded" });
           rooms.delete(oldest[0]);
         }
-        entry = { room: createRoom(name, saved?.seed ?? seedOf(), newKey), emptySince: null, kept: 0 };
+        entry = { room: createRoom(name, saved?.seed ?? seedOf(), newKey, saved ? saved.shared.wide === true : true), emptySince: null, kept: 0 };
       }
       if (!entry) return send({ t: "no", why: "noRoom" });
       if (saved && saved.age > entry.room.age()) entry.room.load(saved);

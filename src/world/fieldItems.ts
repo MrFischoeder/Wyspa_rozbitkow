@@ -2,7 +2,7 @@ import { pages } from "../game/data/story";
 import type { HazardKind } from "../game/data/hazards";
 import { hulks, isHulk, isStranded, type HulkKind } from "../game/data/hulks";
 import type { NodeKind } from "../game/data/nodes";
-import { biomes, zoneAt, type BiomeId } from "../game/data/zones";
+import { biomes, isCoastal, OLD_ZONES, zoneAt, zones, type BiomeId } from "../game/data/zones";
 import { siteAt, type SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
 import { VINE_ARM } from "./boughs";
@@ -182,16 +182,17 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   // Wraki na lądzie są ostatnie, więc numery wcześniejszych rzeczy się nie zmieniają. Leżą tam, gdzie jest dość wolnego miejsca.
   const lots = createRng(field.seed * 31 + 17), laid: Point[] = [], wrecked: { kind: HulkKind; at: Point & { turn: number } }[] = [];
   for (const { kind, loot } of hulks.filter((hulk) => hulk.zone === zone)) {
-    const { hull, spots, trail = [] } = hulkShapes[kind], inland = kind === "plane", stranded = isStranded(kind);
+    const { hull, spots, trail = [] } = hulkShapes[kind], inland = kind === "plane" || !isCoastal(zone), stranded = isStranded(kind);
     const free = (p: Point, room: number) => !near(p, room + 3.5).some((o) => (o.radius > 0 || solidNodes.has(o.kind) || o.kind === "snake" || o.kind === "water") && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + room);
-    for (let attempt = 0; attempt < 30_000; attempt++) {
-      const p = { x: center.x + (lots() * 2 - 1) * CORNER, z: center.z + (lots() * 2 - 1) * CORNER, turn: lots() * Math.PI * 2 }, sea = shore(p);
-      if (!insideHex(p, 16) || (inland ? sea < 40 : stranded ? sea < -1 || sea > 7 : sea < 7 || sea > 26)) continue;
+    // Gdy nie ma idealnego miejsca, w nowych światach wystarczy trochę ciaśniejsze. Bez statku brakowałoby części masztu.
+    for (let attempt = 0; attempt < (zones.length > OLD_ZONES ? 150_000 : 30_000); attempt++) {
+      const ease = attempt < 30_000 ? 1 : 0.7, p = { x: center.x + (lots() * 2 - 1) * CORNER, z: center.z + (lots() * 2 - 1) * CORNER, turn: lots() * Math.PI * 2 }, sea = shore(p);
+      if (!insideHex(p, 16) || (inland ? sea < 40 : stranded ? sea < -1 / ease || sea > 7 / ease : sea < 7 || sea > 26)) continue;
       // Statek leży burtą do morza, a łupy wypadły od strony lądu.
       if (stranded) p.turn = Math.atan2(shore({ x: p.x + 2, z: p.z }) - shore({ x: p.x - 2, z: p.z }), shore({ x: p.x, z: p.z + 2 }) - shore({ x: p.x, z: p.z - 2 }));
-      if (!far(p, field.start, 60) || !far(p, field.wreck, 60) || !far(p, field.pond, POND.radius + 16) || !far(p, field.stoneRing, 30) || !far(p, field.hill, 30) || !far(p, field.cape, 24) || structures.some((o) => o.within(p, 16)) || !field.entrances.every((o) => far(p, o, 24)) || !laid.every((o) => far(p, o, 60))) continue;
+      if (!far(p, field.start, 60) || !far(p, field.wreck, 60) || !far(p, field.pond, POND.radius + 16) || !far(p, field.stoneRing, 30 * ease) || !far(p, field.hill, 30 * ease) || !far(p, field.cape, 24 * ease) || structures.some((o) => o.within(p, 16)) || !field.entrances.every((o) => far(p, o, 24)) || !laid.every((o) => far(p, o, 60))) continue;
       const y = field.heightAt(p.x, p.z), at = (o: Point) => fromHulk(p, o), level = (o: Point, step: number) => Math.abs(field.heightAt(o.x, o.z) - y) < step;
-      if (!hull.every((o) => level(at(o), stranded ? 1.9 : 0.8) && free(at(o), o.radius + 1)) || !spots.every((o) => { const spot = at(o); return level(spot, 1.9) && shore(spot) > 1.5 && field.heightAt(spot.x, spot.z) > 0.36 && free(spot, 2.2); })) continue;
+      if (!hull.every((o) => level(at(o), (stranded ? 1.9 : 0.8) / ease) && free(at(o), o.radius + ease)) || !spots.every((o) => { const spot = at(o); return level(spot, 1.9 / ease) && shore(spot) > 1.5 && field.heightAt(spot.x, spot.z) > 0.36 && free(spot, 2.2 * ease); })) continue;
       if (!trail.every((o) => level(at(o), 1.6) && free(at(o), o.radius))) continue;
       laid.push(p);
       wrecked.push({ kind, at: p });

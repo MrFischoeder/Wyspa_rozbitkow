@@ -1,9 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { islands, zones } from "../src/game/data/zones";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { hulks } from "../src/game/data/hulks";
+import { islands, placeIslands, zones } from "../src/game/data/zones";
+import { rollLayout } from "../src/game/layout";
 import { createLand } from "../src/world/field";
 import { scatterField } from "../src/world/fieldItems";
 
 describe("woda, włókno i skały", () => {
+  beforeAll(() => placeIslands(rollLayout(7)));
+  afterAll(() => placeIslands(null));
   it.each([7, 101, 2024, 55, 4242])("na każdej wyspie jest słodka woda, przy statku starcza włókna, a w dżungli wiszą liany (świat %i)", (seed) => {
     const land = createLand(seed), all = zones.map((_, zone) => scatterField(land, zone));
     const count = (zone: number, kind: string) => all[zone]!.filter((o) => o.kind === kind).length;
@@ -26,5 +30,13 @@ describe("woda, włókno i skały", () => {
       if (biome === "jungle") expect(count(id, "vine"), `liany ${id}`).toBeGreaterThan(35);
       if (biome === "beach") expect(count(id, "fiberPlant"), `włókno ${id}`).toBeGreaterThan(40);
     });
+  });
+  it("statki z częściami masztu mieszczą się w każdym świecie", () => {
+    // W świecie 16 frachtowiec nie miał dość miejsca.
+    for (const seed of [16, 3, 8]) {
+      placeIslands(rollLayout(seed));
+      const land = createLand(seed);
+      for (const { zone, kind } of hulks.filter(({ girders }) => girders)) expect(scatterField(land, zone).map((o) => o.kind), `świat ${seed}, heks ${zone}`).toContain(kind);
+    }
   });
 });

@@ -32,6 +32,13 @@ export const hulks: readonly Hulk[] = [
   { name: "Kontener", kind: "container", zone: 16, loot: ["shipBox", "suitcase"], spare: ["mastPart"] },
   { name: "Kontener", kind: "container", zone: 20, loot: ["shipBox", "barrel"], girders: 1 },
   { name: "Rozbity samolot", kind: "plane", zone: 22, loot: ["suitcase", "suitcase", "crate", "shipBox"], spare: ["wreckRadio", "batteryBox"] },
+  // Na terenach, które mają tylko większe wyspy.
+  { name: "Kontener", kind: "container", zone: 27, loot: ["shipBox", "suitcase"] },
+  { name: "Wrak kutra", kind: "ship", zone: 31, loot: ["shipBox", "barrel", "crate"] },
+  { name: "Wrak kutra", kind: "ship", zone: 36, loot: ["shipBox", "barrel", "suitcase"] },
+  { name: "Rozbity samolot", kind: "plane", zone: 37, loot: ["suitcase", "crate", "shipBox"], spare: ["batteryBox"] },
+  { name: "Rozbity samolot", kind: "plane", zone: 40, loot: ["suitcase", "suitcase", "shipBox"] },
+  { name: "Kontener", kind: "container", zone: 48, loot: ["shipBox", "barrel"] },
 ];
 
 export const isHulk = (kind: string): kind is HulkKind => kind === "plane" || kind === "ship" || kind === "freighter" || kind === "container";
