@@ -50,9 +50,10 @@ export function createMateView(): MateView {
         }
         const body = createCastaway(), tag = nameTag(looks[want.look].name);
         body.group.scale.setScalar(SCALE);
-        object.add(body.group, tag);
+        object.add(tag);
         all.set(want.id, { body, tag, want, at: { x: want.x, z: want.z }, y: NaN, stride: 0, since: 0, held: "", busy: false, asleep: false });
-        void loadBody(want.look).then((model) => body.embody(model, SCALE, want.look), (error: unknown) => console.warn("Nie udało się wczytać postaci", error));
+        void loadBody(want.look).then((model) => body.embody(model, SCALE, want.look), (error: unknown) => console.warn("Nie udało się wczytać postaci", error))
+          .then(() => { if (all.get(want.id)?.body === body) object.add(body.group); });
       }
       for (const [id, one] of all) if (!list.some((want) => want.id === id)) { object.remove(one.body.group, one.tag); all.delete(id); }
     },

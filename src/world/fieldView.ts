@@ -262,23 +262,28 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
 
   const castaway = createCastaway();
   castaway.group.scale.setScalar(0.92);
-  // Model waży tyle co kilka zrzutów ekranu, więc gra na niego nie czeka. Bez niego zostaje prosta figurka.
-  let guise: LookId | null = null;
-  const setLook = async (next: LookId): Promise<void> => {
-    if (guise === next) return;
-    guise = next;
+  // Rozbitka widać dopiero z właściwym modelem. Prosta figurka zostaje tylko wtedy, gdy modelu nie da się wczytać.
+  let guise: LookId | null = null, dressing: Promise<void> = Promise.resolve();
+  const setLook = (next: LookId): Promise<void> => {
+    if (guise !== next) { guise = next; dressing = dressUp(next); }
+    // Kto wybierze tę samą postać drugi raz, też czeka, aż się wczyta.
+    return dressing;
+  };
+  const dressUp = async (next: LookId): Promise<void> => {
+    delete document.body.dataset.body;
     try {
       const model = await loadBody(next);
       // Gracz mógł w tym czasie wybrać już kogoś innego.
       if (guise === next) castaway.embody(model, 0.92, next);
     } catch (error) { console.warn("Nie udało się wczytać postaci", error); }
+    if (guise !== next) return;
+    scene.add(castaway.group);
     document.body.dataset.body = "ready";
   };
   const blob = new Mesh(new CircleGeometry(0.45, 14).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
   blob.position.y = 0.07;
   castaway.group.add(blob);
   let leaping: { lift: number; rise: number } | null = null;
-  scene.add(castaway.group);
   const mates = createMateView();
   scene.add(mates.object);
   const bench = createBenchView();

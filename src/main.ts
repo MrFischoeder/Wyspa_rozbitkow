@@ -111,6 +111,7 @@ import { rollLayout } from "./game/layout";
 import { createLand, depthInZone, VOLCANO, WADE_DEPTH } from "./world/field";
 import { hulkName, isHulk, isStranded } from "./game/data/hulks";
 import { hostOf, idInZone, scatterField, worldId, zoneOf, type FieldItem } from "./world/fieldItems";
+import { fetchBodies } from "./world/bodies";
 import { createFieldView, type World } from "./world/fieldView";
 import type { Point } from "./world/hex";
 import { createInterior, furnish, barsOf, treasuresOf, type Interior, type Shaft } from "./world/interior";
@@ -332,10 +333,11 @@ function start(): void {
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const canvas = element<HTMLCanvasElement>("scene");
   const view = createFieldView(canvas, isles, () => motion.matches);
-  // ?postac=.. pokazuje wybraną postać. Zanim gracz kogoś wybierze, na plaży leży brodaty rozbitek.
+  // ?postac=.. pokazuje wybraną postać. Zanim gracz kogoś wybierze, plaża jest pusta.
   const guise = params.get("postac");
   if (isLook(guise)) state = { ...state, look: guise };
-  void view.setLook(state.look ?? "bearded");
+  const choosing = !state.look && (fresh || (!testing && !params.has("debug")));
+  if (choosing) fetchBodies(); else void view.setLook(state.look ?? "bearded");
   const controls = createControls(canvas, element("stick"), element("knob"));
   const action = element<HTMLButtonElement>("action"), fade = element("fade");
 
@@ -2600,7 +2602,8 @@ function start(): void {
       button.addEventListener("click", () => {
         state = { ...state, look: id };
         sheet.hidden = true;
-        void view.setLook(id).then(done);
+        fade.classList.add("on");
+        void view.setLook(id).then(() => { fade.classList.remove("on"); done(); });
       }, { once: true });
       return button;
     }));
@@ -2873,7 +2876,7 @@ function start(): void {
     noteLand();
     view.render(now / 1000, dt, under ? under.at : ride ? { ...player, y: mix(ride.low, ride.high, rideAt()) } : leap ? { ...player, y: leap.y } : player, farewell ? 0 : moved);
     hud.setClock(view.shownMinute());
-    if (!document.body.dataset.ready) {
+    if (!document.body.dataset.ready && (choosing || document.body.dataset.body)) {
       document.body.dataset.ready = "true";
       fade.classList.remove("on");
     }
