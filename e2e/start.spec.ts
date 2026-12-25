@@ -1259,6 +1259,29 @@ test("skradanie, mocny cios i unik", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
+test("walka: ugryzienie przerywa pracę i oddaje sterowanie, a w walce przycisk służy tylko do bicia", async ({ page }, info) => {
+  test.setTimeout(240_000);
+  const errors = collectErrors(page), said = await recordLog(page), home = zoneCenter(1), walker = createWalker(field, jungleItems), verb = page.locator("#action-verb");
+  const { tree, spot } = jungleItems.filter((o) => o.kind === "tree").map((tree) => ({ tree, spot: { x: tree.x, z: tree.z + tree.radius + 0.8 } })).find(({ tree, spot }) => { const at = walker.arrival(spot); return Math.hypot(at.x - spot.x, at.z - spot.z) < 0.05 && walker.nearest(spot)?.id === tree.id && walker.clearLine(spot, { x: spot.x + 8, z: spot.z }); })!;
+  expect(tree).toBeDefined();
+  // Rąbanie trwa 10 sekund, a dzik dobiega wcześniej. Gdy zauważy gracza jeszcze przed pracą, próbujemy od nowa.
+  await expect(async () => {
+    await page.goto(`?heks=1&x=${spot.x - home.x}&z=${spot.z - home.z}&kat=0&godzina=11&stwor=wildBoar&dalej=8&obok=90&spokoj&mam=axe`);
+    await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+    await expect(verb).toHaveText("Rąb", { timeout: 3000 });
+    await page.keyboard.press("KeyE");
+    await expect.poll(said, { timeout: 25_000 }).toContain("Praca przerwana");
+  }).toPass({ timeout: 150_000 });
+  // Dawniej postać zostawała w tym miejscu na zawsze.
+  await expect(verb).toHaveText(/Uderz|Mocny cios/, { timeout: 5000 });
+  await page.screenshot({ path: `test-results/walka-zamiast-pracy-${info.project.name}.png` });
+  const before = await position(page);
+  await page.keyboard.down("KeyS");
+  await expect.poll(async () => { const now = await position(page); return Math.hypot(now[0] - before[0], now[1] - before[1]); }, { timeout: 30_000 }).toBeGreaterThan(1.5);
+  await page.keyboard.up("KeyS");
+  expect(errors).toEqual([]);
+});
+
 test("łowienie wędką z brzegu i z tratwy", async ({ page }, info) => {
   const errors = collectErrors(page), walker = createWalker(field, items), body = page.locator("body"), action = page.locator("#action");
   const [shoal, spot] = items.filter((o) => o.kind === "fish").flatMap((o) => Array.from({ length: 24 }, (_, i) => [o, { x: o.x + Math.sin(i / 3.82) * 1.6, z: o.z + Math.cos(i / 3.82) * 1.6 }] as const)).find(([o, p]) => walker.nearest(p)?.id === o.id && walker.arrival(p).x === p.x)!;

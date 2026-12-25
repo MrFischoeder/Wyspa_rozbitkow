@@ -128,6 +128,8 @@ export const FIGHT = {
   stamina: 9,
   /** Tyle sekund mija między ciosami. */
   pause: 0.65,
+  /** Z tylu metrów przeciwnik zatrzymuje inne zajęcia, i ile sekund po ciosie trwa kłótnia z kimś, kto tylko ucieka. */
+  engaged: 9, quarrel: 6,
   /** Zasięg ciosu ponad odległość, z której gryzie samo stworzenie. */
   reach: 0.9,
   /** Z tylu metrów sięga się zwierzęcia, które nie atakuje. */

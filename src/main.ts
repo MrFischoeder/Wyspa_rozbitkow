@@ -791,6 +791,8 @@ function start(): void {
     job = null;
     hud.setWork(null);
     view.setWork(null);
+    // Przerwana praca od razu oddaje sterowanie, bo ugryzienie nie ma po sobie żadnej scenki, która by je oddała.
+    if (!finished) busy = action.disabled = false;
     done(finished);
   };
   /** Którym narzędziem postać macha przy zbieraniu, a którym przy wytwarzaniu. Null to praca rękami. */
@@ -812,6 +814,7 @@ function start(): void {
   };
   /** Postać pracuje przez kilka sekund, a wynik przychodzi na końcu. Null oznacza, że nic z tego nie wyszło. */
   async function toil(text: string, effort: number, run: () => TurnResult, at: Point, tool: Job | null = null, cage?: { look: TrapLook; turn: number }, seconds = jobSeconds(effort)): Promise<TurnResult | null> {
+    if (rival()) { hud.say(BRAWL); return null; }
     const first = run();
     if (problemOf(first)) { apply(first); return null; }
     // Otwarte okno zatrzymuje czas, a pracę ma być widać.
@@ -1949,6 +1952,7 @@ function start(): void {
   };
   function startCooking(pot: readonly ItemId[]): void {
     if (busy) return;
+    if (rival()) return hud.say(BRAWL);
     const trial = cook(state, pot, "good");
     if (problemOf(trial)) return void apply(trial);
     const dish = pot.length === 1 ? roastOf(pot[0]) : null, over = roastFire({ ...state, position: player });
@@ -2087,6 +2091,18 @@ function start(): void {
 
   /** Groźne stworzenie w zasięgu ciosu. */
   let foe: Animal | null = null;
+  /** Ostatnio uderzone stworzenie: dopóki jest blisko, walka trwa, nawet gdy ono tylko ucieka. */
+  let quarrel: { one: Animal; until: number } | null = null;
+  const BRAWL = "⚔️ Najpierw walka. Resztę zrobisz, gdy przeciwnik zginie albo odejdzie.";
+  /** Z kim gracz teraz walczy. W walce przycisk służy tylko do bicia, a żadnej pracy nie da się zacząć. */
+  const rival = (): Animal | null => {
+    if (!herd || state.status !== "playing" || state.sailing !== null || state.dive || state.swimming) return null;
+    const near = herd.near().filter((one) => one.mood !== "dead" && !one.hidden && !one.peace && distanceTo(one) < FIGHT.engaged && Math.abs(world.walker.footing(one) - world.walker.footing(player)) <= 1.6
+      && ((creatures[one.spawn.kind].threat && !one.spawn.tame && ["alert", "chase", "lunge", "retreat"].includes(one.mood)) || (quarrel?.one === one && performance.now() / 1000 < quarrel.until)));
+    return near.sort((a, b) => distanceTo(a) - distanceTo(b))[0] ?? null;
+  };
+  /** Zamach, gdy przeciwnik jest jeszcze za daleko na cios. */
+  const swipe = (at: Point) => { const now = performance.now() / 1000; if (now - struck < swingOf(state.hand)) return; struck = now; view.strike(player, at); };
   /** Skradanie: wolniejszy, cichy chód. Nie da się skradać w wodzie ani na tratwie. */
   let moving = false, sneaking = false, pressed = Infinity, evade: { left: number; way: Point } | null = null, safeUntil = 0;
   const canSneak = () => state.sailing === null && !state.swimming && !state.dive;
@@ -2342,6 +2358,7 @@ function start(): void {
     if (now - struck < swingOf(state.hand)) return;
     struck = now;
     view.strike(player, rival);
+    quarrel = { one: rival, until: now + FIGHT.quarrel };
     if (apply(hitCreature(state, beastOf(rival), { heavy, ambush: unaware(rival) }))) herd?.stagger(rival, player);
   }
   /** Kogo widać w tej klatce. */
@@ -2610,6 +2627,7 @@ function start(): void {
   const BERTHS = { bunk: { high: 0.5, along: false, title: "Łóżko" }, cot: { high: 0.3, along: false, title: "Posłanie" }, shelter: { high: 0.06, along: true, title: "Szałas" } };
   /** Okno „czy chcesz się położyć”. Przy łóżku i w szałasie zdrowy może się też zdrzemnąć w dzień. */
   const askSleep = () => {
+    if (rival()) return hud.say(BRAWL);
     if (busy || state.status !== "playing") return;
     const berth = berthOf(state), nap = berth !== null && !isNight(state) && state.minute < SLEEP.evening;
     if (!canDoze(state) && !nap) return hud.say("Nie chce ci się spać. Połóż się po 18:00 albo gdy masz rany do wyleczenia. Drzemkę utnij sobie w łóżku albo w szałasie.");
@@ -3013,14 +3031,15 @@ function start(): void {
       return hud.setNotice(shoreward ? "Idź przed siebie, aż cała tratwa będzie na wodzie." : "Idź przodem, żeby pchać, albo tyłem, żeby ciągnąć.");
     }
     nextShade = null;
-    let laid = state.carrying ? -1 : laidNear(state, world.walker.footing(player));
+    const brawl = rival();
+    let laid = state.carrying || brawl ? -1 : laidNear(state, world.walker.footing(player));
     // Pień przygotowany na dłubankę ma w nią wejść, a nie wracać do rąk.
     // Rzecz leżąca obok skrzyni nie zasłania skrzyni, na którą patrzy gracz.
-    const way = inFront(), near = state.carrying ? null : facedStore();
+    const way = inFront(), near = state.carrying || brawl ? null : facedStore();
     if (laid >= 0 && near && near.look - BOX_FIRST <= gaze(player, way, { x: state.dropped[laid]!.x, z: state.dropped[laid]!.z, radius: 0.2 })) laid = -1;
     const site = laid >= 0 && state.dropped[laid]!.itemId === "trunk" ? boatNearby(state) : null;
     if (site && isCanoe(site.boat) && distanceTo(site.boat) <= CAMP_RANGE - 0.5 && nextRaftPieces(state, site.boat).length && !problemOf(buildRaft(state))) laid = -1;
-    target = laid >= 0 || state.carrying ? null : world.walker.nearest(player, (kind) => !(isGatherable(kind) && lacksTool(kind)));
+    target = laid >= 0 || state.carrying || brawl ? null : world.walker.nearest(player, (kind) => !(isGatherable(kind) && lacksTool(kind)));
     if (target) {
       // Z drzewa i skrzyni obok siebie wygrywa to, na co patrzy gracz, a przy podobnym wyniku skrzynia.
       const chest = world.walker.nearest(player, isBoxNode);
@@ -3036,7 +3055,7 @@ function start(): void {
     // Z młotkiem w ręce buduje się pomost, a nie łowi.
     if (target?.kind === "fish" && state.hand === "hammer" && longerPier()) target = null;
     foe = herd?.foe(player, lungeOf(state.hand), state.carrying ? 0 : target ? distanceTo(target) : Infinity) ?? null;
-    const rock = state.hand === "shell" && laid < 0 && !foe ? world.walker.rockAt(player) : null;
+    const rock = state.hand === "shell" && laid < 0 && !foe && !brawl ? world.walker.rockAt(player) : null;
     if (rock) target = null;
     const heap = laid >= 0 ? handful(state, laid).reduce((sum, i) => sum + state.dropped[i]!.quantity!, 0) : 0;
     const job = state.carrying ? { verb: "Połóż", detail: items[state.carrying].name, run: () => void apply(putDown(state, { ...dropSpot(), turn: Math.atan2(inFront().x, inFront().z) + Math.PI / 2 })) }
@@ -3046,13 +3065,15 @@ function start(): void {
     if (foe && job && !isArmed(state) && !creatures[foe.spawn.kind].threat) foe = null;
     errand = job?.run ?? null;
     // Krzak dopiero wtedy, gdy obok nie ma nic innego do zrobienia.
-    if (!target && !job && !foe) target = world.walker.bushAt(player);
+    if (!target && !job && !foe && !brawl) target = world.walker.bushAt(player);
     if (!foe && target && isBoxNode(target.kind)) faced = foundBox(target);
-    if (foe) faced = null;
+    if (foe || brawl) faced = null;
+    if (brawl && !state.carrying) errand = () => swipe(brawl);
     view.setTarget(foe || faced ? null : target);
     const ready = foe !== null && charged();
     action.classList.toggle("charged", ready);
     if (foe) hud.setAction({ verb: ready ? "Mocny cios" : unaware(foe) ? "Zaskocz" : "Uderz", detail: `${creatures[foe.spawn.kind].name} ❤️ ${vigor(state, beastOf(foe))}%` });
+    else if (brawl && !state.carrying) hud.setAction({ verb: "Uderz", detail: `${creatures[brawl.spawn.kind].name} · ${Math.max(1, Math.round(distanceTo(brawl)))} m` });
     else if (picked && faced && picked === (faced as Faced).key) hud.setAction({ verb: "Zamknij", detail: (faced as Faced).detail });
     else if (target?.kind === "water") hud.setAction(atSpring(state));
     else if (target?.kind === "rubberTree") hud.setAction(tapLabel(state, zoneOf(target.id), idInZone(target.id)));
