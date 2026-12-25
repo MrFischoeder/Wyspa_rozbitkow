@@ -504,6 +504,8 @@ test("plecak, skrzynia i przekładanie rzeczy", async ({ page }, info) => {
   await expect(room).toContainText("7/32", { timeout: 60_000 });
   if (!(await panel.isVisible())) await book(page);
   await page.locator('#panel [data-key="chest"]').click();
+  await stepUntilFree(page);
+  await page.locator("#action").click();
   await expect(log).toContainText("Gotowe: Skrzynia", { timeout: 60_000 });
   await expect(action).toContainText("Skrzynia 0/16");
   await page.waitForTimeout(800);
@@ -1892,6 +1894,8 @@ test("przy krośnie i stole krawieckim powstaje płótno żaglowe", async ({ pag
   await expect(panel).toContainText("Najpierw zrób: ⬜ płótno 3 (🧶 krosno).");
   await open("Warsztaty");
   await page.locator('#panel [data-key="loom"]').click();
+  await stepUntilFree(page);
+  await page.locator("#action").click();
   await expect(log).toContainText("Gotowe: Krosno", { timeout: 45_000 });
   await page.waitForTimeout(800);
   await page.screenshot({ path: `test-results/krosno-${info.project.name}.png` });
@@ -2096,6 +2100,8 @@ test("pułapki: klatka staje w wodzie, a ze wnyków zabiera się zdobycz", async
   await book(page);
   await page.locator("[data-key=group-traps]").click();
   await page.locator("[data-key=cage]").click();
+  await stepUntilFree(page);
+  await page.locator("#action").click();
   await carries(page, "bamboo", 0, 45_000);
   await expect(page.locator("body")).toContainText("Klatka na homary");
   await page.waitForTimeout(1200);
