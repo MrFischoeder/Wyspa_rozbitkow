@@ -1142,6 +1142,8 @@ function start(): void {
     // Znalezioną skrzynię trzeba najpierw podważyć. Potem jest zwykłym pojemnikiem.
     const index = box.found ? await work(box.found) : box.index;
     if (index === undefined || index < 0 || state.status !== "playing") return;
+    // Podważona skrzynia ma już nowy numer. Bez tego szybkie dotknięcie otworzyłoby menu starej i zaraz by je zamknęło.
+    faced = facedBox(index);
     if (what === "open") openBox(index);
     else if (what === "carry") lift(index);
     else grab({ kind: "store", index });
