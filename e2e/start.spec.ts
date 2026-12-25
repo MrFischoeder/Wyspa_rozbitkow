@@ -2489,6 +2489,33 @@ test("mapa: przycisk pokazuje odkryty teren wzdłuż drogi i miejsce gracza", as
   expect(errors).toEqual([]);
 });
 
+test("własny znak na mapie: dotknięcie wybiera miejsce, a krzyżyk ma podpis i da się go zabrać", async ({ page }, info) => {
+  const errors = collectErrors(page), map = page.locator(".land-map"), panel = page.locator("#panel"), text = page.getByLabel("Podpis znaku");
+  await page.goto("?heks=0&x=60&z=125&kat=200&godzina=11&spokoj");
+  await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  await page.locator("#map-open").click();
+  await expect(panel).toContainText("Twoje znaki 0/8");
+  const box = (await map.boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.42);
+  await expect(map.locator(".spot")).toHaveCount(1);
+  // Litery trafiają do podpisu, a nie do sterowania.
+  await text.click();
+  await page.keyboard.type("dwa mango");
+  await expect(text).toHaveValue("dwa mango");
+  await page.locator('#panel [data-key="pin-save"]').click();
+  await expect(panel).toContainText("Twoje znaki 1/8");
+  await expect(map.locator(".pins")).toContainText("dwa mango");
+  for (const height of await page.locator("#panel button, #panel input").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
+  expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: `test-results/znaki-${info.project.name}.png` });
+  await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.42);
+  await expect(text).toHaveValue("dwa mango");
+  await page.locator('#panel [data-key="pin-remove"]').click();
+  await expect(panel).toContainText("Twoje znaki 0/8");
+  await expect(map.locator(".cross")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test("o świcie i o zmroku napisy wiszą tak długo, żeby zdążyć je przeczytać", async ({ page }) => {
   await resume(page, { day: 3, minute: 20 * 60 - 1 });
   const lines = page.locator("#log p"), night = lines.filter({ hasText: "Zapadła noc" });

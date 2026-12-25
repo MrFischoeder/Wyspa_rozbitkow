@@ -1,3 +1,4 @@
+import type { Pin } from "./explore";
 import type { LookId } from "./data/looks";
 import type { Trade } from "./data/captives";
 import type { Idle, Order } from "./data/crew";
@@ -259,6 +260,8 @@ export interface GameState {
   forecast?: WeatherId;
   /** Kratki mapy, które gracz już widział (`explore.ts`). Bez tego pola mapa zna całe odwiedzone heksy. */
   seen?: number[];
+  /** Znaki, które gracz sam postawił na mapie. */
+  pins?: Pin[];
   /** Czy gracz zna z radia całą mapę. */
   charted?: boolean;
   /** Numery rzeczy zabranych lub ściętych na mapie, osobno dla każdego heksu i wnętrza, patrz `placeKey`. */

@@ -16,6 +16,7 @@ import { zoneCenter, zones } from "./data/zones";
 import { affordable, builtTraits, cargoSlots, COLS, deckAt, finished, raftCost, raftParts, raftPieces, raftProblem, raftTemplates, ROWS, seaworthy, tidyRaft, toggleTop, topKinds, traitsOf, type RaftPart } from "./raftPlan";
 import type { Needs, PartType } from "./parts";
 import { allEdges, GRID, piecesOf, planProblem, tidy } from "./plan";
+import { isPin, PINS } from "./explore";
 import { shooterFor, SHOOTING } from "./data/ranged";
 import { isGoodRack } from "./rot";
 import { isGoodTrap } from "./trapping";
@@ -394,7 +395,7 @@ function isPlayableState(value: unknown): value is GameState {
     isNumber(value.hunger, 0, MAX_STAT) &&
     isNumber(value.thirst, 0, MAX_STAT) &&
     isNumber(value.stamina, 0, MAX_STAT) &&
-    (value.forecast === undefined || (typeof value.forecast === "string" && Object.hasOwn(weathers, value.forecast))) && (value.seen === undefined || (Array.isArray(value.seen) && value.seen.length <= 40_000 && value.seen.every((one) => isInt(one, 0, 999_999)))) && (value.charted === undefined || typeof value.charted === "boolean") &&
+    (value.forecast === undefined || (typeof value.forecast === "string" && Object.hasOwn(weathers, value.forecast))) && (value.seen === undefined || (Array.isArray(value.seen) && value.seen.length <= 40_000 && value.seen.every((one) => isInt(one, 0, 999_999)))) && (value.pins === undefined || (Array.isArray(value.pins) && value.pins.length <= PINS.most && value.pins.every(isPin))) && (value.charted === undefined || typeof value.charted === "boolean") &&
     typeof value.weather === "string" && Object.hasOwn(weathers, value.weather) && isInt(value.storms, 0) && isInt(value.stormDay, 1) &&
     Array.isArray(discovered) && discovered.length === zones.length && discovered.every((d) => typeof d === "boolean") &&
     // Ze starego zapisu można mieć przy sobie więcej, niż pozwalają miejsca.

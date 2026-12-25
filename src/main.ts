@@ -102,7 +102,7 @@ import { raftSheets } from "./ui/raftSheet";
 import type { SiteProblem } from "./world/home";
 import { clearRuins } from "./world/relocate";
 import { beforeDoor, doorwaysOf, goesIn, goesOut, interiorBelow, moveBelow } from "./world/doors";
-import { survey } from "./game/explore";
+import { addPin, removePin, renamePin, survey } from "./game/explore";
 import { nextGoal } from "./game/goals";
 import { rollLayout } from "./game/layout";
 import { createLand, depthInZone, VOLCANO, WADE_DEPTH } from "./world/field";
@@ -1421,6 +1421,9 @@ function start(): void {
       void build(kind === "wall" ? "Zamurowujesz" : kind === "door" ? "Wstawiasz drzwi" : "Wstawiasz okno", pieceType(kind, materialOf(house.plan)).work, () => refit(state, index, wall.level, wall.edge, kind), house.place);
     },
     wrecks: sea.wrecks,
+    addPin: (at, text) => { state = addPin(state, at, text); panel.update(state); saveGame(store, state); },
+    renamePin: (index, text) => { state = renamePin(state, index, text); panel.update(state); saveGame(store, state); },
+    removePin: (index) => { state = removePin(state, index); panel.update(state); saveGame(store, state); },
     outlines,
     whereabouts: () => { const { x, z } = state.dive && state.position ? state.position : player; return { x, z, heading: view.yaw() + Math.PI }; },
     landmarks: () => [...isles.entrances.map(({ x, z, site }) => ({ x, z, zone: siteAt(site).zone, icon: siteAt(site).kind === "cave" ? "🕳️" : "🏛️" })), ...(state.discovered[VILLAGE_ZONE] ? [{ x: village.x, z: village.z, zone: VILLAGE_ZONE, icon: "🛖" }] : []), ...landHulks.map(({ id, x, z }) => ({ x, z, zone: zoneOf(id), icon: "🔩" })), ...isles.stations.map(({ x, z }) => ({ x, z, zone: CRATER_ZONE, icon: "🔬" }))],

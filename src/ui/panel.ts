@@ -39,6 +39,7 @@ import type { Point } from "../world/hex";
 import type { IslandOutline } from "../world/outline";
 import { createChart, type Landmark } from "./chart";
 import { createGrid, heldIn, need, reason, sketch, steelChip } from "./grid";
+import { isSeen, PINS } from "../game/explore";
 import { createLandMap, type Whereabouts } from "./landMap";
 import { duration, madeBy, recipeName, useVerb } from "./hud";
 
@@ -53,6 +54,10 @@ export interface PanelActions {
   setDown(): void;
   /** Miejsca nad wrakami na mapie morza. */
   wrecks: readonly Point[];
+  /** Własne znaki na mapie: nowy, zmiana podpisu i zabranie. */
+  addPin(at: Point, text: string): void;
+  renamePin(index: number, text: string): void;
+  removePin(index: number): void;
   /** Kształt każdej wyspy na mapę. */
   outlines: readonly IslandOutline[];
   /** Miejsca na lądzie, które pokazuje mapa albo radio. */
@@ -290,11 +295,43 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     bar.append(fill);
     return make("div", "trait", make("span", "", label), bar);
   };
-  const landMap = createLandMap(actions.outlines);
+  /** Miejsce wybrane na mapie i znak, którego podpis jest w polu. */
+  let spot: Point | null = null, pin = -1;
+  const label = document.createElement("input");
+  label.type = "text";
+  label.maxLength = PINS.text;
+  label.placeholder = "Podpis, np. jagody";
+  label.className = "pin-text";
+  label.dataset.key = "pin-text";
+  label.setAttribute("aria-label", "Podpis znaku");
+  label.autocomplete = "off";
+  // Litery podpisu to nie sterowanie postacią.
+  label.addEventListener("keydown", (e) => { if (e.code === "Escape") return; e.stopPropagation(); if (e.code === "Enter") body.querySelector<HTMLElement>('[data-key="pin-save"]')?.click(); });
+  const choosePin = (at: Point | null, index: number) => { spot = index < 0 ? at : null; pin = index; label.value = state?.pins?.[index]?.text ?? ""; label.blur(); draw(); };
+  const landMap = createLandMap(actions.outlines, choosePin);
+  /** Znaki gracza: podpis, postawienie nowego i lista. */
+  const drawPins = (s: GameState) => {
+    const pins = s.pins ?? [], one = pins[pin], full = pins.length >= PINS.most, { x, z } = actions.whereabouts(), at = spot ?? { x, z }, blank = !isSeen(s, at);
+    const save = button("pin-save", one ? "Zapisz podpis" : spot ? "Postaw w wybranym miejscu" : "Postaw tam, gdzie stoję", () => {
+      const text = label.value;
+      if (one) actions.renamePin(pin, text); else actions.addPin(at, text);
+      choosePin(null, -1);
+    });
+    save.disabled = !one && (full || blank);
+    body.append(make("h3", "", `Twoje znaki ${pins.length}/${PINS.most}`), make("p", "lead", one ? "Zmień podpis albo zabierz znak." : full ? "Więcej znaków się nie zmieści. Dotknij któregoś, żeby go zabrać." : blank && spot ? "Tego miejsca jeszcze nie znasz. Wybierz odkryty teren." : "Dotknij mapy, żeby wybrać miejsce na krzyżyk."));
+    body.append(make("div", "ends", label, save, ...(one ? [button("pin-remove", "Zabierz znak", () => { actions.removePin(pin); choosePin(null, -1); }), button("pin-back", "Wróć", () => choosePin(null, -1))] : [])));
+    if (pins.length) body.append(make("div", "groups", ...pins.map(({ text, ...place }, i) => {
+      const made = button(`pin-${i}`, `✕ ${text || "bez podpisu"}`, () => { landMap.look(place); choosePin(null, i); });
+      made.setAttribute("aria-pressed", String(i === pin));
+      return made;
+    })));
+  };
   const drawMap = (s: GameState) => {
     landMap.update(s, actions.whereabouts(), actions.landmarks());
+    landMap.select(spot, pin);
     const zoom = (key: string, label: string, step: number) => { const made = button(key, label, () => { landMap.zoom(step); draw(); }); made.disabled = !landMap.canZoom(step); return made; };
     body.append(landMap.element, make("div", "ends", zoom("map-in", "Bliżej", -1), zoom("map-out", "Dalej", 1), button("map-me", "Gdzie jestem", () => landMap.center())));
+    drawPins(s);
     body.append(make("p", "lead", `Strzałka to ty. Mapa rysuje się sama wzdłuż twojej drogi. ${countItem(s, "map") || s.charted ? "🕳️ to jaskinie, 🏛️ ruiny, a 🔩 wraki." : "Zwinięta mapa ze statku zaznaczy też jaskinie, ruiny i wraki."}`), legend(s));
   };
   const drawBoats = (s: GameState) => {
@@ -678,12 +715,14 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       if (next && next !== tab) { tab = next; body.scrollTop = 0; }
       root.hidden = false;
       draw();
-      if (tab === "map") landMap.center();
+      if (tab === "map") { choosePin(null, -1); landMap.center(); }
       find("panel-close").focus({ preventScroll: true });
     },
     close,
     update(next) {
       state = next;
+      // Póki gracz pisze podpis, okna nie układamy od nowa, żeby klawiatura nie znikała.
+      if (tab === "map" && document.activeElement === label) return landMap.update(next, actions.whereabouts(), actions.landmarks());
       if (!root.hidden) draw();
     },
   };

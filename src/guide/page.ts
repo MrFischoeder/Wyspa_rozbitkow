@@ -18,6 +18,7 @@ import { FISHING } from "../game/fishing";
 import { RAID, toughness } from "../game/data/raid";
 import { vessels } from "../game/data/liquids";
 import { locks } from "../game/data/locks";
+import { PINS } from "../game/explore";
 import { milestoneIds, milestones, TECH_TREE } from "../game/data/milestones";
 import { gatherNodes, type NodeKind } from "../game/data/nodes";
 import { shooters } from "../game/data/ranged";
@@ -306,7 +307,7 @@ export function renderGuide(atlas: Atlas, version: string): string {
 ${section("poczatek", "Początek gry", "Na początku wybierasz jedną z czterech postaci.", beginning())}
 ${section("razem", "Wspólna wyspa", "Dwie osoby na jednej wyspie, każda na swoim telefonie.", together())}
 ${section("maszt", "Jak wezwać ratunek przez radio", `Główny cel gry: panel z akumulatorem, maszt i radiostacja, wszystko do ${POWER.reach} m od siebie.`, rescue(atlas))}
-${section("mapa", "Gdzie co jest", `Archipelag ma ${islands.length} wysp i ${zones.length} terenów. W każdej nowej grze wyspy leżą inaczej, ale Wyspa Rozbitków jest zawsze w środku, a Wyspa Bunkrów i Wyspa Mgieł daleko. Mapa na górze to tylko przykład. Tereny, wraki i podziemia zostają na swoich wyspach, a dokładne miejsce na terenie jest za każdym razem inne. Liczby to średnia z kilku światów.`, each(islands, ({ name, about }, island) => `<h3>${name}</h3><p>${about}</p><div class="zones">${each(zones.flatMap((zone, id) => (zone.island === island ? [id] : [])), (id) => zoneCard(id, atlas))}</div>`))}
+${section("mapa", "Gdzie co jest", `Archipelag ma ${islands.length} wysp i ${zones.length} terenów. W każdej nowej grze wyspy leżą inaczej, ale Wyspa Rozbitków jest zawsze w środku, a Wyspa Bunkrów i Wyspa Mgieł daleko. Mapa na górze to tylko przykład. Tereny, wraki i podziemia zostają na swoich wyspach, a dokładne miejsce na terenie jest za każdym razem inne. Liczby to średnia z kilku światów. W grze przycisk „Mapa” pokazuje teren, który już widziałeś, i możesz postawić na nim do ${PINS.most} własnych krzyżyków z podpisem: dotknij miejsca, wpisz podpis i postaw znak.`, each(islands, ({ name, about }, island) => `<h3>${name}</h3><p>${about}</p><div class="zones">${each(zones.flatMap((zone, id) => (zone.island === island ? [id] : [])), (id) => zoneCard(id, atlas))}</div>`))}
 ${section("wytwarzanie", "Wszystkie receptury", "Brakujące półprodukty gra dorabia sama, jeśli masz na nie surowce. Materiały ze skrzyń obok też się liczą.", crafting())}
 ${section("zasoby", "Zasoby", "Skąd pochodzi każdy materiał i do czego służy.", `${moving()}${fires()}${felling()}${resources(atlas)}`)}
 ${section("narzedzia", "Narzędzia i broń", "Narzędzie wystarczy mieć przy sobie. Prawa ręka trzyma broń albo narzędzie, a lewa światło albo tarczę: dotknij rzeczy w plecaku, a potem ręki. To, co trzymasz, nie zajmuje miejsca w plecaku. Łuk, kusze, wędkę, rzutkę i ciężki młot trzyma się oburącz.", gear(atlas))}
