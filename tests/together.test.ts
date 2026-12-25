@@ -204,9 +204,9 @@ describe("jedzenie dla większej liczby osób", () => {
   const DAWN = 1200;
   const nuts = (isle: ReturnType<typeof createIsle>, day: number, plenty?: number[]) => findsOn(isle.land, 0, isle.settled.get(0)!.fixed, { storms: 0, day, ...(plenty && { plenty }) }).filter(({ kind }) => kind === "coconut").map(({ id }) => id);
 
-  it("nikt nie ma własnego zapasu oprócz kompasu w kieszeni, a z każdym nowym rozbitkiem morze wyrzuca trochę rzeczy", () => {
+  it("nikt nie ma własnego zapasu oprócz kompasu i plecaka, a z każdym nowym rozbitkiem morze wyrzuca trochę rzeczy", () => {
     const { room } = island();
-    for (const id of [0, 1]) expect(room.view(id).inventory).toEqual([{ id: "compass", quantity: 1 }]);
+    for (const id of [0, 1]) expect(room.view(id).inventory).toEqual([{ id: "compass", quantity: 1 }, { id: "hidePack", quantity: 1 }]);
     const lying = room.view(0).dropped;
     expect(lying.filter(({ itemId }) => itemId === "cannedFood")).toHaveLength(2);
     for (const { x, z } of lying) expect(Math.min(...[0, 1].map((id) => Math.hypot(where(room, id).x - x, where(room, id).z - z)))).toBeLessThan(9);
