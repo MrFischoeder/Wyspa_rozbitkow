@@ -410,7 +410,9 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   late("washedPlank", field.wreck ? PLANKS.start : PLANKS.beach, 30, 0, 1.2, ashore);
   // Kauczukowce w wilgotnych lasach.
   late("rubberTree", RUBBER[field.biome] ?? 0, 22, 0.38, 1, (p) => shore(p) > 24 && dry(p) && far(p, field.start, 14));
-  return items;
+  // Skalny przylądek bywa tuż przy osadzie. Skały, które stanęłyby w środku, znikają, a numery reszty się nie zmieniają.
+  const village = field.stations.find(({ kind }) => kind === "village");
+  return village ? items.filter(({ kind, ...p }) => (kind !== "spire" && kind !== "chest") || !village.within(p, 1)) : items;
 }
 
 /** Dodatkowe rośliny na sznurki i liny oraz głazy na budowę: rodzaj, ile sztuk i jak daleko od siebie. `start` to włóknista trawa przy statku. */

@@ -236,7 +236,7 @@ function start(): void {
     if (!Object.hasOwn(items, gift)) continue;
     const id = gift as ItemId, ammo = shooters[id]?.ammo;
     const gifts = [{ id, quantity: Math.min(items[id].stack, 6) }, ...(ammo && ammo !== id ? [{ id: ammo, quantity: 8 }] : [])];
-    state = { ...state, ...(id === "torch" && { light: params.has("ciemno") ? 0 : LIGHT.torch }), ...(holdable(id) && { [sideOf(id) === "left" ? "offhand" : "hand"]: id }), inventory: [...state.inventory, ...gifts] };
+    state = { ...state, ...(id === "torch" && { light: params.has("ciemno") ? 0 : number("pali", LIGHT.torch) }), ...(holdable(id) && { [sideOf(id) === "left" ? "offhand" : "hand"]: id }), inventory: [...state.inventory, ...gifts] };
   }
 
   // ?morze=home zaczyna rejs tratwą z gotowego planu o tej nazwie.
