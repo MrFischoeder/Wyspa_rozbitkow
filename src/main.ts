@@ -2536,7 +2536,10 @@ function start(): void {
       hud.setAction({ verb: "Puść", detail: name });
       return hud.setNotice(shoreward ? "Idź przed siebie, aż cała tratwa będzie na wodzie." : "Idź przodem, żeby pchać, albo tyłem, żeby ciągnąć.");
     }
-    const laid = state.carrying ? -1 : laidNear(state, world.walker.footing(player));
+    let laid = state.carrying ? -1 : laidNear(state, world.walker.footing(player));
+    // Pień przygotowany na dłubankę ma w nią wejść, a nie wracać do rąk.
+    const site = laid >= 0 && state.dropped[laid]!.itemId === "trunk" ? boatNearby(state) : null;
+    if (site && isCanoe(site.boat) && distanceTo(site.boat) <= CAMP_RANGE - 0.5 && nextRaftPieces(state, site.boat).length && !problemOf(buildRaft(state))) laid = -1;
     target = laid >= 0 || state.carrying ? null : world.walker.nearest(player, (kind) => !(isGatherable(kind) && lacksTool(kind)));
     // Zdobycz w pułapce jest ważniejsza niż ławica, która pływa obok.
     if (target?.kind === "fish" && state.buildings.some((one) => one.trap?.prey && distanceTo(one) < SIZE[one.id] + OPENING)) target = null;
