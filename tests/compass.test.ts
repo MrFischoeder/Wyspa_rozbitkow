@@ -7,6 +7,11 @@ import { bearing, facingName, homeOf } from "../src/ui/compass";
 import type { ItemId } from "../src/game/data/items";
 import { game } from "./helpers";
 import { worldOf } from "./world";
+import { rollLayout } from "../src/game/layout";
+import { placeIslands } from "../src/game/data/zones";
+
+// Wraki z drugiej połowy listy leżą tylko na większych wyspach.
+placeIslands(rollLayout(7));
 
 const slot = (id: ItemId) => ({ id, quantity: 1 });
 

@@ -82,7 +82,7 @@ Każdy krok to osobna wersja gry. Obecne materiały (drewno, liść, lina, kamie
 7. **K7. Kadłub łodzi i silnik (v0.30.0, zrobione).** Trzeci rodzaj pokładu, naprawa silnika i paliwo.
    - Pole kadłuba: 4 deski, twarde drewno, 4 gwoździe i smoła, a do tego piła. Waży połowę tego co kłody i wytrzymuje dwa razy tyle. Liczy się jak mocny pokład w drodze do domu.
    - Rama, poszycie i kil z katalogu to jedna część, bo osobno dawałyby tylko więcej klikania. Osobny warsztat łodziowy pominięty: buduje się na brzegu, jak resztę tratwy.
-   - Sprawny silnik dalej leży w bunkrze. Uszkodzony jest przy każdym wraku statku poza pierwszą wyspą, a naprawia się go w kuźni za 3 metale, blachę i smołę.
+   - Sprawny silnik dalej leży w bunkrze. Uszkodzony jest przy każdym wraku statku poza pierwszą wyspą, a naprawia się go w kuźni za 3 metale, blachę i gumę (od v0.129.0, wcześniej smołę).
    - Kanister starcza na około trzy minuty rejsu, a bak mieści dwa. Paliwa nie da się zrobić, leży przy wrakach. Bez paliwa zostają żagle i wiosła.
    - Koło sterowe, kotwice i pływaki z beczek pominięte, bo nic nie zmieniają: tratwa i tak stoi w miejscu, gdy nikt nie steruje.
 8. **K8. Prąd, radio i nawigacja (v0.31.0, zrobione).** Panel z akumulatorem, lampa, pompa, wieża radiowa i mapa.
@@ -93,7 +93,7 @@ Każdy krok to osobna wersja gry. Obecne materiały (drewno, liść, lina, kamie
    - Radiostacja z masztem podaje pogodę na jutro i odkrywa na mapie morza wszystkie wyspy, ruiny i wraki. Mapa z płótna i węgla robi to samo dla odkrytych terenów.
    - Stoły elektryczny i mechaniczny, generator, lodówka, wciągarka i lornetka pominięte: nie dają nic, czego nie robi już coś innego.
    - Od v0.43.0 wieża to osobno maszt i radiostacja, a wezwanie pomocy przez radio kończy grę.
-   - Od v0.46.0 maszt potrzebuje 3 stalowych segmentów leżących obok, 3 grubych kabli (kabel: 3 przewody i smoła albo 2 żywice, w warsztacie), 4 metalu, 12 gwoździ, 4 lin, 4 desek i elektroniki.
+   - Od v0.46.0 maszt potrzebuje 3 stalowych segmentów leżących obok, 3 grubych kabli (kabel: 3 przewody i guma, w warsztacie; przed v0.129.0 smoła), 4 metalu, 12 gwoździ, 4 lin, 4 desek i elektroniki.
 
 
 ## Etap 0 Rozbitek
@@ -513,3 +513,9 @@ Receptury, w kolejności odblokowywania:
 | 4.21 | Moduł napędu wbudowanego | silnik | 12 | 15 | 462 | 1 |
 | 4.22 | Skrzynia ratunkowa łodzi | prąd i nawigacja | 13 | 15 | 555 | 1 |
 | 4.23 | Lodówka | baza | 14 | 15 | 532 | - |
+
+## Kauczuk (v0.129.0)
+
+- Kauczukowiec nacina się nożem i wiesza pod nim pusty kokos. Co 5 godzin kapie porcja soku, najwyżej 4. Drzewo zostaje.
+- 2 porcje soku i patyk nad ogniskiem dają kauczuk, a kauczuk wypalony w ogniu to guma. Bez siarki, bo gra ma być prosta (decyzja właściciela).
+- Kauczuk idzie na rurkę do nurkowania i przewody, a guma na płetwy, kabel, silnik, rafinerię i podwodną kuszę. Smoła zostaje do uszczelniania tratwy i beczek.

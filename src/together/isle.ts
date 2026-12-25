@@ -42,7 +42,7 @@ export const isTogether = (id: RecipeId): boolean => { const { result } = recipe
 const same = (a: readonly number[], b: readonly number[]) => a === b || (a.length === b.length && a.every((id, i) => id === b[i]));
 
 export function createIsle(seed: number, wide = true): Isle {
-  const layout = rollLayout(seed, wide);
+  const layout = { ...rollLayout(seed, wide), shared: true as const };
   placeIslands(layout);
   const land = createLand(seed), walker = createWalker(land, []), settled = new Map<number, Settled>();
   const blocksOf = (state: GameState): Block[] => [...state.stores.map(({ kind, x, z }) => ({ x, z, radius: stores[kind].size, store: true as const })), ...state.buildings.map(({ id, x, z }) => ({ x, z, radius: footprints[id] ?? 1 }))];

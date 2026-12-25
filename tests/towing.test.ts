@@ -5,7 +5,7 @@ import { hulks, steelAt } from "../src/game/data/hulks";
 import { planCraft } from "../src/game/crafting";
 import { recipes } from "../src/game/data/recipes";
 import type { ItemId } from "../src/game/data/items";
-import { zones } from "../src/game/data/zones";
+import { zones, placeIslands } from "../src/game/data/zones";
 import { weightOf } from "../src/game/hauling";
 import { builtTraits } from "../src/game/raftPlan";
 import { dismantleRaft, hitRock } from "../src/game/sailing";
@@ -16,6 +16,10 @@ import { castUp, hitch, segmentNearby, towedTraits, towLimit, unhitch } from "..
 import { boxFits } from "../src/world/hauling";
 import { eventsOf, game, memoryStore, raftOf, rejection } from "./helpers";
 import { worldOf } from "./world";
+import { rollLayout } from "../src/game/layout";
+
+// Wraki z drugiej połowy listy leżą tylko na większych wyspach.
+placeIslands(rollLayout(7));
 
 const girder = (x: number, z = 0): Store => ({ kind: "girder", zone: 0, x, z, turn: 0, items: [] });
 const slot = (id: ItemId, quantity = 1) => ({ id, quantity }), here = { x: 0, z: 0 }, rope = slot("rope", 5);
@@ -91,7 +95,7 @@ describe("segmenty masztu", () => {
         walker.remove(part.id);
         const seen = new Set(["0,0"]);
         let edge = [{ i: 0, j: 0 }], reached = false;
-        for (let steps = 0; steps < 60 && edge.length && !reached; steps++) edge = edge.flatMap(({ i, j }) => {
+        for (let steps = 0; steps < 200 && edge.length && !reached; steps++) edge = edge.flatMap(({ i, j }) => {
           const from = { x: part.x + i * 0.5, z: part.z + j * 0.5 };
           reached ||= land.shoreAt(from.x, from.z) < 4;
           return reached ? [] : [[1, 0], [-1, 0], [0, 1], [0, -1]].flatMap(([a, b]) => {
@@ -101,7 +105,7 @@ describe("segmenty masztu", () => {
             return [next];
           });
         });
-        expect(reached, `seed ${seed}, heks ${zone}`).toBe(true);
+        expect(reached, `seed ${seed}, heks ${zone}, ${Math.round(land.shoreAt(part.x, part.z))} m do wody`).toBe(true);
       }
     }
   }, 90_000);

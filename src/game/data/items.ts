@@ -132,7 +132,7 @@ export const items: Record<ItemId, Item> = {
   rawRubber: { name: "Kauczuk", icon: "⚪", category: "material", stack: 8, purpose: "Miękki i wodoszczelny. Na rurkę do nurkowania i izolację przewodów. Wypalony w ogniu staje się gumą." },
   rubber: { name: "Guma", icon: "⚫", category: "material", stack: 8, purpose: "Mocna i sprężysta. Na płetwy, kable, uszczelki i podwodną kuszę." },
   resin: { name: "Żywica", icon: "🍯", category: "material", stack: 8, purpose: "Dobrze się pali i uszczelnia. Na pochodnie, maści i beczki." },
-  clay: { name: "Glina", icon: "🟠", category: "material", stack: 12, purpose: "Na piec, cegły i naczynia. Kopie się ją łopatą." },
+  clay: { name: "Glina", icon: "🟠", category: "material", stack: 12, purpose: "Na piec, cegły i naczynia. Kopie się ją łopatą na Wyspie Żółwia." },
   brick: { name: "Cegła", icon: "🧱", category: "material", stack: 20, purpose: "Na murowany dom, w którym najlepiej się śpi." },
   canvas: { name: "Płótno", icon: "⬜", category: "material", stack: 10, purpose: "Prosto z krosna. Na żagiel, płaszcz i apteczkę." },
   charcoal: { name: "Węgiel drzewny", icon: "⚫", category: "material", stack: 20, purpose: "Oczyszcza wodę w filtrze." },
