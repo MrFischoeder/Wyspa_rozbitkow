@@ -61,6 +61,14 @@ export const createSpade = (): BufferGeometry => merge([
   part(new BoxGeometry(0.17, 0.034, 0.034), palette.trunkDark, { at: [0, -0.64, -0.3] }),
 ]);
 
+/** Krótkie wiosło do dłubanki. Pióro jest na końcu +z. */
+export const createPaddle = (): BufferGeometry => merge([
+  part(new CylinderGeometry(0.022, 0.022, 1.15, 6), palette.trunk, { at: [0, -0.64, 0.12], rotate: [Math.PI / 2, 0, 0] }),
+  part(new BoxGeometry(0.14, 0.036, 0.036), palette.trunkDark, { at: [0, -0.64, -0.46] }),
+  part(new BoxGeometry(0.17, 0.026, 0.4), palette.plankLight, { at: [0, -0.64, 0.86] }),
+  part(new CylinderGeometry(0.085, 0.085, 0.026, 7), palette.plankLight, { at: [0, -0.64, 1.06] }),
+]);
+
 /** Pieniek do rąbania, kłoda na nim i połówka po uderzeniu. */
 export const createBlock = (): BufferGeometry => merge([part(new CylinderGeometry(0.32, 0.37, 0.5, 9), palette.trunkDark, { at: [0, 0.2, 0] }), part(new CylinderGeometry(0.3, 0.3, 0.02, 9), palette.plankLight, { at: [0, 0.455, 0] })]);
 export const createBillet = (): BufferGeometry => merge([part(new CylinderGeometry(0.12, 0.13, 0.42, 7), palette.trunk, { at: [0, 0.21, 0] }), part(new CylinderGeometry(0.105, 0.105, 0.02, 7), palette.plankLight, { at: [0, 0.42, 0] })]);

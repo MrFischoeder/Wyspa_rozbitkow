@@ -374,6 +374,15 @@ export function roasting(time: number, high: boolean): Move {
   return { ...base, grip: [-0.2, 0.74, 0.44], shaft: [0.14 + sway, -0.1 + calm, 1], free: [0.24, 0.62, 0.36], lean: 0.3 + calm * 0.5, feet: [[-0.22, 0.16, 0.06], [0.22, 0.16, -0.2]], drop: 0.5 };
 }
 
+/** Wiosłowanie na siedząco: pióro wchodzi do wody z przodu, idzie wzdłuż prawej burty i wraca nad wodą. Bez ruchu wiosło leży na kolanach. */
+export function oaring(time: number, rowing: boolean): Move {
+  const seat = { hand: 0, firm: true, sway: 0, face: [0, 0, -1], feet: [[-0.13, 0.1, 0.62], [0.13, 0.1, 0.62]], drop: 0.62 } as const;
+  if (!rowing) return { ...seat, grip: [-0.3, 0.74, 0.36], shaft: [-0.92, -0.1, 0.3], free: [0.1, 0.78, 0.3], lean: 0.08 };
+  // Pół pętli w wodzie i pół w powietrzu. `reach` idzie od przodu do tyłu, a `lift` podnosi pióro przy powrocie.
+  const turn = time * 3.6, reach = Math.cos(turn), lift = Math.max(0, -Math.sin(turn));
+  return { ...seat, grip: [-0.4 - lift * 0.06, 0.72 + lift * 0.16, 0.34 + reach * 0.22], shaft: [-0.3 - lift * 0.5, -0.9 + lift * 0.45, reach * 0.42], second: [-0.42, 0], lean: 0.14 + reach * 0.12, twist: reach * 0.22 };
+}
+
 // Pływanie. Postać leży w wodzie, więc w jej układzie przód to -z do nieba i +z do dna, a y w górę to kierunek płynięcia.
 /** Płynna pętla przez kolejne miejsca, bez zatrzymywania się w żadnym z nich. */
 function loop(points: readonly (readonly [number, V3])[], at: number): V3 {

@@ -30,7 +30,7 @@ export type Rejection =
   | "missingMaterials" | "needsCampfire" | "needsRing" | "needsVesselInBox" | "needsSpit" | "needsFuel" | "fireFull" | "needsWorkshop" | "needsLoom" | "needsDecorticator" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsVessel" | "needsCanister" | "wrongLiquid" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "needsFire" | "needsKindling" | "tooWetForFire"
-  | "needsCup" | "sapSlow" | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
+  | "canoeAlone" | "needsCup" | "sapSlow" | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
   | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "noFuel" | "liftDead" | "hatchBolted" | "needsKey" | "needsCode" | "swimming" | "cantHold" | "unknownRecipe"
   | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse" | "tooMuchLying" | "handsFull" | "wrongHand";
@@ -134,7 +134,9 @@ export type GameEvent =
   | { type: "raftPlanned" }
   | { type: "raftsJoined"; deck: number }
   /** `floats`: od teraz da się nią pływać. */
-  | { type: "raftPiecesBuilt"; count: number; left: number; floats: boolean }
+  | { type: "raftPiecesBuilt"; count: number; left: number; floats: boolean; canoe?: true }
+  | { type: "canoeWobbles" }
+  | { type: "capsized" }
   | { type: "raftPiecesTaken"; count: number; returned: { id: ItemId; quantity: number }[] }
   | { type: "boatRepaired"; hull: number }
   | { type: "boatHit"; amount: number; hull: number }

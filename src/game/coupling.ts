@@ -3,6 +3,7 @@ import { craftWear } from "./crafting";
 import { cellUnderDeck, COLS, column, DECK, deckAt, deckCenter, builtPlan, extent, raftPieces, raftProblem, rowOf, ROWS, tidyRaft, traitsOf, type TopKind } from "./raftPlan";
 import { fromPlan, toPlan } from "./plan";
 import { boatNearby, salvage } from "./sailing";
+import { isCanoe } from "./raftPlan";
 import type { GameState, Position, Raft, RaftPlan } from "./state";
 import { towLimit } from "./towing";
 import { spend, takeTurn, useTool, type TurnResult } from "./turn";
@@ -54,6 +55,7 @@ export function joinRafts(state: GameState): TurnResult {
     if (state.sailing !== null) return "atSea";
     if (!near || other < 0) return "farFromBoat";
     const second = state.boats[other]!;
+    if (isCanoe(near.boat) || isCanoe(second)) return "canoeAlone";
     if (!near.boat.built.length || !second.built.length) return "raftUnfinished";
     const made = couple(near.boat, second);
     if (!made) return "raftTooWide";

@@ -104,6 +104,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsKindling: "Brakuje podpałki. Weź liść palmowy, wióry ze struganego patyka, korę albo hubkę.",
   needsFire: "Nie masz czym zapalić ognia. Wystarczą dwa patyki.",
   tooWetForFire: "W burzy patyki nie zapłoną. Potrzebne są zapałki, zapalniczka albo krzesiwo z hubką.",
+  canoeAlone: "Dłubanki nie da się połączyć z tratwą.",
   needsHammer: "Do budowania potrzebny jest młotek. Zrobisz go w księdze receptur.",
   raftUnfinished: "Tratwa jeszcze nie pływa. Dokończ pokład i napęd.",
   boatHasEnough: "Więcej nie trzeba.",
@@ -153,7 +154,7 @@ export function describe(event: GameEvent): string | null {
     case "surfaced": return null;
     case "tankOpened": return `🧯 Otwierasz butlę: ${DIVE.tank} s powietrza. ${event.left > 0 ? `Zostało butli: ${event.left}` : "To ostatnia!"}`;
     case "airLow": return `🫧 Powietrza na ${event.seconds} s. Wypływaj!`;
-    case "torchLit": return `🔥 Zapalasz pochodnię${event.source && event.source !== "hearth" ? ` ${litBy[event.source]}` : event.source ? " od ognia" : ""}. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatnia!"}`;
+    case "torchLit": return !event.source ? `🔥 Pochodnia się wypaliła. Zapalasz od niej następną. ${event.left > 0 ? `W zapasie zostało: ${event.left}` : "To ostatnia!"}` : `🔥 Zapalasz pochodnię${event.source && event.source !== "hearth" ? ` ${litBy[event.source]}` : event.source ? " od ognia" : ""}. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatnia!"}`;
     case "fireOut": return event.near ? "🔥 Ogień zgasł, bo drewno się wypaliło. Dołóż patyków i rozpal go na nowo." : null;
     case "fireLow": return event.near ? "🔥 Ogień dogasa. Dołóż drewna." : null;
     case "fireFed": return `${items[event.itemId].icon} Dokładasz do ognia. Starczy na ${hoursOf(event.minutes)}.`;
@@ -247,8 +248,8 @@ export function describe(event: GameEvent): string | null {
     case "housePiecesTaken": return `Rozebrane części: ${event.count}.${event.returned.length ? ` Wraca: ${event.returned.map(({ id, quantity }) => `${items[id].icon} ${quantity}`).join(" ")}` : ""}`;
     case "boatSupplied": return `Na tratwę: ${items[event.itemId].icon} ${event.quantity}`;
     case "raftsJoined": return `🛶 Tratwy połączone. Razem mają ${event.deck} pól pokładu.`;
-    case "raftPlanned": return "📐 Tratwa wytyczona. Stań przy niej i buduj.";
-    case "raftPiecesBuilt": return event.floats ? "🛶 Tratwa już pływa! Możesz wyruszyć na inne wyspy." : event.left === 0 ? "🛶 Tratwa gotowa!" : `🔨 Gotowe części: ${event.count}. Zostało: ${event.left}.`;
+    case "raftPlanned": return "📐 Miejsce wytyczone. Stań obok i buduj.";
+    case "raftPiecesBuilt": return event.canoe ? (event.left === 0 ? "🛶 Dłubanka gotowa! Zepchnij ją na wodę. Tylko nie w burzę." : `🔨 Gotowe części: ${event.count}. Zostało: ${event.left}.`) : event.floats ? "🛶 Tratwa już pływa! Możesz wyruszyć na inne wyspy." : event.left === 0 ? "🛶 Tratwa gotowa!" : `🔨 Gotowe części: ${event.count}. Zostało: ${event.left}.`;
     case "raftPiecesTaken": return `Rozebrane części: ${event.count}.${event.returned.length ? ` Wraca: ${event.returned.map(({ id, quantity }) => `${items[id].icon} ${quantity}`).join(" ")}` : ""}`;
     case "boatRepaired": return `🔧 Kadłub: ${Math.ceil(event.hull)}`;
     case "boatHit": return `💥 Uderzasz w skałę! Kadłub −${event.amount}`;
@@ -257,6 +258,8 @@ export function describe(event: GameEvent): string | null {
     case "girderFreed": return "🏗️ Segment masztu odkręcony. Przepchnij go do tratwy i przywiąż liną.";
     case "hitched": return `🪢 Segment przywiązany do tratwy${event.tow > 1 ? ", razem dwa" : ""}. Popłynie za nią, ale wolniej.`;
     case "unhitched": return "🏗️ Segment odwiązany. Lina wraca do ciebie.";
+    case "canoeWobbles": return "⛈️ Dłubanka chwieje się na fali. W burzę łatwo z niej wypaść!";
+    case "capsized": return "🌊 Fala wywraca dłubankę! Wracaj na nią, zanim przypłyną rekiny.";
     case "boatSunk": return "🌊 Tratwa tonie! Morze wyrzuca cię na brzeg.";
     case "landed": return event.newIsland ? `🏝️ Nowa wyspa: ${islands[zoneAt(event.zone).island]!.name}. ${islands[zoneAt(event.zone).island]!.about}` : null;
     case "dayStarted": return `Dzień ${event.day}: ${weathers[event.weather].name.toLowerCase()}`;

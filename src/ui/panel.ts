@@ -25,7 +25,7 @@ import { isCrop } from "../game/data/crops";
 import { emptyBed } from "../game/garden";
 import { zoneAt, zoneCenter, biomes, zones, type BiomeId } from "../game/data/zones";
 import { POWER, SEA } from "../game/data/balance";
-import { hasEngine, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
+import { canoePlan, isCanoe, raftCost, raftPieces, hasEngine, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
 import { burnsFor, fits, logs, type Log } from "../game/hearth";
 import { hoursOf } from "./hud";
 import { COOKING, cookProblem, dishOf, pantry, roastFire, roastOf, roastSeconds, toRoast } from "../game/cooking";
@@ -81,6 +81,8 @@ export interface PanelActions {
   houseHere(): { built: number; all: number } | null;
   /** Otwiera plan tratwy: nowej albo tej obok. */
   planRaft(): void;
+  planCanoe(): void;
+  dismantleRaft(): void;
   raftProblem(): Rejection | null;
   /** Wypłynięcie, także niedokończoną tratwą. */
   embark(): void;
@@ -363,17 +365,17 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   };
   const drawBoats = (s: GameState) => {
     const near = boatNearby(s), problem = actions.raftProblem();
-    if (s.boats.length) body.append(make("h3", "", s.boats.length > 1 ? "Twoje tratwy" : "Twoja tratwa"));
+    if (s.boats.length) body.append(make("h3", "", s.boats.length > 1 ? "Twoje łodzie" : "Twoja łódź"));
     s.boats.forEach((raft, index) => {
       const here = near?.index === index, { hull, speed, turning } = towedTraits(raft), left = missingRaftPieces(raft).length, floats = seaworthy(raft), hurt = here && raft.hull < hull;
       const where = s.sailing === index ? "Właśnie nią płyniesz." : here ? "Stoi obok." : `Czeka: ${zoneAt(raft.zone).name}.`;
       const joins = here ? actions.joinProblem() : undefined;
-      const side = here ? [button("raft", "Przebuduj", actions.planRaft, problem), ...(floats ? [button("embark", "Wypłyń", actions.embark)] : []), ...(raft.tow ? [button("untie", "Odwiąż", actions.untie)] : []), ...(joins !== undefined ? [button("couple", "Połącz tratwy", actions.joinRafts, joins)] : []), ...(hurt ? [button("repair", "Napraw", actions.repair, actions.repairProblem())] : [])] : [];
-      const made = row("🛶", left ? `Tratwa ${raft.built.length}/${raft.built.length + left}` : "Tratwa", `${where} ${raft.built.length ? `Kadłub ${Math.ceil(raft.hull)}/${hull}.` : "Czeka na materiały."}${hasEngine(raft) ? ((raft.fuel ?? 0) > 0 ? ` Paliwo ${Math.ceil(((raft.fuel ?? 0) / SEA.tank) * 100)}%.` : " Bak jest pusty: weź kanister na pokład.") : ""}${raft.tow ? ` Ciągnie segmenty masztu: ${raft.tow}.` : ""}${here && left ? " Stań obok i buduj dużym przyciskiem." : ""}${joins !== undefined ? " Obok leży druga tratwa. Połączenie kosztuje 2 liny." : ""}`, [], side, !hurt ? "" : actions.repairProblem() ? "Do naprawy brakuje kłody." : "Naprawa zużywa 1 kłodę.");
+      const canoe = isCanoe(raft), side = here ? [canoe ? button("raze", "Rozbierz", actions.dismantleRaft, problem) : button("raft", "Przebuduj", actions.planRaft, problem), ...(floats ? [button("embark", "Wypłyń", actions.embark)] : []), ...(raft.tow ? [button("untie", "Odwiąż", actions.untie)] : []), ...(joins !== undefined ? [button("couple", "Połącz tratwy", actions.joinRafts, joins)] : []), ...(hurt ? [button("repair", "Napraw", actions.repair, actions.repairProblem())] : [])] : [];
+      const made = row("🛶", `${canoe ? "Dłubanka" : "Tratwa"}${left ? ` ${raft.built.length}/${raft.built.length + left}` : ""}`, `${where} ${raft.built.length ? `Kadłub ${Math.ceil(raft.hull)}/${hull}.` : "Czeka na materiały."}${hasEngine(raft) ? ((raft.fuel ?? 0) > 0 ? ` Paliwo ${Math.ceil(((raft.fuel ?? 0) / SEA.tank) * 100)}%.` : " Bak jest pusty: weź kanister na pokład.") : ""}${raft.tow ? ` Ciągnie segmenty masztu: ${raft.tow}.` : ""}${here && left ? " Stań obok i buduj dużym przyciskiem." : ""}${joins !== undefined ? " Obok leży druga tratwa. Połączenie kosztuje 2 liny." : ""}`, [], side, !hurt ? "" : actions.repairProblem() ? "Do naprawy brakuje kłody." : "Naprawa zużywa 1 kłodę.");
       if (floats) made.querySelector(".about")!.append(make("div", "traits", trait("Wytrzymałość", hull, 400), trait("Szybkość", speed, MAX_SPEED), trait("Zwrotność", turning, 2)));
       body.append(made);
     });
-    if (!near) body.append(make("h3", "", s.boats.length ? "Nowa tratwa" : "Zbuduj tratwę"), row("🛶", "Tratwa z części", "Narysuj pokład, wiosła, żagle i kajutę, a potem wybierz miejsce przy samej wodzie. Potrzebna siekiera i młotek.", [], [button("raft", "Narysuj plan", actions.planRaft, problem)], reason(problem)));
+    if (!near) body.append(make("h3", "", s.boats.length ? "Nowa łódź" : "Zbuduj łódź"), row("🛶", "Tratwa z części", "Narysuj pokład, wiosła, żagle i kajutę, a potem wybierz miejsce przy samej wodzie. Potrzebna siekiera i młotek.", [], [button("raft", "Narysuj plan", actions.planRaft, problem)], reason(problem)), row("🛶", "Dłubanka z pływakiem", "Najprostsza i szybka łódka: wydłubany pień, drugi pień jako pływak na kijach i wiosło. Zabierasz tylko to, co masz przy sobie. W burzę łatwo z niej wypaść. Potrzebna siekiera.", needsList(raftCost(raftPieces(canoePlan)).needs).map(([id, count]) => make("span", countOwned(s, id) >= count ? "need ok" : "need", `${items[id].icon} ${items[id].name} ${count}`)), [button("canoe", "Wybierz miejsce", actions.planCanoe, problem)]));
     drawHome(s);
     const { x, z } = s.position && !s.dive ? s.position : zoneCenter(s.zone);
     chart.update(s, { x, z, heading: Math.PI }, actions.landmarks());

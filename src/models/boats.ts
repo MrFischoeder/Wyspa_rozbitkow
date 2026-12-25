@@ -1,9 +1,10 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry } from "three";
+import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry } from "three";
 import { builtPlan, cellUnderDeck, column, COLS, DECK, deckAt, deckCenter, helmCell, openSides, raftPieces, rowOf, ROWS, type RaftPiece } from "../game/raftPlan";
 import type { Position, Raft } from "../game/state";
 import { palette as c } from "../world/palette";
 import { merge, part } from "./mesh";
 import { createGirder, createStoreChest } from "./stores";
+import { createPaddle } from "./tools";
 import { roofShape, roofTriangles } from "./roof";
 
 type Spot = [number, number, number];
@@ -26,8 +27,43 @@ function squareSail(x: number, z: number, bottom: number, top: number, woven = f
   return [surface(points, woven ? c.thatch : c.sail), surface(stripe, woven ? c.moss : c.flag)];
 }
 
+/** Obrys kadłuba dłubanki: odległość od środka wzdłuż, połowa szerokości i wysokość burty. Końce są zwężone i zadarte. */
+const HULL_LINE = [[-2.75, 0, 0.62], [-2.3, 0.24, 0.5], [-1.5, 0.37, 0.42], [0, 0.42, 0.4], [1.5, 0.36, 0.43], [2.35, 0.21, 0.55], [2.9, 0, 0.72]] as const;
+/** Gdzie siedzi wioślarz: wysokość ławki i odległość od środka. Druga ławka jest dla pasażera. */
+const BENCH = 0.3, SEATS = [-1.05, 0.95], FLOAT = 1.75;
+function createCanoe(built: readonly string[], stakes: boolean): BufferGeometry[] {
+  const parts: BufferGeometry[] = [], has = (kind: string) => built.some((id) => id.startsWith(`${kind}:`));
+  if (has("dugout")) {
+    const outer: number[] = [], inner: number[] = [], rim: number[] = [], quad = (to: number[], a: Spot, b: Spot, d: Spot, e: Spot) => to.push(...a, ...d, ...b, ...a, ...e, ...d);
+    // Przekrój od lewej burty przez dno do prawej: na zewnątrz okrągły jak pień, w środku wydłubany.
+    const outside = ([z, half, top]: (typeof HULL_LINE)[number]): Spot[] => [[half, top, z], [half * 0.95, 0.02, z], [half * 0.5, -0.26 + (top - 0.4) * 0.7, z], [-half * 0.5, -0.26 + (top - 0.4) * 0.7, z], [-half * 0.95, 0.02, z], [-half, top, z]];
+    const inside = ([z, half, top]: (typeof HULL_LINE)[number]): Spot[] => [[half * 0.8, top, z], [half * 0.66, 0.1 + (top - 0.4), z], [-half * 0.66, 0.1 + (top - 0.4), z], [-half * 0.8, top, z]];
+    for (let i = 0; i + 1 < HULL_LINE.length; i++) {
+      const a = outside(HULL_LINE[i]!), b = outside(HULL_LINE[i + 1]!), p = inside(HULL_LINE[i]!), q = inside(HULL_LINE[i + 1]!);
+      for (let k = 0; k + 1 < a.length; k++) quad(outer, a[k]!, a[k + 1]!, b[k + 1]!, b[k]!);
+      for (let k = 0; k + 1 < p.length; k++) quad(inner, p[k + 1]!, p[k]!, q[k]!, q[k + 1]!);
+      quad(rim, p[0]!, a[0]!, b[0]!, q[0]!);
+      quad(rim, a.at(-1)!, p.at(-1)!, q.at(-1)!, b.at(-1)!);
+    }
+    parts.push(surface(outer, c.trunkDark), surface(inner, c.trunk), surface(rim, c.plankLight));
+    for (const z of SEATS) parts.push(box(0.74, 0.05, 0.26, c.plank, [0, BENCH, z]));
+  }
+  if (has("float")) {
+    parts.push(pole(0.17, 3.4, c.trunk, [FLOAT, 0.02, 0.1], [Math.PI / 2, 0, 0]), part(new ConeGeometry(0.145, 0.5, 6), c.trunkDark, { at: [FLOAT, 0.02, 2.04], rotate: [Math.PI / 2, 0, 0] }));
+    for (const z of [-0.45, 1.5]) {
+      for (const dz of [-0.05, 0.05]) parts.push(pole(0.035, FLOAT + 0.62, c.bambooDry, [FLOAT / 2 - 0.2, 0.44, z + dz], [0, 0, Math.PI / 2]));
+      parts.push(box(0.09, 0.36, 0.2, c.vine, [FLOAT, 0.26, z]), box(0.12, 0.13, 0.2, c.vine, [0.38, 0.42, z]), box(0.12, 0.13, 0.2, c.vine, [-0.38, 0.42, z]));
+    }
+  }
+  // Na brzegu wiosło leży na ławkach, a na wodzie trzyma je wioślarz.
+  if (has("paddle") && stakes) parts.push(createPaddle().translate(0, 0.64, 0).rotateY(0.12).translate(0, BENCH + 0.06, -0.4));
+  if (!has("dugout") && stakes) for (const [z, half] of HULL_LINE.filter((_, i) => i % 2 === 0)) for (const side of [-1, 1]) parts.push(box(0.08, 0.7, 0.08, c.trunk, [side * (half + 0.12), 0.1, z]));
+  return parts;
+}
+
 /** Tratwa z gotowych części. Z `stakes` widać też paliki tam, gdzie brakuje pokładu. */
 export function createRaft({ plan, built, tow = 0 }: Pick<Raft, "plan" | "built" | "tow">, stakes = false): BufferGeometry {
+  if (plan.canoe) { const parts = createCanoe(built, stakes); return parts.length ? merge(parts) : new BufferGeometry().setAttribute("position", new BufferAttribute(new Float32Array(0), 3)); }
   const parts: BufferGeometry[] = [], done = builtPlan({ plan, built }), { deck, strong, tops, bamboo = [], shell = [] } = done;
   // Pola liczymy od środka całego planu, żeby tratwa nie przesuwała się w trakcie budowy.
   const at = (cell: number) => deckCenter(plan, cell), floor = (cell: number) => (strong.includes(cell) || shell.includes(cell) ? BOARDS : LOG_TOP);
@@ -157,6 +193,8 @@ export const wholeRaft = (plan: Raft["plan"]): BufferGeometry => createRaft({ pl
 
 /** Gdzie na tratwie stoi sternik: wysokość pokładu oraz odległość od środka w stronę dziobu i w bok. */
 export function helmOf(raft: Pick<Raft, "plan" | "built">): { deck: number; along: number; aside: number } {
+  // Wioślarz siedzi na tylnej ławce, dlatego stopy ma na dnie łodzi.
+  if (raft.plan.canoe) return { deck: 0.04, along: SEATS[0]!, aside: 0 };
   const done = builtPlan(raft), cell = helmCell(done), { x, z } = deckCenter(raft.plan, cell);
   return { deck: done.strong.includes(cell) ? BOARDS : LOG_TOP, along: z + (done.tops[cell] === "rudder" ? 0.25 : 0), aside: x };
 }

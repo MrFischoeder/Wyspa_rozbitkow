@@ -1,6 +1,6 @@
 import { CAMP_RANGE, TOW } from "./data/balance";
 import { placeFor, type Spot } from "./actions";
-import { builtPlan, builtTraits, seaworthy, type RaftTraits } from "./raftPlan";
+import { isCanoe, builtPlan, builtTraits, seaworthy, type RaftTraits } from "./raftPlan";
 import { boatNearby } from "./sailing";
 import type { GameState, Raft } from "./state";
 import { spend, stow, takeTurn, type TurnResult } from "./turn";
@@ -8,7 +8,7 @@ import { spend, stow, takeTurn, type TurnResult } from "./turn";
 // Holowanie: segment masztu nie mieści się w plecaku ani w skrzyni, więc na inną wyspę płynie na linie za tratwą.
 
 /** Ile segmentów uciągnie tratwa. */
-export const towLimit = (raft: Pick<Raft, "plan" | "built">) => (seaworthy(raft) ? (builtPlan(raft).deck.length >= TOW.bigDeck ? 2 : 1) : 0);
+export const towLimit = (raft: Pick<Raft, "plan" | "built">) => (seaworthy(raft) && !isCanoe(raft) ? (builtPlan(raft).deck.length >= TOW.bigDeck ? 2 : 1) : 0);
 /** Osiągi tratwy razem z tym, co ciągnie. */
 export function towedTraits(raft: Pick<Raft, "plan" | "built" | "fuel" | "tow">): RaftTraits {
   const traits = builtTraits(raft), tow = raft.tow ?? 0;

@@ -145,6 +145,8 @@ export const VOYAGE = { food: 360, foodWithCompass: 240 };
 /** Burze: najwcześniejszy dzień pierwszej i co ile dni przychodzą następne. */
 export const STORM = { first: 3, every: [4, 6] as const, /** O ile wolniej tratwa płynie i skręca podczas burzy i jak szybko znosi ją wiatr, w metrach na sekundę. */ speed: 0.65, turning: 0.5, drift: 1.9 };
 
+/** Dłubanka: szybka i tania, ale w burzę wywraca się średnio co 80 sekund (`tips` to procent na minutę zegara). Do rekinów wpada się `spill` metrów od niej. */
+export const CANOE = { traits: { hull: 40, speed: 9.5, turning: 1.3, radius: 2 }, tips: 1, spill: 2.4 };
 export const SEA = {
   /** Uszkodzenia kadłuba: uderzenie w skałę od lekkiego do bardzo mocnego. */
   minHit: 4,

@@ -202,7 +202,7 @@ function play(first: ToPhone & { t: "room" }): void {
     hud.update(state);
     view.setTime(state.minute, state.day);
     view.setWeather(state.weather, false);
-    view.setHand(state.hand, state.offhand, state.offhand === "torch" && state.light > 0);
+    view.setHand(state.hand, state.offhand, state.offhand === "torch" && state.light > 0, state.light);
     view.setArmour(state.worn?.body?.id ?? null, state.worn?.head?.id ?? null, state.worn?.feet?.id ?? null);
     view.setShots([], state.dropped, null);
     view.setTaps(state.taps);
@@ -250,7 +250,7 @@ function play(first: ToPhone & { t: "room" }): void {
         met = new Set([...(met ?? []), ...message.list.map(({ id }) => id)]);
         mates = message.list; document.body.dataset.mates = mates.map(({ look: who, x, z, away }) => `${who}:${x.toFixed(1)},${z.toFixed(1)}${away ? ":śpi" : ""}`).join(" "); return view.setMates(mates);
       }
-      case "events": for (const event of message.list) { const text = describe(event); if (text) hud.say(text); if (event.type === "damaged") hud.flash(); } return;
+      case "events": for (const event of message.list) { const text = describe(event); if (text) hud.say(text); if (event.type === "damaged") hud.flash(); if (event.type === "torchLit" && !event.source) view.swapTorch(); } return;
       case "work": job = { text: message.text, seconds: message.seconds, time: 0 }; bag.close(); return view.setWork({ at: message, job: message.job }, player);
       case "roast": bag.close(); document.body.classList.add("fishing"); roast = { item: message.item, at: { x: message.x, z: message.z }, high: message.high, now: { done: message.done, gust: 1, left: 1, pace: message.pace } }; return;
       case "rest": job = null; endRoast(); hud.setWork(null); return view.setWork(null);

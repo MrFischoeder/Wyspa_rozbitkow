@@ -159,6 +159,8 @@ export interface RaftPlan {
   shell?: number[];
   /** Co stoi na polach pokładu. */
   tops: Record<number, TopKind>;
+  /** Dłubanka z pływakiem, a nie tratwa z pól. */
+  canoe?: true;
 }
 
 /** Tratwa, także niedokończona. Podczas żeglugi jej miejsce na brzegu jest nieaktualne. */

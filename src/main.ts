@@ -38,7 +38,7 @@ import { planCraft } from "./game/crafting";
 import { buildings, recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
 import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
 import { boatNearby, buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaftPieces, nextRaftPieces, packFood, placeRaft, repairBoat, sail, sailHome } from "./game/sailing";
-import { DECK, deckCenter, deckSpots, hasEngine, helmCell, builtPlan, builtTraits, finished, movedPlace, raftCost, raftParts, raftTemplates, seaworthy, type RaftTemplate } from "./game/raftPlan";
+import { boatName, canoePlan, isCanoe, DECK, deckCenter, deckSpots, hasEngine, helmCell, builtPlan, builtTraits, finished, movedPlace, raftCost, raftParts, raftTemplates, seaworthy, type RaftTemplate } from "./game/raftPlan";
 import { moveBetween, dismantleStore, putAway, putMaterials, sip, takeOut } from "./game/storage";
 import { needsList, type Needs } from "./game/parts";
 import { buildHouse, changePlan, demolishHouse, houseCost, houseNearby, missingPieces, nextPieces, placeHouse, refit } from "./game/house";
@@ -251,6 +251,7 @@ function start(): void {
   if (params.has("poerupcji")) { const age = Number(params.get("poerupcji")) || 0; state = { ...state, day: 30, eruptions: [{ id: 0, day: 30 - age }] }; }
   const testBoat = params.get("morze");
   const testRaft = (name: RaftTemplate): Raft => ({ ...finished(raftTemplates[name].plan), zone: state.zone, x: 0, z: 0, turn: 0 });
+  if (testBoat === "canoe") state = { ...state, sailing: 0, boats: [{ ...finished(canoePlan), zone: state.zone, x: 0, z: 0, turn: 0 }] };
   if (testBoat && Object.hasOwn(raftTemplates, testBoat)) state = { ...state, sailing: 0, boats: [testRaft(testBoat as RaftTemplate)] };
 
   placeIslands(state.scattered ? rollLayout(state.seed, state.wide === true) : null);
@@ -631,6 +632,7 @@ function start(): void {
       const text = describe(event);
       if (text) hud.say(text);
       if (event.type === "damaged") hud.flash();
+      if (event.type === "torchLit" && !event.source) view.swapTorch();
       if (event.type === "milestoneReached") { const goal = nextGoal(state); if (goal) hud.say(`🎯 Następny cel w dzienniku: ${goal.text}`); }
       if (event.type === "tremor" || event.type === "eruptionStarted") view.quake(event.type === "tremor" ? 0.8 : 1);
       if (event.type === "houseStruck") {
@@ -660,7 +662,7 @@ function start(): void {
     view.setArmour(state.worn?.body?.id ?? null, state.worn?.head?.id ?? null, state.worn?.feet?.id ?? null);
     view.setTime(state.minute, state.day);
     view.setWeather(state.weather, houseCover(state) !== null);
-    view.setHand(state.hand, state.offhand, !dozing && (state.site !== null || isNight(state) || state.offhand === "torch") && hasLight(state));
+    view.setHand(state.hand, state.offhand, !dozing && (state.site !== null || isNight(state) || state.offhand === "torch") && hasLight(state), state.light);
     const diving = state.dive !== null;
     element("sleep").hidden = element("bag-open").hidden = element("map-open").hidden = diving || state.swimming;
     element("minimap").hidden = state.sailing === null || diving;
@@ -1355,14 +1357,14 @@ function start(): void {
   const raftProject = (plan: RaftPlan): Project => {
     const reach = builtTraits(finished(plan)).radius + 4;
     return {
-      name: "Tratwa", plan,
+      name: plan.canoe ? "Dłubanka" : "Tratwa", plan,
       at(way, quarter) {
         const spot = { x: player.x + way.x * reach, z: player.z + way.z * reach };
         // Dziób patrzy w morze.
         return { ...spot, turn: seaward(sea, spot) + (quarter * Math.PI) / 2 };
       },
       problem: (place) => shoreProblem(isles, plan, place, mainland.walker.obstacles(place)),
-      settle: (place) => build("Wytyczasz tratwę", WORK.stakeOut, () => placeRaft(state, plan, place)),
+      settle: (place) => build(plan.canoe ? "Wybierasz pień" : "Wytyczasz tratwę", WORK.stakeOut, () => placeRaft(state, plan, place)),
     };
   };
   async function settleProject(): Promise<void> {
@@ -1437,6 +1439,8 @@ function start(): void {
     landmarks: () => [...isles.entrances.map(({ x, z, site }) => ({ x, z, zone: siteAt(site).zone, icon: siteAt(site).kind === "cave" ? "🕳️" : "🏛️" })), ...(state.discovered[VILLAGE_ZONE] ? [{ x: village.x, z: village.z, zone: VILLAGE_ZONE, icon: "🛖" }] : []), ...landHulks.map(({ id, x, z }) => ({ x, z, zone: zoneOf(id), icon: "🔩" })), ...isles.stations.map(({ x, z }) => ({ x, z, zone: CRATER_ZONE, icon: "🔬" }))],
     craftProblem: (id, set) => problemOf(craft(state, id, undefined, 1, set)),
     craft: (id, times, set) => void make(id, times, set),
+    planCanoe: () => { if (busy) return; panel.close(); startPlacing(raftProject(canoePlan)); },
+    dismantleRaft: () => { panel.close(); void build("Rozbierasz łódź", WORK.demolish, () => dismantleRaft(state)); },
     planRaft: () => { if (busy) return; panel.close(); planner.open(raftSheet(boatNearby(state)?.boat ?? null)); },
     raftProblem: () => (state.sailing !== null ? "atSea" : state.site !== null ? "insideSite" : null),
     embark: () => { panel.close(); void putToSea(); },
@@ -2406,9 +2410,9 @@ function start(): void {
     const next = nextRaftPieces(state, near.boat);
     if (next.length) {
       const { work: effort } = raftCost(next), { name } = raftParts[next[0]!.kind];
-      return { verb: "Buduj", detail: `${name}${next.length > 1 ? ` i ${next.length - 1} dalej` : ""} · ${duration(effort)}`, run: () => void build("Budujesz tratwę", effort, () => buildRaft(state), near.boat) };
+      return { verb: "Buduj", detail: `${name}${next.length > 1 ? ` i ${next.length - 1} dalej` : ""} · ${duration(effort)}`, run: () => void build(isCanoe(near.boat) ? "Dłubiesz łódkę" : "Budujesz tratwę", effort, () => buildRaft(state), near.boat) };
     }
-    if (seaworthy(near.boat)) return { verb: isAfloat(isles, near.boat) ? "Wypłyń" : "Zepchnij", detail: isAfloat(isles, near.boat) ? `Tratwa · kadłub ${Math.ceil(near.boat.hull)}` : "Tratwa na wodę", run: () => void putToSea() };
+    if (seaworthy(near.boat)) return { verb: isAfloat(isles, near.boat) ? "Wypłyń" : "Zepchnij", detail: isAfloat(isles, near.boat) ? `${boatName(near.boat)} · kadłub ${Math.ceil(near.boat.hull)}` : `${boatName(near.boat)} na wodę`, run: () => void putToSea() };
     return null;
   };
 
@@ -2420,7 +2424,7 @@ function start(): void {
     const house = state.houses[houseNearby(state)], left = house ? missingPieces(house) : [];
     if (!house && near) {
       const rest = missingRaftPieces(near.boat);
-      return rest.length === 0 || nextRaftPieces(state, near.boat).length ? null : `🛶 Tratwa ${near.boat.built.length}/${near.boat.built.length + rest.length}. ${wants(raftCost(rest).needs)}${[...new Set(rest.map(({ kind }) => raftParts[kind].tool))].flatMap((tool) => (tool && countOwned(state, tool) === 0 ? ` Brakuje: ${items[tool].icon} ${items[tool].name.toLowerCase()}.` : [])).join("")}`;
+      return rest.length === 0 || nextRaftPieces(state, near.boat).length ? null : `🛶 ${boatName(near.boat)} ${near.boat.built.length}/${near.boat.built.length + rest.length}. ${wants(raftCost(rest).needs)}${[...new Set(rest.map(({ kind }) => raftParts[kind].tool))].flatMap((tool) => (tool && countOwned(state, tool) === 0 ? ` Brakuje: ${items[tool].icon} ${items[tool].name.toLowerCase()}.` : [])).join("")}`;
     }
     if (!house || left.length === 0 || nextPieces(state, house).length) return null;
     return `🏠 Dom ${house.built.length}/${house.built.length + left.length}. ${wants(houseCost(house, left).needs)}`;
@@ -2443,7 +2447,7 @@ function start(): void {
     });
     const here = zoneAt(zone).island, away = islandCenters.map((center, island) => ({ center, island, distance: distanceTo(center) })).filter(({ island }) => island !== here || !close);
     const next = away.sort((a, b) => a.distance - b.distance)[0]!, seen = state.charted || zones.some((one, id) => one.island === next.island && state.discovered[id]);
-    hud.setNotice(`${hasEngine(boat) ? `⛽ ${Math.ceil(((boat.fuel ?? 0) / SEA.tank) * 100)}% · ` : ""}Kadłub ${Math.ceil(boat.hull)}/${builtTraits(boat).hull}${state.weather === "storm" ? " · ⛈️ burza niszczy tratwę!" : ""} · ${seen ? islands[next.island]!.name : "Nieznana wyspa"} na ${directionTo(next.center)}, ${Math.round(next.distance / 10) * 10} m`);
+    hud.setNotice(`${hasEngine(boat) ? `⛽ ${Math.ceil(((boat.fuel ?? 0) / SEA.tank) * 100)}% · ` : ""}Kadłub ${Math.ceil(boat.hull)}/${builtTraits(boat).hull}${state.weather === "storm" ? ` · ⛈️ ${isCanoe(boat) ? "trzymaj się, łatwo wypaść!" : "burza niszczy tratwę!"}` : ""} · ${seen ? islands[next.island]!.name : "Nieznana wyspa"} na ${directionTo(next.center)}, ${Math.round(next.distance / 10) * 10} m`);
   };
 
   /** Pod wodą: skarby w zasięgu ręki, zwierzęta i droga do łodzi. */
@@ -2835,6 +2839,17 @@ function start(): void {
     if (state.adrift && free && !busy && !voyage && state.sailing === null && state.site === null && !state.swimming) {
       const spot = mainland.walker.clearSpot(player, inFront(), stores.girder.size + 0.6) ?? player;
       state = castUp(state, { x: spot.x, z: spot.z, turn: 0.6 });
+      showCamp();
+    }
+    // Kto wypadł z dłubanki, płynie dalej wpław tuż obok niej.
+    if (voyage && state.sailing === null && state.swimming && !under) {
+      const boat = state.boats.find(({ x, z }) => x === voyage!.x && z === voyage!.z);
+      if (boat) boat.turn = voyage.heading;
+      voyage = null;
+      stroll(false);
+      view.leaveBoat();
+      player = { ...state.position! };
+      hud.flash();
       showCamp();
     }
     if (voyage && state.sailing === null && !busy && state.status === "playing") void washAshore();

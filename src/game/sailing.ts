@@ -1,13 +1,14 @@
 import { placeFor, type Spot } from "./actions";
-import { WORK, SEA, VOYAGE } from "./data/balance";
+import { CANOE, WORK, SEA, VOYAGE } from "./data/balance";
 import { craftWear } from "./crafting";
 import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { isCoastal, zoneAt, zones } from "./data/zones";
 import { needsList } from "./parts";
-import { hasEngine, affordable, builtPlan, builtTraits, cargoSlots, floorId, movedPlace, oceanGoing, precious, rarest, raftCost, raftPieces, raftProblem, seaworthy, tidyRaft, traitsOf, type RaftPiece } from "./raftPlan";
+import { isCanoe, hasEngine, affordable, builtPlan, builtTraits, cargoSlots, floorId, movedPlace, oceanGoing, precious, rarest, raftCost, raftPieces, raftProblem, seaworthy, tidyRaft, traitsOf, type RaftPiece } from "./raftPlan";
 import type { GameState, Raft, RaftPlan } from "./state";
 import { countItem, countOwned, damage, isNear, slotsUsed, spend, stow, takeTurn, useTool, type TurnResult } from "./turn";
+import { chance } from "./effects";
 
 /** Najwyżej tyle części powstaje za jednym razem. */
 const AT_ONCE = 4;
@@ -20,7 +21,7 @@ export function boatNearby(state: GameState, home = false): { index: number; boa
   return near.reduce((best, one) => (distance(one) < distance(best) ? one : best));
 }
 
-/** Wytycza tratwę na brzegu. Materiały są potrzebne dopiero przy budowaniu. */
+/** Wytycza tratwę albo dłubankę na brzegu. Materiały są potrzebne dopiero przy budowaniu. */
 export function placeRaft(state: GameState, plan: RaftPlan, spot?: Spot): TurnResult {
   return takeTurn(state, { work: WORK.stakeOut }, (turn) => {
     if (state.sailing !== null) return "atSea";
@@ -43,13 +44,14 @@ export function buildRaft(state: GameState): TurnResult {
     if (!near) return "farFromBoat";
     if (pieces.length === 0) return missingRaftPieces(near.boat).length ? "missingMaterials" : "alreadyBuilt";
     for (const [id, count] of needsList(needs)) if (!spend(turn, id, count)) return "missingMaterials";
-    if (!useTool(turn, "hammer", craftWear("hammer", pieces.length))) return "needsHammer";
+    const tool = isCanoe(near.boat) ? "axe" : "hammer";
+    if (!useTool(turn, tool, craftWear(tool, pieces.length))) return tool === "axe" ? "needsAxe" : "needsHammer";
     const raft = turn.state.boats[near.index]!, before = builtTraits(raft).hull;
     raft.built.push(...pieces.map(({ id }) => id));
     raft.hull += builtTraits(raft).hull - before;
     const left = missingRaftPieces(raft).length;
     if (left === 0) turn.state.stats.itemsCrafted++;
-    turn.events.push({ type: "raftPiecesBuilt", count: pieces.length, left, floats: seaworthy(raft) && !seaworthy(near.boat) });
+    turn.events.push({ type: "raftPiecesBuilt", count: pieces.length, left, floats: seaworthy(raft) && !seaworthy(near.boat), ...(isCanoe(raft) && { canoe: true }) });
   });
 }
 
@@ -72,7 +74,7 @@ export function changeRaft(state: GameState, plan: RaftPlan): TurnResult {
   return takeTurn(state, { work: WORK.stakeOut }, (turn) => {
     const near = boatNearby(state);
     if (!near) return "farFromBoat";
-    if (raftProblem(plan)) return "badPlan";
+    if (raftProblem(plan) || isCanoe(near.boat) || plan.canoe) return "badPlan";
     const raft = turn.state.boats[near.index]!, next = tidyRaft(plan), floors = new Set(raftPieces(next).map(({ id }) => id).filter((id) => raft.built.includes(id))), kept = new Set(raftPieces(next).filter(({ id, cell }) => floors.has(id) && floors.has(floorId(next, cell))).map(({ id }) => id)), strength = traitsOf(builtPlan(raft)).hull;
     const taken = raftPieces(raft.plan).filter(({ id }) => raft.built.includes(id) && !kept.has(id));
     Object.assign(raft, movedPlace(raft.plan, next, raft));
@@ -158,6 +160,7 @@ export function embark(state: GameState, at: { x: number; z: number }): TurnResu
     burnFuel(turn, 0);
     turn.state.position = { x: at.x, z: at.z };
     turn.events.push({ type: "embarked" });
+    if (isCanoe(near.boat) && state.weather === "storm") turn.events.push({ type: "canoeWobbles" });
   });
 }
 
@@ -194,6 +197,18 @@ function wear(turn: TurnResult, amount: number, shore: number): void {
   damage(turn, SEA.wreckDamage, "sea");
 }
 
+/** Fala wywraca dłubankę: gracz ląduje w wodzie, a łódka kołysze się obok i da się na nią wrócić. */
+function capsize(turn: TurnResult, minutes: number): void {
+  const next = turn.state, boat = next.sailing === null ? undefined : next.boats[next.sailing];
+  if (!boat || !isCanoe(boat) || !next.position || !chance(turn, (1 - (1 - CANOE.tips / 100) ** minutes) * 100)) return;
+  const { x, z } = next.position;
+  Object.assign(boat, { x, z });
+  next.sailing = null;
+  next.swimming = true;
+  next.position = { x: x + Math.cos(boat.turn) * CANOE.spill, z: z - Math.sin(boat.turn) * CANOE.spill };
+  turn.events.push({ type: "capsized" });
+}
+
 /** Silnik zużywa paliwo. Pusty bak gracz napełnia od razu, jeśli ma kanister przy sobie albo w skrzyni na pokładzie. */
 function burnFuel(turn: TurnResult, minutes: number): void {
   const raft = turn.state.boats[turn.state.sailing!];
@@ -215,6 +230,7 @@ export function sail(state: GameState, minutes: number, shore: number): TurnResu
     if (state.sailing === null) return "notAtSea";
     burnFuel(turn, minutes);
     if (weathers[state.weather].moveDamage > 0) wear(turn, SEA.stormPerMinute * minutes, shore);
+    if (state.weather === "storm") capsize(turn, minutes);
   });
 }
 

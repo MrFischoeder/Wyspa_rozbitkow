@@ -1,8 +1,8 @@
-import { COLS, column, PAGE, deckAt, emptyRaft, fits, raftCost, raftParts, raftPieces, raftProblem, raftTemplates, rowOf, ROWS, setDeck, setStrong, toggleTop, topKinds, traitsOf, floorKind, type DeckKind, type RaftPart, type RaftProblem, type TopKind } from "../game/raftPlan";
+import { type CanoePart, COLS, column, PAGE, deckAt, emptyRaft, fits, raftCost, raftParts, raftPieces, raftProblem, raftTemplates, rowOf, ROWS, setDeck, setStrong, toggleTop, topKinds, traitsOf, floorKind, type DeckKind, type RaftPart, type RaftProblem, type TopKind } from "../game/raftPlan";
 import type { Raft, RaftPlan } from "../game/state";
 import { CELL, PAD, type Sheet, type Touch } from "./planner";
 
-const hints: Record<RaftPart, string> = {
+const hints: Record<Exclude<RaftPart, CanoePart>, string> = {
   deck: "Dotknij pola albo przeciągnij palcem. Dziób jest na górze. Większa tratwa więcej wytrzyma, ale płynie wolniej.",
   bamboo: "Lekki pokład z bambusa. Tratwa płynie szybciej, ale mniej wytrzyma i nie da się jej wzmocnić.",
   shell: "Kadłub z desek i twardego drewna: lekki i najmocniejszy. Liczy się jak mocny pokład. Potrzebna piła.",
@@ -48,7 +48,7 @@ export function raftSheets(actions: RaftActions): (standing: Raft | null) => She
       ...(plan.deck.some((cell) => column(cell) >= PAGE) && { levels: ["Lewa połowa", "Prawa połowa"] }),
       tools: parts.map((kind) => [kind, raftParts[kind].icon, short[kind] ?? raftParts[kind].name] as const),
       templates: [...Object.values(raftTemplates).map(({ name, plan: ready }) => ({ name, use: () => { plan = ready; } })), { name: "Wyczyść", use: () => { plan = emptyRaft(); } }],
-      hint: (tool) => hints[tool as RaftPart],
+      hint: (tool) => hints[tool as keyof typeof hints],
       draw(put, page, tool) {
         for (let cell = 0; cell < COLS * ROWS; cell++) {
           if (Math.floor(column(cell) / PAGE) !== page) continue;

@@ -36,6 +36,7 @@ import { createCreatureView } from "./creatureView";
 import type { Point } from "./hex";
 import { createItemMeshes, type ItemMeshes } from "./itemMeshes";
 import { merge, part } from "../models/mesh";
+import { LIGHT } from "../game/data/balance";
 import { palette } from "./palette";
 import type { Voyage } from "./ocean";
 import { createDiveMesh, type DiveMesh } from "./diveMesh";
@@ -66,7 +67,10 @@ export interface World {
 
 export interface FieldView {
   /** Co gracz trzyma w ręce i czy to teraz świeci. */
-  setHand(id: ItemId | null, left: ItemId | null, lit: boolean): void;
+  /** `fuel` to minuty palącej się pochodni: gdy się kończą, ogień przygasa. */
+  setHand(id: ItemId | null, left: ItemId | null, lit: boolean, fuel?: number): void;
+  /** Pochodnia się wypaliła i zapala się od niej następna: światło gaśnie i rozbłyska na nowo. */
+  swapTorch(): void;
   /** Pancerz widoczny na postaci. */
   setArmour(body: ItemId | null, head: ItemId | null, feet: ItemId | null): void;
   /** Dokłada rzeczy z kolejnego heksu i chowa te już zebrane. */
@@ -344,6 +348,13 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   /** Łowienie: ile sekund trwa etap (czas zasad cofa się przy każdym szarpnięciu) i jak mocno ciągną gracz i ryba, płynnie. */
   let angler: { now: Angling; at: Point; pulling: boolean } | null = null, angled = "", since = 0, tugged = 0, pulled = 0;
   let hoist: { mesh: Mesh; at: Point; seconds: number } | null = null;
+  let rowed = 0, rowing = false, ebb = 1, swapped = Infinity;
+  /** Siła ognia pochodni od 0 do 1, a tuż po zmianie trochę więcej. */
+  const torchFire = (now: number) => {
+    if (swapped < 0.8) return 0.45 - (swapped / 0.8) * 0.37;
+    if (swapped < 2) { const t = (swapped - 0.8) / 1.2; return 0.08 + Math.min(1, t * 1.8) * 0.92 + Math.sin(t * Math.PI) * 0.3; }
+    return 0.45 + 0.55 * ebb - (reducedMotion() ? 0 : (1 - ebb) * 0.12 * Math.max(0, Math.sin(now * 5.1) * Math.sin(now * 3.3)));
+  };
   let roast: { at: Point; high: boolean; item: ItemId } | null = null, roasted = 0;
   const tip = new Vector3();
   const share = () => (angler ? Math.min(1, angler.now.time / angler.now.until) : 0);
@@ -489,7 +500,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     },
     setBackpack: (on) => castaway.carry(on),
     setArmour: (body, head, feet) => castaway.dress(body, head, feet),
-    setHand(id, left, lit) {
+    swapTorch() { swapped = 0; },
+    setHand(id, left, lit, fuel = LIGHT.torch) {
+      ebb = Math.min(1, fuel / LIGHT.low);
       const now = `${id} ${left} ${lit}`;
       if (now === inHand) return;
       inHand = now;
@@ -716,6 +729,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         yaw += Math.atan2(Math.sin(behind), Math.cos(behind)) * (aboard ? 0 : Math.min(1, dt * 0.9) * Math.min(1, speed / 3));
       }
       if (!reducedMotion()) stirFlames(now);
+      const flare = carried === "torch" ? torchFire(now) : 1;
+      castaway.burn(flare);
       camp.update(now, light.dark, player, reducedMotion());
       castaway.group.position.set(sailor.x, y, sailor.z);
       if (under) {
@@ -750,7 +765,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         }
         camp.light.color.set(glow.color);
         camp.light.distance = glow.reach;
-        camp.light.intensity = glow.power * flicker * Math.max(light.dark, 1 - dusk);
+        camp.light.intensity = glow.power * flicker * flare * Math.max(light.dark, 1 - dusk);
         // Trochę bliżej kamery, żeby oświetlało też postać i nie wchodziło w ścianę przed nią.
         if (blaze && !carried) {
           camp.light.color.set(GLOW.torch.color);
@@ -786,7 +801,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
           camp.light.distance = glow.reach;
           const hand = Math.min(1, (fire - 3) / 10), { position } = camp.light;
           // W dzień blask widać tylko odrobinę, tuż wokół postaci.
-          camp.light.intensity = glow.power * flicker * Math.max(light.dark, carried === "torch" ? 0.18 : 0);
+          camp.light.intensity = glow.power * flicker * flare * Math.max(light.dark, carried === "torch" ? 0.18 : 0);
           const x = player.x + Math.sin(yaw) * 1.5, z = player.z + Math.cos(yaw) * 1.5;
           if (hand < 1) position.set(position.x + (x - position.x) * hand, position.y + (y + 2.8 - position.y) * hand, position.z + (z - position.z) * hand);
           else position.set(x, y + 2.8, z);
@@ -850,6 +865,13 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         castaway.shove();
       }
       poseAngler(dt);
+      swapped += dt;
+      const canoe = ship?.raft.plan.canoe === true && !aboard;
+      if (canoe && !roast) {
+        if (ship!.voyage.speed > 0.4) rowed += dt;
+        castaway.paddle(rowed, ship!.voyage.speed > 0.4);
+      } else if (rowing) castaway.relax();
+      rowing = canoe;
       if (roast) {
         const from = castaway.group.position;
         castaway.roast(roast.item, Math.max(0.5, Math.min(1.7, Math.hypot(roast.at.x - from.x, roast.at.z - from.z) - 0.5)), roast.high, roasted += dt);
