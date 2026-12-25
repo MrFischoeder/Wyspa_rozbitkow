@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CAMP_RANGE, HAUL } from "../src/game/data/balance";
 import { isCoastal, zones, zoneCenter } from "../src/game/data/zones";
 import { armsPace, canLift, haulPace, lug, setStore, shiftLoad, strain, weightOf } from "../src/game/hauling";
+import { hauling } from "../src/models/moves";
 import type { Store } from "../src/game/state";
 import { beachRaft, boxFits, isAfloat, raftFits } from "../src/world/hauling";
 import { besideBoat, createOcean, launchPoint } from "../src/world/ocean";
@@ -90,5 +91,23 @@ describe("pojemnik w rękach", () => {
     expect(tired).toBeLessThan((100 - strain(state, load, { x: 2, z: 0 }).state.stamina) * 3);
     // Bez sił dalej się idzie.
     expect(rejection(lug({ ...state, stamina: 0 }, 0))).toBeUndefined();
+  });
+});
+
+describe("poza przy pchaniu", () => {
+  const box = { height: 0.6, reach: [0.66, 0.66] as const };
+  it("stopa na ziemi stoi w miejscu, gdy postać idzie w przód, wstecz i w bok", () => {
+    for (const way of [[0, 1], [0, -1], [1, 0]] as const) {
+      const a = hauling(box, 0.1, way, 1).feet![0], b = hauling(box, 0.2, way, 1).feet![0];
+      expect(a[1]).toBeCloseTo(b[1], 1);
+      expect(b[0] - a[0]).toBeCloseTo(-0.1 * way[0]);
+      expect(b[2] - a[2]).toBeCloseTo(-0.1 * way[1]);
+    }
+  });
+  it("do niskiego kosza trzeba się schylić bardziej niż do beczki", () => {
+    const low = hauling({ ...box, height: 0.45 }, 0, [0, 1], 0), high = hauling({ ...box, height: 0.9 }, 0, [0, 1], 0);
+    expect(low.drop!).toBeGreaterThan(high.drop!);
+    expect(low.lean!).toBeGreaterThan(high.lean!);
+    expect(low.grip![1]).toBeLessThan(high.grip![1]);
   });
 });

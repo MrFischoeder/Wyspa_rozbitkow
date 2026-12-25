@@ -194,8 +194,8 @@ export const DIVE = {
 
 /** Pchanie: ciężar pojemnika, jednego zajętego miejsca, tratwy i jednej jej części. Stamina jest za metr. */
 export const HAUL = { store: 2.4, girder: 3.6, slot: 0.12, raft: 1, piece: 0.12, slows: 0.35, stamina: 1.1, most: 9 };
-/** Pojemnik niesiony w rękach: najszybszy i najwolniejszy chód, część siły w porównaniu z pchaniem i co ile metrów męczy. */
-export const ARMS = { quick: 0.78, slow: 0.42, stamina: 0.35, every: 3 };
+/** Pojemnik niesiony w rękach: najszybszy i najwolniejszy chód, część siły w porównaniu z pchaniem co ile metrów męczy i jak daleko od gracza stanie. */
+export const ARMS = { quick: 0.78, slow: 0.42, stamina: 0.35, every: 3, gap: 1 };
 /** Holowanie: `reach` od tratwy do segmentu, `bigDeck` to pola pokładu, od których tratwa ciągnie dwa segmenty, a `speed` i `turning` to strata na każdym. */
 export const TOW = { reach: 9, bigDeck: 8, speed: 0.78, turning: 0.8, work: 30 };
 /** Szansa, że sztuka świeżego jedzenia zepsuje się w piwniczce przez noc, w procentach. */

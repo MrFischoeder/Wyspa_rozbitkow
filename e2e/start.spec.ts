@@ -2028,6 +2028,20 @@ test("pułapki: klatka staje w wodzie, a ze wnyków zabiera się zdobycz", async
   expect(errors).toEqual([]);
 });
 
+test("pomost: zakręt w bok i zejście do wody", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action"), field = page.locator("body");
+  await open(page, "?pomost=7&godzina=12&spokoj");
+  const from = await position(page), away = async () => { const to = await position(page); return Math.hypot(to[0] - from[0], to[1] - from[1]); };
+  await expect(action).toContainText("Do wody", { timeout: 20_000 });
+  await page.screenshot({ path: `test-results/pomost-krawedz-${info.project.name}.png` });
+  await action.click();
+  await expect(action).toContainText("Na pomost", { timeout: 20_000 });
+  expect(await away()).toBeGreaterThan(0.8);
+  await action.click();
+  await expect(field).toHaveAttribute("data-ready", "true");
+  await expect(action).not.toContainText("Na pomost");
+  expect(errors).toEqual([]);
+});
 test("beczka: przelewanie paliwa i picie wody", async ({ page }) => {
   const near = (dx: number) => ({ zone: 0, x: slipway.x + dx, z: slipway.z + 1.4, turn: 0 });
   await resume(page, { position: slipway, thirst: 30, inventory: [{ id: "fuel", quantity: 2 }], stores: [{ kind: "metalBarrel", items: [], ...near(0) }, { kind: "woodBarrel", items: [{ id: "water", quantity: 9 }], ...near(1.6) }] });

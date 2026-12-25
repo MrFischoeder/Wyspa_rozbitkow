@@ -242,7 +242,7 @@ function beasts(atlas: Atlas): string {
 }
 
 /** Pomost: gdzie go zacząć i co daje. */
-const piers = () => `<h3>Pomost</h3><p>Stań na plaży blisko wody i zbuduj pierwszy odcinek (${recipeLink("pier")}). Zaczyna się równo z piaskiem i biegnie prosto w morze, a każdy ma ${PIER.span} m. Następne dostawiasz z końca pomostu przyciskiem „Dostaw”. Gdy pod końcem jest dość głęboko, podpłyń tratwą i wybierz „Przycumuj”: tratwa zostaje na wodzie, więc nie trzeba jej potem spychać z piasku. Z pokładu nie spadniesz przypadkiem, ale możesz zeskoczyć do wody. Wraca się przyciskiem „Na pomost”.</p>`;
+const piers = () => `<h3>Pomost</h3><p>Stań na plaży blisko wody i zbuduj pierwszy odcinek (${recipeLink("pier")}). Zaczyna się równo z piaskiem i biegnie prosto w morze, a każdy ma ${PIER.span} m. Następne dostawiasz przyciskiem „Dostaw” w tę stronę, w którą patrzysz: na wprost z końca pomostu albo w bok, więc pomost może skręcać i się rozgałęziać. Zielony cień pokazuje, gdzie stanie odcinek. Gdy pod końcem jest dość głęboko, podpłyń tratwą i wybierz „Przycumuj”: tratwa zostaje na wodzie, więc nie trzeba jej potem spychać z piasku. Z pokładu nie spadniesz przypadkiem. Do wody schodzisz przyciskiem „Do wody” przy krawędzi albo idąc na nią przez chwilę. Wraca się przyciskiem „Na pomost”.</p>`;
 
 /** Osada tubylców: jak się zachować, co przynieść i co grozi za napaść. */
 function tribe(): string {

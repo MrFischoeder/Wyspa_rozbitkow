@@ -8,7 +8,7 @@ import { createLoad } from "./carcass";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { storeModels } from "./stores";
 import type { StoreKind } from "../game/data/stores";
-import { oaring, aimingWith, carrying, roasting, fishingWith, withLeft, RELEASE, LUGGING, PUSHING, sleeping, SORE, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
+import { oaring, aimingWith, carrying, roasting, fishingWith, withLeft, RELEASE, LUGGING, hauling, type Haft, sleeping, SORE, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
 import { createPaddle, createHatchet, createMallet, createNetBundle, createPick, createRod, ROD, createSaw, createSpade } from "./tools";
 import { meshy } from "./meshy";
 import type { LookId } from "../game/data/looks";
@@ -269,7 +269,7 @@ export interface Castaway {
   /** Faza kroku. `null` oznacza, że postać stoi. */
   pose(stride: number | null): void;
   /** Pchanie: obie ręce przed sobą i tułów pochylony. Wołane po `pose`. */
-  shove(): void;
+  shove(haft: Haft, walked: number, way: readonly [number, number], going: number): void;
   /** Skradanie: ugięte nogi i pochylony tułów. */
   crouch(on: boolean): void;
   /** Skok: podkurczone nogi i ręce w górze. Wołane po `pose`, `rise` to prędkość w górę od 1 do -1. */
@@ -736,8 +736,12 @@ export function createCastaway(): Castaway {
       if (!held) arms[0]!.rotation.set(-0.9 - rise * 0.5, 0, -0.35);
       if (!armed) arms[1]!.rotation.set(-0.5 - rise * 0.3, 0, 0.45);
     },
-    shove() {
-      act = () => PUSHING;
+    shove(haft, walked, way, going) {
+      const move = hauling(haft, walked, way, going);
+      // Kroki liczy ta poza, a nie zwykły chód.
+      stride = null;
+      body.position.y = 0;
+      act = () => move;
       for (const arm of arms) arm.rotation.set(-1.35, 0, 0);
       body.rotation.x = 0.3;
       if (armed) armed.mesh.visible = false;

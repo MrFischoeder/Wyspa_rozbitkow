@@ -5,7 +5,7 @@ import { AmbientLight, BufferGeometry, CircleGeometry, Color, DirectionalLight, 
 import type { LookId } from "../game/data/looks";
 import { loadBody } from "./bodies";
 import { createMateView, type MateLook } from "./mateView";
-import { jobTime, RELEASE, type Job } from "../models/moves";
+import { jobTime, PUSH_GAP, RELEASE, type Job } from "../models/moves";
 import { type Bench, createBenchView } from "./benchView";
 import { createCastaway, type DivingGear, type LightSource } from "../models/objects";
 import type { Block, Walker } from "./walker";
@@ -20,6 +20,8 @@ import { deckHeight, createRaft, helmOf, wholeRaft } from "../models/boats";
 import { builtTraits } from "../game/raftPlan";
 import { lie } from "./shore";
 import type { StoreKind } from "../game/data/stores";
+import { createPier } from "../models/pier";
+import { PIER } from "./pier";
 import { storeModels } from "../models/stores";
 import { createCampView } from "./campView";
 import { createTrap, SUNK, type TrapLook } from "../models/traps";
@@ -97,6 +99,10 @@ export interface FieldView {
   /** Przezroczysty podgląd domu na ziemi: zielony, gdy można go tu postawić. Null go chowa. */
   /** Rzecz, którą gracz właśnie pcha: osobna siatka zamiast tej w obozie. Null ją odkłada, a obóz trzeba potem pokazać od nowa. */
   setLoad(thing: { store: Store } | { raft: Raft } | null): void;
+  /** Ile metrów brakuje postaci do pchanego pojemnika, żeby dotykała go dłońmi (mniej niż zero: stoi za blisko). */
+  loadGap(from: Point): number;
+  /** Cień miejsca, w którym stanie niesiony pojemnik. */
+  setShade(box: { kind: StoreKind | "pier"; place: Position & { turn: number }; ok: boolean } | null): void;
   preview(plan: HousePlan | RaftPlan | null, place?: Omit<Place, "zone">, ok?: boolean): void;
   /** Obraca kamerę w stronę punktu. */
   lookAt(from: Point, to: Point): void;
@@ -253,7 +259,20 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   /** Miejsce postaci na pokładzie, gdy nie stoi przy sterze, i jej ostatni krok. */
   let aboard: Position | null = null, strolled: Position | null = null;
   let ship: { raft: Raft; helm: ReturnType<typeof helmOf>; size: number; mesh: Mesh; voyage: Voyage; lean: number; spray: Spray } | null = null;
-  let copter: Group | null = null, load: { mesh: Mesh; at: Place } | null = null;
+  let copter: Group | null = null, load: { mesh: Mesh; at: Place; /** Połowy boków, wysokość i czy to beczka albo kosz. */ shape?: { x: number; z: number; height: number; round: boolean } } | null = null;
+  let shade: { kind: StoreKind | "pier"; mesh: Mesh } | null = null, trod = 0, tread = 0;
+  const shadeMaterial = new MeshBasicMaterial({ transparent: true, opacity: 0.6, depthWrite: false }), hauledWay: [number, number] = [0, 1];
+  /** Ile jest od gracza do ściany pchanego pojemnika na wprost, a z `aside` tyle metrów w lewo. */
+  const faceAhead = (from: Point, aside: number): number => {
+    const { at, shape } = load!, far = Math.hypot(at.x - from.x, at.z - from.z) || 1, way = { x: (at.x - from.x) / far, z: (at.z - from.z) / far };
+    if (shape!.round) return far - Math.sqrt(Math.max(0, shape!.x ** 2 - aside ** 2));
+    const cos = Math.cos(at.turn), sin = Math.sin(at.turn), px = from.x + way.z * aside - at.x, pz = from.z - way.x * aside - at.z;
+    const x = px * cos - pz * sin, z = px * sin + pz * cos, dx = way.x * cos - way.z * sin, dz = way.x * sin + way.z * cos;
+    const enter = (p: number, d: number, half: number) => (Math.abs(d) < 1e-6 ? (Math.abs(p) < half ? [-Infinity, Infinity] : [Infinity, -Infinity]) : [(-Math.sign(d) * half - p) / d, (Math.sign(d) * half - p) / d]) as [number, number];
+    const [a, b] = enter(x, dx, shape!.x), [c, d] = enter(z, dz, shape!.z), near = Math.max(a, c);
+    // Przy samym rogu dłoń trafiłaby obok, więc trzyma tak daleko, jak druga.
+    return near <= Math.min(b, d) ? near : aside ? faceAhead(from, 0) : far;
+  };
   const hullMaterial = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const leaveShip = () => {
     if (!ship) return;
@@ -534,6 +553,11 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       if (!load) {
         load = { mesh: new Mesh(raft ? createRaft(raft, true) : storeModels[(place as Store).kind](), hullMaterial), at: place };
         load.mesh.castShadow = load.mesh.receiveShadow = true;
+        if (!raft) {
+          load.mesh.geometry.computeBoundingBox();
+          const { min, max } = load.mesh.geometry.boundingBox!, { kind } = place as Store;
+          load.shape = { x: (max.x - min.x) / 2, z: (max.z - min.z) / 2, height: kind === "basket" ? 0.5 : kind === "woodBarrel" ? 0.94 : max.y, round: kind === "basket" || kind === "woodBarrel" || kind === "metalBarrel" };
+        }
         scene.add(load.mesh);
       }
       if (load.at.x !== place.x || load.at.z !== place.z) shaded.x = Infinity;
@@ -541,6 +565,16 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       const laid = raft ? lie(field, raft.plan, raft) : null;
       load.mesh.position.set(place.x, laid?.y ?? walker.footing(place), place.z);
       load.mesh.rotation.set(laid?.pitch ?? 0, place.turn, laid?.roll ?? 0, "YXZ");
+    },
+    loadGap: (from) => (load?.shape ? faceAhead(from, 0) - PUSH_GAP : 0),
+    setShade(next) {
+      if (shade && shade.kind !== next?.kind) { scene.remove(shade.mesh); shade.mesh.geometry.dispose(); shade = null; }
+      if (!next) return;
+      const { kind, place, ok } = next;
+      if (!shade) { shade = { kind, mesh: new Mesh(kind === "pier" ? createPier() : storeModels[kind](), shadeMaterial) }; scene.add(shade.mesh); }
+      shadeMaterial.color.set(ok ? palette.planOk : palette.planBad);
+      shade.mesh.position.set(place.x, (kind === "pier" ? PIER.deck : walker.footing(place)) + 0.02, place.z);
+      shade.mesh.rotation.y = place.turn;
     },
     preview(plan, place, ok) {
       if (ghost && ghost.plan !== plan) {
@@ -862,7 +896,15 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       if (load && moved <= 0.001) castaway.pose(null);
       if (load) {
         turnTo(Math.atan2(load.at.x - player.x, load.at.z - player.z), Math.min(1, dt * 10));
-        castaway.shove();
+        const ahead = castaway.group.rotation.y, dx = player.x - last.x, dz = player.z - last.z;
+        if (moved > 0.001 && moved < 1) {
+          hauledWay[0] += ((dx * Math.cos(ahead) - dz * Math.sin(ahead)) / moved - hauledWay[0]) * Math.min(1, dt * 9);
+          hauledWay[1] += ((dx * Math.sin(ahead) + dz * Math.cos(ahead)) / moved - hauledWay[1]) * Math.min(1, dt * 9);
+          trod += moved;
+        }
+        tread += ((moved > 0.001 ? 1 : 0) - tread) * Math.min(1, dt * 8);
+        const side = (i: number) => (load!.shape ? Math.min(PUSH_GAP + 0.3, Math.max(0.3, faceAhead(player, i))) : 0.62);
+        castaway.shove({ height: load.shape ? load.shape.height - 0.05 : 0.8, reach: [side(-0.25), side(0.25)] }, trod, hauledWay, tread);
       }
       poseAngler(dt);
       swapped += dt;

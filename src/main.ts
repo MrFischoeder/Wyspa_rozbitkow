@@ -68,7 +68,7 @@ import { canoes, createRaiders, landingFor, type Landing } from "./world/raiders
 import { awayFrom, fenceBlocks, fenceSpot, freeEnds } from "./world/fences";
 import { lookOf } from "./world/campView";
 import type { TrapLook } from "./models/traps";
-import { mooring, ontoPier, PIER, pierBlocks, pierEnds, pierSpot, piersOf, isPier, pierUnder } from "./world/pier";
+import { mooring, offEdge, ontoPier, PIER, pierBlocks, pierEnds, pierSpot, piersOf, isPier, pierUnder } from "./world/pier";
 import { isFence, RAID, toughness } from "./game/data/raid";
 import { hiringProblem, present } from "./game/crew";
 import { knows } from "./game/milestones";
@@ -315,6 +315,11 @@ function start(): void {
   // &ranne rani stworzenie z ?stwor, żeby było widać ślady krwi.
   const maimed = testing && params.has("ranne");
   if (testing && params.has("rany")) state = { ...state, health: 45, ailments: { bleeding: 170, venom: 290 }, inventory: [...state.inventory, ...(["bandage", "antidote", "poultice", "balm"] as const).map((id) => ({ id, quantity: 1 }))] };
+  // &skrzynia=chest: jeden pojemnik tuż przed graczem, do pchania i noszenia.
+  if (testing && params.has("skrzynia")) {
+    const kind = params.get("skrzynia") as Store["kind"], way = (number("kat", 0) * Math.PI) / 180 + Math.PI, center = zoneCenter(state.zone), x = center.x + number("x", 0), z = center.z + number("z", 0);
+    if (kind in stores) state = { ...state, stores: [{ kind, zone: state.zone, x: x + Math.sin(way) * 1.6, z: z + Math.cos(way) * 1.6, turn: 0, items: [{ id: "wood", quantity: 2 }] }] };
+  }
   if (testing && params.has("skrzynie")) {
     // Składowisko przed graczem, do sprawdzania, czy setki pojemników nie spowalniają gry.
     const center = zoneCenter(state.zone), x = center.x + number("x", 0), z = center.z + number("z", 0), ids = (Object.keys(items) as ItemId[]).filter((id) => !items[id].heavy);
@@ -786,7 +791,7 @@ function start(): void {
     const base = recipes[id].upgrades ? state.buildings.find((one) => one.id === recipes[id].upgrades && distanceTo(one) <= CAMP_RANGE) : undefined;
     if (base) { panel.close(); spot = { x: base.x, z: base.z, turn: base.turn }; }
     else if (made.kind !== "item") {
-      const way = inFront(), sea = isTrap(made.id) && traps[made.id].sea, pier = made.id === "pier", found = pier ? pierSpot(isles, state.buildings, player, world.walker.obstacles(player)) : made.kind === "building" && isFence(made.id) ? fenceSpot(isles, state.buildings, player, way, world.walker.obstacles(player)) : made.kind === "store" ? world.walker.storeSpot(player, way, stores[made.id].size) : sea ? wetSpot(isles, player, way, TRAPPING.depth, SIZE[made.id as BuildingId] * 0.6, [...structures(), ...piersOf(state.buildings).flatMap(pierBlocks)]) : world.walker.clearSpot(player, way, SIZE[made.id]);
+      const way = inFront(), sea = isTrap(made.id) && traps[made.id].sea, pier = made.id === "pier", found = pier ? pierSpot(isles, state.buildings, player, world.walker.obstacles(player), true, way) : made.kind === "building" && isFence(made.id) ? fenceSpot(isles, state.buildings, player, way, world.walker.obstacles(player)) : made.kind === "store" ? world.walker.storeSpot(player, way, stores[made.id].size) : sea ? wetSpot(isles, player, way, TRAPPING.depth, SIZE[made.id as BuildingId] * 0.6, [...structures(), ...piersOf(state.buildings).flatMap(pierBlocks)]) : world.walker.clearSpot(player, way, SIZE[made.id]);
       panel.close();
       if (!found) return hud.say(pier ? "Stań na plaży, blisko wody, albo na końcu pomostu." : sea ? "Stań na brzegu, przy płytkiej wodzie." : "Za ciasno na budowę. Znajdź równe, wolne miejsce.");
       if (made.id === "well" && isles.shoreAt(found.x, found.z) < WELL.inland) return hud.say("Za blisko morza, woda byłaby słona. Odejdź dalej w głąb wyspy.");
@@ -901,10 +906,20 @@ function start(): void {
   };
 
   /** Na końcu pomostu dostawia się następny odcinek. */
+  let pierShade: (Point & { turn: number }) | null = null;
   const longerPier = () => {
-    if (!pierSpot(isles, state.buildings, player, world.walker.obstacles(player), false) || problemOf(craft(state, "pier", { x: player.x, z: player.z, turn: 0 }))) return null;
+    pierShade = null;
+    const spot = pierSpot(isles, state.buildings, player, world.walker.obstacles(player), false, inFront());
+    if (!spot || problemOf(craft(state, "pier", { x: player.x, z: player.z, turn: 0 }))) return null;
+    pierShade = spot;
     return { verb: "Dostaw", detail: `Pomost · ${duration(planCraft(state, "pier").work)}`, run: () => void make("pier") };
   };
+  /** Z pomostu do wody: przyciskiem przy krawędzi albo dłuższym parciem na nią. */
+  const divePier = (way: Point) => {
+    const spot = state.sailing === null && state.site === null && !state.carrying && !hauled ? offEdge(isles, piersOf(state.buildings), player, way) : null;
+    return spot && { verb: "Do wody", detail: "Zejdź z pomostu", run: () => { player = spot; state = { ...state, position: player }; edgeFor = 0; refresh(); } };
+  };
+  let edgeFor = 0;
   /** Z wody na pomost wchodzi się przyciskiem. */
   const climbPier = () => {
     const piers = piersOf(state.buildings), spot = pierUnder(piers, player) || PIER.deck - world.walker.footing(player) < 0.5 ? null : ontoPier(piers, player, 2.4);
@@ -980,9 +995,18 @@ function start(): void {
     state = setStore(state, hauled.index, { ...spot, turn: Math.atan2(player.x - spot.x, player.z - spot.z), zone: zoneUnder(spot) });
     return true;
   }
-  /** Stawia pojemnik na ziemi. */
+  /** Dokładnie to miejsce, które pokazuje cień: na wprost kamery, przodem do gracza. */
+  function shadePlace(): { place: Position & { turn: number }; ok: boolean } | null {
+    const store = hauled && inArms ? state.stores[hauled.index] : null;
+    if (!store) return null;
+    const way = inFront(), { size } = stores[store.kind], away = size + ARMS.gap, spot: Position = { x: player.x + way.x * away, z: player.z + way.z * away, ...(player.level && { level: player.level }) };
+    return { place: { ...spot, turn: Math.atan2(-way.x, -way.z) }, ok: boxFits(isles, mainland.walker, player, spot, size) };
+  }
+  /** Stawia pojemnik tam, gdzie leży jego cień. */
   function setDown(): void {
-    if (!settleBox()) return hud.say("Za ciasno. Znajdź równe, wolne miejsce.");
+    const shade = shadePlace();
+    if (!shade?.ok) return hud.say("Tu się nie zmieści. Znajdź miejsce, w którym cień jest zielony.");
+    state = setStore(state, hauled!.index, { ...shade.place, zone: zoneUnder(shade.place) });
     grab(null);
   }
   element("lift").addEventListener("click", () => { lift(boxNear()); element("lift").blur(); });
@@ -2402,7 +2426,7 @@ function start(): void {
     if (fire >= 0 && (first || canCook(state))) return { verb: "Ugotuj", detail: "Wybierz składniki", run: () => panel.open("cook") };
     if (more) return more;
     const near = boatNearby(state);
-    if (!near || distanceTo(near.boat) > CAMP_RANGE - 0.5) return null;
+    if (!near || distanceTo(near.boat) > CAMP_RANGE - 0.5) return divePier(inFront());
     const next = nextRaftPieces(state, near.boat);
     if (next.length) {
       const { work: effort } = raftCost(next), { name } = raftParts[next[0]!.kind];
@@ -2532,10 +2556,11 @@ function start(): void {
       target = null;
       view.setTarget(null);
       foe = null;
-      if (inArms) { hud.setAction({ verb: "Połóż", detail: name }); return hud.setNotice(""); }
+      if (inArms) { hud.setAction({ verb: "Połóż", detail: name }); return hud.setNotice("Cień pokazuje, gdzie stanie. Obracaj się, żeby wybrać miejsce."); }
       hud.setAction({ verb: "Puść", detail: name });
       return hud.setNotice(shoreward ? "Idź przed siebie, aż cała tratwa będzie na wodzie." : "Idź przodem, żeby pchać, albo tyłem, żeby ciągnąć.");
     }
+    pierShade = null;
     const laid = state.carrying ? -1 : laidNear(state, world.walker.footing(player));
     target = laid >= 0 || state.carrying ? null : world.walker.nearest(player, (kind) => !(isGatherable(kind) && lacksTool(kind)));
     // Zdobycz w pułapce jest ważniejsza niż ławica, która pływa obok.
@@ -2724,6 +2749,12 @@ function start(): void {
       minimap.update(state, voyage);
     } else if (free && hauled && !inArms) {
       const way = view.toWorld(wish.x, wish.y);
+      // Najpierw postać podchodzi do pojemnika tak blisko, żeby oprzeć na nim dłonie.
+      const gap = hauled.kind === "store" ? view.loadGap(player) : 0, at = loadPlace(hauled);
+      if (at && Math.abs(gap) > 0.02) {
+        const far = Math.hypot(at.x - player.x, at.z - player.z) || 1, sign = Math.sign(gap) / far;
+        player = mainland.walker.step(player, { x: (at.x - player.x) * sign, z: (at.z - player.z) * sign }, Math.min(Math.abs(gap) / WALK_SPEED, dt * 0.6));
+      }
       // Krótkie kroki, tak jak przy zwykłym chodzeniu.
       if (wish.x !== 0 || wish.y !== 0) for (let left = dt; left > 0 && hauled; left -= 0.05) haul(way, Math.min(left, 0.05));
     } else if (free && (wish.x !== 0 || wish.y !== 0)) {
@@ -2737,6 +2768,10 @@ function start(): void {
         if (inArms && world.walker.footing(next) < WADE_DEPTH + 0.1) break;
         player = next;
       }
+      // Kto dalej idzie na krawędź pomostu, po chwili schodzi do wody.
+      const stuck = Math.hypot(player.x - from.x, player.z - from.z) < dt * 0.8 && !leap ? divePier(direction) : null;
+      edgeFor = stuck ? edgeFor + dt : 0;
+      if (stuck && edgeFor > 0.7) stuck.run();
       if (inArms) {
         inArms.walked += Math.hypot(player.x - from.x, player.z - from.z);
         // Miejsce na pojemnik jest zawsze pod ręką, żeby nic nie przepadło, gdy gracz zamknie stronę.
@@ -2874,6 +2909,9 @@ function start(): void {
     view.setShots(darts.length ? [...flights, ...darts] : flights, state.dropped, state.site, airborne.map(atFrame), new Set(airborne.map(({ path }) => `${path.at(-1)!.x},${path.at(-1)!.z}`)));
     bleed(dt, moved);
     view.setTaps(state.taps);
+    const shade = shadePlace();
+    const pierNext = !shade && !busy && !placing ? pierShade : null;
+    view.setShade(pierNext ? { kind: "pier", place: pierNext, ok: true } : shade && { ...shade, kind: state.stores[hauled!.index]!.kind });
     view.setLugging(state.carrying, inArms && hauled ? state.stores[hauled.index]!.kind : null);
     if (free && !busy) lookAround(now / 1000);
     if (free && !busy) { if (aiming) showAim(); }

@@ -45,16 +45,42 @@ export function ontoPier(piers: readonly Spot[], p: Point, reach: number): Point
 /** Koła na mapie: o pomost zatrzymuje się tratwa i nie da się pod nim postawić klatki. */
 export const pierBlocks = (one: Spot): Block[] => [-1, 0, 1].map((n) => ({ ...at(one, n), radius: PIER.wide / 2 }));
 
-const outer = (one: Spot) => at(one, HALF), inner = (one: Spot) => at(one, -HALF);
+const outer = (one: Spot) => at(one, HALF);
 /** Morski koniec pomostu, do którego nic jeszcze nie dostawiono. */
-export const pierEnds = (piers: readonly Building[]) => piers.map((of) => ({ of, at: outer(of) })).filter(({ at: end }) => !piers.some((other) => Math.hypot(inner(other).x - end.x, inner(other).z - end.z) < 0.3));
+export const pierEnds = (piers: readonly Building[]) => piers.map((of) => ({ of, at: outer(of) })).filter(({ of, at: end }) => !piers.some((other) => other !== of && pierUnder([other], end, 0.1)));
 const free = (spot: Spot, obstacles: readonly Block[]) => obstacles.every((o) => { const { along, aside } = local(spot, o); return o.radius === 0 || Math.hypot(Math.max(0, Math.abs(along) - HALF), Math.max(0, Math.abs(aside) - PIER.wide / 2)) > o.radius + 0.1; });
 const next = (land: Pick<Land, "shoreAt">, of: Spot): Spot | null => { const spot = { ...at(of, PIER.span), turn: of.turn }, tip = outer(spot); return land.shoreAt(tip.x, tip.z) > FARTHEST ? spot : null; };
 
-/** Miejsce na następny odcinek: przy wolnym końcu obok gracza, a gdy pomostu tu nie ma, na plaży, tam, gdzie piasek jest na wysokości pokładu. */
-export function pierSpot(land: Pick<Land, "heightAt" | "shoreAt">, buildings: readonly Building[], from: Point, obstacles: readonly Block[], alone = true): Spot | null {
-  const piers = piersOf(buildings), near = pierEnds(piers).map((end) => ({ ...end, away: Math.hypot(end.at.x - from.x, end.at.z - from.z) })).filter(({ away }) => away < 4).sort((a, b) => a.away - b.away);
-  for (const { of } of near) { const spot = next(land, of); if (spot && free(spot, obstacles)) return spot; }
+/** Kawałek pokładu nie może wejść na drugi. Styk krawędzi nie przeszkadza. */
+const clash = (piers: readonly Spot[], spot: Spot) => [-1.3, -0.65, 0, 0.65, 1.3].some((along) => [-0.8, 0, 0.8].some((aside) => pierUnder(piers, at(spot, along, aside), -0.05)));
+/** Zakręt: odcinek w bok od pokładu pod nogami gracza, przy samym końcu, w tę stronę, w którą gracz patrzy. */
+function branch(land: Pick<Land, "heightAt" | "shoreAt">, piers: readonly Spot[], from: Point, way: Point, obstacles: readonly Block[]): Spot | null {
+  const of = pierUnder(piers, from, 0.3), { along, aside } = of ? local({ ...of, x: 0, z: 0 }, way) : { along: 1, aside: 0 };
+  if (!of || Math.abs(aside) <= Math.abs(along)) return null;
+  const side = Math.sign(aside), place = local(of, from).along;
+  for (const end of place < -0.5 ? [-0.5, 0.5] : [0.5, -0.5]) {
+    const spot = { ...at(of, end, side * (PIER.wide / 2 + HALF)), turn: of.turn + (side * Math.PI) / 2 }, tip = outer(spot);
+    if (land.shoreAt(tip.x, tip.z) > FARTHEST && land.heightAt(tip.x, tip.z) < PIER.deck - 0.1 && free(spot, obstacles) && !clash(piers, spot)) return spot;
+  }
+  return null;
+}
+/** Woda tuż za krawędzią pokładu, w stronę `way`. Null, gdy krawędź jest daleko albo jest tam płytko. */
+export function offEdge(land: Pick<Land, "heightAt">, piers: readonly Spot[], from: Point, way: Point): Point | null {
+  if (!pierUnder(piers, from)) return null;
+  const length = Math.hypot(way.x, way.z) || 1;
+  for (let d = 0.2; d <= 2; d += 0.2) {
+    const spot = { x: from.x + (way.x / length) * d, z: from.z + (way.z / length) * d };
+    if (!pierUnder(piers, spot, 0.5)) return land.heightAt(spot.x, spot.z) < 0 ? spot : null;
+  }
+  return null;
+}
+
+/** Miejsce na następny odcinek: w bok, gdy gracz na pomoście patrzy w bok (`way`), a poza tym przy wolnym końcu obok gracza, a gdy pomostu tu nie ma, na plaży, tam, gdzie piasek jest na wysokości pokładu. */
+export function pierSpot(land: Pick<Land, "heightAt" | "shoreAt">, buildings: readonly Building[], from: Point, obstacles: readonly Block[], alone = true, way: Point | null = null): Spot | null {
+  const piers = piersOf(buildings), turned = way && branch(land, piers, from, way, obstacles);
+  if (turned) return turned;
+  const near = pierEnds(piers).map((end) => ({ ...end, away: Math.hypot(end.at.x - from.x, end.at.z - from.z) })).filter(({ away }) => away < 4).sort((a, b) => a.away - b.away);
+  for (const { of } of near) { const spot = next(land, of); if (spot && free(spot, obstacles) && !clash(piers, spot)) return spot; }
   if (!alone) return null;
   const turn = seaward(land, from), start = { ...from, turn };
   for (const aside of [0, 2, -2, 4, -4, 6, -6]) for (let d = -14; d < 16; d += 0.25) {

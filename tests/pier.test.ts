@@ -6,7 +6,7 @@ import { embark, land as goAshore } from "../src/game/sailing";
 import type { Building } from "../src/game/state";
 import { createLand } from "../src/world/field";
 import { isAfloat } from "../src/world/hauling";
-import { crossesPier, mooring, ontoPier, PIER, pierBlocks, pierEnds, pierSpot, pierUnder } from "../src/world/pier";
+import { crossesPier, mooring, offEdge, ontoPier, PIER, pierBlocks, pierEnds, pierSpot, pierUnder } from "../src/world/pier";
 import { steer } from "../src/world/ocean";
 import { createWalker } from "../src/world/walker";
 import { game, raftOf, rejection } from "./helpers";
@@ -58,6 +58,30 @@ describe("pomost", () => {
     expect(pierUnder(long, edge)).toBeNull();
     expect(pierUnder(long, ontoPier(long, edge, 3)!)).not.toBeNull();
     expect(crossesPier(long, { x: 0, z: 0 }, { x: 1, z: 0 }, () => 0, 0)).toBeNull();
+  });
+  it("skręca w bok, gdy gracz patrzy w bok, a odcinki na siebie nie nachodzą", () => {
+    const built = long.slice(0, 7), last = built.at(-1)!, end = { x: last.x + Math.sin(last.turn), z: last.z + Math.cos(last.turn) };
+    for (const side of [1, -1]) {
+      const way = { x: Math.cos(last.turn) * side, z: -Math.sin(last.turn) * side }, spot = pierSpot(land, built, end, [], false, way)!;
+      expect(Math.sin(spot.turn) * way.x + Math.cos(spot.turn) * way.z).toBeCloseTo(1);
+      const all = [...built, { ...last, ...spot }], walker = createWalker(land, []);
+      walker.setPiers(all);
+      let at: { x: number; z: number } = end;
+      for (let i = 0; i < 60; i++) at = walker.step(at, way, 0.05);
+      expect(pierUnder([spot], at)).toBe(spot);
+      expect(pierEnds(all).length).toBe(2);
+      // Drugi raz w tym samym miejscu już się nie zmieści.
+      const again = pierSpot(land, all, end, [], false, way);
+      if (again) expect(Math.hypot(again.x - spot.x, again.z - spot.z)).toBeGreaterThan(2);
+    }
+    const ahead = pierSpot(land, built, end, [], false, { x: Math.sin(last.turn), z: Math.cos(last.turn) })!;
+    expect(ahead.turn).toBe(last.turn);
+  });
+  it("z krawędzi schodzi się do wody, a ze środka i na płyciźnie nie", () => {
+    const last = long.at(-1)!, side = { x: Math.cos(last.turn), z: -Math.sin(last.turn) }, spot = offEdge(land, long, last, side)!;
+    expect(pierUnder(long, spot)).toBeNull();
+    expect(land.heightAt(spot.x, spot.z)).toBeLessThan(0);
+    expect(offEdge(land, long, long[2]!, { x: Math.sin(last.turn), z: Math.cos(last.turn) })).toBeNull();
   });
   it("dwie tratwy cumują w różnych miejscach, a o pomost tratwa się opiera bez szkody", () => {
     const last = long.at(-1)!, first = mooring(land, long, [], raftOf(), last)!, second = mooring(land, long, [{ ...raftOf(), ...first.place }], raftOf(), last)!;

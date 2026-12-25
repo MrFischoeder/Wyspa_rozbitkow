@@ -242,8 +242,31 @@ export function aimingWith(id: string, draw: number, up: number, still: boolean)
   return { ...pitched(pose, up), ...feet, hand: 0, firm: true, sway: 0 };
 }
 
-/** Obie ręce na rzeczy, którą postać pcha. */
-export const PUSHING: Move = { grip: [-0.24, 1.3, 0.56], free: [0.24, 1.3, 0.56], lean: 0.38, open: true, hand: 0, firm: false, sway: 0 };
+/** Pchana rzecz: jak wysoko i jak daleko przed postacią są miejsca na prawą i lewą dłoń. */
+export interface Haft { height: number; reach: readonly [number, number] }
+/** Tyle od środka postaci do ściany pchanej rzeczy. Ręce są wtedy lekko ugięte. */
+export const PUSH_GAP = 0.66;
+/** Długość kroku przy pchaniu w metrach i jak wysoko idzie stopa. */
+const TREAD = { cycle: 1.05, lift: 0.1 };
+/** Pchanie i ciągnięcie: niska rzecz to ugięte kolana i pochylone plecy. `walked` to przebyta droga, `way` jej kierunek z przodu (z) i w bok (x), a `going` mówi, czy postać idzie. */
+export function hauling({ height, reach }: Haft, walked: number, way: readonly [number, number], going: number): Move {
+  const pull = Math.max(0, -way[1]) * going, high = Math.min(1.25, height), drop = Math.min(0.44, Math.max(0.06, (1.2 - high) * 0.52)) + pull * 0.05;
+  // Biodra cofają się przy ciągnięciu, a tułów pochyla się tylko tyle, żeby dłonie sięgnęły.
+  const lean = Math.min(1.25, Math.max(0.2, 0.3 + (1.2 - high) * 1.15)) - pull * 0.16, brace = -0.2 + pull * 0.32;
+  const foot = (side: -1 | 1): V3 => {
+    const t = (((walked / TREAD.cycle + (side > 0 ? 0.5 : 0)) % 1) + 1) % 1, half = TREAD.cycle / 4;
+    // Przez pół kroku stopa stoi na ziemi, a przez drugie pół wraca w powietrzu.
+    const along = t < 0.5 ? half - t * 4 * half : -half + eased((t - 0.5) * 2) * 2 * half, up = t < 0.5 ? 0 : Math.sin((t - 0.5) * 2 * Math.PI) * TREAD.lift;
+    const rest = side < 0 ? -0.2 : 0.16;
+    const z = brace + along * way[1] * going + rest * (1 - going);
+    // Odsunięta w tył stopa stoi na palcach, więc kostka jest wyżej.
+    return [side * 0.19 + along * way[0] * going, 0.16 + up * going + Math.sin(Math.min(1.2, Math.max(0, -z - 0.32) * 4)) * 0.17, z];
+  };
+  return {
+    grip: [-0.25, high, reach[0]], free: [0.25, high, reach[1]], lean, twist: Math.sin((walked / TREAD.cycle) * Math.PI * 2) * 0.05 * going,
+    feet: [foot(-1), foot(1)], drop, open: true, hand: 0, firm: true, sway: 0,
+  };
+}
 /** Ranny bez niczego w rękach przyciska dłoń do boku i trochę się pochyla. */
 export const SORE: Move = { grip: [-0.3, 0.84, 0.08], free: [0.1, 1.04, 0.17], lean: 0.16, twist: 0.06, hand: 0, firm: false, sway: 0 };
 /** Pień niesiony w objęciach. */
