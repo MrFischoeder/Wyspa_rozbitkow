@@ -175,6 +175,32 @@ function planOf(kind: WreckKind, depth: number, seed: number): Plan {
   return { boxes, treasure: at(0, 0.5, -15.8), slots: [at(1.4, 0.5, 5.4), at(-1.4, 0.5, -3.4), at(1.4, 0.5, 11.6), at(-1.4, 0.5, -6.8), at(1.4, 0.5, -11.4)], length: 44, width: 7 };
 }
 
+/** Do tej głębokości maszt albo komin zatopionego statku wystaje nad wodę. Głębsze wraki znaczy boja na łańcuchu. */
+export const SHALLOW = 13;
+/** Wrak opisany na mapie: co z niego sięga powierzchni, zależy od głębokości. */
+function markedPlan(kind: WreckKind, depth: number, seed: number): Plan {
+  const plan = planOf(kind, depth, seed);
+  if (kind === "submarine") return plan;
+  const { boxes } = plan, highest = boxes.filter(({ look }) => look === "mast").sort((a, b) => b.max.y - a.max.y)[0];
+  if (depth <= SHALLOW && highest && kind !== "plane") {
+    highest.max.y = Math.max(highest.max.y, depth + 3.2);
+    return plan;
+  }
+  const under = boxes.flatMap((one) => (one.max.y <= depth - 2.5 ? [one] : one.min.y < depth - 2.5 ? [{ ...one, max: { ...one.max, y: depth - 2.5 } }] : [])), [x, z] = highest ? [(highest.min.x + highest.max.x) / 2, (highest.min.z + highest.max.z) / 2] : [0, -1.48];
+  const top = Math.max(0, ...under.filter(({ min, max }) => min.x <= x && max.x >= x && min.z <= z && max.z >= z).map(({ max }) => max.y));
+  return { ...plan, boxes: [...under, { look: "mast", min: { x: x - 0.07, y: top, z: z - 0.07 }, max: { x: x + 0.07, y: depth, z: z + 0.07 } }] };
+}
+const middleOf = (width: number): Point => ({ x: 0, z: -9 - width / 2 });
+const sceneSeed = (seed: number, wreck: number) => seed + 90_001 + wreck * 6151;
+/** Co widać nad wrakiem na powierzchni i gdzie, licząc od punktu zero. Stoi dokładnie nad masztem, kominem albo łańcuchem wraku. */
+export function wreckMark(seed: number, wreck: number): Point & { kind: "mast" | "funnel" | "buoy"; size: number } {
+  const { kind, depth } = wreckAt(wreck), { boxes, width } = markedPlan(kind, depth, sceneSeed(seed, wreck)), center = middleOf(width);
+  const { min, max } = boxes.filter(({ look }) => look === "mast").sort((a, b) => b.max.y - a.max.y)[0]!, high = max.y > depth + 1;
+  return { x: center.x + (min.z + max.z) / 2, z: center.z - (min.x + max.x) / 2, kind: !high ? "buoy" : kind === "steamer" ? "funnel" : "mast", size: high && max.x - min.x < 0.4 ? 0.62 : 1 };
+}
+/** Środek wraku na mapie, gdy punkt zero jest w `spot`. */
+export const wreckMiddle = (spot: Point): Point => ({ x: spot.x, z: spot.z - 12.5 });
+
 /** Co leży w kolejnych wrakach. Skarb jest w najdalszym miejscu. */
 export const cargo: readonly { treasure: NodeKind; loot: readonly NodeKind[]; jellyfish: number; sharks: number; barracudas: number; morays: number }[] = [
   { treasure: "goldChest", loot: ["sailRoll", "barrel", "timber", "crate", "barrel"], jellyfish: 3, sharks: 0, barracudas: 0, morays: 1 },
@@ -215,10 +241,10 @@ function openSea(inner: number, depth: number) {
 
 /** `shore` to odległość od brzegu, z której na otwartym morzu wynika głębokość. */
 export function createUnderwater(seed: number, wreck: number, shore = -120): Underwater {
-  const inner = seed + 90_001 + wreck * 6151, rng = createRng(inner), rough = createNoise(inner + 1), wild = isOpenSea(wreck);
+  const inner = sceneSeed(seed, wreck), rng = createRng(inner), rough = createNoise(inner + 1), wild = isOpenSea(wreck);
   const depth = wild ? bedDepth(shore) : wreckAt(wreck).depth, found = wild ? openSea(inner, depth) : { floor: (["reef", "boulders", "forest"] as const)[wreck % 3]!, kind: wreckAt(wreck).kind, cargo: cargo[wreck]! };
-  const { kind, floor } = found, plan: Omit<Plan, "treasure"> & { treasure: Slot | null } = kind ? planOf(kind, depth, inner) : { boxes: [], treasure: null, slots: [], length: 0, width: 0 }, { length, width } = plan, ground = floors[floor];
-  const center: Point = { x: 0, z: -9 - width / 2 };
+  const { kind, floor } = found, plan: Omit<Plan, "treasure"> & { treasure: Slot | null } = kind ? (wild ? planOf : markedPlan)(kind, depth, inner) : { boxes: [], treasure: null, slots: [], length: 0, width: 0 }, { length, width } = plan, ground = floors[floor];
+  const center = middleOf(width);
   // Wrak leży burtą do łodzi: jego długość biegnie wzdłuż osi x.
   const place = ({ x, y, z }: Slot): Point3 => ({ x: center.x + z, y: y - depth, z: center.z - x });
   const boxes = plan.boxes.map(({ min, max, look }): Box => {

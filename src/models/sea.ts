@@ -130,16 +130,16 @@ export const createReefFish = (color: number): BufferGeometry => merge([
 
 /** Złamany maszt z resztką żagla, widoczny z daleka na morzu. */
 export const createMast = (): BufferGeometry => merge([
-  part(new CylinderGeometry(0.2, 0.34, 10, 6), palette.wreckWoodDark, { at: [0, 3.6, 0], rotate: [0, 0, 0.16] }),
-  part(new BoxGeometry(5, 0.22, 0.22), palette.wreckWood, { at: [-0.5, 5.6, 0], rotate: [0, 0, 0.3] }),
-  part(new BoxGeometry(2.3, 2.2, 0.06), palette.sail, { at: [-1.4, 4.1, 0.1], rotate: [0.1, 0, 0.3] }),
-  part(new BoxGeometry(1.2, 0.7, 0.05), palette.flag, { at: [-1.7, 8.1, 0], rotate: [0, 0, 0.1] }),
+  part(new CylinderGeometry(0.24, 0.38, 9.6, 6), palette.wreckWoodDark, { at: [0, 3.8, 0] }),
+  part(new BoxGeometry(5, 0.22, 0.22), palette.wreckWood, { at: [-0.3, 5.9, 0], rotate: [0, 0, 0.14] }),
+  part(new BoxGeometry(2.3, 2.2, 0.06), palette.sail, { at: [-1.5, 4.5, 0.14], rotate: [0.1, 0, 0.14] }),
+  part(new BoxGeometry(1.2, 0.7, 0.05), palette.flag, { at: [-0.75, 8.1, 0], rotate: [0, 0, 0.08] }),
 ]);
 export const createFunnel = (): BufferGeometry => merge([
-  part(new CylinderGeometry(1.15, 1.25, 6, 9), palette.rust, { at: [0, 1.6, 0], rotate: [0.12, 0, 0.14] }),
-  part(new CylinderGeometry(1.19, 1.2, 1, 9), palette.sail, { at: [-0.3, 3.2, 0.25], rotate: [0.12, 0, 0.14] }),
-  part(new CylinderGeometry(0.09, 0.09, 8, 5), palette.iron, { at: [2, 2.4, 0.4], rotate: [0, 0, -0.1] }),
-  part(new BoxGeometry(1.2, 0.7, 0.05), palette.flag, { at: [3, 6, 0.4], rotate: [0, 0, -0.1] }),
+  part(new CylinderGeometry(1.28, 1.32, 5, 9), palette.rust, { at: [0, 1.6, 0] }),
+  part(new CylinderGeometry(1.33, 1.34, 1, 9), palette.sail, { at: [0, 2.9, 0] }),
+  part(new CylinderGeometry(0.07, 0.07, 2.6, 5), palette.iron, { at: [0.9, 5, 0] }),
+  part(new BoxGeometry(1.2, 0.7, 0.05), palette.flag, { at: [0.3, 5.9, 0], rotate: [0, 0, 0.06] }),
 ]);
 export const createBuoy = (): BufferGeometry => merge([
   part(new CylinderGeometry(1.1, 0.8, 1.2, 9), palette.buoy, { at: [0, 0.3, 0] }),

@@ -4,14 +4,15 @@ import { isDiveSpot } from "./data/wrecks";
 import type { GameState, Position } from "./state";
 import { breathe, comeUp, takeTurn, type TurnResult } from "./turn";
 
-/** Skok pod wodę z tratwy albo wpław. `wreck` to wrak albo kwadrat dna. O odległość od wraku i brzegu dba świat. */
-export function dive(state: GameState, wreck: number): TurnResult {
+/** Skok pod wodę z tratwy albo wpław. `origin` to punkt zero wraku na mapie: dzięki niemu wrak leży pod wodą tam, gdzie widać go z góry. `wreck` to wrak albo kwadrat dna. O odległość od wraku i brzegu dba świat. */
+export function dive(state: GameState, wreck: number, origin?: Position): TurnResult {
   return takeTurn(state, { work: WORK.dive, underwater: state.swimming && !state.dive }, (turn) => {
     if (state.site !== null || (state.sailing === null && !state.swimming)) return "notAtSea";
     if (!isDiveSpot(wreck) || !state.position) return "notHere";
     if (weathers[state.weather].moveDamage > 0) return "roughSea";
-    turn.state.dive = { wreck, y: -DIVE.surface, breath: DIVE.lungs, from: { ...state.position } };
-    turn.state.position = { x: 0, z: 0 };
+    turn.state.dive = { wreck, y: -DIVE.surface, breath: DIVE.lungs, from: origin ? { x: origin.x, z: origin.z } : { ...state.position } };
+    // Tratwa staje na kotwicy w punkcie zero, a pływak nurkuje dokładnie tam, gdzie jest.
+    turn.state.position = origin && state.swimming ? { x: state.position.x - origin.x, z: state.position.z - origin.z } : { x: 0, z: 0 };
     turn.events.push({ type: "dived", wreck });
   });
 }

@@ -20,7 +20,7 @@ const looks: Record<Box["look"], { colors: [number, number]; along: number; up: 
 };
 
 /** Ściana wraku jako osobne deski albo blachy. */
-function planks({ min, max, look }: Box, rng: () => number): BufferGeometry[] {
+export function planks({ min, max, look }: Box, rng: () => number): BufferGeometry[] {
   const { colors, along, up } = looks[look], size = { x: max.x - min.x, y: max.y - min.y, z: max.z - min.z };
   // Pokład dzielimy wzdłuż wraku, a burty na długie, poziome pasy.
   const nx = Math.max(1, Math.round(size.x / along)), ny = Math.max(1, Math.round(size.y / up)), nz = look === "hull" || look === "steel" ? Math.max(1, Math.round(size.z / 4)) : 1, parts: BufferGeometry[] = [];

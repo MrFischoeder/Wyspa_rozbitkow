@@ -1,11 +1,12 @@
 import type { RaftTraits } from "../game/raftPlan";
 import { archipelago, isCoastal, islands, zoneCenter, zones, zoneUnder } from "../game/data/zones";
-import { wrecks, type WreckKind } from "../game/data/wrecks";
+import { wrecks } from "../game/data/wrecks";
 import { STORM } from "../game/data/balance";
 import { createRng } from "../game/rng";
 import type { Land } from "./field";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
+import { wreckMark } from "./underwater";
 import type { Walker } from "./walker";
 
 // Morze między wyspami: rafy, wraki i ruch łodzi. Czysta matematyka, bez Three.js.
@@ -16,8 +17,6 @@ export const DOCK = 16;
 export const SWIM_DIVE = -12;
 /** Z tylu metrów od wraku można zacząć nurkować. */
 export const DIVE_RANGE = 14;
-/** Co z wraku wystaje nad wodę. */
-const markers: Record<WreckKind, ItemKind> = { sailer: "mast", steamer: "funnel", submarine: "buoy", plane: "buoy", cutter: "mast", trawler: "mast", transport: "mast", warship: "buoy" };
 /** Tyle wody potrzebuje łódź. */
 const DRAFT = -7;
 /** Wolniejsze zetknięcie ze skałą to tylko otarcie, bez szkód. */
@@ -74,15 +73,16 @@ export function createOcean(land: Land): Ocean {
   }
   // Wraki leżą na głębokiej wodzie, z dala od skał, żeby dało się nad nimi stanąć.
   const deep = createRng(land.seed + 75), spots: Point[] = [];
-  for (const { island, kind } of wrecks) {
+  for (const { island } of wrecks) {
     const mine = centers.filter((o) => o.island === island);
     for (;;) {
       const o = mine[Math.floor(deep() * mine.length)]!, angle = deep() * Math.PI * 2, r = 290 + deep() * 120, p = { x: o.x + Math.cos(angle) * r, z: o.z + Math.sin(angle) * r };
       if (shoreAt(p.x, p.z) > -60 || centers[zoneUnder(p)]!.island !== island) continue;
       if (items.some((one) => one.radius > 0 && Math.hypot(one.x - p.x, one.z - p.z) < 20)) continue;
       if (spots.some((one) => Math.hypot(one.x - p.x, one.z - p.z) < 90)) continue;
+      const mark = wreckMark(land.seed, spots.length);
       spots.push(p);
-      add(markers[kind], p, 1, 0, 0, deep() * Math.PI * 2);
+      add(mark.kind, { x: p.x + mark.x, z: p.z + mark.z }, mark.size, 0, 0, deep() * Math.PI * 2);
       break;
     }
   }

@@ -18,7 +18,7 @@ import { archipelago } from "../game/data/zones";
 import { seaCenter } from "./ocean";
 import { smoothstep } from "./noise";
 import { palette } from "./palette";
-import { createLava, createPond, createWaterMaterial, MURKY, murkColor, waterColor } from "./water";
+import { createLava, createPond, createWaterMaterial, MURKY, murkColor, swellOf, waterColor } from "./water";
 
 // Cały archipelag naraz. Blisko gracza są dokładne kawałki terenu i pełne rośliny, a dalej uproszczone, sklejone w duże płyty.
 
@@ -32,6 +32,8 @@ const COARSE = 5;
 const ROUGH = { step: 10, from: 320 };
 /** Tyle kawałków ma bok dużej płyty. */
 const TILE = 12;
+/** Podział każdego bliskiego kawałka morza. Musi być wszędzie taki sam, bo inaczej fale rozchodzą się na stykach. */
+const SEA_CELLS = 16;
 /** Z daleka widać co trzecie drzewo, za to większe. */
 const THIN = 3, FULLER = 1.32;
 /** Od tylu metrów drzew na płycie ubywa, a na końcu zostaje ich podana część. Drobnych skał nie widać dalej niż `rocks`. */
@@ -93,11 +95,12 @@ export function createLandView(land: Land): LandView {
   const keyOf = (cx: number, cz: number) => (cx + 500) * 1000 + cz + 500;
   const tileOf = (cx: number, cz: number) => keyOf(Math.floor(cx / TILE), Math.floor(cz / TILE));
 
-  const geometryOf = (positions: number[], colors: number[], depths?: number[]) => {
+  const geometryOf = (positions: number[], colors: number[], depths?: number[], swells?: number[]) => {
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new BufferAttribute(new Float32Array(positions), 3));
     geometry.setAttribute("color", new BufferAttribute(new Float32Array(colors), 3));
     if (depths) geometry.setAttribute("depth", new BufferAttribute(new Float32Array(depths), 1));
+    if (swells) geometry.setAttribute("swell", new BufferAttribute(new Float32Array(swells), 1));
     geometry.computeVertexNormals();
     return geometry;
   };
@@ -133,7 +136,7 @@ export function createLandView(land: Land): LandView {
   /** Rozlewiska w głębi bagien. Woda przy plaży zostaje morska. */
   const isBog = (x: number, z: number) => bogs.some((o) => Math.hypot(o.x - x, o.z - z) < 480) && land.shoreAt(x, z) > 32 && land.blend(x, z).some(({ field, weight }) => field.biome === "swamp" && weight > 0.5);
   /** Kwadrat wody. Z daleka piany i dna nie widać, więc głębokość ma dolną granicę. */
-  const waterOf = (x0: number, z0: number, size: number, count: number, heightAt: (x: number, z: number) => number, shallowest: number, positions: number[], colors: number[], depths: number[]) => {
+  const waterOf = (x0: number, z0: number, size: number, count: number, heightAt: (x: number, z: number) => number, shallowest: number, positions: number[], colors: number[], depths: number[], swells?: number[]) => {
     const step = size / count, row = count + 1, grid = Array.from({ length: row * row }, (_, n) => -heightAt(x0 + (n % row) * step, z0 + Math.floor(n / row) * step));
     const put = (i: number, j: number) => {
       const depth = grid[j * row + i]!;
@@ -142,6 +145,8 @@ export function createLandView(land: Land): LandView {
       if (bog) murkColor(color, depth, smoothstep(0.24, 0.42, scum(x / 9, z / 9)) * 0.7); else waterColor(color, depth);
       colors.push(color.r, color.g, color.b);
       depths.push(Math.max(shallowest, depth) + (bog ? MURKY : 0));
+      // Siła fal zależy tylko od miejsca na mapie, a nie od kawałka, więc sąsiednie kawałki mają na wspólnym brzegu tę samą wysokość.
+      swells?.push(swellOf(-land.shapeAt(x, z)));
     };
     for (let j = 0; j < count; j++) for (let i = 0; i < count; i++) for (const [a, b] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]] as const) put(i + a, j + b);
   };
@@ -292,15 +297,17 @@ export function createLandView(land: Land): LandView {
     const { cx, cz } = chunk, x = cx * CHUNK, z = cz * CHUNK, close = new Group();
     if (chunk.ground) {
       const heights = land.heightsOf(cx, cz), positions: number[] = [], colors: number[] = [];
-      soilOf(cx, cz, 1, (i, j) => heights[j * (CHUNK_CELLS + 1) + i]!, 3, positions, colors);
+      // Głęboko pod wodą dno rysuje `seaFloorView.ts`, więc teren schodzi pod nie i nie zostawia nad nim uskoku.
+      const sunk = (h: number) => h - 45 * smoothstep(4.5, 7, -h);
+      soilOf(cx, cz, 1, (i, j) => sunk(heights[j * (CHUNK_CELLS + 1) + i]!), 3, positions, colors);
       const mesh = new Mesh(geometryOf(positions, colors), soil);
       mesh.receiveShadow = true;
       close.add(mesh);
     }
     if (chunk.water) {
-      const positions: number[] = [], colors: number[] = [], depths: number[] = [];
-      waterOf(x, z, CHUNK, chunk.ground ? 14 : 8, chunk.ground ? (a, b) => land.heightAt(Math.min(a, x + CHUNK - 1e-4), Math.min(b, z + CHUNK - 1e-4)) : land.shapeAt, -Infinity, positions, colors, depths);
-      const mesh = new Mesh(geometryOf(positions, colors, depths), shallows);
+      const positions: number[] = [], colors: number[] = [], depths: number[] = [], swells: number[] = [];
+      waterOf(x, z, CHUNK, SEA_CELLS, chunk.ground ? (a, b) => land.heightAt(Math.min(a, x + CHUNK - 1e-4), Math.min(b, z + CHUNK - 1e-4)) : land.shapeAt, -Infinity, positions, colors, depths, swells);
+      const mesh = new Mesh(geometryOf(positions, colors, depths, swells), shallows);
       mesh.receiveShadow = true;
       close.add(mesh);
     }

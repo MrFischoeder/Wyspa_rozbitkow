@@ -1,5 +1,4 @@
 import { wares } from "../src/game/data/market";
-import { DIVE } from "../src/game/data/balance";
 import { TRAPPING } from "../src/game/data/traps";
 import { VILLAGE_ZONE } from "../src/game/data/tribe";
 import { milestoneIds } from "../src/game/data/milestones";
@@ -1323,15 +1322,8 @@ test("wpław też można zanurkować i wypłynąć kawałek dalej", async ({ pag
   await expect(body).toHaveAttribute("data-dive", /^\d{5},/);
   await expect(page.locator("#fade")).not.toHaveClass("on");
   await expect(page.getByRole("heading", { name: "Dno morza" })).toBeVisible();
-  // Na wolnym komputerze jedna klatka może zanieść nurka głębiej, a stamtąd nie ma skrótu na powierzchnię.
-  // Nurek może jeszcze opadać, więc głębokość i przycisk sprawdza się razem, aż będą z tej samej chwili.
-  await expect(async () => {
-    // Głębokość jest zaokrąglona do 10 cm, więc na samej granicy przycisk może być albo nie.
-    const over = (await depth(page)) + DIVE.boarding;
-    if (Math.abs(over) < 0.09) return;
-    if (over > 0) await expect(action).toContainText("Wynurz się", { timeout: 500 });
-    else await expect(action).toBeHidden({ timeout: 500 });
-  }).toPass({ timeout: 15_000 });
+  // Tuż pod powierzchnią nie ma żadnego przycisku: pływak wynurza się sam.
+  await expect(action).toBeHidden();
   await expect(page.locator("#notice")).not.toContainText("tratwa");
   await expect(page.locator("#debug")).toContainText("trójkątów", { timeout: 60_000 });
   const [triangles, calls] = (await page.locator("#debug").innerText()).match(/(\d+) trójkątów\n(\d+) draw/)!.slice(1).map(Number);

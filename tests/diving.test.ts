@@ -24,6 +24,13 @@ const aboard = (changes: Partial<GameState> = {}) => game({ sailing: 0, position
 const deep = (changes: Partial<GameState> = {}, y = -6, breath = DIVE.lungs) => aboard({ position: { x: 0, z: 0 }, dive: { wreck: 0, y, breath, from: FROM }, ...changes });
 
 describe("zasady nurkowania", () => {
+  it("pływak zanurza się przy wraku dokładnie tam, gdzie jest, a wrak leży tam, gdzie widać go z góry", () => {
+    const spot = { x: 310, z: 90 }, down = dive(game({ swimming: true, position: { x: 304, z: 82 } }), 0, spot).state;
+    expect(down.dive!.from).toEqual(spot);
+    expect(down.position).toEqual({ x: -6, z: -8 });
+    // Tratwa staje na kotwicy nad burtą wraku.
+    expect(dive(aboard(), 0, spot).state).toMatchObject({ position: { x: 0, z: 0 }, dive: { from: spot } });
+  });
   it("skacze się z łodzi, a po powrocie łódź stoi tam, gdzie stała", () => {
     const down = dive(aboard(), 2);
     expect(down.state).toMatchObject({ sailing: 0, dive: { wreck: 2, breath: DIVE.lungs, from: FROM } });

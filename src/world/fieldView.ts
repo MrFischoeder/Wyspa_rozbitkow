@@ -47,7 +47,7 @@ import { merge, part } from "../models/mesh";
 import { LIGHT } from "../game/data/balance";
 import { palette } from "./palette";
 import type { Voyage } from "./ocean";
-import { createSeaFloorView } from "./seaFloorView";
+import { createSeaFloorView, type SeaFloorView } from "./seaFloorView";
 import { createDiveMesh, type DiveMesh } from "./diveMesh";
 import { createSky } from "./sky";
 import { LEVEL, type Underwater } from "./underwater";
@@ -62,7 +62,7 @@ import { createVolcanoView } from "./volcanoView";
 import type { VolcanoPhase } from "../game/eruption";
 import type { Rock } from "./fallout";
 import { createCanoe } from "../models/defences";
-import { waterRough, waterTime, createSpray, waveAt, type Spray } from "./water";
+import { waterEye, waterRough, waterTime, createSpray, waveAt, type Spray } from "./water";
 import { createCrateView } from "./crateView";
 import { createLooseView } from "./looseView";
 import { createRain, lightning, looks } from "./weatherView";
@@ -195,6 +195,8 @@ export interface FieldView {
   /** Zamienia wychylenie joysticka na kierunek na mapie. */
   toWorld(x: number, y: number): Point;
   setTarget(item: FieldItem | null): void;
+  /** Wraki w morzu: dołki w dnie i kadłub widoczny przez wodę. */
+  sunken: Pick<SeaFloorView, "wrecks" | "sink">;
   /** Postać pracuje zwrócona do miejsca: rąbie albo robi coś rękami. Null kończy pracę. */
   /** Z `cage` postać wyciąga na linie klatkę z wody, przez `seconds` sekund. */
   setWork(work: { at: Point; job: Job | null; cage?: { look: TrapLook; turn: number; seconds: number } | null } | null, player?: Point): void;
@@ -752,6 +754,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       // Śpiący w łóżku jest na nim, a nie tam, gdzie stał przed chwilą.
       const player = asleep && berth ? { x: berth.x, z: berth.z, ...(berth.level && { level: berth.level }), ...(awake.y !== undefined && { y: awake.y }) } : awake;
       if (!reducedMotion()) waterTime.value = now;
+      waterEye.value.set(player.x, player.z);
       // Pierwsza godzina i cofnięcie zegara przychodzą od razu. O północy zegar wraca do zera.
       shown = minute < shown + 0.5 || reducedMotion() ? minute : shown + (minute - shown) * Math.min(1, dt * 2.2);
       daylightAt(shown, today, light);
@@ -1227,6 +1230,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       halo.rotation.y = item.turn;
       scene.add(halo);
     },
+    sunken: seaFloor,
     setTarget(item) {
       marker.visible = item !== null;
       if (!item) return;

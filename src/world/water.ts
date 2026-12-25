@@ -1,15 +1,20 @@
-import { BufferAttribute, BufferGeometry, CircleGeometry, Color, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry } from "three";
+import { BufferAttribute, BufferGeometry, CircleGeometry, Color, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Vector2 } from "three";
 import { POND } from "./field";
 import { lerp, smoothstep } from "./noise";
 import { palette } from "./palette";
 
 /** Wspólny zegar wody dla wszystkich shaderów i wzburzenie morza od 0 do 1. */
 export const waterTime = { value: 0 }, waterRough = { value: 0 };
+/** Miejsce gracza. Fale widać tylko wokół niego, a dalej morze jest płaskie, więc rzadsza siatka nie rozchodzi się na stykach. */
+export const waterEye = { value: new Vector2() };
+const CALM = { from: 60, to: 105 };
+/** Siła fal na tej głębokości: 0 przy brzegu, 1 na otwartym morzu. */
+export const swellOf = (depth: number) => smoothstep(1, 3, depth);
 
 /** Wysokość fal: przy brzegu małe, na otwartym morzu wyraźne. */
 const SWELL = { shore: 0.07, open: 0.22, /** O tyle rosną fale podczas burzy. */ stormShore: 0.1, storm: 0.75 };
 /** Poziom wody pod łodzią, ten sam wzór co w shaderze. Przy brzegu fale są mniejsze, więc na płyciźnie trzeba podać głębokość. */
-export const waveAt = (x: number, z: number, time: number, depth = 9) => (Math.sin(x * 0.16 + time * 0.9) + Math.sin(z * 0.2 + x * 0.06 - time * 0.7)) * lerp(SWELL.shore + SWELL.stormShore * waterRough.value, SWELL.open + SWELL.storm * waterRough.value, smoothstep(1, 3, depth));
+export const waveAt = (x: number, z: number, time: number, depth = 9) => (Math.sin(x * 0.16 + time * 0.9) + Math.sin(z * 0.2 + x * 0.06 - time * 0.7)) * lerp(SWELL.shore + SWELL.stormShore * waterRough.value, SWELL.open + SWELL.storm * waterRough.value, swellOf(depth));
 
 const deep = new Color(palette.seaDeep), mid = new Color(palette.seaMid), shallow = new Color(palette.seaShallow);
 /** Im głębiej, tym woda jest ciemniejsza. */
@@ -23,19 +28,23 @@ export const murkColor = (color: Color, depth: number, cover: number) => color.c
 
 /** Ile zasłania woda widziana z góry: na płyciźnie i na głębi. */
 const CLEAR = { shallow: "0.36", deep: "0.7" };
-/** Falująca woda z pianą przy brzegu. Siatka musi mieć atrybut `depth`. Z daleka wystarczy nieprzezroczysta. */
+/**
+ * Falująca woda z pianą przy brzegu. Siatka musi mieć atrybut `depth`. Z daleka wystarczy nieprzezroczysta i płaska.
+ * Atrybut `swell` to siła fal w tym miejscu (`swellOf`): musi być taki sam u sąsiadów, bo inaczej między kawałkami morza robią się szpary.
+ */
 export function createWaterMaterial(transparent: boolean): MeshLambertMaterial {
   const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = waterTime;
     shader.uniforms.uRough = waterRough;
-    shader.vertexShader = `uniform float uTime; uniform float uRough; attribute float depth; varying float vDepth; varying float vMurk;\n${shader.vertexShader}`.replace(
+    shader.uniforms.uEye = waterEye;
+    shader.vertexShader = `uniform float uTime; uniform float uRough; attribute float depth; varying float vDepth; varying float vMurk;\n${transparent ? "uniform vec2 uEye; attribute float swell;\n" : ""}${shader.vertexShader}`.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
       vMurk = smoothstep(40.0, 60.0, depth);
       float real = depth > 50.0 ? depth - 100.0 : depth;
       vDepth = real;
-      transformed.y += (sin(position.x * 0.16 + uTime * 0.9) + sin(position.z * 0.2 + position.x * 0.06 - uTime * 0.7)) * mix(${SWELL.shore} + ${SWELL.stormShore} * uRough, ${SWELL.open} + ${SWELL.storm} * uRough, smoothstep(1.0, 3.0, real));`,
+      ${transparent ? `transformed.y += (sin(position.x * 0.16 + uTime * 0.9) + sin(position.z * 0.2 + position.x * 0.06 - uTime * 0.7)) * mix(${SWELL.shore} + ${SWELL.stormShore} * uRough, ${SWELL.open} + ${SWELL.storm} * uRough, swell) * (1.0 - smoothstep(${CALM.from}.0, ${CALM.to}.0, distance(position.xz, uEye)));` : ""}`,
     );
     shader.fragmentShader = `uniform float uTime; varying float vDepth; varying float vMurk;\n${shader.fragmentShader}`.replace(
       "#include <color_fragment>",

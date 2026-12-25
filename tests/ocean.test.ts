@@ -5,6 +5,8 @@ import { raftBlocks, shoreProblem } from "../src/world/shore";
 import { isCoastal, islands, zoneCenter, zones, zoneUnder } from "../src/game/data/zones";
 import type { Point } from "../src/world/hex";
 import { besideBoat, createOcean, DOCK, launchPoint, nearestShore, seaCenter, seaward, steer, type Ocean, type Voyage } from "../src/world/ocean";
+import { wrecks } from "../src/game/data/wrecks";
+import { createUnderwater, SHALLOW, wreckMark } from "../src/world/underwater";
 import { worldOf } from "./world";
 
 const coasts = zones.map((_, id) => id).filter(isCoastal);
@@ -165,5 +167,18 @@ describe("sterowanie", () => {
       expect(next, id).toBe(path.length);
       expect(hits, id).toBeLessThan(3);
     }
+  });
+  it("nad płytkim wrakiem stoi maszt albo komin, który sięga kadłuba, a nad głębokim boja na łańcuchu", () => {
+    wrecks.forEach(({ kind, depth }, id) => {
+      const mark = wreckMark(7, id), spot = ocean.wrecks[id]!, { boxes } = createUnderwater(7, id);
+      expect(mark.kind === "buoy", `${id}`).toBe(depth > SHALLOW || kind === "plane");
+      expect(ocean.items.some((o) => o.kind === mark.kind && Math.hypot(o.x - spot.x - mark.x, o.z - spot.z - mark.z) < 1e-6), `${id}`).toBe(true);
+      // Pod znakiem jest ciąg brył od powierzchni aż do kadłuba.
+      const under = boxes.filter(({ min, max }) => min.x - 0.01 <= mark.x && max.x + 0.01 >= mark.x && min.z - 0.01 <= mark.z && max.z + 0.01 >= mark.z);
+      expect(under.length, `${id}`).toBeGreaterThan(1);
+      let top = Math.max(...under.map(({ max }) => max.y));
+      expect(top).toBeGreaterThan(mark.kind === "buoy" ? -0.2 : 3);
+      for (const { min, max } of [...under].sort((a, b) => b.max.y - a.max.y)) { expect(max.y, `${id}`).toBeGreaterThan(top - 0.01); top = min.y; if (max.y < -1.5) break; }
+    });
   });
 });

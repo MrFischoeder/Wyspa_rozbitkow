@@ -4,7 +4,10 @@ import type { Land } from "./field";
 import type { Point } from "./hex";
 import { smoothstep } from "./noise";
 import { palette } from "./palette";
-import { floorAt } from "./underwater";
+import { createRng } from "../game/rng";
+import { merge } from "../models/mesh";
+import { planks } from "./diveMesh";
+import { floorAt, type Underwater } from "./underwater";
 
 // Dno widziane z góry przez wodę: piasek, rafa, wodorosty i ławice przy graczu. Dalej woda i tak jest nieprzejrzysta.
 
@@ -17,6 +20,10 @@ const chance = (a: number, b: number, salt: number) => { const v = Math.sin(a * 
 export interface SeaFloorView {
   object: Group;
   update(player: Point, time: number, still: boolean): void;
+  /** Gdzie leżą wraki: dno pod nimi jest dokładnie tak głęboko, jak przy nurkowaniu. */
+  wrecks(places: readonly (Point & { depth: number })[]): void;
+  /** Pokazuje pod wodą wrak, nad którym jest gracz, albo żaden. `spot` to jego punkt zero na mapie. */
+  sink(wreck: { sea: Underwater; spot: Point } | null): void;
 }
 
 export function createSeaFloorView(land: Pick<Land, "heightAt" | "shoreAt">): SeaFloorView {
@@ -47,16 +54,20 @@ export function createSeaFloorView(land: Pick<Land, "heightAt" | "shoreAt">): Se
   // Rośliny nie wystają z wody, choćby rosły na płyciźnie.
   const tall = props.map((geometry) => { geometry.computeBoundingBox(); return geometry.boundingBox!.max.y; });
   const helper = new Object3D(), turn = new Matrix3(), spot = new Vector3(), sand = new Color(palette.sand), dark = new Color(palette.seabed), blue = new Color(palette.seaDeep), color = new Color();
+  let hollows: readonly (Point & { depth: number })[] = [], sunken: Mesh | null = null;
+  const bedAt = (x: number, z: number) => hollows.reduce((y, one) => { const near = 1 - smoothstep(26, 54, Math.hypot(one.x - x, one.z - z)); return near > 0 ? y * (1 - near) - one.depth * near : y; }, floorAt(land, x, z));
+  /** Im głębiej, tym bardziej niebiesko. */
+  const gloom = (y: number) => 0.12 * smoothstep(0.6, 3, -y) + 0.52 * smoothstep(3, 18, -y);
   let middle: Point | null = null, schools: { x: number; y: number; z: number; phase: number }[] = [];
   const lay = (player: Point) => {
     // Węzły leżą zawsze w tych samych miejscach mapy, więc przy przesuwaniu dno nie faluje.
     const at = { x: Math.round(player.x / STEP) * STEP, z: Math.round(player.z / STEP) * STEP };
     middle = { ...player };
     for (let i = 0; i < points.count; i++) {
-      const x = flat[i * 3]! + at.x, z = flat[i * 3 + 2]! + at.z, y = floorAt(land, x, z), rough = y < -4 ? (chance(x, z, 1) - 0.5) * 1.1 : 0;
+      const x = flat[i * 3]! + at.x, z = flat[i * 3 + 2]! + at.z, y = bedAt(x, z), rough = y < -4 ? (chance(x, z, 1) - 0.5) * 1.1 : 0;
       points.setXYZ(i, x, y + rough, z);
       // Im głębiej, tym mniej światła: dno robi się niebieskie i ciemne.
-      color.copy(sand).lerp(dark, 0.3 + chance(Math.floor(x / 22), Math.floor(z / 22), 2) * 0.7).multiplyScalar(0.9 + chance(x, z, 3) * 0.16).lerp(blue, 0.12 * smoothstep(0.6, 3, -y) + 0.52 * smoothstep(3, 18, -y)).toArray(colors.array, i * 3);
+      color.copy(sand).lerp(dark, 0.3 + chance(Math.floor(x / 22), Math.floor(z / 22), 2) * 0.7).multiplyScalar(0.9 + chance(x, z, 3) * 0.16).lerp(blue, gloom(y)).toArray(colors.array, i * 3);
     }
     points.needsUpdate = colors.needsUpdate = true;
     plane.computeVertexNormals();
@@ -64,8 +75,9 @@ export function createSeaFloorView(land: Pick<Land, "heightAt" | "shoreAt">): Se
     const cx = Math.round(player.x / PATCH), cz = Math.round(player.z / PATCH);
     schools = [];
     for (let i = cx - AROUND; i <= cx + AROUND; i++) for (let j = cz - AROUND; j <= cz + AROUND; j++) {
-      const x = (i + chance(i, j, 4) - 0.5) * PATCH, z = (j + chance(i, j, 5) - 0.5) * PATCH, y = floorAt(land, x, z), roll = chance(i, j, 6);
-      if (y > -2.4) continue;
+      const x = (i + chance(i, j, 4) - 0.5) * PATCH, z = (j + chance(i, j, 5) - 0.5) * PATCH, y = bedAt(x, z), roll = chance(i, j, 6);
+      // Przez pokład wraku nic nie rośnie.
+      if (y > -2.4 || hollows.some((one) => Math.abs(one.x - x) < 24 && Math.abs(one.z - z) < 7)) continue;
       // Rafa rośnie kępami, a między nimi jest goły piasek.
       const lush = chance(Math.floor(i / 4), Math.floor(j / 4), 7), kind = roll > 0.35 + lush * 0.6 ? -1 : roll < 0.13 ? 0 : lush > 0.55 ? (roll < 0.5 ? 1 : 2) : 3;
       if (kind >= 0) {
@@ -90,6 +102,16 @@ export function createSeaFloorView(land: Pick<Land, "heightAt" | "shoreAt">): Se
   };
   return {
     object,
+    wrecks(places) { hollows = places; middle = null; },
+    sink(wreck) {
+      if (sunken) { object.remove(sunken); sunken.geometry.dispose(); sunken = null; }
+      if (!wreck) return;
+      const rng = createRng(wreck.sea.seed + 5 + wreck.sea.wreck), geometry = merge(wreck.sea.boxes.flatMap((box) => planks(box, rng))), at = geometry.getAttribute("position"), tone = geometry.getAttribute("color");
+      for (let i = 0; i < at.count; i++) { color.fromBufferAttribute(tone, i).lerp(blue, gloom(at.getY(i))); tone.setXYZ(i, color.r, color.g, color.b); }
+      sunken = new Mesh(geometry, solid);
+      sunken.position.set(wreck.spot.x, 0, wreck.spot.z);
+      object.add(sunken);
+    },
     update(player, time, still) {
       object.visible = land.shoreAt(player.x, player.z) < INLAND;
       if (!object.visible) return;
