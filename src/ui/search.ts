@@ -39,6 +39,7 @@ export const topics: readonly { words: string; recipes: readonly RecipeId[] }[] 
   { words: "prąd elektryka elektryczność energia", recipes: ["electrics", "solar", "lamp", "pump", "compressor", "wire", "cable", "radio"] },
   { words: "ratunek pomoc maszt sygnał", recipes: ["tower", "radio", "solar", "electrics"] },
   { words: "paliwo benzyna silnik motor", recipes: ["refinery", "fuel", "canister", "engine", "metalBarrel"] },
+  { words: "bukłak manierka worek naczynie naczynia zbiornik butelka tykwa woda", recipes: ["waterskin", "sealedSkin", "pot", "bucket"] },
   { words: "nurkowanie pływanie", recipes: ["snorkel", "fins", "hideFins", "speargun", "harpoon", "rawRubber", "rubber"] },
   { words: "guma gumowy kauczuk lateks wulkanizacja uszczelka", recipes: ["rawRubber", "rubber", "fins", "hideFins", "snorkel", "wire", "cable"] },
   { words: "mapa nawigacja kierunek", recipes: ["map", "compass"] },

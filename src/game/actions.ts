@@ -15,7 +15,7 @@ import { takeHint, takeKey } from "./locks";
 import { knows } from "./milestones";
 import { DARK, DIVE, HEARTH, JUMP, DRINK_THIRST, LIGHT, PADDLE, WORK, STAMINA } from "./data/balance";
 import { WELLS } from "./data/crops";
-import { BOTTLED, CUPS, waters } from "./data/liquids";
+import { BOTTLED, CUPS, husks, waters } from "./data/liquids";
 import { isTrap, traps } from "./data/traps";
 import { hazards, type HazardKind } from "./data/hazards";
 import { shooters } from "./data/ranged";
@@ -316,7 +316,8 @@ export function consume(state: GameState, itemId: ItemId, apart?: number): TurnR
     if (items[itemId].poisons) fallIll(turn, "poison");
     if (items[itemId].hearty) turn.state.hearty = Math.max(turn.state.hearty ?? 0, items[itemId].hearty);
     // Skorupa zostaje jako kubek, o ile jest na nią miejsce.
-    if (itemId === "coconut" && countItem(turn.state, "coconutCup") < CUPS) addItem(turn, "coconutCup", 1);
+    const husk = husks[itemId];
+    if (husk && countItem(turn.state, husk) < CUPS) addItem(turn, husk, 1);
     turn.state.stats.foodEaten++;
     turn.events.push({ type: "consumed", itemId });
   });

@@ -443,6 +443,8 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   }
   const divers = DIVERS.includes(zone) ? wrecked.find(({ kind }) => isStranded(kind)) : undefined;
   if (divers) beside(createRng(field.seed * 109 + 3), divers.kind, divers.at, "wreckCompressor", 0.45);
+  // Tykwy płożą się po ziemi w dżungli.
+  if (field.biome === "jungle") late("gourdVine", GOURDS, 40, 0, 1, (p) => shore(p) > 14 && dry(p) && far(p, field.start, 10));
   for (const o of cleared) { o.kind = "hull"; o.radius = 0; }
   // Ładunek statków leży w ich wnętrzu. Przenosi się dopiero na końcu, więc numery i miejsca reszty się nie zmieniają.
   for (const { kind, at } of wrecked) if (isBeached(kind)) {
@@ -463,6 +465,8 @@ const BOUNTY = {
   open: [["fiberPlant", 26, 12], ["boulder", 12, 20]],
   lush: [["fiberPlant", 22, 14], ["boulder", 14, 20]],
 } as const satisfies { start: number; vines: number; open: readonly (readonly [NodeKind, number, number])[]; lush: readonly (readonly [NodeKind, number, number])[] };
+/** Ile pędów z tykwami rośnie na heksie dżungli. */
+const GOURDS = 4;
 /** Ile kauczukowców rośnie na heksie. */
 const RUBBER: Partial<Record<BiomeId, number>> = { jungle: 12, swamp: 4 };
 /** Ile razy na plaży leżą deski wyrzucone przez morze (po jednej albo dwie). */
@@ -520,7 +524,7 @@ const kinds: readonly ItemKind[] = [
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
   "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fallenFrond", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes", "station", "seismograph", "stationLog", "village", "villageFire", "treeSnake", "fallenObsidian", "agavePlant", "aloePlant", "guacoPlant", "firstAidBox", "compassCase", "mapCase", "oldSack", "vestCase", "armourStand", "washedPlank", "rubberTree",
   "redBerryBush", "wolfBerryBush", "mintPatch", "plantainPatch", "boleteRing", "amanitaRing", "bulrush", "lilyPads", "sewingBox",
-  "tornPlate", "hangingWire", "cratePlate", "crateDoor", "seaCrate", "crateWall", "wreckCompressor",
+  "tornPlate", "hangingWire", "cratePlate", "crateDoor", "seaCrate", "crateWall", "wreckCompressor", "gourdVine",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

@@ -4,7 +4,7 @@ import type { ItemId } from "./items";
 import type { FoundBox, StoreKind } from "./stores";
 
 /** Rzeczy na mapie, które można zabrać. */
-export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "copal" | "deadTree" | "giantMushroom" | "obsidianRock" | "fallenObsidian" | "oreVein" | "glowcap" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
+export type NodeKind = "gourdVine" | "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "copal" | "deadTree" | "giantMushroom" | "obsidianRock" | "fallenObsidian" | "oreVein" | "glowcap" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
   // Tylko we wnętrzach.
   | "sailRoll" | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker" | "motor" | "batteryBox" | "cableDrum" | "ironKey" | "captainKey" | "nest" | "oilSeep" | "washedCan" | "fuelDrum"
   // Fabuła: strony dziennika i sejf z Sercem Góry.
@@ -102,6 +102,7 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   redBerryBush: { name: "Czerwone jagody", action: "Zbierz", work: 12, effort: "light", gives: ["redBerries"], min: 2, max: 4, regrowDays: 18 },
   wolfBerryBush: { name: "Wilcze jagody", action: "Zbierz", work: 12, effort: "light", gives: ["darkBerries"], min: 2, max: 3, regrowDays: 7 },
   mintPatch: { name: "Mięta", action: "Zerwij", work: 8, effort: "light", gives: ["mint"], min: 2, max: 4, regrowDays: 5 },
+  gourdVine: { name: "Tykwy", action: "Zbierz", work: 12, effort: "light", gives: ["gourd"], min: 1, max: 2, regrowDays: 28 },
   plantainPatch: { name: "Babka", action: "Zerwij", work: 8, effort: "light", gives: ["plantain"], min: 2, max: 4, regrowDays: 5 },
   boleteRing: { name: "Brązowe grzyby", action: "Zbierz", work: 8, effort: "light", gives: ["bolete"], min: 1, max: 3, regrowDays: 14 },
   amanitaRing: { name: "Czerwone grzyby", action: "Zbierz", work: 8, effort: "light", gives: ["amanita"], min: 1, max: 2, regrowDays: 7 },

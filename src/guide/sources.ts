@@ -56,7 +56,7 @@ export function sourcesOf(id: ItemId, atlas: Atlas): Source[] {
     const homes = Object.entries(traps[trap].preys).filter(([, list]) => list.some((prey) => preys[prey].gives.some((one) => one.id === id))).map(([biome]) => biomes[biome as BiomeId].name.toLowerCase());
     return homes.length ? [{ text: `Pułapka: ${buildings[trap].name.toLowerCase()}`, where: traps[trap].sea ? "płytka woda przy brzegu" : homes.join(", ") }] : [];
   });
-  const left = id === "coconutCup" ? [{ text: "Zostaje po zjedzonym kokosie", where: "w plecaku" }] : id === "oldHide" ? [{ text: "Surowa skóra po jednej nocy", where: "w plecaku i skrzyniach" }] : id === "hide" ? [{ text: "Oczyszczona skóra po dwóch suchych dniach na stojaku", where: "w obozie" }] : id === "canister" ? [{ text: "Zostaje po zużytym paliwie", where: "w plecaku" }] : [];
+  const left = id === "coconutCup" ? [{ text: "Zostaje po zjedzonym kokosie", where: "w plecaku" }] : id === "gourdFlask" ? [{ text: "Zostaje po zjedzonej tykwie", where: "w plecaku" }] : id === "oldHide" ? [{ text: "Surowa skóra po jednej nocy", where: "w plecaku i skrzyniach" }] : id === "hide" ? [{ text: "Oczyszczona skóra po dwóch suchych dniach na stojaku", where: "w obozie" }] : id === "canister" ? [{ text: "Zostaje po zużytym paliwie", where: "w plecaku" }] : [];
   const ware = wares.find((one) => one.id === id), sold = ware ? [{ text: `Osada tubylców: ${ware.price} monet za ${ware.count} szt.`, where: "Wyspa Ognia" }] : [];
   return [...from, ...beasts, ...cut, ...grown, ...trapped, ...sold, ...left];
 }

@@ -1,7 +1,7 @@
 import type { NodeKind } from "./nodes";
 
 export type ItemId =
-  | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "skewers" | "meat" | "roastMeat" | "cannedFood" | "medkit" | "aloe" | "guaco" | "redBerries" | "darkBerries" | "mint" | "plantain" | "bolete" | "amanita" | "herbBandage" | "mintTea" | "toadDrops" | "strongBrew" | "nightSalve" | "elixir" | "bandage" | "poultice" | "salve" | "antidote" | "pills" | "balm"
+  | "gourd" | "gourdFlask" | "waterskin" | "sealedSkin" | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "skewers" | "meat" | "roastMeat" | "cannedFood" | "medkit" | "aloe" | "guaco" | "redBerries" | "darkBerries" | "mint" | "plantain" | "bolete" | "amanita" | "herbBandage" | "mintTea" | "toadDrops" | "strongBrew" | "nightSalve" | "elixir" | "bandage" | "poultice" | "salve" | "antidote" | "pills" | "balm"
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
   | "crude" | "trunk" | "sledge" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "obsidianBlade" | "bamboo" | "reed" | "bark" | "resin" | "latex" | "rawRubber" | "rubber" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
   | "axe" | "hammer" | "woodShield" | "fishingRod" | "castNet" | "knife" | "torch" | "lighter" | "matches" | "fireSteel" | "tinder" | "shellBlade" | "sharpStick" | "shavings" | "spear" | "stickSpear" | "bambooSpear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
@@ -59,6 +59,7 @@ export interface Item {
 }
 
 export const items: Record<ItemId, Item> = {
+  gourd: { name: "Tykwa", icon: "🧃", category: "food", stack: 6, restores: { hunger: 14, thirst: 4 }, purpose: "Długo się nie psuje, a po zjedzeniu zostaje z niej naczynie na wodę." },
   coconut: { name: "Kokos", icon: "🥥", category: "food", stack: 8, restores: { hunger: 25, thirst: 10 } },
   fish: { name: "Ryba", icon: "🐟", category: "food", stack: 6, restores: { hunger: 35 }, spoils: true },
   lobster: { name: "Homar", icon: "🦞", category: "food", stack: 4, restores: { hunger: 20 }, spoils: true, purpose: "Upiecz go na ognisku." },
@@ -225,6 +226,9 @@ export const items: Record<ItemId, Item> = {
   pot: { name: "Naczynie gliniane", icon: "🏺", category: "tool", stack: 4, purpose: "Pijąc ze zbiornika, nabierasz do niego 2 porcje surowej wody na drogę." },
   bottle: { name: "Butelka", icon: "🍾", category: "tool", stack: 4, purpose: "Mieści 2 porcje wody. Leży w skrzyniach, walizkach i beczkach, zwykle z wodą w środku." },
   coconutCup: { name: "Pusty kokos", icon: "🧉", category: "tool", stack: 6, purpose: "Mieści 1 porcję wody. Zostaje po zjedzonym kokosie." },
+  gourdFlask: { name: "Naczynie z tykwy", icon: "🧃", category: "tool", stack: 4, purpose: "Mieści 3 porcje wody. Zostaje po zjedzonej tykwie." },
+  waterskin: { name: "Skórzany worek na wodę", icon: "🚰", category: "tool", stack: 2, purpose: "Mieści 3 porcje wody. Szwy trochę puszczają: wysmaruj je żywicą, a zmieści 6." },
+  sealedSkin: { name: "Uszczelniony worek na wodę", icon: "🚰", category: "tool", stack: 2, purpose: "Mieści 6 porcji wody, najwięcej ze wszystkich naczyń." },
   bucket: { name: "Wiadro", icon: "🪣", category: "tool", stack: 2, purpose: "Mieści 5 porcji wody." },
   canister: { name: "Pusty kanister", icon: "🧴", category: "tool", stack: 4, purpose: "Mieści 4 porcje wody, a rafineria naleje do niego paliwo." },
   barkArmor: { name: "Pancerz z kory", icon: "🦺", category: "tool", stack: 1, guard: { slot: "body", blocks: 12, wear: 9 } },

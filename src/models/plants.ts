@@ -417,6 +417,24 @@ export function createPlantain({ seed }: { seed: number }): BufferGeometry {
   return merge([...leaves, ...spikes.flat()]);
 }
 
+/** Płożący się pęd z dużymi liśćmi i trzema tykwami w kształcie butelek. */
+export function createGourdVine({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed), stem = (i: number) => ({ x: Math.sin(i * 0.9) * 0.45, z: (i - 4) * 0.24 });
+  const runner = Array.from({ length: 8 }, (_, i) => { const a = stem(i), b = stem(i + 1); return part(new CylinderGeometry(0.018, 0.022, Math.hypot(b.x - a.x, b.z - a.z), 4), palette.jungleLeaf, { at: [(a.x + b.x) / 2, 0.05, (a.z + b.z) / 2], rotate: [Math.PI / 2, 0, -Math.atan2(b.x - a.x, b.z - a.z)] }); });
+  const leaves = Array.from({ length: 9 }, (_, i) => { const at = stem(i), side = i % 2 ? 1 : -1, wide = 0.2 + rng() * 0.07; return part(new CylinderGeometry(wide, 0.03, 0.05, 6), i % 3 ? palette.bigLeaf : palette.jungleLeafLight, { at: [at.x + side * (0.14 + rng() * 0.1), 0.13 + rng() * 0.1, at.z], rotate: [0.25 * side, rng() * 3, 0.3 * side] }); });
+  const gourds = [[1, 1, 1], [4, -1, 0.85], [7, 1, 0.92]].flatMap(([i, side, size]) => { const at = stem(i!), x = at.x + side! * 0.42, turn = side! * 0.9 + rng(); return gourdAt(x, 0.15 * size!, at.z, turn, size!); });
+  return merge([...runner, ...leaves, ...gourds]);
+}
+/** Tykwa leżąca na boku: duży brzusiec, szyjka i ogonek. */
+export function gourdAt(x: number, y: number, z: number, turn: number, size: number): BufferGeometry[] {
+  const along = (d: number) => [x + Math.sin(turn) * d * size, y, z + Math.cos(turn) * d * size] as const;
+  return [
+    part(new IcosahedronGeometry(0.17 * size, 1), palette.thatch, { at: [...along(0)], scale: [1, 0.95, 1] }),
+    part(new IcosahedronGeometry(0.1 * size, 1), palette.hat, { at: [...along(0.2)], scale: [1, 1, 1] }),
+    part(new CylinderGeometry(0.015 * size, 0.035 * size, 0.12 * size, 5), palette.jungleLeaf, { at: [...along(0.32)], rotate: [Math.PI / 2, 0, -turn] }),
+  ];
+}
+
 /** Kępka grzybów: brązowe jadalne albo czerwone w białe kropki. */
 export function createMushrooms({ seed, toad = false }: { seed: number; toad?: boolean }): BufferGeometry {
   const rng = createRng(seed);

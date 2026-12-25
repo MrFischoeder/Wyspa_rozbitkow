@@ -3107,6 +3107,21 @@ test("muszla trzymana w ręce rozbija się o skałę na ostrze", async ({ page }
   expect(errors).toEqual([]);
 });
 
+test("tykwa z dżungli: zjedzona zostawia naczynie na wodę", async ({ page }, info) => {
+  const errors = collectErrors(page), home = zoneCenter(1), walker = createWalker(field, jungleItems), panel = page.locator("#panel");
+  const spot = jungleItems.filter(({ kind }) => kind === "gourdVine").map(({ x, z }) => ({ x, z: z + 1 })).find((p) => jungleItems.find(({ id }) => id === walker.nearest(p)?.id)?.kind === "gourdVine")!;
+  await open(page, `&heks=1&x=${spot.x - home.x}&z=${spot.z - home.z}&kat=0&godzina=11&spokoj`);
+  await expect(page.locator("#action-verb")).toHaveText("Zbierz");
+  await page.screenshot({ path: `test-results/tykwy-${info.project.name}.png` });
+  await page.keyboard.press("KeyE");
+  await expect(page.locator("#log")).toContainText(/tykwa/i, { timeout: 20_000 });
+  await page.locator("#bag-open").click();
+  await page.locator("[data-key=pick-gourd]").click();
+  await page.locator("[data-key=eat-gourd]").click();
+  await expect(panel).toContainText("Naczynie z tykwy");
+  expect(errors).toEqual([]);
+});
+
 test("plecy: duże narzędzie wisi na plecach i zamienia się miejscem z tym z ręki", async ({ page }, info) => {
   const errors = collectErrors(page), body = page.locator("body"), panel = page.locator("#panel"), back = page.locator("[data-key=palm-back]");
   await resume(page, { inventory: [{ id: "axe", quantity: 1 }, { id: "bow", quantity: 1 }, { id: "stone", quantity: 3 }] });

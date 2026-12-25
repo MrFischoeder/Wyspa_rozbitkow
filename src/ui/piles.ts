@@ -18,7 +18,7 @@ export function piles(list: readonly InventorySlot[]): Pile[] {
 export const pileKey = ({ id, wet, apart }: Pick<Pile, "id" | "wet" | "apart">) => (wet ? `${id}-wet` : apart !== undefined ? `${id}-own${apart}` : id);
 const short: Record<Water, string> = { water: "woda", rawWater: "woda surowa" };
 /** Pełny kokos nie może nazywać się pusty. */
-const filled: Partial<Record<ItemId, string>> = { coconutCup: "Kokos" };
+const filled: Partial<Record<ItemId, string>> = { coconutCup: "Kokos", gourdFlask: "Tykwa", waterskin: "Worek", sealedSkin: "Uszczelniony worek" };
 export const kindsIn = (inside: Filling) => (["water", "rawWater"] as const).filter((kind) => (inside[kind] ?? 0) > 0);
 /** „Butelka: woda”. */
 export const pileName = ({ id, inside }: Pick<Pile, "id" | "inside">) => (portions(inside) ? `${filled[id] ?? items[id].name}: ${kindsIn(inside).map((kind) => short[kind]).join(" i ")}` : items[id].name);

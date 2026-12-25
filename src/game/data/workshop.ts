@@ -30,7 +30,7 @@ export interface Shelf { id: string; icon: string; name: string; /** Czy można 
 
 /** Działają tylko pod wodą albo tylko w podziemiach, razem z resztą tego miejsca. */
 const ELSEWHERE: ReadonlySet<string> = new Set(["goldChest", "airRack", "divingGear", "timber", "sledgeChest", "tankChest", "harpoonChest", "navyChest", "grouper", "clam", "fish", "ironKey", "captainKey", "nest", "tablet", "friarBook", "letter", "report", "heartSafe", "altar"]);
-const GROWS: ReadonlySet<string> = new Set([...treeKinds, "bush", "grass", "flowers", "vine", "leafPlant", "berryBush", "fiberPlant", "bambooClump", "agavePlant", "aloePlant", "guacoPlant", "redBerryBush", "wolfBerryBush", "mintPatch", "plantainPatch", "boleteRing", "amanitaRing", "reedBed", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "glowcap", "resinStump", "fallenLog"]);
+const GROWS: ReadonlySet<string> = new Set([...treeKinds, "bush", "grass", "flowers", "vine", "leafPlant", "berryBush", "fiberPlant", "bambooClump", "agavePlant", "aloePlant", "guacoPlant", "redBerryBush", "wolfBerryBush", "mintPatch", "plantainPatch", "gourdVine", "boleteRing", "amanitaRing", "reedBed", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "glowcap", "resinStump", "fallenLog"]);
 const MONSTERS: readonly CreatureId[] = ["skeleton", "zombie", "mummy", "bat", "giantSpider"];
 
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

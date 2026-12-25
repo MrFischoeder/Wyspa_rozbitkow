@@ -322,7 +322,8 @@ describe("ile jedzenia daje wyspa", () => {
       if (process.env.BALANCE) console.log(`${zones[zone]!.name}: ${Math.round(perDay(zone))} sytości na dzień, potrzeba ${daily}`);
       // Na przetrwanie wystarcza plaża (życzenie właściciela), ale tylko temu, kto wyzbiera wszystko.
       // Żółwia Plaża żywi z małym zapasem, ale nie ma na niej materiałów.
-      expect(perDay(zone)).toBeLessThan(daily * (zones[zone]!.rich === "food" ? 1.35 : zones[zone]!.biome === "beach" ? 1.12 : 1.02));
+      // W dżungli rosną jeszcze tykwy (życzenie właściciela), rzadko, więc dają o parę procent więcej.
+      expect(perDay(zone)).toBeLessThan(daily * (zones[zone]!.rich === "food" ? 1.35 : zones[zone]!.biome === "beach" ? 1.12 : zones[zone]!.biome === "jungle" ? 1.07 : 1.02));
     }
   });
   it("pierwsza wyspa daje dość, żeby przeżyć, a najbardziej obfity heks jest na małej wyspie", () => {

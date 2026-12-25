@@ -2,6 +2,7 @@ import { BoxGeometry, type BufferGeometry, ConeGeometry, CylinderGeometry, Icosa
 import type { ItemId } from "../game/data/items";
 import { palette as c } from "../world/palette";
 import { merge, part } from "./mesh";
+import { gourdAt } from "./plants";
 import { meshy } from "./meshy";
 
 // Wszystko, co można trzymać w dłoni, a co nie jest bronią ani narzędziem: jedzenie, materiały i drobiazgi.
@@ -25,7 +26,12 @@ const lump = (color: number) => [ball(0.095, color, [1, 0.8, 1.1], [0, Y, 0.08])
 const parcel = (color: number) => [block([0.17, 0.11, 0.2], color), block([0.176, 0.114, 0.03], c.hat)];
 const gadget = (color: number, light: number) => [block([0.15, 0.08, 0.2], color), block([0.08, 0.02, 0.06], light, [0, 0.045, 0.12])];
 
+/** Worek na wodę: miękki brzusiec, wiązana szyjka i pasek. */
+const skin = (color: number) => [ball(0.13, color, [0.75, 1.15, 1], [0, Y - 0.02, 0.1]), part(new CylinderGeometry(0.028, 0.055, 0.1, 6), color, { at: [0, Y + 0.16, 0.1] }), part(new CylinderGeometry(0.036, 0.036, 0.02, 6), c.thatch, { at: [0, Y + 0.17, 0.1] }), part(new TorusGeometry(0.14, 0.01, 4, 10), c.trunkDark, { at: [0, Y + 0.06, 0.1], rotate: [0, Math.PI / 2, 0] })];
+
 const shapes: Partial<Record<ItemId, () => Parts>> = {
+  gourd: () => gourdAt(0, Y, 0.02, 0, 0.62), gourdFlask: () => [...gourdAt(0, Y, 0.02, 0, 0.62).slice(0, 2), part(new CylinderGeometry(0.022, 0.022, 0.05, 6), c.trunkDark, { at: [0, Y, 0.22], rotate: [Math.PI / 2, 0, 0] })],
+  waterskin: () => skin(c.hide), sealedSkin: () => skin(c.hideDark),
   coconut: () => [meshy("nut", { at: [0, Y, 0.1], scale: 0.32 })], coconutCup: () => [part(new CylinderGeometry(0.11, 0.06, 0.1, 8), c.trunk, { at: [0, Y, 0.1] })],
   banana: () => [-1, 0, 1].map((i) => part(new CylinderGeometry(0.022, 0.028, 0.22, 5), c.banana, { at: [i * 0.04, Y, 0.1], rotate: [Math.PI / 2 + 0.25, i * 0.25, 0] })),
   mango: () => [ball(0.08, c.mango, [0.9, 0.9, 1.25])], sweetPotato: () => [ball(0.065, c.rust, [0.8, 0.8, 1.7], [0, Y, 0.08])], bakedPotato: () => [ball(0.065, c.trunkDark, [0.8, 0.8, 1.7], [0, Y, 0.08])],
