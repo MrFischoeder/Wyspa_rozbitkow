@@ -1376,7 +1376,10 @@ test("na wieżę wchodzi się po drabinie i strzela z niej z łuku", async ({ pa
 
 test("rany: opatrunek zatrzymuje krwawienie, a odtrutka jad", async ({ page }, info) => {
   const errors = collectErrors(page), ailments = page.locator("#ailments");
-  await page.goto("?heks=0&x=94.5&z=65&kat=-50&godzina=11&spokoj&rany");
+  // Miejsce przy aloesie wskazuje świat, więc test nie zależy od tego, gdzie akurat urósł.
+  const land = createLand(7), things = scatterField(land, 0), near = createWalker(land, things), { x: cx, z: cz } = zoneCenter(0);
+  const front = things.filter(({ kind }) => kind === "aloePlant").flatMap((o) => Array.from({ length: 12 }, (_, i) => ({ o, p: { x: o.x + Math.sin(i / 1.91) * 1.3, z: o.z + Math.cos(i / 1.91) * 1.3 } }))).find(({ o, p }) => near.nearest(p)?.id === o.id && near.arrival(p).x === p.x)!.p;
+  await page.goto(`?heks=0&x=${front.x - cx}&z=${front.z - cz}&kat=-50&godzina=11&spokoj&rany`);
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
   await expect(ailments).toContainText("Krwawisz");
   await expect(ailments).toContainText("Jad");
