@@ -4,7 +4,7 @@ import { hoursOf } from "../ui/hud";
 import { PIER } from "../world/pier";
 import { CROWD, NUTS } from "../game/tides";
 import { isArmour } from "../game/armour";
-import { HEARTH, AILMENTS, BUNK, CAMP_RANGE, CELLAR, CLOCK, COLLECTOR, DIVE, ERUPTION, JUMP, LIGHT, MOON, POWER, ROAST, RUN, SEA, SLOTS, STAMINA, STORM, TOW, VOYAGE, TAP } from "../game/data/balance";
+import { CANOE, TRIAL, HEARTH, AILMENTS, BUNK, CAMP_RANGE, CELLAR, CLOCK, COLLECTOR, DIVE, ERUPTION, JUMP, LIGHT, MOON, POWER, ROAST, RUN, SEA, SLOTS, STAMINA, STORM, TOW, VOYAGE, TAP } from "../game/data/balance";
 import { nextFullMoon } from "../game/moon";
 import { animals, nightAnimals } from "../game/data/animals";
 import { FIST, creatures, type CreatureId } from "../game/data/creatures";
@@ -37,8 +37,9 @@ import { amends, gifts, TRIBE, VILLAGE_ZONE } from "../game/data/tribe";
 import { CRATER_ZONE } from "../game/eruption";
 import { needsList, total, type Needs } from "../game/parts";
 import { houseMaterials, materialIds, pieceType, pieceTypes, type PieceKind } from "../game/plan";
-import { homeNeeds, raftCost, raftParts, raftPieces, raftTemplates, traitsOf, type RaftPart, type RaftTemplate } from "../game/raftPlan";
+import { canoePlan, homeNeeds, raftCost, raftParts, raftPieces, raftTemplates, traitsOf, type RaftPart, type RaftTemplate } from "../game/raftPlan";
 import { jobSeconds } from "../game/turn";
+import { pileSize } from "../game/effects";
 import { TILE } from "../world/interior";
 import { ruinShape } from "../world/ruins";
 import { cargo } from "../world/underwater";
@@ -157,12 +158,12 @@ ${TECH_TREE.on ? `<h3>Kroki, które odkrywają receptury</h3>${table(["Krok", "N
 
 function resources(atlas: Atlas): string {
   const row = (id: ItemId) => {
-    const { name, icon, purpose, stack } = items[id], from = sourcesOf(id, atlas), made = makersOf(id), used = usedIn(id), parts = keys<RaftPart>(raftParts).filter((part) => raftParts[part].needs[id]);
+    const { name, icon, purpose } = items[id], from = sourcesOf(id, atlas), made = makersOf(id), used = usedIn(id), parts = keys<RaftPart>(raftParts).filter((part) => raftParts[part].needs[id]);
     return `<article class="thing" id="rzecz-${id}"><h4><i>${icon}</i>${safe(name)}</h4>${purpose ? `<p>${safe(purpose)}</p>` : ""}<dl>${
       from.length ? `<dt>Skąd</dt><dd>${each(from, ({ text, where }) => `<span class="line">${safe(text)}${where ? ` <em>${where}</em>` : ""}</span>`)}</dd>` : ""}${
       made.length ? `<dt>Zrobisz</dt><dd>${made.map((one) => recipeLink(one)).join(", ")}</dd>` : ""}${
       used.length ? `<dt>Na co</dt><dd>${used.map((one) => recipeLink(one)).join(", ")}</dd>` : ""}${
-      parts.length ? `<dt>Na tratwę</dt><dd>${parts.map((part) => low(raftParts[part].name)).join(", ")}</dd>` : ""}<dt>Stos</dt><dd>${stack}</dd></dl></article>`;
+      parts.length ? `<dt>Na tratwę</dt><dd>${parts.map((part) => low(raftParts[part].name)).join(", ")}</dd>` : ""}<dt>Stos</dt><dd>${pileSize(id)}</dd></dl></article>`;
   };
   return `<h3>Materiały</h3><div class="things">${each(itemIds.filter((id) => items[id].category === "material"), row)}</div>`;
 }
@@ -187,12 +188,12 @@ function structures(): string {
 <h3>Części domu</h3><p>Dom ma do czterech poziomów, na które prowadzą schody albo drabina. Dwa domy postawione obok siebie łączą się drzwiami, a w gotową ścianę można później wstawić okno albo drzwi.</p>${table(["Część", ...materialIds.map((id) => `${houseMaterials[id].icon} ${houseMaterials[id].name}`)], kinds.map((kind) => [pieceTypes[kind].name, ...materialIds.map((id) => (id !== "wood" && pieceType(kind, id) === pieceTypes[kind] ? "jak z desek" : chips(pieceType(kind, id).needs)))]))}
 <ul>${each(materialIds, (id) => `<li><strong>${houseMaterials[id].name}.</strong> ${houseMaterials[id].about}</li>`)}</ul>
 <h3>Pojemniki i meble</h3>${table(["Rzecz", "Miejsca", "Materiały", "Uwagi"], boxes.map((id) => { const one = maker("store", id); return [`${stores[id].icon} ${recipeLink(one)}`, stores[id].holds ? needsList(stores[id].holds).map(([what, count]) => `${low(items[what].name)}: ${count}`).join(" albo ") : stores[id].slots ? String(stores[id].slots) : "brak", chips(recipes[one].requirements), safe(recipes[one].purpose)]; }))}
-<p>Zaczynasz bez plecaka i masz przy sobie ${SLOTS.pockets} miejsc. Plecak dodaje kolejne: ${keys<ItemId>(items).filter((id) => items[id].carry).map((id) => `${low(items[id].name)} ${items[id].carry}`).join(", ")}. Liczy się tylko największy. Gdy zrobiona rzecz się nie zmieści, leży przed tobą i czeka, aż ją podniesiesz. Otwarta skrzynia albo walizka pokazuje swoją zawartość, a ty wybierasz, co zabrać. Zostaje na miejscu i można w niej trzymać rzeczy. Kosz, skrzynię, beczkę i posłanie weźmiesz w obie ręce razem z zawartością: stań obok i dotknij „Weź w ręce”. Większe rzeczy tylko przesuniesz. Skrzynie i walizki znalezione na wyspach nie znikają po otwarciu: zostają jako pojemniki (${(Object.keys(stores) as StoreKind[]).filter(isFound).map((id) => `${low(stores[id].name)} ${stores[id].slots}`).join(", ")} miejsc), które też weźmiesz w ręce i zaniesiesz do bazy. Przy pojemniku wybierz „Przekładaj”: ustawiasz, ile sztuk przechodzi za jednym dotknięciem, i przenosisz rzeczy z plecaka albo prosto z jednego pojemnika do drugiego. Stary worek leży na plaży przy twoim rozbitym statku, a z igłą, skórą i nicią go powiększysz. Łóżko pod dachem przyspiesza leczenie we śnie ${number(BUNK.sleep, 2)} raza.</p>`;
+<p>Zaczynasz bez plecaka i masz przy sobie ${SLOTS.pockets} miejsc. ${TRIAL.stack ? `Na czas testów gry miejsc jest więcej, a na każdym mieści się co najmniej ${TRIAL.stack} sztuk dowolnej rzeczy. ` : ""}Plecak dodaje kolejne: ${keys<ItemId>(items).filter((id) => items[id].carry).map((id) => `${low(items[id].name)} ${items[id].carry}`).join(", ")}. Liczy się tylko największy. Gdy zrobiona rzecz się nie zmieści, leży przed tobą i czeka, aż ją podniesiesz. Otwarta skrzynia albo walizka pokazuje swoją zawartość, a ty wybierasz, co zabrać. Zostaje na miejscu i można w niej trzymać rzeczy. Kosz, skrzynię, beczkę i posłanie weźmiesz w obie ręce razem z zawartością: stań obok i dotknij „Weź w ręce”. Większe rzeczy tylko przesuniesz. Skrzynie i walizki znalezione na wyspach nie znikają po otwarciu: zostają jako pojemniki (${(Object.keys(stores) as StoreKind[]).filter(isFound).map((id) => `${low(stores[id].name)} ${stores[id].slots}`).join(", ")} miejsc), które też weźmiesz w ręce i zaniesiesz do bazy. Przy pojemniku wybierz „Przekładaj”: ustawiasz, ile sztuk przechodzi za jednym dotknięciem, i przenosisz rzeczy z plecaka albo prosto z jednego pojemnika do drugiego. Stary worek leży na plaży przy twoim rozbitym statku, a z igłą, skórą i nicią go powiększysz. Łóżko pod dachem przyspiesza leczenie we śnie ${number(BUNK.sleep, 2)} raza.</p>`;
 }
 
 function rafts(): string {
   const plans = keys<RaftTemplate>(raftTemplates), home = homeNeeds({ plan: raftTemplates.home.plan, built: raftPieces(raftTemplates.home.plan).map(({ id }) => id) });
-  return `<p>Jedyną łodzią jest tratwa. Rysujesz jej plan na siatce, budujesz ją na brzegu i spychasz na wodę. Dwie tratwy leżące obok siebie można połączyć w jedną.</p>
+  return `<h3>Dłubanka</h3><p>Najprostsza i szybka łódka na początek: wydłubany pień, a obok drugi pień jako pływak na kijach. Potrzebna tylko siekiera i ${chips(raftCost(raftPieces(canoePlan)).needs)}. W zakładce „Łodzie” wybierz dla niej miejsce przy wodzie i buduj, mając pnie obok siebie. Płynie ${number(CANOE.traits.speed)} m/s, ale nie ma skrzyni, więc zabierasz tylko to, co masz przy sobie. <strong>W burzę łatwo z niej wypaść</strong>, a w wodzie krążą rekiny. Łódka czeka wtedy obok i można na nią wrócić.</p><h3>Tratwa</h3><p>Duże łodzie to tratwy. Rysujesz jej plan na siatce, budujesz ją na brzegu i spychasz na wodę. Dwie tratwy leżące obok siebie można połączyć w jedną.</p>
 <h3>Części tratwy</h3>${table(["Część", "Materiały na jedno pole", "Narzędzie"], keys<RaftPart>(raftParts).map((id) => [`${raftParts[id].icon} ${raftParts[id].name}`, chips(raftParts[id].needs), raftParts[id].tool ? chip(raftParts[id].tool!) : "młotek"]))}
 <h3>Gotowe plany</h3>${table(["Plan", "Pola", "Prędkość", "Kadłub", "Materiały razem"], plans.map((id) => { const { name, plan } = raftTemplates[id], { speed, hull } = traitsOf(plan); return [name, String(plan.deck.length), `${number(speed)} m/s`, String(hull), chips(raftCost(raftPieces(plan)).needs)]; }))}
 <ul><li><strong>Silnik.</strong> Bak starcza na ${SEA.tank} minut na zegarze gry, a kanister na ${SEA.can}. Paliwo robi rafineria albo wyrzuca je morze.</li><li><strong>Skrzynia na pokładzie</strong> daje ${RAFT_CHEST} miejsc. Tonie razem z tratwą.</li><li><strong>Naprawa.</strong> Jedna kłoda przywraca ${SEA.repairPerWood} punktów kadłuba.</li></ul>
@@ -225,7 +226,7 @@ function undergrounds(atlas: Atlas): string {
     const { things, animals: beasts } = atlas.sites[id]!, loot = keys<NodeKind>(things).filter((one) => things[one]! >= 0.5 && !gatherNodes[one].page && !gatherNodes[one].hint && gatherNodes[one].key === undefined);
     return [[`<span id="podziemia-${id}">${site.name}</span>`, place(site.zone), `${loot.map((one) => `${low(gatherNodes[one].name)} × ${Math.max(1, Math.round(things[one]!))}`).join(", ")}${site.tunnel ? `<br><em>Zalany tunel, ${site.tunnel.cells * TILE} m pod wodą. Za nim: ${nodeList(site.tunnel.loot)}.</em>` : ""}`, keys<CreatureId>(beasts).filter((one) => beasts[one]! >= 0.5).map((one) => `${creatures[one].icon} ${low(creatures[one].name)} × ${Math.round(beasts[one]!)}`).join(", ")]];
   }))}`)}
-<ul><li><strong>Światło.</strong> Pochodnia pali się ${LIGHT.torch} minut na zegarze gry, a bateria w latarce ${LIGHT.battery}. Woda gasi pochodnię. Rzucona pochodnia płonie dalej na ziemi i oświetla swoje miejsce, a gdy na nią wejdziesz, wraca zapalona do ręki.</li><li><strong>Gniazdo.</strong> W jaskiniach, świątyniach i bunkrach leży w nim wskazówka: po jej znalezieniu gra pokazuje kierunek i odległość do skarbu.</li><li><strong>Puste miejsca.</strong> Zabrane łupy i pokonane potwory nie wracają.</li></ul>
+<ul><li><strong>Światło.</strong> Pochodnia pali się ${LIGHT.torch} minut na zegarze gry, a bateria w latarce ${LIGHT.battery}. Gdy pochodnia dogasa, jej światło słabnie, a potem od resztki ognia zapala się następna. Woda gasi pochodnię. Rzucona pochodnia płonie dalej na ziemi i oświetla swoje miejsce, a gdy na nią wejdziesz, wraca zapalona do ręki.</li><li><strong>Gniazdo.</strong> W jaskiniach, świątyniach i bunkrach leży w nim wskazówka: po jej znalezieniu gra pokazuje kierunek i odległość do skarbu.</li><li><strong>Puste miejsca.</strong> Zabrane łupy i pokonane potwory nie wracają.</li></ul>
 <h3>Zatopione wraki</h3><p>Wystarczy wypłynąć, popatrzeć w dół i płynąć. Popatrz w górę i płyń, a postać sama wystawi głowę nad wodę i złapie oddech. Tratwa, z której skaczesz, czeka na kotwicy: podpłyń i wybierz „Na tratwę”. Wdech starcza na ${DIVE.lungs} s, butla na ${DIVE.tank} s, a z rurką oddycha się do ${DIVE.snorkel} m głębokości.</p>${table(["Wrak", "Gdzie", "Głębokość", "Skarb i ładunek", "Zagrożenia"], wrecks.map(({ name, island, depth }, id) => { const { treasure, loot, sharks, barracudas, morays, jellyfish } = cargo[id]!; return [name, islands[island]!.name, `${depth} m`, `<strong>${low(gatherNodes[treasure].name)}</strong>, ${nodeList(loot)}`, ([["rekin", sharks], ["barakuda", barracudas], ["murena", morays], ["meduza", jellyfish]] as const).filter(([, count]) => count).map(([kind, count]) => `${kind} × ${count}`).join(", ")]; }))}<p>Poza nimi nurkuje się w dowolnym miejscu morza. Na dnie są rafy, głazy, małże z perłami i małe wraki, o których nie mówi żadna boja.</p>`;
 }
 

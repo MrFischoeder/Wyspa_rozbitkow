@@ -28,5 +28,5 @@ export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(`v${pkg.version} · ${commit}`) },
   build: { chunkSizeWarningLimit: 900, rollupOptions: { input: { gra: at("./index.html"), poradnik: at("./poradnik/index.html"), razem: at("./razem/index.html") } } },
   // Testy liczące szanse z tysięcy nocy trwają kilka sekund, a na wolnym komputerze dłużej.
-  test: { include: ["tests/**/*.test.ts"], testTimeout: 20_000 },
+  test: { include: ["tests/**/*.test.ts"], testTimeout: 20_000, setupFiles: ["tests/balance.setup.ts"] },
 });

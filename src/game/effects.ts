@@ -7,7 +7,7 @@ import type { PageId } from "./data/story";
 import type { NodeKind } from "./data/nodes";
 import type { MilestoneId } from "./data/milestones";
 import type { CropId } from "./data/crops";
-import { HANDS, BUNK, CAMP_RANGE, CLOCK, MAX_STAT, SLOTS } from "./data/balance";
+import { HANDS, BUNK, CAMP_RANGE, CLOCK, MAX_STAT, SLOTS, TRIAL } from "./data/balance";
 import type { AnimalId } from "./data/animals";
 import type { CreatureId } from "./data/creatures";
 import type { HazardKind } from "./data/hazards";
@@ -305,11 +305,13 @@ export const hasLight = (state: GameState) => (state.offhand === "flashlight" &&
 /** Czy tę rzecz w ogóle da się trzymać w jednej dłoni. Pień niesie się w obu, plecak nosi na plecach, a woda jest w naczyniu. */
 export const holdable = (id: ItemId) => !items[id].heavy && items[id].carry === undefined && !waters.includes(id);
 export const canGrip = (state: GameState, id: ItemId) => holdable(id) && (countItem(state, id) > 0 || (id === "torch" && state.light > 0));
+/** Ile sztuk mieści się na jednym miejscu. Narzędzia leżą na liście osobno, bo każde ma swój stan, ale miejsce zajmują wspólne. Plecaki i ciężary zawsze liczą się pojedynczo. */
+export const pileSize = (id: ItemId) => (items[id].heavy || items[id].carry ? items[id].stack : Math.max(TRIAL.stack, items[id].stack));
 /** Ile miejsc zajmują rzeczy. Duży stos zajmuje kilka. */
 export const slotsUsed = (list: readonly InventorySlot[]) => {
   // Woda stoi w naczyniach, więc sama nie zajmuje miejsca. Zajmuje je tylko ta, na którą naczyń nie starcza (stary zapis).
   const spare = looseWater(list);
-  return list.reduce((sum, { id, quantity }) => sum + Math.ceil((waters.includes(id) ? spare[id as Water] ?? 0 : quantity) / items[id].stack), 0);
+  return [...new Set(list.map(({ id }) => id))].reduce((sum, id) => sum + Math.ceil((waters.includes(id) ? spare[id as Water] ?? 0 : countIn(list, id)) / pileSize(id)), 0);
 };
 /** Ile czego jest w naczyniach albo poza nimi. */
 export type Water = "water" | "rawWater";
@@ -333,7 +335,7 @@ export function waterIn(list: readonly InventorySlot[], id: ItemId, count: numbe
 }
 /** Ile jeszcze sztuk zmieści się na liście, która ma podaną liczbę miejsc. */
 export function roomIn(list: readonly InventorySlot[], slots: number, id: ItemId): number {
-  const { stack } = items[id], had = countIn(list, id);
+  const stack = pileSize(id), had = countIn(list, id);
   return Math.max(0, slots - slotsUsed(list)) * stack + Math.ceil(had / stack) * stack - had;
 }
 /** Największy plecak na liście, czyli ten, który gracz nosi. Reszta to zwykły bagaż. */

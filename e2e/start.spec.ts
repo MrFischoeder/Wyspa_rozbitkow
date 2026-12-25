@@ -390,7 +390,7 @@ test("plan, budowa i rozbudowa tratwy", async ({ page }, info) => {
   const shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
   await resume(page, { position: slipway, inventory: [{ id: "wood", quantity: 12 }, { id: "plank", quantity: 14 }, { id: "rope", quantity: 6 }, { id: "stick", quantity: 4 }, { id: "twine", quantity: 2 }, { id: "sailcloth", quantity: 1 }, { id: "axe", quantity: 1 }, { id: "hammer", quantity: 1 }] });
   await book(page);
-  await page.getByRole("tab", { name: "Tratwa" }).click();
+  await page.getByRole("tab", { name: "Łodzie" }).click();
   await expect(page.locator("#panel")).toContainText("Mocny pokład 0/6");
   for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
   expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -458,11 +458,11 @@ test("plecak, skrzynia i przekładanie rzeczy", async ({ page }, info) => {
   const errors = collectErrors(page), shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
   await resume(page, { position: slipway, inventory: [{ id: "wood", quantity: 20 }, { id: "plank", quantity: 20 }, { id: "leaf", quantity: 16 }, { id: "rope", quantity: 8 }, { id: "coconut", quantity: 2 }, { id: "axe", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "hammer", quantity: 1 }] });
   const room = page.locator("#bag-room"), action = page.locator("#action"), log = page.locator("#log"), panel = page.locator("#panel");
-  await expect(room).toContainText("9/12");
+  await expect(room).toContainText("8/24");
   await book(page);
   await page.getByRole("button", { name: "Skrzynie i meble" }).click();
   await page.locator('#panel [data-key="backpack"]').click();
-  await expect(room).toContainText("8/20", { timeout: 60_000 });
+  await expect(room).toContainText("7/32", { timeout: 60_000 });
   if (!(await panel.isVisible())) await book(page);
   await page.locator('#panel [data-key="chest"]').click();
   await expect(log).toContainText("Gotowe: Skrzynia", { timeout: 60_000 });
@@ -470,15 +470,15 @@ test("plecak, skrzynia i przekładanie rzeczy", async ({ page }, info) => {
   await page.waitForTimeout(800);
   await shot("skrzynia");
   await action.click();
-  await expect(panel).toContainText("Plecak 8/20");
+  await expect(panel).toContainText("Plecak 7/32");
   // Dotknięcie przekłada stos, a przycisk wszystkie materiały.
   await page.getByRole("button", { name: "Schowaj: Kokos, sztuk: 2" }).click();
   await expect(panel).toContainText("Skrzynia 1/16");
   await page.getByRole("button", { name: "Schowaj materiały" }).click();
-  await expect(panel).toContainText("Skrzynia 5/16");
-  await expect(room).toContainText("3/20");
+  await expect(panel).toContainText("Skrzynia 4/16");
+  await expect(room).toContainText("3/32");
   await page.getByRole("button", { name: "Wyjmij: Kokos, sztuk: 2" }).click();
-  await expect(panel).toContainText("Plecak 4/20");
+  await expect(panel).toContainText("Plecak 4/32");
   for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
   expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await shot("skrzynia-otwarta");
@@ -487,8 +487,8 @@ test("plecak, skrzynia i przekładanie rzeczy", async ({ page }, info) => {
   await expect(page.locator('#panel [data-key="chest"]')).toBeEnabled();
   await page.reload();
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 45_000 });
-  await expect(action).toContainText("Skrzynia 4/16");
-  await expect(room).toContainText("4/20");
+  await expect(action).toContainText("Skrzynia 3/16");
+  await expect(room).toContainText("4/32");
   expect(errors).toEqual([]);
 });
 
@@ -691,7 +691,7 @@ test("powrót do domu rozbudowaną tratwą i nowa gra", async ({ page }, info) =
   const spot = createWalker(field, items).clearSpot(beach, { x: -1, z: 0 }, 2.3)!;
   await resume(page, { day: 9, boats: [raftOf("home", { food: 300, ...spot, turn: -1.5 })], inventory: [{ id: "cookedFish", quantity: 2 }] });
   await book(page);
-  await page.getByRole("tab", { name: "Tratwa" }).click();
+  await page.getByRole("tab", { name: "Łodzie" }).click();
   await expect(page.getByRole("button", { name: "Wróć do domu" })).toBeDisabled();
   await expect(page.locator("#panel")).toContainText("Zapas na powrót 300/360");
   await page.getByRole("button", { name: "Zapakuj: Gotowana ryba" }).click();
@@ -2239,7 +2239,7 @@ test("dwie tratwy łączy się w jedną, a po pokładzie chodzi się na morzu", 
   const next = { x: spot.x + Math.cos(turn) * 5, z: spot.z - Math.sin(turn) * 5 };
   await resume(page, { inventory: [{ id: "rope", quantity: 3 }, { id: "hammer", quantity: 1 }], boats: [raftOf("home", { ...spot, turn }), raftOf("home", { ...next, turn })] });
   await page.locator("#bag-open").click();
-  await page.getByRole("tab", { name: "Tratwa" }).click();
+  await page.getByRole("tab", { name: "Łodzie" }).click();
   await shot("dwie-tratwy");
   await page.getByRole("button", { name: "Połącz tratwy" }).first().click();
   await expect(page.locator("#log")).toContainText("Tratwy połączone. Razem mają 18 pól", { timeout: 60_000 });

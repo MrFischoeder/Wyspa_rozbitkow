@@ -1,4 +1,4 @@
-import { packed } from "../game/effects";
+import { packed, pileSize } from "../game/effects";
 import { isHeld, sideOf, type Side } from "../game/hands";
 import { drawPalms, freeSides, gripLabel, handMark } from "./palms";
 import { captives, trades, type Trade } from "../game/data/captives";
@@ -426,8 +426,8 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     const seen = new Map<string, number>();
     // W beczce płyn jest sam, a wszędzie indziej woda stoi w naczyniu.
     const all: Pile[] = from === "out" && barrel ? list.map(({ id, quantity }) => ({ id, count: quantity, wet: false, inside: {} })) : piles(list);
-    return make("div", "tiles", ...all.flatMap(({ id, count: quantity, wet, inside }) => Array.from({ length: Math.ceil(quantity / items[id].stack) }, (_, i) => {
-      const count = Math.min(items[id].stack, quantity - i * items[id].stack), key = pileKey({ id, wet }), n = seen.get(key) ?? 0, name = pileName({ id, inside });
+    return make("div", "tiles", ...all.flatMap(({ id, count: quantity, wet, inside }) => Array.from({ length: Math.ceil(quantity / pileSize(id)) }, (_, i) => {
+      const count = Math.min(pileSize(id), quantity - i * pileSize(id)), key = pileKey({ id, wet }), n = seen.get(key) ?? 0, name = pileName({ id, inside });
       const tile = button(`${from}-${key}-${n}`, "", () => {
         const drink = kindsIn(inside)[0];
         // Do beczki wlewa się woda, a naczynie zostaje w plecaku.
