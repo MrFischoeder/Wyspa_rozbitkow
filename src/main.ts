@@ -2791,8 +2791,10 @@ function start(): void {
     if (target) {
       // Z drzewa i skrzyni obok siebie wygrywa to, na co patrzy gracz, a przy podobnym wyniku skrzynia.
       const chest = world.walker.nearest(player, isBoxNode);
-      if (chest && isBoxNode(chest.kind) && gaze(player, way, chest) - BOX_FIRST <= gaze(player, way, target)) target = chest;
-      if (near && near.look - (isBoxNode(target.kind) ? 0 : BOX_FIRST) <= gaze(player, way, target)) target = null;
+      // Blachy wiszą gęsto na kadłubie, więc skrzynia obok ma przed nimi jeszcze większe pierwszeństwo.
+      const lead = BOX_FIRST + (isAttached(target.kind) ? 0.8 : 0);
+      if (chest && isBoxNode(chest.kind) && gaze(player, way, chest) - lead <= gaze(player, way, target)) target = chest;
+      if (near && near.look - (isBoxNode(target.kind) ? 0 : lead) <= gaze(player, way, target)) target = null;
     }
     // Zdobycz w pułapce jest ważniejsza niż ławica, która pływa obok.
     if (target?.kind === "fish" && state.buildings.some((one) => one.trap?.prey && distanceTo(one) < SIZE[one.id] + OPENING)) target = null;
