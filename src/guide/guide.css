@@ -93,3 +93,4 @@ footer { background: var(--deep); color: #fff; padding: 32px max(16px, 4vw) calc
 
 h1, h2, h3 { font-family: "Ikony", "Caveat Brush", "Overpass Variable", sans-serif; font-weight: 400; font-synthesis: none; }
 .pattern { display: inline-grid; grid-template-columns: repeat(3, 38px); gap: 3px; margin: 2px 14px 6px 0; } .pattern i { position: relative; display: grid; place-items: center; height: 38px; border-radius: 6px; background: var(--chip); font-style: normal; font-size: 20px; } .pattern b { position: absolute; right: 3px; bottom: 0; font-size: 12px; }
+.stars { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px; margin: 20px 0; } .stars figure { margin: 0; } .stars svg { display: block; width: 100%; } .stars rect { fill: #0d1838; } .stars line { stroke: #7f97c8; stroke-width: 0.8; } .stars circle { fill: #fff7e0; } .stars figcaption { margin-top: 6px; font-size: 16px; line-height: 1.4; } .stars strong { display: block; }

@@ -3111,3 +3111,20 @@ test("do kutra na plaży wchodzi się przez dziurę w burcie, a skrzynia czeka w
   await expect(action).toContainText("Skrzynia ładunkowa");
   expect(errors).toEqual([]);
 });
+
+test("gwiazdy: nad morzem Orion i Gwiazda Polarna mają podpisy, a po opuszczeniu wzroku znikają", async ({ page }, info) => {
+  const errors = collectErrors(page), stars = page.locator("#stars");
+  await open(page, "&morze=home&kat=90&godzina=21.7&wgore=50&spokoj");
+  await expect(stars).toContainText("Orion", { timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `test-results/orion-${info.project.name}.png` });
+  const label = (await stars.boundingBox())!, button = (await page.locator("#action").boundingBox())!;
+  expect(label.x + label.width <= button.x || label.y + label.height <= button.y).toBe(true);
+  await open(page, "&morze=home&kat=0&godzina=4&dzien=9&wgore=20&spokoj");
+  await expect(stars).toContainText("wskazuje północ", { timeout: 20_000 });
+  await page.screenshot({ path: `test-results/polarna-${info.project.name}.png` });
+  await open(page, "&morze=home&kat=0&godzina=4&dzien=9&spokoj");
+  await page.waitForTimeout(1500);
+  await expect(stars).toBeHidden();
+  expect(errors).toEqual([]);
+});

@@ -1,6 +1,7 @@
 import { Color } from "three";
 import { CLOCK } from "../game/data/balance";
 import { moonAge, moonLit } from "../game/moon";
+import { skyTurn } from "./heavens";
 import { lerp, smoothstep } from "./noise";
 
 /** Wygląd światła o podanej godzinie: kolor nieba (mnożnik), słońca oraz siła obu świateł. `dark` to 0 w dzień i 1 w środku nocy. */
@@ -35,6 +36,8 @@ export interface Daylight {
   moonAt: Way;
   /** Wiek księżyca od nowiu do nowiu, od 0 do 1. */
   moonAge: number;
+  /** O ile obróciło się niebo z gwiazdami, w radianach. */
+  turn: number;
 }
 export interface Way { x: number; y: number; z: number }
 
@@ -64,6 +67,7 @@ export function daylightAt(minute: number, day: number, into: Daylight): void {
   into.ambient = lerp(a.ambient, b.ambient, t);
   into.dark = lerp(a.dark, b.dark, t);
   into.moonAge = moonAge(day, m);
+  into.turn = skyTurn(day, m);
   into.sunAt = pathAt(m);
   into.moonAt = pathAt(m - into.moonAge * DAY);
   let lamp = into.sunAt;

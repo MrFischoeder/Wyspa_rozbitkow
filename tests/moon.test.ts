@@ -4,7 +4,7 @@ import { moonAge, moonLit, moonName, nextFullMoon } from "../src/game/moon";
 import { Color } from "three";
 import { daylightAt, pathAt, type Daylight } from "../src/world/daylight";
 
-const at = (minute: number, day: number): Daylight => { const light = { sky: new Color(), sun: new Color(), sunPower: 0, ambient: 0, dark: 0, direction: { x: 0, y: 1, z: 0 }, sunAt: { x: 0, y: 1, z: 0 }, moonAt: { x: 0, y: 1, z: 0 }, moonAge: 0 }; daylightAt(minute, day, light); return light; };
+const at = (minute: number, day: number): Daylight => { const light = { sky: new Color(), sun: new Color(), sunPower: 0, ambient: 0, dark: 0, turn: 0, direction: { x: 0, y: 1, z: 0 }, sunAt: { x: 0, y: 1, z: 0 }, moonAt: { x: 0, y: 1, z: 0 }, moonAge: 0 }; daylightAt(minute, day, light); return light; };
 const full = nextFullMoon(1), dark = [...Array(MOON.days).keys()].map((n) => n + 1).sort((a, b) => moonLit(moonAge(a)) - moonLit(moonAge(b)))[0]!;
 
 it("księżyc przechodzi wszystkie fazy i wraca do pierwszej", () => {

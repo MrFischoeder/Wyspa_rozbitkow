@@ -479,3 +479,8 @@ body.menu > :not(#scene, #menu, #fade, #version, script) { display: none !import
 #film-line.on { opacity: 1; }
 #menu:not(.film) #film-line { display: none; }
 #film-skip { position: fixed; right: calc(env(safe-area-inset-right) + 18px); bottom: calc(env(safe-area-inset-bottom) + 22px); min-width: 96px; min-height: 48px; padding: 0 18px; background: var(--plank) center / 100% 100%; color: var(--cream); font-family: var(--brush); font-size: 1.2rem; }
+/* Podpis gwiazdozbioru */
+#stars { position: fixed; left: calc(env(safe-area-inset-left) + 16px); bottom: calc(env(safe-area-inset-bottom) + 205px); margin: 0; width: min(330px, 100vw - 190px); color: var(--cream); text-shadow: var(--hang); pointer-events: none; }
+#stars[hidden] { display: none; }
+#stars b { display: block; font-family: var(--brush); font-size: 1.5rem; font-weight: 400; }
+#stars span { font-family: var(--hand); font-size: 1.1rem; line-height: 1.2; }

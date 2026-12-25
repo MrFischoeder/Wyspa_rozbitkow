@@ -21,6 +21,7 @@ import { burns, isHearth } from "../game/effects";
 import { createStoveBar } from "../ui/stove";
 import { carve } from "../ui/carving";
 import { createCompass } from "../ui/compass";
+import { createStarName } from "../ui/starName";
 import { createControls } from "../ui/controls";
 import { goFullscreen } from "../ui/fullscreen";
 import { createHud, describe, timed } from "../ui/hud";
@@ -336,7 +337,7 @@ function play(first: ToPhone & { t: "room" }): void {
   window.addEventListener("keydown", (e) => { if (e.code.startsWith("Shift")) shift = true; if (e.code === "KeyE" && !e.repeat) act(); });
   window.addEventListener("keyup", (e) => { if (e.code.startsWith("Shift")) shift = false; });
   window.addEventListener("blur", () => { shift = false; });
-  const compass = createCompass(element("compass"));
+  const compass = createCompass(element("compass")), nameStars = createStarName(element("stars"));
   const resize = () => view.resize(window.innerWidth, window.innerHeight);
   resize();
   window.addEventListener("resize", resize);
@@ -373,6 +374,7 @@ function play(first: ToPhone & { t: "room" }): void {
     hud.setNotice(document.body.dataset.link === "off" ? "📡 Brak połączenia. Łączę ponownie…" : !mate ? (now < codeUntil ? `Kod wyspy: ${first.code}. Zaproszenie jest w plecaku, w zakładce Wyspa.` : "") : mate.away ? `💤 ${looks[mate.look].name}: brak połączenia` : away > 25 ? `${looks[mate.look].name}: ${Math.round(away)} m ${sides[(Math.round(Math.atan2(mate.z - player.z, mate.x - player.x) / (Math.PI / 4)) + 8) % 8]}` : "");
     view.render(now / 1000, dt, player, Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)));
     compass.update(state, view.yaw(), player);
+    nameStars(view.gazing());
     hud.setClock(view.shownMinute());
     document.body.dataset.pos = `${player.x.toFixed(1)},${player.z.toFixed(1)}`;
     if (debug) { const { triangles, drawCalls } = view.stats(); document.body.dataset.cost = `${triangles},${drawCalls}`; document.body.dataset.target = target?.kind ?? ""; }

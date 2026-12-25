@@ -92,6 +92,7 @@ import { landingsOf, type Landing as Fallen } from "./world/felling";
 import { track, tumbles, type Tumbler } from "./world/tumble";
 import { createStoveBar } from "./ui/stove";
 import { createCompass } from "./ui/compass";
+import { createStarName } from "./ui/starName";
 import { canLight, causes, createHud, describe, hoursOf, describeRisk, describeSleep, duration, timed } from "./ui/hud";
 import { goFullscreen } from "./ui/fullscreen";
 import { createPanel } from "./ui/panel";
@@ -605,7 +606,7 @@ function start(): void {
   }
   state = { ...state, position: player };
   const outlines = islands.map((_, island) => outlineIsland(isles, island));
-  const compass = createCompass(element("compass"));
+  const compass = createCompass(element("compass")), nameStars = createStarName(element("stars"));
   let surveyed: Point | null = null;
   /** Zapisuje na mapie okolicę gracza, najwyżej raz na kilkanaście metrów. */
   const noteLand = () => {
@@ -617,6 +618,8 @@ function start(): void {
   minimap.mark(sea.wrecks);
   element("minimap").append(minimap.element);
   show(settling !== null ? (number("kat", 0) * Math.PI) / 180 + village.turn : voyage && !params.has("kat") ? (voyage as Voyage).heading + Math.PI : number("kat", state.site === null && !state.dive ? 200 : 0) * (Math.PI / 180) + facing());
+  // ?wgore=40 unosi wzrok o tyle stopni, do oglądania nieba.
+  if (testing && params.has("wgore")) view.look(0, -view.pitch() - (number("wgore", 0) * Math.PI) / 180);
   let target: Target | null = null;
   /** Wejścia, o których gracz już wie. */
   const spotted = new Set<number>(), spottedWrecks = new Set<number>();
@@ -2772,7 +2775,10 @@ function start(): void {
   /** Jak głęboko jest dno pod graczem. */
   const bedNote = () => `Dno, ok. ${Math.round(bedDepth(bedShore(openSeaAt(player))))} m`;
   /** To samo na morzu: przybijanie, stan kadłuba i najbliższa wyspa. */
+  let starsTold = false;
   const lookAtSea = () => {
+    // Raz na grę, w pierwszą pogodną noc na morzu.
+    if (!starsTold && (state.minute > CLOCK.dusk + 80 || state.minute < CLOCK.dawn - 90) && (state.weather === "sunny")) { starsTold = true; hud.say("🌙 Unieś wzrok. Gwiazdy pokażą ci drogę."); }
     const boat = state.boats[state.sailing!]!, zone = nearestShore(player), berth = berthHere(), close = berth !== null || isles.shoreAt(player.x, player.z) > -DOCK;
     target = null;
     view.setTarget(null);
@@ -3291,6 +3297,7 @@ function start(): void {
     stepFence(dt);
     view.setOwnEyes(ownEyes && !steering && !drawing && !placing && !farewell && !document.body.classList.contains("cinematic"));
     compass.update(state, view.yaw(), under ? under.at : player);
+    nameStars(resting() ? null : view.gazing());
     // Mapa rysuje się po drodze, na lądzie i na morzu. Pod ziemią i pod wodą nie widać okolicy.
     noteLand();
     view.render(now / 1000, dt, under ? under.at : ride ? { ...player, y: mix(ride.low, ride.high, rideAt()) } : leap ? { ...player, y: leap.y } : player, farewell ? 0 : moved);

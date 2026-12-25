@@ -31,6 +31,8 @@ import { buildingModels, createCampView } from "./campView";
 import { createTrap, SUNK, type TrapLook } from "../models/traps";
 import type { Angling } from "../game/fishing";
 import { daylightAt, type Daylight } from "./daylight";
+import type { ConstellationId } from "../game/data/stars";
+import { gazeAt } from "./heavens";
 import { WADE_DEPTH, type Land } from "./field";
 import { createLandView, type LandView } from "./landMesh";
 import type { FieldItem } from "./fieldItems";
@@ -184,6 +186,8 @@ export interface FieldView {
   setLook(look: LookId): Promise<void>;
   /** Pochylenie kamery: dodatnie patrzy w dół. */
   pitch(): number;
+  /** Gwiazdozbiór, na który patrzy gracz, gdy uniesie wzrok w pogodną noc. */
+  gazing(): ConstellationId | null;
   /** Kąt kamery w poziomie. Kamera patrzy w stronę (-sin, -cos). */
   yaw(): number;
   /** Kamera wraca do patrzenia prosto. */
@@ -211,6 +215,8 @@ export interface FieldView {
 }
 
 const DISTANCE = 6.4;
+/** Niżej kamera zza pleców nie schodzi. Dalszy ruch unosi ją ku niebu. */
+const GROUND = -0.12;
 const BEFORE_SHELTER = 2.6;
 /** Na morzu kamera jest dalej, żeby było widać całą łódź i skały przed dziobem. */
 const SEA_DISTANCE = 13;
@@ -259,7 +265,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   sun.shadow.normalBias = 0.08;
   const dome = new HemisphereLight(palette.skyLight, palette.groundLight, 1.5), ambient = new AmbientLight(0xffffff, 0.35);
   scene.add(dome, ambient, sun, sun.target);
-  const light: Daylight = { sky: new Color(), sun: new Color(), sunPower: 0, ambient: 0, dark: 0, direction: { x: 0, y: 1, z: 0 }, sunAt: { x: 0, y: 1, z: 0 }, moonAt: { x: 0, y: -1, z: 0 }, moonAge: 0 };
+  const light: Daylight = { sky: new Color(), sun: new Color(), sunPower: 0, ambient: 0, dark: 0, direction: { x: 0, y: 1, z: 0 }, turn: 0, sunAt: { x: 0, y: 1, z: 0 }, moonAt: { x: 0, y: -1, z: 0 }, moonAge: 0 };
   let minute = 0, today = 1, shown = Infinity;
 
   const sky = createSky(7);
@@ -380,6 +386,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   let aiming: { item: ItemId; draw: number } | null = null, blaze: Dropped | null = null;
 
   const camera = new PerspectiveCamera(58, 1, 0.3, 5200);
+  /** Ile nieba zasłaniają chmury albo popiół i gwiazdozbiór, na który patrzy gracz. */
+  const sight = new Vector3();
+  let veil = 0, gazing: ConstellationId | null = null;
   let yaw = 0, pitch = 0.24, eyeLine = 1.62, crouched = false, stride = 0, reach = DISTANCE;
   let work: { job: Job | null; time: number } | null = null, asleep = false, berth: { x: number; z: number; turn: number; level?: Position["level"]; high: number; along: boolean } | null = null;
   let falling: { item: FieldItem; time: number; tree: Mesh; axis: Vector3; done: () => void } | null = null;
@@ -761,8 +770,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       bog += (share - bog) * (reducedMotion() ? 1 : Math.min(1, dt * 0.6));
       light.sky.multiply(haze.setRGB(1 - bog * 0.3, 1 - bog * 0.24, 1 - bog * 0.42));
       light.sunPower *= 1 - bog * 0.38;
-      sky.setTint(light.sky, light.dark);
-      sky.setLamps(light, Math.max(air.grey, dimmed));
+      sky.setTint(light.sky);
+      veil = Math.max(air.grey, dimmed);
+      sky.setLamps(light, veil);
       fog.color.copy(horizon).lerp(haze.setHex(palette.bogHaze), bog * 0.8).multiply(light.sky);
       sun.color.copy(light.sun);
       sun.intensity = light.sunPower;
@@ -1024,7 +1034,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       leaning += ((aiming ? AIM.shoulder : shoulder) - leaning) * Math.min(1, dt * (aiming ? 7 : 3));
       look.x += Math.cos(yaw) * leaning;
       look.z -= Math.sin(yaw) * leaning;
-      eye.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+      // Kto patrzy w niebo, ma kamerę dalej za plecami, tylko uniesioną, bo inaczej weszłaby w ziemię.
+      const lifted = !first && !under && !aiming && pitch < GROUND ? GROUND - pitch : 0, slope = pitch + lifted;
+      eye.set(Math.sin(yaw) * Math.cos(slope), Math.sin(slope), Math.cos(yaw) * Math.cos(slope));
       // Gdy za plecami jest skała, kamera podjeżdża bliżej, a potem powoli wraca.
       // We wnętrzu może wjechać w ścianę, bo ściany z tyłu są przezroczyste. Bez tego postać zasłaniałaby cały ekran.
       const blocked = (d: number) => walker.insideRock(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d) || houses.some(({ home }) => home.cellAt(player) < 0 && home.solid(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d)), inside = field.place === "site";
@@ -1078,7 +1090,10 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
           if (!low) rising += dt / (reducedMotion() ? 0.01 : 2.4);
           if (rising >= 1) rising = null;
         }
-      } else camera.lookAt(look);
+      } else {
+        camera.lookAt(look);
+        if (lifted) camera.rotateX(lifted * 1.4);
+      }
       if (filming) {
         const { eye: at, to, fov = 50 } = filming;
         camera.position.set(at.x, at.y, at.z);
@@ -1098,6 +1113,12 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         camera.lookAt(above.x, ground, above.z);
       }
       sky.object.position.set(eye.x, 0, eye.z);
+      if (sky.object.visible) {
+        camera.getWorldDirection(sight);
+        const starry = !filming && !asleep && light.dark * (1 - veil) > 0.4 && sight.y > 0.05;
+        gazing = starry ? gazeAt(sight, light.turn) : null;
+        sky.setGaze(starry ? sight : null, reducedMotion() ? 1 : dt);
+      } else gazing = null;
       loose.object.visible = crates.object.visible = field.place === "land";
       if (crates.object.visible) crates.update(player, camera.position);
       if (halo?.material === glowMaterial) glowMaterial.opacity = reducedMotion() ? 0.35 : 0.32 + Math.sin(now * 0.005) * 0.16;
@@ -1164,7 +1185,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       yaw += dYaw;
       if (rising !== null) return;
       if (first) pitch = Math.min(1.3, Math.max(-1.3, pitch + dPitch));
-      else pitch = Math.min(1.1, Math.max(field.place === "dive" ? -1.1 : aiming ? -0.8 : -0.12, pitch + dPitch));
+      else pitch = Math.min(1.1, Math.max(field.place === "dive" ? -1.1 : aiming ? -0.8 : field.place === "land" ? -0.95 : GROUND, pitch + dPitch));
     },
     setOwnEyes(on) { ownEyes = on; },
     setLook,
@@ -1174,6 +1195,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     },
     // Widok zza pleców patrzy w poziomie, gdy kamera jest trochę wyżej, a z oczu, gdy patrzy na wprost.
     yaw: () => yaw,
+    gazing: () => gazing,
     pitch: () => (first ? pitch + LEVEL : pitch),
     level() { pitch = first ? 0 : 0.24; },
     toWorld: (x, y) => ({ x: x * Math.cos(yaw) + y * Math.sin(yaw), z: -x * Math.sin(yaw) + y * Math.cos(yaw) }),
