@@ -12,7 +12,7 @@ const way: readonly [MilestoneId, string][] = [
   ["axe", "Siekierą zetniesz drzewa i palmy."],
   ["hammer", "Bez młotka nie postawisz domu ani warsztatu."],
   ["camp", "Pod dachem nocne zwierzęta są mniej groźne."],
-  ["workshop", "W warsztacie zrobisz łopatę, kilof, łóżka i palisadę."],
+  ["workshop", "W warsztacie zrobisz kilof, łóżka i palisadę."],
   ["kiln", "Piec wypala cegły i gliniane naczynia. Potem zbudujesz kuźnię."],
   ["forge", "Kuźnia topi złom z wraków na metal."],
   ["electrics", "Uczy elektryki: kabli, panelu, radiostacji i masztu."],

@@ -95,6 +95,13 @@ export function createFishSchool({ seed }: { seed: number }): BufferGeometry {
   }).flat());
 }
 
+/** Dwie zwietrzałe deski z rozbitego statku, wyrzucone przez morze. */
+export const createWashedPlank = (): BufferGeometry => merge([
+  part(new BoxGeometry(0.24, 0.05, 1.7), palette.driftwood, { at: [-0.08, 0.05, 0], rotate: [0.02, 0.12, 0.03] }),
+  part(new BoxGeometry(0.22, 0.05, 1.25), palette.plankLight, { at: [0.12, 0.12, 0.1], rotate: [0.05, -0.5, 0.06] }),
+  part(new BoxGeometry(0.12, 0.045, 0.22), palette.driftwood, { at: [0.02, 0.05, 0.9], rotate: [0, 0.3, 0] }),
+]);
+
 /** Kilka patyków rzuconych na krzyż. */
 export function createStickPile({ seed }: { seed: number }): BufferGeometry {
   const rng = createRng(seed);

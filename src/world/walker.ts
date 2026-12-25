@@ -116,7 +116,7 @@ const ROCKS: ReadonlySet<string> = new Set(["rock", "spire", "boulder", "obsidia
 /** Tak wysoki jest pojemnik gracza. */
 const STORE_TOP = 0.85;
 /** Rzecz, która jest łupem: raz zabrana nie wraca. Muszle i drewno z dna się nie liczą. */
-export const isLoot = (item: FieldItem) => isNode(item) && gatherNodes[item.kind].regrowDays === undefined && item.kind !== "shell" && item.kind !== "driftwood";
+export const isLoot = (item: FieldItem) => isNode(item) && gatherNodes[item.kind].regrowDays === undefined && item.kind !== "shell" && item.kind !== "driftwood" && item.kind !== "washedPlank";
 /** Czy z tego miejsca zabrano już wszystkie łupy. */
 export const isEmptied = (items: readonly FieldItem[], gathered: readonly number[] = []) => gathered.length > 0 && items.every((o) => !isLoot(o) || gathered.includes(o.id));
 export const isNode = (item: FieldItem): item is FieldItem & { kind: NodeKind } => Object.hasOwn(gatherNodes, item.kind);

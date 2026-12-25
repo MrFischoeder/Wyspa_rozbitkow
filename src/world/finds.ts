@@ -21,6 +21,8 @@ const washed: readonly { kind: ItemKind; count: number; odds?: number; beach: bo
   { kind: "stone", count: 6, beach: true, scale: 1.1 },
   { kind: "stickPile", count: 12, beach: false, scale: 1.05 },
   { kind: "stone", count: 10, beach: false, scale: 1.1 },
+  // Na końcu, bo od miejsca na liście zależą numery rzeczy.
+  { kind: "washedPlank", count: 2, odds: 45, beach: true, scale: 1 },
 ];
 
 /** Czy w tym miejscu heksu może coś leżeć: sucha, wolna ziemia z dala od ruin, stawu i lawy. */
