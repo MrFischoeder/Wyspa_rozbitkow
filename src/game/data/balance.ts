@@ -185,7 +185,7 @@ export const DIVE = {
   /** Z tej głębokości można jeszcze sięgnąć do burty. */
   boarding: 1.8,
   /** Jedna butla tlenowa. Otwiera się sama, gdy skończy się wdech. */
-  tank: 75,
+  tank: 100,
   /** Od tej głębokości ciśnienie sprawia, że powietrze ucieka dwa razy szybciej. */
   deep: 24,
   /** Od tylu sekund gra ostrzega, że kończy się powietrze. */

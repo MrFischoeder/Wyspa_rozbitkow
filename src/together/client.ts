@@ -1,6 +1,6 @@
 import { isAttached } from "../world/crates";
 import { tapLabel } from "../game/tapping";
-import { pileName } from "../ui/piles";
+import { atSpring, pileName } from "../ui/piles";
 import "../ui/style.css";
 import { RUN, TIRED_SPEED } from "../game/data/balance";
 import { items } from "../game/data/items";
@@ -276,7 +276,7 @@ function play(first: ToPhone & { t: "room" }): void {
     const [first] = toRoast(here), over = roastFire(here);
     // Dogasający ogień ma pierwszeństwo: bez niego nic się nie upiecze.
     if (over && first && !cookProblem(here, [first]) && !(log && fire && fuelIn(fire) <= HEARTH.low)) { view.setTarget(null); return offer("Upiecz", items[first].name, { t: "roast", item: first }); }
-    if (target?.kind === "water") return offer("Pij", "Słodka woda", { t: "gather", id: target.id });
+    if (target?.kind === "water") return offer(atSpring(state).verb, atSpring(state).detail, { t: "gather", id: target.id });
     if (target?.kind === "rubberTree") { const { verb, detail } = tapLabel(here, zoneOf(target.id), idInZone(target.id)); return offer(verb, detail, { t: "gather", id: target.id }); }
     if (target && isNode(target)) { const { action: verb, name, work, needs } = gatherNodes[target.kind as NodeKind]; return offer(verb, needs && countItem(state, needs) === 0 ? `${name} · potrzeba: ${items[needs].name.toLowerCase()}` : timed(name, work), { t: "gather", id: target.id }); }
     if (fire && log) return offer("Dołóż", `${items[log].name} do ognia`, { t: "feed", index: hearth, log });

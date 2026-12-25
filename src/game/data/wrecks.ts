@@ -28,8 +28,8 @@ export const wrecks: readonly Wreck[] = [
   // Statki do zwiedzania: ten sam plan, a za każdym razem inne zamknięte drzwi.
   { name: "Trawler „Kormoran”", kind: "trawler", island: 0, depth: 12 },
   { name: "Trawler „Morświn”", kind: "trawler", island: 3, depth: 15 },
-  { name: "Transportowiec „Wanda”", kind: "transport", island: 1, depth: 20 },
-  { name: "Transportowiec „Gryf”", kind: "transport", island: 6, depth: 23 },
+  { name: "Transportowiec „Wanda”", kind: "transport", island: 1, depth: 26 },
+  { name: "Transportowiec „Gryf”", kind: "transport", island: 6, depth: 28 },
   { name: "Niszczyciel „Szkwał”", kind: "warship", island: 4, depth: 30 },
   { name: "Niszczyciel „Zamieć”", kind: "warship", island: 8, depth: 27 },
 ];
