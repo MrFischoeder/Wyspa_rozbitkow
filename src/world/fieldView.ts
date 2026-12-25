@@ -791,7 +791,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       ambient.intensity = 0.35 * light.ambient;
       const under = submerged;
       dip = Math.max(0, Math.min(1, dip + ((under ? 1 : -1) * dt) / (reducedMotion() ? 0.01 : 0.45)));
-      below = field.place === "land" && dip > 0 && camera.position.y < -0.05;
+      below = field.place === "land" && dip > 0 && camera.position.y < -0.3;
+      // Kto się wynurzył, patrząc w górę, widziałby samo niebo, więc kamera łagodnie wraca do poziomu.
+      if (!under && dip > 0 && !first && pitch < 0.12) pitch += (0.12 - pitch) * Math.min(1, dt * 7);
       // Na wieży celuje się z oczu, bo zza pleców cel zasłaniają słupki i daszek.
       const onTower = Boolean(player.level) && field.place === "land" && !houses.some(({ home }) => home.cellAt(player) >= 0);
       const eyesNow = ((ownEyes || rising !== null) && !asleep && !beastAttack) || (aiming !== null && onTower);

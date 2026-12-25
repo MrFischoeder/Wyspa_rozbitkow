@@ -185,6 +185,8 @@ function planOf(kind: WreckKind, depth: number, seed: number): Plan {
   return { boxes, treasure: at(0, 0.5, -15.8), slots: [at(1.4, 0.5, 5.4), at(-1.4, 0.5, -3.4), at(1.4, 0.5, 11.6), at(-1.4, 0.5, -6.8), at(1.4, 0.5, -11.4)], length: 44, width: 7 };
 }
 
+/** Dno, nad którym da się już zanurkować, i płytsze, nad którym nurkowi wystaje głowa. */
+export const DUCK = -2, SHOAL = -1.5;
 /** Do tej głębokości maszt albo komin zatopionego statku wystaje nad wodę. Głębsze wraki znaczy boja na łańcuchu. */
 export const SHALLOW = 13;
 /** Wrak opisany na mapie: co z niego sięga powierzchni, zależy od głębokości. */

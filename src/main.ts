@@ -123,8 +123,8 @@ import { fetchBodies } from "./world/bodies";
 import { createFieldView, type World } from "./world/fieldView";
 import type { Point } from "./world/hex";
 import { createInterior, furnish, barsOf, treasuresOf, type Interior, type Shaft } from "./world/interior";
-import { atSurface, SHALLOW, wreckMiddle, DIVE_LOOK, swimWay, createDiver, type Diver, type Point3 } from "./world/underwater";
-import { createOcean, galeAt, DIVE_RANGE, SWIM_DIVE, DOCK, islandCenters, launchPoint, nearestShore, besideBoat, seaward, steer, type Voyage } from "./world/ocean";
+import { atSurface, SHALLOW, wreckMiddle, DIVE_LOOK, swimWay, createDiver, type Diver, type Point3, DUCK, SHOAL } from "./world/underwater";
+import { createOcean, galeAt, DIVE_RANGE, DOCK, islandCenters, launchPoint, nearestShore, besideBoat, seaward, steer, type Voyage } from "./world/ocean";
 import { scatterAll } from "./world/scatter";
 import { beachRaft, boxFits, isAfloat, raftFits } from "./world/hauling";
 import { castUp, hitch, segmentNearby, towedTraits, unhitch } from "./game/towing";
@@ -2834,6 +2834,8 @@ function start(): void {
     return `🏠 Dom ${house.built.length}/${house.built.length + left.length}. ${wants(houseCost(house, left).needs)}`;
   };
   const directionTo = (o: Point) => directions[(Math.round(Math.atan2(o.z - player.z, o.x - player.x) / (Math.PI / 4)) + 8) % 8]!;
+  /** Czy pod graczem jest dość wody, żeby się zanurzyć. Tuż przy plaży się tylko pływa. */
+  const canDuck = () => state.site === null && seabed.heightAt(player.x, player.z) < DUCK;
   /** Jak głęboko jest dno pod graczem. */
   const bedNote = () => `Dno, ok. ${Math.max(1, Math.round(-seabed.heightAt(player.x, player.z)))} m`;
   /** Wrak, na który zanurkuje pływak: ten, nad którym jest. */
@@ -2847,8 +2849,8 @@ function start(): void {
     target = null;
     view.setTarget(null);
     const wreck = wreckBelow();
-    errand = close ? () => void dock() : () => plunge();
-    hud.setAction(berth ? { verb: "Przycumuj", detail: "Do pomostu" } : close ? { verb: "Przybij", detail: state.discovered[zone] ? zoneAt(zone).name : "Nieznany brzeg" } : wreck >= 0 ? { verb: "Nurkuj", detail: `${wreckAt(wreck).depth} m w dół${emptyWreck(wreck)}` } : { verb: "Nurkuj", detail: bedNote() });
+    errand = close ? () => void dock() : canDuck() ? () => plunge() : null;
+    hud.setAction(berth ? { verb: "Przycumuj", detail: "Do pomostu" } : close ? { verb: "Przybij", detail: state.discovered[zone] ? zoneAt(zone).name : "Nieznany brzeg" } : !canDuck() ? null : wreck >= 0 ? { verb: "Nurkuj", detail: `${wreckAt(wreck).depth} m w dół${emptyWreck(wreck)}` } : { verb: "Nurkuj", detail: bedNote() });
     sea.wrecks.forEach((spot, id) => {
       if (spottedWrecks.has(id) || distanceTo(spot) > WRECK_SPOTTED) return;
       spottedWrecks.add(id);
@@ -2898,7 +2900,7 @@ function start(): void {
       const { tunnel } = world.field;
       return hud.setNotice(state.tunnel?.under ? `🌊 Nad tobą jest skała. ${distanceTo(tunnel!.chamber) < distanceTo(tunnel!.mouth) ? "Bliżej jest na drugą stronę" : "Bliżej jest z powrotem"}.` : `🌊 Zalany tunel: ${describeTunnel(tunnel!.length)}`);
     }
-    const deep = isles.shoreAt(player.x, player.z) < SWIM_DIVE, below = wreckBelow(), raft = boatNearby(state)?.boat, aboard = raft && seaworthy(raft) && distanceTo(raft) < builtTraits(raft).radius + 3.5;
+    const deep = canDuck(), below = wreckBelow(), raft = boatNearby(state)?.boat, aboard = raft && seaworthy(raft) && distanceTo(raft) < builtTraits(raft).radius + 3.5;
     // Na tratwę na kotwicy wchodzi się prosto z wody.
     if (aboard) errand = () => void putToSea();
     const up = aboard ? null : climbPier();
@@ -2910,7 +2912,7 @@ function start(): void {
   /** Pływak, który płynie i patrzy w dół, po chwili sam schodzi pod wodę. */
   let ducking = 0, warnedAt = -Infinity;
   const duck = (dt: number, ahead: boolean) => {
-    const deep = state.swimming && world.field.place === "land" && isles.shoreAt(player.x, player.z) < SWIM_DIVE;
+    const deep = state.swimming && canDuck();
     ducking = deep && ahead && view.pitch() > DIVE_LOOK ? ducking + dt : 0;
     if (ducking < 0.35) return;
     ducking = 0;
@@ -3157,7 +3159,7 @@ function start(): void {
         view.setDry(air !== null && air.floor !== null);
         state = { ...state, position: player, dive: { ...dive, wreck: seabed.spotAt(player), y: under.at.y, ...(air && { air: true as const }) } };
         // Pływak wynurza się sam, gdy dopłynie do powierzchni i dalej płynie w górę.
-        if ((lift > 0.2 && atSurface(under.at.y)) || seabed.heightAt(player.x, player.z) > -1.5) surface();
+        if ((lift > 0.2 && atSurface(under.at.y)) || seabed.heightAt(player.x, player.z) > SHOAL) surface();
       }
       // Oddech ucieka także przy pracy.
       if (free || job) swum += dt;

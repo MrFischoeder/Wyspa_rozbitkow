@@ -1296,7 +1296,8 @@ test("łowienie wędką z brzegu i z tratwy", async ({ page }, info) => {
 });
 
 test("wpław też można zanurkować i wypłynąć kawałek dalej", async ({ page }, info) => {
-  const errors = collectErrors(page), from = launchPoint(ocean, zoneCenter(0)), action = page.locator("#action"), body = page.locator("body");
+  // Tuż przy plaży jest za płytko, więc test zaczyna 40 m dalej.
+  const errors = collectErrors(page), beach = launchPoint(ocean, zoneCenter(0)), out = seaward(ocean, beach), from = { x: beach.x + Math.sin(out) * 40, z: beach.z + Math.cos(out) * 40 }, action = page.locator("#action"), body = page.locator("body");
   await resume(page, { swimming: true, position: from, inventory: [{ id: "harpoon", quantity: 1 }] });
   await expect(page.locator("#notice")).toContainText(/Popatrz w dół i płyń.*Dno, ok\. \d+ m/);
   await expect(action).toBeHidden();

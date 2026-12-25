@@ -13,8 +13,6 @@ import type { Walker } from "./walker";
 
 /** Tak blisko lądu można przybić. */
 export const DOCK = 16;
-/** Dopiero tak daleko od brzegu (jak w `shoreAt`) jest dość głęboko, żeby zanurkować wpław. */
-export const SWIM_DIVE = -12;
 /** Z tylu metrów od wraku można zacząć nurkować. */
 export const DIVE_RANGE = 14;
 /** Tyle wody potrzebuje łódź. */
