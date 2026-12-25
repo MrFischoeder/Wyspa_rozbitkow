@@ -407,7 +407,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
     }
   }
   // Deski z rozbitych statków: rzadkie, ale na pierwszą łopatę starczą, zanim znajdzie się piła.
-  late("washedPlank", start ? PLANKS.start : PLANKS.beach, 30, 0, 1.2, ashore);
+  late("washedPlank", field.wreck ? PLANKS.start : PLANKS.beach, 30, 0, 1.2, ashore);
   return items;
 }
 
@@ -419,7 +419,7 @@ const BOUNTY = {
   lush: [["fiberPlant", 22, 14], ["boulder", 14, 20]],
 } as const satisfies { start: number; vines: number; open: readonly (readonly [NodeKind, number, number])[]; lush: readonly (readonly [NodeKind, number, number])[] };
 /** Ile razy na plaży leżą deski wyrzucone przez morze (po jednej albo dwie). */
-const PLANKS = { start: 3, beach: 2 } as const;
+const PLANKS = { start: 3, beach: 1 } as const;
 /** Żyły rudy poza szczytami gór. Każda wyspa ma dzięki nim własny metal. */
 const ORE: Partial<Record<BiomeId, number>> = { jungle: 3, savanna: 3, hills: 7, swamp: 2, mountains: 8, volcano: 5, glowwood: 3 };
 
