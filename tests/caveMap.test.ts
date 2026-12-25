@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sites } from "../src/game/data/sites";
-import { cellKey, surveyCave } from "../src/game/explore";
+import { cellAt, cellKey, surveyCave } from "../src/game/explore";
 import { loadGame, saveGame } from "../src/game/save";
 import { newGame } from "../src/game/state";
 import { cellUnder, corridorsSeen, outline, wayBack } from "../src/world/caveMap";
@@ -24,6 +24,7 @@ describe("plan podziemi", () => {
     const cave = placed(0), at = cave.center(cave.entry), lit = corridorsSeen(cave, at, true, () => true), dark = corridorsSeen(cave, at, false, () => true);
     expect(lit.length).toBeGreaterThan(dark.length);
     expect(lit).toEqual(expect.arrayContaining(dark));
+    for (const { j } of corridorsSeen(cave, cave.center(cave.stairs.at(-1)!), true, () => true).map(cellAt)) expect(j).toBeLessThanOrEqual(cave.stairs.at(-1)!.j);
     expect(corridorsSeen(cave, { x: 5000, z: 5000 }, true, () => true)).toEqual([]);
   });
   it("krata zasłania dalszy ciąg lochów, dopóki nie jest otwarta", () => {

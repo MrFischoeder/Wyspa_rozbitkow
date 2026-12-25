@@ -9,10 +9,17 @@ import { TILE, type Cell, type Interior } from "./interior";
 export const SIGHT = { lit: 3, dark: 1 } as const;
 const ways = [{ i: 1, j: 0 }, { i: -1, j: 0 }, { i: 0, j: 1 }, { i: 0, j: -1 }] as const;
 
+/** Miejsce mapy we własnym układzie wnętrza. */
+export function insideAt({ spot }: Interior, { x, z }: Point): Point {
+  const sin = Math.sin(spot.turn), cos = Math.cos(spot.turn), dx = x - spot.x, dz = z - spot.z;
+  return { x: dx * cos - dz * sin, z: dx * sin + dz * cos };
+}
+/** Czy kratka jest już za drzwiami, na powierzchni. */
+const isOutside = ({ local }: Interior, cell: Cell) => local.center(cell).z > local.door.z;
 /** Kratka wnętrza w podanym miejscu mapy. */
-export function cellUnder(interior: Interior, { x, z }: Point): Cell {
-  const { spot, size } = interior, sin = Math.sin(spot.turn), cos = Math.cos(spot.turn), half = (size * TILE) / 2, dx = x - spot.x, dz = z - spot.z;
-  return { i: Math.floor((dx * cos - dz * sin + half) / TILE), j: Math.floor((dx * sin + dz * cos + half) / TILE) };
+export function cellUnder(interior: Interior, at: Point): Cell {
+  const { x, z } = insideAt(interior, at), half = (interior.size * TILE) / 2;
+  return { i: Math.floor((x + half) / TILE), j: Math.floor((z + half) / TILE) };
 }
 /** Czy przejście między sąsiednimi kratkami przegradza zamknięta krata. */
 export function isBarred({ local }: Interior, a: Cell, b: Cell, unlocked: (lock: LockId) => boolean): boolean {
@@ -23,13 +30,13 @@ export function isBarred({ local }: Interior, a: Cell, b: Cell, unlocked: (lock:
 /** Kratki, które gracz właśnie widzi: jego własna i prosto w głąb każdego korytarza, aż do ściany albo kraty. */
 export function corridorsSeen(interior: Interior, at: Point, lit: boolean, unlocked: (lock: LockId) => boolean): number[] {
   const own = cellUnder(interior, at), reach = lit ? SIGHT.lit : SIGHT.dark;
-  if (!interior.isOpen(own.i, own.j)) return [];
+  if (!interior.isOpen(own.i, own.j) || isOutside(interior, own)) return [];
   const found = [cellKey(own.i, own.j)];
   for (const way of ways) {
     let cell: Cell = own;
     for (let n = 0; n < reach; n++) {
       const next = { i: cell.i + way.i, j: cell.j + way.j };
-      if (!interior.isOpen(next.i, next.j) || isBarred(interior, cell, next, unlocked)) break;
+      if (!interior.isOpen(next.i, next.j) || isOutside(interior, next) || isBarred(interior, cell, next, unlocked)) break;
       found.push(cellKey(next.i, next.j));
       cell = next;
     }
@@ -47,7 +54,7 @@ export function outline(interior: Interior, seen: readonly number[]): { walls: L
     for (const { i, j } of ways) {
       const next = { i: cell.i + i, j: cell.j + j }, open = interior.isOpen(next.i, next.j);
       // Kratka za drzwiami to już powierzchnia.
-      if (known.has(cellKey(next.i, next.j)) || (open && interior.local.center(next).z > interior.local.door.z)) continue;
+      if (known.has(cellKey(next.i, next.j)) || (open && isOutside(interior, next))) continue;
       const line = { from: { x: x + (i - Math.abs(j)) * half, z: z + (j - Math.abs(i)) * half }, to: { x: x + (i + Math.abs(j)) * half, z: z + (j + Math.abs(i)) * half } };
       (open ? ends : walls).push(line);
     }

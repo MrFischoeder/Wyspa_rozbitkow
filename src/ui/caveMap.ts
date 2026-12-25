@@ -2,7 +2,7 @@ import { siteAt } from "../game/data/sites";
 import { cellAt } from "../game/explore";
 import { isUnlocked } from "../game/locks";
 import type { GameState } from "../game/state";
-import { cellUnder, outline, wayBack, type Line } from "../world/caveMap";
+import { cellUnder, insideAt, outline, wayBack, type Line } from "../world/caveMap";
 import type { Point } from "../world/hex";
 import { TILE, type Interior } from "../world/interior";
 import { shape } from "./chart";
@@ -24,7 +24,7 @@ export function createCaveMap() {
       const there = { ...state, site: interior.site }, unlocked = (lock: 0 | 1) => isUnlocked(there, lock), half = TILE / 2, known = new Set(seen), has = (p: Point) => { const { i, j } = cellUnder(interior, p); return known.has((i + 500) * 1000 + j + 500); };
       const squares = (some: typeof cells) => some.map((cell) => { const { x, z } = local.center(cell); return `M${x - half - 0.05} ${z - half - 0.05}h${TILE + 0.1}v${TILE + 0.1}h${-TILE - 0.1}Z`; }).join(""), lines = (some: readonly Line[]) => some.map(({ from, to }) => `M${from.x} ${from.z}L${to.x} ${to.z}`).join("");
       const wet = new Set((tunnel?.path ?? []).map(({ i, j }) => (i + 500) * 1000 + j + 500)), isLow = ({ i, j }: { i: number; j: number }) => basement !== null && i < 0 && j > 0;
-      const { walls, ends } = outline(interior, seen), path = here ? wayBack(interior, seen, at, unlocked).map((cell) => local.center(cell)) : [];
+      const { walls, ends } = outline(interior, seen), path = here ? wayBack(interior, seen, at, unlocked).map((cell, i) => (i ? local.center(cell) : insideAt(interior, at))) : [];
       // Układ wnętrza jest obrócony względem mapy.
       const sin = Math.sin(spot.turn), cos = Math.cos(spot.turn);
       plan.setAttribute("transform", `matrix(${cos} ${-sin} ${sin} ${cos} ${spot.x} ${spot.z})`);
