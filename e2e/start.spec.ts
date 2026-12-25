@@ -2640,6 +2640,34 @@ test("ostrze z muszli nie udaje na siatce noża", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Narzędzie: Nóż" })).toHaveCount(0);
 });
 
+test("wyszukiwarka w recepturach: igła bez polskich liter, szycie i literówka", async ({ page }, info) => {
+  const errors = collectErrors(page), field = page.getByRole("textbox", { name: "Szukaj w recepturach" }), titles = page.locator("#panel .found h4");
+  await resume(page, { inventory: [{ id: "agave", quantity: 1 }, { id: "knife", quantity: 1 }] });
+  await page.locator("#bag-open").click();
+  await page.locator("#tab-craft").click();
+  await field.fill("igla");
+  await expect(titles.first()).toContainText("Igła");
+  await expect(page.locator("#panel .row").first()).toContainText("Albo zamiast tego");
+  await expect(page.locator("#panel .found")).toContainText("Do czego się przyda");
+  // Zegar płynie, ale pole nie traci liter ani miejsca do pisania.
+  await page.waitForTimeout(1500);
+  await field.pressSequentially("x");
+  await expect(field).toHaveValue("iglax");
+  await expect(field).toBeFocused();
+  await field.fill("SZYCIE");
+  await expect(titles.nth(1)).toContainText("Nić");
+  await page.screenshot({ path: `test-results/szukaj-${info.project.name}.png` });
+  await field.fill("igal");
+  await expect(titles.first()).toContainText("Igła");
+  await page.getByRole("button", { name: "Zrób: Igła" }).click();
+  await expect(page.locator("#log")).toContainText("Igła", { timeout: 30_000 });
+  await page.locator("#bag-open").click();
+  await page.locator("#tab-craft").click();
+  await page.getByRole("button", { name: "Wyczyść" }).click();
+  await expect(page.locator("[data-key=group-tools]")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("wyrzucanie: ze stosu wybiera się, ile sztuk zostawić na ziemi", async ({ page }, info) => {
   const errors = collectErrors(page), key = (id: string) => page.locator(`#panel [data-key="${id}"]`);
   await resume(page, { inventory: [{ id: "scrap", quantity: 12 }] });
