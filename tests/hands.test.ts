@@ -15,6 +15,15 @@ const slot = (id: ItemId, quantity = 1) => ({ id, quantity });
 const load = (state: object, version = SAVE_VERSION) => loadGame({ getItem: () => JSON.stringify({ version, state }), setItem: () => {}, removeItem: () => {} });
 
 describe("dwie ręce", () => {
+  it("pochodnia mieści się w dłoni z łukiem, w dowolnej kolejności, a kusza i tarcza dalej zajmują obie", () => {
+    const state = game({ inventory: [slot("bow"), slot("crossbow"), slot("torch"), slot("woodShield")] });
+    expect(hold(hold(state, "torch").state, "bow").state).toMatchObject({ hand: "bow", offhand: "torch" });
+    const lit = hold(hold(state, "bow").state, "torch").state;
+    expect(lit).toMatchObject({ hand: "bow", offhand: "torch" });
+    expect(load(lit)).toMatchObject({ hand: "bow", offhand: "torch" });
+    expect(hold(lit, "woodShield").state).toMatchObject({ hand: null, offhand: "woodShield" });
+    expect(hold(lit, "crossbow").state).toMatchObject({ hand: "crossbow", offhand: null });
+  });
   it("każdą rzecz poza wodą, plecakiem i ciężarami da się trzymać, a jedzenie i materiały w dowolnej ręce", () => {
     const state = game({ inventory: [slot("coconut", 2), slot("stick", 3), slot("mango"), slot("water"), slot("sack")] });
     const both = hold(hold(state, "coconut", "left").state, "stick", "right").state;

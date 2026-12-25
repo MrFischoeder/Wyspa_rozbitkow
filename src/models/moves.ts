@@ -17,6 +17,8 @@ export interface Pose {
   second?: readonly [number, number];
   /** Druga ręka osobno. */
   free?: V3;
+  /** W którą stronę wystaje łokieć ręki `free`. */
+  elbow?: V3;
   /** Skręt tułowia w lewo, pochylenie do przodu i przechył na lewy bok. */
   twist?: number;
   lean?: number;
@@ -39,6 +41,8 @@ export interface Move extends Pose {
   firm: boolean;
   /** Ile z naturalnego machania ręką zostaje przy chodzeniu. */
   sway: number;
+  /** Światło w tej samej dłoni co łuk. */
+  beside?: { shaft: V3; face: V3 };
   /** Światło albo tarcza w lewej ręce. Miejsca liczone od klatki piersiowej. */
   left?: { grip: V3; shaft: V3; face: V3; sway: number };
 }
@@ -50,7 +54,7 @@ export function between(a: Pose, b: Pose, t: number): Pose {
   const place = <T,>(x: T | undefined, y: T | undefined, mix: (x: T, y: T) => T) => (x === undefined || y === undefined ? {} : { value: mix(x, y) }).value ?? (t < 0.5 ? x ?? y : y ?? x);
   const spot = (x?: V3, y?: V3) => place(x, y, (p, q) => mixed(p, q, t)), number = (x = 0, y = 0) => x + (y - x) * t;
   const next: Pose = { twist: number(a.twist, b.twist), lean: number(a.lean, b.lean), side: number(a.side, b.side), drop: number(a.drop, b.drop), choke: number(a.choke, b.choke) };
-  for (const key of ["grip", "shaft", "face", "free"] as const) { const value = spot(a[key], b[key]); if (value) next[key] = value; }
+  for (const key of ["grip", "shaft", "face", "free", "elbow"] as const) { const value = spot(a[key], b[key]); if (value) next[key] = value; }
   const second = place(a.second, b.second, (p, q) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t] as const);
   if (second && !(a.free && t < 0.5) && !(b.free && t >= 0.5)) next.second = second;
   if (next.second) delete next.free;
@@ -209,6 +213,8 @@ const strikes: Record<"slash" | "stab" | "thrust" | "smash" | "punch", Track> = 
 /** Dokłada do ruchu rzecz z lewej ręki. Broń oburęczna i praca obiema rękami zostają bez zmian. */
 export function withLeft(move: Move | null, id: string, going: number, hurry: number): Move | null {
   const flip = !LEFT.has(kinds[id] ?? "small"), left = carrying(id, going, hurry), mirror = (at: V3): V3 => (flip ? [-at[0], at[1], at[2]] : at);
+  // Łuk i światło są w jednej dłoni: pochodnia odstaje na zewnątrz, dalej od cięciwy.
+  if (move?.hand === 1 && kinds[id] !== "shield" && move.shaft) return { ...move, ...(move.firm ? {} : { grip: [0.34, 1.14 + going * 0.02, 0.3] as V3, shaft: [-0.12, 0.42, 0.9] as V3, face: [0.1, -0.9, 0.42] as V3, sway: move.sway * 0.4 }), beside: move.firm ? { shaft: [0.3, 0.92, 0.22], face: [0, -0.22, 0.92] } : { shaft: [0.42, 0.9, 0.12], face: [0, -0.12, 0.9] } };
   if (!left || (move && (move.hand === 1 || move.open || move.legs))) return move;
   const { second: _second, free: _free, ...rest } = move ?? ({ hand: 0, firm: false, sway: 0, lean: left.lean ?? 0 } as Move);
   return { ...rest, left: { grip: mirror(left.grip!), shaft: mirror(left.shaft!), face: mirror(left.face!), sway: left.sway } };
@@ -225,13 +231,29 @@ function pitched(pose: Pose, up: number): Pose {
   const spot = ([x, y, z]: V3): V3 => { const [b, c] = about(y - 1.5, z); return [x, b + 1.5, c]; }, way = ([x, y, z]: V3): V3 => [x, ...about(y, z)];
   return { ...pose, ...(pose.grip && { grip: spot(pose.grip) }), ...(pose.free && { free: spot(pose.free) }), ...(pose.shaft && { shaft: way(pose.shaft) }), ...(pose.face && { face: way(pose.face) }) };
 }
-/** Celowanie. `draw` to naciąg od 0 do 1, a `up` to kąt w górę. */
-export function aimingWith(id: string, draw: number, up: number, still: boolean): Move {
+/** Strzelec stoi bokiem do celu, z lewą stopą z przodu. */
+const ARCHER: Feet = [[-0.24, 0.16, -0.3], [0.1, 0.16, 0.26]];
+/** Sekundy od strzału do nowej strzały na cięciwie. Pierwsza strzała po wyjęciu łuku wchodzi od `BOW.reach`. */
+export const BOW = { cycle: 0.6, reach: 0.2, nocked: 0.62, pull: 0.4 };
+/** Prawa dłoń łucznika między strzałami: odskakuje od policzka, sięga za plecy po strzałę i zakłada ją na cięciwę. */
+const reload: Track = [
+  [0, { free: [-0.13, 1.56, 0.08], elbow: [-1, 0.25, -0.5], twist: -0.95, lean: -0.03 }],
+  [0.16, { free: [-0.3, 1.55, -0.1], elbow: [-1, 0.1, -0.5], twist: -1, lean: -0.05 }, "fast"],
+  [0.44, { free: [-0.26, 1.74, -0.14], elbow: [-0.9, 0.8, 0.1], twist: -0.72, lean: 0.03 }],
+  [0.7, { free: [-0.22, 1.62, 0.3], elbow: [-0.9, 0, -0.2], twist: -0.7 }],
+  [1, { free: [-0.07, 1.53, 0.46], elbow: [-0.8, -0.35, -0.3], twist: -0.78 }],
+];
+/** Celowanie. `draw` to naciąg od 0 do 1, `up` to kąt w górę, a `ready` mówi, jak daleko jest zakładanie strzały na cięciwę. */
+export function aimingWith(id: string, draw: number, up: number, still: boolean, ready = 1): Move {
   const kind = kinds[id], feet = still ? { feet: READY, drop: 0.05 } : {};
   if (kind === "bow") {
-    // Lewa ręka odpycha łuk, prawa ciągnie cięciwę do policzka, a postać stoi bokiem.
-    const pose = { grip: [0.08, 1.53, 0.66] as V3, shaft: [-0.28, 0.96, 0] as V3, face: [0, 0, 1] as V3, free: [0.05, 1.53, 0.45 - draw * 0.3] as V3, twist: -0.75 - draw * 0.15, lean: -0.02 };
-    return { ...pitched(pose, up), ...feet, hand: 1, firm: true, sway: 0 };
+    // Lewa ręka odpycha łuk, prawa ciągnie cięciwę do policzka, a postać stoi bokiem. Naciąg zwalnia pod koniec, bo łuk coraz mocniej się opiera.
+    const pulled = 1 - (1 - draw) ** 1.6, tight: Pose = { free: [-0.07 - pulled * 0.05, 1.53 + pulled * 0.03, 0.46 - pulled * BOW.pull], elbow: [-1, -0.35 + pulled * 0.65, -0.3 - pulled * 0.2], twist: -0.78 - pulled * 0.17, lean: -0.02 - pulled * 0.02 };
+    const { free, elbow, twist, lean } = ready < 1 ? between(along(reload, ready), tight, eased(Math.max(0, (ready - 0.7) / 0.3))) : tight;
+    // Po strzale łuk szarpie do przodu i przechyla się, a przy zakładaniu strzały opada niżej.
+    const kick = ready < 1 ? Math.max(0, 1 - ready / 0.3) : 0, low = ready < 1 ? Math.sin(Math.min(1, ready / 0.95) * Math.PI) : 0;
+    const pose: Pose = { grip: [-0.05, 1.53 - low * 0.12, 0.66 + kick * 0.03 - low * 0.06], shaft: [-0.24, 0.97, kick * 0.22 - low * 0.12], face: [0, -kick * 0.22 + low * 0.12, 1], free: free!, elbow: elbow!, twist: twist!, lean: lean! };
+    return { ...pitched(pose, up), ...(still && { feet: ARCHER, drop: 0.05 }), hand: 1, firm: true, sway: 0, fist: true };
   }
   if (kind === "gun") return { ...pitched({ grip: [-0.12, 1.47, 0.3], shaft: [0, 1, 0], face: [0.04, 0, 1], second: [-0.03, 0.32], twist: -0.35, lean: 0.06 }, up), ...feet, hand: 0, firm: true, sway: 0 };
   // Rzut: ręka cofa się nad ramieniem, a druga wskazuje cel.

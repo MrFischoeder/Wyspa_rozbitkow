@@ -2318,7 +2318,7 @@ const release = async (page: Page) => {
 test("celowanie: łuk trafia dzika, a rzucona włócznia leży na ziemi", async ({ page }, info) => {
   const errors = collectErrors(page), body = page.locator("body"), aim = page.locator("#aim");
   /** Naciąga i puszcza, aż coś poleci. */
-  await open(page, "&heks=1&x=95&z=128&kat=0&godzina=11&stwor=wildBoar&dalej=7&spokoj&mam=bow");
+  await open(page, "&heks=1&x=95&z=128&kat=0&godzina=11&stwor=wildBoar&dalej=7&spokoj&mam=bow,torch");
   await expect(aim).toBeVisible();
   expect((await aim.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await aim.click();

@@ -36,7 +36,8 @@ export interface Item {
   /** Tarcza: przez tyle mnoży się ranę, gdy trzyma się ją w lewej ręce. */
   block?: number;
   /** Trzyma się oburącz, więc lewa ręka musi być pusta. */
-  both?: true;
+  /** `light`: w lewej ręce zmieści się obok niej światło. */
+  both?: true | "light";
   /** Siła ciosu zadanego stworzeniu, gdy trzyma się to w ręce. */
   strike?: number;
   /** Co ile sekund można tym uderzyć i o ile metrów dalej sięga cios. */
@@ -197,7 +198,7 @@ export const items: Record<ItemId, Item> = {
   stickSpear: { name: "Zaostrzony kij", icon: "🔱", category: "tool", stack: 1, hold: 0.7, strike: 20, swing: 0.65, lunge: 0.35, wear: { hit: 13 }, purpose: "Najprostsza włócznia: krótka, ale szybka. Można nią dźgać i rzucać." },
   bambooSpear: { name: "Bambusowa włócznia", icon: "🔱", category: "tool", stack: 1, hold: 0.6, strike: 25, swing: 0.8, lunge: 0.9, wear: { hit: 12 }, purpose: "Długa, więc sięga najdalej. Można nią dźgać i rzucać." },
   spear: { name: "Włócznia", icon: "🔱", category: "tool", stack: 1, hold: 0.5, strike: 32, swing: 0.75, lunge: 0.6, wear: { hit: 10 }, purpose: "Trzymana w ręce o połowę zmniejsza rany od zwierząt i najmocniej uderza. Można nią też rzucić." },
-  bow: { name: "Łuk", icon: "🏹", category: "tool", stack: 1, hold: 0.95, both: true, purpose: "Przytrzymaj przycisk, żeby naciągnąć cięciwę. Potrzebuje strzał." },
+  bow: { name: "Łuk", icon: "🏹", category: "tool", stack: 1, hold: 0.95, both: "light", purpose: "Przytrzymaj przycisk, żeby naciągnąć cięciwę. Potrzebuje strzał. W tej samej dłoni co łuk zmieści się pochodnia albo latarka." },
   obsidianClub: { name: "Maczuga z obsydianem", icon: "🪥", category: "tool", stack: 1, hold: 0.7, strike: 46, swing: 0.95, lunge: 0.2, wear: { hit: 3 }, purpose: "Drewniana maczuga z ostrzami po bokach. Bije najmocniej ze wszystkich broni do ręki." },
   arrow: { name: "Strzała", icon: "➶", category: "tool", stack: 20, purpose: "Do łuku. Podnieś ją i użyj znowu, wytrzyma kilka strzałów." },
   crossbow: { name: "Kusza", icon: "🎯", category: "tool", stack: 1, hold: 0.9, both: true, purpose: "Strzela zawsze z pełną siłą, ale długo się ładuje. Potrzebuje bełtów." },

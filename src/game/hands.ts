@@ -11,6 +11,8 @@ export const fits = (id: ItemId, side: Side) => side === "left" ? items[id].hold
 export const eitherHand = (id: ItemId) => items[id].category !== "tool" || items[id].hold === undefined;
 /** Ręka, do której rzecz trafia, gdy gracz sam jej nie wskaże. */
 export const sideOf = (id: ItemId): Side => (fits(id, "right") ? "right" : "left");
+/** Czy da się trzymać obie rzeczy naraz. */
+export const together = (right: ItemId, left: ItemId) => !items[right].both || (items[right].both === "light" && items[left].hold === "light");
 export const inHand = (state: GameState, side: Side): ItemId | null => state[keys[side]];
 export const isHeld = (state: GameState, id: ItemId) => state.hand === id || state.offhand === id;
 
@@ -21,9 +23,8 @@ export function setHand(state: GameState, side: Side, id: ItemId | null): boolea
   // Jedyna sztuka przechodzi z ręki do ręki.
   if (id && hand === id && side === "left" && countItem(state, id) < 2) state.hand = null;
   if (id && offhand === id && side === "right" && countItem(state, id) < 2) state.offhand = null;
-  // Broń oburęczna potrzebuje obu dłoni.
-  if (side === "right" && id && items[id].both) state.offhand = null;
-  if (side === "left" && id && hand && items[hand].both) state.hand = null;
+  // Broń oburęczna potrzebuje obu dłoni. Obok łuku lewa ręka utrzyma jeszcze światło.
+  if (state.hand && state.offhand && !together(state.hand, state.offhand)) state[side === "right" ? "offhand" : "hand"] = null;
   const used = bagUsed(state);
   if (used <= bagSlots(state) || used <= before) return true;
   Object.assign(state, { hand, offhand });

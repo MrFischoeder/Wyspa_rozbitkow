@@ -32,7 +32,7 @@ export interface Shooter {
 }
 
 export const shooters: Partial<Record<ItemId, Shooter>> = {
-  bow: { ammo: "arrow", power: 44, speed: 38, gravity: 7, pull: 0.9, load: 0.5, stamina: 7, wear: 2, straight: 34, aim: 55, uses: 4, best: { ammo: "obsidianArrow", power: 66, uses: 8 } },
+  bow: { ammo: "arrow", power: 44, speed: 38, gravity: 7, pull: 0.9, load: 0.6, stamina: 7, wear: 2, straight: 34, aim: 55, uses: 4, best: { ammo: "obsidianArrow", power: 66, uses: 8 } },
   crossbow: { ammo: "bolt", power: 72, speed: 50, gravity: 5, pull: 0, load: 2.6, stamina: 4, wear: 1.5, straight: 50, aim: 70, uses: 5 },
   spear: { ammo: "spear", power: 46, speed: 25, gravity: 9.8, pull: 0.6, load: 0.8, stamina: 12, straight: 18, aim: 30 },
   stickSpear: { ammo: "stickSpear", power: 27, speed: 22, gravity: 9.8, pull: 0.5, load: 0.7, stamina: 9, straight: 12, aim: 22 },

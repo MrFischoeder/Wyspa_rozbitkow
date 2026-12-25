@@ -237,7 +237,7 @@ export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: n
             target.add(sways);
           }
           if (!main && move.second && shaft && blade) target.addScaledVector(shaft, move.second[0]).addScaledVector(blade, move.second[1]);
-          const from = spotOf(upper[i]!), out = i ? 1 : -1, pole = new Vector3(out * (target.y > 1.6 + drop ? 1 : 0.55), -0.8, target.z > 0.1 ? -0.35 : -0.6);
+          const from = spotOf(upper[i]!), out = i ? 1 : -1, pole = !main && move.elbow ? new Vector3(...move.elbow) : new Vector3(out * (target.y > 1.6 + drop ? 1 : 0.55), -0.8, target.z > 0.1 ? -0.35 : -0.6);
           // Chwyt jest w środku dłoni, a kość kończy się w nadgarstku.
           const wrist = target.clone().addScaledVector(target.clone().sub(from).normalize(), -PALM);
           const fore = bendTo(armsOf[i]!, wrist, pole);
@@ -279,10 +279,11 @@ export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: n
         tool.position.copy(palm).addScaledVector(fingers, PALM).addScaledVector(inner, DEEP).sub(v1.copy(GRIP).add(v2.set(0, 0, move.choke ?? 0)).applyQuaternion(toolTurn));
       }
       armed = tool.visible;
-      other.visible = move?.left !== undefined;
-      if (move?.left) {
-        const tilt = facing(torso[2]!, new Quaternion()).multiply(bind.get(torso[2]!)!.facing.clone().invert()), way = (at: V3) => new Vector3(...at).normalize().applyQuaternion(tilt);
-        const z = way(move.left.shaft), x = new Vector3().crossVectors(way(move.left.face).negate(), z).normalize();
+      const second = move?.left ?? move?.beside;
+      other.visible = second !== undefined;
+      if (second) {
+        const tilt = facing(torso[2]!, new Quaternion()).multiply(bind.get(torso[2]!)!.facing.clone().invert()), way = (at: V3) => (move!.left ? new Vector3(...at).normalize().applyQuaternion(tilt) : heading(at));
+        const z = way(second.shaft), x = new Vector3().crossVectors(way(second.face).negate(), z).normalize();
         otherTurn.slerp(q3.setFromRotationMatrix(new Matrix4().makeBasis(x, new Vector3().crossVectors(z, x), z)), paired && dt > 0 ? 1 - Math.exp(-dt * 26) : 1);
         const palm = spotOf(wrists[1]!), fingers = spotOf(bone("LeftHandMiddle4"), v2).sub(palm).normalize();
         other.quaternion.copy(otherTurn);

@@ -5,9 +5,9 @@ import { AmbientLight, BackSide, BufferGeometry, CircleGeometry, Color, Directio
 import type { LookId } from "../game/data/looks";
 import { loadBody } from "./bodies";
 import { createMateView, type MateLook } from "./mateView";
-import { jobTime, PUSH_GAP, RELEASE, type Job } from "../models/moves";
+import { BOW, jobTime, PUSH_GAP, RELEASE, type Job } from "../models/moves";
 import { type Bench, createBenchView } from "./benchView";
-import { createCastaway, type DivingGear, type LightSource } from "../models/objects";
+import { createCastaway, thrown, type DivingGear, type LightSource } from "../models/objects";
 import type { Block, Walker } from "./walker";
 import type { ItemId } from "../game/data/items";
 import type { AnimalId } from "../game/data/animals";
@@ -393,6 +393,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   landing.visible = false;
   landing.renderOrder = 5;
   scene.add(landing);
+  /** Zakładanie strzały na cięciwę, w sekundach. */
+  let nocking = 0;
   let aiming: { item: ItemId; draw: number } | null = null, blaze: Dropped | null = null;
 
   const camera = new PerspectiveCamera(58, 1, 0.3, 5200), gaze = new Vector3();
@@ -1040,7 +1042,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         const from = castaway.group.position;
         castaway.roast(roast.item, Math.max(0.5, Math.min(1.7, Math.hypot(roast.at.x - from.x, roast.at.z - from.z) - 0.5)), roast.high, roasted += dt);
       }
-      if (aiming) { castaway.group.rotation.y = yaw + Math.PI; castaway.aim(aiming.item, aiming.draw, (first ? 0 : LEVEL) - pitch); }
+      if (aiming) { castaway.group.rotation.y = yaw + Math.PI; castaway.aim(aiming.item, aiming.draw, (first ? 0 : LEVEL) - pitch, Math.min(1, (nocking += dt) / BOW.cycle)); }
       last.x = player.x; last.z = player.z;
       stepWork(dt);
       stepAttack(dt);
@@ -1308,6 +1310,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     setAiming(next) {
       // Przy celowaniu kamera patrzy prawie poziomo, a potem wraca trochę wyżej.
       if (next && !aiming && !first) pitch = 0.1;
+      if (next && next.item !== aiming?.item) nocking = BOW.cycle * BOW.reach;
       if (!next && aiming) { if (!first) pitch = Math.max(pitch, 0.24); castaway.pose(null); }
       aiming = next;
     },
@@ -1345,6 +1348,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       blaze = dropped.find((one) => one.burns && one.site === site && Math.hypot(one.x - x, one.z - z) < 40) ?? null;
     },
     strike(from, at) {
+      // Strzał to nie cios: łuk sam pokazuje, jak dłoń puszcza cięciwę, a kusza zostaje przy ramieniu.
+      if (aiming && !thrown.has(aiming.item)) { nocking = 0; return; }
       blow = 0;
       castaway.group.rotation.y = facing = Math.atan2(at.x - from.x, at.z - from.z);
     },

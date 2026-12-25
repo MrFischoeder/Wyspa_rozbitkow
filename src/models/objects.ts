@@ -9,7 +9,7 @@ import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { lidded } from "./lid";
 import { storeModels } from "./stores";
 import type { StoreKind } from "../game/data/stores";
-import { oaring, aimingWith, carrying, roasting, fishingWith, withLeft, RELEASE, LUGGING, hauling, type Haft, sleeping, SORE, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
+import { BOW, oaring, aimingWith, carrying, roasting, fishingWith, withLeft, RELEASE, LUGGING, hauling, type Haft, sleeping, SORE, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
 import { createPaddle, createHatchet, createMallet, createNetBundle, createPick, createRod, ROD, createSaw, createSpade } from "./tools";
 import { meshy } from "./meshy";
 import type { LookId } from "../game/data/looks";
@@ -221,16 +221,17 @@ function createString(mesh: (geometry: BufferGeometry) => Mesh) {
   object.add(arrow);
   return {
     object,
-    pull(draw: number | null) {
-      const back = (draw ?? 0) * 0.3;
+    /** `slide` to jak daleko za cięciwą jest jeszcze strzała, którą zakłada dłoń. */
+    pull(draw: number | null, slide = 0, hum = 0) {
+      const back = (draw ?? 0) * BOW.pull + hum;
       for (const { half, side } of halves) { half.scale.y = Math.hypot(0.8, back); half.rotation.x = Math.atan2(-side * 0.8, back); }
       arrow.visible = draw !== null;
-      arrow.position.set(0, -0.44 + back, 0);
+      arrow.position.set(0, -0.44 + back + slide, 0);
     },
   };
 }
 /** Rzucana broń przy zamachu leży wzdłuż kierunku rzutu, a łuk i kusza patrzą na cel. */
-const thrown = new Set<string>(["spear", "stickSpear", "bambooSpear", "harpoon", "stone", "stick", "torch"]);
+export const thrown = new Set<string>(["spear", "stickSpear", "bambooSpear", "harpoon", "stone", "stick", "torch"]);
 type Weapon = keyof typeof weapons;
 /** Co postać trzyma tylko na czas pracy. */
 type Prop = Job | "paddle" | "fishingRod" | "castNet" | "roast";
@@ -286,7 +287,8 @@ export interface Castaway {
   /** Szczytówka wędki na mapie. */
   rodTip(into: Vector3): Vector3;
   /** Celowanie: naciąg od 0 do 1 i kąt w górę. Wołane po `pose` albo `swim`. */
-  aim(id: string, draw: number, up: number): void;
+  /** `ready` od 0 do 1: zakładanie następnej strzały na cięciwę. */
+  aim(id: string, draw: number, up: number, ready?: number): void;
   /** Cios trzymaną bronią albo pięścią, od 0 do 1. */
   strike(progress: number): void;
   /** Co postać trzyma: światło w lewej ręce albo broń w prawej. Zgaszona pochodnia nie ma płomienia. */
@@ -453,7 +455,14 @@ export function createCastaway(): Castaway {
     for (const leg of legs) leg.children[0]!.visible = false;
     for (const arm of arms) arm.children[0]!.visible = inside;
     skin.show(!inside);
-    if (inside) { arms[1]!.add(inHand); arms[0]!.add(inLight); } else {
+    if (inside) {
+      arms[1]!.add(inHand);
+      // Obok łuku światło trzyma ta sama dłoń, trochę z boku.
+      const beside = armed?.id === "bow" && held !== null;
+      arms[beside ? 1 : 0]!.add(inLight);
+      inLight.position.set(beside ? -0.16 : 0, 0, 0);
+    } else {
+      inLight.position.set(0, 0, 0);
       skin.tool.add(inHand); skin.other.add(inLight);
       if (armed) { armed.mesh.rotation.set(0, 0, 0); armed.mesh.position.set(0, 0, 0); }
     }
@@ -553,12 +562,18 @@ export function createCastaway(): Castaway {
       showHands();
       if (!wet) for (const arm of arms) arm.rotation.x = 0;
     },
-    aim(id, draw, up) {
+    aim(id, draw, up, ready = 1) {
       const standing = stride === null && !wet;
       // Pochodnię rzuca prawa ręka.
       if (id === "torch" && !throwing) { throwing = true; inHand.add(torch); }
-      act = () => aimingWith(id, draw, up, standing);
-      if (id === "bow") cord.pull(draw);
+      act = () => aimingWith(id, draw, up, standing, ready);
+      if (id === "bow") {
+        // Po strzale cięciwa drga, a strzała pojawia się dopiero z dłonią, która ją niesie.
+        const lying = ready >= 1, near = Math.min(1, (ready - BOW.nocked) / (1 - BOW.nocked));
+        if (lying) cord.pull(1 - (1 - draw) ** 1.6);
+        else if (near > 0) cord.pull(0, (1 - near) * 0.3);
+        else cord.pull(null, 0, Math.cos(ready * 60) * Math.max(0, 1 - ready / 0.4) * 0.12);
+      }
       if (!thrown.has(id)) {
         // Lewa ręka ciągnie cięciwę do tyłu albo podtrzymuje kuszę.
         arms[1]!.rotation.set(-1.52, 0, 0);
