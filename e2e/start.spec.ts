@@ -385,6 +385,26 @@ const slipway = (() => {
   throw new Error("Brak miejsca na tratwę");
 })();
 
+test("dłubanka: miejsce, budowa i pierwszy rejs", async ({ page }, info) => {
+  const errors = collectErrors(page), shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` }), action = page.locator("#action");
+  const log = (x: number) => ({ itemId: "trunk" as const, site: null, x: slipway.x + x, y: 0, z: slipway.z, quantity: 1, turn: 0 });
+  await resume(page, { position: slipway, dropped: [log(-1), log(1)], inventory: [{ id: "stick", quantity: 5 }, { id: "plank", quantity: 1 }, { id: "rope", quantity: 1 }, { id: "axe", quantity: 1 }] });
+  await book(page);
+  await page.getByRole("tab", { name: "Łodzie" }).click();
+  await shot("dlubanka-panel");
+  await page.locator('[data-key="canoe"]').click();
+  await expect(action).toContainText("Dłubanka ·", { timeout: 45_000 });
+  await shot("dlubanka-miejsce");
+  await action.click();
+  await expect(action).toContainText("Buduj", { timeout: 45_000 });
+  await action.click();
+  await expect(page.locator("#log")).toContainText("Dłubanka gotowa", { timeout: 60_000 });
+  await shot("dlubanka");
+  await setSail(page);
+  await expect(page.locator("body")).toHaveAttribute("data-sailing", "0", { timeout: 40_000 });
+  await expect(page.locator("#notice")).toContainText("Kadłub 40/40");
+  expect(errors).toEqual([]);
+});
 test("plan, budowa i rozbudowa tratwy", async ({ page }, info) => {
   const errors = collectErrors(page);
   const shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
@@ -586,6 +606,11 @@ test("pełną skrzynię bierze się w ręce, niesie i stawia gdzie indziej", asy
   await page.locator("#bag-open").click();
   await expect(page.locator(".grip")).toContainText("Siekiera");
   await page.screenshot({ path: `test-results/w-rekach-${info.project.name}.png` });
+  // Z siekierą w ręce skrzyni się nie podniesie.
+  await page.locator('[data-key="lift"]').click();
+  await expect(page.locator("#log")).toContainText("obu pustych rąk");
+  await expect(body).toHaveAttribute("data-arms", "");
+  await page.locator(".grip").getByRole("button", { name: "Schowaj" }).click();
   await page.locator('[data-key="lift"]').click();
   await expect(body).toHaveAttribute("data-arms", "0");
   await expect(page.locator("#action")).toContainText("Połóż");

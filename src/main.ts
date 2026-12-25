@@ -54,7 +54,7 @@ import type { HazardKind } from "./game/data/hazards";
 import { shooterFor, shooters, SHOOTING, type Shooter, spears } from "./game/data/ranged";
 import { holdable } from "./game/effects";
 import { pileName } from "./ui/piles";
-import { dropLost, inHand, sideOf } from "./game/hands";
+import { inHand, sideOf } from "./game/hands";
 import { handful, harpoonHazard, knockNut, laidNear, landShot, lyingNear, pickUp, pullOf, putDown, readyShooter, shoot, throwerOf, waterWeapon } from "./game/shooting";
 import { aimedAt, bodyOf, fly, launch, lineOfSight, type Flight, type Mark } from "./world/projectiles";
 import { endFishing, fieldOf, fishingTool, fishOn, hasFish, SEA_SHOAL, startAngling, strikeFish, type Angling, type Shoal } from "./game/fishing";
@@ -389,8 +389,8 @@ function start(): void {
   };
   /** Rzecz, którą gracz pcha albo ciągnie. Wtedy mu nie zagradza. */
   let hauled: Load | null = null;
-  /** Pchana rzecz to `hauled`, a niesiona w rękach ma też `inArms`: co było w ręce i gdzie gracz stał, gdy ostatnio znalazł na nią miejsce. */
-  let inArms: { hand: GameState["hand"]; offhand: GameState["offhand"]; at: Point; walked: number } | null = null;
+  /** Pchana rzecz to `hauled`, a niesiona w rękach ma też `inArms`: gdzie gracz stał, gdy ostatnio znalazł na nią miejsce. */
+  let inArms: { at: Point; walked: number } | null = null;
   const isHauled = (kind: Load["kind"], index: number) => hauled?.kind === kind && hauled.index === index;
   /** Budowle z całej mapy razem z tratwami, na które nie da się wejść. */
   const structures = (): Block[] => [...state.stores.flatMap(({ kind, x, z, level }, index) => (isHauled("store", index) ? [] : [{ x, z, radius: stores[kind].size, store: true, ...(level && { level }) }])), ...state.buildings.flatMap((one) => (isPier(one) ? [] : isFence(one.id) ? fenceBlocks(one) : [{ x: one.x, z: one.z, radius: SIZE[one.id] }])), ...state.boats.flatMap((raft, index) => (index === state.sailing || isHauled("raft", index) ? [] : raftBlocks(raft, index)))];
@@ -947,7 +947,7 @@ function start(): void {
   };
   function grab(load: Load | null): void {
     if (load && (busy || resting() || placing || !loadPlace(load))) return;
-    const before = hauled, held = inArms;
+    const before = hauled;
     hauled = load;
     inArms = null;
     dragged = 0;
@@ -955,8 +955,6 @@ function start(): void {
     if (load) { takeAim(false); sneak(false); }
     if (!load) view.setLoad(null);
     if (load || before) showCamp();
-    // Broń wraca do ręki, gdy gracz odłoży pojemnik.
-    if (!load && held && !state.hand && !state.offhand) { state = { ...state, hand: held.hand, offhand: held.offhand }; dropLost(state); apply({ state, events: [] }); }
   }
   /** Najbliższy pojemnik, który da się wziąć w ręce, także na piętrze domu. */
   const boxNear = (): number => {
@@ -967,14 +965,12 @@ function start(): void {
   };
   function lift(index: number): void {
     if (index < 0 || hauled || busy || placing) return;
-    const { hand, offhand } = state, { kind } = state.stores[index]!;
+    const { kind } = state.stores[index]!;
+    if (state.hand || state.offhand) return hud.say(`Do tego potrzebujesz obu pustych rąk. Schowaj najpierw: ${[state.hand, state.offhand].flatMap((id) => (id ? [items[id].name.toLowerCase()] : [])).join(" i ")}.`);
     if (panel.isOpen()) panel.close();
     grab({ kind: "store", index });
     if (!hauled) return;
-    // Rzeczy z rąk czekają w plecaku, nawet gdy jest pełny.
-    state = { ...state, hand: null, offhand: null };
-    apply({ state, events: [] });
-    inArms = { hand, offhand, at: { x: player.x, z: player.z }, walked: 0 };
+    inArms = { at: { x: player.x, z: player.z }, walked: 0 };
     hud.say(`✋ Niesiesz: ${stores[kind].name}. Do środka możesz sięgać jak zwykle.`);
   }
   /** Miejsce przed graczem na niesiony pojemnik. Zwraca fałsz, gdy jest za ciasno. */
