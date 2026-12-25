@@ -1,3 +1,4 @@
+import { lidded } from "./lid";
 import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
 import { createRng } from "../game/rng";
 import { palette as c } from "../world/palette";
@@ -111,20 +112,19 @@ export function createContainer(): BufferGeometry {
   ]);
 }
 
-/** Walizka, z której wystają ubrania. */
-export const createSuitcase = (): BufferGeometry => merge([
-  box(0.7, 0.24, 0.5, c.mahogany, [0, 0.13, 0]), box(0.7, 0.06, 0.48, c.mahogany, [0, 0.42, -0.26], [-0.9, 0, 0]), box(0.55, 0.08, 0.38, c.flag, [0, 0.27, 0]), box(0.25, 0.09, 0.2, c.sail, [0.12, 0.3, 0.08]), box(0.2, 0.05, 0.05, c.iron, [0, 0.16, 0.27]),
-]);
+/** Walizka. Z otwartej wystają ubrania. */
+export const createSuitcase = (open = false): BufferGeometry => lidded(
+  [box(0.7, 0.24, 0.5, c.mahogany, [0, 0.13, 0]), box(0.2, 0.05, 0.05, c.iron, [0, 0.16, 0.27]), ...(open ? [box(0.55, 0.08, 0.38, c.flag, [0, 0.27, 0]), box(0.25, 0.09, 0.2, c.sail, [0.12, 0.3, 0.08])] : [box(0.14, 0.03, 0.1, c.sail, [0.2, 0.25, 0.27])])],
+  [box(0.7, 0.08, 0.5, c.mahogany, [0, 0.29, 0]), ...[-0.22, 0.22].map((x) => box(0.06, 0.1, 0.52, c.trunkDark, [x, 0.29, 0]))], open, { y: 0.25, z: -0.25, wide: 0.62, deep: 0.42 });
 /** Drewniana skrzynia ładunkowa. */
-export const createShipBox = (): BufferGeometry => merge([
-  box(1, 0.8, 0.8, c.plankLight, [0, 0.42, 0], [0, 0, 0.05]), ...[-0.42, 0.42].flatMap((x) => [-0.4, 0.4].map((z) => box(0.12, 0.84, 0.05, c.plankDark, [x, 0.42, z * 1.03], [0, 0, 0.05]))), box(1.04, 0.1, 0.05, c.plankDark, [0, 0.42, 0.42], [0, 0, 0.65]), box(1.06, 0.06, 0.86, c.plank, [0.02, 0.84, 0], [0, 0.12, 0.05]),
-]);
+export const createShipBox = (open = false): BufferGeometry => lidded(
+  [box(1, 0.8, 0.8, c.plankLight, [0, 0.42, 0]), ...[-0.42, 0.42].flatMap((x) => [-0.4, 0.4].map((z) => box(0.12, 0.8, 0.05, c.plankDark, [x, 0.42, z * 1.03]))), box(1.04, 0.1, 0.05, c.plankDark, [0, 0.42, 0.42], [0, 0, 0.65])],
+  [box(1.06, 0.07, 0.86, c.plank, [0, 0.86, 0]), ...[-0.3, 0.3].map((x) => box(0.1, 0.04, 0.88, c.plankDark, [x, 0.91, 0]))], open, { y: 0.825, z: -0.42, wide: 0.88, deep: 0.68 });
 
-/** Otwarta czerwona skrzynka z narzędziami. */
-export const createToolbox = (): BufferGeometry => merge([
-  box(0.8, 0.3, 0.42, c.flag, [0, 0.17, 0]), box(0.72, 0.03, 0.34, c.darkness, [0, 0.325, 0]), box(0.8, 0.05, 0.4, c.flag, [0, 0.46, -0.3], [-1.1, 0, 0]), box(0.5, 0.05, 0.05, c.iron, [0, 0.62, -0.36]),
-  box(0.5, 0.12, 0.02, c.wreckSteel, [-0.05, 0.37, 0.06], [0, 0.15, 0.1]), box(0.14, 0.14, 0.05, c.plankLight, [0.25, 0.39, 0.06]), box(0.4, 0.04, 0.05, c.iron, [0, 0.36, -0.08], [0, -0.2, 0]),
-]);
+/** Czerwona skrzynka z narzędziami. */
+export const createToolbox = (open = false): BufferGeometry => lidded(
+  [box(0.8, 0.3, 0.42, c.flag, [0, 0.17, 0]), ...(open ? [box(0.5, 0.12, 0.02, c.wreckSteel, [-0.05, 0.37, 0.06], [0, 0.15, 0.1]), box(0.14, 0.14, 0.05, c.plankLight, [0.25, 0.39, 0.06])] : [])],
+  [box(0.82, 0.08, 0.44, c.flag, [0, 0.36, 0]), box(0.5, 0.04, 0.05, c.iron, [0, 0.47, 0]), ...[-0.22, 0.22].map((x) => box(0.04, 0.08, 0.05, c.iron, [x, 0.43, 0])), box(0.1, 0.1, 0.03, c.gold, [0, 0.33, 0.23])], open, { y: 0.32, z: -0.21, wide: 0.72, deep: 0.34 });
 /** Kupka zardzewiałego złomu: blachy, rury i pręty. */
 export function createScrapPile({ seed }: { seed: number }): BufferGeometry {
   const rng = createRng(seed), colors = [c.rust, c.wreckSteel, c.wreckSteelDark, c.iron];

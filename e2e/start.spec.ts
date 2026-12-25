@@ -490,6 +490,7 @@ test("plecak, skrzynia i przekładanie rzeczy", async ({ page }, info) => {
   await page.waitForTimeout(800);
   await shot("skrzynia");
   await action.click();
+  await page.locator("#box-open").click();
   await expect(panel).toContainText("Plecak 7/32");
   // Dotknięcie przekłada stos, a przycisk wszystkie materiały.
   await page.getByRole("button", { name: "Schowaj: Kokos, sztuk: 2" }).click();
@@ -576,11 +577,17 @@ const setSail = async (page: Page, shot?: () => Promise<unknown>, start?: Locato
   await action.click();
 };
 test("skrzynię można złapać, przesunąć i puścić", async ({ page }, info) => {
-  const errors = collectErrors(page), haul = page.locator("#haul"), { x, z } = toLand(9), at = { x: slipway.x + x, z: slipway.z + z };
+  const errors = collectErrors(page), haul = page.locator("#box-push"), { x, z } = toLand(9), at = { x: slipway.x + x, z: slipway.z + z };
   // Po wczytaniu gracz patrzy pod kątem 200 stopni.
   const way = (200 * Math.PI) / 180 + Math.PI;
   await resume(page, { position: at, stores: [{ kind: "chest", zone: 0, x: at.x + Math.sin(way) * 1.3, z: at.z + Math.cos(way) * 1.3, turn: 0, items: [{ id: "wood", quantity: 3 }] }] });
-  await expect(haul).toBeVisible();
+  // Jeden duży przycisk, a pod tym samym kciukiem trzy ikony.
+  await expect(page.locator("#action")).toContainText("Skrzynia 1/16");
+  await expect(page.locator("#haul")).toBeHidden();
+  await page.locator("#action").click();
+  for (const id of ["#box-open", "#box-push", "#box-carry"]) await expect(page.locator(id)).toBeInViewport({ ratio: 1 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `test-results/menu-skrzyni-${info.project.name}.png` });
   expect((await haul.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await haul.click();
   await expect(page.locator("body")).toHaveAttribute("data-haul", "store:0");
@@ -597,10 +604,12 @@ test("skrzynię można złapać, przesunąć i puścić", async ({ page }, info)
   expect(errors).toEqual([]);
 });
 test("pełną skrzynię bierze się w ręce, niesie i stawia gdzie indziej", async ({ page }, info) => {
-  const errors = collectErrors(page), body = page.locator("body"), lift = page.locator("#lift"), { x, z } = toLand(9), at = { x: slipway.x + x, z: slipway.z + z }, way = (200 * Math.PI) / 180 + Math.PI;
+  const errors = collectErrors(page), body = page.locator("body"), lift = page.locator("#box-carry"), { x, z } = toLand(9), at = { x: slipway.x + x, z: slipway.z + z }, way = (200 * Math.PI) / 180 + Math.PI;
   const placed = { x: at.x + Math.sin(way) * 1.3, z: at.z + Math.cos(way) * 1.3 };
   await resume(page, { position: at, hand: "axe", inventory: [{ id: "axe", quantity: 1 }], stores: [{ kind: "chest", zone: 0, ...placed, turn: 0, items: [{ id: "wood", quantity: 3 }] }] });
+  await page.locator("#action").click();
   await expect(lift).toBeVisible();
+  await page.waitForTimeout(300);
   expect((await lift.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.screenshot({ path: `test-results/przy-skrzyni-${info.project.name}.png` });
   await page.locator("#bag-open").click();
@@ -1730,6 +1739,9 @@ test("wrak na lądzie widać z daleka, a łupy obok niego da się zabrać", asyn
   await page.screenshot({ path: `test-results/wrak-${info.project.name}.png` });
   const bag = await page.locator("body").getAttribute("data-bag");
   await page.locator("#action").click();
+  // Także skrzynię, której nikt jeszcze nie otwierał, da się od razu przenieść albo popchnąć.
+  for (const id of ["#box-push", "#box-carry"]) await expect(page.locator(id)).toBeVisible();
+  await page.locator("#box-open").click();
   // Otwiera się okno skrzyni, a gracz sam wybiera, co z niej wziąć.
   await expect(page.locator("#panel-body")).toContainText("Skrzynia ładunkowa", { timeout: 45_000 });
   await expect(page.locator("body")).toHaveAttribute("data-bag", bag!);
@@ -1738,8 +1750,9 @@ test("wrak na lądzie widać z daleka, a łupy obok niego da się zabrać", asyn
   await expect(page.locator("body")).not.toHaveAttribute("data-bag", bag!);
   await page.locator("#panel-close").click();
   // Skrzynia zostaje: da się ją wziąć w ręce i odnieść.
-  await expect(page.locator("#lift")).toBeVisible();
-  await page.locator("#lift").click();
+  await expect(page.locator("body")).toHaveAttribute("data-lids", "1");
+  await page.locator("#action").click();
+  await page.locator("#box-carry").click();
   await expect(page.locator("body")).toHaveAttribute("data-arms", /.+/);
   await page.screenshot({ path: `test-results/znaleziona-skrzynia-${info.project.name}.png` });
   expect(box.radius).toBeGreaterThan(0);
@@ -2765,6 +2778,28 @@ test("rzeczy przenosi się po wybranej liczbie, także ze skrzyni prosto do kosz
   await expect(page.locator("[data-key=in-wood-0]")).toContainText("4");
   for (const height of await page.locator(".portions button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
   await page.screenshot({ path: `test-results/przenoszenie-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});
+
+test("otwiera się ta skrzynia, na którą patrzy gracz, nawet tuż przy drugiej i przy drzewie", async ({ page }, info) => {
+  const errors = collectErrors(page), walker = createWalker(field, items), body = page.locator("body"), action = page.locator("#action"), way = (200 * Math.PI) / 180 + Math.PI;
+  // Gracz ma drzewo tuż obok, a przed sobą dwie skrzynie bok w bok.
+  const spot = items.filter((o) => o.kind === "tree").flatMap((o) => Array.from({ length: 12 }, (_, i) => ({ tree: o, at: { x: o.x + Math.sin(i / 1.91) * (o.radius + 1), z: o.z + Math.cos(i / 1.91) * (o.radius + 1) } })))
+    .find(({ tree, at }) => walker.nearest(at)?.id === tree.id && Math.sin(way) * (tree.x - at.x) + Math.cos(way) * (tree.z - at.z) < 0.2 && walker.clearLine(at, { x: at.x + Math.sin(way) * 2.6, z: at.z + Math.cos(way) * 2.6 }))!.at;
+  const box = (aside: number, things: { id: "stone" | "wood" | "rope"; quantity: number }[]) => ({ kind: "chest" as const, zone: 0, turn: way + Math.PI, x: spot.x + Math.sin(way) * 1.4 + Math.cos(way) * aside, z: spot.z + Math.cos(way) * 1.4 - Math.sin(way) * aside, items: things });
+  await resume(page, { position: spot, inventory: [{ id: "stick", quantity: 2 }], stores: [box(1.1, [{ id: "wood", quantity: 3 }, { id: "rope", quantity: 1 }]), box(0, [{ id: "stone", quantity: 5 }])] });
+  await expect(action).toContainText("Skrzynia 1/16");
+  await page.screenshot({ path: `test-results/skrzynia-przy-drzewie-${info.project.name}.png` });
+  await action.click();
+  await page.locator("#box-open").click();
+  await expect(page.locator("[data-key=out-stone-0]")).toBeVisible();
+  // Rzecz trafia właśnie do niej, a do sąsiedniej przełącza się jednym dotknięciem.
+  await page.locator("[data-key=in-stick-0]").click();
+  await expect(page.locator("[data-key=out-stick-0]")).toBeVisible();
+  await page.locator("[data-key=box-store0]").click();
+  await expect(page.locator("[data-key=out-wood-0]")).toBeVisible();
+  await page.locator("#panel-close").click();
+  await expect(body).toHaveAttribute("data-lids", "2");
   expect(errors).toEqual([]);
 });
 

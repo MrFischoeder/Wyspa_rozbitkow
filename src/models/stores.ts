@@ -3,17 +3,18 @@ import type { StoreKind } from "../game/data/stores";
 import { palette as c } from "../world/palette";
 import { createFirstAidBox } from "./armour";
 import { createShipBox, createSuitcase, createToolbox } from "./hulks";
+import { lidded } from "./lid";
 import { merge, part } from "./mesh";
 import { createChest } from "./objects";
 import { createCrate, createStrongbox } from "./sites";
 
 /** Skrzynia z desek z płaskim wiekiem. Przód jest od strony +z. */
-export function createStoreChest(): BufferGeometry {
-  const parts = [part(new BoxGeometry(1, 0.52, 0.62), c.plank, { at: [0, 0.3, 0] }), part(new BoxGeometry(1.08, 0.1, 0.7), c.plankLight, { at: [0, 0.61, 0] })];
-  for (const x of [-0.36, 0.36]) parts.push(part(new BoxGeometry(0.1, 0.6, 0.68), c.plankDark, { at: [x, 0.31, 0] }), part(new BoxGeometry(0.1, 0.05, 0.74), c.plankDark, { at: [x, 0.67, 0] }));
+export function createStoreChest(open = false): BufferGeometry {
+  const parts = [part(new BoxGeometry(1, 0.52, 0.62), c.plank, { at: [0, 0.3, 0] })], lid = [part(new BoxGeometry(1.08, 0.1, 0.7), c.plankLight, { at: [0, 0.61, 0] })];
+  for (const x of [-0.36, 0.36]) { parts.push(part(new BoxGeometry(0.1, 0.54, 0.68), c.plankDark, { at: [x, 0.28, 0] })); lid.push(part(new BoxGeometry(0.1, 0.05, 0.74), c.plankDark, { at: [x, 0.67, 0] })); }
   for (const side of [-1, 1]) parts.push(part(new TorusGeometry(0.1, 0.022, 4, 7), c.vine, { at: [side * 0.52, 0.36, 0], rotate: [0, Math.PI / 2, 0] }));
-  parts.push(part(new BoxGeometry(0.14, 0.14, 0.05), c.trunkDark, { at: [0, 0.52, 0.34] }));
-  return merge(parts);
+  lid.push(part(new BoxGeometry(0.14, 0.14, 0.05), c.trunkDark, { at: [0, 0.54, 0.36] }));
+  return lidded(parts, lid, open, { y: 0.56, z: -0.33, wide: 0.9, deep: 0.52 });
 }
 
 /** Kosz pleciony z liści, z ciemniejszymi pasami. */
@@ -40,11 +41,11 @@ export function createMetalBarrel(): BufferGeometry {
 }
 
 /** Większa skrzynia okuta blachą. */
-export function createStrongChest(): BufferGeometry {
-  const parts = [part(new BoxGeometry(1.2, 0.62, 0.74), c.plankDark, { at: [0, 0.35, 0] }), part(new BoxGeometry(1.28, 0.12, 0.82), c.plank, { at: [0, 0.72, 0] })];
-  for (const x of [-0.55, 0, 0.55]) parts.push(part(new BoxGeometry(0.12, 0.72, 0.8), c.wreckSteel, { at: [x, 0.37, 0] }), part(new BoxGeometry(0.12, 0.05, 0.86), c.wreckSteel, { at: [x, 0.79, 0] }));
-  parts.push(part(new BoxGeometry(0.2, 0.2, 0.06), c.gold, { at: [0, 0.6, 0.42] }), part(new BoxGeometry(1.24, 0.06, 0.78), c.wreckSteelDark, { at: [0, 0.07, 0] }));
-  return merge(parts);
+export function createStrongChest(open = false): BufferGeometry {
+  const parts = [part(new BoxGeometry(1.2, 0.62, 0.74), c.plankDark, { at: [0, 0.35, 0] })], lid = [part(new BoxGeometry(1.28, 0.12, 0.82), c.plank, { at: [0, 0.72, 0] }), part(new BoxGeometry(0.2, 0.2, 0.06), c.gold, { at: [0, 0.6, 0.43] })];
+  for (const x of [-0.55, 0, 0.55]) { parts.push(part(new BoxGeometry(0.12, 0.65, 0.8), c.wreckSteel, { at: [x, 0.335, 0] })); lid.push(part(new BoxGeometry(0.12, 0.05, 0.86), c.wreckSteel, { at: [x, 0.79, 0] })); }
+  parts.push(part(new BoxGeometry(1.24, 0.06, 0.78), c.wreckSteelDark, { at: [0, 0.07, 0] }));
+  return lidded(parts, lid, open, { y: 0.67, z: -0.39, wide: 1.08, deep: 0.62 });
 }
 
 /** Plecak, który został po poprzednim rozbitku, z kapeluszem na wierzchu. */
@@ -116,5 +117,9 @@ export function createWoodshed(): BufferGeometry {
   return merge(parts);
 }
 
-export const storeModels: Record<StoreKind, () => BufferGeometry> = { basket: createBasket, chest: createStoreChest, strongChest: createStrongChest, bunk: createBunk, cot: createCot, girder: createGirder, cellar: createCellar, bundle: createBundle, woodBarrel: createWoodBarrel, metalBarrel: createMetalBarrel, granary: createGranary, woodshed: createWoodshed,
-  oldChest: () => createChest(), suitcase: createSuitcase, shipBox: createShipBox, crate: createCrate, strongbox: createStrongbox, toolbox: createToolbox, firstAidBox: createFirstAidBox };
+export const storeModels: Record<StoreKind, () => BufferGeometry> = { basket: createBasket, chest: () => createStoreChest(), strongChest: () => createStrongChest(), bunk: createBunk, cot: createCot, girder: createGirder, cellar: createCellar, bundle: createBundle, woodBarrel: createWoodBarrel, metalBarrel: createMetalBarrel, granary: createGranary, woodshed: createWoodshed,
+  oldChest: () => createChest(), suitcase: () => createSuitcase(), shipBox: () => createShipBox(), crate: () => createCrate(), strongbox: () => createStrongbox(), toolbox: () => createToolbox(), firstAidBox: createFirstAidBox };
+/** Pojemniki z wiekiem, otwarte i zamknięte. Zamknięte to te same modele co w `storeModels`. */
+export const openModels: Partial<Record<StoreKind, () => BufferGeometry>> = { chest: () => createStoreChest(true), strongChest: () => createStrongChest(true), oldChest: () => createChest(true), suitcase: () => createSuitcase(true), shipBox: () => createShipBox(true), crate: () => createCrate(true),
+  strongbox: () => createStrongbox(true), toolbox: () => createToolbox(true) };
+export const closedModels: Partial<Record<StoreKind, () => BufferGeometry>> = Object.fromEntries(Object.keys(openModels).map((kind) => [kind, storeModels[kind as StoreKind]]));

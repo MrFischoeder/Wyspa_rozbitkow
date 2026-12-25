@@ -52,6 +52,8 @@ export interface PanelActions {
   /** Najbliższy pojemnik, który da się wziąć w ręce. */
   boxNear(): Store | null;
   lift(): void;
+  /** Gracz zagląda do pojemnika o tym numerze, więc jego wieko się otwiera. */
+  peek(index: number): void;
   /** Odkłada na ziemię to, co gracz niesie w obu rękach. */
   setDown(): void;
   /** Miejsca nad wrakami na mapie morza. */
@@ -622,6 +624,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       body.append(list.length ? tiles("in", list, (id, quantity, wet) => (other ? actions.moveBetween(other.ref, box.ref, id, quantity, wet) : actions.putAway(box.ref, id, quantity, wet)), Boolean((other ?? box).holds)) : make("p", "lead", other ? "Pusto." : "Nic nie masz przy sobie."));
       body.append(make("p", "swap", "⇅ Dotknij rzeczy, żeby ją przenieść"));
       if (boxes.length > 1) body.append(boxChips(boxes, box));
+      if (box.ref.kind === "store") actions.peek(box.ref.index);
       return void drawBox(s, box, other?.ref);
     }
     // Ręce mają osobne okienko: co teraz trzymają i co można do nich wziąć.

@@ -434,3 +434,17 @@ body.fencing :is(#sleep, #bag-open, #map-open, #action, #stick, #own-eyes, #snea
 #lobby-code { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 #code { min-width: 0; min-height: 50px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--cream); color: var(--ink); font: 1.5rem var(--brush); letter-spacing: 0.18em; text-align: center; text-transform: uppercase; }
 #invite { display: block; margin: 12px auto; }
+
+/* Menu skrzyni: trzy ikony na łuku wokół dużego przycisku, w zasięgu tego samego kciuka. */
+#box-menu button { position: fixed; width: 76px; height: 76px; padding: 4px 0 0; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  right: calc(env(safe-area-inset-right) + 45px + var(--aside)); bottom: calc(var(--bottom) + 69px + var(--up)); background: var(--slice) center / 100% 100%; color: #2a170c; font-size: 0.86rem; line-height: 1; text-shadow: 0 0 4px #ffe2a6, 0 0 7px #ffe2a6;
+  filter: drop-shadow(0 4px 4px rgb(20 9 2 / 0.5)); animation: unfold 0.14s ease-out; }
+#box-menu button:active { transform: scale(0.94); }
+#box-menu i { font-size: 1.75rem; line-height: 1; font-style: normal; }
+#box-open { --aside: 0px; --up: 112px; }
+#box-push { --aside: 84px; --up: 80px; }
+#box-carry { --aside: 112px; --up: -4px; }
+@keyframes unfold { from { opacity: 0; transform: translate(30px, 30px) scale(0.5); } }
+@media (prefers-reduced-motion: reduce) { #box-menu button { animation: none; } }
+body.choosing :is(#aim, #haul, #lift, #kindle, #split, #stroll) { visibility: hidden; }
+:is(.cinematic, .asleep, .placing, .fishing, .fencing) #box-menu { display: none; }

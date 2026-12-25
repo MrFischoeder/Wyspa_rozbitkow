@@ -1,3 +1,4 @@
+import { lidded } from "./lid";
 import { BoxGeometry, type BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, TorusGeometry } from "three";
 import { palette as c } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
@@ -36,12 +37,12 @@ export const createBarrel = (): BufferGeometry => merge([
   part(new CylinderGeometry(0.4, 0.33, 0.45, 9), c.plank, { at: [0, 0.27, 0] }), part(new CylinderGeometry(0.33, 0.4, 0.45, 9), c.plank, { at: [0, 0.72, 0] }),
   part(new CylinderGeometry(0.42, 0.42, 0.08, 9), c.iron, { at: [0, 0.35, 0] }), part(new CylinderGeometry(0.42, 0.42, 0.08, 9), c.iron, { at: [0, 0.65, 0] }), part(new CylinderGeometry(0.29, 0.29, 0.05, 9), c.plankDark, { at: [0, 0.95, 0] }),
 ]);
-export const createStrongbox = (): BufferGeometry => merge([
-  box(1.3, 0.6, 0.8, c.hatBand, [0, 0.33, 0]), box(1.36, 0.3, 0.86, c.plankDark, [0, 0.76, 0]), box(0.12, 0.95, 0.92, c.gold, [-0.45, 0.47, 0]), box(0.12, 0.95, 0.92, c.gold, [0.45, 0.47, 0]), box(0.24, 0.28, 0.1, c.gold, [0, 0.6, 0.44]),
-]);
-export const createCrate = (): BufferGeometry => merge([
-  box(0.95, 0.55, 0.65, c.army, [0, 0.3, 0]), box(1, 0.12, 0.7, c.armyDark, [0, 0.62, 0]), box(0.3, 0.2, 0.02, c.sail, [0, 0.33, 0.335]), box(0.08, 0.6, 0.68, c.armyDark, [-0.36, 0.3, 0]), box(0.08, 0.6, 0.68, c.armyDark, [0.36, 0.3, 0]),
-]);
+export const createStrongbox = (open = false): BufferGeometry => lidded(
+  [box(1.3, 0.6, 0.8, c.hatBand, [0, 0.33, 0]), ...[-0.45, 0.45].map((x) => box(0.12, 0.62, 0.86, c.gold, [x, 0.32, 0]))],
+  [box(1.36, 0.3, 0.86, c.plankDark, [0, 0.78, 0]), ...[-0.45, 0.45].map((x) => box(0.12, 0.33, 0.92, c.gold, [x, 0.79, 0])), box(0.24, 0.28, 0.1, c.gold, [0, 0.66, 0.44])], open, { y: 0.63, z: -0.42, wide: 1.16, deep: 0.68 });
+export const createCrate = (open = false): BufferGeometry => lidded(
+  [box(0.95, 0.55, 0.65, c.army, [0, 0.3, 0]), box(0.3, 0.2, 0.02, c.sail, [0, 0.33, 0.335]), ...[-0.36, 0.36].map((x) => box(0.08, 0.54, 0.68, c.armyDark, [x, 0.29, 0]))],
+  [box(1, 0.12, 0.7, c.armyDark, [0, 0.635, 0]), ...[-0.36, 0.36].map((x) => box(0.08, 0.14, 0.73, c.army, [x, 0.635, 0]))], open, { y: 0.575, z: -0.34, wide: 0.86, deep: 0.55 });
 /** Otwarte pudełko z bateriami. */
 export const createBatteryBox = (): BufferGeometry => merge([
   box(0.6, 0.06, 0.42, c.armyDark, [0, 0.03, 0]), box(0.6, 0.26, 0.05, c.army, [0, 0.16, 0.19]), box(0.6, 0.26, 0.05, c.army, [0, 0.16, -0.19]), box(0.05, 0.26, 0.42, c.army, [-0.28, 0.16, 0]), box(0.05, 0.26, 0.42, c.army, [0.28, 0.16, 0]),

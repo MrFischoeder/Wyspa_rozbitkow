@@ -1,7 +1,7 @@
 import { stirFlames } from "../models/flames";
 import type { LockId } from "../game/data/locks";
 import { createHelicopter, createRotor } from "../models/helicopter";
-import { AmbientLight, BufferGeometry, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, InstancedMesh, Matrix4, Vector3, WebGLRenderer, BufferAttribute, Points, PointsMaterial } from "three";
+import { AmbientLight, BackSide, BufferGeometry, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, InstancedMesh, Matrix4, Vector3, WebGLRenderer, BufferAttribute, Points, PointsMaterial } from "three";
 import type { LookId } from "../game/data/looks";
 import { loadBody } from "./bodies";
 import { createMateView, type MateLook } from "./mateView";
@@ -23,10 +23,10 @@ import { createAnimal } from "../models/animals";
 import { deckHeight, createRaft, helmOf, wholeRaft } from "../models/boats";
 import { builtTraits } from "../game/raftPlan";
 import { lie } from "./shore";
-import type { StoreKind } from "../game/data/stores";
+import { stores, type StoreKind } from "../game/data/stores";
 import { createPier } from "../models/pier";
 import { PIER } from "./pier";
-import { storeModels } from "../models/stores";
+import { openModels, storeModels } from "../models/stores";
 import { createCampView } from "./campView";
 import { createTrap, SUNK, type TrapLook } from "../models/traps";
 import type { Angling } from "../game/fishing";
@@ -99,7 +99,9 @@ export interface FieldView {
   /** Pokazuje budowle i usuwa spod nich trawę. */
   /** Czy postać nosi plecak. */
   setBackpack(kind: ItemId | null): void;
-  setCamp(state: GameState, blocks: readonly Block[], ashore: Walker): void;
+  setCamp(state: GameState, blocks: readonly Block[], ashore: Walker, ajar?: (store: Store) => boolean): void;
+  /** Zaznacza obrysem skrzynię, na którą patrzy gracz. */
+  setFocus(box: (Place & { kind: StoreKind; y: number; open: boolean }) | null): void;
   /** Przezroczysty podgląd domu na ziemi: zielony, gdy można go tu postawić. Null go chowa. */
   /** Rzecz, którą gracz właśnie pcha: osobna siatka zamiast tej w obozie. Null ją odkłada, a obóz trzeba potem pokazać od nowa. */
   /** Widok z góry do rysowania po ziemi. `center` to miejsce pod kamerą, a null wraca za plecy postaci. */
@@ -333,6 +335,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   const marker = new Mesh(new RingGeometry(0.82, 1, 28).rotateX(-Math.PI / 2), markerMaterial);
   marker.visible = false;
   scene.add(marker);
+  const haloMaterial = new MeshBasicMaterial({ color: palette.marker, side: BackSide });
+  let halo: Mesh | null = null, focused = "";
   const fishing = createFishingLine();
   scene.add(fishing.object);
   const shots = createShotView();
@@ -544,9 +548,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       carried = lit && (left === "torch" || left === "flashlight") ? left : null;
       castaway.hold(id, left, lit);
     },
-    setCamp(state, blocks, ashore) {
+    setCamp(state, blocks, ashore, ajar = () => false) {
       const land = field.place !== "dive";
-      camp.show(land ? isles : field, state, ashore.footing);
+      camp.show(land ? isles : field, state, ashore.footing, ajar);
       clearHouses();
       const homes = land ? ashore.homes() : [];
       if (land) archipelago.cover([
@@ -1126,6 +1130,23 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     pitch: () => (first ? pitch + LEVEL : pitch),
     level() { pitch = first ? 0 : 0.24; },
     toWorld: (x, y) => ({ x: x * Math.cos(yaw) + y * Math.sin(yaw), z: -x * Math.sin(yaw) + y * Math.cos(yaw) }),
+    setFocus(box) {
+      const next = box ? `${box.kind}|${box.open}|${box.x}|${box.y}|${box.z}|${box.turn}` : "";
+      if (next === focused) return;
+      focused = next;
+      if (halo) { scene.remove(halo); halo.geometry.dispose(); halo = null; }
+      if (!box) return;
+      // Obrys to ten sam kształt odrobinę napęczniały i odwrócony na lewą stronę.
+      const shape = ((box.open && openModels[box.kind]) || storeModels[box.kind])(), points = shape.getAttribute("position"), { size } = stores[box.kind], swell = 0.05;
+      for (let i = 0; i < points.count; i++) {
+        const [x, y, z] = [points.getX(i), points.getY(i), points.getZ(i)];
+        points.setXYZ(i, x * (1 + swell / size), y * 1.05 - 0.01, z * (1 + (swell * 1.5) / size));
+      }
+      halo = new Mesh(shape, haloMaterial);
+      halo.position.set(box.x, box.y, box.z);
+      halo.rotation.y = box.turn;
+      scene.add(halo);
+    },
     setTarget(item) {
       marker.visible = item !== null;
       if (!item) return;

@@ -6,6 +6,7 @@ import { createHandheld } from "./handheld";
 import { isCarcass } from "../game/data/carcasses";
 import { createLoad } from "./carcass";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { lidded } from "./lid";
 import { storeModels } from "./stores";
 import type { StoreKind } from "../game/data/stores";
 import { oaring, aimingWith, carrying, roasting, fishingWith, withLeft, RELEASE, LUGGING, hauling, type Haft, sleeping, SORE, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
@@ -73,14 +74,12 @@ export function createCoconut(): BufferGeometry {
   return meshy("nut", { at: [0, 0.14, 0], rotate: [1.2, 0.4, 0], scale: 0.4 });
 }
 
-export function createChest(): BufferGeometry {
-  return merge([
-    part(new BoxGeometry(1.1, 0.5, 0.7), palette.plankDark, { at: [0, 0.27, 0] }),
-    part(new CylinderGeometry(0.36, 0.36, 1.1, 8, 1, false, 0, Math.PI), palette.plank, { at: [0, 0.52, 0], rotate: [0, -Math.PI / 2, Math.PI / 2], scale: [1, 1, 1] }),
-    part(new BoxGeometry(0.1, 0.62, 0.76), palette.iron, { at: [-0.35, 0.33, 0] }),
-    part(new BoxGeometry(0.1, 0.62, 0.76), palette.iron, { at: [0.35, 0.33, 0] }),
-    part(new BoxGeometry(0.18, 0.2, 0.08), palette.gold, { at: [0, 0.48, 0.38] }),
-  ]);
+export function createChest(open = false): BufferGeometry {
+  const bands = (tall: number, y: number, deep: number) => [-0.35, 0.35].map((x) => part(new BoxGeometry(0.1, tall, deep), palette.iron, { at: [x, y, 0] }));
+  return lidded(
+    [part(new BoxGeometry(1.1, 0.5, 0.7), palette.plankDark, { at: [0, 0.27, 0] }), ...bands(0.5, 0.265, 0.76)],
+    [part(new CylinderGeometry(0.36, 0.36, 1.1, 8, 1, false, 0, Math.PI), palette.plank, { at: [0, 0.52, 0], rotate: [0, -Math.PI / 2, Math.PI / 2] }), ...bands(0.1, 0.57, 0.76), part(new BoxGeometry(0.18, 0.2, 0.08), palette.gold, { at: [0, 0.54, 0.38] })],
+    open, { y: 0.52, z: -0.36, wide: 0.98, deep: 0.58 });
 }
 
 /** Kilka ryb tuż pod powierzchnią, z płetwami nad wodą. */
