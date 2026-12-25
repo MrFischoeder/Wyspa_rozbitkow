@@ -56,7 +56,7 @@ h1 { font-size: 1.5rem; line-height: 1.1; }
 #stick { position: fixed; left: 78px; top: calc(100% - var(--bottom) - 96px); width: 126px; height: 126px; margin: -63px 0 0 -63px; background: var(--hoop) center / 100% 100%;
   opacity: 0.86; display: grid; place-items: center; pointer-events: none; }
 #stick.active { opacity: 1; }
-body:has(#bed:not([hidden])) :is(#stick, #action, #aim, #haul, #lift, #stroll, #split, #kindle) { visibility: hidden; }
+body:has(#bed:not([hidden])) :is(#stick, #action, #aim, #haul, #fold, #lift, #stroll, #split, #kindle) { visibility: hidden; }
 #knob { width: 64px; height: 64px; background: var(--knob) center / 100% 100%; filter: drop-shadow(0 4px 3px rgb(20 9 2 / 0.55)); }
 @media (hover: hover) and (pointer: fine) { #stick { display: none; } }
 
@@ -72,8 +72,8 @@ body:has(#bed:not([hidden])) :is(#stick, #action, #aim, #haul, #lift, #stroll, #
 #end h2, #rules h2, #bed h2 { font-size: 1.9rem; line-height: 1.1; }
 #end p { margin: 8px 0 18px; line-height: 1.45; }
 /* Deski: wszystko, co się naciska kciukiem. */
-#again, #rules button, #bed button, #fish, #dodge, #aim, #haul, #lift, #stroll, #split, #kindle, #placing button, #fencing button, :is(#angling-stop, #stove-stop) { background: var(--plank) center / 100% 100%; color: var(--cream); text-shadow: var(--hang); font-size: 1.15rem; }
-:is(#again, #rules button, #bed button, #fish, #dodge, #aim, #haul, #lift, #stroll, #split, #kindle, #placing button, #fencing button, :is(#angling-stop, #stove-stop), .do):active { filter: brightness(1.12); transform: translateY(1px); }
+#again, #rules button, #bed button, #fish, #dodge, #aim, #haul, #fold, #lift, #stroll, #split, #kindle, #placing button, #fencing button, :is(#angling-stop, #stove-stop) { background: var(--plank) center / 100% 100%; color: var(--cream); text-shadow: var(--hang); font-size: 1.15rem; }
+:is(#again, #rules button, #bed button, #fish, #dodge, #aim, #haul, #fold, #lift, #stroll, #split, #kindle, #placing button, #fencing button, :is(#angling-stop, #stove-stop), .do):active { filter: brightness(1.12); transform: translateY(1px); }
 #again { min-height: 54px; padding: 0 28px; }
 
 #rules, #looks { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: radial-gradient(rgb(20 9 2 / 0.6), rgb(20 9 2 / 0.25)); text-align: center; }
@@ -348,7 +348,7 @@ body.placing :is(#sleep, #bag-open) { display: none; }
 #fencing p { margin: 0 auto; max-width: 34em; color: var(--cream); text-shadow: var(--hang); font-size: 1.15rem; }
 #fencing div { display: flex; gap: 8px; justify-content: center; }
 #fencing button { flex: 1 1 0; max-width: 170px; min-height: 52px; pointer-events: auto; }
-body.fencing :is(#sleep, #bag-open, #map-open, #action, #stick, #own-eyes, #sneak, #run, #lift, #haul, #aim, #kindle, #split, #stroll, #messages) { display: none; }
+body.fencing :is(#sleep, #bag-open, #map-open, #action, #stick, #own-eyes, #sneak, #run, #lift, #haul, #fold, #aim, #kindle, #split, #stroll, #messages) { display: none; }
 
 /* Łowienie: naprężenie żyłki albo cień ryby na górnym pasku, a na dolnym droga ryby do brzegu. */
 #fish, #dodge { position: fixed; right: calc(env(safe-area-inset-right) + 22px); bottom: calc(var(--bottom) + 172px); min-width: 112px; min-height: 50px; padding: 0 16px; }
@@ -369,7 +369,7 @@ body.fencing :is(#sleep, #bag-open, #map-open, #action, #stick, #own-eyes, #snea
 .fishing :is(#stick, #sleep, #bag-open, #minimap, #messages) { visibility: hidden; }
 /* Celowanie: krąg zwęża się razem z naciągiem, a na celu robi się czerwony. */
 #aim, #kindle { position: fixed; right: calc(env(safe-area-inset-right) + 144px); bottom: calc(var(--bottom) + 46px); min-height: 50px; padding: 0 16px; }
-#haul, #lift, #stroll, #split { position: fixed; right: calc(env(safe-area-inset-right) + 144px); bottom: calc(var(--bottom) + 104px); min-height: 50px; padding: 0 16px; }
+#haul, #fold, #lift, #stroll, #split { position: fixed; right: calc(env(safe-area-inset-right) + 144px); bottom: calc(var(--bottom) + 104px); min-height: 50px; padding: 0 16px; }
 #aim[aria-pressed="true"] { background-image: var(--dark); color: #ffc850; }
 #sight { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
 #sight::before { content: ""; position: absolute; left: -2.5px; top: -2.5px; width: 5px; height: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.65); }
@@ -383,7 +383,7 @@ body.fencing :is(#sleep, #bag-open, #map-open, #action, #stick, #own-eyes, #snea
 #own-eyes { position: fixed; right: calc(env(safe-area-inset-right) + var(--edge) + 90px); top: calc(var(--top) + 148px); width: 44px; height: 44px; font-size: 1.7rem; }
 #own-eyes[aria-pressed="true"] { filter: drop-shadow(0 0 5px #ffc850) drop-shadow(0 0 3px #ffc850); }
 #action.charged { background-image: var(--hot); }
-:is(.cinematic, .asleep, .placing, .fishing) :is(#own-eyes, #sneak, #run, #dodge, #aim, #sight, #haul, #lift, #stroll, #split, #kindle) { display: none; }
+:is(.cinematic, .asleep, .placing, .fishing) :is(#own-eyes, #sneak, #run, #dodge, #aim, #sight, #haul, #fold, #lift, #stroll, #split, #kindle) { display: none; }
 
 #split, #lift { bottom: calc(var(--bottom) + 162px); }
 #split:not([hidden]) ~ #lift { bottom: calc(var(--bottom) + 220px); }
@@ -448,5 +448,5 @@ body.fencing :is(#sleep, #bag-open, #map-open, #action, #stick, #own-eyes, #snea
 #box-carry { --aside: 112px; --up: -4px; }
 @keyframes unfold { from { opacity: 0; transform: translate(30px, 30px) scale(0.5); } }
 @media (prefers-reduced-motion: reduce) { #box-menu button { animation: none; } }
-body.choosing :is(#aim, #haul, #lift, #kindle, #split, #stroll) { visibility: hidden; }
+body.choosing :is(#aim, #haul, #fold, #lift, #kindle, #split, #stroll) { visibility: hidden; }
 :is(.cinematic, .asleep, .placing, .fishing, .fencing) #box-menu { display: none; }

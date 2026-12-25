@@ -27,7 +27,7 @@ import type { GameState, InventorySlot, Place } from "./state";
 export type Rejection =
   | "tribalLand" | "tribeAngry" | "giftToday" | "fedToday" | "weaponOut" | "noTrust" | "notFriend" | "tooPoor" | "soldOut" | "emptyPurse" | "needsGranary" | "needsRoof" | "needsBed" | "needsStock" | "oneGranary"
   | "gameOver" | "notWorn" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
-  | "missingMaterials" | "needsCampfire" | "needsRing" | "needsVesselInBox" | "needsSpit" | "needsFuel" | "fireFull" | "needsWaterHole" | "needsDugWell" | "needsWorkshop" | "needsLoom" | "needsDecorticator" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsVessel" | "needsCanister" | "wrongLiquid" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
+  | "missingMaterials" | "stillBurning" | "needsCampfire" | "needsRing" | "needsVesselInBox" | "needsSpit" | "needsFuel" | "fireFull" | "needsWaterHole" | "needsDugWell" | "needsWorkshop" | "needsLoom" | "needsDecorticator" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsVessel" | "needsCanister" | "wrongLiquid" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "needsFire" | "needsKindling" | "tooWetForFire"
   | "canoeAlone" | "needsCup" | "sapSlow" | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
@@ -125,6 +125,7 @@ export type GameEvent =
   /** Narzędzie naostrzone kamieniem albo naprawione w warsztacie. */
   | { type: "toolMended"; itemId: ItemId; condition: number; honed: boolean }
   | { type: "buildingBuilt"; buildingId: BuildingId; zone: number }
+  | { type: "buildingFolded" | "buildingMoved"; buildingId: BuildingId }
   | { type: "storeBuilt"; kind: StoreKind }
   | { type: "storeTaken"; kind: StoreKind; returned: { id: ItemId; quantity: number }[] }
   | { type: "itemsMoved"; into: "store" | "bag"; moved: { id: ItemId; quantity: number }[] }

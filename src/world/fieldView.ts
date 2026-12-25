@@ -24,10 +24,10 @@ import { deckHeight, createRaft, helmOf, wholeRaft } from "../models/boats";
 import { builtTraits } from "../game/raftPlan";
 import { lie } from "./shore";
 import { stores, type StoreKind } from "../game/data/stores";
-import { createPier } from "../models/pier";
 import { PIER } from "./pier";
 import { openModels, storeModels } from "../models/stores";
-import { createCampView } from "./campView";
+import type { BuildingId } from "../game/data/recipes";
+import { buildingModels, createCampView } from "./campView";
 import { createTrap, SUNK, type TrapLook } from "../models/traps";
 import type { Angling } from "../game/fishing";
 import { daylightAt, type Daylight } from "./daylight";
@@ -118,7 +118,7 @@ export interface FieldView {
   /** Ile metrów brakuje postaci do pchanego pojemnika, żeby dotykała go dłońmi (mniej niż zero: stoi za blisko). */
   loadGap(from: Point): number;
   /** Cień miejsca, w którym stanie niesiony pojemnik. */
-  setShade(box: { kind: StoreKind | "pier"; place: Position & { turn: number }; ok: boolean } | null): void;
+  setShade(box: { kind: StoreKind | BuildingId; place: Position & { turn: number }; ok: boolean } | null): void;
   preview(plan: HousePlan | RaftPlan | null, place?: Omit<Place, "zone">, ok?: boolean): void;
   /** Obraca kamerę w stronę punktu. */
   lookAt(from: Point, to: Point): void;
@@ -284,7 +284,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   let aboard: Position | null = null, strolled: Position | null = null;
   let ship: { raft: Raft; helm: ReturnType<typeof helmOf>; size: number; mesh: Mesh; voyage: Voyage; lean: number; spray: Spray } | null = null;
   let copter: Group | null = null, load: { mesh: Mesh; at: Place; /** Połowy boków, wysokość i czy to beczka albo kosz. */ shape?: { x: number; z: number; height: number; round: boolean } } | null = null;
-  let shade: { kind: StoreKind | "pier"; mesh: Mesh } | null = null, trod = 0, tread = 0;
+  let shade: { kind: StoreKind | BuildingId; mesh: Mesh } | null = null, trod = 0, tread = 0;
   const shadeMaterial = new MeshBasicMaterial({ transparent: true, opacity: 0.6, depthWrite: false }), hauledWay: [number, number] = [0, 1];
   /** Ile jest od gracza do ściany pchanego pojemnika na wprost, a z `aside` tyle metrów w lewo. */
   const faceAhead = (from: Point, aside: number): number => {
@@ -632,9 +632,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       if (shade && shade.kind !== next?.kind) { scene.remove(shade.mesh); shade.mesh.geometry.dispose(); shade = null; }
       if (!next) return;
       const { kind, place, ok } = next;
-      if (!shade) { shade = { kind, mesh: new Mesh(kind === "pier" ? createPier() : storeModels[kind](), shadeMaterial) }; scene.add(shade.mesh); }
+      if (!shade) { shade = { kind, mesh: new Mesh(kind in storeModels ? storeModels[kind as StoreKind]() : buildingModels[kind as BuildingId](), shadeMaterial) }; scene.add(shade.mesh); }
       shadeMaterial.color.set(ok ? palette.planOk : palette.planBad);
-      shade.mesh.position.set(place.x, (kind === "pier" ? PIER.deck : walker.footing(place)) + 0.02, place.z);
+      shade.mesh.position.set(place.x, (kind === "pier" ? PIER.deck : Math.max(0, walker.footing(place))) + 0.02, place.z);
       shade.mesh.rotation.y = place.turn;
     },
     preview(plan, place, ok) {

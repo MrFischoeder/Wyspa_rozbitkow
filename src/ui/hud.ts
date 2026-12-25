@@ -93,6 +93,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsDugWell: "Najpierw pogłęb dołek na wodę, a dopiero potem buduj nad nim studnię.",
   collectorEmpty: "Zbieracz jest pusty. Woda przybywa o świcie.",
   alreadyBuilt: "To już stoi obok.",
+  stillBurning: "Tu się jeszcze pali. Poczekaj, aż ogień zgaśnie.",
   notOnBeach: "Tratwę buduje się przy samej wodzie.",
   farFromBoat: "Trzeba stać przy tratwie.",
   missingTools: "Brakuje narzędzia.",
@@ -242,6 +243,8 @@ export function describe(event: GameEvent): string | null {
     case "toolBroke": return event.itemId === "shellBlade" ? "🐚 Ostrze z muszli pękło. Starczyło na jedną robotę." : event.itemId === "sewingKit" ? "✂️ Zestaw do szycia zużyty." : `💥 Zużyte do końca: ${items[event.itemId].name.toLowerCase()}. Zrób nowe.`;
     case "toolWorn": return `⚠️ ${items[event.itemId].icon} ${items[event.itemId].name}: zaraz się złamie. Naostrz albo napraw w warsztacie.`;
     case "toolMended": return `${event.honed ? "🪨 Naostrzone" : "🔧 Naprawione"}: ${items[event.itemId].name.toLowerCase()}, stan ${Math.floor(event.condition)}`;
+    case "buildingFolded": return `📦 Złożone: ${buildings[event.buildingId].name}. Wybierz nowe miejsce.`;
+    case "buildingMoved": return `${buildings[event.buildingId].icon} Stoi w nowym miejscu: ${buildings[event.buildingId].name}`;
     case "buildingBuilt": return `${buildings[event.buildingId].icon} Gotowe: ${buildings[event.buildingId].name}`;
     case "storeBuilt": return `${stores[event.kind].icon} Gotowe: ${stores[event.kind].name}. Podejdź i dotknij „Otwórz”.`;
     case "storeTaken": return `Rozebrane: ${stores[event.kind].name}.${event.returned.length ? ` Wraca: ${event.returned.map(({ id, quantity }) => `${items[id].icon} ${quantity}`).join(" ")}` : ""}`;

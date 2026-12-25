@@ -71,6 +71,9 @@ export interface Walker {
   stopsShot(x: number, y: number, z: number): boolean;
   /** Równe, wolne miejsce na budowlę, najbliżej wskazanego kierunku. Null, gdy w pobliżu jest za ciasno. */
   clearSpot(from: Point, direction: Point, radius: number): Point | null;
+  /** Co przeszkadza budowli dokładnie w tym miejscu, a co pojemnikowi, który może stać też w domu gracza. */
+  spotProblem(place: Point, radius: number): SiteProblem | null;
+  storeProblem(from: Position, place: Point, radius: number): SiteProblem | null;
   /** Miejsce na pojemnik: w domu na tej samej podłodze, z dala od drzwi, a pod gołym niebem jak na inną budowlę. */
   storeSpot(from: Position, direction: Point, radius: number): Position | null;
   /** Czy między punktami nie ma drzew, skał, budowli ani głębokiej wody. */
@@ -187,15 +190,27 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     ...blocks.filter((o) => (o.raft === undefined || o.raft !== except.raft) && !(o.store && except.house && homes.some((home) => home.house === except.house && home.distance(o) === 0))).map((o) => ({ ...o, building: true })),
     ...homes.filter((home) => home.house !== except.house && !except.joined?.includes(home.house)).flatMap(({ house }) => house.plan.rooms[0].map((cell) => ({ ...fromPlan(house.place, cellCenter(cell)), radius: ROOM * 0.75, building: true }))),
   ];
-  const clearSpot = (from: Position, direction: Point, radius: number, near = 1.4) => {
-    const facing = Math.atan2(direction.x, direction.z);
-    const fits = (p: Point) => {
-      const ring = Array.from({ length: 8 }, (_, i) => field.heightAt(p.x + Math.cos((i * Math.PI) / 4) * radius, p.z + Math.sin((i * Math.PI) / 4) * radius));
-      return field.margin(p) >= radius + field.inset && !pierUnder(piers, p, radius) && !inHouse(p, radius + 0.4) && ruinsAt(p, radius).every((ruin) => ruin.distance(p) > radius + 0.4) && Math.min(...ring) > 0.15 && Math.max(...ring) - Math.min(...ring) < 0.35 + radius * 0.35 &&
-        ![...around(p).filter((o) => !isRuin(o.kind)), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius + 0.4);
-    };
-    return spiral(from, facing, radius + near, radius + 6, 0.7, fits);
+  /** Dlaczego budowla o tym promieniu nie stanie w tym miejscu. */
+  const spotProblem = (p: Point, radius: number): SiteProblem | null => {
+    const ring = Array.from({ length: 8 }, (_, i) => field.heightAt(p.x + Math.cos((i * Math.PI) / 4) * radius, p.z + Math.sin((i * Math.PI) / 4) * radius));
+    if (field.margin(p) < radius + field.inset) return "edge";
+    if (pierUnder(piers, p, radius) || inHouse(p, radius + 0.4) || ruinsAt(p, radius).some((ruin) => ruin.distance(p) <= radius + 0.4)) return "building";
+    if (Math.min(...ring) <= 0.15) return "water";
+    if (Math.max(...ring) - Math.min(...ring) >= 0.35 + radius * 0.35) return "steep";
+    const touches = (o: Point & { radius: number }) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius + 0.4, thing = around(p).find((o) => !isRuin(o.kind) && touches(o));
+    return thing ? (treeKinds.has(thing.kind) ? "tree" : isObstacle(thing) ? "rock" : "thing") : blocks.some(touches) ? "building" : null;
   };
+  /** To samo dla pojemnika, który w domu może stać na podłodze, byle nie w drzwiach ani na schodach. */
+  const storeProblem = (from: Position, p: Point, radius: number): SiteProblem | null => {
+    const home = homes.find((one) => one.floorAt(from) !== null);
+    if (!home) return spotProblem(p, radius);
+    const level = home.levelAt(from), floor = home.floorAt(from)!, { plan, place } = home.house, at: Position = { ...p, level }, y = home.floorAt(at), pushed = home.push(at, radius - 0.1);
+    if (y === null || Math.abs(y - floor) >= 0.05 || plan.stairs.some((rise) => rise?.cell === home.cellAt(p)) || Math.hypot(pushed.x - p.x, pushed.z - p.z) >= 0.01) return "indoors";
+    const doors = wallsOf(plan, level).filter(({ kind }) => kind === "door").map(({ edge }) => { const [a, b] = edgeEnds(edge); return fromPlan(place, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }); });
+    if (doors.some((door) => Math.hypot(door.x - p.x, door.z - p.z) <= radius + 1)) return "doorway";
+    return blocks.some((o) => (o.level ?? 0) === level && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius) ? "building" : null;
+  };
+  const clearSpot = (from: Position, direction: Point, radius: number, near = 1.4) => spiral(from, Math.atan2(direction.x, direction.z), radius + near, radius + 6, 0.7, (p) => spotProblem(p, radius) === null);
   /** Najpierw na wprost, potem na przemian coraz bardziej w bok i coraz dalej. */
   const spiral = (from: Point, facing: number, near: number, far: number, step: number, fits: (p: Point) => boolean): Point | null => {
     for (let away = near; away < far; away += step) for (let i = 0; i < 16; i++) {
@@ -305,16 +320,12 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       around({ x, z }).some((o) => isObstacle(o) && y < o.y + o.scale * (heights[o.kind] ?? (treeKinds.has(o.kind) ? 5 : 1.1)) && Math.hypot(o.x - x, o.z - z) < o.radius * (treeKinds.has(o.kind) ? 0.75 : 1)) ||
       blocks.some((o) => y < field.heightAt(o.x, o.z) + (o.low ? 1.2 : 1.6) && Math.hypot(o.x - x, o.z - z) < o.radius * (o.low ? 1 : 0.8)),
     clearSpot: (from, direction, radius) => clearSpot(from, direction, radius),
+    spotProblem,
+    storeProblem,
     storeSpot(from, direction, radius) {
       const home = homes.find((one) => one.floorAt(from) !== null);
       if (!home) return clearSpot(from, direction, radius, 0.9);
-      const level = home.levelAt(from), floor = home.floorAt(from)!, { plan, place } = home.house;
-      const doors = wallsOf(plan, level).filter(({ kind }) => kind === "door").map(({ edge }) => { const [a, b] = edgeEnds(edge); return fromPlan(place, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }); });
-      const found = spiral(from, Math.atan2(direction.x, direction.z), radius + BODY + 0.1, 3, 0.25, (p) => {
-        const at: Position = { ...p, level }, y = home.floorAt(at), pushed = home.push(at, radius - 0.1);
-        return y !== null && Math.abs(y - floor) < 0.05 && plan.stairs.every((rise) => rise?.cell !== home.cellAt(p)) && Math.hypot(pushed.x - p.x, pushed.z - p.z) < 0.01 &&
-          doors.every((door) => Math.hypot(door.x - p.x, door.z - p.z) > radius + 1) && !blocks.some((o) => (o.level ?? 0) === level && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius);
-      });
+      const level = home.levelAt(from), found = spiral(from, Math.atan2(direction.x, direction.z), radius + BODY + 0.1, 3, 0.25, (p) => storeProblem(from, p, radius) === null);
       return found && { ...found, ...(level && { level }) };
     },
     clearLine(from, to) {

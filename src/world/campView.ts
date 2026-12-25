@@ -42,7 +42,8 @@ export interface CampView {
 }
 
 export const lookOf = ({ prey, left, bait }: TrapState): TrapLook => prey ?? (left <= 0 ? "broken" : bait ? "baited" : "set");
-const buildingModels: Record<BuildingId, () => BufferGeometry> = { shelter: createShelter, campfire: () => createCampfire(0), fireRing: () => createCampfire(1), spit: () => createCampfire(2), pier: createPier, ...stationModels, ...trapModels, ...defenceModels };
+/** Kształt każdej budowli. Tym samym rysuje się jej cień, zanim stanie. */
+export const buildingModels: Record<BuildingId, () => BufferGeometry> = { shelter: createShelter, campfire: () => createCampfire(0), fireRing: () => createCampfire(1), spit: () => createCampfire(2), pier: createPier, ...stationModels, ...trapModels, ...defenceModels };
 
 /** Tyle najbliższych pojemników rysuje się dokładnie. */
 const CLOSE = 90;

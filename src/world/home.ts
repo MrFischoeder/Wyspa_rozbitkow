@@ -52,7 +52,7 @@ const distanceTo = (plan: HousePlan, place: Spot, p: Point) => {
   return Math.min(...plan.rooms[0].map((cell) => { const o = cellCenter(cell); return Math.hypot(Math.max(0, Math.abs(local.x - o.x) - ROOM / 2), Math.max(0, Math.abs(local.z - o.z) - ROOM / 2)); }));
 };
 
-export type SiteProblem = "steep" | "water" | "edge" | "tree" | "rock" | "building";
+export type SiteProblem = "steep" | "water" | "edge" | "tree" | "rock" | "thing" | "building" | "indoors" | "doorway";
 /** Czy dom zmieści się w tym miejscu. Małe rzeczy na ziemi nie przeszkadzają. */
 export function siteProblem(field: Ground, plan: HousePlan, place: Spot, obstacles: readonly (Point & { radius: number; tree?: boolean; building?: boolean })[], neighbours: readonly House[] = []): SiteProblem | null {
   const spots = plan.rooms[0].flatMap(corners).map((p) => fromPlan(place, p));
