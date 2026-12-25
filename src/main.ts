@@ -1516,10 +1516,17 @@ function start(): void {
     element("placing").hidden = true;
     document.body.classList.remove("placing");
   }
+  /** Napis na dużym przycisku i podpowiedź do cienia, który teraz stoi przed graczem. */
+  const showPlacing = () => {
+    if (!placing) return;
+    hud.setAction({ verb: placing.project.verb ?? "Postaw tu", detail: placing.problem ? "Tu się nie da" : `${placing.project.name} · ${duration(placing.project.effort ?? WORK.stakeOut)}` });
+    hud.setNotice(placing.problem ? siteProblems[placing.problem] : placing.project.kind ? "Zielony cień pokazuje, gdzie to stanie. Chodź i rozglądaj się, żeby go przesunąć." : "Chodź i rozglądaj się, żeby wybrać miejsce.");
+  };
   function startPlacing(project: Project): void {
     placing = { project, quarter: 0, place: { x: 0, z: 0, turn: 0 }, problem: null, checked: -Infinity };
-    // Od razu wiadomo, czy to miejsce jest wolne, a nie dopiero w następnej klatce.
+    // Od razu wiadomo, czy to miejsce jest wolne: przycisk nie trzyma napisu z poprzedniej budowli.
     aim(performance.now());
+    showPlacing();
     element("placing").hidden = false;
     document.body.classList.add("placing");
   }
@@ -1679,7 +1686,7 @@ function start(): void {
     placing.checked = 0;
     aim(performance.now());
     const { project, place, problem } = placing;
-    if (problem) return hud.say(siteProblems[problem]);
+    if (problem) return showPlacing(), hud.say(siteProblems[problem]);
     stopPlacing();
     await project.settle(place);
   }
@@ -2873,8 +2880,7 @@ function start(): void {
     if (placing) {
       target = null;
       view.setTarget(null);
-      hud.setAction({ verb: placing.project.verb ?? "Postaw tu", detail: placing.problem ? "Tu się nie da" : `${placing.project.name} · ${duration(placing.project.effort ?? WORK.stakeOut)}` });
-      hud.setNotice(placing.problem ? siteProblems[placing.problem] : placing.project.kind ? "Zielony cień pokazuje, gdzie to stanie. Chodź i rozglądaj się, żeby go przesunąć." : "Chodź i rozglądaj się, żeby wybrać miejsce.");
+      showPlacing();
       return;
     }
     if (hauled) {

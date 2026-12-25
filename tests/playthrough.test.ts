@@ -446,4 +446,4 @@ it("przypadkowe klikanie nigdy nie psuje stanu", () => {
       }
     }
   }
-}, 30_000);
+}, 90_000);

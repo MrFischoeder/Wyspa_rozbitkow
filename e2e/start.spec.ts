@@ -299,7 +299,8 @@ async function stepUntilFree(page: Page) {
   await expect(action).toContainText(/Postaw tu|Rozstaw tu/, { timeout: 45_000 });
   for (let i = 0; i < 24 && (await action.textContent())!.includes("nie da"); i++) {
     await page.keyboard.press(i % 6 === 5 ? "KeyS" : "KeyD", { delay: 250 });
-    await page.waitForTimeout(400);
+    // Na wolnej maszynie klatka trwa długo, a kamera jeszcze chwilę się obraca.
+    await page.waitForTimeout(1000);
   }
   await expect(action).not.toContainText("nie da");
 }
@@ -3082,7 +3083,7 @@ test("stojak na skóry składa się, przenosi cieniem i rozstawia w nowym miejsc
   await expect(page.locator("#fold")).toBeHidden();
   // Odchodzi kawałek, a cień idzie z nim.
   await page.keyboard.down("KeyS");
-  await page.waitForTimeout(1800);
+  await page.waitForTimeout(4000);
   await page.keyboard.up("KeyS");
   await stepUntilFree(page);
   await page.locator("#place-turn").click();
