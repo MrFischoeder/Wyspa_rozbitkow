@@ -1,8 +1,8 @@
 import { isAttached } from "../world/crates";
 import { tapLabel } from "../game/tapping";
-import { pileName } from "../ui/piles";
+import { atSpring, pileName } from "../ui/piles";
 import "../ui/style.css";
-import { RUN, TIRED_SPEED } from "../game/data/balance";
+import { PLACING, RUN, TIRED_SPEED } from "../game/data/balance";
 import { items } from "../game/data/items";
 import { lookIds, looks, type LookId } from "../game/data/looks";
 import { gatherNodes, treeKinds, type NodeKind } from "../game/data/nodes";
@@ -10,12 +10,14 @@ import { zones } from "../game/data/zones";
 import { isCold, kindlingOf } from "../game/fire";
 import { fits, fuelIn, logs } from "../game/hearth";
 import { laidNear } from "../game/shooting";
-import type { GameState, Position } from "../game/state";
+import type { Building, GameState, Place, Position } from "../game/state";
+import { buildings, recipes, type BuildingId } from "../game/data/recipes";
+import { canFold } from "../game/moving";
 import { countItem, countOwned } from "../game/turn";
 import { COOKING, cookProblem, roastFire, roastLook, toRoast, verdict, type Stove } from "../game/cooking";
 import { HEARTH } from "../game/data/balance";
 import type { ItemId } from "../game/data/items";
-import { isHearth } from "../game/effects";
+import { burns, isHearth } from "../game/effects";
 import { createStoveBar } from "../ui/stove";
 import { carve } from "../ui/carving";
 import { createCompass } from "../ui/compass";
@@ -180,15 +182,54 @@ function play(first: ToPhone & { t: "room" }): void {
     ask.addEventListener("click", invite);
     return [make("h3", "", `Kod wyspy: ${first.code}`), ...(mates.length ? [] : [ask]), ...people.map((one) => make("p", "", one)), make("p", "lead", "Wyspę zapamiętują wasze telefony. Żeby wrócić, otwórz ten sam link i dotknij „Wróć na wyspę”.")];
   };
-  const bag = createBag(element, (wish) => ask(wish), () => { const way = inFront(); return Math.atan2(way.x, way.z); }, isleTab);
+  const bag = createBag(element, (wish) => { if (wish.t === "craft" && recipes[wish.recipe].result.kind === "building" && !recipes[wish.recipe].upgrades) startPlacing(recipes[wish.recipe].result.id as BuildingId, wish); else ask(wish); }, () => { const way = inFront(); return Math.atan2(way.x, way.z); }, isleTab);
   const ask = (wish: Wish) => send(wish);
+  /** Cień nowej albo przenoszonej budowli. Stoi tuż przed graczem i idzie razem z nim. */
+  let placing: { id: BuildingId; quarter: number; wish: Wish & { t: "craft" } | null; moved?: Building; place: Place; ok: boolean } | null = null, folding: Building | null = null;
+  const isMoved = (one: Building) => { const old = placing?.moved; return old !== undefined && old.id === one.id && old.x === one.x && old.z === one.z; };
+  const startPlacing = (id: BuildingId, wish: (Wish & { t: "craft" }) | null, moved?: Building) => {
+    placing = { id, quarter: 0, wish, ...(moved && { moved }), place: { zone: 0, x: 0, z: 0, turn: 0 }, ok: false };
+    element("placing").hidden = false;
+    document.body.classList.add("placing");
+    if (moved) showCamp();
+  };
+  const stopPlacing = () => {
+    if (!placing) return;
+    const { moved } = placing;
+    placing = null;
+    element("placing").hidden = true;
+    document.body.classList.remove("placing");
+    view.setShade(null);
+    if (moved) showCamp();
+  };
+  const aimShade = () => {
+    const { id, quarter, moved } = placing!, way = inFront(), radius = footprints[id] ?? 1, away = radius + PLACING.gap;
+    const place = { zone: 0, x: player.x + way.x * away, z: player.z + way.z * away, turn: Math.atan2(-way.x, -way.z) + (quarter * Math.PI) / 4 }, index = moved ? state.buildings.findIndex(isMoved) : undefined;
+    if (index === -1) return stopPlacing();
+    placing = { ...placing!, place, ok: isle.isFree(state, place, radius, index) };
+    view.setShade({ kind: id, place, ok: placing.ok });
+    view.setTarget(null);
+    view.setGlow(null);
+    hud.setAction({ verb: moved ? "Rozstaw tu" : "Postaw tu", detail: placing.ok ? buildings[id].name : "Tu się nie da" });
+    errand = () => {
+      const { wish, place: { x, z, turn }, ok } = placing!;
+      if (!ok) return hud.say("Tu się nie zmieści. Znajdź miejsce, w którym cień jest zielony.");
+      stopPlacing();
+      ask(wish ? { ...wish, x, z, turn: Math.atan2(Math.sin(turn), Math.cos(turn)) } : { t: "place", index: index!, x, z, turn: Math.atan2(Math.sin(turn), Math.cos(turn)) });
+    };
+  };
+  element("place-turn").addEventListener("click", () => { if (placing) placing.quarter++; });
+  element("place-cancel").addEventListener("click", stopPlacing);
+  /** Budowla przy graczu, którą da się złożyć. */
+  const foldable = () => state.carrying ? -1 : state.buildings.findIndex((one) => canFold(one.id) && !burns(one) && Math.hypot(one.x - player.x, one.z - player.z) < (footprints[one.id] ?? 1) + 1.8);
+  element("fold").addEventListener("click", () => { const index = foldable(); element("fold").blur(); if (index < 0 || job || placing) return; folding = state.buildings[index]!; ask({ t: "fold", index }); });
 
   const showFinds = () => {
     const all = [...isle.settled.values()];
     view.setLoose(all.flatMap(({ loose }) => loose));
     view.setNuts(all.flatMap(({ nuts }) => nuts));
   };
-  const showCamp = () => view.setCamp(state, state.buildings.map(({ id, x, z }) => ({ x, z, radius: footprints[id] ?? 1 })), walker);
+  const showCamp = () => view.setCamp(placing?.moved ? { ...state, buildings: state.buildings.filter((one) => !isMoved(one)) } : state, state.buildings.map(({ id, x, z }) => ({ x, z, radius: footprints[id] ?? 1 })), walker);
   const populate = (zone: number, found?: readonly FieldItem[]) => {
     if (!isle.settle(zone, state, found)) return;
     view.populate(isle.settled.get(zone)!.fixed, (state.gathered[zone] ?? []).map((id) => worldId(zone, id)));
@@ -251,7 +292,7 @@ function play(first: ToPhone & { t: "room" }): void {
         met = new Set([...(met ?? []), ...message.list.map(({ id }) => id)]);
         mates = message.list; document.body.dataset.mates = mates.map(({ look: who, x, z, away }) => `${who}:${x.toFixed(1)},${z.toFixed(1)}${away ? ":śpi" : ""}`).join(" "); return view.setMates(mates);
       }
-      case "events": for (const event of message.list) { const text = describe(event); if (text) hud.say(text); if (event.type === "damaged") hud.flash(); if (event.type === "torchLit" && !event.source) view.swapTorch(); } return;
+      case "events": for (const event of message.list) { const text = describe(event); if (text) hud.say(text); if (event.type === "damaged") hud.flash(); if (event.type === "buildingFolded" && folding) { startPlacing(folding.id, null, folding); folding = null; } if (event.type === "torchLit" && !event.source) view.swapTorch(); } return;
       case "work": job = { text: message.text, seconds: message.seconds, time: 0 }; bag.close(); return view.setWork({ at: message, job: message.job }, player);
       case "roast": bag.close(); document.body.classList.add("fishing"); roast = { item: message.item, at: { x: message.x, z: message.z }, high: message.high, now: { done: message.done, gust: 1, left: 1, pace: message.pace } }; return;
       case "rest": job = null; endRoast(); hud.setWork(null); return view.setWork(null);
@@ -276,7 +317,7 @@ function play(first: ToPhone & { t: "room" }): void {
     const [first] = toRoast(here), over = roastFire(here);
     // Dogasający ogień ma pierwszeństwo: bez niego nic się nie upiecze.
     if (over && first && !cookProblem(here, [first]) && !(log && fire && fuelIn(fire) <= HEARTH.low)) { view.setTarget(null); return offer("Upiecz", items[first].name, { t: "roast", item: first }); }
-    if (target?.kind === "water") return offer("Pij", "Słodka woda", { t: "gather", id: target.id });
+    if (target?.kind === "water") return offer(atSpring(state).verb, atSpring(state).detail, { t: "gather", id: target.id });
     if (target?.kind === "rubberTree") { const { verb, detail } = tapLabel(here, zoneOf(target.id), idInZone(target.id)); return offer(verb, detail, { t: "gather", id: target.id }); }
     if (target && isNode(target)) { const { action: verb, name, work, needs } = gatherNodes[target.kind as NodeKind]; return offer(verb, needs && countItem(state, needs) === 0 ? `${name} · potrzeba: ${items[needs].name.toLowerCase()}` : timed(name, work), { t: "gather", id: target.id }); }
     if (fire && log) return offer("Dołóż", `${items[log].name} do ognia`, { t: "feed", index: hearth, log });
@@ -326,7 +367,8 @@ function play(first: ToPhone & { t: "room" }): void {
       view.setRoast({ at: roast.at, high: roast.high, item: roastLook(roast.now, roast.item) });
       hud.setAction({ verb: "Zdejmij", detail: "Z ognia" });
       view.setTarget(null);
-    } else lookAround();
+    } else if (placing) aimShade(); else lookAround();
+    element("fold").hidden = !!job || !!roast || !!placing || bag.isOpen() || foldable() < 0;
     const mate = mates[0], away = mate ? Math.hypot(mate.x - player.x, mate.z - player.z) : 0;
     hud.setNotice(document.body.dataset.link === "off" ? "📡 Brak połączenia. Łączę ponownie…" : !mate ? (now < codeUntil ? `Kod wyspy: ${first.code}. Zaproszenie jest w plecaku, w zakładce Wyspa.` : "") : mate.away ? `💤 ${looks[mate.look].name}: brak połączenia` : away > 25 ? `${looks[mate.look].name}: ${Math.round(away)} m ${sides[(Math.round(Math.atan2(mate.z - player.z, mate.x - player.x) / (Math.PI / 4)) + 8) % 8]}` : "");
     view.render(now / 1000, dt, player, Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)));

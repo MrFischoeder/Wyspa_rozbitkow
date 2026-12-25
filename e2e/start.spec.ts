@@ -293,6 +293,16 @@ async function carries(page: Page, id: string, count?: number, timeout = 10_000)
   await bag.toHaveAttribute("data-bag", new RegExp(`\\b${id}:${count ?? "\\d+"}(?!\\d)`), { timeout });
 }
 /** Otwiera plecak na księdze receptur. */
+/** Obraca się, aż cień budowli będzie zielony. */
+async function stepUntilFree(page: Page) {
+  const action = page.locator("#action");
+  await expect(action).toContainText(/Postaw tu|Rozstaw tu/, { timeout: 45_000 });
+  for (let i = 0; i < 24 && (await action.textContent())!.includes("nie da"); i++) {
+    await page.keyboard.press(i % 6 === 5 ? "KeyS" : "KeyD", { delay: 250 });
+    await page.waitForTimeout(400);
+  }
+  await expect(action).not.toContainText("nie da");
+}
 async function book(page: Page) {
   await page.locator("#bag-open").click();
   await page.locator("#tab-craft").click();
@@ -331,10 +341,16 @@ test("narzędzia, obóz i powrót do zapisanej gry", async ({ page }, info) => {
   await page.getByRole("button", { name: "Obóz" }).click();
 
   await page.getByRole("button", { name: "Zbuduj: Schronienie" }).click();
+  // Najpierw cień: budowla stanie dokładnie tam, gdzie leży.
+  await expect(page.locator("#action")).toContainText("Postaw tu");
+  await shot("cien");
+  await page.locator("#action").click();
   await expect(page.locator("#log")).toContainText("Gotowe: Schronienie", { timeout: 45_000 });
   await expect(page.locator("#panel")).toBeHidden();
   await book(page);
   await page.getByRole("button", { name: "Zbuduj: Ognisko", exact: true }).click();
+  await stepUntilFree(page);
+  await page.locator("#action").click();
   await expect(page.locator("#log")).toContainText("Gotowe: Ognisko", { timeout: 45_000 });
   await page.waitForTimeout(1500);
   await shot("oboz");
@@ -2977,6 +2993,8 @@ test("łopata w ręce: dołek na wodę, pogłębianie i picie", async ({ page },
   await expect(action).toContainText("Dołek na wodę");
   await page.screenshot({ path: `test-results/kopanie-${info.project.name}.png` });
   await action.click();
+  await stepUntilFree(page);
+  await action.click();
   await expect(action).toContainText("Pogłęb", { timeout: 60_000 });
   await page.screenshot({ path: `test-results/dolek-${info.project.name}.png` });
   await action.click();
@@ -2984,6 +3002,30 @@ test("łopata w ręce: dołek na wodę, pogłębianie i picie", async ({ page },
   await page.screenshot({ path: `test-results/studzienka-${info.project.name}.png` });
   await action.click();
   await expect(action).toContainText("Studzienka 1/5", { timeout: 30_000 });
+  expect(errors).toEqual([]);
+});
+
+test("stojak na skóry składa się, przenosi cieniem i rozstawia w nowym miejscu", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action"), land = createLand(7), walker = createWalker(land, scatterField(land, 1)), { x: cx, z: cz } = zoneCenter(1);
+  const spot = Array.from({ length: 1600 }, (_, i) => ({ x: cx + (i % 40) * 5 - 100, z: cz + Math.floor(i / 40) * 5 - 100 })).find((p) => land.shoreAt(p.x, p.z) > 45 && walker.arrival(p).x === p.x && !walker.nearest(p) && [0, 1, 2, 3].every((i) => walker.spotProblem({ x: p.x + Math.sin(i * 1.57) * 2.3, z: p.z + Math.cos(i * 1.57) * 2.3 }, 0.9) === null))!;
+  await resume(page, { zone: 1, position: spot, buildings: [{ id: "rack", zone: 1, x: spot.x, z: spot.z - 2, turn: 0, hides: { count: 2, dried: 0 } }] });
+  const rack = () => page.evaluate((key) => (JSON.parse(localStorage.getItem(key)!).state as GameState).buildings[0]!, SAVE_KEY);
+  await page.locator("#fold").click();
+  await expect(action).toContainText("Rozstaw tu", { timeout: 45_000 });
+  await expect(page.locator("#fold")).toBeHidden();
+  // Odchodzi kawałek, a cień idzie z nim.
+  await page.keyboard.down("KeyS");
+  await page.waitForTimeout(1800);
+  await page.keyboard.up("KeyS");
+  await stepUntilFree(page);
+  await page.locator("#place-turn").click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `test-results/przenoszenie-${info.project.name}.png` });
+  await action.click();
+  await expect(page.locator("#log")).toContainText("Stoi w nowym miejscu", { timeout: 45_000 });
+  await expect.poll(async () => Math.hypot((await rack()).x - spot.x, (await rack()).z - spot.z + 2), { timeout: 20_000 }).toBeGreaterThan(1.5);
+  expect((await rack()).hides).toEqual({ count: 2, dried: 0 });
+  await page.screenshot({ path: `test-results/przeniesiony-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
 

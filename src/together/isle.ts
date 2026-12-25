@@ -33,6 +33,8 @@ export interface Isle {
   /** Rzecz w takiej postaci, jakiej chcą zasady gry. */
   node(item: FieldItem & { kind: NodeKind }, from: Point): { id: number; zone: number; kind: NodeKind; at?: Point & { turn: number }; lands?: (id: ItemId, index: number) => Point & { y: number }; nuts?: number[] };
   inReach(item: FieldItem, from: Point, slack?: number): boolean;
+  /** Czy budowla zmieści się w tym miejscu. `except` to numer tej, którą się właśnie przenosi. */
+  isFree(state: GameState, p: Point, radius: number, except?: number): boolean;
 }
 
 export const NEAR = 75;
@@ -70,6 +72,13 @@ export function createIsle(seed: number, wide = true): Isle {
       return true;
     },
     settleAround: (p, state) => zones.map((_, zone) => zone).filter((zone) => !settled.has(zone) && depthInZone(zone, p) > -NEAR && isle.settle(zone, state)),
+    isFree(state, p, radius, except) {
+      if (except === undefined) return walker.spotProblem(p, radius) === null;
+      walker.setBlocks(blocksOf({ ...state, buildings: state.buildings.filter((_, i) => i !== except) }));
+      const free = walker.spotProblem(p, radius) === null;
+      walker.setBlocks(blocksOf(state));
+      return free;
+    },
     sync(before, now) {
       const removed: number[] = [], restored: number[] = [], moved: number[] = [];
       if (before.buildings !== now.buildings || before.stores !== now.stores) walker.setBlocks(blocksOf(now));

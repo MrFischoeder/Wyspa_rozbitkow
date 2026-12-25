@@ -364,6 +364,8 @@ export const bagUsed = (state: GameState) => room(state.inventory, state).used;
 export function bagRoom(state: GameState, id: ItemId): number {
   const { slots, used } = room(state.inventory, state), { heavy, carry = 0 } = items[id], pack = wornPack(state);
   if (heavy) return 0;
+  // Woda wlewa się do naczyń, które gracz już ma, więc pełny plecak w niczym nie przeszkadza.
+  if (waters.includes(id)) return waterRoom(state);
   // Większy plecak idzie od razu na plecy, a dotychczasowy trafia do niego.
   if (carry > (pack ? items[pack].carry! : 0)) return used + (pack ? 1 : 0) <= SLOTS.pockets + pocketsOf(state) + carry ? 1 : 0;
   return roomIn(packed(state), slots + (pack ? 1 : 0), id);

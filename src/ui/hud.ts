@@ -1,3 +1,4 @@
+import { waters } from "../game/data/liquids";
 import { pileName } from "./piles";
 import { captives } from "../game/data/captives";
 import { preys } from "../game/data/traps";
@@ -170,7 +171,7 @@ export function describe(event: GameEvent): string | null {
     case "held": return event.itemId ? `✊ W ${event.side === "left" ? "lewej" : "prawej"} ręce: ${items[event.itemId].icon} ${items[event.itemId].name.toLowerCase()}` : `${event.side === "left" ? "Lewa" : "Prawa"} ręka jest pusta.`;
     case "lightLow": return `${event.flashlight ? "Bateria zaraz się wyczerpie" : "Pochodnia zaraz zgaśnie"}: ${event.minutes} min.`;
     case "lightOut": return "🌑 Nie masz światła! Zrób pochodnię: 1 patyk i 1 liść.";
-    case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}${event.roams ? " · nowa wyrośnie za kilka dni w innym miejscu" : event.regrowDays ? ` · ${event.itemId === "fish" ? "ryby wrócą" : "odrośnie"} za ${event.regrowDays} dni` : ""}`;
+    case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}${waters.includes(event.itemId) ? " · w naczyniach" : ""}${event.roams ? " · nowa wyrośnie za kilka dni w innym miejscu" : event.regrowDays ? ` · ${event.itemId === "fish" ? "ryby wrócą" : "odrośnie"} za ${event.regrowDays} dni` : ""}`;
     case "foodSpoiled": return `${event.stored ? "W pojemnikach zepsuło się" : "Zepsuło się w nocy"}: ${items[event.itemId].icon} ${items[event.itemId].name} × ${event.quantity}`;
     case "nightFell": return "🌙 Zapadła noc.";
     case "tremor": return event.minutes > 60 ? "🌋 Ziemia drży, a nad wulkanem rośnie czarny dym. Za kilka godzin będzie erupcja." : "🌋 Ziemia drży coraz mocniej! Poszukaj dachu nad głową.";

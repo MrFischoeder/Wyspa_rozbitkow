@@ -34,7 +34,10 @@ export const isOwn = (key: string): key is OwnKey => own.has(key);
 
 export type Wish =
   | { t: "gather"; id: number }
-  | { t: "craft"; recipe: RecipeId; turn: number; /** Zestaw składników ułożony na siatce. */ set?: number }
+  | { t: "craft"; recipe: RecipeId; turn: number; /** Zestaw składników ułożony na siatce. */ set?: number; /** Miejsce wybrane cieniem. */ x?: number; z?: number }
+  /** Składa postawioną rzecz, a potem rozstawia ją w nowym miejscu. */
+  | { t: "fold"; index: number }
+  | { t: "place"; index: number; x: number; z: number; turn: number }
   | { t: "light"; index: number }
   | { t: "feed"; index: number; log: Log }
   | { t: "eat"; item: ItemId }
@@ -86,8 +89,9 @@ export function readWish(text: string): ToServer | null {
     case "join": return isLook(look) && (code === null || (typeof code === "string" && code.length <= 12)) && (key === null || (typeof key === "string" && key.length <= 64)) && (age === undefined || isNumber(age, 1e9)) && (save === undefined || (typeof save === "string" && save.length <= ROOM.save)) ? { t, code, look, key, ...(age !== undefined && { age }), ...(save !== undefined && { save }) } : null;
     case "at": return isNumber(x, 1e5) && isNumber(z, 1e5) ? { t, x, z } : null;
     case "gather": return isIndex(id) ? { t, id } : null;
-    case "craft": return isKeyOf(recipes, recipe) && isNumber(turn, 100) && (set === undefined || (isIndex(set) && set <= (recipes[recipe].or?.length ?? 0))) ? { t, recipe, turn, ...(set !== undefined && { set }) } : null;
-    case "light": case "pick": return isIndex(index) ? { t, index } : null;
+    case "craft": return isKeyOf(recipes, recipe) && isNumber(turn, 100) && (set === undefined || (isIndex(set) && set <= (recipes[recipe].or?.length ?? 0))) ? { t, recipe, turn, ...(set !== undefined && { set }), ...(isNumber(x, 1e5) && isNumber(z, 1e5) && { x, z }) } : null;
+    case "place": return isIndex(index) && isNumber(x, 1e5) && isNumber(z, 1e5) && isNumber(turn, 100) ? { t, index, x, z, turn } : null;
+    case "light": case "fold": case "pick": return isIndex(index) ? { t, index } : null;
     case "feed": return isIndex(index) && isKeyOf(items, log) && isLog(log) ? { t, index, log } : null;
     case "drop": return isKeyOf(items, item) && isIndex(amount) && amount > 0 && amount < 1000 ? { t, item, amount, ...(wet === true && { wet }) } : null;
     case "eat": case "roast": return isKeyOf(items, item) ? { t, item } : null;

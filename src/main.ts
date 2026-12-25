@@ -16,7 +16,7 @@ import { crops, WELL, WELLS } from "./game/data/crops";
 import { drinkFromWell, emptyBed, harvest, isThirsty, plant, plantable, waterBeds } from "./game/garden";
 import { daysLeft, isRipe } from "./game/growth";
 import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, jump, leaveSite, paddle, drawWater, stepOn, wait, walk } from "./game/actions";
-import { ARMS, BERTH, HANDS, HEARTH, POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE, DIVE, ERUPTION, JUMP, LIGHT, RUN, SEA, SLEEP, TIRED_SPEED, WORK, TOW } from "./game/data/balance";
+import { ARMS, BERTH, HANDS, HEARTH, POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE, DIVE, ERUPTION, JUMP, LIGHT, PLACING, RUN, SEA, SLEEP, TIRED_SPEED, WORK, TOW } from "./game/data/balance";
 import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores, type StoreKind } from "./game/data/stores";
 import { insideKey, siteAt, sites } from "./game/data/sites";
@@ -54,7 +54,7 @@ import { BLOODY, creatures, lifeOf, FIGHT, SNEAK, type CreatureId } from "./game
 import type { HazardKind } from "./game/data/hazards";
 import { shooterFor, shooters, SHOOTING, type Shooter, spears } from "./game/data/ranged";
 import { holdable } from "./game/effects";
-import { pileName } from "./ui/piles";
+import { atSpring, pileName } from "./ui/piles";
 import { inHand, sideOf } from "./game/hands";
 import { handful, harpoonHazard, knockNut, laidNear, landShot, lyingNear, pickUp, pullOf, putDown, readyShooter, shoot, throwerOf, waterWeapon } from "./game/shooting";
 import { aimedAt, bodyOf, fly, launch, lineOfSight, type Flight, type Mark } from "./world/projectiles";
@@ -1562,7 +1562,7 @@ function start(): void {
     return {
       name: made.kind === "store" ? stores[made.id].name : buildings[made.id].name, plan: null, kind: made.id, effort, verb,
       at(way, quarter) {
-        const facing = Math.atan2(-way.x, -way.z), away = radius + (made.kind === "store" ? 0.9 : 1.4), ahead = { x: player.x + way.x * away, z: player.z + way.z * away, turn: facing + (quarter * Math.PI) / 4 };
+        const facing = Math.atan2(-way.x, -way.z), away = radius + (made.kind === "store" ? 0.9 : PLACING.gap), ahead = { x: player.x + way.x * away, z: player.z + way.z * away, turn: facing + (quarter * Math.PI) / 4 };
         if (sea) { const wet = wetSpot(isles, player, way, TRAPPING.depth, radius * 0.6, [...structures(), ...piersOf(state.buildings).flatMap(pierBlocks)]); stands = wet !== null; return wet ? { ...wet, turn: ahead.turn } : ahead; }
         if (!fence) return ahead;
         // Odcinek przy znaczniku albo przy gotowym murze ma już swój kierunek, wolno stojący obraca gracz.
@@ -1960,7 +1960,7 @@ function start(): void {
   async function work(item: Target): Promise<number | undefined> {
     if (item.kind === "fish" && fishingTool(state)) return void (await goFishing({ id: idInZone(item.id), zone: zoneOf(item.id) }, item));
     if (item.kind === "water") {
-      const result = await toil("Pijesz…", WORK.drink, () => drink(state), item);
+      const result = await toil(waterRoom(state) ? "Nabierasz wodę…" : "Pijesz…", WORK.drink, () => drink(state), item);
       return void (result && apply(result));
     }
     const kind = item.kind as NodeKind, spills = gatherNodes[kind].spills, here = spills ? settled.get(zoneOf(item.id)) : undefined;
@@ -2890,7 +2890,7 @@ function start(): void {
     action.classList.toggle("charged", ready);
     if (foe) hud.setAction({ verb: ready ? "Mocny cios" : unaware(foe) ? "Zaskocz" : "Uderz", detail: `${creatures[foe.spawn.kind].name} ❤️ ${vigor(state, beastOf(foe))}%` });
     else if (picked && faced && picked === (faced as Faced).key) hud.setAction({ verb: "Zamknij", detail: (faced as Faced).detail });
-    else if (target?.kind === "water") hud.setAction({ verb: "Pij", detail: "Słodka woda" });
+    else if (target?.kind === "water") hud.setAction(atSpring(state));
     else if (target?.kind === "rubberTree") hud.setAction(tapLabel(state, zoneOf(target.id), idInZone(target.id)));
     else if (target) {
       const { action: verb, name, work: effort, needs: tool } = gatherNodes[target.kind as NodeKind];

@@ -321,7 +321,7 @@ ${section("mapa", "Gdzie co jest", `Archipelag ma ${islands.length} wysp i ${zon
 ${section("wytwarzanie", "Wszystkie receptury", "Brakujące półprodukty gra dorabia sama, jeśli masz na nie surowce. Materiały ze skrzyń obok też się liczą.", crafting())}
 ${section("zasoby", "Zasoby", "Skąd pochodzi każdy materiał i do czego służy.", `${moving()}${fires()}${felling()}${resources(atlas)}`)}
 ${section("narzedzia", "Narzędzia i broń", "Narzędzie wystarczy mieć przy sobie. Prawa ręka trzyma broń albo narzędzie, a lewa światło albo tarczę: dotknij rzeczy w plecaku, a potem ręki. To, co trzymasz, nie zajmuje miejsca w plecaku. Łuk, kusze, wędkę, rzutkę i ciężki młot trzyma się oburącz.", gear(atlas))}
-${section("budowle", "Budynki", "", structures())}
+${section("budowle", "Budynki", "Zanim coś zbudujesz, przed tobą pojawia się cień. Chodź i rozglądaj się, żeby go przesunąć, a „Obróć” go obraca. Zielony znaczy, że miejsce jest dobre. Lżejsze rzeczy, na przykład stojak na skóry, zbieracz deszczówki, warsztat albo schronienie, da się potem złożyć i rozstawić gdzie indziej razem z zawartością. Nie da się ruszyć studni, dołów, grządek, pieców, wież, palisady i pomostu, a ogień musi najpierw zgasnąć.", structures())}
 ${section("tratwy", "Pojazdy: tratwy", "", `${rafts()}${piers()}`)}
 ${section("jedzenie", "Jedzenie i woda", `Doba trwa ${minutes} minut, a dzień ${day} godzin na zegarze gry, od ${CLOCK.dawn / 60}:00 do ${CLOCK.dusk / 60}:00. Głód i pragnienie rosną cały czas, a szybciej przy ciężkiej pracy.`, food(atlas))}
 ${section("leki", "Rany i leki", "Im więcej pracy albo monet kosztuje lek, tym mocniej działa.", medicines(atlas))}

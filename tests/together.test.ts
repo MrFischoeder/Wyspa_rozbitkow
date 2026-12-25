@@ -123,6 +123,25 @@ describe("wspólna wyspa", () => {
     expect(room.view(0).minute).toBe(room.view(1).minute);
   });
 
+  it("budowla staje tam, gdzie leżał jej cień, a złożona przenosi się w nowe miejsce", () => {
+    const { room, heard, isle } = island(), at = where(room, 0), ways = Array.from({ length: 24 }, (_, i) => (i * Math.PI) / 12);
+    room.view(0).inventory.push({ id: "stick", quantity: 12 });
+    const spots = ways.map((a) => ({ x: at.x + Math.sin(a) * 2.2, z: at.z + Math.cos(a) * 2.2 })).filter((p) => isle.isFree(room.view(0), p, 0.75)), [near] = spots, other = spots.find((p) => Math.hypot(p.x - near!.x, p.z - near!.z) > 1)!;
+    // Za daleko: serwer nie wierzy telefonowi na słowo.
+    room.wish(0, { t: "craft", recipe: "campfire", turn: 0, x: at.x + 40, z: at.z });
+    expect(heard[0]!.at(-1)).toEqual({ t: "cramped" });
+    room.wish(0, { t: "craft", recipe: "campfire", turn: 1, ...near! });
+    run(room, 16);
+    expect(room.view(1).buildings).toMatchObject([{ id: "campfire", turn: 1, ...near! }]);
+    room.wish(0, { t: "fold", index: 0 });
+    run(room, 10);
+    expect(heard[0]!.some((m) => m.t === "events" && m.list.some(({ type }) => type === "buildingFolded"))).toBe(true);
+    room.wish(0, { t: "place", index: 0, turn: 2, ...other });
+    run(room, 10);
+    expect(room.view(1).buildings).toMatchObject([{ id: "campfire", turn: 2, ...other }]);
+    expect(rejections(heard[0]!)).toEqual([]);
+  });
+
   it("rybę piecze się nad ogniskiem, a o tym, czy się spaliła, decyduje serwer", () => {
     const { room, heard } = island(), have = (id: string) => room.view(0).inventory.filter((one) => one.id === id).reduce((sum, one) => sum + one.quantity, 0);
     room.view(0).inventory.push({ id: "fish", quantity: 3 }, { id: "sharpStick", quantity: 1 });

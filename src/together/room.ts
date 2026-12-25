@@ -1,10 +1,11 @@
 import type { ItemId } from "../game/data/items";
 import { consume, craft, drink, drop, enterZone, gather, hold, stepOn, wait, walk } from "../game/actions";
 import { nextCastaway } from "../game/castaway";
-import { CLOCK, RUN, TIRED_SPEED, WORK } from "../game/data/balance";
+import { CLOCK, PLACING, RUN, TIRED_SPEED, WORK } from "../game/data/balance";
 import { gatherNodes, treeKinds } from "../game/data/nodes";
 import type { LookId } from "../game/data/looks";
-import { recipes } from "../game/data/recipes";
+import { buildings, recipes } from "../game/data/recipes";
+import { foldUp, foldWork, setUp } from "../game/moving";
 import { sideOf } from "../game/hands";
 import { crackShell, feedHearth, fireSource, KINDLE, lightHearth } from "../game/fire";
 import { cook, cookProblem, COOKING, lightStove, rawOf, roastFire, roastLook, roastOf, roastSeconds, stoveOn, verdict, type Stove } from "../game/cooking";
@@ -143,6 +144,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
     if (wish.t === "lift") return takeOff(one);
     if (one.work) return;
     const now = () => view(one), here = () => one.own.position!;
+    const free = (p: { x: number; z: number }, radius: number, except?: number) => Math.hypot(p.x - here().x, p.z - here().z) < radius + PLACING.reach && isle.isFree(common(), p, radius, except);
     switch (wish.t) {
       case "gather": {
         const { id } = wish, item = isle.find(id);
@@ -161,12 +163,25 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         const radius = result.kind === "building" ? footprints[result.id] ?? 1 : 0;
         const place = () => {
           if (result.kind === "item" || recipes[recipe].upgrades) return undefined;
+          // Miejsce z cienia musi być blisko i wolne, bo telefon mógłby podać dowolne.
+          if (wish.x !== undefined && wish.z !== undefined) return free({ x: wish.x, z: wish.z }, radius) ? { x: wish.x, z: wish.z, turn } : null;
           const spot = isle.walker.clearSpot(here(), way, radius);
           return spot && { ...spot, turn: Math.atan2(here().x - spot.x, here().z - spot.z) };
         };
         const at = place();
         if (at === null) return void one.send?.({ t: "cramped" });
         return begin(one, result.kind === "item" ? "Pracujesz…" : "Budujesz…", planCraft(now(), recipe, 1, set).work, result.kind === "item" ? null : "hammer", at ?? { x: here().x + way.x, z: here().z + way.z }, () => craft(now(), recipe, place() ?? undefined, 1, set, { ...here(), y: isle.walker.footing(here()) }));
+      }
+      case "fold": case "place": {
+        const thing = common().buildings[wish.index];
+        if (!thing) return;
+        const radius = footprints[thing.id] ?? 1;
+        // Ktoś inny mógł ją w tym czasie przestawić, więc przed końcem pracy trzeba poznać tę samą rzecz.
+        const same = () => { const index = common().buildings.findIndex((o) => o.id === thing.id && o.x === thing.x && o.z === thing.z); return index < 0 ? Infinity : index; };
+        if (wish.t === "fold") return Math.hypot(thing.x - here().x, thing.z - here().z) < radius + REACH_SLACK + 2 ? begin(one, `Składasz: ${buildings[thing.id].name}`, foldWork(thing.id), "hammer", thing, () => foldUp(now(), same())) : undefined;
+        const { x, z, turn } = wish;
+        if (!free({ x, z }, radius, wish.index)) return void one.send?.({ t: "cramped" });
+        return begin(one, `Rozstawiasz: ${buildings[thing.id].name}`, foldWork(thing.id), "hammer", { x, z }, () => setUp(now(), same(), { x, z, turn }));
       }
       case "light": {
         const hearth = common().buildings[wish.index], source = fireSource(now());

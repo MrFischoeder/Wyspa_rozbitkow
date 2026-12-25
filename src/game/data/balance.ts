@@ -185,7 +185,7 @@ export const DIVE = {
   /** Z tej głębokości można jeszcze sięgnąć do burty. */
   boarding: 1.8,
   /** Jedna butla tlenowa. Otwiera się sama, gdy skończy się wdech. */
-  tank: 75,
+  tank: 100,
   /** Od tej głębokości ciśnienie sprawia, że powietrze ucieka dwa razy szybciej. */
   deep: 24,
   /** Od tylu sekund gra ostrzega, że kończy się powietrze. */
@@ -198,6 +198,8 @@ export const DIVE = {
 
 /** Pchanie: ciężar pojemnika, jednego zajętego miejsca, tratwy i jednej jej części. Stamina jest za metr. */
 export const HAUL = { store: 2.4, girder: 3.6, slot: 0.12, raft: 1, piece: 0.12, slows: 0.35, stamina: 1.1, most: 9 };
+/** Ustawianie budowli cieniem: ile metrów przed graczem stoi jej brzeg i jak daleko serwer wspólnej wyspy pozwala ją postawić. */
+export const PLACING = { gap: 1.4, reach: 3.5 };
 /** Pojemnik niesiony w rękach: najszybszy i najwolniejszy chód, część siły w porównaniu z pchaniem co ile metrów męczy i jak daleko od gracza stanie. */
 export const ARMS = { quick: 0.78, slow: 0.42, stamina: 0.35, every: 3, gap: 1 };
 /** Holowanie: `reach` od tratwy do segmentu, `bigDeck` to pola pokładu, od których tratwa ciągnie dwa segmenty, a `speed` i `turning` to strata na każdym. */
