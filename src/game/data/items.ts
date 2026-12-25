@@ -208,7 +208,7 @@ export const items: Record<ItemId, Item> = {
   map: { name: "Mapa archipelagu", icon: "🗺️", category: "tool", stack: 1, purpose: "Zaznacza jaskinie, ruiny i wraki na odkrytych terenach. Zobaczysz je w zakładce Tratwa." },
   compass: { name: "Kompas", icon: "🧭", category: "tool", stack: 1, purpose: "Pokazuje na ekranie strony świata i drogę do domu, dopóki masz go w plecaku. Na drogę tratwą wystarczy też mniej jedzenia." },
   snorkel: { name: "Rurka do nurkowania", icon: "🤿", category: "tool", stack: 1, purpose: "Oddychasz przez nią do 3 metrów pod wodą." },
-  airTank: { name: "Butla tlenowa", icon: "🧯", category: "tool", stack: 3, purpose: "Daje 75 sekund powietrza. Otwiera się sama, gdy pod wodą skończy się wdech." },
+  airTank: { name: "Butla tlenowa", icon: "🧯", category: "tool", stack: 3, purpose: "Daje 100 sekund powietrza, a na dużej głębokości 50. Otwiera się sama, gdy pod wodą skończy się wdech." },
   fins: { name: "Płetwy", icon: "🐸", category: "tool", stack: 1, purpose: "Pływasz szybciej o prawie połowę." },
   sack: { name: "Stary worek", icon: "🎒", category: "tool", stack: 1, carry: 4, purpose: "4 dodatkowe miejsca na rzeczy. Możesz go powiększyć kawałkiem skóry." },
   palmBasket: { name: "Kosz na plecy", icon: "🧺", category: "tool", stack: 1, carry: 6, purpose: "6 dodatkowych miejsc na rzeczy. Z liści palmy." },
