@@ -100,6 +100,7 @@ export type GameEvent =
   | { type: "shouldered"; itemId: ItemId }
   | { type: "putDown"; itemId: ItemId }
   | { type: "stormPassed" }
+  | { type: "crateGone" }
   | { type: "drank"; thirst: number }
   /** Kanister wlany do baku. */
   | { type: "refueled"; left: number }

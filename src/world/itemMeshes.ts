@@ -1,3 +1,4 @@
+import { createBoltedPlate, createCrateDoor, createCrateFrame, createCratePlate, createHangingWire, createTornPlate } from "../models/crates";
 import { createFallenLeaf } from "../models/plants";
 import { createArmourStand, createCompassCase, createSewingBox, createMapCase, createFirstAidBox, createVestCase } from "../models/armour";
 import { createSack } from "../models/packs";
@@ -7,7 +8,7 @@ import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribu
 import { createBoulder, createChest, createClayPit, createCoconut, createDriftwood, createWashedPlank, createStickPile, createFishSchool, createRock, createFarRock, createFarSpire, createClam, createShell, createSpire, createStone, createWreck } from "../models/objects";
 import { createBamboo, createAgave, createAloe, createForageBush, createMint, createMushrooms, createPlantain, createGuaco, createCornPlant, createPotatoPlant, createBananaPlant, createMangoTree, createPineapple, createBerryBush, createBush, createFallenPalm, createReeds, createResinStump, createRubberTree, createFarRubberTree, createFarPalm, createFarTree, createMidTree, createFlowers, createGrass, createJungleTree, createFiberPlant, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
 import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon, createCaveMouth, createBatteryBox, createCrate, createDartTrap, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createUrn } from "../models/sites";
-import { createConsole, createWiring, createWreckPanel, createWreckRadio, createFuelCan, createFuelDrum, createOilSeep, createWashedCan, createWreckEngine, createPlating, createScrapPile, createToolbox, createContainer, createFreighter, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
+import { createConsole, createWiring, createWreckPanel, createWreckRadio, createFuelCan, createFuelDrum, createOilSeep, createWashedCan, createWreckEngine, createScrapPile, createToolbox, createContainer, createFreighter, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
 import { createRuinModel } from "../models/ruins";
 import { createVillageFlames } from "../models/village";
 import { createSailRoll } from "../models/boats";
@@ -102,7 +103,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   wildCorn: () => [{ near: createCornPlant({ seed: 35 }), range: 100 }],
   toolbox: () => [{ near: createToolbox(), range: 90 }],
   scrapPile: () => [{ near: createScrapPile({ seed: 36 }), range: 90 }],
-  plating: () => [{ near: createPlating(), range: 90 }],
+  plating: () => [{ near: createBoltedPlate(), range: 90 }],
   bulrush: () => [0, 1].map((look) => ({ near: createBulrush({ seed: 61 + look }), range: 95 })),
   lilyPads: () => [0, 1].map((look) => ({ near: createLilyPads({ seed: 63 + look, bloom: look === 1 }), range: 85 })),
   tiki: () => [{ near: createTiki(), range: 220 }],
@@ -160,6 +161,12 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   freighter: () => [{ near: createFreighter(), range: 1200 }],
   container: () => [{ near: createContainer(), range: 420 }],
   hull: () => [],
+  crateWall: () => [],
+  seaCrate: () => [{ near: createCrateFrame(), range: 330 }],
+  cratePlate: () => [{ near: createCratePlate(), range: 330 }],
+  crateDoor: () => [{ near: createCrateDoor(), range: 330 }],
+  tornPlate: () => [{ near: createTornPlate(), range: 90 }],
+  hangingWire: () => [{ near: createHangingWire(), range: 70 }],
   suitcase: () => [{ near: createSuitcase(), range: 60 }],
   shipBox: () => [{ near: createShipBox(), range: 70 }],
   spider: () => [{ near: createSpider(), range: 60 }],

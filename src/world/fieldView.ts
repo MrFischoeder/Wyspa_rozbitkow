@@ -11,7 +11,7 @@ import { createCastaway, type DivingGear, type LightSource } from "../models/obj
 import type { Block, Walker } from "./walker";
 import type { ItemId } from "../game/data/items";
 import type { AnimalId } from "../game/data/animals";
-import { worldId } from "./fieldItems";
+import { type ItemKind, worldId } from "./fieldItems";
 import type { Dropped, GameState, HousePlan, Place, Position, Raft, RaftPlan, Store } from "../game/state";
 import { doorColor, standHouse, wholeHouse, type HouseMesh } from "./houseMesh";
 import { createDoorView } from "./doorView";
@@ -40,7 +40,7 @@ import { createInteriorMesh, type InteriorView } from "./interiorMesh";
 import type { Animal } from "./creatures";
 import { createCreatureView } from "./creatureView";
 import type { Point } from "./hex";
-import { createItemMeshes, type ItemMeshes } from "./itemMeshes";
+import { itemModels, createItemMeshes, type ItemMeshes } from "./itemMeshes";
 import { merge, part } from "../models/mesh";
 import { LIGHT } from "../game/data/balance";
 import { palette } from "./palette";
@@ -60,6 +60,7 @@ import type { VolcanoPhase } from "../game/eruption";
 import type { Rock } from "./fallout";
 import { createCanoe } from "../models/defences";
 import { waterRough, waterTime, createSpray, waveAt, type Spray } from "./water";
+import { createCrateView } from "./crateView";
 import { createLooseView } from "./looseView";
 import { createRain, lightning, looks } from "./weatherView";
 import type { WeatherId } from "../game/data/weather";
@@ -102,6 +103,8 @@ export interface FieldView {
   setCamp(state: GameState, blocks: readonly Block[], ashore: Walker, ajar?: (store: Store) => boolean): void;
   /** Zaznacza obrysem skrzynię, na którą patrzy gracz. */
   setFocus(box: (Place & { kind: StoreKind; y: number; open: boolean }) | null): void;
+  /** Rozświetla część wraku, którą gracz może teraz zdjąć. */
+  setGlow(item: FieldItem | null): void;
   /** Przezroczysty podgląd domu na ziemi: zielony, gdy można go tu postawić. Null go chowa. */
   /** Rzecz, którą gracz właśnie pcha: osobna siatka zamiast tej w obozie. Null ją odkłada, a obóz trzeba potem pokazać od nowa. */
   /** Widok z góry do rysowania po ziemi. `center` to miejsce pod kamerą, a null wraca za plecy postaci. */
@@ -336,6 +339,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   marker.visible = false;
   scene.add(marker);
   const haloMaterial = new MeshBasicMaterial({ color: palette.marker, side: BackSide });
+  const glowMaterial = new MeshBasicMaterial({ color: palette.marker, transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   let halo: Mesh | null = null, focused = "";
   const fishing = createFishingLine();
   scene.add(fishing.object);
@@ -347,6 +351,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   const fire = createVolcanoView(), haze = new Color(), volcano: { phase: VolcanoPhase; rocks: readonly Rock[]; gloom: number } = { phase: "calm", rocks: [], gloom: 0 };
   scene.add(fire.object);
   let shaking = 0, dimmed = 0;
+  const crates = createCrateView(), ofCrate: ReadonlySet<ItemKind> = new Set(["seaCrate", "crateWall", "cratePlate", "crateDoor"]);
+  scene.add(crates.object);
   const loose = createLooseView(), rain = createRain(), air = { ...looks.sunny };
   /** Poziom falującej wody w tym miejscu, z uwzględnieniem dna. */
   const swellAt = (x: number, z: number) => waveAt(x, z, waterTime.value, -field.heightAt(x, z));
@@ -696,7 +702,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       archipelago.add(items);
       drawn.x = shaded.x = Infinity;
     },
-    setLoose(items) { loose.set(items); },
+    setLoose(items) { loose.set(items.filter(({ kind }) => !ofCrate.has(kind))); crates.set(items); },
     setMates(list) { mates.set(list); },
     setWeather(next, covered) { if (!weather) Object.assign(air, looks[next]); weather = next; roofed = covered; },
     restore(ids) { archipelago.restore(ids); drawn.x = Infinity; },
@@ -1053,7 +1059,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         camera.lookAt(above.x, ground, above.z);
       }
       sky.object.position.set(eye.x, 0, eye.z);
-      loose.object.visible = field.place === "land";
+      loose.object.visible = crates.object.visible = field.place === "land";
+      if (crates.object.visible) crates.update(player, camera.position);
+      if (halo?.material === glowMaterial) glowMaterial.opacity = reducedMotion() ? 0.35 : 0.32 + Math.sin(now * 0.005) * 0.16;
       rain.update(field.place !== "land" || roofed || reducedMotion() ? 0 : air.rain, air.wind, camera.position, now);
       fire.object.visible = open;
       if (open) fire.update(now, dt, volcano.phase, volcano.rocks, eye, height, reducedMotion());
@@ -1132,7 +1140,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     toWorld: (x, y) => ({ x: x * Math.cos(yaw) + y * Math.sin(yaw), z: -x * Math.sin(yaw) + y * Math.cos(yaw) }),
     setFocus(box) {
       const next = box ? `${box.kind}|${box.open}|${box.x}|${box.y}|${box.z}|${box.turn}` : "";
-      if (next === focused) return;
+      if (next === focused || (!box && focused.startsWith("glow"))) return;
       focused = next;
       if (halo) { scene.remove(halo); halo.geometry.dispose(); halo = null; }
       if (!box) return;
@@ -1145,6 +1153,17 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       halo = new Mesh(shape, haloMaterial);
       halo.position.set(box.x, box.y, box.z);
       halo.rotation.y = box.turn;
+      scene.add(halo);
+    },
+    setGlow(item) {
+      const next = item ? `glow${item.id}` : "";
+      if (next === focused || (!item && !focused.startsWith("glow"))) return;
+      focused = next;
+      if (halo) { scene.remove(halo); halo.geometry.dispose(); halo = null; }
+      if (!item) return;
+      halo = new Mesh(itemModels[item.kind]()[0]!.near, glowMaterial);
+      halo.position.set(item.x, item.y - (ofCrate.has(item.kind) ? 0 : 0.05), item.z);
+      halo.rotation.y = item.turn;
       scene.add(halo);
     },
     setTarget(item) {

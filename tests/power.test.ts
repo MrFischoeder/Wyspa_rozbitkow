@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { craft, gather, wait } from "../src/game/actions";
 import { LIGHT, POWER, WORK } from "../src/game/data/balance";
-import { hulks } from "../src/game/data/hulks";
+import { standing } from "../src/game/data/hulks";
 import type { ItemId } from "../src/game/data/items";
 import { nightRisk } from "../src/game/day";
 import { byLamp, sourceFor } from "../src/game/power";
@@ -103,7 +103,7 @@ describe("radio i mapa", () => {
   });
   it("części na radiostację, maszt i zasilanie są w grze, ale trzeba po nie popłynąć", () => {
     const needs = (["solar", "tower", "radio"] as const).map((id) => recipes[id].requirements), all = (id: ItemId) => needs.reduce((sum, one) => sum + (one[id] ?? 0), 0);
-    const consoles = { plane: 2, ship: 1, freighter: 1, container: 0 }, found = (home: boolean) => hulks.filter(({ zone }) => !home || zones[zone]!.island === 0).reduce((sum, { kind }) => sum + consoles[kind], 0);
+    const consoles = { plane: 2, ship: 1, freighter: 1, container: 0 }, found = (home: boolean) => standing.filter(({ zone }) => !home || zones[zone]!.island === 0).reduce((sum, { kind }) => sum + consoles[kind], 0);
     expect(found(false)).toBeGreaterThanOrEqual(all("electronics") + 2);
     expect(found(true)).toBeLessThan(all("electronics"));
     // Stal na maszt leży tylko poza pierwszą wyspą, patrz `towing.test.ts`.
@@ -118,7 +118,7 @@ describe("radio i mapa", () => {
   it("urządzenia powstają z części z wraków", () => {
     const kit = (["pliers", "wrench", "hammer", "saw"] as const).map((id) => slot(id));
     expect(rejection(gather(game(), { id: 5, kind: "console" }))).toBe("needsPliers");
-    expect(countItem(gather(game({ inventory: kit }), { id: 5, kind: "wiring" }).state, "wire")).toBeGreaterThanOrEqual(3);
+    expect(countItem(gather(game({ inventory: kit }), { id: 5, kind: "hangingWire" }).state, "wire")).toBeGreaterThanOrEqual(3);
     const made = craft(game({ inventory: [...kit, slot("brokenPanel"), slot("battery", 2), slot("electronics"), slot("wire", 3), slot("sheet")] }), "solar").state;
     expect(made.buildings.map(({ id }) => id)).toEqual(["solar"]);
     expect(countItem(craft(game({ inventory: [slot("canvas"), slot("charcoal")] }), "map").state, "map")).toBe(1);
@@ -130,9 +130,9 @@ describe("radio i mapa", () => {
     for (const bad of [{ forecast: "śnieg" }, { charted: 1 }, { buildings: [solar(101)] }, { buildings: [{ ...nearby("lamp"), power: 5 }] }]) expect(load({ ...state, ...bad })).toBeNull();
   });
   it.each([1, 7, 42])("części na każde urządzenie leżą przy wrakach (seed %i)", (seed) => {
-    const { itemsOf } = worldOf(seed), wanted = { plane: { wiring: 1, console: 2, wreckRadio: 1, wreckPanel: 0 }, ship: { wiring: 2, console: 1, wreckRadio: 0, wreckPanel: 1 }, freighter: { wiring: 2, console: 1, wreckRadio: 0, wreckPanel: 1 }, container: { wiring: 1, console: 0, wreckRadio: 0, wreckPanel: 1 } };
-    for (const zone of new Set(hulks.map((hulk) => hulk.zone))) for (const part of ["wiring", "console", "wreckRadio", "wreckPanel"] as const) {
-      const all = hulks.filter((hulk) => hulk.zone === zone).reduce((sum, { kind, spare = [] }) => sum + wanted[kind][part] + spare.filter((one) => one === part).length, 0);
+    const { itemsOf } = worldOf(seed), wanted = { plane: { hangingWire: 1, console: 2, wreckRadio: 1, wreckPanel: 0 }, ship: { hangingWire: 2, console: 1, wreckRadio: 0, wreckPanel: 1 }, freighter: { hangingWire: 2, console: 1, wreckRadio: 0, wreckPanel: 1 }, container: { hangingWire: 1, console: 0, wreckRadio: 0, wreckPanel: 1 } };
+    for (const zone of new Set(standing.map((hulk) => hulk.zone))) for (const part of ["hangingWire", "console", "wreckRadio", "wreckPanel"] as const) {
+      const all = standing.filter((hulk) => hulk.zone === zone).reduce((sum, { kind, spare = [] }) => sum + wanted[kind][part] + spare.filter((one) => one === part).length, 0);
       expect(itemsOf(zone).filter((o) => o.kind === part).length, `${part} ${zone}`).toBe(all);
     }
   }, 60_000);

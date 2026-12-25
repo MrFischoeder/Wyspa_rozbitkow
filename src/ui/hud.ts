@@ -232,7 +232,8 @@ export function describe(event: GameEvent): string | null {
     case "shouldered": return `${items[event.itemId].icon} Niesiesz w obu rękach: ${items[event.itemId].name.toLowerCase()}`;
     case "putDown": return `${items[event.itemId].icon} ${items[event.itemId].name} leży na ziemi`;
     case "stormBrewing": return "🌧️ Ciemne chmury na horyzoncie. Jutro przyjdzie burza.";
-    case "stormPassed": return "🌊 Burza minęła. Morze wyrzuciło na plaże nowe rzeczy, a wiatr nałamał patyków.";
+    case "stormPassed": return "🌊 Burza minęła. Na plażach leżą nowe rzeczy, a na brzegu Wyspy Rozbitków osiadł kontener. Za kilka dni zabiorą go fale.";
+    case "crateGone": return "🌊 Przypływ zabrał kontener ze wszystkim, co w nim zostało.";
     case "milestoneReached": return !TECH_TREE.on ? `🏁 Krok milowy! ${milestones[event.id].icon} ${milestones[event.id].goal.replace(/\.$/, "")}: zrobione.` : `🏁 Krok milowy! Nowe receptury w księdze: ${milestones[event.id].unlocks.map(recipeName).join(", ").toLowerCase()}.`;
     case "dressed": return `${items[event.itemId].icon} ${event.on ? "Zakładasz" : "Zdejmujesz"}: ${items[event.itemId].name.toLowerCase()}`;
     case "itemCrafted": return `${items[event.itemId].icon} Gotowe: ${items[event.itemId].name}${event.quantity > 1 ? ` × ${event.quantity}` : ""}`;

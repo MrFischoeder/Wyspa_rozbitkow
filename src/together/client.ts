@@ -1,3 +1,4 @@
+import { isAttached } from "../world/crates";
 import { tapLabel } from "../game/tapping";
 import { pileName } from "../ui/piles";
 import "../ui/style.css";
@@ -263,7 +264,8 @@ function play(first: ToPhone & { t: "room" }): void {
   const lookAround = () => {
     const here = { ...state, position: player }, laid = laidNear(here, walker.footing(player));
     target = laid >= 0 ? null : walker.nearest(player, (kind) => { const needs = kind === "water" ? undefined : gatherNodes[kind].needs; return !needs || countItem(state, needs) > 0; });
-    view.setTarget(target);
+    view.setTarget(target && isAttached(target.kind) ? null : target);
+    view.setGlow(target && isAttached(target.kind) ? target : null);
     errand = null;
     const offer = (verb: string, detail: string, wish: Wish) => { errand = () => ask(wish); hud.setAction({ verb, detail }); };
     if (laid >= 0) return offer("Podnieś", pileName({ id: state.dropped[laid]!.itemId, inside: state.dropped[laid]!.filled ?? {} }), { t: "pick", index: laid });
@@ -279,7 +281,8 @@ function play(first: ToPhone & { t: "room" }): void {
     if (target && isNode(target)) { const { action: verb, name, work, needs } = gatherNodes[target.kind as NodeKind]; return offer(verb, needs && countItem(state, needs) === 0 ? `${name} · potrzeba: ${items[needs].name.toLowerCase()}` : timed(name, work), { t: "gather", id: target.id }); }
     if (fire && log) return offer("Dołóż", `${items[log].name} do ognia`, { t: "feed", index: hearth, log });
     target = walker.bushAt(player);
-    view.setTarget(target);
+    view.setTarget(target && isAttached(target.kind) ? null : target);
+    view.setGlow(target && isAttached(target.kind) ? target : null);
     if (target) { const { action: verb, name, work } = gatherNodes.bush; return offer(verb, timed(name, work), { t: "gather", id: target.id }); }
     hud.setAction(null);
   };

@@ -133,11 +133,6 @@ export function createScrapPile({ seed }: { seed: number }): BufferGeometry {
     ...[0.3, 1.5, 2.4].map((turn, i) => part(new CylinderGeometry(0.05, 0.05, 0.9, 6), colors[(i * 2) % 4]!, { at: [(i - 1) * 0.12, 0.22 + i * 0.07, 0.1], rotate: [0.15, turn, Math.PI / 2 - 0.25] })), part(new CylinderGeometry(0.17, 0.17, 0.06, 8), c.iron, { at: [0.35, 0.2, -0.2], rotate: [1, 0, 0.4] }),
   ]);
 }
-/** Płat poszycia oparty o skrzynię śrub. */
-export const createPlating = (): BufferGeometry => merge([
-  box(1.1, 0.05, 0.8, c.wreckSteel, [0, 0.36, 0], [0.75, 0, 0]), box(1, 0.05, 0.7, c.rust, [0.12, 0.1, 0.28], [0.1, 0.35, 0]), box(0.5, 0.3, 0.3, c.wreckSteelDark, [-0.1, 0.15, -0.28]),
-  ...[-0.45, 0, 0.45].map((x) => box(0.07, 0.06, 0.07, c.iron, [x, 0.6, -0.2], [0.75, 0, 0])),
-]);
 /** Dwa kanistry: czerwony stoi, zielony leży. */
 export const createFuelCan = (): BufferGeometry => merge([
   box(0.4, 0.55, 0.2, c.flag, [-0.15, 0.28, 0]), box(0.28, 0.06, 0.06, c.iron, [-0.18, 0.62, 0]), box(0.09, 0.12, 0.09, c.gold, [0.01, 0.59, 0]), box(0.42, 0.06, 0.22, c.rust, [-0.15, 0.3, 0]),

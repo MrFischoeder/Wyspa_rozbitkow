@@ -36,7 +36,7 @@ describe("woda, włókno i skały", () => {
     for (const seed of [16, 3, 8]) {
       placeIslands(rollLayout(seed));
       const land = createLand(seed);
-      for (const { zone, kind } of hulks.filter(({ girders }) => girders)) expect(scatterField(land, zone).map((o) => o.kind), `świat ${seed}, heks ${zone}`).toContain(kind);
+      for (const { zone, kind } of hulks.filter(({ girders }) => girders)) expect(scatterField(land, zone).map((o) => o.kind), `świat ${seed}, heks ${zone}`).toContain(kind === "container" ? "mastPart" : kind);
     }
   });
 });

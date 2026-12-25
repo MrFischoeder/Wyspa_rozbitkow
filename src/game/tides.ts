@@ -63,7 +63,7 @@ export function nutShare(plenty: readonly number[] | undefined, day: number, slo
 /** Świt: spada kilka nowych kokosów, a po burzy na plażach i w lesie leżą nowe rzeczy zamiast poprzednich. */
 export function dropFinds(turn: TurnResult, stormy: boolean): void {
   const { state } = turn, fallen = new Set(Array.from({ length: state.plenty ? NUT_SLOTS : NUTS.most }, (_, i) => i).filter((i) => nutTurn(state.day, i) !== nutTurn(state.day - 1, i)).map((i) => FINDS.nuts + i));
-  if (stormy) state.storms++;
+  if (stormy) { state.storms++; state.stormed = state.day; }
   const fresh = (id: number) => id >= FINDS.fronds && id < FINDS.fronds + FRONDS.most && frondTurn(state.day, id - FINDS.fronds) !== frondTurn(state.day - 1, id - FINDS.fronds);
   for (const [key, ids] of Object.entries(state.gathered)) {
     // Kokos strącony wcześniej już nie spadnie, więc jego miejsce pod palmą od razu jest puste.

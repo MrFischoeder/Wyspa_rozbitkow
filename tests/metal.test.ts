@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { craft, gather } from "../src/game/actions";
 import { planCraft, stationOf } from "../src/game/crafting";
 import { BUNK } from "../src/game/data/balance";
-import { hulks } from "../src/game/data/hulks";
+import { standing } from "../src/game/data/hulks";
 import type { ItemId } from "../src/game/data/items";
 import { recipes, type BuildingId, type RecipeId } from "../src/game/data/recipes";
 import { sleepQuality } from "../src/game/night";
@@ -33,10 +33,10 @@ describe("odzysk z wraków", () => {
   });
   it.each([1, 7, 42])("przy każdym wraku są narzędzia i złom, do których da się dojść (seed %i)", (seed) => {
     const { land, itemsOf } = worldOf(seed);
-    for (const zone of new Set(hulks.map((hulk) => hulk.zone))) {
-      const things = itemsOf(zone), wrecks = hulks.filter((hulk) => hulk.zone === zone).length, count = (kind: string) => things.filter((o) => o.kind === kind).length;
+    for (const zone of new Set(standing.map((hulk) => hulk.zone))) {
+      const things = itemsOf(zone), wrecks = standing.filter((hulk) => hulk.zone === zone).length, count = (kind: string) => things.filter((o) => o.kind === kind).length;
       expect(count("toolbox"), `skrzynki ${zone}`).toBe(wrecks);
-      expect(count("scrapPile"), `złom ${zone}`).toBeGreaterThanOrEqual(3 * wrecks);
+      expect(count("tornPlate"), `złom ${zone}`).toBeGreaterThanOrEqual(3 * wrecks);
       expect(count("plating"), `blachy ${zone}`).toBeGreaterThanOrEqual(2 * wrecks);
       const walker = createWalker(land, things);
       for (const box of things.filter((o) => o.kind === "toolbox")) {

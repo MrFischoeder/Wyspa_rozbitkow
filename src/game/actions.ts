@@ -1,3 +1,4 @@
+import { tideOf } from "./crates";
 import { AGAVE, isAgaveSpot } from "./agave";
 import { tapTree } from "./tapping";
 import { lightInDark } from "./fire";
@@ -179,7 +180,8 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
       if (loot.some(([id]) => id === "bottle")) loot.push(["water", BOTTLED]);
       if (extra) loot.push([extra.id, randomInt(turn, extra.min, extra.max)]);
       for (const [id, quantity] of loot) if (quantity > 0) put(inside, id, quantity);
-      turn.state.stores.push({ kind: box, items: inside, ...placeFor(state, node.at) });
+      const washed = tideOf(state, node.zone ?? state.zone, node.id);
+      turn.state.stores.push({ kind: box, items: inside, ...placeFor(state, node.at), ...(washed > 0 && { washed }) });
       turn.state.gathered[key] = [...taken, node.id];
       return void turn.events.push({ type: "boxOpened", kind: box });
     }

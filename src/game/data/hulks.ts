@@ -41,6 +41,8 @@ export const hulks: readonly Hulk[] = [
   { name: "Kontener", kind: "container", zone: 48, loot: ["shipBox", "barrel"] },
 ];
 
+/** Wraki, które naprawdę leżą na wyspach. Kontenery przynosi teraz sztorm (`crates.ts`), a z dawnych zostały tylko segmenty masztu. */
+export const standing = hulks.filter(({ kind }) => kind !== "container");
 export const isHulk = (kind: string): kind is HulkKind => kind === "plane" || kind === "ship" || kind === "freighter" || kind === "container";
 /** Statki leżą przy samej wodzie i widać je z daleka. */
 export const isStranded = (kind: string) => kind === "ship" || kind === "freighter";

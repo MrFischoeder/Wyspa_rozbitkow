@@ -149,6 +149,8 @@ export interface Store extends Place {
   owner?: number;
   /** Łóżko gracza. Pracownicy go nie zajmują. */
   mine?: true;
+  /** Skrzynia w kontenerze ze sztormu: o świcie tego dnia zabiorą ją fale, chyba że gracz ją przestawi. */
+  washed?: number;
 }
 
 /** Plan tratwy na siatce pól, patrz `raftPlan.ts`. */
@@ -273,6 +275,8 @@ export interface GameState {
   /** Dzień najbliższej burzy i ile burz już przeszło. Od ich liczby zależy, co i gdzie leży na plażach. */
   stormDay: number;
   storms: number;
+  /** Dzień, w którym minęła ostatnia burza. Od niego zależy, które kontenery jeszcze leżą, patrz `crates.ts`. */
+  stormed?: number;
   /** Pogoda na jutro, jeśli gracz usłyszał ją przez radio. */
   forecast?: WeatherId;
   /** Kratki mapy, które gracz już widział (`explore.ts`). Bez tego pola mapa zna całe odwiedzone heksy. */

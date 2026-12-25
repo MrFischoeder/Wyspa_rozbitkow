@@ -14,6 +14,8 @@ export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "p
   // Leżą i rosną na ziemi.
   | "washedPlank" | "rubberTree" | "stickPile" | "bush" | "fallenFrond" | "fiberPlant" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant" | "redBerryBush" | "wolfBerryBush" | "mintPatch" | "plantainPatch" | "boleteRing" | "amanitaRing" | "firstAidBox" | "sewingBox" | "compassCase" | "mapCase" | "vestCase" | "armourStand" | "oldSack" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn" | "toolbox" | "scrapPile" | "plating" | "fuelCan" | "wreckEngine" | "wiring" | "console" | "wreckPanel" | "wreckRadio"
   | "mastPart"
+  // Przyczepione do wraków i kontenerów.
+  | "tornPlate" | "hangingWire" | "cratePlate" | "crateDoor"
   // Tylko na dnie morza.
   | "goldChest" | "airRack" | "divingGear" | "timber" | "grouper" | "clam";
 
@@ -124,6 +126,11 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   // Przy każdym wraku na lądzie. Nie odrastają.
   toolbox: { name: "Skrzynka z narzędziami", action: "Otwórz", work: 10, effort: "light", gives: ["saw", "pliers", "wrench"], all: true, min: 1, max: 1, box: "toolbox" },
   scrapPile: { name: "Złom", action: "Zbierz", work: 15, effort: "light", gives: ["scrap"], min: 3, max: 4 },
+  // Części wraku: wiszą na nim, a po zdjęciu znikają z modelu.
+  tornPlate: { name: "Naderwana blacha", action: "Oderwij", work: 15, effort: "light", gives: ["scrap"], min: 3, max: 4 },
+  cratePlate: { name: "Ściana kontenera", action: "Odkręć", work: 25, effort: "hard", gives: ["scrap"], min: 1, max: 1, needs: "wrench" },
+  crateDoor: { name: "Drzwi kontenera", action: "Odkręć", work: 30, effort: "hard", gives: ["scrap"], min: 2, max: 2, needs: "wrench" },
+  hangingWire: { name: "Kable we wraku", action: "Wytnij", work: 15, effort: "light", gives: ["wire"], min: 3, max: 5, needs: "pliers" },
   plating: { name: "Blacha z wraku", action: "Odkręć", work: 30, effort: "hard", gives: ["sheet"], min: 1, max: 2, needs: "wrench" },
   fuelCan: { name: "Kanister", action: "Zabierz", work: 5, effort: "light", gives: ["fuel"], min: 1, max: 2 },
   oilSeep: { name: "Złoże ropy", action: "Nabierz", work: 30, effort: "light", gives: ["crude"], min: 3, max: 4, needs: "pot", regrowDays: 4 },

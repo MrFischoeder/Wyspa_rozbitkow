@@ -7,6 +7,8 @@ import { FINDS, FRONDS, frondTurn, NUTS, NUT_SLOTS, nutShare, nutState, nutTurn,
 import { VINE_ARM } from "./boughs";
 import type { Land } from "./field";
 import { worldId, type FieldItem, type ItemKind } from "./fieldItems";
+import { CRATE, CRATE_IDS, cratesAshore } from "../game/crates";
+import { crateParts, crateSpots, crateWalls, fromCrate, SEA_CRATE } from "./crates";
 import { CORNER, nearestSide, type Point } from "./hex";
 
 // Rzeczy, które przynosi burza, i kokosy pod palmami. Za każdym razem leżą gdzie indziej, a miejsce wynika z seeda, więc nie trzeba go zapisywać.
@@ -24,6 +26,9 @@ const washed: readonly { kind: ItemKind; count: number; odds?: number; beach: bo
   // Na końcu, bo od miejsca na liście zależą numery rzeczy.
   { kind: "washedPlank", count: 2, odds: 45, beach: true, scale: 1 },
 ];
+
+/** Co bywa w kontenerze. */
+const cargo: readonly ItemKind[] = ["shipBox", "shipBox", "crate", "crate", "suitcase", "toolbox"];
 
 /** Czy w tym miejscu heksu może coś leżeć: sucha, wolna ziemia z dala od ruin, stawu i lawy. */
 function openOn(land: Land, zone: number, items: readonly FieldItem[]) {
@@ -43,11 +48,34 @@ function openOn(land: Land, zone: number, items: readonly FieldItem[]) {
 const freeUnder = (land: Land, zone: number, items: readonly FieldItem[]) => { const open = openOn(land, zone, items); return (p: Point) => open(p, 0.4); };
 
 /** Co leży teraz na heksie poza tym, co było tam od początku. `items` to stałe rzeczy z tego heksu, także ścięte, a `gone` to numery ściętych: spod ściętej palmy kokos znika. */
-export function findsOn(land: Land, zone: number, items: readonly FieldItem[], { storms, day, sprouts = [], eruptions = [], plenty }: Pick<GameState, "storms" | "day"> & Partial<Pick<GameState, "sprouts" | "eruptions" | "plenty">>, gone: ReadonlySet<number> = new Set()): FieldItem[] {
+export function findsOn(land: Land, zone: number, items: readonly FieldItem[], { storms, day, sprouts = [], eruptions = [], plenty, stormed }: Pick<GameState, "storms" | "day"> & Partial<Pick<GameState, "sprouts" | "eruptions" | "plenty" | "stormed">>, gone: ReadonlySet<number> = new Set()): FieldItem[] {
   const { center } = land.fields[zone]!, found: FieldItem[] = [];
   const open = openOn(land, zone, items), free = (p: Point, room: number) => open(p, room) && !found.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 2.5);
   const lay = (id: number, kind: ItemKind, { x, z }: Point, scale: number, rng: () => number, turn = rng() * Math.PI * 2, radius = 0) => found.push({ id: worldId(zone, id), kind, x, z, y: land.heightAt(x, z), scale, turn, tint: rng(), radius });
 
+  if (cratesAshore({ seed: land.seed, storms, stormed, day }).some((one) => one.zone === zone)) {
+    // Kontener stoi na równym piasku, z wolnym miejscem dookoła. Staje pierwszy, więc reszta rzeczy go omija.
+    const rng = createRng(land.seed * 103 + zone * 6_029 + storms * 50_021), { long, wide, room } = SEA_CRATE;
+    for (let attempt = 0; attempt < 6000; attempt++) {
+      const ease = attempt < 3000 ? 1 : 1.7, spot = { x: center.x + (rng() * 2 - 1) * CORNER, z: center.z + (rng() * 2 - 1) * CORNER, turn: rng() * Math.PI * 2 }, shore = land.shoreAt(spot.x, spot.z);
+      if (shore < 5 || shore > 18 * ease || !open(spot, room)) continue;
+      const y = land.heightAt(spot.x, spot.z);
+      if (![[1, 1], [1, -1], [-1, 1], [-1, -1], [1.5, 0]].every(([i, j]) => { const p = fromCrate(spot, { x: (i! * long) / 2, z: (j! * wide) / 2 }); return Math.abs(land.heightAt(p.x, p.z) - y) < 0.32 * ease; })) continue;
+      if (items.some((o) => Math.hypot(o.x - spot.x, o.z - spot.z) < 3.6)) continue;
+      const set = (id: number, kind: ItemKind, p: Point, turn: number, radius: number, high = y) => { const at = fromCrate(spot, p); lay(id, kind, at, 1, rng, spot.turn + turn, radius); found.at(-1)!.y = high; };
+      const lost = (id: number) => gone.has(worldId(zone, id));
+      set(CRATE_IDS.body, "seaCrate", { x: 0, z: 0 }, 0, 0);
+      const first = Math.floor(rng() * crateSpots.length);
+      for (let i = 0; i < CRATE.inside + Number(rng() < 0.3); i++) {
+        const p = crateSpots[(first + i) % crateSpots.length]!, on = fromCrate(spot, p), kind = i < CRATE.inside ? cargo[Math.floor(rng() * cargo.length)]! : "fuelCan";
+        set(CRATE_IDS.loot + i, kind, p, Math.PI / 2 + (rng() - 0.5) * 0.7, 0, land.heightAt(on.x, on.z));
+        found.at(-1)!.inside = spot;
+      }
+      for (const { id, kind, turn, ...p } of crateParts) set(id, kind, p, turn, 0);
+      crateWalls(lost).forEach(({ radius, ...p }, i) => set(CRATE_IDS.walls + i, "crateWall", p, 0, radius));
+      break;
+    }
+  }
   if (storms > 0) {
     let id: number = FINDS.storm;
     for (const { kind, count, odds = 100, beach, scale } of washed) for (let i = 0; i < count; i++, id++) {

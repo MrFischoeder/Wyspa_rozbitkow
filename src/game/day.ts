@@ -14,6 +14,7 @@ import { byLamp, flow, runPumps } from "./power";
 import type { GameState, InventorySlot } from "./state";
 import { stirRaid } from "./raid";
 import { springTraps } from "./trapping";
+import { washAway } from "./crates";
 import { buryRocks, dropFinds, fillIsle, FINDS, isBrewing, planStorm, SPROUTS } from "./tides";
 import { nextWeather } from "./weather";
 
@@ -172,6 +173,7 @@ function dawn(turn: TurnResult): void {
   next.rng = roll.rng;
   next.weather = roll.weather;
   dropFinds(turn, stormy);
+  washAway(turn);
   buryRocks(turn);
   planStorm(turn);
   const rainy = roll.weather === "rain" || roll.weather === "storm";

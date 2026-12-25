@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { craft, gather } from "../src/game/actions";
 import { SEA } from "../src/game/data/balance";
-import { hulks } from "../src/game/data/hulks";
+import { standing } from "../src/game/data/hulks";
 import type { ItemId } from "../src/game/data/items";
 import { zones, placeIslands } from "../src/game/data/zones";
 import { builtTraits, finished, oceanGoing, raftCost, raftPieces, raftProblem, raftTemplates, setDeck, setStrong, tidyRaft, toggleTop, traitsOf } from "../src/game/raftPlan";
@@ -93,8 +93,8 @@ describe("silnik i paliwo", () => {
   });
   it.each([1, 7, 42])("paliwo leży przy każdym wraku, a silniki przy statkach poza pierwszą wyspą (seed %i)", (seed) => {
     const { itemsOf } = worldOf(seed);
-    for (const zone of new Set(hulks.map((hulk) => hulk.zone))) {
-      const things = itemsOf(zone), here = hulks.filter((hulk) => hulk.zone === zone), count = (kind: string) => things.filter((o) => o.kind === kind).length;
+    for (const zone of new Set(standing.map((hulk) => hulk.zone))) {
+      const things = itemsOf(zone), here = standing.filter((hulk) => hulk.zone === zone), count = (kind: string) => things.filter((o) => o.kind === kind).length;
       expect(count("fuelCan"), `paliwo ${zone}`).toBeGreaterThanOrEqual(here.length);
       expect(count("wreckEngine"), `silniki ${zone}`).toBe((zones[zone]!.island === 0 ? 0 : here.filter(({ kind }) => kind === "ship" || kind === "freighter").length) + here.flatMap(({ spare = [] }) => spare).filter((one) => one === "wreckEngine").length);
     }

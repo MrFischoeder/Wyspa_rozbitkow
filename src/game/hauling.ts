@@ -25,7 +25,7 @@ export const canLift = (kind: StoreKind) => ["basket", "chest", "strongChest", "
 export const armsPace = (weight: number) => Math.min(ARMS.quick, Math.max(ARMS.slow, haulPace(weight)));
 /** Stawia niesiony pojemnik w nowym miejscu, z całą zawartością. */
 export function setStore(state: GameState, index: number, { x, z, zone, turn, level }: Place): GameState {
-  return { ...state, stores: state.stores.map(({ level: _, ...one }, i) => (i === index ? { ...one, x, z, zone, turn, ...(level && { level }) } : state.stores[i]!)) };
+  return { ...state, stores: state.stores.map(({ level: _, washed: _tide, ...one }, i) => (i === index ? { ...one, x, z, zone, turn, ...(level && { level }) } : state.stores[i]!)) };
 }
 /** Kilka metrów z pojemnikiem w rękach. Bez sił dalej się idzie, tylko wolniej. */
 export function lug(state: GameState, index: number): TurnResult {
@@ -35,7 +35,7 @@ export function lug(state: GameState, index: number): TurnResult {
 
 /** Przesuwa rzecz razem z graczem. Zmienia tylko miejsce, więc można to robić w każdej klatce. */
 export function shiftLoad(state: GameState, { kind, index }: Load, to: { x: number; z: number }, zone: number): GameState {
-  if (kind === "store") return { ...state, stores: state.stores.map((one, i) => (i === index ? { ...one, x: to.x, z: to.z, zone } : one)) };
+  if (kind === "store") return { ...state, stores: state.stores.map(({ washed: _, ...one }, i) => (i === index ? { ...one, x: to.x, z: to.z, zone } : state.stores[i]!)) };
   return { ...state, boats: state.boats.map((one, i) => (i === index ? { ...one, x: to.x, z: to.z, zone } : one)) };
 }
 

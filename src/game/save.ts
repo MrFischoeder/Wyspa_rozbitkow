@@ -407,7 +407,7 @@ function isPlayableState(value: unknown): value is GameState {
     isNumber(value.thirst, 0, MAX_STAT) &&
     isNumber(value.stamina, 0, MAX_STAT) &&
     (value.forecast === undefined || (typeof value.forecast === "string" && Object.hasOwn(weathers, value.forecast))) && (value.seen === undefined || (Array.isArray(value.seen) && value.seen.length <= 40_000 && value.seen.every((one) => isInt(one, 0, 999_999)))) && (value.pins === undefined || (Array.isArray(value.pins) && value.pins.length <= PINS.most && value.pins.every(isPin))) && (value.fencePlan === undefined || (Array.isArray(value.fencePlan) && value.fencePlan.length <= RAID.plan && value.fencePlan.every((one) => isPosition(one) && isRecord(one) && isNumber(one.turn, -100, 100)))) && (value.charted === undefined || typeof value.charted === "boolean") &&
-    typeof value.weather === "string" && Object.hasOwn(weathers, value.weather) && isInt(value.storms, 0) && isInt(value.stormDay, 1) &&
+    typeof value.weather === "string" && Object.hasOwn(weathers, value.weather) && isInt(value.storms, 0) && (value.stormed === undefined || isInt(value.stormed, 1)) && isInt(value.stormDay, 1) &&
     Array.isArray(discovered) && discovered.length === everyZone.length && discovered.every((d) => typeof d === "boolean") &&
     // Ze starego zapisu można mieć przy sobie więcej, niż pozwalają miejsca.
     isItems(inventory, Infinity) &&
@@ -429,7 +429,7 @@ function isPlayableState(value: unknown): value is GameState {
     (value.look === undefined || isLook(value.look)) &&
     (value.adrift === undefined || isInt(value.adrift, 1, 20)) &&
     Array.isArray(houses) && houses.every(isHouse) &&
-    Array.isArray(stores) && stores.every((s) => isPlace(s) && isRecord(s) && typeof s.kind === "string" && Object.hasOwn(storeTypes, s.kind) && (s.owner === undefined || (isBed(s.kind as StoreKind) && Number.isInteger(s.owner))) && (s.mine === undefined || (isBed(s.kind as StoreKind) && s.mine === true)) && inStore(s.items, storeTypes[s.kind as StoreKind])) &&
+    Array.isArray(stores) && stores.every((s) => isPlace(s) && isRecord(s) && typeof s.kind === "string" && Object.hasOwn(storeTypes, s.kind) && (s.owner === undefined || (isBed(s.kind as StoreKind) && Number.isInteger(s.owner))) && (s.washed === undefined || isInt(s.washed, 1)) && (s.mine === undefined || (isBed(s.kind as StoreKind) && s.mine === true)) && inStore(s.items, storeTypes[s.kind as StoreKind])) &&
     (value.carrying === null || (typeof value.carrying === "string" && Object.hasOwn(items, value.carrying) && items[value.carrying as ItemId].heavy === true)) &&
     Array.isArray(value.dropped) && value.dropped.length <= SHOOTING.lying + SHOOTING.laid && value.dropped.every((one) => isPosition(one) && isRecord(one) && isNumber(one.y, -100, 500) && typeof one.itemId === "string" && Object.hasOwn(items, one.itemId) &&
       (one.quantity === undefined ? one.itemId === "obsidian" || shooterFor(one.itemId as ItemId) !== null : isInt(one.quantity, 1)) &&

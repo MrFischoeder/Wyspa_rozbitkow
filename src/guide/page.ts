@@ -1,3 +1,4 @@
+import { CRATE } from "../game/crates";
 import { LID } from "../world/boxes";
 import { AGAVE, agaveZones } from "../game/agave";
 import { lookIds, looks } from "../game/data/looks";
@@ -13,7 +14,7 @@ import { FIST, creatures, type CreatureId } from "../game/data/creatures";
 import { carcasses, carcassOf, HIDES } from "../game/data/carcasses";
 import { crops, GROWTH, sown, WELL } from "../game/data/crops";
 import { hazards } from "../game/data/hazards";
-import { hulks, steelAt } from "../game/data/hulks";
+import { standing, hulks, steelAt } from "../game/data/hulks";
 import { isMedicine, items, type ItemId } from "../game/data/items";
 import { trapIds, TRAPPING, traps } from "../game/data/traps";
 import { FISHING } from "../game/fishing";
@@ -84,7 +85,7 @@ const pagePlace = (id: (typeof pageIds)[number]) => { const { site, zone, behind
 const layers = [
   { id: "podziemia", name: "Podziemia", icon: "🕳️", zones: sites.map(({ zone }) => zone) },
   { id: "maszt", name: "Segmenty masztu", icon: "🏗️", zones: hulks.flatMap((hulk) => (steelAt(hulk) ? [hulk.zone] : [])) },
-  { id: "wraki", name: "Wraki na lądzie", icon: "✈️", zones: hulks.map(({ zone }) => zone) },
+  { id: "wraki", name: "Wraki na lądzie", icon: "✈️", zones: standing.map(({ zone }) => zone) },
   { id: "ropa", name: "Ropa", icon: "🛢️", zones: zones.flatMap(({ oil, island }, id) => (oil && island === SPECIAL.oil ? [id] : [])) },
   { id: "ruda", name: "Ruda żelaza", icon: "⛏️", zones: zones.flatMap(({ island }, id) => (island === SPECIAL.ore ? [id] : [])) },
   { id: "agawa", name: "Agawa", icon: "🎍", zones: agaveZones },
@@ -111,7 +112,7 @@ function zoneCard(id: number, atlas: Atlas): string {
   const line = (label: string, text: string) => (text ? `<dt>${label}</dt><dd>${text}</dd>` : "");
   return `<article class="zone" id="teren-${id}"><h4>${name}</h4><p>${biomes[biome].name}, ${islandOf(id)}</p><dl>${
     line("Podziemia", doors.map((site) => `${siteIcon[site.kind]} <a href="#podziemia-${sites.indexOf(site)}">${site.name}</a>`).join(", "))}${
-    line("Wraki", here.map((hulk) => `${hulk.name}: ${nodeList([...hulk.loot, ...(hulk.spare ?? []).filter((one) => one !== "mastPart")])}${steelAt(hulk) ? `, <strong>segmenty masztu × ${steelAt(hulk)}</strong>` : ""}`).join("; "))}${
+    line("Wraki", here.flatMap((hulk) => { const steel = steelAt(hulk) ? `<strong>segmenty masztu × ${steelAt(hulk)}</strong>` : ""; return hulk.kind === "container" ? (steel ? [steel] : []) : [`${hulk.name}: ${nodeList([...hulk.loot, ...(hulk.spare ?? []).filter((one) => one !== "mastPart")])}${steel && `, ${steel}`}`]; }).join("; "))}${
     line("Wyróżnia się", [rich === "hardwood" && "dużo mahoniu", rich === "food" && "dużo jedzenia", oil && "złoża ropy", statues === "tiki" && "posąg strażnika", statues === "moai" && "rząd kamiennych głów", id === CRATER_ZONE && '<a href="#wulkan">wulkan i stacja badawcza</a>', id === VILLAGE_ZONE && '<a href="#osada">osada tubylców</a>', hasFreshWater(id) && "słodka woda"].filter(Boolean).join(", "))}${
     line("Rzeczy (średnio)", own.map((kind) => `${low(gatherNodes[kind].name)} ${Math.round(things[kind]!)}`).join(", "))}${
     line("Stworzenia", foes.map((kind) => `${creatures[kind].icon} ${low(creatures[kind].name)}${creatures[kind].threat ? " ⚠️" : ""}`).join(", "))}${
@@ -127,7 +128,7 @@ function rescue(atlas: Atlas): string {
     ["Wybierz miejsce blisko plaży", `Panel, maszt i radiostacja muszą stać do ${POWER.reach} m od siebie, a ciężkie segmenty masztu przypłyną morzem. Obóz przy brzegu oszczędzi ci pchania ich przez dżunglę.`],
     ["Zbuduj warsztat i odwiedź wrak", `${recipeLink("workshop")} wymaga desek i lin. Przy każdym wraku na lądzie leży skrzynka, a w niej piła, kombinerki i klucz. Bez nich nie rozbierzesz konsoli i nie odkręcisz panelu, ale zrobisz je też później w kuźni.`],
     ["Postaw piec i kuźnię", `${recipeLink("kiln")} wypala cegły na kuźnię i wytapia metal ze złomu. ${recipeLink("forge")} robi blachę i metalowe narzędzia. Potem postaw ${recipeLink("electrics")}: dopiero on uczy, jak zbudować panel, maszt i radiostację.`],
-    ["Zbierz elektronikę", `Uszkodzone radio jest tylko w rozbitych samolotach, a uszkodzony panel przy kutrach, frachtowcu i kontenerach. Na wszystkie trzy urządzenia trzeba ${needs.electronics} sztuk elektroniki, a z jednej konsoli są 2.`],
+    ["Zbierz elektronikę", `Uszkodzone radio jest tylko w rozbitych samolotach, a uszkodzony panel przy kutrach i frachtowcu. Na wszystkie trzy urządzenia trzeba ${needs.electronics} sztuk elektroniki, a z jednej konsoli są 2.`],
     ["Zbuduj tratwę i przypłyń po stal", `Maszt składa się z ${girders} stalowych segmentów. Nie ma ich na pierwszej wyspie. Odkręć segment kluczem, zepchnij go na plażę i przywiąż liną. Tratwa ciągnie jeden, a od ${TOW.bigDeck} pól pokładu dwa. Każdy spowalnia ją o ${Math.round((1 - TOW.speed) * 100)}%.`],
     ["Postaw panel, maszt i radiostację", "Segmenty muszą leżeć obok miejsca, w którym budujesz maszt. Resztę materiałów możesz mieć przy sobie albo w skrzyni obok."],
     ["Naładuj akumulator", `Wezwanie pomocy bierze ${POWER.call}% prądu. W słońcu panel ładuje ${POWER.perHour.sunny}% na godzinę, więc wystarczy ${hours} godzin. W pochmurny dzień ${POWER.perHour.cloudy}%, w deszczu ${number(POWER.perHour.rain)}%, a w burzę ${POWER.perHour.storm}%.`],
@@ -324,7 +325,7 @@ ${section("tratwy", "Pojazdy: tratwy", "", `${rafts()}${piers()}`)}
 ${section("jedzenie", "Jedzenie i woda", `Doba trwa ${minutes} minut, a dzień ${day} godzin na zegarze gry, od ${CLOCK.dawn / 60}:00 do ${CLOCK.dusk / 60}:00. Głód i pragnienie rosną cały czas, a szybciej przy ciężkiej pracy.`, food(atlas))}
 ${section("leki", "Rany i leki", "Im więcej pracy albo monet kosztuje lek, tym mocniej działa.", medicines(atlas))}
 ${section("podziemia", "Podziemia i zatopione wraki", "Do środka po prostu się wchodzi. Weź światło, broń i coś do jedzenia.", undergrounds(atlas))}
-${section("stworzenia", "Stworzenia i zagrożenia", `Pogoda też szkodzi: burza przychodzi co ${STORM.every[0]}-${STORM.every[1]} dni i bez dachu zabiera nocą ${weathers.storm.nightDamageWithoutShelter} zdrowia. Dzień wcześniej zbierają się chmury. Na morzu są wtedy wielkie fale, a wiatr znosi tratwę. Rano po burzy na plażach leżą nowe rzeczy, a w lesie nowe patyki i kamienie, za każdym razem gdzie indziej. Zebrane nie wracają w to samo miejsce. Kokosy spadają co kilka dni pod losowymi palmami.`, beasts(atlas))}
+${section("stworzenia", "Stworzenia i zagrożenia", `Pogoda też szkodzi: burza przychodzi co ${STORM.every[0]}-${STORM.every[1]} dni i bez dachu zabiera nocą ${weathers.storm.nightDamageWithoutShelter} zdrowia. Dzień wcześniej zbierają się chmury. Na morzu są wtedy wielkie fale, a wiatr znosi tratwę. <strong>Kontener.</strong> Każda burza wyrzuca też kontener na brzeg Wyspy Rozbitków, a czasem i na inne wyspy. Skrzynie stoją w środku, więc trzeba tam wejść. Po ${CRATE.stays[0]}-${CRATE.stays[1]} dniach o świcie fale zabierają go ze wszystkim, czego nie wyniesiesz. Drzwi i ściany odkręcisz kluczem na złom, a przez dziurę po ścianie da się przejść. Tak samo na wrakach: blachy i kable wiszą na kadłubie, podświetlają się, gdy podejdziesz z dobrym narzędziem, i znikają po zdjęciu. Naderwane blachy oderwiesz rękami. Rano po burzy na plażach leżą nowe rzeczy, a w lesie nowe patyki i kamienie, za każdym razem gdzie indziej. Zebrane nie wracają w to samo miejsce. Kokosy spadają co kilka dni pod losowymi palmami.`, beasts(atlas))}
 ${section("wulkan", "Wulkan i stacja badawcza", "Erupcje są rzadkie i zawsze zapowiada je drżenie ziemi.", volcano())}
 ${section("kanibale", "Kanibale i obrona bazy", "Najazdy są rzadkie, ale lepiej być na nie gotowym.", raids())}
 ${section("osada", "Osada tubylców", "Można ją odwiedzać i się z nią zaprzyjaźnić.", tribe())}

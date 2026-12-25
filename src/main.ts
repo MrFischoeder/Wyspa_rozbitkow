@@ -110,6 +110,8 @@ import { addPin, removePin, renamePin, survey } from "./game/explore";
 import { nextGoal } from "./game/goals";
 import { rollLayout } from "./game/layout";
 import { createLand, depthInZone, VOLCANO, WADE_DEPTH } from "./world/field";
+import { isAttached } from "./world/crates";
+import { CRATE_IDS, cratesAshore } from "./game/crates";
 import { hulkName, isHulk, isStranded } from "./game/data/hulks";
 import { hostOf, idInZone, scatterField, worldId, zoneOf, type FieldItem } from "./world/fieldItems";
 import { fetchBodies } from "./world/bodies";
@@ -247,7 +249,7 @@ function start(): void {
   if (stirred !== undefined) state = { ...state, volcano: stirred };
   const sky = params.get("pogoda") ?? "";
   if (Object.hasOwn(weathers, sky)) state = { ...state, weather: sky as WeatherId };
-  if (params.has("poburzy")) state = { ...state, storms: 1, day: 9 };
+  if (params.has("poburzy")) state = { ...state, storms: 1, stormed: 9, day: 9 };
   // Skały po erupcji, która była tyle dni temu.
   if (params.has("poerupcji")) { const age = Number(params.get("poerupcji")) || 0; state = { ...state, day: 30, eruptions: [{ id: 0, day: 30 - age }] }; }
   const testBoat = params.get("morze");
@@ -425,9 +427,14 @@ function start(): void {
   const settled = new Map<number, { fixed: readonly FieldItem[]; loose: readonly FieldItem[]; nuts: readonly HangingNut[] }>(), overdue = new Set<number>();
   /** Nowy bambus nie wyrasta w domu ani tuż przy budowlach. */
   const isBuiltUp = (p: Point) => structures().some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 2) || mainland.walker.homes().some((home) => home.distance(p) < 2);
+  const cratesSeen = new Map<string, boolean>();
   const refind = (zone: number) => {
     const here = settled.get(zone)!, taken = new Set((state.gathered[zone] ?? []).map((id) => worldId(zone, id)));
-    const next = findsOn(isles, zone, here.fixed, state, taken).filter((one) => !taken.has(one.id) && !((one.kind === "bambooClump" || one.kind === "fallenObsidian") && isBuiltUp(one)));
+    const fresh = findsOn(isles, zone, here.fixed, state, taken), crate = fresh.find(({ kind }) => kind === "seaCrate"), wave = `${zone}:${state.stormed}`;
+    // Fale nie stawiają kontenera na czyimś obozie. Rozstrzyga się to raz, gdy kontener się pojawia.
+    if (crate && !cratesSeen.has(wave)) cratesSeen.set(wave, state.buildings.some((o) => Math.hypot(o.x - crate.x, o.z - crate.z) < 5) || mainland.walker.homes().some((home) => home.distance(crate) < 5));
+    const crushed = cratesSeen.get(wave) === true;
+    const next = fresh.filter((one) => !taken.has(one.id) && !(crushed && idInZone(one.id) >= CRATE_IDS.body && idInZone(one.id) < CRATE_IDS.end) && !((one.kind === "bambooClump" || one.kind === "fallenObsidian") && isBuiltUp(one)));
     mainland.walker.swap(here.loose, next);
     here.loose = next;
     here.nuts = hangingOn(isles, zone, here.fixed, state.day, taken);
@@ -1878,7 +1885,7 @@ function start(): void {
     }
     apply(result);
     for (const { path } of used.values()) if (path) send(path);
-    if (kind === "palm") refind(zoneOf(item.id));
+    if (kind === "palm" || kind === "cratePlate" || kind === "crateDoor") refind(zoneOf(item.id));
     const opened = result.events.some(({ type }) => type === "boxOpened");
     if (gatherNodes[kind].leaves || opened) showCamp();
     busy = action.disabled = false;
@@ -2715,11 +2722,13 @@ function start(): void {
   /** Nazwa miejsca, przed którego drzwiami stoi gracz. */
   const nearDoor = () => { const door = doorways.find((one) => distanceTo(one) < 9); return door ? `${siteAt(door.site).kind === "cave" ? "🕳️" : "🏛️"} ${siteAt(door.site).name}${emptySite(door.site) || " · wejdź do środka"}` : null; };
   /** Sprawdza, co jest w zasięgu, i ustawia przycisk oraz podpowiedź. */
+  const hailed = new Set<number>();
   let lidsAt = 0;
   const lookAround = (time: number) => {
     faced = null;
     look(time);
     view.setFocus(faced && !busy ? { ...(faced as Faced).place, kind: (faced as Faced).kind, open: lids.isOpen((faced as Faced).place) } : null);
+    if (!faced) { const part = !busy && !placing && target && isAttached(target.kind) && !lacksTool(target.kind as NodeKind) ? target : null; view.setGlow(part); if (part) view.setTarget(null); }
     if (picked && (busy || panel.isOpen() || (faced as Faced | null)?.key !== picked)) chooseBox(false);
     const now = performance.now();
     if (now - lidsAt < 1000) return;
@@ -2810,6 +2819,12 @@ function start(): void {
       if (spotted.has(o.site) || distanceTo(o) > (siteAt(o.site).kind === "cave" ? SPOTTED : TOWERING)) continue;
       spotted.add(o.site);
       hud.say(`👀 Na ${directionTo(o)} coś widać: ${siteAt(o.site).name}`);
+    }
+    if (world.field.place === "land") for (const crate of settled.get(state.zone)?.loose ?? []) {
+      if (crate.kind !== "seaCrate" || hailed.has(state.storms * 100 + state.zone) || distanceTo(crate) > SPOTTED) continue;
+      hailed.add(state.storms * 100 + state.zone);
+      const left = (cratesAshore(state).find(({ zone }) => zone === state.zone)?.goes ?? state.day + 1) - state.day;
+      hud.say(`👀 Na ${directionTo(crate)} stoi kontener. ${left <= 1 ? "O świcie zabiorą go fale" : `Za ${left} dni zabiorą go fale`} razem ze wszystkim w środku.`);
     }
     if (world.field.place === "land") for (const o of unseen) {
       if (distanceTo(o) > (isStranded(o.kind) ? TOWERING : SPOTTED)) continue;

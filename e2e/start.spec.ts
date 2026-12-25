@@ -15,6 +15,8 @@ import { wait } from "../src/game/actions";
 import { newGame, type GameState } from "../src/game/state";
 import { rollLayout } from "../src/game/layout";
 import { createLand } from "../src/world/field";
+import { cratesAshore } from "../src/game/crates";
+import { fromCrate } from "../src/world/crates";
 import { idInZone, scatterField } from "../src/world/fieldItems";
 import { crownOf, findsOn, hangingOn } from "../src/world/finds";
 import { APOTHEM } from "../src/world/hex";
@@ -2938,5 +2940,25 @@ test("łóżko: pyta, czy się zdrzemnąć, i postać kładzie się na posłaniu
   await page.screenshot({ path: `test-results/lozko-${info.project.name}.png` });
   await action.click();
   await expect(action).toContainText("Połóż się");
+  expect(errors).toEqual([]);
+});
+
+test("kontener po sztormie: wchodzi się do środka, a odkręcona ściana znika i zostaje po niej dziura", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body"), action = page.locator("#action"), land = createLand(7), { zone } = cratesAshore({ seed: 7, storms: 1, stormed: 9, day: 9 })[0]!, crate = findsOn(land, zone, scatterField(land, zone), { storms: 1, day: 9, stormed: 9 }).find(({ kind }) => kind === "seaCrate")!, { x: cx, z: cz } = zoneCenter(zone);
+  const at = (from: { x: number; z: number }, to: { x: number; z: number }) => { const p = fromCrate(crate, from), q = fromCrate(crate, to); return `&heks=${zone}&x=${p.x - cx}&z=${p.z - cz}&kat=${(Math.atan2(p.x - q.x, p.z - q.z) * 180) / Math.PI}&godzina=11&poburzy&pogoda=sunny&spokoj&mam=wrench`; };
+  const said = await recordLog(page);
+  await open(page, at({ x: 0, z: 3 }, { x: 0, z: 0 }));
+  await expect.poll(said, { timeout: 40_000 }).toContain("stoi kontener");
+  await expect(action).toContainText("Ściana kontenera");
+  await page.screenshot({ path: `test-results/kontener-${info.project.name}.png` });
+  const bag = await body.getAttribute("data-bag");
+  await action.click();
+  await expect(body).not.toHaveAttribute("data-bag", bag!, { timeout: 45_000 });
+  await expect.poll(said).toContain("Złom");
+  await page.screenshot({ path: `test-results/kontener-dziura-${info.project.name}.png` });
+  // Skrzynia w głębi otwiera się dopiero ze środka.
+  await open(page, at({ x: -0.6, z: 0 }, { x: -3, z: 0 }));
+  await expect(action).toContainText("Otwórz");
+  await page.screenshot({ path: `test-results/kontener-srodek-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });

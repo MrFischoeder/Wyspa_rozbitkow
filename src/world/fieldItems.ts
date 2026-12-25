@@ -20,6 +20,8 @@ export type ItemKind = NodeKind | HazardKind | SiteKind | HulkKind | "station" |
   | "tiki" | "moai"
   // Rośliny na wodzie bagien: tylko ozdoba.
   | "bulrush" | "lilyPads"
+  // Kontener ze sztormu i jego ściany, przez które nie da się przejść.
+  | "seaCrate" | "crateWall"
   // Tylko we wnętrzach.
   | "exit" | "bones" | "stalagmite" | "statue" | "cannon" | "pipes"
   // Na dnie morza oraz to, co z wraków wystaje nad wodę.
@@ -35,6 +37,8 @@ export interface FieldItem extends Point {
   radius: number;
   /** Miejsce, do którego prowadzi to wejście. */
   site?: number;
+  /** Rzecz w kontenerze: sięga się po nią tylko ze środka. */
+  inside?: Point & { turn: number };
 }
 
 /** Te rzeczy da się podnieść, więc wrak nie może ich przykryć. */
@@ -181,7 +185,10 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   }
   // Wraki na lądzie są ostatnie, więc numery wcześniejszych rzeczy się nie zmieniają. Leżą tam, gdzie jest dość wolnego miejsca.
   const lots = createRng(field.seed * 31 + 17), laid: Point[] = [], wrecked: { kind: HulkKind; at: Point & { turn: number } }[] = [];
+  // Dawne kontenery z całym dobytkiem na końcu znikają: teraz przynosi je sztorm. Zostają po nich tylko segmenty masztu.
+  const cleared = new Set<FieldItem>(), clearAfter = (kind: HulkKind, before: number) => { if (kind === "container") for (const o of items.slice(before)) cleared.add(o); };
   for (const { kind, loot } of hulks.filter((hulk) => hulk.zone === zone)) {
+    const before = items.length;
     const { hull, spots, trail = [] } = hulkShapes[kind], inland = kind === "plane" || !isCoastal(zone), stranded = isStranded(kind);
     const free = (p: Point, room: number) => !near(p, room + 3.5).some((o) => (o.radius > 0 || solidNodes.has(o.kind) || o.kind === "snake" || o.kind === "water") && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + room);
     // Gdy nie ma idealnego miejsca, w nowych światach wystarczy trochę ciaśniejsze. Bez statku brakowałoby części masztu.
@@ -201,6 +208,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
       items.at(-1)!.turn = p.turn;
       for (const o of hull) add("hull", at(o), 1, o.radius);
       loot.forEach((one, i) => add(one, at(spots[i]!), 1, one === "sailRoll" || one === "suitcase" ? 0 : 0.5));
+      clearAfter(kind, before);
       break;
     }
   }
@@ -259,14 +267,19 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   // Każda rzecz ma swoje miejsce. Gdy akurat jest tam woda albo skała, szukamy wolnego obok kadłuba.
   for (const { kind, at } of wrecked) {
     const { salvage: places } = hulkShapes[kind], [scrap, plates] = SALVAGE[kind], used = new Map<NodeKind, number>();
-    const parts: NodeKind[] = ["toolbox", ...Array<NodeKind>(scrap).fill("scrapPile"), ...Array<NodeKind>(plates).fill("plating"), ...Array<NodeKind>(FUEL[kind]).fill("fuelCan"), ...ELECTRIC[kind]];
+    const parts: NodeKind[] = ["toolbox", ...Array<NodeKind>(scrap).fill(kind === "container" ? "scrapPile" : "tornPlate"), ...Array<NodeKind>(plates).fill("plating"), ...Array<NodeKind>(FUEL[kind]).fill("fuelCan"), ...ELECTRIC[kind]];
+    const before = items.length, wreck = items.find((o) => o.kind === kind && o.x === at.x && o.z === at.z)!;
     if (isStranded(kind) && zoneAt(zone).island !== 0) parts.push("wreckEngine");
     for (const one of parts) {
       const n = used.get(one) ?? 0, radius = one === "wreckEngine" ? 0.5 : 0, own = places[one]?.[n], p = own && fromHulk(at, own);
       used.set(one, n + 1);
+      const hung = hulkShapes[kind].parts?.[one]?.[n];
+      // Wisi na samym wraku, więc nie potrzebuje wolnej ziemi.
+      if (hung) { add(one, fromHulk(at, hung), 1, 0, wreck.y + hung.y); items.at(-1)!.turn = at.turn + hung.turn; continue; }
       if (p && insideHex(p, 3) && shore(p) > 1.2 && field.heightAt(p.x, p.z) > 0.3 && !near(p, 5).some((o) => o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius + 0.6)) add(one, p, 1, radius);
       else beside(salvage, kind, at, one, radius);
     }
+    clearAfter(kind, before);
   }
   // Segmenty masztu dopisane na końcu, żeby numery wcześniejszych rzeczy zostały takie same.
   const steel = createRng(field.seed * 73 + 5);
@@ -326,7 +339,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   }
   // Zapasowe części przy wrakach.
   const more = createRng(field.seed * 101 + 17);
-  for (const { kind, at } of wrecked) for (const one of hulks.find((hulk) => hulk.zone === zone && hulk.kind === kind)?.spare ?? []) beside(more, kind, at, one, one === "mastPart" ? 0.8 : one === "wreckEngine" ? 0.5 : 0);
+  for (const { kind, at } of wrecked) for (const one of hulks.find((hulk) => hulk.zone === zone && hulk.kind === kind)?.spare ?? []) { const before = items.length; beside(more, kind, at, one, one === "mastPart" ? 0.8 : one === "wreckEngine" ? 0.5 : 0); if (one !== "mastPart") clearAfter(kind, before); }
   // Kadłub statku, z którego wypadł rozbitek. Na samym końcu, bo dawniej dało się przez niego przejść.
   const ship = items.find(({ kind }) => kind === "wreck");
   if (ship) for (const [along, radius] of WRECK_HULL) add("hull", { x: ship.x + Math.sin(ship.turn) * along, z: ship.z + Math.cos(ship.turn) * along }, 1, radius);
@@ -413,6 +426,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   late("rubberTree", !isSplit() ? trees : yields("rubber", zone) ? Math.round(trees * 1.5) : zoneAt(zone).island === 0 && field.biome === "jungle" ? 2 : 0, 22, 0.38, 1, (p) => shore(p) > 24 && dry(p) && far(p, field.start, 14));
   // Przybory do szycia z walizek rozbitków: bez nich nikt by nie szył, zanim dopłynie po agawę.
   if (isSplit() && !yields("agave", zone)) late("sewingBox", 1, 0, 0, 1, (p) => shore(p) > 5 && shore(p) < STRAND.wide && dry(p));
+  for (const o of cleared) { o.kind = "hull"; o.radius = 0; }
   // Skalny przylądek bywa tuż przy osadzie. Skały, które stanęłyby w środku, znikają, a numery reszty się nie zmieniają.
   const village = field.stations.find(({ kind }) => kind === "village");
   return village ? items.filter(({ kind, ...p }) => (kind !== "spire" && kind !== "chest") || !village.within(p, 1)) : items;
@@ -459,7 +473,7 @@ const HERBS: Partial<Record<BiomeId, readonly ["aloePlant" | "guacoPlant", numbe
 const AGAVE: Partial<Record<BiomeId, number>> = { savanna: 7, beach: 4, hills: 3, mountains: 3 };
 /** Tyle węży zwisa z drzew na jednym heksie dżungli. */
 const TREE_SNAKES = 7;
-const ELECTRIC: Record<HulkKind, readonly NodeKind[]> = { plane: ["wiring", "console", "console", "wreckRadio"], ship: ["wiring", "wiring", "console", "wreckPanel"], freighter: ["wiring", "wiring", "console", "wreckPanel"], container: ["wiring", "wreckPanel"] };
+const ELECTRIC: Record<HulkKind, readonly NodeKind[]> = { plane: ["hangingWire", "console", "console", "wreckRadio"], ship: ["hangingWire", "hangingWire", "console", "wreckPanel"], freighter: ["hangingWire", "hangingWire", "console", "wreckPanel"], container: ["wiring", "wreckPanel"] };
 const FUEL: Record<HulkKind, number> = { plane: 1, ship: 3, freighter: 3, container: 1 };
 /** Ile złomu i blach leży przy wraku. */
 const SALVAGE: Record<HulkKind, readonly [number, number]> = { plane: [5, 3], ship: [6, 3], freighter: [6, 3], container: [3, 2] };
@@ -482,6 +496,7 @@ const kinds: readonly ItemKind[] = [
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
   "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fallenFrond", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes", "station", "seismograph", "stationLog", "village", "villageFire", "treeSnake", "fallenObsidian", "agavePlant", "aloePlant", "guacoPlant", "firstAidBox", "compassCase", "mapCase", "oldSack", "vestCase", "armourStand", "washedPlank", "rubberTree",
   "redBerryBush", "wolfBerryBush", "mintPatch", "plantainPatch", "boleteRing", "amanitaRing", "bulrush", "lilyPads", "sewingBox",
+  "tornPlate", "hangingWire", "cratePlate", "crateDoor", "seaCrate", "crateWall",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;
