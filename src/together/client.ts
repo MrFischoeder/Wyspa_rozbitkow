@@ -10,7 +10,11 @@ import { fits, fuelIn, logs } from "../game/hearth";
 import { laidNear } from "../game/shooting";
 import type { GameState, Position } from "../game/state";
 import { countItem, countOwned } from "../game/turn";
+import { COOKING, cookProblem, roastFire, roastLook, toRoast, verdict, type Stove } from "../game/cooking";
+import { HEARTH } from "../game/data/balance";
+import type { ItemId } from "../game/data/items";
 import { isHearth } from "../game/effects";
+import { createStoveBar } from "../ui/stove";
 import { carve } from "../ui/carving";
 import { createCompass } from "../ui/compass";
 import { createControls } from "../ui/controls";
@@ -163,6 +167,10 @@ function play(first: ToPhone & { t: "room" }): void {
     if (navigator.share) void navigator.share({ title: "Wyspa Rozbitków", text: `Dołącz do mojej wyspy. Kod: ${first.code}`, url: link }).catch(() => { /* Gracz zamknął okno wysyłania. */ });
     else void navigator.clipboard?.writeText(link).then(() => hud.say("Link skopiowany. Wyślij go drugiej osobie."), () => hud.say(`Podaj drugiej osobie kod: ${first.code}`));
   };
+  /** Pieczenie, tak jak liczy je serwer. */
+  let roast: { item: ItemId; now: Stove; at: Position; high: boolean } | null = null;
+  const stoveBar = createStoveBar(element), endRoast = () => { if (!roast) return; roast = null; stoveBar.hide(); view.setRoast(null); document.body.classList.remove("fishing"); };
+  element("stove-stop").addEventListener("click", () => ask({ t: roast && verdict(roast.now) ? "lift" : "stop" }));
   /** Zakładka „Wyspa”: kod, zaproszenie i kto tu jest. */
   const isleTab = () => {
     const people = [`${looks[state.look ?? "bearded"].name}: ty`, ...mates.map(({ look: who, away }) => `${looks[who].name}: ${away ? "brak połączenia" : "gra teraz"}`)], ask = make("button", "", "📜 Zaproś drugą osobę");
@@ -223,6 +231,7 @@ function play(first: ToPhone & { t: "room" }): void {
       case "room": {
         document.body.dataset.link = "on";
         job = null;
+        endRoast();
         hud.setWork(null);
         view.setWork(null);
         player = message.state.position ?? player;
@@ -241,7 +250,8 @@ function play(first: ToPhone & { t: "room" }): void {
       }
       case "events": for (const event of message.list) { const text = describe(event); if (text) hud.say(text); if (event.type === "damaged") hud.flash(); } return;
       case "work": job = { text: message.text, seconds: message.seconds, time: 0 }; bag.close(); return view.setWork({ at: message, job: message.job }, player);
-      case "rest": job = null; hud.setWork(null); return view.setWork(null);
+      case "roast": bag.close(); document.body.classList.add("fishing"); roast = { item: message.item, at: { x: message.x, z: message.z }, high: message.high, now: { done: message.done, gust: 1, left: 1, pace: message.pace } }; return;
+      case "rest": job = null; endRoast(); hud.setWork(null); return view.setWork(null);
       case "cramped": return hud.say("Za ciasno na budowę. Znajdź równe, wolne miejsce.");
       case "pull": player = { x: message.x, z: message.z }; return;
     }
@@ -259,6 +269,9 @@ function play(first: ToPhone & { t: "room" }): void {
     const hearth = state.buildings.findIndex((one) => isHearth(one.id) && Math.hypot(one.x - player.x, one.z - player.z) < 2.6), fire = state.buildings[hearth];
     const log = fire && logs.find((id) => countOwned(here, id) > 0 && fits(fire, id));
     if (fire && isCold(fire) && fuelIn(fire) > 0) { const under = kindlingOf(here); return offer("Rozpal", under ? `Podpałka: ${items[under].name.toLowerCase()}` : "Potrzebna podpałka", { t: "light", index: hearth }); }
+    const [first] = toRoast(here), over = roastFire(here);
+    // Dogasający ogień ma pierwszeństwo: bez niego nic się nie upiecze.
+    if (over && first && !cookProblem(here, [first]) && !(log && fire && fuelIn(fire) <= HEARTH.low)) { view.setTarget(null); return offer("Upiecz", items[first].name, { t: "roast", item: first }); }
     if (target?.kind === "water") return offer("Pij", "Słodka woda", { t: "gather", id: target.id });
     if (target && isNode(target)) { const { action: verb, name, work, needs } = gatherNodes[target.kind as NodeKind]; return offer(verb, needs && countItem(state, needs) === 0 ? `${name} · potrzeba: ${items[needs].name.toLowerCase()}` : timed(name, work), { t: "gather", id: target.id }); }
     if (fire && log) return offer("Dołóż", `${items[log].name} do ognia`, { t: "feed", index: hearth, log });
@@ -267,7 +280,7 @@ function play(first: ToPhone & { t: "room" }): void {
     if (target) { const { action: verb, name, work } = gatherNodes.bush; return offer(verb, timed(name, work), { t: "gather", id: target.id }); }
     hud.setAction(null);
   };
-  const act = () => { if (job) return ask({ t: "stop" }); if (!bag.isOpen()) errand?.(); };
+  const act = () => { if (roast) return verdict(roast.now) ? ask({ t: "lift" }) : hud.say("Jeszcze surowe. Poczekaj chwilę."); if (job) return ask({ t: "stop" }); if (!bag.isOpen()) errand?.(); };
   action.addEventListener("click", act);
   element("bag-open").addEventListener("click", () => bag.open());
   const run = element("run");
@@ -294,12 +307,20 @@ function play(first: ToPhone & { t: "room" }): void {
     last = now;
     view.look(-looked.x * 0.006, looked.y * 0.004);
     if (state.stamina <= 0) winded = true; else if (state.stamina >= RUN.from) winded = false;
-    if (!job && !bag.isOpen() && (wish.x !== 0 || wish.y !== 0) && document.body.dataset.link !== "off") {
+    if (!job && !roast && !bag.isOpen() && (wish.x !== 0 || wish.y !== 0) && document.body.dataset.link !== "off") {
       const pace = state.stamina <= 0 ? TIRED_SPEED : (runs || shift) && !winded ? RUN.pace : 1;
       player = isle.step(player, view.toWorld(wish.x, wish.y), dt * pace);
     }
     if (now - told > 1000 / ROOM.rate && Math.hypot(player.x - sent.x, player.z - sent.z) > 0.02) { told = now; sent = { ...player }; send({ t: "at", x: player.x, z: player.z }); }
-    if (job) { job.time += dt; hud.setWork(job.text, Math.min(1, job.time / job.seconds)); hud.setAction({ verb: "Przerwij", detail: "" }); view.setTarget(null); } else lookAround();
+    if (job) { job.time += dt; hud.setWork(job.text, Math.min(1, job.time / job.seconds)); hud.setAction({ verb: "Przerwij", detail: "" }); view.setTarget(null); }
+    else if (roast) {
+      // Między wiadomościami z serwera pasek idzie dalej w tym samym tempie.
+      roast.now.done = Math.min(COOKING.end, roast.now.done + dt * roast.now.pace!);
+      stoveBar.show(roast.now, true);
+      view.setRoast({ at: roast.at, high: roast.high, item: roastLook(roast.now, roast.item) });
+      hud.setAction({ verb: "Zdejmij", detail: "Z ognia" });
+      view.setTarget(null);
+    } else lookAround();
     const mate = mates[0], away = mate ? Math.hypot(mate.x - player.x, mate.z - player.z) : 0;
     hud.setNotice(document.body.dataset.link === "off" ? "📡 Brak połączenia. Łączę ponownie…" : !mate ? (now < codeUntil ? `Kod wyspy: ${first.code}. Zaproszenie jest w plecaku, w zakładce Wyspa.` : "") : mate.away ? `💤 ${looks[mate.look].name}: brak połączenia` : away > 25 ? `${looks[mate.look].name}: ${Math.round(away)} m ${sides[(Math.round(Math.atan2(mate.z - player.z, mate.x - player.x) / (Math.PI / 4)) + 8) % 8]}` : "");
     view.render(now / 1000, dt, player, Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)));

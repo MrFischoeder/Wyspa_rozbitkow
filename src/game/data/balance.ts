@@ -35,6 +35,9 @@ export const HEARTH = {
   keeps: [4, 8, 12, 16, 20, 24],
 } as const;
 
+/** Pieczenie na patyku: po ilu prawdziwych sekundach wychodzi najlepiej nad każdym ogniem i jak blisko trzeba kucnąć. */
+export const ROAST = { seconds: { campfire: 30, fireRing: 21, spit: 14, tripod: 14, kitchen: 10 }, near: 2.6 } as const;
+
 /** Księżyc: co ile dni wraca ta sama faza i jaki jest wiek księżyca pierwszego dnia (0 to nów, 0,5 pełnia). */
 export const MOON = { days: 16, first: 0.3 } as const;
 

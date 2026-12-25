@@ -8,7 +8,7 @@ import { loadBody } from "./bodies";
 import type { Position } from "../game/state";
 
 /** Drugi gracz: gdzie jest i co robi, według ostatniej wiadomości z serwera. */
-export interface MateLook { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; lit: boolean; work?: { job: Job | null; x: number; z: number }; away?: true }
+export interface MateLook { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; lit: boolean; work?: { job: Job | null; x: number; z: number; roast?: ItemId; high?: boolean }; away?: true }
 export interface MateView {
   object: Group;
   set(list: readonly MateLook[]): void;
@@ -81,7 +81,8 @@ export function createMateView(): MateView {
           body.lie(still ? 0 : now);
         } else if (want.work) {
           body.pose(null);
-          if (want.work.job) body.swing((one.since / jobTime(want.work.job)) % 1, want.work.job); else body.tinker(one.since);
+          if (want.work.roast) body.roast(want.work.roast, Math.max(0.5, Math.min(1.7, Math.hypot(want.work.x - one.at.x, want.work.z - one.at.z) - 0.5)), want.work.high === true, one.since);
+          else if (want.work.job) body.swing((one.since / jobTime(want.work.job)) % 1, want.work.job); else body.tinker(one.since);
         } else if (moved > 0.004) body.pose((one.stride += moved * 2.6));
         else body.pose(null);
         body.settle(dt, still);

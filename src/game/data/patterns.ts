@@ -14,7 +14,7 @@ export const patterns: Partial<Record<RecipeId, string | readonly string[]>> = {
   obsidianBlade: "a", obsidianKnife: "a/c/b", obsidianAxe: "aa/cb/.b", obsidianClub: "bab/bab/dc.", obsidianArrow: "b/a/c",
   saw: "ab", pliers: "a.a", wrench: "a/a", spear: "c/b/a", stickSpear: "a/a", bambooSpear: "a/a", bow: ["ab/a./ab", "ab/ab"], arrow: "b/a/c", crossbow: "bab/dcd/.a.", bolt: "a/b", speargun: "b.b/cac/.d.",
   harpoon: ".c./bab/.a.", snorkel: "a./bc/b.",
-  shelter: ".b./bab/aca", campfire: ".a./aaa", fireRing: "aaa/a.a/aaa", spit: "a.a/aba", pier: "bcb/a.a",
+  shelter: ".b./bab/aca", campfire: ".a./aaa", fireRing: "aaa/a.a/aaa", spit: "a.a/a.a", pier: "bcb/a.a",
   workshop: "aaa/bcb", loom: "aca/a.a/bbb", tailor: "aca/b.b", kiln: "aaa/a.a/bbb", collector: "bbb/aca", kitchen: "cdc/bab/a.a", dryer: "aba/c.c/a.a", tripod: ".c./ada/bbb",
   oven: "aaa/aba/aca", bed: "aba/aba", composter: "a.a/aba", well: "cdc/aba/aaa", forge: "aca/a.a/bbb", electrics: "bcb/aaa", decorticator: "abc/ada", refinery: "bcb/ada/a.a", solar: ".a./dcd/beb",
   lamp: ".a./bcb/.d.", pump: "bab/ccc", tower: "afa/bcb/ded", radio: "cac/bdb/eee",

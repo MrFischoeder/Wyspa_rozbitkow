@@ -28,12 +28,12 @@ import { POWER, SEA } from "../game/data/balance";
 import { hasEngine, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
 import { burnsFor, fits, logs, type Log } from "../game/hearth";
 import { hoursOf } from "./hud";
-import { COOKING, cookProblem, dishOf, pantry } from "../game/cooking";
+import { COOKING, cookProblem, dishOf, pantry, roastFire, roastOf, roastSeconds, toRoast } from "../game/cooking";
 import { isFound, stores } from "../game/data/stores";
 import { towedTraits } from "../game/towing";
 import { boatNearby, missingRaftPieces, provisionsNeeded } from "../game/sailing";
 import type { GameState, InventorySlot, Store } from "../game/state";
-import { bagSlots, bagUsed, canHold, containersNearby, countItem, atStation, hasTool, fullness, type ContainerRef, type Rejection } from "../game/turn";
+import { bagSlots, bagUsed, canHold, containersNearby, countItem, atStation, hasTool, standIn, fullness, type ContainerRef, type Rejection } from "../game/turn";
 import type { Point } from "../world/hex";
 import type { IslandOutline } from "../world/outline";
 import { createChart, type Landmark } from "./chart";
@@ -259,7 +259,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
           if (isMastered(s, id) && needsList(plan.missing).length === 0) chip.classList.add("ok");
           return chip;
         });
-        const tools = (recipe.tools ?? []).map((tool) => make("span", hasTool(s, tool) ? "need ok" : "need", `${items[tool].icon} ${items[tool].name}`));
+        const tools = (recipe.tools ?? []).map((tool) => make("span", hasTool(s, tool) ? "need ok" : "need", `${items[standIn(s, tool)].icon} ${items[standIn(s, tool)].name}`));
         if (recipe.station) tools.push(make("span", atStation(s, recipe.station) ? "need ok" : "need", `${buildings[recipe.station].icon} ${buildings[recipe.station].name}`));
         if (recipe.girders) tools.push(steelChip(s, recipe.girders));
         const label = recipe.result.kind !== "item" ? "Zbuduj" : recipe.category === "food" ? "Ugotuj" : "Zrób", go = button(id, label, () => actions.craft(id), problem);
@@ -545,6 +545,12 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       body.append(make("h3", "", `🔥 ${buildings[near.id].name}`), make("p", "lead", near.cold ? `Ogień się nie pali. Drewna jest na ${hoursOf(burnsFor(near))}.` : `Ogień będzie się palił jeszcze ${hoursOf(burnsFor(near))}.`));
       body.append(make("div", "groups", ...logs.map((log) => { const one = button(`log-${log}`, `${items[log].icon} Dołóż: ${items[log].name} (${countOwned(s, log)})`, () => actions.feed(log)); one.disabled = !fits(near, log) || countOwned(s, log) < 1; return one; })));
     }
+    const roasts = toRoast(s);
+    if (roasts.length) {
+      const no = cookProblem(s, [roasts[0]!]), over = roastFire(s);
+      body.append(make("h3", "", "🔥 Upiecz na patyku"), make("p", "lead", no === "missingTools" ? "Weź patyk i coś ostrego, żeby go zaostrzyć: nóż albo ostrze z muszli." : over ? `Kucasz przy ogniu na około ${roastSeconds(over.id)} sekund. Zdejmij jedzenie w porę, bo się spali.` : "Podejdź tuż do ognia."));
+      body.append(make("div", "groups", ...roasts.map((id) => { const one = button(`roast-${id}`, `${items[id].icon} Upiecz: ${items[id].name} (${countOwned(s, id)})`, () => actions.cook([id])); one.disabled = no !== null || !over; return one; })));
+    }
     const dish = dishOf(pot), known = dish && knows(s, dish.id), problem = cookProblem(s, pot);
     body.append(make("h3", "", `🍲 Na ogniu ${pot.length}/${COOKING.pot}`));
     body.append(pot.length ? make("div", "tiles pot", ...pot.map((id, i) => tile(`pot-${i}`, id, 1, "Wyjmij z garnka", () => pot.splice(i, 1)))) : make("p", "lead", "Dotknij składników, które chcesz ugotować. Jedna rzecz się upiecze, a z kilku wyjdzie danie."));
@@ -554,11 +560,11 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       const extra = dish ? needsList(dish.needs).filter(([id]) => !pot.includes(id)).map(([id, count]) => need(id, countOwned(s, id), count)) : [];
       body.append(make("p", "lead", name), ...extra, go);
       if (reason(problem)) body.append(make("p", "note", reason(problem)));
-      else if (problem === "missingTools") body.append(make("p", "note", "Brakuje garnka albo noża."));
+      else if (problem === "missingTools") body.append(make("p", "note", roastOf(pot[0]) && pot.length === 1 ? "Weź patyk i coś ostrego, żeby go zaostrzyć." : "Brakuje garnka albo noża."));
     }
     const free = [...owned.keys()].filter((id) => left(id) > 0);
     body.append(make("h3", "", "Składniki"), free.length ? make("div", "tiles", ...free.map((id) => tile(`add-${id}`, id, left(id), "Do garnka", () => { if (pot.length < COOKING.pot) pot.push(id); }))) : make("p", "lead", "Nie masz nic więcej do ugotowania."));
-    body.append(make("p", "lead", "Zdejmij danie, gdy znacznik jest na zielonym polu. Na żółtym wyjdzie dodatkowa porcja, a na czerwonym się przypali."));
+    body.append(make("p", "lead", "Zdejmij danie, gdy znacznik jest na zielonym polu. Na żółtym wyjdzie dodatkowa porcja, a na czerwonym się spali i nic nie zostanie do jedzenia."));
   };
   const show = (next: Tab) => { tab = next; asked = null; body.scrollTop = 0; draw(); };
   /** Rzeczy z plecaka są na samej górze: najpierw to, co bierze się do ręki, potem reszta. Wszystko inne jest pod nimi. */

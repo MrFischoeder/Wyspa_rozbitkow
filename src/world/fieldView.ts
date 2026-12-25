@@ -108,6 +108,8 @@ export interface FieldView {
   /** Sprzęt nurka i łódź czekająca na górze. Wołane przed `enter` i po każdej zmianie ekwipunku. */
   setDiving(boat: Raft | null, gear: DivingGear): void;
   /** Łowienie co klatkę: `at` to miejsce na wodzie, a `pulling` mówi, czy gracz ciągnie. */
+  /** Pieczenie nad ogniskiem w tym miejscu. `high` to kuchnia, przy której się stoi. */
+  setRoast(roast: { at: Point; high: boolean; item: ItemId } | null): void;
   setFishing(line: { now: Angling; at: Point; pulling: boolean } | null): void;
   /** Celowanie: kamera zza ramienia i postać zwrócona w stronę celownika. `draw` to naciąg od 0 do 1, a null kończy. */
   setAiming(hold: { item: ItemId; draw: number } | null): void;
@@ -333,6 +335,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   /** Łowienie: ile sekund trwa etap (czas zasad cofa się przy każdym szarpnięciu) i jak mocno ciągną gracz i ryba, płynnie. */
   let angler: { now: Angling; at: Point; pulling: boolean } | null = null, angled = "", since = 0, tugged = 0, pulled = 0;
   let hoist: { mesh: Mesh; at: Point; seconds: number } | null = null;
+  let roast: { at: Point; high: boolean; item: ItemId } | null = null, roasted = 0;
   const tip = new Vector3();
   const share = () => (angler ? Math.min(1, angler.now.time / angler.now.until) : 0);
   /** Miejsce przed postacią: tyle metrów dalej i wyżej. */
@@ -832,6 +835,10 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         castaway.shove();
       }
       poseAngler(dt);
+      if (roast) {
+        const from = castaway.group.position;
+        castaway.roast(roast.item, Math.max(0.5, Math.min(1.7, Math.hypot(roast.at.x - from.x, roast.at.z - from.z) - 0.5)), roast.high, roasted += dt);
+      }
       if (aiming) { castaway.group.rotation.y = yaw + Math.PI; castaway.aim(aiming.item, aiming.draw, (first ? 0 : LEVEL) - pitch); }
       last.x = player.x; last.z = player.z;
       stepWork(dt);
@@ -1000,6 +1007,17 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       // W wodzie i na tratwie postać ma już swój kierunek.
       if (next && player && !ship && field.place !== "dive" && Math.hypot(next.at.x - player.x, next.at.z - player.z) > 0.1) castaway.group.rotation.y = Math.atan2(next.at.x - player.x, next.at.z - player.z);
       facing = next && player && Math.hypot(next.at.x - player.x, next.at.z - player.z) > 0.1 ? Math.atan2(next.at.x - player.x, next.at.z - player.z) : null;
+    },
+    setRoast(next) {
+      if (!next && roast) castaway.relax();
+      if (next && !roast) {
+        const from = castaway.group.position, way = Math.atan2(next.at.x - from.x, next.at.z - from.z);
+        castaway.group.rotation.y = way;
+        roasted = 0;
+        // Z boku widać i ogień, i postać. Za plecami zasłaniałaby jedzenie.
+        yaw = way + Math.PI + (first ? 0 : 0.75);
+      }
+      roast = next;
     },
     setFishing(next) {
       if (!next && angler) castaway.relax();

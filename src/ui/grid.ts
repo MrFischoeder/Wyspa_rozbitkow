@@ -6,7 +6,7 @@ import { stores } from "../game/data/stores";
 import { knows } from "../game/milestones";
 import { needsList } from "../game/parts";
 import type { GameState } from "../game/state";
-import { atStation, girdersNearby, hasTool, type Rejection } from "../game/turn";
+import { atStation, girdersNearby, hasTool, standIn, type Rejection } from "../game/turn";
 import { madeBy, recipeName, rejections } from "./hud";
 
 // Siatka craftingu w panelu, ta sama w zwykłej grze i na wspólnej wyspie.
@@ -59,10 +59,10 @@ export function createGrid({ body, button, redraw: draw, problemOf, craft, book,
     if (picked && left(picked) <= 0) picked = null;
     const pattern = hint ? layoutOf(hint, hintSet) : null, wanted = hint ? recipes[hint].tools ?? [] : [], ghosts = wanted.filter((id) => !held.includes(id));
     const field = (key: string, id: ItemId | null, ghost: ItemId | null, count: number, where: string, tap: () => void) => {
-      const made = button(key, "", () => { tap(); draw(); }), shown = id ?? ghost;
+      const made = button(key, "", () => { tap(); draw(); }), shown = id ? standIn(s, id) : ghost;
       made.className = id ? "cell" : "cell ghost";
       made.append(make("span", "icon", shown ? items[shown].icon : ""), make("b", "", count > 1 ? `×${count}` : ""));
-      made.setAttribute("aria-label", `${where}: ${id ? items[id].name : ghost ? `tu połóż: ${items[ghost].name}` : "puste"}`);
+      made.setAttribute("aria-label", `${where}: ${id ? items[shown!].name : ghost ? `tu połóż: ${items[ghost].name}` : "puste"}`);
       return made;
     };
     const reading = readGrid(cells, held.filter((id) => id !== null)), match = reading.kind === "match" ? reading.layout : null, known = match && knows(s, match.id) && allowed(match.id), offset = match ? settledAt(cells) : 0;
@@ -112,8 +112,9 @@ export function createGrid({ body, button, redraw: draw, problemOf, craft, book,
       });
       made.className = ofHint ? "tile wanted" : "tile";
       made.setAttribute("aria-pressed", String(tools ? held.includes(id) : picked === id));
-      made.setAttribute("aria-label", `${tools ? "Narzędzie" : "Przedmiot"}: ${items[id].name}`);
-      made.append(make("span", "icon", items[id].icon), make("b", "", count > 1 ? String(count) : ""), make("small", "", items[id].name));
+      const { icon, name } = items[tools ? standIn(s, id) : id];
+      made.setAttribute("aria-label", `${tools ? "Narzędzie" : "Przedmiot"}: ${name}`);
+      made.append(make("span", "icon", icon), make("b", "", count > 1 ? String(count) : ""), make("small", "", name));
       return made;
     });
     const tools = benchTools.filter((id) => hasTool(s, id) && !benchItems.includes(id)), things = benchItems.filter((id) => left(id) > 0);

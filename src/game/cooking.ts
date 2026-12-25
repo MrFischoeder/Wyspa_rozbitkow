@@ -1,8 +1,10 @@
+import { ROAST } from "./data/balance";
 import { isMedicine, items, type ItemId } from "./data/items";
 import { recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { needsList, type Needs } from "./parts";
 import { handOver, type Feet } from "./shooting";
-import type { GameState } from "./state";
+import type { Building, GameState } from "./state";
+import { hasSkewer, burns } from "./effects";
 import { addItem, atStation, bagRoom, chance, countOwned, hasTool, spend, spills, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
 // Tryb gotowania: gracz sam dobiera składniki, a potem zdejmuje garnek z ognia w dobrej chwili. Ruch ognia to czyste liczenie, bez rysowania.
@@ -16,6 +18,8 @@ export const COOKING = {
   ready: 0.6, best: [0.74, 0.85], burnt: 0.97,
   /** Szansa na drugą sztukę, gdy na ogniu jest jedna i wyszła najlepiej. */
   luck: 30, mush: 25,
+  /** Koniec paska: wtedy spalone danie samo schodzi z ognia. */
+  end: 1.15,
 };
 export type Quality = "good" | "best" | "burnt";
 
@@ -34,6 +38,22 @@ export function dishOf(pot: readonly ItemId[]): { id: RecipeId; needs: Needs } |
   return sets.find(({ food }) => food.length === Object.keys(have).length && food.every(([id, count]) => have[id] === count)) ?? null;
 }
 
+/** Co upiecze się nad ogniem z tej jednej surowej rzeczy. Garnek nie jest do tego potrzebny. */
+export const roastOf = (raw: ItemId | undefined): RecipeId | null => { const dish = raw ? dishOf([raw]) : null; return dish && recipes[dish.id].tools?.includes("sharpStick") ? dish.id : null; };
+/** Surowa rzecz, z której piecze się to danie. Null, gdy to nie jest pieczenie. */
+export const rawOf = (id: RecipeId): ItemId | null => ingredients.find((raw) => roastOf(raw) === id) ?? null;
+/** Co gracz może upiec: najpierw to, co trzyma w ręce. */
+export const toRoast = (state: GameState): ItemId[] => ingredients.filter((id) => roastOf(id) !== null && countOwned(state, id) > 0).sort((a, b) => Number(b === state.hand || b === state.offhand) - Number(a === state.hand || a === state.offhand));
+/** Palące się ognisko, nad którym gracz może kucnąć: to najszybsze z tych, które są tuż obok. */
+export function roastFire({ buildings, position }: Pick<GameState, "buildings" | "position">, slack = 0): Building | null {
+  const near = buildings.filter((one) => burns(one) && position && Math.hypot(one.x - position.x, one.z - position.z) <= ROAST.near + slack);
+  return near.sort((a, b) => roastSeconds(a.id) - roastSeconds(b.id))[0] ?? null;
+}
+export const roastSeconds = (id: BuildingId): number => ROAST.seconds[id as keyof typeof ROAST.seconds] ?? ROAST.seconds.campfire;
+
+/** Co widać na patyku: surowe, upieczone albo spalone. */
+export const roastLook = (now: Stove, raw: ItemId): ItemId => { const state = verdict(now), dish = roastOf(raw); return state === null || !dish ? raw : state === "burnt" ? "burntMeal" : (recipes[dish].result.id as ItemId); };
+
 /** Czego brakuje, żeby postawić to na ogniu. */
 export function cookProblem(state: GameState, pot: readonly ItemId[]): Rejection | null {
   const dish = dishOf(pot), { station = "tripod", tools = [] } = dish ? { station: recipes[dish.id].station, tools: recipes[dish.id].tools ?? [] } : {};
@@ -51,6 +71,11 @@ export function cook(state: GameState, pot: readonly ItemId[], quality: Quality,
     const problem = cookProblem(state, pot);
     if (problem) return problem;
     for (const [id, count] of needsList(dish?.needs ?? tally(pot))) if (!spend(turn, id, count)) return "missingMaterials";
+    if (recipe?.tools?.includes("sharpStick") && !hasSkewer(turn.state)) {
+      // Kto nie ma zaostrzonego patyka, ten struga go tuż przed pieczeniem.
+      if (!spend(turn, "stick", 1) || !useTool(turn, "knife", items.knife.wear?.craft ?? 0)) return "missingTools";
+      if (!handOver(turn, "sharpStick", 1, feet)) return "inventoryFull";
+    }
     for (const tool of recipe?.tools ?? []) if (countOwned(turn.state, tool) > 0) useTool(turn, tool, items[tool].wear?.craft ?? 0);
     const made = quality === "burnt" ? "burntMeal" : recipe?.result.kind === "item" ? recipe.result.id : "mush", count = quality === "burnt" ? 1 : recipe?.count ?? 1;
     if (!handOver(turn, made, count, feet)) return "inventoryFull";
@@ -67,11 +92,12 @@ export const pantry = (state: GameState): [ItemId, number][] => ingredients.map(
 export const canCook = (state: GameState) => state.sailing === null && state.site === null && atStation(state, "campfire") && pantry(state).some(([id]) => cookProblem(state, [id]) === null || (id !== "water" && id !== "rawWater" && atStation(state, "tripod")));
 
 type Rng = () => number;
-export interface Stove { done: number; gust: number; left: number }
+export interface Stove { done: number; gust: number; left: number; /** Tempo pieczenia nad ogniskiem. Garnek ma swoje. */ pace?: number }
 const between = (rng: Rng, [from, to]: readonly number[]) => from! + rng() * (to! - from!);
-export const lightStove = (rng: Rng): Stove => ({ done: 0, gust: between(rng, COOKING.gust), left: between(rng, COOKING.change) });
+/** `seconds`: po ilu sekundach pieczeń jest najlepsza. */
+export const lightStove = (rng: Rng, seconds?: number): Stove => ({ done: 0, gust: between(rng, COOKING.gust), left: between(rng, COOKING.change), ...(seconds && { pace: (COOKING.best[0]! + COOKING.best[1]!) / (COOKING.gust[0]! + COOKING.gust[1]!) / seconds }) });
 export function stoveOn(from: Stove, dt: number, rng: Rng): Stove {
-  const now = { ...from, done: from.done + dt * COOKING.pace * from.gust, left: from.left - dt };
+  const now = { ...from, done: from.done + dt * (from.pace ?? COOKING.pace) * from.gust, left: from.left - dt };
   return now.left > 0 ? now : { ...now, gust: between(rng, COOKING.gust), left: between(rng, COOKING.change) };
 }
 /** Co wyjdzie, gdy zdjąć danie teraz. Null, gdy jest jeszcze surowe. */

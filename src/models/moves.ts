@@ -367,6 +367,13 @@ export function fishingWith(tool: "fishingRod" | "castNet", phase: string, time:
   return { ...base, ...between(between(WATCH, up, pump), down, tug) };
 }
 
+/** Pieczenie: kuca przy ogniu i trzyma patyk nad płomieniem, a lewą rękę opiera na kolanie. Przy kuchni stoi. */
+export function roasting(time: number, high: boolean): Move {
+  const calm = Math.sin(time * 1.1) * 0.02, sway = Math.sin(time * 0.7) * 0.03, base = { hand: 0, firm: true, sway: 0, face: [0, -1, 0] } as const;
+  if (high) return { ...base, grip: [-0.16, 1.22, 0.36], shaft: [0.1 + sway, -0.12 + calm, 1], free: [0.3, 1, 0.12], lean: 0.12, feet: READY, drop: 0.05 };
+  return { ...base, grip: [-0.2, 0.74, 0.44], shaft: [0.14 + sway, -0.1 + calm, 1], free: [0.24, 0.62, 0.36], lean: 0.3 + calm * 0.5, feet: [[-0.22, 0.16, 0.06], [0.22, 0.16, -0.2]], drop: 0.5 };
+}
+
 // Pływanie. Postać leży w wodzie, więc w jej układzie przód to -z do nieba i +z do dna, a y w górę to kierunek płynięcia.
 /** Płynna pętla przez kolejne miejsca, bez zatrzymywania się w żadnym z nich. */
 function loop(points: readonly (readonly [number, V3])[], at: number): V3 {

@@ -38,6 +38,9 @@ export type Wish =
   | { t: "light"; index: number }
   | { t: "feed"; index: number; log: Log }
   | { t: "eat"; item: ItemId }
+  /** Kuca przy ognisku i piecze, a potem zdejmuje z ognia. */
+  | { t: "roast"; item: ItemId }
+  | { t: "lift" }
   /** Bierze rzecz do ręki, a tę, którą już w niej trzyma, chowa. */
   | { t: "hold"; item: ItemId; side?: "left" | "right" }
   | { t: "drop"; item: ItemId; amount: number; /** Naczynia razem z wodą. */ wet?: boolean }
@@ -48,7 +51,7 @@ export type Wish =
 export type ToServer = { t: "join"; code: string | null; look: LookId; key: string | null; /** Ile sekund gry ma zapis w telefonie. */ age?: number; /** Sam zapis, gdy serwer o niego poprosi. */ save?: string } | { t: "at"; x: number; z: number } | Wish;
 
 /** Drugi rozbitek widziany z daleka: to samo, co rysuje `mateView.ts`. */
-export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; lit: boolean; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number }; /** Stracił połączenie i śpi. */ away?: true }
+export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; lit: boolean; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean }; /** Stracił połączenie i śpi. */ away?: true }
 /** `older`: serwer nie ma tej wyspy albo ma jej starszą wersję i prosi telefon o zapis. */
 export type Refusal = "older" | "badSave" | "noRoom" | "full" | "lookTaken" | "crowded";
 export type ToPhone =
@@ -61,6 +64,8 @@ export type ToPhone =
   | { t: "state"; patch: Partial<GameState>; gone?: string[] }
   | { t: "events"; list: GameEvent[] }
   | { t: "work"; text: string; seconds: number; job: Job | null; x: number; z: number }
+  /** Pieczenie: co leży nad ogniem, jak bardzo jest upieczone i jak szybko się piecze. */
+  | { t: "roast"; item: ItemId; x: number; z: number; high: boolean; done: number; pace: number }
   | { t: "rest" }
   /** Nie ma tu miejsca na budowę. */
   | { t: "cramped" }
@@ -85,9 +90,9 @@ export function readWish(text: string): ToServer | null {
     case "light": case "pick": return isIndex(index) ? { t, index } : null;
     case "feed": return isIndex(index) && isKeyOf(items, log) && isLog(log) ? { t, index, log } : null;
     case "drop": return isKeyOf(items, item) && isIndex(amount) && amount > 0 && amount < 1000 ? { t, item, amount, ...(wet === true && { wet }) } : null;
-    case "eat": return isKeyOf(items, item) ? { t, item } : null;
+    case "eat": case "roast": return isKeyOf(items, item) ? { t, item } : null;
     case "hold": return isKeyOf(items, item) && (side === undefined || side === "left" || side === "right") ? { t, item, ...(side && { side }) } : null;
-    case "stop": case "crack": return { t };
+    case "stop": case "lift": case "crack": return { t };
     default: return null;
   }
 }

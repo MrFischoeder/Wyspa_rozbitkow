@@ -203,7 +203,13 @@ export const isHearth = (id: BuildingId): boolean => id === "campfire" || (bette
 /** Ognisko, trójnóg albo kuchnia, w których naprawdę się pali. */
 export const burns = ({ id, cold }: { id: BuildingId; cold?: true }): boolean => isHearth(id) && !cold;
 /** Czy jest czym pracować. Przy trójnogu i w kuchni garnek wisi już nad ogniem. */
-export const hasTool = (state: GameState, id: ItemId): boolean => countOwned(state, id) > 0 || (id === "pot" && atStation(state, "tripod")) || (id === "knife" && countOwned(state, "shellBlade") > 0);
+export const hasTool = (state: GameState, id: ItemId): boolean => countOwned(state, id) > 0 || (id === "pot" && atStation(state, "tripod")) || (id === "knife" && countOwned(state, "shellBlade") > 0) || (id === "sharpStick" && (hasSkewer(state) || canWhittle(state)));
+/** Co gracz naprawdę ma na miejscu tego narzędzia: ostrze z muszli udaje nóż, ale nożem nie jest. */
+export const standIn = (state: GameState, id: ItemId): ItemId => (id === "knife" && countOwned(state, "knife") === 0 && countOwned(state, "shellBlade") > 0 ? "shellBlade" : id);
+/** Na czym upiec: zaostrzony patyk, włócznia albo ruszt. */
+export const hasSkewer = (state: GameState): boolean => (["sharpStick", "stickSpear", "bambooSpear", "spear"] as const).some((id) => countOwned(state, id) > 0) || atStation(state, "spit");
+/** Zwykły patyk da się zaostrzyć tuż przed pieczeniem. */
+export const canWhittle = (state: GameState): boolean => countOwned(state, "stick") > 0 && hasTool(state, "knife");
 /** Czy gracz jest w zamkniętym, murowanym pokoju. */
 export function inBrickHouse(state: GameState): boolean {
   const { position, houses } = state;

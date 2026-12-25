@@ -87,6 +87,7 @@ import { weathers, type WeatherId } from "./game/data/weather";
 import { findsOn, hangingOn, type HangingNut } from "./world/finds";
 import { landingsOf, type Landing as Fallen } from "./world/felling";
 import { track, tumbles, type Tumbler } from "./world/tumble";
+import { createStoveBar } from "./ui/stove";
 import { createCompass } from "./ui/compass";
 import { canLight, causes, createHud, describe, hoursOf, describeRisk, describeSleep, duration, timed } from "./ui/hud";
 import { goFullscreen } from "./ui/fullscreen";
@@ -118,7 +119,7 @@ import { createOcean, galeAt, DIVE_RANGE, SWIM_DIVE, DOCK, islandCenters, launch
 import { scatterAll } from "./world/scatter";
 import { beachRaft, boxFits, isAfloat, raftFits } from "./world/hauling";
 import { castUp, hitch, segmentNearby, towedTraits, unhitch } from "./game/towing";
-import { canCook, cook, COOKING, lightStove, stoveOn, verdict, type Stove } from "./game/cooking";
+import { canCook, cook, cookProblem, COOKING, lightStove, rawOf, roastFire, roastLook, roastOf, roastSeconds, stoveOn, toRoast, verdict, type Stove } from "./game/cooking";
 import { ladderFoot, onDeck as onDeckOf, towerBeside, towersOf, towerUnder } from "./world/tower";
 import { ladderAt, snap, wallBeside } from "./game/joining";
 import { couple, joinRafts, partnerOf, walkable, walkDeck } from "./game/coupling";
@@ -138,7 +139,6 @@ const CROSSED = 3;
 const GLIDE_SECONDS = 1.6;
 
 /** Do tego miejsca sięga pasek gotowania. Tu danie spada z ognia samo. */
-const STOVE_END = 1.15;
 /** Z tylu metrów duży przycisk proponuje pracę przy ognisku i łodzi. */
 const AT_HAND = 4.5;
 /** Z tak bliska otwiera się skrzynię. */
@@ -773,6 +773,9 @@ function start(): void {
 
   async function make(id: RecipeId, times = 1, set?: number): Promise<void> {
     if (busy) return;
+    // Pieczeni trzeba dopilnować, nie robi się sama.
+    const raw = rawOf(id);
+    if (raw) return startCooking([raw]);
     const { result: made, category } = recipes[id], { work: effort } = planCraft(state, id, times, set);
     let spot: Omit<Place, "zone"> | undefined;
     const base = recipes[id].upgrades ? state.buildings.find((one) => one.id === recipes[id].upgrades && distanceTo(one) <= CAMP_RANGE) : undefined;
@@ -1554,37 +1557,38 @@ function start(): void {
     showFishing();
   }
   /** Danie na ogniu: czeka, aż gracz je zdejmie. Czas płynie jak przy pracy. */
-  let stove: { now: Stove; pot: readonly ItemId[] } | null = null;
+  let stove: { now: Stove; pot: readonly ItemId[]; roast: { raw: ItemId; fire: Building } | null } | null = null;
+  const stoveBar = createStoveBar(element);
   const stopCooking = () => {
     if (!stove) return;
     stove = null;
     busy = action.disabled = false;
-    element("stove").hidden = true;
-    document.body.dataset.stove = "";
+    stoveBar.hide();
+    view.setRoast(null);
     document.body.classList.remove("fishing");
   };
   function startCooking(pot: readonly ItemId[]): void {
     if (busy) return;
     const trial = cook(state, pot, "good");
     if (problemOf(trial)) return void apply(trial);
+    const dish = pot.length === 1 ? roastOf(pot[0]) : null, over = roastFire({ ...state, position: player });
+    if (dish && !over) return hud.say("Podejdź do ogniska, żeby kucnąć przy ogniu.");
     panel.close();
     busy = true;
-    stove = { now: lightStove(Math.random), pot };
+    stove = { now: lightStove(Math.random, dish && over ? roastSeconds(over.id) : undefined), pot, roast: dish && over ? { raw: pot[0]!, fire: over } : null };
     document.body.classList.add("fishing");
-    element("stove").hidden = false;
     hud.setNotice("");
-    const fire = state.buildings.filter(burns).sort((a, b) => distanceTo(a) - distanceTo(b))[0];
+    const fire = over ?? state.buildings.filter(burns).sort((a, b) => distanceTo(a) - distanceTo(b))[0];
     if (fire) view.lookAt(player, fire);
     showCooking();
   }
   function showCooking(): void {
     if (!stove) return;
-    const { now } = stove, state = verdict(now);
-    document.body.dataset.stove = state ?? "raw";
-    element("stove-text").textContent = state === null ? "Jeszcze surowe…" : state === "good" ? "Gotowe, możesz zdejmować." : state === "best" ? "Teraz! Idealnie!" : "Przypala się!";
-    element("stove-mark").style.left = `${Math.min(100, (now.done / STOVE_END) * 100).toFixed(1)}%`;
+    const { now, roast } = stove;
+    stoveBar.show(now, roast !== null);
+    if (roast) view.setRoast({ at: roast.fire, high: roast.fire.id === "kitchen", item: roastLook(now, roast.raw) });
     hud.setAction({ verb: "Zdejmij", detail: "Z ognia" });
-    if (now.done >= STOVE_END) takeOff();
+    if (now.done >= COOKING.end) takeOff();
   }
   function takeOff(): void {
     if (!stove) return;
@@ -1593,8 +1597,9 @@ function start(): void {
     stopCooking();
     apply(cook(state, pot, quality, dropSpot()));
   }
-  for (const [name, from, to] of [["ready", COOKING.ready, COOKING.burnt], ["best", ...COOKING.best], ["burnt", COOKING.burnt, STOVE_END]] as const) Object.assign(document.querySelector<HTMLElement>(`#stove-bar .${name}`)!.style, { left: `${(from! / STOVE_END) * 100}%`, width: `${((to! - from!) / STOVE_END) * 100}%` });
   element("angling-stop").addEventListener("click", stopFishing);
+  // Kto wstaje za wcześnie, ten zabiera surowe jedzenie z powrotem.
+  element("stove-stop").addEventListener("click", () => { if (!stove) return; if (verdict(stove.now)) return takeOff(); stopCooking(); hud.say("Zdejmujesz z ognia jeszcze surowe."); });
   element("fish").addEventListener("click", () => fishAtSea());
   /** Miejsce na pokładzie, gdy gracz odszedł od steru dużej tratwy. Null, gdy steruje. */
   let onDeck: Position | null = null;
@@ -2387,6 +2392,9 @@ function start(): void {
     const fire = state.buildings.findIndex((o) => burns(o) && distanceTo(o) <= SIZE[o.id] + AT_HAND), log = fire >= 0 ? logFor(fire) : undefined;
     const more = log && { verb: "Dołóż", detail: `${items[log].name} · ogień na ${hoursOf(burnsFor(state.buildings[fire]!))}`, run: () => feed(fire, log) };
     if (more && burnsFor(state.buildings[fire]!) <= HEARTH.low) return more;
+    // To, co gracz trzyma w ręce, piecze się od razu, a resztę wybiera się w oknie.
+    const [first] = toRoast(state);
+    if (fire >= 0 && first && (first === state.hand || first === state.offhand) && !cookProblem(state, [first])) return { verb: "Upiecz", detail: items[first].name, run: () => startCooking([first]) };
     if (fire >= 0 && canCook(state)) return { verb: "Ugotuj", detail: "Wybierz składniki", run: () => panel.open("cook") };
     if (more) return more;
     const near = boatNearby(state);

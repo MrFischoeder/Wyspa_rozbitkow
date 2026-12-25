@@ -7,7 +7,7 @@ import { ownedNow, planCraft } from "../game/crafting";
 import { knows } from "../game/milestones";
 import { needsList } from "../game/parts";
 import type { GameState } from "../game/state";
-import { atStation, hasTool } from "../game/turn";
+import { atStation, hasTool, standIn } from "../game/turn";
 import { createGrid, make, need, sketch } from "../ui/grid";
 import { madeBy, recipeName, useVerb } from "../ui/hud";
 import { isTogether } from "./isle";
@@ -70,7 +70,7 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
       const made = row(madeBy(id).icon, recipeName(id), [
         ...(purpose ? [make("p", "", purpose)] : []),
         make("div", "needs", ...needsList(needs).map(([one, wanted]) => { const chip = need(one, ownedNow(s, one), wanted); if (learnt && !missing.length) chip.classList.add("ok"); return chip; }),
-          ...tools.map((one) => make("span", hasTool(s, one) ? "need ok" : "need", `${items[one].icon} ${items[one].name}`)),
+          ...tools.map((one) => make("span", hasTool(s, one) ? "need ok" : "need", `${items[standIn(s, one)].icon} ${items[standIn(s, one)].name}`)),
           ...(at ? [make("span", place ? "need ok" : "need", `${buildings[at].icon} Stań obok: ${buildings[at].name.toLowerCase()}`)] : [])),
         ...(note ? [make("p", learnt && !missing.length ? "note fine" : "note", note)] : []),
         ...(layout ? [sketch(layout)] : []),

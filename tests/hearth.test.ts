@@ -37,12 +37,12 @@ describe("ognisko, do którego się dokłada", () => {
     expect(rejection(feedHearth({ ...big, position: { x: 60, z: 0 } }, 0, "stick"))).toBe("notHere");
   });
   it("kamienie i ruszt dokłada się do stojącego ogniska i ogień pali się dalej", () => {
-    const bag = [slot("stone", 6), slot("stick", 5), slot("twine", 1), slot("meat", 1), slot("sweetPotato", 1)], bare = game({ inventory: bag, buildings: [lit("campfire", { fuel: 300 })] });
+    const bag = [slot("stone", 6), slot("stick", 5), slot("meat", 1), slot("sweetPotato", 1)], bare = game({ inventory: bag, buildings: [lit("campfire", { fuel: 300 })] });
     expect(rejection(craft(game({ inventory: bag }), "fireRing"))).toBe("needsCampfire");
     expect(rejection(craft(bare, "spit"))).toBe("needsRing");
     const ring = craft(bare, "fireRing").state;
     expect(ring.buildings).toEqual([{ ...bare.buildings[0], id: "fireRing" }]);
-    expect(rejection(craft(ring, "roastMeat"))).toBe("needsSpit");
+    expect(rejection(craft(ring, "skewers"))).toBe("needsSpit");
     const spit = craft(ring, "spit").state;
     expect(craft(spit, "skewers").state.inventory).toContainEqual({ id: "skewers", quantity: 2 });
   });

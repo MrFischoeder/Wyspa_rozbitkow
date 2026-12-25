@@ -2592,6 +2592,37 @@ test("siatka craftingu: kamień z ręki i z plecaka razem wchodzą na pola wzoru
   expect(errors).toEqual([]);
 });
 
+test("pieczenie na patyku: postać kuca, a przegapiona ryba się spala", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body"), action = page.locator("#action");
+  await page.goto("?heks=1&x=95&z=128&kat=0&godzina=11&spokoj&ogniska&mam=sharpStick,fish");
+  await expect(body).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  await page.keyboard.down("KeyW");
+  await expect(action).toContainText("Upiecz", { timeout: 20_000 });
+  await page.keyboard.up("KeyW");
+  await action.click();
+  await expect(page.locator("#stove-text")).toContainText("surowe");
+  const stop = page.locator("#stove-stop");
+  expect((await stop.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `test-results/pieczenie-${info.project.name}.png` });
+  // Surową rybę można zabrać z powrotem.
+  await stop.click();
+  await expect(page.locator("#stove")).toBeHidden();
+  await expect(action).toContainText("Upiecz");
+  await action.click();
+  await expect(page.locator("#log")).toContainText("Spalone na węgiel", { timeout: 90_000 });
+  expect(errors).toEqual([]);
+});
+
+test("ostrze z muszli nie udaje na siatce noża", async ({ page }) => {
+  await resume(page, { mastered: [], inventory: [{ id: "shellBlade", quantity: 1 }, { id: "stick", quantity: 3 }] });
+  await page.locator("#bag-open").click();
+  await page.locator("#tab-craft").click();
+  await page.getByRole("button", { name: /Siatka craftingu/ }).click();
+  await expect(page.getByRole("button", { name: "Narzędzie: Ostrze z muszli" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Narzędzie: Nóż" })).toHaveCount(0);
+});
+
 test("wyrzucanie: ze stosu wybiera się, ile sztuk zostawić na ziemi", async ({ page }, info) => {
   const errors = collectErrors(page), key = (id: string) => page.locator(`#panel [data-key="${id}"]`);
   await resume(page, { inventory: [{ id: "scrap", quantity: 12 }] });

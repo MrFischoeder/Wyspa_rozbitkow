@@ -163,11 +163,11 @@ describe("crafting", () => {
     expect(second.state.buildings[1]).toEqual({ id: "campfire", zone: 0, x: 52, z: 1, turn: 2, cold: true, fuel: HEARTH.start });
   });
   it("rybę gotuje się tylko przy zbudowanym ognisku", () => {
-    const inventory = [{ id: "fish" as const, quantity: 1 }];
+    const inventory = [{ id: "fish" as const, quantity: 1 }, { id: "sharpStick" as const, quantity: 1 }];
     expect(rejection(craft(game({ inventory }), "cookedFish"))).toBe("needsCampfire");
     const cooked = craft(game({ inventory, buildings: [nearby("campfire")] }), "cookedFish");
     expect(rejection(craft(game({ inventory, position: { x: 40, z: 0 }, buildings: [nearby("campfire")] }), "cookedFish"))).toBe("needsCampfire");
-    expect(cooked.state.inventory).toEqual([{ id: "cookedFish", quantity: 1 }]);
+    expect(cooked.state.inventory).toEqual(expect.arrayContaining([{ id: "cookedFish", quantity: 1 }, { id: "sharpStick", quantity: 1 }]));
     expect(cooked.state.buildings).toHaveLength(1);
   });
 });

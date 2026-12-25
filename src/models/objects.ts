@@ -8,7 +8,7 @@ import { createLoad } from "./carcass";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { storeModels } from "./stores";
 import type { StoreKind } from "../game/data/stores";
-import { aimingWith, carrying, fishingWith, withLeft, RELEASE, LUGGING, PUSHING, sleeping, SORE, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
+import { aimingWith, carrying, roasting, fishingWith, withLeft, RELEASE, LUGGING, PUSHING, sleeping, SORE, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
 import { createHatchet, createMallet, createNetBundle, createPick, createRod, ROD, createSaw, createSpade } from "./tools";
 import { meshy } from "./meshy";
 import type { LookId } from "../game/data/looks";
@@ -227,7 +227,7 @@ function createString(mesh: (geometry: BufferGeometry) => Mesh) {
 const thrown = new Set<string>(["spear", "stickSpear", "bambooSpear", "harpoon", "stone", "stick", "torch"]);
 type Weapon = keyof typeof weapons;
 /** Co postać trzyma tylko na czas pracy. */
-type Prop = Job | "fishingRod" | "castNet";
+type Prop = Job | "fishingRod" | "castNet" | "roast";
 const isWeapon = (id: string): id is Weapon => Object.hasOwn(weapons, id);
 /** Każda rzecz ma w dłoni swój kształt: broń i narzędzia powyżej, a reszta w `handheld.ts`. */
 const inPalm = (id: ItemId) => (isWeapon(id) ? weapons[id]() : createHandheld(id, items[id].category === "food"));
@@ -269,6 +269,8 @@ export interface Castaway {
   vault(rise: number): void;
   /** Praca narzędziem: jeden zamach albo ruch piły, od 0 do 1. */
   swing(progress: number, job: Job): void;
+  /** Pieczenie nad ogniem: jedzenie wisi `reach` metrów od dłoni. */
+  roast(item: ItemId, reach: number, high: boolean, time: number): void;
   /** Łowienie: patrz `fishingWith`. Wywoływane co klatkę po `pose`. */
   fish(tool: "fishingRod" | "castNet", phase: string, time: number, progress: number, pull: number, tug: number): void;
   /** Szczytówka wędki na mapie. */
@@ -366,9 +368,9 @@ export function createCastaway(): Castaway {
   };
   wear({ snorkel: false, tank: false, fins: false });
   // Narzędzie do pracy powstaje dopiero wtedy, gdy jest potrzebne.
-  const makers = { axe: createHatchet, split: createHatchet, hammer: createMallet, saw: createSaw, pickaxe: createPick, sledge: () => createMallet(1.05), shovel: createSpade, drill: () => part(new CylinderGeometry(0.014, 0.024, 0.72, 5), palette.trunk, { at: [0, -0.64, 0.2], rotate: [Math.PI / 2, 0, 0] }), haul: () => part(new CylinderGeometry(0.02, 0.02, 0.2, 4), palette.hat, { at: [0, -0.64, 0], rotate: [Math.PI / 2, 0, 0] }), crank: () => part(new CylinderGeometry(0.022, 0.022, 0.18, 5), palette.trunk, { at: [0, -0.64, 0], rotate: [Math.PI / 2, 0, 0] }), fishingRod: createRod, castNet: createNetBundle } satisfies Record<Prop, () => BufferGeometry>, tools: Partial<Record<Prop, Mesh>> = {};
+  const makers = { axe: createHatchet, split: createHatchet, hammer: createMallet, saw: createSaw, pickaxe: createPick, sledge: () => createMallet(1.05), shovel: createSpade, drill: () => part(new CylinderGeometry(0.014, 0.024, 0.72, 5), palette.trunk, { at: [0, -0.64, 0.2], rotate: [Math.PI / 2, 0, 0] }), haul: () => part(new CylinderGeometry(0.02, 0.02, 0.2, 4), palette.hat, { at: [0, -0.64, 0], rotate: [Math.PI / 2, 0, 0] }), crank: () => part(new CylinderGeometry(0.022, 0.022, 0.18, 5), palette.trunk, { at: [0, -0.64, 0], rotate: [Math.PI / 2, 0, 0] }), fishingRod: createRod, castNet: createNetBundle, roast: () => part(new CylinderGeometry(0.018, 0.026, 1, 5), palette.trunk, { at: [0, 0, 0.42], rotate: [Math.PI / 2, 0, 0] }) } satisfies Record<Prop, () => BufferGeometry>, tools: Partial<Record<Prop, Mesh>> = {};
   let busyWith: Prop | null = null;
-  const take = (job: Prop | null) => { busyWith = job; if (job && !tools[job]) { tools[job] = mesh(makers[job]()); inHand.add(tools[job]); } for (const [id, tool] of Object.entries(tools)) tool.visible = id === job; };
+  const take = (job: Prop | null) => { busyWith = job; if (job && !tools[job]) { tools[job] = mesh(makers[job]()); inHand.add(tools[job]); } for (const [id, tool] of Object.entries(tools)) tool.visible = id === job; if (morsel) morsel.spin.visible = job === "roast"; };
   // Wszystko, co postać trzyma, wisi w jednym miejscu: z oczu na ręce figurki, a z zewnątrz w dłoni modelu.
   const inHand = new Group(), inLight = new Group();
   arms[1]!.add(inHand);
@@ -396,6 +398,8 @@ export function createCastaway(): Castaway {
   let held: ItemId | null = null, armed: { id: ItemId; mesh: Mesh } | null = null, wet = false;
   /** Zwykła rzecz w lewej ręce: owoc, patyk albo lina. */
   let spare: Mesh | null = null;
+  /** Jedzenie nabite na patyk. */
+  let morsel: { id: ItemId; spin: Group; mesh: Mesh } | null = null;
   const showHands = () => {
     for (const id of Object.keys(lights) as LeftThing[]) lights[id].visible = id === held && !wet && !busyWith;
     if (spare) spare.visible = !wet && !busyWith;
@@ -591,6 +595,32 @@ export function createCastaway(): Castaway {
       const back = phase === "cast" ? Math.max(0, 1 - Math.abs(progress - 0.38) / 0.3) : phase === "reel" ? (0.5 - Math.cos(time * 3.4) * 0.5) * pull * 0.4 : phase === "land" ? 0.5 : 0;
       arms[1]!.rotation.set(tool === "castNet" ? -1.1 - back * 0.5 + Math.sin(time * 4) * 0.08 : -0.95 - back * 1.3 + tug * 0.35, 0, 0);
       arms[0]!.rotation.set(-1 - back * 0.3 - Math.sin(time * 4) * 0.08, 0, 0.3);
+    },
+    roast(item, reach, high, time) {
+      stride = null;
+      if (busyWith !== "roast") take("roast");
+      act = () => roasting(time, high);
+      showHands();
+      const stick = tools.roast!;
+      stick.position.y = -0.64;
+      stick.scale.z = reach / 0.9;
+      if (!morsel || morsel.id !== item) {
+        if (morsel) { inHand.remove(morsel.spin); morsel.mesh.geometry.dispose(); }
+        // Środek jedzenia jest na patyku, więc obraca się razem z nim.
+        const shape = createHandheld(item, true), spin = new Group();
+        shape.computeBoundingBox();
+        const { min, max } = shape.boundingBox!;
+        shape.translate(-(min.x + max.x) / 2, -(min.y + max.y) / 2, -(min.z + max.z) / 2);
+        spin.add(mesh(shape));
+        inHand.add(spin);
+        morsel = { id: item, spin, mesh: spin.children[0] as Mesh };
+      }
+      morsel.spin.visible = true;
+      morsel.spin.scale.setScalar(1.45);
+      morsel.spin.position.set(0, -0.64, reach);
+      morsel.spin.rotation.z = Math.sin(time * 0.9) * 1.3;
+      arms[1]!.rotation.set(-1.05, 0, 0);
+      arms[0]!.rotation.set(-0.5, 0, 0);
     },
     rodTip: (into) => inHand.localToWorld(into.set(0, -0.64, ROD - 0.05)),
     tinker(time) {

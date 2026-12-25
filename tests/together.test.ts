@@ -123,6 +123,35 @@ describe("wspólna wyspa", () => {
     expect(room.view(0).minute).toBe(room.view(1).minute);
   });
 
+  it("rybę piecze się nad ogniskiem, a o tym, czy się spaliła, decyduje serwer", () => {
+    const { room, heard } = island(), have = (id: string) => room.view(0).inventory.filter((one) => one.id === id).reduce((sum, one) => sum + one.quantity, 0);
+    room.view(0).inventory.push({ id: "fish", quantity: 3 }, { id: "sharpStick", quantity: 1 });
+    room.wish(0, { t: "roast", item: "fish" });
+    expect(rejections(heard[0]!)).toEqual(["needsCampfire"]);
+    const { x, z } = where(room, 0);
+    room.view(0).buildings.push({ id: "campfire", zone: 0, x: x + 1.5, z, turn: 0 });
+    // Z księgi receptur też się piecze, a nie robi od razu.
+    room.wish(0, { t: "craft", recipe: "cookedFish", turn: 0 });
+    run(room, 5);
+    room.wish(0, { t: "lift" });
+    expect([have("fish"), have("cookedFish")]).toEqual([3, 0]);
+    expect(heard[0]!.filter((m) => m.t === "roast").at(-1)).toMatchObject({ item: "fish", high: false });
+    expect(heard[1]!.filter((m) => m.t === "mates").at(-1)).toMatchObject({ list: [{ work: { roast: "fish" } }] });
+    // Kto wstanie za wcześnie, zostaje z surową rybą.
+    room.wish(0, { t: "stop" });
+    expect(have("fish")).toBe(3);
+    const done = () => { const last = heard[0]!.filter((m) => m.t === "roast").at(-1); return last?.t === "roast" ? last.done : 0; };
+    room.wish(0, { t: "roast", item: "fish" });
+    run(room, 1);
+    while (done() < 0.62) run(room, 0.5);
+    room.wish(0, { t: "lift" });
+    expect([have("fish"), have("cookedFish") > 0]).toEqual([2, true]);
+    const eaten = have("cookedFish");
+    room.wish(0, { t: "roast", item: "fish" });
+    run(room, 60);
+    expect([have("fish"), have("cookedFish"), have("burntMeal")]).toEqual([1, eaten, 1]);
+  });
+
   it("rzecz położona na ziemi może podnieść druga osoba", () => {
     const { room } = island();
     goTo(room, 1, where(room, 0), 1.2);

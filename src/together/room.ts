@@ -1,3 +1,4 @@
+import type { ItemId } from "../game/data/items";
 import { consume, craft, drink, drop, enterZone, gather, hold, stepOn, wait, walk } from "../game/actions";
 import { nextCastaway } from "../game/castaway";
 import { CLOCK, RUN, TIRED_SPEED, WORK } from "../game/data/balance";
@@ -6,7 +7,9 @@ import type { LookId } from "../game/data/looks";
 import { recipes } from "../game/data/recipes";
 import { sideOf } from "../game/hands";
 import { crackShell, feedHearth, fireSource, KINDLE, lightHearth } from "../game/fire";
+import { cook, cookProblem, COOKING, lightStove, rawOf, roastFire, roastLook, roastOf, roastSeconds, stoveOn, verdict, type Stove } from "../game/cooking";
 import { planCraft } from "../game/crafting";
+import { createRng } from "../game/rng";
 import { SAVE_VERSION } from "../game/save";
 import { laidNear, pickUp } from "../game/shooting";
 import { newGame, type GameState, type Position } from "../game/state";
@@ -22,7 +25,7 @@ import { isOwn, OWN, ROOM, type Mate, type Refusal, type ToPhone, type Wish } fr
 // Jedna wspólna wyspa na serwerze. Nie zna sieci: dostaje życzenia graczy i czas, a oddaje wiadomości. Wszystko rozstrzygają te same zasady co w zwykłej grze.
 
 type Own = Partial<GameState>;
-interface Task { text: string; job: Job | null; at: { x: number; z: number }; left: number; run: () => TurnResult }
+interface Task { text: string; job: Job | null; at: { x: number; z: number }; left: number; run: () => TurnResult; roast?: { raw: ItemId; done: ItemId; high: boolean; now: Stove; rng: () => number; told: number } }
 interface Player {
   id: number;
   key: string;
@@ -118,8 +121,25 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
   };
   const instant = (one: Player, result: TurnResult): void => accept(one, result);
 
+  /** Kuca przy ognisku. Kiedy zdjąć pieczeń, decyduje gracz, a jak bardzo jest upieczona, liczy serwer. */
+  const startRoast = (one: Player, raw: ItemId): void => {
+    const state = view(one), dish = roastOf(raw), fire = roastFire(state, REACH_SLACK);
+    if (!dish) return;
+    const problem = cookProblem(state, [raw]) ?? (fire ? null : "needsCampfire");
+    if (problem || !fire) return void one.send?.({ t: "events", list: [{ type: "actionRejected", reason: problem! }] });
+    const rng = createRng(seed + Math.floor(age * 10) * 7 + one.id), { x, z } = fire;
+    one.work = { text: "Pieczesz", job: null, at: { x, z }, left: Infinity, run: () => ({ state, events: [] }), roast: { raw, done: recipes[dish].result.id as ItemId, high: fire.id === "kitchen", now: lightStove(rng, roastSeconds(fire.id)), rng, told: Infinity } };
+  };
+  const takeOff = (one: Player): void => {
+    const roast = one.work?.roast, quality = roast && verdict(roast.now);
+    if (!roast || !quality) return;
+    stopWork(one);
+    const { x, z } = one.own.position!;
+    accept(one, cook(view(one), [roast.raw], quality, { x, y: isle.walker.footing({ x, z }), z }));
+  };
   const doWish = (one: Player, wish: Wish): void => {
     if (wish.t === "stop") return stopWork(one);
+    if (wish.t === "lift") return takeOff(one);
     if (one.work) return;
     const now = () => view(one), here = () => one.own.position!;
     switch (wish.t) {
@@ -135,6 +155,8 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
       case "craft": {
         const { recipe, turn, set } = wish, { result } = recipes[recipe], way = { x: Math.sin(turn), z: Math.cos(turn) };
         if (!isTogether(recipe)) return;
+        const raw = rawOf(recipe);
+        if (raw) return startRoast(one, raw);
         const radius = result.kind === "building" ? footprints[result.id] ?? 1 : 0;
         const place = () => {
           if (result.kind === "item" || recipes[recipe].upgrades) return undefined;
@@ -150,6 +172,7 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
         return hearth && begin(one, source === "sticks" ? "Pocierasz patyki…" : "Rozpalasz ogień…", source ? KINDLE.work[source] : 0, null, hearth, () => lightHearth(now(), wish.index));
       }
       case "feed": return instant(one, feedHearth(now(), wish.index, wish.log));
+      case "roast": return startRoast(one, wish.item);
       case "eat": return instant(one, consume(now(), wish.item));
       case "hold": { const side = wish.side ?? sideOf(wish.item), was = side === "left" ? one.own.offhand : one.own.hand; return instant(one, hold(now(), was === wish.item ? null : wish.item, side)); }
       case "drop": {
@@ -166,7 +189,7 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
 
   const mateOf = (one: Player): Mate => {
     const { position, hand = null, offhand = null, light = 0 } = one.own, { x, z } = position!;
-    return { id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, offhand, lit: offhand === "torch" && light > 0, ...(one.work && { work: { job: one.work.job, ...one.work.at } }), ...(!one.send && { away: true as const }) };
+    return { id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, offhand, lit: offhand === "torch" && light > 0, ...(one.work && { work: { job: one.work.job, ...one.work.at, ...(one.work.roast && { roast: roastLook(one.work.roast.now, one.work.roast.raw), high: one.work.roast.high }) } }), ...(!one.send && { away: true as const }) };
   };
   /** Wysyła każdemu tylko to, co się zmieniło: wspólne wszystkim, a własne tylko właścicielowi. Swoje miejsce telefon zna sam, a gdy się pomyli, dostaje `pull`. */
   const welcome = (one: Player): void => {
@@ -281,6 +304,14 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
         const pace = WALK_SPEED * ((one.own.stamina ?? 0) > 0 ? RUN.pace : TIRED_SPEED) * SLACK;
         one.budget = Math.min(one.budget + pace * seconds, pace * BURST);
         if (!one.work) continue;
+        const { roast, at } = one.work;
+        if (roast) {
+          roast.now = stoveOn(roast.now, seconds, roast.rng);
+          roast.told += seconds;
+          if (roast.told >= 0.4) { roast.told = 0; one.send?.({ t: "roast", item: roast.raw, ...at, high: roast.high, done: roast.now.done, pace: (roast.now.pace ?? 0) * roast.now.gust }); }
+          if (roast.now.done >= COOKING.end) takeOff(one);
+          continue;
+        }
         one.work.left -= seconds;
         if (one.work.left > 0) continue;
         const { run } = one.work;

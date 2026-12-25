@@ -4,7 +4,8 @@
 @import "@fontsource/patrick-hand/latin-ext-400.css";
 /* Ikony gry stoją na miejscu emoji, więc wystarczy, że ta czcionka jest pierwsza na liście. */
 @font-face { font-family: "Ikony"; src: url("./fonts/ikony.woff2") format("woff2"); font-display: block; }
-:root { --ink: #3a2212; --cream: #fff2d2; --accent: #b8401f; --edge: 10px;
+/* Bez tego tryb ciemny przeglądarki odwraca kolory napisów i na pergaminie nic nie widać. */
+:root { color-scheme: only light; --ink: #3a2212; --cream: #fff2d2; --accent: #b8401f; --edge: 10px;
   --brush: "Ikony", "Caveat Brush", system-ui, sans-serif; --hand: "Ikony", "Patrick Hand", system-ui, sans-serif;
   /* Napis wiszący w powietrzu: ciemny kontur jak u ikon, żeby było go widać na piasku, morzu i w nocy. */
   --hang: 1.5px 0 #2a170c, -1.5px 0 #2a170c, 0 1.5px #2a170c, 0 -1.5px #2a170c, 1.1px 1.1px #2a170c, -1.1px 1.1px #2a170c, 1.1px -1.1px #2a170c, -1.1px -1.1px #2a170c, 0 2px 6px rgb(20 9 2 / 0.75);
@@ -71,8 +72,8 @@ body:has(#bed:not([hidden])) :is(#stick, #action, #aim, #haul, #lift, #stroll, #
 #end h2, #rules h2, #bed h2 { font-size: 1.9rem; line-height: 1.1; }
 #end p { margin: 8px 0 18px; line-height: 1.45; }
 /* Deski: wszystko, co się naciska kciukiem. */
-#again, #rules button, #bed button, #fish, #dodge, #aim, #haul, #lift, #stroll, #split, #kindle, #placing button, #angling-stop { background: var(--plank) center / 100% 100%; color: var(--cream); text-shadow: var(--hang); font-size: 1.15rem; }
-:is(#again, #rules button, #bed button, #fish, #dodge, #aim, #haul, #lift, #stroll, #split, #kindle, #placing button, #angling-stop, .do):active { filter: brightness(1.12); transform: translateY(1px); }
+#again, #rules button, #bed button, #fish, #dodge, #aim, #haul, #lift, #stroll, #split, #kindle, #placing button, :is(#angling-stop, #stove-stop) { background: var(--plank) center / 100% 100%; color: var(--cream); text-shadow: var(--hang); font-size: 1.15rem; }
+:is(#again, #rules button, #bed button, #fish, #dodge, #aim, #haul, #lift, #stroll, #split, #kindle, #placing button, :is(#angling-stop, #stove-stop), .do):active { filter: brightness(1.12); transform: translateY(1px); }
 #again { min-height: 54px; padding: 0 28px; }
 
 #rules, #looks { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: radial-gradient(rgb(20 9 2 / 0.6), rgb(20 9 2 / 0.25)); text-align: center; }
@@ -352,7 +353,7 @@ body.placing :is(#sleep, #bag-open) { display: none; }
 #stove-bar .best { background: #ffc850; }
 #stove-bar .burnt { background: #b3341c; }
 #stove-mark { background: #fff; box-shadow: 0 0 0 2px var(--ink); }
-#angling-stop { min-height: 46px; margin-top: 16px; padding: 0 22px; }
+:is(#angling-stop, #stove-stop) { min-height: 46px; margin-top: 16px; padding: 0 22px; }
 .fishing :is(#stick, #sleep, #bag-open, #minimap, #messages) { visibility: hidden; }
 /* Celowanie: krąg zwęża się razem z naciągiem, a na celu robi się czerwony. */
 #aim, #kindle { position: fixed; right: calc(env(safe-area-inset-right) + 144px); bottom: calc(var(--bottom) + 46px); min-height: 50px; padding: 0 16px; }
