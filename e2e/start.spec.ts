@@ -1572,20 +1572,24 @@ test("w ekwipunku wybiera się broń albo pochodnię do ręki", async ({ page },
   await page.locator("#bag-open").click();
   // Rzeczy są na samej górze, a ostrze z muszli też da się wziąć do ręki.
   await expect(page.locator('[data-key="pick-stone"]')).toBeInViewport({ ratio: 1 });
-  await page.getByRole("button", { name: "Weź do ręki: Ostrze z muszli", exact: true }).click();
+  const take = async (id: string) => { await page.locator(`[data-key="pick-${id}"]`).click(); await page.locator(`[data-key="grip-${id}"]`).click(); };
+  await take("shellBlade");
   await expect(page.locator("body")).toHaveAttribute("data-hand", "shellBlade");
   await page.screenshot({ path: `test-results/plecak-${info.project.name}.png` });
-  const spear = page.getByRole("button", { name: "Weź do ręki: Włócznia", exact: true }), torch = page.getByRole("button", { name: "Weź do ręki: Pochodnia", exact: true });
-  await spear.click();
-  await expect(spear).toHaveAttribute("aria-pressed", "true");
+  await take("spear");
+  await expect(page.locator("body")).toHaveAttribute("data-hand", "spear");
   await expect(page.locator("#panel-body")).toContainText("słabiej o 50%");
   await page.screenshot({ path: `test-results/reka-${info.project.name}.png` });
   // Pochodnia idzie do lewej ręki, więc włócznia zostaje w prawej.
-  await torch.click();
-  await expect(torch).toHaveAttribute("aria-pressed", "true");
+  await take("torch");
+  await expect(page.locator("body")).toHaveAttribute("data-offhand", "torch");
+  // Rzecz z ręki znika z plecaka, a odłożona wraca prosto do niego.
+  await expect(page.locator('[data-key="pick-spear"]')).toHaveCount(0);
   await expect(page.locator("body")).toHaveAttribute("data-hand", "spear");
-  for (const box of await page.locator(".hands button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(44);
+  for (const box of await page.locator(".palms button, .picks button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.locator('[data-key="hold-none"]').click();
+  await expect(page.locator('[data-key="pick-spear"]')).toHaveCount(1);
   await page.locator("#panel-close").click();
   await expect(page.locator("body")).toHaveAttribute("data-offhand", "torch");
   expect(errors).toEqual([]);
@@ -2515,7 +2519,9 @@ test("własny znak na mapie: dotknięcie wybiera miejsce, a krzyżyk ma podpis i
   for (const height of await page.locator("#panel button, #panel input").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
   expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.screenshot({ path: `test-results/znaki-${info.project.name}.png` });
-  await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.42);
+  // Pole podpisu przewinęło okno, więc krzyżyk jest już gdzie indziej.
+  const cross = (await map.locator(".cross").last().boundingBox())!;
+  await page.mouse.click(cross.x + cross.width / 2, cross.y + cross.height / 2);
   await expect(text).toHaveValue("dwa mango");
   await page.locator('#panel [data-key="pin-remove"]').click();
   await expect(panel).toContainText("Twoje znaki 0/8");
