@@ -250,3 +250,8 @@
 🌺 flowers rope
 🌤️ sun-cloud rope
 ⚗️ potion-ball water
+🍒 raspberry red
+🍇 elderberry purple
+🍄 spotted-mushroom red
+🧆 mushroom bark
+🍾 water-bottle water
