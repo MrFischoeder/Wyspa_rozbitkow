@@ -1,3 +1,4 @@
+import { firstAgave } from "./agave";
 import type { Pin } from "./explore";
 import type { LookId } from "./data/looks";
 import type { Trade } from "./data/captives";
@@ -225,6 +226,8 @@ export interface GameState {
   taps?: { zone: number; id: number; at: number }[];
   /** Większe wyspy. Brak oznacza świat sprzed wersji 0.128, który zostaje przy swoich. */
   wide?: true;
+  /** Surowce rozdzielone między wyspy. Brak oznacza świat sprzed wersji 0.133. */
+  split?: true;
   /** Bieżący stan generatora losowego. */
   rng: number;
   status: "playing" | "won" | "lost";
@@ -351,6 +354,7 @@ export function newGame(seed: number): GameState {
     seed: seed >>> 0,
     scattered: true,
     wide: true,
+    split: true,
     rng,
     status: "playing",
     day: 1,
@@ -384,7 +388,7 @@ export function newGame(seed: number): GameState {
     crew: [],
     gathered: {},
     regrowing: [],
-    sprouts: [],
+    sprouts: firstAgave(seed >>> 0),
     sprouted: 0,
     shotWear: {},
     eruptions: [],

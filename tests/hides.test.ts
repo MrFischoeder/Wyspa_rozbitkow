@@ -4,7 +4,6 @@ import { carcassIds, carcasses, HIDES } from "../src/game/data/carcasses";
 import { items, type ItemId } from "../src/game/data/items";
 import { recipes } from "../src/game/data/recipes";
 import { hitCreature } from "../src/game/fight";
-import { plant } from "../src/game/garden";
 import { dress, hangHides, takeHides } from "../src/game/hides";
 import { loadGame, saveGame, SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import { pickUp, putDown } from "../src/game/shooting";
@@ -103,10 +102,6 @@ describe("szycie", () => {
     let state = game({ position: at, inventory: [knife, slot("agave", 5), slot("hide")] });
     for (const id of ["needle", "agaveFiber", "thread", "hideCap"] as const) state = craft(state, id).state;
     expect(countItem(state, "hideCap")).toBe(1);
-  });
-  it("agawę sadzi się w grządce", () => {
-    const state = game({ position: at, inventory: [slot("agave")], buildings: [{ id: "bed", zone: 0, x: 1, z: 0, turn: 0 }] });
-    expect(plant(state, 0, "agave").state.buildings[0]!.crop!.kind).toBe("agave");
   });
 });
 

@@ -78,6 +78,12 @@ export const createCompassCase = (): BufferGeometry => merge([
   part(new CylinderGeometry(0.17, 0.17, 0.06, 12), palette.gold, { at: [0, 0.22, 0] }), part(new CylinderGeometry(0.14, 0.14, 0.02, 12), palette.sail, { at: [0, 0.255, 0] }),
   part(new BoxGeometry(0.03, 0.015, 0.12), palette.flag, { at: [0, 0.272, -0.055] }), part(new BoxGeometry(0.03, 0.015, 0.12), palette.trunkDark, { at: [0, 0.272, 0.055] }),
 ]);
+/** Otwarte blaszane pudełko z igielnikiem i szpulkami nici. */
+export const createSewingBox = (): BufferGeometry => merge([
+  part(new CylinderGeometry(0.27, 0.27, 0.13, 14), palette.flag, { at: [0, 0.07, 0] }), part(new CylinderGeometry(0.24, 0.24, 0.02, 14), palette.sail, { at: [0, 0.14, 0] }),
+  part(new CylinderGeometry(0.28, 0.28, 0.05, 14), palette.gold, { at: [0.36, 0.13, 0.05], rotate: [0, 0, -1.05] }),
+  ...([[-0.1, 0.06, palette.gold], [0.09, 0.09, palette.flag], [0.02, -0.11, palette.shell]] as const).flatMap(([x, z, color]) => [part(new CylinderGeometry(0.045, 0.045, 0.1, 8), color, { at: [x, 0.2, z] }), part(new CylinderGeometry(0.06, 0.06, 0.02, 8), palette.trunk, { at: [x, 0.26, z] })]),
+]);
 /** Biała skrzynka z czerwonym krzyżem na wieku. */
 export const createFirstAidBox = (): BufferGeometry => merge([
   part(new BoxGeometry(0.62, 0.3, 0.42), palette.shell, { at: [0, 0.16, 0] }), part(new BoxGeometry(0.64, 0.03, 0.44), palette.plateDark, { at: [0, 0.24, 0] }),

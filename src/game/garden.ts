@@ -1,5 +1,5 @@
 import type { ItemId } from "./data/items";
-import { crops, isCrop, type CropId } from "./data/crops";
+import { crops, isSown, sown, type CropId } from "./data/crops";
 import { DRINK_THIRST, WORK } from "./data/balance";
 import { fillPots } from "./actions";
 import { isRipe } from "./growth";
@@ -10,7 +10,7 @@ import { addItem, changeStat, countItem, countOwned, isNear, removeItem, spend, 
 
 const bedsNear = (state: GameState): Building[] => state.buildings.filter((one) => one.id === "bed" && isNear(state, one));
 /** Uprawy, które gracz ma przy sobie i może posadzić. */
-export const plantable = (state: GameState): CropId[] => (Object.keys(crops) as CropId[]).filter((id) => countItem(state, id) > 0);
+export const plantable = (state: GameState): CropId[] => sown.filter((id) => countItem(state, id) > 0);
 export const emptyBed = (state: GameState): number => state.buildings.findIndex((one) => one.id === "bed" && !one.crop && isNear(state, one));
 /** Czy jest co podlać: suchą, jeszcze niedojrzałą roślinę obok. */
 export const isThirsty = ({ crop }: Building): boolean => crop !== undefined && !crop.watered && !isRipe(crop);
@@ -22,7 +22,7 @@ export function plant(state: GameState, index: number, kind: ItemId): TurnResult
   return takeTurn(state, { work: WORK.garden }, (turn) => {
     const bed = turn.state.buildings[index];
     if (state.sailing !== null || state.site !== null || bed?.id !== "bed" || bed.crop || !isNear(state, bed)) return "notHere";
-    if (!isCrop(kind) || !removeItem(turn, kind, 1)) return "missingItem";
+    if (!isSown(kind) || !removeItem(turn, kind, 1)) return "missingItem";
     const compost = removeItem(turn, "compost", 1);
     bed.crop = { kind, grown: 0, watered: false, ...(compost && { compost }) };
     turn.events.push({ type: "planted", kind, compost });

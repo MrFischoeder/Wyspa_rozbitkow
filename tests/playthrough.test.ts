@@ -414,7 +414,7 @@ it("przypadkowe klikanie nigdy nie psuje stanu", () => {
         () => (random() < 0.2 ? dismantleStore(state, 0) : wait(state, 1)),
         () => { const plan = state.boats[0]?.plan ?? raftTemplates.small.plan, cell = Math.floor(random() * 30); return changeRaft(state, pick([setDeck(plan, cell, random() < 0.7), setStrong(plan, cell, random() < 0.7), toggleTop(plan, cell, pick(topKinds))])); },
         () => (random() < 0.2 ? dismantleRaft(state) : wait(state, 1)),
-        () => (random() < 0.2 ? { state: { ...state, hand: null, inventory: [...tools, ...(["wood", "plank", "stick", "fiber", "twine", "branch", "vine", "stone", "rope", "leaf", "tar", "hardwood", "sailcloth"] as const).map((id) => ({ id, quantity: 9 }))] }, events: [] } : wait(state, 1)),
+        () => (random() < 0.2 ? { state: { ...state, hand: null, offhand: null, inventory: [...tools, ...(["wood", "plank", "stick", "fiber", "twine", "branch", "vine", "stone", "rope", "leaf", "tar", "hardwood", "sailcloth"] as const).map((id) => ({ id, quantity: 9 }))] }, events: [] } : wait(state, 1)),
         () => repairBoat(state),
         () => embark(state, { x: random() * 900, z: random() * 900 }),
         () => sail(state, random() * 30, pick([0, 8, 16])),

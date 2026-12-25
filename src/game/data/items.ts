@@ -5,7 +5,7 @@ export type ItemId =
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
   | "crude" | "trunk" | "sledge" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "obsidianBlade" | "bamboo" | "reed" | "bark" | "resin" | "latex" | "rawRubber" | "rubber" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
   | "axe" | "hammer" | "woodShield" | "fishingRod" | "castNet" | "knife" | "torch" | "lighter" | "matches" | "fireSteel" | "tinder" | "shellBlade" | "sharpStick" | "shavings" | "spear" | "stickSpear" | "bambooSpear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
-  | "snorkel" | "airTank" | "fins" | "backpack" | "hideJacket" | "pocketVest" | "kevlar" | "cuirass" | "morion" | "sandals" | "hideBoots" | "sack" | "palmBasket" | "bigSack" | "hidePack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "lobster" | "cookedLobster" | "coconutCup" | "bottle" | "bucket" | "canister" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map"
+  | "snorkel" | "airTank" | "fins" | "backpack" | "hideJacket" | "pocketVest" | "kevlar" | "cuirass" | "morion" | "sandals" | "hideBoots" | "sack" | "palmBasket" | "bigSack" | "hidePack" | "battery" | "shovel" | "pickaxe" | "needle" | "sewingKit" | "pot" | "lobster" | "cookedLobster" | "coconutCup" | "bottle" | "bucket" | "canister" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map"
   | "hide" | "boarCarcass" | "jaguarCarcass" | "crocodileCarcass" | "monitorCarcass" | "capybaraCarcass" | "monkeyCarcass" | "turtleCarcass" | "rawHide" | "oldHide" | "scrapedHide" | "bone" | "sinew" | "thread" | "agave" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet";
 
 /** Gdzie nosi się pancerz. */
@@ -172,7 +172,7 @@ export const items: Record<ItemId, Item> = {
   bone: { name: "Kość", icon: "💀", category: "material", stack: 10, purpose: "Z oprawionych zwierząt. Na igłę." },
   sinew: { name: "Ścięgno", icon: "➰", category: "material", stack: 10, purpose: "Mocna nić do szycia skór." },
   thread: { name: "Nić", icon: "🧵", category: "material", stack: 20, purpose: "Do szycia. Z włókna albo ze ścięgien." },
-  agave: { name: "Liść agawy", icon: "🎍", category: "material", stack: 12, purpose: "Z kolca na jego końcu jest igła, a ze środka włókno do szycia. Agawę możesz też posadzić w grządce." },
+  agave: { name: "Liść agawy", icon: "🎍", category: "material", stack: 12, purpose: "Z kolca na jego końcu jest igła, a ze środka włókno do szycia. Rośnie tylko dziko." },
   obsidian: { name: "Obsydian", icon: "💎", category: "material", stack: 10, purpose: "Odłupiesz z niego najostrzejsze ostrza. Leży po erupcjach, na skałach wulkanu i w świątyniach." },
   hardwood: { name: "Twarde drewno", icon: "🟫", category: "material", stack: 8, purpose: "Wzmacnia pokład tratwy." },
   sailcloth: { name: "Płótno żaglowe", icon: "🏳️", category: "material", stack: 4, purpose: "Na żagle tratwy." },
@@ -218,7 +218,8 @@ export const items: Record<ItemId, Item> = {
   shovel: { name: "Łopata", icon: "🥄", category: "tool", stack: 1, hold: 0.85, strike: 18, swing: 1, lunge: 0.2, purpose: "Wykopiesz nią glinę.", wear: { gather: 8, craft: 5 } },
   sledge: { name: "Młot kamieniarski", icon: "🦯", category: "tool", stack: 1, hold: 0.8, both: true, strike: 34, swing: 1.25, purpose: "Rozbija głazy szybciej niż kilof i daje więcej kamieni. W walce bije mocno, ale wolno.", wear: { gather: 3, hit: 4 }, gatherBonus: { quantity: { boulder: 4, obsidianRock: 1, oreVein: 1 } } },
   pickaxe: { name: "Kilof", icon: "⛏️", category: "tool", stack: 1, hold: 0.85, strike: 26, swing: 1.1, purpose: "Rozbijesz nim skałki na kamienie.", wear: { gather: 8 } },
-  needle: { name: "Igła", icon: "🪡", category: "tool", stack: 1, purpose: "Do szycia przy stole krawieckim.", wear: { craft: 8 } },
+  needle: { name: "Igła", icon: "🪡", category: "tool", stack: 1, purpose: "Do szycia. Starcza na 5 szyć, a potem się łamie.", wear: { craft: 20 } },
+  sewingKit: { name: "Zestaw do szycia", icon: "✂️", category: "tool", stack: 10, purpose: "Znaleziona igła z nitką. Zastępuje igłę przy jednym szyciu." },
   pot: { name: "Naczynie gliniane", icon: "🏺", category: "tool", stack: 4, purpose: "Pijąc ze zbiornika, nabierasz do niego 2 porcje surowej wody na drogę." },
   bottle: { name: "Butelka", icon: "🍾", category: "tool", stack: 4, purpose: "Mieści 2 porcje wody. Leży w skrzyniach, walizkach i beczkach, zwykle z wodą w środku." },
   coconutCup: { name: "Pusty kokos", icon: "🧉", category: "tool", stack: 6, purpose: "Mieści 1 porcję wody. Zostaje po zjedzonym kokosie." },

@@ -1,5 +1,5 @@
 import { createFallenLeaf } from "../models/plants";
-import { createArmourStand, createCompassCase, createMapCase, createFirstAidBox, createVestCase } from "../models/armour";
+import { createArmourStand, createCompassCase, createSewingBox, createMapCase, createFirstAidBox, createVestCase } from "../models/armour";
 import { createSack } from "../models/packs";
 import { createCamp, createHeartSafe, createLetter, createOldBook, createReport, createSeismograph, createStationLog, createStoryCase, createTablet } from "../models/story";
 import { createCableDrum, createKeyStand, createNest } from "../models/machines";
@@ -84,6 +84,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   boleteRing: () => [{ near: createMushrooms({ seed: 49 }), range: 50 }],
   amanitaRing: () => [{ near: createMushrooms({ seed: 51, toad: true }), range: 50 }],
   guacoPlant: () => [{ near: createGuaco({ seed: 33 }), range: 90 }],
+  sewingBox: () => [{ near: createSewingBox(), range: 70 }],
   firstAidBox: () => [{ near: createFirstAidBox(), range: 70 }],
   mapCase: () => [{ near: createMapCase(), range: 60 }],
   compassCase: () => [{ near: createCompassCase(), range: 60 }],

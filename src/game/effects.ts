@@ -204,10 +204,12 @@ export const atStation = (state: GameState, id: BuildingId): boolean => hasNearb
 export const isHearth = (id: BuildingId): boolean => id === "campfire" || (better.campfire?.includes(id) ?? false);
 /** Ognisko, trójnóg albo kuchnia, w których naprawdę się pali. */
 export const burns = ({ id, cold }: { id: BuildingId; cold?: true }): boolean => isHearth(id) && !cold;
+/** Jednorazowe zastępstwa: ostrze z muszli za nóż i zestaw do szycia za igłę. */
+export const makeshift: Partial<Record<ItemId, ItemId>> = { knife: "shellBlade", needle: "sewingKit" };
 /** Czy jest czym pracować. Przy trójnogu i w kuchni garnek wisi już nad ogniem. */
-export const hasTool = (state: GameState, id: ItemId): boolean => countOwned(state, id) > 0 || (id === "pot" && atStation(state, "tripod")) || (id === "knife" && countOwned(state, "shellBlade") > 0) || (id === "sharpStick" && (hasSkewer(state) || canWhittle(state)));
-/** Co gracz naprawdę ma na miejscu tego narzędzia: ostrze z muszli udaje nóż, ale nożem nie jest. */
-export const standIn = (state: GameState, id: ItemId): ItemId => (id === "knife" && countOwned(state, "knife") === 0 && countOwned(state, "shellBlade") > 0 ? "shellBlade" : id);
+export const hasTool = (state: GameState, id: ItemId): boolean => countOwned(state, id) > 0 || (id === "pot" && atStation(state, "tripod")) || (makeshift[id] !== undefined && countOwned(state, makeshift[id]) > 0) || (id === "sharpStick" && (hasSkewer(state) || canWhittle(state)));
+/** Co gracz naprawdę ma na miejscu tego narzędzia: ostrze z muszli udaje nóż, a zestaw do szycia igłę. */
+export const standIn = (state: GameState, id: ItemId): ItemId => { const other = makeshift[id]; return other && countOwned(state, id) === 0 && countOwned(state, other) > 0 ? other : id; };
 /** Na czym upiec: zaostrzony patyk, włócznia albo ruszt. */
 export const hasSkewer = (state: GameState): boolean => (["sharpStick", "stickSpear", "bambooSpear", "spear"] as const).some((id) => countOwned(state, id) > 0) || atStation(state, "spit");
 /** Zwykły patyk da się zaostrzyć tuż przed pieczeniem. */
@@ -493,8 +495,9 @@ export function transfer(from: InventorySlot[], to: InventorySlot[], id: ItemId,
 /** Zużywa najbardziej zniszczone narzędzie tego rodzaju, najpierw to przy graczu. Zwraca false, gdy żadnego nie ma w zasięgu. */
 export function useTool(turn: TurnResult, id: ItemId, points: number): boolean {
   const { state, events } = turn;
-  // Ostrze z muszli zastępuje nóż tylko raz.
-  if (id === "knife" && countOwned(state, "knife") === 0 && spend(turn, "shellBlade", 1)) return events.push({ type: "toolBroke", itemId: "shellBlade" }), true;
+  // Ostrze z muszli zastępuje nóż, a zestaw do szycia igłę tylko raz.
+  const other = makeshift[id];
+  if (other && countOwned(state, id) === 0 && spend(turn, other, 1)) return events.push({ type: "toolBroke", itemId: other }), true;
   const list = [state.inventory, ...containersNearby(state).map((box) => box.items)].find((one) => countIn(one, id) > 0);
   if (!list) return false;
   const slot = list.filter((one) => one.id === id).reduce((a, b) => ((b.wear ?? 0) > (a.wear ?? 0) ? b : a)), before = slot.wear ?? 0;

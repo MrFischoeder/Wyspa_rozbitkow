@@ -22,13 +22,13 @@ export interface Zone {
 export const islands: readonly { name: string; about: string }[] = [
   { name: "Wyspa Rozbitków", about: "Największa. Są tu jaskinie i materiały na pierwszą tratwę." },
   { name: "Wyspa Mahoniowa", about: "Stary las z twardym drewnem na mocną tratwę." },
-  { name: "Wyspa Jaguara", about: "Dżungla ze świątyniami, otoczona rafami." },
-  { name: "Wyspa Fortów", about: "Hiszpańskie twierdze z płótnem na żagle." },
+  { name: "Wyspa Jaguara", about: "Dżungla ze świątyniami, otoczona rafami. Najwięcej drzew kauczukowych." },
+  { name: "Wyspa Fortów", about: "Hiszpańskie twierdze z płótnem na żagle. Tylko na jej suchych zboczach rośnie agawa." },
   { name: "Wyspa Bunkrów", about: "Daleka i zaminowana. Wojskowe zapasy i latarka." },
   { name: "Wyspa Żółwia", about: "Najbliższa. Tylko tu jest glina na piec, garnki i cegły, a do tego dużo kokosów i ryb." },
-  { name: "Wyspa Ognia", about: "Wulkan z obsydianem, góry z rudą i las świecących grzybów." },
+  { name: "Wyspa Ognia", about: "Wulkan z obsydianem, źródła ropy i las świecących grzybów." },
   { name: "Wyspa Pereł", about: "Ciepła laguna i namorzyny. Wokół są małże z perłami i wrak łodzi poławiaczy." },
-  { name: "Wyspa Mgieł", about: "Wzgórza i góry daleko od domu. Dużo zwierzyny i rudy." },
+  { name: "Wyspa Mgieł", about: "Wzgórza i góry daleko od domu. Dużo zwierzyny i jedyne żyły rudy żelaza." },
 ];
 
 /** Wszystkie wyspy leżą na jednej siatce heksów. Położenie wysp to dawny, stały układ: nowa gra przesuwa całe wyspy (`layout.ts`). Mapa rośnie przez dopisanie heksu. Bok, za którym nic nie ma, to morze. */
@@ -134,11 +134,13 @@ export const HEX = 600;
 /** Przesunięcie całej wyspy na siatce heksów. */
 export interface Shift { q: number; r: number }
 /** Układ wysp nowej gry. `wide` to większe wyspy. */
-export interface Layout { wide: boolean; shifts: readonly Shift[]; /** Wspólna wyspa, z której nie da się jeszcze odpłynąć: jest na niej wszystko. */ shared?: true }
+export interface Layout { wide: boolean; /** Surowce rozdzielone między wyspy (od wersji 0.133). */ split?: true; shifts: readonly Shift[]; /** Wspólna wyspa, z której nie da się jeszcze odpłynąć: jest na niej wszystko. */ shared?: true }
 /** Surowce, po które w nowym świecie trzeba popłynąć: na której wyspie leżą. */
-export const SPECIAL = { clay: 5 } as const;
-/** Czy na tym terenie jest surowiec, w którym specjalizuje się jedna z wysp. W dawnym świecie i na wspólnej wyspie jest wszędzie. */
-export const yields = (what: keyof typeof SPECIAL, id: number): boolean => !placed?.wide || placed.shared === true || zoneAt(id).island === SPECIAL[what];
+export const SPECIAL = { clay: 5, oil: 6, obsidian: 6, ore: 8, rubber: 2, agave: 3 } as const;
+/** Czy na tym terenie jest surowiec, w którym specjalizuje się jedna z wysp. W dawnym świecie i na wspólnej wyspie jest wszędzie, a w świecie z wersji 0.128 osobno leży tylko glina. */
+export const yields = (what: keyof typeof SPECIAL, id: number): boolean => !(what === "clay" ? placed?.wide : placed?.split) || placed?.shared === true || zoneAt(id).island === SPECIAL[what];
+/** Czy w obecnym świecie surowce są rozdzielone między wyspy. */
+export const isSplit = (): boolean => placed?.split === true && !placed.shared;
 interface Spot { x: number; z: number }
 
 // Świat na raz jest jeden, więc układ wysp jest wspólny dla całej gry. Obiekty zostają te same, zmieniają się tylko liczby.

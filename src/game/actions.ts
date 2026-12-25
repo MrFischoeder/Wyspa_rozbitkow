@@ -1,3 +1,4 @@
+import { AGAVE, isAgaveSpot } from "./agave";
 import { tapTree } from "./tapping";
 import { lightInDark } from "./fire";
 import { fits, setHand, sideOf, type Side } from "./hands";
@@ -217,7 +218,7 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     turn.state.gathered[key] = [...taken, node.id];
     if (roams) {
       turn.state.sprouts = turn.state.sprouts.filter((one) => one.zone !== key || one.id !== node.id);
-      turn.state.regrowing.push({ zone: key, id: node.id, day: turn.state.day + regrowDays! + randomInt(turn, 0, SPROUTS.late), kind: node.kind as Roamer });
+      turn.state.regrowing.push({ zone: key, id: node.id, day: turn.state.day + (isAgaveSpot(node.id) ? randomInt(turn, ...AGAVE.back) : regrowDays! + randomInt(turn, 0, SPROUTS.late)), kind: node.kind as Roamer });
     } else if (regrowDays !== undefined) turn.state.regrowing.push({ zone: key, id: node.id, day: turn.state.day + returns! });
     turn.events.push({ type: "itemFound", itemId, quantity, ...(returns !== undefined && { regrowDays: returns }), ...(roams && { roams }) });
   });

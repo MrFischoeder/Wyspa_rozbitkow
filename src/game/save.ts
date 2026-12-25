@@ -1,3 +1,4 @@
+import { AGAVE, AGAVE_IDS } from "./agave";
 import { isLook } from "./data/looks";
 import { isHearth } from "./effects";
 import { milestoneIds, type MilestoneId } from "./data/milestones";
@@ -380,7 +381,7 @@ function isPlayableState(value: unknown): value is GameState {
   return (
     value.status === "playing" &&
     isInt(value.seed, 0, 0xffffffff) &&
-    (value.scattered === undefined || value.scattered === true) && (value.wide === undefined || value.wide === true) &&
+    (value.scattered === undefined || value.scattered === true) && (value.wide === undefined || value.wide === true) && (value.split === undefined || (value.split === true && value.wide === true)) &&
     isInt(value.rng, 0, 0xffffffff) &&
     isInt(value.day, 1) &&
     isZone(value.zone) &&
@@ -414,7 +415,7 @@ function isPlayableState(value: unknown): value is GameState {
     Array.isArray(regrowing) && regrowing.every((r) => isRecord(r) && isKey(r.zone) && isInt(r.id, 0) && isInt(r.day, 1) && (r.kind === undefined || isRoamer(r.kind))) &&
     Array.isArray(value.eruptions) && value.eruptions.length <= ROCKS.turns && value.eruptions.every((one) => isRecord(one) && isInt(one.id, 0, ROCKS.turns - 1) && isInt(one.day, 1)) &&
     isRecord(value.shotWear) && Object.entries(value.shotWear).every(([id, used]) => isInt(used, 0, (shooterFor(id as ItemId)?.shooter.uses ?? 0) - 1)) &&
-    isInt(value.sprouted, 0) && Array.isArray(value.sprouts) && value.sprouts.length <= SPROUTS.ids && value.sprouts.every((one) => isRecord(one) && isZone(one.zone) && isInt(one.id, FINDS.sprouts, FINDS.sprouts + SPROUTS.ids - 1) && isRoamer(one.kind)) &&
+    isInt(value.sprouted, 0) && Array.isArray(value.sprouts) && value.sprouts.length <= SPROUTS.ids && value.sprouts.every((one) => isRecord(one) && isZone(one.zone) && (isInt(one.id, FINDS.sprouts, FINDS.sprouts + SPROUTS.ids - 1) || (isInt(one.id, AGAVE_IDS, AGAVE_IDS + AGAVE.spots - 1) && one.kind === "agavePlant")) && isRoamer(one.kind)) &&
     Array.isArray(boats) && boats.every(isRaft) &&
     Array.isArray(buildings) && buildings.every((b) => isPlace(b) && isRecord(b) && typeof b.id === "string" && Object.hasOwn(buildingTypes, b.id) && isGoodTrap(b.id, b.trap) && isGoodRack(b.id, b.hides) && (b.cold === undefined || (b.cold === true && isHearth(b.id as "campfire"))) && (b.fuel === undefined || (isHearth(b.id as "campfire") && isNumber(b.fuel, 0, HEARTH.holds))) && (b.hurt === undefined || isInt(b.hurt, 1, 100)) && (b.crop === undefined || (b.id === "bed" && isGoodCrop(b.crop))) && (b.power === undefined || (b.id === "solar" && isNumber(b.power, 0, POWER.holds))) && (b.water === undefined || (Number.isInteger(b.water) && (b.water as number) >= 0 && (b.water as number) <= (b.id === "well" ? WELL : COLLECTOR).holds))) &&
     (value.ailments === undefined || (isRecord(value.ailments) && Object.keys(value.ailments).length > 0 && Object.entries(value.ailments).every(([kind, left]) => Object.hasOwn(AILMENTS.lasts, kind) && isNumber(left, 0, 600) && left !== 0))) &&

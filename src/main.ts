@@ -254,7 +254,7 @@ function start(): void {
   if (testBoat === "canoe") state = { ...state, sailing: 0, boats: [{ ...finished(canoePlan), zone: state.zone, x: 0, z: 0, turn: 0 }] };
   if (testBoat && Object.hasOwn(raftTemplates, testBoat)) state = { ...state, sailing: 0, boats: [testRaft(testBoat as RaftTemplate)] };
 
-  placeIslands(state.scattered ? rollLayout(state.seed, state.wide === true) : null);
+  placeIslands(state.scattered ? rollLayout(state.seed, state.wide === true, state.split === true) : null);
   const isles = createLand(state.seed), sea = createOcean(isles);
   if (saved) state = clearRuins(state, isles, (zone) => scatterField(isles, zone));
   // ?baza stawia dookoła gracza (albo `&oboz=-40` metrów dalej) obóz z pięciorgiem pracowników. Drzew nie omija, więc trzeba wybrać polanę.

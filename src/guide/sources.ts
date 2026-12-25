@@ -1,6 +1,7 @@
 import { wares } from "../game/data/market";
 import { carcasses, carcassIds } from "../game/data/carcasses";
-import { crops, isCrop } from "../game/data/crops";
+import { AGAVE } from "../game/agave";
+import { crops, isSown } from "../game/data/crops";
 import { creatures, lifeOf, type CreatureId } from "../game/data/creatures";
 import { items, type ItemId } from "../game/data/items";
 import { gatherNodes, type NodeKind } from "../game/data/nodes";
@@ -20,7 +21,7 @@ export const itemIds = Object.keys(items) as ItemId[];
 export const nodeIds = Object.keys(gatherNodes) as NodeKind[];
 const siteNames: Record<SiteKind, string> = { cave: "we wszystkich jaskiniach", temple: "w świątyniach", fort: "w lochach fortów", bunker: "w bunkrach" };
 /** Tych rzeczy nie ma na wyspach od początku: rozstawia je `underwater.ts` albo `finds.ts`. */
-const seabed: Partial<Record<NodeKind, string>> = { clam: "na dnie morza", grouper: "na dnie morza, przy rafach i wrakach", fallenFrond: "pod palmami, co kilka dni spadają nowe", fallenObsidian: "na wszystkich wyspach po każdej erupcji, najwięcej przy wulkanie" };
+const seabed: Partial<Record<NodeKind, string>> = { clam: "na dnie morza", grouper: "na dnie morza, przy rafach i wrakach", fallenFrond: "pod palmami, co kilka dni spadają nowe", fallenObsidian: "na Wyspie Ognia po każdej erupcji, najwięcej przy wulkanie", agavePlant: `tylko na Wyspie Fortów, naraz do ${AGAVE.stand} krzaków w losowych miejscach` };
 
 /** Gdzie leży dana rzecz: tereny od najbogatszego, podziemia i zatopione wraki. */
 export function placesOf(kind: NodeKind, atlas: Atlas): string {
@@ -50,7 +51,7 @@ export function sourcesOf(id: ItemId, atlas: Atlas): Source[] {
   });
   const beasts = (Object.keys(creatures) as CreatureId[]).flatMap((kind) => { const drop = lifeOf(kind)?.loot.find((one) => one.id === id); return drop ? [{ text: `${creatures[kind].name}: szansa ${drop.chance}%`, where: haunts(kind, atlas) }] : []; });
   const cut = carcassIds.flatMap((one) => { const part = carcasses[one].gives.find((given) => given.id === id); return part ? [{ text: `${items[one].name}: ${part.count} szt. po oprawieniu`, where: haunts(carcasses[one].kind, atlas) }] : id === one ? [{ text: `Upolowane zwierzę: ${creatures[carcasses[one].kind].name.toLowerCase()}`, where: haunts(carcasses[one].kind, atlas) }] : []; });
-  const grown = isCrop(id) ? [{ text: `Grządka: ${crops[id].yields} szt. po ${crops[id].days} dniach podlewania`, where: "w obozie" }] : [];
+  const grown = isSown(id) ? [{ text: `Grządka: ${crops[id].yields} szt. po ${crops[id].days} dniach podlewania`, where: "w obozie" }] : [];
   const trapped = trapIds.flatMap((trap) => {
     const homes = Object.entries(traps[trap].preys).filter(([, list]) => list.some((prey) => preys[prey].gives.some((one) => one.id === id))).map(([biome]) => biomes[biome as BiomeId].name.toLowerCase());
     return homes.length ? [{ text: `Pułapka: ${buildings[trap].name.toLowerCase()}`, where: traps[trap].sea ? "płytka woda przy brzegu" : homes.join(", ") }] : [];

@@ -21,7 +21,7 @@ import { milestoneIds, milestones, TECH_TREE, type MilestoneId } from "../game/d
 import { knows, taughtBy } from "../game/milestones";
 import { rescueState } from "../game/radio";
 import { needsList, type Needs } from "../game/parts";
-import { isCrop } from "../game/data/crops";
+import { isSown } from "../game/data/crops";
 import { emptyBed } from "../game/garden";
 import { zoneAt, zoneCenter, biomes, zones, type BiomeId } from "../game/data/zones";
 import { POWER, SEA } from "../game/data/balance";
@@ -645,7 +645,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       return tile;
     })));
     if (!rest.length) body.append(make("p", "lead", "Plecak jest pusty."));
-    const seeds = emptyBed(s) >= 0 ? s.inventory.flatMap(({ id }) => (isCrop(id) ? [button(`plant-${id}`, `🌱 Posadź: ${items[id].name.toLowerCase()}`, () => actions.plant(id))] : [])) : [];
+    const seeds = emptyBed(s) >= 0 ? s.inventory.flatMap(({ id }) => (isSown(id) ? [button(`plant-${id}`, `🌱 Posadź: ${items[id].name.toLowerCase()}`, () => actions.plant(id))] : [])) : [];
     if (seeds.length) body.append(make("div", "ends", ...seeds));
     drawPicked(s);
     drawWorn(s);

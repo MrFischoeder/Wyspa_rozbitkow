@@ -2,7 +2,7 @@ import { pages } from "../game/data/story";
 import type { HazardKind } from "../game/data/hazards";
 import { hulks, isHulk, isStranded, type HulkKind } from "../game/data/hulks";
 import type { NodeKind } from "../game/data/nodes";
-import { biomes, currentLayout, isCoastal, yields, OLD_ZONES, zoneAt, zones, type BiomeId } from "../game/data/zones";
+import { biomes, currentLayout, isCoastal, isSplit, yields, OLD_ZONES, zoneAt, zones, type BiomeId } from "../game/data/zones";
 import { siteAt, type SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
 import { VINE_ARM } from "./boughs";
@@ -243,7 +243,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
     litter("obsidianRock", 8, 24, anywhere, high, 0.7);
     litter("vent", 26, 13, anywhere, high);
   }
-  if (field.biome === "mountains") litter("oreVein", 10, 26, anywhere, (p) => field.heightAt(p.x, p.z) > 12, 0.7);
+  if (field.biome === "mountains" && yields("ore", zone)) litter("oreVein", 10, 26, anywhere, (p) => field.heightAt(p.x, p.z) > 12, 0.7);
   if (field.biome === "glowwood") litter("glowcap", 14, 20, anywhere, (p) => shore(p) > 30);
   // Odzysk z wraków: tuż przy kadłubie, na samym końcu, żeby nie zmienić numerów reszty. Skrzynka z narzędziami jest przy każdym wraku.
   const salvage = createRng(field.seed * 71 + 11);
@@ -284,7 +284,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
     }
   };
   const flat = (p: Point) => [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([x, z]) => Math.abs(field.heightAt(p.x + x!, p.z + z!) - field.heightAt(p.x, p.z)) < 0.35);
-  if (zoneAt(zone).oil) late("oilSeep", 4, 30, 0, 3.4, (p) => open(p) && shore(p) > 24 && dry(p) && flat(p));
+  if (zoneAt(zone).oil && yields("oil", zone)) late("oilSeep", isSplit() ? 8 : 4, 30, 0, 3.4, (p) => open(p) && shore(p) > 24 && dry(p) && flat(p));
   const ashore = (p: Point) => shore(p) > 1.5 && shore(p) < 12 && field.heightAt(p.x, p.z) > 0.3;
   if (zone % 3 === 2) late("fuelDrum", 1, 0, 0.45, 1.8, ashore);
   else late("washedCan", 1, 0, 0, 1.4, ashore);
@@ -330,8 +330,8 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   // Kadłub statku, z którego wypadł rozbitek. Na samym końcu, bo dawniej dało się przez niego przejść.
   const ship = items.find(({ kind }) => kind === "wreck");
   if (ship) for (const [along, radius] of WRECK_HULL) add("hull", { x: ship.x + Math.sin(ship.turn) * along, z: ship.z + Math.cos(ship.turn) * along }, 1, radius);
-  // Agawa lubi słońce, więc rośnie na plażach, sawannie i zboczach. Też dopisana na końcu.
-  late("agavePlant", AGAVE[field.biome] ?? 0, 24, 0.3, 1.2, (p) => open(p) && shore(p) > 16 && dry(p));
+  // Agawa lubi słońce, więc rośnie na plażach, sawannie i zboczach. Też dopisana na końcu. W nowym świecie jej miejsca losuje `agave.ts`.
+  if (!isSplit()) late("agavePlant", AGAVE[field.biome] ?? 0, 24, 0.3, 1.2, (p) => open(p) && shore(p) > 16 && dry(p));
   // Worek, który fale wyrzuciły obok statku.
   for (let i = 0; ship && i < 24; i++) {
     const angle = ship.turn + (i % 2 ? -1 : 1) * i * 0.13, away = 7.5 + (i % 3), p = { x: ship.x + Math.sin(angle) * away, z: ship.z + Math.cos(angle) * away };
@@ -394,7 +394,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
     late("fiberPlant", BOUNTY.start, 7, 0, 0.8, (p) => shore(p) > 9 && !far(p, start, 70) && far(p, start, 8) && dry(p));
   }
   for (const [kind, count, apart] of BOUNTY[lush ? "lush" : "open"]) late(kind, count, apart, kind === "boulder" ? 0.6 : 0, 1, (p) => shore(p) > 9 && (kind === "fiberPlant" ? lush || field.biome !== "beach" || shore(p) < STRAND.wide * 1.6 : shore(p) > 20 && open(p)) && dry(p));
-  late("oreVein", ORE[field.biome] ?? 0, 26, 0.7, 1.2, (p) => open(p) && shore(p) > 40 && dry(p));
+  late("oreVein", yields("ore", zone) ? ORE[field.biome] ?? 0 : 0, 26, 0.7, 1.2, (p) => open(p) && shore(p) > 40 && dry(p));
   if (lush) {
     const trees = items.filter((o) => o.kind === "tree" && insideHex(o, 6) && o.y > 0.3);
     for (let tries = 0, hung = 0; tries < 3000 && hung < BOUNTY.vines && trees.length; tries++) {
@@ -409,7 +409,10 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   // Deski z rozbitych statków: rzadkie, ale na pierwszą łopatę starczą, zanim znajdzie się piła.
   late("washedPlank", field.wreck ? PLANKS.start : PLANKS.beach, 30, 0, 1.2, ashore);
   // Kauczukowce w wilgotnych lasach.
-  late("rubberTree", RUBBER[field.biome] ?? 0, 22, 0.38, 1, (p) => shore(p) > 24 && dry(p) && far(p, field.start, 14));
+  const trees = RUBBER[field.biome] ?? 0;
+  late("rubberTree", !isSplit() ? trees : yields("rubber", zone) ? Math.round(trees * 1.5) : zoneAt(zone).island === 0 && field.biome === "jungle" ? 2 : 0, 22, 0.38, 1, (p) => shore(p) > 24 && dry(p) && far(p, field.start, 14));
+  // Przybory do szycia z walizek rozbitków: bez nich nikt by nie szył, zanim dopłynie po agawę.
+  if (isSplit() && !yields("agave", zone)) late("sewingBox", 1, 0, 0, 1, (p) => shore(p) > 5 && shore(p) < STRAND.wide && dry(p));
   // Skalny przylądek bywa tuż przy osadzie. Skały, które stanęłyby w środku, znikają, a numery reszty się nie zmieniają.
   const village = field.stations.find(({ kind }) => kind === "village");
   return village ? items.filter(({ kind, ...p }) => (kind !== "spire" && kind !== "chest") || !village.within(p, 1)) : items;
@@ -478,7 +481,7 @@ const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "acacia", "mangrove", "pine", "deadTree", "giantMushroom", "obsidianRock", "oreVein", "glowcap", "vent", "lava", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
   "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fallenFrond", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes", "station", "seismograph", "stationLog", "village", "villageFire", "treeSnake", "fallenObsidian", "agavePlant", "aloePlant", "guacoPlant", "firstAidBox", "compassCase", "mapCase", "oldSack", "vestCase", "armourStand", "washedPlank", "rubberTree",
-  "redBerryBush", "wolfBerryBush", "mintPatch", "plantainPatch", "boleteRing", "amanitaRing", "bulrush", "lilyPads",
+  "redBerryBush", "wolfBerryBush", "mintPatch", "plantainPatch", "boleteRing", "amanitaRing", "bulrush", "lilyPads", "sewingBox",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

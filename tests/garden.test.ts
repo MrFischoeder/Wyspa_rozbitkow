@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { craft, wait } from "../src/game/actions";
 import { CLOCK, PER_HOUR } from "../src/game/data/balance";
-import { crops, GROWTH, WELL, type CropId } from "../src/game/data/crops";
+import { crops, GROWTH, sown, WELL, type CropId } from "../src/game/data/crops";
 import { items, type ItemId } from "../src/game/data/items";
 import { buildings, recipes } from "../src/game/data/recipes";
 import { zones } from "../src/game/data/zones";
@@ -15,7 +15,7 @@ import { eventsOf, game, memoryStore, nearby, rejection, seeds, tools } from "./
 
 const slot = (id: ItemId, quantity = 1) => ({ id, quantity });
 const bed = (crop?: Partial<Crop>): Building => ({ ...nearby("bed"), ...(crop && { crop: { kind: "corn", grown: 0, watered: false, ...crop } as Crop }) });
-const kinds = Object.keys(crops) as CropId[];
+const kinds = sown;
 
 describe("grządki", () => {
   it("w obozie mieszczą się cztery, a piąta już nie", () => {

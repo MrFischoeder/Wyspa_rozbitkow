@@ -1,5 +1,5 @@
 import { ERUPTION } from "../game/data/balance";
-import { biomes, zones } from "../game/data/zones";
+import { biomes, yields, zones } from "../game/data/zones";
 import { fromCrater } from "../game/eruption";
 import { createRng } from "../game/rng";
 import type { GameState } from "../game/state";
@@ -101,7 +101,7 @@ export function findsOn(land: Land, zone: number, items: readonly FieldItem[], {
   const { boulders, sinks, gone: buried } = ERUPTION;
   for (const { id: turn, day: fell } of eruptions) {
     const age = day - fell;
-    if (age >= buried) continue;
+    if (age >= buried || !yields("obsidian", zone)) continue;
     for (let i = 0; i < boulders.find(({ within }) => fromCrater(center) < within)!.count; i++) {
       const id = FINDS.rocks + turn * ROCKS.each + i, rng = createRng(land.seed * 79 + zone * 4_337 + fell * 90_001 + id);
       for (let attempt = 0; attempt < 400; attempt++) {

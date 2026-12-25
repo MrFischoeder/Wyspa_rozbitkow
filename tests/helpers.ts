@@ -15,7 +15,9 @@ export function freeze<T>(value: T): T {
 
 /** Wulkan stoi tak, jak po wczytaniu dawnego zapisu. */
 export function game(changes: Partial<GameState> = {}): GameState {
-  return freeze({ ...newGame(1), weather: "cloudy" as const, position: { x: 0, z: 0 }, milestones: [...milestoneIds], mastered: Object.keys(recipes) as RecipeId[], stormDay: (changes.day ?? 1) + 3, volcano: ERUPTION.migrated * 24 * 60, ...changes });
+  // Zasady liczymy w dawnym świecie. Podział surowców na wyspy ma własny test.
+  const { split: _split, ...old } = newGame(1);
+  return freeze({ ...old, sprouts: [], weather: "cloudy" as const, position: { x: 0, z: 0 }, milestones: [...milestoneIds], mastered: Object.keys(recipes) as RecipeId[], stormDay: (changes.day ?? 1) + 3, volcano: ERUPTION.migrated * 24 * 60, ...changes });
 }
 
 /** Nowe narzędzia, których wymaga większość robót. */

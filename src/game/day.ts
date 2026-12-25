@@ -1,3 +1,4 @@
+import { growAgave } from "./agave";
 import { isStormProof } from "./armour";
 import { ageHides, dryHides, rotCarcasses } from "./rot";
 import { CELLAR, CLOCK, COLLECTOR, GRANARY, SEA } from "./data/balance";
@@ -131,7 +132,8 @@ function regrow(turn: TurnResult): void {
   if (ready.length === 0) return;
   state.regrowing = state.regrowing.filter(({ day }) => day > state.day);
   // Liany i bambusy pojawiają się gdzie indziej, a miejsce po ściętych zostaje puste.
-  for (const { zone, kind } of ready) if (kind) {
+  for (const { zone, kind } of ready) if (kind === "agavePlant" && state.split) growAgave(state, (count) => randomInt(turn, 0, count - 1));
+  else if (kind) {
     const id = FINDS.sprouts + (state.sprouted++ % SPROUTS.ids);
     state.sprouts.push({ zone, id, kind });
     state.gathered[zone] = (state.gathered[zone] ?? []).filter((taken) => taken !== id);

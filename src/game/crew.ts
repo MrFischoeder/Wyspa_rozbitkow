@@ -1,6 +1,6 @@
 import { captives, type Trade } from "./data/captives";
 import { CREW, dishes, orders, type Idle, type Order } from "./data/crew";
-import { crops, isCrop, type CropId } from "./data/crops";
+import { crops, isCrop, sown } from "./data/crops";
 import { isMedicine, items, type ItemId } from "./data/items";
 import { recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { isBed, stores } from "./data/stores";
@@ -143,13 +143,13 @@ const tasks: Record<Trade, Task> = {
       if (!hasRoom(state, kind)) return "full";
       // Jedna sztuka od razu wraca do ziemi.
       store(state, one, kind, crops[kind].yields - 1);
-      ripe.crop = { kind, grown: 0, watered: false };
+      if (crops[kind].wild) delete ripe.crop; else ripe.crop = { kind, grown: 0, watered: false };
       return null;
     }
     const dry = beds.filter(({ crop }) => crop && !crop.watered && !isRipe(crop)).slice(0, CREW.waters);
     if (dry.length) { for (const { crop } of dry) crop!.watered = true; return null; }
     if (!empty) return null;
-    const seed = (Object.keys(crops) as CropId[]).sort((a, b) => inStock(state, b) - inStock(state, a)).sort((a, b) => Number(a === "agave" || !inStock(state, a)) - Number(b === "agave" || !inStock(state, b)))[0]!;
+    const seed = [...sown].sort((a, b) => inStock(state, b) - inStock(state, a))[0]!;
     if (!inStock(state, seed)) return "noSeeds";
     take(state, seed, 1);
     empty.crop = { kind: seed, grown: 0, watered: true };

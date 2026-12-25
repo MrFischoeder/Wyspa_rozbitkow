@@ -95,7 +95,7 @@ describe("zapis", () => {
     placeIslands(null);
     saveGame(store, fresh);
     expect(loadGame(store)?.scattered).toBe(true);
-    const { scattered: _, wide: _wide, ...old } = fresh, spot = zoneCenter(20);
+    const { scattered: _, wide: _wide, split: _split, ...old } = fresh, spot = zoneCenter(20);
     store.setItem(SAVE_KEY, JSON.stringify({ version: 42, state: { ...old, discovered: old.discovered.slice(0, 20), swimming: true, position: { x: spot.x + 5, z: spot.z } } }));
     const back = loadGame(store)!;
     expect([back.scattered, back.discovered.length]).toEqual([undefined, everyZone.length]);
