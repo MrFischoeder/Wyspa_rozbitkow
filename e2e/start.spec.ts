@@ -914,7 +914,11 @@ test("do jaskini schodzi się pieszo i tak samo się wychodzi", async ({ page },
   expect(await crossed).toBeLessThan(3);
   await expect(page.getByRole("heading", { name: "Grota Rozbitków" })).toBeVisible();
   await expect(page.locator("#fade")).not.toHaveClass("on");
-  await expect.poll(async () => { const at = await position(page); return Math.hypot(at[0] - door.x, at[1] - door.z); }, { timeout: 60_000 }).toBeGreaterThan(9);
+  // Klawisz puszcza się w tej samej klatce. Na wolnym komputerze postać zaszłaby za daleko, skręciła przy ścianie i cofała się już nie w stronę schodów.
+  await page.evaluate(({ x, z }) => new Promise<void>((done) => {
+    const look = () => { const [a, b] = document.body.dataset.pos!.split(",").map(Number); if (Math.hypot(a! - x, b! - z) < 9) return void requestAnimationFrame(look); window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyW" })); done(); };
+    look();
+  }), { x: door.x, z: door.z });
   await page.keyboard.up("KeyW");
   await expect(page.locator("#notice")).toContainText(/Światło: 1[34]\d min/, { timeout: 45_000 });
   await shot("jaskinia");
