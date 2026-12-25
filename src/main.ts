@@ -2568,6 +2568,8 @@ function start(): void {
     target = laid >= 0 || state.carrying ? null : world.walker.nearest(player, (kind) => !(isGatherable(kind) && lacksTool(kind)));
     // Zdobycz w pułapce jest ważniejsza niż ławica, która pływa obok.
     if (target?.kind === "fish" && state.buildings.some((one) => one.trap?.prey && distanceTo(one) < SIZE[one.id] + OPENING)) target = null;
+    // Z młotkiem w ręce buduje się pomost, a nie łowi.
+    if (target?.kind === "fish" && state.hand === "hammer" && longerPier()) target = null;
     foe = herd?.foe(player, lungeOf(state.hand), state.carrying ? 0 : target ? distanceTo(target) : Infinity) ?? null;
     const rock = state.hand === "shell" && laid < 0 && !foe ? world.walker.rockAt(player) : null;
     if (rock) target = null;
