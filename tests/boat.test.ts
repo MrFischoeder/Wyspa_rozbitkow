@@ -3,7 +3,7 @@ import { craft, gather } from "../src/game/actions";
 import { SEA } from "../src/game/data/balance";
 import { hulks } from "../src/game/data/hulks";
 import type { ItemId } from "../src/game/data/items";
-import { zones } from "../src/game/data/zones";
+import { zones, placeIslands } from "../src/game/data/zones";
 import { builtTraits, finished, oceanGoing, raftCost, raftPieces, raftProblem, raftTemplates, setDeck, setStrong, tidyRaft, toggleTop, traitsOf } from "../src/game/raftPlan";
 import { buildRaft, dismantleRaft, embark, missingRaftPieces, sail } from "../src/game/sailing";
 import { loadGame, SAVE_KEY, SAVE_VERSION } from "../src/game/save";
@@ -11,6 +11,10 @@ import type { GameState } from "../src/game/state";
 import { countItem } from "../src/game/turn";
 import { eventsOf, game, memoryStore, nearby, raftOf, rejection } from "./helpers";
 import { worldOf } from "./world";
+import { rollLayout } from "../src/game/layout";
+
+// Wraki z drugiej połowy listy leżą tylko na większych wyspach.
+placeIslands(rollLayout(7));
 
 const slot = (id: ItemId, quantity = 1) => ({ id, quantity });
 const { small: { plan: small }, home: { plan: home } } = raftTemplates;

@@ -9,10 +9,14 @@ import { callRescue, listen, rescueState } from "../src/game/radio";
 import { loadGame, SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import type { Building, GameState } from "../src/game/state";
 import { recipes } from "../src/game/data/recipes";
-import { zones } from "../src/game/data/zones";
+import { zones, placeIslands } from "../src/game/data/zones";
 import { countItem } from "../src/game/turn";
 import { eventsOf, game, memoryStore, nearby, rejection, seeds, sleep } from "./helpers";
 import { worldOf } from "./world";
+import { rollLayout } from "../src/game/layout";
+
+// Wraki z drugiej połowy listy leżą tylko na większych wyspach.
+placeIslands(rollLayout(7));
 
 const slot = (id: ItemId, quantity = 1) => ({ id, quantity });
 const solar = (power: number): Building => ({ ...nearby("solar"), power });
