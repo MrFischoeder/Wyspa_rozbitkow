@@ -69,15 +69,15 @@ export function createMateView(): MateView {
         const facing = want.work ? Math.atan2(want.work.x - one.at.x, want.work.z - one.at.z) : gap > 0.05 ? Math.atan2(dx, dz) : null;
         if (facing !== null) { const turn = facing - group.rotation.y; group.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 10); }
         const asleep = want.away === true;
-        if (one.asleep !== asleep) { one.asleep = asleep; group.rotation.order = "YXZ"; group.rotation.x = asleep ? -Math.PI / 2 : 0; if (!asleep) body.dryOff(); }
+        if (one.asleep !== asleep) { one.asleep = asleep; group.rotation.order = "YXZ"; group.rotation.z = asleep ? Math.PI / 2 : 0; if (!asleep) body.dryOff(); }
         if (one.busy && !want.work) body.relax();
         one.busy = want.work !== undefined;
         one.since += dt;
         group.position.set(one.at.x, one.y, one.at.z);
         if (asleep) {
-          group.position.x += Math.sin(group.rotation.y) * 0.85;
-          group.position.z += Math.cos(group.rotation.y) * 0.85;
-          group.position.y += 0.3;
+          group.position.x += Math.cos(group.rotation.y) * 0.95;
+          group.position.z -= Math.sin(group.rotation.y) * 0.95;
+          group.position.y += 0.24;
           body.lie(still ? 0 : now);
         } else if (want.work) {
           body.pose(null);
