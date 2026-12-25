@@ -89,7 +89,9 @@ export function sufferBite(state: GameState, kind: CreatureId): TurnResult {
   const { threat } = creatures[kind];
   return takeTurn(state, { underwater: true }, (turn) => {
     if (!threat) return "alreadyGathered";
-    const { hand } = turn.state, strength = randomInt(turn, threat.minDamage, threat.maxDamage);
-    damage(turn, Math.max(1, Math.round(strength * (hand ? armor(hand) : 1))), kind);
+    const { hand, offhand } = turn.state, block = offhand && items[offhand].block, strength = randomInt(turn, threat.minDamage, threat.maxDamage);
+    damage(turn, Math.max(1, Math.round(strength * (hand ? armor(hand) : 1) * (block ?? 1))), kind);
+    // Tarcza zatrzymuje część ciosu i powoli się niszczy.
+    if (offhand && block) useTool(turn, offhand, items[offhand].wear?.hit ?? 0);
   });
 }

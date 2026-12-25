@@ -65,7 +65,7 @@ export interface World {
 
 export interface FieldView {
   /** Co gracz trzyma w ręce i czy to teraz świeci. */
-  setHand(id: ItemId | null, lit: boolean): void;
+  setHand(id: ItemId | null, left: ItemId | null, lit: boolean): void;
   /** Pancerz widoczny na postaci. */
   setArmour(body: ItemId | null, head: ItemId | null, feet: ItemId | null): void;
   /** Dokłada rzeczy z kolejnego heksu i chowa te już zebrane. */
@@ -476,12 +476,12 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     },
     setBackpack: (on) => castaway.carry(on),
     setArmour: (body, head, feet) => castaway.dress(body, head, feet),
-    setHand(id, lit) {
-      const now = `${id}${lit}`;
+    setHand(id, left, lit) {
+      const now = `${id} ${left} ${lit}`;
       if (now === inHand) return;
       inHand = now;
-      carried = lit && (id === "torch" || id === "flashlight") ? id : null;
-      castaway.hold(id, lit);
+      carried = lit && (left === "torch" || left === "flashlight") ? left : null;
+      castaway.hold(id, left, lit);
     },
     setCamp(state, blocks, ashore) {
       const land = field.place !== "dive";

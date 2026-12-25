@@ -23,8 +23,8 @@ describe("pływanie z plaży", () => {
     expect(land.heightAt(p.x, p.z)).toBeGreaterThan(0);
   });
   it("woda gasi pochodnię, ale zapasowe zostają", () => {
-    const lit = game({ minute: CLOCK.dusk + 30, hand: "torch", light: LIGHT.torch, inventory: [{ id: "torch", quantity: 2 }] }), wet = enterWater(lit, true);
-    expect(wet.state).toMatchObject({ swimming: true, light: 0, hand: "torch", inventory: [{ id: "torch", quantity: 2 }] });
+    const lit = game({ minute: CLOCK.dusk + 30, offhand: "torch", light: LIGHT.torch, inventory: [{ id: "torch", quantity: 2 }] }), wet = enterWater(lit, true);
+    expect(wet.state).toMatchObject({ swimming: true, light: 0, offhand: "torch", inventory: [{ id: "torch", quantity: 2 }] });
     expect(eventsOf(wet, "torchSoaked")).toHaveLength(1);
     // W wodzie nowa się nie zapali, a na brzegu tak, gdy jest od czego.
     const swum = paddle(wet.state, 5, true).state;

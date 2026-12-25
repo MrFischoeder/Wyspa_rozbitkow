@@ -38,6 +38,8 @@ export interface Skin {
   chest: Group; head: Group; feet: readonly Group[];
   /** Trzymana rzecz w układzie, w którym chwyt to [0, -0.64, 0], trzonek to +z, a ostrze -y. */
   tool: Group;
+  /** To samo dla lewej ręki: światło albo tarcza. */
+  other: Group;
   show(on: boolean): void;
   /** Zdejmuje model, bo gracz wybrał inną postać. */
   drop(): void;
@@ -149,16 +151,17 @@ export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: n
     root.updateMatrixWorld(true);
     return sum;
   });
-  const sways = new Vector3(), tool = new Group(), toolTurn = new Quaternion(), GRIP = new Vector3(0, -0.64, 0), PALM = build.palm, DEEP = 0.012;
-  let armed = false, going01 = 0, clock = 0;
+  const sways = new Vector3(), tool = new Group(), other = new Group(), toolTurn = new Quaternion(), GRIP = new Vector3(0, -0.64, 0), PALM = build.palm, DEEP = 0.012;
+  const otherTurn = new Quaternion();
+  let armed = false, paired = false, going01 = 0, clock = 0;
 
   let pace = 0, before: number | null = null;
   group.add(root);
-  group.add(tool);
+  group.add(tool, other);
   return {
-    chest: onChest, head: onHead, feet: onFeet, tool,
+    chest: onChest, head: onHead, feet: onFeet, tool, other,
     show(on) { root.visible = on; },
-    drop() { group.remove(root, tool); },
+    drop() { group.remove(root, tool, other); },
     follow({ stride, crouched, afloat, swinging, move: ask, legs: paddling, still }, dt) {
       if (!root.visible) return;
       root.getWorldQuaternion(rootTurn);
@@ -214,6 +217,15 @@ export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: n
           face(shins[i]!, shin.multiply(bind.get(shins[i]!)!.facing));
           face(soles[i]!, (afloat ? about(swing + knee + 0.9) : new Quaternion()).multiply(bind.get(soles[i]!)!.facing));
         }
+        if (i === 1 && move?.left) {
+          // Lewa ręka trzyma swoje niezależnie od tego, co robi prawa. Jej miejsce idzie za klatką piersiową.
+          const { grip, shaft, sway } = move.left, tilt = facing(torso[2]!, new Quaternion()).multiply(bind.get(torso[2]!)!.facing.clone().invert());
+          const target = group.worldToLocal(chest.localToWorld(new Vector3(...grip))), from = spotOf(upper[1]!);
+          if (going && sway) target.addScaledVector(chest.worldToLocal(wrists[1]!.getWorldPosition(new Vector3())).sub(midway[0]![1]!.clone().lerp(midway[1]![1]!, hurry)), sway);
+          const fore = bendTo(armsOf[1]!, target.clone().addScaledVector(target.clone().sub(from).normalize(), -PALM), new Vector3(0.6, -0.8, -0.5));
+          turnHand(armsOf[1]!, fore, new Vector3(...shaft).normalize().applyQuaternion(tilt));
+          continue;
+        }
         const arm = arms[i]!, idle = swinging[i]!, main = move?.hand === i;
         if (move && (main ? move.grip : move.second ?? move.free)) {
           const shaft = move.shaft && heading(move.shaft), blade = move.face && heading(move.face), target = spot(main || move.second ? move.grip! : move.free!);
@@ -266,8 +278,18 @@ export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: n
         tool.position.copy(palm).addScaledVector(fingers, PALM).addScaledVector(inner, DEEP).sub(v1.copy(GRIP).add(v2.set(0, 0, move.choke ?? 0)).applyQuaternion(toolTurn));
       }
       armed = tool.visible;
+      other.visible = move?.left !== undefined;
+      if (move?.left) {
+        const tilt = facing(torso[2]!, new Quaternion()).multiply(bind.get(torso[2]!)!.facing.clone().invert()), way = (at: V3) => new Vector3(...at).normalize().applyQuaternion(tilt);
+        const z = way(move.left.shaft), x = new Vector3().crossVectors(way(move.left.face).negate(), z).normalize();
+        otherTurn.slerp(q3.setFromRotationMatrix(new Matrix4().makeBasis(x, new Vector3().crossVectors(z, x), z)), paired && dt > 0 ? 1 - Math.exp(-dt * 26) : 1);
+        const palm = spotOf(wrists[1]!), fingers = spotOf(bone("LeftHandMiddle4"), v2).sub(palm).normalize();
+        other.quaternion.copy(otherTurn);
+        other.position.copy(palm).addScaledVector(fingers, PALM).sub(v1.copy(GRIP).applyQuaternion(otherTurn));
+      }
+      paired = other.visible;
       for (const i of [0, 1]) {
-        const holds = move && (move.hand === i ? move.shaft ?? move.fist : move.second ?? move.fist), fist = holds ? 1 : move?.open || afloat ? 0.08 : 0.32;
+        const holds = (i === 1 && move?.left) || move && (move.hand === i ? move.shaft ?? move.fist : move.second ?? move.fist), fist = holds ? 1 : move?.open || afloat ? 0.08 : 0.32;
         hands[i] = hands[i]! + (fist - hands[i]!) * Math.min(1, dt * 14);
       }
       // Ręce figurki wracają na prawdziwe barki, a z nimi broń.

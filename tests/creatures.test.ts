@@ -70,7 +70,7 @@ describe("walka", () => {
   });
   it("w przeszukanych podziemiach i wrakach nic nowego się nie pojawia", () => {
     const skeleton = { id: 0, kind: "skeleton" as const };
-    let { state } = slay(game({ site: 0, light: 9999, hand: "torch" }), skeleton).result;
+    let { state } = slay(game({ site: 0, light: 9999, offhand: "torch" }), skeleton).result;
     for (let day = 0; day < 40; day++) state = wait({ ...state, minute: 300, health: 100, hunger: 100, thirst: 100, stamina: 100 }, 120).state;
     expect(slainAt(state, insideKey(0), () => "skeleton")).toEqual([0]);
     const loot: NodeKind[] = [...hulks.flatMap((hulk) => hulk.loot), ...cargo.flatMap((one) => [one.treasure, ...one.loot]), ...sites.flatMap(({ tunnel }) => tunnel?.loot ?? [])];
@@ -84,7 +84,7 @@ describe("walka", () => {
     expect(isEmptied(things, loot)).toBe(true);
   });
   it("we wnętrzu liczy się osobno, a numery nie mylą się z rzeczami", () => {
-    const inside = game({ site: 0, light: 100, hand: "torch" }), { state } = slay(inside, { id: 0, kind: "skeleton" }).result;
+    const inside = game({ site: 0, light: 100, offhand: "torch" }), { state } = slay(inside, { id: 0, kind: "skeleton" }).result;
     expect(Object.keys(state.hunted)).not.toContain("0");
     expect(state.gathered).toEqual({});
     expect(rejection(gather(state, { id: 0, kind: "stone" }))).toBeUndefined();

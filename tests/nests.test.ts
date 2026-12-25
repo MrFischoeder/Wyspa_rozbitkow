@@ -23,7 +23,7 @@ it("w każdym podziemiu jest jedno gniazdo, z dala od wejścia, a przy nim jego 
   });
 });
 it("wskazówka z gniazda zostaje w tych podziemiach i nie zajmuje miejsca w plecaku", () => {
-  const { state, events } = gather(game({ zone: 10, site: 1, light: 60, hand: "torch", inventory: [] }), { id: 30, kind: "nest" });
+  const { state, events } = gather(game({ zone: 10, site: 1, light: 60, offhand: "torch", inventory: [] }), { id: 30, kind: "nest" });
   expect(events).toContainEqual({ type: "hintFound" });
   expect([hasHint(state), hasHint({ ...state, site: 9 }), state.inventory.length]).toEqual([true, false, 0]);
   expect(state.gathered[insideKey(1)]).toContain(30);

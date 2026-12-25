@@ -22,7 +22,7 @@ describe("wchodzenie i światło", () => {
     expect(result.state).toMatchObject({ zone: 0, site: 0, light: LIGHT.torch, inventory: torches(1), minute: 360 });
     expect(result.events).toEqual([{ type: "siteEntered", site: 0 }, { type: "torchLit", left: 1, source: "matches" }]);
     const cold = enterSite(game({ inventory: torches(2) }), 0);
-    expect(cold.state).toMatchObject({ hand: "torch", light: 0, inventory: torches(2) });
+    expect(cold.state).toMatchObject({ offhand: "torch", light: 0, inventory: torches(2) });
     expect(cold.events).toContainEqual({ type: "torchCold" });
     expect(rejection(enterSite(game(), 1))).toBe("notHere");
     expect(rejection(enterSite(game(), 99))).toBe("notHere");
@@ -38,28 +38,28 @@ describe("wchodzenie i światło", () => {
   it("pochodnia pali się tylko w środku, a po niej od razu następna", () => {
     const outside = walk(game({ light: 40, inventory: torches(1) }), 30).state;
     expect(outside).toMatchObject({ light: 40, inventory: torches(1) });
-    const next = walk(game({ hand: "torch", site: 0, light: 10, inventory: torches(1) }), 15);
+    const next = walk(game({ offhand: "torch", site: 0, light: 10, inventory: torches(1) }), 15);
     expect(next.state).toMatchObject({ light: LIGHT.torch - 5, inventory: [] });
     expect(eventsOf(next, "torchLit")).toEqual([{ type: "torchLit", left: 0 }]);
-    expect(eventsOf(walk(game({ hand: "torch", site: 0, light: LIGHT.low + 2, inventory: [] }), 5), "lightLow")).toEqual([{ type: "lightLow", minutes: LIGHT.low - 3 }]);
-    const out = walk(game({ hand: "torch", site: 0, light: 3, inventory: [] }), 5);
+    expect(eventsOf(walk(game({ offhand: "torch", site: 0, light: LIGHT.low + 2, inventory: [] }), 5), "lightLow")).toEqual([{ type: "lightLow", minutes: LIGHT.low - 3 }]);
+    const out = walk(game({ offhand: "torch", site: 0, light: 3, inventory: [] }), 5);
     expect(out.state.light).toBe(0);
     expect(eventsOf(out, "lightOut")).toHaveLength(1);
   });
   const lamp = (batteries = 0) => [{ id: "flashlight" as const, quantity: 1 }, ...(batteries ? [{ id: "battery" as const, quantity: batteries }] : [])];
   it("latarka oszczędza pochodnie, a baterię zużywa tylko w ciemności", () => {
-    const state = walk(game({ hand: "flashlight", site: 0, light: 20, charge: 100, inventory: [...lamp(), ...torches(1)] }), 60).state;
+    const state = walk(game({ offhand: "flashlight", site: 0, light: 20, charge: 100, inventory: [...lamp(), ...torches(1)] }), 60).state;
     expect(state).toMatchObject({ light: 20, charge: 40 });
     expect(hasLight(state)).toBe(true);
-    expect(walk(game({ hand: "flashlight", charge: 100, inventory: lamp() }), 60).state.charge).toBe(100);
+    expect(walk(game({ offhand: "flashlight", charge: 100, inventory: lamp() }), 60).state.charge).toBe(100);
     expect(LIGHT.battery).toBeGreaterThanOrEqual(LIGHT.torch * 3);
   });
   it("nowa bateria wchodzi sama, a bez niej latarka gaśnie", () => {
-    const next = walk(game({ hand: "flashlight", site: 0, charge: 10, inventory: lamp(1) }), 15);
+    const next = walk(game({ offhand: "flashlight", site: 0, charge: 10, inventory: lamp(1) }), 15);
     expect(next.state).toMatchObject({ charge: LIGHT.battery - 5, inventory: lamp() });
     expect(eventsOf(next, "batteryLoaded")).toEqual([{ type: "batteryLoaded", left: 0 }]);
-    expect(eventsOf(walk(game({ hand: "flashlight", site: 0, charge: LIGHT.low + 2, inventory: lamp() }), 5), "lightLow")).toHaveLength(1);
-    const dead = walk(game({ hand: "flashlight", site: 0, charge: 3, inventory: lamp() }), 5);
+    expect(eventsOf(walk(game({ offhand: "flashlight", site: 0, charge: LIGHT.low + 2, inventory: lamp() }), 5), "lightLow")).toHaveLength(1);
+    const dead = walk(game({ offhand: "flashlight", site: 0, charge: 3, inventory: lamp() }), 5);
     expect(hasLight(dead.state)).toBe(false);
     expect(eventsOf(dead, "flashlightDead")).toHaveLength(1);
     expect(eventsOf(walk(dead.state, 5), "flashlightDead")).toHaveLength(0);
@@ -68,21 +68,21 @@ describe("wchodzenie i światło", () => {
     expect(hold(game({ site: 0, inventory: lamp(1) }), "flashlight").state).toMatchObject({ charge: LIGHT.battery, inventory: lamp() });
   });
   it("znaleziona latarka ma baterię, a do ciemnego wnętrza gracz bierze to, co świeci", () => {
-    expect(gather(game({ hand: "torch", zone: 14, site: 3, light: 60, inventory: torches(1) }), { id: 1, kind: "locker" }).state.charge).toBe(LIGHT.battery);
-    expect(enterSite(game({ inventory: [...lamp(), ...torches(1)] }), 0).state.hand).toBe("torch");
-    expect(enterSite(game({ charge: 5, inventory: [...lamp(), ...torches(1)] }), 0).state.hand).toBe("flashlight");
+    expect(gather(game({ offhand: "torch", zone: 14, site: 3, light: 60, inventory: torches(1) }), { id: 1, kind: "locker" }).state.charge).toBe(LIGHT.battery);
+    expect(enterSite(game({ inventory: [...lamp(), ...torches(1)] }), 0).state.offhand).toBe("torch");
+    expect(enterSite(game({ charge: 5, inventory: [...lamp(), ...torches(1)] }), 0).state.offhand).toBe("flashlight");
   });
   it("po ciemku łatwo się potknąć, a ze światłem nie", () => {
     const falls = seeds(1000).map((rng) => eventsOf(walk(game({ site: 0, rng, inventory: [] }), 1), "damaged")).flat();
     expect(falls.length / 1000).toBeGreaterThan((DARK.chance - 4) / 100);
     expect(falls.length / 1000).toBeLessThan((DARK.chance + 4) / 100);
     expect(falls.every((f) => f.cause === "dark" && f.amount >= DARK.minDamage && f.amount <= DARK.maxDamage)).toBe(true);
-    for (const rng of seeds(50)) expect(walk(game({ hand: "torch", site: 0, light: 60, rng }), 1).state.health).toBe(100);
+    for (const rng of seeds(50)) expect(walk(game({ offhand: "torch", site: 0, light: 60, rng }), 1).state.health).toBe(100);
   });
 });
 
 describe("życie we wnętrzu", () => {
-  const inside = game({ hand: "torch", zone: 1, site: 1, light: 60, inventory: [{ id: "wood", quantity: 30 }, { id: "leaf", quantity: 20 }, { id: "rope", quantity: 5 }, { id: "stone", quantity: 5 }] });
+  const inside = game({ offhand: "torch", zone: 1, site: 1, light: 60, inventory: [{ id: "wood", quantity: 30 }, { id: "leaf", quantity: 20 }, { id: "rope", quantity: 5 }, { id: "stone", quantity: 5 }] });
   it("rzeczy z wnętrza nie mylą się z rzeczami na heksie", () => {
     const state = gather(inside, { id: 4, kind: "altar" }).state;
     expect(state.gathered).toEqual({ 101: [4] });
@@ -93,7 +93,7 @@ describe("życie we wnętrzu", () => {
     expect(rejection(craft(inside, "shelter"))).toBe("insideSite");
     expect(rejection(enterZone(inside, 0))).toBe("insideSite");
     expect(rejection(drink(inside))).toBe("noFreshWater");
-    expect(rejection(placeRaft(game({ hand: "torch", site: 0, light: 9, inventory: [{ id: "axe", quantity: 1 }] }), raftTemplates.small.plan))).toBe("notOnBeach");
+    expect(rejection(placeRaft(game({ offhand: "torch", site: 0, light: 9, inventory: [{ id: "axe", quantity: 1 }] }), raftTemplates.small.plan))).toBe("notOnBeach");
   });
   it("obóz z heksu nie chroni w środku, za to burza nie sięga", () => {
     const camp = [nearby("shelter"), nearby("campfire")];

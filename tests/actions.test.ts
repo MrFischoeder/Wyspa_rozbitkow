@@ -85,7 +85,7 @@ describe("zegar, głód i stamina", () => {
     expect(jobSeconds(500)).toBe(15);
     expect(jobSeconds(gatherNodes.stone.work)).toBeLessThan(1);
     // Praca w nocy sama nie ściąga zwierząt ani nie wypala pochodni.
-    const night = gather(game({ zone: 1, minute: 1300, hand: "torch", light: 20, inventory: tools }), { id: 1, kind: "tree" });
+    const night = gather(game({ zone: 1, minute: 1300, offhand: "torch", light: 20, inventory: tools }), { id: 1, kind: "tree" });
     expect([night.state.light, eventsOf(night, "attacked").length]).toEqual([20, 0]);
   });
   it("bez staminy można chodzić, zbierać i łowić, ale nie rąbać", () => {

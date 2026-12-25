@@ -56,7 +56,7 @@ it("w każdym świecie fort ma obie bramy i oba klucze we właściwych częścia
 });
 
 describe("klucz i zamek", () => {
-  const inside = game({ zone: 12, site: 4, light: 60, hand: "torch", inventory: [] });
+  const inside = game({ zone: 12, site: 4, light: 60, offhand: "torch", inventory: [] });
   it("bez klucza brama się nie otworzy, a od środka wystarczy rygiel", () => {
     expect(unlock(inside, 0, false).events).toEqual([{ type: "actionRejected", reason: "needsKey" }]);
     expect(isUnlocked(unlock(inside, 0, true).state, 0)).toBe(true);

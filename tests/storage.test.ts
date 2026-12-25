@@ -219,6 +219,6 @@ describe("znalezione skrzynie", () => {
     expect(rejection(dismantleStore(game({ stores: [box([], { kind: "oldChest" })] }), 0))).toBe("farFromStore");
   });
   it("w podziemiach łup trafia do plecaka jak dawniej", () => {
-    expect(gather(game({ site: 1, hand: "torch", light: 60, inventory: [slot("torch", 1)] }), { id: 5, kind: "crate", at }).state.stores).toEqual([]);
+    expect(gather(game({ site: 1, offhand: "torch", light: 60, inventory: [slot("torch", 1)] }), { id: 5, kind: "crate", at }).state.stores).toEqual([]);
   });
 });

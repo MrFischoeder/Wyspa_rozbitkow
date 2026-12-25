@@ -99,19 +99,19 @@ describe("noc jest grywalna", () => {
   it("pochodnia w ręce świeci nocą, a schowana się nie pali", () => {
     const torch = [{ id: "matches" as const, quantity: 1 }, { id: "torch" as const, quantity: 2 }];
     // W dzień można ją trzymać, ale się nie zapala.
-    expect(hold(morning({ inventory: torch }), "torch").state).toMatchObject({ hand: "torch", light: 0, inventory: torch });
+    expect(hold(morning({ inventory: torch }), "torch").state).toMatchObject({ offhand: "torch", light: 0, inventory: torch });
     expect(rejection(hold(game({ inventory: [] }), "torch"))).toBe("missingItem");
     expect(rejection(hold(game({ inventory: [{ id: "wood", quantity: 1 }] }), "wood"))).toBe("cantHold");
     const lit = hold(game({ inventory: torch }), "torch");
-    expect(lit.state).toMatchObject({ hand: "torch", light: LIGHT.torch, inventory: [{ id: "torch", quantity: 1 }] });
+    expect(lit.state).toMatchObject({ offhand: "torch", light: LIGHT.torch, inventory: [{ id: "torch", quantity: 1 }] });
     expect(hasLight(lit.state)).toBe(true);
-    const burnt = wait(lit.state, 30).state, away = hold(burnt, null).state;
+    const burnt = wait(lit.state, 30).state, away = hold(burnt, null, "left").state;
     expect(burnt.light).toBe(LIGHT.torch - 30);
     expect(hasLight(away)).toBe(false);
     expect(wait(away, 30).state.light).toBe(LIGHT.torch - 30);
     // Po wypaleniu zapala się następna, a po ostatniej ręka jest pusta.
     const second = wait(burnt, LIGHT.torch - 30);
-    expect(second.state).toMatchObject({ hand: "torch", light: LIGHT.torch, inventory: [] });
+    expect(second.state).toMatchObject({ offhand: "torch", light: LIGHT.torch, inventory: [] });
     const out = wait(second.state, LIGHT.torch);
     expect(out.state).toMatchObject({ hand: null, light: 0 });
     expect(eventsOf(out, "lightOut")).toHaveLength(1);
@@ -213,7 +213,7 @@ describe("ataki na czuwającego", () => {
     for (const step of [1, 5, 60]) expect(Math.abs(awake({}, step) - expected(chance))).toBeLessThan(7);
   });
   it("światło w ręce pomaga, a pełny obóz chroni całkowicie", () => {
-    expect(Math.abs(awake({ hand: "flashlight", charge: 600, inventory: [{ id: "flashlight", quantity: 1 }] }) - expected(animals.panther.chance * PROTECTION.lightChance))).toBeLessThan(7);
+    expect(Math.abs(awake({ offhand: "flashlight", charge: 600, inventory: [{ id: "flashlight", quantity: 1 }] }) - expected(animals.panther.chance * PROTECTION.lightChance))).toBeLessThan(7);
     // Latarka w plecaku nie pomaga.
     expect(Math.abs(awake({ inventory: [{ id: "flashlight", quantity: 1 }] }) - expected(animals.panther.chance))).toBeLessThan(7);
     // Samo ognisko z patyków zgasłoby przed świtem, a w kamieniach pali się całą noc.

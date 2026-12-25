@@ -5,6 +5,7 @@ import { items, type ItemId } from "./data/items";
 import { shooterFor, shooters, SHOOTING, upgraded, type Shooter } from "./data/ranged";
 import { waters } from "./data/liquids";
 import { placeKey, type Dropped, type GameState } from "./state";
+import { inHand, setHand, sideOf } from "./hands";
 import { addItem, bagRoom, countItem, put, removeItem, takeTurn, useTool, waterRoom, type TurnResult } from "./turn";
 
 // Strzelanie i rzucanie. Lot pocisku liczy świat, a tu jest to, co ubywa, trafia i zostaje na ziemi.
@@ -14,9 +15,11 @@ export function onBigRaft(state: GameState): boolean {
   const raft = state.sailing === null || state.dive ? undefined : state.boats[state.sailing];
   return raft !== undefined && walkable(raft);
 }
+/** Czym gracz strzela albo rzuca: tym, co ma w prawej ręce, a gdy jest pusta, to pochodnią z lewej. */
+export const throwerOf = (state: GameState): ItemId | null => state.hand ?? (state.offhand === "torch" ? "torch" : null);
 /** Broń w ręce, z której da się teraz strzelić albo którą da się rzucić. */
 export function readyShooter(state: GameState): Shooter | null {
-  const shooter = state.hand && shooters[state.hand];
+  const by = throwerOf(state), shooter = by && shooters[by];
   if (!shooter || state.carrying || (state.sailing !== null && !state.dive && !onBigRaft(state)) || ((state.dive || state.swimming) && !shooter.water)) return null;
   if (shooter.best && countItem(state, shooter.best.ammo) > 0) return upgraded(shooter);
   return (shooter.fire ? state.light > 0 : countItem(state, shooter.ammo) > 0) ? shooter : null;
@@ -33,9 +36,8 @@ export const pullOf = (draw: number) => SHOOTING.weak + (1 - SHOOTING.weak) * Ma
 
 /** Strzał albo rzut. Zdarzenie `shot` mówi, co poleciało. */
 export function shoot(state: GameState): TurnResult {
-  const shooter = state.hand ? shooters[state.hand] : undefined;
+  const hand = throwerOf(state), shooter = hand ? shooters[hand] : undefined;
   return takeTurn(state, { work: 1, stamina: shooter?.stamina ?? 0, underwater: shooter?.water ?? false }, (turn) => {
-    const { hand } = state;
     if (!shooter || !hand) return "cantHold";
     if (state.carrying) return "handsFull";
     if (state.sailing !== null && !state.dive && !onBigRaft(state)) return "atSea";
@@ -150,10 +152,12 @@ export function pickUp(state: GameState, index: number): TurnResult {
     if (items[one.itemId].heavy) {
       turn.state.dropped.splice(index, 1);
       turn.state.carrying = one.itemId;
-      turn.state.hand = null;
+      turn.state.hand = turn.state.offhand = null;
       return void turn.events.push({ type: "shouldered", itemId: one.itemId });
     }
-    const all = handful(state, index), wet = waters.includes(one.itemId), room = Math.min(bagRoom(state, one.itemId), wet ? waterRoom(state) : Infinity);
+    const all = handful(state, index), wet = waters.includes(one.itemId), side = sideOf(one.itemId);
+    // Rzucona broń wraca do pustej ręki, więc nie potrzebuje miejsca w plecaku.
+    const back = one.quantity === undefined && shooters[one.itemId] !== undefined && !inHand(state, side), room = Math.max(back ? 1 : 0, Math.min(bagRoom(state, one.itemId), wet ? waterRoom(state) : Infinity));
     if (room < 1) return wet && waterRoom(state) < 1 ? "needsVessel" : "inventoryFull";
     let taken = 0;
     const left = new Map<number, number>();
@@ -162,7 +166,7 @@ export function pickUp(state: GameState, index: number): TurnResult {
     else put(turn.state.inventory, one.itemId, taken);
     // Czego gracz nie uniesie, to dalej leży.
     turn.state.dropped = turn.state.dropped.flatMap((o, i) => { const rest = left.get(i); return rest === undefined ? [o] : rest > 0 ? [{ ...o, quantity: rest }] : []; });
-    if (one.quantity === undefined && !turn.state.hand && shooters[one.itemId]) turn.state.hand = one.itemId;
+    if (back) setHand(turn.state, side, one.itemId);
     turn.events.push({ type: "itemFound", itemId: one.itemId, quantity: taken });
   });
 }

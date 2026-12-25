@@ -15,7 +15,7 @@ import { eventsOf, game, memoryStore, rejection } from "./helpers";
 import { worldOf } from "./world";
 
 const slot = (id: ItemId, quantity = 1) => ({ id, quantity });
-const holding = (bag: ReturnType<typeof slot>[], more: Partial<GameState> = {}) => game({ hand: "torch", inventory: [slot("torch", 2), ...bag], ...more });
+const holding = (bag: ReturnType<typeof slot>[], more: Partial<GameState> = {}) => game({ offhand: "torch", inventory: [slot("torch", 2), ...bag], ...more });
 
 describe("rozpalanie ognia", () => {
   it("pochodnię zapala każde źródło ognia, a zużywa się tylko ono", () => {

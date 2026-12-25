@@ -1,3 +1,6 @@
+import { countIn, packed } from "../game/effects";
+import { isHeld, sideOf, type Side } from "../game/hands";
+import { drawPalms, gripLabel } from "./palms";
 import { captives, trades, type Trade } from "../game/data/captives";
 import { CREW, orders, type Idle, type Order } from "../game/data/crew";
 import { foodIn, granaryOf, present, roofs, bedOf, bedsUnderRoof, freeBeds } from "../game/crew";
@@ -123,7 +126,7 @@ export interface PanelActions {
   takeOff(slot: ArmourSlot): void;
   mend(index: number): void;
   /** Bierze broń albo światło do ręki. Null opróżnia rękę. */
-  hold(id: ItemId | null): void;
+  hold(id: ItemId | null, side?: Side): void;
   /** Przekładanie rzeczy między graczem a pojemnikiem obok. */
   putAway(ref: ContainerRef, id: ItemId, quantity: number): void;
   takeOut(ref: ContainerRef, id: ItemId, quantity: number): void;
@@ -399,10 +402,10 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   const drawPicked = (s: GameState) => {
     const id = taken, lit = id === "torch" && s.light > 0;
     if (!id || !(s.inventory.some((one) => one.id === id) || lit)) return;
-    const card = make("div", "picked"), { name, icon, restores, stack, purpose, spoils, guard, hold } = items[id];
+    const card = make("div", "picked"), { name, icon, restores, stack, purpose, spoils, guard, hold, block } = items[id];
     const gains = restores ? [restores.hunger && `sytość +${restores.hunger}`, restores.thirst && `napojenie +${restores.thirst}`, restores.health && `zdrowie +${restores.health}`].filter(Boolean).join(", ") + (spoils ? ". Zepsuje się w nocy." : "") + (purpose ? `. ${purpose}` : "") : guard ? `Rany mniejsze o ${guard.blocks}%.` : purpose ?? "";
-    const held = s.hand === id, weapon = held && typeof hold === "number" && hold < 1 ? `Zwierzęta ranią cię słabiej o ${Math.round((1 - hold) * 100)}%.` : held && hold === "light" ? "Świeci w ciemności i odstrasza zwierzęta." : "";
-    const grip = canHold(s, id) && !held ? [button(`grip-${id}`, "Weź do ręki", () => actions.hold(id))] : [];
+    const held = isHeld(s, id), weapon = held && typeof hold === "number" && hold < 1 ? `Zwierzęta ranią cię słabiej o ${Math.round((1 - hold) * 100)}%.` : held && hold === "light" ? "Świeci w ciemności i odstrasza zwierzęta." : held && block ? `Zatrzymuje ${Math.round((1 - block) * 100)}% każdego ciosu.` : "";
+    const grip = canHold(s, id) && !held ? [button(`grip-${id}`, gripLabel(id), () => actions.hold(id))] : [];
     s.inventory.forEach((slot, index) => {
       if (slot.id !== id) return;
       const { quantity, wear = 0 } = slot, mending = wearsOut(id) && worthMending(slot) ? mendNeeds(slot) : null, side = grip.splice(0);
@@ -516,35 +519,31 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       body.append(make("p", "lead", "Ile przenieść jednym dotknięciem:"), make("div", "boxes portions", ...portions.map(([key, label]) => pick(`portion-${key}`, label, `Przenoś: ${label}`, portion === key, () => { portion = key; }))));
       body.append(make("h3", "", other ? `${other.icon} ${other.name} ${fullness(other).join("/")}` : `🎒 Plecak ${bagUsed(s)}/${bagSlots(s)}`));
       if (others.length) body.append(make("div", "boxes", pick("upper-bag", "🎒 Plecak", "Z plecaka", !other, () => { upper = "bag"; }), ...others.map((one) => pick(`upper-${refKey(one.ref)}`, `${one.icon} ${fullness(one).join("/")}`, `Z pojemnika: ${one.name}`, one === other, () => { upper = refKey(one.ref); }))));
-      const list = other ? other.items : s.inventory;
+      const list = other ? other.items : packed(s);
       body.append(list.length ? tiles("in", list, (id, quantity) => (other ? actions.moveBetween(other.ref, box.ref, id, quantity) : actions.putAway(box.ref, id, quantity))) : make("p", "lead", other ? "Pusto." : "Nic nie masz przy sobie."));
       body.append(make("p", "swap", "⇅ Dotknij rzeczy, żeby ją przenieść"));
       if (boxes.length > 1) body.append(boxChips(boxes, box));
       return void drawBox(s, box, other?.ref);
     }
-    const isGear = (id: ItemId) => canHold(s, id) && (items[id].category === "tool" || (items[id].strike ?? 0) > 9), gear = (Object.keys(items) as ItemId[]).filter(isGear);
     // Ręce mają osobne okienko: co teraz trzymają i co można do nich wziąć.
     const arms = actions.inArms(), both = arms ? stores[arms.kind] : s.carrying ? items[s.carrying] : null, beside = both ? null : actions.boxNear(), grip = make("div", "grip");
     grip.append(make("h3", "", "✋ W rękach"));
     if (both) grip.append(row(both.icon, both.name, arms ? "Obie ręce są zajęte. Do środka możesz sięgać jak zwykle." : "Obie ręce są zajęte.", [], [button("set-down", "Połóż", () => actions.setDown())]));
-    else if (s.hand) grip.append(row(items[s.hand].icon, items[s.hand].name, "", [], [button("hold-none", "Schowaj", () => actions.hold(null))]));
-    else grip.append(make("p", "lead", "Ręce są puste."));
+    else grip.append(drawPalms(s, { button, picked: taken, hold: (id, side) => { taken = null; actions.hold(id, side); draw(); }, pick: (id) => { taken = taken === id ? null : id; draw(); } }));
     if (beside) { const go = button("lift", `${stores[beside.kind].icon} Weź w ręce: ${stores[beside.kind].name.toLowerCase()}`, () => actions.lift()); go.classList.add("wide"); grip.append(go); }
     body.append(grip);
-    if (gear.length && !both) grip.append(make("p", "lead", "Dotknij, żeby wziąć do ręki."), make("div", "tiles hands", ...gear.map((id) => {
-      const tile = tileOf(`hold-${id}`, id, countItem(s, id), `Weź do ręki: ${items[id].name}`, () => { taken = id; if (s.hand === id) draw(); else actions.hold(id); });
-      tile.setAttribute("aria-pressed", String(s.hand === id));
-      return tile;
-    })));
     body.append(make("h3", "", `🎒 Plecak ${bagUsed(s)}/${bagSlots(s)}`));
-    const order = ["food", "tool", "material"], rest = [...new Set(s.inventory.map(({ id }) => id))].filter((id) => !gear.includes(id)).sort((a, b) => order.indexOf(items[a].category) - order.indexOf(items[b].category));
-    if (rest.length) body.append(make("p", "lead", "Dotknij, żeby użyć albo wyrzucić."), make("div", "tiles picks", ...rest.map((id) => {
-      const tile = tileOf(`pick-${id}`, id, countItem(s, id), `${items[id].name}, sztuk: ${countItem(s, id)}`, () => { taken = taken === id ? null : id; draw(); });
+    // Wszystko leży razem, a to, co da się wziąć do ręki, jest pierwsze i ma znaczek ręki. Rzecz z ręki znika stąd i zwalnia miejsce.
+    const inBag = packed(s), order = ["food", "tool", "material"], rank = (id: ItemId) => (canHold(s, id) && (items[id].category === "tool" || (items[id].strike ?? 0) > 9) ? -1 : order.indexOf(items[id].category));
+    // Zapalonej, a schowanej pochodni nie ma już na liście rzeczy.
+    const rest = [...new Set([...inBag.map(({ id }) => id), ...(s.light > 0 && s.offhand !== "torch" ? ["torch" as const] : [])])].sort((a, b) => rank(a) - rank(b));
+    if (rest.length) body.append(make("p", "lead", "Dotknij rzeczy, a potem ręki, do której ma trafić."), make("div", "tiles picks", ...rest.map((id) => {
+      const count = countIn(inBag, id), tile = tileOf(`pick-${id}`, id, count, `${items[id].name}, sztuk: ${count}`, () => { taken = taken === id ? null : id; draw(); });
       tile.setAttribute("aria-pressed", String(taken === id));
-      if (s.hand === id) tile.classList.add("wanted");
+      if (items[id].hold !== undefined) tile.append(make("i", "side", sideOf(id) === "left" ? "L" : "P"));
       return tile;
     })));
-    if (!gear.length && !rest.length) body.append(make("p", "lead", "Nic nie masz przy sobie."));
+    if (!rest.length) body.append(make("p", "lead", "Plecak jest pusty."));
     const seeds = emptyBed(s) >= 0 ? s.inventory.flatMap(({ id }) => (isCrop(id) ? [button(`plant-${id}`, `🌱 Posadź: ${items[id].name.toLowerCase()}`, () => actions.plant(id))] : [])) : [];
     if (seeds.length) body.append(make("div", "ends", ...seeds));
     drawPicked(s);

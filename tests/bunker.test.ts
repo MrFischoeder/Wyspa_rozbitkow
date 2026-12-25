@@ -65,7 +65,7 @@ describe.each([7, 42].flatMap((seed) => { const land = createLand(seed); return 
 });
 
 describe("generator i właz", () => {
-  const inside = (more = {}) => game({ zone: 14, site: 3, light: 60, hand: "torch", ...more });
+  const inside = (more = {}) => game({ zone: 14, site: 3, light: 60, offhand: "torch", ...more });
   it("generator potrzebuje kanistra i światła, a potem pracuje dalej", () => {
     expect(startGenerator(inside({ inventory: [] })).events).toEqual([{ type: "actionRejected", reason: "noFuel" }]);
     expect(startGenerator(inside({ light: 0, hand: null, inventory: [{ id: "fuel", quantity: 1 }] })).events).toEqual([{ type: "actionRejected", reason: "tooDark" }]);

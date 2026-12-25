@@ -12,7 +12,7 @@ import { scatterField } from "../src/world/fieldItems";
 import { createInterior, furnish } from "../src/world/interior";
 import { eventsOf, game, memoryStore, rejection, seeds } from "./helpers";
 
-const lit = { hand: "flashlight", charge: 500, inventory: [{ id: "flashlight", quantity: 1 }] } satisfies Partial<GameState>;
+const lit = { offhand: "flashlight", charge: 500, inventory: [{ id: "flashlight", quantity: 1 }] } satisfies Partial<GameState>;
 const at = (site: number, changes: Partial<GameState> = {}) => game({ site, zone: sites[site]!.zone, ...lit, ...changes });
 
 describe("dziennik", () => {

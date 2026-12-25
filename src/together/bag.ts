@@ -11,6 +11,9 @@ import { atStation, hasTool } from "../game/turn";
 import { createGrid, heldIn, make, need, sketch } from "../ui/grid";
 import { madeBy, recipeName, useVerb } from "../ui/hud";
 import { isTogether } from "./isle";
+import { countIn, packed } from "../game/effects";
+import { inHand, isHeld } from "../game/hands";
+import { drawPalms, gripLabel } from "../ui/palms";
 import type { Wish } from "./protocol";
 
 // Plecak wspólnej wyspy: co gracz niesie, co może zrobić (na tej samej siatce co w zwykłej grze) i zaproszenie dla drugiej osoby. Przyciski tylko wysyłają życzenia.
@@ -30,14 +33,15 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
   const row = (icon: string, title: string, inside: Node[], side: Node[]) => make("div", "row", make("span", "icon", icon), make("div", "about", make("h4", "", title), ...inside), make("div", "side", ...side));
   const drawBag = (s: GameState) => {
     if (!s.inventory.length) body.append(make("p", "lead", "Plecak jest pusty. Zbieraj patyki, kamienie i liście."));
-    const seen = new Set<ItemId>();
-    for (const { id } of s.inventory) {
+    body.append(make("div", "grip", make("h3", "", "✋ W rękach"), drawPalms(s, { button, picked: null, hold: (id, side) => ask({ t: "hold", item: id ?? inHand(s, side)! }), pick: () => {} })));
+    const seen = new Set<ItemId>(), inBag = packed(s);
+    for (const { id } of inBag) {
       if (seen.has(id)) continue;
       seen.add(id);
-      const { icon, name, restores, hold } = items[id], many = s.inventory.filter((one) => one.id === id).reduce((sum, one) => sum + one.quantity, 0);
+      const { icon, name, restores, hold } = items[id], many = countIn(inBag, id);
       body.append(row(icon, many > 1 ? `${name} ×${many}` : name, waters.includes(id) ? [make("p", "", heldIn(s))] : [], [
         ...(restores ? [button(`eat-${id}`, useVerb(id), () => ask({ t: "eat", item: id }))] : []),
-        ...(hold ? [button(`hold-${id}`, s.hand === id ? "Schowaj" : "Do ręki", () => ask({ t: "hold", item: id }))] : []),
+        ...(hold && !isHeld(s, id) ? [button(`hold-${id}`, gripLabel(id), () => ask({ t: "hold", item: id }))] : []),
         ...(many > 1 ? [button(`drop-one-${id}`, "Połóż 1", () => ask({ t: "drop", item: id, amount: 1 }), true)] : []),
         button(`drop-${id}`, many > 1 ? "Połóż wszystko" : "Połóż", () => ask({ t: "drop", item: id, amount: many }), true),
       ]));
@@ -79,7 +83,7 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
   const draw = () => {
     if (panel.hidden || !state) return;
     // Stan przychodzi co sekundę, a przerysowanie zabrałoby przycisk spod palca.
-    const now = JSON.stringify([tab, tab === "isle" && isleTab().map((one) => one.textContent), state.inventory, state.hand, state.buildings.length, state.milestones.length, state.mastered.length, state.position && state.buildings.map((one) => Math.hypot(one.x - state!.position!.x, one.z - state!.position!.z) < 5)]);
+    const now = JSON.stringify([tab, tab === "isle" && isleTab().map((one) => one.textContent), state.inventory, state.hand, state.offhand, state.buildings.length, state.milestones.length, state.mastered.length, state.position && state.buildings.map((one) => Math.hypot(one.x - state!.position!.x, one.z - state!.position!.z) < 5)]);
     if (now === drawn) return;
     drawn = now;
     const top = body.scrollTop;

@@ -1,10 +1,10 @@
 import { DIVE, JOB, LIGHT, PER_HOUR, STAMINA, STARVING, type Effort } from "./data/balance";
-import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { ail } from "./ailments";
 import { burnHearths } from "./hearth";
 import { attackAwake, moveClock } from "./day";
-import { changeStat, countItem, damage, drain, isNight, removeItem, type Rejection, type TurnResult } from "./effects";
+import { dropLost } from "./hands";
+import { canGrip, changeStat, countItem, damage, drain, isNight, removeItem, type Rejection, type TurnResult } from "./effects";
 import { reachMilestones } from "./milestones";
 import type { GameState } from "./state";
 
@@ -41,20 +41,19 @@ export function takeTurn(state: GameState, { minutes = 0, work = 0, effort = "li
   const reason = action(turn);
   if (reason) return reject(reason);
   // Rzecz, której gracz już nie ma, znika też z ręki.
-  if (turn.state.hand && !canHold(turn.state, turn.state.hand)) turn.state.hand = null;
+  dropLost(turn.state);
   reachMilestones(turn);
   return turn;
 }
 
-/** Czy gracz ma tę rzecz i może ją trzymać. Zapalonej pochodni nie ma już w ekwipunku. */
-export const canHold = (state: GameState, id: ItemId) => items[id].hold !== undefined && (countItem(state, id) > 0 || (id === "torch" && state.light > 0));
+export const canHold = canGrip;
 
 /** Światło w ręce zużywa się tylko w ciemności: we wnętrzach i nocą na lądzie. Od gasnącej pochodni od razu zapala się następna, ale pierwszą trzeba czymś zapalić (`fire.ts`), a do latarki sama trafia nowa bateria. Latarka świeci też w wodzie. */
 export function burnLight(turn: TurnResult, minutes: number): void {
   const { state } = turn, before = state.light;
   if (state.site === null && (!isNight(state) || state.sailing !== null)) return;
-  if (state.hand === "flashlight") return drainBattery(turn, minutes);
-  if (state.hand !== "torch" || state.swimming) return;
+  if (state.offhand === "flashlight") return drainBattery(turn, minutes);
+  if (state.offhand !== "torch" || state.swimming) return;
   if (before <= 0) return;
   state.light -= minutes;
   while (state.light <= 0 && removeItem(turn, "torch", 1)) {

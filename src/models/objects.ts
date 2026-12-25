@@ -7,7 +7,7 @@ import { createLoad } from "./carcass";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { storeModels } from "./stores";
 import type { StoreKind } from "../game/data/stores";
-import { aimingWith, carrying, fishingWith, RELEASE, LUGGING, PUSHING, sleeping, SORE, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
+import { aimingWith, carrying, fishingWith, withLeft, RELEASE, LUGGING, PUSHING, sleeping, SORE, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
 import { createHatchet, createMallet, createNetBundle, createPick, createRod, ROD, createSaw, createSpade } from "./tools";
 import { meshy } from "./meshy";
 import type { LookId } from "../game/data/looks";
@@ -217,6 +217,8 @@ type Prop = Job | "fishingRod" | "castNet";
 const isWeapon = (id: string): id is Weapon => Object.hasOwn(weapons, id);
 
 export type LightSource = "torch" | "flashlight";
+/** Co nosi się w lewej ręce. */
+type LeftThing = LightSource | "woodShield";
 
 /** Co z ekwipunku nurka ma na sobie gracz. */
 export interface DivingGear { snorkel: boolean; tank: boolean; fins: boolean }
@@ -246,7 +248,7 @@ export interface Castaway {
   /** Cios trzymaną bronią albo pięścią, od 0 do 1. */
   strike(progress: number): void;
   /** Co postać trzyma: światło w lewej ręce albo broń w prawej. Zgaszona pochodnia nie ma płomienia. */
-  hold(id: string | null, lit: boolean): void;
+  hold(id: string | null, left: string | null, lit: boolean): void;
   /** Pancerz na tułowiu i głowie. Czego nie ma w modelach, tego nie widać. */
   dress(chest: string | null, cap: string | null, feet: string | null): void;
   /** Plecak na plecach: który z `packs`. */
@@ -348,16 +350,22 @@ export function createCastaway(): Castaway {
   const torch = new Group().add(mesh(meshy("torch", { at: [0, -0.66, -0.15], rotate: [Math.PI / 2, 0, 0], scale: 0.85 })), torchFire);
   const flashlight = new Group().add(mesh(part(new CylinderGeometry(0.06, 0.05, 0.36, 7), palette.armyDark, { at: [0, -0.72, 0], rotate: [0, 0, 0] })),
     new Mesh(part(new CylinderGeometry(0.075, 0.075, 0.05, 7), palette.flashlight, { at: [0, -0.92, 0] }), new MeshBasicMaterial({ vertexColors: true, fog: false })));
-  const lights = { torch, flashlight };
+  // Tarcza z trzech desek: środek przed dłonią, a przód w stronę -y.
+  const woodShield = new Group().add(mesh(merge([
+    ...[-1, 0, 1].map((i) => part(new BoxGeometry(0.2, 0.05, i ? 0.62 : 0.76), i ? palette.plank : palette.plankLight, { at: [i * 0.205, -0.76 + Math.abs(i) * 0.03, 0], rotate: [0, 0, i * -0.16] })),
+    ...[-0.2, 0.2].map((z) => part(new BoxGeometry(0.56, 0.035, 0.07), palette.trunkDark, { at: [0, -0.715, z] })),
+    part(new CylinderGeometry(0.075, 0.095, 0.05, 7), palette.iron, { at: [0, -0.805, 0], rotate: [Math.PI, 0, 0] }),
+  ])));
+  const lights = { torch, flashlight, woodShield };
   const cord = createString(mesh);
-  let held: LightSource | null = null, armed: { id: Weapon; mesh: Mesh } | null = null, wet = false;
+  let held: LeftThing | null = null, armed: { id: Weapon; mesh: Mesh } | null = null, wet = false;
   const showHands = () => {
-    for (const id of Object.keys(lights) as LightSource[]) lights[id].visible = id === held && !wet && !busyWith;
+    for (const id of Object.keys(lights) as LeftThing[]) lights[id].visible = id === held && !wet && !busyWith;
     // Harpun działa w wodzie, więc widać go także tam.
     if (armed) armed.mesh.visible = (!wet || armed.id === "harpoon" || armed.id === "speargun") && !busyWith;
   };
   for (const light of Object.values(lights)) { light.visible = false; inLight.add(light); }
-  let lugging = false, sore = false;
+  let lugging = false, throwing = false, sore = false;
   let inArms = "trunk", clasp = LUGGING;
   const loads: Partial<Record<string, BufferGeometry>> = {}, log = mesh(meshy("log", { scale: [1.9, 1.05, 1.05] }));
   loads.trunk = log.geometry;
@@ -368,7 +376,7 @@ export function createCastaway(): Castaway {
 
   // Od tego miejsca: model ze szkieletem.
   let act: ((going: number, hurry: number) => Move | null) | null = null;
-  const bearing = (going: number, hurry: number) => { const id = lugging ? null : armed?.id ?? held; return lugging ? clasp : id ? carrying(id, going, hurry) : sore ? SORE : null; };
+  const bearing = (going: number, hurry: number) => { const id = lugging ? null : armed?.id ?? null; return lugging ? clasp : id ? carrying(id, going, hurry) : sore ? SORE : null; };
   let skin: Skin | null = null, stride: number | null = null, idle: readonly number[] = [0, 0], worn: { chest: string | null; cap: string | null } = { chest: null, cap: null };
   /** Buty widać tylko na modelu, bo figurka nie ma stóp. */
   const boots = [0, 1].map(() => { const boot = mesh(new BufferGeometry()); boot.visible = false; return boot; });
@@ -394,7 +402,7 @@ export function createCastaway(): Castaway {
     for (const arm of arms) arm.children[0]!.visible = inside;
     skin.show(!inside);
     if (inside) { arms[1]!.add(inHand); arms[0]!.add(inLight); } else {
-      skin.tool.add(inHand, inLight);
+      skin.tool.add(inHand); skin.other.add(inLight);
       if (armed) { armed.mesh.rotation.set(0, 0, 0); armed.mesh.position.set(0, 0, 0); }
     }
   };
@@ -425,7 +433,7 @@ export function createCastaway(): Castaway {
       if (!skin) return;
       swap();
       if (inside) return;
-      skin.follow({ stride, crouched, afloat: wet, swinging: arms.map((arm, i) => Math.abs(arm.rotation.x - idle[i]!) < 1e-6 && arm.rotation.z === 0), move: act, legs: wet ? paddling : undefined, still }, dt);
+      skin.follow({ stride, crouched, afloat: wet, swinging: arms.map((arm, i) => Math.abs(arm.rotation.x - idle[i]!) < 1e-6 && arm.rotation.z === 0), move: act && ((going, hurry) => { const move = act!(going, hurry); return held && !wet && !busyWith && !lugging && !throwing ? withLeft(move, held, going, hurry) : move; }), legs: wet ? paddling : undefined, still }, dt);
     },
     dress(chest, cap, feet) {
       if (dressed === `${chest} ${cap} ${feet}`) return;
@@ -477,9 +485,9 @@ export function createCastaway(): Castaway {
       if (!wet) torso.geometry = kind ? loaded : plain;
       outfit();
     },
-    hold(id, lit) {
-      held = id === "torch" || id === "flashlight" ? id : null;
-      for (const light of Object.values(lights)) light.children[1]!.visible = lit;
+    hold(id, left, lit) {
+      held = left && left in lights ? (left as LeftThing) : null;
+      for (const light of Object.values(lights)) if (light.children[1]) light.children[1].visible = lit;
       if (armed?.id !== id) {
         if (armed) { inHand.remove(armed.mesh); armed.mesh.geometry.dispose(); }
         armed = id && isWeapon(id) ? { id, mesh: mesh(weapons[id]()) } : null;
@@ -491,6 +499,8 @@ export function createCastaway(): Castaway {
     },
     aim(id, draw, up) {
       const standing = stride === null && !wet;
+      // Pochodnię rzuca prawa ręka.
+      if (id === "torch" && !throwing) { throwing = true; inHand.add(torch); }
       act = () => aimingWith(id, draw, up, standing);
       if (id === "bow") cord.pull(draw);
       if (!thrown.has(id)) {
@@ -608,6 +618,7 @@ export function createCastaway(): Castaway {
     pose(phase) {
       stride = phase;
       act = bearing;
+      if (throwing) { throwing = false; inLight.add(torch); }
       if (armed?.id === "bow") cord.pull(null);
       const swing = stride === null ? 0 : Math.sin(stride) * 0.75;
       if (armed && (armed.mesh.rotation.x !== 0 || armed.mesh.rotation.y !== 0)) { armed.mesh.rotation.set(0, 0, 0); armed.mesh.position.set(0, 0, 0); }

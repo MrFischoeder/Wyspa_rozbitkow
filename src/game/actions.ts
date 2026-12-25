@@ -1,4 +1,5 @@
 import { lightInDark } from "./fire";
+import { setHand, sideOf, type Side } from "./hands";
 import { cure, fallIll } from "./ailments";
 import { layDown, handOver, type Feet } from "./shooting";
 import { granaryOf } from "./crew";
@@ -42,15 +43,16 @@ export function wait(state: GameState, minutes: number, working = false): TurnRe
   return takeTurn(state, { minutes, effort: working ? "busy" : "idle" }, () => {});
 }
 
-/** Bierze do ręki broń albo światło, a null opróżnia rękę. Pochodnia sama zapala się w ciemności. */
-export function hold(state: GameState, itemId: ItemId | null): TurnResult {
+/** Bierze rzecz do właściwej ręki: broń do prawej, a światło i tarczę do lewej. Null opróżnia podaną rękę. Pochodnia sama zapala się w ciemności. */
+export function hold(state: GameState, itemId: ItemId | null, side: Side = itemId ? sideOf(itemId) : "right"): TurnResult {
   // W wodzie da się sięgnąć tylko po broń, która tam działa.
   return takeTurn(state, { underwater: itemId !== null && shooters[itemId]?.water === true }, (turn) => {
     if (itemId && items[itemId].hold === undefined) return "cantHold";
     if (itemId && state.carrying) return "handsFull";
     if (itemId && !canHold(state, itemId)) return "missingItem";
-    turn.state.hand = itemId;
-    turn.events.push({ type: "held", itemId });
+    if (itemId && side !== sideOf(itemId)) return "wrongHand";
+    if (!setHand(turn.state, side, itemId)) return "inventoryFull";
+    turn.events.push({ type: "held", itemId, side });
     burnLight(turn, 0);
     lightInDark(turn);
   });
@@ -87,10 +89,11 @@ export function enterSite(state: GameState, site: number): TurnResult {
     turn.state.site = site;
     turn.events.push({ type: "siteEntered", site });
     // Do ciemnego wnętrza gracz sam bierze światło. Potem może je zamienić na broń.
-    if (!hasLight(state)) turn.state.hand = (["flashlight", "torch"] as const).find((id) => canHold(state, id) && (id === "torch" || canPower(state))) ?? state.hand;
+    const light = hasLight(state) ? undefined : (["flashlight", "torch"] as const).find((id) => canHold(state, id) && (id === "torch" || canPower(state)));
+    if (light) setHand(turn.state, "left", light);
     burnLight(turn, 0);
     lightInDark(turn);
-    if (!hasLight(turn.state) && turn.state.hand !== "torch") turn.events.push({ type: "lightOut" });
+    if (!hasLight(turn.state) && turn.state.offhand !== "torch") turn.events.push({ type: "lightOut" });
   });
 }
 

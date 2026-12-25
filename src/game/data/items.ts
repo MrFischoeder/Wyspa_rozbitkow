@@ -4,7 +4,7 @@ export type ItemId =
   | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "skewers" | "meat" | "roastMeat" | "cannedFood" | "medkit" | "aloe" | "guaco" | "redBerries" | "darkBerries" | "mint" | "plantain" | "bolete" | "amanita" | "herbBandage" | "mintTea" | "toadDrops" | "strongBrew" | "nightSalve" | "elixir" | "bandage" | "poultice" | "salve" | "antidote" | "pills" | "balm"
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
   | "crude" | "trunk" | "sledge" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "obsidianBlade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
-  | "axe" | "hammer" | "fishingRod" | "castNet" | "knife" | "torch" | "lighter" | "matches" | "fireSteel" | "tinder" | "shellBlade" | "sharpStick" | "shavings" | "spear" | "stickSpear" | "bambooSpear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
+  | "axe" | "hammer" | "woodShield" | "fishingRod" | "castNet" | "knife" | "torch" | "lighter" | "matches" | "fireSteel" | "tinder" | "shellBlade" | "sharpStick" | "shavings" | "spear" | "stickSpear" | "bambooSpear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "fins" | "backpack" | "hideJacket" | "pocketVest" | "kevlar" | "cuirass" | "morion" | "sandals" | "hideBoots" | "sack" | "palmBasket" | "bigSack" | "hidePack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "lobster" | "cookedLobster" | "coconutCup" | "bottle" | "bucket" | "canister" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map"
   | "hide" | "boarCarcass" | "jaguarCarcass" | "crocodileCarcass" | "monitorCarcass" | "capybaraCarcass" | "monkeyCarcass" | "turtleCarcass" | "rawHide" | "oldHide" | "scrapedHide" | "bone" | "sinew" | "thread" | "agave" | "agaveFiber" | "roller" | "crank" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet";
 
@@ -33,6 +33,10 @@ export interface Item {
   spoils?: boolean;
   /** Co daje w ręce: światło albo broń. Broń zmniejsza rany od zwierząt, podana liczba to ich mnożnik. */
   hold?: "light" | number;
+  /** Tarcza: przez tyle mnoży się ranę, gdy trzyma się ją w lewej ręce. */
+  block?: number;
+  /** Trzyma się oburącz, więc lewa ręka musi być pusta. */
+  both?: true;
   /** Siła ciosu zadanego stworzeniu, gdy trzyma się to w ręce. */
   strike?: number;
   /** Co ile sekund można tym uderzyć i o ile metrów dalej sięga cios. */
@@ -177,8 +181,9 @@ export const items: Record<ItemId, Item> = {
   engine: { name: "Silnik", icon: "⚙️", category: "material", stack: 1, purpose: "Napędza tratwę mocniej niż żagle, ale potrzebuje paliwa." },
   axe: { name: "Siekiera", icon: "🪓", category: "tool", stack: 1, hold: 0.85, strike: 24, swing: 0.8, purpose: "Ścina drzewa i robi deski. Wystarczy mieć ją przy sobie.", wear: { gather: 4, craft: 8, hit: 5 } },
   hammer: { name: "Młotek", icon: "🔨", category: "tool", stack: 1, hold: 0.9, strike: 16, purpose: "Potrzebny do budowania domu, tratwy, schronienia i skrzyń.", wear: { craft: 2 } },
-  castNet: { name: "Rzutka", icon: "🥅", category: "tool", stack: 1, hold: 1, wear: { gather: 5 }, purpose: "Okrągła sieć do rzucania. Nakrywa całą ławicę, więc łapie kilka ryb naraz. Weź ją do ręki, żeby łowić nią zamiast wędką." },
-  fishingRod: { name: "Wędka", icon: "🎣", category: "tool", stack: 1, hold: 1, wear: { gather: 4 }, gatherBonus: { chance: { fish: 25 } } },
+  woodShield: { name: "Drewniana tarcza", icon: "🛡️", category: "tool", stack: 1, hold: 1, block: 0.55, wear: { hit: 5 }, purpose: "Trzyma się ją w lewej ręce. Zatrzymuje prawie połowę ciosu, a prawa ręka dalej walczy." },
+  castNet: { name: "Rzutka", icon: "🥅", category: "tool", stack: 1, hold: 1, both: true, wear: { gather: 5 }, purpose: "Okrągła sieć do rzucania. Nakrywa całą ławicę, więc łapie kilka ryb naraz. Weź ją do ręki, żeby łowić nią zamiast wędką." },
+  fishingRod: { name: "Wędka", icon: "🎣", category: "tool", stack: 1, hold: 1, both: true, wear: { gather: 4 }, gatherBonus: { chance: { fish: 25 } } },
   knife: { name: "Nóż", icon: "🔪", category: "tool", stack: 1, hold: 0.9, strike: 17, swing: 0.42, purpose: "Więcej liści, włókien i lian. Potrzebny przy wielu robotach.", wear: { gather: 2, craft: 3, hit: 5 }, gatherBonus: { quantity: { leafPlant: 1, vine: 1, fiberPlant: 2 } } },
   lighter: { name: "Zapalniczka", icon: "🔆", category: "tool", stack: 1, purpose: "Starcza na 20 zapaleń. Działa nawet w burzy.", wear: { craft: 5 } },
   fireSteel: { name: "Krzesiwo", icon: "⚡", category: "tool", stack: 1, purpose: "Krzesze iskry. Do każdego zapalenia potrzebna jest hubka.", wear: { craft: 4 } },
@@ -191,14 +196,14 @@ export const items: Record<ItemId, Item> = {
   stickSpear: { name: "Zaostrzony kij", icon: "🔱", category: "tool", stack: 1, hold: 0.7, strike: 20, swing: 0.65, lunge: 0.35, wear: { hit: 13 }, purpose: "Najprostsza włócznia: krótka, ale szybka. Można nią dźgać i rzucać." },
   bambooSpear: { name: "Bambusowa włócznia", icon: "🔱", category: "tool", stack: 1, hold: 0.6, strike: 25, swing: 0.8, lunge: 0.9, wear: { hit: 12 }, purpose: "Długa, więc sięga najdalej. Można nią dźgać i rzucać." },
   spear: { name: "Włócznia", icon: "🔱", category: "tool", stack: 1, hold: 0.5, strike: 32, swing: 0.75, lunge: 0.6, wear: { hit: 10 }, purpose: "Trzymana w ręce o połowę zmniejsza rany od zwierząt i najmocniej uderza. Można nią też rzucić." },
-  bow: { name: "Łuk", icon: "🏹", category: "tool", stack: 1, hold: 0.95, purpose: "Przytrzymaj przycisk, żeby naciągnąć cięciwę. Potrzebuje strzał." },
+  bow: { name: "Łuk", icon: "🏹", category: "tool", stack: 1, hold: 0.95, both: true, purpose: "Przytrzymaj przycisk, żeby naciągnąć cięciwę. Potrzebuje strzał." },
   obsidianClub: { name: "Maczuga z obsydianem", icon: "🪥", category: "tool", stack: 1, hold: 0.7, strike: 46, swing: 0.95, lunge: 0.2, wear: { hit: 3 }, purpose: "Drewniana maczuga z ostrzami po bokach. Bije najmocniej ze wszystkich broni do ręki." },
   arrow: { name: "Strzała", icon: "➶", category: "tool", stack: 20, purpose: "Do łuku. Podnieś ją i użyj znowu, wytrzyma kilka strzałów." },
-  crossbow: { name: "Kusza", icon: "🎯", category: "tool", stack: 1, hold: 0.9, purpose: "Strzela zawsze z pełną siłą, ale długo się ładuje. Potrzebuje bełtów." },
+  crossbow: { name: "Kusza", icon: "🎯", category: "tool", stack: 1, hold: 0.9, both: true, purpose: "Strzela zawsze z pełną siłą, ale długo się ładuje. Potrzebuje bełtów." },
   obsidianArrow: { name: "Strzała z obsydianem", icon: "🪃", category: "tool", stack: 20, purpose: "Do łuku. Rani dużo mocniej niż zwykła i wytrzymuje więcej strzałów. Łuk bierze ją pierwszą." },
   bolt: { name: "Bełt", icon: "📌", category: "tool", stack: 20, purpose: "Do kuszy. Podnieś go i użyj znowu, wytrzyma kilka strzałów." },
   harpoon: { name: "Harpun", icon: "🪝", category: "tool", stack: 1, hold: 0.6, strike: 28, swing: 0.85, lunge: 0.5, wear: { hit: 6 }, purpose: "Działa też w wodzie. Jest na linie, więc po rzucie zawsze wraca." },
-  speargun: { name: "Podwodna kusza", icon: "🤿", category: "tool", stack: 1, hold: 0.8, wear: { hit: 4 }, purpose: "Strzela w wodzie dalej i mocniej niż harpun, ale długo się ładuje. Grot jest na lince." },
+  speargun: { name: "Podwodna kusza", icon: "🤿", category: "tool", stack: 1, hold: 0.8, both: true, wear: { hit: 4 }, purpose: "Strzela w wodzie dalej i mocniej niż harpun, ale długo się ładuje. Grot jest na lince." },
   flashlight: { name: "Latarka", icon: "🔦", category: "tool", stack: 1, hold: "light", purpose: "Trzymana w ręce świeci w ciemności, także pod wodą. Potrzebuje baterii." },
   map: { name: "Mapa archipelagu", icon: "🗺️", category: "tool", stack: 1, purpose: "Zaznacza jaskinie, ruiny i wraki na odkrytych terenach. Zobaczysz je w zakładce Tratwa." },
   compass: { name: "Kompas", icon: "🧭", category: "tool", stack: 1, purpose: "Pokazuje na ekranie strony świata i drogę do domu, dopóki masz go w plecaku. Na drogę tratwą wystarczy też mniej jedzenia." },
@@ -211,7 +216,7 @@ export const items: Record<ItemId, Item> = {
   bigSack: { name: "Powiększony worek", icon: "🎒", category: "tool", stack: 1, carry: 10, purpose: "10 dodatkowych miejsc na rzeczy. Stary worek z doszytą skórą." },
   hidePack: { name: "Plecak ze skóry", icon: "🎒", category: "tool", stack: 1, carry: 14, purpose: "14 dodatkowych miejsc na rzeczy, najwięcej ze wszystkich plecaków." },
   shovel: { name: "Łopata", icon: "🥄", category: "tool", stack: 1, hold: 0.85, strike: 18, swing: 1, lunge: 0.2, purpose: "Wykopiesz nią glinę.", wear: { gather: 8, craft: 5 } },
-  sledge: { name: "Młot kamieniarski", icon: "🦯", category: "tool", stack: 1, hold: 0.8, strike: 34, swing: 1.25, purpose: "Rozbija głazy szybciej niż kilof i daje więcej kamieni. W walce bije mocno, ale wolno.", wear: { gather: 3, hit: 4 }, gatherBonus: { quantity: { boulder: 4, obsidianRock: 1, oreVein: 1 } } },
+  sledge: { name: "Młot kamieniarski", icon: "🦯", category: "tool", stack: 1, hold: 0.8, both: true, strike: 34, swing: 1.25, purpose: "Rozbija głazy szybciej niż kilof i daje więcej kamieni. W walce bije mocno, ale wolno.", wear: { gather: 3, hit: 4 }, gatherBonus: { quantity: { boulder: 4, obsidianRock: 1, oreVein: 1 } } },
   pickaxe: { name: "Kilof", icon: "⛏️", category: "tool", stack: 1, hold: 0.85, strike: 26, swing: 1.1, purpose: "Rozbijesz nim skałki na kamienie.", wear: { gather: 8 } },
   needle: { name: "Igła", icon: "🪡", category: "tool", stack: 1, purpose: "Do szycia przy stole krawieckim.", wear: { craft: 8 } },
   pot: { name: "Naczynie gliniane", icon: "🏺", category: "tool", stack: 4, purpose: "Pijąc ze zbiornika, nabierasz do niego 2 porcje surowej wody na drogę." },
@@ -221,7 +226,7 @@ export const items: Record<ItemId, Item> = {
   canister: { name: "Pusty kanister", icon: "🧴", category: "tool", stack: 4, purpose: "Mieści 4 porcje wody, a rafineria naleje do niego paliwo." },
   barkArmor: { name: "Pancerz z kory", icon: "🦺", category: "tool", stack: 1, guard: { slot: "body", blocks: 12, wear: 9 } },
   hideArmor: { name: "Pancerz ze skóry", icon: "🥋", category: "tool", stack: 1, guard: { slot: "body", blocks: 22, wear: 5 } },
-  plateArmor: { name: "Pancerz z blachy", icon: "🛡️", category: "tool", stack: 1, guard: { slot: "body", blocks: 35, wear: 3, heavy: true } },
+  plateArmor: { name: "Pancerz z blachy", icon: "🥋", category: "tool", stack: 1, guard: { slot: "body", blocks: 35, wear: 3, heavy: true } },
   hideJacket: { name: "Kurtka skórzana", icon: "🧥", category: "tool", stack: 1, guard: { slot: "body", blocks: 14, wear: 5, storm: true }, purpose: "Lekka osłona. Burza cię w niej nie rani." },
   pocketVest: { name: "Kamizelka z kieszeniami", icon: "🦺", category: "tool", stack: 1, guard: { slot: "body", blocks: 10, wear: 6, pockets: 4 }, purpose: "4 dodatkowe miejsca na rzeczy, ale chroni słabiej niż pancerz." },
   kevlar: { name: "Kamizelka kuloodporna", icon: "🦺", category: "tool", stack: 1, guard: { slot: "body", blocks: 42, wear: 2 }, purpose: "Najlepszy pancerz i lekki w wodzie. Leży tylko w bunkrach." },

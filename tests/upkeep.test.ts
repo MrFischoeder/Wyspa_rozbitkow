@@ -34,7 +34,7 @@ describe("stan narzędzi i broni", () => {
   });
   it("w ręce liczy się najbardziej zniszczona sztuka, a pochodnia nie ma stanu", () => {
     expect(heldTool({ ...bag({ id: "knife", quantity: 1, wear: 10 }, { id: "knife", quantity: 1, wear: 70 }), hand: "knife" })).toEqual({ id: "knife", condition: 30 });
-    expect(heldTool({ ...bag({ id: "torch", quantity: 1 }), hand: "torch" })).toBeNull();
+    expect(heldTool({ ...bag({ id: "torch", quantity: 1 }), offhand: "torch" })).toBeNull();
     expect(heldTool(bag())).toBeNull();
   });
 });

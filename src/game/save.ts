@@ -24,12 +24,13 @@ import { captives } from "./data/captives";
 import { isGoodCrew } from "./crew";
 import { isGoodRaid } from "./raid";
 import { isGoodTribe } from "./tribe";
+import { sideOf } from "./hands";
 import { canHold, slotsUsed } from "./turn";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 import { FINDS, isRoamer, ROCKS, SPROUTS } from "./tides";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 62;
+export const SAVE_VERSION = 63;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -58,7 +59,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -194,6 +195,9 @@ function withHand(old: unknown): unknown {
   const has = (id: ItemId) => (old.inventory as unknown[]).some((slot) => isRecord(slot) && slot.id === id);
   return { ...old, swimming: false, hand: has("flashlight") ? "flashlight" : Number(old.light) > 0 ? "torch" : has("spear") ? "spear" : null };
 }
+
+/** Od wersji 63 są dwie ręce: światło trzyma lewa. */
+const withTwoHands = (old: unknown) => (isRecord(old) ? (old.hand === "torch" || old.hand === "flashlight" ? { ...old, hand: null, offhand: old.hand } : { ...old, offhand: null }) : null);
 
 /** Od wersji 16 stoją wielkie ruiny. Na ich heksach rzeczy leżą gdzie indziej i mają inne numery, więc zebrane wracają. Obóz odsuwa od murów `relocate.ts`. */
 function withRuins(old: unknown): unknown {
@@ -375,7 +379,7 @@ function isPlayableState(value: unknown): value is GameState {
     isNumber(value.air, 0, DIVE.tank) &&
     isNumber(value.light, 0, LIGHT.torch) &&
     isNumber(value.charge, 0, LIGHT.battery) &&
-    (value.hand === null || (typeof value.hand === "string" && Object.hasOwn(items, value.hand) && canHold(value as unknown as GameState, value.hand as ItemId))) &&
+    ([["hand", "right"], ["offhand", "left"]] as const).every(([key, side]) => value[key] === null || (typeof value[key] === "string" && Object.hasOwn(items, value[key]) && sideOf(value[key] as ItemId) === side && canHold(value as unknown as GameState, value[key] as ItemId))) &&
     (value.worn === undefined || (isRecord(value.worn) && Object.entries(value.worn).every(([slot, one]) => isItems([one], 1) && items[(one as InventorySlot).id].guard?.slot === slot))) &&
     typeof value.bitten === "boolean" &&
     Array.isArray(value.mastered) && new Set(value.mastered).size === value.mastered.length && value.mastered.every((id) => typeof id === "string" && Object.hasOwn(recipes, id as RecipeId)) &&

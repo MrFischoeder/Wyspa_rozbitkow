@@ -11,7 +11,7 @@ import { createInterior, FLOOR, furnish, TILE } from "../src/world/interior";
 import { createWalker, SWIM_PACE, WALK_SPEED } from "../src/world/walker";
 import { eventsOf, game, rejection } from "./helpers";
 
-const inside = game({ zone: 1, site: 2, hand: "torch", light: 60 });
+const inside = game({ zone: 1, site: 2, offhand: "torch", light: 60 });
 const wet = enterWater(inside, true).state;
 
 describe("oddech w zalanym tunelu", () => {
@@ -35,12 +35,12 @@ describe("oddech w zalanym tunelu", () => {
     expect(saved.state).toMatchObject({ health: 100, air: DIVE.tank - 3, inventory: [] });
   });
   it("latarka świeci także w wodzie", () => {
-    const state = paddle({ ...wet, hand: "flashlight", charge: 60, inventory: [{ id: "flashlight", quantity: 1 }] }, 10, true).state;
+    const state = paddle({ ...wet, offhand: "flashlight", charge: 60, inventory: [{ id: "flashlight", quantity: 1 }] }, 10, true).state;
     expect(state.charge).toBe(50);
     expect(hasLight(state)).toBe(true);
   });
   it("w wodzie nic się nie zbiera, burza nie sięga, a poza tunelem nie ma wstrzymywania oddechu", () => {
-    expect(rejection(gather({ ...wet, hand: "flashlight", charge: 9, inventory: [{ id: "flashlight", quantity: 1 }] }, { id: 3, kind: "tar" }))).toBe("swimming");
+    expect(rejection(gather({ ...wet, offhand: "flashlight", charge: 9, inventory: [{ id: "flashlight", quantity: 1 }] }, { id: 3, kind: "tar" }))).toBe("swimming");
     expect(paddle({ ...wet, weather: "storm" }, 10, true).state.stamina).toBe(paddle({ ...wet, weather: "sunny" }, 10, true).state.stamina);
     expect(rejection(holdBreath(inside, 1, true))).toBe("notHere");
   });

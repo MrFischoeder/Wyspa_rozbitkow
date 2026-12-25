@@ -21,7 +21,7 @@ export function nextCastaway(state: GameState, spot: Place): GameState {
     day: state.day + 1,
     minute: CLOCK.dawn,
     zone: START.zone,
-    site: null, sailing: null, dive: null, tunnel: null, position: null, hand: null,
+    site: null, sailing: null, dive: null, tunnel: null, position: null, hand: null, offhand: null,
     swimming: false, bitten: false,
     air: 0, light: 0, charge: 0,
     health: MAX_STAT, hunger: MAX_STAT, thirst: MAX_STAT, stamina: MAX_STAT,

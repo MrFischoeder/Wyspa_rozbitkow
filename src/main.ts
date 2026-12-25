@@ -51,7 +51,8 @@ import { createControls } from "./ui/controls";
 import { BLOODY, creatures, lifeOf, FIGHT, SNEAK, type CreatureId } from "./game/data/creatures";
 import type { HazardKind } from "./game/data/hazards";
 import { shooterFor, shooters, SHOOTING, type Shooter, spears } from "./game/data/ranged";
-import { handful, harpoonHazard, knockNut, laidNear, landShot, lyingNear, pickUp, pullOf, putDown, readyShooter, shoot, waterWeapon } from "./game/shooting";
+import { dropLost, inHand, sideOf } from "./game/hands";
+import { handful, harpoonHazard, knockNut, laidNear, landShot, lyingNear, pickUp, pullOf, putDown, readyShooter, shoot, throwerOf, waterWeapon } from "./game/shooting";
 import { aimedAt, bodyOf, fly, launch, lineOfSight, type Flight, type Mark } from "./world/projectiles";
 import { endFishing, fieldOf, fishingTool, fishOn, hasFish, SEA_SHOAL, startAngling, strikeFish, type Angling, type Shoal } from "./game/fishing";
 import { dodge, hitCreature, hurtOf, lungeOf, swingOf, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
@@ -221,15 +222,18 @@ function start(): void {
   // ?miejsce=.. zaczyna od razu we wnętrzu, z kilkoma pochodniami.
   const startSite = sites[number("miejsce", -1)];
   if (zones[startZone]) state = { ...state, zone: startZone, discovered: state.discovered.map((known, id) => known || id === startZone) };
-  if (startSite) state = { ...state, zone: startSite.zone, site: sites.indexOf(startSite), light: params.has("ciemno") ? 0 : LIGHT.torch, hand: params.has("ciemno") ? null : "torch", inventory: [...state.inventory, { id: "torch", quantity: params.has("ciemno") ? 0 : 3 }].filter(({ quantity }) => quantity > 0) as typeof state.inventory };
+  if (startSite) state = { ...state, zone: startSite.zone, site: sites.indexOf(startSite), light: params.has("ciemno") ? 0 : LIGHT.torch, offhand: params.has("ciemno") ? null : "torch", inventory: [...state.inventory, { id: "torch", quantity: params.has("ciemno") ? 0 : 3 }].filter(({ quantity }) => quantity > 0) as typeof state.inventory };
 
   // ?mam=spear daje rzecz do plecaka, a broń i światło do ręki.
   // &prad: w bunkrze generator już pracuje.
   if (startSite && params.has("prad")) state = startGenerator({ ...state, inventory: [...state.inventory, { id: "fuel", quantity: 1 }] }).state;
-  const gift = params.get("mam") ?? "";
-  // Do łuku i kuszy dochodzi zapas pocisków.
-  const ammo = shooters[gift as ItemId]?.ammo, gifts = Object.hasOwn(items, gift) ? [{ id: gift as ItemId, quantity: Math.min(items[gift as ItemId].stack, 6) }, ...(ammo && ammo !== gift ? [{ id: ammo, quantity: 8 }] : [])] : [];
-  if (testing && gifts.length) state = { ...state, ...(gift === "torch" && { light: params.has("ciemno") ? 0 : LIGHT.torch }), hand: items[gift as ItemId].hold ? (gift as ItemId) : state.hand, inventory: [...state.inventory, ...gifts] };
+  // Kilka rzeczy po przecinku: ?mam=axe,woodShield. Do łuku i kuszy dochodzi zapas pocisków.
+  for (const gift of testing ? (params.get("mam") ?? "").split(",") : []) {
+    if (!Object.hasOwn(items, gift)) continue;
+    const id = gift as ItemId, ammo = shooters[id]?.ammo;
+    const gifts = [{ id, quantity: Math.min(items[id].stack, 6) }, ...(ammo && ammo !== id ? [{ id: ammo, quantity: 8 }] : [])];
+    state = { ...state, ...(id === "torch" && { light: params.has("ciemno") ? 0 : LIGHT.torch }), ...(items[id].hold && { [sideOf(id) === "left" ? "offhand" : "hand"]: id }), inventory: [...state.inventory, ...gifts] };
+  }
 
   // ?morze=home zaczyna rejs tratwą z gotowego planu o tej nazwie.
   // ?nosze=plateArmor,helmet zakłada pancerz.
@@ -380,7 +384,7 @@ function start(): void {
   /** Rzecz, którą gracz pcha albo ciągnie. Wtedy mu nie zagradza. */
   let hauled: Load | null = null;
   /** Pchana rzecz to `hauled`, a niesiona w rękach ma też `inArms`: co było w ręce i gdzie gracz stał, gdy ostatnio znalazł na nią miejsce. */
-  let inArms: { hand: GameState["hand"]; at: Point; walked: number } | null = null;
+  let inArms: { hand: GameState["hand"]; offhand: GameState["offhand"]; at: Point; walked: number } | null = null;
   const isHauled = (kind: Load["kind"], index: number) => hauled?.kind === kind && hauled.index === index;
   /** Budowle z całej mapy razem z tratwami, na które nie da się wejść. */
   const structures = (): Block[] => [...state.stores.flatMap(({ kind, x, z, level }, index) => (isHauled("store", index) ? [] : [{ x, z, radius: stores[kind].size, store: true, ...(level && { level }) }])), ...state.buildings.flatMap((one) => (isPier(one) ? [] : isFence(one.id) ? fenceBlocks(one) : [{ x: one.x, z: one.z, radius: SIZE[one.id] }])), ...state.boats.flatMap((raft, index) => (index === state.sailing || isHauled("raft", index) ? [] : raftBlocks(raft, index)))];
@@ -651,7 +655,7 @@ function start(): void {
     view.setArmour(state.worn?.body?.id ?? null, state.worn?.head?.id ?? null, state.worn?.feet?.id ?? null);
     view.setTime(state.minute, state.day);
     view.setWeather(state.weather, houseCover(state) !== null);
-    view.setHand(state.hand, !dozing && (state.site !== null || isNight(state)) && hasLight(state));
+    view.setHand(state.hand, state.offhand, !dozing && (state.site !== null || isNight(state)) && hasLight(state));
     const diving = state.dive !== null;
     element("sleep").hidden = element("bag-open").hidden = element("map-open").hidden = diving || state.swimming;
     element("minimap").hidden = state.sailing === null || diving;
@@ -783,7 +787,7 @@ function start(): void {
     if (!result) return;
     apply(result);
     // Nowe narzędzie albo broń od razu ląduje w pustej ręce.
-    if (made.kind === "item" && state.hand === null && !state.carrying && typeof items[made.id].hold === "number" && items[made.id].category === "tool" && countItem(state, made.id) > 0) apply(hold(state, made.id));
+    if (made.kind === "item" && inHand(state, sideOf(made.id)) === null && !state.carrying && typeof items[made.id].hold === "number" && items[made.id].category === "tool" && countItem(state, made.id) > 0) apply(hold(state, made.id));
     // Kto robi coś z panelu, zwykle chce zrobić więcej.
     if (!spot && wasOpen && state.status === "playing") panel.open();
     if (!spot) return;
@@ -933,7 +937,7 @@ function start(): void {
   };
   function grab(load: Load | null): void {
     if (load && (busy || resting() || placing || !loadPlace(load))) return;
-    const before = hauled, held = inArms?.hand ?? null;
+    const before = hauled, held = inArms;
     hauled = load;
     inArms = null;
     dragged = 0;
@@ -942,7 +946,7 @@ function start(): void {
     if (!load) view.setLoad(null);
     if (load || before) showCamp();
     // Broń wraca do ręki, gdy gracz odłoży pojemnik.
-    if (!load && held && state.hand === null && countItem(state, held) > 0) apply({ ...hold(state, held), events: [] });
+    if (!load && held && !state.hand && !state.offhand) { state = { ...state, hand: held.hand, offhand: held.offhand }; dropLost(state); apply({ state, events: [] }); }
   }
   /** Najbliższy pojemnik, który da się wziąć w ręce, także na piętrze domu. */
   const boxNear = (): number => {
@@ -953,12 +957,14 @@ function start(): void {
   };
   function lift(index: number): void {
     if (index < 0 || hauled || busy || placing) return;
-    const { hand } = state, { kind } = state.stores[index]!;
+    const { hand, offhand } = state, { kind } = state.stores[index]!;
     if (panel.isOpen()) panel.close();
     grab({ kind: "store", index });
     if (!hauled) return;
-    if (hand) apply({ ...hold(state, null), events: [] });
-    inArms = { hand, at: { x: player.x, z: player.z }, walked: 0 };
+    // Rzeczy z rąk czekają w plecaku, nawet gdy jest pełny.
+    state = { ...state, hand: null, offhand: null };
+    apply({ state, events: [] });
+    inArms = { hand, offhand, at: { x: player.x, z: player.z }, walked: 0 };
     hud.say(`✋ Niesiesz: ${stores[kind].name}. Do środka możesz sięgać jak zwykle.`);
   }
   /** Miejsce przed graczem na niesiony pojemnik. Zwraca fałsz, gdy jest za ciasno. */
@@ -1446,7 +1452,7 @@ function start(): void {
     sip: (ref) => { if (!busy) apply(sip(state, ref)); },
     putMaterials: (ref) => { if (!busy) apply(putMaterials(state, ref)); },
     dismantleStore: (index) => { panel.close(); void build("Rozbierasz pojemnik", WORK.takeApart, () => dismantleStore(state, index)); },
-    hold: (id) => { if (busy) return; if (id && inArms) return hud.say("Masz pełne ręce. Najpierw postaw to, co niesiesz."); apply(hold(state, id)); },
+    hold: (id, side) => { if (busy) return; if (id && inArms) return hud.say("Masz pełne ręce. Najpierw postaw to, co niesiesz."); apply(hold(state, id, side)); },
     inArms: () => (inArms && hauled ? state.stores[hauled.index] ?? null : null),
     boxNear: () => (hauled ? null : state.stores[boxNear()] ?? null),
     lift: () => lift(boxNear()),
@@ -1772,8 +1778,8 @@ function start(): void {
     // Kamera od razu patrzy na najbliższe groźne stworzenie przed graczem.
     const way = inFront(), near = prey().filter((one) => { if (one.nut) return false; const away = Math.hypot(one.x - player.x, one.z - player.z); return away < 25 && (one.x - player.x) * way.x + (one.z - player.z) * way.z > away * 0.35; }).sort((a, b) => distanceTo(a) - distanceTo(b))[0]
       // Gdy nic nie grozi, a w ręce jest coś do rzucania, kamera patrzy w górę na najbliższy dojrzały kokos.
-      ?? (tumbles(state.hand!) ? prey().filter((one) => one.nut?.ripe && distanceTo(one) < 14).sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined);
-    view.setAiming({ item: state.hand!, draw: 0 });
+      ?? (tumbles(throwerOf(state)!) ? prey().filter((one) => one.nut?.ripe && distanceTo(one) < 14).sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined);
+    view.setAiming({ item: throwerOf(state)!, draw: 0 });
     if (!near) return;
     // Kamera stoi z boku postaci, więc patrzy trochę obok, żeby cel wypadł pod celownikiem.
     const away = distanceTo(near) || 1;
@@ -1871,17 +1877,17 @@ function start(): void {
     if (!shooter) return takeAim(false);
     const { eye, way, reach } = view.sight(), mark = targetOf(eye, way, reachOf(shooter) + reach), wait = loadedAt - performance.now() / 1000, left = countItem(state, shooter.ammo);
     view.setTarget(null);
-    view.setAiming({ item: state.hand!, draw: drawn() });
+    view.setAiming({ item: throwerOf(state)!, draw: drawn() });
     // Kropki i znacznik pokazują, gdzie pocisk trafi. Zanim gracz zacznie naciągać, widać pełną siłę.
     if (!under && !state.swimming) {
       const to = mark ?? lineOfSight(eye, way, reach + 0.5, SIGHT, solidAt), ghost = flightOf(shooter, shooter.ammo, to, mark !== null, pullSince === null ? 1 : drawn(), false), dots = [{ x: ghost.x, y: ghost.y, z: ghost.z }];
       let landed = false;
       while (dots.length < 60 && !landed) { landed = fly(ghost, 0.05, solidAt, mark ? [mark] : []) !== null; dots.push({ x: ghost.x, y: ghost.y, z: ghost.z }); }
-      view.setArc(shooter.ammo === state.hand ? dots.slice(1) : dots.slice(-2), landed);
+      view.setArc(shooter.ammo === throwerOf(state) ? dots.slice(1) : dots.slice(-2), landed);
     } else view.setArc(null);
     element("sight").classList.toggle("locked", mark !== null);
     element("sight").style.setProperty("--draw", drawn().toFixed(2));
-    hud.setAction(wait > 0 ? { verb: shooter.pull === 0 ? "Ładujesz" : "Chwila", detail: `${items[shooter.ammo].name} × ${left}` } : { verb: shooter.ammo === state.hand ? "Rzuć" : "Strzel", detail: pullSince !== null && shooter.pull > 0 ? (drawn() < 1 ? "Naciągasz…" : "Puść!") : shooter.rope ? "Na linie" : `${items[shooter.ammo].name} × ${left}` });
+    hud.setAction(wait > 0 ? { verb: shooter.pull === 0 ? "Ładujesz" : "Chwila", detail: `${items[shooter.ammo].name} × ${left}` } : { verb: shooter.ammo === throwerOf(state) ? "Rzuć" : "Strzel", detail: pullSince !== null && shooter.pull > 0 ? (drawn() < 1 ? "Naciągasz…" : "Puść!") : shooter.rope ? "Na linie" : `${items[shooter.ammo].name} × ${left}` });
     const animal = mark?.animal;
     hud.setNotice(mark?.nut ? (mark.nut.ripe ? "🥥 Dojrzały kokos. Traf go, a spadnie." : "🥥 Zielony kokos. Jeszcze nie spadnie.") : animal ? `${creatures[animal.spawn.kind].icon} ${creatures[animal.spawn.kind].name} ❤️ ${vigor(state, beastOf(animal))}% · ${Math.round(distanceTo(animal))} m` : shooter.pull === 0 ? "Przesuń palcem, żeby mierzyć. Dotknij, żeby strzelić." : "Przytrzymaj przycisk, mierz tym samym palcem i puść.");
   }
@@ -2257,7 +2263,7 @@ function start(): void {
           { label: "Usuń to, co przede mną", run: nearest },
           { label: "Usuń stworzenia i ludzi", run: () => wildlife.dismiss(() => true) },
           { label: "Wyczyść całą mapę", run: () => { wildlife.dismiss(() => true); wipe(() => true); } },
-          { label: "Opróżnij plecak", run: () => { state = { ...state, inventory: [], hand: null, carrying: null, worn: {} }; void apply({ state, events: [] }); } },
+          { label: "Opróżnij plecak", run: () => { state = { ...state, inventory: [], hand: null, offhand: null, carrying: null, worn: {} }; void apply({ state, events: [] }); } },
         ] },
         { title: "Postać", list: lookIds.map((id) => ({ label: looks[id].name, on: () => (state.look ?? "bearded") === id, run: () => { state = { ...state, look: id }; void view.setLook(id); } })) },
         { title: "Zasady", list: [
@@ -2538,8 +2544,8 @@ function start(): void {
     } else if (job) hud.setAction(job);
     else hud.setAction(null);
     const inside = world.field.place === "site" ? world.field : null;
-    if (inside?.tunnel && distanceTo(inside.tunnel.mouth) < 7) hud.setNotice(`🌊 Zalany tunel: ${describeTunnel(inside.tunnel.length)}${state.hand === "torch" ? " Pochodnia w wodzie zgaśnie." : ""}`);
-    else if (inside) hud.setNotice(`${state.hand === "flashlight" && hasLight(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}${locks.map(({ icon }, lock) => (hasKey(state, lock as LockId) && !isUnlocked(state, lock as LockId) ? ` · ${icon}` : "")).join("")}${clue(inside)}`);
+    if (inside?.tunnel && distanceTo(inside.tunnel.mouth) < 7) hud.setNotice(`🌊 Zalany tunel: ${describeTunnel(inside.tunnel.length)}${state.offhand === "torch" ? " Pochodnia w wodzie zgaśnie." : ""}`);
+    else if (inside) hud.setNotice(`${state.offhand === "flashlight" && hasLight(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}${locks.map(({ icon }, lock) => (hasKey(state, lock as LockId) && !isUnlocked(state, lock as LockId) ? ` · ${icon}` : "")).join("")}${clue(inside)}`);
     else hud.setNotice(lacking() ?? (volcanoPhase(state) === "erupting" ? (houseCover(state) !== null || isles.stations.some((o) => o.covers(player)) ? "🌋 Erupcja! Pod dachem nic ci nie grozi." : "🌋 Erupcja! Uciekaj z czerwonych kręgów.") : null) ?? (canLight(state) ? state.hand === "torch" ? "🌑 Ciemno. Zapal pochodnię." : "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? nearDoor() ?? atVillage() ?? hint));
     // Skradający się widzi, na co uważać przy najbliższym groźnym stworzeniu.
     const threat = sneaking ? herd?.near().filter((one) => creatures[one.spawn.kind].threat && one.mood !== "dead" && distanceTo(one) < 18).sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined;
@@ -2882,6 +2888,7 @@ function start(): void {
     document.body.dataset.beasts = inSight(now / 1000).map(({ spawn, mood, x, y, z }) => `${spawn.kind}:${mood}:${x.toFixed(1)}:${z.toFixed(1)}:${y?.toFixed(1) ?? ""}`).join(" ");
     document.body.dataset.bag = state.inventory.map(({ id, quantity }) => `${id}:${quantity}`).join(" ");
     document.body.dataset.hand = state.hand ?? "";
+    document.body.dataset.offhand = state.offhand ?? "";
     document.body.dataset.carrying = state.carrying ?? "";
     document.body.dataset.laid = state.dropped.filter((one) => one.quantity !== undefined).map(({ itemId, quantity }) => `${itemId}:${quantity}`).join(" ");
     document.body.dataset.zone = String(state.zone);

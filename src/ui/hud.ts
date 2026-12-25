@@ -61,6 +61,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsRoof: "Brakuje miejsca pod dachem: schronienia albo pokoju na parterze obok spichlerza.",
   needsStock: "W spichlerzu jest za mało jedzenia, żeby kogoś zaprosić.",
   oneGranary: "Spichlerz może stać tylko jeden.",
+  wrongHand: "Lewa ręka trzyma tylko światło albo tarczę, a prawa broń i narzędzia.",
   noTrust: "Za mało ci ufają, żeby handlować. Przynieś im dar.",
   notFriend: "Wydadzą jeńca tylko przyjacielowi osady.",
   tooPoor: "Brakuje ci monet albo pereł.",
@@ -159,7 +160,7 @@ export function describe(event: GameEvent): string | null {
     case "batteryLoaded": return `🔋 Wkładasz do latarki nową baterię. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatnia!"}`;
     case "flashlightDead": return "🔦 Latarka nie świeci, brakuje baterii. Są w wojskowych skrzynkach.";
     case "torchSoaked": return "💦 Woda zgasiła pochodnię.";
-    case "held": return event.itemId ? `✊ W ręce: ${items[event.itemId].icon} ${items[event.itemId].name.toLowerCase()}` : "Masz pustą rękę.";
+    case "held": return event.itemId ? `✊ W ${event.side === "left" ? "lewej" : "prawej"} ręce: ${items[event.itemId].icon} ${items[event.itemId].name.toLowerCase()}` : `${event.side === "left" ? "Lewa" : "Prawa"} ręka jest pusta.`;
     case "lightLow": return `${event.flashlight ? "Bateria zaraz się wyczerpie" : "Pochodnia zaraz zgaśnie"}: ${event.minutes} min.`;
     case "lightOut": return "🌑 Nie masz światła! Zrób pochodnię: 1 patyk i 1 liść.";
     case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}${event.roams ? " · nowa wyrośnie za kilka dni w innym miejscu" : event.regrowDays ? ` · ${event.itemId === "fish" ? "ryby wrócą" : "odrośnie"} za ${event.regrowDays} dni` : ""}`;

@@ -243,7 +243,8 @@ test("noc jest grywalna: zmrok, pochodnia, chodzenie i sen", async ({ page }, in
   await expect(page.locator("#log")).toContainText("Zapadła noc", { timeout: 40_000 });
   await expect(page.locator("#log")).toContainText("Tu jest bezpiecznie");
   await page.locator("#bag-open").click();
-  await page.locator('#panel [data-key="hold-torch"]').click();
+  await page.locator('#panel [data-key="pick-torch"]').click();
+  await page.locator('#panel [data-key="palm-left"]').click();
   await page.locator("#panel-close").click();
   await expect(page.locator("#log")).toContainText("Zapalasz pochodnię");
   await carries(page, "torch", 1);
@@ -840,7 +841,7 @@ test("do jaskini schodzi się pieszo i tak samo się wychodzi", async ({ page },
 
 test("łupy w jaskini, a po odświeżeniu strony gracz jest w tym samym miejscu", async ({ page }) => {
   const errors = collectErrors(page), maze = interiorBelow(field, 0), tar = furnish(maze).find((o) => o.kind === "tar")!;
-  await resume(page, { site: 0, light: 30, hand: "torch", position: { x: tar.x, z: tar.z }, inventory: [] });
+  await resume(page, { site: 0, light: 30, offhand: "torch", position: { x: tar.x, z: tar.z }, inventory: [] });
   await expect(page.locator("#action")).toContainText("Smoła");
   await page.locator("#action").click();
   await carries(page, "tar", undefined, 45_000);
@@ -849,7 +850,7 @@ test("łupy w jaskini, a po odświeżeniu strony gracz jest w tym samym miejscu"
   await expect.poll(async () => { const at = await position(page); return Math.hypot(at[0] - tar.x, at[1] - tar.z); }).toBeLessThan(0.5);
   // Zapis sprzed wspólnej mapy miał miejsce liczone we wnętrzu.
   const own = furnish(maze.local).find((o) => o.id === tar.id)!;
-  await resume(page, { site: 0, light: 30, hand: "torch", position: { x: own.x, z: own.z }, inventory: [] });
+  await resume(page, { site: 0, light: 30, offhand: "torch", position: { x: own.x, z: own.z }, inventory: [] });
   await expect.poll(async () => { const at = await position(page); return Math.hypot(at[0] - tar.x, at[1] - tar.z); }).toBeLessThan(0.5);
   expect(errors).toEqual([]);
 });
@@ -911,7 +912,7 @@ test("lochy fortu: klucz otwiera bramę, a krata nie przepuszcza", async ({ page
   const errors = collectErrors(page), action = page.locator("#action"), maze = interiorBelow(field, 4), key = furnish(maze).find((o) => o.kind === "ironKey")!, gate = maze.gates.find(({ lock }) => lock === 0)!;
   // Dziki, które pilnują gniazda, są już pokonane.
   const hunted = { [insideKey(4)]: spawnInside(maze).filter((o) => o.kind === "wildBoar").map(({ id }) => ({ id, hurt: 999, day: 1 })) };
-  const fort: Partial<GameState> = { zone: 12, site: 4, light: 90, hunted, hand: "torch", inventory: [], minute: 600 }, walker = createWalker(maze, furnish(maze));
+  const fort: Partial<GameState> = { zone: 12, site: 4, light: 90, hunted, offhand: "torch", inventory: [], minute: 600 }, walker = createWalker(maze, furnish(maze));
   const beside = Array.from({ length: 12 }, (_, i) => ({ x: key.x + Math.sin(i / 2) * 1.3, z: key.z + Math.cos(i / 2) * 1.3 })).find((p) => maze.margin(p) > 0.5 && walker.nearest(p)?.id === key.id)!;
   await resume(page, { ...fort, position: beside });
   await expect(action).toContainText("Gniazdo");
@@ -1585,7 +1586,7 @@ test("w ekwipunku wybiera się broń albo pochodnię do ręki", async ({ page },
   for (const box of await page.locator(".hands button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.locator("#panel-close").click();
-  await expect(page.locator("body")).toHaveAttribute("data-hand", "torch");
+  await expect(page.locator("body")).toHaveAttribute("data-offhand", "torch");
   expect(errors).toEqual([]);
 });
 
@@ -1849,7 +1850,7 @@ test("metalowa siekiera z kuźni", async ({ page }, info) => {
   await carries(page, "axe", undefined, 45_000);
   if (!(await panel.isVisible())) await page.locator("#bag-open").click();
   await page.locator("#tab-bag").click();
-  await page.locator("[data-key=hold-axe]").click();
+  await page.locator("[data-key=palm-right]").click();
   await expect(panel).toContainText("Siekiera · stan 300, mocne ostrze");
   await page.screenshot({ path: `test-results/kuznia-${info.project.name}.png` });
   expect(errors).toEqual([]);
@@ -2331,18 +2332,18 @@ test("stan broni w ręce, ostrzenie kamieniem i naprawa w warsztacie", async ({ 
   const stats = (await page.locator("#stats").boundingBox())!;
   expect(stats.x + stats.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   await page.locator("#bag-open").click();
-  await page.locator("[data-key=hold-spear]").click();
+  await page.locator("[data-key=palm-right]").click();
   await page.screenshot({ path: `test-results/naprawa-${info.project.name}.png` });
   for (const name of ["Naostrz", "Napraw"]) expect((await page.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.getByRole("button", { name: "Naostrz", exact: true }).click();
   await expect(tool).toHaveText("🔱 35", { timeout: 45_000 });
   await expect(tool).not.toHaveClass(/low/);
   await page.locator("#bag-open").click();
-  await page.locator("[data-key=hold-spear]").click();
+  await page.locator("[data-key=palm-right]").click();
   await page.getByRole("button", { name: "Napraw", exact: true }).click();
   await expect(tool).toHaveText("🔱 95", { timeout: 45_000 });
   await page.locator("#bag-open").click();
-  await page.locator("[data-key=hold-spear]").click();
+  await page.locator("[data-key=palm-right]").click();
   await expect(page.getByRole("button", { name: "Napraw", exact: true })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -2376,7 +2377,7 @@ test("osada: przywitanie, dar i zakaz budowania", async ({ page }, info) => {
   await action.click();
   await expect(page.locator("body")).toContainText("Schowaj ją");
   await page.getByRole("button", { name: /Plecak/ }).first().click();
-  await page.locator("[data-key=hold-spear]").click();
+  await page.locator("[data-key=palm-right]").click();
   await page.locator("[data-key=hold-none]").click();
   await page.locator("#panel-close").click();
   await action.click();
@@ -2624,5 +2625,28 @@ test("muszla trzymana w ręce rozbija się o skałę na ostrze", async ({ page }
   await page.locator("#action").click();
   await carries(page, "shellBlade", 1);
   await expect(page.locator("body")).toHaveAttribute("data-hand", "shellBlade");
+  expect(errors).toEqual([]);
+});
+
+test("dwie ręce: rzecz z plecaka trafia do właściwej dłoni i zwalnia miejsce", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body"), panel = page.locator("#panel");
+  await resume(page, { inventory: [{ id: "axe", quantity: 1 }, { id: "woodShield", quantity: 1 }, { id: "stone", quantity: 3 }] });
+  await page.locator("#bag-open").click();
+  await expect(panel).toContainText("Plecak 3/");
+  await page.locator("[data-key=pick-axe]").click();
+  await expect(page.locator("[data-key=palm-right]")).toHaveClass(/ready/);
+  await expect(page.locator("[data-key=palm-left]")).not.toHaveClass(/ready/);
+  await page.locator("[data-key=palm-right]").click();
+  await page.locator("[data-key=pick-woodShield]").click();
+  await page.locator("[data-key=palm-left]").click();
+  await expect(body).toHaveAttribute("data-hand", "axe");
+  await expect(body).toHaveAttribute("data-offhand", "woodShield");
+  await expect(panel).toContainText("Plecak 1/");
+  await expect(page.locator("[data-key=pick-axe]")).toHaveCount(0);
+  for (const height of await page.locator(".grip button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
+  await page.screenshot({ path: `test-results/rece-${info.project.name}.png` });
+  await page.locator("[data-key=hold-none-left]").click();
+  await expect(body).toHaveAttribute("data-offhand", "");
+  await expect(panel).toContainText("Plecak 2/");
   expect(errors).toEqual([]);
 });

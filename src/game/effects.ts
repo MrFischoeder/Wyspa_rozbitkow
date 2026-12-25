@@ -33,7 +33,7 @@ export type Rejection =
   | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
   | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "noFuel" | "liftDead" | "hatchBolted" | "needsKey" | "needsCode" | "swimming" | "cantHold" | "unknownRecipe"
-  | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse" | "tooMuchLying" | "handsFull";
+  | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse" | "tooMuchLying" | "handsFull" | "wrongHand";
 
 export type DamageCause = HazardKind | CreatureId | "dark" | "sea" | "drowning" | "worn" | "eruption" | "animal" | "storm" | "hunger" | "thirst";
 
@@ -75,7 +75,7 @@ export type GameEvent =
   | { type: "fireFed"; itemId: ItemId; minutes: number }
   /** Pomocnik dołożył drewna albo rozpalił ogień. */
   | { type: "fireTended" }
-  | { type: "held"; itemId: ItemId | null }
+  | { type: "held"; itemId: ItemId | null; side: "right" | "left" }
   | { type: "shot"; itemId: ItemId; wear?: number; burns?: number }
   | { type: "shotLost" | "shotBroke"; itemId: ItemId }
   | { type: "hazardSlain"; kind: HazardKind }
@@ -292,7 +292,9 @@ export const countItem = (state: GameState, id: ItemId) => countIn(state.invento
 /** Czy latarka ma jeszcze prąd albo zapasową baterię. */
 export const canPower = (state: GameState) => state.charge > 0 || countItem(state, "battery") > 0;
 /** Czy gracz trzyma w ręce coś, co świeci. */
-export const hasLight = (state: GameState) => (state.hand === "flashlight" && state.charge > 0) || (state.hand === "torch" && state.light > 0);
+export const hasLight = (state: GameState) => (state.offhand === "flashlight" && state.charge > 0) || (state.offhand === "torch" && state.light > 0);
+/** Czy gracz ma tę rzecz i może ją trzymać. Zapalonej pochodni nie ma już w ekwipunku. */
+export const canGrip = (state: GameState, id: ItemId) => items[id].hold !== undefined && (countItem(state, id) > 0 || (id === "torch" && state.light > 0));
 /** Ile miejsc zajmują rzeczy. Duży stos zajmuje kilka. */
 export const slotsUsed = (list: readonly InventorySlot[]) => list.reduce((sum, { id, quantity }) => sum + Math.ceil(quantity / items[id].stack), 0);
 /** Ile jeszcze sztuk zmieści się na liście, która ma podaną liczbę miejsc. */
@@ -304,7 +306,14 @@ export function roomIn(list: readonly InventorySlot[], slots: number, id: ItemId
 const packIn = (list: readonly InventorySlot[]) => list.reduce<ItemId | null>((best, { id }) => ((items[id].carry ?? 0) > (best ? items[best].carry! : 0) ? id : best), null);
 export const wornPack = (state: GameState) => packIn(state.inventory);
 /** Miejsca przy sobie i te już zajęte. Noszony plecak sam nie zajmuje miejsca. */
-const room = (list: readonly InventorySlot[], state: GameState) => { const pack = packIn(list); return { slots: SLOTS.pockets + pocketsOf(state) + (pack ? items[pack].carry! : 0), used: slotsUsed(list) - (pack ? 1 : 0) }; };
+/** Rzeczy w plecaku bez tych, które gracz trzyma w rękach. Paląca się pochodnia i tak nie jest już na liście. */
+export function packed(state: GameState, list: readonly InventorySlot[] = state.inventory): InventorySlot[] {
+  const left = list.map((slot) => ({ ...slot }));
+  if (state.hand) takeFrom(left, state.hand, 1);
+  if (state.offhand && !(state.offhand === "torch" && state.light > 0)) takeFrom(left, state.offhand, 1);
+  return left;
+}
+const room = (all: readonly InventorySlot[], state: GameState) => { const list = packed(state, all), pack = packIn(list); return { slots: SLOTS.pockets + pocketsOf(state) + (pack ? items[pack].carry! : 0), used: slotsUsed(list) - (pack ? 1 : 0) }; };
 export const bagSlots = (state: GameState) => room(state.inventory, state).slots;
 export const bagUsed = (state: GameState) => room(state.inventory, state).used;
 export function bagRoom(state: GameState, id: ItemId): number {
@@ -312,7 +321,7 @@ export function bagRoom(state: GameState, id: ItemId): number {
   if (heavy) return 0;
   // Większy plecak idzie od razu na plecy, a dotychczasowy trafia do niego.
   if (carry > (pack ? items[pack].carry! : 0)) return used + (pack ? 1 : 0) <= SLOTS.pockets + pocketsOf(state) + carry ? 1 : 0;
-  return roomIn(state.inventory, slots + (pack ? 1 : 0), id);
+  return roomIn(packed(state), slots + (pack ? 1 : 0), id);
 }
 /** Czy można oddać tę rzecz: noszonego plecaka nie da się zdjąć, dopóki reszta nie zmieści się bez niego. */
 export function keepsBackpack(state: GameState, id: ItemId): boolean {

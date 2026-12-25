@@ -231,6 +231,8 @@ export interface GameState {
   charge: number;
   /** Broń albo światło w ręce. Ręka jest jedna. */
   hand: ItemId | null;
+  /** Lewa ręka: światło albo tarcza. */
+  offhand: ItemId | null;
   /** Pancerz na sobie. Brak oznacza, że gracz nic nie nosi. */
   worn?: Worn;
   /** Gracz płynie wpław po morzu. */
@@ -341,6 +343,7 @@ export function newGame(seed: number): GameState {
     light: 0,
     charge: 0,
     hand: null,
+    offhand: null,
     swimming: false,
     tunnel: null,
     bitten: false,

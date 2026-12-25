@@ -58,7 +58,9 @@ export function nightRisk(state: GameState, awake = false): NightRisk {
 
 function strike(turn: TurnResult, { animal, shelter, weapon }: NightRisk): void {
   const { minDamage, maxDamage } = animals[animal], strength = randomInt(turn, minDamage, maxDamage);
-  const amount = Math.round(strength * (shelter ? PROTECTION.shelterDamage : 1) * (weapon ? armor(weapon) : 1));
+  const { offhand } = turn.state, block = offhand && items[offhand].block;
+  const amount = Math.round(strength * (shelter ? PROTECTION.shelterDamage : 1) * (weapon ? armor(weapon) : 1) * (block ?? 1));
+  if (offhand && block) useTool(turn, offhand, items[offhand].wear?.hit ?? 0);
   if (weapon) useTool(turn, weapon, items[weapon].wear?.hit ?? 0);
   turn.events.push({ type: "attacked", animal, amount: Math.min(softened(turn.state, amount, "animal"), Math.ceil(turn.state.health)) });
   damage(turn, amount, "animal");

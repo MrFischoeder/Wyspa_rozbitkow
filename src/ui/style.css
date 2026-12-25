@@ -188,7 +188,16 @@ body.waking #sleep, body.waking #bag-open, body.waking #notice, body.waking #sti
 .grip h3 { margin-top: 0; }
 .grip .row { border-bottom: 0; }
 #panel .grip .lead { margin: 6px 0 4px; }
-.hands .tile[aria-pressed="true"] { background: rgb(240 178 60 / 0.6); box-shadow: inset 0 0 0 3px var(--ink); }
+.palms { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.palms > div { display: grid; align-content: start; gap: 6px; }
+.palm { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 104px; padding: 8px 4px; border: 0; border-radius: 12px 9px 13px 8px; background: rgb(120 76 30 / 0.14); box-shadow: inset 0 0 0 2px rgb(74 44 20 / 0.35); color: var(--ink); font: inherit; }
+.palm .icon { font-size: 2.5rem; line-height: 1; opacity: 0.35; }
+.palm.full { background: rgb(240 178 60 / 0.5); box-shadow: inset 0 0 0 3px var(--ink); }
+.palm.full .icon { opacity: 1; }
+.palm small { font-size: 0.9rem; text-align: center; }
+.palm.ready { background: rgb(92 140 40 / 0.35); box-shadow: inset 0 0 0 4px rgb(92 140 40 / 0.95); }
+.palms > div:first-child .palm:not(.full) .icon { transform: scaleX(-1); }
+.tile .side { position: absolute; top: 4px; left: 5px; min-width: 19px; border-radius: 5px; background: rgb(74 44 20 / 0.75); color: #fff3e2; font-style: normal; font-size: 0.85rem; line-height: 19px; text-align: center; }
 #panel .picked { position: sticky; bottom: calc(-1 * var(--bottom) - 20px); z-index: 1; margin: 10px -6px 0; padding: 0 10px 12px; border-radius: 12px; background: #ecd6a4; box-shadow: 0 0 0 2px rgb(74 44 20 / 0.55), 0 -8px 16px rgb(74 44 20 / 0.25); }
 .toss .count { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
 .toss .count b { min-width: 84px; font-size: 1.25rem; text-align: center; }

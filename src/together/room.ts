@@ -5,6 +5,7 @@ import { gatherNodes, treeKinds } from "../game/data/nodes";
 import { items } from "../game/data/items";
 import type { LookId } from "../game/data/looks";
 import { recipes } from "../game/data/recipes";
+import { sideOf } from "../game/hands";
 import { crackShell, feedHearth, fireSource, KINDLE, lightHearth } from "../game/fire";
 import { planCraft } from "../game/crafting";
 import { SAVE_VERSION } from "../game/save";
@@ -151,7 +152,7 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
       }
       case "feed": return instant(one, feedHearth(now(), wish.index, wish.log));
       case "eat": return instant(one, consume(now(), wish.item));
-      case "hold": return items[wish.item].hold ? instant(one, hold(now(), one.own.hand === wish.item ? null : wish.item)) : undefined;
+      case "hold": return items[wish.item].hold ? instant(one, hold(now(), one.own.hand === wish.item || one.own.offhand === wish.item ? null : wish.item, sideOf(wish.item))) : undefined;
       case "drop": {
         const { x, z } = here();
         return instant(one, drop(now(), wish.item, { x, y: isle.walker.footing(here()), z }, wish.amount));
@@ -165,8 +166,8 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
   };
 
   const mateOf = (one: Player): Mate => {
-    const { position, hand = null, light = 0 } = one.own, { x, z } = position!;
-    return { id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, lit: hand === "torch" && light > 0, ...(one.work && { work: { job: one.work.job, ...one.work.at } }), ...(!one.send && { away: true as const }) };
+    const { position, hand = null, offhand = null, light = 0 } = one.own, { x, z } = position!;
+    return { id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, offhand, lit: offhand === "torch" && light > 0, ...(one.work && { work: { job: one.work.job, ...one.work.at } }), ...(!one.send && { away: true as const }) };
   };
   /** Wysyła każdemu tylko to, co się zmieniło: wspólne wszystkim, a własne tylko właścicielowi. Swoje miejsce telefon zna sam, a gdy się pomyli, dostaje `pull`. */
   const welcome = (one: Player): void => {

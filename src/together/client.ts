@@ -192,7 +192,7 @@ function play(first: ToPhone & { t: "room" }): void {
     hud.update(state);
     view.setTime(state.minute, state.day);
     view.setWeather(state.weather, false);
-    view.setHand(state.hand, state.hand === "torch" && state.light > 0);
+    view.setHand(state.hand, state.offhand, state.offhand === "torch" && state.light > 0);
     view.setArmour(state.worn?.body?.id ?? null, state.worn?.head?.id ?? null, state.worn?.feet?.id ?? null);
     view.setShots([], state.dropped, null);
     view.setLugging(state.carrying);

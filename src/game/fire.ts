@@ -77,7 +77,7 @@ export function lightTorch(state: GameState): TurnResult {
   return takeTurn(state, { work: source ? KINDLE.work[source] : 0, effort: source === "sticks" ? "hard" : "light" }, (turn) => {
     if (state.sailing !== null) return "atSea";
     if (state.swimming) return "swimming";
-    if (state.hand !== "torch" || state.light > 0 || !turn.state.inventory.some(({ id }) => id === "torch")) return "missingItem";
+    if (state.offhand !== "torch" || state.light > 0 || !turn.state.inventory.some(({ id }) => id === "torch")) return "missingItem";
     if (!source) return tooWet(state) ? "tooWetForFire" : "needsFire";
     ignite(turn, source);
   });
@@ -85,13 +85,13 @@ export function lightTorch(state: GameState): TurnResult {
 /** Pochodnia wzięta do ręki w ciemności zapala się od razu, gdy jest od czego. Patyki trzeba już pocierać samemu. */
 export function lightInDark(turn: TurnResult): void {
   const { state } = turn;
-  if (state.hand !== "torch" || state.light > 0 || state.swimming || state.sailing !== null || (state.site === null && !isNight(state))) return;
+  if (state.offhand !== "torch" || state.light > 0 || state.swimming || state.sailing !== null || (state.site === null && !isNight(state))) return;
   const source = fireSource(state);
   if (source && source !== "sticks") ignite(turn, source);
   else if (!hasLight(state)) turn.events.push({ type: "torchCold" });
 }
 /** Czy pokazać przycisk zapalania. */
-export const canKindle = (state: GameState): boolean => state.hand === "torch" && state.light <= 0 && state.sailing === null && !state.swimming && state.inventory.some(({ id }) => id === "torch");
+export const canKindle = (state: GameState): boolean => state.offhand === "torch" && state.light <= 0 && state.sailing === null && !state.swimming && state.inventory.some(({ id }) => id === "torch");
 
 /** Uderza trzymaną muszlą o skałę. Zostaje ostrze, od razu w ręce. Że skała jest obok, pilnuje świat. */
 export function crackShell(state: GameState): TurnResult {

@@ -25,7 +25,7 @@ export const ROOM = {
 
 /** To, co każdy ma swoje. Reszta stanu gry jest wspólna dla całej wyspy. */
 export const OWN = [
-  "status", "zone", "site", "sailing", "dive", "air", "light", "charge", "hand", "worn", "swimming", "tunnel", "bitten", "position", "health", "hunger", "thirst", "stamina",
+  "status", "zone", "site", "sailing", "dive", "air", "light", "charge", "hand", "offhand", "worn", "swimming", "tunnel", "bitten", "position", "health", "hunger", "thirst", "stamina",
   "inventory", "shotWear", "carrying", "journal", "heart", "look", "ailments", "hearty", "heirs", "stats",
 ] as const satisfies readonly (keyof GameState)[];
 export type OwnKey = (typeof OWN)[number];
@@ -46,7 +46,7 @@ export type Wish =
 export type ToServer = { t: "join"; code: string | null; look: LookId; key: string | null; /** Ile sekund gry ma zapis w telefonie. */ age?: number; /** Sam zapis, gdy serwer o niego poprosi. */ save?: string } | { t: "at"; x: number; z: number } | Wish;
 
 /** Drugi rozbitek widziany z daleka: to samo, co rysuje `mateView.ts`. */
-export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; lit: boolean; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number }; /** Stracił połączenie i śpi. */ away?: true }
+export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; lit: boolean; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number }; /** Stracił połączenie i śpi. */ away?: true }
 /** `older`: serwer nie ma tej wyspy albo ma jej starszą wersję i prosi telefon o zapis. */
 export type Refusal = "older" | "badSave" | "noRoom" | "full" | "lookTaken" | "crowded";
 export type ToPhone =

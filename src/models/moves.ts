@@ -39,6 +39,8 @@ export interface Move extends Pose {
   firm: boolean;
   /** Ile z naturalnego machania ręką zostaje przy chodzeniu. */
   sway: number;
+  /** Światło albo tarcza w lewej ręce. Miejsca liczone od klatki piersiowej. */
+  left?: { grip: V3; shaft: V3; face: V3; sway: number };
 }
 
 const mixed = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -66,14 +68,14 @@ export function along(track: Track, time: number): Pose {
   return between(a, b, fast ? t * t : eased(t));
 }
 
-type Kind = "rod" | "net" | "small" | "axe" | "club" | "sledge" | "spear" | "bow" | "gun" | "torch" | "flashlight";
+type Kind = "rod" | "net" | "small" | "axe" | "club" | "sledge" | "spear" | "bow" | "gun" | "torch" | "flashlight" | "shield";
 const kinds: Record<string, Kind> = {
   axe: "axe", knife: "small", stone: "small", stick: "small", sharpStick: "small", shellBlade: "small", shell: "small", hammer: "small", saw: "small", pickaxe: "axe", shovel: "axe", obsidianClub: "club", sledge: "sledge", spear: "spear", stickSpear: "spear", bambooSpear: "spear", harpoon: "spear",
   fishingRod: "rod", castNet: "net",
-  bow: "bow", crossbow: "gun", speargun: "gun", torch: "torch", flashlight: "flashlight",
+  bow: "bow", crossbow: "gun", speargun: "gun", torch: "torch", flashlight: "flashlight", woodShield: "shield",
 };
 /** Łuk trzyma się w lewej ręce, bo prawa ciągnie cięciwę. Światło też, żeby prawa była wolna. */
-const LEFT = new Set<Kind>(["bow", "torch", "flashlight"]);
+const LEFT = new Set<Kind>(["bow", "torch", "flashlight", "shield"]);
 
 /** Jak nosi się rzecz: stojąc, idąc i biegnąc. `sway` to machanie w chodzie i w biegu. */
 const carries: Record<Kind, { stand: Pose; walk: Pose; run: Pose; sway: readonly [number, number] }> = {
@@ -149,6 +151,13 @@ const carries: Record<Kind, { stand: Pose; walk: Pose; run: Pose; sway: readonly
     run: { grip: [0.3, 1.24, 0.34], shaft: [0, 1, 0.12], face: [-0.1, -0.12, 1], lean: 0.05 },
     sway: [0.15, 0.3],
   },
+  // Tarcza osłania lewy bok i pierś.
+  shield: {
+    stand: { grip: [0.3, 1.2, 0.3], shaft: [0.05, 1, 0], face: [0.3, 0, 1] },
+    walk: { grip: [0.31, 1.18, 0.28], shaft: [0.05, 1, 0], face: [0.45, 0, 1] },
+    run: { grip: [0.33, 1.16, 0.24], shaft: [0.05, 1, 0], face: [0.7, 0, 0.8] },
+    sway: [0.2, 0.35],
+  },
 };
 /** Trzymana rzecz przy staniu i chodzeniu. `going` i `hurry` idą od 0 do 1: krok i to, ile w nim biegu. */
 export function carrying(id: string, going: number, hurry: number): Move | null {
@@ -197,6 +206,13 @@ const strikes: Record<"slash" | "stab" | "thrust" | "smash" | "punch", Track> = 
     [1, { grip: [-0.22, 1.36, 0.28], free: [0.16, 1.42, 0.36], feet: READY, drop: 0.06 }],
   ],
 };
+/** Dokłada do ruchu rzecz z lewej ręki. Broń oburęczna i praca obiema rękami zostają bez zmian. */
+export function withLeft(move: Move | null, id: string, going: number, hurry: number): Move | null {
+  const left = carrying(id, going, hurry);
+  if (!left || (move && (move.hand === 1 || move.open || move.legs))) return move;
+  const { second: _second, free: _free, ...rest } = move ?? ({ hand: 0, firm: false, sway: 0, lean: left.lean ?? 0 } as Move);
+  return { ...rest, left: { grip: left.grip!, shaft: left.shaft!, face: left.face!, sway: left.sway } };
+}
 /** Cios tym, co jest w prawej ręce, albo pięścią. */
 export function striking(id: string | null, progress: number): Move {
   const kind = id === null ? undefined : kinds[id], blow = kind === "axe" || kind === "club" ? "slash" : kind === "spear" ? "thrust" : kind === "sledge" ? "smash" : id === "stick" ? "slash" : id === "knife" ? "stab" : "punch";
