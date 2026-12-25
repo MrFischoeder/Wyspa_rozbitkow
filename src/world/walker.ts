@@ -109,6 +109,7 @@ export interface Walker {
 
 const isHazard = (item: FieldItem): item is FieldItem & { kind: HazardKind } => Object.hasOwn(hazards, item.kind);
 export const isEntrance = (item: FieldItem): item is FieldItem & { kind: SiteKind; site: number } => item.site !== undefined;
+const small: ReadonlySet<string> = new Set(["stone", "shell", "coconut", "driftwood", "stickPile", "fallenFrond", "washedPlank"]);
 const isTarget = (item: FieldItem): item is Target => item.kind === "water" || (isNode(item) && item.kind !== "bush");
 /** Punkt przed drzwiami wejścia. */
 export const doorstep = (item: Point & { turn: number; radius: number }, away = 0): Point => ({ x: item.x + Math.sin(item.turn) * (item.radius + away), z: item.z + Math.cos(item.turn) * (item.radius + away) });
@@ -191,13 +192,14 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     ...homes.filter((home) => home.house !== except.house && !except.joined?.includes(home.house)).flatMap(({ house }) => house.plan.rooms[0].map((cell) => ({ ...fromPlan(house.place, cellCenter(cell)), radius: ROOM * 0.75, building: true }))),
   ];
   /** Dlaczego budowla o tym promieniu nie stanie w tym miejscu. */
-  const spotProblem = (p: Point, radius: number): SiteProblem | null => {
+  /** Drobiazgi na ziemi nie przeszkadzają w budowie: dalej da się je podnieść. Gdy miejsca szuka gra, woli czyste (`tidy`). */
+  const spotProblem = (p: Point, radius: number, tidy = false): SiteProblem | null => {
     const ring = Array.from({ length: 8 }, (_, i) => field.heightAt(p.x + Math.cos((i * Math.PI) / 4) * radius, p.z + Math.sin((i * Math.PI) / 4) * radius));
     if (field.margin(p) < radius + field.inset) return "edge";
     if (pierUnder(piers, p, radius) || inHouse(p, radius + 0.4) || ruinsAt(p, radius).some((ruin) => ruin.distance(p) <= radius + 0.4)) return "building";
     if (Math.min(...ring) <= 0.15) return "water";
     if (Math.max(...ring) - Math.min(...ring) >= 0.35 + radius * 0.35) return "steep";
-    const touches = (o: Point & { radius: number }) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius + 0.4, thing = around(p).find((o) => !isRuin(o.kind) && touches(o));
+    const touches = (o: Point & { radius: number }) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius + 0.4, thing = around(p).find((o) => !isRuin(o.kind) && (tidy || !small.has(o.kind)) && touches(o));
     return thing ? (treeKinds.has(thing.kind) ? "tree" : isObstacle(thing) ? "rock" : "thing") : blocks.some(touches) ? "building" : null;
   };
   /** To samo dla pojemnika, który w domu może stać na podłodze, byle nie w drzwiach ani na schodach. */
@@ -210,7 +212,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     if (doors.some((door) => Math.hypot(door.x - p.x, door.z - p.z) <= radius + 1)) return "doorway";
     return blocks.some((o) => (o.level ?? 0) === level && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + radius) ? "building" : null;
   };
-  const clearSpot = (from: Position, direction: Point, radius: number, near = 1.4) => spiral(from, Math.atan2(direction.x, direction.z), radius + near, radius + 6, 0.7, (p) => spotProblem(p, radius) === null);
+  const clearSpot = (from: Position, direction: Point, radius: number, near = 1.4) => spiral(from, Math.atan2(direction.x, direction.z), radius + near, radius + 6, 0.7, (p) => spotProblem(p, radius, true) === null);
   /** Najpierw na wprost, potem na przemian coraz bardziej w bok i coraz dalej. */
   const spiral = (from: Point, facing: number, near: number, far: number, step: number, fits: (p: Point) => boolean): Point | null => {
     for (let away = near; away < far; away += step) for (let i = 0; i < 16; i++) {
@@ -300,12 +302,12 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       if (homes.some((home) => home.floorAt(wish) !== null)) return settle(wish);
       // Na ruinach wolno stanąć wszędzie, gdzie nie ma ściany.
       if (ruinTop(wish) !== null || pierUnder(piers, wish)) return { x: wish.x, z: wish.z };
-      // Oddalamy się od wybranego punktu po coraz większych okręgach.
+      // Oddalamy się od wybranego punktu po coraz większych okręgach. Kto stał tuż przy czymś, zostaje na miejscu.
       for (let r = 0; r < 250; r += 1.5) {
         const count = Math.max(1, Math.round(r * 2));
         for (let i = 0; i < count; i++) {
           const angle = (i / count) * Math.PI * 2, p = { x: wish.x + Math.cos(angle) * r, z: wish.z + Math.sin(angle) * r };
-          if (field.margin(p) >= field.inset && field.heightAt(p.x, p.z) > waterAt(p.x, p.z) + lowest && !inHouse(p, BODY + 0.3) && ruinsAt(p).every((ruin) => ruin.distance(p) > BODY + 0.1) && ![...around(p).filter(isObstacle), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + BODY + 0.3)) return p;
+          if (field.margin(p) >= field.inset && field.heightAt(p.x, p.z) > waterAt(p.x, p.z) + lowest && !inHouse(p, BODY + 0.3) && ruinsAt(p).every((ruin) => ruin.distance(p) > BODY + 0.1) && ![...around(p).filter(isObstacle), ...blocks].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + BODY + (r ? 0.3 : -0.05))) return p;
         }
       }
       return { x: wish.x, z: wish.z };
@@ -320,7 +322,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       around({ x, z }).some((o) => isObstacle(o) && y < o.y + o.scale * (heights[o.kind] ?? (treeKinds.has(o.kind) ? 5 : 1.1)) && Math.hypot(o.x - x, o.z - z) < o.radius * (treeKinds.has(o.kind) ? 0.75 : 1)) ||
       blocks.some((o) => y < field.heightAt(o.x, o.z) + (o.low ? 1.2 : 1.6) && Math.hypot(o.x - x, o.z - z) < o.radius * (o.low ? 1 : 0.8)),
     clearSpot: (from, direction, radius) => clearSpot(from, direction, radius),
-    spotProblem,
+    spotProblem: (p, radius) => spotProblem(p, radius),
     storeProblem,
     storeSpot(from, direction, radius) {
       const home = homes.find((one) => one.floorAt(from) !== null);

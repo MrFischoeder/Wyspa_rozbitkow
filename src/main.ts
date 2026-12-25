@@ -596,7 +596,7 @@ function start(): void {
     setSail(player, seaward(sea, player));
   } else if (saved && (state.position || world.field.place === "land")) {
     standUp();
-    player = saved.swimming && state.position ? state.position : world.walker.arrival(state.position ?? begins);
+    player = saved.swimming && state.position ? state.position : world.walker.arrival(state.position ?? begins, state.position ? -0.1 : undefined);
   }
   state = { ...state, position: player };
   const outlines = islands.map((_, island) => outlineIsland(isles, island));

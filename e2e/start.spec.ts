@@ -342,7 +342,7 @@ test("narzędzia, obóz i powrót do zapisanej gry", async ({ page }, info) => {
 
   await page.getByRole("button", { name: "Zbuduj: Schronienie" }).click();
   // Najpierw cień: budowla stanie dokładnie tam, gdzie leży.
-  await expect(page.locator("#action")).toContainText("Postaw tu");
+  await stepUntilFree(page);
   await shot("cien");
   await page.locator("#action").click();
   await expect(page.locator("#log")).toContainText("Gotowe: Schronienie", { timeout: 45_000 });
