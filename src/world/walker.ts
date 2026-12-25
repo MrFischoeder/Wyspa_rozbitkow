@@ -1,4 +1,4 @@
-import { inCrate, toCrate } from "./crates";
+import { inCrate, toCrate, isAttached } from "./crates";
 import { onDeck, TOWER, towerUnder } from "./tower";
 import { hazards, type HazardKind } from "../game/data/hazards";
 import { treeKinds, gatherNodes, type NodeKind } from "../game/data/nodes";
@@ -252,7 +252,8 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
         const d = Math.hypot(item.x - from.x, item.z - from.z) - item.radius;
         if (ruins.length && Math.abs(item.y - stood) > 1.6) continue;
         if (d >= REACH || (item.inside && !inCrate(toCrate(item.inside, from), 0.1))) continue;
-        const rank = d + (can && !can(item.kind) ? REACH : 0);
+        // Blachy i kable wiszą gęsto na kadłubie, więc ustępują temu, co leży obok.
+        const rank = d + (can && !can(item.kind) ? REACH : 0) + (isAttached(item.kind) ? 0.35 : 0);
         if (rank < bestDistance && !(barred.length && behindBars(from, item))) { bestDistance = rank; best = item; }
       }
       // Póki z drzewa zwisa liana, najpierw zbiera się ją.
