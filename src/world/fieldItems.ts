@@ -408,7 +408,9 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   }
   // Deski z rozbitych statków: rzadkie, ale na pierwszą łopatę starczą, zanim znajdzie się piła.
   late("washedPlank", field.wreck ? PLANKS.start : PLANKS.beach, 30, 0, 1.2, ashore);
-  return items;
+  // Skalny przylądek bywa tuż przy osadzie. Skały, które stanęłyby w środku, znikają, a numery reszty się nie zmieniają.
+  const village = field.stations.find(({ kind }) => kind === "village");
+  return village ? items.filter(({ kind, ...p }) => (kind !== "spire" && kind !== "chest") || !village.within(p, 1)) : items;
 }
 
 /** Dodatkowe rośliny na sznurki i liny oraz głazy na budowę: rodzaj, ile sztuk i jak daleko od siebie. `start` to włóknista trawa przy statku. */
