@@ -23,7 +23,7 @@ import { APOTHEM } from "../src/world/hex";
 import { createWalker } from "../src/world/walker";
 import { createOcean, launchPoint, seaward } from "../src/world/ocean";
 import { PIER, mooring, pierEnds, pierSpot } from "../src/world/pier";
-import { createUnderwater } from "../src/world/underwater";
+import { createSeabed } from "../src/world/seabed";
 import { spawnInside } from "../src/world/creatures";
 import { doorwaysOf, interiorBelow } from "../src/world/doors";
 import { createInterior, furnish } from "../src/world/interior";
@@ -1154,9 +1154,9 @@ test("skok do wody z łodzi, oddech i powrót", async ({ page }, info) => {
 });
 
 test("skarb w kajucie wraku i butla, gdy kończy się oddech", async ({ page }, info) => {
-  const errors = collectErrors(page), chest = createUnderwater(7, 0).items[0]!;
+  const errors = collectErrors(page), chest = createSeabed(7, field, spots, ocean.items).pieceAt(0).items[0]!;
   await resume(page, {
-    sailing: 0, boats: [raft], position: { x: chest.x + 2, z: chest.z }, dive: { wreck: 0, y: chest.y + 1, breath: 6, from: spots[0]! },
+    swimming: true, boats: [{ ...raft, ...spots[0]! }], position: { x: chest.x + 2, z: chest.z }, dive: { wreck: 0, y: chest.y + 1, breath: 6 },
     inventory: [{ id: "airTank", quantity: 1 }, { id: "snorkel", quantity: 1 }, { id: "fins", quantity: 1 }],
   });
   await expect(page.locator("#action")).toContainText("Skrzynia ze skarbem");
@@ -1171,7 +1171,7 @@ test("skarb w kajucie wraku i butla, gdy kończy się oddech", async ({ page }, 
 });
 
 test("zmrok nie przerywa nurkowania", async ({ page }, info) => {
-  await resume(page, { sailing: 0, boats: [raft], position: { x: 6, z: -4 }, minute: 1198, dive: { wreck: 0, y: -1, breath: 40, from: spots[0]! } });
+  await resume(page, { swimming: true, boats: [{ ...raft, ...spots[0]! }], position: { x: spots[0]!.x + 6, z: spots[0]!.z - 4 }, minute: 1198, dive: { wreck: 0, y: -1, breath: 40 } });
   await expect(page.locator("#log")).toContainText("Zapadła noc", { timeout: 60_000 });
   await expect(page.locator("body")).toHaveAttribute("data-dive", /^0,/);
   await page.screenshot({ path: `test-results/nurkowanie-noca-${info.project.name}.png` });

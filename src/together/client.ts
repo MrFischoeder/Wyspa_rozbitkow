@@ -1,3 +1,4 @@
+import { createSeabed } from "../world/seabed";
 import { isAttached } from "../world/crates";
 import { tapLabel } from "../game/tapping";
 import { atSpring, pileName } from "../ui/piles";
@@ -162,7 +163,7 @@ if (!address) waiting(true, "Serwer wspólnej wyspy jeszcze nie działa. Zajrzyj
 function play(first: ToPhone & { t: "room" }): void {
   let state = first.state, player: Position = first.state.position!, mates: Mate[] = [], target: FieldItem | null = null, job: { text: string; seconds: number; time: number } | null = null, errand: (() => void) | null = null, runs = false, shift = false;
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)"), canvas = element<HTMLCanvasElement>("scene"), isle = createIsle(state.seed, state.wide === true), { land, walker } = isle, sea = createOcean(land);
-  const view = createFieldView(canvas, land, () => motion.matches), controls = createControls(canvas, element("stick"), element("knob")), hud = createHud(element), action = element<HTMLButtonElement>("action");
+  const view = createFieldView(canvas, land, () => motion.matches, createSeabed(state.seed, land, sea.wrecks, sea.items)), controls = createControls(canvas, element("stick"), element("knob")), hud = createHud(element), action = element<HTMLButtonElement>("action");
   walker.add(sea.items);
   void view.setLook(state.look ?? "bearded");
   view.populate(sea.items, []);

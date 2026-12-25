@@ -16,9 +16,14 @@ export interface Flight extends Spot {
   /** Przebyta droga i jej granica: lina harpuna albo zwykły zasięg. */
   gone: number;
   range: number;
+  /** Jak mocno hamuje go woda, na metr drogi pod powierzchnią. Harpun i podwodna kusza są do niej zrobione. */
+  drag?: number;
   wear?: number;
   burns?: number;
 }
+/** Zwykła strzała albo włócznia traci w wodzie mniej więcej połowę prędkości na 9 metrach, a wolniejsza niż `SPENT` już tylko opada. */
+export const WATER_DRAG = 0.075;
+const SPENT = 4;
 /** Kula, w którą można trafić. */
 export interface Mark extends Spot { r: number }
 
@@ -53,7 +58,15 @@ export function fly<T extends Mark>(one: Flight, dt: number, solid: (x: number, 
     if (hit) return hit;
     // Zostaje tuż przed przeszkodą, więc da się go podnieść.
     if (solid(next.x, next.y, next.z)) return "stop";
-    one.gone += Math.hypot(next.x - one.x, next.y - one.y, next.z - one.z);
+    const step = Math.hypot(next.x - one.x, next.y - one.y, next.z - one.z);
+    one.gone += step;
+    if (one.drag && next.y < 0) {
+      const slow = Math.exp(-one.drag * step);
+      one.vx *= slow;
+      one.vy *= slow;
+      one.vz *= slow;
+      if (Math.hypot(one.vx, one.vy, one.vz) < SPENT) { Object.assign(one, next); return "stop"; }
+    }
     Object.assign(one, next);
     if (one.gone > one.range) return "stop";
   }

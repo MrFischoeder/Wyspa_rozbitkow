@@ -21,7 +21,7 @@ import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores, type StoreKind } from "./game/data/stores";
 import { insideKey, siteAt, sites } from "./game/data/sites";
 import { everyZone, islands, placeIslands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
-import { isDiveSpot, isOpenSea, openSeaAt, openSeaCenter, wreckAt, wreckKey } from "./game/data/wrecks";
+import { isDiveSpot, openSeaAt, wreckAt, wreckKey } from "./game/data/wrecks";
 import { BUNKER_WORK, isRunning, isUnbolted, openHatch, startGenerator } from "./game/bunker";
 import { heirsAllowed, nextCastaway } from "./game/castaway";
 import { CRATER_ZONE, fromCrater, rockPause, seismograph, volcanoPhase } from "./game/eruption";
@@ -39,7 +39,7 @@ import { planCraft } from "./game/crafting";
 import { buildings, recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
 import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
 import { boatNearby, buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaftPieces, nextRaftPieces, packFood, placeRaft, repairBoat, sail, sailHome } from "./game/sailing";
-import { boatName, canoePlan, isCanoe, DECK, deckCenter, deckSpots, hasEngine, helmCell, builtPlan, builtTraits, finished, movedPlace, raftCost, raftParts, raftTemplates, seaworthy, type RaftTemplate } from "./game/raftPlan";
+import { boatName, canoePlan, isCanoe, cellUnderDeck, DECK, deckCenter, deckSpots, hasEngine, helmCell, builtPlan, builtTraits, finished, movedPlace, raftCost, raftParts, raftTemplates, seaworthy, type RaftTemplate } from "./game/raftPlan";
 import { moveBetween, dismantleStore, putAway, putMaterials, sip, takeOut } from "./game/storage";
 import { needsList, type Needs } from "./game/parts";
 import { buildHouse, changePlan, demolishHouse, houseCost, houseNearby, missingPieces, nextPieces, placeHouse, refit } from "./game/house";
@@ -56,8 +56,8 @@ import { shooterFor, shooters, SHOOTING, type Shooter, spears } from "./game/dat
 import { holdable } from "./game/effects";
 import { atSpring, pileName } from "./ui/piles";
 import { inHand, sideOf } from "./game/hands";
-import { handful, harpoonHazard, knockNut, laidNear, landShot, lyingNear, pickUp, pullOf, putDown, readyShooter, shoot, throwerOf, waterWeapon } from "./game/shooting";
-import { aimedAt, bodyOf, fly, launch, lineOfSight, type Flight, type Mark } from "./world/projectiles";
+import { handful, harpoonHazard, knockNut, laidNear, landShot, lyingNear, onRaft, pickUp, pullOf, putDown, readyShooter, shoot, throwerOf, waterWeapon } from "./game/shooting";
+import { aimedAt, bodyOf, fly, launch, lineOfSight, WATER_DRAG, type Flight, type Mark } from "./world/projectiles";
 import { endFishing, fieldOf, fishingTool, fishOn, hasFish, SEA_SHOAL, startAngling, strikeFish, type Angling, type Shoal } from "./game/fishing";
 import { dodge, hitCreature, hurtOf, lungeOf, swingOf, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
 import { isLit } from "./game/power";
@@ -123,12 +123,13 @@ import { fetchBodies } from "./world/bodies";
 import { createFieldView, type World } from "./world/fieldView";
 import type { Point } from "./world/hex";
 import { createInterior, furnish, barsOf, treasuresOf, type Interior, type Shaft } from "./world/interior";
-import { atSurface, bedDepth, SHALLOW, wreckMiddle, DIVE_LOOK, swimWay, createDiver, createUnderwater, type Diver, type Point3, type Underwater } from "./world/underwater";
+import { atSurface, SHALLOW, wreckMiddle, DIVE_LOOK, swimWay, createDiver, type Diver, type Point3 } from "./world/underwater";
 import { createOcean, galeAt, DIVE_RANGE, SWIM_DIVE, DOCK, islandCenters, launchPoint, nearestShore, besideBoat, seaward, steer, type Voyage } from "./world/ocean";
 import { scatterAll } from "./world/scatter";
 import { beachRaft, boxFits, isAfloat, raftFits } from "./world/hauling";
 import { castUp, hitch, segmentNearby, towedTraits, unhitch } from "./game/towing";
 import { canCook, cook, cookProblem, COOKING, lightStove, rawOf, roastFire, roastLook, roastOf, roastSeconds, stoveOn, toRoast, verdict, type Stove } from "./game/cooking";
+import { createSeabed, isSeabedId, seabedId, seabedThing } from "./world/seabed";
 import { ladderFoot, onDeck as onDeckOf, towerBeside, towersOf, towerUnder } from "./world/tower";
 import { ladderAt, snap, wallBeside } from "./game/joining";
 import { couple, joinRafts, partnerOf, walkable, walkDeck } from "./game/coupling";
@@ -266,7 +267,7 @@ function start(): void {
   if (testBoat && Object.hasOwn(raftTemplates, testBoat)) state = { ...state, sailing: 0, boats: [testRaft(testBoat as RaftTemplate)] };
 
   placeIslands(state.scattered ? rollLayout(state.seed, state.wide === true, state.split === true) : null);
-  const isles = createLand(state.seed), sea = createOcean(isles);
+  const isles = createLand(state.seed), sea = createOcean(isles), seabed = createSeabed(state.seed, isles, sea.wrecks, sea.items);
   if (saved) state = clearRuins(state, isles, (zone) => scatterField(isles, zone));
   // ?baza stawia dookoła gracza (albo `&oboz=-40` metrów dalej) obóz z pięciorgiem pracowników. Drzew nie omija, więc trzeba wybrać polanę.
   if (testing && params.has("baza")) {
@@ -356,14 +357,13 @@ function start(): void {
   // ?nurkuj=0 zaczyna pod wodą przy wraku o tym numerze, a od 10000 nad kwadratem dna.
   const testSpot = number("nurkuj", -1);
   if (isDiveSpot(testSpot)) {
-    const from = sea.wrecks[testSpot] ?? openSeaCenter(testSpot);
-    state = { ...state, sailing: 0, boats: [testRaft("small")], position: from };
-    state = dive({ ...state, weather: "sunny" }, testSpot).state;
+    const { origin: from, sea: { start } } = seabed.pieceAt(testSpot);
+    state = dive({ ...state, sailing: 0, boats: [testRaft("small")], position: from, weather: "sunny" }, testSpot, 0, { x: from.x + number("x", start.x), z: from.z + number("z", start.z) }).state;
   }
 
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const canvas = element<HTMLCanvasElement>("scene");
-  const view = createFieldView(canvas, isles, () => motion.matches);
+  const view = createFieldView(canvas, isles, () => motion.matches, seabed);
   // ?postac=.. pokazuje wybraną postać. Zanim gracz kogoś wybierze, plaża jest pusta.
   const guise = params.get("postac");
   if (isLook(guise)) state = { ...state, look: guise };
@@ -377,8 +377,6 @@ function start(): void {
   /** Czy nad miejscem jest dach stacji, chaty albo statku na brzegu. */
   const roofed = (p: Point) => isles.stations.some((o) => o.covers(p)) || mainland.walker.roofed(p);
   view.populate(sea.items, []);
-  /** Odległość od brzegu, z której wynika głębokość na otwartym morzu. */
-  const bedShore = (spot: number) => { if (!isOpenSea(spot)) return 0; const { x, z } = openSeaCenter(spot); return isles.shoreAt(x, z); };
   const maps = new Map<number, Pick<World, "field" | "items">>();
   /** Archipelag albo wnętrze czy wrak, w którym jest teraz gracz. */
   /** Podpis przeszukanego wraku albo podziemi. Układ miejsca liczymy tylko dla tych, w których gracz coś już zabrał. */
@@ -395,7 +393,7 @@ function start(): void {
   /** Podziemia, których schody widać, gdy gracz jest na powierzchni. Powstają raz, a potem są te same. */
   const cellars = new Map<number, Interior>();
   const cellarOf = (site: number) => { let found = cellars.get(site); if (!found) cellars.set(site, (found = interiorBelow(isles, site))); return found; };
-  const emptyWreck = (wreck: number) => emptied(wreckKey(wreck), () => createUnderwater(state.seed, wreck).items);
+  const emptyWreck = (wreck: number) => emptied(wreckKey(wreck), () => seabed.pieceAt(wreck).sea.items);
   /** Generator i zamknięte kraty: przez nie nie da się przejść. */
   const fences = ({ basement: works, gates }: Interior): Block[] => [...(works ? [{ ...works.generator, radius: 0.75 }] : []), ...gates.filter(({ lock }) => lock === null || !isUnlocked(state, lock)).flatMap(barsOf)];
   const keep = (key: number, make: () => { field: World["field"]; items: World["items"] }) => {
@@ -406,13 +404,9 @@ function start(): void {
     maps.set(key, made);
     return made;
   };
-  /** Dno pod pływakiem powstaje, zanim zanurkuje, żeby zanurzenie nie zatrzymywało gry. */
-  const seabed = (wreck: number) => keep(wreckKey(wreck), () => { const field = createUnderwater(state.seed, wreck, bedShore(wreck)); return { field, items: field.items }; });
-  let foreseen = -1;
-  const foresee = (wreck: number) => { if (foreseen !== wreck) { foreseen = wreck; setTimeout(() => seabed(wreck), 60); } };
   const load = (): World => {
-    if (state.site === null && !state.dive) return mainland;
-    const key = placeKey(state), map = state.dive ? seabed(state.dive.wreck) : keep(key, () => { const field = cellarOf(state.site!); return { field, items: furnish(field) }; });
+    if (state.site === null) return mainland;
+    const key = placeKey(state), map = keep(key, () => { const field = cellarOf(state.site!); return { field, items: furnish(field) }; });
     const walker = createWalker(map.field, map.items);
     for (const id of state.gathered[key] ?? []) walker.remove(id);
     if (map.field.place === "site") walker.setBlocks(fences(map.field));
@@ -468,7 +462,7 @@ function start(): void {
     if (state.houses.length) standUp();
   };
   /** Rzecz na heksie ma w grze numer liczony w tym heksie, a we wnętrzu i pod wodą po prostu swój. */
-  const inGame = <Kind,>({ id }: FieldItem, kind: Kind): { id: number; kind: Kind; zone?: number } => (world.field.place === "land" ? { id: idInZone(id), kind, zone: zoneOf(id) } : { id, kind });
+  const inGame = <Kind,>({ id }: FieldItem, kind: Kind): { id: number; kind: Kind; zone?: number } => (world.field.place !== "land" ? { id, kind } : isSeabedId(id) ? seabedThing(id, kind) : { id: idInZone(id), kind, zone: zoneOf(id) });
   /** Klatka, którą gracz właśnie wyciąga z wody. */
   let lifted: GameState["buildings"][number] | null = null;
   /** Rzecz złożona do przeniesienia: nie widać jej i nie zajmuje miejsca, póki gracz wybiera nowe. */
@@ -485,7 +479,7 @@ function start(): void {
   const gear = () => ({ snorkel: countItem(state, "snorkel") > 0, tank: state.air > 0 || countItem(state, "airTank") > 0, fins: countItem(state, "fins") > 0 });
   const show = (yaw: number | null) => {
     settleHerd();
-    if (state.sailing !== null || state.dive) view.setDiving(state.boats[state.sailing ?? -1] ?? null, gear());
+    if (state.sailing !== null || state.dive) view.setDiving(gear());
     view.enter(world, new Set(state.gathered[placeKey(state)] ?? []), player, yaw);
     showCamp();
   };
@@ -533,7 +527,14 @@ function start(): void {
   const raiders = createRaiders(mainland.walker, isDry, crew.route, state.seed), darts: (Flight & { by: "raider" | "tower" })[] = [];
   let landing: { of: string; spot: Landing } | null = null, towerAt = 0, joinAt = 0;
   const landingNow = (heart: Position): Landing => { const of = `${heart.x},${heart.z}`; if (landing?.of !== of) landing = { of, spot: landingFor(isles, heart) }; return landing.spot; };
-  let visitors: ((time: number) => readonly Animal[]) | null = null;
+  /** Manty i żółwie przy najbliższym kawałku dna. */
+  let visitors: { spot: number; at: (time: number) => readonly Animal[] } | null = null;
+  const callVisitors = () => {
+    const spot = state.site === null && isles.shoreAt(player.x, player.z) < -20 ? seabed.spotAt(player) : -1;
+    if (spot === (visitors?.spot ?? -1)) return;
+    const { center, sea: { depth, seed, wreck } } = spot < 0 ? { center: player, sea: { depth: 0, seed: 0, wreck: 0 } } : seabed.pieceAt(spot);
+    visitors = spot < 0 || depth < 7 ? spot < 0 ? null : { spot, at: () => [] } : { spot, at: visitorsOf({ center, depth, seed, wreck, heightAt: seabed.heightAt }) };
+  };
   let herd: Herd | null = null, struck = -Infinity;
   const beastOf = ({ x, z, spawn: { id, kind, zone } }: Animal): Beast => ({ id, kind, at: { x, y: world.walker.footing({ x, z }), z }, ...(zone !== undefined && { zone }) });
   /** Uzgadnia ze stanem gry, kto jest pokonany. */
@@ -562,7 +563,6 @@ function start(): void {
   const facing = () => (world.field.place === "site" ? world.field.spot.turn : 0);
   /** Stworzenia z miejsca, w którym jest teraz gracz. */
   const settleHerd = () => {
-    visitors = world.field.place === "dive" ? visitorsOf(world.field) : null;
     if (world.field.place === "land") herd = wildlife;
     else if (world.field.place === "site") {
       const { field, walker } = world;
@@ -590,19 +590,31 @@ function start(): void {
     voyage = { ...at, heading, speed: 0 };
     player = at;
   };
-  /** Pływanie pod wodą. Null, gdy gracz jest na lądzie albo na łodzi. */
-  let under: { diver: Diver; at: Point3 } | null = null;
+  /** Pływanie pod wodą. Null, gdy gracz jest na lądzie, na łodzi albo ma głowę nad wodą. */
+  let under: { diver: Diver; at: Point3; key: string; near: Point } | null = null;
+  const goneFrom = (spot: number) => state.gathered[wreckKey(spot)] ?? [];
+  /** Nurek w tym miejscu morza: zna dno, wraki i zwierzęta wokół siebie, bez tego, co już zabrane. */
+  const diverAt = (p: Point) => { const { key, pieces } = seabed.around(p); return { key, near: { x: p.x, z: p.z }, diver: createDiver(seabed.waters(p), pieces.flatMap(({ spot }) => goneFrom(spot).map((id) => seabedId(spot, id)))) }; };
   const goUnder = (at: Point3) => {
-    if (world.field.place !== "dive") return;
-    under = { diver: createDiver(world.field, state.gathered[placeKey(state)] ?? []), at };
+    under = { ...diverAt(at), at };
     voyage = null;
     player = { x: at.x, z: at.z };
+    view.setDive({ solid: (x, y, z) => under?.diver.solid({ x, y, z }) ?? false });
+  };
+  /** Zwierzęta z dna w pobliżu, gdy gracz patrzy na nie z góry. */
+  let shallows: { diver: Diver; key: string; near: Point } | null = null;
+  const seaBeasts = () => {
+    if (under) return under.diver;
+    if (state.site !== null || isles.shoreAt(player.x, player.z) > 25) return (shallows = null);
+    if (!shallows || distanceTo(shallows.near) > 15) shallows = diverAt(player);
+    return shallows.diver;
   };
   // Z ?morze=small&wrak=3 rejs zaczyna się przy tym wraku (`obok` i `dalej` w metrach od niego), a z &wplaw gracz płynie tam bez tratwy.
   const nearWreck = testing && params.has("morze") ? sea.wrecks[number("wrak", -1)] : undefined;
   if (nearWreck) player = { x: nearWreck.x + number("obok", 0), z: nearWreck.z + number("dalej", 0) };
   if (nearWreck && params.has("wplaw")) state = { ...state, sailing: null, boats: [], swimming: true };
-  if (state.dive) goUnder({ ...(saved?.position ?? player), y: testing ? number("y", state.dive.y) : state.dive.y });
+  view.sea.setGone(goneFrom);
+  if (state.dive) goUnder({ x: state.position!.x, z: state.position!.z, y: testing ? number("y", state.dive.y) : state.dive.y });
   else if (state.sailing !== null) {
     setSail(player, nearWreck ? Math.PI : seaward(sea, player));
   } else if (saved && (state.position || world.field.place === "land")) {
@@ -621,7 +633,6 @@ function start(): void {
   };
   const minimap = createChart(false, outlines);
   minimap.mark(sea.wrecks);
-  view.sunken.wrecks(sea.wrecks.map((spot, id) => ({ ...wreckMiddle(spot), depth: wreckAt(id).depth })));
   element("minimap").append(minimap.element);
   show(settling !== null ? (number("kat", 0) * Math.PI) / 180 + village.turn : voyage && !params.has("kat") ? (voyage as Voyage).heading + Math.PI : number("kat", state.site === null && !state.dive ? 200 : 0) * (Math.PI / 180) + facing());
   // ?wgore=40 unosi wzrok o tyle stopni, do oglądania nieba.
@@ -696,7 +707,7 @@ function start(): void {
       if (event.type === "fireOut" || event.type === "fireLow" || event.type === "fireTended") showCamp();
       if (event.type === "dayStarted" || event.type === "nightFell") { if (state.buildings.some(({ crop, trap }) => crop || trap)) showCamp(); }
       if (event.type === "foodRegrown") for (const key of event.zones) {
-        if (!zones[key]) { outdated ||= key === placeKey(state); continue; }
+        if (!zones[key]) { outdated ||= key === placeKey(state) || key >= wreckKey(0); continue; }
         const left = new Set(state.gathered[key]), back = (before[key] ?? []).filter((id) => !left.has(id)).map((id) => worldId(key, id));
         mainland.walker.restore(back);
         view.restore(back);
@@ -719,7 +730,7 @@ function start(): void {
     document.body.classList.toggle("at-sea", state.sailing !== null && !diving);
     document.body.classList.toggle("diving", diving);
     document.body.classList.toggle("in-tunnel", state.tunnel !== null);
-    if (diving || state.swimming) view.setDiving(state.boats[state.sailing ?? -1] ?? null, gear());
+    if (diving || state.swimming) view.setDiving(gear());
     if (state.status !== "playing") {
       endJob(false);
       busy = true;
@@ -1354,67 +1365,44 @@ function start(): void {
     showCamp();
     busy = action.disabled = false;
   }
-  /** Woda przelewa się przez kamerę, a pod tą zasłoną świat zmienia się w dno albo z powrotem. Kamera i ruch postaci zostają takie same. */
-  async function throughSurface(change: () => number | null): Promise<void> {
-    const wash = element("wash");
-    busy = true;
-    wash.classList.add("on");
-    await pause(motion.matches ? 0 : 90);
-    const yaw = change();
-    state = { ...state, position: player };
-    show(yaw);
-    apply({ state, events: [] });
-    busy = action.disabled = false;
-    await pause(30);
-    wash.classList.remove("on");
-  }
-  /** Skok pod wodę: nad wrakiem albo w dowolnym miejscu morza. */
-  async function plunge(wreck: number): Promise<void> {
+  /** Pod wodę: nad wrakiem albo w dowolnym miejscu morza. To ta sama mapa, więc postać po prostu płynie dalej w dół. */
+  function plunge(): void {
     if (busy) return;
-    const result = dive(state, wreck, sea.wrecks[wreck]);
-    if (problemOf(result)) return void apply(result);
+    const spot = seabed.spotAt(player), ship = voyage, raft = ship && state.boats[state.sailing!]!, away = raft ? builtTraits(raft).radius + 1.2 : 0;
+    // Z tratwy skacze się przez burtę, w bok od dziobu.
+    const beside = ship ? { x: player.x + Math.cos(ship.heading) * away, z: player.z - Math.sin(ship.heading) * away } : undefined;
+    if (!apply(dive(state, spot, ship?.heading, beside)) || !state.dive) return;
     panel.close();
-    await throughSurface(() => {
-      const free = state.swimming;
-      apply(result);
-      if (!state.dive) return null;
-      const { field } = (world = load());
-      goUnder({ ...(free ? state.position! : field.start), y: state.dive.y });
-      // Kto wpłynął w sam maszt, zanurza się tuż obok niego.
-      const { diver, at } = under!;
-      for (let i = 0; i < 40 && diver.solid(under!.at); i++) under!.at = { ...at, x: at.x + Math.cos(i * 2.4) * (0.6 + i * 0.12), z: at.z + Math.sin(i * 2.4) * (0.6 + i * 0.12) };
-      player = { x: under!.at.x, z: under!.at.z };
-      return free ? null : 0;
-    });
+    takeAim(false);
+    stroll(false);
+    if (ship) view.leaveBoat();
+    goUnder({ ...state.position!, y: state.dive.y });
+    // Kto wpłynął w sam maszt, zanurza się tuż obok niego.
+    const { diver, at } = under!;
+    for (let i = 0; i < 40 && diver.solid(under!.at); i++) under!.at = { ...at, x: at.x + Math.cos(i * 2.4) * (0.6 + i * 0.12), z: at.z + Math.sin(i * 2.4) * (0.6 + i * 0.12) };
+    player = { x: under!.at.x, z: under!.at.z };
+    state = { ...state, position: player };
+    if (ship) showCamp();
   }
-  /** Głowa nad wodą. Pływak płynie dalej wpław tam, dokąd dopłynął, a tratwa czeka na kotwicy. Nad płycizną, skałą i na skraju wody wypływa tam, skąd zanurkował. */
-  async function surface(): Promise<void> {
+  /** Głowa nad wodą, dokładnie tam, dokąd dopłynął nurek. Tylko spod tratwy wypływa się obok jej burty. */
+  function surface(): void {
     if (busy || !state.dive) return;
-    const { from } = state.dive, there = { x: from.x + player.x, z: from.z + player.z };
-    const free = isles.shoreAt(there.x, there.z) < SWIM_DIVE && !sea.items.some((o) => o.radius > 0 && Math.hypot(o.x - there.x, o.z - there.z) < o.radius + 1);
-    const result = emerge(state, free ? there : state.swimming ? from : { x: from.x + 3, z: from.z - 3 }, seaward(sea, from));
-    if (problemOf(result)) return void apply(result);
-    await throughSurface(() => {
-      apply(result);
-      under = null;
-      world = load();
-      player = state.position!;
-      return null;
-    });
+    const hull = state.boats.find((one) => seaworthy(one) && distanceTo(one) < builtTraits(one).radius + 0.5), gap = hull ? distanceTo(hull) || 0.01 : 0, out = hull ? (builtTraits(hull).radius + 0.8) / gap : 0;
+    const beside = hull && (gap > 0.02 ? { x: hull.x + (player.x - hull.x) * out, z: hull.z + (player.z - hull.z) * out } : { x: hull.x + gap + builtTraits(hull).radius + 0.8, z: hull.z });
+    if (!apply(emerge(state, beside))) return;
+    under = null;
+    view.setDive(null);
+    takeAim(false);
+    player = { ...state.position! };
   }
-  /** Z wody prosto na tratwę, spod której zaczęło się nurkowanie. */
-  async function boardAgain(): Promise<void> {
-    if (busy) return;
-    const result = climbAboard(state);
-    if (problemOf(result)) return void apply(result);
-    await throughSurface(() => {
-      apply(result);
-      under = null;
-      view.level();
-      world = load();
-      setSail(state.position!, seaward(sea, state.position!));
-      return voyage!.heading + Math.PI;
-    });
+  /** Z wody prosto na tratwę, która stoi obok na kotwicy. */
+  function boardAgain(): void {
+    if (busy || !apply(climbAboard(state))) return;
+    under = null;
+    view.setDive(null);
+    view.level();
+    setSail(state.position!, state.boats[state.sailing!]!.turn);
+    showCamp();
   }
   /** Łódź zatonęła, a stan gry jest już na brzegu. */
   async function washAshore(): Promise<void> {
@@ -1475,7 +1463,7 @@ function start(): void {
   /** Gdzie zostają rzeczy po śmierci: tam, gdzie padł rozbitek, przed wejściem do podziemi albo na najbliższym brzegu. */
   const remains = (): Position & { zone: number } => {
     const door = state.site === null ? undefined : doorways.find(({ site }) => site === state.site), ashore = state.sailing !== null || state.dive || state.swimming;
-    const at: Position = door ? beforeDoor(door) : ashore ? isles.landing(under ? { x: state.dive!.from.x, z: state.dive!.from.z } : player) : player;
+    const at: Position = door ? beforeDoor(door) : ashore ? isles.landing(player) : player;
     return { x: at.x, z: at.z, ...(at.level && { level: at.level }), zone: zoneUnder(at) };
   };
   const again = () => {
@@ -1773,7 +1761,7 @@ function start(): void {
     renamePin: (index, text) => { state = renamePin(state, index, text); panel.update(state); saveGame(store, state); },
     removePin: (index) => { state = removePin(state, index); panel.update(state); saveGame(store, state); },
     outlines,
-    whereabouts: () => { const { x, z } = state.dive && state.position ? state.position : player; return { x, z, heading: view.yaw() + Math.PI }; },
+    whereabouts: () => { const { x, z } = player; return { x, z, heading: view.yaw() + Math.PI }; },
     landmarks: () => [...isles.entrances.map(({ x, z, site }) => ({ x, z, zone: siteAt(site).zone, icon: siteAt(site).kind === "cave" ? "🕳️" : "🏛️" })), ...(state.discovered[VILLAGE_ZONE] ? [{ x: village.x, z: village.z, zone: VILLAGE_ZONE, icon: "🛖" }] : []), ...landHulks.map(({ id, x, z }) => ({ x, z, zone: zoneOf(id), icon: "🔩" })), ...isles.stations.map(({ x, z }) => ({ x, z, zone: CRATER_ZONE, icon: "🔬" }))],
     craftProblem: (id, set) => problemOf(craft(state, id, undefined, 1, set)),
     craft: (id, times, set) => void make(id, times, set),
@@ -1814,7 +1802,11 @@ function start(): void {
     hone: (index) => void fix("Ostrzysz kamieniem…", UPKEEP.honeWork, () => hone(state, index)),
     mend: (index) => void fix("Naprawiasz…", UPKEEP.mendWork, () => mend(state, index)),
     plant: (id) => { const bed = emptyBed(state); if (busy || bed < 0) return; panel.close(); sow(bed, id); },
-    drop: (id, amount, wet) => { if (!busy) apply(drop(state, id, dropSpot(), amount, wet)); },
+    drop: (id, amount, wet) => {
+      if (busy) return;
+      const spot = dropSpot();
+      if (apply(drop(state, id, spot, amount, wet)) && isDeep(spot.x, spot.z) && spot.y < -0.5) send(sinking(id, { x: spot.x, y: under ? under.at.y : 0.8, z: spot.z }));
+    },
     putOn: (index) => { if (!busy) apply(putOn(state, index)); },
     takeOff: (slot) => { if (!busy) apply(takeArmour(state, slot)); },
     menu: () => { panel.close(); if (!busy) menu.open(); },
@@ -1825,7 +1817,7 @@ function start(): void {
   /** Przejście przez drzwi podziemi. To ta sama mapa, więc postać po prostu idzie dalej, a zmienia się tylko to, co jest wokół niej. */
   function crossDoor(): void {
     const { field, walker } = world;
-    if (field.place === "dive") return;
+    if (under) return;
     const next = field.place === "site" ? null : doorways.find((door) => distanceTo(door) < 3 && goesIn(door, player, walker.footing(player)));
     if (field.place === "site" ? !goesOut(field, player) : !next) return;
     if (hauled) grab(null);
@@ -2040,6 +2032,7 @@ function start(): void {
       else view.remove(item.id);
       world.walker.remove(item.id);
       under?.diver.remove(item.id);
+      shallows?.diver.remove(item.id);
     }
     apply(result);
     for (const { path } of used.values()) if (path) send(path);
@@ -2127,7 +2120,7 @@ function start(): void {
     // W wodzie nie da się otworzyć plecaka, więc przycisk sam wyjmuje harpun albo podwodną kuszę.
     const drawn = on ? waterWeapon(state) : null;
     if (drawn) apply(hold(state, drawn));
-    if (on === aiming || (on && (!readyShooter(state) || hauled || (state.sailing !== null && !state.dive && !onDeck)))) return;
+    if (on === aiming || (on && (!readyShooter(state) || hauled || (voyage !== null && !onRaft(state))))) return;
     aiming = on;
     pullSince = null;
     document.body.classList.toggle("aiming", on);
@@ -2135,7 +2128,7 @@ function start(): void {
     element("sight").hidden = !on;
     if (!on) { view.setArc(null); return view.setAiming(null); }
     // Kamera od razu patrzy na najbliższe groźne stworzenie przed graczem.
-    const way = inFront(), near = prey().filter((one) => { if (one.nut) return false; const away = Math.hypot(one.x - player.x, one.z - player.z); return away < 25 && (one.x - player.x) * way.x + (one.z - player.z) * way.z > away * 0.35; }).sort((a, b) => distanceTo(a) - distanceTo(b))[0]
+    const way = inFront(), near = prey().filter((one) => { if (one.nut || (one.hazard && (one.hazard.kind === "jellyfish" || one.hazard.kind === "moray" || !inTheOpen(one)))) return false; const away = Math.hypot(one.x - player.x, one.z - player.z); return away < 25 && (one.x - player.x) * way.x + (one.z - player.z) * way.z > away * 0.35; }).sort((a, b) => distanceTo(a) - distanceTo(b))[0]
       // Gdy nic nie grozi, a w ręce jest coś do rzucania, kamera patrzy w górę na najbliższy dojrzały kokos.
       ?? (tumbles(throwerOf(state)!) ? prey().filter((one) => one.nut?.ripe && distanceTo(one) < 14).sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined);
     view.setAiming({ item: throwerOf(state)!, draw: 0 });
@@ -2144,33 +2137,68 @@ function start(): void {
     const away = distanceTo(near) || 1;
     view.lookAt(player, { x: near.x - ((near.z - player.z) / away) * 0.85, z: near.z + ((near.x - player.x) / away) * 0.85 });
     if (near.nut) view.look(0, -Math.atan2(near.y - world.walker.footing(player) - 1.65, away) - view.pitch());
+    // Zwierzę pod wodą jest niżej niż pokład, więc kamera patrzy w dół.
+    else if (near.hazard && !under) view.look(0, Math.atan2(1.9 - near.y, away) - view.pitch());
   };
   element("aim").addEventListener("click", () => { takeAim(!aiming); element("aim").blur(); });
   const drawn = () => { const pull = readyShooter(state)?.pull ?? 0; return pullSince === null ? 0 : pull === 0 ? 1 : Math.min(1, (performance.now() / 1000 - pullSince) / pull); };
   /** W co można teraz trafić. */
   const prey = (): Prey[] => {
-    if (under) return under.diver.prey(performance.now() / 1000).map((o) => ({ x: o.x, y: o.y, z: o.z, r: o.kind === "shark" ? 1.2 : 0.75, hazard: { id: o.id, kind: o.kind } }));
+    // Zwierzęta z dna są w tym samym morzu, więc da się w nie trafić także z tratwy, z pomostu i wpław.
+    const depths = (seaBeasts()?.prey(performance.now() / 1000) ?? []).filter((o) => distanceTo(o) < 40).map((o): Prey => ({ x: o.x, y: o.y, z: o.z, r: o.kind === "shark" ? 1.2 : 0.75, hazard: { id: o.id, kind: o.kind } }));
     const land = state.swimming ? [] : herd?.near() ?? [], sea = world.field.place === "land" ? seaLife.near() : [];
     const nuts = world.field.place === "land" && !state.swimming ? settled.get(state.zone)?.nuts ?? [] : [];
-    return [...nuts.flatMap((nut): Prey[] => (distanceTo(nut) < 40 ? [{ x: nut.x, y: nut.y, z: nut.z, r: 0.5, nut }] : [])), ...[...land, ...sea].filter(({ spawn, mood, hidden }) => (lifeOf(spawn.kind) || creatures[spawn.kind].folk && !creatures[spawn.kind].child && !hidden && spawn.base === undefined && spawn.runner === undefined) && mood !== "dead").map((animal) => {
+    return [...depths, ...nuts.flatMap((nut): Prey[] => (distanceTo(nut) < 40 ? [{ x: nut.x, y: nut.y, z: nut.z, r: 0.5, nut }] : [])), ...[...land, ...sea].filter(({ spawn, mood, hidden }) => (lifeOf(spawn.kind) || creatures[spawn.kind].folk && !creatures[spawn.kind].child && !hidden && spawn.base === undefined && spawn.runner === undefined) && mood !== "dead").map((animal) => {
       const [up, r] = bodyOf(animal.spawn.kind);
       return { x: animal.x, y: animal.y ?? world.walker.footing(animal) + animal.lift + up, z: animal.z, r, animal };
     })];
   };
+  /** Czy zwierzę w wodzie widać z miejsca, w którym stoi gracz: nie zasłania go wrak, skała ani własna tratwa. */
+  const inTheOpen = (one: Prey) => {
+    if (!one.hazard) return true;
+    const from = under ? under.at : { ...standing(), y: voyage ? 1.7 : state.swimming ? 0.3 : world.walker.footing(player) + 1.5 }, raft = voyage && state.boats[state.sailing!], away = Math.hypot(one.x - from.x, one.y - from.y, one.z - from.z);
+    for (let d = 0.6; d < away - one.r - 0.3; d += 0.5) {
+      const k = d / away, x = from.x + (one.x - from.x) * k, y = from.y + (one.y - from.y) * k, z = from.z + (one.z - from.z) * k;
+      if (raft && Math.abs(y) < 0.4 && raft.plan.deck.includes(cellUnderDeck(raft.plan, toPlan({ ...player, turn: voyage!.heading }, { x, z })))) return false;
+      if (y < 0 && solidAt(x, y, z)) return false;
+    }
+    return true;
+  };
   /** Cel pod celownikiem, a gdy ktoś jest na wyciągnięcie ręki przed graczem, to on. */
   const targetOf = (eye: Point3, way: Point3, range: number): Prey | null => {
-    const all = prey();
-    return aimedAt(eye, way, all, range) ?? all.filter((one) => { if (one.nut) return false; const away = Math.hypot(one.x - player.x, one.z - player.z); return !under && away < 3.6 && (one.x - player.x) * way.x + (one.z - player.z) * way.z > away * 0.3; })[0] ?? null;
+    const all = prey().filter((one) => !one.hazard || (distanceTo(one) < range && inTheOpen(one)));
+    return aimedAt(eye, way, all, range) ?? all.filter((one) => { if (one.nut || one.hazard) return false; const away = Math.hypot(one.x - player.x, one.z - player.z); return !under && away < 3.6 && (one.x - player.x) * way.x + (one.z - player.z) * way.z > away * 0.3; })[0] ?? null;
   };
-  const solidAt = (x: number, y: number, z: number) => (under ? under.diver.solid({ x, y, z }) : world.walker.stopsShot(x, y, z));
+  /** Czy to otwarte morze, a nie płycizna, po której się brodzi. */
+  const isDeep = (x: number, z: number) => world.field.place === "land" && isles.heightAt(x, z) < WADE_DEPTH;
+  const solidAt = (x: number, y: number, z: number) => (y < -0.05 && isDeep(x, z) ? seaBeasts()?.solid({ x, y, z }) ?? y < seabed.heightAt(x, z) : under ? false : world.walker.stopsShot(x, y, z));
+  /** Na czym spocznie rzecz, która opada tu prosto w dół: na dnie albo na wraku. */
+  const restAt = (x: number, y: number, z: number) => { const floor = seabed.heightAt(x, z); while (y > floor && !solidAt(x, y - 0.1, z)) y -= 0.1; return Math.max(floor, y); };
+  /** Rzecz w wodzie zwalnia i opada, aż osiądzie na dnie albo na wraku. Leży tam dalej i widać ją z góry. */
+  const sinking = (itemId: ItemId, from: Point3, way: Point = { x: 0, z: 0 }): Tumbler[] => {
+    const one: Tumbler = { itemId, x: from.x, y: from.y, z: from.z, vx: way.x, vy: 0, vz: way.z, roll: 0, time: 0 }, path = [{ ...one }], dt = 1 / 30;
+    for (let i = 0; i < 1500; i++) {
+      const wet = one.y < 0;
+      one.vy = wet ? one.vy + (-1.7 - one.vy) * 4 * dt : one.vy - 9.8 * dt;
+      if (wet) { one.vx *= 1 - 1.4 * dt; one.vz *= 1 - 1.4 * dt; }
+      const x = one.x + one.vx * dt, z = one.z + one.vz * dt, y = one.y + one.vy * dt;
+      if (solidAt(x, one.y, z)) { one.vx = one.vz = 0; } else { one.x = x; one.z = z; }
+      const floor = seabed.heightAt(one.x, one.z);
+      if (y <= floor + 0.03 || (y < -0.1 && solidAt(one.x, y - 0.1, one.z))) { one.y = Math.max(floor, y); path.push({ ...one }); break; }
+      one.y = y;
+      one.roll += wet ? 0.03 : 0.12;
+      path.push({ ...one });
+    }
+    return path;
+  };
   /** Tak daleko sięga celownik, gdy nie ma pod nim żadnego celu. */
   const SIGHT = 90;
   /** Harpun i włócznia rzucona z tratwy są na lince. */
-  const TETHER = 18, reachOf = ({ rope, aim }: Shooter) => rope ?? (onDeck && state.hand && spears.has(state.hand) ? TETHER : aim);
+  const TETHER = 18, reachOf = ({ rope, aim }: Shooter) => rope ?? (voyage && state.hand && spears.has(state.hand) ? TETHER : aim);
   /** Droga pocisku. Do celu mierzy się z poprawką na opadanie, a w puste miejsce prosto tam, gdzie patrzy celownik. */
   const flightOf = (shooter: Shooter, itemId: ItemId, to: Point3, locked: boolean, draw: number, wet: boolean): Flight => {
     const from = view.muzzle(), pull = pullOf(draw), gravity = wet ? 0 : shooter.gravity, straight = shooter.straight * pull;
-    return { ...from, ...launch(from, to, shooter.speed * pull, locked ? gravity : 0, straight), itemId, gravity, straight, draw, gone: 0, range: shooter.rope ?? (onDeck && spears.has(itemId) ? TETHER : 200) };
+    return { ...from, ...launch(from, to, shooter.speed * pull, locked ? gravity : 0, straight), itemId, gravity, straight, draw, gone: 0, drag: shooter.water ? 0 : WATER_DRAG, range: shooter.rope ?? (voyage && spears.has(itemId) ? TETHER : 200) };
   };
   /** Wypuszcza pocisk tam, gdzie patrzy celownik, albo w stworzenie tuż obok niego. */
   function release(): void {
@@ -2190,7 +2218,7 @@ function start(): void {
   /** Rusza pociskami i rozlicza trafienia. Kto zmienia miejsce, ten zostawia pociski za sobą. */
   let shotsAt = NaN;
   function flyShots(dt: number): void {
-    const here = state.site ?? (under ? -2 : -1);
+    const here = state.site ?? -1;
     if (here !== shotsAt) { shotsAt = here; flights.length = airborne.length = 0; }
     for (const one of [...airborne]) { one.time += dt; if (one.time * 30 >= one.path.length - 1) airborne.splice(airborne.indexOf(one), 1); }
     for (const one of [...flights]) {
@@ -2206,7 +2234,7 @@ function start(): void {
           if (apply(knockNut(state, { id: idInZone(nut.id), zone: zoneOf(nut.id) }, { x: spot.x, y: spot.y, z: spot.z }))) { send(path); refind(zoneOf(nut.id)); }
         }
       } else if (hit?.hazard) {
-        if (apply(harpoonHazard(state, hit.hazard))) { under?.diver.remove(hit.hazard.id); view.remove(hit.hazard.id); }
+        if (apply(harpoonHazard(state, seabedThing(hit.hazard.id, hit.hazard.kind)))) { seaBeasts()?.remove(hit.hazard.id); view.sea.remove(hit.hazard.id); }
       } else if (hit?.animal) {
         const { animal } = hit;
         if (animal.spawn.kind === "reefShark") { seaLife.repel(); hud.say("🪝 Trafiony rekin odpływa."); }
@@ -2215,16 +2243,21 @@ function start(): void {
           if (shooter.fire) herd?.frighten(animal);
         }
       }
-      const dampened = under !== null || state.swimming;
       // Kamień, patyk i pochodnia odbijają się i toczą, a od trafionego celu odskakują.
-      if (tumbles(one.itemId) && !dampened && !onDeck) {
+      const inSea = isDeep(one.x, one.z) && one.y < 0.2;
+      if (tumbles(one.itemId) && !inSea) {
         const back = hit ? -0.22 : 1, path = track({ itemId: one.itemId, x: one.x, y: one.y, z: one.z, vx: one.vx * back, vy: one.vy * (hit ? 0.1 : 1), vz: one.vz * back, roll: one.gone * 1.3, time: 0 }, grounds);
-        // W głębokiej wodzie rzecz przepada tam, gdzie wpadła.
+        // Z głębokiej wody rzecz się już nie odbija, tylko w nią wpada.
         const sunk = path.findIndex((p) => !isDryLand(p) && p.y < (world.field.waterAt?.(p.x, p.z) ?? 0) + 0.1), shown = sunk < 0 ? path : path.slice(0, sunk + 1), end = shown.at(-1)!;
         Object.assign(one, { x: end.x, y: end.y, z: end.z });
-        send(shown);
+        if (sunk < 0 || !isDeep(one.x, one.z)) send(shown); else { const down = sinking(one.itemId, one, { x: one.vx * back * 0.15, z: one.vz * back * 0.15 }), last = down.at(-1)!; Object.assign(one, { x: last.x, y: last.y, z: last.z }); send([...shown, ...down]); }
+      } else if (inSea && !shooter.rope && !(voyage && spears.has(one.itemId))) {
+        const down = sinking(one.itemId, one, { x: one.vx * 0.1, z: one.vz * 0.1 }), last = down.at(-1)!;
+        Object.assign(one, { x: last.x, y: last.y, z: last.z });
+        send(down);
       }
-      const wet = dampened, water = world.field.waterAt?.(one.x, one.z) ?? 0, ground = wet ? 0 : world.field.heightAt(one.x, one.z), lost = !wet && ground < water + WADE_DEPTH;
+      const wet = isDeep(one.x, one.z), water = world.field.waterAt?.(one.x, one.z) ?? 0, ground = world.field.heightAt(one.x, one.z), lost = !wet && ground < water + WADE_DEPTH;
+      if (wet) delete one.burns;
       const y = wet || lost ? one.y : world.walker.stopsShot(one.x, one.y - 0.4, one.z) ? one.y : ground;
       apply(landShot(state, { itemId: one.itemId, site: state.site, x: one.x, y, z: one.z, ...(one.wear !== undefined && { wear: one.wear }), ...(one.burns !== undefined && { burns: one.burns }) }, { lost, struck: hit !== null }));
       if (!wet) herd?.noise(one);
@@ -2238,8 +2271,8 @@ function start(): void {
     view.setTarget(null);
     view.setAiming({ item: throwerOf(state)!, draw: drawn() });
     // Kropki i znacznik pokazują, gdzie pocisk trafi. Zanim gracz zacznie naciągać, widać pełną siłę.
-    if (!under && !state.swimming) {
-      const to = mark ?? lineOfSight(eye, way, reach + 0.5, SIGHT, solidAt), ghost = flightOf(shooter, shooter.ammo, to, mark !== null, pullSince === null ? 1 : drawn(), false), dots = [{ x: ghost.x, y: ghost.y, z: ghost.z }];
+    if (!shooter.rope || !(under || state.swimming)) {
+      const to = mark ?? lineOfSight(eye, way, reach + 0.5, SIGHT, solidAt), ghost = flightOf(shooter, shooter.ammo, to, mark !== null, pullSince === null ? 1 : drawn(), under !== null || state.swimming), dots = [{ x: ghost.x, y: ghost.y, z: ghost.z }];
       let landed = false;
       while (dots.length < 60 && !landed) { landed = fly(ghost, 0.05, solidAt, mark ? [mark] : []) !== null; dots.push({ x: ghost.x, y: ghost.y, z: ghost.z }); }
       view.setArc(shooter.ammo === throwerOf(state) ? dots.slice(1) : dots.slice(-2), landed);
@@ -2270,7 +2303,7 @@ function start(): void {
     if (apply(hitCreature(state, beastOf(rival), { heavy, ambush: unaware(rival) }))) herd?.stagger(rival, player);
   }
   /** Kogo widać w tej klatce. */
-  const inSight = (time: number): readonly Animal[] => (visitors ? visitors(time) : world.field.place === "land" ? [...herd!.near(), ...seaLife.near()] : herd?.near() ?? []);
+  const inSight = (time: number): readonly Animal[] => (world.field.place === "land" ? [...herd!.near(), ...seaLife.near(), ...(visitors?.at(time) ?? [])] : herd?.near() ?? []);
   const blood = createBlood(), wounds = new WeakMap<Animal, number>();
   let hurting = false;
   /** Krwawiący rozbitek i ranne zwierzęta zostawiają ślady, po których da się je wytropić. */
@@ -2335,7 +2368,7 @@ function start(): void {
     }
     if (herd !== wildlife) return;
     const circling = seaLife.threatened(), lurking = seaLife.lurks();
-    if (seaLife.update(dt, { player, swimming: state.swimming, ship: voyage, shoreAt: isles.shoreAt, waveAt: (x, z) => waveAt(x, z, waterTime.value) })) maul("reefShark");
+    if (seaLife.update(dt, { player, swimming: state.swimming && !under, ship: voyage, shoreAt: isles.shoreAt, waveAt: (x, z) => waveAt(x, z, waterTime.value) })) maul("reefShark");
     if (!circling && seaLife.threatened()) hud.say("🦈 Rekin cię wyczuł i podpływa. Wracaj na brzeg albo na tratwę.");
     if (!lurking && seaLife.lurks()) { const [fin] = seaLife.near(); if (fin) hud.say(`🦈 Na ${directionTo(fin)} pod wodą krąży rekin.`); }
   }
@@ -2488,8 +2521,10 @@ function start(): void {
     outdated = false;
     const way = inFront();
     world = load();
-    if (under && world.field.place === "dive") under.diver = createDiver(world.field, state.gathered[placeKey(state)] ?? []);
-    show(Math.atan2(-way.x, -way.z));
+    view.sea.setGone(goneFrom);
+    shallows = null;
+    if (under) Object.assign(under, diverAt(under.at));
+    if (state.site !== null) show(Math.atan2(-way.x, -way.z));
   }
 
   /** Postać kładzie się i śpi na oczach gracza, a zegar przyspiesza. Wstać można w każdej chwili. */
@@ -2702,7 +2737,13 @@ function start(): void {
   /** Praca przy budowli, obok której stoi gracz. */
   /** Miejsce na rzecz wyrzuconą z plecaka: krok przed graczem albo pod nogami, gdy przed nim jest ściana lub woda. */
   const dropSpot = () => {
-    const way = inFront(), level = player.level, here = world.walker.footing(player), fan = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1];
+    const way = inFront();
+    // Z tratwy, z pomostu nad głębią i w wodzie rzecz wpada do morza i opada na dno.
+    if (voyage || under || state.swimming) {
+      const raft = voyage && state.boats[state.sailing!], out = raft ? builtTraits(raft).radius + 0.6 : 1.1, x = player.x + way.x * out, z = player.z + way.z * out;
+      if (isDeep(x, z)) return { x, y: restAt(x, under ? under.at.y : -0.1, z), z };
+    }
+    const level = player.level, here = world.walker.footing(player), fan = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1];
     for (const turn of fan) {
       const p = { x: player.x + (way.x * Math.cos(turn) - way.z * Math.sin(turn)) * 1.1, z: player.z + (way.x * Math.sin(turn) + way.z * Math.cos(turn)) * 1.1 }, y = world.walker.footing({ ...p, ...(level && { level }) });
       if (Math.abs(y - here) < 0.6 && y > (world.field.waterAt?.(p.x, p.z) ?? 0) - 0.1 && !world.field.solid(p.x, y + 0.5, p.z) && !state.dropped.some((o) => o.site === state.site && Math.hypot(o.x - p.x, o.z - p.z) < 0.45)) return { ...p, y };
@@ -2794,18 +2835,9 @@ function start(): void {
   };
   const directionTo = (o: Point) => directions[(Math.round(Math.atan2(o.z - player.z, o.x - player.x) / (Math.PI / 4)) + 8) % 8]!;
   /** Jak głęboko jest dno pod graczem. */
-  const bedNote = () => `Dno, ok. ${Math.round(bedDepth(bedShore(openSeaAt(player))))} m`;
+  const bedNote = () => `Dno, ok. ${Math.max(1, Math.round(-seabed.heightAt(player.x, player.z)))} m`;
   /** Wrak, na który zanurkuje pływak: ten, nad którym jest. */
   const wreckBelow = () => sea.wrecks.findIndex((spot) => distanceTo(spot) < DIVE_RANGE || distanceTo(wreckMiddle(spot)) < 24);
-  /** Kadłub najbliższego wraku widać przez wodę. Powstaje w wolnej chwili, żeby gra nie szarpnęła. */
-  let sunken = -1;
-  const showWreck = () => {
-    const close = sea.wrecks.findIndex((spot) => distanceTo(wreckMiddle(spot)) < 85);
-    if (close === sunken) return;
-    sunken = close;
-    if (close < 0) view.sunken.sink(null);
-    else setTimeout(() => { if (sunken === close) view.sunken.sink({ sea: seabed(close).field as Underwater, spot: sea.wrecks[close]! }); }, 60);
-  };
   /** To samo na morzu: przybijanie, stan kadłuba i najbliższa wyspa. */
   let starsTold = false;
   const lookAtSea = () => {
@@ -2814,9 +2846,8 @@ function start(): void {
     const boat = state.boats[state.sailing!]!, zone = nearestShore(player), berth = berthHere(), close = berth !== null || isles.shoreAt(player.x, player.z) > -DOCK;
     target = null;
     view.setTarget(null);
-    showWreck();
     const wreck = wreckBelow();
-    errand = close ? () => void dock() : () => void plunge(wreck >= 0 ? wreck : openSeaAt(player));
+    errand = close ? () => void dock() : () => plunge();
     hud.setAction(berth ? { verb: "Przycumuj", detail: "Do pomostu" } : close ? { verb: "Przybij", detail: state.discovered[zone] ? zoneAt(zone).name : "Nieznany brzeg" } : wreck >= 0 ? { verb: "Nurkuj", detail: `${wreckAt(wreck).depth} m w dół${emptyWreck(wreck)}` } : { verb: "Nurkuj", detail: bedNote() });
     sea.wrecks.forEach((spot, id) => {
       if (spottedWrecks.has(id) || distanceTo(spot) > WRECK_SPOTTED) return;
@@ -2833,19 +2864,25 @@ function start(): void {
     target = diver.nearest(at);
     view.setTarget(target);
     // Pływak wynurza się sam, gdy popatrzy w górę, więc nie dostaje przycisku.
-    const alone = state.sailing === null, boat = !target && !alone && diver.byTheBoat(at);
-    errand = boat ? () => void boardAgain() : null;
-    if (target) {
+    const raft = state.boats.filter(seaworthy).filter((one) => distanceTo(one) < 160).sort((a, b) => distanceTo(a) - distanceTo(b))[0], boat = !target && raft && diver.byTheBoat(at, raft);
+    errand = boat ? () => boardAgain() : null;
+    // Rzecz, która opadła na dno, podnosi się tak samo jak z ziemi.
+    const laid = target ? -1 : laidNear(state, at.y);
+    if (laid >= 0) {
+      const one = state.dropped[laid]!;
+      errand = () => void apply(pickUp(state, laid));
+      hud.setAction({ verb: "Podnieś", detail: `${pileName({ id: one.itemId, inside: one.filled ?? {} })}${(one.quantity ?? 1) > 1 ? ` ×${one.quantity}` : ""}` });
+    } else if (target) {
       const { action: verb, name } = gatherNodes[target.kind as NodeKind];
       hud.setAction({ verb, detail: name });
     } else hud.setAction(boat ? { verb: "Na tratwę", detail: "Koniec nurkowania" } : null);
-    const away = Math.hypot(at.x, at.z);
-    hud.setNotice(`${state.dive?.air ? "💨 Powietrze · " : at.y < -DIVE.deep ? "⚠️ Ciśnienie, powietrze ucieka 2 razy szybciej · " : ""}Głębokość ${Math.max(0, -at.y).toFixed(0)} m${alone ? "" : ` · ${away < 6 ? "tratwa jest nad tobą" : `tratwa na ${directionTo({ x: 0, z: 0 })}, ${Math.round(away)} m`}`}`);
+    const away = raft ? distanceTo(raft) : 0;
+    hud.setNotice(`${state.dive?.air ? "💨 Powietrze · " : at.y < -DIVE.deep ? "⚠️ Ciśnienie, powietrze ucieka 2 razy szybciej · " : ""}Głębokość ${Math.max(0, -at.y).toFixed(0)} m${!raft ? "" : ` · ${away < 6 ? "tratwa jest nad tobą" : `tratwa na ${directionTo(raft)}, ${Math.round(away)} m`}`}`);
     const hazard = diver.hazardAt(at, time);
     if (!hazard) return;
     diver.remove(hazard.id);
-    view.remove(hazard.id);
-    apply(stepOn(state, hazard));
+    view.sea.remove(hazard.id);
+    apply(stepOn(state, seabedThing(hazard.id, hazard.kind)));
   };
 
   /** Długość zalanego tunelu, czas pod wodą i zapas powietrza. */
@@ -2861,9 +2898,7 @@ function start(): void {
       const { tunnel } = world.field;
       return hud.setNotice(state.tunnel?.under ? `🌊 Nad tobą jest skała. ${distanceTo(tunnel!.chamber) < distanceTo(tunnel!.mouth) ? "Bliżej jest na drugą stronę" : "Bliżej jest z powrotem"}.` : `🌊 Zalany tunel: ${describeTunnel(tunnel!.length)}`);
     }
-    showWreck();
     const deep = isles.shoreAt(player.x, player.z) < SWIM_DIVE, below = wreckBelow(), raft = boatNearby(state)?.boat, aboard = raft && seaworthy(raft) && distanceTo(raft) < builtTraits(raft).radius + 3.5;
-    if (deep) foresee(below >= 0 ? below : openSeaAt(player));
     // Na tratwę na kotwicy wchodzi się prosto z wody.
     if (aboard) errand = () => void putToSea();
     const up = aboard ? null : climbPier();
@@ -2879,11 +2914,11 @@ function start(): void {
     ducking = deep && ahead && view.pitch() > DIVE_LOOK ? ducking + dt : 0;
     if (ducking < 0.35) return;
     ducking = 0;
-    const below = wreckBelow(), place = below >= 0 ? below : openSeaAt(player), now = performance.now();
+    const now = performance.now();
     // Odmowę, na przykład podczas burzy, wystarczy powiedzieć raz na jakiś czas.
-    if (problemOf(dive(state, place)) && now - warnedAt < 8000) return;
+    if (problemOf(dive(state, seabed.spotAt(player))) && now - warnedAt < 8000) return;
     warnedAt = now;
-    void plunge(place);
+    plunge();
   };
 
   /** Stan akumulatora, gdy gracz stoi przy panelu. */
@@ -3113,15 +3148,16 @@ function start(): void {
     if (under && state.dive) {
       if (free) {
         const swim = swimWay(wish, view.pitch()), way = view.toWorld(swim.x, swim.y), lift = Math.max(-1, Math.min(1, swim.lift + controls.lift())), fins = countItem(state, "fins") > 0;
+        if (Math.hypot(under.near.x - under.at.x, under.near.z - under.at.z) > 6) { const now = seabed.around(under.at); if (now.key === under.key) under.near = { x: under.at.x, z: under.at.z }; else Object.assign(under, diverAt(under.at)); }
         for (let left = dt; left > 0; left -= 0.05) under.at = under.diver.step(under.at, way, lift, Math.min(left, 0.05), fins);
         player = { x: under.at.x, z: under.at.z };
         const { air: _, ...dive } = state.dive, air = under.diver.airAt(under.at);
         // Powietrze we wraku: gra mówi o nim, gdy ktoś wynurzy się w nim z pustymi płucami.
         if (air && !state.dive.air && now > gasped) { gasped = now + 20_000; hud.say(air.floor === null ? "💨 Pod sufitem zostało trochę powietrza. Możesz złapać oddech." : "💨 Tu nie ma wody! Możesz oddychać i chodzić."); }
         view.setDry(air !== null && air.floor !== null);
-        state = { ...state, position: player, dive: { ...dive, y: under.at.y, ...(air && { air: true as const }) } };
+        state = { ...state, position: player, dive: { ...dive, wreck: seabed.spotAt(player), y: under.at.y, ...(air && { air: true as const }) } };
         // Pływak wynurza się sam, gdy dopłynie do powierzchni i dalej płynie w górę.
-        if (lift > 0.2 && atSurface(under.at.y)) void surface();
+        if ((lift > 0.2 && atSurface(under.at.y)) || seabed.heightAt(player.x, player.z) > -1.5) surface();
       }
       // Oddech ucieka także przy pracy.
       if (free || job) swum += dt;
@@ -3186,7 +3222,7 @@ function start(): void {
     }
     stepLeap(dt);
     if (free && !under && !voyage) duck(dt, wish.y < -0.4);
-    if (free && !voyage) crossDoor();
+    if (free && !voyage && !under) crossDoor();
     stepRide(dt);
     if (world.field.place === "site") view.setGates((lock) => isUnlocked(state, lock));
     if (basement()) view.setMachines(ride ? (ride.lift ? rideAt() : ride.down ? 1 : 0) : isBelow() ? 0 : 1, isRunning(state), isUnbolted(state));
@@ -3213,7 +3249,7 @@ function start(): void {
     walked += moved;
     if (free && !busy) stepHint(dt, walked > 12);
     if (moved > 0 && !ride) state = { ...state, position: player };
-    if (free && world.field.place !== "dive" && !voyage) {
+    if (free && !under && !voyage) {
       // Mały zapas, żeby na samej granicy głębokiej wody nic nie migało.
       const bed = world.walker.footing(player);
       const wading = (world.field.waterAt?.(player.x, player.z) ?? 0) + WADE_DEPTH;
@@ -3222,7 +3258,7 @@ function start(): void {
         if (state.swimming) stopPlacing();
       }
     }
-    if (free && world.field.place === "land" && !voyage) {
+    if (free && world.field.place === "land" && !voyage && !under) {
       const zone = zoneUnder(player);
       if (zone !== state.zone && depthInZone(zone, player) > CROSSED) apply(enterZone(state, zone));
     }
@@ -3311,10 +3347,11 @@ function start(): void {
     if (!resting()) stirRaiders(dt);
     // Po burzy każda klatka układa rzeczy na jednym heksie, najpierw na tym, na którym jest gracz.
     if (overdue.size && !busy) { const zone = overdue.has(state.zone) ? state.zone : [...overdue][0]!; overdue.delete(zone); refind(zone); }
-    const lying = free && !busy && !under && !voyage ? lyingNear(state, world.walker.footing(player)) : -1;
+    const lying = free && !busy && !voyage ? lyingNear(state, under ? under.at.y : world.walker.footing(player)) : -1;
     if (lying >= 0) apply(pickUp(state, lying));
     view.setShots(darts.length ? [...flights, ...darts] : flights, state.dropped, state.site, airborne.map(atFrame), new Set(airborne.map(({ path }) => `${path.at(-1)!.x},${path.at(-1)!.z}`)));
     bleed(dt, moved);
+    callVisitors();
     view.setTaps(state.taps);
     const shade = shadePlace();
     const next = !shade && !busy && !placing ? nextShade : null, planned = !busy && placing?.checked && placing.project.kind ? { kind: placing.project.kind, place: placing.place, ok: placing.problem === null } : null;
@@ -3356,7 +3393,7 @@ function start(): void {
     element("lift").hidden = !free || busy || placing !== null || aiming || hauled !== null || boxNear() < 0 || stores[state.stores[boxNear()]!.kind].slots > 0 || Boolean(herd?.hunters());
     document.body.dataset.arms = inArms ? String(hauled!.index) : "";
     document.body.dataset.haul = hauled ? `${hauled.kind}:${hauled.index}` : "";
-    element("aim").hidden = !aiming && (!free || busy || placing !== null || (!readyShooter(state) && !waterWeapon(state)) || hauled !== null || (state.sailing !== null && !state.dive && !onDeck));
+    element("aim").hidden = !aiming && (!free || busy || placing !== null || (!readyShooter(state) && !waterWeapon(state)) || hauled !== null || (voyage !== null && !onRaft(state)));
     document.body.dataset.shots = `${flights.length}|${state.dropped.map(({ itemId }) => itemId).join(" ")}`;
     document.body.dataset.sneaking = String(sneaking);
     element("run").hidden = !free || busy || !canSneak() || state.carrying !== null || hauled !== null;

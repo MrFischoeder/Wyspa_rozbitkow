@@ -149,12 +149,18 @@ describe("zapis", () => {
     expect(load(11, { ...before, sailing: 0, dive })).toMatchObject({ sailing: 0, dive: null, position: null });
     expect(load(11, { ...before, zone: 0, site: 0, light: 5 })).toMatchObject({ site: 0, position: { x: 5, z: -7 } });
   });
+  it("nurek z dawnego zapisu trafia na swoje miejsce na mapie, a jego tratwa czeka obok na kotwicy", () => {
+    const boats = [raftOf("small", { ...place, hull: 30 })], now = game({ sailing: 0, boats, position: { x: -4, z: -9 } }), old = { ...now, dive: { wreck: 3, y: -8, breath: 12, from: { x: 500, z: 20 } } };
+    expect(load(66, old)).toMatchObject({ sailing: null, swimming: true, position: { x: 496, z: 11 }, dive: { wreck: 3, y: -8, breath: 12 }, boats: [{ x: 500, z: 20, hull: 30 }] });
+    expect(load(66, old)!.dive).not.toHaveProperty("from");
+    expect(load(66, { ...old, sailing: null, swimming: true, boats: [] })).toMatchObject({ swimming: true, position: { x: 496, z: 11 } });
+  });
   it("można zapisać grę pod wodą", () => {
-    const boats = [raftOf("small", { ...place, hull: 30 })], dive = { wreck: 3, y: -8.25, breath: 12.4, from: { x: 500, z: 20 } };
-    const state = game({ sailing: 0, boats, dive, air: 31, gathered: { 203: [0, 2] }, position: { x: -4, z: -9 } }), store = memoryStore();
+    const boats = [raftOf("small", { ...place, hull: 30 })], dive = { wreck: 3, y: -8.25, breath: 12.4 };
+    const state = game({ swimming: true, boats, dive, air: 31, gathered: { 203: [0, 2] }, position: { x: -4, z: -9 } }), store = memoryStore();
     saveGame(store, state);
     expect(loadGame(store)).toEqual(state);
-    for (const broken of [{ ...state, sailing: null }, { ...state, dive: { ...dive, wreck: 99 } }, { ...state, dive: { ...dive, from: null } }, { ...state, air: 900 }]) {
+    for (const broken of [{ ...state, swimming: false }, { ...state, dive: { ...dive, wreck: 99 } }, { ...state, position: null }, { ...state, air: 900 }]) {
       saveGame(store, broken as typeof state);
       expect(loadGame(store)).toBeNull();
     }

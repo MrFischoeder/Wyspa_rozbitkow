@@ -1,3 +1,4 @@
+import { canoePlan } from "../src/game/raftPlan";
 import { LIGHT } from "../src/game/data/balance";
 import { describe, expect, it } from "vitest";
 import { hold, wait } from "../src/game/actions";
@@ -46,14 +47,14 @@ describe("strzelanie i rzucanie", () => {
     expect(eventsOf(landShot(thrown.state, { ...spot, itemId: "spear", wear: 95 }, { struck: true }), "toolBroke")).toHaveLength(1);
   });
   it("harpun wraca na linie, działa pod wodą, a inna broń nie", () => {
-    const diving = { sailing: 0, boats: [raftOf()], dive: { wreck: 0, y: -4, breath: 20, from: { x: 0, z: 0 } } };
+    const diving = { swimming: true, dive: { wreck: 0, y: -4, breath: 20 } };
     const harpoon = shoot(armed("harpoon", 1, diving));
     expect(rejection(harpoon)).toBeUndefined();
     expect(harpoon.state.hand).toBe("harpoon");
     expect(landShot(harpoon.state, { ...spot, itemId: "harpoon" }).state.dropped).toEqual([]);
     expect(readyShooter(armed("bow", 3, diving))).toBeNull();
     expect(rejection(shoot(armed("bow", 3, diving)))).toBe("underwater");
-    expect(readyShooter(armed("harpoon", 1, { sailing: 0, boats: [raftOf()] }))).toBeNull();
+    expect(readyShooter(armed("harpoon", 1, { sailing: 0, boats: [{ ...raftOf(), plan: canoePlan }] }))).toBeNull();
     const hunted = harpoonHazard(armed("harpoon", 1, diving), { id: 9, kind: "shark" });
     expect(countItem(hunted.state, "fish")).toBe(2);
     expect(rejection(harpoonHazard(hunted.state, { id: 9, kind: "shark" }))).toBe("alreadyGathered");

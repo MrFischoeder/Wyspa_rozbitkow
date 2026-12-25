@@ -126,7 +126,7 @@ export function enterZone(state: GameState, to: number): TurnResult {
 
 /** Rzecz na mapie: jej numer w heksie i sam heks, gdy to inny niż ten, na którym stoi gracz. */
 interface Thing<Kind> { id: number; kind: Kind; zone?: number; /** Gdzie leży. Potrzebne tylko ciężkim rzeczom, które zostają na ziemi. */ at?: Spot; /** Gdzie spada kolejna rzecz ze ściętego drzewa albo rozbitego głazu. Liczy to świat. */ lands?: (itemId: ItemId, index: number) => { x: number; y: number; z: number; turn?: number }; /** Numery kokosów, które spadają razem z palmą. */ nuts?: readonly number[] }
-const keyOf = (state: GameState, { zone }: Thing<unknown>) => (state.site !== null || state.dive ? placeKey(state) : zone ?? placeKey(state));
+const keyOf = (state: GameState, { zone }: Thing<unknown>) => (state.site !== null ? placeKey(state) : zone ?? placeKey(state));
 
 const lacks: Partial<Record<ItemId, Rejection>> = { axe: "needsAxe", knife: "needsKnife", shovel: "needsShovel", pickaxe: "needsPickaxe", wrench: "needsWrench", pliers: "needsPliers", spear: "needsSpear", pot: "needsPot" };
 const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampfire", fireRing: "needsRing", spit: "needsSpit", workshop: "needsWorkshop", loom: "needsLoom", decorticator: "needsDecorticator", tailor: "needsTailor", kiln: "needsKiln", kitchen: "needsKitchen", dryer: "needsDryer", tripod: "needsTripod", oven: "needsOven", composter: "needsComposter", forge: "needsForge", refinery: "needsRefinery", waterHole: "needsWaterHole", dugWell: "needsDugWell" };
@@ -302,7 +302,7 @@ export function consume(state: GameState, itemId: ItemId): TurnResult {
   });
 }
 
-/** Wyrzuca na ziemię tyle sztuk, ile chce gracz (bez `amount` wszystkie), a z narzędzi zawsze jedno. Miejsce podaje świat, a bez niego rzecz ląduje pod nogami. Do wody wpada na zawsze. */
+/** Wyrzuca na ziemię tyle sztuk, ile chce gracz (bez `amount` wszystkie), a z narzędzi zawsze jedno. Miejsce podaje świat, a bez niego rzecz ląduje pod nogami. W wodzie opada na dno i tam leży, a przepada tylko wtedy, gdy świat nie zna dna. */
 export function drop(state: GameState, itemId: ItemId, at?: { x: number; y: number; z: number }, amount = Infinity, wet = false): TurnResult {
   return takeTurn(state, { underwater: true }, (turn) => {
     const quantity = items[itemId].stack > 1 ? Math.min(countItem(state, itemId), Math.max(1, Math.floor(amount))) : 1;
@@ -313,11 +313,11 @@ export function drop(state: GameState, itemId: ItemId, at?: { x: number; y: numb
     if (quantity === 0 || !removeItem(turn, itemId, quantity)) return "missingItem";
     // Woda bez naczynia się wylewa, a naczynie kładzie się razem z nią.
     if (waters.includes(itemId)) return void turn.events.push({ type: "itemDropped", itemId, quantity, poured: true });
-    const lost = state.sailing !== null || state.swimming || state.dive !== null || !state.position;
+    const lost = !at && (state.sailing !== null || state.swimming || state.dive !== null || !state.position);
     if (!lost && !layDown(turn, { itemId, site: state.site, x: at?.x ?? state.position!.x, y: at?.y ?? 0, z: at?.z ?? state.position!.z, quantity, ...(old > 0 && { old }), ...(some && { filled }), ...(wear !== undefined && { wear }) })) return "tooMuchLying";
     // Woda zostaje w swoim naczyniu, więc na ziemi leży jedna rzecz.
     for (const id of ["water", "rawWater"] as const) takeFrom(turn.state.inventory, id, filled[id] ?? 0);
-    turn.events.push({ type: "itemDropped", itemId, quantity, ...(some && { filled }), ...(lost && { lost }) });
+    turn.events.push({ type: "itemDropped", itemId, quantity, ...(some && { filled }), ...(lost && { lost }), ...(state.site === null && at !== undefined && at.y < -0.5 && { sunk: true }) });
   });
 }
 

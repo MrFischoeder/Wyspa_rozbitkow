@@ -112,10 +112,9 @@ export function passTime(turn: TurnResult, minutes: number, effort: Effort = "li
   if (turn.state.status === "playing") moveClock(turn, minutes);
 }
 
-/** Wraca na łódź, która czeka tam, gdzie gracz ją zostawił. */
+/** Głowa nad wodą, dokładnie tam, gdzie był nurek. */
 export function comeUp({ state, events }: TurnResult): void {
   if (!state.dive) return;
-  state.position = state.dive.from;
   state.dive = null;
   events.push({ type: "surfaced" });
 }

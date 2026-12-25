@@ -11,7 +11,7 @@ import { takeTurn } from "./turn";
 /** Stworzenie na mapie: numer liczony w heksie albo we wnętrzu. */
 export interface Beast { id: number; kind: CreatureId; zone?: number; /** Gdzie stoi, żeby było wiadomo, gdzie padnie. */ at?: { x: number; y: number; z: number } }
 
-const keyOf = (state: GameState, { zone }: Beast) => (state.site !== null || state.dive ? placeKey(state) : zone ?? placeKey(state));
+const keyOf = (state: GameState, { zone }: Beast) => (state.site !== null ? placeKey(state) : zone ?? placeKey(state));
 /** Ile zdrowia straciło już to stworzenie. */
 export const hurtOf = (state: GameState, beast: Beast) => state.hunted[keyOf(state, beast)]?.find(({ id }) => id === beast.id)?.hurt ?? 0;
 /** Zdrowie stworzenia w procentach. */

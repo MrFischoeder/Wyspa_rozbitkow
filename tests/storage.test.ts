@@ -154,7 +154,7 @@ describe("skrzynia na tratwie", () => {
     expect(containersNearby(state)).toMatchObject([{ ref: hold, slots: RAFT_CHEST }]);
     for (const one of [state, { ...state, sailing: 0 }]) expect(putAway(one, hold, "wood", 5).state.boats[0]!.cargo).toEqual([slot("wood", 5)]);
     expect(containersNearby({ ...state, position: { x: 90, z: 0 } })).toEqual([]);
-    expect(containersNearby({ ...state, sailing: 0, dive: { wreck: 0, y: -3, breath: 9, from: { x: 0, z: 0 } } })).toEqual([]);
+    expect(containersNearby({ ...state, swimming: true, dive: { wreck: 0, y: -3, breath: 9 } })).toEqual([]);
     expect(containersNearby(game({ boats: [raftOf()] }))).toEqual([]);
     // Na morzu skrzynie z lądu są poza zasięgiem.
     expect(containersNearby({ ...state, sailing: 0, stores: [box()] })).toHaveLength(1);

@@ -55,6 +55,16 @@ export interface Underwater extends Ground {
   items: FieldItem[];
 }
 
+/** To, czego potrzebuje nurek: jeden wrak albo całe morze wokół niego. */
+export interface Waters extends Pick<Underwater, "boxes" | "pockets" | "length" | "width" | "heightAt"> {
+  items: readonly FieldItem[];
+  keep(p: Point, margin: number): Point;
+  /** Wokół czego krąży dany rekin, gdy wraków jest więcej. */
+  ring?: ReadonlyMap<number, { length: number; width: number }>;
+  /** Skały od dna aż nad wodę. */
+  pillars?: readonly (Point & { radius: number })[];
+}
+
 /** Rodzaje dna: rafa koralowa, głazy, las wodorostów i piaszczysta łacha. */
 export type FloorKind = "reef" | "boulders" | "forest" | "sand";
 const floors: Record<FloorKind, { rough: number; mounds: number; boulders: number; kelp: number; coral: number; fans: number; grass: number; stars: number }> = {
@@ -327,15 +337,15 @@ export function createUnderwater(seed: number, wreck: number, shore = -120): Und
 }
 
 /** Gdzie jest teraz meduza albo rekin i w którą stronę płynie. */
-export function whereIs(item: FieldItem, sea: Underwater, time: number): Point3 & { heading: number } {
+export function whereIs(item: FieldItem, sea: Pick<Waters, "length" | "width" | "ring" | "heightAt">, time: number): Point3 & { heading: number } {
   if (item.kind === "shark") {
     // Rekin krąży wokół wraku.
-    const { length, width } = sea, a = item.turn + time * 0.26, rx = length / 2 + 5, rz = width / 2 + 5;
-    return { x: item.x + Math.cos(a) * rx, y: item.y + Math.sin(a * 2) * 1.2, z: item.z + Math.sin(a) * rz, heading: Math.atan2(-Math.sin(a) * rx, Math.cos(a) * rz) };
+    const { length, width } = sea.ring?.get(item.id) ?? sea, a = item.turn + time * 0.26, rx = length / 2 + 5, rz = width / 2 + 5, x = item.x + Math.cos(a) * rx, z = item.z + Math.sin(a) * rz;
+    return { x, y: Math.max(sea.heightAt(x, z) + 0.9, item.y + Math.sin(a * 2) * 1.2), z, heading: Math.atan2(-Math.sin(a) * rx, Math.cos(a) * rz) };
   }
   if (item.kind === "barracuda") {
-    const a = item.turn + time * 0.62, r = 5.5;
-    return { x: item.x + Math.cos(a) * r, y: item.y + Math.sin(a * 3) * 0.5, z: item.z + Math.sin(a) * r, heading: Math.atan2(-Math.sin(a), Math.cos(a)) };
+    const a = item.turn + time * 0.62, r = 5.5, x = item.x + Math.cos(a) * r, z = item.z + Math.sin(a) * r;
+    return { x, y: Math.max(sea.heightAt(x, z) + 0.6, item.y + Math.sin(a * 3) * 0.5), z, heading: Math.atan2(-Math.sin(a), Math.cos(a)) };
   }
   // Murena co jakiś czas wychyla się i chowa.
   if (item.kind === "moray") return { x: item.x, y: item.y + 0.1 + Math.sin(time * 0.7 + item.turn) * 0.16, z: item.z, heading: item.turn + Math.sin(time * 0.5 + item.turn) * 0.5 };
@@ -367,17 +377,20 @@ export interface Diver {
   airAt(from: Point3): { floor: number | null } | null;
   /** Czy pocisk zatrzyma się na dnie, skale albo wraku. */
   solid(p: Point3): boolean;
-  /** Czy gracz może tu złapać się łodzi. */
-  byTheBoat(from: Point3): boolean;
+  /** Czy gracz może tu złapać się łodzi, która stoi w `boat`. */
+  byTheBoat(from: Point3, boat?: Point): boolean;
   remove(id: number): void;
 }
 
 const isMoving = (item: FieldItem): item is FieldItem & { kind: HazardKind } => Object.hasOwn(hazards, item.kind);
 
-export function createDiver(sea: Underwater, gathered: Iterable<number> = []): Diver {
+export function createDiver(sea: Waters, gathered: Iterable<number> = []): Diver {
   const removed = new Set(gathered), near = sea.items.filter(isNode), moving = sea.items.filter(isMoving), rocks = sea.items.filter((o) => o.radius > 0);
   const fits = ({ x, y, z }: Point3) =>
     !sea.boxes.some(({ min, max }) => x > min.x - BODY && x < max.x + BODY && y > min.y - BODY && y < max.y + BODY && z > min.z - BODY && z < max.z + BODY) &&
+    !sea.pillars?.some((o) => Math.hypot(o.x - x, o.z - z) < o.radius + BODY) &&
+    // Na płyciznę, na której nie ma już miejsca pod powierzchnią, nurek nie wpływa.
+    sea.heightAt(x, z) + BODY < TOP &&
     !rocks.some((o) => Math.hypot(o.x - x, o.z - z) < o.radius + BODY && y < o.y + o.scale * (o.kind === "seaBoulder" ? 0.95 : 0.8) + BODY);
   const distance = (a: Point3, b: Point3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
   const clear = (a: Point3, b: Point3) => Array.from({ length: 9 }, (_, i) => (i + 1) / 10).every((t) => {
@@ -427,7 +440,7 @@ export function createDiver(sea: Underwater, gathered: Iterable<number> = []): D
     hazardAt: (from, time) => moving.find((o) => !removed.has(o.id) && distance(from, whereIs(o, sea, time)) < STING[o.kind]!) ?? null,
     prey: (time) => moving.filter(({ id }) => !removed.has(id)).map((o) => ({ ...whereIs(o, sea, time), id: o.id, kind: o.kind })),
     solid: (p) => p.y <= sea.heightAt(p.x, p.z) || !fits(p),
-    byTheBoat: (from) => from.y >= -DIVE.boarding && Math.hypot(from.x, from.z) < BOARDING,
+    byTheBoat: (from, boat = { x: 0, z: 0 }) => from.y >= -DIVE.boarding && Math.hypot(from.x - boat.x, from.z - boat.z) < BOARDING,
     remove: (id) => { removed.add(id); },
   };
 }

@@ -55,7 +55,7 @@ describe("statki do zwiedzania", () => {
     expect(breath).toBeLessThan(60);
   }, 60_000);
   it("w kieszeni powietrza oddech wraca, a pod wodą ucieka", () => {
-    const [, id] = ships.at(-1)!, deep = game({ sailing: 0, dive: { wreck: id, y: -20, breath: 10, from: { x: 0, z: 0 } }, position: { x: 0, z: 0 } });
+    const [, id] = ships.at(-1)!, deep = game({ swimming: true, dive: { wreck: id, y: -20, breath: 10 }, position: { x: 0, z: 0 } });
     expect(isDiveSpot(id)).toBe(true);
     expect(swim(deep, 2).state.dive!.breath).toBeLessThan(10);
     // Bardzo głęboko ciśnienie sprawia, że powietrze kończy się dwa razy szybciej.

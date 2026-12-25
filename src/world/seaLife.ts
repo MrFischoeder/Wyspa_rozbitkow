@@ -141,7 +141,7 @@ export function createSeaLife(seed: number): SeaLife {
 }
 
 /** Manty i żółwie morskie, które spokojnie krążą wokół wraku. Zwraca je w chwili `time`. */
-export function visitorsOf(sea: Underwater): (time: number) => readonly Animal[] {
+export function visitorsOf(sea: Pick<Underwater, "seed" | "wreck" | "center" | "depth" | "heightAt">): (time: number) => readonly Animal[] {
   const rng = createRng(sea.seed * 7 + sea.wreck * 977 + 31), { center, depth } = sea;
   const paths = (["manta", "seaTurtle", "seaTurtle", ...(depth > 10 ? (["manta"] as const) : [])] as const).map((kind, i) => {
     const r = (kind === "manta" ? 0.62 : 0.45) * DIVE_RADIUS + rng() * 7;

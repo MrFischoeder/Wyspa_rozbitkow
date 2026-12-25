@@ -34,7 +34,7 @@ import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft,
 import { FINDS, isRoamer, ROCKS, SPROUTS } from "./tides";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 66;
+export const SAVE_VERSION = 67;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -63,7 +63,7 @@ export function loadGame(store: SaveStore, key = SAVE_KEY): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands], [65, withMoreZones], [65, withOneFiber], [65, withoutScraperParts], [66, withTankAir]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands], [65, withMoreZones], [65, withOneFiber], [65, withoutScraperParts], [66, withTankAir], [67, withOneSea]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -194,6 +194,15 @@ const withOneLeaf = merge("dryFrond", "leaf");
 const withOneFiber = (old: unknown) => { const next = merge("agaveFiber", "fiber")(old); return isRecord(next) && isRecord(old) ? { ...next, mastered: old.mastered } : next; };
 /** Od v0.128.0 skrobak składa się od razu. Bęben oddaje kłodę, a korba patyk. */
 const withoutScraperParts = (old: unknown) => { const next = isRecord(old) && Array.isArray(old.mastered) ? { ...old, mastered: old.mastered.filter((id) => id !== "roller" && id !== "crank") } : old; return merge("crank", "stick")(merge("roller", "wood")(next)); };
+/** Od wersji 67 morze jest częścią mapy: nurek ma na niej swoje miejsce, a tratwa, z której skoczył, stoi obok na kotwicy. */
+const withOneSea = (old: unknown) => {
+  if (!isRecord(old) || !isRecord(old.dive)) return old;
+  const { from, ...dive } = old.dive, place = (p: unknown) => (isRecord(p) && typeof p.x === "number" && typeof p.z === "number" ? { x: p.x, z: p.z } : null), spot = place(from), at = place(old.position) ?? { x: 0, z: 0 };
+  // Bez miejsca na mapie nurkowania nie da się dokończyć, więc zapis zostaje taki, jaki jest, i odrzuci go sprawdzanie.
+  if (!spot) return old;
+  const boats = Array.isArray(old.boats) ? old.boats.map((boat, i) => (i === old.sailing && isRecord(boat) ? { ...boat, x: spot.x, z: spot.z } : boat)) : old.boats;
+  return { ...old, dive, boats, sailing: null, swimming: true, position: { x: spot.x + at.x, z: spot.z + at.z } };
+};
 /** Od wersji 66 każda butla leży osobno, bo sama pamięta, ile ma powietrza. */
 const withTankAir = (old: unknown) => {
   const apart = (list: unknown) => (Array.isArray(list) ? list.flatMap((one) => (isRecord(one) && one.id === "airTank" ? Array.from({ length: Number(one.quantity) || 0 }, () => ({ ...one, quantity: 1 })) : [one])) : list);
@@ -392,7 +401,7 @@ function isPlayableState(value: unknown): value is GameState {
     isZone(value.zone) &&
     (value.site === null || (isInt(value.site, 0, sites.length - 1) && sites[value.site as number]!.zone === value.zone)) &&
     (value.sailing === null || (value.site === null && Array.isArray(boats) && isInt(value.sailing, 0, boats.length - 1) && isRaft(boats[value.sailing as number]) && seaworthy(boats[value.sailing as number]))) &&
-    (value.dive === null || ((value.sailing !== null || value.swimming === true) && isRecord(value.dive) && isDiveSpot(Number(value.dive.wreck)) && isNumber(value.dive.y, -100, 0) && isNumber(value.dive.breath, -1, DIVE.lungs) && isPosition(value.dive.from))) &&
+    (value.dive === null || (value.swimming === true && value.position !== null && isRecord(value.dive) && isDiveSpot(Number(value.dive.wreck)) && isNumber(value.dive.y, -100, 0) && isNumber(value.dive.breath, -1, DIVE.lungs))) &&
     isNumber(value.air, 0, DIVE.tank) &&
     isNumber(value.light, 0, LIGHT.torch) &&
     isNumber(value.charge, 0, LIGHT.battery) &&

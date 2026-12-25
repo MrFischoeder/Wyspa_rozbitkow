@@ -187,6 +187,7 @@ export interface Raft extends Place {
 
 /** Gracz pod wodą. Jego miejsce przy wraku jest w `position`. */
 export interface Dive {
+  /** Wrak albo kwadrat dna, w którym jest teraz nurek. Miejsce nurka to zwykłe `position` na mapie. */
   wreck: number;
   /** Wysokość względem powierzchni, pod wodą ujemna. */
   y: number;
@@ -194,8 +195,6 @@ export interface Dive {
   breath: number;
   /** Nurek ma głowę w powietrzu, które zostało w zatopionym statku. */
   air?: true;
-  /** Gdzie na morzu czeka łódź. */
-  from: Position;
 }
 
 /** Strzała, kamień albo rzucona broń, która leży na ziemi, albo rzeczy wyrzucone z plecaka. */

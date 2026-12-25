@@ -113,7 +113,7 @@ export type GameEvent =
   | { type: "trapMended"; trap: TrapId }
   /** Zrobiona rzecz nie zmieściła się w plecaku i leży przed graczem. */
   | { type: "laidAtFeet"; itemId: ItemId; quantity: number }
-  | { type: "itemDropped"; itemId: ItemId; quantity: number; /** Woda w położonym naczyniu. */ filled?: Filling; /** Wpadło do wody. */ lost?: true; /** Wylane na ziemię. */ poured?: true }
+  | { type: "itemDropped"; itemId: ItemId; quantity: number; /** Woda w położonym naczyniu. */ filled?: Filling; /** Wpadło do wody. */ lost?: true; /** Opada na dno i tam zostanie. */ sunk?: true; /** Wylane na ziemię. */ poured?: true }
   | { type: "consumed"; itemId: ItemId }
   | { type: "milestoneReached"; id: MilestoneId }
   | { type: "itemCrafted"; itemId: ItemId; quantity: number }
@@ -225,7 +225,7 @@ export function inBrickHouse(state: GameState): boolean {
 /** Czy gracz stoi przy łóżku, na tym samym piętrze. */
 export const byBunk = (state: GameState): boolean => state.stores.some((one) => one.kind === "bunk" && (one.level ?? 0) === (state.position?.level ?? 0) && isNear(state, one) && Math.hypot(one.x - state.position!.x, one.z - state.position!.z) < BUNK.reach);
 /** Kajuta tratwy, którą płynie gracz, albo stojącej obok na brzegu. */
-export const cabinNearby = (state: GameState) => state.boats.some((boat, index) => (state.sailing !== null ? index === state.sailing && !state.dive : isNear(state, boat)) && hasCabin(boat));
+export const cabinNearby = (state: GameState) => state.boats.some((boat, index) => (state.sailing !== null ? index === state.sailing : !state.dive && isNear(state, boat)) && hasCabin(boat));
 /** Schronienie albo kajuta w pobliżu, albo dach własnego domu nad głową. */
 export const isSheltered = (state: GameState) => hasNearby(state, "shelter") || cabinNearby(state) || houseCover(state) !== null;
 
@@ -451,7 +451,7 @@ export function containersNearby(state: GameState): Container[] {
   const { position } = state, away = (place: Place) => (position ? Math.hypot(place.x - position.x, place.z - position.z) : 0);
   const found = [
     ...state.stores.flatMap((store, index) => (store.kind !== "girder" && isNear(state, store) ? [{ away: away(store), ref: { kind: "store" as const, index }, name: stores[store.kind].name, icon: stores[store.kind].icon, slots: stores[store.kind].slots, ...(stores[store.kind].holds && { holds: stores[store.kind].holds }), items: store.items }] : [])),
-    ...state.boats.flatMap((boat, index) => (cargoSlots(boat) > 0 && (state.sailing !== null ? index === state.sailing && !state.dive : isNear(state, boat)) ? [{ away: away(boat), ref: { kind: "raft" as const, index }, name: "Skrzynia na tratwie", icon: "🛶", slots: cargoSlots(boat), items: boat.cargo }] : [])),
+    ...state.boats.flatMap((boat, index) => (cargoSlots(boat) > 0 && (state.sailing !== null ? index === state.sailing : !state.dive && isNear(state, boat)) ? [{ away: away(boat), ref: { kind: "raft" as const, index }, name: "Skrzynia na tratwie", icon: "🛶", slots: cargoSlots(boat), items: boat.cargo }] : [])),
   ];
   return found.sort((a, b) => a.away - b.away).map(({ away: _, ...one }) => one);
 }

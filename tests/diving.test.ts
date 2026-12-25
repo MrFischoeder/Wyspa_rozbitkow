@@ -20,22 +20,20 @@ import { eventsOf, game, rejection, seeds, raftOf, sleep, memoryStore } from "./
 
 const FROM = { x: 300, z: 100 };
 const aboard = (changes: Partial<GameState> = {}) => game({ sailing: 0, position: FROM, boats: [raftOf()], ...changes });
-/** Gracz na danej głębokości. */
-const deep = (changes: Partial<GameState> = {}, y = -6, breath = DIVE.lungs) => aboard({ position: { x: 0, z: 0 }, dive: { wreck: 0, y, breath, from: FROM }, ...changes });
+/** Gracz na danej głębokości, tuż pod tratwą, która stoi na kotwicy. */
+const deep = (changes: Partial<GameState> = {}, y = -6, breath = DIVE.lungs) => game({ swimming: true, position: { ...FROM }, boats: [{ ...raftOf(), ...FROM }], dive: { wreck: 0, y, breath }, ...changes });
 
 describe("zasady nurkowania", () => {
-  it("pływak zanurza się przy wraku dokładnie tam, gdzie jest, a wrak leży tam, gdzie widać go z góry", () => {
-    const spot = { x: 310, z: 90 }, down = dive(game({ swimming: true, position: { x: 304, z: 82 } }), 0, spot).state;
-    expect(down.dive!.from).toEqual(spot);
-    expect(down.position).toEqual({ x: -6, z: -8 });
-    // Tratwa staje na kotwicy nad burtą wraku.
-    expect(dive(aboard(), 0, spot).state).toMatchObject({ position: { x: 0, z: 0 }, dive: { from: spot } });
+  it("nurek zostaje na mapie dokładnie tam, gdzie był, a tratwa staje obok na kotwicy", () => {
+    const at = { x: 304, z: 82 }, down = dive(game({ swimming: true, position: at }), 0).state;
+    expect(down).toMatchObject({ position: at, swimming: true, sailing: null });
+    expect(dive(aboard(), 0, 1.2, { x: 303, z: 100 }).state).toMatchObject({ position: { x: 303, z: 100 }, swimming: true, sailing: null, boats: [{ ...FROM, turn: 1.2 }] });
   });
   it("skacze się z łodzi, a po powrocie łódź stoi tam, gdzie stała", () => {
     const down = dive(aboard(), 2);
-    expect(down.state).toMatchObject({ sailing: 0, dive: { wreck: 2, breath: DIVE.lungs, from: FROM } });
-    const up = climbAboard(down.state);
-    expect(up.state).toMatchObject({ sailing: 0, dive: null, position: FROM });
+    expect(down.state).toMatchObject({ sailing: null, swimming: true, dive: { wreck: 2, breath: DIVE.lungs } });
+    const up = climbAboard({ ...down.state, position: { x: FROM.x + 3, z: FROM.z } });
+    expect(up.state).toMatchObject({ sailing: 0, swimming: false, dive: null, position: FROM });
     expect(eventsOf(up, "surfaced")).toEqual([{ type: "surfaced" }]);
     expect(rejection(dive(game(), 0))).toBe("notAtSea");
     expect(rejection(dive(aboard(), 99))).toBe("notHere");
@@ -43,10 +41,12 @@ describe("zasady nurkowania", () => {
     expect(rejection(dive(aboard({ weather: "storm" }), 0))).toBe("roughSea");
     expect(rejection(climbAboard(deep()))).toBe("tooDeep");
     expect(rejection(climbAboard(aboard()))).toBe("notHere");
+    expect(rejection(climbAboard(deep({ position: { x: FROM.x + 60, z: FROM.z } }, -0.6)))).toBe("farFromBoat");
   });
   it("nurek wynurza głowę i płynie dalej wpław, a tratwa czeka na kotwicy i można na nią wejść z wody", () => {
-    const at = { x: FROM.x + 4, z: FROM.z - 3 }, up = emerge(deep({}, -0.6), at, 1.2);
-    expect(up.state).toMatchObject({ sailing: null, swimming: true, dive: null, position: at, boats: [{ ...FROM, turn: 1.2 }] });
+    const at = { x: FROM.x + 4, z: FROM.z - 3 }, up = emerge(deep({}, -0.6), at);
+    expect(up.state).toMatchObject({ sailing: null, swimming: true, dive: null, position: at, boats: [FROM] });
+    expect(emerge(deep({}, -0.6)).state.position).toEqual(FROM);
     expect(rejection(emerge(deep(), at))).toBe("tooDeep");
     expect(rejection(emerge(aboard(), at))).toBe("notHere");
     const store = memoryStore();
@@ -108,7 +108,7 @@ describe("zasady nurkowania", () => {
   });
   it("zmrok i świt nie przerywają nurkowania", () => {
     expect(swim(deep({ minute: CLOCK.dusk - 1 }), 4).state.dive).not.toBeNull();
-    expect(swim(deep({ minute: CLOCK.dawn - 1 }), 4).state).toMatchObject({ day: 2, sailing: 0 });
+    expect(swim(deep({ minute: CLOCK.dawn - 1 }), 4).state).toMatchObject({ day: 2, swimming: true });
   });
 });
 
@@ -167,12 +167,9 @@ describe("nurkowanie w całym morzu", () => {
   });
   it("nurkuje się też wpław, a wypływa tam, dokąd się dopłynęło", () => {
     const down = dive(game({ swimming: true, position: FROM }), spots[0]!);
-    expect(down.state).toMatchObject({ swimming: true, sailing: null, dive: { wreck: spots[0], from: FROM } });
-    expect(climbAboard(down.state, { x: 310, z: 95 }).state).toMatchObject({ swimming: true, dive: null, position: { x: 310, z: 95 } });
-    expect(climbAboard(down.state).state.position).toEqual(FROM);
+    expect(down.state).toMatchObject({ swimming: true, sailing: null, dive: { wreck: spots[0] }, position: FROM });
+    expect(emerge({ ...down.state, position: { x: 310, z: 95 } }).state).toMatchObject({ swimming: true, dive: null, position: { x: 310, z: 95 } });
     expect(rejection(dive(down.state, spots[1]!))).toBe("underwater");
-    // Tratwa stoi tam, gdzie stała, choćby nurek odpłynął.
-    expect(climbAboard(dive(aboard(), spots[0]!).state, { x: 1, z: 1 }).state.position).toEqual(FROM);
     const box = new Map<string, string>(), store = { getItem: (key: string) => box.get(key) ?? null, setItem: (key: string, value: string) => void box.set(key, value), removeItem: (key: string) => void box.delete(key) };
     saveGame(store, { ...down.state, gathered: { [wreckKey(spots[0]!)]: [1, 2] } });
     expect(loadGame(store)?.dive?.wreck).toBe(spots[0]);
