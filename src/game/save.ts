@@ -421,7 +421,7 @@ function isPlayableState(value: unknown): value is GameState {
     (value.carrying === null || (typeof value.carrying === "string" && Object.hasOwn(items, value.carrying) && items[value.carrying as ItemId].heavy === true)) &&
     Array.isArray(value.dropped) && value.dropped.length <= SHOOTING.lying + SHOOTING.laid && value.dropped.every((one) => isPosition(one) && isRecord(one) && isNumber(one.y, -100, 500) && typeof one.itemId === "string" && Object.hasOwn(items, one.itemId) &&
       (one.quantity === undefined ? one.itemId === "obsidian" || shooterFor(one.itemId as ItemId) !== null : isInt(one.quantity, 1)) &&
-      (one.site === null || isInt(one.site, 0, sites.length - 1)) && (one.wear === undefined || isNumber(one.wear, -1000, 100)) && (one.turn === undefined || isNumber(one.turn, -100, 100)) && (one.burns === undefined || isNumber(one.burns, 0, SHOOTING.burns))) &&
+      (one.site === null || isInt(one.site, 0, sites.length - 1)) && (one.wear === undefined || isNumber(one.wear, -1000, 100)) && (one.turn === undefined || isNumber(one.turn, -100, 100)) && (one.burns === undefined || isNumber(one.burns, 0, LIGHT.torch))) &&
     isRecord(stats) && [stats.itemsCrafted, stats.distanceTraveled, stats.foodEaten].every((n) => isInt(n, 0))
   );
 }

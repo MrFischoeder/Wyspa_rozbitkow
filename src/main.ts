@@ -655,7 +655,7 @@ function start(): void {
     view.setArmour(state.worn?.body?.id ?? null, state.worn?.head?.id ?? null, state.worn?.feet?.id ?? null);
     view.setTime(state.minute, state.day);
     view.setWeather(state.weather, houseCover(state) !== null);
-    view.setHand(state.hand, state.offhand, !dozing && (state.site !== null || isNight(state)) && hasLight(state));
+    view.setHand(state.hand, state.offhand, !dozing && (state.site !== null || isNight(state) || state.offhand === "torch") && hasLight(state));
     const diving = state.dive !== null;
     element("sleep").hidden = element("bag-open").hidden = element("map-open").hidden = diving || state.swimming;
     element("minimap").hidden = state.sailing === null || diving;

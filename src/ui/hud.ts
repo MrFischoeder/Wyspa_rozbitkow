@@ -9,7 +9,7 @@ import { animals } from "../game/data/animals";
 import { items, type ItemId } from "../game/data/items";
 import { DIVE } from "../game/data/balance";
 import { hazards, type HazardKind } from "../game/data/hazards";
-import { milestones } from "../game/data/milestones";
+import { milestones, TECH_TREE } from "../game/data/milestones";
 import { buildings, recipes, type RecipeId } from "../game/data/recipes";
 import { stores } from "../game/data/stores";
 import { siteAt } from "../game/data/sites";
@@ -229,7 +229,7 @@ export function describe(event: GameEvent): string | null {
     case "putDown": return `${items[event.itemId].icon} ${items[event.itemId].name} leży na ziemi`;
     case "stormBrewing": return "🌧️ Ciemne chmury na horyzoncie. Jutro przyjdzie burza.";
     case "stormPassed": return "🌊 Burza minęła. Morze wyrzuciło na plaże nowe rzeczy, a wiatr nałamał patyków.";
-    case "milestoneReached": return `🏁 Krok milowy! Nowe receptury w księdze: ${milestones[event.id].unlocks.map(recipeName).join(", ").toLowerCase()}.`;
+    case "milestoneReached": return !TECH_TREE.on ? `🏁 Krok milowy! ${milestones[event.id].icon} ${milestones[event.id].goal.replace(/\.$/, "")}: zrobione.` : `🏁 Krok milowy! Nowe receptury w księdze: ${milestones[event.id].unlocks.map(recipeName).join(", ").toLowerCase()}.`;
     case "dressed": return `${items[event.itemId].icon} ${event.on ? "Zakładasz" : "Zdejmujesz"}: ${items[event.itemId].name.toLowerCase()}`;
     case "itemCrafted": return `${items[event.itemId].icon} Gotowe: ${items[event.itemId].name}${event.quantity > 1 ? ` × ${event.quantity}` : ""}`;
     case "toolBroke": return event.itemId === "shellBlade" ? "🐚 Ostrze z muszli pękło. Starczyło na jedną robotę." : `💥 Zużyte do końca: ${items[event.itemId].name.toLowerCase()}. Zrób nowe.`;

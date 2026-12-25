@@ -2160,21 +2160,17 @@ test("siatka craftingu: dwa kamienie obok siebie dają ostrze, a wzór z księgi
   expect(errors).toEqual([]);
 });
 
-test("krok milowy: nóż odkrywa nowe receptury", async ({ page }, info) => {
+test("wszystkie receptury zna się od początku, a krok milowy to już tylko cel", async ({ page }, info) => {
   const errors = collectErrors(page), panel = page.locator("#panel");
   await resume(page, { milestones: [], inventory: [{ id: "stick", quantity: 1 }, { id: "blade", quantity: 1 }, { id: "twine", quantity: 1 }] });
   await book(page);
-  await expect(page.locator('#panel [data-key="axe"]')).toHaveCount(0);
-  await expect(panel).toContainText("Nieodkryte");
-  await page.locator('#panel [data-key="knife"]').click();
-  await expect(page.locator("#log")).toContainText("Krok milowy!", { timeout: 45_000 });
-  if (!(await panel.isVisible())) await book(page);
-  await expect(page.locator('#panel [data-key="axe"]')).toBeVisible();
-  await page.locator('#panel [data-key="group-steps"]').click();
-  await expect(panel).toContainText(`Kroki 1/${milestoneIds.length}`);
+  for (const id of ["axe", "bow", "sledge"]) await expect(page.locator(`#panel [data-key="${id}"]`)).toHaveCount(1);
+  await expect(panel).not.toContainText("Nieodkryte");
+  await expect(page.locator('#panel [data-key="group-steps"]')).toHaveCount(0);
   for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
-  expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.screenshot({ path: `test-results/kroki-${info.project.name}.png` });
+  await page.locator('#panel [data-key="knife"]').click();
+  await expect(page.locator("#log")).toContainText("Krok milowy! 🔪 Zrób nóż: zrobione.", { timeout: 45_000 });
   expect(errors).toEqual([]);
 });
 

@@ -53,7 +53,7 @@ export const SHOOTING = {
   /** Trafienie w stworzenie, które nie zauważyło gracza. */
   ambush: 2,
   /** Tyle minut pali się rzucona pochodnia i na tyle metrów odstrasza. */
-  burns: 45, scares: 6,
+  scares: 6,
   /** Najwięcej rzeczy, które mogą leżeć po strzałach. Najstarsze przepadają. */
   lying: 40,
   /** Tyle miejsc z rzeczami wyrzuconymi z plecaka mieści się w świecie. Te nigdy nie przepadają. */

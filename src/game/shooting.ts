@@ -47,7 +47,7 @@ export function shoot(state: GameState): TurnResult {
     if (rope || (items[ammo].stack === 1 && onBigRaft(state))) return void turn.events.push({ type: "shot", itemId: ammo });
     if (fire) {
       // Leci zapalona pochodnia, a następną gracz odpala od niej tuż przed rzutem.
-      const burns = Math.min(SHOOTING.burns, state.light);
+      const burns = state.light;
       turn.state.light = removeItem(turn, ammo, 1) ? LIGHT.torch : 0;
       return void turn.events.push({ type: "shot", itemId: ammo, burns });
     }
@@ -130,11 +130,17 @@ export function landShot(state: GameState, shot: Dropped, { lost = false, struck
   });
 }
 
-/** Numer rzeczy pod nogami, którą gracz może podnieść. Płonącej pochodni się nie podnosi. */
+/**
+ * Czy da się podnieść płonącą pochodnię. Kto niesie już inną zapaloną, zostaje z tą, która popali się dłużej, a drugą gasi i chowa,
+ * o ile zostało z niej co najmniej pół. Bardziej wypalona leży i płonie dalej.
+ */
+const takesFire = (state: GameState, burns: number): boolean => !state.carrying && (state.light <= 0 || (Math.min(state.light, burns) >= LIGHT.torch / 2 && bagRoom(state, "torch") > 0));
+
+/** Numer rzeczy pod nogami, którą gracz może podnieść. */
 export function lyingNear(state: GameState, y: number): number {
   const { position, dropped, site } = state;
   if (!position || state.sailing !== null || state.swimming) return -1;
-  return dropped.findIndex((one) => one.site === site && !one.burns && one.quantity === undefined && Math.hypot(one.x - position.x, one.z - position.z) < SHOOTING.pick && Math.abs(one.y - y) < 2 && bagRoom(state, one.itemId) > 0);
+  return dropped.findIndex((one) => one.site === site && one.quantity === undefined && Math.hypot(one.x - position.x, one.z - position.z) < SHOOTING.pick && Math.abs(one.y - y) < 2 && (one.burns ? takesFire(state, one.burns) : bagRoom(state, one.itemId) > 0));
 }
 
 /** Wszystkie takie same rzeczy leżące obok, jako numery w `dropped`: odłamki głazu podnosi się garścią. */
@@ -149,6 +155,15 @@ export function pickUp(state: GameState, index: number): TurnResult {
     const one = state.dropped[index];
     if (!one || one.site !== state.site) return "missingItem";
     if (state.carrying) return "handsFull";
+    if (one.burns) {
+      if (!takesFire(state, one.burns)) return "inventoryFull";
+      turn.state.dropped.splice(index, 1);
+      if (state.light > 0) put(turn.state.inventory, "torch", 1);
+      turn.state.light = Math.max(state.light, one.burns);
+      // Wraca zapalona do lewej ręki, a gdy ta trzyma tarczę, czeka przy plecaku.
+      turn.state.offhand ??= "torch";
+      return void turn.events.push({ type: "itemFound", itemId: one.itemId, quantity: 1 });
+    }
     if (items[one.itemId].heavy) {
       turn.state.dropped.splice(index, 1);
       turn.state.carrying = one.itemId;

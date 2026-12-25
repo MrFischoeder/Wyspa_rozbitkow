@@ -40,4 +40,9 @@ export const milestones: Record<MilestoneId, Milestone> = {
   electrics: { icon: "🔌", goal: "Zbuduj stół elektryka.", built: ["electrics"], unlocks: ["cable", "solar", "lamp", "pump", "tower", "radio"] },
   refinery: { icon: "🛢️", goal: "Zbuduj rafinerię.", built: ["refinery"], unlocks: ["fuel"] },
 };
+/**
+ * Drzewko receptur. Wyłączone na życzenie właściciela: każdą recepturę zna się od początku, a kroki milowe liczą się dalej, ale już niczego nie odkrywają.
+ * Żeby drzewko wróciło, wystarczy zmienić `on` na `true`.
+ */
+export const TECH_TREE: { on: boolean } = { on: false };
 export const milestoneIds = Object.keys(milestones) as MilestoneId[];

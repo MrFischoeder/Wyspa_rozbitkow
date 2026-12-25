@@ -66,7 +66,14 @@ describe("strzelanie i rzucanie", () => {
     expect(countItem(lit.state, "torch")).toBe(0);
     expect(shoot({ ...lit.state, light: 20 }).state.light).toBe(0);
     const down = landShot(lit.state, { ...spot, itemId: "torch", burns: 30 }).state;
-    expect(lyingNear({ ...down, position: { x: 1, z: 0 } }, 0)).toBe(-1);
+    // Płonącą da się podnieść: wraca do ręki i pali się dalej. Kto ma już inną zapaloną, nie bierze takiej na wypaleniu.
+    const by = { ...down, position: { x: 1, z: 0 } };
+    expect(lyingNear(by, 0)).toBe(-1);
+    const dark = { ...by, light: 0, offhand: null }, back = pickUp(dark, lyingNear(dark, 0)).state;
+    expect([back.light, back.offhand, back.dropped.length, countItem(back, "torch")]).toEqual([30, "torch", 0, 0]);
+    expect(pickUp({ ...dark, offhand: "woodShield", inventory: [{ id: "woodShield", quantity: 1 }] }, 0).state).toMatchObject({ light: 30, offhand: "woodShield", dropped: [] });
+    const fresh = { ...by, dropped: [{ ...by.dropped[0]!, burns: 140 }] }, two = pickUp({ ...fresh, light: 100 }, lyingNear(fresh, 0)).state;
+    expect([two.light, countItem(two, "torch"), two.dropped.length]).toEqual([140, 1, 0]);
     expect(wait(down, 10).state.dropped[0]!.burns).toBeCloseTo(20);
     expect(wait(down, 31).state.dropped).toEqual([]);
     expect(rejection(shoot(armed("torch", 2)))).toBe("noAmmo");

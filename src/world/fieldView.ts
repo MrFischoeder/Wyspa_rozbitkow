@@ -753,12 +753,17 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
           camp.light.position.set(blaze.x, blaze.y + 1.6, blaze.z);
         }
         // Światło jest jedno, więc z dala od ogniska dostaje je pochodnia w ręce.
-        if (carried && fire > 13) {
+        // Tuż przy ognisku świeci ono samo, a im dalej od niego, tym bardziej światło przechodzi do pochodni.
+        if (carried && fire > 3) {
           const glow = GLOW[carried], flicker = carried === "torch" && !reducedMotion() ? 1 + Math.sin(now * 11) * 0.06 + Math.sin(now * 7.3) * 0.05 : 1;
           camp.light.color.set(glow.color);
           camp.light.distance = glow.reach;
-          camp.light.intensity = glow.power * flicker * light.dark;
-          camp.light.position.set(player.x + Math.sin(yaw) * 1.5, y + 2.8, player.z + Math.cos(yaw) * 1.5);
+          const hand = Math.min(1, (fire - 3) / 10), { position } = camp.light;
+          // W dzień blask widać tylko odrobinę, tuż wokół postaci.
+          camp.light.intensity = glow.power * flicker * Math.max(light.dark, carried === "torch" ? 0.18 : 0);
+          const x = player.x + Math.sin(yaw) * 1.5, z = player.z + Math.cos(yaw) * 1.5;
+          if (hand < 1) position.set(position.x + (x - position.x) * hand, position.y + (y + 2.8 - position.y) * hand, position.z + (z - position.z) * hand);
+          else position.set(x, y + 2.8, z);
         }
       }
       renderer.setClearColor(fog.color);

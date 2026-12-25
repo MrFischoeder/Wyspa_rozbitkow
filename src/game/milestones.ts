@@ -1,4 +1,4 @@
-import { milestoneIds, milestones, type MilestoneId } from "./data/milestones";
+import { milestoneIds, milestones, TECH_TREE, type MilestoneId } from "./data/milestones";
 import type { RecipeId } from "./data/recipes";
 import type { TurnResult } from "./effects";
 import type { GameState } from "./state";
@@ -7,7 +7,7 @@ const teacher = new Map<RecipeId, MilestoneId>(milestoneIds.flatMap((id) => mile
 
 /** Krok, który odkrywa recepturę. Bez kroku gracz zna ją od początku. */
 export const taughtBy = (id: RecipeId): MilestoneId | undefined => teacher.get(id);
-export const knows = (state: GameState, id: RecipeId): boolean => { const step = teacher.get(id); return !step || state.milestones.includes(step); };
+export const knows = (state: GameState, id: RecipeId): boolean => { const step = TECH_TREE.on ? teacher.get(id) : undefined; return !step || state.milestones.includes(step); };
 
 const isReached = ({ state, events }: TurnResult, id: MilestoneId): boolean => {
   const { made = [], built = [], house } = milestones[id];

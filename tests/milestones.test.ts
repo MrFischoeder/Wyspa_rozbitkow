@@ -1,7 +1,7 @@
-import { expect, test } from "vitest";
+import { expect, test, onTestFinished } from "vitest";
 import { craft } from "../src/game/actions";
 import { items, type ItemId } from "../src/game/data/items";
-import { milestoneIds, milestones, type MilestoneId } from "../src/game/data/milestones";
+import { milestoneIds, milestones, TECH_TREE, type MilestoneId } from "../src/game/data/milestones";
 import { recipes, type BuildingId, type RecipeId } from "../src/game/data/recipes";
 import { knows, taughtBy } from "../src/game/milestones";
 import { needsList } from "../src/game/parts";
@@ -19,7 +19,18 @@ test("każda receptura należy najwyżej do jednego kroku", () => {
   expect(all.filter((id) => !taughtBy(id)).sort()).toEqual(["bambooSpear", "blade", "campfire", "fiber", "knife", "rope", "shellBlade", "stick", "stickSpear", "torch", "twine"]);
 });
 
+test("przy wyłączonym drzewku wszystkie receptury zna się od początku", () => {
+  const state = game({ milestones: [], inventory: [slot("knife"), slot("blade", 2), slot("stick", 9), slot("twine", 2), slot("rope", 2)] });
+  expect(TECH_TREE.on).toBe(false);
+  expect(all.filter((id) => !knows(state, id))).toEqual([]);
+  expect(rejection(craft(state, "axe"))).toBeUndefined();
+  // Kroki liczą się dalej, bo z nich są cele w dzienniku.
+  expect(craft(state, "axe").state.milestones).toEqual(["axe"]);
+});
+
 test("nieznanej receptury nie da się użyć, a nóż odkrywa następne", () => {
+  TECH_TREE.on = true;
+  onTestFinished(() => { TECH_TREE.on = false; });
   const state = game({ milestones: [], inventory: [slot("blade", 2), slot("stick", 9), slot("twine", 2), slot("rope", 2)] });
   expect(rejection(craft(state, "axe"))).toBe("unknownRecipe");
   const made = craft(state, "knife");
@@ -61,6 +72,8 @@ test("od nowej gry da się dojść do każdego kroku bez znalezionych narzędzi"
 });
 
 test("zapis z dawnymi krokami zachowuje poznane receptury", () => {
+  TECH_TREE.on = true;
+  onTestFinished(() => { TECH_TREE.on = false; });
   const store = memoryStore();
   store.setItem(SAVE_KEY, JSON.stringify({ version: 41, state: { ...newGame(3), milestones: ["knife", "axe", "explorer", "loom", "scrap", "oil"] } }));
   const state = loadGame(store)!;

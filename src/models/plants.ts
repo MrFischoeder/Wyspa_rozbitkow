@@ -173,13 +173,14 @@ export function createMidTree({ height }: { height: number }): BufferGeometry {
   return merge([farTrunk(height), ...([[0.4, 0.2, 0.2, 2.6], [-0.5, 0.75, -0.3, 2.2]] as const).map(([x, y, z, size], i) => meshy("clumpLow", { at: [x, height + y, z], rotate: [0.25, i * 2.1, 0], scale: [size, size * 0.62, size * 0.95] }))]);
 }
 /** Uproszczone drzewo na dużą odległość: nierówna, płaska od spodu korona, żeby nie wyglądała jak romb. */
-export function createFarTree({ height }: { height: number }): BufferGeometry {
-  const rim = ([[1.5, 0.05], [1.05, 0.5], [1.4, 0.2], [1.6, 0.55], [1, 0.1], [1.35, 0.45]] as const).map(([out, up], i) => { const a = (i / 6) * Math.PI * 2; return [Math.cos(a) * out, up, Math.sin(a) * out]; });
+export function createFarTree({ height }: { height: number }, horizon = false): BufferGeometry {
+  // Na horyzoncie wystarczy pięć rogów i pień z trzech trójkątów.
+  const rim = ([[1.5, 0.05], [1.05, 0.5], [1.4, 0.2], [1.6, 0.55], [1, 0.1], [1.35, 0.45]] as const).slice(horizon ? 1 : 0).map(([out, up], i, { length }) => { const a = (i / length) * Math.PI * 2; return [Math.cos(a) * out, up, Math.sin(a) * out]; });
   const top = [0.25, 1.35, -0.2], low = [0, -0.2, 0], points: number[] = [];
   rim.forEach((one, i) => { const next = rim[(i + 1) % rim.length]!; points.push(...one, ...top, ...next, ...one, ...next, ...low); });
   const crown = new BufferGeometry();
   crown.setAttribute("position", new BufferAttribute(new Float32Array(points), 3));
-  return merge([farTrunk(height), part(crown, 0x4a8a3c, { at: [0, height, 0] })]);
+  return merge([horizon ? part(new ConeGeometry(0.26, height * 1.2, 3, 1, true), 0x7b5a3c, { at: [0, height * 0.6, 0] }) : farTrunk(height), part(crown, 0x4a8a3c, { at: [0, height, 0] })]);
 }
 
 export function createStump(): BufferGeometry {

@@ -43,7 +43,7 @@ export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "fallenFrond"
 export const itemModels: Record<ItemKind, () => Model[]> = {
   palm: () => PALMS.map((p) => ({ near: createPalm(p), far: createFarPalm(p), distant: createFarPalm(p, 4), range: Infinity, close: 34 })),
   // Oba rodzaje mają wspólny model średni i daleki, więc rysują się razem.
-  tree: () => { const mid = createMidTree({ height: TRUNK }), far = createFarTree({ height: TRUNK }); return ([0, 1] as const).map((kind) => ({ near: createJungleTree({ height: TRUNK, kind }), mid, middle: 90, far, range: Infinity, close: 36 })); },
+  tree: () => { const mid = createMidTree({ height: TRUNK }), far = createFarTree({ height: TRUNK }), distant = createFarTree({ height: TRUNK }, true); return ([0, 1] as const).map((kind) => ({ near: createJungleTree({ height: TRUNK, kind }), mid, middle: 90, far, distant, range: Infinity, close: 36 })); },
   acacia: () => [{ near: raised(createAcacia({ seed: 41 }), 1, 0.75), far: raised(createFarAcacia(), 1, 0.75), range: Infinity }],
   mangrove: () => [{ near: raised(createMangrove({ seed: 42 }), 1.5, 0.7), far: raised(createFarMangrove(), 1.5, 0.7), range: Infinity }],
   pine: () => [{ near: raised(createPine({ seed: 43 }), 0.6, 0.7), far: raised(createFarPine(), 0.6, 0.7), range: Infinity }],

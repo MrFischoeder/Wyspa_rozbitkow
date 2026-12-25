@@ -18,7 +18,7 @@ import { waters } from "../game/data/liquids";
 import { buildings, recipes, type Recipe, type RecipeId } from "../game/data/recipes";
 import { isMastered, layoutOf } from "../game/bench";
 import { AT_ONCE, inBulk, mostTimes, ownedNow as countOwned, planCraft, stationOf } from "../game/crafting";
-import { milestoneIds, milestones, type MilestoneId } from "../game/data/milestones";
+import { milestoneIds, milestones, TECH_TREE, type MilestoneId } from "../game/data/milestones";
 import { knows, taughtBy } from "../game/milestones";
 import { rescueState } from "../game/radio";
 import { needsList, type Needs } from "../game/parts";
@@ -218,7 +218,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
 
   const drawCraft = (s: GameState) => {
     // Receptur jest dużo, więc widać jedną grupę naraz.
-    body.append(make("div", "groups", ...[...groups, ["steps", `🏁 Kroki ${s.milestones.length}/${milestoneIds.length}`] as const].map(([category, title]) => {
+    body.append(make("div", "groups", ...[...groups, ...(TECH_TREE.on ? [["steps", `🏁 Kroki ${s.milestones.length}/${milestoneIds.length}`] as const] : [])].map(([category, title]) => {
       const pick = button(`group-${category}`, title, () => { group = category; body.scrollTop = 0; draw(); });
       pick.setAttribute("aria-pressed", String(category === group));
       return pick;

@@ -13,7 +13,7 @@ import { meshy } from "./meshy";
 import type { LookId } from "../game/data/looks";
 import { skinOf } from "./looks";
 import { createSkin, fitted, type Skin } from "./skin";
-import { SphereGeometry, BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry, type Vector3 } from "three";
+import { AdditiveBlending, DataTexture, LinearFilter, Sprite, SpriteMaterial, SphereGeometry, BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry, type Vector3 } from "three";
 import { createRng } from "../game/rng";
 import { palette } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
@@ -216,6 +216,20 @@ type Weapon = keyof typeof weapons;
 type Prop = Job | "fishingRod" | "castNet";
 const isWeapon = (id: string): id is Weapon => Object.hasOwn(weapons, id);
 
+let haloLook: SpriteMaterial | null = null;
+/** Okrągła, miękka poświata: jasna w środku i niewidoczna na brzegu. Jedna na całą grę. */
+function haloMaterial(): SpriteMaterial {
+  if (haloLook) return haloLook;
+  const size = 32, data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const away = Math.hypot((i % size) - 15.5, Math.floor(i / size) - 15.5) / 15.5, light = Math.max(0, 1 - away) ** 2.6;
+    data.set([255 * light, 150 * light, 50 * light, 255], i * 4);
+  }
+  const map = new DataTexture(data, size, size);
+  map.magFilter = LinearFilter;
+  map.needsUpdate = true;
+  return (haloLook = new SpriteMaterial({ map, blending: AdditiveBlending, depthWrite: false, fog: false, opacity: 0.6, transparent: true }));
+}
 export type LightSource = "torch" | "flashlight";
 /** Co nosi się w lewej ręce. */
 type LeftThing = LightSource | "woodShield";
@@ -347,6 +361,11 @@ export function createCastaway(): Castaway {
   const torchFire = new Mesh(createTorchFlame(), flameMaterial(false));
   torchFire.position.set(0, -0.66, 0.5);
   torchFire.rotation.x = Math.PI / 2;
+  // Poświata wokół płomienia, którą widać też w dzień.
+  const halo = new Sprite(haloMaterial());
+  halo.position.y = 0.14;
+  torchFire.add(halo);
+  halo.scale.setScalar(1.5);
   const torch = new Group().add(mesh(meshy("torch", { at: [0, -0.66, -0.15], rotate: [Math.PI / 2, 0, 0], scale: 0.85 })), torchFire);
   const flashlight = new Group().add(mesh(part(new CylinderGeometry(0.06, 0.05, 0.36, 7), palette.armyDark, { at: [0, -0.72, 0], rotate: [0, 0, 0] })),
     new Mesh(part(new CylinderGeometry(0.075, 0.075, 0.05, 7), palette.flashlight, { at: [0, -0.92, 0] }), new MeshBasicMaterial({ vertexColors: true, fog: false })));
