@@ -47,8 +47,8 @@ const HIDDEN = -2.6;
 const landmarks: ReadonlySet<ItemKind> = new Set(["cave", "temple", "fort", "bunker", "station", "village", "wreck", "mast", "funnel", "buoy"]);
 const isTree = ({ kind }: FieldItem) => treeKinds.has(kind);
 /** Co widać z daleka i czym to rysować. */
-const distantKind = (item: FieldItem): "palm" | "tree" | "spire" | "rock" | "acacia" | "mangrove" | "pine" | "deadTree" | "giantMushroom" | null =>
-  item.kind === "acacia" || item.kind === "mangrove" || item.kind === "pine" || item.kind === "deadTree" || item.kind === "giantMushroom" ? (item.id % THIN ? null : item.kind) :
+const distantKind = (item: FieldItem): "palm" | "tree" | "spire" | "rock" | "acacia" | "mangrove" | "copal" | "deadTree" | "giantMushroom" | null =>
+  item.kind === "acacia" || item.kind === "mangrove" || item.kind === "copal" || item.kind === "deadTree" || item.kind === "giantMushroom" ? (item.id % THIN ? null : item.kind) :
   item.kind === "palm" ? (item.id % THIN ? null : "palm") : item.kind === "tree" || item.kind === "mahogany" ? (item.id % THIN && item.kind === "tree" ? null : "tree") : item.kind === "spire" ? "spire" : item.kind === "rock" && item.scale > 2.6 ? "rock" : null;
 
 interface Chunk {

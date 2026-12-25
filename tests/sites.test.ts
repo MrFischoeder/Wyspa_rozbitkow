@@ -6,7 +6,7 @@ import { hazards, type HazardKind } from "../src/game/data/hazards";
 import { placeRaft } from "../src/game/sailing";
 import { raftCost, raftPieces, raftTemplates } from "../src/game/raftPlan";
 import { sites, type SiteKind } from "../src/game/data/sites";
-import { zones } from "../src/game/data/zones";
+import { everyZone } from "../src/game/data/zones";
 import { hasLight } from "../src/game/turn";
 import type { Point } from "../src/world/hex";
 import { createInterior, FLOOR, furnish, plans, TILE } from "../src/world/interior";
@@ -119,7 +119,7 @@ describe("znaleziska zmieniają grę", () => {
   });
   it("każdy rodzaj miejsca jest na mapie, a jedna jaskinia nie daje całej smoły na drogę do domu", () => {
     for (const kind of Object.keys(plans) as SiteKind[]) expect(sites.some((site) => site.kind === kind)).toBe(true);
-    expect(sites.every((site) => zones[site.zone])).toBe(true);
+    expect(sites.every((site) => everyZone[site.zone])).toBe(true);
     const tar = raftCost(raftPieces(raftTemplates.home.plan)).needs.tar!;
     expect(plans.cave.loot.filter((kind) => kind === "tar").length).toBeLessThan(tar);
     expect(sites.filter((site) => site.kind === "cave").length * 3).toBeGreaterThanOrEqual(tar * 2);
@@ -133,10 +133,10 @@ describe.each(mazes)("labirynt: seed %i, miejsce %i", (seed, site) => {
   it("jest stały, zamknięty i ma wszystko, co trzeba", () => {
     expect(furnish(createInterior(seed, site))).toEqual(items);
     for (let i = 0; i < interior.size; i++) for (const [a, b] of [[i, 0], [i, interior.size - 1], [0, i], [interior.size - 1, i]] as const) expect(interior.isMaze(a, b)).toBe(false);
-    expect(Array.from({ length: interior.size }, (_, i) => interior.isOpen(i, 0)).filter(Boolean)).toHaveLength(interior.tunnel ? 1 : 0);
+    expect(Array.from({ length: interior.size }, (_, i) => interior.isOpen(i, 0)).filter(Boolean)).toHaveLength(interior.tunnel || interior.levels.length ? 1 : 0);
     expect(items.filter((o) => o.kind === "exit")).toHaveLength(1);
     expect(items.filter((o) => o.kind === plan.treasure)).toHaveLength(1);
-    expect(items.filter((o) => plan.loot.includes(o.kind as never) && !interior.isLow(o)).length).toBe(plan.loot.length + (sites[site]!.tunnel?.loot ?? []).filter((kind) => plan.loot.includes(kind)).length);
+    expect(items.filter((o) => plan.loot.includes(o.kind as never) && !interior.isLow(o) && interior.levelAt(o) === 0).length).toBe(plan.loot.length + (sites[site]!.tunnel?.loot ?? []).filter((kind) => plan.loot.includes(kind)).length);
     expect(items.filter((o) => o.kind === plan.hazard).length).toBeGreaterThan(plan.hazards / 2);
     // Skarb leży daleko, ale jedna pochodnia wystarcza na drogę tam.
     const far = interior.wayOut(items.find((o) => o.kind === plan.treasure)!);

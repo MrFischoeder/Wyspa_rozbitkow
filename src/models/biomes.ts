@@ -69,17 +69,19 @@ export function createFarAcacia(): BufferGeometry {
   ]);
 }
 
-/** Sosna: trzy stożki gałęzi na prostym pniu. */
-export function createPine({ seed }: { seed: number }): BufferGeometry {
-  const rng = createRng(seed), parts = [part(new CylinderGeometry(0.06, 0.13, 1.3, 5, 1, true), palette.trunkDark, { at: [0, 0.6, 0] })];
-  for (let i = 0; i < 3; i++) parts.push(part(roughen(new ConeGeometry(0.85 - i * 0.22, 1.05 - i * 0.12, 7), 0.07, seed + i), i % 2 ? palette.pineLeaf : palette.pineLeafDark, { at: [0, 1.15 + i * 0.6, 0], rotate: [0, rng() * 3, 0] }));
+/** Kopalowiec: prosty, jasny pień i korona z szerokich, płaskich kęp na różnych wysokościach. Rośnie tam, gdzie na tropikalnych górach jest za sucho na dżunglę. */
+export function createCopal({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed), parts = [part(new CylinderGeometry(0.07, 0.14, 2, 5, 1, true), palette.trunk, { at: [0, 0.98, 0], rotate: [0.03, 0, -0.04] })];
+  for (const [x, y, z, size] of [[0.42, 1.62, 0.1, 0.62], [-0.38, 1.88, -0.22, 0.7], [0.08, 2.2, 0.06, 0.78]] as const) {
+    parts.push(part(roughen(new IcosahedronGeometry(size, 0), 0.13, seed + parts.length), parts.length % 2 ? palette.copalLeafDark : palette.copalLeaf, { at: [x, y, z], scale: [1.15, 0.5, 1.15], rotate: [0, rng() * 3, 0] }));
+  }
   return merge(parts);
 }
 
-export function createFarPine(): BufferGeometry {
+export function createFarCopal(): BufferGeometry {
   return merge([
-    part(new CylinderGeometry(0.08, 0.12, 0.8, 3, 1, true), palette.trunkDark, { at: [0, 0.4, 0] }),
-    part(new ConeGeometry(0.8, 2.3, 5, 1, true), palette.pineLeaf, { at: [0, 1.85, 0] }),
+    part(new ConeGeometry(0.15, 2.3, 3, 1, true), palette.trunk, { at: [0, 1.15, 0] }),
+    part(new OctahedronGeometry(1), palette.copalLeaf, { at: [0, 1.95, 0], scale: [1.05, 0.55, 1.05] }),
   ]);
 }
 

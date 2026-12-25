@@ -5,7 +5,7 @@ import { milestoneIds } from "../src/game/data/milestones";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { placeIslands, zoneCenter, zones } from "../src/game/data/zones";
 import { wrecks } from "../src/game/data/wrecks";
-import { insideKey, sites } from "../src/game/data/sites";
+import { insideKey, OLD_SITES, sites } from "../src/game/data/sites";
 import { recipes, type BuildingId, type RecipeId } from "../src/game/data/recipes";
 import { placeHouse } from "../src/game/house";
 import { piecesOf, templates } from "../src/game/plan";
@@ -2780,6 +2780,28 @@ test("plecaki: zdejmowanie z rzeczami, drugi w rękach i zamiana", async ({ page
   await expect.poll(stores).toEqual(["backpack:"]);
   await expect(page.locator("body")).toHaveAttribute("data-arms", "0");
   await carries(page, "stone", 5);
+  expect(errors).toEqual([]);
+});
+
+test("syfon: przez wodę przepływa się na niższy poziom jaskini, a plan go dorysowuje", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body"), { siphon } = createInterior(7, OLD_SITES).levels[0]!, { mouth, chamber } = siphon;
+  await open(page, `&miejsce=${OLD_SITES}&x=${mouth.x}&z=${mouth.z + 1}&kat=0&spokoj&mam=torch`);
+  await expect(page.locator("#notice")).toContainText("Syfon, za nim niższy poziom");
+  await page.keyboard.down("KeyW");
+  await expect(body).toHaveClass(/in-tunnel/, { timeout: 40_000 });
+  await expect(page.locator("#notice")).toContainText("Nad tobą jest skała", { timeout: 40_000 });
+  await page.keyboard.up("KeyW");
+  await page.screenshot({ path: `test-results/syfon-${info.project.name}.png` });
+  // Druga połowa: ostatni prosty odcinek pod wodą i wyjście na niższym poziomie. Zakręty przepływa test zasad.
+  await open(page, `&miejsce=${OLD_SITES}&x=${chamber.x}&z=${chamber.z + 20}&kat=0&spokoj&mam=torch`);
+  await expect(body).toHaveClass(/in-tunnel/);
+  const from = await position(page);
+  await page.keyboard.down("KeyW");
+  await expect(body).not.toHaveClass(/in-tunnel/, { timeout: 60_000 });
+  await page.keyboard.up("KeyW");
+  const to = await position(page);
+  expect(Math.hypot(to[0] - from[0], to[1] - from[1])).toBeGreaterThan(8);
+  await page.screenshot({ path: `test-results/nizszy-poziom-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
 

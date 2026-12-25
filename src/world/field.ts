@@ -1,5 +1,5 @@
-import { siteAt, sites } from "../game/data/sites";
-import { hasFreshWater, neighborOf, sides, zoneAt, zoneCenter, zones, zoneUnder, type BiomeId, type Zone } from "../game/data/zones";
+import { OLD_SITES, siteAt, sites } from "../game/data/sites";
+import { hasNewCaves, hasFreshWater, neighborOf, sides, zoneAt, zoneCenter, zones, zoneUnder, type BiomeId, type Zone } from "../game/data/zones";
 import { createRng } from "../game/rng";
 import { APOTHEM, CORNER, nearestSide, normals, type Point } from "./hex";
 import { createRuin, inFrontOf, isRuin, levelRadius, ruinOrigin, ruinShape, type Ruin, type Outpost } from "./ruins";
@@ -75,7 +75,7 @@ export function fieldOptions(seed: number, zone: number): FieldOptions {
     biome: zoneAt(zone).biome,
     seaSides: sides.map((_, side) => side).filter((side) => neighborOf(zone, side) === null),
     wrecked: zone === 0,
-    sites: sites.flatMap((site, id) => (site.zone === zone ? [id] : [])),
+    sites: sites.flatMap((site, id) => (site.zone === zone && (id < OLD_SITES || hasNewCaves()) ? [id] : [])),
     freshWater: hasFreshWater(zone),
     rich: zoneAt(zone).rich,
   };

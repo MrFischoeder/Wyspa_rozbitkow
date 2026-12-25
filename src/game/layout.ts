@@ -16,7 +16,7 @@ const away = (a: Shift, b: Shift) => { const q = a.q - b.q, r = a.r - b.r; retur
  * Losuje przesunięcia wysp względem ich miejsca w `zones`. Wyspa Rozbitków zostaje w środku, a każda inna dostaje
  * własny wycinek morza dookoła niej i najbliższe wolne miejsce przy swojej odległości.
  */
-export function rollLayout(seed: number, wide = true, split = wide): Layout {
+export function rollLayout(seed: number, wide = true, split = wide, deep = split): Layout {
   const range = wide ? wideReach : reach, rng = createRng(seed + 7411), cells = islands.map((_, island) => everyZone.slice(0, wide ? everyZone.length : OLD_ZONES).filter((zone) => zone.island === island));
   const others = islands.map((_, island) => island).slice(1), slots = others.map((_, slot) => slot);
   for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [slots[i], slots[j]] = [slots[j]!, slots[i]!]; }
@@ -33,5 +33,5 @@ export function rollLayout(seed: number, wide = true, split = wide): Layout {
     shifts[island] = best!;
     taken.push(...mine.map((one) => ({ q: one.q + best!.q, r: one.r + best!.r })));
   }
-  return { wide, ...(split && { split: true as const }), shifts };
+  return { wide, ...(split && { split: true as const }), ...(deep && { deep: true as const }), shifts };
 }

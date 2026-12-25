@@ -32,7 +32,7 @@ const DUSK = 5;
 
 /** Ściany, podłoga i sufit jako jedna siatka. Trójkąty widać tylko od środka, więc kamera za ścianą nic nie zasłania. */
 export function createInteriorMesh(placed: Interior): InteriorView {
-  const { size, isMaze, annex, stairs, bounds, tunnel, basement, gates, center, kind, height, door } = placed.local, look = looks[kind], sill = placed.local.heightAt(door.x, door.z);
+  const { size, isMaze, annex, stairs, bounds, siphons, basement, gates, center, kind, height, door } = placed.local, look = looks[kind], sill = placed.local.heightAt(door.x, door.z);
   const rng = createRng(placed.seed + 5), noise = [1, 2, 3].map((n) => createNoise(placed.seed + n * 101));
   const positions: number[] = [], colors: number[] = [], color = new Color(), other = new Color();
   type Vertex = [number, number, number];
@@ -155,18 +155,20 @@ export function createInteriorMesh(placed: Interior): InteriorView {
   const group = new Group().add(new Mesh(geometry, material), day, dark, pictures), { spot } = placed;
   group.position.set(spot.x, spot.y, spot.z);
   group.rotation.y = spot.turn;
-  if (tunnel) {
+  const pools = new Group();
+  if (siphons.length) {
     // Tafla wody na obu pochylniach. Resztę zasłaniają podłoga i sufit.
-    const surface: number[] = [], long = RAMP * TILE, end = tunnel.path.at(-RAMP)!;
-    for (const [cx, z0] of [[tunnel.mouth.x, tunnel.mouth.z - long], [center(end).x, center(end).z + half - long]] as const) {
+    const surface: number[] = [], long = RAMP * TILE;
+    for (const [cx, z0, y] of siphons.flatMap(({ mouth, path, water }) => { const end = center(path.at(-RAMP)!); return [[mouth.x, mouth.z - long, water], [end.x, end.z + half - long, water]] as const; })) {
       const l = cx - half, r = cx + half, z1 = z0 + long;
-      surface.push(l, 0, z0, l, 0, z1, r, 0, z1, l, 0, z0, r, 0, z1, r, 0, z0);
+      surface.push(l, y, z0, l, y, z1, r, y, z1, l, y, z0, r, y, z1, r, y, z0);
     }
     const water = new BufferGeometry();
     water.setAttribute("position", new BufferAttribute(new Float32Array(surface), 3));
     water.computeVertexNormals();
-    group.add(new Mesh(water, new MeshLambertMaterial({ color: palette.tunnelWater, transparent: true, opacity: 0.72, side: DoubleSide, depthWrite: false })));
+    pools.add(new Mesh(water, new MeshLambertMaterial({ color: palette.tunnelWater, transparent: true, opacity: 0.72, side: DoubleSide, depthWrite: false })));
   }
+  group.add(pools);
   const doorsOf = gates.map(({ x, z, turn, lock }) => {
     // Zawias jest przy ścianie, więc otwarta brama staje wzdłuż korytarza.
     const hinge = new Group(), leaf = new Mesh(createGate(TILE - 0.02, height - 0.02, lock === null ? null : lock ? palette.gold : palette.rust), new MeshLambertMaterial({ vertexColors: true }));
@@ -175,7 +177,7 @@ export function createInteriorMesh(placed: Interior): InteriorView {
     leaf.position.x = TILE / 2;
     return { lock, turn, hinge: hinge.add(leaf) };
   });
-  const wet = tunnel && group.children[4], cage = new Group(), lid = new Group(), machines = new Group(), glow = new MeshBasicMaterial({ color: palette.redEyes });
+  const cage = new Group(), lid = new Group(), machines = new Group(), glow = new MeshBasicMaterial({ color: palette.redEyes });
   if (basement) {
     const { lift, hatch, generator, drop } = basement, steel = new MeshLambertMaterial({ vertexColors: true }), put = (model: BufferGeometry, x: number, y: number, z: number, turn = 0, into: Group = machines) => { const mesh = new Mesh(model, steel); mesh.position.set(x, y, z); mesh.rotation.y = turn; into.add(mesh); };
     put(createGenerator(), generator.x, FLOOR, generator.z);
@@ -205,7 +207,7 @@ export function createInteriorMesh(placed: Interior): InteriorView {
       day.visible = now <= 0;
       (day.material as MeshBasicMaterial).color.copy(bright).multiply(sky);
       dark.visible = outside;
-      if (wet) wet.visible = !outside;
+      pools.visible = !outside;
       machines.visible = !outside;
       for (const { hinge } of doorsOf) hinge.visible = !outside;
     },

@@ -4,7 +4,7 @@ import type { ItemId } from "./items";
 import type { FoundBox, StoreKind } from "./stores";
 
 /** Rzeczy na mapie, które można zabrać. */
-export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "pine" | "deadTree" | "giantMushroom" | "obsidianRock" | "fallenObsidian" | "oreVein" | "glowcap" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
+export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "copal" | "deadTree" | "giantMushroom" | "obsidianRock" | "fallenObsidian" | "oreVein" | "glowcap" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
   // Tylko we wnętrzach.
   | "sailRoll" | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker" | "motor" | "batteryBox" | "cableDrum" | "ironKey" | "captainKey" | "nest" | "oilSeep" | "washedCan" | "fuelDrum"
   // Fabuła: strony dziennika i sejf z Sercem Góry.
@@ -62,7 +62,7 @@ export interface GatherNode {
 }
 
 /** Wszystko, co się rąbie i co zostawia pień. */
-export const treeKinds: ReadonlySet<string> = new Set(["palm", "tree", "mahogany", "acacia", "mangrove", "pine", "deadTree", "giantMushroom"]);
+export const treeKinds: ReadonlySet<string> = new Set(["palm", "tree", "mahogany", "acacia", "mangrove", "copal", "deadTree", "giantMushroom"]);
 
 /** Drzewa i głazy nigdy nie odrastają. Mała tratwa potrzebuje około 14 kłód, czyli siedmiu pni z trzech drzew. Pierwsze narzędzia powstają z patyków, włókien i kamieni, które zbiera się rękami. */
 export const gatherNodes: Record<NodeKind, GatherNode> = {
@@ -71,7 +71,7 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   mahogany: { name: "Mahoń", action: "Rąb", work: 60, effort: "hard", gives: ["hardwood"], min: 2, max: 3, needs: "axe", spills: true },
   acacia: { name: "Akacja", action: "Rąb", work: 40, effort: "hard", gives: ["trunk"], min: 1, max: 2, needs: "axe", spills: true, extra: { id: "branch", min: 2, max: 3 } },
   mangrove: { name: "Namorzyn", action: "Rąb", work: 40, effort: "hard", gives: ["trunk"], min: 1, max: 2, needs: "axe", spills: true, extra: { id: "bark", min: 1, max: 2 } },
-  pine: { name: "Sosna", action: "Rąb", work: 45, effort: "hard", gives: ["trunk"], min: 2, max: 3, needs: "axe", spills: true, extra: { id: "resin", min: 0, max: 1 } },
+  copal: { name: "Kopalowiec", action: "Rąb", work: 45, effort: "hard", gives: ["trunk"], min: 2, max: 3, needs: "axe", spills: true, extra: { id: "resin", min: 0, max: 1 } },
   deadTree: { name: "Spalone drzewo", action: "Rąb", work: 25, effort: "hard", gives: ["charcoal"], min: 2, max: 3, needs: "axe", spills: true },
   giantMushroom: { name: "Olbrzymi grzyb", action: "Rąb", work: 25, effort: "hard", gives: ["bark"], min: 3, max: 4, needs: "axe", spills: true, extra: { id: "fiber", min: 2, max: 4 } },
   // Bogactwa Wyspy Ognia.

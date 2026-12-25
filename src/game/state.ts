@@ -235,6 +235,8 @@ export interface GameState {
   wide?: true;
   /** Surowce rozdzielone między wyspy. Brak oznacza świat sprzed wersji 0.133. */
   split?: true;
+  /** Dodatkowe jaskinie z niższymi poziomami. Brak oznacza świat sprzed wersji 0.150. */
+  deep?: true;
   /** Bieżący stan generatora losowego. */
   rng: number;
   status: "playing" | "won" | "lost";
@@ -366,6 +368,7 @@ export function newGame(seed: number): GameState {
     scattered: true,
     wide: true,
     split: true,
+    deep: true,
     rng,
     status: "playing",
     day: 1,

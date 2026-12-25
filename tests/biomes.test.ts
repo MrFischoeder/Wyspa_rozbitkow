@@ -18,7 +18,7 @@ it("jest osiem typów terenu i każdy leży gdzieś na mapie", () => {
   expect(Object.keys(biomes)).toHaveLength(8);
   for (const biome of Object.keys(biomes) as BiomeId[]) expect(zoneOf(biome), biome).toBeGreaterThanOrEqual(0);
 });
-it.each([["savanna", "acacia"], ["swamp", "mangrove"], ["hills", "pine"], ["mountains", "pine"], ["volcano", "deadTree"], ["glowwood", "giantMushroom"]] as const)("%s ma własne drzewa: %s", (biome, kind) => {
+it.each([["savanna", "acacia"], ["swamp", "mangrove"], ["hills", "copal"], ["mountains", "copal"], ["volcano", "deadTree"], ["glowwood", "giantMushroom"]] as const)("%s ma własne drzewa: %s", (biome, kind) => {
   expect(itemsOf(zoneOf(biome)).filter((o) => o.kind === kind).length).toBeGreaterThan(100);
 });
 it("góry i wulkan są najwyższe, a bagna płytko zalane", () => {

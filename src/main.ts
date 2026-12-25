@@ -268,7 +268,7 @@ function start(): void {
   if (testBoat === "canoe") state = { ...state, sailing: 0, boats: [{ ...finished(canoePlan), zone: state.zone, x: 0, z: 0, turn: 0 }] };
   if (testBoat && Object.hasOwn(raftTemplates, testBoat)) state = { ...state, sailing: 0, boats: [testRaft(testBoat as RaftTemplate)] };
 
-  placeIslands(state.scattered ? rollLayout(state.seed, state.wide === true, state.split === true) : null);
+  placeIslands(state.scattered ? rollLayout(state.seed, state.wide === true, state.split === true, state.deep === true) : null);
   const isles = createLand(state.seed), sea = createOcean(isles), seabed = createSeabed(state.seed, isles, sea.wrecks, sea.items);
   if (saved) state = clearRuins(state, isles, (zone) => scatterField(isles, zone));
   // ?baza stawia dookoła gracza (albo `&oboz=-40` metrów dalej) obóz z pięciorgiem pracowników. Drzew nie omija, więc trzeba wybrać polanę.
@@ -2950,6 +2950,9 @@ function start(): void {
   /** Długość zalanego tunelu, czas pod wodą i zapas powietrza. */
   const describeTunnel = (length: number) => `${Math.round(length)} m pod wodą, ok. ${Math.ceil(length / (WALK_SPEED * SWIM_PACE * (countItem(state, "fins") > 0 ? DIVE.fins : 1)))} s. Powietrza na ${DIVE.lungs + Math.floor(state.air) + countItem(state, "airTank") * DIVE.tank} s.`;
 
+  /** Zalane przejście, którego początek albo koniec jest najbliżej. */
+  const nearSiphon = ({ siphons }: Interior) => { const away = (one: Interior["siphons"][number]) => Math.min(distanceTo(one.mouth), distanceTo(one.chamber)); return siphons.reduce<Interior["siphons"][number] | null>((best, one) => (best && away(best) <= away(one) ? best : one), null); };
+
   /** Wpław: jak daleko i w którą stronę jest brzeg. */
   const lookAfloat = () => {
     target = null;
@@ -2957,7 +2960,7 @@ function start(): void {
     view.setTarget(null);
     if (world.field.place === "site") {
       hud.setAction(null);
-      const { tunnel } = world.field;
+      const tunnel = nearSiphon(world.field);
       return hud.setNotice(state.tunnel?.under ? `🌊 Nad tobą jest skała. ${distanceTo(tunnel!.chamber) < distanceTo(tunnel!.mouth) ? "Bliżej jest na drugą stronę" : "Bliżej jest z powrotem"}.` : `🌊 Zalany tunel: ${describeTunnel(tunnel!.length)}`);
     }
     const deep = canDuck(), below = wreckBelow(), raft = boatNearby(state)?.boat, aboard = raft && seaworthy(raft) && distanceTo(raft) < builtTraits(raft).radius + 3.5;
@@ -2991,7 +2994,7 @@ function start(): void {
     if (!hasHint(state)) return "";
     const taken = state.gathered[placeKey(state)] ?? [], prize = treasuresOf(inside, world.items).find(({ id }) => !taken.includes(id));
     if (!prize) return "";
-    const down = Number(inside.isLow(player)) - Number(inside.isLow(prize));
+    const down = Number(inside.isLow(player)) + inside.levelAt(player) - Number(inside.isLow(prize)) - inside.levelAt(prize);
     return ` · 📜 skarb ${down < 0 ? "poziom niżej" : down > 0 ? "poziom wyżej" : `na ${directionTo(prize)}, ${Math.round(distanceTo(prize) / 5) * 5} m`}`;
   };
   /** Nazwa miejsca, przed którego drzwiami stoi gracz. */
@@ -3083,7 +3086,8 @@ function start(): void {
     } else if (job) hud.setAction(job);
     else hud.setAction(null);
     const inside = world.field.place === "site" ? world.field : null;
-    if (inside?.tunnel && distanceTo(inside.tunnel.mouth) < 7) hud.setNotice(`🌊 Zalany tunel: ${describeTunnel(inside.tunnel.length)}${state.offhand === "torch" ? " Pochodnia w wodzie zgaśnie." : ""}`);
+    const siphon = inside && nearSiphon(inside);
+    if (siphon && distanceTo(siphon.mouth) < 7) hud.setNotice(`🌊 ${inside.levels.length ? "Syfon, za nim niższy poziom" : "Zalany tunel"}: ${describeTunnel(siphon.length)}${state.offhand === "torch" ? " Pochodnia w wodzie zgaśnie." : ""}`);
     else if (inside) hud.setNotice(`${state.offhand === "flashlight" && hasLight(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}${locks.map(({ icon }, lock) => (hasKey(state, lock as LockId) && !isUnlocked(state, lock as LockId) ? ` · ${icon}` : "")).join("")}${clue(inside)}`);
     else hud.setNotice(lacking() ?? (volcanoPhase(state) === "erupting" ? (houseCover(state) !== null || roofed(player) ? "🌋 Erupcja! Pod dachem nic ci nie grozi." : "🌋 Erupcja! Uciekaj z czerwonych kręgów.") : null) ?? (canLight(state) ? state.hand === "torch" ? "🌑 Ciemno. Zapal pochodnię." : "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? nearDoor() ?? atVillage() ?? hint));
     // Skradający się widzi, na co uważać przy najbliższym groźnym stworzeniu.

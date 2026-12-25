@@ -210,7 +210,7 @@ export const items: Record<ItemId, Item> = {
   compass: { name: "Kompas", icon: "🧭", category: "tool", stack: 1, purpose: "Pokazuje na ekranie strony świata i drogę do domu, dopóki masz go w plecaku. Na drogę tratwą wystarczy też mniej jedzenia." },
   snorkel: { name: "Rurka do nurkowania", icon: "🤿", category: "tool", stack: 1, purpose: "Oddychasz przez nią do 3 metrów pod wodą." },
   airTank: { name: "Butla tlenowa", icon: "🧯", category: "tool", stack: 1, purpose: "Pełna daje 100 sekund powietrza, a na dużej głębokości 50. Otwiera się sama, gdy pod wodą skończy się wdech. Pustą napełnisz przy sprężarce." },
-  fins: { name: "Płetwy", icon: "🐸", category: "tool", stack: 1, purpose: "Pływasz szybciej o prawie połowę." },
+  fins: { name: "Płetwy", icon: "🐸", category: "tool", stack: 1, purpose: "Pływasz szybciej o prawie połowę. Z gumy albo ze skóry powleczonej żywicą." },
   sack: { name: "Stary worek", icon: "🎒", category: "tool", stack: 1, carry: 4, purpose: "4 dodatkowe miejsca na rzeczy. Możesz go powiększyć kawałkiem skóry." },
   palmBasket: { name: "Kosz na plecy", icon: "🧺", category: "tool", stack: 1, carry: 6, purpose: "6 dodatkowych miejsc na rzeczy. Z liści palmy." },
   backpack: { name: "Plecak z plecionki", icon: "🎒", category: "tool", stack: 1, carry: 8, purpose: "8 dodatkowych miejsc na rzeczy." },

@@ -50,7 +50,7 @@ it("bez drzew nie ma lian, a drzewa i skały nigdy nie wracają", () => {
   const sprouts = [0, 1, 2].map((n) => ({ zone: ZONE, id: FINDS.sprouts + n, kind: "vine" as const })), trees = new Set(fixed.filter((o) => o.kind === "tree").map(({ id }) => id));
   expect(findsOn(land, ZONE, fixed, { storms: 0, day: 1, sprouts }).filter((o) => o.kind === "vine")).toHaveLength(3);
   expect(findsOn(land, ZONE, fixed, { storms: 0, day: 1, sprouts }, trees).filter((o) => o.kind === "vine")).toEqual([]);
-  for (const kind of ["tree", "palm", "mahogany", "acacia", "mangrove", "pine", "boulder"] as const) expect([gatherNodes[kind].regrowDays, gatherNodes[kind].roams], kind).toEqual([undefined, undefined]);
+  for (const kind of ["tree", "palm", "mahogany", "acacia", "mangrove", "copal", "boulder"] as const) expect([gatherNodes[kind].regrowDays, gatherNodes[kind].roams], kind).toEqual([undefined, undefined]);
 });
 it("nowe rośliny są w zapisie, a stara gra zaczyna bez nich", () => {
   const store = memoryStore(), state = game({ sprouted: 1, sprouts: [{ zone: ZONE, id: FINDS.sprouts, kind: "vine" }], regrowing: [{ zone: ZONE, id: 4, day: 9, kind: "bambooClump" }] });

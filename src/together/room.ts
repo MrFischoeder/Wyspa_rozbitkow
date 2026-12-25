@@ -80,7 +80,7 @@ const BEAT = 1;
 export function createRoom(code: string, seed: number, newKey: () => string, wide = true): Room {
   // W próbie wulkan śpi, a podziemia, morze i zwierzęta czekają na następne etapy.
   // Nikt nie ma własnego zapasu: rzeczy wyrzuca na plażę morze, razem z rozbitkiem.
-  const { volcano: _asleep, wide: _wide, split: _split, ...started } = newGame(seed), fresh = { ...started, sprouts: [], ...(wide && { wide: true as const }), inventory: pocket(), castaways: 1, plenty: [1] };
+  const { volcano: _asleep, wide: _wide, split: _split, deep: _deep, ...started } = newGame(seed), fresh = { ...started, sprouts: [], ...(wide && { wide: true as const }), inventory: pocket(), castaways: 1, plenty: [1] };
   const isle: Isle = createIsle(seed, wide), players: Player[] = [];
   let shared: Own = Object.fromEntries(Object.entries(fresh).filter(([key]) => !isOwn(key))), beat = 0, stale = true, age = 0;
   const ownOf = (state: GameState): Own => Object.fromEntries(OWN.filter((key) => state[key] !== undefined).map((key) => [key, state[key]]));

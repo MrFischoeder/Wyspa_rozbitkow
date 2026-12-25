@@ -349,6 +349,8 @@ export function spawnLand(land: Land, zone: number): Spawn[] {
 /** Tylu strażników pilnuje dolnego poziomu bunkra. */
 const GUARDS = 5;
 /** Potwory z podziemi: każdy w innej części labiryntu i żaden tuż przy wejściu. */
+/** Kto żyje na każdym niższym poziomie jaskini. */
+const DEEP_DWELLERS: readonly CreatureId[] = ["giantSpider", "giantSpider", "skeleton", "bat", "bat"];
 export function spawnInside(interior: Interior): Spawn[] {
   const { size, isMaze, center, wayOut, kind, site, basement } = interior, rng = createRng(interior.seed * 17 + 3), cells: Point[] = [], spawns: Spawn[] = [];
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) if (isMaze(i, j) && wayOut(center({ i, j })) >= 6 * TILE) cells.push(center({ i, j }));
@@ -370,6 +372,16 @@ export function spawnInside(interior: Interior): Spawn[] {
       if (spawns.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < TILE * 2.5)) continue;
       spawns.push({ id: spawns.length, kind: "zombie", x: p.x, z: p.z });
       n++;
+    }
+  }
+  // Niższe poziomy jaskini: na każdym kilka potworów, z dala od wyjścia z syfonu.
+  for (const { cells: below, entry } of interior.levels) {
+    const spots = below.filter((cell) => Math.abs(cell.i - entry.i) + Math.abs(cell.j - entry.j) >= 4).map(center);
+    for (const monster of DEEP_DWELLERS) for (let tries = 0; tries < 60; tries++) {
+      const p = spots[Math.floor(rng() * spots.length)]!;
+      if (spawns.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < TILE * 2)) continue;
+      spawns.push({ id: spawns.length, kind: monster, x: p.x, z: p.z });
+      break;
     }
   }
   // Zwierzęta przy gnieździe, też na końcu listy.

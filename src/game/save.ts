@@ -395,7 +395,7 @@ function isPlayableState(value: unknown): value is GameState {
   return (
     value.status === "playing" &&
     isInt(value.seed, 0, 0xffffffff) &&
-    (value.scattered === undefined || value.scattered === true) && (value.wide === undefined || value.wide === true) && (value.split === undefined || (value.split === true && value.wide === true)) &&
+    (value.scattered === undefined || value.scattered === true) && (value.wide === undefined || value.wide === true) && (value.split === undefined || (value.split === true && value.wide === true)) && (value.deep === undefined || (value.deep === true && value.split === true)) &&
     isInt(value.rng, 0, 0xffffffff) &&
     isInt(value.day, 1) &&
     isZone(value.zone) &&

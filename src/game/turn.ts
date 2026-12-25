@@ -40,7 +40,7 @@ export function takeTurn(state: GameState, { minutes = 0, work = 0, effort = "li
   passTime(turn, minutes, effort);
   tire(turn, work, effort);
   changeStat(turn, "stamina", -stamina);
-  burnLight(turn, minutes);
+  if (minutes > 0) burnLight(turn, minutes);
   // Głód, burza albo zwierzę mogły zakończyć grę, zanim gracz skończył.
   if (turn.state.status !== "playing") return turn;
   const reason = action(turn);

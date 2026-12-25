@@ -61,8 +61,8 @@ const flora: Record<BiomeId, Flora> = {
   jungle: { trees: 1, palms: 1, bushes: 1, grass: 1, rocks: 1 },
   savanna: { trees: 0.08, palms: 0.45, bushes: 0.5, grass: 1.1, rocks: 0.7, own: { kind: "acacia", count: 170, gap: 9, radius: 0.35, scale: [2, 3.1], shore: 40 } },
   swamp: { trees: 0.24, palms: 0.4, bushes: 0.8, grass: 0.8, rocks: 0.4, own: { kind: "mangrove", count: 620, gap: 4.6, radius: 0.5, scale: [2, 3.3], shore: 24 } },
-  hills: { trees: 0.3, palms: 0.8, bushes: 0.5, grass: 1.1, rocks: 0.9, own: { kind: "pine", count: 150, gap: 5.5, radius: 0.35, scale: [2, 3.2], shore: 55 } },
-  mountains: { trees: 0.14, palms: 0.6, bushes: 0.35, grass: 0.55, rocks: 1.9, own: { kind: "pine", count: 520, gap: 4.6, radius: 0.35, scale: [1.9, 3.4], shore: 30, below: 27 } },
+  hills: { trees: 0.3, palms: 0.8, bushes: 0.5, grass: 1.1, rocks: 0.9, own: { kind: "copal", count: 150, gap: 5.5, radius: 0.35, scale: [2, 3.2], shore: 55 } },
+  mountains: { trees: 0.14, palms: 0.6, bushes: 0.35, grass: 0.55, rocks: 1.9, own: { kind: "copal", count: 520, gap: 4.6, radius: 0.35, scale: [1.9, 3.4], shore: 30, below: 27 } },
   volcano: { trees: 0.13, palms: 0.7, bushes: 0.25, grass: 0.3, rocks: 1.8, own: { kind: "deadTree", count: 170, gap: 6, radius: 0.3, scale: [1.8, 2.9], shore: 40, below: 30 } },
   glowwood: { trees: 0.16, palms: 0.6, bushes: 0.7, grass: 0.8, rocks: 0.5, own: { kind: "giantMushroom", count: 430, gap: 5.2, radius: 0.5, scale: [1.4, 3.3], shore: 26 } },
 };
@@ -516,7 +516,7 @@ export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | nu
 }
 
 const kinds: readonly ItemKind[] = [
-  "palm", "tree", "mahogany", "acacia", "mangrove", "pine", "deadTree", "giantMushroom", "obsidianRock", "oreVein", "glowcap", "vent", "lava", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
+  "palm", "tree", "mahogany", "acacia", "mangrove", "copal", "deadTree", "giantMushroom", "obsidianRock", "oreVein", "glowcap", "vent", "lava", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
   "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fallenFrond", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes", "station", "seismograph", "stationLog", "village", "villageFire", "treeSnake", "fallenObsidian", "agavePlant", "aloePlant", "guacoPlant", "firstAidBox", "compassCase", "mapCase", "oldSack", "vestCase", "armourStand", "washedPlank", "rubberTree",
   "redBerryBush", "wolfBerryBush", "mintPatch", "plantainPatch", "boleteRing", "amanitaRing", "bulrush", "lilyPads", "sewingBox",

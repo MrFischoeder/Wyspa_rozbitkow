@@ -19,7 +19,7 @@ import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
 import { PALMS } from "./finds";
 import { treeKinds } from "../game/data/nodes";
-import { createAcacia, createBulrush, createDeadTree, createLilyPads, createFarAcacia, createFarDeadTree, createFarMangrove, createFarMushroom, createFarPine, createGiantMushroom, createGlowcap, createMangrove, createFallenObsidian, createObsidianRock, createOreVein, createPine, createVent } from "../models/biomes";
+import { createAcacia, createBulrush, createDeadTree, createLilyPads, createFarAcacia, createFarDeadTree, createFarMangrove, createFarMushroom, createFarCopal, createGiantMushroom, createGlowcap, createMangrove, createFallenObsidian, createObsidianRock, createOreVein, createCopal, createVent } from "../models/biomes";
 import { createMoai, createTiki } from "../models/statues";
 import { createHangingSnake, createSnake } from "../models/snakes";
 import { palette } from "./palette";
@@ -47,7 +47,7 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   tree: () => { const mid = createMidTree({ height: TRUNK }), far = createFarTree({ height: TRUNK }), distant = createFarTree({ height: TRUNK }, true); return ([0, 1] as const).map((kind) => ({ near: createJungleTree({ height: TRUNK, kind }), mid, middle: 90, far, distant, range: Infinity, close: 36 })); },
   acacia: () => [{ near: raised(createAcacia({ seed: 41 }), 1, 0.75), far: raised(createFarAcacia(), 1, 0.75), range: Infinity }],
   mangrove: () => [{ near: raised(createMangrove({ seed: 42 }), 1.5, 0.7), far: raised(createFarMangrove(), 1.5, 0.7), range: Infinity }],
-  pine: () => [{ near: raised(createPine({ seed: 43 }), 0.6, 0.7), far: raised(createFarPine(), 0.6, 0.7), range: Infinity }],
+  copal: () => [{ near: raised(createCopal({ seed: 43 }), 1, 0.4), far: raised(createFarCopal(), 1, 0.4), range: Infinity }],
   deadTree: () => [{ near: createDeadTree({ seed: 44 }), far: createFarDeadTree(), range: 500 }],
   giantMushroom: () => [0, 1].map((look) => ({ near: createGiantMushroom({ seed: 45 + look, look }), far: createFarMushroom(look), range: Infinity })),
   fallenObsidian: () => [{ near: createFallenObsidian(), range: 90 }],
