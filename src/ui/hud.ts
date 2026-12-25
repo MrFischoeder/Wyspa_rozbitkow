@@ -98,6 +98,8 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsAxe: "Potrzebna jest siekiera. Zrobisz ją w księdze receptur.",
   needsShovel: "Potrzebna jest łopata. Zrobisz ją w warsztacie.",
   needsPickaxe: "Potrzebny jest kilof. Zrobisz go w księdze receptur.",
+  needsCup: "Potrzebny jest pusty kokos na sok. Zostaje po zjedzonym kokosie.",
+  sapSlow: "Sok dopiero kapie do kubka. Wróć za kilka godzin.",
   needsKnife: "Potrzebny jest nóż albo ostrze z muszli. Zrobisz je w księdze receptur.",
   needsKindling: "Brakuje podpałki. Weź liść palmowy, wióry ze struganego patyka, korę albo hubkę.",
   needsFire: "Nie masz czym zapalić ognia. Wystarczą dwa patyki.",
@@ -251,6 +253,7 @@ export function describe(event: GameEvent): string | null {
     case "boatRepaired": return `🔧 Kadłub: ${Math.ceil(event.hull)}`;
     case "boatHit": return `💥 Uderzasz w skałę! Kadłub −${event.amount}`;
     case "boxOpened": return `${stores[event.kind].icon} ${stores[event.kind].name} zostaje tutaj. Możesz do niej wracać albo zanieść ją do bazy.`;
+    case "treeTapped": return "🧉 Kora nacięta, sok kapie do kubka. Pierwsza porcja za kilka godzin.";
     case "girderFreed": return "🏗️ Segment masztu odkręcony. Przepchnij go do tratwy i przywiąż liną.";
     case "hitched": return `🪢 Segment przywiązany do tratwy${event.tow > 1 ? ", razem dwa" : ""}. Popłynie za nią, ale wolniej.`;
     case "unhitched": return "🏗️ Segment odwiązany. Lina wraca do ciebie.";

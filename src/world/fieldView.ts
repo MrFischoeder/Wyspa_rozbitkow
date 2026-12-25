@@ -11,6 +11,7 @@ import { createCastaway, type DivingGear, type LightSource } from "../models/obj
 import type { Block, Walker } from "./walker";
 import type { ItemId } from "../game/data/items";
 import type { AnimalId } from "../game/data/animals";
+import { worldId } from "./fieldItems";
 import type { Dropped, GameState, HousePlan, Place, Position, Raft, RaftPlan, Store } from "../game/state";
 import { standHouse, wholeHouse, type HouseMesh } from "./houseMesh";
 import { levelGround, type Home } from "./home";
@@ -72,6 +73,8 @@ export interface FieldView {
   populate(items: readonly FieldItem[], gathered: readonly number[]): void;
   /** Przywraca rzeczy, które odrosły. */
   restore(ids: readonly number[]): void;
+  /** Pod którymi kauczukowcami wiszą kubki na sok. */
+  setTaps(taps: GameState["taps"]): void;
   /** Usuwa rzeczy na dobre (wersja deweloperska). */
   erase(ids: readonly number[]): void;
   /** Pokazuje archipelag albo wnętrze. Kąt w radianach, 0 to patrzenie na północ. */
@@ -323,6 +326,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   let yaw = 0, pitch = 0.24, eyeLine = 1.62, crouched = false, stride = 0, reach = DISTANCE;
   let work: { job: Job | null; time: number } | null = null, asleep = false;
   let falling: { item: FieldItem; time: number; tree: Mesh; axis: Vector3; done: () => void } | null = null;
+  let hung: GameState["taps"];
   const drawn = { x: Infinity, z: 0, yaw: 0 }, shaded = { x: Infinity, z: 0, minute: 0 };
   /** Widok z oczu: włączony przez gracza, w tej klatce, kąt, w który obraca się praca albo cios, i wstawanie po przebudzeniu od 0 do 1. */
   let ownEyes = false, first = false, facing: number | null = null, low = false, rising: number | null = null;
@@ -599,6 +603,12 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     setMates(list) { mates.set(list); },
     setWeather(next, covered) { if (!weather) Object.assign(air, looks[next]); weather = next; roofed = covered; },
     restore(ids) { archipelago.restore(ids); drawn.x = Infinity; },
+    setTaps(taps) {
+      if (taps === hung) return;
+      hung = taps;
+      archipelago.tap(new Set((taps ?? []).map(({ zone, id }) => worldId(zone, id))));
+      drawn.x = Infinity;
+    },
     erase(ids) { archipelago.erase(ids); drawn.x = shaded.x = Infinity; },
     leaveBoat: leaveShip,
     sail(raft, voyage, onDeck = null) {

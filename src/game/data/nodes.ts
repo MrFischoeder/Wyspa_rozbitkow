@@ -12,7 +12,7 @@ export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "p
   // Przy wrakach na lądzie.
   | "suitcase" | "shipBox"
   // Leżą i rosną na ziemi.
-  | "washedPlank" | "stickPile" | "bush" | "fallenFrond" | "fiberPlant" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant" | "redBerryBush" | "wolfBerryBush" | "mintPatch" | "plantainPatch" | "boleteRing" | "amanitaRing" | "firstAidBox" | "compassCase" | "mapCase" | "vestCase" | "armourStand" | "oldSack" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn" | "toolbox" | "scrapPile" | "plating" | "fuelCan" | "wreckEngine" | "wiring" | "console" | "wreckPanel" | "wreckRadio"
+  | "washedPlank" | "rubberTree" | "stickPile" | "bush" | "fallenFrond" | "fiberPlant" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant" | "redBerryBush" | "wolfBerryBush" | "mintPatch" | "plantainPatch" | "boleteRing" | "amanitaRing" | "firstAidBox" | "compassCase" | "mapCase" | "vestCase" | "armourStand" | "oldSack" | "reedBed" | "fallenLog" | "resinStump" | "clayPit" | "boulder" | "bananaPlant" | "mangoTree" | "pineapplePlant" | "wildPotato" | "wildCorn" | "toolbox" | "scrapPile" | "plating" | "fuelCan" | "wreckEngine" | "wiring" | "console" | "wreckPanel" | "wreckRadio"
   | "mastPart"
   // Tylko na dnie morza.
   | "goldChest" | "airRack" | "divingGear" | "timber" | "grouper" | "clam";
@@ -109,6 +109,8 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   bambooClump: { name: "Bambus", action: "Zetnij", work: 25, effort: "hard", gives: ["bamboo"], min: 6, max: 8, needs: "knife", regrowDays: 5, roams: true },
   reedBed: { name: "Trzciny", action: "Zetnij", work: 14, effort: "light", gives: ["reed"], min: 5, max: 7, needs: "knife", regrowDays: 4 },
   fallenLog: { name: "Zwalony pień", action: "Okoruj", work: 18, effort: "light", gives: ["bark"], min: 4, max: 6, needs: "knife", regrowDays: 8 },
+  // Zbieranie soku opisuje `tapping.ts`: drzewo zostaje, a sok kapie do kubka.
+  rubberTree: { name: "Kauczukowiec", action: "Natnij", work: 14, effort: "light", gives: ["latex"], min: 1, max: 4, needs: "knife", regrowDays: 1 },
   resinStump: { name: "Pień z żywicą", action: "Zbierz", work: 14, effort: "light", gives: ["resin"], min: 2, max: 3, needs: "knife", regrowDays: 6 },
   clayPit: { name: "Glina", action: "Kop", work: 35, effort: "hard", gives: ["clay"], min: 5, max: 7, needs: "shovel", regrowDays: 7 },
   boulder: { name: "Głaz", action: "Rozbij", work: 40, effort: "hard", gives: ["stone"], min: 8, max: 11, needs: "pickaxe", orNeeds: "sledge", spills: true },

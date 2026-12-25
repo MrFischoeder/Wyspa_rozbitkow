@@ -1,3 +1,4 @@
+import { tapTree } from "./tapping";
 import { lightInDark } from "./fire";
 import { fits, setHand, sideOf, type Side } from "./hands";
 import { cure, fallIll } from "./ailments";
@@ -136,6 +137,7 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     if (state.sailing !== null && !state.dive) return "atSea";
     if (state.site !== null && !hasLight(state)) return "tooDark";
     if (state.carrying) return "handsFull";
+    if (node.kind === "rubberTree") return tapTree(turn, node.zone ?? state.zone, node.id);
     // Ropę da się nabrać do glinianego naczynia, wiadra albo kanistra.
     const tool = orNeeds && countItem(state, orNeeds) > 0 ? orNeeds : needs === "knife" && countItem(state, "knife") === 0 && countItem(state, "shellBlade") > 0 ? "shellBlade" : needs;
     if (tool && needs && countItem(state, tool) === 0 && !(needs === "pot" && (countItem(state, "bucket") > 0 || countItem(state, "canister") > 0))) return lacks[needs] ?? "missingTools";

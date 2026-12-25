@@ -1,3 +1,4 @@
+import { tapLabel } from "../game/tapping";
 import { pileName } from "../ui/piles";
 import "../ui/style.css";
 import { RUN, TIRED_SPEED } from "../game/data/balance";
@@ -26,7 +27,7 @@ import { depthInZone } from "../world/field";
 import { createFieldView } from "../world/fieldView";
 import { createOcean } from "../world/ocean";
 import { scatterAll } from "../world/scatter";
-import { worldId, type FieldItem } from "../world/fieldItems";
+import { worldId, type FieldItem, zoneOf, idInZone } from "../world/fieldItems";
 import { isNode, WALK_SPEED } from "../world/walker";
 import { serverAddress } from "./address";
 import { createBag } from "./bag";
@@ -204,6 +205,7 @@ function play(first: ToPhone & { t: "room" }): void {
     view.setHand(state.hand, state.offhand, state.offhand === "torch" && state.light > 0);
     view.setArmour(state.worn?.body?.id ?? null, state.worn?.head?.id ?? null, state.worn?.feet?.id ?? null);
     view.setShots([], state.dropped, null);
+    view.setTaps(state.taps);
     view.setLugging(state.carrying);
     bag.update({ ...state, position: player });
     element("bag-open").hidden = false;
@@ -273,6 +275,7 @@ function play(first: ToPhone & { t: "room" }): void {
     // Dogasający ogień ma pierwszeństwo: bez niego nic się nie upiecze.
     if (over && first && !cookProblem(here, [first]) && !(log && fire && fuelIn(fire) <= HEARTH.low)) { view.setTarget(null); return offer("Upiecz", items[first].name, { t: "roast", item: first }); }
     if (target?.kind === "water") return offer("Pij", "Słodka woda", { t: "gather", id: target.id });
+    if (target?.kind === "rubberTree") { const { verb, detail } = tapLabel(here, zoneOf(target.id), idInZone(target.id)); return offer(verb, detail, { t: "gather", id: target.id }); }
     if (target && isNode(target)) { const { action: verb, name, work, needs } = gatherNodes[target.kind as NodeKind]; return offer(verb, needs && countItem(state, needs) === 0 ? `${name} · potrzeba: ${items[needs].name.toLowerCase()}` : timed(name, work), { t: "gather", id: target.id }); }
     if (fire && log) return offer("Dołóż", `${items[log].name} do ognia`, { t: "feed", index: hearth, log });
     target = walker.bushAt(player);

@@ -223,3 +223,6 @@ export const ERUPTION = {
 
 /** Noszenie pnia w obu rękach: z tylu metrów się go podnosi i obrabia, i jaka część zwykłego chodu zostaje. */
 export const HANDS = { reach: 2.6, pace: 0.68 };
+
+/** Kauczukowiec: co tyle minut kapie porcja soku, tyle mieści kubek i tak nacinanie zużywa nóż. */
+export const TAP = { minutes: 5 * 60, holds: 4, wear: 2 } as const;

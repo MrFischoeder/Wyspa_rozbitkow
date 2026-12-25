@@ -22,7 +22,7 @@ export const edged: ReadonlySet<ItemId> = new Set(["axe", "knife", "spear", "sti
 /** Materiały na jedną naprawę. Zwykle około połowy tego, co na nową rzecz. */
 export const mends: Partial<Record<ItemId, Needs>> = {
   axe: { stick: 1, twine: 1 }, hammer: { stick: 1, twine: 1 }, knife: { blade: 1 }, fishingRod: { twine: 1 }, castNet: { twine: 2 }, shovel: { stick: 1, twine: 1 }, sledge: { metal: 1 }, pickaxe: { stick: 1, blade: 1 },
-  stickSpear: { stick: 1 }, bambooSpear: { bamboo: 1 }, spear: { stick: 1, twine: 1 }, harpoon: { stick: 1, rope: 1 }, bow: { twine: 1 }, crossbow: { twine: 1, stick: 1 }, speargun: { rope: 1, resin: 1 },
+  stickSpear: { stick: 1 }, bambooSpear: { bamboo: 1 }, spear: { stick: 1, twine: 1 }, harpoon: { stick: 1, rope: 1 }, bow: { twine: 1 }, crossbow: { twine: 1, stick: 1 }, speargun: { rope: 1, rubber: 1 },
   barkArmor: { bark: 2 }, hideArmor: { hide: 1 }, hideJacket: { hide: 1 }, pocketVest: { hide: 1 }, sandals: { twine: 1 }, hideBoots: { thread: 1 }, kevlar: { canvas: 2, thread: 2 }, cuirass: { sheet: 1 }, morion: { sheet: 1 }, hideCap: { thread: 1 }, plateArmor: { sheet: 1 }, helmet: { sheet: 1 },
   woodShield: { plank: 1 }, obsidianClub: { obsidianBlade: 1, resin: 1 },
   lighter: { fuel: 1 }, fireSteel: { stone: 1 },

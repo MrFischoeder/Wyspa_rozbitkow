@@ -1,3 +1,4 @@
+import { tapLabel } from "./game/tapping";
 import { burnsFor, fits, fuelIn, logs, type Log } from "./game/hearth";
 import { canKindle, crackShell, feedHearth, fireSource, isCold, KINDLE, kindlingOf, lightHearth, lightTorch, tooWet } from "./game/fire";
 import { carcassIds, HIDES, isCarcass } from "./game/data/carcasses";
@@ -2556,6 +2557,7 @@ function start(): void {
     action.classList.toggle("charged", ready);
     if (foe) hud.setAction({ verb: ready ? "Mocny cios" : unaware(foe) ? "Zaskocz" : "Uderz", detail: `${creatures[foe.spawn.kind].name} ❤️ ${vigor(state, beastOf(foe))}%` });
     else if (target?.kind === "water") hud.setAction({ verb: "Pij", detail: "Słodka woda" });
+    else if (target?.kind === "rubberTree") hud.setAction(tapLabel(state, zoneOf(target.id), idInZone(target.id)));
     else if (target) {
       const { action: verb, name, work: effort, needs: tool } = gatherNodes[target.kind as NodeKind];
       hud.setAction({ verb, detail: tool && lacksTool(target.kind as NodeKind) ? `${name} · ${tool === "axe" || tool === "shovel" ? "potrzebna" : tool === "pliers" ? "potrzebne" : "potrzebny"} ${items[tool].name.toLowerCase()}` : timed(name, effort) });
@@ -2860,6 +2862,7 @@ function start(): void {
     if (lying >= 0) apply(pickUp(state, lying));
     view.setShots(darts.length ? [...flights, ...darts] : flights, state.dropped, state.site, airborne.map(atFrame), new Set(airborne.map(({ path }) => `${path.at(-1)!.x},${path.at(-1)!.z}`)));
     bleed(dt, moved);
+    view.setTaps(state.taps);
     view.setLugging(state.carrying, inArms && hauled ? state.stores[hauled.index]!.kind : null);
     if (free && !busy) lookAround(now / 1000);
     if (free && !busy) { if (aiming) showAim(); }

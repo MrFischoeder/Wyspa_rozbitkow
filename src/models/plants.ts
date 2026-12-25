@@ -272,6 +272,31 @@ export function createReeds({ seed }: { seed: number }): BufferGeometry {
   }).flat());
 }
 
+/** Kauczukowiec: jasny, gładki pień z ukośnym nacięciem i wysoka, rozłożysta korona. */
+export function createRubberTree({ height }: { height: number }): BufferGeometry {
+  const parts = [part(roughen(new CylinderGeometry(0.17, 0.27, height, 7, 3), 0.03, 71), palette.driftwood, { at: [0, height / 2, 0] })];
+  // Rowek, którym spływa sok, i biały ślad po nim.
+  for (let i = 0; i < 3; i++) parts.push(part(new BoxGeometry(0.34, 0.045, 0.05), palette.trunkDark, { at: [0, 1.02 + i * 0.16, 0.245 - i * 0.004], rotate: [0, 0, 0.5] }));
+  parts.push(part(new BoxGeometry(0.03, 0.34, 0.04), palette.sail, { at: [-0.13, 0.92, 0.23] }));
+  for (let i = 0; i < 3; i++) { const a = i * 2.1 + 0.3; parts.push(part(new CylinderGeometry(0.05, 0.09, 1.5, 5), palette.driftwood, { at: [Math.cos(a) * 0.55, height + 0.1, Math.sin(a) * 0.55], rotate: [Math.sin(a) * 0.8, 0, -Math.cos(a) * 0.8] })); }
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.257 + 0.3, out = i === 4 ? 0 : 1.15;
+    parts.push(part(roughen(new IcosahedronGeometry(1, 0), 0.2, 73 + i), i % 2 ? palette.jungleLeafLight : palette.jungleLeaf, { at: [Math.cos(a) * out, height + (i === 4 ? 1.35 : 0.6 + (i % 2) * 0.35), Math.sin(a) * out], scale: [1.25, 0.62, 1.25] }));
+  }
+  return merge(parts);
+}
+/** Ten sam kauczukowiec z daleka. */
+export const createFarRubberTree = ({ height }: { height: number }): BufferGeometry => merge([
+  part(new CylinderGeometry(0.17, 0.27, height, 4, 1, true), palette.driftwood, { at: [0, height / 2, 0] }),
+  part(new OctahedronGeometry(2, 0), palette.jungleLeaf, { at: [0, height + 0.8, 0], scale: [1.1, 0.55, 1.1] }),
+]);
+/** Kubek z kokosa przywiązany pod nacięciem, z sokiem w środku. Środek to środek pnia. */
+export const createSapCup = (): BufferGeometry => merge([
+  part(new CylinderGeometry(0.13, 0.07, 0.14, 8), palette.coconut, { at: [-0.13, 0.66, 0.36] }),
+  part(new CylinderGeometry(0.105, 0.105, 0.02, 8), palette.sail, { at: [-0.13, 0.725, 0.36] }),
+  part(new CylinderGeometry(0.285, 0.29, 0.03, 9, 1, true), palette.straw, { at: [0, 0.64, 0] }),
+]);
+
 /** Zwalony pień z odstającą korą i mchem. */
 /** Złamany pień, po którym ścieka jasna żywica. */
 export function createResinStump({ seed }: { seed: number }): BufferGeometry {

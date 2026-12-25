@@ -217,6 +217,8 @@ export interface GameState {
   seed: number;
   /** Położenie wysp wynika z seeda. Brak oznacza dawny, stały układ. */
   scattered?: true;
+  /** Nacięte kauczukowce: heks, numer drzewa i chwila, od której kapie sok. */
+  taps?: { zone: number; id: number; at: number }[];
   /** Większe wyspy. Brak oznacza świat sprzed wersji 0.128, który zostaje przy swoich. */
   wide?: true;
   /** Bieżący stan generatora losowego. */
