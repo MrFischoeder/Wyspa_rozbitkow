@@ -1410,8 +1410,9 @@ test("upolowane zwierzę oprawia się nożem albo niesie w rękach", async ({ pa
   await expect(body).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
   await expect(action).toContainText("Oprawiaj");
   await page.screenshot({ path: `test-results/tusze-${info.project.name}.png` });
+  const laid = async () => (await body.getAttribute("data-laid"))!.match(/Carcass/g)?.length ?? 0, before = await laid();
   await action.click();
-  await expect.poll(async () => (await body.getAttribute("data-laid"))!.match(/Carcass/g)?.length, { timeout: 60_000 }).toBe(3);
+  await expect.poll(laid, { timeout: 60_000 }).toBe(before - 1);
   await page.locator("#split").click();
   await expect(action).toContainText("Połóż");
   await action.click();
@@ -1579,10 +1580,10 @@ test("w ekwipunku wybiera się broń albo pochodnię do ręki", async ({ page },
   await expect(spear).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#panel-body")).toContainText("słabiej o 50%");
   await page.screenshot({ path: `test-results/reka-${info.project.name}.png` });
-  // Ręka jest jedna, więc pochodnia zastępuje włócznię.
+  // Pochodnia idzie do lewej ręki, więc włócznia zostaje w prawej.
   await torch.click();
   await expect(torch).toHaveAttribute("aria-pressed", "true");
-  await expect(spear).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("body")).toHaveAttribute("data-hand", "spear");
   for (const box of await page.locator(".hands button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.locator("#panel-close").click();
