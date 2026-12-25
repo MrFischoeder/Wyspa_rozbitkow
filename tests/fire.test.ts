@@ -143,7 +143,7 @@ describe("ostrze z muszli", () => {
     expect([countItem(cut.state, "shellBlade"), countItem(cut.state, "reed") > 0]).toEqual([1, true]);
     expect(rejection(gather(game({ inventory: [] }), reeds))).toBe("needsKnife");
     const fiber = craft(game({ inventory: [slot("shellBlade"), slot("agave", 2)] }), "agaveFiber");
-    expect([countItem(fiber.state, "agaveFiber"), countItem(fiber.state, "shellBlade")]).toEqual([2, 0]);
+    expect([countItem(fiber.state, "fiber"), countItem(fiber.state, "shellBlade")]).toEqual([2, 0]);
     expect(planCraft(game({ inventory: [slot("agave", 2)] }), "agaveFiber").tools).toEqual(["knife"]);
   });
   it("prawdziwy nóż ma pierwszeństwo", () => {

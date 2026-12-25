@@ -61,7 +61,7 @@ export function loadGame(store: SaveStore): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands], [65, withMoreZones]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands], [65, withMoreZones], [65, withOneFiber]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -175,17 +175,21 @@ const withMilestones = (old: unknown) => (isRecord(old) ? { ...old, milestones: 
 /** Od wersji 27 po mapie chodzą stworzenia. */
 const withHunting = (old: unknown) => (isRecord(old) ? { ...old, hunted: {} } : null);
 /** Od wersji 25 silnik potrzebuje paliwa. Ten, który już stoi na tratwie, dostaje pełny bak. */
-/** Dawny suchy liść palmy to od v0.111.0 zwykły liść palmowy. Oba stosy z jednego plecaka albo pojemnika łączą się w jeden. */
-const withOneLeaf = (old: unknown): unknown => {
+/** Rzecz, która przestała być osobna: oba stosy z jednego plecaka albo pojemnika łączą się w jeden. */
+const merge = (from: string, to: ItemId) => function change(old: unknown): unknown {
   if (Array.isArray(old)) {
-    const list = old.map(withOneLeaf), leaves = list.filter((one) => isRecord(one) && one.id === "leaf" && typeof one.quantity === "number" && one.x === undefined) as { quantity: number }[];
-    if (leaves.length < 2) return list;
-    const all = { ...leaves[0]!, quantity: leaves.reduce((sum, { quantity }) => sum + quantity, 0) };
-    return list.flatMap((one) => (one === leaves[0] ? [all] : leaves.includes(one as { quantity: number }) ? [] : [one]));
+    const list = old.map(change), same = list.filter((one) => isRecord(one) && one.id === to && typeof one.quantity === "number" && one.x === undefined) as { quantity: number }[];
+    if (same.length < 2) return list;
+    const all = { ...same[0]!, quantity: same.reduce((sum, { quantity }) => sum + quantity, 0) };
+    return list.flatMap((one) => (one === same[0] ? [all] : same.includes(one as { quantity: number }) ? [] : [one]));
   }
-  if (!isRecord(old)) return old === "dryFrond" ? "leaf" : old;
-  return Object.fromEntries(Object.entries(old).map(([key, one]) => [key, withOneLeaf(one)]));
+  if (!isRecord(old)) return old === from ? to : old;
+  return Object.fromEntries(Object.entries(old).map(([key, one]) => [key, change(one)]));
 };
+/** Od v0.111.0 suchy liść palmy to zwykły liść palmowy. */
+const withOneLeaf = merge("dryFrond", "leaf");
+/** Od v0.128.0 włókno z agawy to zwykłe włókno. Receptura ma dalej swoją nazwę, więc opanowanych nie ruszamy. */
+const withOneFiber = (old: unknown) => { const next = merge("agaveFiber", "fiber")(old); return isRecord(next) && isRecord(old) ? { ...next, mastered: old.mastered } : next; };
 const withFuel = (old: unknown) => (isRecord(old) && Array.isArray(old.boats) ? { ...old, boats: old.boats.map((boat) => (isRecord(boat) && Array.isArray(boat.built) && boat.built.some((id) => String(id).startsWith("engine:")) ? { ...boat, fuel: SEA.tank } : boat)) } : null);
 
 /** Od wersji 14 są pojemniki i ładunek na tratwie. Kto miał więcej, niż teraz uniesie, zachowuje wszystko, ale nic nowego nie podniesie. */

@@ -6,7 +6,7 @@ export type ItemId =
   | "crude" | "trunk" | "sledge" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "obsidianBlade" | "bamboo" | "reed" | "bark" | "resin" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
   | "axe" | "hammer" | "woodShield" | "fishingRod" | "castNet" | "knife" | "torch" | "lighter" | "matches" | "fireSteel" | "tinder" | "shellBlade" | "sharpStick" | "shavings" | "spear" | "stickSpear" | "bambooSpear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "fins" | "backpack" | "hideJacket" | "pocketVest" | "kevlar" | "cuirass" | "morion" | "sandals" | "hideBoots" | "sack" | "palmBasket" | "bigSack" | "hidePack" | "battery" | "shovel" | "pickaxe" | "needle" | "pot" | "lobster" | "cookedLobster" | "coconutCup" | "bottle" | "bucket" | "canister" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map"
-  | "hide" | "boarCarcass" | "jaguarCarcass" | "crocodileCarcass" | "monitorCarcass" | "capybaraCarcass" | "monkeyCarcass" | "turtleCarcass" | "rawHide" | "oldHide" | "scrapedHide" | "bone" | "sinew" | "thread" | "agave" | "agaveFiber" | "roller" | "crank" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet";
+  | "hide" | "boarCarcass" | "jaguarCarcass" | "crocodileCarcass" | "monitorCarcass" | "capybaraCarcass" | "monkeyCarcass" | "turtleCarcass" | "rawHide" | "oldHide" | "scrapedHide" | "bone" | "sinew" | "thread" | "agave" | "roller" | "crank" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet";
 
 /** Gdzie nosi się pancerz. */
 export type ArmourSlot = "body" | "head" | "feet";
@@ -119,7 +119,7 @@ export const items: Record<ItemId, Item> = {
   stick: { name: "Patyk", icon: "🥢", category: "material", stack: 20, hold: 1, strike: 7, purpose: "Na uchwyty narzędzi, ognisko i lekkie ściany. Wzięty do ręki nadaje się do rzucania." },
   branch: { name: "Gałąź", icon: "🌱", category: "material", stack: 20, purpose: "Zostaje po ścięciu drzewa. Nożem zrobisz z niej 3 patyki." },
   plank: { name: "Deska", icon: "📏", category: "material", stack: 20, purpose: "Na dom, tratwę i skrzynie." },
-  fiber: { name: "Włókno", icon: "🌾", category: "material", stack: 20, purpose: "Z trzech włókien skręcisz sznurek." },
+  fiber: { name: "Włókno", icon: "🌾", category: "material", stack: 20, purpose: "Z trawy, liany, kory albo agawy. Na sznurek, nić i płótno." },
   twine: { name: "Sznurek", icon: "🧵", category: "material", stack: 10, purpose: "Wiąże narzędzia. Z trzech sznurków jest lina." },
   vine: { name: "Liana", icon: "➰", category: "material", stack: 12, purpose: "Z trzech lian jest lina, a z jednej 3 włókna." },
   weave: { name: "Plecionka", icon: "🟩", category: "material", stack: 10, purpose: "Na kosz, plecak i żagiel." },
@@ -168,9 +168,8 @@ export const items: Record<ItemId, Item> = {
   hide: { name: "Wyprawiona skóra", icon: "🦬", category: "material", stack: 6, purpose: "Na pancerz, czapkę i ubrania. Schnie na stojaku." },
   bone: { name: "Kość", icon: "💀", category: "material", stack: 10, purpose: "Z oprawionych zwierząt. Na igłę." },
   sinew: { name: "Ścięgno", icon: "➰", category: "material", stack: 10, purpose: "Mocna nić do szycia skór." },
-  thread: { name: "Nić", icon: "🧵", category: "material", stack: 20, purpose: "Do szycia. Z włókien agawy albo ze ścięgien." },
+  thread: { name: "Nić", icon: "🧵", category: "material", stack: 20, purpose: "Do szycia. Z włókna albo ze ścięgien." },
   agave: { name: "Liść agawy", icon: "🎍", category: "material", stack: 12, purpose: "Z kolca na jego końcu jest igła, a ze środka włókno do szycia. Agawę możesz też posadzić w grządce." },
-  agaveFiber: { name: "Włókno agawy", icon: "🌾", category: "material", stack: 20, purpose: "Mocne włókno na nić, sznurek i płótno." },
   roller: { name: "Bęben z ostrzami", icon: "🟤", category: "material", stack: 2, purpose: "Część skrobaka na korbę: zdziera miąższ z liści agawy." },
   crank: { name: "Korba", icon: "🥢", category: "material", stack: 2, purpose: "Część skrobaka na korbę: obraca bęben." },
   obsidian: { name: "Obsydian", icon: "💎", category: "material", stack: 10, purpose: "Odłupiesz z niego najostrzejsze ostrza. Leży po erupcjach, na skałach wulkanu i w świątyniach." },

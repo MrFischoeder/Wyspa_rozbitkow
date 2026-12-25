@@ -88,14 +88,14 @@ describe("skóry", () => {
 describe("szycie", () => {
   it("igła jest z agawy, kości albo ości, a nić z włókna agawy albo ze ścięgna", () => {
     for (const id of ["agave", "bone", "fish"] as const) expect(countItem(craft(game({ inventory: [knife, slot(id)] }), "needle").state, "needle")).toBe(1);
-    for (const id of ["agaveFiber", "sinew"] as const) expect(countItem(craft(game({ inventory: [knife, slot(id)] }), "thread").state, "thread")).toBe(2);
+    for (const id of ["fiber", "sinew"] as const) expect(countItem(craft(game({ inventory: [knife, slot(id)] }), "thread").state, "thread")).toBe(2);
     for (const id of ["hideCap", "hideArmor", "coat"] as const) expect(recipes[id].requirements.thread, items[recipes[id].result.id as ItemId].name).toBeGreaterThan(0);
   });
   it("nóż wyskrobuje z agawy mało włókna, a skrobak na korbę trzy razy więcej", () => {
     const per = (id: "agaveFiber" | "crankedFiber") => recipes[id].count! / recipes[id].requirements.agave!;
     expect([per("agaveFiber"), per("crankedFiber")]).toEqual([1, 3]);
     const leaves = slot("agave", 6), device = { id: "decorticator" as const, zone: 0, x: at.x + 1, z: at.z, turn: 0 };
-    expect(countItem(craft(game({ position: at, inventory: [leaves], buildings: [device] }), "crankedFiber").state, "agaveFiber")).toBe(9);
+    expect(countItem(craft(game({ position: at, inventory: [leaves], buildings: [device] }), "crankedFiber").state, "fiber")).toBe(9);
     expect(rejection(craft(game({ position: at, inventory: [leaves, knife] }), "crankedFiber"))).toBe("needsDecorticator");
     expect(rejection(craft(game({ position: at, inventory: [leaves] }), "agaveFiber"))).not.toBeNull();
   });

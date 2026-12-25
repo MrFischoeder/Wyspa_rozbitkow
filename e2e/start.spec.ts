@@ -1425,11 +1425,11 @@ test("agawa: igła i trochę włókna nożem, a dużo włókna na skrobaku z kor
   await make("needle");
   await carries(page, "needle", 1, 20_000);
   await make("agaveFiber");
-  await carries(page, "agaveFiber", 2, 20_000);
+  await carries(page, "fiber", 2, 20_000);
   await make("crankedFiber");
   await page.waitForTimeout(700);
   await page.screenshot({ path: `test-results/skrobak-${info.project.name}.png` });
-  await carries(page, "agaveFiber", 11, 20_000);
+  await carries(page, "fiber", 11, 20_000);
   await carries(page, "agave", 6);
   expect(errors).toEqual([]);
 });

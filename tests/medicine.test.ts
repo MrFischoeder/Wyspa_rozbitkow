@@ -59,7 +59,7 @@ describe("leki", () => {
     expect(countItem(make("poultice", [slot("aloe", 2), slot("leaf"), slot("knife")]).state, "poultice")).toBe(1);
     expect(countItem(make("salve", [slot("aloe", 4), slot("resin"), slot("pot")]).state, "salve")).toBe(2);
     expect(countItem(make("antidote", [slot("guaco", 2), slot("water")]).state, "antidote")).toBe(1);
-    for (const cloth of [slot("agaveFiber", 3), slot("canvas")]) expect(countItem(make("bandage", [cloth, slot("knife")]).state, "bandage")).toBe(2);
+    for (const cloth of [slot("fiber", 3), slot("canvas")]) expect(countItem(make("bandage", [cloth, slot("knife")]).state, "bandage")).toBe(2);
     expect(rejection(make("antidote", [slot("guaco", 2), slot("water")], []))).toBe("needsCampfire");
   });
   it("najmocniejszy lek jest tylko w osadzie, a skrzynki z lekami w każdym bunkrze", () => {
