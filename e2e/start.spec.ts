@@ -2654,9 +2654,9 @@ test("pieczenie na patyku: postać kuca, a przegapiona ryba się spala", async (
   await expect(body).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
   // Krótkimi krokami, bo na wolnym komputerze postać przeszłaby obok ogniska, zanim test puści klawisz.
   await expect(async () => {
-    if (!(await action.textContent())?.includes("Upiecz")) await page.keyboard.press("KeyW", { delay: 150 });
+    if (!(await action.textContent())?.includes("Ryba")) await page.keyboard.press("KeyW", { delay: 150 });
     await page.waitForTimeout(400);
-    expect(await action.textContent()).toContain("Upiecz");
+    expect(await action.textContent()).toContain("Ryba");
   }).toPass({ timeout: 40_000 });
   await action.click();
   await expect(page.locator("#stove-text")).toContainText("surowe");
@@ -2667,7 +2667,7 @@ test("pieczenie na patyku: postać kuca, a przegapiona ryba się spala", async (
   // Surową rybę można zabrać z powrotem.
   await stop.click();
   await expect(page.locator("#stove")).toBeHidden();
-  await expect(action).toContainText("Upiecz");
+  await expect(action).toContainText("Ryba");
   await action.click();
   await expect(page.locator("#log")).toContainText("Spalone na węgiel", { timeout: 90_000 });
   expect(errors).toEqual([]);
