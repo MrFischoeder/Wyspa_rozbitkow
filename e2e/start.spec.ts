@@ -2661,7 +2661,7 @@ test("wyszukiwarka w recepturach: igła bez polskich liter, szycie i literówka"
   await expect(titles.first()).toContainText("Igła");
   await page.getByRole("button", { name: "Zrób: Igła" }).click();
   await expect(page.locator("#log")).toContainText("Igła", { timeout: 30_000 });
-  await page.locator("#bag-open").click();
+  if (!(await page.locator("#panel").isVisible())) await page.locator("#bag-open").click();
   await page.locator("#tab-craft").click();
   await page.getByRole("button", { name: "Wyczyść" }).click();
   await expect(page.locator("[data-key=group-tools]")).toBeVisible();

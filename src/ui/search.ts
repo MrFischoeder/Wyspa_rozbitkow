@@ -131,10 +131,9 @@ export function createSearch(changed: () => void) {
   clear.className = "do plain";
   clear.dataset.key = "search-clear";
   clear.textContent = "Wyczyść";
-  clear.hidden = true;
   bar.className = "search";
-  bar.append(field, clear);
-  const show = () => { clear.hidden = !field.value; changed(); };
+  bar.append(field);
+  const show = () => { if (!field.value) clear.remove(); else if (!clear.isConnected) bar.append(clear); changed(); };
   field.addEventListener("input", show);
   // Litery to nie sterowanie postacią.
   field.addEventListener("keydown", (e) => { if (e.code === "Escape") return; e.stopPropagation(); if (e.code === "Enter") field.blur(); });
