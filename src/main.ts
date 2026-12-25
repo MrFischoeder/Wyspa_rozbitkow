@@ -1487,7 +1487,9 @@ function start(): void {
     document.body.classList.remove("placing");
   }
   function startPlacing(project: Project): void {
-    placing = { project, quarter: 0, place: { x: 0, z: 0, turn: 0 }, problem: null, checked: 0 };
+    placing = { project, quarter: 0, place: { x: 0, z: 0, turn: 0 }, problem: null, checked: -Infinity };
+    // Od razu wiadomo, czy to miejsce jest wolne, a nie dopiero w następnej klatce.
+    aim(performance.now());
     element("placing").hidden = false;
     document.body.classList.add("placing");
   }
