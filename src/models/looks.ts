@@ -1,4 +1,4 @@
-import { BufferAttribute, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
+import { BufferAttribute, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry, TorusGeometry } from "three";
 import type { LookId } from "../game/data/looks";
 import { palette } from "../world/palette";
 import { merge, part } from "./mesh";
@@ -105,6 +105,18 @@ export function createHead(id: NewLook): BufferGeometry {
     for (const side of [-1, 1]) ball(hair, [0.013, 0.06, 0.034], [side * 0.094, 1.67, 0.042]);
   }
   return merge(parts).translate(0, 0, slim ? -0.02 : 0);
+}
+/** Cienkie okulary podróżniczki, w pozie T jej modelu. Szkieł nie ma, więc widać oczy. */
+export function createGlasses(): BufferGeometry {
+  const frame = 0x8a6444, y = 1.6405, z = 0.109, eye = 0.0345, rim = 0.0225, parts: BufferGeometry[] = [];
+  for (const side of [-1, 1]) {
+    parts.push(part(new TorusGeometry(rim, 0.0012, 5, 20), frame, { at: [side * eye, y, z], rotate: [0, side * 0.2, 0], scale: [1.1, 0.88, 1] }));
+    // Zausznik biegnie od oprawki do ucha i chowa się w lokach.
+    const from = { x: side * (eye + rim * 1.06), z: z - 0.004 }, to = { x: side * 0.09, z: 0.005 }, along = Math.hypot(to.x - from.x, to.z - from.z);
+    parts.push(part(new CylinderGeometry(0.0012, 0.0012, along, 4), frame, { at: [(from.x + to.x) / 2, y + 0.005, (from.z + to.z) / 2], rotate: [Math.PI / 2, 0, -Math.atan2(to.x - from.x, to.z - from.z)] }));
+  }
+  parts.push(part(new CylinderGeometry(0.0012, 0.0012, (eye - rim) * 2, 4), frame, { at: [0, y + 0.004, z + 0.003], rotate: [0, 0, Math.PI / 2] }));
+  return merge(parts);
 }
 /** Kolor rąk w widoku z oczu. */
 export const skinOf = (id: LookId): number => (isNewLook(id) ? made[id].skin : id === "curly" ? 0xe0a68c : palette.skin);

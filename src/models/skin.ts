@@ -2,7 +2,7 @@ import { Bone, type BufferGeometry, Euler, Group, type KeyframeTrack, Matrix4, M
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { LookId } from "../game/data/looks";
 import { addFists, HANDS } from "./fingers";
-import { bodyOf, builds, createCollar, createHead, isNewLook, recolour } from "./looks";
+import { bodyOf, builds, createCollar, createGlasses, createHead, isNewLook, recolour } from "./looks";
 import type { Move, Pose, V3 } from "./moves";
 
 // Rozbitek z Meshy: siatka na szkielecie, która co klatkę naśladuje pozę prostej figurki z `objects.ts`.
@@ -88,6 +88,7 @@ export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: n
     head.add(new Mesh(createHead(look), paint));
     if (kind === "man") chest.add(new Mesh(createCollar(look), paint));
   }
+  if (look === "curly") head.add(new Mesh(createGlasses(), new MeshLambertMaterial({ vertexColors: true })));
   /** Zwieszona ręka: obrót z pozy T w dół, a potem wszystko tak, jak obraca ją figurka. */
   const hanging = [1, -1].map((side) => new Quaternion().setFromEuler(new Euler(0, 0, side * Math.PI / 2)));
   const splay = [-1, 1].map((side) => new Quaternion().setFromEuler(new Euler(0, 0, side * 0.2)));

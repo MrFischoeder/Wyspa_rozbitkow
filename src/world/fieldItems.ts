@@ -387,8 +387,36 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   for (const [kind, count] of FORAGE[field.biome] ?? []) late(kind, count, 26, 0, 1, (p) => shore(p) > 14 && dry(p));
   if (field.biome === "swamp") bog();
   if (field.biome === "beach") for (const [kind, count, apart] of STRAND.finds) late(kind, count, apart, 0, 1, (p) => shore(p) > 9 && shore(p) < STRAND.wide && dry(p));
+  // Więcej włókna, lian i skał. Dopisane na samym końcu, więc numery wcześniejszych rzeczy się nie zmieniają.
+  if (field.start) {
+    const { start } = field;
+    late("fiberPlant", BOUNTY.start, 7, 0, 0.8, (p) => shore(p) > 9 && !far(p, start, 70) && far(p, start, 8) && dry(p));
+  }
+  for (const [kind, count, apart] of BOUNTY[lush ? "lush" : "open"]) late(kind, count, apart, kind === "boulder" ? 0.6 : 0, 1, (p) => shore(p) > 9 && (kind === "fiberPlant" ? lush || field.biome !== "beach" || shore(p) < STRAND.wide * 1.6 : shore(p) > 20 && open(p)) && dry(p));
+  late("oreVein", ORE[field.biome] ?? 0, 26, 0.7, 1.2, (p) => open(p) && shore(p) > 40 && dry(p));
+  if (lush) {
+    const trees = items.filter((o) => o.kind === "tree" && insideHex(o, 6) && o.y > 0.3);
+    for (let tries = 0, hung = 0; tries < 3000 && hung < BOUNTY.vines && trees.length; tries++) {
+      const tree = trees[Math.floor(sea() * trees.length)]!, turn = sea() * Math.PI * 2, scale = 1 + sea() * 0.2, arm = VINE_ARM * scale;
+      const p = { x: tree.x + Math.sin(turn) * arm, z: tree.z + Math.cos(turn) * arm };
+      if (hostOf(p, near(p, 5)) !== tree || near(p, 11).some((o) => o.kind === "vine" || o.kind === "treeSnake") || near(p, 3).some((o) => o !== tree && o.radius > 0 && Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 1)) continue;
+      add("vine", p, scale, 0);
+      items.at(-1)!.turn = turn;
+      hung++;
+    }
+  }
   return items;
 }
+
+/** Dodatkowe rośliny na sznurki i liny oraz głazy na budowę: rodzaj, ile sztuk i jak daleko od siebie. `start` to włóknista trawa przy statku. */
+const BOUNTY = {
+  start: 8,
+  vines: 34,
+  open: [["fiberPlant", 26, 12], ["boulder", 12, 20]],
+  lush: [["fiberPlant", 22, 14], ["boulder", 14, 20]],
+} as const satisfies { start: number; vines: number; open: readonly (readonly [NodeKind, number, number])[]; lush: readonly (readonly [NodeKind, number, number])[] };
+/** Żyły rudy poza szczytami gór. Każda wyspa ma dzięki nim własny metal. */
+const ORE: Partial<Record<BiomeId, number>> = { jungle: 3, savanna: 3, hills: 7, swamp: 2, mountains: 8, volcano: 5, glowwood: 3 };
 
 /**
  * Na przetrwanie wystarcza pas wzdłuż plaży: patyki, kamienie i włókno na pierwsze narzędzia, ogień i szałas oraz trochę jedzenia.

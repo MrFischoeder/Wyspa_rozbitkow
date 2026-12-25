@@ -2395,7 +2395,8 @@ function start(): void {
     // To, co gracz trzyma w ręce, piecze się od razu, a resztę wybiera się w oknie.
     const [first] = toRoast(state);
     if (fire >= 0 && first && (first === state.hand || first === state.offhand) && !cookProblem(state, [first])) return { verb: "Upiecz", detail: items[first].name, run: () => startCooking([first]) };
-    if (fire >= 0 && canCook(state)) return { verb: "Ugotuj", detail: "Wybierz składniki", run: () => panel.open("cook") };
+    // Okno otwiera się też bez patyka do pieczenia, bo mówi, czego brakuje.
+    if (fire >= 0 && (first || canCook(state))) return { verb: "Ugotuj", detail: "Wybierz składniki", run: () => panel.open("cook") };
     if (more) return more;
     const near = boatNearby(state);
     if (!near || distanceTo(near.boat) > CAMP_RANGE - 0.5) return null;
