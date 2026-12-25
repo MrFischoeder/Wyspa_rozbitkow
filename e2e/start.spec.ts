@@ -2028,18 +2028,15 @@ test("pułapki: klatka staje w wodzie, a ze wnyków zabiera się zdobycz", async
   expect(errors).toEqual([]);
 });
 
-test("pomost: zakręt w bok i zejście do wody", async ({ page }, info) => {
-  const errors = collectErrors(page), action = page.locator("#action"), field = page.locator("body");
-  await open(page, "?pomost=7&godzina=12&spokoj");
-  const from = await position(page), away = async () => { const to = await position(page); return Math.hypot(to[0] - from[0], to[1] - from[1]); };
-  await expect(action).toContainText("Do wody", { timeout: 20_000 });
-  await page.screenshot({ path: `test-results/pomost-krawedz-${info.project.name}.png` });
-  await action.click();
-  await expect(action).toContainText("Na pomost", { timeout: 20_000 });
-  expect(await away()).toBeGreaterThan(0.8);
-  await action.click();
-  await expect(field).toHaveAttribute("data-ready", "true");
-  await expect(action).not.toContainText("Na pomost");
+test("pomost: idąc na krawędź, schodzi się do wody", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body");
+  await open(page, "&pomost=7&godzina=12&spokoj");
+  await expect(body).toHaveAttribute("data-pier", "true");
+  // Zrzuca dopiero dłuższe parcie na krawędź, a nie samo zahaczenie o nią.
+  await page.keyboard.down("KeyD");
+  await expect(body).toHaveAttribute("data-pier", "false", { timeout: 40_000 });
+  await page.keyboard.up("KeyD");
+  await page.screenshot({ path: `test-results/pomost-woda-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
 test("beczka: przelewanie paliwa i picie wody", async ({ page }) => {

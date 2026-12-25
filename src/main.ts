@@ -2967,6 +2967,7 @@ function start(): void {
     document.body.dataset.laid = state.dropped.filter((one) => one.quantity !== undefined).map(({ itemId, quantity }) => `${itemId}:${quantity}`).join(" ");
     document.body.dataset.zone = String(state.zone);
     document.body.dataset.swimming = String(state.swimming);
+    document.body.dataset.pier = String(state.site === null && !!pierUnder(piersOf(state.buildings), player));
     document.body.dataset.site = String(state.site ?? "");
     document.body.dataset.sailing = String(state.sailing ?? "");
     document.body.dataset.dive = state.dive ? `${state.dive.wreck},${state.dive.y.toFixed(1)}` : "";
