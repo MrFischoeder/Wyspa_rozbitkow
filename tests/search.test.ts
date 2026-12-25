@@ -27,7 +27,7 @@ describe("wyszukiwarka w księdze", () => {
     expect(find("siekeira").exact[0]).toBe("axe");
     expect(find("mlotke").exact[0]).toBe("hammer");
     expect(find("lina").exact).not.toContain("brick");
-    expect(find("kora").exact).not.toContain("crank");
+    expect(find("kora").exact).not.toContain("crankedFiber");
   });
   it("rzecz, której się nie robi, pokazuje, do czego służy, a dom i tratwa mają własny plan", () => {
     expect(find("kość")).toMatchObject({ loose: expect.arrayContaining(["bone"]), uses: expect.arrayContaining(["needle"]) });

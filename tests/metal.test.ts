@@ -10,9 +10,12 @@ import { loadGame, SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import type { GameState } from "../src/game/state";
 import { countItem } from "../src/game/turn";
 import { createWalker } from "../src/world/walker";
+import { placeIslands } from "../src/game/data/zones";
+import { rollLayout } from "../src/game/layout";
 import { worldOf } from "./world";
 import { game, memoryStore, nearby, rejection } from "./helpers";
 
+placeIslands(rollLayout(7));
 const slot = (id: ItemId, quantity = 1) => ({ id, quantity });
 const kit = (["saw", "pliers", "wrench", "hammer", "axe"] as const).map((id) => slot(id));
 const at = (...ids: BuildingId[]) => ids.map((id) => nearby(id));

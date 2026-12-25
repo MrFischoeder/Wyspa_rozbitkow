@@ -167,6 +167,12 @@ describe("zapis", () => {
     saveGame(store, game({ site: 1 }));
     expect(loadGame(store)).toBeNull();
   });
+  it("włókno agawy łączy się ze zwykłym, a części skrobaka oddają drewno", () => {
+    const { mastered: _, ...rest } = game() as unknown as Record<string, unknown>;
+    const back = load(64, { ...rest, mastered: ["thread", "agaveFiber", "roller", "crank"], inventory: [{ id: "fiber", quantity: 3 }, { id: "agaveFiber", quantity: 4 }, { id: "roller", quantity: 1 }, { id: "crank", quantity: 2 }] })!;
+    expect(back.inventory).toEqual([{ id: "fiber", quantity: 7 }, { id: "wood", quantity: 1 }, { id: "stick", quantity: 2 }]);
+    expect(back.mastered).toEqual(["thread", "agaveFiber"]);
+  });
   it("obcy, stary albo uszkodzony zapis nie wywala gry", () => {
     const store = memoryStore();
     const good = JSON.parse(JSON.stringify(game())) as Record<string, unknown>;

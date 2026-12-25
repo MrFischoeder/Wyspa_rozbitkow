@@ -27,7 +27,7 @@ export const milestones: Record<MilestoneId, Milestone> = {
   axe: { icon: "🪓", goal: "Zrób siekierę.", made: ["axe"], unlocks: ["plank", "chopSticks", "shelter", "chest", "backpack", "bow", "arrow"] },
   hammer: { icon: "🔨", goal: "Zrób młotek.", made: ["hammer"], unlocks: ["splitLog", "spear", "woodShield", "obsidianBlade", "obsidianKnife", "obsidianAxe", "obsidianClub", "obsidianArrow"] },
   camp: { icon: "⛺", goal: "Postaw schronienie albo zacznij budować dom.", built: ["shelter"], house: true, unlocks: ["workshop", "cage", "loom", "collector", "dryer", "driedFruit", "barkArmor"] },
-  workshop: { icon: "🛠️", goal: "Zbuduj warsztat.", built: ["workshop"], unlocks: ["trunkPlank", "pier", "shovel", "granary", "cot", "roller", "crank", "decorticator", "crankedFiber", "woodshed", "palisade", "gate", "spikes", "watchtower", "pit", "bucket", "woodBarrel", "pickaxe", "harpoon", "snorkel", "kiln", "bed", "oven", "sealant", "medkit"] },
+  workshop: { icon: "🛠️", goal: "Zbuduj warsztat.", built: ["workshop"], unlocks: ["trunkPlank", "pier", "shovel", "granary", "cot", "decorticator", "crankedFiber", "woodshed", "palisade", "gate", "spikes", "watchtower", "pit", "bucket", "woodBarrel", "pickaxe", "harpoon", "snorkel", "kiln", "bed", "oven", "sealant", "medkit"] },
   loom: { icon: "🧶", goal: "Zbuduj krosno.", built: ["loom"], unlocks: ["canvas", "net", "castNet", "tailor", "waterFilter", "map"] },
   needle: { icon: "🪡", goal: "Zrób igłę.", made: ["needle"], unlocks: ["bigSack", "hidePack", "hideBoots"] },
   tailor: { icon: "✂️", goal: "Zbuduj stół krawiecki.", built: ["tailor"], unlocks: ["sailcloth", "coat", "hideCap", "hideArmor", "hideJacket", "pocketVest"] },
