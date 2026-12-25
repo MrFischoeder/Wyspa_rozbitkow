@@ -430,7 +430,7 @@ const kinds: readonly ItemKind[] = [
   "palm", "tree", "mahogany", "acacia", "mangrove", "pine", "deadTree", "giantMushroom", "obsidianRock", "oreVein", "glowcap", "vent", "lava", "bush", "grass", "flowers", "rock", "spire", "wreck", "water", "cave", "temple", "fort", "bunker", "chest", "driftwood", "shell", "stone",
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
   "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fallenFrond", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes", "station", "seismograph", "stationLog", "village", "villageFire", "treeSnake", "fallenObsidian", "agavePlant", "aloePlant", "guacoPlant", "firstAidBox", "compassCase", "mapCase", "oldSack", "vestCase", "armourStand",
-  "redBerryBush", "wolfBerryBush", "mintPatch", "plantainPatch", "boleteRing", "amanitaRing",
+  "redBerryBush", "wolfBerryBush", "mintPatch", "plantainPatch", "boleteRing", "amanitaRing", "bulrush", "lilyPads",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

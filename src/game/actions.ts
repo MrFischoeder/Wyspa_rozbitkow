@@ -24,7 +24,7 @@ import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { isCoastal, hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { pourAlong, vesselRoom, put, addItem, atStation, spills, waterRoom, girdersNearby, isNear, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
+import { oldAmong, pourAlong, vesselRoom, put, addItem, atStation, spills, waterRoom, girdersNearby, isNear, bagRoom, burnLight, canHold, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number, running = false): TurnResult {
@@ -295,13 +295,13 @@ export function drop(state: GameState, itemId: ItemId, at?: { x: number; y: numb
   return takeTurn(state, { underwater: true }, (turn) => {
     const quantity = items[itemId].stack > 1 ? Math.min(countItem(state, itemId), Math.max(1, Math.floor(amount))) : 1;
     if (countItem(state, itemId) > 0 && !keepsBackpack(state, itemId)) return "backpackInUse";
-    const wear = turn.state.inventory.find(({ id }) => id === itemId)?.wear;
+    const wear = turn.state.inventory.find(({ id }) => id === itemId)?.wear, old = oldAmong(state.inventory, itemId, quantity);
     const room = vesselRoom(turn.state.inventory);
     if (quantity === 0 || !removeItem(turn, itemId, quantity)) return "missingItem";
     // Woda bez naczynia się wylewa, a naczynie kładzie się razem z nią.
     if (waters.includes(itemId)) return void turn.events.push({ type: "itemDropped", itemId, quantity, poured: true });
     const lost = state.sailing !== null || state.swimming || state.dive !== null || !state.position;
-    if (!lost && !layDown(turn, { itemId, site: state.site, x: at?.x ?? state.position!.x, y: at?.y ?? 0, z: at?.z ?? state.position!.z, quantity, ...(wear !== undefined && { wear }) })) return "tooMuchLying";
+    if (!lost && !layDown(turn, { itemId, site: state.site, x: at?.x ?? state.position!.x, y: at?.y ?? 0, z: at?.z ?? state.position!.z, quantity, ...(old > 0 && { old }), ...(wear !== undefined && { wear }) })) return "tooMuchLying";
     pourAlong(turn.state.inventory, room, (id, part) => lost || layDown(turn, { itemId: id, site: state.site, x: at?.x ?? state.position!.x, y: at?.y ?? 0, z: at?.z ?? state.position!.z, quantity: part }));
     turn.events.push({ type: "itemDropped", itemId, quantity, ...(lost && { lost }) });
   });

@@ -106,7 +106,7 @@ describe("kosz i skrzynia", () => {
     expect([taken.stores, taken.inventory]).toEqual([[], [slot("plank", 2), slot("rope", 1)]]);
   });
   it("świeże jedzenie psuje się także w pojemniku", () => {
-    const night = sleep(game({ minute: 1300, buildings: [nearby("shelter"), nearby("campfire")], stores: [box([slot("fish", 3), slot("cookedFish", 2)], { x: 200 })] }));
+    const night = sleep(game({ minute: 1300, buildings: [nearby("shelter"), nearby("campfire")], stores: [box([{ ...slot("fish", 3), old: 3 }, slot("cookedFish", 2)], { x: 200 })] }));
     expect(night.state.stores[0]!.items).toEqual([slot("cookedFish", 2)]);
     expect(eventsOf(night, "foodSpoiled")).toContainEqual({ type: "foodSpoiled", itemId: "fish", quantity: 3, stored: true });
   });

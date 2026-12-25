@@ -5,12 +5,12 @@ import { animals, nightAnimals, PROTECTION, type AnimalId } from "./data/animals
 import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { zoneAt } from "./data/zones";
-import { armor, chance, changeStat, countIn, countItem, damage, hasLight, hasNearby, houseCover, isNight, isSheltered, randomInt, removeItem, softened, takeFrom, useTool, type TurnResult } from "./effects";
+import { armor, chance, changeStat, countItem, damage, hasLight, hasNearby, houseCover, isNight, isSheltered, randomInt, softened, useTool, type TurnResult } from "./effects";
 import { crewMorning, crewWorks } from "./crew";
 import { stirVolcano } from "./eruption";
 import { growGarden } from "./growth";
 import { byLamp, flow, runPumps } from "./power";
-import type { GameState } from "./state";
+import type { GameState, InventorySlot } from "./state";
 import { stirRaid } from "./raid";
 import { springTraps } from "./trapping";
 import { buryRocks, dropFinds, fillIsle, FINDS, isBrewing, planStorm, SPROUTS } from "./tides";
@@ -87,27 +87,43 @@ export function attackAwake(turn: TurnResult, before: GameState, minutes: number
   if (whole > 0 && chance(turn, 100 * (1 - (1 - whole) ** ((dark / NIGHT_LENGTH) * PROTECTION.awakeFactor)))) strike(turn, risk);
 }
 
-/** Świeże jedzenie nie doczeka rana. */
+/**
+ * Świeże jedzenie wytrzymuje jedną noc, a po drugiej się psuje. Które sztuki mają już noc za sobą, mówi `old`.
+ * W chłodzie wczorajsza sztuka psuje się tylko z podaną szansą. Zwraca, ile się zepsuło.
+ */
+function agePile(turn: TurnResult, slot: { quantity: number; old?: number }, risk = 100): number {
+  let bad = slot.old ?? 0;
+  if (risk < 100) for (let i = slot.old ?? 0; i > 0; i--) if (!chance(turn, risk)) bad--;
+  slot.quantity -= bad;
+  slot.old = slot.quantity;
+  return bad;
+}
 function spoilFood(turn: TurnResult): void {
+  const gone = new Map<ItemId, [number, number]>();
+  const age = (list: InventorySlot[], stored: 0 | 1, risk?: number) => {
+    for (const slot of list) if (items[slot.id].spoils) { const count = gone.get(slot.id) ?? [0, 0]; count[stored] += agePile(turn, slot, risk); gone.set(slot.id, count); }
+    list.splice(0, list.length, ...list.filter(({ quantity }) => quantity > 0));
+  };
+  age(turn.state.inventory, 0);
+  // Skrzynia nie chłodzi. W piwniczce i w spichlerzu psuje się tylko część.
+  for (const { kind, items: list } of turn.state.stores) age(list, 1, kind === "cellar" ? CELLAR : kind === "granary" ? GRANARY : undefined);
+  for (const boat of turn.state.boats) age(boat.cargo, 1);
   for (const itemId of Object.keys(items) as ItemId[]) {
-    const quantity = items[itemId].spoils ? countItem(turn.state, itemId) : 0;
-    if (quantity > 0 && removeItem(turn, itemId, quantity)) turn.events.push({ type: "foodSpoiled", itemId, quantity });
-    if (!items[itemId].spoils) continue;
-    // Skrzynia nie chłodzi, więc świeże jedzenie psuje się także w niej.
-    let stored = [...turn.state.stores.filter(({ kind }) => kind !== "cellar" && kind !== "granary").map((store) => store.items), ...turn.state.boats.map((boat) => boat.cargo)].reduce((sum, list) => sum + takeFrom(list, itemId, countIn(list, itemId)), 0);
-    // W piwniczce i w spichlerzu psuje się tylko część.
-    for (const { kind, items: list } of turn.state.stores) {
-      const cool = kind === "cellar" || kind === "granary" ? countIn(list, itemId) : 0;
-      let bad = 0;
-      for (let i = 0; i < cool; i++) if (chance(turn, kind === "cellar" ? CELLAR : GRANARY)) bad++;
-      stored += bad ? takeFrom(list, itemId, bad) : 0;
-    }
+    const [carried, stored] = gone.get(itemId) ?? [0, 0];
+    if (carried > 0) turn.events.push({ type: "foodSpoiled", itemId, quantity: carried });
     if (stored > 0) turn.events.push({ type: "foodSpoiled", itemId, quantity: stored, stored: true });
   }
 }
 
-/** Jedzenie leżące na ziemi też nie doczeka rana. */
-const rotOnGround = ({ state }: TurnResult) => { if (state.dropped.some(({ itemId }) => items[itemId].spoils)) state.dropped = state.dropped.filter(({ itemId }) => !items[itemId].spoils); };
+/** Jedzenie leżące na ziemi psuje się tak samo. */
+const rotOnGround = ({ state }: TurnResult) => {
+  if (!state.dropped.some(({ itemId }) => items[itemId].spoils)) return;
+  state.dropped = state.dropped.flatMap((one) => {
+    if (!items[one.itemId].spoils) return [one];
+    const rest = (one.quantity ?? 1) - (one.old ?? 0);
+    return rest > 0 ? [{ ...one, ...(one.quantity !== undefined && { quantity: rest }), old: rest }] : [];
+  });
+};
 
 /** Zebrane jedzenie wraca na mapę, gdy przyjdzie jego dzień. */
 function regrow(turn: TurnResult): void {

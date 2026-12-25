@@ -72,7 +72,7 @@ export function leaveShot(state: GameState, shot: Dropped): void {
 export function layDown({ state }: TurnResult, one: Dropped, apart = false): boolean {
   const { itemId, site, x, y, z, quantity = 1 } = one;
   const loose = state.dropped.filter((o) => o.quantity !== undefined).length, pile = items[itemId].stack > 1 && !(apart && loose < SHOOTING.loose) ? state.dropped.findIndex((o) => o.quantity !== undefined && o.itemId === itemId && o.site === site && Math.hypot(o.x - x, o.z - z) < 1.5 && Math.abs(o.y - y) < 1) : -1;
-  if (pile >= 0) { state.dropped = state.dropped.map((o, i) => (i === pile ? { ...o, quantity: o.quantity! + quantity } : o)); return true; }
+  if (pile >= 0) { state.dropped = state.dropped.map((o, i) => (i === pile ? { ...o, quantity: o.quantity! + quantity, ...((o.old ?? 0) + (one.old ?? 0) > 0 && { old: (o.old ?? 0) + (one.old ?? 0) }) } : o)); return true; }
   if (loose >= SHOOTING.laid) return false;
   state.dropped = [...state.dropped, { ...one, quantity }];
   return true;
@@ -174,13 +174,13 @@ export function pickUp(state: GameState, index: number): TurnResult {
     // Rzucona broń wraca do pustej ręki, więc nie potrzebuje miejsca w plecaku.
     const back = one.quantity === undefined && shooters[one.itemId] !== undefined && !inHand(state, side), room = Math.max(back ? 1 : 0, Math.min(bagRoom(state, one.itemId), wet ? waterRoom(state) : Infinity));
     if (room < 1) return wet && waterRoom(state) < 1 ? "needsVessel" : "inventoryFull";
-    let taken = 0;
+    let taken = 0, old = 0;
     const left = new Map<number, number>();
-    for (const i of all) { const have = state.dropped[i]!.quantity ?? 1, part = Math.min(have, room - taken); taken += part; left.set(i, have - part); }
+    for (const i of all) { const have = state.dropped[i]!.quantity ?? 1, part = Math.min(have, room - taken); taken += part; old += Math.min(part, state.dropped[i]!.old ?? 0); left.set(i, have - part); }
     if (one.wear !== undefined) turn.state.inventory.push({ id: one.itemId, quantity: 1, wear: one.wear });
-    else put(turn.state.inventory, one.itemId, taken);
+    else put(turn.state.inventory, one.itemId, taken, old);
     // Czego gracz nie uniesie, to dalej leży.
-    turn.state.dropped = turn.state.dropped.flatMap((o, i) => { const rest = left.get(i); return rest === undefined ? [o] : rest > 0 ? [{ ...o, quantity: rest }] : []; });
+    turn.state.dropped = turn.state.dropped.flatMap((o, i) => { const rest = left.get(i); return rest === undefined ? [o] : rest > 0 ? [{ ...o, quantity: rest, ...(o.old !== undefined && { old: Math.max(0, o.old - ((o.quantity ?? 1) - rest)) }) }] : []; });
     if (back) setHand(turn.state, side, one.itemId);
     turn.events.push({ type: "itemFound", itemId: one.itemId, quantity: taken });
   });

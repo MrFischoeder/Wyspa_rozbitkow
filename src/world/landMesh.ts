@@ -5,6 +5,7 @@ import { createNoise } from "./noise";
 import { treeKinds } from "../game/data/nodes";
 import { DoubleSide, BufferAttribute, BufferGeometry, type Color, Color as Paint, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, MeshBasicMaterial, Object3D, Sphere, Vector3, type Material } from "three";
 import { createRng } from "../game/rng";
+import { createClayPit } from "../models/objects";
 import { createBough, createSprig, createStump } from "../models/plants";
 import { createLump } from "../models/objects";
 import { boughsOf, lumpsOf, MEADOW, sprigsOf, stretchOf } from "./boughs";
@@ -227,7 +228,7 @@ export function createLandView(land: Land): LandView {
     return batch;
   };
   // Cień korony wystarcza, a konary jest drogo liczyć dwa razy.
-  const stumps = roomy(createStump(), 600, true), boughs = roomy(createBough(), 3000, false), lumps = roomy(createLump(), 1200, false), sprigs = roomy(createSprig(), 3000, false);
+  const stumps = roomy(createStump(), 600, true), dug = roomy(createClayPit({ seed: 29, dug: true }), 40, false), boughs = roomy(createBough(), 3000, false), lumps = roomy(createLump(), 1200, false), sprigs = roomy(createSprig(), 3000, false);
   const place = (item: FieldItem, grow = 1) => {
     helper.position.set(item.x, item.y - 0.05, item.z);
     helper.rotation.set(0, item.turn, 0);
@@ -394,9 +395,11 @@ export function createLandView(land: Land): LandView {
   let streamed: Point = { x: Infinity, z: 0 }, queue: Chunk[] = [], tide = true;
   const close = new Set<Chunk>();
   const distanceTo = ({ cx, cz }: Chunk, p: Point) => Math.hypot(Math.max(0, cx * CHUNK - p.x, p.x - (cx + 1) * CHUNK), Math.max(0, cz * CHUNK - p.z, p.z - (cz + 1) * CHUNK));
+  /** W dołach z gliną nic nie rośnie. */
+  const pits: Parameters<LandView["cover"]>[0][number][] = [];
   const recover = () => {
     const now = new Set<number>();
-    for (const spot of spots) {
+    for (const spot of [...spots, ...pits]) {
       const r = Math.ceil((spot.reach + MEADOW) / CHUNK), cx = Math.floor(spot.x / CHUNK), cz = Math.floor(spot.z / CHUNK);
       for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) for (const item of chunks.get(keyOf(cx + i, cz + j))?.items ?? []) if (Math.hypot(item.x - spot.x, item.z - spot.z) < spot.reach + (item.kind === "grass" ? MEADOW : 0) && spot.hides(item)) now.add(item.id);
     }
@@ -432,6 +435,7 @@ export function createLandView(land: Land): LandView {
         const chunk = chunks.get(keyOf(Math.floor(item.x / CHUNK), Math.floor(item.z / CHUNK)));
         if (!chunk) continue;
         chunk.items.push(item);
+        if (item.kind === "clayPit") pits.push({ x: item.x, z: item.z, reach: 3 * item.scale, hides: ({ kind }) => kind === "grass" || kind === "flowers" || kind === "bush" });
         touched.add(chunk);
       }
       for (const chunk of touched) { if (chunk.close) prepare(chunk); markTile(chunk); }
@@ -466,7 +470,7 @@ export function createLandView(land: Land): LandView {
       const flat = Math.hypot(forward.x, forward.z) || 1, fx = forward.x / flat, fz = forward.z / flat, limit = Math.cos(Math.min(Math.PI, halfAngle));
       for (const { near } of batches.values()) near.count = 0;
       for (const mesh of shared.values()) mesh.count = 0;
-      stumps.count = boughs.count = lumps.count = sprigs.count = 0;
+      stumps.count = dug.count = boughs.count = lumps.count = sprigs.count = 0;
       const far: { tile: Tile; share: number; rocks: boolean }[] = [];
       let shape = "";
       for (const [id, tile] of tiles) {
@@ -495,6 +499,7 @@ export function createLandView(land: Land): LandView {
           const batch = batchOf(item);
           if (!batch || away > batch.range) return;
           const cut = removed.has(item.id), distance = Math.hypot(item.x - player.x, item.z - player.z);
+          if (cut && item.kind === "clayPit") { if (distance < batch.range) push(dug, chunk, i); return; }
           if (cut) { if (isTree(item) && distance < 120) push(stumps, chunk, i); return; }
           if (distance > batch.range) return;
           const dx = item.x - camera.x, dz = item.z - camera.z, depth = Math.hypot(dx, dz);
@@ -505,7 +510,7 @@ export function createLandView(land: Land): LandView {
           else if (seen) push((distance < batch.middle ? batch.mid : null) ?? batch.far ?? batch.near, chunk, i);
         });
       }
-      for (const mesh of [stumps, boughs, lumps, sprigs, ...[...batches.values()].map(({ near }) => near), ...shared.values()]) {
+      for (const mesh of [stumps, dug, boughs, lumps, sprigs, ...[...batches.values()].map(({ near }) => near), ...shared.values()]) {
         mesh.visible = mesh.count > 0;
         // Do karty wysyłamy tylko użytą część bufora.
         for (const [attribute, size] of [[mesh.instanceMatrix, 16], [mesh.instanceColor!, 3]] as const) {

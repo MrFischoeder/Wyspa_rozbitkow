@@ -26,6 +26,8 @@ export interface InventorySlot {
   quantity: number;
   /** Zużycie narzędzia od 0 do 100. Brak oznacza nowe. */
   wear?: number;
+  /** Ile sztuk świeżego jedzenia przetrwało już jedną noc. Te zepsują się o następnym świcie. */
+  old?: number;
 }
 
 export interface Position {
@@ -197,6 +199,8 @@ export interface Dropped {
   wear?: number;
   /** Ile sztuk gracz tu położył. Brak oznacza jedną rzecz po strzale. */
   quantity?: number;
+  /** Ile z tych sztuk przetrwało już jedną noc. */
+  old?: number;
   /** W którą stronę leży pień. */
   turn?: number;
   /** Ile minut będzie się jeszcze palić rzucona pochodnia. */

@@ -167,6 +167,9 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...
   return made;
 }
 
+/** Kiedy zepsuje się świeże jedzenie z tego stosu. */
+const spoilText = ({ quantity, old = 0 }: { quantity: number; old?: number } = { quantity: 0 }) => (old === 0 ? "Wytrzyma jeszcze jedną noc, po drugiej się zepsuje." : old >= quantity ? "Zepsuje się tej nocy." : `Tej nocy zepsuje się ${old} szt., a reszta po następnej.`);
+
 export function createPanel(find: (id: string) => HTMLElement, actions: PanelActions): Panel {
   const root = find("panel"), body = find("panel-body");
   let tab: Tab = "bag", group: Recipe["category"] | "steps" = "tools", state: GameState | null = null;
@@ -440,7 +443,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     const id = taken, lit = id === "torch" && s.light > 0;
     if (!id || !(s.inventory.some((one) => one.id === id) || lit)) return;
     const card = make("div", "picked"), { name, icon, restores, stack, purpose, spoils, guard, hold, block } = items[id];
-    const gains = restores ? [restores.hunger && `sytość +${restores.hunger}`, restores.thirst && `napojenie +${restores.thirst}`, restores.health && `zdrowie +${restores.health}`].filter(Boolean).join(", ") + (spoils ? ". Zepsuje się w nocy." : "") + (purpose ? `. ${purpose}` : "") : guard ? `Rany mniejsze o ${guard.blocks}%.` : purpose ?? "";
+    const gains = restores ? [restores.hunger && `sytość +${restores.hunger}`, restores.thirst && `napojenie +${restores.thirst}`, restores.health && `zdrowie +${restores.health}`].filter(Boolean).join(", ") + (spoils ? `. ${spoilText(s.inventory.find((one) => one.id === id))}` : "") + (purpose ? `. ${purpose}` : "") : guard ? `Rany mniejsze o ${guard.blocks}%.` : purpose ?? "";
     const held = isHeld(s, id), weapon = held && typeof hold === "number" && hold < 1 ? `Zwierzęta ranią cię słabiej o ${Math.round((1 - hold) * 100)}%.` : held && hold === "light" ? "Świeci w ciemności i odstrasza zwierzęta." : held && block ? `Zatrzymuje ${Math.round((1 - block) * 100)}% każdego ciosu.` : "";
     const grip = canHold(s, id) && !held ? [button(`grip-${id}`, gripLabel(id), () => actions.hold(id))] : [];
     s.inventory.forEach((slot, index) => {

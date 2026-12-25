@@ -2176,7 +2176,7 @@ function start(): void {
       "Wstać możesz w każdej chwili.",
       !sleptWell ? "Głód albo pragnienie nie dadzą ci się wyspać." : sheltered || state.sailing !== null ? "" : "W schronieniu sen jest lepszy.",
       sleepsAtNight(state) ? describeRisk(nightRisk(state)) : "",
-      sleepsPastDawn(state) && [state.inventory, ...containersNearby(state).map((box) => box.items)].flat().some(({ id }) => items[id].spoils) ? "Świeże jedzenie zepsuje się do rana, zjedz je teraz." : "",
+      sleepsPastDawn(state) && [state.inventory, ...containersNearby(state).map((box) => box.items)].flat().some(({ old }) => (old ?? 0) > 0) ? "Wczorajsze jedzenie zepsuje się do rana, zjedz je teraz." : "",
     ].filter(Boolean).join(" ");
     element("bed-sleep").textContent = "🌙 Śpij";
     bed.hidden = false;

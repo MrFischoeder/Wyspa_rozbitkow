@@ -13,7 +13,7 @@ import { meshy } from "./meshy";
 import type { LookId } from "../game/data/looks";
 import { skinOf } from "./looks";
 import { createSkin, fitted, type Skin } from "./skin";
-import { AdditiveBlending, DataTexture, LinearFilter, Sprite, SpriteMaterial, SphereGeometry, BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry, type Vector3 } from "three";
+import { AdditiveBlending, BufferAttribute, CircleGeometry, DataTexture, LinearFilter, Sprite, SpriteMaterial, SphereGeometry, BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry, type Vector3 } from "three";
 import { createRng } from "../game/rng";
 import { palette } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
@@ -101,11 +101,24 @@ export function createStickPile({ seed }: { seed: number }): BufferGeometry {
 }
 
 /** Odsłonięta glina: płaskie, wilgotne grudy. */
-export function createClayPit({ seed }: { seed: number }): BufferGeometry {
-  const rng = createRng(seed);
+export function createClayPit({ seed, dug = false }: { seed: number; dug?: boolean }): BufferGeometry {
+  const rng = createRng(seed), around = 11;
+  // Wał z wykopanej ziemi, a w środku schodkowe ściany do mokrego dna. Z jednej strony wał jest niższy: tamtędy wchodzi się do dołu.
+  const rings = [[3.3, -0.55], [2.7, 0.5], [2.2, 0.85], [1.85, 0.5], [1.6, 0.46], [1.3, 0.17], [0, 0.14]] as const, tones = [palette.trodden, palette.trodden, palette.pitWall, palette.clayWet, palette.pitWall, palette.pitFloor];
+  const wobble = rings.map(([, y]) => Array.from({ length: around }, (_, i) => ({ out: 1 + (rng() - 0.5) * 0.16, up: y > 0.2 ? y * (i < 2 ? 0.35 : 0.8 + rng() * 0.4) : y })));
+  const at = (ring: number, i: number) => { const angle = ((i % around) / around) * Math.PI * 2, { out, up } = wobble[ring]![i % around]!, r = rings[ring]![0] * out; return [Math.sin(angle) * r, up, Math.cos(angle) * r]; };
+  const bands = tones.map((tone, ring) => {
+    const points: number[] = [];
+    for (let i = 0; i < around; i++) { const a = at(ring, i), b = at(ring, i + 1), d = at(ring + 1, i + 1), e = at(ring + 1, i); points.push(...a, ...b, ...d); if (rings[ring + 1]![0] > 0) points.push(...a, ...d, ...e); }
+    const band = new BufferGeometry();
+    band.setAttribute("position", new BufferAttribute(new Float32Array(points), 3));
+    return part(band, tone);
+  });
   return merge([
-    part(roughen(new IcosahedronGeometry(0.75, 0), 0.12, seed), palette.clayWet, { at: [0, 0.02, 0], scale: [1.25, 0.16, 1] }),
-    ...Array.from({ length: 7 }, (_, i) => { const angle = (i / 7) * Math.PI * 2 + rng() * 0.6, out = 0.35 + rng() * 0.45; return part(roughen(new IcosahedronGeometry(0.16 + rng() * 0.1, 0), 0.05, seed + i + 1), i % 2 ? palette.clay : palette.clayWet, { at: [Math.cos(angle) * out, 0.14, Math.sin(angle) * out], scale: [1.2, 0.75, 1] }); }),
+    ...bands,
+    // Kałuża na dnie i bryły gliny gotowe do wzięcia. Wybrany dół jest pusty.
+    part(new CircleGeometry(dug ? 1.05 : 0.6, 8).rotateX(-Math.PI / 2), palette.pitWater, { at: [dug ? 0 : 0.35, 0.2, dug ? 0 : -0.3] }),
+    ...(dug ? [] : Array.from({ length: 6 }, (_, i) => { const angle = i * 1.15 + rng() * 0.4, out = 0.55 + rng() * 0.45; return part(roughen(new IcosahedronGeometry(0.24 + rng() * 0.12, 0), 0.05, seed + i + 1), i % 2 ? palette.clay : palette.clayWet, { at: [Math.sin(angle) * out, 0.24, Math.cos(angle) * out] }); })),
   ]);
 }
 

@@ -332,12 +332,14 @@ export function keepsBackpack(state: GameState, id: ItemId): boolean {
 }
 
 /** Dokłada rzeczy do listy bez sprawdzania miejsca. Narzędzia leżą osobno. */
-export function put(list: InventorySlot[], id: ItemId, quantity: number): void {
+export function put(list: InventorySlot[], id: ItemId, quantity: number, old = 0): void {
   const slot = items[id].stack > 1 && list.find((one) => one.id === id);
-  if (slot) slot.quantity += quantity;
-  else if (items[id].stack > 1) list.push({ id, quantity });
+  if (slot) { slot.quantity += quantity; if (old) slot.old = (slot.old ?? 0) + old; }
+  else if (items[id].stack > 1) list.push({ id, quantity, ...(old > 0 && { old }) });
   else for (let i = 0; i < quantity; i++) list.push({ id, quantity: 1 });
 }
+/** Ile z podanej liczby sztuk będzie wczorajszych. Najpierw zawsze schodzą starsze. */
+export const oldAmong = (list: readonly InventorySlot[], id: ItemId, quantity: number) => Math.min(quantity, list.reduce((sum, slot) => sum + (slot.id === id ? slot.old ?? 0 : 0), 0));
 /** Zabiera z listy najwyżej tyle sztuk i zwraca, ile zabrano. */
 export function takeFrom(list: InventorySlot[], id: ItemId, quantity: number): number {
   let left = quantity;
@@ -346,6 +348,7 @@ export function takeFrom(list: InventorySlot[], id: ItemId, quantity: number): n
     if (slot.id !== id) continue;
     const taken = Math.min(left, slot.quantity);
     slot.quantity -= taken;
+    if (slot.old !== undefined && (slot.old -= taken) <= 0) delete slot.old;
     left -= taken;
     if (slot.quantity === 0) list.splice(i--, 1);
   }
@@ -427,9 +430,9 @@ export function removeItem({ state }: TurnResult, id: ItemId, quantity: number):
   takeFrom(state.inventory, id, quantity);
   return true;
 }
-/** Przekłada rzeczy z listy na listę. Narzędzia zachowują swoje zużycie. */
+/** Przekłada rzeczy z listy na listę. Narzędzia zachowują swoje zużycie, a jedzenie wiek. */
 export function transfer(from: InventorySlot[], to: InventorySlot[], id: ItemId, quantity: number): void {
-  if (items[id].stack > 1) return put(to, id, takeFrom(from, id, quantity));
+  if (items[id].stack > 1) { const old = oldAmong(from, id, quantity); return put(to, id, takeFrom(from, id, quantity), old); }
   for (let left = quantity; left > 0; left--) {
     const at = from.findIndex((slot) => slot.id === id);
     if (at < 0) return;

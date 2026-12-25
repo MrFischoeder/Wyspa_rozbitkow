@@ -124,12 +124,21 @@ describe("noc jest grywalna", () => {
 });
 
 describe("nowy dzień", () => {
-  it("świeże ryby i jagody się psują, a kokosy i gotowane ryby nie, także gdy gracz nie śpi", () => {
-    const state = game({ minute: 350, inventory: [{ id: "fish", quantity: 2 }, { id: "berries", quantity: 3 }, { id: "coconut", quantity: 1 }, { id: "cookedFish", quantity: 1 }] });
+  it("wczorajsze ryby i jagody się psują, świeże wytrzymują jeszcze noc, a kokosy i gotowane ryby nie, także gdy gracz nie śpi", () => {
+    const state = game({ minute: 350, inventory: [{ id: "fish", quantity: 2, old: 2 }, { id: "berries", quantity: 5, old: 3 }, { id: "coconut", quantity: 1 }, { id: "cookedFish", quantity: 1 }] });
     for (const result of [sleep(state), wait(state, 20)]) {
-      expect(result.state.inventory).toEqual([{ id: "coconut", quantity: 1 }, { id: "cookedFish", quantity: 1 }]);
+      expect(result.state.inventory).toEqual([{ id: "berries", quantity: 2, old: 2 }, { id: "coconut", quantity: 1 }, { id: "cookedFish", quantity: 1 }]);
       expect(eventsOf(result, "foodSpoiled").map((e) => [e.itemId, e.quantity])).toEqual([["fish", 2], ["berries", 3]]);
     }
+  });
+  it("złowiona ryba psuje się dopiero po drugiej nocy, a przekładanie i rzucanie na ziemię jej nie odmładza", () => {
+    const fresh = game({ minute: 350, thirst: 100, hunger: 100, inventory: [{ id: "fish", quantity: 3 }] }), once = wait(fresh, 20).state;
+    expect(once.inventory).toEqual([{ id: "fish", quantity: 3, old: 3 }]);
+    const laid = drop(once, "fish", undefined, 2).state;
+    expect([laid.inventory, laid.dropped[0]]).toMatchObject([[{ id: "fish", quantity: 1, old: 1 }], { quantity: 2, old: 2 }]);
+    expect(pickUp(laid, 0).state.inventory).toEqual(once.inventory);
+    const later = wait({ ...laid, minute: 350 }, 20);
+    expect([later.state.inventory, later.state.dropped]).toEqual([[], []]);
   });
   it("zebrane jedzenie odrasta w swoim dniu, a drewno nie", () => {
     let state = gather(gather(morning({ rng: quiet }), { id: 4, kind: "berryBush" }).state, { id: 7, kind: "driftwood" }).state;
