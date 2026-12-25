@@ -285,7 +285,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     if (house) drawHouse(s);
     if (raft) shelf.append(row("🛶", "Tratwa", "Powstaje z części, według twojego planu.", [], [button("to-raft", "Tratwa", () => show("boats"))]));
     for (const id of exact) drawRecipe(s, id, true);
-    if (loose.length) shelf.append(row("🔎", "Tego się nie wytwarza", "Szukaj na wyspach, przy wrakach albo na zwierzętach.", loose.map((id) => make("span", countOwned(s, id) ? "need ok" : "need", `${items[id].icon} ${items[id].name}`)), []));
+    if (loose.length) shelf.append(row("🧭", "Tego się nie wytwarza", "Szukaj na wyspach, przy wrakach albo na zwierzętach.", loose.map((id) => make("span", countOwned(s, id) ? "need ok" : "need", `${items[id].icon} ${items[id].name}`)), []));
     part("Potrzebne do tego", parts);
     part("Do czego się przyda", uses.slice(0, MOST_USES));
     if (uses.length > MOST_USES) shelf.append(make("p", "lead", `I jeszcze ${uses.length - MOST_USES}. Wpisz dokładniejszą nazwę.`));
