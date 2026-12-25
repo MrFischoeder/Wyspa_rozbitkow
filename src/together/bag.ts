@@ -8,7 +8,7 @@ import { knows } from "../game/milestones";
 import { needsList } from "../game/parts";
 import type { GameState } from "../game/state";
 import { atStation, hasTool, standIn } from "../game/turn";
-import { createGrid, make, need, sketch } from "../ui/grid";
+import { createGrid, make, partChip, sketch } from "../ui/grid";
 import { createSearch, MOST_USES, search } from "../ui/search";
 import { madeBy, recipeName, useVerb } from "../ui/hud";
 import { isTogether } from "./isle";
@@ -48,7 +48,7 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
     body.append(make("p", "lead", "Położoną rzecz może podnieść druga osoba."));
   };
   const show = (next: typeof tab) => { tab = next; drawn = ""; body.scrollTop = 0; draw(); };
-  const send = (id: RecipeId, set?: number) => { ask({ t: "craft", recipe: id, turn: facing(), ...(set !== undefined && { set }) }); close(); };
+  const send = (id: RecipeId, set?: number, stay = false) => { ask({ t: "craft", recipe: id, turn: facing(), ...(set !== undefined && { set }) }); if (!stay) close(); };
   const grid = createGrid({
     body, button, allowed: isTogether, craft: send, book: () => show("craft"),
     redraw() { drawn = ""; draw(); },
@@ -79,7 +79,7 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
       const note = missing.length ? `Nazbieraj: ${names(missing)}.` : between.length ? (learnt ? `Brakujące zrobi się samo: ${names(between)}.` : `Najpierw zrób osobno: ${names(between)}. Masz na to materiały.`) : "";
       const made = row(madeBy(id).icon, recipeName(id), [
         ...(purpose ? [make("p", "", purpose)] : []),
-        make("div", "needs", ...needsList(needs).map(([one, wanted]) => { const chip = need(one, ownedNow(s, one), wanted); if (learnt && !missing.length) chip.classList.add("ok"); return chip; }),
+        make("div", "needs", ...needsList(needs).map(([one, wanted]) => { const go = layout ? grid.detour(s, one, wanted, id, set) : null; return partChip(button, one, ownedNow(s, one), wanted, go && (() => { grid.lay(null); go(); show("grid"); }), learnt && !missing.length); }),
           ...tools.map((one) => make("span", hasTool(s, one) ? "need ok" : "need", `${items[standIn(s, one)].icon} ${items[standIn(s, one)].name}`)),
           ...(at ? [make("span", place ? "need ok" : "need", `${buildings[at].icon} Stań obok: ${buildings[at].name.toLowerCase()}`)] : [])),
         ...(wanted && or.length ? [make("p", "", `Albo zamiast tego: ${[requirements, ...or].filter((one) => one !== needs).map((one) => names(needsList(one))).join("; ")}.`)] : []),

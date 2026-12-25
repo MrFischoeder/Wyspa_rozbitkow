@@ -39,7 +39,7 @@ import type { IslandOutline } from "../world/outline";
 import { createChart, type Landmark } from "./chart";
 import { vessels } from "../game/data/liquids";
 import { kindsIn, level, pileKey, pileName, piles, type Pile } from "./piles";
-import { createGrid, need, reason, sketch, steelChip } from "./grid";
+import { createGrid, need, partChip, reason, sketch, steelChip } from "./grid";
 import { isSeen, PINS } from "../game/explore";
 import { createSearch, groups, MOST_USES, search } from "./search";
 import { createLandMap, type Whereabouts } from "./landMap";
@@ -255,10 +255,9 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     // Pokazujemy zestaw, który gracz ma w całości, a gdy nie ma żadnego, ten podstawowy.
     const sets = [recipe.requirements, ...(recipe.or ?? [])], shown = sets.find((set) => needsList(set).every(([item, wanted]) => countOwned(s, item) >= wanted)) ?? sets[0]!;
     const needs = needsList(shown).map(([item, wanted]) => {
-      const chip = need(item, countOwned(s, item), wanted);
-      // Półprodukt, który powstanie po drodze, też wystarcza. Na siatce trzeba go mieć gotowego.
-      if (isMastered(s, id) && needsList(plan.missing).length === 0) chip.classList.add("ok");
-      return chip;
+      // Półprodukt, który powstanie po drodze, też wystarcza. Na siatce trzeba go mieć gotowego, więc dotknięcie prowadzi do ułożenia go.
+      const go = layoutOf(id, sets.indexOf(shown)) ? grid.detour(s, item, wanted, id, sets.indexOf(shown)) : null;
+      return partChip(button, item, countOwned(s, item), wanted, go && (() => { grid.lay(null); go(); show("grid"); }), isMastered(s, id) && needsList(plan.missing).length === 0);
     });
     const tools = (recipe.tools ?? []).map((tool) => make("span", hasTool(s, tool) ? "need ok" : "need", `${items[standIn(s, tool)].icon} ${items[standIn(s, tool)].name}`));
     if (recipe.station) tools.push(make("span", atStation(s, recipe.station) ? "need ok" : "need", `${buildings[recipe.station].icon} ${buildings[recipe.station].name}`));

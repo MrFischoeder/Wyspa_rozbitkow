@@ -157,9 +157,11 @@ body.waking #sleep, body.waking #bag-open, body.waking #notice, body.waking #sti
 .groups .do { min-height: 44px; padding: 6px 13px; background-image: var(--pale); }
 .groups .do[aria-pressed="true"] { background-image: var(--dark); color: var(--cream); }
 .need { padding: 3px 7px; border-radius: 6px; font-size: 0.98rem; background: #b3261e; color: #fff3e2; }
-#panel .row .note.fine { color: #28541c; }
+#panel .note.fine { color: #28541c; }
 .row:has(+ .groups) { border-bottom: 0; padding-bottom: 4px; }
 .need.locked { background: rgb(120 76 30 / 0.16); color: #5d5a4c; }
+.need.part { display: inline-flex; align-items: center; min-height: 44px; padding: 3px 11px; border: 2px dashed #fff3e2; font: inherit; font-size: 0.98rem; text-decoration: underline; cursor: pointer; }
+.need.part.ok { border-color: #2c4d14; }
 .need.ok { background: rgb(92 140 40 / 0.24); color: #2c4d14; }
 #panel .page { padding: 10px 0; border-top: 1px solid rgb(20 9 2 / 0.15); }
 #panel blockquote { margin: 5px 0; line-height: 1.5; user-select: text; -webkit-user-select: text; }

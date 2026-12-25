@@ -2267,6 +2267,27 @@ test("siatka craftingu: dwa kamienie obok siebie dają ostrze, a wzór z księgi
   expect(errors).toEqual([]);
 });
 
+test("brakujący sznurek układa się sam po dotknięciu jego ikony, a potem siatka wraca do noża", async ({ page }, info) => {
+  const errors = collectErrors(page), panel = page.locator("#panel"), go = page.locator('#panel [data-key="grid-go"]');
+  await resume(page, { milestones: [], mastered: [], inventory: [{ id: "blade", quantity: 1 }, { id: "stick", quantity: 1 }, { id: "fiber", quantity: 3 }] });
+  await book(page);
+  await page.screenshot({ path: `test-results/sznurek-ksiega-${info.project.name}.png` });
+  await page.locator("#panel .row", { has: page.getByRole("button", { name: "Ułóż: Nóż" }) }).getByRole("button", { name: /Zrób najpierw: sznurek/ }).click();
+  await expect(panel).toContainText("Wyjdzie: Sznurek");
+  await expect(page.locator('#panel [data-key="grid-back"]')).toContainText("Nóż");
+  await expect(go).toBeEnabled();
+  await page.screenshot({ path: `test-results/sznurek-siatka-${info.project.name}.png` });
+  for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
+  await go.click();
+  // Po zrobieniu sznurka wszystko do noża leży już na swoich polach.
+  await expect(panel).toContainText("Wyjdzie: Nóż", { timeout: 45_000 });
+  await expect(go).toBeEnabled();
+  await page.screenshot({ path: `test-results/sznurek-noz-${info.project.name}.png` });
+  await go.click();
+  await expect(page.locator("#log")).toContainText("Gotowe: Nóż", { timeout: 45_000 });
+  expect(errors).toEqual([]);
+});
+
 test("wszystkie receptury zna się od początku, a krok milowy to już tylko cel", async ({ page }, info) => {
   const errors = collectErrors(page), panel = page.locator("#panel");
   await resume(page, { milestones: [], inventory: [{ id: "stick", quantity: 1 }, { id: "blade", quantity: 1 }, { id: "twine", quantity: 1 }] });
