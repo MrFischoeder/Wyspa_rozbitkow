@@ -367,6 +367,8 @@ function start(): void {
 
   /** Cały archipelag. Rzeczy dochodzą po kolei, heks za heksem. */
   const mainland: World = { field: isles, items: [], walker: createWalker(isles, sea.items) };
+  /** Czy nad miejscem jest dach stacji, chaty albo statku na brzegu. */
+  const roofed = (p: Point) => isles.stations.some((o) => o.covers(p)) || mainland.walker.roofed(p);
   view.populate(sea.items, []);
   /** Odległość od brzegu, z której wynika głębokość na otwartym morzu. */
   const bedShore = (spot: number) => { if (!isOpenSea(spot)) return 0; const { x, z } = openSeaCenter(spot); return isles.shoreAt(x, z); };
@@ -631,10 +633,10 @@ function start(): void {
   const stepVolcano = (dt: number) => {
     const phase = volcanoPhase(state), outside = state.site === null && !state.dive && state.status === "playing";
     // Kto stoi pod dachem stacji albo domu, tego kamienie nie szukają, ale obok dalej spadają.
-    const sheltered = isles.stations.some((o) => o.covers(player));
+    const sheltered = roofed(player);
     const landed = resting() ? [] : fallout.step(dt, {
       at: player, pause: phase === "erupting" && outside ? rockPause(player) : null, random: Math.random, idle: busy,
-      ground: (p) => (mainland.walker.homes().some((home) => home.distance(p) < 1) || isles.stations.some((o) => o.covers(p)) ? null : Math.max(0, mainland.walker.footing(p))),
+      ground: (p) => (mainland.walker.homes().some((home) => home.distance(p) < 1) || roofed(p) ? null : Math.max(0, mainland.walker.footing(p))),
     });
     for (const rock of landed) {
       const away = distanceTo(rock);
@@ -2447,7 +2449,7 @@ function start(): void {
           else missed++;
           continue;
         }
-        const p = freeSpot(player, way, radius, (o, r) => isles.heightAt(o.x, o.z) > 0.4 && isles.shoreAt(o.x, o.z) > r + 1 && !isles.stations.some((ruin) => ruin.covers(o)) && full.every((one) => Math.hypot(one.x - o.x, one.z - o.z) > one.radius + r));
+        const p = freeSpot(player, way, radius, (o, r) => isles.heightAt(o.x, o.z) > 0.4 && isles.shoreAt(o.x, o.z) > r + 1 && !roofed(o) && full.every((one) => Math.hypot(one.x - o.x, one.z - o.z) > one.radius + r));
         if (!p) { missed++; continue; }
         const zone = zoneUnder(p), at = { ...p, zone, turn, y: isles.heightAt(p.x, p.z) };
         full.push({ ...p, radius });
@@ -2825,7 +2827,7 @@ function start(): void {
     const inside = world.field.place === "site" ? world.field : null;
     if (inside?.tunnel && distanceTo(inside.tunnel.mouth) < 7) hud.setNotice(`🌊 Zalany tunel: ${describeTunnel(inside.tunnel.length)}${state.offhand === "torch" ? " Pochodnia w wodzie zgaśnie." : ""}`);
     else if (inside) hud.setNotice(`${state.offhand === "flashlight" && hasLight(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}${locks.map(({ icon }, lock) => (hasKey(state, lock as LockId) && !isUnlocked(state, lock as LockId) ? ` · ${icon}` : "")).join("")}${clue(inside)}`);
-    else hud.setNotice(lacking() ?? (volcanoPhase(state) === "erupting" ? (houseCover(state) !== null || isles.stations.some((o) => o.covers(player)) ? "🌋 Erupcja! Pod dachem nic ci nie grozi." : "🌋 Erupcja! Uciekaj z czerwonych kręgów.") : null) ?? (canLight(state) ? state.hand === "torch" ? "🌑 Ciemno. Zapal pochodnię." : "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? nearDoor() ?? atVillage() ?? hint));
+    else hud.setNotice(lacking() ?? (volcanoPhase(state) === "erupting" ? (houseCover(state) !== null || roofed(player) ? "🌋 Erupcja! Pod dachem nic ci nie grozi." : "🌋 Erupcja! Uciekaj z czerwonych kręgów.") : null) ?? (canLight(state) ? state.hand === "torch" ? "🌑 Ciemno. Zapal pochodnię." : "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? nearDoor() ?? atVillage() ?? hint));
     // Skradający się widzi, na co uważać przy najbliższym groźnym stworzeniu.
     const threat = sneaking ? herd?.near().filter((one) => creatures[one.spawn.kind].threat && one.mood !== "dead" && distanceTo(one) < 18).sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined;
     if (threat) { const { icon, name, threat: danger } = creatures[threat.spawn.kind]; hud.setNotice(`${icon} ${name}: ${unaware(threat) ? danger!.habit : "zauważa cię!"}`); }

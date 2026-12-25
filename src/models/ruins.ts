@@ -10,7 +10,7 @@ import { isVillageProp, villageProp } from "./village";
 /** Kolory: ściana, jej ciemniejsza odmiana i góra bryły. */
 type Tones = readonly [wall: number, alt: number, top: number];
 const drift: Tones = [c.ash, c.ashDark, c.ashSand], plate: Tones = [c.rust, c.wreckSteel, c.ash];
-const beachedTones: Record<Stuff, Tones> = { stone: [c.wreckSteel, c.wreckSteelDark, c.rust], stoneDark: [c.iron, c.wreckSteelDark, c.iron], steps: [c.wreckSteelDark, c.rust, c.plankDark], rubble: [c.rust, c.wreckSteelDark, c.rust], metal: [c.wreckSteel, c.rust, c.wreckSteelDark], ash: [c.sand, c.wetSand, c.sand] };
+const beachedTones: Record<Stuff, Tones> = { stone: [c.wreckSteel, c.wreckSteelDark, c.rust], stoneDark: [c.iron, c.wreckSteelDark, c.iron], steps: [c.wreckSteel, c.rust, c.plank], rubble: [c.rust, c.wreckSteelDark, c.rust], metal: [c.sail, c.wreckSteel, c.rust], ash: [c.sand, c.wetSand, c.sand] };
 const tones: Record<RuinKind | Outpost | Beached, Record<Stuff, Tones>> = {
   ship: beachedTones, freighter: beachedTones,
   station: { stone: [c.concrete, c.concreteDark, c.ashSand], stoneDark: [c.concreteDark, c.concrete, c.ashSand], steps: [c.concrete, c.concreteDark, c.concrete], rubble: [c.concreteDark, c.ash, c.ashSand], metal: plate, ash: drift },

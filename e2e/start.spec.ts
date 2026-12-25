@@ -18,6 +18,7 @@ import { createLand } from "../src/world/field";
 import { cratesAshore } from "../src/game/crates";
 import { fromCrate } from "../src/world/crates";
 import { idInZone, scatterField } from "../src/world/fieldItems";
+import { fromHulk } from "../src/world/hulks";
 import { crownOf, findsOn, hangingOn } from "../src/world/finds";
 import { APOTHEM } from "../src/world/hex";
 import { createWalker } from "../src/world/walker";
@@ -2983,5 +2984,20 @@ test("łopata w ręce: dołek na wodę, pogłębianie i picie", async ({ page },
   await page.screenshot({ path: `test-results/studzienka-${info.project.name}.png` });
   await action.click();
   await expect(action).toContainText("Studzienka 1/5", { timeout: 30_000 });
+  expect(errors).toEqual([]);
+});
+
+test("do kutra na plaży wchodzi się przez dziurę w burcie, a skrzynia czeka w środku", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action"), zone = 5, ship = scatterField(createLand(7), zone).find(({ kind }) => kind === "ship")!, { x: cx, z: cz } = zoneCenter(zone);
+  const at = (from: { x: number; z: number }, to: { x: number; z: number }) => { const p = fromHulk(ship, from), q = fromHulk(ship, to); return `&heks=${zone}&x=${p.x - cx}&z=${p.z - cz}&kat=${(Math.atan2(p.x - q.x, p.z - q.z) * 180) / Math.PI}&godzina=11&spokoj`; };
+  await open(page, at({ x: -1.5, z: 9 }, { x: -1.5, z: 0 }));
+  await page.screenshot({ path: `test-results/kuter-${info.project.name}.png` });
+  // Po zaspie do ładowni.
+  await page.keyboard.down("KeyW");
+  await expect(action).toContainText("Skrzynka z narzędziami", { timeout: 40_000 });
+  await page.keyboard.up("KeyW");
+  await page.screenshot({ path: `test-results/kuter-w-srodku-${info.project.name}.png` });
+  await open(page, at({ x: -5.6, z: 0 }, { x: -7.6, z: 0 }));
+  await expect(action).toContainText("Skrzynia ładunkowa");
   expect(errors).toEqual([]);
 });

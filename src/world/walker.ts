@@ -84,6 +84,8 @@ export interface Walker {
   /** Domy gracza. Można po nich chodzić, a rzeczy pod nimi znikają. */
   setHouses(houses: readonly House[]): void;
   homes(): readonly Home[];
+  /** Czy nad miejscem jest dach statku na brzegu. */
+  roofed(p: Point): boolean;
   /** Odcinki pomostów. Chodzi się po nich nad wodą. */
   setPiers(piers: readonly Omit<Place, "zone">[]): void;
   /** Wieże strażnicze, na których podest da się wejść. */
@@ -252,7 +254,9 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       if (from.level) return null;
       const barred = blocks.filter((o) => o.bars && Math.hypot(o.x - from.x, o.z - from.z) < REACH + 1);
       const behindBars = (a: Point, b: Point) => barred.some((o) => { const dx = b.x - a.x, dz = b.z - a.z, t = Math.min(1, Math.max(0, ((o.x - a.x) * dx + (o.z - a.z) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a.x + dx * t - o.x, a.z + dz * t - o.z) < o.radius; });
-      const ruins = ruinsAt(from, REACH), stood = ruins.length ? groundAt(from) : 0;
+      const ruins = ruinsAt(from, REACH), stood = ruins.length ? groundAt(from) : 0, ships = holds.filter((hold) => hold.within(from, REACH));
+      // Przez burtę i gródź nie da się niczego sięgnąć, ani ze środka, ani z zewnątrz. Blachy wiszą tuż przy ścianie, więc ostatnie centymetry się nie liczą.
+      const walledOff = (o: Point) => ships.some((hold) => { const far = Math.hypot(o.x - from.x, o.z - from.z), steps = Math.floor((far - 0.18) / 0.1); return Array.from({ length: Math.max(0, steps) }, (_, i) => (i * 0.1) / far).some((t) => hold.wall(from.x + (o.x - from.x) * t, stood + 1.2, from.z + (o.z - from.z) * t)); });
       for (const item of around(from)) {
         if (!isTarget(item)) continue;
         const d = Math.hypot(item.x - from.x, item.z - from.z) - item.radius;
@@ -260,7 +264,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
         if (d >= REACH || (item.inside && !inCrate(toCrate(item.inside, from), 0.1))) continue;
         // Blachy i kable wiszą gęsto na kadłubie, więc ustępują temu, co leży obok.
         const rank = d + (can && !can(item.kind) ? REACH : 0) + (isAttached(item.kind) ? 0.35 : 0);
-        if (rank < bestDistance && !(barred.length && behindBars(from, item))) { bestDistance = rank; best = item; }
+        if (rank < bestDistance && !(barred.length && behindBars(from, item)) && !(ships.length && walledOff(item))) { bestDistance = rank; best = item; }
       }
       // Póki z drzewa zwisa liana, najpierw zbiera się ją.
       if (best?.kind === "tree") { const tree = best, near = around(from); return near.find((o): o is Target => o.kind === "vine" && hostOf(o, near) === tree) ?? best; }
@@ -338,6 +342,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
     },
     restore: (ids) => { for (const id of ids) removed.delete(id); },
     homes: () => homes,
+    roofed: (p) => holds.some((hold) => hold.covers(p)),
     footing(p) {
       const tower = towerUnder(towers, p);
       return tower ? field.heightAt(tower.x, tower.z) + TOWER.deck : floorAt(p) ?? groundAt(p);

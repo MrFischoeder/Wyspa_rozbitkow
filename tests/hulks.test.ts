@@ -2,7 +2,7 @@ import { holds, isBeached } from "../src/world/beached";
 import { isAttached } from "../src/world/crates";
 import { STRAND } from "../src/world/fieldItems";
 import { describe, expect, it } from "vitest";
-import { standing, hulkName, hulks, isHulk } from "../src/game/data/hulks";
+import { hulkName, hulks, isHulk, standing as fixed, strandings } from "../src/game/data/hulks";
 import { fromHulk, hulkShapes } from "../src/world/hulks";
 import { isNode, isEntrance } from "../src/world/walker";
 import { placeIslands } from "../src/game/data/zones";
@@ -10,11 +10,12 @@ import { rollLayout } from "../src/game/layout";
 import { worldOf } from "./world";
 
 placeIslands(rollLayout(7));
+const standing = [...fixed, ...strandings];
 /** Punkt mapy w układzie wraku. */
 const local = (o: { x: number; z: number; turn: number }, p: { x: number; z: number }) => ({ x: (p.x - o.x) * Math.cos(o.turn) - (p.z - o.z) * Math.sin(o.turn), z: (p.x - o.x) * Math.sin(o.turn) + (p.z - o.z) * Math.cos(o.turn) });
 
 it("każdy wrak ma dość miejsc na swoje łupy", () => {
-  for (const { kind, loot } of hulks) expect(loot.length).toBeLessThanOrEqual(hulkShapes[kind].spots.length);
+  for (const { kind, loot } of [...hulks, ...strandings]) expect(loot.length).toBeLessThanOrEqual(hulkShapes[kind].spots.length);
   expect(hulkName(3, "plane")).toBe("Rozbity samolot");
 });
 
@@ -61,6 +62,8 @@ describe.each([1, 7, 42].flatMap((seed) => [...new Set(standing.map(({ zone }) =
           all.push(to);
         }
       }
+      // Przez burtę niczego się nie sięgnie: za skrzynią, po drugiej stronie blachy, gracz widzi najwyżej to, co na niej wisi.
+      for (const o of inside) for (const z of [-1, 1]) { const p = fromHulk(wreck, { x: local(wreck, o).x, z: z * 4.1 }); expect(inside).not.toContainEqual(expect.objectContaining({ id: walker.nearest(p)?.id })); }
       expect([...inside, ...wires].filter(({ id }) => !reached.has(id)).map(({ kind, x, z }) => ({ kind, ...local(wreck, { x, z }) }))).toEqual([]);
     }
   });

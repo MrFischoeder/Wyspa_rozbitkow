@@ -1,3 +1,5 @@
+import { holds, isBeached } from "../src/world/beached";
+import { fromHulk } from "../src/world/hulks";
 import { gatherNodes, treeKinds } from "../src/game/data/nodes";
 import { describe, expect, it } from "vitest";
 import { biomes, hasFreshWater, HEX, isCoastal, neighborOf, sides, zoneCenter, zones, zoneUnder } from "../src/game/data/zones";
@@ -138,6 +140,8 @@ describe.each(maps)("seed %i, heks %i", (seed, zone) => {
     }
     for (const o of items) {
       if ((!isNode(o) && !isEntrance(o)) || depth(o) < 0) continue;
+      // Ładunek w statkach sprawdza `hulks.test.ts`, bo tu koła kadłuba są nie do przejścia.
+      if (items.some((ship) => isBeached(ship.kind) && holds[ship.kind].berths.some((berth) => { const p = fromHulk(ship, berth); return Math.hypot(p.x - o.x, p.z - o.z) < 0.01; }))) continue;
       const { x: ox, z: oz } = isEntrance(o) ? doorstep(o, 0.5) : o;
       let ok = false;
       for (let x = -2; x <= 2 && !ok; x++) for (let z = -2; z <= 2 && !ok; z++) ok = seen.has(key({ x: Math.round(ox) + x, z: Math.round(oz) + z }));

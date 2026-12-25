@@ -261,6 +261,8 @@ export interface Ruin extends Point {
   push(p: Point, body: number, footing: number): Point;
   /** Czy w tym punkcie jest mur. Do kamery i cienia. */
   solid(x: number, y: number, z: number): boolean;
+  /** To samo, ale co do centymetra: bez zapasu na kamerę. */
+  wall(x: number, y: number, z: number): boolean;
   /** Czy nad punktem na ziemi wisi dach. Chroni przed kamieniami z wulkanu. */
   covers(p: Point): boolean;
   toWorld(x: number, z: number): Point;
@@ -317,6 +319,7 @@ export function createRuin(kind: Structure, site: number, { x: cx, z: cz }: Poin
       return toWorld(q.x, q.z);
     },
     covers(p) { const q = inside(p); return slabs.some((o) => o.over && gap(o, q) === 0); },
+    wall(x, height, z) { const q = inside({ x, z }), up = height - y; return slabs.some((o) => gap(o, q) <= 0 && up > o.base && up < slabTop(o, q.x, q.z)); },
     solid(x, height, z) {
       if (!within({ x, z }, 1)) return false;
       const q = inside({ x, z }), up = height - y;

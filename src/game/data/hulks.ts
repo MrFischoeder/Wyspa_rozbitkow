@@ -41,9 +41,21 @@ export const hulks: readonly Hulk[] = [
   { name: "Kontener", kind: "container", zone: 48, loot: ["shipBox", "barrel"] },
 ];
 
+/**
+ * Dodatkowe statki do zwiedzania, tylko w nowych światach (`isSplit`). `scatterField` stawia je na samym końcu, więc numery innych rzeczy się nie zmieniają.
+ * Nie ma w nich ani masztu, ani silnika: po nie dalej trzeba płynąć tam, gdzie zawsze.
+ */
+export const strandings: readonly Hulk[] = [
+  { name: "Wrak kutra", kind: "ship", zone: 24, loot: ["shipBox", "barrel", "suitcase"] },
+  { name: "Wrak frachtowca", kind: "freighter", zone: 39, loot: ["shipBox", "shipBox", "barrel", "crate"] },
+  { name: "Wrak kutra", kind: "ship", zone: 42, loot: ["shipBox", "shipBox", "crate"] },
+  { name: "Wrak kutra", kind: "ship", zone: 45, loot: ["shipBox", "barrel", "suitcase"] },
+  { name: "Wrak frachtowca", kind: "freighter", zone: 48, loot: ["shipBox", "shipBox", "barrel", "suitcase"] },
+];
+
 /** Wraki, które naprawdę leżą na wyspach. Kontenery przynosi teraz sztorm (`crates.ts`), a z dawnych zostały tylko segmenty masztu. */
 export const standing = hulks.filter(({ kind }) => kind !== "container");
 export const isHulk = (kind: string): kind is HulkKind => kind === "plane" || kind === "ship" || kind === "freighter" || kind === "container";
 /** Statki leżą przy samej wodzie i widać je z daleka. */
 export const isStranded = (kind: string) => kind === "ship" || kind === "freighter";
-export const hulkName = (zone: number, kind: string) => hulks.find((hulk) => hulk.zone === zone && hulk.kind === kind)?.name ?? "Wrak";
+export const hulkName = (zone: number, kind: string) => [...hulks, ...strandings].find((hulk) => hulk.zone === zone && hulk.kind === kind)?.name ?? "Wrak";

@@ -1,7 +1,7 @@
 import { lidded } from "./lid";
 import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
 import { createRng } from "../game/rng";
-import { BELLY, ribs, SIDE, type Rib } from "../world/beached";
+import { BELLY, ribs, SIDE, sideAt, type Rib } from "../world/beached";
 import { palette as c } from "../world/palette";
 import { createRuinModel } from "./ruins";
 import { merge, part } from "./mesh";
@@ -62,11 +62,18 @@ function plating(hull: readonly Rib[], paint: number, gap?: readonly [number, nu
     return loft([section(from, side), section(to, side)], (_, k) => (k === 3 ? paint : k === 2 ? c.wreckSteel : k === 0 ? c.wreckSteelDark : c.rust), false);
   }));
 }
+/** Bulaje w burtach: jasne szyby widać i z zewnątrz, i od środka, gdzie bez nich byłoby ponuro. */
+const portholes = (hull: readonly Rib[], y: number, xs: readonly number[], skip: readonly number[] = []) => ([1, -1] as const).flatMap((side) => xs.filter((_, i) => side < 0 || !skip.includes(i)).flatMap((x) => {
+  const z = sideAt(hull, x) + 0.01, turn = side * Math.atan(sideAt(hull, x - 0.5) - sideAt(hull, x + 0.5));
+  return [part(new CylinderGeometry(0.36, 0.36, 0.3, 8), c.iron, { at: [x, y, side * z], rotate: [Math.PI / 2, turn, 0] }), part(new CylinderGeometry(0.26, 0.26, 0.42, 8), 0xd8f1f5, { at: [x, y, side * z], rotate: [Math.PI / 2, turn, 0] })];
+}));
+/** Drugie drzwi w grodzi, zacięte na dobre. Są czerwone tak jak we wrakach na dnie. */
+const jammed = (x: number, z: number, y: number) => [box(0.32, 2, 0.95, 0x8e3b2c, [x, y + 1, z], [0, 0, 0.02]), box(0.4, 0.1, 0.5, c.iron, [x, y + 1.05, z], [0.5, 0, 0])];
 /** Zardzewiały kuter na piasku. Dziób jest z lewej, a przez dziurę w burcie wchodzi się do ładowni. */
 export function createShip(): BufferGeometry {
   const top = 3.84, hull = ribs.ship;
   return merge([
-    createRuinModel("ship"), ...plating(hull, c.wreckSteel, [-2.7, -0.3]), box(0.12, 4.4, 4.5, c.wreckSteelDark, [9, 1.8, 0]), box(0.12, 4.2, 3.2, c.wreckSteelDark, [-8.72, 1.9, 0]),
+    createRuinModel("ship"), ...jammed(3.4, 1.2, 1), ...portholes(ribs.ship, 2.75, [-6.6, -4.2, -1.5, 1.6, 4.4, 6.9], [2]), ...plating(hull, c.wreckSteel, [-2.7, -0.3]), box(0.12, 4.4, 4.5, c.wreckSteelDark, [9, 1.8, 0]), box(0.12, 4.2, 3.2, c.wreckSteelDark, [-8.72, 1.9, 0]),
     // Postrzępione blachy wokół dziury, nadbudówka, komin i maszt.
     ...[[-2.75, 1.3, 0.3], [-2.65, 2.2, -0.2], [-0.25, 1.5, -0.35], [-0.35, 2.4, 0.2]].map(([x, y, turn]) => box(0.5, 0.7, 0.06, c.rust, [x!, y!, 2.95], [0.2, turn!, 0.3])),
     box(3.6, 2.2, 3, c.sail, [5, top + 1.1, 0]), box(4, 0.16, 3.4, c.rust, [5, top + 2.25, 0]), box(0.06, 0.7, 2.4, c.darkness, [3.17, top + 1.5, 0]),
@@ -80,7 +87,7 @@ export function createShip(): BufferGeometry {
 export function createFreighter(): BufferGeometry {
   const top = 5.34;
   return merge([
-    createRuinModel("freighter"), ...plating(ribs.bow, c.door), ...plating(ribs.stern, c.door), box(0.12, 5.6, 5.6, c.wreckSteelDark, [14.6, 2.7, 0]), box(0.12, 5.6, 4.1, c.wreckSteelDark, [-14.75, 2.7, 0]),
+    createRuinModel("freighter"), ...jammed(-5, -1.4, 1), ...jammed(7, 1.6, 1), ...portholes(ribs.bow, 3.7, [-13, -11.4, -8.6, -6.2, -3.6]), ...portholes(ribs.stern, 3.7, [4.4, 6, 8.6, 11, 13.2]), ...plating(ribs.bow, c.door), ...plating(ribs.stern, c.door), box(0.12, 5.6, 5.6, c.wreckSteelDark, [14.6, 2.7, 0]), box(0.12, 5.6, 4.1, c.wreckSteelDark, [-14.75, 2.7, 0]),
     // Postrzępione blachy na przełomie.
     ...[-1, 1].flatMap((side) => [0.8, 2.1, 3.4, 4.6].flatMap((y, i) => [box(0.9 - (i % 2) * 0.3, 0.7, 0.07, i % 2 ? c.rust : c.wreckSteel, [-1.6, y, side * 3.38], [0, side * 0.3, 0.3]), box(0.7 + (i % 2) * 0.3, 0.7, 0.07, i % 2 ? c.wreckSteel : c.rust, [2.35, y, side * 3.38], [0, side * -0.3, -0.3])])),
     box(1.6, 0.9, 1.1, c.wreckSteelDark, [0.3, 0.4, -4.4], [0.2, 0.4, 0.3]), box(0.16, 0.16, 3.4, c.iron, [0.4, 0.5, 4.6], [0.1, 0.9, 0]),
