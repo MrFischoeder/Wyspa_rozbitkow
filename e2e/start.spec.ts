@@ -2724,7 +2724,7 @@ test("wyrzucanie: ze stosu wybiera się, ile sztuk zostawić na ziemi", async ({
 });
 
 test("pełny plecak: zrobiona siekiera leży przed graczem i da się ją podnieść", async ({ page }, info) => {
-  const errors = collectErrors(page), junk = Array.from({ length: 9 }, (_, i) => ({ id: i ? ("engine" as const) : ("knife" as const), quantity: 1 }));
+  const errors = collectErrors(page), junk = Array.from({ length: 24 }, (_, i) => ({ id: i ? ("engine" as const) : ("knife" as const), quantity: i ? 20 : 1 }));
   await resume(page, { inventory: [{ id: "stick", quantity: 9 }, { id: "stone", quantity: 9 }, { id: "twine", quantity: 9 }, ...junk] });
   await book(page);
   await page.getByRole("button", { name: "Zrób: Siekiera" }).click();
