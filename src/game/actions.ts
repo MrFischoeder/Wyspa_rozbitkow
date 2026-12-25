@@ -29,7 +29,7 @@ import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { isCoastal, hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { oldAmong, portions, takeFrom, waterAlong, put, addItem, atStation, spills, waterRoom, girdersNearby, isNear, bagRoom, burnLight, canHold, holdable, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
+import { apartIn, pieceOf, oldAmong, portions, takeFrom, waterAlong, put, addItem, atStation, spills, waterRoom, girdersNearby, isNear, bagRoom, burnLight, canHold, holdable, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number, running = false): TurnResult {
@@ -49,13 +49,19 @@ export function wait(state: GameState, minutes: number, working = false): TurnRe
 }
 
 /** Bierze rzecz do właściwej ręki: broń do prawej, a światło i tarczę do lewej. Null opróżnia podaną rękę. Pochodnia sama zapala się w ciemności. */
-export function hold(state: GameState, itemId: ItemId | null, side: Side = itemId ? sideOf(itemId) : "right"): TurnResult {
+export function hold(state: GameState, itemId: ItemId | null, side: Side = itemId ? sideOf(itemId) : "right", apart?: number): TurnResult {
   // W wodzie da się sięgnąć tylko po broń, która tam działa.
   return takeTurn(state, { underwater: itemId !== null && shooters[itemId]?.water === true }, (turn) => {
     if (itemId && !holdable(itemId)) return "cantHold";
     if (itemId && state.carrying) return "handsFull";
     if (itemId && !canHold(state, itemId)) return "missingItem";
     if (itemId && !fits(itemId, side)) return "wrongHand";
+    if (itemId) {
+      // Z kilku takich samych rzeczy do ręki idzie ta, którą gracz wskazał.
+      const piece = apartIn(turn.state.inventory, itemId, apart);
+      for (const slot of turn.state.inventory) if (slot.id === itemId) delete slot.held;
+      if (piece) piece.held = true;
+    }
     if (!setHand(turn.state, side, itemId)) return "inventoryFull";
     turn.events.push({ type: "held", itemId, side });
     burnLight(turn, 0);
@@ -284,11 +290,11 @@ export function stepOn(state: GameState, hazard: Thing<HazardKind>): TurnResult 
 }
 
 /** Zjada lub wypija jedną sztukę. */
-export function consume(state: GameState, itemId: ItemId): TurnResult {
+export function consume(state: GameState, itemId: ItemId, apart?: number): TurnResult {
   return takeTurn(state, {}, (turn) => {
     const { restores } = items[itemId];
     if (!restores) return "notFood";
-    if (!removeItem(turn, itemId, 1)) return "missingItem";
+    if (!removeItem(turn, itemId, 1, apartIn(turn.state.inventory, itemId, apart))) return "missingItem";
     changeStat(turn, "hunger", restores.hunger ?? 0);
     changeStat(turn, "thirst", restores.thirst ?? 0);
     changeStat(turn, "health", restores.health ?? 0);
@@ -303,14 +309,15 @@ export function consume(state: GameState, itemId: ItemId): TurnResult {
 }
 
 /** Wyrzuca na ziemię tyle sztuk, ile chce gracz (bez `amount` wszystkie), a z narzędzi zawsze jedno. Miejsce podaje świat, a bez niego rzecz ląduje pod nogami. W wodzie opada na dno i tam leży, a przepada tylko wtedy, gdy świat nie zna dna. */
-export function drop(state: GameState, itemId: ItemId, at?: { x: number; y: number; z: number }, amount = Infinity, wet = false): TurnResult {
+export function drop(state: GameState, itemId: ItemId, at?: { x: number; y: number; z: number }, amount = Infinity, wet = false, which: { apart?: number; index?: number } = {}): TurnResult {
   return takeTurn(state, { underwater: true }, (turn) => {
-    const quantity = items[itemId].stack > 1 ? Math.min(countItem(state, itemId), Math.max(1, Math.floor(amount))) : 1;
+    const { inventory } = turn.state, only = apartIn(inventory, itemId, which.apart) ?? (which.index !== undefined && inventory[which.index]?.id === itemId ? inventory[which.index] : undefined);
+    const quantity = items[itemId].stack > 1 ? Math.min(only ? only.quantity : countItem(state, itemId), Math.max(1, Math.floor(amount))) : 1;
     if (countItem(state, itemId) > 0 && !keepsBackpack(state, itemId)) return "backpackInUse";
-    if (itemId === "airTank") sortTanks(turn.state.inventory, "empty");
-    const wear = turn.state.inventory.find(({ id }) => id === itemId)?.wear, old = oldAmong(state.inventory, itemId, quantity);
+    if (itemId === "airTank" && !only) sortTanks(inventory, "empty");
+    const wear = (only ?? (itemId === "airTank" ? inventory.find(({ id }) => id === itemId) : pieceOf(inventory, itemId, false)))?.wear, old = oldAmong(only ? [only] : inventory, itemId, quantity);
     const filled = waterAlong(turn.state.inventory, itemId, quantity, wet), some = portions(filled) > 0;
-    if (quantity === 0 || !removeItem(turn, itemId, quantity)) return "missingItem";
+    if (quantity === 0 || !removeItem(turn, itemId, quantity, only ?? (items[itemId].stack === 1 && itemId !== "airTank" ? pieceOf(inventory, itemId, false) : undefined))) return "missingItem";
     // Woda bez naczynia się wylewa, a naczynie kładzie się razem z nią.
     if (waters.includes(itemId)) return void turn.events.push({ type: "itemDropped", itemId, quantity, poured: true });
     const lost = !at && (state.sailing !== null || state.swimming || state.dive !== null || !state.position);

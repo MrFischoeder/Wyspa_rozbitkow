@@ -12,7 +12,7 @@ import type { Block, Walker } from "./walker";
 import type { ItemId } from "../game/data/items";
 import type { AnimalId } from "../game/data/animals";
 import { type ItemKind, worldId } from "./fieldItems";
-import type { Dropped, GameState, HousePlan, Place, Position, Raft, RaftPlan, Store } from "../game/state";
+import type { Building, Dropped, GameState, HousePlan, Place, Position, Raft, RaftPlan, Store } from "../game/state";
 import { doorColor, standHouse, wholeHouse, type HouseMesh } from "./houseMesh";
 import { createDoorView } from "./doorView";
 import { gateLeaves } from "./fences";
@@ -110,6 +110,8 @@ export interface FieldView {
   setFocus(box: (Place & { kind: StoreKind; y: number; open: boolean }) | null): void;
   /** Rozświetla część wraku, którą gracz może teraz zdjąć. */
   setGlow(item: FieldItem | null): void;
+  /** Podświetla budowlę, którą gracz złoży przyciskiem. Null gasi. */
+  setFolding(building: Building | null): void;
   /** Przezroczysty podgląd domu na ziemi: zielony, gdy można go tu postawić. Null go chowa. */
   /** Rzecz, którą gracz właśnie pcha: osobna siatka zamiast tej w obozie. Null ją odkłada, a obóz trzeba potem pokazać od nowa. */
   /** Widok z góry do rysowania po ziemi. `center` to miejsce pod kamerą, a null wraca za plecy postaci. */
@@ -360,6 +362,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   scene.add(marker);
   const haloMaterial = new MeshBasicMaterial({ color: palette.marker, side: BackSide });
   const glowMaterial = new MeshBasicMaterial({ color: palette.marker, transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  /** Złożenie zabiera całą rzecz, więc świeci ona mocniej, na złoto, żeby nie zlewała się z jasnym drewnem. */
+  const foldMaterial = glowMaterial.clone();
+  foldMaterial.color.set("#ffb41f");
   let halo: Mesh | null = null, focused = "";
   const fishing = createFishingLine();
   scene.add(fishing.object);
@@ -1143,6 +1148,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       } else gazing = null;
       loose.object.visible = crates.object.visible = field.place === "land";
       if (crates.object.visible) crates.update(player, camera.position);
+      if (halo?.material === foldMaterial) foldMaterial.opacity = reducedMotion() ? 0.6 : 0.55 + Math.sin(now * 0.005) * 0.2;
       if (halo?.material === glowMaterial) glowMaterial.opacity = reducedMotion() ? 0.35 : 0.32 + Math.sin(now * 0.005) * 0.16;
       rain.update(field.place !== "land" || below || roofed || reducedMotion() ? 0 : air.rain, air.wind, camera.position, now);
       fire.object.visible = open;
@@ -1223,7 +1229,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     toWorld: (x, y) => ({ x: x * Math.cos(yaw) + y * Math.sin(yaw), z: -x * Math.sin(yaw) + y * Math.cos(yaw) }),
     setFocus(box) {
       const next = box ? `${box.kind}|${box.open}|${box.x}|${box.y}|${box.z}|${box.turn}` : "";
-      if (next === focused || (!box && focused.startsWith("glow"))) return;
+      if (next === focused || (!box && /^(glow|fold)/.test(focused))) return;
       focused = next;
       if (halo) { scene.remove(halo); halo.geometry.dispose(); halo = null; }
       if (!box) return;
@@ -1247,6 +1253,17 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       halo = new Mesh(itemModels[item.kind]()[0]!.near, glowMaterial);
       halo.position.set(item.x, item.y - (ofCrate.has(item.kind) ? 0 : 0.05), item.z);
       halo.rotation.y = item.turn;
+      scene.add(halo);
+    },
+    setFolding(building) {
+      const next = building ? `fold${building.id}|${building.x}|${building.z}` : "";
+      if (next === focused || (!building && !focused.startsWith("fold"))) return;
+      focused = next;
+      if (halo) { scene.remove(halo); halo.geometry.dispose(); halo = null; }
+      if (!building) return;
+      halo = new Mesh(buildingModels[building.id](), foldMaterial);
+      halo.position.set(building.x, building.id === "pier" ? PIER.deck : building.id === "cage" ? -SUNK : Math.max(0, field.heightAt(building.x, building.z)), building.z);
+      halo.rotation.y = building.turn;
       scene.add(halo);
     },
     setTarget(item) {

@@ -1,3 +1,4 @@
+import { joinPile, splitPile } from "../game/storage";
 import type { ItemId } from "../game/data/items";
 import { consume, craft, drink, drop, enterZone, gather, hold, stepOn, wait, walk } from "../game/actions";
 import { nextCastaway } from "../game/castaway";
@@ -189,12 +190,14 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       }
       case "feed": return instant(one, feedHearth(now(), wish.index, wish.log));
       case "roast": return startRoast(one, wish.item);
-      case "eat": return instant(one, consume(now(), wish.item));
-      case "hold": { const side = wish.side ?? sideOf(wish.item), was = side === "left" ? one.own.offhand : one.own.hand; return instant(one, hold(now(), was === wish.item ? null : wish.item, side)); }
+      case "eat": return instant(one, consume(now(), wish.item, wish.apart));
+      case "hold": { const side = wish.side ?? sideOf(wish.item), was = side === "left" ? one.own.offhand : one.own.hand; return instant(one, hold(now(), was === wish.item && wish.apart === undefined ? null : wish.item, side, wish.apart)); }
       case "drop": {
         const { x, z } = here();
-        return instant(one, drop(now(), wish.item, { x, y: isle.walker.footing(here()), z }, wish.amount, wish.wet));
+        return instant(one, drop(now(), wish.item, { x, y: isle.walker.footing(here()), z }, wish.amount, wish.wet, { apart: wish.apart }));
       }
+      case "split": return instant(one, splitPile(now(), wish.item, 1, { each: wish.each === true }));
+      case "unite": return instant(one, joinPile(now(), wish.item, wish.apart));
       case "crack": return isle.walker.rockAt(here()) ? instant(one, crackShell(now())) : undefined;
       case "pick": {
         const index = laidNear(now(), isle.walker.footing(here()));

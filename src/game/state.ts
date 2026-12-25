@@ -29,6 +29,10 @@ export interface InventorySlot {
   wear?: number;
   /** Ile sztuk świeżego jedzenia przetrwało już jedną noc. Te zepsują się o następnym świcie. */
   old?: number;
+  /** Osobne okienko, które gracz sam wydzielił, z numerem na tej liście. Nic się do niego nie dokłada. */
+  apart?: number;
+  /** Tę sztukę z kilku takich samych gracz ma w ręce. Liczy się tylko, dopóki rzecz jest trzymana. */
+  held?: true;
 }
 
 export interface Position {

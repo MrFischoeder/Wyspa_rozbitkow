@@ -103,7 +103,7 @@ test("rąbanie, jedzenie i sen", async ({ page }, info) => {
   // Palma, przy której nic innego nie leży bliżej.
   const walker = createWalker(field, lying);
   const palm = items.find((o) => o.kind === "palm" && field.shoreAt(o.x, o.z) < 60 && walker.nearest({ x: o.x, z: o.z + 1.6 })?.id === o.id)!;
-  await resume(page, { health: 97, position: { x: palm.x, z: palm.z + 1.6 }, inventory: [{ id: "coconut", quantity: 2 }, { id: "wood", quantity: 3 }, { id: "axe", quantity: 1 }] });
+  await resume(page, { health: 97, position: { x: palm.x, z: palm.z + 1.6 }, hand: "axe", inventory: [{ id: "coconut", quantity: 2 }, { id: "wood", quantity: 3 }, { id: "axe", quantity: 1 }] });
   await carries(page, "wood", 3);
   await expect(page.locator("#action")).toContainText("Rąb");
   // Praca trwa kilka sekund i nie przesuwa zegara. Płynie on swoim tempem, trochę ponad minutę na sekundę.
@@ -268,7 +268,7 @@ test("noc jest grywalna: zmrok, pochodnia, chodzenie i sen", async ({ page }, in
 
 test("bez staminy trzeba odpocząć przed ciężką pracą", async ({ page }) => {
   const tree = createWalker(field, lying), palm = items.find((o) => o.kind === "palm" && tree.nearest({ x: o.x, z: o.z + 1.6 })?.id === o.id)!;
-  await resume(page, { position: { x: palm.x, z: palm.z + 1.6 }, stamina: 0, inventory: [{ id: "axe", quantity: 1 }] });
+  await resume(page, { position: { x: palm.x, z: palm.z + 1.6 }, stamina: 0, hand: "axe", inventory: [{ id: "axe", quantity: 1 }] });
   await expect(page.locator("#stamina")).toHaveClass("low");
   await page.locator("#action").click();
   await expect(page.locator("#log")).toContainText("Brak tchu");
@@ -1812,7 +1812,7 @@ test("pierwsze narzędzie powstaje z tego, co leży na ziemi", async ({ page }, 
   await expect(action).toContainText("potrzebna siekiera");
   await action.click();
   await expect(log).toContainText("Potrzebna jest siekiera");
-  await resume(page, { position: { x: tree.x, z: tree.z + 1.9 }, inventory: [{ id: "wood", quantity: 6 }, { id: "fiber", quantity: 7 }, { id: "axe", quantity: 1, wear: 55 }] });
+  await resume(page, { position: { x: tree.x, z: tree.z + 1.9 }, hand: "axe", inventory: [{ id: "wood", quantity: 6 }, { id: "fiber", quantity: 7 }, { id: "axe", quantity: 1, wear: 55 }] });
   await book(page);
   await page.getByRole("button", { name: "Materiały" }).click();
   for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
@@ -2531,7 +2531,7 @@ test("widok z oczu w domu i przy rąbaniu drzewa", async ({ page }, info) => {
   await page.waitForTimeout(600);
   await page.screenshot({ path: `test-results/oczy-dom-${info.project.name}.png` });
   const tree = items.find((o) => o.kind === "palm" && items.every((other) => other === o || Math.hypot(other.x - o.x, other.z - o.z) > 4))!;
-  await resume(page, { position: { x: tree.x + 1.5, z: tree.z }, inventory: [{ id: "axe", quantity: 1 }] });
+  await resume(page, { position: { x: tree.x + 1.5, z: tree.z }, hand: "axe", inventory: [{ id: "axe", quantity: 1 }] });
   await page.locator("#action").click();
   await expect(page.locator("#work")).toBeVisible();
   await page.waitForTimeout(1500);
@@ -2723,6 +2723,40 @@ test("plan podziemi rysuje się w drodze, prowadzi do wyjścia i otwiera się z 
   await key("cave-back").click();
   await key("cave-0").click();
   await expect(plan).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("rozdzielanie stosów: osobne okienka, zniszczony nóż do ręki i powrót na wspólny stos", async ({ page }, info) => {
+  page.setDefaultTimeout(15_000);
+  const errors = collectErrors(page), key = (name: string) => page.locator(`#panel [data-key="${name}"]`), own = page.locator('#panel [data-key^="pick-stone-own"]');
+  await resume(page, { inventory: [{ id: "stone", quantity: 5 }, { id: "knife", quantity: 1, wear: 10 }, { id: "knife", quantity: 1, wear: 80 }, { id: "knife", quantity: 1 }], hand: null, buildings: [] });
+  await page.locator("#bag-open").click();
+  await key("pick-stone").click();
+  await key("part").click();
+  await key("part-more").click();
+  await key("part-go").click();
+  await expect(own).toHaveCount(1);
+  await expect(own).toContainText("2");
+  // Po rozdzieleniu karta znika, żeby nie zasłaniała nowych okienek.
+  await expect(page.locator("#panel .picked")).toHaveCount(0);
+  await key("pick-stone").click();
+  await key("part").click();
+  await key("part-each").click();
+  await expect(own).toHaveCount(4);
+  await own.filter({ hasText: "2" }).click();
+  await key("part-join").click();
+  await expect(key("pick-stone")).toContainText("2");
+  // Każdy nóż ma swój stan, a do ręki trafia wskazany.
+  await key("pick-knife").click();
+  await page.locator("#panel .picked").getByRole("button", { name: "Rozdziel: każda osobno" }).click();
+  const knives = page.locator('#panel [data-key^="pick-knife-own"]');
+  await expect(knives).toHaveCount(3);
+  await page.screenshot({ path: `test-results/stosy-${info.project.name}.png` });
+  await knives.filter({ hasText: "stan 20" }).click();
+  await key("grip-knife").click();
+  await expect(knives).toHaveCount(2);
+  await expect(knives.filter({ hasText: "stan 20" })).toHaveCount(0);
+  for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
   expect(errors).toEqual([]);
 });
 
@@ -3110,8 +3144,31 @@ test("łopata w ręce: dołek na wodę, pogłębianie i picie", async ({ page },
 test("stojak na skóry składa się, przenosi cieniem i rozstawia w nowym miejscu", async ({ page }, info) => {
   const errors = collectErrors(page), action = page.locator("#action"), land = createLand(7), walker = createWalker(land, scatterField(land, 1)), { x: cx, z: cz } = zoneCenter(1);
   const spot = Array.from({ length: 1600 }, (_, i) => ({ x: cx + (i % 40) * 5 - 100, z: cz + Math.floor(i / 40) * 5 - 100 })).find((p) => land.shoreAt(p.x, p.z) > 45 && walker.arrival(p).x === p.x && !walker.nearest(p) && [0, 1, 2, 3].every((i) => walker.spotProblem({ x: p.x + Math.sin(i * 1.57) * 2.3, z: p.z + Math.cos(i * 1.57) * 2.3 }, 0.9) === null))!;
-  await resume(page, { zone: 1, position: spot, buildings: [{ id: "rack", zone: 1, x: spot.x, z: spot.z - 2, turn: 0, hides: { count: 2, dried: 0 } }] });
+  await resume(page, { zone: 1, position: spot, inventory: [{ id: "hammer", quantity: 1 }], buildings: [{ id: "rack", zone: 1, x: spot.x, z: spot.z - 2, turn: 0, hides: { count: 2, dried: 0 } }, { id: "spikes", zone: 1, x: spot.x + 2.4, z: spot.z, turn: 0 }] });
+  // Bez młotka w ręce nie ma czym składać, więc nie ma też przycisku.
+  await page.waitForTimeout(800);
+  await expect(page.locator("#fold")).toBeHidden();
+  await page.locator("#bag-open").click();
+  await page.locator('#panel [data-key="pick-hammer"]').click();
+  await page.locator('#panel [data-key="palm-right"]').click();
+  await page.locator("#panel-close").click();
   const rack = () => page.evaluate((key) => (JSON.parse(localStorage.getItem(key)!).state as GameState).buildings[0]!, SAVE_KEY);
+  // Z dwóch rzeczy obok przycisk składa tę, na którą patrzy gracz, i ona świeci.
+  const { width, height } = page.viewportSize()!, facing = (name: string) => expect(async () => {
+    if (!(await page.locator("#fold").textContent())?.includes(name)) {
+      await page.mouse.move(width * 0.5, height * 0.4);
+      await page.mouse.down();
+      await page.mouse.move(width * 0.5 + 70, height * 0.4, { steps: 4 });
+      await page.mouse.up();
+    }
+    await expect(page.locator("#fold")).toContainText(name, { timeout: 700 });
+  }).toPass({ timeout: 45_000 });
+  await facing("Złóż: zaostrzone pale");
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `test-results/swieca-pale-${info.project.name}.png` });
+  await facing("Złóż: stojak na skóry");
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `test-results/swieci-${info.project.name}.png` });
   await page.locator("#fold").click();
   await expect(action).toContainText("Rozstaw tu", { timeout: 45_000 });
   await expect(page.locator("#fold")).toBeHidden();

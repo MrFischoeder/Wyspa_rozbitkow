@@ -5,7 +5,7 @@ import { shooters } from "./data/ranged";
 import { edged, mends, metalMend, UPKEEP } from "./data/upkeep";
 import { needsList, type Needs } from "./parts";
 import type { GameState, InventorySlot } from "./state";
-import { atStation, countOwned, spend, takeTurn, type Rejection, type TurnResult } from "./turn";
+import { atStation, countOwned, pieceOf, spend, takeTurn, type Rejection, type TurnResult } from "./turn";
 
 // Stan narzędzi i broni: ile jeszcze wytrzymają, jak mocno biją i jak o nie dbać. Samo zużycie liczy `useTool` w `effects.ts`.
 
@@ -14,12 +14,12 @@ export const wearsOut = (id: ItemId) => items[id].wear !== undefined || shooters
 export { bite, conditionOf };
 const best = (slot: InventorySlot) => ((slot.wear ?? 0) < 0 ? UPKEEP.metal : UPKEEP.full);
 
-/** Trzymana rzecz, która się zużywa. Z kilku takich samych używa się najbardziej zniszczonej. */
+/** Trzymana rzecz, która się zużywa. Z kilku takich samych używa się tej, którą gracz wziął z osobnego okienka, a bez niej najbardziej zniszczonej. */
 export function heldTool(state: GameState): { id: ItemId; condition: number } | null {
   const { hand } = state;
   if (!hand || !wearsOut(hand)) return null;
-  const slots = state.inventory.filter(({ id }) => id === hand);
-  return slots.length ? { id: hand, condition: Math.min(...slots.map(conditionOf)) } : null;
+  const slot = pieceOf(state.inventory, hand, true);
+  return slot ? { id: hand, condition: conditionOf(slot) } : null;
 }
 
 /** Dlaczego tej rzeczy nie da się teraz naostrzyć. */

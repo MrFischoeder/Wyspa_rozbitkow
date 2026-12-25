@@ -1,16 +1,18 @@
 import type { BuildingId } from "./data/recipes";
 import { recipes } from "./data/recipes";
 import { isTribal } from "./data/tribe";
-import { burns } from "./effects";
+import { burns, holdsHammer } from "./effects";
 import type { Building, GameState, Place } from "./state";
 import { takeTurn, type TurnResult } from "./turn";
 
 // Przenoszenie postawionych rzeczy: składa się je, wybiera cieniem nowe miejsce i rozstawia.
 // Dopóki rzecz nie stanie na nowo, w stanie gry jest na dawnym miejscu, więc zapis nigdy jej nie gubi.
 
-/** Tego nie da się złożyć: dziury w ziemi, murowane piece, wieże, mur i pomost. */
-const rooted: ReadonlySet<BuildingId> = new Set(["pier", "waterHole", "dugWell", "well", "pit", "bed", "kiln", "oven", "kitchen", "forge", "refinery", "tower", "watchtower", "palisade", "gate", "spikes"]);
+/** Tego nie da się złożyć: dziury w ziemi, murowane piece, wieże i pomost. */
+const rooted: ReadonlySet<BuildingId> = new Set(["pier", "waterHole", "dugWell", "well", "pit", "bed", "kiln", "oven", "kitchen", "forge", "refinery", "tower", "watchtower"]);
 export const canFold = (id: BuildingId) => !rooted.has(id);
+/** Wszystko składa się i rozbiera tylko z młotkiem w ręce. Bez niego nie ma nawet przycisku. */
+export const canFoldNow = (state: Pick<GameState, "hand">, id: BuildingId) => canFold(id) && holdsHammer(state);
 /** Złożenie i rozstawienie to razem mniej pracy niż budowa od nowa. */
 export const foldWork = (id: BuildingId) => Math.max(8, Math.round(recipes[id].work / 3));
 
@@ -23,7 +25,7 @@ const refusal = (state: GameState, index: number) => {
 /** Składa rzecz. Samo miejsce zmienia dopiero `setUp`. */
 export function foldUp(state: GameState, index: number): TurnResult {
   const thing = one(state, index);
-  return takeTurn(state, { work: thing ? foldWork(thing.id) : 0, effort: "light" }, (turn) => refusal(state, index) ?? void turn.events.push({ type: "buildingFolded", buildingId: thing!.id }));
+  return takeTurn(state, { work: thing ? foldWork(thing.id) : 0, effort: "light" }, (turn) => refusal(state, index) ?? (canFoldNow(state, thing!.id) ? null : "missingTools" as const) ?? void turn.events.push({ type: "buildingFolded", buildingId: thing!.id }));
 }
 /** Rozstawia złożoną rzecz w nowym miejscu razem z tym, co w niej było: wodą, skórami albo przynętą. */
 export function setUp(state: GameState, index: number, spot: Omit<Place, "zone">): TurnResult {

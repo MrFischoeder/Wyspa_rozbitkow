@@ -207,6 +207,8 @@ export const atStation = (state: GameState, id: BuildingId): boolean => hasNearb
 export const isHearth = (id: BuildingId): boolean => id === "campfire" || (better.campfire?.includes(id) ?? false);
 /** Ognisko, trójnóg albo kuchnia, w których naprawdę się pali. */
 export const burns = ({ id, cold }: { id: BuildingId; cold?: true }): boolean => isHearth(id) && !cold;
+/** Młotek w ręce: tylko z nim coś się składa albo rozbiera. */
+export const holdsHammer = ({ hand }: Pick<GameState, "hand">): boolean => hand === "hammer";
 /** Jednorazowe zastępstwa: ostrze z muszli za nóż i zestaw do szycia za igłę. */
 export const makeshift: Partial<Record<ItemId, ItemId>> = { knife: "shellBlade", needle: "sewingKit" };
 /** Czy jest czym pracować. Przy trójnogu i w kuchni garnek wisi już nad ogniem. */
@@ -316,8 +318,20 @@ export const pileSize = (id: ItemId) => (items[id].heavy || items[id].carry ? it
 export const slotsUsed = (list: readonly InventorySlot[]) => {
   // Woda stoi w naczyniach, więc sama nie zajmuje miejsca. Zajmuje je tylko ta, na którą naczyń nie starcza (stary zapis).
   const spare = looseWater(list);
-  return [...new Set(list.map(({ id }) => id))].reduce((sum, id) => sum + Math.ceil((waters.includes(id) ? spare[id as Water] ?? 0 : countIn(list, id)) / pileSize(id)), 0);
+  return [...new Set(list.map(({ id }) => id))].reduce((sum, id) => sum + Math.ceil((waters.includes(id) ? spare[id as Water] ?? 0 : countCommon(list, id)) / pileSize(id)), 0) + list.reduce((sum, { id, quantity, apart }) => sum + (apart === undefined ? 0 : Math.ceil(quantity / pileSize(id))), 0);
 };
+/** Ile sztuk leży we wspólnym stosie, bez tych, które gracz trzyma w osobnych okienkach. */
+export const countCommon = (list: readonly InventorySlot[], id: ItemId) => list.reduce((sum, slot) => (slot.id === id && slot.apart === undefined ? sum + slot.quantity : sum), 0);
+/** Osobne okienko o tym numerze. Bez numeru chodzi o wspólny stos. */
+export const apartIn = <T extends InventorySlot>(list: readonly T[], id: ItemId, apart?: number): T | undefined => (apart === undefined ? undefined : list.find((slot) => slot.id === id && slot.apart === apart));
+export const nextApart = (list: readonly InventorySlot[]) => list.reduce((most, { apart = 0 }) => Math.max(most, apart), 0) + 1;
+/** Kolejność, w jakiej ubywa sztuk: najpierw wspólny stos, a osobne okienka na końcu. */
+const inOrder = (list: readonly InventorySlot[], id: ItemId) => { const all = list.filter((slot) => slot.id === id); return [...all.filter(({ apart }) => apart === undefined), ...all.filter(({ apart }) => apart !== undefined)]; };
+/** Sztuka, której się używa: ta z ręki, a bez wskazanej najbardziej zniszczona ze wspólnego stosu. */
+export function pieceOf(list: readonly InventorySlot[], id: ItemId, inHand: boolean): InventorySlot | undefined {
+  const all = inOrder(list, id), common = all.filter(({ apart }) => apart === undefined);
+  return (inHand ? all.find(({ held }) => held) : undefined) ?? (items[id].stack > 1 ? all[0] : (common.length ? common : all).reduce<InventorySlot | undefined>((worst, slot) => (!worst || (slot.wear ?? 0) > (worst.wear ?? 0) ? slot : worst), undefined));
+}
 /** Ile czego jest w naczyniach albo poza nimi. */
 export type Water = "water" | "rawWater";
 export type Filling = Partial<Record<Water, number>>;
@@ -340,7 +354,7 @@ export function waterIn(list: readonly InventorySlot[], id: ItemId, count: numbe
 }
 /** Ile jeszcze sztuk zmieści się na liście, która ma podaną liczbę miejsc. */
 export function roomIn(list: readonly InventorySlot[], slots: number, id: ItemId): number {
-  const stack = pileSize(id), had = countIn(list, id);
+  const stack = pileSize(id), had = countCommon(list, id);
   return Math.max(0, slots - slotsUsed(list)) * stack + Math.ceil(had / stack) * stack - had;
 }
 /** Największy plecak na liście, czyli ten, który gracz nosi. Reszta to zwykły bagaż. */
@@ -354,7 +368,7 @@ export function packed(state: GameState, list: readonly InventorySlot[] = state.
     if (!id) continue;
     // Naczynie w ręce trzyma swoją wodę.
     const along = vessels[id] ? waterIn(left, id, 1) : {};
-    takeFrom(left, id, 1);
+    takeFrom(left, id, 1, pieceOf(left, id, true));
     for (const kind of ["water", "rawWater"] as const) takeFrom(left, kind, along[kind] ?? 0);
   }
   return left;
@@ -381,24 +395,23 @@ export function keepsBackpack(state: GameState, id: ItemId): boolean {
 
 /** Dokłada rzeczy do listy bez sprawdzania miejsca. Narzędzia leżą osobno. */
 export function put(list: InventorySlot[], id: ItemId, quantity: number, old = 0): void {
-  const slot = items[id].stack > 1 && list.find((one) => one.id === id);
+  const slot = items[id].stack > 1 && list.find((one) => one.id === id && one.apart === undefined);
   if (slot) { slot.quantity += quantity; if (old) slot.old = (slot.old ?? 0) + old; }
   else if (items[id].stack > 1) list.push({ id, quantity, ...(old > 0 && { old }) });
   else for (let i = 0; i < quantity; i++) list.push({ id, quantity: 1 });
 }
 /** Ile z podanej liczby sztuk będzie wczorajszych. Najpierw zawsze schodzą starsze. */
 export const oldAmong = (list: readonly InventorySlot[], id: ItemId, quantity: number) => Math.min(quantity, list.reduce((sum, slot) => sum + (slot.id === id ? slot.old ?? 0 : 0), 0));
-/** Zabiera z listy najwyżej tyle sztuk i zwraca, ile zabrano. */
-export function takeFrom(list: InventorySlot[], id: ItemId, quantity: number): number {
+/** Zabiera z listy najwyżej tyle sztuk i zwraca, ile zabrano. Ze wskazanego miejsca (`only`) albo ze wszystkich, a osobne okienka na końcu. */
+export function takeFrom(list: InventorySlot[], id: ItemId, quantity: number, only?: InventorySlot): number {
   let left = quantity;
-  for (let i = 0; i < list.length && left > 0; i++) {
-    const slot = list[i]!;
-    if (slot.id !== id) continue;
+  for (const slot of only ? [only] : inOrder(list, id)) {
+    if (left <= 0) break;
     const taken = Math.min(left, slot.quantity);
     slot.quantity -= taken;
     if (slot.old !== undefined && (slot.old -= taken) <= 0) delete slot.old;
     left -= taken;
-    if (slot.quantity === 0) list.splice(i--, 1);
+    if (slot.quantity === 0) list.splice(list.indexOf(slot), 1);
   }
   return quantity - left;
 }
@@ -482,22 +495,25 @@ export function stow({ state }: TurnResult, id: ItemId, quantity: number): numbe
 }
 
 /** Zabiera przedmioty, które gracz ma przy sobie. Zwraca false i nic nie zmienia, gdy jest ich za mało. */
-export function removeItem({ state }: TurnResult, id: ItemId, quantity: number): boolean {
-  if (countItem(state, id) < quantity) return false;
-  takeFrom(state.inventory, id, quantity);
+export function removeItem({ state }: TurnResult, id: ItemId, quantity: number, only?: InventorySlot): boolean {
+  if ((only ? only.quantity : countItem(state, id)) < quantity) return false;
+  takeFrom(state.inventory, id, quantity, only);
   return true;
 }
 /** Przekłada rzeczy z listy na listę. Narzędzia zachowują swoje zużycie, a jedzenie wiek. */
-export function transfer(from: InventorySlot[], to: InventorySlot[], id: ItemId, quantity: number): void {
-  if (items[id].stack > 1) { const old = oldAmong(from, id, quantity); return put(to, id, takeFrom(from, id, quantity), old); }
+export function transfer(from: InventorySlot[], to: InventorySlot[], id: ItemId, quantity: number, only?: InventorySlot, keepApart = false): void {
+  // Całe osobne okienko przechodzi jako osobne, jeśli jest na nie miejsce.
+  if (only && keepApart && quantity >= only.quantity) { const { held: _held, ...slot } = only; from.splice(from.indexOf(only), 1); to.push({ ...slot, apart: nextApart(to) }); return; }
+  if (items[id].stack > 1) { const old = oldAmong(only ? [only] : from, id, quantity); return put(to, id, takeFrom(from, id, quantity, only), old); }
   for (let left = quantity; left > 0; left--) {
-    const at = from.findIndex((slot) => slot.id === id);
+    const slot = only ?? inOrder(from, id)[0], at = slot ? from.indexOf(slot) : -1;
     if (at < 0) return;
-    to.push(...from.splice(at, 1));
+    const { apart: _apart, held: _held, ...moved } = from.splice(at, 1)[0]!;
+    to.push(moved);
   }
 }
 
-/** Zużywa najbardziej zniszczone narzędzie tego rodzaju, najpierw to przy graczu. Zwraca false, gdy żadnego nie ma w zasięgu. */
+/** Zużywa narzędzie tego rodzaju: to z ręki, a bez niego najbardziej zniszczone, najpierw przy graczu. Zwraca false, gdy żadnego nie ma w zasięgu. */
 export function useTool(turn: TurnResult, id: ItemId, points: number): boolean {
   const { state, events } = turn;
   // Ostrze z muszli zastępuje nóż, a zestaw do szycia igłę tylko raz.
@@ -505,7 +521,7 @@ export function useTool(turn: TurnResult, id: ItemId, points: number): boolean {
   if (other && countOwned(state, id) === 0 && spend(turn, other, 1)) return events.push({ type: "toolBroke", itemId: other }), true;
   const list = [state.inventory, ...containersNearby(state).map((box) => box.items)].find((one) => countIn(one, id) > 0);
   if (!list) return false;
-  const slot = list.filter((one) => one.id === id).reduce((a, b) => ((b.wear ?? 0) > (a.wear ?? 0) ? b : a)), before = slot.wear ?? 0;
+  const slot = pieceOf(list, id, list === state.inventory && (state.hand === id || state.offhand === id))!, before = slot.wear ?? 0;
   if (points <= 0) return true;
   slot.wear = before + points;
   if (slot.wear >= 100) {

@@ -40,13 +40,15 @@ export type Wish =
   | { t: "place"; index: number; x: number; z: number; turn: number }
   | { t: "light"; index: number }
   | { t: "feed"; index: number; log: Log }
-  | { t: "eat"; item: ItemId }
+  | { t: "eat"; item: ItemId; apart?: number }
   /** Kuca przy ognisku i piecze, a potem zdejmuje z ognia. */
   | { t: "roast"; item: ItemId }
   | { t: "lift" }
   /** Bierze rzecz do ręki, a tę, którą już w niej trzyma, chowa. */
-  | { t: "hold"; item: ItemId; side?: "left" | "right" }
-  | { t: "drop"; item: ItemId; amount: number; /** Naczynia razem z wodą. */ wet?: boolean }
+  | { t: "hold"; item: ItemId; side?: "left" | "right"; /** Osobne okienko w plecaku. */ apart?: number }
+  | { t: "split"; item: ItemId; /** Cały stos na pojedyncze sztuki. */ each?: boolean }
+  | { t: "unite"; item: ItemId; apart: number }
+  | { t: "drop"; item: ItemId; amount: number; /** Naczynia razem z wodą. */ wet?: boolean; apart?: number }
   | { t: "pick"; index: number }
   /** Rozbija trzymaną muszlę o skałę. */
   | { t: "crack" }
@@ -84,8 +86,12 @@ export function readWish(text: string): ToServer | null {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return null; }
   if (typeof raw !== "object" || raw === null) return null;
-  const { t, x, z, id, index, recipe, turn, log, item, set, amount, code, look, key, age, save, side, wet } = raw as Record<string, unknown>;
+  const { t, x, z, id, index, recipe, turn, log, item, set, amount, code, look, key, age, save, side, wet, apart, each } = raw as Record<string, unknown>;
+  if (apart !== undefined && !isIndex(apart)) return null;
+  const own = apart !== undefined ? { apart } : {};
   switch (t) {
+    case "split": return isKeyOf(items, item) ? { t, item, ...(each === true && { each }) } : null;
+    case "unite": return isKeyOf(items, item) && isIndex(apart) ? { t, item, apart } : null;
     case "join": return isLook(look) && (code === null || (typeof code === "string" && code.length <= 12)) && (key === null || (typeof key === "string" && key.length <= 64)) && (age === undefined || isNumber(age, 1e9)) && (save === undefined || (typeof save === "string" && save.length <= ROOM.save)) ? { t, code, look, key, ...(age !== undefined && { age }), ...(save !== undefined && { save }) } : null;
     case "at": return isNumber(x, 1e5) && isNumber(z, 1e5) ? { t, x, z } : null;
     case "gather": return isIndex(id) ? { t, id } : null;
@@ -93,9 +99,10 @@ export function readWish(text: string): ToServer | null {
     case "place": return isIndex(index) && isNumber(x, 1e5) && isNumber(z, 1e5) && isNumber(turn, 100) ? { t, index, x, z, turn } : null;
     case "light": case "fold": case "pick": return isIndex(index) ? { t, index } : null;
     case "feed": return isIndex(index) && isKeyOf(items, log) && isLog(log) ? { t, index, log } : null;
-    case "drop": return isKeyOf(items, item) && isIndex(amount) && amount > 0 && amount < 1000 ? { t, item, amount, ...(wet === true && { wet }) } : null;
-    case "eat": case "roast": return isKeyOf(items, item) ? { t, item } : null;
-    case "hold": return isKeyOf(items, item) && (side === undefined || side === "left" || side === "right") ? { t, item, ...(side && { side }) } : null;
+    case "drop": return isKeyOf(items, item) && isIndex(amount) && amount > 0 && amount < 1000 ? { t, item, amount, ...(wet === true && { wet }), ...own } : null;
+    case "eat": return isKeyOf(items, item) ? { t, item, ...own } : null;
+    case "roast": return isKeyOf(items, item) ? { t, item } : null;
+    case "hold": return isKeyOf(items, item) && (side === undefined || side === "left" || side === "right") ? { t, item, ...(side && { side }), ...own } : null;
     case "stop": case "lift": case "crack": return { t };
     default: return null;
   }

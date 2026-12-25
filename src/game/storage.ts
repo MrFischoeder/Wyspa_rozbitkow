@@ -3,8 +3,8 @@ import { isFound } from "./data/stores";
 import { WORK } from "./data/balance";
 import { items, type ItemId } from "./data/items";
 import { recipes } from "./data/recipes";
-import { waters } from "./data/liquids";
-import { pourAlong, waterAlong, addItem, bagRoom, changeStat, containersNearby, countIn, keepsBackpack, roomInBox, stow, takeFrom, takeTurn, transfer, waterRoom, put, type Container, type ContainerRef, type TurnResult } from "./turn";
+import { vessels, waters } from "./data/liquids";
+import { apartIn, bagSlots, bagUsed, countCommon, nextApart, slotsUsed, pourAlong, waterAlong, addItem, bagRoom, changeStat, containersNearby, countIn, keepsBackpack, roomInBox, stow, takeFrom, takeTurn, transfer, waterRoom, put, type Container, type ContainerRef, type TurnResult } from "./turn";
 import type { GameState } from "./state";
 
 // Przekładanie rzeczy między plecakiem a pojemnikami. Pojemnik działa, gdy gracz stoi w pobliżu albo płynie tratwą, na której on jest.
@@ -13,12 +13,50 @@ const sameRef = (a: ContainerRef, b: ContainerRef) => a.kind === b.kind && a.ind
 /** Pojemnik w zasięgu gracza albo null. */
 export const containerAt = (state: GameState, ref: ContainerRef) => containersNearby(state).find((one) => sameRef(one.ref, ref)) ?? null;
 
+/** Czy z tej rzeczy da się zrobić kilka okienek. Naczynia dzielą się same na pełne i puste, a plecaki i ciężary leżą pojedynczo. */
+export const splittable = (id: ItemId) => !vessels[id] && !waters.includes(id) && !items[id].heavy && items[id].carry === undefined;
+/**
+ * Wydziela ze wspólnego stosu osobne okienko z podaną liczbą sztuk. Narzędzie wskazuje `index` w ekwipunku, bo każde ma swój stan.
+ * `each` dzieli cały stos na pojedyncze sztuki, na ile starczy miejsca.
+ */
+export function splitPile(state: GameState, id: ItemId, quantity: number, { index, each = false }: { index?: number; each?: boolean } = {}): TurnResult {
+  return takeTurn(state, { underwater: true }, (turn) => {
+    const list = turn.state.inventory, before = bagUsed(turn.state), slots = bagSlots(turn.state);
+    if (!splittable(id) || countCommon(list, id) === 0) return "missingItem";
+    let made = 0;
+    for (let n = each ? countCommon(list, id) : 1; n > 0; n--) {
+      const pointed = index !== undefined && list[index]?.id === id && list[index]!.apart === undefined ? list[index] : undefined, slot = pointed ?? list.find((one) => one.id === id && one.apart === undefined && !one.held);
+      if (!slot) break;
+      const kept = list.map((one) => ({ ...one })), part = Math.min(each ? 1 : Math.max(1, Math.floor(quantity)), slot.quantity);
+      if (part === slot.quantity) slot.apart = nextApart(list);
+      else {
+        const old = Math.min(part, slot.old ?? 0), apart = nextApart(list);
+        takeFrom(list, id, part, slot);
+        list.push({ id, quantity: part, apart, ...(old > 0 && { old }) });
+      }
+      // Nowe okienko zajmuje miejsce.
+      if (bagUsed(turn.state) > Math.max(slots, before)) { list.splice(0, list.length, ...kept); break; }
+      made++;
+    }
+    if (made === 0) return "inventoryFull";
+  });
+}
+/** Odkłada osobne okienko z powrotem na wspólny stos. */
+export function joinPile(state: GameState, id: ItemId, apart: number): TurnResult {
+  return takeTurn(state, { underwater: true }, (turn) => {
+    const list = turn.state.inventory, slot = apartIn(list, id, apart);
+    if (!slot) return "missingItem";
+    if (items[id].stack === 1) return void delete slot.apart;
+    transfer(list, list, id, slot.quantity, slot);
+  });
+}
+
 /** Wlewa do pojemnika wodę, która przyszła razem z naczyniem. */
 const intoBox = (box: Container) => (id: ItemId, quantity: number): boolean => { if (roomInBox(box, id) < quantity) return false; put(box.items, id, quantity); return true; };
 /** Chowa rzeczy do pojemnika. `wet` to naczynia razem z wodą, która w nich stoi. Gdy zmieści się tylko część, reszta zostaje przy graczu. */
-export function putAway(state: GameState, ref: ContainerRef, id: ItemId, quantity: number, wet = false): TurnResult {
+export function putAway(state: GameState, ref: ContainerRef, id: ItemId, quantity: number, wet = false, apart?: number): TurnResult {
   return takeTurn(state, {}, (turn) => {
-    const box = containerAt(turn.state, ref), had = countIn(turn.state.inventory, id);
+    const box = containerAt(turn.state, ref), only = apartIn(turn.state.inventory, id, apart), had = only?.quantity ?? countIn(turn.state.inventory, id);
     if (!box) return "farFromStore";
     if (had === 0) return "missingItem";
     const moved = Math.min(quantity, had, roomInBox(box, id));
@@ -26,8 +64,8 @@ export function putAway(state: GameState, ref: ContainerRef, id: ItemId, quantit
     if (moved <= 0) return waters.includes(id) && roomInBox(box, "bottle") > 0 ? "needsVesselInBox" : "storeFull";
     if (!keepsBackpack(turn.state, id)) return "backpackInUse";
     const along = waterAlong(turn.state.inventory, id, moved, wet);
-    if (id === "airTank") sortTanks(turn.state.inventory, "empty");
-    transfer(turn.state.inventory, box.items, id, moved);
+    if (id === "airTank" && !only) sortTanks(turn.state.inventory, "empty");
+    transfer(turn.state.inventory, box.items, id, moved, only, !box.holds && slotsUsed(box.items) < box.slots);
     if (!pourAlong(turn.state.inventory, along, intoBox(box))) return "storeFull";
     // Paliwo wlewa się do beczki, a kanistry wracają puste.
     if (box.holds && id === "fuel" && !addItem(turn, "canister", moved)) return "inventoryFull";
@@ -36,9 +74,9 @@ export function putAway(state: GameState, ref: ContainerRef, id: ItemId, quantit
 }
 
 /** Wyjmuje rzeczy z pojemnika, na ile starczy miejsca. */
-export function takeOut(state: GameState, ref: ContainerRef, id: ItemId, quantity: number, wet = false): TurnResult {
+export function takeOut(state: GameState, ref: ContainerRef, id: ItemId, quantity: number, wet = false, apart?: number): TurnResult {
   return takeTurn(state, {}, (turn) => {
-    const box = containerAt(turn.state, ref), had = box ? countIn(box.items, id) : 0;
+    const box = containerAt(turn.state, ref), only = box ? apartIn(box.items, id, apart) : undefined, had = only?.quantity ?? (box ? countIn(box.items, id) : 0);
     if (!box) return "farFromStore";
     if (had === 0) return "missingItem";
     // Z beczki nalewa się do naczyń, a paliwo do pustych kanistrów.
@@ -49,25 +87,25 @@ export function takeOut(state: GameState, ref: ContainerRef, id: ItemId, quantit
     if (box.holds && id === "fuel") takeFrom(turn.state.inventory, "canister", moved);
     const along = waterAlong(box.items, id, moved, wet);
     // Z półki bierze się pełniejsze butle, a odkłada puste.
-    if (id === "airTank") sortTanks(box.items, "full");
-    transfer(box.items, turn.state.inventory, id, moved);
+    if (id === "airTank" && !only) sortTanks(box.items, "full");
+    transfer(box.items, turn.state.inventory, id, moved, only, bagUsed(turn.state) < bagSlots(turn.state));
     if (!box.holds && !pourAlong(box.items, along, (water, part) => bagRoom(turn.state, water) >= part && addItem(turn, water, part))) return "inventoryFull";
     turn.events.push({ type: "itemsMoved", into: "bag", moved: [{ id, quantity: moved }] });
   });
 }
 
 /** Przekłada rzeczy prosto z jednego pojemnika do drugiego. Płyny z beczek i do beczek idą tylko przez ręce gracza. */
-export function moveBetween(state: GameState, from: ContainerRef, to: ContainerRef, id: ItemId, quantity: number, wet = false): TurnResult {
+export function moveBetween(state: GameState, from: ContainerRef, to: ContainerRef, id: ItemId, quantity: number, wet = false, apart?: number): TurnResult {
   return takeTurn(state, {}, (turn) => {
     const source = containerAt(turn.state, from), target = containerAt(turn.state, to);
     if (!source || !target || sameRef(from, to)) return "farFromStore";
     if (source.holds || target.holds) return "wrongLiquid";
-    const moved = Math.min(quantity, countIn(source.items, id), roomInBox(target, id));
+    const only = apartIn(source.items, id, apart), moved = Math.min(quantity, only?.quantity ?? countIn(source.items, id), roomInBox(target, id));
     if (countIn(source.items, id) === 0) return "missingItem";
     if (moved <= 0) return waters.includes(id) && roomInBox(target, "bottle") > 0 ? "needsVesselInBox" : "storeFull";
     const along = waterAlong(source.items, id, moved, wet);
-    if (id === "airTank") sortTanks(source.items, "full");
-    transfer(source.items, target.items, id, moved);
+    if (id === "airTank" && !only) sortTanks(source.items, "full");
+    transfer(source.items, target.items, id, moved, only, slotsUsed(target.items) < target.slots);
     if (!pourAlong(source.items, along, intoBox(target))) return "storeFull";
     turn.events.push({ type: "itemsMoved", into: "store", moved: [{ id, quantity: moved }] });
   });

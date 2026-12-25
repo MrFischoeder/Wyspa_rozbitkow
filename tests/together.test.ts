@@ -133,6 +133,8 @@ describe("wspólna wyspa", () => {
     room.wish(0, { t: "craft", recipe: "campfire", turn: 1, ...near! });
     run(room, 16);
     expect(room.view(1).buildings).toMatchObject([{ id: "campfire", turn: 1, ...near! }]);
+    room.view(0).inventory.push({ id: "hammer", quantity: 1 });
+    room.wish(0, { t: "hold", item: "hammer" });
     room.wish(0, { t: "fold", index: 0 });
     run(room, 10);
     expect(heard[0]!.some((m) => m.t === "events" && m.list.some(({ type }) => type === "buildingFolded"))).toBe(true);

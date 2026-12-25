@@ -1,21 +1,21 @@
 import { items, type ItemId } from "../game/data/items";
 import { vessels } from "../game/data/liquids";
-import { countIn, fillings, looseWater, portions, waterIn, waterRoom, type Filling, type Water } from "../game/effects";
+import { countCommon, fillings, looseWater, portions, waterIn, waterRoom, type Filling, type Water } from "../game/effects";
 import type { GameState, InventorySlot } from "../game/state";
 
 // Rzeczy tak, jak widzi je gracz: woda nie leży osobno, tylko stoi w butelce, kubku albo wiadrze.
 
-export interface Pile { id: ItemId; count: number; /** Naczynia z wodą. Puste są osobnym stosem. */ wet: boolean; inside: Filling }
+export interface Pile { id: ItemId; count: number; /** Naczynia z wodą. Puste są osobnym stosem. */ wet: boolean; inside: Filling; /** Osobne okienko wydzielone przez gracza. */ apart?: number; slot?: InventorySlot }
 export function piles(list: readonly InventorySlot[]): Pile[] {
   const full = fillings(list), loose = looseWater(list);
   return [...new Set(list.map(({ id }) => id))].flatMap((id): Pile[] => {
     const vessel = full.find((one) => one.id === id);
     if (vessel) return [...(vessel.wet ? [{ id, count: vessel.wet, wet: true, inside: vessel.inside }] : []), ...(vessel.empty ? [{ id, count: vessel.empty, wet: false, inside: {} }] : [])];
-    const count = id === "water" || id === "rawWater" ? loose[id] ?? 0 : countIn(list, id);
-    return count > 0 ? [{ id, count, wet: false, inside: {} }] : [];
+    const count = id === "water" || id === "rawWater" ? loose[id] ?? 0 : countCommon(list, id);
+    return [...(count > 0 ? [{ id, count, wet: false, inside: {} }] : []), ...list.flatMap((slot) => (slot.id === id && slot.apart !== undefined ? [{ id, count: slot.quantity, wet: false, inside: {}, apart: slot.apart, slot }] : []))];
   });
 }
-export const pileKey = ({ id, wet }: Pick<Pile, "id" | "wet">) => (wet ? `${id}-wet` : id);
+export const pileKey = ({ id, wet, apart }: Pick<Pile, "id" | "wet" | "apart">) => (wet ? `${id}-wet` : apart !== undefined ? `${id}-own${apart}` : id);
 const short: Record<Water, string> = { water: "woda", rawWater: "woda surowa" };
 /** Pełny kokos nie może nazywać się pusty. */
 const filled: Partial<Record<ItemId, string>> = { coconutCup: "Kokos" };

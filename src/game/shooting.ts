@@ -6,7 +6,7 @@ import { shooterFor, shooters, SHOOTING, upgraded, type Shooter } from "./data/r
 import { vessels, waters } from "./data/liquids";
 import { placeKey, type Dropped, type GameState } from "./state";
 import { inHand, setHand, sideOf } from "./hands";
-import { addItem, bagRoom, countItem, put, removeItem, takeTurn, useTool, waterRoom, type TurnResult } from "./turn";
+import { pieceOf, addItem, bagRoom, countItem, put, removeItem, takeTurn, useTool, waterRoom, type TurnResult } from "./turn";
 
 // Strzelanie i rzucanie. Lot pocisku liczy świat, a tu jest to, co ubywa, trafia i zostaje na ziemi.
 
@@ -54,7 +54,7 @@ export function shoot(state: GameState): TurnResult {
     if (items[ammo].stack > 1) removeItem(turn, ammo, 1);
     if (items[ammo].stack === 1) {
       // Rzucona broń zabiera ze sobą swoje zużycie.
-      const [slot] = turn.state.inventory.splice(turn.state.inventory.findIndex(({ id }) => id === ammo), 1);
+      const [slot] = turn.state.inventory.splice(turn.state.inventory.indexOf(pieceOf(turn.state.inventory, ammo, true)!), 1);
       turn.events.push({ type: "shot", itemId: ammo, ...(slot?.wear !== undefined && { wear: slot.wear }) });
       return;
     }
