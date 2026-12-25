@@ -627,7 +627,7 @@ test("pełną skrzynię bierze się w ręce, niesie i stawia gdzie indziej", asy
   await page.locator('[data-key="set-down"]').click();
   await expect(body).toHaveAttribute("data-arms", "");
   await expect(page.locator("#action")).toContainText("Skrzynia 1/16");
-  await expect.poll(async () => page.evaluate((key) => { const { stores, hand } = JSON.parse(localStorage.getItem(key)!).state as GameState; return { x: stores[0]!.x, items: stores[0]!.items, hand }; }, SAVE_KEY)).toMatchObject({ items: [{ id: "wood", quantity: 3 }], hand: "axe" });
+  await expect.poll(async () => page.evaluate((key) => { const { stores, hand } = JSON.parse(localStorage.getItem(key)!).state as GameState; return { x: stores[0]!.x, items: stores[0]!.items, hand }; }, SAVE_KEY)).toMatchObject({ items: [{ id: "wood", quantity: 3 }], hand: null });
   expect(errors).toEqual([]);
 });
 test("rejs tratwą i przybicie do innej wyspy", async ({ page }, info) => {
