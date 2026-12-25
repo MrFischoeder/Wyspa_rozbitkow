@@ -36,6 +36,8 @@ import { boatNearby, missingRaftPieces, provisionsNeeded } from "../game/sailing
 import type { GameState, InventorySlot, Store } from "../game/state";
 import { bagSlots, bagUsed, canHold, containersNearby, countItem, atStation, hasTool, standIn, fullness, type ContainerRef, type Rejection } from "../game/turn";
 import type { Point } from "../world/hex";
+import type { Interior } from "../world/interior";
+import { siteAt } from "../game/data/sites";
 import type { IslandOutline } from "../world/outline";
 import { createChart, type Landmark } from "./chart";
 import { vessels } from "../game/data/liquids";
@@ -43,6 +45,7 @@ import { kindsIn, level, pileKey, pileName, piles, type Pile } from "./piles";
 import { createGrid, need, partChip, reason, sketch, steelChip } from "./grid";
 import { isSeen, PINS } from "../game/explore";
 import { createSearch, groups, MOST_USES, search } from "./search";
+import { createCaveMap } from "./caveMap";
 import { createLandMap, type Whereabouts } from "./landMap";
 import { duration, madeBy, recipeName, useVerb } from "./hud";
 
@@ -65,6 +68,9 @@ export interface PanelActions {
   removePin(index: number): void;
   /** Kształt każdej wyspy na mapę. */
   outlines: readonly IslandOutline[];
+  /** Wejścia do podziemi i wnętrze o danym numerze. */
+  entrances(): readonly (Point & { site: number })[];
+  interiorOf(site: number): Interior;
   /** Miejsca na lądzie, które pokazuje mapa albo radio. */
   landmarks(): readonly Landmark[];
   /** Gdzie na mapie jest gracz i w którą stronę patrzy. */
@@ -342,7 +348,23 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   // Litery podpisu to nie sterowanie postacią.
   label.addEventListener("keydown", (e) => { if (e.code === "Escape") return; e.stopPropagation(); if (e.code === "Enter") body.querySelector<HTMLElement>('[data-key="pin-save"]')?.click(); });
   const choosePin = (at: Point | null, index: number) => { spot = index < 0 ? at : null; pin = index; label.value = state?.pins?.[index]?.text ?? ""; label.blur(); draw(); };
-  const landMap = createLandMap(actions.outlines, choosePin);
+  const caveMap = createCaveMap();
+  /** Podziemia, których plan jest otwarty. Null to mapa wyspy. */
+  let cave: number | null = null;
+  const openCave = (site: number | null) => { cave = site; body.scrollTop = 0; draw(); };
+  const landMap = createLandMap(actions.outlines, (at, index, finger) => {
+    // Dotknięte wejście otwiera plan podziemi.
+    const doors = index < 0 && state ? actions.entrances().map((o) => ({ ...o, away: Math.hypot(o.x - at.x, o.z - at.z) })).filter((o) => o.away < finger && state!.caves?.[o.site]).sort((a, b) => a.away - b.away) : [];
+    if (doors[0]) openCave(doors[0].site); else choosePin(at, index);
+  });
+  const drawCave = (s: GameState, site: number) => {
+    const here = s.site === site;
+    caveMap.update(s, actions.interiorOf(site), actions.whereabouts());
+    const zoom = button("cave-zoom", caveMap.close ? "Cały plan" : "Bliżej", () => { caveMap.zoom(!caveMap.close); draw(); });
+    zoom.disabled = !here;
+    body.append(make("h3", "", siteAt(site).name), caveMap.element, make("div", "ends", button("cave-back", "Mapa wyspy", () => { openCave(null); landMap.center(); }), zoom));
+    body.append(make("p", "lead", `Plan rysuje się sam, gdy chodzisz ze światłem. ${here ? "Strzałka to ty, a kropki prowadzą do wyjścia. " : ""}Tam, gdzie ściana jest przerywana, korytarz biegnie dalej w nieznane.`));
+  };
   /** Znaki gracza: podpis, postawienie nowego i lista. */
   const drawPins = (s: GameState) => {
     const pins = s.pins ?? [], one = pins[pin], full = pins.length >= PINS.most, { x, z } = actions.whereabouts(), at = spot ?? { x, z }, blank = !isSeen(s, at);
@@ -361,10 +383,13 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     })));
   };
   const drawMap = (s: GameState) => {
+    if (cave !== null) return drawCave(s, cave);
+    const visited = Object.keys(s.caves ?? {}).map(Number);
     landMap.update(s, actions.whereabouts(), actions.landmarks());
     landMap.select(spot, pin);
     const zoom = (key: string, label: string, step: number) => { const made = button(key, label, () => { landMap.zoom(step); draw(); }); made.disabled = !landMap.canZoom(step); return made; };
     body.append(landMap.element, make("div", "ends", zoom("map-in", "Bliżej", -1), zoom("map-out", "Dalej", 1), button("map-me", "Gdzie jestem", () => landMap.center())));
+    if (visited.length) body.append(make("h3", "", "Podziemia"), make("p", "lead", "Dotknij wejścia na mapie albo nazwy, żeby otworzyć plan."), make("div", "groups", ...visited.map((site) => button(`cave-${site}`, siteAt(site).name, () => openCave(site)))));
     drawPins(s);
     body.append(make("p", "lead", `Strzałka to ty. Mapa rysuje się sama wzdłuż twojej drogi. ${countItem(s, "map") || s.charted ? "🕳️ to jaskinie, 🏛️ ruiny, a 🔩 wraki." : "Zwinięta mapa ze statku zaznaczy też jaskinie, ruiny i wraki."}`), legend(s));
   };
@@ -786,6 +811,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       if (category) group = category;
       if (next && next !== tab) { tab = next; body.scrollTop = 0; }
       root.hidden = false;
+      if (next === "map") cave = state?.site ?? null;
       draw();
       if (tab === "map") { choosePin(null, -1); landMap.center(); }
       find("panel-close").focus({ preventScroll: true });

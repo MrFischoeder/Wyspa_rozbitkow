@@ -11,7 +11,7 @@ const ZOOMS = [180, 420, 1000, 2600] as const;
 export interface Whereabouts { x: number; z: number; /** Kąt, w którym patrzy gracz: 0 to +z. */ heading: number }
 
 /** Mapa rysowana na pergaminie: widać tylko to, obok czego gracz już był. Przesuwa się ją palcem. */
-export function createLandMap(outlines: readonly IslandOutline[], onTap: (at: { x: number; z: number }, pin: number) => void = () => {}) {
+export function createLandMap(outlines: readonly IslandOutline[], onTap: (at: { x: number; z: number }, pin: number, /** Ile metrów mapy to grubość palca. */ finger: number) => void = () => {}) {
   const svg = shape("svg", { class: "land-map", role: "img", "aria-label": "Mapa odkrytego terenu" }), clip = shape("clipPath", { id: "seen-land" }), drawn = shape("g", { "clip-path": "url(#seen-land)", class: "chart" }), known = shape("g", { class: "known" });
   drawn.append(shape("rect", { x: -9000, y: -9000, width: 18_000, height: 18_000, class: "sea" }), known);
   for (const { coast, terrains } of outlines) known.append(shape("path", { d: trace(coast), class: "coast" }), ...terrains.map(({ biome, areas }) => shape("path", { d: trace(areas), class: `terrain ${biome}` })));
@@ -45,7 +45,7 @@ export function createLandMap(outlines: readonly IslandOutline[], onTap: (at: { 
     const home = homeOf(state, at), text = (o: { x: number; z: number }, icon: string, size: number) => shape("text", { x: o.x, y: o.z, "font-size": size * unit, "stroke-width": 7 * unit, "text-anchor": "middle", "dominant-baseline": "central" }, icon);
     marks.replaceChildren(
       ...(zoom < 3 ? zones.flatMap(({ name }, id) => (isSeen(zoneCenter(id)) || state.zone === id ? [text(zoneCenter(id), name, 38)] : [])) : []),
-      ...(countItem(state, "map") > 0 || state.charted ? landmarks.filter(isSeen).map((o) => text(o, o.icon, 46)) : []),
+      ...landmarks.filter((o) => o.known || ((countItem(state, "map") > 0 || state.charted) && isSeen(o))).map((o) => text(o, o.icon, 46)),
       ...state.boats.flatMap((boat, i) => (state.sailing === i ? [] : [text(boat, "🛶", 50)])),
       ...(home ? [text(home, "🏠", 54)] : []),
     );
@@ -74,7 +74,7 @@ export function createLandMap(outlines: readonly IslandOutline[], onTap: (at: { 
     // Krótkie dotknięcie bez przesuwania wybiera miejsce albo znak, który tam stoi.
     const box = svg.getBoundingClientRect(), scale = (ZOOMS[zoom]! * 2) / Math.max(1, box.width), at = { x: middle.x + (e.clientX - box.x - box.width / 2) * scale, z: middle.z + (e.clientY - box.y - box.height / 2) * scale };
     const near = (latest!.state.pins ?? []).map((pin, i) => ({ i, away: Math.hypot(pin.x - at.x, pin.z - at.z) / scale })).filter(({ away }) => away < 24).sort((a, b) => a.away - b.away)[0];
-    onTap(at, near?.i ?? -1);
+    onTap(at, near?.i ?? -1, 24 * scale);
   });
   return {
     element: svg,

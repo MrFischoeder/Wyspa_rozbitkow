@@ -15,7 +15,7 @@ export const shape = <K extends keyof SVGElementTagNameMap>(tag: K, attributes: 
 const known = (state: GameState, island: number) => state.charted || zones.some((zone, id) => zone.island === island && state.discovered[id]);
 
 /** Jaskinia, ruiny albo wrak na lądzie. */
-export interface Landmark extends Point { zone: number; icon: string }
+export interface Landmark extends Point { zone: number; icon: string; /** Czy gracz już tam był: takie miejsce widać na mapie wyspy zawsze. */ known?: boolean }
 
 export interface Chart {
   element: SVGSVGElement;

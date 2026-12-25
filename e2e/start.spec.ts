@@ -2689,6 +2689,39 @@ test("kompas z plecaka sam pokazuje się na ekranie i obraca z kamerą", async (
   expect(errors).toEqual([]);
 });
 
+test("plan podziemi rysuje się w drodze, prowadzi do wyjścia i otwiera się z mapy wyspy", async ({ page }, info) => {
+  const errors = collectErrors(page), { url } = doorstepOf(0, 6), plan = page.locator(".cave-map"), key = (name: string) => page.locator(`#panel [data-key="${name}"]`);
+  await open(page, `${url}&mam=torch`);
+  await page.locator("#map-open").click();
+  await expect(page.locator(".land-map")).toBeVisible();
+  await expect(plan).toHaveCount(0);
+  await page.locator("#panel-close").click();
+  await page.keyboard.down("KeyW");
+  await expect(page.locator("body")).toHaveAttribute("data-site", "0", { timeout: 60_000 });
+  await page.waitForTimeout(3000);
+  await page.keyboard.up("KeyW");
+  await page.locator("#map-open").click();
+  await expect(page.getByRole("img", { name: "Plan: Grota Rozbitków" })).toBeVisible();
+  expect(await plan.locator(".wall").getAttribute("d")).toContain("L");
+  await expect(plan.locator(".way")).toHaveCount(1);
+  await expect(plan).toContainText("🚪");
+  const whole = await plan.getAttribute("viewBox");
+  await page.screenshot({ path: `test-results/plan-${info.project.name}.png` });
+  await key("cave-zoom").click();
+  expect(await plan.getAttribute("viewBox")).not.toBe(whole);
+  for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
+  // Wejście na mapie wyspy leży tuż przy graczu, a dotknięcie otwiera plan z powrotem.
+  await key("cave-back").click();
+  await expect(plan).toHaveCount(0);
+  await page.screenshot({ path: `test-results/plan-wejscie-${info.project.name}.png` });
+  await page.locator(".land-map .marks text", { hasText: "🕳️" }).first().click({ force: true });
+  await expect(plan).toBeVisible();
+  await key("cave-back").click();
+  await key("cave-0").click();
+  await expect(plan).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("mapa: przycisk pokazuje odkryty teren wzdłuż drogi i miejsce gracza", async ({ page }, info) => {
   const errors = collectErrors(page), map = page.locator(".land-map");
   await page.goto("?heks=0&x=60&z=125&kat=200&godzina=11&spokoj&mam=map");

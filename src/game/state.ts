@@ -282,6 +282,8 @@ export interface GameState {
   forecast?: WeatherId;
   /** Kratki mapy, które gracz już widział (`explore.ts`). Bez tego pola mapa zna całe odwiedzone heksy. */
   seen?: number[];
+  /** Plany podziemi: poznane kratki wnętrza o danym numerze, zapisane tak jak `seen`. */
+  caves?: Record<number, number[]>;
   /** Znaki, które gracz sam postawił na mapie. */
   pins?: Pin[];
   /** Znacznik palisady narysowany na ziemi: miejsca, w których gracz chce wkopać pale. */

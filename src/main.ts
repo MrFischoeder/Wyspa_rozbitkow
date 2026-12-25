@@ -67,6 +67,7 @@ import { isAtBase } from "./game/crew";
 import { createCrew } from "./world/crew";
 import { canoes, createRaiders, landingFor, type Landing } from "./world/raiders";
 import { canFold, foldUp, foldWork, setUp } from "./game/moving";
+import { cellUnder, corridorsSeen } from "./world/caveMap";
 import { awayFrom, fenceBlocks, fenceEnds, fenceFits, fenceSpot, freeEnds, traceFence } from "./world/fences";
 import { lookOf } from "./world/campView";
 import type { TrapLook } from "./models/traps";
@@ -111,7 +112,7 @@ import { raftSheets } from "./ui/raftSheet";
 import type { SiteProblem } from "./world/home";
 import { clearRuins } from "./world/relocate";
 import { beforeDoor, doorwaysOf, goesIn, goesOut, interiorBelow, moveBelow } from "./world/doors";
-import { addPin, removePin, renamePin, survey } from "./game/explore";
+import { addPin, removePin, renamePin, survey, surveyCave } from "./game/explore";
 import { nextGoal } from "./game/goals";
 import { rollLayout } from "./game/layout";
 import { createLand, depthInZone, VOLCANO, WADE_DEPTH } from "./world/field";
@@ -626,7 +627,15 @@ function start(): void {
   const compass = createCompass(element("compass")), nameStars = createStarName(element("stars"));
   let surveyed: Point | null = null;
   /** Zapisuje na mapie okolicę gracza, najwyżej raz na kilkanaście metrów. */
+  let mapped = "";
   const noteLand = () => {
+    const inside = world.field.place === "site" && state.site !== null ? world.field : null;
+    if (inside) {
+      // Plan podziemi dorysowuje się, gdy gracz wejdzie na następną kratkę albo zapali światło.
+      const { i, j } = cellUnder(inside, player), lit = hasLight(state) || (inside.isLow(player) && isRunning(state)), key = `${inside.site}/${i}/${j}/${lit}`;
+      if (key !== mapped) { mapped = key; state = surveyCave(state, inside.site, corridorsSeen(inside, player, lit, (lock) => isUnlocked(state, lock))); }
+      return;
+    }
     if (state.site !== null || state.dive || (surveyed && Math.hypot(player.x - surveyed.x, player.z - surveyed.z) <= 15)) return;
     surveyed = { x: player.x, z: player.z };
     state = survey(state, surveyed);
@@ -1762,7 +1771,9 @@ function start(): void {
     removePin: (index) => { state = removePin(state, index); panel.update(state); saveGame(store, state); },
     outlines,
     whereabouts: () => { const { x, z } = player; return { x, z, heading: view.yaw() + Math.PI }; },
-    landmarks: () => [...isles.entrances.map(({ x, z, site }) => ({ x, z, zone: siteAt(site).zone, icon: siteAt(site).kind === "cave" ? "🕳️" : "🏛️" })), ...(state.discovered[VILLAGE_ZONE] ? [{ x: village.x, z: village.z, zone: VILLAGE_ZONE, icon: "🛖" }] : []), ...landHulks.map(({ id, x, z }) => ({ x, z, zone: zoneOf(id), icon: "🔩" })), ...isles.stations.map(({ x, z }) => ({ x, z, zone: CRATER_ZONE, icon: "🔬" }))],
+    interiorOf: cellarOf,
+    entrances: () => isles.entrances.map(({ x, z, site }) => ({ x, z, site })),
+    landmarks: () => [...isles.entrances.map(({ x, z, site }) => ({ x, z, zone: siteAt(site).zone, known: Boolean(state.caves?.[site]), icon: siteAt(site).kind === "cave" ? "🕳️" : "🏛️" })), ...(state.discovered[VILLAGE_ZONE] ? [{ x: village.x, z: village.z, zone: VILLAGE_ZONE, icon: "🛖" }] : []), ...landHulks.map(({ id, x, z }) => ({ x, z, zone: zoneOf(id), icon: "🔩" })), ...isles.stations.map(({ x, z }) => ({ x, z, zone: CRATER_ZONE, icon: "🔬" }))],
     craftProblem: (id, set) => problemOf(craft(state, id, undefined, 1, set)),
     craft: (id, times, set) => void make(id, times, set),
     planCanoe: () => { if (busy) return; panel.close(); startPlacing(raftProject(canoePlan)); },

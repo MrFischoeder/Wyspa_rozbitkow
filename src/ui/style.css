@@ -253,6 +253,14 @@ body.waking #sleep, body.waking #bag-open, body.waking #notice, body.waking #sti
 #map-open:active { color: #ffc850; }
 body:has(#minimap:not([hidden])) #map-open { top: calc(var(--top) + 254px); }
 .land-map { display: block; width: 100%; max-width: 480px; aspect-ratio: 1; margin: 6px auto 0; border-radius: 10px; background: #dcc48e; box-shadow: inset 0 0 40px rgb(120 76 30 / 0.5), 0 0 0 3px #4a2c14; touch-action: none; cursor: grab; }
+.cave-map { cursor: default; touch-action: auto; }
+.cave-map .floor { fill: #f0dcab; }
+.cave-map .floor.low { fill: #cdbb95; }
+.cave-map .floor.wet { fill: #7fb6c9; }
+.cave-map :is(.wall, .onward, .way) { fill: none; stroke: #4a2c14; stroke-width: 0.7; stroke-linecap: round; }
+.cave-map .onward { stroke: #a9793f; stroke-width: 0.5; stroke-dasharray: 0.5 1.1; }
+.cave-map .bars { fill: none; stroke: #3d3a38; stroke-width: 1.1; stroke-dasharray: 0.45 0.45; }
+.cave-map .way { stroke: #c0392b; stroke-width: 0.9; stroke-linejoin: round; stroke-dasharray: 0.01 1.9; }
 .land-map .edge { fill: none; stroke: #6b431d; stroke-opacity: 0.7; }
 .land-map .marks text { fill: #fff2d2; stroke: #2a170c; paint-order: stroke; font-family: var(--brush); }
 .land-map .pins text { fill: #ffe9a8; stroke: #2a170c; paint-order: stroke; font-family: var(--brush); }

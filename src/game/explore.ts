@@ -21,6 +21,11 @@ export function survey(state: GameState, at: { x: number; z: number }): GameStat
   const seen = state.seen ?? knownBefore(state), known = new Set(seen), fresh = inside(at.x, at.z, SURVEY.reach).filter((key) => !known.has(key));
   return fresh.length || !state.seen ? { ...state, seen: [...seen, ...fresh] } : state;
 }
+/** Dopisuje do planu podziemi zobaczone kratki. Gdy nie ma nic nowego, oddaje ten sam stan. */
+export function surveyCave(state: GameState, site: number, cells: readonly number[]): GameState {
+  const seen = state.caves?.[site] ?? [], known = new Set(seen), fresh = cells.filter((key) => !known.has(key));
+  return fresh.length ? { ...state, caves: { ...state.caves, [site]: [...seen, ...fresh] } } : state;
+}
 /** Własne znaki gracza: ile ich może być i jak długi jest podpis. */
 export const PINS = { most: 8, text: 20 } as const;
 /** Znak na mapie: miejsce w metrach od środka mapy i podpis. */
