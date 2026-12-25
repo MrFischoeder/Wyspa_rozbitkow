@@ -14,6 +14,9 @@ const looks: Record<Box["look"], { colors: [number, number]; along: number; up: 
   steel: { colors: [palette.wreckSteel, palette.wreckSteelDark], along: 2.4, up: 1.5 },
   steelDeck: { colors: [palette.wreckSteelDark, palette.rust], along: 2.2, up: 9 },
   mast: { colors: [palette.wreckWoodDark, palette.wreckWoodDark], along: 99, up: 99 },
+  // Drzwi, które zacięły się na dobre, są czerwone, żeby nie szukać przy nich drogi.
+  door: { colors: [0x8e3b2c, 0x7c3527], along: 99, up: 0.7 },
+  bunk: { colors: [palette.plankDark, palette.wreckWoodDark], along: 99, up: 99 },
 };
 
 /** Ściana wraku jako osobne deski albo blachy. */
@@ -96,6 +99,11 @@ export function createDiveMesh(sea: Underwater, gathered: ReadonlySet<number>, b
     object.add(mesh);
   }
   object.add(floor, surface, rays);
+  // Lustro wody we włazie suchego pokoju i pod sufitem tam, gdzie zostało trochę powietrza.
+  if (sea.pockets.length) object.add(new Mesh(merge(sea.pockets.map(({ min, max, water, dry }) => {
+    const [x, z, w, d] = dry ? [dry.hatch.x, dry.hatch.z, 1.7, 1.7] : [(min.x + max.x) / 2, (min.z + max.z) / 2, max.x - min.x, max.z - min.z];
+    return part(new PlaneGeometry(w, d), palette.waterNear, { at: [x, water, z], rotate: [-Math.PI / 2, 0, 0] });
+  })), new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55, side: DoubleSide, depthWrite: false })));
   if (boat) object.add(hull, rope);
 
   const helper = new Object3D(), bright = new Color(palette.sunray), blue = new Color(palette.waterNear);

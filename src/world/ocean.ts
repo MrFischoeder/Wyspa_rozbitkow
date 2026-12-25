@@ -17,7 +17,7 @@ export const SWIM_DIVE = -12;
 /** Z tylu metrów od wraku można zacząć nurkować. */
 export const DIVE_RANGE = 14;
 /** Co z wraku wystaje nad wodę. */
-const markers: Record<WreckKind, ItemKind> = { sailer: "mast", steamer: "funnel", submarine: "buoy", plane: "buoy", cutter: "mast" };
+const markers: Record<WreckKind, ItemKind> = { sailer: "mast", steamer: "funnel", submarine: "buoy", plane: "buoy", cutter: "mast", trawler: "mast", transport: "mast", warship: "buoy" };
 /** Tyle wody potrzebuje łódź. */
 const DRAFT = -7;
 /** Wolniejsze zetknięcie ze skałą to tylko otarcie, bez szkód. */

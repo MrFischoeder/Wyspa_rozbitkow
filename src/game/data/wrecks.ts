@@ -1,5 +1,5 @@
-/** Kształt wraku: żaglowiec, parowiec przełamany na pół, okręt podwodny, samolot albo kuter. */
-export type WreckKind = "sailer" | "steamer" | "submarine" | "plane" | "cutter";
+/** Kształt wraku: żaglowiec, parowiec przełamany na pół, okręt podwodny, samolot, kuter albo jeden z trzech statków do zwiedzania (`vessel.ts`). */
+export type WreckKind = "sailer" | "steamer" | "submarine" | "plane" | "cutter" | "trawler" | "transport" | "warship";
 
 export interface Wreck {
   name: string;
@@ -25,6 +25,13 @@ export const wrecks: readonly Wreck[] = [
   { name: "Bryg „Nawałnica”", kind: "sailer", island: 6, depth: 16 },
   { name: "Łódź poławiaczy „Perła”", kind: "cutter", island: 7, depth: 11 },
   { name: "Parowiec „Mgła”", kind: "steamer", island: 8, depth: 19 },
+  // Statki do zwiedzania: ten sam plan, a za każdym razem inne zamknięte drzwi.
+  { name: "Trawler „Kormoran”", kind: "trawler", island: 0, depth: 12 },
+  { name: "Trawler „Morświn”", kind: "trawler", island: 3, depth: 15 },
+  { name: "Transportowiec „Wanda”", kind: "transport", island: 1, depth: 20 },
+  { name: "Transportowiec „Gryf”", kind: "transport", island: 6, depth: 23 },
+  { name: "Niszczyciel „Szkwał”", kind: "warship", island: 4, depth: 30 },
+  { name: "Niszczyciel „Zamieć”", kind: "warship", island: 8, depth: 27 },
 ];
 
 /**

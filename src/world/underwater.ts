@@ -3,10 +3,12 @@ import { hazards, type HazardKind } from "../game/data/hazards";
 import type { NodeKind } from "../game/data/nodes";
 import { isOpenSea, wreckAt, type WreckKind } from "../game/data/wrecks";
 import { createRng } from "../game/rng";
+import { isAttached } from "./crates";
 import type { Ground } from "./field";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
 import { createNoise, smoothstep } from "./noise";
+import { createVessel, isVessel, type Pocket } from "./vessel";
 import { isNode } from "./walker";
 
 // Dno morza z wrakiem i pływanie w trzech wymiarach. Czysta matematyka, bez Three.js.
@@ -17,7 +19,7 @@ export interface Point3 extends Point { y: number }
 export interface Box {
   min: Point3;
   max: Point3;
-  look: "hull" | "deck" | "steel" | "steelDeck" | "mast";
+  look: "hull" | "deck" | "steel" | "steelDeck" | "mast" | "door" | "bunk";
 }
 
 /** Tak daleko od środka mapy można odpłynąć. */
@@ -27,6 +29,8 @@ export const BOARDING = 6.5;
 /** Najwyżej tak blisko powierzchni jest środek ciała. */
 const TOP = -0.55;
 const BODY = 0.42;
+/** Środek ciała nad podłogą, gdy ktoś stoi, i jak głęboko może być, żeby głowa wystawała nad wodę. */
+const STAND = 0.95, BREATH = 0.45;
 const SWIM_SPEED = 3.2;
 const CLIMB_SPEED = SWIM_SPEED;
 const GRASP = 2.6;
@@ -46,6 +50,8 @@ export interface Underwater extends Ground {
   length: number;
   width: number;
   boxes: readonly Box[];
+  /** Miejsca z powietrzem we wraku. */
+  pockets: readonly Pocket[];
   items: FieldItem[];
 }
 
@@ -58,11 +64,13 @@ const floors: Record<FloorKind, { rough: number; mounds: number; boulders: numbe
   sand: { rough: 0.8, mounds: 1, boulders: 3, kelp: 8, coral: 10, fans: 2, grass: 110, stars: 26 },
 };
 
-interface Slot { x: number; y: number; z: number }
-interface Plan { boxes: Box[]; treasure: Slot; slots: Slot[]; length: number; width: number }
+/** `out` to kierunek od ściany, na której wisi rzecz. */
+interface Slot { x: number; y: number; z: number; out?: Point }
+interface Plan { boxes: Box[]; treasure: Slot; slots: Slot[]; walls?: Slot[]; pockets?: Pocket[]; length: number; width: number }
 
 /** Wrak w swoim układzie: x w poprzek, z wzdłuż, dno na wysokości 0. */
-function planOf(kind: WreckKind, depth: number): Plan {
+function planOf(kind: WreckKind, depth: number, seed: number): Plan {
+  if (isVessel(kind)) { const { slots, ...ship } = createVessel(kind, depth, seed); return { ...ship, treasure: slots[0]!, slots: slots.slice(1) }; }
   const boxes: Box[] = [];
   const box = (look: Box["look"], [x0, x1]: [number, number], [y0, y1]: [number, number], [z0, z1]: [number, number]) => boxes.push({ look, min: { x: x0, y: y0, z: z0 }, max: { x: x1, y: y1, z: z1 } });
   const at = (x: number, y: number, z: number): Slot => ({ x, y, z });
@@ -182,6 +190,12 @@ export const cargo: readonly { treasure: NodeKind; loot: readonly NodeKind[]; je
   { treasure: "goldChest", loot: ["airRack", "goldChest", "timber", "sailRoll", "barrel", "timber"], jellyfish: 5, sharks: 1, barracudas: 2, morays: 2 },
   { treasure: "strongbox", loot: ["airRack", "goldChest", "barrel"], jellyfish: 5, sharks: 0, barracudas: 1, morays: 2 },
   { treasure: "goldChest", loot: ["airRack", "scrapPile", "crate", "goldChest", "airRack", "barrel"], jellyfish: 6, sharks: 2, barracudas: 2, morays: 2 },
+  { treasure: "tankChest", loot: ["sledgeChest", "barrel", "hangingWire", "crate", "sailRoll"], jellyfish: 3, sharks: 0, barracudas: 1, morays: 1 },
+  { treasure: "tankChest", loot: ["goldChest", "scrapPile", "hangingWire", "tornPlate", "crate"], jellyfish: 4, sharks: 1, barracudas: 1, morays: 1 },
+  { treasure: "sledgeChest", loot: ["tankChest", "hangingWire", "crate", "tornPlate", "goldChest", "airRack", "barrel", "timber"], jellyfish: 5, sharks: 1, barracudas: 2, morays: 2 },
+  { treasure: "tankChest", loot: ["harpoonChest", "hangingWire", "goldChest", "tornPlate", "crate", "airRack", "scrapPile", "barrel"], jellyfish: 5, sharks: 1, barracudas: 2, morays: 2 },
+  { treasure: "navyChest", loot: ["harpoonChest", "sledgeChest", "tankChest", "hangingWire", "hangingWire", "tornPlate", "tornPlate", "goldChest", "airRack", "strongbox", "crate", "scrapPile"], jellyfish: 6, sharks: 2, barracudas: 2, morays: 2 },
+  { treasure: "navyChest", loot: ["tankChest", "goldChest", "airRack", "hangingWire", "hangingWire", "tornPlate", "tornPlate", "crate", "crate", "scrapPile", "goldChest"], jellyfish: 6, sharks: 2, barracudas: 3, morays: 2 },
 ];
 
 /** Głębokość na otwartym morzu: od brzegu dno schodzi coraz niżej. `shore` jak w `shoreAt`. */
@@ -203,13 +217,17 @@ function openSea(inner: number, depth: number) {
 export function createUnderwater(seed: number, wreck: number, shore = -120): Underwater {
   const inner = seed + 90_001 + wreck * 6151, rng = createRng(inner), rough = createNoise(inner + 1), wild = isOpenSea(wreck);
   const depth = wild ? bedDepth(shore) : wreckAt(wreck).depth, found = wild ? openSea(inner, depth) : { floor: (["reef", "boulders", "forest"] as const)[wreck % 3]!, kind: wreckAt(wreck).kind, cargo: cargo[wreck]! };
-  const { kind, floor } = found, plan = kind ? planOf(kind, depth) : { boxes: [], treasure: null, slots: [], length: 0, width: 0 }, { length, width } = plan, ground = floors[floor];
+  const { kind, floor } = found, plan: Omit<Plan, "treasure"> & { treasure: Slot | null } = kind ? planOf(kind, depth, inner) : { boxes: [], treasure: null, slots: [], length: 0, width: 0 }, { length, width } = plan, ground = floors[floor];
   const center: Point = { x: 0, z: -9 - width / 2 };
   // Wrak leży burtą do łodzi: jego długość biegnie wzdłuż osi x.
   const place = ({ x, y, z }: Slot): Point3 => ({ x: center.x + z, y: y - depth, z: center.z - x });
   const boxes = plan.boxes.map(({ min, max, look }): Box => {
     const a = place(min), b = place(max);
     return { look, min: { x: a.x, y: a.y, z: b.z }, max: { x: b.x, y: b.y, z: a.z } };
+  });
+  const pockets = (plan.pockets ?? []).map(({ min, max, water, dry }): Pocket => {
+    const a = place(min), b = place(max);
+    return { min: { x: a.x, y: a.y, z: b.z }, max: { x: b.x, y: b.y, z: a.z }, water: water - depth, dry: dry && { floor: dry.floor - depth, hatch: { x: center.x + dry.hatch.z, z: center.z - dry.hatch.x } } };
   });
   /** Odległość od obrysu wraku. */
   const away = (x: number, z: number) => Math.hypot(Math.max(0, Math.abs(x - center.x) - length / 2), Math.max(0, Math.abs(z - center.z) - width / 2));
@@ -220,7 +238,12 @@ export function createUnderwater(seed: number, wreck: number, shore = -120): Und
   const add = (item: ItemKind, p: Point3, scale: number, radius: number, turn = rng() * Math.PI * 2) => { items.push({ id: items.length, kind: item, x: p.x, y: p.y, z: p.z, scale, turn, tint: rng(), radius: radius * scale }); };
   const { treasure, loot, jellyfish, sharks, barracudas, morays } = found.cargo;
   if (plan.treasure) add(treasure, place(plan.treasure), 1, 0, Math.PI / 2);
-  loot.forEach((one, i) => add(one, place(plan.slots[i]!), 1, 0));
+  // Kable i blachy wiszą na ścianach, a reszta stoi na podłodze.
+  let hung = 0, laid = 0;
+  loot.forEach((one) => {
+    const wall = plan.walls && isAttached(one) ? plan.walls[hung++] : undefined, spot = wall ?? plan.slots[laid++];
+    if (spot) add(one, place(spot), 1, 0, spot.out && Math.atan2(spot.out.z, -spot.out.x));
+  });
   /** Wolne miejsce na dnie obok wraku. */
   const bottom = (gap: number): Point3 => {
     for (;;) {
@@ -264,7 +287,7 @@ export function createUnderwater(seed: number, wreck: number, shore = -120): Und
   for (let i = 0; i < (wild ? { reef: 3, sand: 4, boulders: 2, forest: 1 }[floor] : 2); i++) add("clam", bottom(1), 0.9 + rng() * 0.5, 0);
 
   return {
-    place: "dive", seed, wreck, kind, floor, depth, center, length, width, boxes, items, heightAt,
+    place: "dive", seed, wreck, kind, floor, depth, center, length, width, boxes, pockets, items, heightAt,
     start: { x: 3, z: -3 },
     shoreAt: () => -60,
     margin: (p) => DIVE_RADIUS - Math.hypot(p.x - center.x, p.z - center.z),
@@ -314,6 +337,8 @@ export interface Diver {
   hazardAt(from: Point3, time: number): (FieldItem & { kind: HazardKind }) | null;
   /** Groźne zwierzęta w chwili `time`, w które da się trafić harpunem. */
   prey(time: number): { id: number; kind: HazardKind; x: number; y: number; z: number }[];
+  /** Czy jest tu czym oddychać: w suchym pokoju zatopionego statku chodzi się po podłodze, a pod sufitem można tylko wystawić głowę. */
+  airAt(from: Point3): { floor: number | null } | null;
   /** Czy pocisk zatrzyma się na dnie, skale albo wraku. */
   solid(p: Point3): boolean;
   /** Czy gracz może tu złapać się łodzi. */
@@ -333,6 +358,8 @@ export function createDiver(sea: Underwater, gathered: Iterable<number> = []): D
     const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t;
     return !sea.boxes.some(({ min, max }) => x > min.x && x < max.x && y > min.y && y < max.y && z > min.z && z < max.z);
   });
+  const pocketAt = ({ x, y, z }: Point3, below: number) => sea.pockets.find((one) => x > one.min.x && x < one.max.x && z > one.min.z && z < one.max.z && y > one.water - below && y < one.max.y);
+  const overHatch = (hatch: Point, p: Point) => Math.abs(p.x - hatch.x) < 0.85 && Math.abs(p.z - hatch.z) < 0.85;
   return {
     step(from, wish, lift, dt, fins) {
       const power = Math.hypot(wish.x, wish.z), limit = power > 1 ? 1 / power : 1, faster = fins ? DIVE.fins : 1;
@@ -342,9 +369,25 @@ export function createDiver(sea: Underwater, gathered: Iterable<number> = []): D
       if (dx !== 0) attempt({ ...at, x: at.x + dx });
       if (dz !== 0) attempt({ ...at, z: at.z + dz });
       at = { ...at, ...sea.keep(at, BODY) };
-      const y = at.y + Math.min(1, Math.max(-1, lift)) * CLIMB_SPEED * faster * dt;
-      attempt({ ...at, y: Math.min(TOP, Math.max(sea.heightAt(at.x, at.z) + BODY, y)) });
+      const push = Math.min(1, Math.max(-1, lift)), pocket = pocketAt(at, 0.6);
+      if (pocket?.dry) {
+        // W suchym pokoju się chodzi. Nad włazem unosi się na wodzie, wychodzi na podłogę, gdy idzie dalej, a patrząc w dół nurkuje.
+        const { floor, hatch } = pocket.dry, over = overHatch(hatch, at), standing = floor + STAND, goal = over && power < 0.1 ? pocket.water : standing;
+        if (!over || push > -0.35) {
+          const rise = Math.max(-CLIMB_SPEED * dt, Math.min(CLIMB_SPEED * dt, goal - at.y));
+          attempt({ ...at, y: at.y + rise });
+          return at;
+        }
+      }
+      const y = at.y + push * CLIMB_SPEED * faster * dt;
+      // Pod sufitem z powietrzem wystaje tylko głowa.
+      const top = pocket && !pocket.dry && at.y <= pocket.water + 0.05 ? pocket.water + 0.05 : TOP;
+      attempt({ ...at, y: Math.min(top, Math.max(sea.heightAt(at.x, at.z) + BODY, y)) });
       return at;
+    },
+    airAt(from) {
+      const pocket = pocketAt(from, BREATH);
+      return pocket ? { floor: pocket.dry && from.y > pocket.dry.floor + BODY ? from.y - STAND : null } : null;
     },
     nearest(from) {
       let best: (FieldItem & { kind: NodeKind }) | null = null, closest = GRASP;

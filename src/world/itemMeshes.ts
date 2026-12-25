@@ -13,7 +13,7 @@ import { createRuinModel } from "../models/ruins";
 import { createVillageFlames } from "../models/village";
 import { createSailRoll } from "../models/boats";
 import { createGirder } from "../models/stores";
-import { createAirRack, createBuoy, createCoral, createDivingGear, createFunnel, createGoldChest, createKelp, createMast, createTimber, createGrouper, createSeaBoulder, createOctopus, createReefRock, createSeaFan, createSeaGrass, createStarfish, createTubeSponge, createUrchin } from "../models/sea";
+import { createAirRack, createBuoy, createCoral, createDivingGear, createFunnel, createGoldChest, createSeaLocker, createKelp, createMast, createTimber, createGrouper, createSeaBoulder, createOctopus, createReefRock, createSeaFan, createSeaGrass, createStarfish, createTubeSponge, createUrchin } from "../models/sea";
 import { TRUNK, VINE_ARM } from "./boughs";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
@@ -181,6 +181,10 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   // Drzwi na powierzchnię to otwór na końcu schodów, bez modelu.
   exit: () => [],
   goldChest: () => [{ near: createGoldChest(), range: 60 }],
+  sledgeChest: () => [{ near: createSeaLocker(0xd9822b), range: 60 }],
+  tankChest: () => [{ near: createSeaLocker(palette.tank), range: 60 }],
+  harpoonChest: () => [{ near: createSeaLocker(0xb8402f), range: 60 }],
+  navyChest: () => [{ near: createSeaLocker(0x5f7a3e), range: 60 }],
   airRack: () => [{ near: createAirRack(), range: 60 }],
   divingGear: () => [{ near: createDivingGear(), range: 60 }],
   timber: () => [{ near: createTimber(), range: 60 }],

@@ -2684,7 +2684,7 @@ function start(): void {
       hud.setAction({ verb, detail: name });
     } else hud.setAction(boat ? alone ? { verb: "Wynurz się", detail: "Głowa nad wodę" } : { verb: "Na tratwę", detail: "Koniec nurkowania" } : null);
     const away = Math.hypot(at.x, at.z);
-    hud.setNotice(`Głębokość ${Math.max(0, -at.y).toFixed(0)} m${alone ? "" : ` · ${away < 6 ? "tratwa jest nad tobą" : `tratwa na ${directionTo({ x: 0, z: 0 })}, ${Math.round(away)} m`}`}`);
+    hud.setNotice(`${state.dive?.air ? "💨 Powietrze · " : at.y < -DIVE.deep ? "⚠️ Ciśnienie, powietrze ucieka 2 razy szybciej · " : ""}Głębokość ${Math.max(0, -at.y).toFixed(0)} m${alone ? "" : ` · ${away < 6 ? "tratwa jest nad tobą" : `tratwa na ${directionTo({ x: 0, z: 0 })}, ${Math.round(away)} m`}`}`);
     const hazard = diver.hazardAt(at, time);
     if (!hazard) return;
     diver.remove(hazard.id);
@@ -2937,7 +2937,7 @@ function start(): void {
 
   const debug = element("debug");
   debug.hidden = !params.has("debug");
-  let frames = 0, since = performance.now(), last = since, walked = 0, active = 0, idle = 0, swum = 0;
+  let frames = 0, since = performance.now(), last = since, walked = 0, active = 0, idle = 0, swum = 0, gasped = 0;
 
   const loop = (now: number) => {
     const dt = Math.min(0.4, Math.max(0.001, (now - last) / 1000));
@@ -2954,7 +2954,11 @@ function start(): void {
         const swim = swimWay(wish, view.pitch()), way = view.toWorld(swim.x, swim.y), lift = Math.max(-1, Math.min(1, swim.lift + controls.lift())), fins = countItem(state, "fins") > 0;
         for (let left = dt; left > 0; left -= 0.05) under.at = under.diver.step(under.at, way, lift, Math.min(left, 0.05), fins);
         player = { x: under.at.x, z: under.at.z };
-        state = { ...state, position: player, dive: { ...state.dive, y: under.at.y } };
+        const { air: _, ...dive } = state.dive, air = under.diver.airAt(under.at);
+        // Powietrze we wraku: gra mówi o nim, gdy ktoś wynurzy się w nim z pustymi płucami.
+        if (air && !state.dive.air && now > gasped) { gasped = now + 20_000; hud.say(air.floor === null ? "💨 Pod sufitem zostało trochę powietrza. Możesz złapać oddech." : "💨 Tu nie ma wody! Możesz oddychać i chodzić."); }
+        view.setDry(air !== null && air.floor !== null);
+        state = { ...state, position: player, dive: { ...dive, y: under.at.y, ...(air && { air: true as const }) } };
         // Pływak wynurza się sam, gdy dopłynie do powierzchni i dalej płynie w górę.
         if (lift > 0.2 && atSurface(under.at.y)) void surface();
       }

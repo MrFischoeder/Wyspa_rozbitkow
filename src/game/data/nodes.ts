@@ -17,7 +17,8 @@ export type NodeKind = "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "p
   // Przyczepione do wraków i kontenerów.
   | "tornPlate" | "hangingWire" | "cratePlate" | "crateDoor"
   // Tylko na dnie morza.
-  | "goldChest" | "airRack" | "divingGear" | "timber" | "grouper" | "clam";
+  | "goldChest" | "airRack" | "divingGear" | "timber" | "grouper" | "clam"
+  | "sledgeChest" | "tankChest" | "harpoonChest" | "navyChest";
 
 export interface GatherNode {
   name: string;
@@ -167,6 +168,11 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   suitcase: { name: "Walizka", action: "Przeszukaj", work: 10, effort: "light", gives: ["medkit", "torch", "rope", "bottle", "sewingKit"], min: 1, max: 1, extra: { id: "matches", min: 0, max: 3 }, box: "suitcase" },
   shipBox: { name: "Skrzynia ładunkowa", action: "Otwórz", work: 10, effort: "light", gives: ["rope", "cannedFood", "tar", "stone"], min: 1, max: 2, extra: { id: "matches", min: 1, max: 4 }, box: "shipBox" },
   goldChest: { name: "Skrzynia ze skarbem", action: "Otwórz", work: 5, effort: "light", gives: ["gold"], min: 8, max: 15 },
+  // Skrzynie z zatopionych statków: w każdej jest coś, czego nie ma na plaży.
+  sledgeChest: { name: "Skrzynia mechanika", action: "Otwórz", work: 6, effort: "light", gives: ["sledge"], min: 1, max: 1 },
+  tankChest: { name: "Skrzynia nurków", action: "Otwórz", work: 6, effort: "light", gives: ["airTank"], min: 2, max: 3 },
+  harpoonChest: { name: "Skrzynia harpunników", action: "Otwórz", work: 6, effort: "light", gives: ["speargun"], min: 1, max: 1 },
+  navyChest: { name: "Skrzynia wojskowa", action: "Otwórz", work: 6, effort: "light", gives: ["kevlar"], min: 1, max: 1, extra: { id: "airTank", min: 1, max: 2 } },
   airRack: { name: "Butla tlenowa", action: "Zabierz", work: 2, effort: "light", gives: ["airTank"], min: 1, max: 1 },
   divingGear: { name: "Płetwy nurka", action: "Zabierz", work: 2, effort: "light", gives: ["fins"], min: 1, max: 1 },
   // Perła trafia się mniej więcej w co drugim małżu.

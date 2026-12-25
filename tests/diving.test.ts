@@ -1,3 +1,4 @@
+import { isVessel } from "../src/world/vessel";
 import { archipelago } from "../src/game/data/zones";
 import { describe, expect, it } from "vitest";
 import { consume, craft, gather, stepOn } from "../src/game/actions";
@@ -188,7 +189,8 @@ describe("nurkowanie w całym morzu", () => {
 });
 
 describe("dno z wrakiem", () => {
-  it.each(wrecks.map(({ name }, id) => [name, id] as const))("%s: do każdej rzeczy jest droga", (name, id) => {
+  // Statki do zwiedzania, po których się też chodzi, sprawdza `vessel.test.ts`.
+  it.each(wrecks.map(({ name, kind }, id) => [name, id, kind] as const).filter(([, , kind]) => !isVessel(kind)))("%s: do każdej rzeczy jest droga", (name, id) => {
     const sea = createUnderwater(7, id), loot = sea.items.filter(isLoot), times = timesTo(sea);
     const need = (item: number) => times.get(item)! * 2 + jobSeconds(gatherNodes[loot.find((o) => o.id === item)!.kind as NodeKind].work);
     if (process.env.BALANCE) console.log(name, loot.map((o) => `${o.kind} ${need(o.id).toFixed(0)}s`).join(", "));

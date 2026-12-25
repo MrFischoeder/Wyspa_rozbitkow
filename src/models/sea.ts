@@ -12,6 +12,16 @@ export const createGoldChest = (): BufferGeometry => merge([
   ...[[0.72, 0.3], [-0.68, 0.42], [0.5, 0.62]].map(([x, z], i) => part(new CylinderGeometry(0.09, 0.09, 0.04, 6), palette.gold, { at: [x!, 0.07, z!], rotate: [0.2 * i, 0, 0.15] })),
 ]);
 
+/** Zamknięta skrzynia okrętowa w jaskrawym kolorze, żeby było ją widać w ciemnym wnętrzu. */
+export const createSeaLocker = (color: number): BufferGeometry => merge([
+  part(new BoxGeometry(1.15, 0.5, 0.72), color, { at: [0, 0.31, 0] }),
+  part(new BoxGeometry(1.2, 0.2, 0.78), color, { at: [0, 0.68, 0] }),
+  part(new BoxGeometry(1.22, 0.05, 0.8), palette.iron, { at: [0, 0.57, 0] }),
+  ...[-0.42, 0.42].map((x) => part(new BoxGeometry(0.1, 0.8, 0.82), palette.iron, { at: [x, 0.4, 0] })),
+  ...[1, -1].map((z) => part(new BoxGeometry(0.2, 0.22, 0.06), palette.foam, { at: [0, 0.56, z * 0.41] })),
+  part(new BoxGeometry(0.36, 0.02, 0.36), palette.foam, { at: [0, 0.79, 0] }),
+]);
+
 /** Stojak z butlą. Żółty, żeby było go widać w mroku wraku. */
 export const createAirRack = (): BufferGeometry => merge([
   part(new CylinderGeometry(0.2, 0.2, 0.85, 8), palette.tank, { at: [0, 0.5, 0] }),

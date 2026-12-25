@@ -192,6 +192,8 @@ export interface Dive {
   y: number;
   /** Ile sekund wystarczy jeszcze wdech. Bez powietrza lekko ujemne, zanim gracz straci zdrowie. */
   breath: number;
+  /** Nurek ma głowę w powietrzu, które zostało w zatopionym statku. */
+  air?: true;
   /** Gdzie na morzu czeka łódź. */
   from: Position;
 }
