@@ -11,6 +11,7 @@ export function putOn(state: GameState, index: number): TurnResult {
     turn.state.inventory.splice(index, 1, ...(before ? [before] : []));
     delete slot.apart;
     delete slot.held;
+    delete slot.back;
     turn.state.worn = { ...turn.state.worn, [guard.slot]: slot };
     // Zamiana kamizelki z kieszeniami na inny pancerz: rzeczy z kieszeni muszą się gdzieś zmieścić.
     if (bagSlots(turn.state) < bagSlots(state) && bagUsed(turn.state) > bagSlots(turn.state)) return "inventoryFull";

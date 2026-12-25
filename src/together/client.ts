@@ -18,7 +18,7 @@ import { countItem, countOwned } from "../game/turn";
 import { COOKING, cookProblem, roastFire, roastLook, toRoast, verdict, type Stove } from "../game/cooking";
 import { HEARTH } from "../game/data/balance";
 import type { ItemId } from "../game/data/items";
-import { burns, isHearth } from "../game/effects";
+import { burns, isHearth, slungOf } from "../game/effects";
 import { createStoveBar } from "../ui/stove";
 import { carve } from "../ui/carving";
 import { createCompass } from "../ui/compass";
@@ -247,6 +247,7 @@ function play(first: ToPhone & { t: "room" }): void {
     view.setTime(state.minute, state.day);
     view.setWeather(state.weather, false);
     view.setHand(state.hand, state.offhand, state.offhand === "torch" && state.light > 0, state.light);
+    view.setSlung(slungOf(state)?.id ?? null);
     view.setArmour(state.worn?.body?.id ?? null, state.worn?.head?.id ?? null, state.worn?.feet?.id ?? null);
     view.setShots([], state.dropped, null);
     view.setTaps(state.taps);

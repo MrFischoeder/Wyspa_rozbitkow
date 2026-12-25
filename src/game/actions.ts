@@ -3,7 +3,7 @@ import { tideOf } from "./crates";
 import { AGAVE, isAgaveSpot } from "./agave";
 import { tapTree } from "./tapping";
 import { lightInDark } from "./fire";
-import { fits, setHand, sideOf, type Side } from "./hands";
+import { fits, setBack, setHand, sideOf, slings, type Side } from "./hands";
 import { cure, fallIll } from "./ailments";
 import { layDown, handOver, type Feet } from "./shooting";
 import { granaryOf } from "./crew";
@@ -29,7 +29,7 @@ import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { isCoastal, hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { apartIn, pieceOf, oldAmong, portions, takeFrom, waterAlong, put, addItem, atStation, spills, waterRoom, girdersNearby, isNear, bagRoom, burnLight, canHold, holdable, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
+import { apartIn, pieceOf, oldAmong, portions, takeFrom, waterAlong, put, addItem, atStation, spills, waterRoom, girdersNearby, isNear, slungOf, bagRoom, burnLight, canHold, holdable, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number, running = false): TurnResult {
@@ -49,7 +49,7 @@ export function wait(state: GameState, minutes: number, working = false): TurnRe
 }
 
 /** Bierze rzecz do właściwej ręki: broń do prawej, a światło i tarczę do lewej. Null opróżnia podaną rękę. Pochodnia sama zapala się w ciemności. */
-export function hold(state: GameState, itemId: ItemId | null, side: Side = itemId ? sideOf(itemId) : "right", apart?: number): TurnResult {
+export function hold(state: GameState, itemId: ItemId | null, side: Side = itemId ? sideOf(itemId) : "right", apart?: number, fromBack = false): TurnResult {
   // W wodzie da się sięgnąć tylko po broń, która tam działa.
   return takeTurn(state, { underwater: itemId !== null && shooters[itemId]?.water === true }, (turn) => {
     if (itemId && !holdable(itemId)) return "cantHold";
@@ -58,14 +58,28 @@ export function hold(state: GameState, itemId: ItemId | null, side: Side = itemI
     if (itemId && !fits(itemId, side)) return "wrongHand";
     if (itemId) {
       // Z kilku takich samych rzeczy do ręki idzie ta, którą gracz wskazał.
-      const piece = apartIn(turn.state.inventory, itemId, apart);
-      for (const slot of turn.state.inventory) if (slot.id === itemId) delete slot.held;
+      const list = turn.state.inventory, slung = slungOf(turn.state), old = turn.state.hand && slings(turn.state.hand) ? pieceOf(list, turn.state.hand, true) : undefined;
+      const piece = fromBack ? slung ?? undefined : apartIn(list, itemId, apart) ?? (slung?.id === itemId ? pieceOf(list, itemId, true) : undefined);
+      for (const slot of list) if (slot.id === itemId) delete slot.held;
       if (piece) piece.held = true;
+      // Rzecz z pleców idzie do ręki, a duża broń z tej ręki od razu wisi na jej miejscu.
+      if (slung && piece === slung) { delete slung.back; if (side === "right" && old && old !== slung) old.back = true; }
     }
     if (!setHand(turn.state, side, itemId)) return "inventoryFull";
     turn.events.push({ type: "held", itemId, side });
     burnLight(turn, 0);
     lightInDark(turn);
+  });
+}
+
+/** Wiesza na plecach duże narzędzie albo broń o tym numerze w ekwipunku. Null chowa rzecz z pleców do plecaka. */
+export function sling(state: GameState, index: number | null): TurnResult {
+  return takeTurn(state, { underwater: true }, (turn) => {
+    const slot = index === null ? slungOf(turn.state) : turn.state.inventory[index];
+    if (!slot) return "missingItem";
+    if (!slings(slot.id)) return "cantSling";
+    if (!setBack(turn.state, index)) return "inventoryFull";
+    turn.events.push({ type: "slung", itemId: slot.id, on: index !== null });
   });
 }
 

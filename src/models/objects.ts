@@ -15,7 +15,7 @@ import { meshy } from "./meshy";
 import type { LookId } from "../game/data/looks";
 import { skinOf } from "./looks";
 import { createSkin, fitted, type Skin } from "./skin";
-import { AdditiveBlending, BufferAttribute, CircleGeometry, DataTexture, LinearFilter, Sprite, SpriteMaterial, SphereGeometry, BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry, type Vector3 } from "three";
+import { AdditiveBlending, BufferAttribute, CircleGeometry, DataTexture, LinearFilter, Sprite, SpriteMaterial, SphereGeometry, BoxGeometry, BufferGeometry, Matrix4, Vector3, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry } from "three";
 import { createRng } from "../game/rng";
 import { palette } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
@@ -237,6 +237,24 @@ type Weapon = keyof typeof weapons;
 type Prop = Job | "paddle" | "fishingRod" | "castNet" | "roast";
 const isWeapon = (id: string): id is Weapon => Object.hasOwn(weapons, id);
 /** Każda rzecz ma w dłoni swój kształt: broń i narzędzia powyżej, a reszta w `handheld.ts`. */
+/** Układa rzecz płasko do przewieszenia przez plecy: najdłuższy bok pionowo, najcieńszy w głąb, a cięższy koniec u góry. */
+function flatOnBack(geometry: BufferGeometry): BufferGeometry {
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox!, size = [max.x - min.x, max.y - min.y, max.z - min.z], order = [0, 1, 2].sort((a, b) => size[b]! - size[a]!), at = geometry.getAttribute("position"), middle = [(min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2];
+  let weight = 0;
+  for (let i = 0; i < at.count; i++) weight += at.getComponent(i, order[0]!) - middle[order[0]!]!;
+  const up = [0, 1, 2].map((n) => (n === order[0] ? Math.sign(weight) || 1 : 0)), deep = [0, 1, 2].map((n) => (n === order[2] ? 1 : 0)), y = new Vector3(...(up as [number, number, number])), z = new Vector3(...(deep as [number, number, number])), x = y.clone().cross(z);
+  const flat = geometry.translate(-middle[0]!, -middle[1]!, -middle[2]!).applyMatrix4(new Matrix4().makeBasis(x, y, z).transpose()).translate(0, 0, -size[order[2]!]! / 2);
+  flat.computeBoundingBox();
+  return flat;
+}
+/** Jak daleko od środka jest górny koniec rzeczy. */
+function tipOf(shape: BufferGeometry): number {
+  const at = shape.getAttribute("position");
+  let top = 0;
+  for (let i = 1; i < at.count; i++) if (at.getY(i) > at.getY(top)) top = i;
+  return at.getX(top);
+}
 const inPalm = (id: ItemId) => (isWeapon(id) ? weapons[id]() : createHandheld(id, items[id].category === "food"));
 
 let haloLook: SpriteMaterial | null = null;
@@ -294,6 +312,8 @@ export interface Castaway {
   /** Co postać trzyma: światło w lewej ręce albo broń w prawej. Zgaszona pochodnia nie ma płomienia. */
   hold(id: ItemId | null, left: ItemId | null, lit: boolean): void;
   /** Pancerz na tułowiu i głowie. Czego nie ma w modelach, tego nie widać. */
+  /** Duże narzędzie albo broń przewieszone przez plecy. */
+  sling(id: ItemId | null): void;
   dress(chest: string | null, cap: string | null, feet: string | null): void;
   /** Plecak na plecach: który z `packs`. */
   carry(kind: string | null): void;
@@ -434,7 +454,10 @@ export function createCastaway(): Castaway {
   let skin: Skin | null = null, stride: number | null = null, idle: readonly number[] = [0, 0], worn: { chest: string | null; cap: string | null } = { chest: null, cap: null };
   /** Buty widać tylko na modelu, bo figurka nie ma stóp. */
   const boots = [0, 1].map(() => { const boot = mesh(new BufferGeometry()); boot.visible = false; return boot; });
-  const kit = mesh(new BufferGeometry()), topper = mesh(new BufferGeometry());
+  const kit = mesh(new BufferGeometry()), topper = mesh(new BufferGeometry()), onSpine = mesh(new BufferGeometry());
+  let slung: ItemId | null = null;
+  onSpine.visible = false;
+  onSpine.position.set(0, 1.32, -0.24);
   /** Pancerz i plecak na modelu. Figurka jest krótsza i szersza od niego. */
   const outfit = () => {
     if (!skin) return;
@@ -443,6 +466,8 @@ export function createCastaway(): Castaway {
     kit.visible = plates.length + load.length > 0;
     topper.visible = cap.length > 0;
     if (kit.visible) kit.geometry = fitted(merge([...plates, ...load]), [0.78, 0.8, 0.8], 0.78, 1.1);
+    // Rzecz na plecach leży na wierzchu plecaka, a bez niego na samych plecach.
+    if (kit.visible) { kit.geometry.computeBoundingBox(); onSpine.position.z = Math.min(-0.2, kit.geometry.boundingBox!.min.z) - 0.05; } else onSpine.position.z = -0.24;
     if (topper.visible) topper.geometry = fitted(merge(cap), [0.6, 0.6, 0.64], 1.72, 1.9, 0);
   };
   /** Woda i sen: plecak znika z pleców. */
@@ -475,7 +500,7 @@ export function createCastaway(): Castaway {
       skin = createSkin(model, { group, body, legs, arms }, scale, look);
       // Z oczu widać ręce figurki, więc też mają kolor skóry tej postaci.
       for (const arm of arms) { const one = arm.children[0] as Mesh, was = one.geometry; one.geometry = part(was, skinOf(look)); }
-      skin.chest.add(kit, tank);
+      skin.chest.add(kit, tank, onSpine);
       skin.head.add(topper, snorkel);
       if (first) tank.geometry = fitted(tank.geometry, [0.9, 0.9, 0.86], 0.78, 1.09);
       if (first) snorkel.geometry = fitted(snorkel.geometry, [0.56, 0.56, 0.56], 1.68, 1.79, 0.03);
@@ -495,6 +520,18 @@ export function createCastaway(): Castaway {
       swap();
       if (inside) return;
       skin.follow({ stride, crouched, afloat: wet, swinging: arms.map((arm, i) => Math.abs(arm.rotation.x - idle[i]!) < 1e-6 && arm.rotation.z === 0), move: act && ((going, hurry) => { const move = act!(going, hurry); return held && !wet && !busyWith && !lugging && !throwing ? withLeft(move, held, going, hurry) : move; }), legs: wet ? paddling : undefined, still }, dt);
+    },
+    sling(id) {
+      if (slung === id) return;
+      slung = id;
+      onSpine.visible = id !== null;
+      if (!id) return;
+      onSpine.geometry.dispose();
+      const shape = flatOnBack(inPalm(id)), { max } = shape.boundingBox!;
+      // Napięta cięciwa: od końca do końca łuku.
+      onSpine.geometry = id === "bow" ? merge([shape, part(new BoxGeometry(0.012, max.y * 1.96, 0.012), palette.foam, { at: [tipOf(shape), 0, -0.02] })]) : shape;
+      // Długa włócznia wisi bardziej pionowo, żeby nie ciągnęła się po ziemi.
+      onSpine.rotation.z = max.y > 0.8 ? -0.42 : -0.62;
     },
     dress(chest, cap, feet) {
       if (dressed === `${chest} ${cap} ${feet}`) return;

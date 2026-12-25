@@ -15,7 +15,7 @@ import { isTogether } from "./isle";
 import { packed } from "../game/effects";
 import { splittable } from "../game/storage";
 import { conditionOf, wearsOut } from "../game/upkeep";
-import { inHand, sideOf } from "../game/hands";
+import { inHand, sideOf, slings } from "../game/hands";
 import { drawPalms, freeSides, gripLabel } from "../ui/palms";
 import type { Wish } from "./protocol";
 
@@ -36,13 +36,14 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
   const row = (icon: string, title: string, inside: Node[], side: Node[]) => make("div", "row", make("span", "icon", icon), make("div", "about", make("h4", "", title), ...inside), make("div", "side", ...side));
   const drawBag = (s: GameState) => {
     if (!s.inventory.length) body.append(make("p", "lead", "Plecak jest pusty. Zbieraj patyki, kamienie i liście."));
-    body.append(make("div", "grip", make("h3", "", "✋ W rękach"), drawPalms(s, { button, picked: null, hold: (id, side) => ask({ t: "hold", item: id ?? inHand(s, side)!, side }), pick: () => {} })));
+    body.append(make("div", "grip", make("h3", "", "✋ W rękach"), drawPalms(s, { button, picked: null, hold: (id, side) => ask({ t: "hold", item: id ?? inHand(s, side)!, side }), pick: () => {}, unsling: () => ask({ t: "sling", index: -1 }) })));
     for (const pile of piles(packed(s))) {
       const { id, count, wet, inside } = pile, { icon, restores } = items[id], key = pileKey(pile), own = pile.apart !== undefined ? { apart: pile.apart } : {}, side = { ...(wet && { wet }), ...own }, worn = pile.slot && wearsOut(id) && items[id].stack === 1 ? ` · stan ${Math.max(1, Math.floor(conditionOf(pile.slot)))}/100` : "";
       body.append(row(icon, `${pileName(pile)}${count > 1 ? ` ×${count}` : ""}${worn}`, wet ? [make("p", "", `W środku: ${level(pile)}.`)] : [], [
         ...(restores ? [button(pile.apart === undefined ? `eat-${id}` : `eat-${key}`, useVerb(id), () => ask({ t: "eat", item: id, ...own }))] : []),
         ...kindsIn(inside).map((kind) => button(`eat-${kind}`, useVerb(kind), () => ask({ t: "eat", item: kind }))),
         ...freeSides(s, id).map((hand) => button(hand === sideOf(id) ? `hold-${key}` : `hold-left-${key}`, gripLabel(hand), () => ask({ t: "hold", item: id, side: hand, ...own }))),
+        ...(slings(id) ? [button(`sling-${key}`, "🎒 Na plecy", () => ask({ t: "sling", index: s.inventory.findIndex((one) => one.id === id && one.apart === pile.apart && !one.back) }))] : []),
         ...(count > 1 ? [button(`drop-one-${key}`, "Połóż 1", () => ask({ t: "drop", item: id, amount: 1, ...side }), true)] : []),
         ...(own.apart !== undefined ? [button(`unite-${key}`, "Na wspólny stos", () => ask({ t: "unite", item: id, apart: own.apart! }), true)] : count > 1 && splittable(id) ? [button(`split-${key}`, "Wydziel 1", () => ask({ t: "split", item: id }), true)] : []),
         button(`drop-${key}`, count > 1 ? "Połóż wszystko" : "Połóż", () => ask({ t: "drop", item: id, amount: count, ...side }), true),

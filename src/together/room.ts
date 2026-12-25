@@ -1,6 +1,7 @@
 import { joinPile, splitPile } from "../game/storage";
+import { slungOf } from "../game/effects";
 import type { ItemId } from "../game/data/items";
-import { consume, craft, drink, drop, enterZone, gather, hold, stepOn, wait, walk } from "../game/actions";
+import { consume, craft, drink, drop, enterZone, gather, hold, stepOn, wait, walk, sling } from "../game/actions";
 import { nextCastaway } from "../game/castaway";
 import { CLOCK, PLACING, RUN, TIRED_SPEED, WORK } from "../game/data/balance";
 import { gatherNodes, treeKinds } from "../game/data/nodes";
@@ -192,6 +193,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       case "roast": return startRoast(one, wish.item);
       case "eat": return instant(one, consume(now(), wish.item, wish.apart));
       case "hold": { const side = wish.side ?? sideOf(wish.item), was = side === "left" ? one.own.offhand : one.own.hand; return instant(one, hold(now(), was === wish.item && wish.apart === undefined ? null : wish.item, side, wish.apart)); }
+      case "sling": { const slung = slungOf(now()); return wish.index === -1 ? slung ? instant(one, hold(now(), slung.id, undefined, undefined, true)) : undefined : instant(one, sling(now(), wish.index)); }
       case "drop": {
         const { x, z } = here();
         return instant(one, drop(now(), wish.item, { x, y: isle.walker.footing(here()), z }, wish.amount, wish.wet, { apart: wish.apart }));
@@ -207,8 +209,8 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
   };
 
   const mateOf = (one: Player): Mate => {
-    const { position, hand = null, offhand = null, light = 0 } = one.own, { x, z } = position!;
-    return { id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, offhand, lit: offhand === "torch" && light > 0, ...(one.work && { work: { job: one.work.job, ...one.work.at, ...(one.work.roast && { roast: roastLook(one.work.roast.now, one.work.roast.raw), high: one.work.roast.high }) } }), ...(!one.send && { away: true as const }) };
+    const { position, hand = null, offhand = null, light = 0, inventory = [] } = one.own, { x, z } = position!, slung = inventory.find(({ back }) => back);
+    return { id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, offhand, ...(slung && { back: slung.id }), lit: offhand === "torch" && light > 0, ...(one.work && { work: { job: one.work.job, ...one.work.at, ...(one.work.roast && { roast: roastLook(one.work.roast.now, one.work.roast.raw), high: one.work.roast.high }) } }), ...(!one.send && { away: true as const }) };
   };
   /** Wysyła każdemu tylko to, co się zmieniło: wspólne wszystkim, a własne tylko właścicielowi. Swoje miejsce telefon zna sam, a gdy się pomyli, dostaje `pull`. */
   const welcome = (one: Player): void => {

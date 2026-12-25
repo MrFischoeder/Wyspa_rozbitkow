@@ -2,7 +2,7 @@ import { airText, tanksIn } from "../game/air";
 import { packProblem } from "../game/packs";
 import { apartIn, countCommon, holdable, holdsHammer, packed, pileSize, wornPack } from "../game/effects";
 import { splittable } from "../game/storage";
-import { fits as fitsHand, inHand, isHeld, sideOf, type Side } from "../game/hands";
+import { fits as fitsHand, inHand, isHeld, sideOf, type Side, slings } from "../game/hands";
 import { drawPalms, freeSides, gripLabel, handMark } from "./palms";
 import { captives, trades, type Trade } from "../game/data/captives";
 import { CREW, orders, type Idle, type Order } from "../game/data/crew";
@@ -157,6 +157,9 @@ export interface PanelActions {
   mend(index: number): void;
   /** Bierze broń albo światło do ręki. Null opróżnia rękę. */
   hold(id: ItemId | null, side?: Side, apart?: number): void;
+  /** Wiesza na plecach rzecz o tym numerze w ekwipunku, a null chowa ją do plecaka. */
+  sling(index: number | null): void;
+  unsling(): void;
   /** Przekładanie rzeczy między graczem a pojemnikiem obok. */
   putAway(ref: ContainerRef, id: ItemId, quantity: number, wet?: boolean, apart?: number): void;
   takeOut(ref: ContainerRef, id: ItemId, quantity: number, wet?: boolean, apart?: number): void;
@@ -560,6 +563,8 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       if (!shown(slot) || (id === "airTank" && card.childElementCount)) return;
       const { quantity, wear = 0 } = slot, mending = wearsOut(id) && worthMending(slot) ? mendNeeds(slot) : null, side = grip.splice(0);
       if (restores) side.push(button(`eat-${id}`, useVerb(id), () => actions.eat(id, takenApart)));
+      if (slot.back) side.push(button("sling-off", "Do plecaka", () => { taken = null; actions.sling(null); }));
+      else if (slings(id)) side.push(button(`sling-${index}`, "🎒 Na plecy", () => { taken = null; actions.sling(index); }));
       if (isArmour(id)) side.push(button(`on-${index}`, "Załóż", () => actions.putOn(index)));
       if (honeProblem(s, index) === null) side.push(button(`hone-${index}`, "Naostrz", () => actions.hone(index)));
       if (mending) {
@@ -692,7 +697,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     const arms = actions.inArms(), both = arms ? stores[arms.kind] : s.carrying ? items[s.carrying] : null, beside = both ? null : actions.boxNear(), grip = make("div", "grip");
     grip.append(make("h3", "", "✋ W rękach"));
     if (both) grip.append(row(both.icon, both.name, arms ? "Obie ręce są zajęte. Do środka możesz sięgać jak zwykle." : "Obie ręce są zajęte.", [], [button("set-down", "Połóż", () => actions.setDown()), ...(arms && isPack(arms.kind) ? [button("pack-on", wornPack(s) ? "Zamień z noszonym" : "Załóż", () => actions.packOn(actions.armsIndex()))] : [])]));
-    else grip.append(drawPalms(s, { button, picked: taken, hold: (id, side) => { taken = null; actions.hold(id, side, id ? takenApart : undefined); draw(); }, pick: (id) => { taken = taken === id ? null : id; takenWet = true; takenApart = s.inventory.find((one) => one.id === id && one.held)?.apart; draw(); } }));
+    else grip.append(drawPalms(s, { button, picked: taken, hold: (id, side) => { taken = null; actions.hold(id, side, id ? takenApart : undefined); draw(); }, sling: () => { const id = taken, at = s.inventory.findIndex((one) => one.id === id && one.apart === takenApart), any = at >= 0 ? at : s.inventory.findIndex((one) => one.id === id); taken = null; actions.sling(any); draw(); }, unsling: () => { taken = null; actions.unsling(); draw(); }, pick: (id) => { taken = taken === id ? null : id; takenWet = true; takenApart = s.inventory.find((one) => one.id === id && one.held)?.apart; draw(); } }));
     if (beside) { const go = button("lift", `${stores[beside.kind].icon} Weź w ręce: ${stores[beside.kind].name.toLowerCase()}`, () => actions.lift()); go.classList.add("wide"); grip.append(go); }
     body.append(grip);
     body.append(make("h3", "", `🎒 Plecak ${bagUsed(s)}/${bagSlots(s)}`));

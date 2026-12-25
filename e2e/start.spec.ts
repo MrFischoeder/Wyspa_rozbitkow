@@ -3107,6 +3107,32 @@ test("muszla trzymana w ręce rozbija się o skałę na ostrze", async ({ page }
   expect(errors).toEqual([]);
 });
 
+test("plecy: duże narzędzie wisi na plecach i zamienia się miejscem z tym z ręki", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body"), panel = page.locator("#panel"), back = page.locator("[data-key=palm-back]");
+  await resume(page, { inventory: [{ id: "axe", quantity: 1 }, { id: "bow", quantity: 1 }, { id: "stone", quantity: 3 }] });
+  await page.locator("#bag-open").click();
+  await page.locator("[data-key=pick-stone]").click();
+  await expect(back).not.toHaveClass(/ready/);
+  await page.locator("[data-key=pick-axe]").click();
+  await expect(back).toHaveClass(/ready/);
+  await back.click();
+  await expect(back).toContainText("Siekiera");
+  await expect(panel).toContainText("Plecak 2/");
+  await page.locator("[data-key=pick-bow]").click();
+  await page.locator("[data-key=palm-right]").click();
+  await expect(panel).toContainText("Plecak 1/");
+  await page.screenshot({ path: `test-results/plecy-${info.project.name}.png` });
+  await page.locator("[data-key=unsling]").click();
+  await expect(body).toHaveAttribute("data-hand", "axe");
+  await expect(back).toContainText("Łuk");
+  await back.click();
+  await page.locator("[data-key=sling-off]").click();
+  await expect(back).toContainText("duże narzędzie");
+  await expect(panel).toContainText("Plecak 2/");
+  for (const box of await page.locator(".grip button").evaluateAll((all) => all.map((b) => [b.getBoundingClientRect().height, b.getBoundingClientRect().right]))) { expect(box[0]).toBeGreaterThanOrEqual(44); expect(box[1]).toBeLessThanOrEqual(page.viewportSize()!.width); }
+  expect(errors).toEqual([]);
+});
+
 test("dwie ręce: rzecz z plecaka trafia do właściwej dłoni i zwalnia miejsce", async ({ page }, info) => {
   const errors = collectErrors(page), body = page.locator("body"), panel = page.locator("#panel");
   await resume(page, { inventory: [{ id: "axe", quantity: 1 }, { id: "woodShield", quantity: 1 }, { id: "stone", quantity: 3 }] });

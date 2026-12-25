@@ -1,5 +1,5 @@
 import { items, type ItemId } from "./data/items";
-import { bagSlots, bagUsed, canGrip, countItem } from "./effects";
+import { bagSlots, bagUsed, canGrip, countItem, pieceOf, slungOf } from "./effects";
 import type { GameState } from "./state";
 
 // Dwie ręce. Prawa (`hand`) używa i atakuje, lewa (`offhand`) trzyma światło albo tarczę. Rzecz z ręki dalej jest w ekwipunku, ale nie zajmuje miejsca w plecaku.
@@ -9,6 +9,9 @@ const keys = { right: "hand", left: "offhand" } as const;
 /** Światło i tarcza pasują tylko do lewej ręki, a broń i narzędzia tylko do prawej. Całą resztę, na przykład patyk albo owoc, trzyma dowolna ręka. */
 export const fits = (id: ItemId, side: Side) => side === "left" ? items[id].hold === "light" || items[id].block !== undefined || eitherHand(id) : items[id].hold !== "light" && items[id].block === undefined;
 export const eitherHand = (id: ItemId) => items[id].category !== "tool" || items[id].hold === undefined;
+/** Duże narzędzia i broń, które da się przewiesić przez plecy, bez sznurka. Drobiazgi i jedzenie zostają w plecaku. */
+const long = new Set<ItemId>(["axe", "sledge", "pickaxe", "shovel", "saw", "stickSpear", "bambooSpear", "spear", "harpoon", "bow", "crossbow", "speargun", "obsidianClub", "fishingRod", "woodShield"]);
+export const slings = (id: ItemId) => long.has(id);
 /** Ręka, do której rzecz trafia, gdy gracz sam jej nie wskaże. */
 export const sideOf = (id: ItemId): Side => (fits(id, "right") ? "right" : "left");
 /** Czy da się trzymać obie rzeczy naraz. */
@@ -29,6 +32,19 @@ export function setHand(state: GameState, side: Side, id: ItemId | null): boolea
   if (used <= bagSlots(state) || used <= before) return true;
   Object.assign(state, { hand, offhand });
   return false;
+}
+/** Wiesza na plecach rzecz o tym numerze w ekwipunku, a null chowa tę z pleców do plecaka. Zwraca false, gdy odkładana rzecz się nie zmieści. */
+export function setBack(state: GameState, index: number | null): boolean {
+  const before = bagUsed(state), slot = index === null ? null : state.inventory[index]!, was = slungOf(state);
+  if (slot) for (const key of ["hand", "offhand"] as const) if (state[key] === slot.id) {
+    // Druga taka sama rzecz zostaje w ręce i trzeba pamiętać, która to.
+    const held = pieceOf(state.inventory, slot.id, true);
+    if (held === slot) state[key] = null; else if (held) held.held = true;
+  }
+  if (was) delete was.back;
+  if (slot) { delete slot.held; delete slot.apart; slot.back = true; }
+  const used = bagUsed(state);
+  return used <= bagSlots(state) || used <= before;
 }
 /** Puszcza rzeczy, których gracz już nie ma. */
 export function dropLost(state: GameState): void {

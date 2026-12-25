@@ -31,6 +31,8 @@ export interface InventorySlot {
   old?: number;
   /** Osobne okienko, które gracz sam wydzielił, z numerem na tej liście. Nic się do niego nie dokłada. */
   apart?: number;
+  /** To duże narzędzie wisi na plecach. Takie miejsce jest jedno i nie zajmuje plecaka. */
+  back?: true;
   /** Tę sztukę z kilku takich samych gracz ma w ręce. Liczy się tylko, dopóki rzecz jest trzymana. */
   held?: true;
 }

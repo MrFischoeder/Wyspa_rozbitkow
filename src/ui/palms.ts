@@ -1,6 +1,6 @@
 import { items, type ItemId } from "../game/data/items";
-import { eitherHand, fits, inHand, type Side } from "../game/hands";
-import { holdable } from "../game/effects";
+import { eitherHand, fits, inHand, slings, type Side } from "../game/hands";
+import { holdable, slungOf } from "../game/effects";
 import type { GameState } from "../game/state";
 import { make } from "./grid";
 import { heldWater, pileName } from "./piles";
@@ -18,6 +18,10 @@ export interface Palms {
   hold(id: ItemId | null, side: Side): void;
   /** Dotknięto rzeczy, która już jest w ręce. */
   pick(id: ItemId): void;
+  /** Wiesza na plecach rzecz wybraną w plecaku. */
+  sling?(): void;
+  /** Bierze rzecz z pleców do ręki. */
+  unsling(): void;
 }
 /** Napis na przycisku, który bierze rzecz do ręki. */
 export const gripLabel = (side: Side) => `✋ Do ${side === "left" ? "lewej" : "prawej"} ręki`;
@@ -26,7 +30,12 @@ export const freeSides = (state: GameState, id: ItemId): Side[] => !holdable(id)
 /** Znaczek na rzeczy, która pasuje tylko do jednej ręki. */
 export const handMark = (id: ItemId) => (!holdable(id) || eitherHand(id) ? null : fits(id, "left") ? "L" : "P");
 
-export function drawPalms(state: GameState, { button, picked, hold, pick }: Palms): HTMLElement {
+export function drawPalms(state: GameState, { button, picked, hold, pick, sling, unsling }: Palms): HTMLElement {
+  const slung = slungOf(state), hangs = sling !== undefined && picked !== null && slings(picked) && slung?.id !== picked;
+  const back = button("palm-back", "", () => { if (hangs) sling(); else if (slung) pick(slung.id); });
+  back.className = `palm${hangs ? " ready" : ""}${slung ? " full" : ""}`;
+  back.append(make("b", "", "Plecy"), make("span", "icon", slung ? items[slung.id].icon : "🎒"), make("small", "", slung ? items[slung.id].name : hangs ? "Dotknij, żeby powiesić" : "duże narzędzie albo broń"));
+  back.setAttribute("aria-label", `Plecy: ${slung ? items[slung.id].name : "puste"}`);
   return make("div", "palms", ...(["left", "right"] as const).map((side) => {
     const { name, takes, stow } = hands[side], id = inHand(state, side), blocked = side === "left" && state.hand !== null && items[state.hand].both === true;
     const ready = picked !== null && freeSides(state, picked).includes(side);
@@ -35,5 +44,5 @@ export function drawPalms(state: GameState, { button, picked, hold, pick }: Palm
     palm.append(make("b", "", name), make("span", "icon", id ? items[id].icon : "✋"), make("small", "", id ? pileName({ id, inside: heldWater(state, id) }) : ready ? "Dotknij, żeby wziąć" : blocked ? "zajęta: oburącz" : takes));
     palm.setAttribute("aria-label", `${name}: ${id ? items[id].name : "pusta"}`);
     return make("div", "", palm, ...(id ? [button(stow, "Schowaj", () => hold(null, side))] : []));
-  }));
+  }), make("div", "", back, ...(slung ? [button("unsling", "Do ręki", unsling)] : [])));
 }

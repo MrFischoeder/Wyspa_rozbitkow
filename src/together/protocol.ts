@@ -45,6 +45,7 @@ export type Wish =
   | { t: "roast"; item: ItemId }
   | { t: "lift" }
   /** Bierze rzecz do ręki, a tę, którą już w niej trzyma, chowa. */
+  | { t: "sling"; /** Numer w ekwipunku, null chowa do plecaka, a -1 bierze z pleców do ręki. */ index: number | null }
   | { t: "hold"; item: ItemId; side?: "left" | "right"; /** Osobne okienko w plecaku. */ apart?: number }
   | { t: "split"; item: ItemId; /** Cały stos na pojedyncze sztuki. */ each?: boolean }
   | { t: "unite"; item: ItemId; apart: number }
@@ -56,7 +57,7 @@ export type Wish =
 export type ToServer = { t: "join"; code: string | null; look: LookId; key: string | null; /** Ile sekund gry ma zapis w telefonie. */ age?: number; /** Sam zapis, gdy serwer o niego poprosi. */ save?: string } | { t: "at"; x: number; z: number } | Wish;
 
 /** Drugi rozbitek widziany z daleka: to samo, co rysuje `mateView.ts`. */
-export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; lit: boolean; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean }; /** Stracił połączenie i śpi. */ away?: true }
+export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; lit: boolean; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean }; /** Stracił połączenie i śpi. */ away?: true }
 /** `older`: serwer nie ma tej wyspy albo ma jej starszą wersję i prosi telefon o zapis. */
 export type Refusal = "older" | "badSave" | "noRoom" | "full" | "lookTaken" | "crowded";
 export type ToPhone =
@@ -102,6 +103,7 @@ export function readWish(text: string): ToServer | null {
     case "drop": return isKeyOf(items, item) && isIndex(amount) && amount > 0 && amount < 1000 ? { t, item, amount, ...(wet === true && { wet }), ...own } : null;
     case "eat": return isKeyOf(items, item) ? { t, item, ...own } : null;
     case "roast": return isKeyOf(items, item) ? { t, item } : null;
+    case "sling": return index === null || index === -1 || isIndex(index) ? { t, index } : null;
     case "hold": return isKeyOf(items, item) && (side === undefined || side === "left" || side === "right") ? { t, item, ...(side && { side }), ...own } : null;
     case "stop": case "lift": case "crack": return { t };
     default: return null;

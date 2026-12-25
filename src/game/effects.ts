@@ -33,7 +33,7 @@ export type Rejection =
   | "canoeAlone" | "needsCup" | "sapSlow" | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
   | "underwater" | "tooDeep" | "roughSea"
   | "notHere" | "badPlan" | "farFromHouse" | "insideSite" | "tooDark" | "noFuel" | "noTanks" | "tanksFull" | "compressorDry" | "liftDead" | "hatchBolted" | "needsKey" | "needsCode" | "swimming" | "cantHold" | "unknownRecipe"
-  | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse" | "tooMuchLying" | "handsFull" | "wrongHand";
+  | "farFromStore" | "storeFull" | "storeNotEmpty" | "backpackInUse" | "tooMuchLying" | "handsFull" | "wrongHand" | "cantSling";
 
 export type DamageCause = HazardKind | CreatureId | "dark" | "sea" | "drowning" | "worn" | "eruption" | "animal" | "storm" | "hunger" | "thirst";
 
@@ -75,6 +75,7 @@ export type GameEvent =
   | { type: "fireFed"; itemId: ItemId; minutes: number }
   /** Pomocnik dołożył drewna albo rozpalił ogień. */
   | { type: "fireTended" }
+  | { type: "slung"; itemId: ItemId; on: boolean }
   | { type: "held"; itemId: ItemId | null; side: "right" | "left" }
   | { type: "shot"; itemId: ItemId; wear?: number; burns?: number }
   | { type: "shotLost" | "shotBroke"; itemId: ItemId }
@@ -332,7 +333,7 @@ export const nextApart = (list: readonly InventorySlot[]) => list.reduce((most, 
 const inOrder = (list: readonly InventorySlot[], id: ItemId) => { const all = list.filter((slot) => slot.id === id); return [...all.filter(({ apart }) => apart === undefined), ...all.filter(({ apart }) => apart !== undefined)]; };
 /** Sztuka, której się używa: ta z ręki, a bez wskazanej najbardziej zniszczona ze wspólnego stosu. */
 export function pieceOf(list: readonly InventorySlot[], id: ItemId, inHand: boolean): InventorySlot | undefined {
-  const all = inOrder(list, id), common = all.filter(({ apart }) => apart === undefined);
+  const found = inOrder(list, id), free = found.filter(({ back }) => !back), all = inHand && free.length ? free : found, common = all.filter(({ apart }) => apart === undefined);
   return (inHand ? all.find(({ held }) => held) : undefined) ?? (items[id].stack > 1 ? all[0] : (common.length ? common : all).reduce<InventorySlot | undefined>((worst, slot) => (!worst || (slot.wear ?? 0) > (worst.wear ?? 0) ? slot : worst), undefined));
 }
 /** Ile czego jest w naczyniach albo poza nimi. */
@@ -364,7 +365,9 @@ export function roomIn(list: readonly InventorySlot[], slots: number, id: ItemId
 const packIn = (list: readonly InventorySlot[]) => list.reduce<ItemId | null>((best, { id }) => ((items[id].carry ?? 0) > (best ? items[best].carry! : 0) ? id : best), null);
 export const wornPack = (state: GameState) => packIn(state.inventory);
 /** Miejsca przy sobie i te już zajęte. Noszony plecak sam nie zajmuje miejsca. */
-/** Rzeczy w plecaku bez tych, które gracz trzyma w rękach. Paląca się pochodnia i tak nie jest już na liście. */
+/** Duże narzędzie albo broń, które wisi na plecach. */
+export const slungOf = (state: GameState): InventorySlot | null => state.inventory.find(({ back }) => back) ?? null;
+/** Rzeczy w plecaku bez tych, które gracz trzyma w rękach i ma przewieszone przez plecy. Paląca się pochodnia i tak nie jest już na liście. */
 export function packed(state: GameState, list: readonly InventorySlot[] = state.inventory): InventorySlot[] {
   const left = list.map((slot) => ({ ...slot }));
   for (const id of [state.hand, state.offhand === "torch" && state.light > 0 ? null : state.offhand]) {
@@ -374,6 +377,8 @@ export function packed(state: GameState, list: readonly InventorySlot[] = state.
     takeFrom(left, id, 1, pieceOf(left, id, true));
     for (const kind of ["water", "rawWater"] as const) takeFrom(left, kind, along[kind] ?? 0);
   }
+  const slung = left.findIndex(({ back }) => back);
+  if (slung >= 0) left.splice(slung, 1);
   return left;
 }
 const room = (all: readonly InventorySlot[], state: GameState) => { const list = packed(state, all), pack = packIn(list); return { slots: SLOTS.pockets + pocketsOf(state) + (pack ? items[pack].carry! : 0), used: slotsUsed(list) - (pack ? 1 : 0) }; };
@@ -506,12 +511,12 @@ export function removeItem({ state }: TurnResult, id: ItemId, quantity: number, 
 /** Przekłada rzeczy z listy na listę. Narzędzia zachowują swoje zużycie, a jedzenie wiek. */
 export function transfer(from: InventorySlot[], to: InventorySlot[], id: ItemId, quantity: number, only?: InventorySlot, keepApart = false): void {
   // Całe osobne okienko przechodzi jako osobne, jeśli jest na nie miejsce.
-  if (only && keepApart && quantity >= only.quantity) { const { held: _held, ...slot } = only; from.splice(from.indexOf(only), 1); to.push({ ...slot, apart: nextApart(to) }); return; }
+  if (only && keepApart && quantity >= only.quantity) { const { held: _held, back: _back, ...slot } = only; from.splice(from.indexOf(only), 1); to.push({ ...slot, apart: nextApart(to) }); return; }
   if (items[id].stack > 1) { const old = oldAmong(only ? [only] : from, id, quantity); return put(to, id, takeFrom(from, id, quantity, only), old); }
   for (let left = quantity; left > 0; left--) {
     const slot = only ?? inOrder(from, id)[0], at = slot ? from.indexOf(slot) : -1;
     if (at < 0) return;
-    const { apart: _apart, held: _held, ...moved } = from.splice(at, 1)[0]!;
+    const { apart: _apart, held: _held, back: _back, ...moved } = from.splice(at, 1)[0]!;
     to.push(moved);
   }
 }

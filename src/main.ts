@@ -15,7 +15,7 @@ import { hoursToDrink, isWell, portionsIn } from "./game/wells";
 import { crops, WELL, WELLS } from "./game/data/crops";
 import { drinkFromWell, emptyBed, harvest, isThirsty, plant, plantable, waterBeds } from "./game/garden";
 import { daysLeft, isRipe } from "./game/growth";
-import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, jump, leaveSite, paddle, drawWater, stepOn, wait, walk } from "./game/actions";
+import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, jump, leaveSite, paddle, drawWater, stepOn, wait, walk, sling } from "./game/actions";
 import { ARMS, BERTH, HANDS, HEARTH, POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE, DIVE, ERUPTION, JUMP, LIGHT, PLACING, RUN, SEA, SLEEP, TIRED_SPEED, WORK, TOW } from "./game/data/balance";
 import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { isPack, stores, type StoreKind } from "./game/data/stores";
@@ -53,7 +53,7 @@ import { createControls } from "./ui/controls";
 import { BLOODY, creatures, lifeOf, FIGHT, SNEAK, type CreatureId } from "./game/data/creatures";
 import type { HazardKind } from "./game/data/hazards";
 import { shooterFor, shooters, SHOOTING, type Shooter, spears } from "./game/data/ranged";
-import { holdable, holdsHammer } from "./game/effects";
+import { holdable, holdsHammer, slungOf } from "./game/effects";
 import { atSpring, pileName } from "./ui/piles";
 import { inHand, sideOf } from "./game/hands";
 import { handful, harpoonHazard, knockNut, laidNear, landShot, lyingNear, onRaft, pickUp, pullOf, putDown, readyShooter, shoot, throwerOf, waterWeapon } from "./game/shooting";
@@ -253,6 +253,9 @@ function start(): void {
     state = { ...state, ...(id === "torch" && { light: params.has("ciemno") ? 0 : number("pali", LIGHT.torch) }), ...(holdable(id) && { [sideOf(id) === "left" ? "offhand" : "hand"]: id }), inventory: [...state.inventory, ...gifts] };
   }
 
+  // &plecy=axe wiesza na plecach duże narzędzie albo broń.
+  const behind = testing ? params.get("plecy") ?? "" : "";
+  if (Object.hasOwn(items, behind)) state = { ...state, inventory: [...state.inventory, { id: behind as ItemId, quantity: 1, back: true }] };
   // ?morze=home zaczyna rejs tratwą z gotowego planu o tej nazwie.
   // ?nosze=plateArmor,helmet zakłada pancerz.
   for (const id of (params.get("nosze") ?? "").split(",")) if (Object.hasOwn(items, id) && items[id as ItemId].guard) state = { ...state, worn: { ...state.worn, [items[id as ItemId].guard!.slot]: { id: id as ItemId, quantity: 1 } } };
@@ -730,6 +733,7 @@ function start(): void {
       hud.say("Nie udało się zapisać gry. Po zamknięciu strony zacznie się od nowa.");
     }
     view.setBackpack(wornPack(state));
+    view.setSlung(slungOf(state)?.id ?? null);
     view.setArmour(state.worn?.body?.id ?? null, state.worn?.head?.id ?? null, state.worn?.feet?.id ?? null);
     view.setTime(state.minute, state.day);
     view.setWeather(state.weather, houseCover(state) !== null);
@@ -1817,6 +1821,8 @@ function start(): void {
     putMaterials: (ref) => { if (!busy) apply(putMaterials(state, ref)); },
     dismantleStore: (index) => { panel.close(); void build("Rozbierasz pojemnik", WORK.takeApart, () => dismantleStore(state, index)); },
     hold: (id, side, apart) => { if (busy) return; if (id && inArms) return hud.say("Masz pełne ręce. Najpierw postaw to, co niesiesz."); apply(hold(state, id, side, apart)); },
+    sling: (index) => { if (!busy) apply(sling(state, index)); },
+    unsling: () => { const slung = slungOf(state); if (busy || !slung) return; if (inArms) return hud.say("Masz pełne ręce. Najpierw postaw to, co niesiesz."); apply(hold(state, slung.id, undefined, undefined, true)); },
     inArms: () => (inArms && hauled ? state.stores[hauled.index] ?? null : null),
     packOff: (id, carry) => {
       if (busy) return;

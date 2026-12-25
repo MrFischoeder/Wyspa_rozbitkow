@@ -134,6 +134,13 @@ describe("wspólna wyspa", () => {
     run(room, 16);
     expect(room.view(1).buildings).toMatchObject([{ id: "campfire", turn: 1, ...near! }]);
     room.view(0).inventory.push({ id: "hammer", quantity: 1 });
+    // Duże narzędzie na plecach widzi też druga osoba.
+    room.view(0).inventory.push({ id: "shovel", quantity: 1 });
+    room.wish(0, { t: "sling", index: room.view(0).inventory.findIndex(({ id }) => id === "shovel") });
+    expect(room.view(0).inventory.find(({ back }) => back)?.id).toBe("shovel");
+    room.wish(0, { t: "sling", index: -1 });
+    expect(room.view(0).hand).toBe("shovel");
+    expect(readWish(JSON.stringify({ t: "sling", index: -2 }))).toBeNull();
     room.wish(0, { t: "hold", item: "hammer" });
     room.wish(0, { t: "fold", index: 0 });
     run(room, 10);
