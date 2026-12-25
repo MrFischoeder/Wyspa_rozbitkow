@@ -9,10 +9,12 @@ import { waterBeds } from "../src/game/garden";
 import { loadGame, SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import type { GameState, InventorySlot } from "../src/game/state";
 import { dismantleStore, putAway, putMaterials, sip, takeOut } from "../src/game/storage";
-import { countItem, fullness, containersNearby, waterRoom, type ContainerRef } from "../src/game/turn";
+import { bagUsed, countItem, fullness, packed, containersNearby, waterRoom, type ContainerRef } from "../src/game/turn";
+import { piles } from "../src/ui/piles";
 import { eventsOf, game, memoryStore, nearby, rejection, seeds, tools } from "./helpers";
 
 const slot = (id: ItemId, quantity = 1): InventorySlot => ({ id, quantity });
+const resaved = (state: GameState) => { const store = memoryStore(); store.setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, state })); return loadGame(store); };
 const first: ContainerRef = { kind: "store", index: 0 };
 const by = (kind: StoreKind, items: InventorySlot[], inventory: InventorySlot[] = [], more: Partial<GameState> = {}) => game({ inventory, stores: [{ kind, items, zone: 0, x: 1, z: 0, turn: 0 }], ...more });
 
@@ -121,8 +123,29 @@ describe("woda zawsze stoi w naczyniu", () => {
     const poured = drop(full, "water", undefined, 1).state;
     expect([poured.inventory, poured.dropped]).toEqual([[slot("bottle"), slot("water", 1)], []]);
     let state = drop(full, "bottle").state;
-    expect([state.inventory, state.dropped.map(({ itemId, quantity }) => [itemId, quantity]).sort()]).toEqual([[], [["bottle", 1], ["water", 2]]]);
-    for (let i = 0; i < 2; i++) state = pickUp(state, laidNear(state, 0)).state;
+    // Na ziemi leży jedna rzecz: butelka z wodą.
+    expect([state.inventory, state.dropped.map(({ itemId, quantity, filled }) => [itemId, quantity, filled])]).toEqual([[], [["bottle", 1, { water: 2 }]]]);
+    expect(resaved(state)?.dropped[0]!.filled).toEqual({ water: 2 });
+    state = pickUp(state, laidNear(state, 0)).state;
     expect([state.inventory, state.dropped]).toEqual([[slot("bottle"), slot("water", 2)], []]);
+  });
+  it("puste i pełne naczynia są osobno, a gracz sam wybiera, które odkłada", () => {
+    const two = game({ inventory: [slot("bottle", 3), slot("water", 3)] });
+    expect(piles(two.inventory).map(({ id, count, wet, inside }) => [id, count, wet, inside])).toEqual([["bottle", 2, true, { water: 3 }], ["bottle", 1, false, {}]]);
+    expect(drop(two, "bottle", undefined, 1, true).state.dropped[0]).toMatchObject({ itemId: "bottle", quantity: 1, filled: { water: 2 } });
+    expect(drop(two, "bottle", undefined, 1).state.dropped[0]!.filled).toBeUndefined();
+    // Dwie położone obok siebie butelki trzymają razem swoją wodę, a podniesione oddają ją całą.
+    let state = two;
+    for (let i = 0; i < 3; i++) state = drop(state, "bottle", undefined, 1, true).state;
+    expect([state.inventory, state.dropped.length]).toEqual([[], 1]);
+    expect(pickUp(state, 0).state.inventory).toEqual([slot("bottle", 3), slot("water", 3)]);
+    const box = { ...two, stores: [chest([])] };
+    expect(putAway(box, ref, "bottle", 1, true).state.stores[0]!.items).toEqual([slot("bottle"), slot("water", 2)]);
+    expect(putAway(box, ref, "bottle", 1).state.stores[0]!.items).toEqual([slot("bottle")]);
+  });
+  it("woda w naczyniu nie zajmuje osobnego miejsca, także gdy naczynie jest w ręce", () => {
+    const full = game({ inventory: [slot("bottle"), slot("water", 2)] });
+    expect([bagUsed(full), bagUsed({ ...full, hand: "bottle" }), packed({ ...full, hand: "bottle" })]).toEqual([1, 0, []]);
+    expect(piles([slot("water", 2)])).toMatchObject([{ id: "water", count: 2, wet: false }]);
   });
 });

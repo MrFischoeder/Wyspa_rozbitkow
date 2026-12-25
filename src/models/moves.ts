@@ -161,8 +161,8 @@ const carries: Record<Kind, { stand: Pose; walk: Pose; run: Pose; sway: readonly
 };
 /** Trzymana rzecz przy staniu i chodzeniu. `going` i `hurry` idą od 0 do 1: krok i to, ile w nim biegu. */
 export function carrying(id: string, going: number, hurry: number): Move | null {
-  const kind = kinds[id];
-  if (!kind) return null;
+  // Owoc, lina i każdy inny drobiazg leżą w dłoni tak jak kamień.
+  const kind = kinds[id] ?? "small";
   const { stand, walk, run, sway } = carries[kind];
   return { ...between(between(stand, walk, going), run, hurry), hand: LEFT.has(kind) ? 1 : 0, firm: false, sway: (sway[0] + (sway[1] - sway[0]) * hurry) * going };
 }
@@ -208,10 +208,10 @@ const strikes: Record<"slash" | "stab" | "thrust" | "smash" | "punch", Track> = 
 };
 /** Dokłada do ruchu rzecz z lewej ręki. Broń oburęczna i praca obiema rękami zostają bez zmian. */
 export function withLeft(move: Move | null, id: string, going: number, hurry: number): Move | null {
-  const left = carrying(id, going, hurry);
+  const flip = !LEFT.has(kinds[id] ?? "small"), left = carrying(id, going, hurry), mirror = (at: V3): V3 => (flip ? [-at[0], at[1], at[2]] : at);
   if (!left || (move && (move.hand === 1 || move.open || move.legs))) return move;
   const { second: _second, free: _free, ...rest } = move ?? ({ hand: 0, firm: false, sway: 0, lean: left.lean ?? 0 } as Move);
-  return { ...rest, left: { grip: left.grip!, shaft: left.shaft!, face: left.face!, sway: left.sway } };
+  return { ...rest, left: { grip: mirror(left.grip!), shaft: mirror(left.shaft!), face: mirror(left.face!), sway: left.sway } };
 }
 /** Cios tym, co jest w prawej ręce, albo pięścią. */
 export function striking(id: string | null, progress: number): Move {

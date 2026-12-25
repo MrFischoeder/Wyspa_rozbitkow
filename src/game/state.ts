@@ -201,6 +201,8 @@ export interface Dropped {
   quantity?: number;
   /** Ile z tych sztuk przetrwało już jedną noc. */
   old?: number;
+  /** Ile porcji wody stoi w tych naczyniach. */
+  filled?: { water?: number; rawWater?: number };
   /** W którą stronę leży pień. */
   turn?: number;
   /** Ile minut będzie się jeszcze palić rzucona pochodnia. */

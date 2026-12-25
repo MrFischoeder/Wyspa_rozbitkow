@@ -51,6 +51,8 @@ import { createControls } from "./ui/controls";
 import { BLOODY, creatures, lifeOf, FIGHT, SNEAK, type CreatureId } from "./game/data/creatures";
 import type { HazardKind } from "./game/data/hazards";
 import { shooterFor, shooters, SHOOTING, type Shooter, spears } from "./game/data/ranged";
+import { holdable } from "./game/effects";
+import { pileName } from "./ui/piles";
 import { dropLost, inHand, sideOf } from "./game/hands";
 import { handful, harpoonHazard, knockNut, laidNear, landShot, lyingNear, pickUp, pullOf, putDown, readyShooter, shoot, throwerOf, waterWeapon } from "./game/shooting";
 import { aimedAt, bodyOf, fly, launch, lineOfSight, type Flight, type Mark } from "./world/projectiles";
@@ -232,7 +234,7 @@ function start(): void {
     if (!Object.hasOwn(items, gift)) continue;
     const id = gift as ItemId, ammo = shooters[id]?.ammo;
     const gifts = [{ id, quantity: Math.min(items[id].stack, 6) }, ...(ammo && ammo !== id ? [{ id: ammo, quantity: 8 }] : [])];
-    state = { ...state, ...(id === "torch" && { light: params.has("ciemno") ? 0 : LIGHT.torch }), ...(items[id].hold && { [sideOf(id) === "left" ? "offhand" : "hand"]: id }), inventory: [...state.inventory, ...gifts] };
+    state = { ...state, ...(id === "torch" && { light: params.has("ciemno") ? 0 : LIGHT.torch }), ...(holdable(id) && { [sideOf(id) === "left" ? "offhand" : "hand"]: id }), inventory: [...state.inventory, ...gifts] };
   }
 
   // ?morze=home zaczyna rejs tratwą z gotowego planu o tej nazwie.
@@ -1449,9 +1451,9 @@ function start(): void {
     callRescue: (index) => void callForHelp(index),
     callProblem: (index) => problemOf(callRescue(state, index)),
     eat: (id) => { if (!busy) apply(consume(state, id)); },
-    putAway: (ref, id, quantity) => { if (!busy) apply(putAway(state, ref, id, quantity)); },
-    takeOut: (ref, id, quantity) => { if (!busy) apply(takeOut(state, ref, id, quantity)); },
-    moveBetween: (from, to, id, quantity) => { if (!busy) apply(moveBetween(state, from, to, id, quantity)); },
+    putAway: (ref, id, quantity, wet) => { if (!busy) apply(putAway(state, ref, id, quantity, wet)); },
+    takeOut: (ref, id, quantity, wet) => { if (!busy) apply(takeOut(state, ref, id, quantity, wet)); },
+    moveBetween: (from, to, id, quantity, wet) => { if (!busy) apply(moveBetween(state, from, to, id, quantity, wet)); },
     sip: (ref) => { if (!busy) apply(sip(state, ref)); },
     putMaterials: (ref) => { if (!busy) apply(putMaterials(state, ref)); },
     dismantleStore: (index) => { panel.close(); void build("Rozbierasz pojemnik", WORK.takeApart, () => dismantleStore(state, index)); },
@@ -1463,7 +1465,7 @@ function start(): void {
     hone: (index) => void fix("Ostrzysz kamieniem…", UPKEEP.honeWork, () => hone(state, index)),
     mend: (index) => void fix("Naprawiasz…", UPKEEP.mendWork, () => mend(state, index)),
     plant: (id) => { const bed = emptyBed(state); if (busy || bed < 0) return; panel.close(); sow(bed, id); },
-    drop: (id, amount) => { if (!busy) apply(drop(state, id, dropSpot(), amount)); },
+    drop: (id, amount, wet) => { if (!busy) apply(drop(state, id, dropSpot(), amount, wet)); },
     putOn: (index) => { if (!busy) apply(putOn(state, index)); },
     takeOff: (slot) => { if (!busy) apply(takeArmour(state, slot)); },
     newGame: restart,
@@ -2532,7 +2534,7 @@ function start(): void {
     const heap = laid >= 0 ? handful(state, laid).reduce((sum, i) => sum + state.dropped[i]!.quantity!, 0) : 0;
     const job = state.carrying ? { verb: "Połóż", detail: items[state.carrying].name, run: () => void apply(putDown(state, { ...dropSpot(), turn: Math.atan2(inFront().x, inFront().z) + Math.PI / 2 })) }
       : laid >= 0 && isCarcass(state.dropped[laid]!.itemId) && hasTool(state, "knife") ? { verb: "Oprawiaj", detail: `${items[state.dropped[laid]!.itemId].name} · ${duration(HIDES.dress)}`, run: () => void butcher(laid) }
-      : laid >= 0 ? { verb: "Podnieś", detail: `${items[state.dropped[laid]!.itemId].name}${heap > 1 ? ` ×${heap}` : ""}`, run: () => void apply(pickUp(state, laid)) } : rock ? { verb: "Rozbij", detail: "Muszla o skałę", run: () => { view.strike(player, rock); void apply(crackShell(state)); } } : target ? null : findErrand();
+      : laid >= 0 ? { verb: "Podnieś", detail: `${pileName({ id: state.dropped[laid]!.itemId, inside: state.dropped[laid]!.filled ?? {} })}${heap > 1 ? ` ×${heap}` : ""}`, run: () => void apply(pickUp(state, laid)) } : rock ? { verb: "Rozbij", detail: "Muszla o skałę", run: () => { view.strike(player, rock); void apply(crackShell(state)); } } : target ? null : findErrand();
     // Gołą ręką nikt nie zaczepia spokojnego zwierzęcia, gdy obok jest coś do zrobienia.
     if (foe && job && !isArmed(state) && !creatures[foe.spawn.kind].threat) foe = null;
     errand = job?.run ?? null;

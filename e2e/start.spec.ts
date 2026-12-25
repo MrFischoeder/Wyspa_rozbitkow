@@ -764,7 +764,8 @@ test("jedzenie psuje się w nocy, a zebrane odrasta na mapie", async ({ page }) 
   const grass = items.find((o) => o.kind === "fiberPlant")!;
   await resume(page, {
     position: { x: grass.x, z: grass.z + 1 }, minute: 300, gathered: { 0: [idInZone(grass.id)] }, regrowing: [{ zone: 0, id: idInZone(grass.id), day: 2 }],
-    inventory: [{ id: "fish", quantity: 1 }], buildings: (["shelter", "campfire"] as const).map((id, i) => ({ id, zone: 0, x: grass.x + 5, z: grass.z + i * 5, turn: 0 })),
+    // Ryba ma już jedną noc za sobą, więc drugiej nie przetrwa.
+    inventory: [{ id: "fish", quantity: 1, old: 1 }], buildings: (["shelter", "campfire"] as const).map((id, i) => ({ id, zone: 0, x: grass.x + 5, z: grass.z + i * 5, turn: 0 })),
   });
   await page.locator("#sleep").click();
   await expect(page.locator("#bed-text")).toContainText("zepsuje się do rana");
@@ -775,6 +776,35 @@ test("jedzenie psuje się w nocy, a zebrane odrasta na mapie", async ({ page }) 
   await expect(page.locator("#action")).toContainText("Włóknista trawa");
   await page.locator("#action").click();
   await expect(page.locator("#log")).toContainText("odrośnie za 4 dni");
+  expect(errors).toEqual([]);
+});
+
+test("woda jest w butelce: jedna rzecz w plecaku, w ręce i na ziemi", async ({ page }, info) => {
+  const errors = collectErrors(page), panel = page.locator("#panel");
+  await resume(page, { thirst: 40, inventory: [{ id: "bottle", quantity: 2 }, { id: "water", quantity: 2 }, { id: "coconut", quantity: 2 }] });
+  await page.locator("#bag-open").click();
+  // Pełna i pusta butelka to dwa kafelki, a samej wody nie ma.
+  await expect(page.locator("[data-key=pick-water]")).toHaveCount(0);
+  await expect(page.locator("[data-key=pick-bottle]")).toHaveCount(1);
+  await page.locator("[data-key=pick-bottle-wet]").click();
+  await expect(panel).toContainText("W środku: woda 2 z 2");
+  await page.screenshot({ path: `test-results/butelka-${info.project.name}.png` });
+  await page.locator("[data-key=palm-left]").click();
+  await expect(page.locator("[data-key=palm-left]")).toContainText("Butelka: woda");
+  await page.locator("[data-key=palm-left]").click();
+  await page.locator("[data-key=eat-water]").click();
+  await expect(panel).toContainText("W środku: woda 1 z 2");
+  const toss = page.locator("[data-key=drop-bottle]");
+  await toss.click();
+  await toss.click();
+  await expect(page.locator("#log")).toContainText("Leży obok ciebie: Butelka: woda");
+  await carries(page, "water", 0);
+  await page.locator("#panel-close").click();
+  await expect(page.locator("#action")).toContainText("Butelka: woda");
+  await page.screenshot({ path: `test-results/butelka-ziemia-${info.project.name}.png` });
+  await page.locator("#action").click();
+  await carries(page, "water", 1);
+  await carries(page, "bottle", 2);
   expect(errors).toEqual([]);
 });
 
@@ -2520,6 +2550,7 @@ test("własny znak na mapie: dotknięcie wybiera miejsce, a krzyżyk ma podpis i
   expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.screenshot({ path: `test-results/znaki-${info.project.name}.png` });
   // Pole podpisu przewinęło okno, więc krzyżyk jest już gdzie indziej.
+  await map.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const cross = (await map.locator(".cross").last().boundingBox())!;
   await page.mouse.click(cross.x + cross.width / 2, cross.y + cross.height / 2);
   await expect(text).toHaveValue("dwa mango");
@@ -2679,6 +2710,14 @@ test("dwie ręce: rzecz z plecaka trafia do właściwej dłoni i zwalnia miejsce
   await expect(body).toHaveAttribute("data-offhand", "woodShield");
   await expect(panel).toContainText("Plecak 1/");
   await expect(page.locator("[data-key=pick-axe]")).toHaveCount(0);
+  // Kamień pasuje do obu rąk, a schowana siekiera wraca do plecaka.
+  await page.locator("[data-key=pick-stone]").click();
+  for (const side of ["left", "right"]) await expect(page.locator(`[data-key=palm-${side}]`)).toHaveClass(/ready/);
+  await page.locator("[data-key=palm-left]").click();
+  await expect(body).toHaveAttribute("data-offhand", "stone");
+  await page.locator("[data-key=pick-woodShield]").click();
+  await page.locator("[data-key=palm-left]").click();
+  await expect(body).toHaveAttribute("data-offhand", "woodShield");
   for (const height of await page.locator(".grip button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
   await page.screenshot({ path: `test-results/rece-${info.project.name}.png` });
   await page.locator("[data-key=hold-none-left]").click();

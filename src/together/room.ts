@@ -2,7 +2,6 @@ import { consume, craft, drink, drop, enterZone, gather, hold, stepOn, wait, wal
 import { nextCastaway } from "../game/castaway";
 import { CLOCK, RUN, TIRED_SPEED, WORK } from "../game/data/balance";
 import { gatherNodes, treeKinds } from "../game/data/nodes";
-import { items } from "../game/data/items";
 import type { LookId } from "../game/data/looks";
 import { recipes } from "../game/data/recipes";
 import { sideOf } from "../game/hands";
@@ -152,10 +151,10 @@ export function createRoom(code: string, seed: number, newKey: () => string): Ro
       }
       case "feed": return instant(one, feedHearth(now(), wish.index, wish.log));
       case "eat": return instant(one, consume(now(), wish.item));
-      case "hold": return items[wish.item].hold ? instant(one, hold(now(), one.own.hand === wish.item || one.own.offhand === wish.item ? null : wish.item, sideOf(wish.item))) : undefined;
+      case "hold": { const side = wish.side ?? sideOf(wish.item), was = side === "left" ? one.own.offhand : one.own.hand; return instant(one, hold(now(), was === wish.item ? null : wish.item, side)); }
       case "drop": {
         const { x, z } = here();
-        return instant(one, drop(now(), wish.item, { x, y: isle.walker.footing(here()), z }, wish.amount));
+        return instant(one, drop(now(), wish.item, { x, y: isle.walker.footing(here()), z }, wish.amount, wish.wet));
       }
       case "crack": return isle.walker.rockAt(here()) ? instant(one, crackShell(now())) : undefined;
       case "pick": {

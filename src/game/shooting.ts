@@ -3,7 +3,7 @@ import { HANDS, LIGHT } from "./data/balance";
 import type { HazardKind } from "./data/hazards";
 import { items, type ItemId } from "./data/items";
 import { shooterFor, shooters, SHOOTING, upgraded, type Shooter } from "./data/ranged";
-import { waters } from "./data/liquids";
+import { vessels, waters } from "./data/liquids";
 import { placeKey, type Dropped, type GameState } from "./state";
 import { inHand, setHand, sideOf } from "./hands";
 import { addItem, bagRoom, countItem, put, removeItem, takeTurn, useTool, waterRoom, type TurnResult } from "./turn";
@@ -72,7 +72,7 @@ export function leaveShot(state: GameState, shot: Dropped): void {
 export function layDown({ state }: TurnResult, one: Dropped, apart = false): boolean {
   const { itemId, site, x, y, z, quantity = 1 } = one;
   const loose = state.dropped.filter((o) => o.quantity !== undefined).length, pile = items[itemId].stack > 1 && !(apart && loose < SHOOTING.loose) ? state.dropped.findIndex((o) => o.quantity !== undefined && o.itemId === itemId && o.site === site && Math.hypot(o.x - x, o.z - z) < 1.5 && Math.abs(o.y - y) < 1) : -1;
-  if (pile >= 0) { state.dropped = state.dropped.map((o, i) => (i === pile ? { ...o, quantity: o.quantity! + quantity, ...((o.old ?? 0) + (one.old ?? 0) > 0 && { old: (o.old ?? 0) + (one.old ?? 0) }) } : o)); return true; }
+  if (pile >= 0) { state.dropped = state.dropped.map((o, i) => (i === pile ? { ...o, quantity: o.quantity! + quantity, ...((o.old ?? 0) + (one.old ?? 0) > 0 && { old: (o.old ?? 0) + (one.old ?? 0) }), ...((o.filled || one.filled) && { filled: { water: (o.filled?.water ?? 0) + (one.filled?.water ?? 0), rawWater: (o.filled?.rawWater ?? 0) + (one.filled?.rawWater ?? 0) } }) } : o)); return true; }
   if (loose >= SHOOTING.laid) return false;
   state.dropped = [...state.dropped, { ...one, quantity }];
   return true;
@@ -175,12 +175,20 @@ export function pickUp(state: GameState, index: number): TurnResult {
     const back = one.quantity === undefined && shooters[one.itemId] !== undefined && !inHand(state, side), room = Math.max(back ? 1 : 0, Math.min(bagRoom(state, one.itemId), wet ? waterRoom(state) : Infinity));
     if (room < 1) return wet && waterRoom(state) < 1 ? "needsVessel" : "inventoryFull";
     let taken = 0, old = 0;
+    const poured: Record<"water" | "rawWater", number> = { water: 0, rawWater: 0 }, stays = new Map<number, Dropped["filled"]>();
     const left = new Map<number, number>();
-    for (const i of all) { const have = state.dropped[i]!.quantity ?? 1, part = Math.min(have, room - taken); taken += part; old += Math.min(part, state.dropped[i]!.old ?? 0); left.set(i, have - part); }
+    for (const i of all) { const have = state.dropped[i]!.quantity ?? 1, part = Math.min(have, room - taken); taken += part; old += Math.min(part, state.dropped[i]!.old ?? 0); left.set(i, have - part);
+      // Z naczyniem podnosi się wodę, która w nim stoi.
+      const { filled } = state.dropped[i]!, rest = { ...filled };
+      let most = part * (vessels[one.itemId] ?? 0);
+      for (const kind of ["water", "rawWater"] as const) { const some = Math.min(most, rest[kind] ?? 0); most -= some; poured[kind] += some; if (some > 0 && (rest[kind]! -= some) <= 0) delete rest[kind]; }
+      if (filled) stays.set(i, Object.keys(rest).length ? rest : undefined);
+    }
     if (one.wear !== undefined) turn.state.inventory.push({ id: one.itemId, quantity: 1, wear: one.wear });
     else put(turn.state.inventory, one.itemId, taken, old);
     // Czego gracz nie uniesie, to dalej leży.
-    turn.state.dropped = turn.state.dropped.flatMap((o, i) => { const rest = left.get(i); return rest === undefined ? [o] : rest > 0 ? [{ ...o, quantity: rest, ...(o.old !== undefined && { old: Math.max(0, o.old - ((o.quantity ?? 1) - rest)) }) }] : []; });
+    turn.state.dropped = turn.state.dropped.flatMap((o, i) => { const rest = left.get(i); return rest === undefined ? [o] : rest > 0 ? [{ ...o, ...(o.filled && { filled: stays.get(i) }), quantity: rest, ...(o.old !== undefined && { old: Math.max(0, o.old - ((o.quantity ?? 1) - rest)) }) }] : []; });
+    for (const kind of ["water", "rawWater"] as const) if (poured[kind] > 0) put(turn.state.inventory, kind, poured[kind]);
     if (back) setHand(turn.state, side, one.itemId);
     turn.events.push({ type: "itemFound", itemId: one.itemId, quantity: taken });
   });

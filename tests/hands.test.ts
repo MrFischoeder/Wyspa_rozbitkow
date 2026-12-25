@@ -1,19 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { hold, wait } from "../src/game/actions";
+import { consume, hold, wait } from "../src/game/actions";
 import { items, type ItemId } from "../src/game/data/items";
 import { SLOTS } from "../src/game/data/balance";
-import { bagUsed, countItem, packed } from "../src/game/effects";
+import { bagUsed, countIn, countItem, holdable, packed } from "../src/game/effects";
 import { sufferBite } from "../src/game/fight";
-import { sideOf } from "../src/game/hands";
+import { fits, sideOf } from "../src/game/hands";
 import { loadGame, SAVE_VERSION } from "../src/game/save";
 import { pickUp, readyShooter, shoot } from "../src/game/shooting";
 import type { GameState } from "../src/game/state";
+import { createHandheld } from "../src/models/handheld";
 import { eventsOf, game, rejection } from "./helpers";
 
 const slot = (id: ItemId, quantity = 1) => ({ id, quantity });
 const load = (state: object, version = SAVE_VERSION) => loadGame({ getItem: () => JSON.stringify({ version, state }), setItem: () => {}, removeItem: () => {} });
 
 describe("dwie ręce", () => {
+  it("każdą rzecz poza wodą, plecakiem i ciężarami da się trzymać, a jedzenie i materiały w dowolnej ręce", () => {
+    const state = game({ inventory: [slot("coconut", 2), slot("stick", 3), slot("mango"), slot("water"), slot("sack")] });
+    const both = hold(hold(state, "coconut", "left").state, "stick", "right").state;
+    expect(both).toMatchObject({ hand: "stick", offhand: "coconut" });
+    expect(countIn(packed(both), "coconut")).toBe(1);
+    // Jedyna sztuka przechodzi z ręki do ręki, a z dwóch każda ręka ma swoją.
+    expect(hold(hold(state, "mango").state, "mango", "left").state).toMatchObject({ hand: null, offhand: "mango" });
+    const twins = hold(hold(state, "coconut").state, "coconut", "left").state;
+    expect(twins).toMatchObject({ hand: "coconut", offhand: "coconut" });
+    expect(countIn(packed(twins), "coconut")).toBe(0);
+    expect(load(twins)).toMatchObject({ hand: "coconut", offhand: "coconut" });
+    expect(consume(twins, "coconut").state).toMatchObject({ hand: "coconut", offhand: null });
+    for (const id of ["water", "sack"] as const) expect(rejection(hold(state, id))).toBe("cantHold");
+    for (const id of Object.keys(items) as ItemId[]) if (holdable(id)) {
+      expect(fits(id, sideOf(id)), id).toBe(true);
+      expect(createHandheld(id, items[id].category === "food").getAttribute("position").count, id).toBeGreaterThan(8);
+    }
+  });
+
   it("broń idzie do prawej, a światło i tarcza do lewej", () => {
     let state: GameState = game({ inventory: [slot("axe"), slot("knife"), slot("woodShield"), slot("torch", 2)] });
     for (const id of ["axe", "woodShield"] as const) state = hold(state, id).state;

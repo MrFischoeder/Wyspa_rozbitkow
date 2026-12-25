@@ -102,7 +102,7 @@ describe("noc jest grywalna", () => {
     // W dzień można ją trzymać, ale się nie zapala.
     expect(hold(morning({ inventory: torch }), "torch").state).toMatchObject({ offhand: "torch", light: 0, inventory: torch });
     expect(rejection(hold(game({ inventory: [] }), "torch"))).toBe("missingItem");
-    expect(rejection(hold(game({ inventory: [{ id: "wood", quantity: 1 }] }), "wood"))).toBe("cantHold");
+    expect(rejection(hold(game({ inventory: [{ id: "trunk", quantity: 1 }] }), "trunk"))).toBe("cantHold");
     const lit = hold(game({ inventory: torch }), "torch");
     expect(lit.state).toMatchObject({ offhand: "torch", light: LIGHT.torch, inventory: [{ id: "torch", quantity: 1 }] });
     expect(hasLight(lit.state)).toBe(true);

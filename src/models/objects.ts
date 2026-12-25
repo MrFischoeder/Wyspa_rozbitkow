@@ -1,7 +1,8 @@
 import { createTorchFlame, flameMaterial } from "./flames";
 import { caps, shoes, vests } from "./armour";
 import { packs } from "./packs";
-import type { ItemId } from "../game/data/items";
+import { items, type ItemId } from "../game/data/items";
+import { createHandheld } from "./handheld";
 import { isCarcass } from "../game/data/carcasses";
 import { createLoad } from "./carcass";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -228,6 +229,8 @@ type Weapon = keyof typeof weapons;
 /** Co postać trzyma tylko na czas pracy. */
 type Prop = Job | "fishingRod" | "castNet";
 const isWeapon = (id: string): id is Weapon => Object.hasOwn(weapons, id);
+/** Każda rzecz ma w dłoni swój kształt: broń i narzędzia powyżej, a reszta w `handheld.ts`. */
+const inPalm = (id: ItemId) => (isWeapon(id) ? weapons[id]() : createHandheld(id, items[id].category === "food"));
 
 let haloLook: SpriteMaterial | null = null;
 /** Okrągła, miękka poświata: jasna w środku i niewidoczna na brzegu. Jedna na całą grę. */
@@ -275,7 +278,7 @@ export interface Castaway {
   /** Cios trzymaną bronią albo pięścią, od 0 do 1. */
   strike(progress: number): void;
   /** Co postać trzyma: światło w lewej ręce albo broń w prawej. Zgaszona pochodnia nie ma płomienia. */
-  hold(id: string | null, left: string | null, lit: boolean): void;
+  hold(id: ItemId | null, left: ItemId | null, lit: boolean): void;
   /** Pancerz na tułowiu i głowie. Czego nie ma w modelach, tego nie widać. */
   dress(chest: string | null, cap: string | null, feet: string | null): void;
   /** Plecak na plecach: który z `packs`. */
@@ -390,9 +393,12 @@ export function createCastaway(): Castaway {
   ])));
   const lights = { torch, flashlight, woodShield };
   const cord = createString(mesh);
-  let held: LeftThing | null = null, armed: { id: Weapon; mesh: Mesh } | null = null, wet = false;
+  let held: ItemId | null = null, armed: { id: ItemId; mesh: Mesh } | null = null, wet = false;
+  /** Zwykła rzecz w lewej ręce: owoc, patyk albo lina. */
+  let spare: Mesh | null = null;
   const showHands = () => {
     for (const id of Object.keys(lights) as LeftThing[]) lights[id].visible = id === held && !wet && !busyWith;
+    if (spare) spare.visible = !wet && !busyWith;
     // Harpun działa w wodzie, więc widać go także tam.
     if (armed) armed.mesh.visible = (!wet || armed.id === "harpoon" || armed.id === "speargun") && !busyWith;
   };
@@ -518,11 +524,15 @@ export function createCastaway(): Castaway {
       outfit();
     },
     hold(id, left, lit) {
-      held = left && left in lights ? (left as LeftThing) : null;
+      if (held !== left) {
+        if (spare) { inLight.remove(spare); spare.geometry.dispose(); spare = null; }
+        if (left && !(left in lights)) inLight.add(spare = mesh(inPalm(left)));
+      }
+      held = left;
       for (const light of Object.values(lights)) if (light.children[1]) light.children[1].visible = lit;
       if (armed?.id !== id) {
         if (armed) { inHand.remove(armed.mesh); armed.mesh.geometry.dispose(); }
-        armed = id && isWeapon(id) ? { id, mesh: mesh(weapons[id]()) } : null;
+        armed = id ? { id, mesh: mesh(inPalm(id)) } : null;
         if (armed) inHand.add(armed.mesh);
         if (id === "bow") { cord.pull(null); armed!.mesh.add(cord.object); }
       }

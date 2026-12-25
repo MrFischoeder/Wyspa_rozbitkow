@@ -1,3 +1,4 @@
+import { pileName } from "../ui/piles";
 import "../ui/style.css";
 import { RUN, TIRED_SPEED } from "../game/data/balance";
 import { items } from "../game/data/items";
@@ -253,7 +254,7 @@ function play(first: ToPhone & { t: "room" }): void {
     view.setTarget(target);
     errand = null;
     const offer = (verb: string, detail: string, wish: Wish) => { errand = () => ask(wish); hud.setAction({ verb, detail }); };
-    if (laid >= 0) return offer("Podnieś", items[state.dropped[laid]!.itemId].name, { t: "pick", index: laid });
+    if (laid >= 0) return offer("Podnieś", pileName({ id: state.dropped[laid]!.itemId, inside: state.dropped[laid]!.filled ?? {} }), { t: "pick", index: laid });
     if (state.hand === "shell" && walker.rockAt(player)) { view.setTarget(null); return offer("Rozbij", "Muszla o skałę", { t: "crack" }); }
     const hearth = state.buildings.findIndex((one) => isHearth(one.id) && Math.hypot(one.x - player.x, one.z - player.z) < 2.6), fire = state.buildings[hearth];
     const log = fire && logs.find((id) => countOwned(here, id) > 0 && fits(fire, id));

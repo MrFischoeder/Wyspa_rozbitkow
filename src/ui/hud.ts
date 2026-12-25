@@ -1,3 +1,4 @@
+import { pileName } from "./piles";
 import { captives } from "../game/data/captives";
 import { preys } from "../game/data/traps";
 import { heldTool } from "../game/upkeep";
@@ -61,7 +62,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsRoof: "Brakuje miejsca pod dachem: schronienia albo pokoju na parterze obok spichlerza.",
   needsStock: "W spichlerzu jest za mało jedzenia, żeby kogoś zaprosić.",
   oneGranary: "Spichlerz może stać tylko jeden.",
-  wrongHand: "Lewa ręka trzyma tylko światło albo tarczę, a prawa broń i narzędzia.",
+  wrongHand: "Światło i tarcza są do lewej ręki, a broń i narzędzia do prawej.",
   noTrust: "Za mało ci ufają, żeby handlować. Przynieś im dar.",
   notFriend: "Wydadzą jeńca tylko przyjacielowi osady.",
   tooPoor: "Brakuje ci monet albo pereł.",
@@ -219,7 +220,7 @@ export function describe(event: GameEvent): string | null {
     case "cured": return event.kind === "bleeding" ? "💚 Krwawienie ustało." : event.kind === "poison" ? "💚 Zatrucie minęło." : "💚 Jad przestał działać.";
     case "damaged": return event.cause === "animal" ? null : event.cause === "worn" ? `Brak sił, toniesz! Zdrowie −${Math.ceil(event.amount)}` : event.cause === "drowning" ? `Brakuje ci powietrza! Zdrowie −${event.amount}` : event.cause === "dark" ? `Potykasz się w ciemności! Zdrowie −${event.amount}` : event.cause in creatures ? `${creatures[event.cause as CreatureId].icon} ${creatures[event.cause as CreatureId].threat!.message} Zdrowie −${event.amount}` : event.cause in hazards ? `${hazards[event.cause as HazardKind].icon} ${hazards[event.cause as HazardKind].message} Zdrowie −${event.amount}` : `Zdrowie −${event.amount} (${causes[event.cause]})`;
     case "laidAtFeet": return `${items[event.itemId].icon} Plecak pełny, więc leży przed tobą: ${items[event.itemId].name}${event.quantity > 1 ? ` ×${event.quantity}` : ""}`;
-    case "itemDropped": return event.poured ? `💦 Wylane: ${items[event.itemId].name.toLowerCase()}${event.quantity > 1 ? ` ×${event.quantity}` : ""}` : event.lost ? `🌊 Wpadło do wody: ${items[event.itemId].name}` : `${items[event.itemId].icon} Leży obok ciebie: ${items[event.itemId].name}${event.quantity > 1 ? ` ×${event.quantity}` : ""}`;
+    case "itemDropped": return event.poured ? `💦 Wylane: ${items[event.itemId].name.toLowerCase()}${event.quantity > 1 ? ` ×${event.quantity}` : ""}` : event.lost ? `🌊 Wpadło do wody: ${pileName({ id: event.itemId, inside: event.filled ?? {} })}` : `${items[event.itemId].icon} Leży obok ciebie: ${pileName({ id: event.itemId, inside: event.filled ?? {} })}${event.quantity > 1 ? ` ×${event.quantity}` : ""}`;
     case "spilled": return `${event.from === "boulder" || event.from === "obsidianRock" || event.from === "fallenObsidian" || event.from === "oreVein" ? "Rozbite" : "Ścięte"}! Na ziemi leży: ${(Object.entries(event.items) as [ItemId, number][]).map(([id, count]) => `${items[id].icon} ${items[id].name.toLowerCase()} ${count}`).join(", ")}`;
     case "nutKnocked": return "🥥 Trafiony! Kokos spadł na ziemię.";
     case "hidesRot": return event.gone ? `🦬 Zgniły skóry, których nikt nie oczyścił: ${event.gone}.` : "🦬 Skóry zaczynają gnić. Oczyść je dziś nożem.";

@@ -1,19 +1,19 @@
 import { craft } from "../game/actions";
 import { isMastered, layoutOf } from "../game/bench";
 import { items, type ItemId } from "../game/data/items";
-import { waters } from "../game/data/liquids";
+import { kindsIn, level, pileKey, pileName, piles } from "../ui/piles";
 import { buildings, recipes, type RecipeId } from "../game/data/recipes";
 import { ownedNow, planCraft } from "../game/crafting";
 import { knows } from "../game/milestones";
 import { needsList } from "../game/parts";
 import type { GameState } from "../game/state";
 import { atStation, hasTool } from "../game/turn";
-import { createGrid, heldIn, make, need, sketch } from "../ui/grid";
+import { createGrid, make, need, sketch } from "../ui/grid";
 import { madeBy, recipeName, useVerb } from "../ui/hud";
 import { isTogether } from "./isle";
-import { countIn, packed } from "../game/effects";
-import { inHand, isHeld } from "../game/hands";
-import { drawPalms, gripLabel } from "../ui/palms";
+import { packed } from "../game/effects";
+import { inHand, sideOf } from "../game/hands";
+import { drawPalms, freeSides, gripLabel } from "../ui/palms";
 import type { Wish } from "./protocol";
 
 // Plecak wspólnej wyspy: co gracz niesie, co może zrobić (na tej samej siatce co w zwykłej grze) i zaproszenie dla drugiej osoby. Przyciski tylko wysyłają życzenia.
@@ -33,17 +33,15 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
   const row = (icon: string, title: string, inside: Node[], side: Node[]) => make("div", "row", make("span", "icon", icon), make("div", "about", make("h4", "", title), ...inside), make("div", "side", ...side));
   const drawBag = (s: GameState) => {
     if (!s.inventory.length) body.append(make("p", "lead", "Plecak jest pusty. Zbieraj patyki, kamienie i liście."));
-    body.append(make("div", "grip", make("h3", "", "✋ W rękach"), drawPalms(s, { button, picked: null, hold: (id, side) => ask({ t: "hold", item: id ?? inHand(s, side)! }), pick: () => {} })));
-    const seen = new Set<ItemId>(), inBag = packed(s);
-    for (const { id } of inBag) {
-      if (seen.has(id)) continue;
-      seen.add(id);
-      const { icon, name, restores, hold } = items[id], many = countIn(inBag, id);
-      body.append(row(icon, many > 1 ? `${name} ×${many}` : name, waters.includes(id) ? [make("p", "", heldIn(s))] : [], [
+    body.append(make("div", "grip", make("h3", "", "✋ W rękach"), drawPalms(s, { button, picked: null, hold: (id, side) => ask({ t: "hold", item: id ?? inHand(s, side)!, side }), pick: () => {} })));
+    for (const pile of piles(packed(s))) {
+      const { id, count, wet, inside } = pile, { icon, restores } = items[id], key = pileKey(pile), side = wet ? { wet } : {};
+      body.append(row(icon, count > 1 ? `${pileName(pile)} ×${count}` : pileName(pile), wet ? [make("p", "", `W środku: ${level(pile)}.`)] : [], [
         ...(restores ? [button(`eat-${id}`, useVerb(id), () => ask({ t: "eat", item: id }))] : []),
-        ...(hold && !isHeld(s, id) ? [button(`hold-${id}`, gripLabel(id), () => ask({ t: "hold", item: id }))] : []),
-        ...(many > 1 ? [button(`drop-one-${id}`, "Połóż 1", () => ask({ t: "drop", item: id, amount: 1 }), true)] : []),
-        button(`drop-${id}`, many > 1 ? "Połóż wszystko" : "Połóż", () => ask({ t: "drop", item: id, amount: many }), true),
+        ...kindsIn(inside).map((kind) => button(`eat-${kind}`, useVerb(kind), () => ask({ t: "eat", item: kind }))),
+        ...freeSides(s, id).map((hand) => button(hand === sideOf(id) ? `hold-${key}` : `hold-left-${key}`, gripLabel(hand), () => ask({ t: "hold", item: id, side: hand }))),
+        ...(count > 1 ? [button(`drop-one-${key}`, "Połóż 1", () => ask({ t: "drop", item: id, amount: 1, ...side }), true)] : []),
+        button(`drop-${key}`, count > 1 ? "Połóż wszystko" : "Połóż", () => ask({ t: "drop", item: id, amount: count, ...side }), true),
       ]));
     }
     body.append(make("p", "lead", "Położoną rzecz może podnieść druga osoba."));

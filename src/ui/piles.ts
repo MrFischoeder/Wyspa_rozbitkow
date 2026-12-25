@@ -1,0 +1,26 @@
+import { items, type ItemId } from "../game/data/items";
+import { vessels } from "../game/data/liquids";
+import { countIn, fillings, looseWater, portions, waterIn, type Filling, type Water } from "../game/effects";
+import type { GameState, InventorySlot } from "../game/state";
+
+// Rzeczy tak, jak widzi je gracz: woda nie leży osobno, tylko stoi w butelce, kubku albo wiadrze.
+
+export interface Pile { id: ItemId; count: number; /** Naczynia z wodą. Puste są osobnym stosem. */ wet: boolean; inside: Filling }
+export function piles(list: readonly InventorySlot[]): Pile[] {
+  const full = fillings(list), loose = looseWater(list);
+  return [...new Set(list.map(({ id }) => id))].flatMap((id): Pile[] => {
+    const vessel = full.find((one) => one.id === id);
+    if (vessel) return [...(vessel.wet ? [{ id, count: vessel.wet, wet: true, inside: vessel.inside }] : []), ...(vessel.empty ? [{ id, count: vessel.empty, wet: false, inside: {} }] : [])];
+    const count = id === "water" || id === "rawWater" ? loose[id] ?? 0 : countIn(list, id);
+    return count > 0 ? [{ id, count, wet: false, inside: {} }] : [];
+  });
+}
+export const pileKey = ({ id, wet }: Pick<Pile, "id" | "wet">) => (wet ? `${id}-wet` : id);
+const short: Record<Water, string> = { water: "woda", rawWater: "woda surowa" };
+export const kindsIn = (inside: Filling) => (["water", "rawWater"] as const).filter((kind) => (inside[kind] ?? 0) > 0);
+/** „Butelka: woda”. */
+export const pileName = ({ id, inside }: Pick<Pile, "id" | "inside">) => (portions(inside) ? `${items[id].name}: ${kindsIn(inside).map((kind) => short[kind]).join(" i ")}` : items[id].name);
+/** „woda 1 z 2”: ile jest w środku, a ile się mieści. */
+export const level = ({ id, count, inside }: Pile) => `${kindsIn(inside).map((kind) => `${short[kind]} ${inside[kind]}`).join(", ")} z ${count * vessels[id]!}`;
+/** Woda w naczyniu, które gracz trzyma w ręce. */
+export const heldWater = (state: GameState, id: ItemId): Filling => (vessels[id] ? waterIn(state.inventory, id, 1) : {});
