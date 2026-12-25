@@ -33,7 +33,7 @@ describe("bambus, trzcina, kora i żywica", () => {
     const made = (id: Parameters<typeof craft>[1], ...inventory: ReturnType<typeof slot>[]) => craft(game({ inventory: [...tools, ...inventory] }), id).state;
     expect(countItem(made("weave", slot("reed", 4)), "weave")).toBe(1);
     expect(countItem(made("fiber", slot("bark")), "fiber")).toBe(3);
-    expect(countItem(made("snorkel", slot("bamboo"), slot("shell", 2), slot("resin")), "snorkel")).toBe(1);
+    expect(countItem(made("snorkel", slot("bamboo"), slot("shell", 2), slot("rawRubber")), "snorkel")).toBe(1);
     expect(countItem(made("resinTorch", slot("stick", 3), slot("fiber", 2), slot("resin")), "torch")).toBe(3);
     expect(made("campfire", slot("stick", 5), slot("bark")).buildings).toHaveLength(1);
     expect(made("shelter", slot("bamboo", 5), slot("leaf", 8), slot("rope", 2)).buildings).toHaveLength(1);

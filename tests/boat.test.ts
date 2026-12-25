@@ -56,7 +56,7 @@ describe("silnik i paliwo", () => {
     expect(rejection(gather(game(), { id: 5, kind: "wreckEngine" }))).toBe("needsWrench");
     const own = [slot("wrench"), slot("pliers")], taken = gather(game({ inventory: own }), { id: 5, kind: "wreckEngine" }).state;
     expect(countItem(taken, "brokenEngine")).toBe(1);
-    const parts = [...own, slot("brokenEngine"), slot("metal", 3), slot("sheet"), slot("tar")];
+    const parts = [...own, slot("brokenEngine"), slot("metal", 3), slot("sheet"), slot("rubber")];
     expect(rejection(craft(game({ inventory: parts }), "engine"))).toBeDefined();
     expect(countItem(craft(game({ inventory: parts, buildings: [nearby("forge")] }), "engine").state, "engine")).toBe(1);
   });
