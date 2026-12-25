@@ -1,4 +1,4 @@
-import { BufferAttribute, type BufferGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Object3D, PlaneGeometry } from "three";
+import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, Matrix3, Mesh, MeshLambertMaterial, Object3D, PlaneGeometry, Vector3 } from "three";
 import { createCoral, createKelp, createReefFish, createSeaBoulder, createSeaGrass } from "../models/sea";
 import type { Land } from "./field";
 import type { Point } from "./hex";
@@ -33,13 +33,20 @@ export function createSeaFloorView(land: Pick<Land, "heightAt" | "shoreAt">): Se
     object.add(mesh);
     return mesh;
   };
-  const most = (AROUND * 2 + 1) ** 2, props = [swarm(createSeaBoulder(), most), swarm(createCoral(), most), swarm(createKelp(), most), swarm(createSeaGrass(), most)], fish = [0, 2].map((i) => swarm(createReefFish(palette.corals[i]!), (SCHOOLS * SCHOOL) / 2));
+  // Rośliny i głazy to jedna siatka składana razem z dnem, a obie ławice różnią się tylko kolorem.
+  const props = [createSeaBoulder(), createCoral(), createKelp(), createSeaGrass()], sizes = props.map((one) => one.getAttribute("position").count), most = (AROUND * 2 + 1) ** 2 * Math.max(...sizes);
+  const growth = new BufferGeometry(), shape = new BufferAttribute(new Float32Array(most * 3), 3), paint = new BufferAttribute(new Float32Array(most * 3), 3), normal = new BufferAttribute(new Float32Array(most * 3), 3);
+  growth.setAttribute("position", shape).setAttribute("color", paint).setAttribute("normal", normal);
+  const plants = new Mesh(growth, solid), fish = swarm(createReefFish(0xffffff), SCHOOLS * SCHOOL);
+  plants.frustumCulled = false;
+  object.add(plants);
+  for (let i = 0; i < SCHOOLS * SCHOOL; i++) fish.setColorAt(i, new Color(palette.corals[Math.floor(i / SCHOOL) % 2 ? 2 : 0]!));
   object.add(bed);
   object.visible = false;
 
   // Rośliny nie wystają z wody, choćby rosły na płyciźnie.
-  const tall = props.map(({ geometry }) => { geometry.computeBoundingBox(); return geometry.boundingBox!.max.y; });
-  const helper = new Object3D(), matrix = new Matrix4(), sand = new Color(palette.sand), dark = new Color(palette.seabed), blue = new Color(palette.seaDeep), color = new Color();
+  const tall = props.map((geometry) => { geometry.computeBoundingBox(); return geometry.boundingBox!.max.y; });
+  const helper = new Object3D(), turn = new Matrix3(), spot = new Vector3(), sand = new Color(palette.sand), dark = new Color(palette.seabed), blue = new Color(palette.seaDeep), color = new Color();
   let middle: Point | null = null, schools: { x: number; y: number; z: number; phase: number }[] = [];
   const lay = (player: Point) => {
     // Węzły leżą zawsze w tych samych miejscach mapy, więc przy przesuwaniu dno nie faluje.
@@ -53,7 +60,8 @@ export function createSeaFloorView(land: Pick<Land, "heightAt" | "shoreAt">): Se
     }
     points.needsUpdate = colors.needsUpdate = true;
     plane.computeVertexNormals();
-    const counts = props.map(() => 0), cx = Math.round(player.x / PATCH), cz = Math.round(player.z / PATCH);
+    let used = 0;
+    const cx = Math.round(player.x / PATCH), cz = Math.round(player.z / PATCH);
     schools = [];
     for (let i = cx - AROUND; i <= cx + AROUND; i++) for (let j = cz - AROUND; j <= cz + AROUND; j++) {
       const x = (i + chance(i, j, 4) - 0.5) * PATCH, z = (j + chance(i, j, 5) - 0.5) * PATCH, y = floorAt(land, x, z), roll = chance(i, j, 6);
@@ -65,11 +73,20 @@ export function createSeaFloorView(land: Pick<Land, "heightAt" | "shoreAt">): Se
         helper.rotation.set(0, roll * 40, 0);
         helper.scale.setScalar(Math.min((-y * 0.75) / tall[kind]!, kind === 0 ? 1.2 + chance(i, j, 8) * 1.4 : 1.1 + chance(i, j, 8) * 1.1));
         helper.updateMatrix();
-        props[kind]!.setMatrixAt(counts[kind]!++, helper.matrix);
+        const from = props[kind]!, place = from.getAttribute("position"), size = sizes[kind]!;
+        turn.getNormalMatrix(helper.matrix);
+        for (let k = 0; k < size; k++) {
+          spot.fromBufferAttribute(place, k).applyMatrix4(helper.matrix).toArray(shape.array, (used + k) * 3);
+          spot.fromBufferAttribute(from.getAttribute("normal"), k).applyNormalMatrix(turn).toArray(normal.array, (used + k) * 3);
+        }
+        paint.array.set(from.getAttribute("color").array, used * 3);
+        used += size;
       }
       if (schools.length < SCHOOLS && y < -3 && chance(i, j, 9) < 0.03) schools.push({ x, y: Math.max(y + 0.9, y * 0.55), z, phase: roll * 20 });
     }
-    props.forEach((mesh, i) => { mesh.count = counts[i]!; mesh.visible = mesh.count > 0; mesh.instanceMatrix.needsUpdate = true; });
+    growth.setDrawRange(0, used);
+    plants.visible = used > 0;
+    for (const one of [shape, paint, normal]) { one.clearUpdateRanges(); one.addUpdateRange(0, used * 3); one.needsUpdate = true; }
   };
   return {
     object,
@@ -77,7 +94,7 @@ export function createSeaFloorView(land: Pick<Land, "heightAt" | "shoreAt">): Se
       object.visible = land.shoreAt(player.x, player.z) < INLAND;
       if (!object.visible) return;
       if (!middle || Math.hypot(player.x - middle.x, player.z - middle.z) > MOVED) lay(player);
-      const now = still ? 0 : time, counts = [0, 0];
+      const now = still ? 0 : time;
       schools.forEach(({ x, y, z, phase }, s) => {
         for (let i = 0; i < SCHOOL; i++) {
           const a = now * 0.3 + phase + i * 0.15, r = 3.4 + (i % 3) * 0.6;
@@ -85,10 +102,12 @@ export function createSeaFloorView(land: Pick<Land, "heightAt" | "shoreAt">): Se
           helper.rotation.set(0, Math.atan2(-Math.sin(a), Math.cos(a)), 0);
           helper.scale.setScalar(1.7);
           helper.updateMatrix();
-          fish[s % 2]!.setMatrixAt(counts[s % 2]!++, matrix.copy(helper.matrix));
+          fish.setMatrixAt(s * SCHOOL + i, helper.matrix);
         }
       });
-      fish.forEach((mesh, i) => { mesh.count = counts[i]!; mesh.visible = mesh.count > 0; mesh.instanceMatrix.needsUpdate = true; });
+      fish.count = schools.length * SCHOOL;
+      fish.visible = fish.count > 0;
+      fish.instanceMatrix.needsUpdate = true;
     },
   };
 }
