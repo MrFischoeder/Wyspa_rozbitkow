@@ -11,7 +11,7 @@ const placed = (site: number) => placeInterior(createInterior(7, site), { x: 310
 /** Wszystkie kratki, które widzi ktoś, kto przeszedł całe podziemia. */
 const walked = (place: Interior, unlocked = () => true) => {
   const seen = new Set<number>(), { size } = place;
-  for (let i = -size - 5; i < size + 5; i++) for (let j = -size * 2; j < size + 12; j++) if (place.isOpen(i, j)) for (const key of corridorsSeen(place, place.center({ i, j }), true, unlocked)) seen.add(key);
+  for (let i = -size - 5; i < size + 5; i++) for (let j = -120; j < size + 12; j++) if (place.isOpen(i, j)) for (const key of corridorsSeen(place, place.center({ i, j }), true, unlocked)) seen.add(key);
   return [...seen];
 };
 

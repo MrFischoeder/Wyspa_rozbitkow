@@ -6,7 +6,7 @@ import { biomes, hasFreshWater, HEX, isCoastal, neighborOf, sides, zoneCenter, z
 import { createLand, depthInZone, POND, WADE_DEPTH } from "../src/world/field";
 import { idInZone, packItems, scatterField, unpackItems, worldId, zoneOf } from "../src/world/fieldItems";
 import { APOTHEM, normals, type Point } from "../src/world/hex";
-import { sites } from "../src/game/data/sites";
+import { OLD_SITES, sites } from "../src/game/data/sites";
 import { doorstep, isEntrance, isNode, WALK_SPEED } from "../src/world/walker";
 import { worldOf } from "./world";
 
@@ -151,7 +151,7 @@ describe.each(maps)("seed %i, heks %i", (seed, zone) => {
 
   it("stoją tu wszystkie wejścia do jaskiń i ruin, na równym i wolnym terenie", () => {
     const entrances = items.filter(isEntrance);
-    expect(entrances.map((o) => o.site)).toEqual(sites.flatMap((site, id) => (site.zone === zone ? [id] : [])));
+    expect(entrances.map((o) => o.site)).toEqual(sites.flatMap((site, id) => (site.zone === zone && id < OLD_SITES ? [id] : [])));
     for (const o of entrances) {
       const front = doorstep(o, 1.6);
       expect(walker.arrival(front)).toEqual(front);

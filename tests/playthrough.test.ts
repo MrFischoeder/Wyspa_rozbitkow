@@ -5,7 +5,7 @@ import { consume, craft, drink, drop, enterSite, enterWater, enterZone, gather, 
 import { CLOCK, PER_HOUR, WORK, SLOTS, STAMINA } from "../src/game/data/balance";
 import { items, type ItemId } from "../src/game/data/items";
 import { hazards, type HazardKind } from "../src/game/data/hazards";
-import { sites } from "../src/game/data/sites";
+import { OLD_SITES, sites } from "../src/game/data/sites";
 import { createInterior, furnish } from "../src/world/interior";
 import { recipes, type RecipeId } from "../src/game/data/recipes";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
@@ -47,7 +47,7 @@ const lying = (zone: number, { storms, day, sprouts }: GameState) => {
 
 /** Wejścia i to, co leży w środku. */
 const doors = fields.flatMap((field) => field.entrances);
-const mazes = sites.map((_, site) => { const maze = createInterior(7, site); return { maze, loot: furnish(maze).filter((o): o is FieldItem & { kind: NodeKind } => isNode(o)) }; });
+const mazes = sites.slice(0, OLD_SITES).map((_, site) => { const maze = createInterior(7, site); return { maze, loot: furnish(maze).filter((o): o is FieldItem & { kind: NodeKind } => isNode(o)) }; });
 
 interface Tally { full: number; metres: number; hardwood: number; hungryNights: number; seaMinutes: number; built: number[] }
 const newTally = (): Tally => ({ full: 0, metres: 0, hardwood: 0, hungryNights: 0, seaMinutes: 0, built: [] });

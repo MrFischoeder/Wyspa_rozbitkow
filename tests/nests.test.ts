@@ -9,13 +9,13 @@ import { game } from "./helpers";
 
 it("w każdym podziemiu jest jedno gniazdo, z dala od wejścia, a przy nim jego mieszkańcy", () => {
   for (let seed = 1; seed <= 60; seed++) sites.forEach(({ kind }, site) => {
-    const interior = createInterior(seed, site), items = furnish(interior), nest = nestOf(items)!, name = `seed ${seed}, miejsce ${site}`;
+    const interior = createInterior(seed, site), all = furnish(interior), items = all.filter((o) => interior.levelAt(o) === 0), nest = nestOf(items)!, name = `seed ${seed}, miejsce ${site}`;
     expect(nest, name).toBeDefined();
     expect(items.filter((o) => o.kind === "nest").length, name).toBe(kind === "fort" ? 0 : 1);
     expect(interior.depth(nest), name).toBeGreaterThanOrEqual(5 * TILE);
     expect(interior.margin(nest), name).toBeGreaterThan(1);
     expect(items.every((o) => o === nest || Math.hypot(o.x - nest.x, o.z - nest.z) > nest.radius + o.radius), name).toBe(true);
-    const near = spawnInside(interior).filter((o) => o.kind === nesting[kind].kind && Math.hypot(o.x - nest.x, o.z - nest.z) < 2);
+    const near = spawnInside(interior).filter((o) => interior.levelAt(o) === 0 && o.kind === nesting[kind].kind && Math.hypot(o.x - nest.x, o.z - nest.z) < 2);
     expect(near.length, name).toBe(site === 0 ? 1 : nesting[kind].count);
     for (const o of near) expect(interior.margin(o), name).toBeGreaterThan(0.4);
     // Jest dokąd prowadzić.

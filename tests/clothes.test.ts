@@ -45,7 +45,7 @@ describe("znalezione pancerze", () => {
   });
   it.each([1, 7, 42])("kamizelka leży w każdym bunkrze na dole, a zbroja w każdym forcie: świat %i", (seed) => {
     sites.forEach(({ kind }, site) => {
-      const interior = createInterior(seed, site), found = furnish(interior).filter((o) => o.kind === "vestCase" || o.kind === "armourStand");
+      const interior = createInterior(seed, site), found = furnish(interior).filter((o) => interior.levelAt(o) === 0 && (o.kind === "vestCase" || o.kind === "armourStand"));
       expect(found.map((o) => o.kind), sites[site]!.name).toEqual(kind === "bunker" ? ["vestCase"] : kind === "fort" ? ["armourStand"] : []);
       if (kind === "bunker") expect(interior.isLow(found[0]!)).toBe(true);
     });

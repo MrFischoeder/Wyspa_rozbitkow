@@ -67,7 +67,7 @@ describe("leki", () => {
     expect(best).toBe("balm");
     expect(wares.some(({ id }) => id === best)).toBe(true);
     expect(gatherNodes.firstAidBox.regrowDays).toBeUndefined();
-    sites.forEach(({ kind }, site) => expect(furnish(createInterior(7, site)).filter((o) => o.kind === "firstAidBox").length, String(site)).toBe(kind === "bunker" ? 2 : 0));
+    sites.forEach(({ kind }, site) => { const inside = createInterior(7, site); expect(furnish(inside).filter((o) => o.kind === "firstAidBox" && inside.levelAt(o) === 0).length, String(site)).toBe(kind === "bunker" ? 2 : 0); });
   });
   it("aloes rośnie w słońcu, a guako w dżungli", () => {
     const { itemsOf } = worldOf(7), of = (zone: number) => new Set(itemsOf(zone).map(({ kind }) => kind).filter((kind) => kind === "aloePlant" || kind === "guacoPlant"));

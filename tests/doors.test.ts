@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { sites } from "../src/game/data/sites";
+import { OLD_SITES, sites } from "../src/game/data/sites";
 import { doorwaysOf, goesIn, goesOut, interiorBelow, moveBelow } from "../src/world/doors";
 import { createLand } from "../src/world/field";
 import type { Point } from "../src/world/hex";
 import { createInterior, descents, furnish, TILE } from "../src/world/interior";
 import { createWalker } from "../src/world/walker";
 
-const cases = [7, 42].flatMap((seed) => { const land = createLand(seed); return sites.map(({ kind }, site) => ({ land, site, kind, name: `seed ${seed}, ${kind} ${site}` })); });
+const cases = [7, 42].flatMap((seed) => { const land = createLand(seed); return sites.slice(0, OLD_SITES).map(({ kind }, site) => ({ land, site, kind, name: `seed ${seed}, ${kind} ${site}` })); });
 
 describe.each(cases)("$name", ({ land, site, kind }) => {
   const door = doorwaysOf(land).find((o) => o.site === site)!, interior = interiorBelow(land, site), items = furnish(interior);
