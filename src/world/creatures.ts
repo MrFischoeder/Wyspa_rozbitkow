@@ -10,6 +10,7 @@ import { bedOf, penSpot } from "./folk";
 import { depthInZone, ENTRANCE, POND, type Land } from "./field";
 import { APOTHEM, type Point } from "./hex";
 import { furnish, nestOf, TILE, type Interior } from "./interior";
+import { createTroop, type Climbing } from "./monkeys";
 import { WALK_SPEED, type Walker } from "./walker";
 
 // Stworzenia, które same się ruszają. Czysta matematyka, bez Three.js. Rany i śmierć liczy `src/game/fight.ts`.
@@ -50,6 +51,8 @@ export interface Animal extends Position {
   /** Praca, którą teraz widać. Jej rytm liczy `stride`. */
   job?: FolkJob | undefined;
   crouch?: boolean;
+  /** Małpa: co robi na drzewie albo pod nim (`monkeys.ts`). */
+  climb?: Climbing | undefined;
   /** Teraz go tu nie ma. */
   hidden?: boolean;
 }
@@ -107,7 +110,7 @@ export interface Herd {
 
 export const wake = (spawn: Spawn): Animal => ({
   spawn, x: spawn.x, z: spawn.z, mood: "calm", time: 0, heading: (spawn.id * 2.4) % 6.28, stride: spawn.id, speed: 0,
-  lift: spawn.kind === "bat" ? 1.5 : 0, goal: null, rest: (spawn.id % 5) * 0.7, stamina: creatures[spawn.kind].threat?.stamina ?? 0, hurt: 0, aware: 0,
+  lift: spawn.kind === "bat" ? 1.5 : 0, goal: null, rest: (spawn.id % 5) * 0.7, stamina: creatures[spawn.kind].threat?.stamina ?? 0, hurt: 0, aware: 0, climb: undefined,
 });
 
 export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: number, first: readonly Spawn[] = []): Herd {
@@ -133,6 +136,7 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
     return gone > speed * dt * share * 0.25;
   };
 
+  const troop = createTroop(walker, rng, go);
   const stroll = (one: Animal, dt: number, around: Surroundings) => {
     if (one.rest > 0) { one.rest -= dt; return; }
     if (!one.goal) {
@@ -165,6 +169,7 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
     one.job = undefined;
     if (one.mood === "dead") return false;
     if (isPerson(one.spawn) && (!around.folk || around.folk(one, dt))) return false;
+    if (one.spawn.kind === "monkey" && troop(one, dt, around)) return false;
     if (!threat || one.spawn.tame) {
       if (one.mood === "flee") {
         if (flies) one.lift += ((one.time < 6 ? FLY : 0) - one.lift) * Math.min(1, dt * (one.time < 6 ? 1.3 : 0.7));

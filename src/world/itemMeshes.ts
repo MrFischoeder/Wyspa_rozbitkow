@@ -5,7 +5,7 @@ import { createCamp, createHeartSafe, createLetter, createOldBook, createReport,
 import { createCableDrum, createKeyStand, createNest } from "../models/machines";
 import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
 import { createBoulder, createChest, createClayPit, createCoconut, createDriftwood, createStickPile, createFishSchool, createRock, createFarRock, createFarSpire, createClam, createShell, createSpire, createStone, createWreck } from "../models/objects";
-import { createBamboo, createAgave, createAloe, createForageBush, createMint, createMushrooms, createPlantain, createGuaco, createCornPlant, createPotatoPlant, createBananaPlant, createMangoTree, createPineapple, createBerryBush, createBush, createFallenPalm, createReeds, createResinStump, createFarPalm, createFarTree, createFlowers, createGrass, createJungleTree, createFiberPlant, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
+import { createBamboo, createAgave, createAloe, createForageBush, createMint, createMushrooms, createPlantain, createGuaco, createCornPlant, createPotatoPlant, createBananaPlant, createMangoTree, createPineapple, createBerryBush, createBush, createFallenPalm, createReeds, createResinStump, createFarPalm, createFarTree, createMidTree, createFlowers, createGrass, createJungleTree, createFiberPlant, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
 import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon, createCaveMouth, createBatteryBox, createCrate, createDartTrap, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createUrn } from "../models/sites";
 import { createConsole, createWiring, createWreckPanel, createWreckRadio, createFuelCan, createFuelDrum, createOilSeep, createWashedCan, createWreckEngine, createPlating, createScrapPile, createToolbox, createContainer, createFreighter, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
 import { createRuinModel } from "../models/ruins";
@@ -23,7 +23,7 @@ import { createMoai, createTiki } from "../models/statues";
 import { createHangingSnake, createSnake } from "../models/snakes";
 import { palette } from "./palette";
 
-export interface Model { near: BufferGeometry; far?: BufferGeometry; /** Dalej niż tyle metrów rzecz znika. */ range: number; /** Jeszcze prostszy, na horyzont. */ distant?: BufferGeometry; /** Do tylu metrów widać pełny model, zamiast `NEAR`. */ close?: number }
+export interface Model { near: BufferGeometry; /** Między `close` a `middle` metrów. */ mid?: BufferGeometry; middle?: number; far?: BufferGeometry; /** Dalej niż tyle metrów rzecz znika. */ range: number; /** Jeszcze prostszy, na horyzont. */ distant?: BufferGeometry; /** Do tylu metrów widać pełny model, zamiast `NEAR`. */ close?: number }
 
 /** Podnosi koronę: pień do wysokości `base` się wydłuża, a wszystko wyżej jedzie w górę o `by`. */
 function raised(geometry: BufferGeometry, base: number, by: number): BufferGeometry {
@@ -42,7 +42,8 @@ export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "fallenFrond"
 /** Modele powstają dopiero, gdy na mapie jest dana rzecz. */
 export const itemModels: Record<ItemKind, () => Model[]> = {
   palm: () => PALMS.map((p) => ({ near: createPalm(p), far: createFarPalm(p), distant: createFarPalm(p, 4), range: Infinity, close: 34 })),
-  tree: () => ([0, 1] as const).map((kind) => ({ near: createJungleTree({ height: TRUNK, kind }), far: createFarTree({ height: TRUNK }), range: Infinity, close: 36 })),
+  // Oba rodzaje mają wspólny model średni i daleki, więc rysują się razem.
+  tree: () => { const mid = createMidTree({ height: TRUNK }), far = createFarTree({ height: TRUNK }); return ([0, 1] as const).map((kind) => ({ near: createJungleTree({ height: TRUNK, kind }), mid, middle: 90, far, range: Infinity, close: 36 })); },
   acacia: () => [{ near: raised(createAcacia({ seed: 41 }), 1, 0.75), far: raised(createFarAcacia(), 1, 0.75), range: Infinity }],
   mangrove: () => [{ near: raised(createMangrove({ seed: 42 }), 1.5, 0.7), far: raised(createFarMangrove(), 1.5, 0.7), range: Infinity }],
   pine: () => [{ near: raised(createPine({ seed: 43 }), 0.6, 0.7), far: raised(createFarPine(), 0.6, 0.7), range: Infinity }],

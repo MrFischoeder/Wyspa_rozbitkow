@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { shoot } from "../src/game/shooting";
+import type { FieldItem } from "../src/world/fieldItems";
+import type { Point } from "../src/world/hex";
 
 import { gather, wait } from "../src/game/actions";
 import { creatures, dwellers, nesting, FIGHT, lifeOf, SNEAK, type CreatureId } from "../src/game/data/creatures";
@@ -152,6 +154,40 @@ describe("gdzie żyją", () => {
       expect(inside.wayOut(o)).toBeGreaterThanOrEqual(5.5 * TILE);
       expect(inside.isFlooded(o)).toBe(false);
     }
+  });
+});
+
+describe("małpy na drzewach", () => {
+  const start = land.fields[1]!.start;
+  const tree = (id: number, x: number, z: number): FieldItem => ({ id, kind: "tree", x: start.x + x, z: start.z + z, y: land.heightAt(start.x + x, start.z + z), turn: id, scale: 1.2, radius: 0.5 }) as FieldItem;
+  const grove = [tree(1, 20, 0), tree(2, 26, 2), tree(3, 24, 7), tree(4, 30, 6), tree(5, 18, 7)];
+  const watch = (seconds: number, player: Point) => {
+    const walker = createWalker(land, grove), herd = createHerd(walker, () => true, 3, [{ id: 0, kind: "monkey", x: start.x + 21, z: start.z + 1, zone: 1 }]);
+    const around = { player, prey: true, caution: 1, isSafe: () => false } as unknown as Parameters<typeof herd.update>[1], acts = new Map<string, number>();
+    let high = 0, jerk = 0, count = 0, closest = Infinity, last: { x: number; y: number; z: number } | null = null;
+    for (let t = 0; t < seconds; t += 0.05) {
+      herd.update(0.05, around);
+      const one = herd.near()[0]!, y = walker.footing(one) + one.lift;
+      if (last) jerk = Math.max(jerk, Math.hypot(one.x - last.x, y - last.y, one.z - last.z));
+      last = { x: one.x, y, z: one.z };
+      acts.set(one.climb!.act, (acts.get(one.climb!.act) ?? 0) + 1);
+      if (one.lift > 2) high++;
+      closest = Math.min(closest, Math.hypot(one.x - player.x, one.z - player.z));
+      count++;
+    }
+    return { acts, high: high / count, jerk, closest };
+  };
+  it("większość czasu spędza wysoko, skacze między drzewami i zwisa, a czasem biega po trawie", () => {
+    const { acts, high, jerk } = watch(600, { x: start.x + 60, z: start.z });
+    expect(high).toBeGreaterThan(0.55);
+    for (const act of ["sit", "hang", "leap", "run"]) expect(acts.get(act) ?? 0, act).toBeGreaterThan(5);
+    // Nigdzie nie przeskakuje z miejsca na miejsce.
+    expect(jerk).toBeLessThan(1);
+  });
+  it("co jakiś czas schodzi i drażni gracza, który stoi blisko", () => {
+    const { acts, closest } = watch(240, { x: start.x + 25, z: start.z - 4 });
+    expect(acts.get("tease") ?? 0).toBeGreaterThan(10);
+    expect(closest).toBeLessThan(3);
   });
 });
 

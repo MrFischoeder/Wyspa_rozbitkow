@@ -62,7 +62,7 @@ interface Chunk {
   water: [number, number] | null;
 }
 interface Tile { chunks: Chunk[]; ground: Mesh | null; distant: Map<string, { mesh: InstancedMesh; count: number }>; dirty: boolean; center: Point; /** Dokładne kawałki, które znikną, gdy płyta je zastąpi. */ old: Group[] }
-interface Batch { near: InstancedMesh; far: InstancedMesh | null; range: number; close: number }
+interface Batch { near: InstancedMesh; mid: InstancedMesh | null; middle: number; far: InstancedMesh | null; range: number; close: number }
 
 export interface LandView extends ItemMeshes {
   /** Dokłada rzeczy, gdy proces w tle skończy kolejny heks. */
@@ -207,13 +207,16 @@ export function createLandView(land: Land): LandView {
     return mesh;
   };
   const roomy = (geometry: BufferGeometry, count: number, shadow: boolean, look?: Material) => { const mesh = instanced(geometry, count, shadow, look); mesh.frustumCulled = false; return mesh; };
+  /** Odmiany z tym samym modelem mają jedną siatkę. */
+  const shared = new Map<BufferGeometry, InstancedMesh>();
+  const sharedBy = (geometry: BufferGeometry, count: number) => { let mesh = shared.get(geometry); if (!mesh) shared.set(geometry, (mesh = roomy(geometry, count, false))); return mesh; };
   const batchOf = (item: FieldItem): Batch | null => {
     const variants = modelsOf(item.kind), variant = item.id % variants.length, key = `${item.kind}${variant}`;
     let batch = batches.get(key);
     if (batch) return batch;
     const model = variants[variant];
     if (!model) return null;
-    batch = { near: roomy(model.near, 1500, !shadowless.has(item.kind), item.kind === "villageFire" ? blazing : item.kind === "glowcap" || item.kind === "vent" ? glowing : undefined), far: model.far ? roomy(model.far, 4000, false) : null, range: model.range, close: model.close ?? NEAR };
+    batch = { near: roomy(model.near, 1500, !shadowless.has(item.kind), item.kind === "villageFire" ? blazing : item.kind === "glowcap" || item.kind === "vent" ? glowing : undefined), mid: model.mid ? sharedBy(model.mid, 1500) : null, middle: model.middle ?? 0, far: model.far ? sharedBy(model.far, 4000) : null, range: model.range, close: model.close ?? NEAR };
     batches.set(key, batch);
     return batch;
   };
@@ -453,7 +456,8 @@ export function createLandView(land: Land): LandView {
     },
     update(player, camera, forward, halfAngle) {
       const flat = Math.hypot(forward.x, forward.z) || 1, fx = forward.x / flat, fz = forward.z / flat, limit = Math.cos(Math.min(Math.PI, halfAngle));
-      for (const { near, far } of batches.values()) { near.count = 0; if (far) far.count = 0; }
+      for (const { near } of batches.values()) near.count = 0;
+      for (const mesh of shared.values()) mesh.count = 0;
       stumps.count = boughs.count = lumps.count = sprigs.count = 0;
       const far: { tile: Tile; share: number; rocks: boolean }[] = [];
       let shape = "";
@@ -490,10 +494,10 @@ export function createLandView(land: Land): LandView {
           const seen = depth < 14 || (dx * fx + dz * fz) / depth > limit;
           // To, co rzuca cień w kadr, rysujemy zawsze, nawet za plecami. Konary cienia nie rzucają.
           if (distance < batch.close) { if (seen || distance < SHADED) push(batch.near, chunk, i); if (seen && (item.kind !== "grass" || distance < SPRIGS)) pushBoughs(chunk, i); }
-          else if (seen) push(batch.far ?? batch.near, chunk, i);
+          else if (seen) push((distance < batch.middle ? batch.mid : null) ?? batch.far ?? batch.near, chunk, i);
         });
       }
-      for (const mesh of [stumps, boughs, lumps, sprigs, ...[...batches.values()].flatMap(({ near, far }) => (far ? [near, far] : [near]))]) {
+      for (const mesh of [stumps, boughs, lumps, sprigs, ...[...batches.values()].map(({ near }) => near), ...shared.values()]) {
         mesh.visible = mesh.count > 0;
         // Do karty wysyłamy tylko użytą część bufora.
         for (const [attribute, size] of [[mesh.instanceMatrix, 16], [mesh.instanceColor!, 3]] as const) {
