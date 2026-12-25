@@ -328,7 +328,7 @@ function play(first: ToPhone & { t: "room" }): void {
     hud.setClock(view.shownMinute());
     document.body.dataset.pos = `${player.x.toFixed(1)},${player.z.toFixed(1)}`;
     if (debug) { const { triangles, drawCalls } = view.stats(); document.body.dataset.cost = `${triangles},${drawCalls}`; document.body.dataset.target = target?.kind ?? ""; }
-    if (!document.body.dataset.ready) { document.body.dataset.ready = "true"; element("fade").classList.remove("on"); }
+    if (!document.body.dataset.ready && document.body.dataset.body) { document.body.dataset.ready = "true"; element("fade").classList.remove("on"); }
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

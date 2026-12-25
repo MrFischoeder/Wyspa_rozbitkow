@@ -1940,6 +1940,23 @@ test("nowa gra pyta o postać i zasadę śmierci, a rozbitek budzi się na plaż
   expect(errors).toEqual([]);
 });
 
+test("przy wolnym łączu widać od razu wybraną postać, bez kapitana i prostej figurki", async ({ page }) => {
+  let open = () => {};
+  const gate = new Promise<void>((done) => { open = done; }), body = page.locator("body"), fade = page.locator("#fade");
+  await page.route(/rozbit(ek|ka)[^/]*\.glb/, async (route) => { await gate; await route.continue(); });
+  await page.goto("./");
+  await expect(page.getByRole("heading", { name: "Kim jesteś?" })).toBeVisible({ timeout: 45_000 });
+  // Zanim ktoś wybierze, na plaży nikt nie leży.
+  await expect(body).not.toHaveAttribute("data-body");
+  await page.getByRole("button", { name: "Kapitan" }).click();
+  await expect(fade).toHaveClass("on");
+  await expect(page.locator("#rules")).toBeHidden();
+  open();
+  await expect(page.getByRole("heading", { name: "Co po śmierci?" })).toBeVisible({ timeout: 45_000 });
+  await expect(body).toHaveAttribute("data-body", "ready");
+  await expect(fade).not.toHaveClass("on");
+});
+
 test("po śmierci budzi się kolejny rozbitek i znajduje rzeczy poprzedniego", async ({ page }, info) => {
   const errors = collectErrors(page), end = page.locator("#end");
   await resume(page, { heirs: 0, day: 4, health: 0.3, hunger: 0, thirst: 0, inventory: [{ id: "axe", quantity: 1 }], buildings: [{ id: "campfire", zone: 0, x: beach.x + 3, z: beach.z, turn: 0 }] });
