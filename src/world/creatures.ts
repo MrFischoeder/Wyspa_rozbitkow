@@ -1,6 +1,6 @@
 import type { FolkJob } from "../models/folkMoves";
 import { RUN } from "../game/data/balance";
-import { CROCODILES, creatures, dwellers, FIGHT, habitats, JAGUARS, nesting, SNEAK, VIPERS, type CreatureId } from "../game/data/creatures";
+import { CROCODILES, creatures, DRINKERS, LURKERS, dwellers, FIGHT, habitats, JAGUARS, nesting, SNEAK, VIPERS, type CreatureId } from "../game/data/creatures";
 import { zoneAt } from "../game/data/zones";
 import { createRng } from "../game/rng";
 import type { Position } from "../game/state";
@@ -337,6 +337,12 @@ export function spawnLand(land: Land, zone: number): Spawn[] {
   if (!field.wrecked && !village) for (let n = 0; n < (VIPERS[biome] ?? 0); n++) group("viper", 1, [18, 1000]);
   // Dzieci też doszły później.
   settle(true);
+  // Wodopoje przyciągają drapieżniki. Znów na samym końcu.
+  if (field.pond && !field.wrecked) DRINKERS[biome].forEach((kind, n) => {
+    const angle = 1.3 + n * 2.1 + rng(), away = POND.radius + 7 + rng() * 7, p = { x: field.pond!.x + Math.sin(angle) * away, z: field.pond!.z + Math.cos(angle) * away };
+    if (fits(p, true)) add(kind === "jaguar" && island === 0 ? "wildBoar" : kind, p);
+  });
+  if (biome === "swamp") for (let n = 0; n < LURKERS; n++) group("crocodile", 1, [45, 1000]);
   return spawns;
 }
 

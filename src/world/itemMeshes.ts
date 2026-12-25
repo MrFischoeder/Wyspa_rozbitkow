@@ -18,7 +18,7 @@ import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
 import { PALMS } from "./finds";
 import { treeKinds } from "../game/data/nodes";
-import { createAcacia, createDeadTree, createFarAcacia, createFarDeadTree, createFarMangrove, createFarMushroom, createFarPine, createGiantMushroom, createGlowcap, createMangrove, createFallenObsidian, createObsidianRock, createOreVein, createPine, createVent } from "../models/biomes";
+import { createAcacia, createBulrush, createDeadTree, createLilyPads, createFarAcacia, createFarDeadTree, createFarMangrove, createFarMushroom, createFarPine, createGiantMushroom, createGlowcap, createMangrove, createFallenObsidian, createObsidianRock, createOreVein, createPine, createVent } from "../models/biomes";
 import { createMoai, createTiki } from "../models/statues";
 import { createHangingSnake, createSnake } from "../models/snakes";
 import { palette } from "./palette";
@@ -37,7 +37,7 @@ export const NEAR = 55;
 /** Bliżej niż tyle metrów rzecz może rzucać cień w kadr, nawet gdy sama jest poza nim. */
 export const SHADED = 40;
 /** Te są za małe albo za płaskie, żeby ich cień było widać. */
-export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "fallenFrond", "flowers", "leafPlant", "berryBush", "redBerryBush", "wolfBerryBush", "mintPatch", "plantainPatch", "boleteRing", "amanitaRing", "vent", "resinStump", "treeSnake", "kelp", "coral", "seaFan", "tubeSponge", "seaGrass", "starfish", "urchin", "shell", "stone", "coconut", "snake", "fish", "urn", "crate", "batteryBox", "suitcase", "stickPile", "fiberPlant", "reedBed", "clayPit", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "washedCan", "oilSeep", "wiring", "console", "wreckRadio"]);
+export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "bulrush", "lilyPads", "fallenFrond", "flowers", "leafPlant", "berryBush", "redBerryBush", "wolfBerryBush", "mintPatch", "plantainPatch", "boleteRing", "amanitaRing", "vent", "resinStump", "treeSnake", "kelp", "coral", "seaFan", "tubeSponge", "seaGrass", "starfish", "urchin", "shell", "stone", "coconut", "snake", "fish", "urn", "crate", "batteryBox", "suitcase", "stickPile", "fiberPlant", "reedBed", "clayPit", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "washedCan", "oilSeep", "wiring", "console", "wreckRadio"]);
 
 /** Modele powstają dopiero, gdy na mapie jest dana rzecz. */
 export const itemModels: Record<ItemKind, () => Model[]> = {
@@ -100,6 +100,8 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   toolbox: () => [{ near: createToolbox(), range: 90 }],
   scrapPile: () => [{ near: createScrapPile({ seed: 36 }), range: 90 }],
   plating: () => [{ near: createPlating(), range: 90 }],
+  bulrush: () => [0, 1].map((look) => ({ near: createBulrush({ seed: 61 + look }), range: 95 })),
+  lilyPads: () => [0, 1].map((look) => ({ near: createLilyPads({ seed: 63 + look, bloom: look === 1 }), range: 85 })),
   tiki: () => [{ near: createTiki(), range: 220 }],
   moai: () => [{ near: createMoai(), range: 220 }],
   oilSeep: () => [{ near: createOilSeep(), range: 110 }],

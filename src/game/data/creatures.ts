@@ -204,6 +204,13 @@ export const habitats: Record<BiomeId, readonly Habitat[]> = {
 /** Jaguary mieszkają tylko na dalszych wyspach, krokodyle nad jeziorkami, a plaża startowa jest bezpieczna. */
 export const JAGUARS = 2;
 export const CROCODILES = 2;
+/** Kto jeszcze czyha przy wodopoju. Na pierwszej wyspie nie ma jaguarów. */
+export const DRINKERS: Record<BiomeId, readonly CreatureId[]> = {
+  beach: ["monitor"], jungle: ["jaguar", "wildBoar"], swamp: ["crocodile", "crocodile", "monitor"], savanna: ["wildBoar", "monitor"],
+  hills: ["wildBoar", "wildBoar"], mountains: ["jaguar", "wildBoar"], volcano: ["monitor", "monitor"], glowwood: ["giantSpider", "jaguar"],
+};
+/** Tyle dodatkowych krokodyli leży w rozlewiskach bagien. */
+export const LURKERS = 5;
 
 /** Kto straszy w podziemiach. */
 /** Dzikie zwierzęta, które mają gniazdo w podziemiach. W pierwszej jaskini jest tylko jedno. */

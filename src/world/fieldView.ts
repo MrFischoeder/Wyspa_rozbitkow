@@ -292,6 +292,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   scene.add(shots.object);
   const bloodied = createBloodView((at) => walker.footing(at));
   scene.add(bloodied.object);
+  let bog = 0;
   const fire = createVolcanoView(), haze = new Color(), volcano: { phase: VolcanoPhase; rocks: readonly Rock[]; gloom: number } = { phase: "calm", rocks: [], gloom: 0 };
   scene.add(fire.object);
   let shaking = 0, dimmed = 0;
@@ -621,9 +622,13 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       if (flash) light.sky.lerp(haze.setRGB(0.8, 0.86, 0.95), flash * 0.5);
       light.sunPower *= 1 - air.grey * 0.78;
       light.ambient = light.ambient * (1 - air.grey * 0.15) + flash * 0.8;
+      const share = field.place === "land" && !ship ? (isles.blend(player.x, player.z).find((one) => one.field.biome === "swamp")?.weight ?? 0) * Math.min(1, Math.max(0, isles.shoreAt(player.x, player.z) / 60)) : 0;
+      bog += (share - bog) * (reducedMotion() ? 1 : Math.min(1, dt * 0.6));
+      light.sky.multiply(haze.setRGB(1 - bog * 0.3, 1 - bog * 0.24, 1 - bog * 0.42));
+      light.sunPower *= 1 - bog * 0.38;
       sky.setTint(light.sky, light.dark);
       sky.setLamps(light, Math.max(air.grey, dimmed));
-      fog.color.copy(horizon).multiply(light.sky);
+      fog.color.copy(horizon).lerp(haze.setHex(palette.bogHaze), bog * 0.8).multiply(light.sky);
       sun.color.copy(light.sun);
       sun.intensity = light.sunPower;
       dome.intensity = 1.5 * light.ambient;
@@ -741,6 +746,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         const sight = ship ? NIGHT_SIGHT.sea : NIGHT_SIGHT.land, dark = light.dark ** 0.35;
         fog.near = 500 + (sight * 0.12 - 500) * dark;
         fog.far = 2300 + (sight - 2300) * dark;
+        // Nad bagnami wisi zielonkawa mgła i jest ponuro.
+        fog.near *= 1 - bog * 0.94;
+        fog.far *= 1 - bog * 0.86 * (1 - dark * 0.8);
         // Deszcz i burza zasłaniają dal.
         fog.near *= 1 - air.rain * 0.93;
         fog.far *= 1 - air.rain * 0.7;

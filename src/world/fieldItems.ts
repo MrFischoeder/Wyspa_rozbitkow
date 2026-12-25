@@ -18,6 +18,8 @@ export type ItemKind = NodeKind | HazardKind | SiteKind | HulkKind | "station" |
   | "lava"
   // Posągi ludu wysp. Na razie tylko ozdoba.
   | "tiki" | "moai"
+  // Rośliny na wodzie bagien: tylko ozdoba.
+  | "bulrush" | "lilyPads"
   // Tylko we wnętrzach.
   | "exit" | "bones" | "stalagmite" | "statue" | "cannon" | "pipes"
   // Na dnie morza oraz to, co z wraków wystaje nad wodę.
@@ -360,8 +362,30 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
       left--;
     }
   }
+  // Mokradła: pałki i lilie na rozlewiskach i wokół bagiennego jeziorka oraz martwe drzewa. Dopisane po jagodach, więc nie zmieniają numerów.
+  const bog = () => {
+    const wet = createRng(field.seed * 211 + 9), pool = (p: Point) => shore(p) > 38 && field.heightAt(p.x, p.z) < -0.05, spare = (p: Point, gap: number) => insideHex(p, 2) && clear(p, true) && near(p, gap).length === 0;
+    const scatter = (kind: ItemKind, count: number, gap: number, scale: readonly [number, number], radius: number, y: (p: Point) => number, fits: (p: Point) => boolean) => {
+      for (let attempt = 0, placed = 0; attempt < 40_000 && placed < count; attempt++) {
+        const p = { x: center.x + (wet() * 2 - 1) * CORNER, z: center.z + (wet() * 2 - 1) * CORNER };
+        if (!fits(p) || !spare(p, gap)) continue;
+        add(kind, p, scale[0] + wet() * (scale[1] - scale[0]), radius, y(p));
+        placed++;
+      }
+    };
+    const ground = (p: Point) => field.heightAt(p.x, p.z);
+    // Pałki rosną najgęściej na brzegu rozlewisk.
+    scatter("bulrush", 1300, 1.1, [0.9, 1.7], 0, ground, (p) => shore(p) > 36 && ground(p) < 0.3 && ground(p) > -0.3);
+    scatter("lilyPads", 330, 2, [0.8, 1.5], 0, () => 0.03, (p) => pool(p) && ground(p) < -0.18);
+    scatter("deadTree", 46, 7, [1.6, 2.6], 0.3, ground, (p) => open(p) && shore(p) > 40 && ground(p) < 0.7);
+    if (field.pond) for (let i = 0; i < 26; i++) {
+      const angle = (i / 26) * Math.PI * 2 + wet() * 0.2, away = POND.radius + (i % 3 ? 1.2 : -4), p = { x: field.pond.x + Math.cos(angle) * away, z: field.pond.z + Math.sin(angle) * away };
+      if (i % 3) { if (near(p, 1.2).every(({ kind }) => kind === "water")) add("bulrush", p, 1 + wet() * 0.5, 0); } else add("lilyPads", p, 1 + wet() * 0.4, 0, POND.level + 0.03);
+    }
+  };
   // Jagody, listki i grzyby na leki. Na każdym terenie rośnie co innego, żeby po pełny zestaw trzeba było wędrować.
   for (const [kind, count] of FORAGE[field.biome] ?? []) late(kind, count, 26, 0, 1, (p) => shore(p) > 14 && dry(p));
+  if (field.biome === "swamp") bog();
   return items;
 }
 

@@ -15,27 +15,35 @@ const deep = new Color(palette.seaDeep), mid = new Color(palette.seaMid), shallo
 /** Im głębiej, tym woda jest ciemniejsza. */
 export const waterColor = (color: Color, depth: number) => color.copy(shallow).lerp(mid, Math.min(1, Math.max(0, depth / 3))).lerp(deep, Math.min(1, Math.max(0, (depth - 3) / 6)));
 
+const murk = new Color(palette.murk), murkDark = new Color(palette.murkDark), weed = new Color(palette.duckweed);
+/** Do głębokości mętnej wody dodajemy tyle, żeby shader ją poznał: jest nieprzejrzysta i nie ma piany. */
+export const MURKY = 100;
+/** Bagno: brunatna woda, na której miejscami leży rzęsa (`cover` od 0 do 1). */
+export const murkColor = (color: Color, depth: number, cover: number) => color.copy(murk).lerp(murkDark, Math.min(1, Math.max(0, depth * 1.6))).lerp(weed, cover);
+
 /** Falująca woda z pianą przy brzegu. Siatka musi mieć atrybut `depth`. Z daleka wystarczy nieprzezroczysta. */
 export function createWaterMaterial(transparent: boolean): MeshLambertMaterial {
   const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = waterTime;
     shader.uniforms.uRough = waterRough;
-    shader.vertexShader = `uniform float uTime; uniform float uRough; attribute float depth; varying float vDepth;\n${shader.vertexShader}`.replace(
+    shader.vertexShader = `uniform float uTime; uniform float uRough; attribute float depth; varying float vDepth; varying float vMurk;\n${shader.vertexShader}`.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
-      vDepth = depth;
-      transformed.y += (sin(position.x * 0.16 + uTime * 0.9) + sin(position.z * 0.2 + position.x * 0.06 - uTime * 0.7)) * mix(${SWELL.shore} + ${SWELL.stormShore} * uRough, ${SWELL.open} + ${SWELL.storm} * uRough, smoothstep(1.0, 3.0, depth));`,
+      vMurk = smoothstep(40.0, 60.0, depth);
+      float real = depth > 50.0 ? depth - 100.0 : depth;
+      vDepth = real;
+      transformed.y += (sin(position.x * 0.16 + uTime * 0.9) + sin(position.z * 0.2 + position.x * 0.06 - uTime * 0.7)) * mix(${SWELL.shore} + ${SWELL.stormShore} * uRough, ${SWELL.open} + ${SWELL.storm} * uRough, smoothstep(1.0, 3.0, real));`,
     );
-    shader.fragmentShader = `uniform float uTime; varying float vDepth;\n${shader.fragmentShader}`.replace(
+    shader.fragmentShader = `uniform float uTime; varying float vDepth; varying float vMurk;\n${shader.fragmentShader}`.replace(
       "#include <color_fragment>",
       `#include <color_fragment>
       float edge = 0.17 + 0.09 * sin(uTime * 1.1);
       float wave = 0.75 + 0.3 * sin(uTime * 0.55);
       float foam = max(1.0 - smoothstep(edge, edge + 0.05, vDepth), 0.45 * (1.0 - smoothstep(0.03, 0.07, abs(vDepth - wave))));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), foam * 0.85);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), foam * 0.85 * (1.0 - vMurk));
       // Przy brzegu widać dno, głębiej woda jest nieprzejrzysta.
-      ${transparent ? "diffuseColor.a = mix(0.72, 1.0, smoothstep(0.3, 2.2, vDepth));" : ""}`,
+      ${transparent ? "diffuseColor.a = mix(0.72, 1.0, smoothstep(0.3, 2.2, vDepth)); diffuseColor.a = mix(diffuseColor.a, 0.93, vMurk);" : ""}`,
     );
   };
   return material;
@@ -48,9 +56,9 @@ export function createLava({ x, z, radius, level }: { x: number; z: number; radi
   return lava;
 }
 
-export function createPond({ x, z }: { x: number; z: number }): Mesh {
+export function createPond({ x, z }: { x: number; z: number }, boggy = false): Mesh {
   // Tafla sięga pod brzeg, więc jej krawędź wyznacza teren.
-  const pond = new Mesh(new CircleGeometry(POND.radius + 6, 32).rotateX(-Math.PI / 2), new MeshLambertMaterial({ color: palette.pond, transparent: true, opacity: 0.78 }));
+  const pond = new Mesh(new CircleGeometry(POND.radius + 6, 32).rotateX(-Math.PI / 2), new MeshLambertMaterial({ color: boggy ? palette.bogPond : palette.pond, transparent: true, opacity: boggy ? 0.9 : 0.78 }));
   pond.position.set(x, POND.level, z);
   return pond;
 }

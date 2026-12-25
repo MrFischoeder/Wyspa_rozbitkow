@@ -1,4 +1,4 @@
-import { BoxGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry, SphereGeometry, type BufferGeometry } from "three";
+import { BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry, SphereGeometry, type BufferGeometry } from "three";
 import { createRng } from "../game/rng";
 import { palette } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
@@ -10,6 +10,23 @@ function shine(geometry: BufferGeometry, by: number): BufferGeometry {
   const colors = geometry.getAttribute("color");
   for (let i = 0; i < colors.count; i++) colors.setXYZ(i, colors.getX(i) * by, colors.getY(i) * by, colors.getZ(i) * by);
   return geometry;
+}
+
+/** Kępa pałek wodnych: długie, płowe liście i trzy brązowe kolby. */
+export function createBulrush({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge([
+    ...Array.from({ length: 7 }, () => { const angle = rng() * Math.PI * 2, out = rng() * 0.4, high = 0.9 + rng() * 0.7; return part(new ConeGeometry(0.05, high, 3, 1, true), rng() < 0.4 ? palette.murk : palette.bogReed, { at: [Math.sin(angle) * out, high / 2 - 0.1, Math.cos(angle) * out], rotate: [(rng() - 0.5) * 0.5, 0, (rng() - 0.5) * 0.5], scale: [1.4, 1, 0.5] }); }),
+    ...Array.from({ length: 3 }, (_, i) => { const angle = i * 2.1 + rng(), high = 1.35 + rng() * 0.45, x = Math.sin(angle) * 0.2, z = Math.cos(angle) * 0.2; return [part(new CylinderGeometry(0.012, 0.018, high, 3, 1, true), palette.bogReed, { at: [x, high / 2, z] }), part(new CylinderGeometry(0.045, 0.045, 0.24, 4), palette.cattail, { at: [x, high, z] })]; }).flat(),
+  ]);
+}
+/** Płaskie liście na wodzie, każdy z wycięciem, a czasem z bladym kwiatem. */
+export function createLilyPads({ seed, bloom }: { seed: number; bloom: boolean }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge([
+    ...Array.from({ length: 5 }, (_, i) => { const angle = i * 2.4 + rng(), out = i ? 0.45 + rng() * 0.6 : 0; return part(new CircleGeometry(0.24 + rng() * 0.16, 7, 0.3, 5.7).rotateX(-Math.PI / 2), i % 2 ? palette.lilyDark : palette.lily, { at: [Math.sin(angle) * out, i * 0.004, Math.cos(angle) * out], rotate: [0, rng() * 6, 0] }); }),
+    ...(bloom ? [part(new ConeGeometry(0.13, 0.17, 5), palette.lilyBloom, { at: [0.1, 0.09, 0.05], rotate: [Math.PI, 0, 0] })] : []),
+  ]);
 }
 
 /** Namorzyn: korona na szczudłowatych korzeniach. */
