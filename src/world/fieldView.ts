@@ -192,7 +192,8 @@ export interface FieldView {
   setLeap(leap: { lift: number; rise: number } | null): void;
   setCreatures(animals: readonly Animal[], fighting: boolean): void;
   /** Postać kładzie się spać albo wstaje. */
-  setAsleep(on: boolean): void;
+  /** Sen. Z `berth` postać leży na łóżku albo w schronieniu, a nie tam, gdzie stała. */
+  setAsleep(on: boolean, berth?: { x: number; z: number; turn: number; level?: Position["level"]; high: number; along: boolean } | null): void;
   remove(id: number): void;
   stats(): { triangles: number; drawCalls: number };
 }
@@ -359,7 +360,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
 
   const camera = new PerspectiveCamera(58, 1, 0.3, 5200);
   let yaw = 0, pitch = 0.24, eyeLine = 1.62, crouched = false, stride = 0, reach = DISTANCE;
-  let work: { job: Job | null; time: number } | null = null, asleep = false;
+  let work: { job: Job | null; time: number } | null = null, asleep = false, berth: { x: number; z: number; turn: number; level?: Position["level"]; high: number; along: boolean } | null = null;
   let falling: { item: FieldItem; time: number; tree: Mesh; axis: Vector3; done: () => void } | null = null;
   let hung: GameState["taps"];
   const drawn = { x: Infinity, z: 0, yaw: 0 }, shaded = { x: Infinity, z: 0, minute: 0 };
@@ -715,7 +716,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       ship.raft = raft;
       ship.voyage = voyage;
     },
-    render(now, dt, player, moved) {
+    render(now, dt, awake, moved) {
+      // Śpiący w łóżku jest na nim, a nie tam, gdzie stał przed chwilą.
+      const player = asleep && berth ? { x: berth.x, z: berth.z, ...(berth.level && { level: berth.level }), ...(awake.y !== undefined && { y: awake.y }) } : awake;
       if (!reducedMotion()) waterTime.value = now;
       // Pierwsza godzina i cofnięcie zegara przychodzą od razu. O północy zegar wraca do zera.
       shown = minute < shown + 0.5 || reducedMotion() ? minute : shown + (minute - shown) * Math.min(1, dt * 2.2);
@@ -896,7 +899,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         castaway.group.rotation.order = "YXZ";
         castaway.group.rotation.x = 0;
         castaway.group.rotation.z = Math.PI / 2;
-        castaway.group.position.set(sailor.x + Math.cos(turned) * 0.95, y + 0.24, sailor.z - Math.sin(turned) * 0.95);
+        castaway.group.position.set(sailor.x + Math.cos(turned) * 0.95, y + (berth?.high ?? 0) + 0.24, sailor.z - Math.sin(turned) * 0.95);
         castaway.lie(reducedMotion() ? 0 : now);
       } else if (under) {
         const facing = Math.atan2(player.x - last.x, player.z - last.z), sideways = Math.hypot(player.x - last.x, player.z - last.z), lift = y - depthBefore;
@@ -1206,12 +1209,18 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     setLeap(next) { leaping = next; blob.position.y = 0.07 - (next?.lift ?? 0) / 0.92; },
     setSneaking(on) { crouched = on; castaway.crouch(on); },
     setCreatures: (next, fighting) => { animals = next; shoulder = fighting ? (field.place === "site" ? 0.75 : SHOULDER) : 0; },
-    setAsleep(on) {
+    setAsleep(on, next = null) {
       if (asleep === on) return;
       asleep = on;
+      berth = on ? next : null;
       castaway.group.rotation.x = castaway.group.rotation.z = tilt = 0;
       // Kładzie się przodem do kamery, żeby było ją widać w całości.
-      if (on && !ship) castaway.group.rotation.y = yaw + 0.35;
+      if (berth) {
+        // Głową na poduszce. Na łóżko patrzy się z boku, a do schronienia przez otwarty wylot.
+        castaway.group.rotation.y = berth.along ? berth.turn - Math.PI / 2 : berth.turn;
+        yaw = berth.along ? berth.turn + 0.35 : berth.turn - 0.35;
+        pitch = berth.along ? 0.24 : 0.5;
+      } else if (on && !ship) castaway.group.rotation.y = yaw + 0.35;
       blob.visible = !on;
       if (!on) { castaway.dryOff(); castaway.pose(null); }
     },

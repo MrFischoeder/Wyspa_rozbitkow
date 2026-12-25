@@ -428,7 +428,7 @@ function isPlayableState(value: unknown): value is GameState {
     (value.look === undefined || isLook(value.look)) &&
     (value.adrift === undefined || isInt(value.adrift, 1, 20)) &&
     Array.isArray(houses) && houses.every(isHouse) &&
-    Array.isArray(stores) && stores.every((s) => isPlace(s) && isRecord(s) && typeof s.kind === "string" && Object.hasOwn(storeTypes, s.kind) && (s.owner === undefined || (isBed(s.kind as StoreKind) && Number.isInteger(s.owner))) && inStore(s.items, storeTypes[s.kind as StoreKind])) &&
+    Array.isArray(stores) && stores.every((s) => isPlace(s) && isRecord(s) && typeof s.kind === "string" && Object.hasOwn(storeTypes, s.kind) && (s.owner === undefined || (isBed(s.kind as StoreKind) && Number.isInteger(s.owner))) && (s.mine === undefined || (isBed(s.kind as StoreKind) && s.mine === true)) && inStore(s.items, storeTypes[s.kind as StoreKind])) &&
     (value.carrying === null || (typeof value.carrying === "string" && Object.hasOwn(items, value.carrying) && items[value.carrying as ItemId].heavy === true)) &&
     Array.isArray(value.dropped) && value.dropped.length <= SHOOTING.lying + SHOOTING.laid && value.dropped.every((one) => isPosition(one) && isRecord(one) && isNumber(one.y, -100, 500) && typeof one.itemId === "string" && Object.hasOwn(items, one.itemId) &&
       (one.quantity === undefined ? one.itemId === "obsidian" || shooterFor(one.itemId as ItemId) !== null : isInt(one.quantity, 1)) &&

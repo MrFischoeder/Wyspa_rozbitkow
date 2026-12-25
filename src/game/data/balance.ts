@@ -126,7 +126,9 @@ export const CAMP_RANGE = 12;
 /** Tyle razy szybciej wraca zdrowie we śnie w murowanym domu. */
 export const BRICK_SLEEP = 1.25;
 /** Łóżko: z ilu metrów działa i ile razy szybciej wraca zdrowie. */
-export const BUNK = { reach: 3, sleep: 1.25 };
+export const BUNK = { reach: 3, sleep: 1.25, cot: 1.1 };
+/** Kładzenie się: z ilu metrów od brzegu łóżka i od środka schronienia, i ile minut trwa drzemka. */
+export const BERTH = { bed: 2, shelter: 2.6, nap: 120 };
 export const SLEEP = {
   /** Tyle minut gry mija w sekundę snu, więc cała noc trwa około minuty. */
   perSecond: 10,

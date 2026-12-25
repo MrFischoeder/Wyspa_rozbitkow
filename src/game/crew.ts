@@ -45,7 +45,7 @@ export function bedsUnderRoof(state: Base): Store[] {
 }
 export const bedOf = (state: Base, who: number): Store | null => bedsUnderRoof(state).find(({ owner }) => owner === who) ?? null;
 /** Łóżka, w których nikt nie śpi. Po kimś, kto odszedł, łóżko jest wolne. */
-export const freeBeds = (state: Base & Pick<GameState, "crew">): Store[] => bedsUnderRoof(state).filter(({ owner }) => !state.crew.some(({ who }) => who === owner));
+export const freeBeds = (state: Base & Pick<GameState, "crew">): Store[] => bedsUnderRoof(state).filter(({ owner, mine }) => !mine && !state.crew.some(({ who }) => who === owner));
 /** Oddaje łóżko nowej osobie. Dotychczasowe zwalnia. */
 export function giveBed(state: Base, who: number, bed: Store | undefined): void {
   if (!bed) return;

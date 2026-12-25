@@ -146,6 +146,8 @@ export interface Store extends Place {
   items: InventorySlot[];
   /** Łóżko: który pracownik w nim śpi (numer z `captives`). */
   owner?: number;
+  /** Łóżko gracza. Pracownicy go nie zajmują. */
+  mine?: true;
 }
 
 /** Plan tratwy na siatce pól, patrz `raftPlan.ts`. */

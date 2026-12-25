@@ -15,7 +15,7 @@ import { crops, WELL } from "./game/data/crops";
 import { drinkFromWell, emptyBed, harvest, isThirsty, plant, plantable, waterBeds } from "./game/garden";
 import { daysLeft, isRipe } from "./game/growth";
 import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, jump, leaveSite, paddle, drawWater, stepOn, wait, walk } from "./game/actions";
-import { ARMS, HANDS, HEARTH, POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE, DIVE, ERUPTION, JUMP, LIGHT, RUN, SEA, SLEEP, TIRED_SPEED, WORK, TOW } from "./game/data/balance";
+import { ARMS, BERTH, HANDS, HEARTH, POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE, DIVE, ERUPTION, JUMP, LIGHT, RUN, SEA, SLEEP, TIRED_SPEED, WORK, TOW } from "./game/data/balance";
 import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { stores } from "./game/data/stores";
 import { insideKey, siteAt, sites } from "./game/data/sites";
@@ -32,7 +32,7 @@ import { hasHint, hasKey, isUnlocked, unlock, UNLOCK_WORK } from "./game/locks";
 import { locks, type LockId } from "./game/data/locks";
 import { isJob, type Job } from "./models/moves";
 import { climbAboard, dive, emerge, holdBreath, swim } from "./game/diving";
-import { doze, nightRisk, sleepMinutes, canDoze, sleepQuality, sleepsAtNight, sleepsPastDawn, wakesUp } from "./game/night";
+import { berthOf, claimBed, doze, nightRisk, sleepMinutes, canDoze, sleepQuality, sleepsAtNight, sleepsPastDawn, wakesUp } from "./game/night";
 import { items, type ItemId } from "./game/data/items";
 import { planCraft } from "./game/crafting";
 import { buildings, recipes, type BuildingId, type RecipeId } from "./game/data/recipes";
@@ -301,6 +301,13 @@ function start(): void {
   if (testing && params.has("ogniska")) {
     const center = zoneCenter(state.zone), x = center.x + number("x", 0), z = center.z + number("z", 0), hearths = (["campfire", "fireRing", "spit"] as const).map((id, i) => ({ id, zone: state.zone, x: x + (i - 1) * 2.6, z: z - 3.5, turn: 0 }));
     state = { ...state, buildings: [...state.buildings, ...hearths], inventory: [...state.inventory, { id: "stick", quantity: 8 }, { id: "fish", quantity: 2 }] };
+  }
+  if (testing && params.has("lozka")) {
+    // &lozka=cot, bunk albo shelter stawia jedno legowisko tuż przed graczem.
+    const center = zoneCenter(state.zone), at = (dx: number, dz: number, turn = 0) => ({ zone: state.zone, x: center.x + number("x", 0) + dx, z: center.z + number("z", 0) + dz, turn });
+    const kind = params.get("lozka");
+    if (kind === "cot" || kind === "bunk") state = { ...state, stores: [...state.stores, { kind, items: [], ...at(0, -1.5) }], buildings: [...state.buildings, { id: "shelter", ...at(-3.4, -2) }] };
+    else state = { ...state, buildings: [...state.buildings, { id: "shelter", ...at(0, -2.2) }] };
   }
   if (testing && params.has("dom")) {
     // Gotowy dom z drzwiami do gracza, a obok brama. &dom=1 wybiera drugi z gotowych planów.
@@ -722,7 +729,7 @@ function start(): void {
   /** Trwająca praca. Mierzy ją pętla gry, więc zegar idzie w tym czasie zwykłym tempem i zwierzę może ją przerwać. */
   let job: { text: string; time: number; seconds: number; done: (finished: boolean) => void } | null = null;
   /** Śpiąca postać: z czym się położyła i ile czasu minęło od ostatniego kawałka snu. */
-  let dozing: { health: number; time: number } | null = null;
+  let dozing: { health: number; time: number; /** Drzemka: tyle minut jeszcze potrwa. */ nap?: number } | null = null;
   const endJob = (finished: boolean) => {
     stopFishing();
     stopCooking();
@@ -2249,14 +2256,19 @@ function start(): void {
   }
 
   /** Postać kładzie się i śpi na oczach gracza, a zegar przyspiesza. Wstać można w każdej chwili. */
-  function lieDown(): void {
+  function lieDown(nap = false): void {
     if (busy || state.status !== "playing") return;
     stopPlacing();
     busy = true;
-    dozing = { health: state.health, time: 0 };
+    dozing = { health: state.health, time: 0, ...(nap && { nap: BERTH.nap }) };
     document.body.classList.add("asleep");
-    view.setAsleep(true);
+    // Na swoim łóżku albo w schronieniu, jeśli stoją obok. Wstaje tam, skąd podszedł.
+    const berth = berthOf(state), first = berth?.bed !== undefined && !berth.mine;
+    if (berth?.bed !== undefined) state = claimBed(state, berth.bed);
+    view.setAsleep(true, berth && { ...berth, ...BERTHS[berth.kind] });
+    document.body.dataset.berth = berth?.kind ?? "ground";
     apply({ state, events: [] });
+    if (first) hud.say("🛏️ To teraz twoje łóżko. Pracownicy go nie zajmą.");
   }
   function getUp(): void {
     if (!dozing) return;
@@ -2281,21 +2293,34 @@ function start(): void {
     busy = false;
   }
   const bed = element("bed");
-  element("sleep").addEventListener("click", () => {
+  const BERTHS = { bunk: { high: 0.5, along: false, title: "Łóżko" }, cot: { high: 0.3, along: false, title: "Posłanie" }, shelter: { high: 0.06, along: true, title: "Szałas" } };
+  /** Okno „czy chcesz się położyć”. Przy łóżku i w szałasie zdrowy może się też zdrzemnąć w dzień. */
+  const askSleep = () => {
     if (busy || state.status !== "playing") return;
-    if (!canDoze(state)) return hud.say("Nie chce ci się spać. Połóż się po 18:00 albo gdy masz rany do wyleczenia.");
+    const berth = berthOf(state), nap = berth !== null && !isNight(state) && state.minute < SLEEP.evening;
+    if (!canDoze(state) && !nap) return hud.say("Nie chce ci się spać. Połóż się po 18:00 albo gdy masz rany do wyleczenia. Drzemkę utnij sobie w łóżku albo w szałasie.");
+    element("bed-title").textContent = berth ? BERTHS[berth.kind].title : "Sen";
+    element("bed-nap").hidden = !nap;
+    element("bed-sleep").hidden = !canDoze(state);
+    if (!canDoze(state)) {
+      element("bed-text").textContent = `Chcesz się zdrzemnąć? Miną ${BERTH.nap / 60} godziny, a wstać możesz w każdej chwili.`;
+      bed.hidden = false;
+      return element("bed-nap").focus();
+    }
     const minutes = sleepMinutes(state), { health, sleptWell, sheltered } = sleepQuality(state);
     element("bed-text").textContent = [
       `Zdrowie ${Math.ceil(state.health)} → ${Math.min(100, Math.ceil(state.health + (health * minutes) / 60))}.`,
       "Wstać możesz w każdej chwili.",
-      !sleptWell ? "Głód albo pragnienie nie dadzą ci się wyspać." : sheltered || state.sailing !== null ? "" : "W schronieniu sen jest lepszy.",
+      !sleptWell ? "Głód albo pragnienie nie dadzą ci się wyspać." : berth?.kind === "bunk" && sheltered ? "Wygodnie, więc siły wrócą szybciej." : berth && !sheltered ? "Nad łóżkiem nie ma dachu." : sheltered || state.sailing !== null ? "" : "W schronieniu sen jest lepszy.",
       sleepsAtNight(state) ? describeRisk(nightRisk(state)) : "",
       sleepsPastDawn(state) && [state.inventory, ...containersNearby(state).map((box) => box.items)].flat().some(({ old }) => (old ?? 0) > 0) ? "Wczorajsze jedzenie zepsuje się do rana, zjedz je teraz." : "",
     ].filter(Boolean).join(" ");
     element("bed-sleep").textContent = "🌙 Śpij";
     bed.hidden = false;
     element("bed-sleep").focus();
-  });
+  };
+  element("sleep").addEventListener("click", askSleep);
+  element("bed-nap").addEventListener("click", () => { bed.hidden = true; lieDown(true); });
   element("bed-sleep").addEventListener("click", () => { bed.hidden = true; lieDown(); });
   element("bed-close").addEventListener("click", () => { bed.hidden = true; });
   element("again").addEventListener("click", again);
@@ -2478,6 +2503,8 @@ function start(): void {
       return { verb: "Buduj", detail: `${name}${pieces.length > 1 ? ` i ${pieces.length - 1} dalej` : ""} · ${duration(effort)}`, run: () => void build("Budujesz dom", effort, () => buildHouse(state, index), house!.place) };
     }
     if (byLadder) return byLadder;
+    const berth = berthOf(state);
+    if (berth) return { verb: isNight(state) || state.minute >= SLEEP.evening ? "Śpij" : "Połóż się", detail: berth.kind === "shelter" ? "W szałasie" : berth.mine ? "Twoje łóżko" : BERTHS[berth.kind].title, run: askSleep };
     const garden = gardenJob();
     if (garden) return garden;
     const drying = rackJob();
@@ -2935,10 +2962,12 @@ function start(): void {
       const step = SLEEP.step / SLEEP.perSecond;
       while (dozing && dozing.time >= step) {
         dozing.time -= step;
+        const napping = dozing.nap !== undefined;
+        if (napping && (dozing.nap! -= SLEEP.step) < 0) { getUp(); break; }
         const result = doze(state), attack = result.events.find((e) => e.type === "attacked");
         if (attack) { void startled(result, attack.animal); break; }
         apply(result);
-        if (wakesUp(result)) getUp();
+        if (wakesUp(result, napping)) getUp();
       }
       if (dozing) {
         hud.setAction({ verb: "Wstań", detail: `Zdrowie ${Math.floor(state.health)}` });

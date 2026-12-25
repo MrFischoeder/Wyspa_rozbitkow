@@ -4,13 +4,15 @@ import { animals, PROTECTION } from "../src/game/data/animals";
 import { CLOCK, LIGHT, SLEEP } from "../src/game/data/balance";
 import { gatherNodes } from "../src/game/data/nodes";
 import { weathers } from "../src/game/data/weather";
-import { doze, nightRisk, sleepMinutes, sleepsPastDawn, wakesUp, canDoze } from "../src/game/night";
+import { berthOf, claimBed, doze, nightRisk, sleepQuality, sleepMinutes, sleepsPastDawn, wakesUp, canDoze } from "../src/game/night";
 import { pickUp } from "../src/game/shooting";
-import type { GameState } from "../src/game/state";
+import type { GameState, Store } from "../src/game/state";
+import { freeBeds } from "../src/game/crew";
+import { loadGame, saveGame } from "../src/game/save";
 import { newGame } from "../src/game/state";
 import { hasLight } from "../src/game/turn";
 import { rollWeather } from "../src/game/weather";
-import { eventsOf, game as morning, nearby, rejection, seeds, raftOf, sleep, tools } from "./helpers";
+import { eventsOf, game as morning, memoryStore, nearby, rejection, seeds, raftOf, sleep, tools } from "./helpers";
 
 const evening = (changes: Partial<GameState> = {}) => morning({ minute: CLOCK.dusk, ...changes });
 /** Losowość, przy której żadne zwierzę nie podchodzi, żeby atak nie mieszał się do pozostałych zasad. */
@@ -267,5 +269,41 @@ describe("pogoda (błąd 6)", () => {
       count[roll.weather]++;
     }
     for (const id of ["sunny", "cloudy", "rain", "storm"] as const) expect(Math.abs(count[id] / 200 - weathers[id].chance)).toBeLessThan(1.5);
+  });
+});
+
+describe("własne łóżko", () => {
+  const bed = (kind: "cot" | "bunk", x: number, more: Partial<Store> = {}): Store => ({ kind, items: [], zone: 0, x, z: 0, turn: 0, ...more }), at = (changes: Partial<GameState>) => morning({ position: { x: 0, z: 0 }, ...changes });
+  it("kładzie się na łóżku obok albo w szałasie, a z daleka nie", () => {
+    const shelter = { id: "shelter" as const, zone: 0, x: 2, z: 0, turn: 0 };
+    expect(berthOf(at({}))).toBeNull();
+    expect(berthOf(at({ stores: [bed("cot", 5)] }))).toBeNull();
+    expect(berthOf(at({ buildings: [shelter] }))?.kind).toBe("shelter");
+    expect(berthOf(at({ buildings: [shelter], stores: [bed("cot", 1.5)] }))).toMatchObject({ kind: "cot", bed: 0, mine: false });
+    expect(berthOf(at({ stores: [bed("cot", 1.5, { level: 1 })] }))).toBeNull();
+    expect(berthOf(at({ stores: [bed("cot", 1.5)], sailing: 0 }))).toBeNull();
+  });
+  it("nie zajmuje łóżka pracownika, a swoje ma tylko jedno", () => {
+    const worker = { who: 2, job: null, from: 1, sulk: 0, made: [] };
+    expect(berthOf(at({ crew: [worker], stores: [bed("cot", 1, { owner: 2 })] }))).toBeNull();
+    const state = claimBed(at({ stores: [bed("cot", 1, { mine: true }), bed("bunk", -1, { owner: 7 })] }), 1);
+    expect(state.stores.map(({ mine, owner }) => [mine, owner])).toEqual([[undefined, undefined], [true, undefined]]);
+    const store = memoryStore();
+    saveGame(store, state);
+    expect(loadGame(store)!.stores[1]!.mine).toBe(true);
+  });
+  it("łóżka gracza nie dostanie żaden pracownik", () => {
+    const base = at({ buildings: [{ id: "shelter", zone: 0, x: 1, z: 0, turn: 0 }], stores: [bed("cot", 1), { kind: "granary", items: [], zone: 0, x: 3, z: 0, turn: 0 }] });
+    expect(freeBeds(base)).toHaveLength(1);
+    expect(freeBeds(claimBed(base, 0))).toHaveLength(0);
+  });
+  it("na posłaniu pod dachem śpi się lepiej niż na ziemi, a na łóżku najlepiej", () => {
+    const rest = (stores: Store[]) => sleepQuality(at({ buildings: [{ id: "shelter", zone: 0, x: 1, z: 0, turn: 0 }], stores })).health;
+    expect(rest([bed("cot", 1)])).toBeGreaterThan(rest([]));
+    expect(rest([bed("bunk", 1)])).toBeGreaterThan(rest([bed("cot", 1)]));
+  });
+  it("zdrowy może się zdrzemnąć w dzień i nie budzi go samo zdrowie", () => {
+    const turn = doze(at({ minute: 600 }));
+    expect([wakesUp(turn), wakesUp(turn, true)]).toEqual([true, false]);
   });
 });

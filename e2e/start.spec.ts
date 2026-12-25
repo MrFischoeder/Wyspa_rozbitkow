@@ -2868,3 +2868,19 @@ test("palisada: rysowanie po ziemi zostawia znacznik, a pale wkopuje się przy n
   await page.screenshot({ path: `test-results/palisada-znacznik-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
+
+test("łóżko: pyta, czy się zdrzemnąć, i postać kładzie się na posłaniu", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action"), body = page.locator("body");
+  await open(page, "&heks=1&x=95&z=128&kat=0&godzina=11&spokoj&lozka=cot");
+  await expect(action).toContainText("Połóż się");
+  await action.click();
+  await expect(page.locator("#bed-text")).toContainText("zdrzemnąć");
+  await page.locator("#bed-nap").click();
+  await expect(body).toHaveAttribute("data-berth", "cot");
+  await expect(action).toContainText("Wstań");
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: `test-results/lozko-${info.project.name}.png` });
+  await action.click();
+  await expect(action).toContainText("Połóż się");
+  expect(errors).toEqual([]);
+});
