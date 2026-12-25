@@ -7,6 +7,7 @@ import { siteAt, type SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
 import { VINE_ARM } from "./boughs";
 import { ENTRANCE, POND, type Land } from "./field";
+import { holds, isBeached } from "./beached";
 import { fromHulk, hulkShapes } from "./hulks";
 import { gaugeOf, onPath, ruinShape, type Outpost } from "./ruins";
 import { CORNER, nearestSide, type Point } from "./hex";
@@ -427,11 +428,18 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   // Przybory do szycia z walizek rozbitków: bez nich nikt by nie szył, zanim dopłynie po agawę.
   if (isSplit() && !yields("agave", zone)) late("sewingBox", 1, 0, 0, 1, (p) => shore(p) > 5 && shore(p) < STRAND.wide && dry(p));
   for (const o of cleared) { o.kind = "hull"; o.radius = 0; }
+  // Ładunek statków leży w ich wnętrzu. Przenosi się dopiero na końcu, więc numery i miejsca reszty się nie zmieniają.
+  for (const { kind, at } of wrecked) if (isBeached(kind)) {
+    const ship = items.find((o) => o.kind === kind && o.x === at.x && o.z === at.z)!, cargo = items.filter((o) => STOWED.has(o.kind) && !far(o, at, hulkShapes[kind].room));
+    holds[kind].berths.forEach((berth, i) => { const one = cargo[i]; if (one) Object.assign(one, fromHulk(at, berth), { y: ship.y + berth.y, turn: at.turn + berth.turn }); });
+  }
   // Skalny przylądek bywa tuż przy osadzie. Skały, które stanęłyby w środku, znikają, a numery reszty się nie zmieniają.
   const village = field.stations.find(({ kind }) => kind === "village");
   return village ? items.filter(({ kind, ...p }) => (kind !== "spire" && kind !== "chest") || !village.within(p, 1)) : items;
 }
 
+/** To z ładunku i sprzętu statku stoi w jego wnętrzu. */
+const STOWED: ReadonlySet<string> = new Set(["shipBox", "crate", "barrel", "suitcase", "toolbox", "console", "wreckPanel"]);
 /** Dodatkowe rośliny na sznurki i liny oraz głazy na budowę: rodzaj, ile sztuk i jak daleko od siebie. `start` to włóknista trawa przy statku. */
 const BOUNTY = {
   start: 8,

@@ -1,13 +1,14 @@
 import type { NodeKind } from "../game/data/nodes";
 import type { SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
+import { holds, type Beached } from "./beached";
 import type { Point } from "./hex";
 
 // Wielkie ruiny na heksach: bryły, po których się chodzi, i ściany, które zatrzymują. Czysta matematyka, bez Three.js.
 
 export type RuinKind = Exclude<SiteKind, "cave">;
 /** Wszystko, co jest zbudowane z brył. Stacja badawcza nie ma podziemi, więc nie jest miejscem z listy `sites`. */
-export type Structure = SiteKind | "station" | "village";
+export type Structure = SiteKind | "station" | "village" | Beached;
 /** Bryły bez podziemi, każda z własnym losowaniem miejsca. */
 export type Outpost = "station" | "village";
 export const isRuin = (kind: string): kind is RuinKind => kind === "temple" || kind === "fort" || kind === "bunker";
@@ -224,7 +225,9 @@ function village(): Shape {
   };
 }
 
-const shapes: Record<Structure, Shape> = { station: station(), village: village(), temple: temple(), fort: fort(), bunker: bunker(), cave: mound() };
+/** Statek na brzegu nie ma drzwi do podziemi. */
+const beached = (kind: Beached): Shape => ({ slabs: holds[kind].slabs, bounds: holds[kind].bounds, door: Infinity, loot: [], props: [] });
+const shapes: Record<Structure, Shape> = { station: station(), village: village(), temple: temple(), fort: fort(), bunker: bunker(), cave: mound(), ship: beached("ship"), freighter: beached("freighter") };
 export const ruinShape = (kind: Structure): Shape => shapes[kind];
 
 /** Przedsionek: tyle metrów za drzwiami da się wejść, zanim zacznie się wnętrze z własnym układem. */
@@ -357,7 +360,7 @@ export function stranded(ruin: Ruin, p: Point): boolean {
 }
 
 /** Porozrzucane kamienie wokół murów, tylko do oglądania. */
-export function debrisOf(kind: RuinKind | Outpost): { x: number; z: number; size: number; turn: number }[] {
+export function debrisOf(kind: RuinKind | Outpost | Beached): { x: number; z: number; size: number; turn: number }[] {
   const { slabs, bounds } = shapes[kind], rng = createRng(kind.length * 97 + 3), found: { x: number; z: number; size: number; turn: number }[] = [];
   for (let attempt = 0; attempt < 400 && found.length < 34; attempt++) {
     const x = bounds.x + (rng() - 0.5) * bounds.w, z = bounds.z + (rng() - 0.5) * bounds.d, size = 0.25 + rng() * 0.35;

@@ -1,5 +1,6 @@
 import type { HulkKind } from "../game/data/hulks";
 import type { NodeKind } from "../game/data/nodes";
+import { ribs, sideAt, type Rib } from "./beached";
 import type { Point } from "./hex";
 
 // Kształt wraków na lądzie: koła, które zatrzymują postać, i miejsca na rzeczy. Bez Three.js.
@@ -22,10 +23,9 @@ export interface HulkShape {
 export interface HulkPart extends Point { y: number; turn: number }
 /** Miejsca na burcie: `wide` podaje, jak daleko od osi jest burta w tym miejscu. */
 const onSide = (xs: readonly number[], y: number, side: 1 | -1, wide: (x: number) => number): HulkPart[] => xs.map((x) => ({ x, y, z: side * wide(x), turn: side > 0 ? Math.atan(wide(x - 0.5) - wide(x + 0.5)) : Math.PI - Math.atan(wide(x - 0.5) - wide(x + 0.5)) }));
-const between = (points: readonly (readonly [number, number])[]) => (x: number) => { const i = Math.max(1, points.findIndex(([end]) => x <= end)), [a, b] = points[i - 1]!, [c, d] = points[i]!; return b + ((d - b) * (x - a)) / (c - a); };
 /** Burta kutra i frachtowca od strony lądu na wysokości pasa. */
-const shipSide = between([[-11.6, 0.55], [-9, 1.72], [-5.5, 2.6], [0, 2.88], [5.5, 2.78], [12, 2.3]]);
-const bowSide = between([[-15, 2.05], [-10.5, 3.08], [-1.9, 3.16], [0, 3.16]]), sternSide = between([[2, 2.82], [9, 2.82], [14.6, 2.3]]), planeSide = () => 1.42;
+const plankOf = (hull: readonly Rib[]) => (x: number) => sideAt(hull, x) + 0.05;
+const shipSide = plankOf(ribs.ship), bowSide = plankOf(ribs.bow), sternSide = plankOf(ribs.stern), planeSide = () => 1.42;
 
 const at = (x: number, z: number): Point => ({ x, z });
 const along = (from: number, to: number, count: number, radius: number) => Array.from({ length: count }, (_, i) => ({ x: from + ((to - from) * i) / (count - 1), z: 0, radius }));
@@ -50,7 +50,7 @@ export const hulkShapes: Record<HulkKind, HulkShape> = {
       toolbox: [at(0.8, 6.4)], console: [at(5, 4.5)], wreckPanel: [at(9.8, 6)], wreckEngine: [at(11, 2)],
       fuelCan: [at(6.9, 4.4), at(8.1, 4.4), at(7.5, 5.7)],
     },
-    parts: { tornPlate: onSide([-8.2, -5, 0.4, 3.6, 6.8, -3.5], 1.35, 1, shipSide), plating: onSide([-6.6, 2, 5.2], 1.35, 1, shipSide), hangingWire: [-2.1, -1.1].map((x) => ({ x, y: 0.15, z: 2.86, turn: 0 })) },
+    parts: { tornPlate: onSide([-8.2, -5, 0.4, 3.6, 6.8, -3.5], 1.35, 1, shipSide), plating: onSide([-6.6, 2, 5.2], 1.35, 1, shipSide), hangingWire: [{ x: -3.22, y: 1.05, z: 1.7, turn: Math.PI / 2 }, { x: 3.22, y: 1.05, z: 1, turn: -Math.PI / 2 }] },
     room: 16,
   },
   // Kadłub pękł na pół, więc ładunek leży przy przełomie.
@@ -61,7 +61,7 @@ export const hulkShapes: Record<HulkKind, HulkShape> = {
       toolbox: [at(4.6, 5.4)], console: [at(6.6, 5.4)], wreckPanel: [at(8.8, 5.6)], wreckEngine: [at(16.8, 1.6)],
       fuelCan: [at(10.8, 5.2), at(12, 5.2), at(11.4, 6.5)],
     },
-    parts: { tornPlate: [...onSide([-12.4, -9.2, -6, -2.9], 1.45, 1, bowSide), ...onSide([4.4, 7.6], 1.45, 1, sternSide)], plating: [...onSide([-10.8, -7.6], 1.45, 1, bowSide), ...onSide([6], 1.45, 1, sternSide)], hangingWire: [{ x: -1.55, y: 0.5, z: 1.6, turn: Math.PI / 2 }, { x: 2.2, y: 0.5, z: 1.6, turn: -Math.PI / 2 }] },
+    parts: { tornPlate: [...onSide([-12.4, -9.2, -6, -2.9], 1.45, 1, bowSide), ...onSide([4.4, 7.6], 1.45, 1, sternSide)], plating: [...onSide([-10.8, -7.6], 1.45, 1, bowSide), ...onSide([6], 1.45, 1, sternSide)], hangingWire: [{ x: -4.82, y: 1.05, z: -1.2, turn: Math.PI / 2 }, { x: 6.82, y: 1.05, z: 1.2, turn: -Math.PI / 2 }] },
     room: 21,
   },
   // Dawne kontenery już nie leżą na wyspach, ale ich miejsca trzymają numery reszty rzeczy.

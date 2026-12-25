@@ -8,7 +8,8 @@ import { WADE_DEPTH, type Ground } from "./field";
 import { hostOf, type FieldItem } from "./fieldItems";
 import type { House, HousePlan, Place, Position } from "../game/state";
 import type { Point } from "./hex";
-import { climbable, isRuin } from "./ruins";
+import { isBeached } from "./beached";
+import { climbable, isRuin, createRuin, type Ruin } from "./ruins";
 import { aligned } from "../game/joining";
 import { crossesPier, PIER, pierUnder } from "./pier";
 import { createHomes, siteProblem, THRESHOLD, type Home, type SiteProblem } from "./home";
@@ -128,8 +129,11 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
   let blocks: readonly Block[] = [], homes: readonly Home[] = [], piers: readonly Omit<Place, "zone">[] = [], towers: readonly Omit<Place, "zone">[] = [], covered: ReadonlySet<number> = new Set();
   /** Większe niż kratka, np. jezioro lawy: sprawdzane zawsze. */
   const wide: FieldItem[] = [];
+  /** Statki na brzegu, do których się wchodzi: mają ściany i podłogi jak ruiny. */
+  const holds: Ruin[] = [];
   const add = (more: readonly FieldItem[]) => {
     for (const item of more) {
+      if (isBeached(item.kind)) { const hold = createRuin(item.kind, -1, item, item.turn, item.y); holds.push(hold); }
       if (item.kind === "lava") { wide.push(item); continue; }
       if (item.radius === 0 && !isTarget(item) && item.kind !== "bush" && !isHazard(item)) continue;
       const key = keyOf(Math.floor(item.x / BUCKET), Math.floor(item.z / BUCKET)), bucket = buckets.get(key);
@@ -145,14 +149,16 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
   };
   const floorAt = (p: Position) => { for (const home of homes) { const y = home.floorAt(p); if (y !== null) return y; } return null; };
   const walls = [...(field.ruins ?? []), ...(field.mounds ?? []), ...(field.stations ?? [])], waterAt = field.waterAt ?? (() => 0);
-  const ruinsAt = (p: Point, pad = 2) => walls.filter((ruin) => ruin.within(p, pad));
+  const ruinsAt = (p: Point, pad = 2) => [...walls, ...holds].filter((ruin) => ruin.within(p, pad));
   /** Góra ruiny, na której stoi postać. */
-  const ruinTop = (p: Point) => { for (const ruin of ruinsAt(p, 0)) { const y = ruin.topAt(p); if (y !== null) return y; } return null; };
+  const ruinTop = (p: Point) => { for (const ruin of ruinsAt(p, 0)) { const y = ruin.topAt(p); if (y !== null) return isBeached(ruin.kind) ? Math.max(y, field.heightAt(p.x, p.z)) : y; } return null; };
   const groundAt = (p: Point) => (piers.length && pierUnder(piers, p) ? PIER.deck : null) ?? ruinTop(p) ?? field.heightAt(p.x, p.z);
   /** Czy przeszkoda jest na tej samej wysokości. Mury są wysokie, więc beczka pod nimi nie zatrzymuje kogoś na górze. */
   const level = (item: FieldItem, y: number) => ruinsAt(item).length === 0 || Math.abs(item.y - y) < 2;
   /** Bryła ruin i skały jaskini zatrzymują same, więc wejście do nich nie ma własnego koła. */
-  const isObstacle = (item: FieldItem) => item.radius > 0 && !isEntrance(item);
+  const isObstacle = (item: FieldItem) => item.radius > 0 && !isEntrance(item) && !(item.kind === "hull" && inHold(item));
+  /** Koła kadłuba trzymają z dala budowle i rośliny, a chodzącego zatrzymują ściany statku. */
+  const inHold = (item: Point) => holds.some((hold) => hold.within(item, 0));
   const inHouse = (p: Point, pad: number) => homes.some((home) => home.distance(p) < pad);
   /** Wypycha ze ścian i ustala piętro. */
   const settle = (p: Position, stranger = false): Position => {
