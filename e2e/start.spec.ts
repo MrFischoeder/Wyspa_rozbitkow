@@ -1995,10 +1995,31 @@ test("menu: zapis, wczytanie i powrót do gry", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
+test("intro: za pierwszym razem film z podpisami, potem menu", async ({ page }, info) => {
+  const errors = collectErrors(page), menu = page.locator("#menu"), start = page.locator('#menu [data-key="new"]');
+  await page.goto("./");
+  await expect(menu).toHaveClass(/film/, { timeout: 45_000 });
+  await expect(page.locator("#film-line")).toHaveText(/statki giną/, { timeout: 20_000 });
+  await expect(start).toBeHidden();
+  await page.screenshot({ path: `test-results/intro-${info.project.name}.png` });
+  expect((await page.locator("#film-skip").boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.locator("#film-skip").click();
+  await expect(start).toBeVisible();
+  await page.screenshot({ path: `test-results/intro-menu-${info.project.name}.png` });
+  // Drugi raz film jest już tylko tłem.
+  await page.reload();
+  await expect(start).toBeVisible({ timeout: 45_000 });
+  await expect(menu).not.toHaveClass(/film/);
+  await page.locator('#menu [data-key="film"]').click();
+  await expect(menu).toHaveClass(/film/);
+  expect(errors).toEqual([]);
+});
+
 test("nowa gra pyta o postać i zasadę śmierci, a rozbitek budzi się na plaży", async ({ page }, info) => {
   const errors = collectErrors(page), body = page.locator("body"), kept = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).state as GameState, SAVE_KEY);
   await page.goto("./");
-  await page.locator('#menu [data-key="new"]').click({ timeout: 45_000 });
+  await page.locator("#film-skip").click({ timeout: 45_000 });
+  await page.locator('#menu [data-key="new"]').click();
   await expect(page.getByRole("heading", { name: "Kim jesteś?" })).toBeVisible({ timeout: 45_000 });
   await expect(page.locator("#looks button")).toHaveCount(4);
   for (const { height, width } of await page.locator("#looks button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect()))) expect(Math.min(height, width)).toBeGreaterThanOrEqual(44);
@@ -2044,7 +2065,8 @@ test("przy wolnym łączu widać od razu wybraną postać, bez kapitana i proste
   const gate = new Promise<void>((done) => { open = done; }), body = page.locator("body"), fade = page.locator("#fade");
   await page.route(/rozbit(ek|ka)[^/]*\.glb/, async (route) => { await gate; await route.continue(); });
   await page.goto("./");
-  await page.locator('#menu [data-key="new"]').click({ timeout: 45_000 });
+  await page.locator("#film-skip").click({ timeout: 45_000 });
+  await page.locator('#menu [data-key="new"]').click();
   await expect(page.getByRole("heading", { name: "Kim jesteś?" })).toBeVisible({ timeout: 45_000 });
   // Zanim ktoś wybierze, na plaży nikt nie leży.
   await expect(body).not.toHaveAttribute("data-body");

@@ -470,3 +470,12 @@ body.choosing :is(#aim, #haul, #fold, #lift, #kindle, #split, #stroll) { visibil
 #menu .note { margin: 0; font-size: 1.2rem; }
 #menu .small { margin: 4px 0; font-family: var(--hand); font-size: 1rem; }
 body.menu > :not(#scene, #menu, #fade, #version, script) { display: none !important; }
+/* Intro za menu */
+#film { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; }
+#menu.moving { background: radial-gradient(rgb(20 9 2 / 0.15), rgb(20 9 2 / 0.5)); }
+#menu.film { background: none; }
+#menu.film > div { visibility: hidden; }
+#film-line { position: fixed; inset: auto 24px calc(env(safe-area-inset-bottom) + 18vh); margin: 0; font-size: 1.9rem; line-height: 1.15; opacity: 0; transition: opacity 0.5s; pointer-events: none; }
+#film-line.on { opacity: 1; }
+#menu:not(.film) #film-line { display: none; }
+#film-skip { position: fixed; right: calc(env(safe-area-inset-right) + 18px); bottom: calc(env(safe-area-inset-bottom) + 22px); min-width: 96px; min-height: 48px; padding: 0 18px; background: var(--plank) center / 100% 100%; color: var(--cream); font-family: var(--brush); font-size: 1.2rem; }

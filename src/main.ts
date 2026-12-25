@@ -544,15 +544,17 @@ function start(): void {
     herd.setSlain((spawn) => (spawn.raider !== undefined && state.raid ? beaten.has(spawn.id) : gone.get(spawn.zone ?? placeKey(state))?.has(spawn.id) ?? false));
   };
   let inmates: Spawn[] = [];
-  // ?stwor=wildBoar stawia kilka kroków przed graczem jedno stworzenie, do testów i zrzutów ekranu.
-  let guest = Object.hasOwn(creatures, params.get("stwor") ?? "") ? (params.get("stwor") as CreatureId) : null;
+  // ?stwor=wildBoar stawia kilka kroków przed graczem jedno stworzenie, do testów i zrzutów ekranu, a kilka po przecinku stają obok siebie.
+  let guests = (params.get("stwor") ?? "").split(",").filter((one): one is CreatureId => Object.hasOwn(creatures, one));
   const invite = (spawns: Spawn[], zone?: number) => {
     // Z &spokoj nie ma nikogo poza nim.
     if (testing && params.has("spokoj")) spawns.length = 0;
-    if (!guest) return;
     const angle = number("kat", state.site === null ? 200 : 0) * (Math.PI / 180) + facing() + Math.PI + number("obok", 0) * (Math.PI / 180), away = number("dalej", 7);
-    spawns.push({ id: spawns.length, kind: guest, x: player.x + Math.sin(angle) * away, z: player.z + Math.cos(angle) * away, ...(zone !== undefined && { zone }) });
-    guest = null;
+    guests.forEach((kind, i) => {
+      const aside = (i - (guests.length - 1) / 2) * 2.2;
+      spawns.push({ id: spawns.length, kind, x: player.x + Math.sin(angle) * away + Math.cos(angle) * aside, z: player.z + Math.cos(angle) * away - Math.sin(angle) * aside, ...(zone !== undefined && { zone }) });
+    });
+    guests = [];
   };
   /** We wnętrzu kąt z adresu testowego liczy się od kierunku, w który ustawione są schody. */
   const facing = () => (world.field.place === "site" ? world.field.spot.turn : 0);
@@ -3335,5 +3337,7 @@ function start(): void {
     }
     requestAnimationFrame(loop);
   };
+  // Nagrywanie intra: skrypt `tools/film/record.cjs` sam ustawia kamerę i pyta, gdzie co jest.
+  if (testing && params.has("film")) Object.assign(window, { film: { set: view.setFilm, isles, all: () => world.items, find: (kind: string) => world.items.filter((o) => o.kind === kind), height: (x: number, z: number) => Math.max(0, mainland.walker.footing({ x, z })), player: () => player, animals: () => herd?.near() ?? [], voyage: () => voyage } });
   requestAnimationFrame(loop);
 }

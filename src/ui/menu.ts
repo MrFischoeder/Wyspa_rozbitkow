@@ -3,6 +3,7 @@ import { zoneAt } from "../game/data/zones";
 import { SLOT_COUNT, clearSlot, readSlots, writeSlot, type SavedGame } from "../game/slots";
 import type { SaveStore } from "../game/save";
 import type { GameState } from "../game/state";
+import { createFilm } from "./film";
 import { portraits } from "./portraits";
 
 export interface Menu {
@@ -31,6 +32,7 @@ const written = (at: number) => (at ? new Date(at).toLocaleString("pl-PL", { day
 /** Menu startowe i menu w czasie gry: dalej, nowa gra, zapisz, wczytaj, wspólna wyspa i poradnik. */
 export function createMenu({ store, current, onContinue, onNew, onLoad }: Options): Menu {
   const root = document.getElementById("menu")!, title = document.getElementById("menu-title")!, body = document.getElementById("menu-body")!;
+  const film = createFilm(() => go("main"));
   let screen: Screen = "main", opening = false, /** Co czeka na drugie dotknięcie. */ sure = "", note = "";
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, name = "", ...inside: (Node | string)[]) => { const one = document.createElement(tag); one.className = name; one.append(...inside); return one; };
   const button = (key: string, icon: string, name: string, about: string, run: () => void) => {
@@ -62,6 +64,7 @@ export function createMenu({ store, current, onContinue, onNew, onLoad }: Option
       fresh,
       link("👥", "Gra we dwoje", "Wspólna wyspa, zapisuje się sama", "razem/"),
       link("📘", "Poradnik", "Receptury, mapa i fabuła", "poradnik/"),
+      ...(opening ? [button("film", "🌋", "Intro", "Obejrzyj jeszcze raz", () => film.replay())] : []),
     );
   };
   const drawSlots = () => {
@@ -93,11 +96,11 @@ export function createMenu({ store, current, onContinue, onNew, onLoad }: Option
   window.addEventListener("keydown", (e) => {
     if (e.code !== "Escape" || root.hidden) return;
     e.stopImmediatePropagation();
-    if (screen !== "main") go("main"); else if (!opening) onContinue();
+    if (film.isPlaying()) document.getElementById("film-skip")!.click(); else if (screen !== "main") go("main"); else if (!opening) onContinue();
   });
   return {
-    open(first = false) { opening = first; root.hidden = false; document.body.classList.add("menu"); root.classList.toggle("first", first); go("main"); },
-    close() { root.hidden = true; document.body.classList.remove("menu"); },
+    open(first = false) { opening = first; root.hidden = false; document.body.classList.add("menu"); root.classList.toggle("first", first); go("main"); if (first) film.start(); },
+    close() { film.stop(); root.hidden = true; document.body.classList.remove("menu"); },
     isOpen: () => !root.hidden,
   };
 }

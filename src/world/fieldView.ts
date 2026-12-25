@@ -73,6 +73,8 @@ export interface World {
   walker: Walker;
 }
 
+/** Ujęcie wolnej kamery: gdzie stoi i na co patrzy. */
+export interface FilmShot { eye: { x: number; y: number; z: number }; to: { x: number; y: number; z: number }; fov?: number; /** Czy widać rozbitka. */ cast?: boolean }
 export interface FieldView {
   /** Co gracz trzyma w ręce i czy to teraz świeci. */
   /** `fuel` to minuty palącej się pochodni: gdy się kończą, ogień przygasa. */
@@ -157,6 +159,8 @@ export interface FieldView {
   setNuts(nuts: readonly HangingNut[]): void;
   /** Rysuje klatkę. Pod wodą `player.y` to głębokość. `moved` to droga przebyta od poprzedniej klatki. */
   render(now: number, dt: number, player: Position & { y?: number }, moved: number): void;
+  /** Wolna kamera do nagrywania intra (`tools/film`). Rozbitka wtedy nie widać. Null oddaje kamerę grze. */
+  setFilm(shot: FilmShot | null): void;
   /** Nocny atak: zwierzę wybiega z ciemności i skacze na gracza. */
   attack(animal: AnimalId, from: Point, player: Point, onHit: () => void): Promise<void>;
   /** Ustawia godzinę. Światło i zegar dochodzą do niej płynnie, chyba że ma się zmienić od razu. */
@@ -356,6 +360,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   const fire = createVolcanoView(), haze = new Color(), volcano: { phase: VolcanoPhase; rocks: readonly Rock[]; gloom: number } = { phase: "calm", rocks: [], gloom: 0 };
   scene.add(fire.object);
   let shaking = 0, dimmed = 0;
+  let filming: FilmShot | null = null;
   const crates = createCrateView(), ofCrate: ReadonlySet<ItemKind> = new Set(["seaCrate", "crateWall", "cratePlate", "crateDoor"]);
   scene.add(crates.object);
   const loose = createLooseView(), rain = createRain(), air = { ...looks.sunny };
@@ -733,6 +738,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       ship.raft = raft;
       ship.voyage = voyage;
     },
+    setFilm(shot) { filming = shot; },
     render(now, dt, awake, moved) {
       // Śpiący w łóżku jest na nim, a nie tam, gdzie stał przed chwilą.
       const player = asleep && berth ? { x: berth.x, z: berth.z, ...(berth.level && { level: berth.level }), ...(awake.y !== undefined && { y: awake.y }) } : awake;
@@ -1073,6 +1079,18 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
           if (rising >= 1) rising = null;
         }
       } else camera.lookAt(look);
+      if (filming) {
+        const { eye: at, to, fov = 50 } = filming;
+        camera.position.set(at.x, at.y, at.z);
+        eye.copy(camera.position);
+        camera.fov = fov;
+        camera.updateProjectionMatrix();
+        camera.lookAt(to.x, to.y, to.z);
+        castaway.group.visible = filming.cast === true;
+        marker.visible = false;
+        if (halo) halo.visible = false;
+        drawn.x = Infinity;
+      }
       if (above) {
         // Bliska płaszczyzna kamery odcina korony drzew i dachy, więc widać ziemię pod nimi.
         const ground = Math.max(0, field.heightAt(above.x, above.z));
