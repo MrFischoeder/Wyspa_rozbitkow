@@ -1,8 +1,9 @@
 import type { ItemId } from "./data/items";
-import { crops, isSown, sown, type CropId } from "./data/crops";
+import { crops, isSown, sown, WELL, type CropId } from "./data/crops";
 import { DRINK_THIRST, WORK } from "./data/balance";
 import { fillPots } from "./actions";
 import { isRipe } from "./growth";
+import { drawFrom, isWell, portionsIn } from "./wells";
 import type { Building, GameState } from "./state";
 import { addItem, changeStat, countItem, countOwned, isNear, removeItem, spend, takeTurn, type TurnResult } from "./turn";
 
@@ -15,7 +16,7 @@ export const emptyBed = (state: GameState): number => state.buildings.findIndex(
 /** Czy jest co podlać: suchą, jeszcze niedojrzałą roślinę obok. */
 export const isThirsty = ({ crop }: Building): boolean => crop !== undefined && !crop.watered && !isRipe(crop);
 /** Skąd wziąć wodę do podlewania: najpierw ze studni obok, potem z naczyń. */
-const waterSource = (state: GameState): Building | ItemId | null => state.buildings.find((one) => one.id === "well" && (one.water ?? 0) > 0 && isNear(state, one)) ?? (["rawWater", "water"] as const).find((id) => countOwned(state, id) > 0) ?? null;
+const waterSource = (state: GameState): Building | ItemId | null => state.buildings.find((one) => portionsIn(one) > 0 && isNear(state, one)) ?? (["rawWater", "water"] as const).find((id) => countOwned(state, id) > 0) ?? null;
 
 /** Sadzi roślinę w grządce. Kompost, jeśli gracz go ma, trafia do ziemi od razu. */
 export function plant(state: GameState, index: number, kind: ItemId): TurnResult {
@@ -37,7 +38,7 @@ export function waterBeds(state: GameState): TurnResult {
     if (dry.length === 0) return "notHere";
     if (source === null) return "needsWater";
     if (typeof source === "string") spend(turn, source, 1);
-    else source.water!--;
+    else drawFrom(source, 1);
     for (const { crop } of dry) crop!.watered = true;
     turn.events.push({ type: "bedsWatered", count: dry.length });
   });
@@ -54,15 +55,15 @@ export function harvest(state: GameState, index: number): TurnResult {
   });
 }
 
-/** Picie ze studni i napełnianie naczyń. Wody ubywa, a przybywa jej o świcie. */
+/** Picie ze studni i napełnianie naczyń. W dołku ubywa wody, a studnia z wiadrem ma jej zawsze dość, tylko wiadro długo jedzie na dno. */
 export function drinkFromWell(state: GameState, index: number): TurnResult {
-  return takeTurn(state, { work: WORK.drink }, (turn) => {
+  return takeTurn(state, { work: state.buildings[index]?.id === "well" ? WELL.bucket : WELL.scoop }, (turn) => {
     const well = turn.state.buildings[index];
-    if (state.sailing !== null || state.site !== null || well?.id !== "well" || !isNear(state, well)) return "notHere";
-    if (!well.water) return "wellEmpty";
+    if (state.sailing !== null || state.site !== null || !well || !isWell(well.id) || !isNear(state, well)) return "notHere";
+    if (portionsIn(well) < 1) return "wellEmpty";
     const thirst = changeStat(turn, "thirst", DRINK_THIRST);
-    if (thirst >= 1) well.water--;
+    if (thirst >= 1) drawFrom(well, 1);
     turn.events.push({ type: "drank", thirst });
-    well.water -= fillPots(turn, well.water);
+    drawFrom(well, fillPots(turn, portionsIn(well)));
   });
 }

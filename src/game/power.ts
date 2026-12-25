@@ -1,3 +1,4 @@
+import { drawFrom, portionsIn } from "./wells";
 import { LIGHT, POWER } from "./data/balance";
 import { countItem, isNear, isNight } from "./effects";
 import { isRipe } from "./growth";
@@ -36,11 +37,11 @@ export function runPumps({ buildings }: GameState): void {
   const reaches = (a: Building, b: Building) => Math.hypot(a.x - b.x, a.z - b.z) <= POWER.reach;
   for (const pump of buildings) {
     if (pump.id !== "pump") continue;
-    const source = sourceFor(buildings, pump, POWER.pump), well = buildings.find((one) => one.id === "well" && (one.water ?? 0) > 0 && reaches(one, pump));
+    const source = sourceFor(buildings, pump, POWER.pump), well = buildings.find((one) => portionsIn(one) > 0 && reaches(one, pump));
     const dry = buildings.filter((one) => one.crop && !one.crop.watered && !isRipe(one.crop) && reaches(one, pump));
     if (!source || !well || dry.length === 0) continue;
     take(source, POWER.pump);
-    well.water!--;
+    drawFrom(well, 1);
     for (const { crop } of dry) crop!.watered = true;
   }
 }

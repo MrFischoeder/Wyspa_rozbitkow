@@ -1,9 +1,10 @@
-import { BoxGeometry, type BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
+import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
 import type { CropId } from "../game/data/crops";
 import type { StationId } from "../game/data/recipes";
 import { palette as c } from "../world/palette";
 import { createCornPlant, createPineapple, createAgave, createPotatoPlant } from "./plants";
 import { merge, part, roughen } from "./mesh";
+import { createRng } from "../game/rng";
 
 // Stanowiska pracy. Przód jest od strony +z, tak jak w skrzyniach.
 
@@ -146,6 +147,25 @@ function createBed(): BufferGeometry {
   ]);
 }
 
+/** Dołek i studzienka: wał z wykopanej ziemi z mokrym środkiem, a studzienka jest obłożona kamieniami i ma kij do schodzenia. */
+function createHole(deep: boolean): BufferGeometry {
+  const around = 11, rings = deep ? [[1.15, -0.2], [0.95, 0.24], [0.68, 0.34], [0.6, 0.06]] : [[0.9, -0.2], [0.68, 0.17], [0.48, 0.2], [0.36, 0.05]], tones = [c.trodden, c.pitWall, c.clayWet], rng = createRng(deep ? 61 : 60);
+  const wobble = rings.map(([r, y]) => Array.from({ length: around }, () => [r! * (1 + (rng() - 0.5) * 0.14), y! > 0.1 ? y! * (0.7 + rng() * 0.5) : y!] as const));
+  const at = (ring: number, i: number) => { const angle = ((i % around) / around) * Math.PI * 2, [r, y] = wobble[ring]![i % around]!; return [Math.sin(angle) * r, y, Math.cos(angle) * r]; };
+  const inner = rings[3]![0]!;
+  return merge([
+    ...tones.map((tone, ring) => {
+      const points: number[] = [], band = new BufferGeometry();
+      for (let i = 0; i < around; i++) points.push(...at(ring, i), ...at(ring, i + 1), ...at(ring + 1, i + 1), ...at(ring, i), ...at(ring + 1, i + 1), ...at(ring + 1, i));
+      band.setAttribute("position", new BufferAttribute(new Float32Array(points), 3));
+      return part(band, tone);
+    }),
+    part(new CylinderGeometry(inner * 1.05, inner * 1.05, 0.03, around), c.pond, { at: [0, deep ? 0.1 : 0.07, 0] }),
+    ...Array.from({ length: deep ? 11 : 3 }, (_, i) => { const angle = (i / (deep ? 11 : 3)) * Math.PI * 2 + 0.3, r = deep ? 0.76 : 0.6; return part(roughen(new IcosahedronGeometry(deep ? 0.17 : 0.13, 0), 0.05, i + 3), i % 3 ? c.rock : c.rockDark, { at: [Math.sin(angle) * r, deep ? 0.32 : 0.2, Math.cos(angle) * r], rotate: [0, angle, 0], scale: [1.25, 0.75, 0.9] }); }),
+    ...(deep ? [pole(0.035, 1.5, c.trunk, [0.35, 0.6, 0.1], [0, 0, -0.35])] : []),
+  ]);
+}
+
 function createWell(): BufferGeometry {
   return merge([
     ...[0, 1, 2].flatMap((row) => Array.from({ length: 10 }, (_, i) => { const angle = ((i + (row % 2) / 2) / 10) * Math.PI * 2; return part(new BoxGeometry(0.5, 0.25, 0.26), (i + row) % 3 ? c.rock : c.rockDark, { at: [Math.sin(angle) * 0.78, 0.13 + row * 0.26, Math.cos(angle) * 0.78], rotate: [0, angle, 0] }); })),
@@ -255,4 +275,4 @@ export function createCropRows(kind: CropId, stage: number): BufferGeometry {
   return merge([-0.5, 0, 0.5].flatMap((x) => [-0.32, 0.32].map((z) => one.clone().scale(size, size, size).rotateY(x * 7 + z * 3).translate(x, 0.27, z))));
 }
 
-export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, decorticator: createDecorticator, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, rack: () => createRack(), tripod: createTripod, oven: createOven, bed: createBed, well: createWell, composter: createComposter, forge: createForge, electrics: createElectrics, refinery: createRefinery, solar: createSolar, lamp: createLamp, pump: createPump, tower: createTower, radio: createRadio };
+export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, decorticator: createDecorticator, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, rack: () => createRack(), tripod: createTripod, oven: createOven, bed: createBed, waterHole: () => createHole(false), dugWell: () => createHole(true), well: createWell, composter: createComposter, forge: createForge, electrics: createElectrics, refinery: createRefinery, solar: createSolar, lamp: createLamp, pump: createPump, tower: createTower, radio: createRadio };

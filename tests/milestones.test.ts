@@ -16,7 +16,7 @@ const slot = (id: ItemId, quantity = 1) => ({ id, quantity });
 test("każda receptura należy najwyżej do jednego kroku", () => {
   const taught = milestoneIds.flatMap((id) => milestones[id].unlocks);
   expect(new Set(taught).size).toBe(taught.length);
-  expect(all.filter((id) => !taughtBy(id)).sort()).toEqual(["bambooSpear", "blade", "campfire", "fiber", "knife", "rope", "shellBlade", "stick", "stickSpear", "torch", "twine"]);
+  expect(all.filter((id) => !taughtBy(id)).sort()).toEqual(["bambooSpear", "blade", "campfire", "dugWell", "fiber", "knife", "rope", "shellBlade", "stick", "stickSpear", "torch", "twine", "waterHole"]);
 });
 
 test("przy wyłączonym drzewku wszystkie receptury zna się od początku", () => {

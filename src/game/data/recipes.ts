@@ -4,7 +4,7 @@ import type { TrapId } from "./traps";
 import type { DefenceId } from "./raid";
 
 /** Stanowiska pracy. Trzeba stać obok, żeby z nich korzystać. */
-export type StationId = "workshop" | "loom" | "tailor" | "kiln" | "collector" | "kitchen" | "dryer" | "rack" | "tripod" | "oven" | "bed" | "well" | "composter" | "forge" | "electrics" | "decorticator" | "refinery" | "solar" | "lamp" | "pump" | "tower" | "radio";
+export type StationId = "workshop" | "loom" | "tailor" | "kiln" | "collector" | "kitchen" | "dryer" | "rack" | "tripod" | "oven" | "bed" | "waterHole" | "dugWell" | "well" | "composter" | "forge" | "electrics" | "decorticator" | "refinery" | "solar" | "lamp" | "pump" | "tower" | "radio";
 export type BuildingId = "shelter" | "campfire" | "fireRing" | "spit" | "pier" | StationId | TrapId | DefenceId;
 export type MaterialRecipe = "rawRubber" | "rubber" | "agaveFiber" | "crankedFiber" | "scrapedHide" | "thread" | "stick" | "chopSticks" | "splitLog" | "trunkPlank" | "fiber" | "twine" | "rope" | "blade" | "obsidianBlade" | "weave" | "plank" | "canvas" | "sailcloth" | "sealant" | "brick" | "charcoal" | "compost" | "sawnPlank" | "metal" | "nails" | "sheet" | "metalAxe" | "metalPickaxe" | "metalShovel" | "metalSpear" | "strongChest" | "bunk" | "engine" | "fuel" | "wire" | "cable" | "salt" | "jar" | "saw" | "pliers" | "wrench";
 export type RecipeId = "fins" | "woodShield" | "stickSpear" | "bambooSpear" | "skewers" | "compass" | MaterialRecipe | "shellBlade" | "carveStick" | "fireSteel" | "tinder" | "bandage" | "poultice" | "salve" | "antidote" | "herbBandage" | "mintTea" | "toadDrops" | "strongBrew" | "nightSalve" | "elixir" | "sledge" | "cot" | "hideJacket" | "pocketVest" | "sandals" | "hideBoots" | "palmBasket" | "bigSack" | "hidePack" | "girderSteel" | "cookedLobster" | "bucket" | "canister" | "woodBarrel" | "metalBarrel" | "castNet" | "axe" | "obsidianKnife" | "obsidianAxe" | "obsidianClub" | "obsidianArrow" | "hammer" | "fishingRod" | "knife" | "torch" | "resinTorch" | "spear" | "bow" | "arrow" | "crossbow" | "bolt" | "harpoon" | "speargun" | "snorkel" | "backpack" | "shovel" | "pickaxe" | "needle" | "pot" | "coat" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet" | "medkit" | "waterFilter" | "map" | "cookedFish" | "roastMeat" | "boiledWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | BuildingId | Exclude<StoreKind, "girder" | "bundle" | FoundBox>;
@@ -37,6 +37,8 @@ export interface Recipe {
   fire?: true;
   /** Dobudowuje się do tej budowli, zamiast stawiać nową. */
   upgrades?: BuildingId;
+  /** Kopanie: ciężka i długa praca, po której chce się jeść. */
+  dig?: true;
   /** Przy czym trzeba stać. */
   station?: BuildingId;
   result: { kind: "item"; id: ItemId } | { kind: "building"; id: BuildingId } | { kind: "store"; id: StoreKind };
@@ -59,7 +61,9 @@ export const buildings: Record<BuildingId, { name: string; icon: string; /** Ile
   tripod: { name: "Trójnóg z garnkiem", icon: "🫕" },
   oven: { name: "Kamienny piec", icon: "💨" },
   bed: { name: "Grządka", icon: "🌱", many: 4 },
-  well: { name: "Studnia", icon: "⛲" },
+  waterHole: { name: "Dołek na wodę", icon: "💧" },
+  dugWell: { name: "Studzienka", icon: "💧" },
+  well: { name: "Studnia z wiadrem", icon: "⛲" },
   composter: { name: "Kompostownik", icon: "♻️" },
   forge: { name: "Kuźnia", icon: "⚒️" },
   decorticator: { name: "Skrobak na korbę", icon: "⚙️" },
@@ -200,7 +204,9 @@ export const recipes: Record<RecipeId, Recipe> = {
   oven: { category: "stations", purpose: "Piecze i wędzi na zapas. Nie trzeba przy nim pilnować ognia.", work: 63, requirements: { stone: 16, clay: 3, stick: 4 }, tools: ["hammer"], result: { kind: "building", id: "oven" } },
   bed: { category: "stations", purpose: "Posadzisz w niej bataty, kukurydzę albo ananasy. W obozie mieszczą się 4 grządki.", work: 45, requirements: { plank: 4, leaf: 4 }, tools: ["shovel", "hammer"], result: { kind: "building", id: "bed" } },
   composter: { category: "stations", purpose: "Zamienia liście, korę i trawę w kompost.", work: 45, requirements: { plank: 6, rope: 2 }, tools: ["axe", "hammer"], result: { kind: "building", id: "composter" } },
-  well: { category: "stations", purpose: "Woda do picia i podlewania. Kop z dala od morza, bo blisko brzegu jest słona.", work: 90, requirements: { stone: 16, clay: 6, plank: 6, rope: 2 }, tools: ["shovel", "pickaxe"], result: { kind: "building", id: "well" } },
+  waterHole: { category: "stations", purpose: "Mieści 2 porcje i napełnia się od nowa przez 8 godzin. Kop z dala od morza, bo blisko brzegu woda jest słona.", work: 70, dig: true, requirements: { stone: 3 }, tools: ["shovel"], result: { kind: "building", id: "waterHole" } },
+  dugWell: { category: "stations", purpose: "Pogłębiony i obłożony kamieniami dołek. Mieści 5 porcji i napełnia się przez 12 godzin.", work: 110, dig: true, requirements: { stone: 10 }, upgrades: "waterHole", tools: ["shovel"], result: { kind: "building", id: "dugWell" } },
+  well: { category: "stations", purpose: "Głęboka studnia, której woda się nie kończy. Trzeba tylko poczekać, aż wiadro zjedzie na dno i wróci.", work: 140, dig: true, requirements: { stone: 8, plank: 6, wood: 3, rope: 3, bucket: 1 }, upgrades: "dugWell", tools: ["shovel", "hammer"], result: { kind: "building", id: "well" } },
   forge: { category: "stations", purpose: "Tu powstają metalowe narzędzia i blacha.", work: 90, requirements: { brick: 12, stone: 8, metal: 2 }, tools: ["hammer"], result: { kind: "building", id: "forge" } },
   decorticator: { category: "stations", purpose: "Z liści agawy robi dużo włókna na nić, sznurek i płótno. Kręci się nim ręcznie, bez prądu.", work: 63, requirements: { plank: 4, blade: 3, stick: 3, stone: 2 }, tools: ["hammer"], result: { kind: "building", id: "decorticator" } },
   electrics: { category: "stations", purpose: "Uczy, jak budować panel, lampy, pompy i radiostację.", work: 63, requirements: { plank: 6, metal: 2, nails: 6 }, tools: ["hammer", "pliers"], result: { kind: "building", id: "electrics" } },

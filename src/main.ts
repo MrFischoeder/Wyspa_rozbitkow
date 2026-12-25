@@ -11,7 +11,8 @@ import { putOn, takeOff as takeArmour } from "./game/dressing";
 import { hone, mend } from "./game/upkeep";
 import { UPKEEP } from "./game/data/upkeep";
 import "./ui/style.css";
-import { crops, WELL } from "./game/data/crops";
+import { hoursToDrink, isWell, portionsIn } from "./game/wells";
+import { crops, WELL, WELLS } from "./game/data/crops";
 import { drinkFromWell, emptyBed, harvest, isThirsty, plant, plantable, waterBeds } from "./game/garden";
 import { daysLeft, isRipe } from "./game/growth";
 import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, jump, leaveSite, paddle, drawWater, stepOn, wait, walk } from "./game/actions";
@@ -44,7 +45,7 @@ import { needsList, type Needs } from "./game/parts";
 import { buildHouse, changePlan, demolishHouse, houseCost, houseNearby, missingPieces, nextPieces, placeHouse, refit } from "./game/house";
 import { cellCenter, edgeEnds, edgeParts, templates, levelNames, materialOf, fromPlan, toPlan, piecesOf, pieceType, STOREY, wallsOf } from "./game/plan";
 import { newGame, placeKey, type Building, type GameState, type HousePlan, type Place, type Position, type Raft, type RaftPlan, type Store } from "./game/state";
-import { containersNearby, countItem, countOwned, hasTool, wornPack, hasLight, houseCover, burns, isHearth, isNight, jobSeconds, fullness, waterRoom, type Rejection, type TurnResult } from "./game/turn";
+import { containersNearby, countItem, countOwned, hasTool, wornPack, hasLight, houseCover, burns, isHearth, isNight, craftSeconds, jobSeconds, fullness, waterRoom, type Rejection, type TurnResult } from "./game/turn";
 import { outlineIsland } from "./world/outline";
 import { carve } from "./ui/carving";
 import { createChart } from "./ui/chart";
@@ -149,7 +150,7 @@ const AT_HAND = 4.5;
 /** Z tak bliska otwiera się skrzynię. */
 const OPENING = 1.8;
 /** Ile miejsca zajmują budowle, w metrach od środka. */
-const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, fireRing: 0.75, spit: 0.75, workshop: 1.1, loom: 1, decorticator: 1, tailor: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, rack: 0.9, tripod: 0.8, oven: 1, bed: 1, well: 1.1, composter: 0.9, forge: 1.2, electrics: 1.1, refinery: 1.3, solar: 1.2, lamp: 0.45, pump: 0.8, tower: 1.5, radio: 1.1, snare: 0.5, pit: 1.2, cage: 0.6, net: 1.2, palisade: 1.2, gate: 1.2, spikes: 1.2, pier: 1.5, watchtower: 1.45, bell: 0.75 };
+const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, fireRing: 0.75, spit: 0.75, workshop: 1.1, loom: 1, decorticator: 1, tailor: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, rack: 0.9, tripod: 0.8, oven: 1, bed: 1, waterHole: 0.8, dugWell: 1, well: 1.1, composter: 0.9, forge: 1.2, electrics: 1.1, refinery: 1.3, solar: 1.2, lamp: 0.45, pump: 0.8, tower: 1.5, radio: 1.1, snare: 0.5, pit: 1.2, cage: 0.6, net: 1.2, palisade: 1.2, gate: 1.2, spikes: 1.2, pier: 1.5, watchtower: 1.45, bell: 0.75 };
 /** Większa tratwa i tak wjedzie na brzeg, najwyżej wystaje trochę nad wodę. */
 const LARGEST_SPOT = 4;
 /** Tyle wnętrz i wraków naraz trzymamy w pamięci. */
@@ -764,19 +765,20 @@ function start(): void {
   const craftJob = (id: RecipeId): Job | null => {
     const { tools: used = [], requirements } = recipes[id], timber = "trunk" in requirements || "wood" in requirements;
     if (id === "crankedFiber") return "crank";
+    if (recipes[id].dig) return "shovel";
     return timber && used.includes("saw") ? "saw" : timber && used.includes("axe") ? "split" : used.includes("hammer") || recipes[id].result.kind !== "item" ? "hammer" : null;
   };
   /** Postać pracuje przez kilka sekund, a wynik przychodzi na końcu. Null oznacza, że nic z tego nie wyszło. */
-  async function toil(text: string, effort: number, run: () => TurnResult, at: Point, tool: Job | null = null, cage?: { look: TrapLook; turn: number }): Promise<TurnResult | null> {
+  async function toil(text: string, effort: number, run: () => TurnResult, at: Point, tool: Job | null = null, cage?: { look: TrapLook; turn: number }, seconds = jobSeconds(effort)): Promise<TurnResult | null> {
     const first = run();
     if (problemOf(first)) { apply(first); return null; }
     // Otwarte okno zatrzymuje czas, a pracę ma być widać.
     panel.close();
     planner.close();
     busy = action.disabled = true;
-    view.setWork({ at, job: tool, cage: cage && { ...cage, seconds: jobSeconds(effort) } }, player);
+    view.setWork({ at, job: tool, cage: cage && { ...cage, seconds } }, player);
     hud.setWork(text);
-    if (!(await new Promise<boolean>((done) => { job = { text, time: 0, seconds: jobSeconds(effort), done }; }))) {
+    if (!(await new Promise<boolean>((done) => { job = { text, time: 0, seconds, done }; }))) {
       hud.say("Praca przerwana.");
       return null;
     }
@@ -817,11 +819,11 @@ function start(): void {
       const way = inFront(), sea = isTrap(made.id) && traps[made.id].sea, pier = made.id === "pier", found = pier ? pierSpot(isles, state.buildings, player, world.walker.obstacles(player), true, way) : made.kind === "building" && isFence(made.id) ? markedSpot(4) ?? fenceSpot(isles, state.buildings, player, way, world.walker.obstacles(player)) : made.kind === "store" ? world.walker.storeSpot(player, way, stores[made.id].size) : sea ? wetSpot(isles, player, way, TRAPPING.depth, SIZE[made.id as BuildingId] * 0.6, [...structures(), ...piersOf(state.buildings).flatMap(pierBlocks)]) : world.walker.clearSpot(player, way, SIZE[made.id]);
       panel.close();
       if (!found) return hud.say(pier ? "Stań na plaży, blisko wody, albo na końcu pomostu." : sea ? "Stań na brzegu, przy płytkiej wodzie." : "Za ciasno na budowę. Znajdź równe, wolne miejsce.");
-      if (made.id === "well" && isles.shoreAt(found.x, found.z) < WELL.inland) return hud.say("Za blisko morza, woda byłaby słona. Odejdź dalej w głąb wyspy.");
+      if (made.id === "waterHole" && isles.shoreAt(found.x, found.z) < WELL.inland) return hud.say("Za blisko morza, woda byłaby słona. Odejdź dalej w głąb wyspy.");
       // Wejście jest zwrócone do gracza.
       spot = pier || (made.kind === "building" && isFence(made.id)) ? (found as Omit<Place, "zone">) : { ...found, turn: Math.atan2(player.x - found.x, player.z - found.z) };
     }
-    const wasOpen = panel.isOpen(), way = inFront(), result = await toil(made.kind !== "item" ? "Budujesz…" : category === "food" ? "Gotujesz…" : "Pracujesz…", effort, () => craft(state, id, spot, times, set, dropSpot()), spot ?? (id === "crankedFiber" ? state.buildings.filter((one) => one.id === "decorticator").sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined) ?? { x: player.x + way.x, z: player.z + way.z }, craftJob(id));
+    const wasOpen = panel.isOpen(), way = inFront(), result = await toil(recipes[id].dig ? "Kopiesz…" : made.kind !== "item" ? "Budujesz…" : category === "food" ? "Gotujesz…" : "Pracujesz…", effort, () => craft(state, id, spot, times, set, dropSpot()), spot ?? (id === "crankedFiber" ? state.buildings.filter((one) => one.id === "decorticator").sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined) ?? { x: player.x + way.x, z: player.z + way.z }, craftJob(id), undefined, craftSeconds(id, effort));
     if (!result) return;
     apply(result);
     // Nowe narzędzie albo broń od razu ląduje w pustej ręce.
@@ -880,6 +882,24 @@ function start(): void {
     }
     if (isRipe(crop)) return { verb: "Zbierz", detail: `${crops[crop.kind].name} × ${crops[crop.kind].yields}`, run: () => void tend("Zbierasz", WORK.garden, index, () => harvest(state, index)) };
     return isThirsty(bed) ? { verb: "Podlej", detail: "Wszystkie grządki obok", run: () => void tend("Podlewasz", WORK.garden, index, () => waterBeds(state)) } : null;
+  };
+
+  /** Co jeszcze trzeba nazbierać na tę budowlę, jednym zdaniem. */
+  const shortOf = (id: RecipeId) => needsList(planCraft(state, id).missing).map(([one, count]) => `${items[one].icon} ${items[one].name.toLowerCase()} ${count}`).join(", ");
+  /** Kopanie z łopatą w ręce: nowy dołek, a przy gotowym następna, głębsza studnia. */
+  const digJob = (id: "waterHole" | "dugWell" | "well") => {
+    const wants = shortOf(id);
+    return { ready: !wants && !planCraft(state, id).tools.length, verb: id === "waterHole" ? "Kop" : "Pogłęb", detail: wants ? `${buildings[id].name}, brakuje: ${wants}` : `${buildings[id].name} · ${Math.round(craftSeconds(id, planCraft(state, id).work))} s`, run: () => void make(id) };
+  };
+  /** Studnie przy graczu: picie, a z łopatą w ręce pogłębianie. */
+  const wellJob = (): { verb: string; detail: string; run: () => void } | null => {
+    const near = state.buildings.map((one, index) => ({ one, index, away: distanceTo(one) })).filter(({ one, away }) => isWell(one.id) && away <= SIZE[one.id] + OPENING).sort((a, b) => a.away - b.away)[0];
+    if (!near) return null;
+    const { one, index } = near, deeper = state.hand === "shovel" && one.id !== "well" ? digJob(one.id === "waterHole" ? "dugWell" : "well") : null, left = portionsIn(one);
+    if (deeper?.ready) return deeper;
+    const deep = one.id === "well", drinks = state.thirst < 95 || waterRoom(state) > 0;
+    if (deeper && !(left > 0 && drinks)) return deeper;
+    return { verb: waterRoom(state) ? "Nabierz" : "Pij", detail: `${buildings[one.id].name}${deep ? "" : left ? ` ${left}/${WELLS[one.id as "dugWell"].holds}` : `: pusto, woda za ${Math.max(1, Math.ceil(hoursToDrink(one)))} godz.`}`, run: () => void tend(deep ? "Spuszczasz wiadro" : "Nabierasz wodę", deep ? WELL.bucket : WELL.scoop, index, () => drinkFromWell(state, index)) };
   };
 
   /** Tusza pod nogami, którą da się oprawić, jako numer w `dropped`. */
@@ -2596,8 +2616,8 @@ function start(): void {
     if (radio) return { verb: "Radio", detail: rescueState(state).power >= POWER.call && !problemOf(callRescue(state, rescueState(state).station)) ? "Możesz wezwać pomoc" : state.forecast ? `Jutro ${weathers[state.forecast].name.toLowerCase()}` : "Pogoda i ratunek", run: () => panel.open("radio") };
     const barrel = state.buildings.findIndex((o) => o.id === "collector" && (o.water ?? 0) > 0 && distanceTo(o) <= SIZE.collector + OPENING);
     if (barrel >= 0) return { verb: waterRoom(state) ? "Nabierz" : "Pij", detail: `Deszczówka ${state.buildings[barrel]!.water}/${COLLECTOR.holds}`, run: () => void tend(waterRoom(state) ? "Nabierasz wodę" : "Pijesz", WORK.drink, barrel, () => drawWater(state, barrel)) };
-    const well = state.buildings.findIndex((o) => o.id === "well" && distanceTo(o) <= SIZE.well + OPENING);
-    if (well >= 0) return { verb: "Pij", detail: `Studnia ${state.buildings[well]!.water ?? 0}/${WELL.holds}`, run: () => void tend("Pijesz", WORK.drink, well, () => drinkFromWell(state, well)) };
+    const water = wellJob();
+    if (water) return water;
     const fire = state.buildings.findIndex((o) => burns(o) && distanceTo(o) <= SIZE[o.id] + AT_HAND), log = fire >= 0 ? logFor(fire) : undefined;
     const more = log && { verb: "Dołóż", detail: `${items[log].name} · ogień na ${hoursOf(burnsFor(state.buildings[fire]!))}`, run: () => feed(fire, log) };
     if (more && burnsFor(state.buildings[fire]!) <= HEARTH.low) return more;
@@ -2608,7 +2628,7 @@ function start(): void {
     if (fire >= 0 && (first || canCook(state))) return { verb: "Ugotuj", detail: "Wybierz składniki", run: () => panel.open("cook") };
     if (more) return more;
     const near = boatNearby(state);
-    if (!near || distanceTo(near.boat) > CAMP_RANGE - 0.5) return divePier(inFront());
+    if (!near || distanceTo(near.boat) > CAMP_RANGE - 0.5) return divePier(inFront()) ?? (state.hand === "shovel" && !isTribal(state.zone) && !state.buildings.some((one) => one.id === "waterHole" && distanceTo(one) <= CAMP_RANGE) ? digJob("waterHole") : null);
     const next = nextRaftPieces(state, near.boat);
     if (next.length) {
       const { work: effort } = raftCost(next), { name } = raftParts[next[0]!.kind];

@@ -2962,3 +2962,22 @@ test("kontener po sztormie: wchodzi się do środka, a odkręcona ściana znika 
   await page.screenshot({ path: `test-results/kontener-srodek-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
+
+test("łopata w ręce: dołek na wodę, pogłębianie i picie", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action"), land = createLand(7), walker = createWalker(land, scatterField(land, 1)), { x: cx, z: cz } = zoneCenter(1);
+  // Wolna polana z dala od morza, na której nic innego nie woła o uwagę.
+  const spot = Array.from({ length: 1600 }, (_, i) => ({ x: cx + (i % 40) * 5 - 100, z: cz + Math.floor(i / 40) * 5 - 100 })).find((p) => land.shoreAt(p.x, p.z) > 45 && walker.arrival(p).x === p.x && !walker.nearest(p) && walker.storeSpot(p, { x: 0, z: -1 }, 1.4) !== null)!;
+  const inventory: GameState["inventory"] = [{ id: "shovel", quantity: 1 }, { id: "stone", quantity: 13 }];
+  await resume(page, { zone: 1, position: spot, hand: "shovel", inventory, thirst: 40, hunger: 90, stamina: 100 });
+  await expect(action).toContainText("Dołek na wodę");
+  await page.screenshot({ path: `test-results/kopanie-${info.project.name}.png` });
+  await action.click();
+  await expect(action).toContainText("Pogłęb", { timeout: 60_000 });
+  await page.screenshot({ path: `test-results/dolek-${info.project.name}.png` });
+  await action.click();
+  await expect(action).toContainText("Studzienka 2/5", { timeout: 80_000 });
+  await page.screenshot({ path: `test-results/studzienka-${info.project.name}.png` });
+  await action.click();
+  await expect(action).toContainText("Studzienka 1/5", { timeout: 30_000 });
+  expect(errors).toEqual([]);
+});

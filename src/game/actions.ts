@@ -13,7 +13,7 @@ import { safeProblem, takeHeart, takePage } from "./journal";
 import { takeHint, takeKey } from "./locks";
 import { knows } from "./milestones";
 import { DARK, DIVE, HEARTH, JUMP, DRINK_THIRST, LIGHT, PADDLE, WORK, STAMINA } from "./data/balance";
-import { WELL } from "./data/crops";
+import { WELLS } from "./data/crops";
 import { BOTTLED, CUPS, waters } from "./data/liquids";
 import { isTrap, traps } from "./data/traps";
 import { hazards, type HazardKind } from "./data/hazards";
@@ -128,7 +128,7 @@ interface Thing<Kind> { id: number; kind: Kind; zone?: number; /** Gdzie leży. 
 const keyOf = (state: GameState, { zone }: Thing<unknown>) => (state.site !== null || state.dive ? placeKey(state) : zone ?? placeKey(state));
 
 const lacks: Partial<Record<ItemId, Rejection>> = { axe: "needsAxe", knife: "needsKnife", shovel: "needsShovel", pickaxe: "needsPickaxe", wrench: "needsWrench", pliers: "needsPliers", spear: "needsSpear", pot: "needsPot" };
-const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampfire", fireRing: "needsRing", spit: "needsSpit", workshop: "needsWorkshop", loom: "needsLoom", decorticator: "needsDecorticator", tailor: "needsTailor", kiln: "needsKiln", kitchen: "needsKitchen", dryer: "needsDryer", tripod: "needsTripod", oven: "needsOven", composter: "needsComposter", forge: "needsForge", refinery: "needsRefinery" };
+const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampfire", fireRing: "needsRing", spit: "needsSpit", workshop: "needsWorkshop", loom: "needsLoom", decorticator: "needsDecorticator", tailor: "needsTailor", kiln: "needsKiln", kitchen: "needsKitchen", dryer: "needsDryer", tripod: "needsTripod", oven: "needsOven", composter: "needsComposter", forge: "needsForge", refinery: "needsRefinery", waterHole: "needsWaterHole", dugWell: "needsDugWell" };
 
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
@@ -319,7 +319,7 @@ export const placeFor = (state: GameState, spot?: Spot): Place => ({ zone: state
 /** Robi rzecz razem z brakującymi półproduktami. `times` to liczba powtórzeń, tylko dla materiałów. */
 export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times = 1, set?: number, feet?: Feet): TurnResult {
   const plan = planCraft(state, recipeId, times, set);
-  return takeTurn(state, { work: plan.work }, (turn) => {
+  return takeTurn(state, { work: plan.work, effort: recipes[recipeId].dig ? "hard" : "light" }, (turn) => {
     if (!knows(state, recipeId)) return "unknownRecipe";
     const { station, result, count = 1, wear: spare, girders = 0, fire, upgrades } = recipes[recipeId];
     if (result.kind !== "item" && state.sailing !== null) return "atSea";
@@ -346,10 +346,14 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
     turn.state.stores = turn.state.stores.filter((_, index) => !steel.includes(index));
     if (result.kind === "building" && upgrades) {
       // Dobudowuje się do tego, co już stoi, więc ogień może się dalej palić.
-      turn.state.buildings[base]!.id = result.id;
+      const one = turn.state.buildings[base]!;
+      one.id = result.id;
+      // Pogłębiony dołek od razu ma więcej wody, a w studni z wiadrem nikt jej nie liczy.
+      if (result.id === "dugWell") one.water = Math.max(one.water ?? 0, WELLS.dugWell.start);
+      if (result.id === "well") delete one.water;
       turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });
     } else if (result.kind === "building") {
-      turn.state.buildings.push({ id: result.id, ...placeFor(state, spot), ...(fire && { cold: true as const, fuel: HEARTH.start }), ...(result.id === "well" && { water: WELL.start }), ...(isTrap(result.id) && { trap: { left: traps[result.id].uses } }) });
+      turn.state.buildings.push({ id: result.id, ...placeFor(state, spot), ...(fire && { cold: true as const, fuel: HEARTH.start }), ...(result.id === "waterHole" && { water: WELLS.waterHole.start }), ...(isTrap(result.id) && { trap: { left: traps[result.id].uses } }) });
       // Wkopany odcinek znika ze znacznika narysowanego na ziemi.
       if (state.fencePlan && isFence(result.id)) { const at = turn.state.buildings.at(-1)!; turn.state.fencePlan = state.fencePlan.filter((one) => Math.hypot(one.x - at.x, one.z - at.z) > 0.6); }
       turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });

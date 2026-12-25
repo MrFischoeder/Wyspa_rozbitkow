@@ -55,10 +55,10 @@ describe("prąd w obozie", () => {
   });
   it("pompa co rano podlewa grządki ze studni", () => {
     const bed = (): Building => ({ ...nearby("bed"), crop: { kind: "corn", grown: 1, watered: false } });
-    const dawn = (changes: Partial<GameState>) => wait(game({ minute: 355, forecast: "sunny", buildings: [bed(), bed(), { ...nearby("well"), water: 5 }, nearby("pump"), solar(50)], ...changes }), 10).state.buildings;
+    const dawn = (changes: Partial<GameState>) => wait(game({ minute: 355, forecast: "sunny", buildings: [bed(), bed(), { ...nearby("dugWell"), water: 3 }, nearby("pump"), solar(50)], ...changes }), 10).state.buildings;
     const [one, two, well, , panel] = dawn({});
     expect([one!.crop!.watered, two!.crop!.watered]).toEqual([true, true]);
-    expect(well!.water).toBe(5 + 3 - 1);
+    expect(well!.water).toBeCloseTo(3 + 50 / 720 - 1);
     expect(panel!.power).toBeCloseTo(50 - POWER.pump, 0);
     expect(dawn({ buildings: [bed(), { ...nearby("well"), water: 5 }, nearby("pump"), solar(5)] })[0]!.crop!.watered).toBe(false);
     expect(dawn({ buildings: [bed(), nearby("pump"), solar(50)] })[0]!.crop!.watered).toBe(false);

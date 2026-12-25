@@ -1,4 +1,4 @@
-import { WELL } from "./data/crops";
+import { WELLS } from "./data/crops";
 import { items, type ItemId } from "./data/items";
 import { isFence } from "./data/raid";
 import { stores } from "./data/stores";
@@ -36,7 +36,7 @@ export function putReady(state: GameState, ware: Ware, at: Place & { y: number }
   switch (ware.type) {
     case "building": {
       const { id } = ware;
-      return { ...state, buildings: [...state.buildings, { id, ...place, ...(id === "well" && { water: WELL.start }), ...(id === "solar" && { power: 100 }), ...(isTrap(id) && { trap: { left: traps[id].uses } }) }] };
+      return { ...state, buildings: [...state.buildings, { id, ...place, ...((id === "waterHole" || id === "dugWell") && { water: WELLS[id].holds }), ...(id === "solar" && { power: 100 }), ...(isTrap(id) && { trap: { left: traps[id].uses } }) }] };
     }
     case "store": return { ...state, stores: [...state.stores, { kind: ware.id, items: [], ...place }] };
     case "house": { const { plan } = templates[ware.index]!; return { ...state, houses: [...state.houses, { place, plan, built: piecesOf(plan).map(({ id }) => id) }] }; }
