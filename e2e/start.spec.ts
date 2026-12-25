@@ -1165,7 +1165,7 @@ test("skarb w kajucie wraku i butla, gdy kończy się oddech", async ({ page }, 
   await page.locator("#action").click();
   await expect(page.locator("#log")).toContainText("Złote monety", { timeout: 60_000 });
   await carries(page, "gold");
-  await expect(page.locator("#log")).toContainText("Otwierasz butlę", { timeout: 40_000 });
+  await expect(page.locator("#log")).toContainText("Oddychasz z butli", { timeout: 40_000 });
   await expect(page.locator("#breath-text")).toContainText("🧯");
   await expect(page.locator("#health")).toHaveText("❤️ 100");
   expect(errors).toEqual([]);
