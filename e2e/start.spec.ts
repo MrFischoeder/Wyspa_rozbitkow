@@ -590,7 +590,7 @@ test("skrzynię można złapać, przesunąć i puścić", async ({ page }, info)
   for (const id of ["#box-open", "#box-push", "#box-carry"]) await expect(page.locator(id)).toBeInViewport({ ratio: 1 });
   await page.waitForTimeout(300);
   await page.screenshot({ path: `test-results/menu-skrzyni-${info.project.name}.png` });
-  expect((await haul.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expect.poll(async () => (await haul.boundingBox())?.height ?? 0, { timeout: 20_000 }).toBeGreaterThanOrEqual(44);
   await haul.click();
   await expect(page.locator("body")).toHaveAttribute("data-haul", "store:0");
   const from = await position(page), away = async () => { const to = await position(page); return Math.hypot(to[0] - from[0], to[1] - from[1]); };
@@ -611,8 +611,8 @@ test("pełną skrzynię bierze się w ręce, niesie i stawia gdzie indziej", asy
   await resume(page, { position: at, hand: "axe", inventory: [{ id: "axe", quantity: 1 }], stores: [{ kind: "chest", zone: 0, ...placed, turn: 0, items: [{ id: "wood", quantity: 3 }] }] });
   await page.locator("#action").click();
   await expect(lift).toBeVisible();
-  await page.waitForTimeout(300);
-  expect((await lift.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // Przyciski rozwijają się z małych, więc mierzymy je dopiero, gdy urosną.
+  await expect.poll(async () => (await lift.boundingBox())?.height ?? 0, { timeout: 20_000 }).toBeGreaterThanOrEqual(44);
   await page.screenshot({ path: `test-results/przy-skrzyni-${info.project.name}.png` });
   await page.locator("#bag-open").click();
   await expect(page.locator(".grip")).toContainText("Siekiera");
@@ -1178,10 +1178,11 @@ test("nocny atak na kogoś, kto nie śpi", async ({ page }, info) => {
 
 /** Chodzi w miejscu, aż wróg to usłyszy i podejdzie na odległość ciosu. */
 const rouse = async (page: Page) => {
+  // Krótkie naciśnięcie zmieściłoby się na wolnym komputerze między dwiema klatkami i nikt by nic nie usłyszał.
   await expect(async () => {
     // Wróg po ciosie odskakuje, więc liczy się też to, że już goni.
     const roused = async () => /Uderz|Mocny/.test((await page.locator("#action-verb").textContent())!) || /:(alert|chase|lunge|retreat|dead):/.test((await page.locator("body").getAttribute("data-beasts"))!);
-    for (const key of ["KeyW", "KeyS"]) if (!(await roused())) { await page.keyboard.down(key); await page.waitForTimeout(350); await page.keyboard.up(key); }
+    for (const key of ["KeyW", "KeyS"]) if (!(await roused())) { await page.keyboard.down(key); await page.waitForTimeout(700); await page.keyboard.up(key); }
     expect(await roused()).toBe(true);
   }).toPass({ timeout: 60_000, intervals: [100] });
 };
