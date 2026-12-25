@@ -1,3 +1,4 @@
+import { canoePlan } from "../src/game/raftPlan";
 import { describe, expect, it } from "vitest";
 import { couple, joinRafts, partnerOf, walkable, walkDeck } from "../src/game/coupling";
 import type { ItemId } from "../src/game/data/items";
@@ -104,8 +105,10 @@ describe("rzucanie z pokładu", () => {
     expect(back.dropped).toEqual([]);
     expect(back.inventory).toEqual([{ id: "spear", quantity: 1, wear: 1 }]);
   });
-  it("na małej tratwie nie ma jak wziąć zamachu", () => {
-    expect(readyShooter(armed("small"))).toBeNull();
-    expect(rejection(shoot(armed("small")))).toBe("atSea");
+  it("rzuca się z każdej tratwy, tylko w dłubance się siedzi", () => {
+    const small = armed("small"), canoe = { ...small, boats: small.boats.map((boat) => ({ ...boat, plan: canoePlan })) };
+    expect(readyShooter(small)).not.toBeNull();
+    expect(readyShooter(canoe)).toBeNull();
+    expect(rejection(shoot(canoe))).toBe("atSea");
   });
 });

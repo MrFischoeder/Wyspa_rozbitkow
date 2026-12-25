@@ -44,7 +44,7 @@ function throughWater<M extends MeshLambertMaterial>(material: M): M {
 export interface SeaFloorView {
   object: Group;
   /** Rusza zwierzętami i dokłada dno wokół gracza. `below` mówi, że pod wodą jest kamera, `diver`, gdzie jest nurek, a `sky` to kolor nieba: nocą smugi światła gasną. */
-  update(player: Point, time: number, still: boolean, look: { below: boolean; diver: Point3 | null; sky: Color; afloat: boolean }): void;
+  update(player: Point, time: number, still: boolean, look: { below: boolean; diver: Point3 | null; sky: Color; afloat: boolean; /** Kamera: gdzie jest i dokąd patrzy. Rzeczy za jej plecami się nie rysują. */ eye: Point; forward: Point3; half: number }): void;
   /** Rzecz zebrana albo zwierzę, którego już nie ma. */
   remove(id: number): void;
   /** Czego nie ma: numery rzeczy zabranych z danego miejsca. Woła się na początku i gdy coś odrośnie. */
@@ -159,13 +159,21 @@ export function createSeaFloorView(land: Pick<Land, "heightAt" | "shoreAt">, sea
     }
     drawn = { x: Infinity, z: 0 };
   };
-  const fill = (player: Point, wide: boolean) => {
+  let aim: { x: number; z: number; half: number } | null = null;
+  /** W którą stronę patrzy kamera. Gdy patrzy stromo w dół, widać wszystko dookoła. */
+  const aimOf = ({ x, y, z }: Point3, half: number) => (Math.abs(y) > 0.6 ? null : { x: x / Math.hypot(x, z), z: z / Math.hypot(x, z), half });
+  /** Z zapasem na obrót o ćwierć radiana, bo dopiero wtedy siatki wypełnia się od nowa. */
+  const turned = (next: typeof aim) => (next && aim ? next.x * aim.x + next.z * aim.z < Math.cos(0.22) : next !== aim);
+  const fill = (player: Point, wide: boolean, below: boolean, eye: Point) => {
     drawn = { x: player.x, z: player.z };
     for (const { items, mesh, range } of batches.values()) {
       let count = 0;
-      const reach = wide ? range : range * 0.8;
+      // Pod wodą dalej jest już tylko mgła.
+      const reach = below ? Math.min(range, 46) : wide ? range : range * 0.5;
       for (const { item, matrix, tint } of items) {
         if (removed.has(item.id) || Math.hypot(item.x - player.x, item.z - player.z) > reach) continue;
+        const dx = item.x - eye.x, dz = item.z - eye.z, away = Math.hypot(dx, dz);
+        if (aim && away > 9 && (dx * aim.x + dz * aim.z) / away < Math.cos(aim.half + 0.42)) continue;
         mesh.setMatrixAt(count, matrix);
         mesh.setColorAt(count++, tint);
       }
@@ -219,7 +227,7 @@ export function createSeaFloorView(land: Pick<Land, "heightAt" | "shoreAt">, sea
   surface.frustumCulled = false;
   object.add(surface);
   const bright = new Color(palette.sunray), blue = new Color(palette.waterNear), sunray = new Color(palette.sunray);
-  let before = 0;
+  let before = 0, sunk = false;
 
   const fromBelow = (player: Point, time: number, still: boolean, sky: Color) => {
     surface.material.color.copy(sky);
@@ -292,7 +300,7 @@ export function createSeaFloorView(land: Pick<Land, "heightAt" | "shoreAt">, sea
     object,
     setGone(gone) { goneAt = gone; forget(); settle(); },
     remove(id) { removed.add(id); drawn = { x: Infinity, z: 0 }; },
-    update(player, time, still, { below, diver, sky, afloat }) {
+    update(player, time, still, { below, diver, sky, afloat, eye, forward, half }) {
       const dt = Math.min(0.1, Math.max(0, time - before));
       before = time;
       object.visible = land.shoreAt(player.x, player.z) < INLAND;
@@ -305,7 +313,8 @@ export function createSeaFloorView(land: Pick<Land, "heightAt" | "shoreAt">, sea
         if (now.key !== key) { key = now.key; near = now.pieces; sea = seabed.waters(player); forget(); settle(); }
       }
       if (!middle || Math.hypot(player.x - middle.x, player.z - middle.z) > MOVED) lay(player);
-      if (Math.hypot(player.x - drawn.x, player.z - drawn.z) > 3) fill(player, dense);
+      const now = aimOf(forward, half);
+      if (below !== sunk || turned(now) || Math.hypot(player.x - drawn.x, player.z - drawn.z) > 3) { sunk = below; aim = now; fill(player, dense, below, eye); }
       build(player);
       stir(player, time, still);
       breathe(time, dt, diver);

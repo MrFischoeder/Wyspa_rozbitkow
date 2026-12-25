@@ -390,7 +390,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   scene.add(landing);
   let aiming: { item: ItemId; draw: number } | null = null, blaze: Dropped | null = null;
 
-  const camera = new PerspectiveCamera(58, 1, 0.3, 5200);
+  const camera = new PerspectiveCamera(58, 1, 0.3, 5200), gaze = new Vector3();
   /** Ile nieba zasłaniają chmury albo popiół i gwiazdozbiór, na który patrzy gracz. */
   const sight = new Vector3();
   let veil = 0, gazing: ConstellationId | null = null;
@@ -828,7 +828,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       archipelago.object.visible = sky.object.visible = open;
       camp.reveal(open);
       sky.object.visible &&= !below;
-      if (field.place === "land") seaFloor.update(player, now, reducedMotion(), { below, diver: under && !dry ? { x: player.x, y: player.y ?? -1, z: player.z } : null, sky: light.sky, afloat: under !== null || ship !== null || floating }); else seaFloor.object.visible = false;
+      // Spod wody lądu i tak nie widać przez mgłę.
+      if (below && isles.shoreAt(player.x, player.z) < -60) archipelago.object.visible = false;
+      if (field.place === "land") seaFloor.update(player, now, reducedMotion(), { below, diver: under && !dry ? { x: player.x, y: player.y ?? -1, z: player.z } : null, sky: light.sky, afloat: under !== null || ship !== null || floating, eye: camera.position, forward: camera.getWorldDirection(gaze), half: Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) }); else seaFloor.object.visible = false;
       dome.color.copy(below ? domeSea : domeAir);
       for (const { made } of houses) made.mesh.visible = open;
       if (cellar) { cellar.view.object.visible = !below; cellar.view.update(outdoors, !cave, light.sky); }
