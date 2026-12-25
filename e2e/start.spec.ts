@@ -254,7 +254,7 @@ test("noc jest grywalna: zmrok, pochodnia, chodzenie i sen", async ({ page }, in
   await page.keyboard.up("KeyW");
   await page.locator("#sleep").click();
   await expect(page.locator("#bed-text")).toContainText(/Zdrowie \d+ → \d+/);
-  for (const box of await page.locator("#bed button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(44);
+  for (const box of await page.locator("#bed button:not([hidden])").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(44);
   await page.screenshot({ path: `test-results/noc-${info.project.name}.png` });
   await page.locator("#bed-sleep").click();
   await page.waitForTimeout(3000);
