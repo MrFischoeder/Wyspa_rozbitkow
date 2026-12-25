@@ -50,7 +50,7 @@ const planned = { house: "dom chata budynek ściana dach podłoga piętro schody
 export const plain = (text: string) => text.toLowerCase().replaceAll("ł", "l").normalize("NFD").replace(/\p{M}/gu, "");
 const wordsOf = (text: string) => plain(text).match(/[a-z0-9]+/g) ?? [];
 /** Końcówki, którymi słowo może się różnić w odmianie: igła, igły, igłą, igłami. */
-const ENDING = /^([aeiouy][a-z]{0,2}|m|w|ow|k|)$/;
+const ENDING = /^([aeiouy][a-z]{0,2}|m|mi|w|ow|k|)$/;
 
 /** Czy słowo z księgi pasuje do wpisanego. */
 function fits(word: string, asked: string): boolean {
@@ -59,7 +59,7 @@ function fits(word: string, asked: string): boolean {
   let same = 0;
   while (same < word.length && word[same] === asked[same]) same++;
   // Wspólny początek musi być większą częścią słowa, żeby „ściana” nie pasowała do „ścięty”.
-  return same >= 3 && (same * 2 > asked.length || asked.slice(same) === "ami") && ENDING.test(word.slice(same)) && ENDING.test(asked.slice(same));
+  return same >= 3 && same * 2 > asked.length && ENDING.test(word.slice(same)) && ENDING.test(asked.slice(same));
 }
 
 /** Czy słowa różnią się najwyżej jedną literą: brakującą, dodatkową, inną albo zamienioną z sąsiednią. */
