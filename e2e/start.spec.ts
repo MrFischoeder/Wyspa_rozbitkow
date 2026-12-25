@@ -2666,12 +2666,12 @@ test("krzak można połamać na patyki", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
-test("gołą pięścią da się zranić spokojną kapibarę", async ({ page }, info) => {
+test("gołą pięścią da się zranić spokojnego żółwia", async ({ page }, info) => {
   const errors = collectErrors(page), body = page.locator("body");
-  await page.goto("?heks=1&x=95&z=128&kat=0&godzina=11&stwor=capybara&dalej=1.4&spokoj");
+  await page.goto("?heks=1&x=95&z=128&kat=0&godzina=11&stwor=turtle&dalej=1.4&spokoj");
   await expect(body).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
   await expect(body).toHaveAttribute("data-hand", "");
-  // Kapibara chodzi, więc cios pada w tej samej klatce, w której pojawia się przycisk.
+  // Żółw nie jest płochliwy, ale chodzi, więc cios pada w tej samej klatce, w której pojawia się przycisk.
   await page.evaluate(() => {
     const look = () => {
       const action = document.getElementById("action")!, verb = document.getElementById("action-verb")!.textContent!;
@@ -2680,9 +2680,9 @@ test("gołą pięścią da się zranić spokojną kapibarę", async ({ page }, i
     };
     look();
   });
-  // Rana krwawi, a kapibara ucieka. Tuszę sprawdzają testy zasad.
+  // Rana krwawi, a żółw ucieka. Tuszę sprawdzają testy zasad.
   await expect(body).not.toHaveAttribute("data-blood", "0", { timeout: 40_000 });
-  await page.screenshot({ path: `test-results/kapibara-${info.project.name}.png` });
+  await page.screenshot({ path: `test-results/zolw-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
 
