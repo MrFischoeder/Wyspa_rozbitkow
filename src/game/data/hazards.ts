@@ -22,7 +22,7 @@ export const hazards: Record<HazardKind, Hazard> = {
   mine: { name: "stara mina", icon: "💥", message: "Stara mina!", minDamage: 20, maxDamage: 32 },
   vent: { name: "gorąca szczelina", icon: "♨️", message: "Oparzyła cię gorąca para!", minDamage: 8, maxDamage: 15 },
   jellyfish: { name: "meduza", icon: "🪼", message: "Poparzyła cię meduza!", minDamage: 6, maxDamage: 12 },
-  shark: { name: "rekin", icon: "🦈", message: "Ugryzł cię rekin i odpłynął!", minDamage: 18, maxDamage: 28 },
+  shark: { name: "rekin", icon: "🦈", message: "Ugryzł cię rekin i odpłynął!", minDamage: 11, maxDamage: 18 },
   barracuda: { name: "barakuda", icon: "🐟", message: "Barakuda chlasnęła cię zębami!", minDamage: 8, maxDamage: 14 },
   moray: { name: "murena", icon: "🐍", message: "Murena wyskoczyła z kryjówki!", minDamage: 9, maxDamage: 15 },
   treeSnake: { name: "wąż na drzewie", icon: "🐍", message: "Ukąsił cię wąż zwisający z drzewa!", minDamage: 6, maxDamage: 17 },

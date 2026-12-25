@@ -2196,9 +2196,10 @@ function start(): void {
       maul(one.spawn.kind);
     }
     if (herd !== wildlife) return;
-    const circling = seaLife.threatened();
+    const circling = seaLife.threatened(), lurking = seaLife.lurks();
     if (seaLife.update(dt, { player, swimming: state.swimming, ship: voyage, shoreAt: isles.shoreAt, waveAt: (x, z) => waveAt(x, z, waterTime.value) })) maul("reefShark");
-    if (!circling && seaLife.threatened()) hud.say("🦈 Płetwa! Rekin krąży wokół ciebie. Płyń do brzegu.");
+    if (!circling && seaLife.threatened()) hud.say("🦈 Rekin cię wyczuł i podpływa. Wracaj na brzeg albo na tratwę.");
+    if (!lurking && seaLife.lurks()) { const [fin] = seaLife.near(); if (fin) hud.say(`🦈 Na ${directionTo(fin)} pod wodą krąży rekin.`); }
   }
 
   /** Najazd na oczach gracza. Zasady mówią, kiedy kanibale przypływają, a tu widać, co robią. */

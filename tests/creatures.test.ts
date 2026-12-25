@@ -1,3 +1,4 @@
+import { floorAt } from "../src/world/underwater";
 import { describe, expect, it } from "vitest";
 import { shoot } from "../src/game/shooting";
 import type { FieldItem } from "../src/world/fieldItems";
@@ -326,25 +327,45 @@ describe("ruch", () => {
 describe("morze", () => {
   const swim = (changes: Partial<AtSea> = {}): AtSea => ({ player: { x: 0, z: 0 }, swimming: true, ship: null, shoreAt: () => -60, waveAt: () => 0, ...changes });
   const run = (life: ReturnType<typeof createSeaLife>, seconds: number, at: AtSea) => { let bites = 0; for (let t = 0; t < seconds; t += 0.05) if (life.update(0.05, at)) bites++; return bites; };
-  it("rekin najpierw krąży z płetwą nad wodą, a dopiero potem gryzie", () => {
-    const life = createSeaLife(7);
-    expect(run(life, 5 + HUNT.patience - 1, swim())).toBe(0);
-    expect(life.threatened()).toBe(true);
-    expect(life.near()[0]!.y).toBeGreaterThan(-1.2);
-    expect(run(life, 6, swim())).toBe(1);
-    // Potem długo nie wraca.
-    expect(run(life, HUNT.back + 5, swim())).toBe(0);
+  it("rekin przypływa z daleka, krąży coraz bliżej, a dopiero potem gryzie", () => {
+    for (const seed of [1, 7, 42]) {
+      const life = createSeaLife(seed), gap = () => Math.hypot(life.near()[0]!.x, life.near()[0]!.z);
+      expect(run(life, HUNT.soak + 0.5, swim())).toBe(0);
+      // Widać go od razu, ale z daleka, i to tuż pod powierzchnią.
+      expect(life.threatened()).toBe(true);
+      expect(gap()).toBeGreaterThan(38);
+      expect(run(life, HUNT.patience - 1, swim())).toBe(0);
+      expect(life.near()[0]!.y).toBeGreaterThan(-1.2);
+      expect(run(life, 12, swim())).toBe(1);
+      // Potem długo nie wraca.
+      expect(run(life, HUNT.back, swim())).toBe(0);
+    }
   });
-  it("przy brzegu, na tratwie i na lądzie rekina nie ma, a z płycizny odpływa", () => {
-    for (const calm of [swim({ shoreAt: () => -5 }), swim({ swimming: false }), swim({ swimming: false, ship: { heading: 0, speed: 4 } })]) {
-      const life = createSeaLife(7);
-      expect(run(life, 60, calm)).toBe(0);
-      expect(life.near().filter(({ spawn }) => spawn.kind === "reefShark")).toEqual([]);
+  it("przy brzegu i na lądzie nie gryzie, a z płycizny odpływa", () => {
+    for (const calm of [swim({ shoreAt: () => -5 }), swim({ swimming: false }), swim({ swimming: false, ship: { heading: 0, speed: 4 } })]) for (const seed of [1, 7, 42]) {
+      const life = createSeaLife(seed);
+      expect(run(life, 200, calm)).toBe(0);
+      expect(life.threatened()).toBe(false);
     }
     const life = createSeaLife(7);
     run(life, 9, swim());
     expect(run(life, 20, swim({ shoreAt: () => -5 }))).toBe(0);
     expect(life.near()).toEqual([]);
+  });
+  it("czasem kręci się przy pomoście i widać go, zanim ktoś wejdzie do wody", () => {
+    // Brzeg biegnie wzdłuż osi x, a morze jest po stronie dodatnich z.
+    const coast = swim({ swimming: false, shoreAt: (_, z) => -z }), seen = [...Array(12).keys()].filter((seed) => { const life = createSeaLife(seed); for (let t = 0; t < 240; t += 0.1) { life.update(0.1, coast); if (life.lurks()) { expect(life.near()[0]!.z).toBeGreaterThan(6); expect(life.threatened()).toBe(false); return true; } } return false; });
+    expect(seen.length).toBeGreaterThan(5);
+    const inland = createSeaLife(3);
+    run(inland, 200, { ...coast, shoreAt: () => 60 });
+    expect(inland.near()).toEqual([]);
+  });
+  it("dno widziane z góry łączy plażę z głębią", () => {
+    const land = { heightAt: (_: number, z: number) => Math.max(-9, 1 - z * 0.1), shoreAt: (_: number, z: number) => -z };
+    expect(floorAt(land, 0, 0)).toBeCloseTo(0.8);
+    expect(floorAt(land, 0, 30)).toBeCloseTo(-2.2);
+    expect(floorAt(land, 0, 400)).toBe(-20);
+    for (let z = 0; z < 400; z += 2) expect(floorAt(land, 0, z + 2)).toBeLessThanOrEqual(floorAt(land, 0, z));
   });
   it("przy płynącej tratwie pojawiają się delfiny, skaczą i odpływają", () => {
     const life = createSeaLife(7), ship = { heading: 0, speed: 4 }, player = { x: 0, z: 0 };

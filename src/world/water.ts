@@ -21,6 +21,8 @@ export const MURKY = 100;
 /** Bagno: brunatna woda, na której miejscami leży rzęsa (`cover` od 0 do 1). */
 export const murkColor = (color: Color, depth: number, cover: number) => color.copy(murk).lerp(murkDark, Math.min(1, Math.max(0, depth * 1.6))).lerp(weed, cover);
 
+/** Ile zasłania woda widziana z góry: na płyciźnie i na głębi. */
+const CLEAR = { shallow: "0.36", deep: "0.7" };
 /** Falująca woda z pianą przy brzegu. Siatka musi mieć atrybut `depth`. Z daleka wystarczy nieprzezroczysta. */
 export function createWaterMaterial(transparent: boolean): MeshLambertMaterial {
   const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent });
@@ -42,8 +44,12 @@ export function createWaterMaterial(transparent: boolean): MeshLambertMaterial {
       float wave = 0.75 + 0.3 * sin(uTime * 0.55);
       float foam = max(1.0 - smoothstep(edge, edge + 0.05, vDepth), 0.45 * (1.0 - smoothstep(0.03, 0.07, abs(vDepth - wave))));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), foam * 0.85 * (1.0 - vMurk));
-      // Przy brzegu widać dno, głębiej woda jest nieprzejrzysta.
-      ${transparent ? "diffuseColor.a = mix(0.72, 1.0, smoothstep(0.3, 2.2, vDepth)); diffuseColor.a = mix(diffuseColor.a, 0.93, vMurk);" : ""}`,
+      // Patrząc z góry, widać dno i to, co pływa. Pod małym kątem i daleko woda tylko odbija niebo.
+      ${transparent ? `float look = abs(dot(normalize(vViewPosition), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
+      float clear = mix(${CLEAR.shallow}, ${CLEAR.deep}, smoothstep(0.1, 13.0, vDepth));
+      clear = mix(max(clear, 0.9), clear, smoothstep(0.04, 0.34, look));
+      clear = mix(clear, 1.0, smoothstep(50.0, 88.0, length(vViewPosition)));
+      diffuseColor.a = mix(max(clear, foam * 0.9), 0.93, vMurk);` : ""}`,
     );
   };
   return material;

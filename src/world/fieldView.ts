@@ -45,6 +45,7 @@ import { merge, part } from "../models/mesh";
 import { LIGHT } from "../game/data/balance";
 import { palette } from "./palette";
 import type { Voyage } from "./ocean";
+import { createSeaFloorView } from "./seaFloorView";
 import { createDiveMesh, type DiveMesh } from "./diveMesh";
 import { createSky } from "./sky";
 import { LEVEL, type Underwater } from "./underwater";
@@ -273,6 +274,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   let carried: LightSource | null = null, inHand = "", floating = false;
   const archipelago: LandView = createLandView(isles);
   scene.add(archipelago.object);
+  const seaFloor = createSeaFloorView(isles);
+  scene.add(seaFloor.object);
   let deep: DiveMesh | null = null, diving: { boat: Raft | null; gear: DivingGear } = { boat: null, gear: { snorkel: false, tank: false, fins: false } }, tilt = 0, depthBefore = 0;
   const domeAir = new Color(palette.skyLight), domeSea = new Color(palette.seaShallow), waterNear = new Color(palette.waterNear), waterFar = new Color(palette.waterFar);
   /** Miejsce postaci na pokładzie, gdy nie stoi przy sterze, i jej ostatni krok. */
@@ -792,6 +795,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       const outdoors = under ? 0 : cave ? Math.max(0, 1 - Math.max(0, cave.fromDoor(player)) / DAYLIGHT) : 1, open = outdoors > 0;
       archipelago.object.visible = sky.object.visible = open;
       camp.reveal(open);
+      if (open) seaFloor.update(player, now, reducedMotion()); else seaFloor.object.visible = false;
       for (const { made } of houses) made.mesh.visible = open;
       if (cellar) { cellar.view.object.visible = !under; cellar.view.update(outdoors, !cave, light.sky); }
       const sunken = cave?.isFlooded(player) ?? false;

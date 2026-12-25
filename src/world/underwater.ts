@@ -187,6 +187,9 @@ export const cargo: readonly { treasure: NodeKind; loot: readonly NodeKind[]; je
 /** Głębokość na otwartym morzu: od brzegu dno schodzi coraz niżej. `shore` jak w `shoreAt`. */
 export const bedDepth = (shore: number) => Math.min(20, Math.max(5, 4.5 + (-shore - 14) * 0.065));
 
+/** Głębokość morza w tym miejscu, jako ujemna wysokość dna. Przy plaży to zwykły teren, a dalej dno, na które się nurkuje. */
+export const floorAt = (land: Pick<Ground, "heightAt" | "shoreAt">, x: number, z: number): number => { const ground = land.heightAt(x, z), deep = smoothstep(4, 8.5, -ground); return (ground - 0.2) * (1 - deep) - bedDepth(land.shoreAt(x, z)) * deep; };
+
 /** Co leży na kwadracie dna bez opisanego wraku. Co szósty kryje mały wrak, o którym nie mówi żadna boja. */
 function openSea(inner: number, depth: number) {
   const roll = createRng(inner + 7), pick = roll(), floor: FloorKind = pick < 0.34 ? "reef" : pick < 0.6 ? "boulders" : pick < 0.8 ? "forest" : "sand";
