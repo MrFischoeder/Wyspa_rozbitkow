@@ -25,17 +25,17 @@ import { createLava, createPond, createWaterMaterial, MURKY, murkColor, waterCol
 /** Do tylu metrów powstają dokładne kawałki mapy, a znikają trochę dalej, żeby nie migały na granicy. */
 /** Tyle metrów od gracza widać źdźbła dołożone do kępek trawy. */
 const SPRIGS = 34;
-const DETAIL = 150, KEEP = 185;
+const DETAIL = 120, KEEP = 155;
 /** Co ile kratek siatki leżą węzły terenu widzianego z daleka. */
 const COARSE = 5;
 /** Płyty dalsze niż `from` metrów mają teren jeszcze prostszy: węzły co tyle kratek. */
-const ROUGH = { step: 10, from: 380 };
+const ROUGH = { step: 10, from: 320 };
 /** Tyle kawałków ma bok dużej płyty. */
 const TILE = 12;
 /** Z daleka widać co trzecie drzewo, za to większe. */
 const THIN = 3, FULLER = 1.32;
 /** Od tylu metrów drzew na płycie ubywa, a na końcu zostaje ich podana część. Drobnych skał nie widać dalej niż `rocks`. */
-const FADE = { from: 60, to: 640, least: 0.12, rocks: 300 };
+const FADE = { from: 60, to: 560, least: 0.12, rocks: 300 };
 /** Drzewa z płyt dalszych niż tyle metrów są w jednej siatce na gatunek, bo każda siatka to osobny draw call. Ile ich ubywa, zmienia się skokami, żeby nie układać ich od nowa w każdej klatce. */
 const POOLED = 250, STEPS = 12;
 /** Dno głębiej niż tyle metrów i tak zasłania woda. */
