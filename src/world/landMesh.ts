@@ -28,12 +28,14 @@ const SPRIGS = 34;
 const DETAIL = 150, KEEP = 185;
 /** Co ile kratek siatki leżą węzły terenu widzianego z daleka. */
 const COARSE = 5;
+/** Płyty dalsze niż `from` metrów mają teren jeszcze prostszy: węzły co tyle kratek. */
+const ROUGH = { step: 10, from: 380 };
 /** Tyle kawałków ma bok dużej płyty. */
 const TILE = 12;
 /** Z daleka widać co trzecie drzewo, za to większe. */
 const THIN = 3, FULLER = 1.32;
 /** Od tylu metrów drzew na płycie ubywa, a na końcu zostaje ich podana część. Drobnych skał nie widać dalej niż `rocks`. */
-const FADE = { from: 60, to: 800, least: 0.2, rocks: 400 };
+const FADE = { from: 60, to: 640, least: 0.12, rocks: 300 };
 /** Drzewa z płyt dalszych niż tyle metrów są w jednej siatce na gatunek, bo każda siatka to osobny draw call. Ile ich ubywa, zmienia się skokami, żeby nie układać ich od nowa w każdej klatce. */
 const POOLED = 250, STEPS = 12;
 /** Dno głębiej niż tyle metrów i tak zasłania woda. */
@@ -62,7 +64,7 @@ interface Chunk {
   ground: [number, number] | null;
   water: [number, number] | null;
 }
-interface Tile { chunks: Chunk[]; ground: Mesh | null; distant: Map<string, { mesh: InstancedMesh; count: number }>; dirty: boolean; center: Point; /** Dokładne kawałki, które znikną, gdy płyta je zastąpi. */ old: Group[] }
+interface Tile { chunks: Chunk[]; ground: Mesh | null; /** Najprostszy teren płyty, widoczny z bardzo daleka zamiast `ground`. */ rough: Mesh | null; distant: Map<string, { mesh: InstancedMesh; count: number }>; dirty: boolean; center: Point; /** Dokładne kawałki, które znikną, gdy płyta je zastąpi. */ old: Group[] }
 interface Batch { near: InstancedMesh; mid: InstancedMesh | null; middle: number; far: InstancedMesh | null; range: number; close: number }
 
 export interface LandView extends ItemMeshes {
@@ -153,8 +155,8 @@ export function createLandView(land: Land): LandView {
   };
   const [left, right, top, bottom] = [seaCenter.x - archipelago.radius, seaCenter.x + archipelago.radius, seaCenter.z - archipelago.radius, seaCenter.z + archipelago.radius].map((v) => Math.floor(v / (CHUNK * TILE))) as [number, number, number, number];
   for (let tx = left; tx <= right; tx++) for (let tz = top; tz <= bottom; tz++) {
-    const tile: Tile = { chunks: [], ground: null, distant: new Map(), dirty: true, old: [], center: { x: (tx + 0.5) * TILE * CHUNK, z: (tz + 0.5) * TILE * CHUNK } };
-    const soilAt: number[] = [], soilColors: number[] = [];
+    const tile: Tile = { chunks: [], ground: null, rough: null, distant: new Map(), dirty: true, old: [], center: { x: (tx + 0.5) * TILE * CHUNK, z: (tz + 0.5) * TILE * CHUNK } };
+    const soilAt: number[] = [], soilColors: number[] = [], roughAt: number[] = [], roughColors: number[] = [];
     for (let i = 0; i < TILE; i++) for (let j = 0; j < TILE; j++) {
       const cx = tx * TILE + i, cz = tz * TILE + j, x = cx * CHUNK, z = cz * CHUNK;
       const chunk: Chunk = { cx, cz, items: [], close: null, matrices: null, tints: null, boughs: null, boughAt: null, ground: null, water: null };
@@ -168,6 +170,9 @@ export function createLandView(land: Land): LandView {
           // Trochę niżej niż dokładny teren, żeby na styku nie wystawał.
           soilOf(cx, cz, COARSE, (a, b) => heights[(b / COARSE) * row + a / COARSE]! - 0.3, 0, soilAt, soilColors);
           chunk.ground = [start, soilAt.length / 3 - start];
+          // Brzegi płyty mają ściankę w dół, bo sąsiednia płyta może mieć gęstszą siatkę.
+          const edge = i === 0 || j === 0 || i === TILE - 1 || j === TILE - 1;
+          soilOf(cx, cz, ROUGH.step, (a, b) => heights[(b / COARSE) * row + a / COARSE]! - 0.3, edge ? 6 : 0, roughAt, roughColors);
         }
       }
       if (lowest < 0.3) {
@@ -181,7 +186,7 @@ export function createLandView(land: Land): LandView {
       tile.chunks.push(chunk);
       chunks.set(keyOf(cx, cz), chunk);
     }
-    if (soilAt.length) tile.ground = lay(soilAt, soilColors, soil);
+    if (soilAt.length) { tile.ground = lay(soilAt, soilColors, soil); tile.rough = lay(roughAt, roughColors, soil); tile.rough.visible = false; }
     tiles.set(keyOf(tx, tz), tile);
   }
   const farSeas = seas.filter(({ sea }) => sea.length).map(({ sea, seaColors, seaDepths, chunks: afloat }) => ({ mesh: lay(sea, seaColors, open, seaDepths), chunks: afloat }));
@@ -429,7 +434,7 @@ export function createLandView(land: Land): LandView {
           place(item).decompose(mesh.position, mesh.quaternion, mesh.scale);
           mesh.castShadow = mesh.receiveShadow = true;
           object.add(mesh);
-          sights.push({ mesh, reach: item.kind === "village" ? 900 : 1500 });
+          sights.push({ mesh, reach: item.kind === "village" ? 800 : 1200 });
           continue;
         }
         const chunk = chunks.get(keyOf(Math.floor(item.x / CHUNK), Math.floor(item.z / CHUNK)));
@@ -474,9 +479,11 @@ export function createLandView(land: Land): LandView {
       const far: { tile: Tile; share: number; rocks: boolean }[] = [];
       let shape = "";
       for (const [id, tile] of tiles) {
-        const { center, distant } = tile;
+        const { center, distant, ground, rough } = tile, away = Math.max(0, Math.hypot(center.x - player.x, center.z - player.z) - CHUNK * TILE * 0.5);
+        // Tak daleko nie sięga żaden dokładny kawałek, więc wystarczy podmienić całą płytę.
+        if (ground && rough) { rough.visible = away > ROUGH.from; ground.visible = !rough.visible && ground.geometry.drawRange.count > 0; }
         if (!distant.size) continue;
-        const away = Math.max(0, Math.hypot(center.x - player.x, center.z - player.z) - CHUNK * TILE * 0.5), share = 1 - (1 - FADE.least) * smoothstep(FADE.from, FADE.to, away);
+        const share = 1 - (1 - FADE.least) * smoothstep(FADE.from, FADE.to, away);
         if (away > POOLED) {
           for (const { mesh } of distant.values()) mesh.visible = false;
           const dx = center.x - camera.x, dz = center.z - camera.z, depth = Math.hypot(dx, dz), wide = halfAngle + Math.asin(Math.min(1, (CHUNK * TILE * 0.75) / depth));
