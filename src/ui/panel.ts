@@ -73,6 +73,8 @@ export interface PanelActions {
   craft(id: RecipeId, times?: number, set?: number): void;
   /** Otwiera plan domu: nowego albo tego obok. */
   planHouse(): void;
+  /** Rysowanie po ziemi, którędy ma biec palisada. */
+  drawFence(): void;
   planProblem(): Rejection | null;
   /** Dom, przy którym stoi gracz: ile części już stoi. */
   /** Gotowa ściana, przy której stoi gracz, i co można z nią zrobić. */
@@ -308,6 +310,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     shelf.append(make("div", "ends halves", bench, button("rescue", "📻 Ratunek przez radio", () => show("radio"))));
     const category = group;
     if (category === "building") drawHouse(s);
+    if (category === "defence") shelf.append(row("🪵", "Zaznacz palisadę na ziemi", "Narysuj palcem, którędy ma biec mur. Zostanie znacznik ze sznura i palików, a pale wkopiesz, gdy do niego podejdziesz. Nic nie kosztuje.", [], [button("draw-fence", s.fencePlan?.length ? "Zmień" : "Rysuj", actions.drawFence)]));
     for (const id of Object.keys(recipes) as RecipeId[]) if (recipes[id].category === category && knows(s, id)) drawRecipe(s, id);
     // Czego jeszcze nie ma w tej grupie i jaki krok to odkryje.
     const hidden = (Object.keys(recipes) as RecipeId[]).filter((id) => recipes[id].category === category && !knows(s, id));

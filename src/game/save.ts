@@ -22,6 +22,7 @@ import { isGoodRack } from "./rot";
 import { isGoodTrap } from "./trapping";
 import { VILLAGE_ZONE } from "./data/tribe";
 import { captives } from "./data/captives";
+import { RAID } from "./data/raid";
 import { isGoodCrew } from "./crew";
 import { isGoodRaid } from "./raid";
 import { isGoodTribe } from "./tribe";
@@ -404,7 +405,7 @@ function isPlayableState(value: unknown): value is GameState {
     isNumber(value.hunger, 0, MAX_STAT) &&
     isNumber(value.thirst, 0, MAX_STAT) &&
     isNumber(value.stamina, 0, MAX_STAT) &&
-    (value.forecast === undefined || (typeof value.forecast === "string" && Object.hasOwn(weathers, value.forecast))) && (value.seen === undefined || (Array.isArray(value.seen) && value.seen.length <= 40_000 && value.seen.every((one) => isInt(one, 0, 999_999)))) && (value.pins === undefined || (Array.isArray(value.pins) && value.pins.length <= PINS.most && value.pins.every(isPin))) && (value.charted === undefined || typeof value.charted === "boolean") &&
+    (value.forecast === undefined || (typeof value.forecast === "string" && Object.hasOwn(weathers, value.forecast))) && (value.seen === undefined || (Array.isArray(value.seen) && value.seen.length <= 40_000 && value.seen.every((one) => isInt(one, 0, 999_999)))) && (value.pins === undefined || (Array.isArray(value.pins) && value.pins.length <= PINS.most && value.pins.every(isPin))) && (value.fencePlan === undefined || (Array.isArray(value.fencePlan) && value.fencePlan.length <= RAID.plan && value.fencePlan.every((one) => isPosition(one) && isRecord(one) && isNumber(one.turn, -100, 100)))) && (value.charted === undefined || typeof value.charted === "boolean") &&
     typeof value.weather === "string" && Object.hasOwn(weathers, value.weather) && isInt(value.storms, 0) && isInt(value.stormDay, 1) &&
     Array.isArray(discovered) && discovered.length === everyZone.length && discovered.every((d) => typeof d === "boolean") &&
     // Ze starego zapisu można mieć przy sobie więcej, niż pozwalają miejsca.

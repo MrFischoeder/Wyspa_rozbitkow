@@ -2843,3 +2843,28 @@ test("dwie ręce: rzecz z plecaka trafia do właściwej dłoni i zwalnia miejsce
   await expect(panel).toContainText("Plecak 2/");
   expect(errors).toEqual([]);
 });
+
+test("palisada: rysowanie po ziemi zostawia znacznik, a pale wkopuje się przy nim", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action"), box = page.viewportSize()!;
+  await open(page, "&heks=1&x=95&z=128&kat=0&godzina=11&spokoj&mam=axe,wood,twine,hammer");
+  await page.locator("#bag-open").click();
+  await page.locator("#tab-craft").click();
+  await page.locator('[data-key="group-defence"]').click();
+  await page.locator('[data-key="draw-fence"]').click();
+  await expect(page.locator("#fencing")).toBeVisible();
+  expect((await page.locator("#fence-done").boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.waitForTimeout(600);
+  // Tuż przed postacią, która stoi na środku ekranu.
+  await page.mouse.move(box.width * 0.2, box.height * 0.42);
+  await page.mouse.down();
+  for (const x of [0.35, 0.5, 0.65, 0.8]) { await page.mouse.move(box.width * x, box.height * 0.42, { steps: 4 }); await page.waitForTimeout(250); }
+  await page.mouse.up();
+  await expect(page.locator("#fence-text")).toContainText("odcin");
+  await page.screenshot({ path: `test-results/palisada-rysunek-${info.project.name}.png` });
+  await page.locator("#fence-done").click();
+  await expect(page.locator("#log")).toContainText("Znacznik gotowy");
+  await page.keyboard.press("KeyW", { delay: 500 });
+  await expect(action).toContainText("Wkop pale", { timeout: 15_000 });
+  await page.screenshot({ path: `test-results/palisada-znacznik-${info.project.name}.png` });
+  expect(errors).toEqual([]);
+});

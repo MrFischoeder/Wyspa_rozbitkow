@@ -14,6 +14,8 @@ export const isFence = (id: string): id is "palisade" | "gate" | "spikes" => fen
 
 /** Najazdy kanibali. Czas w minutach gry, odległości w metrach. */
 export const RAID = {
+  /** Tyle odcinków muru można zaznaczyć na ziemi naraz. */
+  plan: 80,
   /** Najwcześniejszy dzień i tyle musi być warta baza, żeby ktoś się nią zainteresował. */
   from: 12, worth: 8,
   /** Przerwa między najazdami w dniach. */

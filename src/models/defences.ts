@@ -2,6 +2,7 @@ import { BoxGeometry, type BufferGeometry, ConeGeometry, CylinderGeometry, Spher
 import type { DefenceId } from "../game/data/raid";
 import { palette as c } from "../world/palette";
 import { merge, part } from "./mesh";
+import { endsOf } from "../world/fences";
 
 type P3 = [number, number, number];
 const pole = (at: P3, long: number, thick: number, color: number = c.trunk, rotate: P3 = [0, 0, 0]) => part(new CylinderGeometry(thick, thick * 1.1, long, 6), color, { at, rotate });
@@ -18,12 +19,13 @@ export function createPalisade(broken = false): BufferGeometry {
     beam([0, 0.95, -0.15], [2.4, 0.1, 0.07], c.trunk), beam([0, 0.4, -0.15], [2.4, 0.1, 0.07], c.trunk),
   ]);
 }
-export function createGate(broken = false): BufferGeometry {
+/** Bez skrzydeł (`leaves`) rysuje się bramę na mapie: skrzydła otwierają się osobno (`doorView.ts`). */
+export function createGate(broken = false, leaves = true): BufferGeometry {
   return merge([
     ...[-1.08, 1.08].flatMap((x) => [pole([x, 0.95, 0], 2.5, 0.15, c.trunkDark), tip([x, 2.32, 0], 0.26, 0.15)]), pole([0, 2.08, 0], 2.3, 0.08, c.trunk, [0, 0, Math.PI / 2]),
     // Dwa uchylone skrzydła z desek.
-    ...[-1, 1].flatMap((side) => Array.from({ length: 4 }, (_, i) => { const away = 0.14 + i * 0.24, open = side * (broken && side > 0 ? 0.9 : 0.3); return beam([side * (0.94 - Math.cos(open) * away), 0.72, Math.sin(Math.abs(open)) * away], [0.21, 1.3 - (broken && i === 1 ? 0.5 : 0), 0.06], i % 2 ? c.trunk : c.sail, [0, open, 0]); })),
-    ...[-1, 1].map((side) => beam([side * 0.5, 0.95, 0.19], [0.92, 0.09, 0.05], c.trunkDark, [0, side * (broken && side > 0 ? 0.9 : 0.3), 0])),
+    ...(leaves ? [-1, 1] : []).flatMap((side) => Array.from({ length: 4 }, (_, i) => { const away = 0.14 + i * 0.24, open = side * (broken && side > 0 ? 0.9 : 0.3); return beam([side * (0.94 - Math.cos(open) * away), 0.72, Math.sin(Math.abs(open)) * away], [0.21, 1.3 - (broken && i === 1 ? 0.5 : 0), 0.06], i % 2 ? c.trunk : c.sail, [0, open, 0]); })),
+    ...(leaves ? [-1, 1] : []).map((side) => beam([side * 0.5, 0.95, 0.19], [0.92, 0.09, 0.05], c.trunkDark, [0, side * (broken && side > 0 ? 0.9 : 0.3), 0])),
   ]);
 }
 function spikes(): BufferGeometry {
@@ -68,4 +70,17 @@ export function createCanoe(crewed: boolean): BufferGeometry {
       return [beam([0, 0.42, z], [0.95, 0.05, 0.22], c.trunk), ...(crewed ? [part(new CylinderGeometry(0.2, 0.17, 0.6, 6), c.raider, { at: [0, 0.78, z], rotate: [0.15, 0, 0] }), part(new SphereGeometry(0.17, 7, 5), c.raider, { at: [0, 1.24, z + 0.06] }), beam([0, 1.45, z], [0.03, 0.2, 0.2], c.shirt), pole([side * 0.55, 0.72, z + 0.25], 1.6, 0.025, c.trunk, [0.5, 0, side * 0.75]), beam([side * 1.05, 0.2, z + 0.02], [0.16, 0.45, 0.03], c.trunk, [0.5, 0, side * 0.75])] : [pole([side * 0.2, 0.5, z], 1.5, 0.025, c.trunk, [Math.PI / 2, 0, 0.1])])];
     }),
   ]);
+}
+
+/** Znacznik na ziemi: paliki na końcach odcinków i sznur między nimi. */
+export function fenceMarks(plan: readonly { x: number; z: number; turn: number }[], heightAt: (p: { x: number; z: number }) => number): BufferGeometry {
+  const pegs = new Map<string, { x: number; z: number }>();
+  const ropes = plan.map((one) => {
+    const [a, b] = endsOf(one);
+    for (const p of [a, b]) pegs.set(`${Math.round(p.x * 3)},${Math.round(p.z * 3)}`, p);
+    const from = heightAt(a), to = heightAt(b), long = Math.hypot(a.x - b.x, a.z - b.z, from - to);
+    // Rysa w ziemi, w którą wkopie się pale, a nad nią sznur.
+    return [0.05, 0.42].map((up) => part(new BoxGeometry(long, up < 0.1 ? 0.06 : 0.035, up < 0.1 ? 0.3 : 0.035).rotateZ(Math.atan2(from - to, Math.hypot(a.x - b.x, a.z - b.z))), up < 0.1 ? c.trunkDark : c.sail, { at: [one.x, (from + to) / 2 + up, one.z], rotate: [0, one.turn, 0] }));
+  }).flat();
+  return merge([...ropes, ...[...pegs.values()].map((p) => part(new CylinderGeometry(0.05, 0.035, 0.85, 5), c.trunk, { at: [p.x, heightAt(p) + 0.2, p.z] }))]);
 }

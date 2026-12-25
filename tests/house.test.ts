@@ -294,3 +294,19 @@ describe("chodzenie po domu", () => {
     }
   }, 20_000);
 });
+
+describe("drzwi", () => {
+  it("wpuszczają domownika, a obcego zatrzymują", () => {
+    const { land: field } = worldOf(7), walker = createWalker(field, []), spot = walker.arrival(zoneCenter(0));
+    let house: House | null = null;
+    for (let i = 0; i < 400 && !house; i++) { const p = { x: spot.x + (i % 20) * 6 - 60, z: spot.z + Math.floor(i / 20) * 6 - 60 }; if (!siteProblem(field, hut, { ...p, turn: 0 }, [])) house = finished(hut, { zone: 0, ...p, turn: 0 }); }
+    walker.setHouses([house!]);
+    const [door] = walker.homes()[0]!.leaves, enter = (stranger: boolean) => {
+      let at: Position = { x: door!.middle.x, z: door!.middle.z + 1.6 };
+      for (let i = 0; i < 60; i++) at = walker.step(at, { x: 0, z: -1 }, 0.02, stranger);
+      return walker.homes()[0]!.cellAt(at) >= 0 && at.z < door!.middle.z - 0.3;
+    };
+    expect(walker.homes()[0]!.leaves).toHaveLength(1);
+    expect([enter(false), enter(true)]).toEqual([true, false]);
+  });
+});

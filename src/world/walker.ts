@@ -154,8 +154,8 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
   const isObstacle = (item: FieldItem) => item.radius > 0 && !isEntrance(item);
   const inHouse = (p: Point, pad: number) => homes.some((home) => home.distance(p) < pad);
   /** Wypycha ze ścian i ustala piętro. */
-  const settle = (p: Position): Position => {
-    for (const home of homes) if (home.distance(p) < 2) p = { ...home.push(p, BODY), level: p.level };
+  const settle = (p: Position, stranger = false): Position => {
+    for (const home of homes) if (home.distance(p) < 2) p = { ...home.push(p, BODY, stranger), level: p.level };
     const home = homes.find((one) => one.cellAt(p) >= 0), level = home?.levelAt(p) ?? 0;
     return level ? { x: p.x, z: p.z, level } : { x: p.x, z: p.z };
   };
@@ -236,7 +236,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const waist = field.heightAt(from.x, from.z) + 1;
       if (field.solid(to.x, waist, to.z) && !field.solid(from.x, waist, from.z)) return from;
       if (homes.length === 0) return field.keep(to, BODY);
-      const at = settle(to);
+      const at = settle(to, stranger);
       return at.level ? at : field.keep(at, BODY);
     },
     nearest(from, can) {

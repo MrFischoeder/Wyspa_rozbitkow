@@ -1,7 +1,7 @@
 import { stirFlames } from "../models/flames";
 import type { LockId } from "../game/data/locks";
 import { createHelicopter, createRotor } from "../models/helicopter";
-import { AmbientLight, BufferGeometry, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, Vector3, WebGLRenderer, BufferAttribute, Points, PointsMaterial } from "three";
+import { AmbientLight, BufferGeometry, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, InstancedMesh, Matrix4, Vector3, WebGLRenderer, BufferAttribute, Points, PointsMaterial } from "three";
 import type { LookId } from "../game/data/looks";
 import { loadBody } from "./bodies";
 import { createMateView, type MateLook } from "./mateView";
@@ -13,7 +13,11 @@ import type { ItemId } from "../game/data/items";
 import type { AnimalId } from "../game/data/animals";
 import { worldId } from "./fieldItems";
 import type { Dropped, GameState, HousePlan, Place, Position, Raft, RaftPlan, Store } from "../game/state";
-import { standHouse, wholeHouse, type HouseMesh } from "./houseMesh";
+import { doorColor, standHouse, wholeHouse, type HouseMesh } from "./houseMesh";
+import { createDoorView } from "./doorView";
+import { gateLeaves } from "./fences";
+import { createPalisade } from "../models/defences";
+import { RAID } from "../game/data/raid";
 import { levelGround, type Home } from "./home";
 import { createAnimal } from "../models/animals";
 import { deckHeight, createRaft, helmOf, wholeRaft } from "../models/boats";
@@ -98,6 +102,12 @@ export interface FieldView {
   setCamp(state: GameState, blocks: readonly Block[], ashore: Walker): void;
   /** Przezroczysty podgląd domu na ziemi: zielony, gdy można go tu postawić. Null go chowa. */
   /** Rzecz, którą gracz właśnie pcha: osobna siatka zamiast tej w obozie. Null ją odkłada, a obóz trzeba potem pokazać od nowa. */
+  /** Widok z góry do rysowania po ziemi. `center` to miejsce pod kamerą, a null wraca za plecy postaci. */
+  setAbove(center: Point | null): void;
+  /** Punkt na ziemi pod palcem. Współrzędne w pikselach ekranu. */
+  groundUnder(clientX: number, clientY: number): Point | null;
+  /** Podgląd rysowanej palisady. */
+  setFenceDraft(spots: readonly { x: number; z: number; turn: number; ok: boolean }[]): void;
   setLoad(thing: { store: Store } | { raft: Raft } | null): void;
   /** Ile metrów brakuje postaci do pchanego pojemnika, żeby dotykała go dłońmi (mniej niż zero: stoi za blisko). */
   loadGap(from: Point): number;
@@ -190,6 +200,8 @@ export interface FieldView {
 const DISTANCE = 6.4;
 /** Na morzu kamera jest dalej, żeby było widać całą łódź i skały przed dziobem. */
 const SEA_DISTANCE = 13;
+/** Z tej wysokości patrzy się przy rysowaniu palisady. */
+const ABOVE = 25;
 const EYE = 1.7;
 /** Tak daleko kamera może się cofnąć w głąb ściany we wnętrzu. */
 const WALL_VIEW = 3.6;
@@ -355,7 +367,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   let ownEyes = false, first = false, facing: number | null = null, low = false, rising: number | null = null;
   const eye = new Vector3(), look = new Vector3(), forward = new Vector3();
   const height = (p: Position) => Math.max(walker.footing(p), (field.waterAt?.(p.x, p.z) ?? 0) - 0.7);
-  const houses: { home: Home; made: HouseMesh }[] = [];
+  let above: Point | null = null, draft: InstancedMesh | null = null;
+  const houses: { home: Home; made: HouseMesh }[] = [], doors = createDoorView();
+  scene.add(doors.object);
   const clearHouses = () => { for (const { made } of houses.splice(0)) { scene.remove(made.mesh); made.dispose(); } };
   const ghostMaterial = new MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false });
   let ghost: { plan: HousePlan | RaftPlan; mesh: Mesh; dispose(): void } | null = null, stood = 0;
@@ -542,7 +556,37 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         houses.push({ home, made });
         scene.add(made.mesh);
       }
+      doors.set([...homes.flatMap((home) => home.leaves.map(({ made, ...leaf }) => ({ ...leaf, color: doorColor(made) }))), ...(land ? gateLeaves(state.buildings, (p) => Math.max(0, isles.heightAt(p.x, p.z))) : []).map((leaf) => ({ ...leaf, color: palette.trunk }))]);
       drawn.x = shaded.x = Infinity;
+    },
+    setAbove(center) {
+      if (!center === !above) { if (above && center) Object.assign(above, center); return; }
+      above = center && { x: center.x, z: center.z };
+      camera.near = above ? ABOVE - 5 : first ? 0.12 : 0.3;
+      camera.updateProjectionMatrix();
+      drawn.x = shaded.x = Infinity;
+    },
+    groundUnder(clientX, clientY) {
+      const { left, top, width, height: tall } = renderer.domElement.getBoundingClientRect();
+      camera.updateMatrixWorld();
+      const from = camera.position, way = new Vector3(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / tall) * 2, 0.5).unproject(camera).sub(from).normalize();
+      if (way.y > -0.05) return null;
+      // Najpierw na poziomie gruntu pod środkiem kamery, a potem coraz dokładniej na prawdziwej wysokości.
+      let p = { x: 0, z: 0 }, ground = above ? field.heightAt(above.x, above.z) : 0;
+      for (let i = 0; i < 6; i++) { const t = (ground - from.y) / way.y; p = { x: from.x + way.x * t, z: from.z + way.z * t }; ground = field.heightAt(p.x, p.z); }
+      return p;
+    },
+    setFenceDraft(spots) {
+      if (!spots.length && !draft) return;
+      if (!draft) { draft = new InstancedMesh(createPalisade(), new MeshBasicMaterial({ transparent: true, opacity: 0.75 }), RAID.plan); draft.frustumCulled = false; scene.add(draft); }
+      draft.count = Math.min(RAID.plan, spots.length);
+      draft.visible = draft.count > 0;
+      spots.slice(0, RAID.plan).forEach(({ x, z, turn, ok }, i) => {
+        draft!.setMatrixAt(i, new Matrix4().makeRotationY(turn).setPosition(x, Math.max(0, field.heightAt(x, z)), z));
+        draft!.setColorAt(i, new Color(ok ? palette.planOk : palette.planBad));
+      });
+      draft.instanceMatrix.needsUpdate = true;
+      if (draft.instanceColor) draft.instanceColor.needsUpdate = true;
     },
     setLoad(next) {
       if (!next) {
@@ -724,6 +768,10 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         for (const { home, made } of houses) made.reveal(inside && (home === inside || (inside.house.plan.joints && home.house.plan.joints && home.base === inside.base && home.distance(player) < 12)) && !first ? player : null, yaw);
       }
       stood = y;
+      {
+        const home = !first && houses.find(({ home }) => home.cellAt(player) >= 0 && home.floorAt(player) !== null)?.home;
+        doors.update(dt, under ? null : player, animals.filter(({ spawn, hidden }) => !hidden && (spawn.captive !== undefined || spawn.base)), yaw, home ? (leaf) => home.cellAt(leaf.middle) >= 0 || home.distance(leaf.middle) < 0.2 : null, reducedMotion());
+      }
       // Na głębokiej wodzie postać płynie po powierzchni.
       const cave = field.place === "site" ? field : null, water = field.waterAt?.(player.x, player.z) ?? 0;
       // Na schodach światło dnia słabnie po trochu, a wyspy widać przez drzwi jeszcze kilka metrów w głąb.
@@ -989,6 +1037,12 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
           if (rising >= 1) rising = null;
         }
       } else camera.lookAt(look);
+      if (above) {
+        // Bliska płaszczyzna kamery odcina korony drzew i dachy, więc widać ziemię pod nimi.
+        const ground = Math.max(0, field.heightAt(above.x, above.z));
+        camera.position.set(above.x + Math.sin(yaw) * 3, ground + ABOVE, above.z + Math.cos(yaw) * 3);
+        camera.lookAt(above.x, ground, above.z);
+      }
       sky.object.position.set(eye.x, 0, eye.z);
       loose.object.visible = field.place === "land";
       rain.update(field.place !== "land" || roofed || reducedMotion() ? 0 : air.rain, air.wind, camera.position, now);

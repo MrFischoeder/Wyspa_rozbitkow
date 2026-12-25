@@ -4,7 +4,7 @@ import type { GameState, Place, Position, Store } from "../game/state";
 import { createRaft } from "../models/boats";
 import { stageOf } from "../game/growth";
 import { sourceFor } from "../game/power";
-import { createGate, createPalisade, defenceModels } from "../models/defences";
+import { createGate, createPalisade, defenceModels, fenceMarks } from "../models/defences";
 import { createBulb, createCropRows, createRack, stationModels } from "../models/stations";
 import { isDry } from "../game/rot";
 import { isTrap } from "../game/data/traps";
@@ -134,6 +134,12 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
       buoys.count = floats.length;
       if (!outdoors) return;
       // Wszystkie budowle to jedna siatka, bo rozbudowany obóz ma ich kilkanaście. Osobno są tylko płomienie, bo się ruszają.
+      if (state.fencePlan?.length) {
+        const height = (p: Point) => Math.max(0, field.heightAt(p.x, p.z)), geometry = fenceMarks(state.fencePlan, height), mesh = new Mesh(geometry, material);
+        mesh.castShadow = true;
+        hulls.push(geometry);
+        standing.add(mesh);
+      }
       if (state.buildings.length > 0) {
         const placed = (geometry: BufferGeometry, { x, z, turn }: Place, y = Math.max(0, field.heightAt(x, z))) => geometry.clone().rotateY(turn).translate(x, y, z);
         const geometry = merge(state.buildings.flatMap((building) => {
@@ -146,7 +152,7 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
           }
           // Żarówka świeci tylko w nocy, a widać ją, dopóki lampa ma prąd.
           if (id === "lamp" && sourceFor(state.buildings, building)) bulbs.push(put(bulb, building, field, glow));
-          const look = isSet(building) ? lookOf(building.trap) : null, parts = [placed(building.hurt && (id === "palisade" || id === "gate") ? (rows[`${id}-broken`] ??= (id === "gate" ? createGate : createPalisade)(true)) : look && isTrap(id) ? (rows[`${id}-${look}`] ??= createTrap(id, look)) : id === "rack" && building.hides ? (rows[`rack-${building.hides.count}-${isDry(building)}`] ??= createRack(building.hides.count, isDry(building))) : (shapes[id] ??= buildingModels[id]()), building, id === "pier" ? PIER.deck : id === "cage" && look !== "broken" ? -SUNK : undefined)];
+          const look = isSet(building) ? lookOf(building.trap) : null, parts = [placed(id === "gate" ? (rows[`gate-${!!building.hurt}`] ??= createGate(!!building.hurt, false)) : building.hurt && id === "palisade" ? (rows["palisade-broken"] ??= createPalisade(true)) : look && isTrap(id) ? (rows[`${id}-${look}`] ??= createTrap(id, look)) : id === "rack" && building.hides ? (rows[`rack-${building.hides.count}-${isDry(building)}`] ??= createRack(building.hides.count, isDry(building))) : (shapes[id] ??= buildingModels[id]()), building, id === "pier" ? PIER.deck : id === "cage" && look !== "broken" ? -SUNK : undefined)];
           if (crop) parts.push(placed(rows[`${crop.kind}${stageOf(crop)}`] ??= createCropRows(crop.kind, stageOf(crop)), building));
           return parts;
         })), mesh = new Mesh(geometry, material);

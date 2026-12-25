@@ -61,3 +61,9 @@ export function mendFence(state: GameState, index: number): TurnResult {
     turn.events.push({ type: "fenceMended", id: one.id as "palisade" });
   });
 }
+
+/** Zapisuje znacznik palisady narysowany na ziemi. Pusty go usuwa. */
+export function markFence(state: GameState, spots: readonly { x: number; z: number; turn: number }[]): GameState {
+  const { fencePlan: _, ...rest } = state, plan = spots.slice(0, RAID.plan).map(({ x, z, turn }) => ({ x, z, turn }));
+  return plan.length ? { ...rest, fencePlan: plan } : rest;
+}

@@ -2,6 +2,7 @@ import { isFence } from "../game/data/raid";
 import type { Building, Place } from "../game/state";
 import type { Ground } from "./field";
 import type { Point } from "./hex";
+import type { Leaf } from "./home";
 import type { Block } from "./walker";
 
 // Palisada, bramy i pale: odcinki tej samej długości, które dostawia się koniec do końca. Bez Three.js.
@@ -54,3 +55,39 @@ export function fenceSpot(field: Pick<Ground, "heightAt">, buildings: readonly B
   }
   return null;
 }
+
+/** Skrzydła bram: po dwa, z zawiasami przy słupach. */
+export const gateLeaves = (buildings: readonly Building[], heightAt: (p: Point) => number): Omit<Leaf, "color">[] => buildings.filter(({ id }) => id === "gate").flatMap((one) => [1, -1].map((side) => ({
+  kind: "gate" as const, level: 0, y: heightAt(one), middle: { x: one.x, z: one.z }, turn: one.turn + (side > 0 ? Math.PI : 0),
+  x: one.x + Math.cos(one.turn) * side * 0.96, z: one.z - Math.sin(one.turn) * side * 0.96,
+})));
+
+/** Odcinek między dwoma punktami. */
+const between = (a: Point, b: Point): Spot => ({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, turn: Math.atan2(a.z - b.z, b.x - a.x) });
+/** Zamienia linię narysowaną palcem na odcinki muru koniec do końca. Linia przyciąga się do końca, przy którym się zaczyna, a gdy wraca do początku, mur się domyka. */
+export function traceFence(line: readonly Point[], ends: readonly Point[] = []): Spot[] {
+  if (line.length < 2) return [];
+  const close = (p: Point) => [...ends].filter((o) => Math.hypot(o.x - p.x, o.z - p.z) < 1.3).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+  const first = close(line[0]!) ?? line[0]!, spots: Spot[] = [];
+  let at = first, from = first;
+  for (const to of line.slice(1)) {
+    // Następny koniec leży na linii dokładnie o długość odcinka od poprzedniego.
+    for (;;) {
+      const dx = to.x - from.x, dz = to.z - from.z, fx = from.x - at.x, fz = from.z - at.z, a = dx * dx + dz * dz, b = 2 * (fx * dx + fz * dz), c = fx * fx + fz * fz - SPAN * SPAN, d = b * b - 4 * a * c;
+      const t = a > 1e-9 && d >= 0 ? (-b + Math.sqrt(d)) / (2 * a) : Infinity;
+      if (t < 0 || t > 1) break;
+      const next = { x: from.x + dx * t, z: from.z + dz * t };
+      spots.push(between(at, next));
+      at = from = next;
+    }
+    from = to;
+  }
+  // Szparę do początku albo do innego muru zamyka jeszcze jeden odcinek, który może trochę zachodzić na sąsiada.
+  const goal = [...ends.filter((o) => o !== first), ...(spots.length > 2 ? [first] : [])].map((o) => ({ o, gap: Math.hypot(o.x - at.x, o.z - at.z) })).filter(({ gap }) => gap > 0.35 && gap < SPAN + 0.4).sort((a, b) => a.gap - b.gap)[0];
+  if (goal && spots.length) spots.push(between(at, goal.o));
+  return spots;
+}
+/** Które z narysowanych odcinków da się wkopać. */
+export const fenceFits = (field: Pick<Ground, "heightAt">, spot: Spot, buildings: readonly Building[], obstacles: readonly Block[]) => fits(field, spot, buildings, obstacles);
+/** Końce muru i znacznika, od których można rysować dalej. */
+export const fenceEnds = (buildings: readonly Building[], plan: readonly Spot[]): Point[] => [...freeEnds(buildings).map(({ at }) => at), ...plan.flatMap((one) => endsOf(one).filter((at) => !plan.some((other) => other !== one && endsOf(other).some((end) => same(end, at)))))];

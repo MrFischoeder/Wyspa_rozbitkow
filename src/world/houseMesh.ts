@@ -20,7 +20,7 @@ const LOW = 0.45, THICK = 0.13, HIGH = STOREY - 0.12;
 type Box = (color: number, size: [number, number, number], at: [number, number, number], rotate?: [number, number, number]) => void;
 
 /** Siatka wszystkich gotowych części. `depth` to wysokość fundamentu, a `ground` podaje grunt względem podłogi. */
-export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, depth: number, ground: (p: Position) => number, madeOf: (id: string) => HouseMaterial = () => "wood"): HouseMesh {
+export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, depth: number, ground: (p: Position) => number, madeOf: (id: string) => HouseMaterial = () => "wood", leaves = true): HouseMesh {
   const parts: BufferGeometry[] = [], chunks: Chunk[] = [];
   let total = 0;
   const chunk = (kind: Chunk["kind"], level: Level, draw: (box: Box) => void, edge?: string) => {
@@ -139,9 +139,10 @@ export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, dep
           boards(edge!, y, box, made, [[-frame, -gap, 0, HIGH], [gap, frame, 0, HIGH], [-gap, gap, 2.15, HIGH]]);
           for (const t of [-gap, gap]) put(palette.trunkDark, 0.1, 2.15, 0.2, t, y + 1.07);
           put(palette.trunkDark, DOORWAY + 0.1, 0.1, 0.2, 0, y + 2.15);
-          // Skrzydło jest uchylone do środka.
+          // Skrzydła gotowych domów ruszają się, więc rysuje je `doorView.ts`. Podgląd ma je uchylone do środka.
+          if (!leaves) return;
           const swing = 1.25, leaf = DOORWAY - 0.1, dx = Math.cos(swing) * leaf * 0.5, dz = Math.sin(swing) * leaf * 0.5 * inward;
-          box(made === "wood" || made === "brick" ? palette.door : made === "bamboo" ? palette.bambooDark : palette.thatchDark, [leaf, 2.05, 0.07], across ? [middle.x - gap + 0.05 + dx, y + 1.05, middle.z + dz] : [middle.x + dz, y + 1.05, middle.z - gap + 0.05 + dx], [0, across ? -swing * inward : -Math.PI / 2 + swing * inward, 0]);
+          box(doorColor(made), [leaf, 2.05, 0.07], across ? [middle.x - gap + 0.05 + dx, y + 1.05, middle.z + dz] : [middle.x + dz, y + 1.05, middle.z - gap + 0.05 + dx], [0, across ? -swing * inward : -Math.PI / 2 + swing * inward, 0]);
         }
       }, edge);
       chunk("low", level, (box) => {
@@ -204,11 +205,12 @@ export function createHouseMesh(plan: HousePlan, built: ReadonlySet<string>, dep
   };
 }
 
+export const doorColor = (made: HouseMaterial) => (made === "wood" || made === "brick" ? palette.door : made === "bamboo" ? palette.bambooDark : palette.thatchDark);
 /** Siatka domu stojącego w świecie. */
 export function standHouse(home: Home, heightAt: (x: number, z: number) => number): HouseMesh {
   const { house, base, lowest } = home, { place, plan, built } = house;
   const ground = (p: Position) => { const sin = Math.sin(place.turn), cos = Math.cos(place.turn); return heightAt(place.x + p.x * cos + p.z * sin, place.z - p.x * sin + p.z * cos) - base; };
-  const made = createHouseMesh(plan, new Set(built), base - lowest + 0.4, ground, (id) => madeOfHouse(house, id));
+  const made = createHouseMesh(plan, new Set(built), base - lowest + 0.4, ground, (id) => madeOfHouse(house, id), false);
   made.mesh.position.set(place.x, base, place.z);
   made.mesh.rotation.y = place.turn;
   return { ...made, reveal: (p, yaw) => made.reveal(p && { ...toPlan(place, p), ...(p.level && { level: p.level }) }, yaw - place.turn) };

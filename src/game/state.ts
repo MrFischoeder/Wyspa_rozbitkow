@@ -274,6 +274,8 @@ export interface GameState {
   seen?: number[];
   /** Znaki, które gracz sam postawił na mapie. */
   pins?: Pin[];
+  /** Znacznik palisady narysowany na ziemi: miejsca, w których gracz chce wkopać pale. */
+  fencePlan?: { x: number; z: number; turn: number }[];
   /** Czy gracz zna z radia całą mapę. */
   charted?: boolean;
   /** Numery rzeczy zabranych lub ściętych na mapie, osobno dla każdego heksu i wnętrza, patrz `placeKey`. */

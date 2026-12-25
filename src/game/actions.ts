@@ -5,6 +5,7 @@ import { cure, fallIll } from "./ailments";
 import { layDown, handOver, type Feet } from "./shooting";
 import { granaryOf } from "./crew";
 import { isTribal } from "./data/tribe";
+import { isFence } from "./data/raid";
 import { isHeavy } from "./armour";
 import { safeProblem, takeHeart, takePage } from "./journal";
 import { takeHint, takeKey } from "./locks";
@@ -346,6 +347,8 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
       turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });
     } else if (result.kind === "building") {
       turn.state.buildings.push({ id: result.id, ...placeFor(state, spot), ...(fire && { cold: true as const, fuel: HEARTH.start }), ...(result.id === "well" && { water: WELL.start }), ...(isTrap(result.id) && { trap: { left: traps[result.id].uses } }) });
+      // Wkopany odcinek znika ze znacznika narysowanego na ziemi.
+      if (state.fencePlan && isFence(result.id)) { const at = turn.state.buildings.at(-1)!; turn.state.fencePlan = state.fencePlan.filter((one) => Math.hypot(one.x - at.x, one.z - at.z) > 0.6); }
       turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });
     } else if (result.kind === "store") {
       if (result.id === "granary" && granaryOf(state)) return "oneGranary";

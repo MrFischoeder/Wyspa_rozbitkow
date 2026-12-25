@@ -6,7 +6,7 @@ import { fallen, raiderId } from "../src/game/raid";
 import type { Building, GameState, Position } from "../src/game/state";
 import { wake, type Animal } from "../src/world/creatures";
 import { createCrew } from "../src/world/crew";
-import { awayFrom, endsOf, fenceBlocks, fenceSpot, freeEnds, SPAN } from "../src/world/fences";
+import { awayFrom, endsOf, fenceBlocks, fenceEnds, fenceSpot, freeEnds, SPAN, traceFence } from "../src/world/fences";
 import { createLand } from "../src/world/field";
 import { scatterField } from "../src/world/fieldItems";
 import { canoes, createRaiders, landingFor } from "../src/world/raiders";
@@ -133,6 +133,17 @@ describe("łodzie i mur", () => {
     }
     expect(freeEnds(walls).length).toBeLessThanOrEqual(2);
     for (const one of walls) expect(Math.hypot(endsOf(one)[0].x - endsOf(one)[1].x, endsOf(one)[0].z - endsOf(one)[1].z)).toBeCloseTo(SPAN);
+  });
+  it("z linii narysowanej na ziemi powstają odcinki koniec do końca, a koło się domyka", () => {
+    const line = Array.from({ length: 61 }, (_, i) => ({ x: Math.sin((i / 60) * Math.PI * 2) * 8, z: Math.cos((i / 60) * Math.PI * 2) * 8 })), spots = traceFence(line);
+    expect(spots.length).toBeGreaterThan(18);
+    spots.slice(1).forEach((one, i) => expect(Math.min(...endsOf(one).flatMap((a) => endsOf(spots[i]!).map((b) => Math.hypot(a.x - b.x, a.z - b.z))))).toBeLessThan(0.5));
+    // Kto idzie dookoła, ten nigdzie nie znajdzie szpary szerszej niż postać.
+    for (const p of line) expect(Math.min(...spots.map((one) => awayFrom(one, p)))).toBeLessThan(0.45);
+    expect(traceFence([{ x: 0, z: 0 }, { x: 1, z: 0 }])).toEqual([]);
+    // Nowa linia zaczyna się dokładnie tam, gdzie kończy się poprzednia.
+    const [first] = traceFence([{ x: 0, z: 0 }, { x: 2.5, z: 0 }]), [next] = traceFence([{ x: 2.9, z: 0.6 }, { x: 2.9, z: 6 }], fenceEnds([], [first!]));
+    expect(Math.min(...endsOf(next!).map((p) => Math.hypot(p.x - SPAN, p.z)))).toBeLessThan(0.01);
   });
   it("brama przepuszcza swoich, a zatrzymuje obcych, palisada zatrzymuje wszystkich", () => {
     const walker = createWalker(land, []), start = walker.arrival({ x: center.x + 66, z: center.z - 30 });

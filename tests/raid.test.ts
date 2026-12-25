@@ -3,12 +3,12 @@ import { CLOCK } from "../src/game/data/balance";
 import { captives, runaways } from "../src/game/data/captives";
 import { creatures } from "../src/game/data/creatures";
 import { fences, RAID, raiderKind, toughness } from "../src/game/data/raid";
-import { batter, catchRunaway, endRaid, joinRaid, mendFence, pillage, wing } from "../src/game/defence";
+import { batter, catchRunaway, endRaid, joinRaid, markFence, mendFence, pillage, wing } from "../src/game/defence";
 import { hitCreature } from "../src/game/fight";
 import { baseHeart, baseWorth, fallen, isRouted, isWarned, raiderId, raidSize } from "../src/game/raid";
 import { loadGame, saveGame } from "../src/game/save";
 import type { GameState, Raid, Store } from "../src/game/state";
-import { wait } from "../src/game/actions";
+import { craft, wait } from "../src/game/actions";
 import { game, memoryStore, seeds } from "./helpers";
 
 const box = (kind: Store["kind"], x: number, items: [string, number][]): Store => ({ kind, zone: 1, x, z: 0, turn: 0, items: items.map(([id, quantity]) => ({ id: id as "fish", quantity })) });
@@ -74,6 +74,16 @@ describe("walka o bazę", () => {
     expect(count(lost.state)).toBe(12 - RAID.grabs);
   });
   it("ciężkiego drewna nie wynoszą", () => { expect(types(pillage(base({ raid: raid() }), 1))).toContain("actionRejected"); });
+  it("znacznik palisady jest w zapisie, a wkopany odcinek z niego znika", () => {
+    const spots = [{ x: 0, z: 0, turn: 0 }, { x: 2.4, z: 0, turn: 0 }], store = memoryStore();
+    const state = markFence(game({ inventory: [{ id: "axe", quantity: 1 }, { id: "hammer", quantity: 1 }, { id: "wood", quantity: 4 }, { id: "twine", quantity: 4 }] }), spots);
+    saveGame(store, state);
+    expect(loadGame(store)!.fencePlan).toEqual(spots);
+    const built = craft(state, "palisade", { x: 2.4, z: 0, turn: 0 });
+    expect(built.state.buildings.map(({ id }) => id)).toEqual(["palisade"]);
+    expect(built.state.fencePlan).toEqual([spots[0]]);
+    expect(markFence(state, [])).not.toHaveProperty("fencePlan");
+  });
   it("palisada wytrzymuje kilka uderzeń i da się ją naprawić", () => {
     let state = base({ raid: raid(), buildings: [thing("palisade", 0, 1)], inventory: [{ id: "wood", quantity: 2 }] });
     for (let i = 1; i < toughness.palisade!.hits; i++) state = batter(state, 0).state;

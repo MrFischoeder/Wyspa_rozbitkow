@@ -72,8 +72,8 @@ body:has(#bed:not([hidden])) :is(#stick, #action, #aim, #haul, #lift, #stroll, #
 #end h2, #rules h2, #bed h2 { font-size: 1.9rem; line-height: 1.1; }
 #end p { margin: 8px 0 18px; line-height: 1.45; }
 /* Deski: wszystko, co się naciska kciukiem. */
-#again, #rules button, #bed button, #fish, #dodge, #aim, #haul, #lift, #stroll, #split, #kindle, #placing button, :is(#angling-stop, #stove-stop) { background: var(--plank) center / 100% 100%; color: var(--cream); text-shadow: var(--hang); font-size: 1.15rem; }
-:is(#again, #rules button, #bed button, #fish, #dodge, #aim, #haul, #lift, #stroll, #split, #kindle, #placing button, :is(#angling-stop, #stove-stop), .do):active { filter: brightness(1.12); transform: translateY(1px); }
+#again, #rules button, #bed button, #fish, #dodge, #aim, #haul, #lift, #stroll, #split, #kindle, #placing button, #fencing button, :is(#angling-stop, #stove-stop) { background: var(--plank) center / 100% 100%; color: var(--cream); text-shadow: var(--hang); font-size: 1.15rem; }
+:is(#again, #rules button, #bed button, #fish, #dodge, #aim, #haul, #lift, #stroll, #split, #kindle, #placing button, #fencing button, :is(#angling-stop, #stove-stop), .do):active { filter: brightness(1.12); transform: translateY(1px); }
 #again { min-height: 54px; padding: 0 28px; }
 
 #rules, #looks { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: radial-gradient(rgb(20 9 2 / 0.6), rgb(20 9 2 / 0.25)); text-align: center; }
@@ -340,6 +340,13 @@ body.diving #messages { top: calc(var(--top) + 298px); left: 20px; right: 150px;
 #placing { position: fixed; right: calc(env(safe-area-inset-right) + 22px); bottom: calc(var(--bottom) + 172px); width: 112px; display: grid; gap: 8px; }
 #placing button { min-height: 50px; }
 body.placing :is(#sleep, #bag-open) { display: none; }
+/* Rysowanie palisady po ziemi: palec należy wtedy do rysunku, a nie do kamery i chodzenia. */
+#fencing { position: fixed; inset: auto 0 0; padding: 0 12px calc(var(--bottom) + 14px); display: grid; gap: 8px; pointer-events: none; text-align: center; }
+#fencing[hidden] { display: none; }
+#fencing p { margin: 0 auto; max-width: 34em; color: var(--cream); text-shadow: var(--hang); font-size: 1.15rem; }
+#fencing div { display: flex; gap: 8px; justify-content: center; }
+#fencing button { flex: 1 1 0; max-width: 170px; min-height: 52px; pointer-events: auto; }
+body.fencing :is(#sleep, #bag-open, #map-open, #action, #stick, #own-eyes, #sneak, #run, #lift, #haul, #aim, #kindle, #split, #stroll, #messages) { display: none; }
 
 /* Łowienie: naprężenie żyłki albo cień ryby na górnym pasku, a na dolnym droga ryby do brzegu. */
 #fish, #dodge { position: fixed; right: calc(env(safe-area-inset-right) + 22px); bottom: calc(var(--bottom) + 172px); min-width: 112px; min-height: 50px; padding: 0 16px; }

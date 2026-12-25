@@ -1,5 +1,5 @@
 import { aligned, beside, overlaps } from "../game/joining";
-import { cellCenter, cellUnder, edgeEnds, edgeKind, edgeOf, fromPlan, LEVELS, neighbour, riseId, ROOM, STOREY, toPlan, wallsOf, type Level } from "../game/plan";
+import { cellCenter, cellUnder, edgeEnds, edgeKind, edgeOf, edgeParts, fromPlan, LEVELS, madeOf, neighbour, riseId, ROOM, STOREY, toPlan, wallsOf, type HouseMaterial, type Level } from "../game/plan";
 import type { House, HousePlan, Place, Position, Rise } from "../game/state";
 import type { Ground } from "./field";
 import type { Point } from "./hex";
@@ -17,6 +17,9 @@ export const THRESHOLD = 1.8;
 type Spot = Omit<Place, "zone">;
 type Segment = readonly [Point, Point];
 
+/** Skrzydło drzwi albo bramy: gdzie ma zawias, w którą stronę biegnie, gdy jest zamknięte, i gdzie jest środek przejścia. */
+export interface Leaf extends Point { kind: "house" | "gate"; y: number; turn: number; level: number; middle: Point; color: number }
+
 export interface Home {
   house: House;
   /** Wysokość podłogi parteru. */
@@ -30,8 +33,10 @@ export interface Home {
   floorAt(p: Position): number | null;
   /** Poziom, na którym jest gracz po dojściu do punktu. */
   levelAt(p: Position): Level;
-  /** Wypycha postać ze ścian. */
-  push(p: Position, body: number): Point;
+  /** Gotowe drzwi. */
+  leaves: (Omit<Leaf, "color"> & { made: HouseMaterial })[];
+  /** Wypycha postać ze ścian. Obcych zatrzymują też zamknięte drzwi. */
+  push(p: Position, body: number, stranger?: boolean): Point;
   /** Odległość od najbliższego pola, 0 w środku. */
   distance(p: Point): number;
 }
@@ -91,13 +96,15 @@ export function createHome(field: Ground, house: House, houses: readonly House[]
     return Math.min(1, Math.max(0, along / ROOM + 0.5));
   };
 
-  const segments: Segment[][] = LEVELS.map(() => []);
+  /** Drzwi zamykają się za domownikami, więc obcy trafiają tu na ścianę. */
+  const segments: Segment[][] = LEVELS.map(() => []), shut: Segment[][] = LEVELS.map(() => []);
   const block = (level: Level, edge: string) => { segments[level]!.push(edgeEnds(edge)); };
   for (const level of LEVELS) for (const { edge, kind } of wallsOf(plan, level)) {
     if (!built.has(`${kind}${level}:${edge}`)) continue;
     if (kind !== "door") { block(level, edge); continue; }
     const [a, b] = edgeEnds(edge), share = (1 - DOORWAY / ROOM) / 2, at = (t: number) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
     segments[level]!.push([a, at(share)], [at(1 - share), b]);
+    shut[level]!.push([at(share), at(1 - share)]);
   }
   // Z piętra nie da się spaść: krawędź bez podłogi po drugiej stronie zatrzymuje, nawet zanim stanie tam ściana.
   for (const level of LEVELS) if (level > 0) for (const cell of plan.rooms[level]) if (floored(level, cell)) for (let way = 0; way < 4; way++) {
@@ -148,11 +155,16 @@ export function createHome(field: Ground, house: House, houses: readonly House[]
       const level = levelAt(p);
       return level > 0 || floored(0, cell) ? base + level * STOREY : null;
     },
-    push(p, body) {
+    leaves: LEVELS.flatMap((level) => wallsOf(plan, level).flatMap(({ edge, kind }) => {
+    if (kind !== "door" || !built.has(`door${level}:${edge}`)) return [];
+    const [a, b] = edgeEnds(edge), { across } = edgeParts(edge), middle = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, back = DOORWAY / 2 - 0.05;
+    return [{ kind: "house" as const, made: madeOf(house, `door${level}:${edge}`), level, y: base + level * STOREY, middle: fromPlan(place, middle), turn: place.turn - (across ? 0 : Math.PI / 2), ...fromPlan(place, across ? { x: middle.x - back, z: middle.z } : { x: middle.x, z: middle.z - back }) }];
+  })),
+    push(p, body, stranger = false) {
       // Obok domu liczy się poziom, na którym postać stoi w sąsiednim.
       const local = toPlan(place, p), gap = body + WALL, level = cellOf(p) < 0 ? p.level ?? 0 : levelAt(p);
       // Drugi przebieg domyka narożniki, w których jedna ściana wpycha w drugą.
-      for (let pass = 0; pass < 2; pass++) for (const [a, b] of segments[level]!) {
+      for (let pass = 0; pass < 2; pass++) for (const [a, b] of stranger ? [...segments[level]!, ...shut[level]!] : segments[level]!) {
         const dx = b.x - a.x, dz = b.z - a.z, t = Math.min(1, Math.max(0, ((local.x - a.x) * dx + (local.z - a.z) * dz) / (dx * dx + dz * dz)));
         const nx = local.x - a.x - dx * t, nz = local.z - a.z - dz * t, d = Math.hypot(nx, nz);
         if (d >= gap || d === 0) continue;
