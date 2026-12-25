@@ -10,7 +10,7 @@ import { loadGame, SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import type { GameState, InventorySlot } from "../src/game/state";
 import { dismantleStore, putAway, putMaterials, sip, takeOut } from "../src/game/storage";
 import { bagUsed, countItem, fullness, packed, containersNearby, waterRoom, type ContainerRef } from "../src/game/turn";
-import { piles } from "../src/ui/piles";
+import { atSpring, pileName, piles } from "../src/ui/piles";
 import { eventsOf, game, memoryStore, nearby, rejection, seeds, tools } from "./helpers";
 
 const slot = (id: ItemId, quantity = 1): InventorySlot => ({ id, quantity });
@@ -148,4 +148,13 @@ describe("woda zawsze stoi w naczyniu", () => {
     expect([bagUsed(full), bagUsed({ ...full, hand: "bottle" }), packed({ ...full, hand: "bottle" })]).toEqual([1, 0, []]);
     expect(piles([slot("water", 2)])).toMatchObject([{ id: "water", count: 2, wet: false }]);
   });
+});
+
+it("pełny plecak nie przeszkadza nabrać wody do pustych kokosów", () => {
+  const loot = (["wood", "stone", "stick", "fiber", "leaf", "scrap", "clay", "shell"] as const).map((id) => ({ id, quantity: 1000 })), state = game({ zone: 1, inventory: [{ id: "coconutCup", quantity: 3 }, ...loot] });
+  expect(atSpring(state)).toEqual({ verb: "Nabierz", detail: "Słodka woda do naczyń: 3" });
+  const after = drink(state).state, full = piles(after.inventory).find(({ id }) => id === "coconutCup")!;
+  expect(countItem(after, "rawWater")).toBe(3);
+  expect(pileName(full)).toBe("Kokos: woda surowa");
+  expect(atSpring(after).verb).toBe("Pij");
 });
