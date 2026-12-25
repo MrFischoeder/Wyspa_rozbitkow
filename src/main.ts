@@ -18,7 +18,7 @@ import { daysLeft, isRipe } from "./game/growth";
 import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, jump, leaveSite, paddle, drawWater, stepOn, wait, walk } from "./game/actions";
 import { ARMS, BERTH, HANDS, HEARTH, POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE, DIVE, ERUPTION, JUMP, LIGHT, PLACING, RUN, SEA, SLEEP, TIRED_SPEED, WORK, TOW } from "./game/data/balance";
 import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
-import { stores, type StoreKind } from "./game/data/stores";
+import { isPack, stores, type StoreKind } from "./game/data/stores";
 import { insideKey, siteAt, sites } from "./game/data/sites";
 import { everyZone, islands, placeIslands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
 import { isDiveSpot, openSeaAt, wreckAt, wreckKey } from "./game/data/wrecks";
@@ -66,6 +66,7 @@ import { assign, assignBed, invite as hire, sendAway } from "./game/hiring";
 import { isAtBase } from "./game/crew";
 import { createCrew } from "./world/crew";
 import { canoes, createRaiders, landingFor, type Landing } from "./world/raiders";
+import { putOnPack, takeOffPack } from "./game/packs";
 import { canFoldNow, foldUp, foldWork, setUp } from "./game/moving";
 import { cellUnder, corridorsSeen } from "./world/caveMap";
 import { awayFrom, fenceBlocks, fenceEnds, fenceFits, fenceSpot, freeEnds, traceFence } from "./world/fences";
@@ -1126,7 +1127,7 @@ function start(): void {
   const loadNear = (): Load | null => {
     if (state.site !== null || state.sailing !== null || state.swimming || state.dive || player.level) return null;
     const reach = [
-      // Skrzynie pcha się z ich własnego menu.
+      // Skrzyń się nie pcha, tylko nosi. Pchanie zostaje dla tego, czego nie da się podnieść.
       ...state.stores.map((one, index) => ({ load: { kind: "store" as const, index }, away: one.level || stores[one.kind].slots > 0 ? Infinity : distanceTo(one) - stores[one.kind].size })),
       ...state.boats.map((one, index) => ({ load: { kind: "raft" as const, index }, away: one.built.length ? Math.min(...deckSpots(one.plan, one).map(distanceTo)) - DECK / 2 : Infinity })),
     ].filter(({ away }) => away < 1.5).sort((a, b) => a.away - b.away)[0];
@@ -1164,7 +1165,7 @@ function start(): void {
     panel.open("bag", undefined, true, { kind: "store", index });
   }
 
-  // Menu skrzyni: trzy ikony wokół dużego przycisku, pod tym samym kciukiem. Tak samo dla skrzyni, której nikt jeszcze nie otwierał.
+  // Menu skrzyni: dwie ikony wokół dużego przycisku, pod tym samym kciukiem. Tak samo dla skrzyni, której nikt jeszcze nie otwierał.
   type Faced = { kind: StoreKind; name: string; detail: string; key: string; place: Place & { y: number }; index: number; found: Target | null };
   let faced: Faced | null = null, picked = "";
   const boxMenu = element("box-menu");
@@ -1173,24 +1174,21 @@ function start(): void {
     return { kind: store.kind, name, detail: box ? `${name} ${fullness(box).join("/")}` : name, key: `store${index}`, place: { ...store, y: Math.max(0, mainland.walker.footing(store)) }, index, found: null };
   };
   const foundBox = (item: Target): Faced => { const node = gatherNodes[item.kind as NodeKind]; return { kind: node.box!, name: node.name, detail: node.name, key: `item${item.id}`, place: { x: item.x, z: item.z, y: item.y, turn: item.turn, zone: state.zone }, index: -1, found: item }; };
-  const canPush = (box: Faced) => !player.level && (box.found !== null || weightOf(state, { kind: "store", index: box.index }) !== null);
   const isBoxNode = (kind: Target["kind"]) => state.site === null && !state.dive && kind in gatherNodes && gatherNodes[kind as NodeKind].box !== undefined;
   function chooseBox(on: boolean): void {
     picked = on && faced ? faced.key : "";
     boxMenu.hidden = !picked;
     document.body.classList.toggle("choosing", picked !== "");
     if (!picked) return;
-    element("box-push").hidden = !canPush(faced!);
-    element("box-carry").hidden = !canLift(faced!.kind);
   }
   /** Dotknięcie dużego przycisku przy skrzyni. Gdy da się ją tylko otworzyć, otwiera się od razu. */
   function tapBox(): void {
     if (!faced) return;
     if (picked) return chooseBox(false);
-    if (!canPush(faced) && !canLift(faced.kind)) return void useBox("open");
+    if (!canLift(faced.kind)) return void useBox("open");
     chooseBox(true);
   }
-  async function useBox(what: "open" | "push" | "carry"): Promise<void> {
+  async function useBox(what: "open" | "carry"): Promise<void> {
     const box = faced;
     chooseBox(false);
     if (!box || busy || resting() || hauled) return;
@@ -1202,10 +1200,9 @@ function start(): void {
     // Podważona skrzynia ma już nowy numer. Bez tego szybkie dotknięcie otworzyłoby menu starej i zaraz by je zamknęło.
     faced = facedBox(index);
     if (what === "open") openBox(index);
-    else if (what === "carry") lift(index);
-    else grab({ kind: "store", index });
+    else lift(index);
   }
-  for (const what of ["open", "push", "carry"] as const) element(`box-${what}`).addEventListener("click", (e) => { (e.currentTarget as HTMLElement).blur(); void useBox(what); });
+  for (const what of ["open", "carry"] as const) element(`box-${what}`).addEventListener("click", (e) => { (e.currentTarget as HTMLElement).blur(); void useBox(what); });
   /** Najbliższy pojemnik, który da się wziąć w ręce, także na piętrze domu. */
   const boxNear = (): number => {
     if (state.site !== null || state.sailing !== null || state.swimming || state.dive || state.carrying) return -1;
@@ -1818,6 +1815,28 @@ function start(): void {
     dismantleStore: (index) => { panel.close(); void build("Rozbierasz pojemnik", WORK.takeApart, () => dismantleStore(state, index)); },
     hold: (id, side, apart) => { if (busy) return; if (id && inArms) return hud.say("Masz pełne ręce. Najpierw postaw to, co niesiesz."); apply(hold(state, id, side, apart)); },
     inArms: () => (inArms && hauled ? state.stores[hauled.index] ?? null : null),
+    packOff: (id, carry) => {
+      if (busy) return;
+      if (hauled) return hud.say("Masz pełne ręce. Najpierw postaw to, co niesiesz.");
+      const full = carry ? handsBusy() : null;
+      if (full) return hud.say(full);
+      const spot = mainland.walker.storeSpot(player, inFront(), stores[id as StoreKind].size) ?? { x: player.x, z: player.z };
+      if (!apply(takeOffPack(state, { ...spot, turn: Math.atan2(player.x - spot.x, player.z - spot.z), ...(player.level && { level: player.level }) }, id))) return;
+      showCamp();
+      if (carry) lift(state.stores.length - 1);
+    },
+    packOn: (index) => {
+      if (busy) return;
+      // Plecak z rąk idzie na plecy, a ten z pleców do rąk.
+      const carried = inArms !== null && hauled?.index === index;
+      const done = putOnPack(state, index);
+      if (problemOf(done)) return void apply(done);
+      if (hauled) grab(null);
+      apply(done);
+      showCamp();
+      if (carried && isPack(state.stores.at(-1)?.kind ?? "chest") && done.events.some((event) => event.type === "packOn" && event.swapped)) lift(state.stores.length - 1);
+    },
+    armsIndex: () => (inArms && hauled ? hauled.index : -1),
     boxNear: () => (hauled ? null : state.stores[boxNear()] ?? null),
     lift: () => lift(boxNear()),
     peek: (index) => { const store = state.stores[index]; if (store && lids.open(store, performance.now())) showCamp(); },

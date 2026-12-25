@@ -601,18 +601,20 @@ const setSail = async (page: Page, shot?: () => Promise<unknown>, start?: Locato
   }).toPass({ timeout: 90_000, intervals: [100] });
   await action.click();
 };
-test("skrzynię można złapać, przesunąć i puścić", async ({ page }, info) => {
-  const errors = collectErrors(page), haul = page.locator("#box-push"), { x, z } = toLand(9), at = { x: slipway.x + x, z: slipway.z + z };
+test("skrzyni się nie pcha, a łóżko można złapać, przesunąć i puścić", async ({ page }, info) => {
+  const errors = collectErrors(page), haul = page.locator("#haul"), { x, z } = toLand(9), at = { x: slipway.x + x, z: slipway.z + z };
   // Po wczytaniu gracz patrzy pod kątem 200 stopni.
   const way = (200 * Math.PI) / 180 + Math.PI;
   await resume(page, { position: at, stores: [{ kind: "chest", zone: 0, x: at.x + Math.sin(way) * 1.3, z: at.z + Math.cos(way) * 1.3, turn: 0, items: [{ id: "wood", quantity: 3 }] }] });
-  // Jeden duży przycisk, a pod tym samym kciukiem trzy ikony.
+  // Jeden duży przycisk, a pod tym samym kciukiem dwie ikony.
   await expect(page.locator("#action")).toContainText("Skrzynia 1/16");
   await expect(page.locator("#haul")).toBeHidden();
   await page.locator("#action").click();
-  for (const id of ["#box-open", "#box-push", "#box-carry"]) await expect(page.locator(id)).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#box-push")).toHaveCount(0);
+  for (const id of ["#box-open", "#box-carry"]) await expect(page.locator(id)).toBeInViewport({ ratio: 1 });
   await page.waitForTimeout(300);
   await page.screenshot({ path: `test-results/menu-skrzyni-${info.project.name}.png` });
+  await resume(page, { position: at, stores: [{ kind: "bunk", zone: 0, x: at.x + Math.sin(way) * 1.5, z: at.z + Math.cos(way) * 1.5, turn: 0, items: [] }] });
   await expect.poll(async () => (await haul.boundingBox())?.height ?? 0, { timeout: 20_000 }).toBeGreaterThanOrEqual(44);
   await haul.click();
   await expect(page.locator("body")).toHaveAttribute("data-haul", "store:0");
@@ -621,11 +623,11 @@ test("skrzynię można złapać, przesunąć i puścić", async ({ page }, info)
     for (const key of ["KeyW", "KeyS", "KeyA"]) if ((await away()) < 1) { await page.keyboard.down(key); await page.waitForTimeout(1500); await page.keyboard.up(key); }
     expect(await away()).toBeGreaterThan(1);
   }).toPass({ timeout: 40_000 });
-  await page.screenshot({ path: `test-results/pchanie-skrzyni-${info.project.name}.png` });
-  // Skrzynia jest dalej tuż przy graczu, z zawartością.
+  await page.screenshot({ path: `test-results/pchanie-lozka-${info.project.name}.png` });
+  // Łóżko jest dalej tuż przy graczu.
   await page.locator("#action").click();
   await expect(page.locator("body")).toHaveAttribute("data-haul", "");
-  await expect(page.locator("#action")).toContainText("Skrzynia 1/16");
+  await expect(haul).toBeVisible();
   expect(errors).toEqual([]);
 });
 test("pełną skrzynię bierze się w ręce, niesie i stawia gdzie indziej", async ({ page }, info) => {
@@ -1768,8 +1770,8 @@ test("wrak na lądzie widać z daleka, a łupy obok niego da się zabrać", asyn
   await page.screenshot({ path: `test-results/wrak-${info.project.name}.png` });
   const bag = await page.locator("body").getAttribute("data-bag");
   await page.locator("#action").click();
-  // Także skrzynię, której nikt jeszcze nie otwierał, da się od razu przenieść albo popchnąć.
-  for (const id of ["#box-push", "#box-carry"]) await expect(page.locator(id)).toBeVisible();
+  // Także skrzynię, której nikt jeszcze nie otwierał, da się od razu przenieść.
+  for (const id of ["#box-open", "#box-carry"]) await expect(page.locator(id)).toBeVisible();
   await page.locator("#box-open").click();
   // Otwiera się okno skrzyni, a gracz sam wybiera, co z niej wziąć.
   await expect(page.locator("#panel-body")).toContainText("Skrzynia ładunkowa", { timeout: 45_000 });
@@ -2723,6 +2725,38 @@ test("plan podziemi rysuje się w drodze, prowadzi do wyjścia i otwiera się z 
   await key("cave-back").click();
   await key("cave-0").click();
   await expect(plan).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("plecaki: zdejmowanie z rzeczami, drugi w rękach i zamiana", async ({ page }, info) => {
+  page.setDefaultTimeout(15_000);
+  const errors = collectErrors(page), key = (name: string) => page.locator(`#panel [data-key="${name}"]`), stores = () => page.evaluate((k) => (JSON.parse(localStorage.getItem(k)!).state as GameState).stores.map(({ kind, items }) => `${kind}:${items.map(({ id }) => id).join("+")}`), SAVE_KEY);
+  await resume(page, { inventory: [{ id: "hidePack", quantity: 1 }, { id: "compass", quantity: 1 }, { id: "stone", quantity: 5 }, { id: "stick", quantity: 3 }], hand: null, buildings: [], stores: [] });
+  await page.locator("#bag-open").click();
+  await expect(page.locator("#panel")).toContainText("Plecak 3/38");
+  await page.screenshot({ path: `test-results/plecak-na-plecach-${info.project.name}.png` });
+  await key("pack-off").click();
+  await expect(page.locator("#panel")).toContainText("Plecak 1/24");
+  await expect.poll(stores).toEqual(["hidePack:stone+stick"]);
+  await page.locator("#panel-close").click();
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `test-results/plecak-lezy-${info.project.name}.png` });
+  // Drugi plecak na plecach, a pierwszy, pełny, w rękach.
+  await resume(page, { inventory: [{ id: "backpack", quantity: 1 }, { id: "hidePack", quantity: 1 }, { id: "stone", quantity: 5 }], hand: null, buildings: [], stores: [] });
+  await page.locator("#bag-open").click();
+  await key("pack-arms").click();
+  await expect(page.locator("body")).toHaveAttribute("data-arms", "0");
+  await expect.poll(stores).toEqual(["hidePack:stone"]);
+  await page.keyboard.down("KeyS");
+  await page.waitForTimeout(1200);
+  await page.keyboard.up("KeyS");
+  await page.screenshot({ path: `test-results/dwa-plecaki-${info.project.name}.png` });
+  // Zamiana: plecak z rąk idzie na plecy, a ten z pleców do rąk.
+  await page.locator("#bag-open").click();
+  await key("pack-on").first().click();
+  await expect.poll(stores).toEqual(["backpack:"]);
+  await expect(page.locator("body")).toHaveAttribute("data-arms", "0");
+  await carries(page, "stone", 5);
   expect(errors).toEqual([]);
 });
 

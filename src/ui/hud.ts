@@ -253,6 +253,8 @@ export function describe(event: GameEvent): string | null {
     case "buildingMoved": return `${buildings[event.buildingId].icon} Stoi w nowym miejscu: ${buildings[event.buildingId].name}`;
     case "buildingBuilt": return `${buildings[event.buildingId].icon} Gotowe: ${buildings[event.buildingId].name}`;
     case "storeBuilt": return `${stores[event.kind].icon} Gotowe: ${stores[event.kind].name}. Podejdź i dotknij „Otwórz”.`;
+    case "packOff": return `🎒 Na ziemi leży ${stores[event.kind].name.toLowerCase()}, razem z zawartością. Nie zniknie.`;
+    case "packOn": return `🎒 Na plecach: ${stores[event.kind].name.toLowerCase()}.${event.swapped ? " Poprzedni leży obok." : ""}`;
     case "storeTaken": return `Rozebrane: ${stores[event.kind].name}.${event.returned.length ? ` Wraca: ${event.returned.map(({ id, quantity }) => `${items[id].icon} ${quantity}`).join(" ")}` : ""}`;
     case "itemsMoved": return null;
     case "housePlanned": return "📐 Dom wytyczony. Stań przy nim i buduj.";

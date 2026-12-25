@@ -1,4 +1,5 @@
 import { BoxGeometry, type BufferGeometry, CylinderGeometry, TorusGeometry } from "three";
+import { createLaidPack, createSack } from "./packs";
 import type { StoreKind } from "../game/data/stores";
 import { palette as c } from "../world/palette";
 import { createFirstAidBox } from "./armour";
@@ -118,7 +119,8 @@ export function createWoodshed(): BufferGeometry {
 }
 
 export const storeModels: Record<StoreKind, () => BufferGeometry> = { basket: createBasket, chest: () => createStoreChest(), strongChest: () => createStrongChest(), bunk: createBunk, cot: createCot, girder: createGirder, cellar: createCellar, bundle: createBundle, woodBarrel: createWoodBarrel, metalBarrel: createMetalBarrel, granary: createGranary, woodshed: createWoodshed,
-  oldChest: () => createChest(), suitcase: () => createSuitcase(), shipBox: () => createShipBox(), crate: () => createCrate(), strongbox: () => createStrongbox(), toolbox: () => createToolbox(), firstAidBox: createFirstAidBox };
+  oldChest: () => createChest(), suitcase: () => createSuitcase(), shipBox: () => createShipBox(), crate: () => createCrate(), strongbox: () => createStrongbox(), toolbox: () => createToolbox(), firstAidBox: createFirstAidBox,
+  sack: createSack, palmBasket: () => createLaidPack("palmBasket"), backpack: () => createLaidPack("backpack"), bigSack: () => createLaidPack("bigSack"), hidePack: () => createLaidPack("hidePack") };
 /** Pojemniki z wiekiem, otwarte i zamknięte. Zamknięte to te same modele co w `storeModels`. */
 export const openModels: Partial<Record<StoreKind, () => BufferGeometry>> = { chest: () => createStoreChest(true), strongChest: () => createStrongChest(true), oldChest: () => createChest(true), suitcase: () => createSuitcase(true), shipBox: () => createShipBox(true), crate: () => createCrate(true),
   strongbox: () => createStrongbox(true), toolbox: () => createToolbox(true) };

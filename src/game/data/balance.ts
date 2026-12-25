@@ -14,6 +14,8 @@ export const START = {
     { id: "stick", quantity: 3 },
     // Kompas ma w kieszeni każdy rozbitek, także następny po śmierci poprzednika.
     { id: "compass", quantity: 1 },
+    // Największy plecak dostaje każdy rozbitek, nowy i kolejny (życzenie właściciela).
+    { id: "hidePack", quantity: 1 },
   ] satisfies { id: ItemId; quantity: number }[],
 };
 

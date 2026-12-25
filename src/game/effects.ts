@@ -127,6 +127,9 @@ export type GameEvent =
   | { type: "buildingBuilt"; buildingId: BuildingId; zone: number }
   | { type: "buildingFolded" | "buildingMoved"; buildingId: BuildingId }
   | { type: "storeBuilt"; kind: StoreKind }
+  /** Plecak zdjęty razem z zawartością albo założony, czasem w zamian za poprzedni. */
+  | { type: "packOff"; kind: StoreKind }
+  | { type: "packOn"; kind: StoreKind; swapped: boolean }
   | { type: "storeTaken"; kind: StoreKind; returned: { id: ItemId; quantity: number }[] }
   | { type: "itemsMoved"; into: "store" | "bag"; moved: { id: ItemId; quantity: number }[] }
   | { type: "housePlanned" }

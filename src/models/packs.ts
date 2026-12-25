@@ -40,6 +40,13 @@ export const packs = {
     ...straps(front, palette.hideDark),
   ],
 };
+/** Plecak zdjęty z pleców: ten sam kształt, tylko stoi na ziemi, klapą do gracza. */
+export function createLaidPack(id: Exclude<keyof typeof packs, "sack">): BufferGeometry {
+  const geometry = merge(packs[id](-0.2)).rotateX(-0.12).rotateY(Math.PI);
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox!;
+  return geometry.translate(-(min.x + max.x) / 2, -min.y, -(min.z + max.z) / 2);
+}
 /** Worek leżący na plaży. */
 export function createSack(): BufferGeometry {
   return merge([

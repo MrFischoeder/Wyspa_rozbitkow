@@ -72,7 +72,7 @@ const BURST = 1.2, SLACK = 1.12, STRAY = 0.9;
 /** Opóźnienie sieci sprawia, że gracz jest już trochę dalej, niż widzi serwer. */
 const REACH_SLACK = 0.8;
 /** Jedyne, co rozbitek ma od początku przy sobie. */
-const pocket = (): GameState["inventory"] => [{ id: "compass", quantity: 1 }];
+const pocket = (): GameState["inventory"] => [{ id: "compass", quantity: 1 }, { id: "hidePack", quantity: 1 }];
 /** Co tyle sekund zasady liczą upływ czasu. */
 const BEAT = 1;
 
