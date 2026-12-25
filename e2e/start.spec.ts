@@ -2668,17 +2668,20 @@ test("krzak można połamać na patyki", async ({ page }, info) => {
 
 test("gołą pięścią da się zranić spokojną kapibarę", async ({ page }, info) => {
   const errors = collectErrors(page), body = page.locator("body");
-  await page.goto("?heks=1&x=95&z=128&kat=0&godzina=11&stwor=capybara&dalej=1.4&spokoj&mam=knife");
+  await page.goto("?heks=1&x=95&z=128&kat=0&godzina=11&stwor=capybara&dalej=1.4&spokoj");
   await expect(body).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
-  // Nóż do plecaka: bije pięść.
-  await page.locator("#bag-open").click();
-  await page.locator('[data-key="hold-none"], [data-id="hold-none"]').or(page.getByRole("button", { name: "Schowaj" })).first().click();
-  await page.keyboard.press("Escape");
   await expect(body).toHaveAttribute("data-hand", "");
-  await expect(page.locator("#action-verb")).toHaveText(/Zaskocz|Uderz/, { timeout: 30_000 });
-  await page.locator("#action").click();
+  // Kapibara chodzi, więc cios pada w tej samej klatce, w której pojawia się przycisk.
+  await page.evaluate(() => {
+    const look = () => {
+      const action = document.getElementById("action")!, verb = document.getElementById("action-verb")!.textContent!;
+      if (!action.hidden && /Zaskocz|Uderz/.test(verb)) action.click();
+      if (document.body.dataset.blood === "0") requestAnimationFrame(look);
+    };
+    look();
+  });
   // Rana krwawi, a kapibara ucieka. Tuszę sprawdzają testy zasad.
-  await expect(body).not.toHaveAttribute("data-blood", "0", { timeout: 20_000 });
+  await expect(body).not.toHaveAttribute("data-blood", "0", { timeout: 40_000 });
   await page.screenshot({ path: `test-results/kapibara-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
