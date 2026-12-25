@@ -199,6 +199,7 @@ export interface FieldView {
 }
 
 const DISTANCE = 6.4;
+const BEFORE_SHELTER = 2.6;
 /** Na morzu kamera jest dalej, żeby było widać całą łódź i skały przed dziobem. */
 const SEA_DISTANCE = 13;
 /** Z tej wysokości patrzy się przy rysowaniu palisady. */
@@ -991,7 +992,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       // We wnętrzu może wjechać w ścianę, bo ściany z tyłu są przezroczyste. Bez tego postać zasłaniałaby cały ekran.
       const blocked = (d: number) => walker.insideRock(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d) || houses.some(({ home }) => home.cellAt(player) < 0 && home.solid(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d)), inside = field.place === "site";
       const farthest = ship && !aboard ? SEA_DISTANCE + ship.size * 0.7 : aiming ? AIM.distance : DISTANCE;
-      let free = inside || under ? 0.6 : 1.6;
+      // Szałas liczy się jak skała, więc kamera zaczyna dopiero przed jego wylotem.
+      let free = inside || under ? 0.6 : asleep && berth?.along ? BEFORE_SHELTER : 1.6;
       // Pień tuż przed kamerą zasłoniłby cały ekran, więc kamera staje przed nim. Pień przy samej postaci nie przeszkadza.
       const behindTrunk = (d: number) => !cave && d > farthest * 0.4 && walker.insideTrunk(look.x + eye.x * d, look.z + eye.z * d);
       while (free < farthest && !blocked(free + 0.3) && !behindTrunk(free + 0.3)) free += 0.3;
@@ -1218,8 +1220,11 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       if (berth) {
         // Głową na poduszce. Na łóżko patrzy się z boku, a do schronienia przez otwarty wylot.
         castaway.group.rotation.y = berth.along ? berth.turn - Math.PI / 2 : berth.turn;
-        yaw = berth.along ? berth.turn + 0.35 : berth.turn - 0.35;
-        pitch = berth.along ? 0.24 : 0.5;
+        const { x, z, turn, along } = berth, angle = pitch = along ? 0.24 : 0.5, low = (berth.level ? stood : walker.footing({ x, z })) + 0.5;
+        // Kamera staje po tej stronie, po której nie zasłoni jej drzewo ani skała.
+        const clear = (way: number) => { for (let d = along ? BEFORE_SHELTER : 1.2; d < DISTANCE + 0.4; d += 0.3) { const px = x + Math.sin(way) * d * Math.cos(angle), pz = z + Math.cos(way) * d * Math.cos(angle); if (walker.insideTrunk(px, pz) || walker.insideRock(px, low + Math.sin(angle) * d, pz)) return false; } return true; };
+        const ways = (along ? [0.35, -0.35, Math.PI + 0.35, Math.PI - 0.35] : [-0.35, 0.35, 0.8, -0.8, Math.PI]).map((off) => turn + off);
+        yaw = ways.find(clear) ?? ways[0]!;
       } else if (on && !ship) castaway.group.rotation.y = yaw + 0.35;
       blob.visible = !on;
       if (!on) { castaway.dryOff(); castaway.pose(null); }
