@@ -147,7 +147,7 @@ export interface Panel {
   isOpen(): boolean;
   /** Z podaną zakładką albo tą, która była ostatnio. */
   /** `move` otwiera plecak od razu z przekładaniem do pojemnika obok. */
-  open(tab?: Tab, category?: Recipe["category"], move?: boolean): void;
+  open(tab?: Tab, category?: Recipe["category"], move?: boolean, into?: ContainerRef): void;
   /** Co mówi osoba, z którą gracz rozmawia. */
   speak(words: { name: string; role: string; line: string; captive?: number }): void;
   close(): void;
@@ -712,7 +712,8 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   return {
     isOpen: () => !root.hidden,
     speak(next) { words = next; },
-    open(next, category, move = false) {
+    open(next, category, move = false, into) {
+      if (into) { chosen = refKey(into); upper = "bag"; }
       if (next === "bag") { shifting = move; taken = null; body.scrollTop = 0; }
       if (category) group = category;
       if (next && next !== tab) { tab = next; body.scrollTop = 0; }

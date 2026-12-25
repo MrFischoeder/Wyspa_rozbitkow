@@ -84,7 +84,7 @@ describe("kuchnia i zapasy", () => {
     expect(food("smokedFish")).toBeGreaterThan(food("cookedFish"));
     expect(food("stew") * 2).toBeGreaterThan(food("cookedFish") + food("coconut"));
     expect(food("fruitSalad") * 2).toBeGreaterThan(food("banana") + food("mango") + food("pineapple"));
-    const { state } = wait(game({ minute: 355, inventory: [slot("banana"), slot("stew"), slot("driedFruit"), slot("smokedFish"), slot("compote")] }), 10);
+    const { state } = wait(game({ minute: 355, inventory: [{ ...slot("banana"), old: 1 }, { ...slot("stew"), old: 1 }, slot("driedFruit"), slot("smokedFish"), slot("compote")] }), 10);
     expect(state.inventory.map(({ id }) => id)).toEqual(["driedFruit", "smokedFish", "compote"]);
   });
   it.each([1, 7])("banany i mango rosną tam, gdzie jest bujnie, a ananasy wszędzie (seed %i)", (seed) => {

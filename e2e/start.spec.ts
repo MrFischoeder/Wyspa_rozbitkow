@@ -1668,9 +1668,15 @@ test("wrak na lądzie widać z daleka, a łupy obok niego da się zabrać", asyn
   await expect.poll(said, { timeout: 40_000 }).toContain("coś leży: wrak kutra");
   await expect(page.locator("#action")).toContainText("Skrzynia ładunkowa");
   await page.screenshot({ path: `test-results/wrak-${info.project.name}.png` });
-  const before = await page.locator("body").getAttribute("data-bag");
+  const bag = await page.locator("body").getAttribute("data-bag");
   await page.locator("#action").click();
-  await expect(page.locator("body")).not.toHaveAttribute("data-bag", before!, { timeout: 45_000 });
+  // Otwiera się okno skrzyni, a gracz sam wybiera, co z niej wziąć.
+  await expect(page.locator("#panel-body")).toContainText("Skrzynia ładunkowa", { timeout: 45_000 });
+  await expect(page.locator("body")).toHaveAttribute("data-bag", bag!);
+  await page.screenshot({ path: `test-results/otwarta-skrzynia-${info.project.name}.png` });
+  await page.locator('#panel-body [data-key^="out-"]').first().click();
+  await expect(page.locator("body")).not.toHaveAttribute("data-bag", bag!);
+  await page.locator("#panel-close").click();
   // Skrzynia zostaje: da się ją wziąć w ręce i odnieść.
   await expect(page.locator("#lift")).toBeVisible();
   await page.locator("#lift").click();

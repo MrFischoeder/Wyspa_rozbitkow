@@ -5,6 +5,7 @@ import { CLOCK, LIGHT, SLEEP } from "../src/game/data/balance";
 import { gatherNodes } from "../src/game/data/nodes";
 import { weathers } from "../src/game/data/weather";
 import { doze, nightRisk, sleepMinutes, sleepsPastDawn, wakesUp, canDoze } from "../src/game/night";
+import { pickUp } from "../src/game/shooting";
 import type { GameState } from "../src/game/state";
 import { newGame } from "../src/game/state";
 import { hasLight } from "../src/game/turn";

@@ -12,7 +12,7 @@ import { eventsOf, game, memoryStore, rejection } from "./helpers";
 
 const slot = (id: ItemId, quantity = 1) => ({ id, quantity });
 const kitchen = [{ id: "kitchen" as const, zone: 0, x: 0, z: 0, turn: 0 }], fire = [{ ...kitchen[0]!, id: "fireRing" as const }], here = { x: 1, z: 0 };
-const camp = (inventory: { id: ItemId; quantity: number }[], buildings: typeof kitchen | typeof fire = kitchen) => game({ position: here, inventory, buildings });
+const camp = (inventory: { id: ItemId; quantity: number; old?: number }[], buildings: typeof kitchen | typeof fire = kitchen) => game({ position: here, inventory, buildings });
 
 /** Kilka minut przed świtem i zaraz po nim. */
 const dawn = (state: GameState) => { const after = wait({ ...state, minute: 355 }, 10).state; expect(after.day).toBe(state.day + 1); return after; };
@@ -73,13 +73,13 @@ describe("zapasy", () => {
     expect(countItem(craft(state, "salt").state, "salt")).toBe(3);
     expect(rejection(craft(inland, "salt"))).toBe("needsSeaWater");
   });
-  it("solone, słoiki i dżem przetrwają noc, a zupa nie", () => {
+  it("solone, słoiki i dżem przetrwają noc, a wczorajsza zupa nie", () => {
     for (const id of ["saltedFish", "saltedMeat", "jam", "pickles", "pottedMeal"] as const) expect(items[id].spoils, id).toBeUndefined();
-    const state = camp([slot("soup"), slot("jam"), slot("saltedFish")]), after = dawn(state);
+    const state = camp([{ ...slot("soup"), old: 1 }, slot("jam"), slot("saltedFish")]), after = dawn(state);
     expect([countItem(after, "soup"), countItem(after, "jam"), countItem(after, "saltedFish")]).toEqual([0, 1, 1]);
   });
   it("w piwniczce psuje się tylko część jedzenia", () => {
-    const box = (kind: Store["kind"], x: number): Store => ({ kind, zone: 0, x, z: 3, turn: 0, items: Array.from({ length: 10 }, () => slot("fish", 6)) });
+    const box = (kind: Store["kind"], x: number): Store => ({ kind, zone: 0, x, z: 3, turn: 0, items: Array.from({ length: 10 }, () => ({ ...slot("fish", 6), old: 6 })) });
     const after = dawn(game({ stores: [box("cellar", 0), box("strongChest", 2)] })), left = after.stores.map((one) => countItem({ ...after, inventory: one.items }, "fish"));
     expect(left[1]).toBe(0);
     expect(left[0]).toBeGreaterThan(30);

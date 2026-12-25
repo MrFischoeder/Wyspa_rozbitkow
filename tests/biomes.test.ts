@@ -2,6 +2,9 @@ import { expect, it } from "vitest";
 import { biomes, zones, type BiomeId } from "../src/game/data/zones";
 import { gather } from "../src/game/actions";
 import { hazards } from "../src/game/data/hazards";
+import { DRINKERS } from "../src/game/data/creatures";
+import { spawnLand } from "../src/world/creatures";
+import { packItems, STRAND, unpackItems } from "../src/world/fieldItems";
 import { VOLCANO } from "../src/world/field";
 import { WALK_SPEED } from "../src/world/walker";
 import { game } from "./helpers";
@@ -47,4 +50,29 @@ it("obsydian i ruda wymagają kilofa, a gorąca szczelina parzy", () => {
   expect(state.dropped.filter(({ itemId }) => itemId === "obsidian").length).toBeGreaterThan(0);
   expect(hazards.vent.maxDamage).toBeLessThan(20);
   expect(itemsOf(zone).filter((o) => o.kind === "vent").length).toBeGreaterThan(12);
+});
+it("rodzaj każdej rzeczy przechodzi z procesu w tle bez strat", () => {
+  for (const zone of zones.keys()) expect(unpackItems(zone, packItems(itemsOf(zone))).map(({ kind }) => kind)).toEqual(itemsOf(zone).map(({ kind }) => kind));
+});
+it("na bagnach rosną pałki i lilie, a przy wodopojach w głębi czyhają drapieżniki", () => {
+  const swamp = zoneOf("swamp"), count = (kind: string) => itemsOf(swamp).filter((o) => o.kind === kind).length;
+  expect(count("bulrush")).toBeGreaterThan(250);
+  expect(count("lilyPads")).toBeGreaterThan(80);
+  expect(spawnLand(land, swamp).filter(({ kind }) => kind === "crocodile").length).toBeGreaterThan(4);
+  for (const [zone, { biome }] of zones.entries()) {
+    const { pond, wrecked } = land.fields[zone]!;
+    if (!pond || wrecked) continue;
+    const near = spawnLand(land, zone).filter(({ kind, x, z }) => DRINKERS[biome].includes(kind) || kind === "wildBoar" ? Math.hypot(x - pond.x, z - pond.z) < 60 : false);
+    expect(near.length, `heks ${zone}`).toBeGreaterThan(0);
+  }
+});
+it("na przetrwanie wystarcza pas przy plaży, a materiały na bazę są w głębi", () => {
+  for (const seed of [1, 7]) for (const zone of [0, 2, 5]) {
+    const one = worldOf(seed), all = one.itemsOf(zone), near = (kinds: string[]) => all.filter((o) => kinds.includes(o.kind) && one.land.shoreAt(o.x, o.z) < STRAND.wide).length, share = (kinds: string[]) => near(kinds) / all.filter((o) => kinds.includes(o.kind)).length;
+    expect(near(["stickPile"]), `patyki ${seed}/${zone}`).toBeGreaterThanOrEqual(12);
+    expect(near(["fiberPlant"]), `włókno ${seed}/${zone}`).toBeGreaterThanOrEqual(8);
+    expect(near(["stone"]), `kamienie ${seed}/${zone}`).toBeGreaterThanOrEqual(12);
+    expect(near(["fish", "coconut", "redBerryBush", "pineapplePlant", "wildPotato", "wildCorn"]), `jedzenie ${seed}/${zone}`).toBeGreaterThanOrEqual(12);
+    expect(share(["tree", "boulder", "bambooClump", "resinStump", "fallenLog"]), `głąb ${seed}/${zone}`).toBeLessThan(0.15);
+  }
 });

@@ -170,16 +170,14 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
       return takeHeart(turn);
     }
     if (box && node.at && state.site === null && !state.dive) {
-      const kept: GameState["inventory"] = [], loot: [ItemId, number][] = all ? gives.map((id): [ItemId, number] => [id, 1]) : [[gives[randomInt(turn, 0, gives.length - 1)]!, randomInt(turn, min, max)] as [ItemId, number]];
+      // Nic nie przechodzi samo do plecaka: gracz wybiera w oknie skrzyni, co zabiera.
+      const inside: GameState["inventory"] = [], loot: [ItemId, number][] = all ? gives.map((id): [ItemId, number] => [id, 1]) : [[gives[randomInt(turn, 0, gives.length - 1)]!, randomInt(turn, min, max)] as [ItemId, number]];
       if (loot.some(([id]) => id === "bottle")) loot.push(["water", BOTTLED]);
-      for (const [id, quantity] of loot) {
-        const taken = Math.min(quantity, bagRoom(turn.state, id), waters.includes(id) ? waterRoom(turn.state) : Infinity);
-        if (taken > 0 && addItem(turn, id, taken)) turn.events.push({ type: "itemFound", itemId: id, quantity: taken });
-        if (taken < quantity) put(kept, id, quantity - taken);
-      }
-      turn.state.stores.push({ kind: box, items: kept, ...placeFor(state, node.at) });
+      if (extra) loot.push([extra.id, randomInt(turn, extra.min, extra.max)]);
+      for (const [id, quantity] of loot) if (quantity > 0) put(inside, id, quantity);
+      turn.state.stores.push({ kind: box, items: inside, ...placeFor(state, node.at) });
       turn.state.gathered[key] = [...taken, node.id];
-      return void turn.events.push({ type: "boxOpened", kind: box, left: kept.length > 0 });
+      return void turn.events.push({ type: "boxOpened", kind: box });
     }
     if (all) {
       // Wszystko albo nic: gdy nie ma miejsca na całość, skrzynka czeka.

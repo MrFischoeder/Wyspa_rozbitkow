@@ -386,9 +386,18 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   // Jagody, listki i grzyby na leki. Na każdym terenie rośnie co innego, żeby po pełny zestaw trzeba było wędrować.
   for (const [kind, count] of FORAGE[field.biome] ?? []) late(kind, count, 26, 0, 1, (p) => shore(p) > 14 && dry(p));
   if (field.biome === "swamp") bog();
+  if (field.biome === "beach") for (const [kind, count, apart] of STRAND.finds) late(kind, count, apart, 0, 1, (p) => shore(p) > 9 && shore(p) < STRAND.wide && dry(p));
   return items;
 }
 
+/**
+ * Na przetrwanie wystarcza pas wzdłuż plaży: patyki, kamienie i włókno na pierwsze narzędzia, ogień i szałas oraz trochę jedzenia.
+ * Kłody, głazy, bambus i żywica na większą bazę leżą głównie w głębi wyspy.
+ */
+export const STRAND = {
+  wide: 58,
+  finds: [["stickPile", 12, 13], ["fiberPlant", 10, 13], ["stone", 14, 8], ["redBerryBush", 4, 26], ["wildPotato", 2, 40], ["pineapplePlant", 2, 40], ["leafPlant", 3, 26]],
+} as const satisfies { wide: number; finds: readonly (readonly [NodeKind, number, number])[] };
 /** Co dziko rośnie na heksie i ile tego jest. */
 const FORAGE: Partial<Record<BiomeId, readonly (readonly ["redBerryBush" | "wolfBerryBush" | "mintPatch" | "plantainPatch" | "boleteRing" | "amanitaRing", number])[]>> = {
   beach: [["plantainPatch", 5], ["redBerryBush", 3], ["mintPatch", 2]],

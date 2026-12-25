@@ -1690,8 +1690,10 @@ function start(): void {
     apply(result);
     for (const { path } of used.values()) if (path) send(path);
     if (kind === "palm") refind(zoneOf(item.id));
-    if (gatherNodes[kind].leaves || gatherNodes[kind].box) showCamp();
+    const opened = result.events.some(({ type }) => type === "boxOpened");
+    if (gatherNodes[kind].leaves || opened) showCamp();
     busy = action.disabled = false;
+    if (opened && state.status === "playing") panel.open("bag", undefined, true, { kind: "store", index: state.stores.length - 1 });
   }
 
   /** Groźne stworzenie w zasięgu ciosu. */
