@@ -262,6 +262,9 @@ body:has(#minimap:not([hidden])) #map-open { top: calc(var(--top) + 254px); }
 .land-map .cross.under { stroke: #2a170c; }
 .land-map .cross.chosen { stroke: #ffc850; }
 .land-map .spot { fill: rgb(208 38 27 / 0.25); stroke: #d0261b; stroke-dasharray: 14 9; }
+.search { display: flex; gap: 8px; padding: 6px 0 4px; }
+.search .do { min-height: 44px; padding: 6px 13px; }
+.found h3 { margin: 14px 0 2px; }
 .pin-text { flex: 1 1 180px; min-width: 0; min-height: 44px; padding: 0 12px; border: 2px solid #6b431d; border-radius: 8px; background: #fff2d2; color: #2a170c; font: 1.05rem var(--hand); }
 .land-map .me { fill: #ff7b3a; stroke: #2a170c; stroke-width: 12px; }
 #compass { position: fixed; left: var(--edge); top: calc(var(--top) + 96px); width: 84px; pointer-events: none; display: grid; justify-items: center; color: var(--cream); font-size: 0.98rem; line-height: 1; text-align: center; text-shadow: var(--hang); }
