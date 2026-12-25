@@ -30,7 +30,8 @@ describe("woda", () => {
     expect(rejection(drawWater(game({ buildings: [barrel], position: { x: 50, z: 0 } }), 0))).toBe("notHere");
     expect(rejection(drawWater(game({ buildings: at("campfire") }), 0))).toBe("notHere");
     const full = game({ buildings: [barrel], inventory: [slot("bucket"), ...Array.from({ length: 12 }, () => slot("engine"))] });
-    expect(rejection(drawWater(full, 0))).toBe("inventoryFull");
+    // Woda idzie do wiadra, więc pełny plecak nie przeszkadza.
+    expect(countItem(drawWater(full, 0).state, "water")).toBe(3);
   });
   it("surową wodę się gotuje, a filtr daje od razu czystą i powoli się zużywa", () => {
     const pots = [slot("pot", 2)], raw = drink(game({ zone: 1, inventory: pots })).state, clean = drink(game({ zone: 1, inventory: [...pots, slot("waterFilter")] })).state;
