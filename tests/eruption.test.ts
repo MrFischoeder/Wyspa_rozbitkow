@@ -8,7 +8,7 @@ import { cellCenter, fromPlan, piecesOf, templates } from "../src/game/plan";
 import { loadGame, SAVE_KEY, saveGame } from "../src/game/save";
 import type { GameState, House } from "../src/game/state";
 import { wait } from "../src/game/actions";
-import { createFallout, FALL, rockAt, type Sky } from "../src/world/fallout";
+import { clearAt, createFallout, FALL, rockAt, type Sky } from "../src/world/fallout";
 import { createRng } from "../src/game/rng";
 import { eventsOf, game, memoryStore, seeds, sleep, tools } from "./helpers";
 
@@ -155,4 +155,9 @@ it("kto przez całą erupcję stoi w miejscu, zwykle przeżyje, choć nie bez ra
   expect(home.at(-1)).toBeLessThan(100);
   expect(crest[30]).toBeGreaterThan(home[30]! * 1.5);
   expect(crest[30]).toBeLessThan(100);
+});
+
+it("dym nad wulkanem ginie we mgle razem z wyspą", () => {
+  const fog = { near: 500, far: 2300 };
+  expect([clearAt(100, fog), clearAt(1400, fog), clearAt(2300, fog), clearAt(4000, fog)]).toEqual([1, 0.5, 0, 0]);
 });

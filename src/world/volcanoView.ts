@@ -3,7 +3,7 @@ import { crater, fromCrater, type VolcanoPhase } from "../game/eruption";
 import { createRng } from "../game/rng";
 import { merge, part, roughen } from "../models/mesh";
 import { VOLCANO } from "./field";
-import { FALL, rockAt, type Rock } from "./fallout";
+import { clearAt, FALL, rockAt, type Rock } from "./fallout";
 import type { Point } from "./hex";
 import { palette } from "./palette";
 
@@ -39,14 +39,17 @@ export function createVolcanoView() {
     object,
     /** Odłamki po upadku kamienia. */
     burst(spot: Point & { y: number }) { bursts.push({ ...spot, time: 0 }); if (bursts.length > 6) bursts.shift(); },
-    update(now: number, dt: number, phase: VolcanoPhase, rocks: readonly Rock[], eye: { x: number; y: number; z: number }, height: (p: Point) => number, still: boolean) {
+    update(now: number, dt: number, phase: VolcanoPhase, rocks: readonly Rock[], eye: { x: number; y: number; z: number }, height: (p: Point) => number, still: boolean, fog: { near: number; far: number }) {
       const wanted = plumes[phase], ease = first || still ? 1 : Math.min(1, dt * 0.5), time = still ? 0 : now;
       first = false;
       for (const key of ["high", "size", "pace"] as const) look[key] += (wanted[key] - look[key]) * ease;
       look.dark += ((phase === "calm" || phase === "asleep" ? 0 : 1) - look.dark) * ease;
-      const away = fromCrater(eye);
-      plume.visible = look.size > 0.5 && away < 4700;
+      // Dym ginie we mgle razem z górą, z której się unosi. Inaczej wisiałby nad pustym morzem.
+      const away = fromCrater(eye), clear = clearAt(away, fog);
+      plume.visible = look.size > 0.5 && clear > 0.03;
       if (plume.visible) {
+        smoke.opacity = clear;
+        if (smoke.transparent !== clear < 1) { smoke.transparent = clear < 1; smoke.needsUpdate = true; }
         smoke.color.copy(pale).lerp(black, look.dark);
         smoke.emissive.copy(glow).multiplyScalar(phase === "erupting" ? 1 : 0);
         for (let i = 0; i < PUFFS; i++) {

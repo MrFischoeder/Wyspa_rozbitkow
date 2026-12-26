@@ -1252,23 +1252,26 @@ test("skradanie, mocny cios i unik", async ({ page }, info) => {
   const before = await position(page);
   await page.evaluate(() => document.getElementById("dodge")!.click());
   await expect.poll(async () => { const now = await position(page); return Math.hypot(now[0] - before[0], now[1] - before[1]); }, { timeout: 30_000 }).toBeGreaterThan(1.2);
-  // Świeży dzik tuż przed graczem: po uniku tamten mógł odejść. Przytrzymany przycisk to mocny cios.
-  await page.goto("?heks=1&x=95&z=128&kat=0&godzina=11&stwor=wildBoar&dalej=1.6&spokoj&mam=spear");
-  await expect(body).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
-  await expect(page.locator("#action-verb")).toHaveText(/Zaskocz|Uderz/, { timeout: 30_000 });
-  await page.evaluate(() => {
-    const button = document.getElementById("action")!;
-    const turn = () => {
-      if (document.body.dataset.laid?.includes("boarCarcass")) return;
-      button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-      setTimeout(() => { button.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); setTimeout(turn, 400); }, 800);
-    };
-    turn();
-  });
-  await expect(async () => {
-    for (const key of ["KeyW", "KeyS"]) { await page.keyboard.down(key); await page.waitForTimeout(200); await page.keyboard.up(key); }
-    expect(await body.getAttribute("data-laid")).toContain("boarCarcass");
-  }).toPass({ timeout: 90_000, intervals: [100] });
+  // Świeży dzik tuż przed graczem: po uniku tamten mógł odejść. Przytrzymany przycisk to mocny cios. Gdy dzik ucieknie za daleko, walka zaczyna się od nowa.
+  const fight = async () => {
+    await page.goto("?heks=1&x=95&z=128&kat=0&godzina=11&stwor=wildBoar&dalej=1.6&spokoj&mam=spear");
+    await expect(body).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+    await expect(page.locator("#action-verb")).toHaveText(/Zaskocz|Uderz/, { timeout: 30_000 });
+    await page.evaluate(() => {
+      const button = document.getElementById("action")!;
+      const turn = () => {
+        if (document.body.dataset.laid?.includes("boarCarcass")) return;
+        button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        setTimeout(() => { button.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); setTimeout(turn, 400); }, 800);
+      };
+      turn();
+    });
+    await expect(async () => {
+      for (const key of ["KeyW", "KeyS"]) { await page.keyboard.down(key); await page.waitForTimeout(200); await page.keyboard.up(key); }
+      expect(await body.getAttribute("data-laid")).toContain("boarCarcass");
+    }).toPass({ timeout: 45_000, intervals: [100] });
+  };
+  await expect(fight).toPass({ timeout: 150_000 });
   expect(errors).toEqual([]);
 });
 

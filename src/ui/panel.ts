@@ -1,7 +1,7 @@
 import { airIn, airText, tanksIn, tanksOn } from "../game/air";
 import { tells } from "../game/mode";
 import { deckPacks, packProblem } from "../game/packs";
-import { bins, canStash, pouches, pouchItem, type Pouch } from "../game/bins";
+import { bins, canStash, pouches, pouchItem, stowed, type Pouch } from "../game/bins";
 import { drawWardrobe } from "./wardrobe";
 import { canDesign } from "../game/house";
 import { piecesOf } from "../game/plan";
@@ -775,7 +775,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       body.append(make("p", "lead", "Ile przenieść jednym dotknięciem:"), make("div", "boxes portions", ...portions.map(([key, label]) => pick(`portion-${key}`, label, `Przenoś: ${label}`, portion === key, () => { portion = key; }))));
       body.append(make("h3", "", other ? `${other.icon} ${other.name} ${fullness(other).join("/")}` : `🎒 Plecak ${bagUsed(s)}/${bagSlots(s)}`));
       if (others.length) body.append(make("div", "boxes", pick("upper-bag", "🎒 Plecak", "Z plecaka", !other, () => { upper = "bag"; }), ...others.map((one) => pick(`upper-${refKey(one.ref)}`, `${one.icon} ${fullness(one).join("/")}`, `Z pojemnika: ${one.name}`, one === other, () => { upper = refKey(one.ref); }))));
-      const list = other ? other.items : box.holds ? s.inventory : packed(s);
+      const list = other ? other.items : box.holds ? s.inventory : stowed(s);
       body.append(list.length ? tiles("in", list, (id, quantity, wet, apart) => (other ? actions.moveBetween(other.ref, box.ref, id, quantity, wet, apart) : actions.putAway(box.ref, id, quantity, wet, apart)), Boolean((other ?? box).holds)) : make("p", "lead", other ? "Pusto." : "Nic nie masz przy sobie."));
       body.append(make("p", "swap", "⇅ Dotknij rzeczy, żeby ją przenieść"));
       if (boxes.length > 1) body.append(boxChips(boxes, box));

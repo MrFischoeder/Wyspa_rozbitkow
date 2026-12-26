@@ -35,6 +35,8 @@ import { daylightAt, type Daylight } from "./daylight";
 import type { ConstellationId } from "../game/data/stars";
 import { gazeAt } from "./heavens";
 import { WADE_DEPTH, type Land } from "./field";
+import { setWind } from "./sway";
+import { windAt } from "./wind";
 import { createLandView, type LandView } from "./landMesh";
 import type { FieldItem } from "./fieldItems";
 import type { Interior } from "./interior";
@@ -782,6 +784,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       light.sunPower *= 1 - dimmed * 0.55;
       // Pogoda zmienia się powoli, tak jak naprawdę nadciągają chmury.
       for (const key of ["grey", "rain", "wind", "sea"] as const) air[key] += (looks[weather ?? "sunny"][key] - air[key]) * (reducedMotion() ? 1 : Math.min(1, dt * 0.25));
+      const breeze = windAt(now, air.wind);
+      setWind(breeze, reducedMotion() ? 0 : now);
       waterRough.value = reducedMotion() ? 0 : air.sea;
       const flash = weather === "storm" && field.place === "land" && !reducedMotion() ? lightning(now) * air.grey : 0;
       light.sky.multiply(haze.setRGB(1 - air.grey * 0.5, 1 - air.grey * 0.54, 1 - air.grey * 0.64));
@@ -1158,9 +1162,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       if (crates.object.visible) crates.update(player, camera.position);
       if (halo?.material === foldMaterial) foldMaterial.opacity = reducedMotion() ? 0.6 : 0.55 + Math.sin(now * 0.005) * 0.2;
       if (halo?.material === glowMaterial) glowMaterial.opacity = reducedMotion() ? 0.35 : 0.32 + Math.sin(now * 0.005) * 0.16;
-      rain.update(field.place !== "land" || below || roofed || reducedMotion() ? 0 : air.rain, air.wind, camera.position, now);
+      rain.update(field.place !== "land" || below || roofed || reducedMotion() ? 0 : air.rain, air.wind, breeze.way, camera.position, now, dt);
       fire.object.visible = open;
-      if (open) fire.update(now, dt, volcano.phase, volcano.rocks, eye, height, reducedMotion());
+      if (open) fire.update(now, dt, volcano.phase, volcano.rocks, eye, height, reducedMotion(), fog);
 
       if (field.place === "land" && archipelago.stream(player, false)) drawn.x = Infinity;
       if (Math.hypot(player.x - drawn.x, player.z - drawn.z) > 1.5 || Math.abs(yaw - drawn.yaw) > 0.05) {

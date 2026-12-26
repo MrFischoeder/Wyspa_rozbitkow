@@ -8,6 +8,7 @@ import { craft, drop, gather } from "../src/game/actions";
 import { SLOTS } from "../src/game/data/balance";
 import { items, type ItemId } from "../src/game/data/items";
 import { newGame } from "../src/game/state";
+import { stowed } from "../src/game/bins";
 import { bagRoom, bagSlots, bagUsed, countItem, wornPack } from "../src/game/turn";
 import { game, rejection } from "./helpers";
 import { worldOf } from "./world";
@@ -101,4 +102,10 @@ describe("zdejmowanie i zamiana plecaków", () => {
     expect(countItem(done.state, "axe") + done.state.stores.reduce((sum, one) => sum + one.items.length, 0)).toBe(SLOTS.pockets + 10);
     expect(bagUsed(done.state)).toBeLessThanOrEqual(bagSlots(done.state));
   });
+});
+
+it("plecaka na plecach nie ma wśród rzeczy w środku, a drugi, schowany, jest", () => {
+  const one = game({ inventory: [slot("hidePack"), slot("stick", 3)] }), two = game({ inventory: [slot("hidePack"), slot("sack"), slot("stick", 3)] });
+  expect(stowed(one).map(({ id }) => id)).toEqual(["stick"]);
+  expect(stowed(two).map(({ id }) => id)).toEqual(["sack", "stick"]);
 });

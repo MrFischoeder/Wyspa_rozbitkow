@@ -55,3 +55,6 @@ export function createFallout() {
     },
   };
 }
+
+/** Jak wyraźnie widać we mgle coś, co jest tyle metrów stąd: 1 z bliska, 0 tam, gdzie góra już całkiem znikła. */
+export const clearAt = (away: number, { near, far }: { near: number; far: number }): number => Math.min(1, Math.max(0, (far - away) / Math.max(1, far - near)));

@@ -10,6 +10,7 @@ import { createBough, createSprig, createStump, createSapCup } from "../models/p
 import { createLump } from "../models/objects";
 import { boughsOf, lumpsOf, MEADOW, sprigsOf, stretchOf } from "./boughs";
 import { carvable } from "./carve";
+import { bend, sways, swaying } from "./sway";
 import { CELL, CHUNK, CHUNK_CELLS, POND, type Land } from "./field";
 import type { FieldItem, ItemKind } from "./fieldItems";
 import type { Point } from "./hex";
@@ -85,7 +86,7 @@ export interface LandView extends ItemMeshes {
 
 export function createLandView(land: Land): LandView {
   const object = new Group(), helper = new Object3D(), color = new Paint();
-  const soil = carvable(new MeshLambertMaterial({ vertexColors: true })), leaves = carvable(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })), blazing = flameMaterial(), glowing = new MeshBasicMaterial({ vertexColors: true });
+  const soil = carvable(new MeshLambertMaterial({ vertexColors: true })), leaves = swaying(carvable(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }))), blazing = flameMaterial(), glowing = new MeshBasicMaterial({ vertexColors: true });
   const shallows = createWaterMaterial(true), open = createWaterMaterial(false);
   const paint = createGroundPaint(land), rng = createRng(land.seed + 5);
   const chunks = new Map<number, Chunk>(), tiles = new Map<number, Tile>(), byId = new Map<number, FieldItem>();
@@ -159,6 +160,8 @@ export function createLandView(land: Land): LandView {
     object.add(mesh);
     return mesh;
   };
+  /** Pokazuje całą siatkę. Numery rogów z `lay` to na początku same zera, czyli nic nie widać. */
+  const fill = ({ geometry }: Mesh) => { const { array } = geometry.index!; for (let i = 0; i < array.length; i++) array[i] = i; };
   const [left, right, top, bottom] = [seaCenter.x - archipelago.radius, seaCenter.x + archipelago.radius, seaCenter.z - archipelago.radius, seaCenter.z + archipelago.radius].map((v) => Math.floor(v / (CHUNK * TILE))) as [number, number, number, number];
   for (let tx = left; tx <= right; tx++) for (let tz = top; tz <= bottom; tz++) {
     const tile: Tile = { chunks: [], ground: null, rough: null, distant: new Map(), dirty: true, old: [], center: { x: (tx + 0.5) * TILE * CHUNK, z: (tz + 0.5) * TILE * CHUNK } };
@@ -192,7 +195,7 @@ export function createLandView(land: Land): LandView {
       tile.chunks.push(chunk);
       chunks.set(keyOf(cx, cz), chunk);
     }
-    if (soilAt.length) { tile.ground = lay(soilAt, soilColors, soil); tile.rough = lay(roughAt, roughColors, soil); tile.rough.visible = false; }
+    if (soilAt.length) { tile.ground = lay(soilAt, soilColors, soil); tile.rough = lay(roughAt, roughColors, soil); tile.rough.visible = false; fill(tile.rough); }
     tiles.set(keyOf(tx, tz), tile);
   }
   const farSeas = seas.filter(({ sea }) => sea.length).map(({ sea, seaColors, seaDepths, chunks: afloat }) => ({ mesh: lay(sea, seaColors, open, seaDepths), chunks: afloat }));
@@ -213,7 +216,7 @@ export function createLandView(land: Land): LandView {
   const sights: { mesh: Mesh; reach: number }[] = [];
 
   const models = new Map<ItemKind, Model[]>(), batches = new Map<string, Batch>();
-  const modelsOf = (kind: ItemKind) => { let found = models.get(kind); if (!found) models.set(kind, (found = itemModels[kind]())); return found; };
+  const modelsOf = (kind: ItemKind) => { let found = models.get(kind); if (!found) { models.set(kind, (found = itemModels[kind]())); if (sways(kind)) found.forEach((one, look) => { for (const shape of [one.near, one.mid, one.far, one.distant]) if (shape) bend(shape, kind, look); }); } return found; };
   const instanced = (geometry: BufferGeometry, count: number, shadow: boolean, look: Material = leaves) => {
     const mesh = new InstancedMesh(geometry, look, count);
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -239,7 +242,7 @@ export function createLandView(land: Land): LandView {
     return batch;
   };
   // Cień korony wystarcza, a konary jest drogo liczyć dwa razy.
-  const stumps = roomy(createStump(), 600, true), cups = roomy(createSapCup(), 60, false), dug = roomy(createClayPit({ seed: 29, dug: true }), 40, false), boughs = roomy(createBough(), 3000, false), lumps = roomy(createLump(), 1200, false), sprigs = roomy(createSprig(), 3000, false);
+  const stumps = roomy(createStump(), 600, true), cups = roomy(createSapCup(), 60, false), dug = roomy(createClayPit({ seed: 29, dug: true }), 40, false), boughs = roomy(bend(createBough(), "bough"), 3000, false), lumps = roomy(createLump(), 1200, false), sprigs = roomy(bend(createSprig(), "sprig"), 3000, false);
   const place = (item: FieldItem, grow = 1) => {
     helper.position.set(item.x, item.y - 0.05, item.z);
     helper.rotation.set(0, item.turn, 0);

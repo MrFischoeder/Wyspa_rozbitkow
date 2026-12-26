@@ -12,7 +12,7 @@ import { createGrid, make, partChip, sketch } from "../ui/grid";
 import { createSearch, MOST_USES, search } from "../ui/search";
 import { madeBy, recipeName, useVerb } from "../ui/hud";
 import { footprints, isTogether } from "./isle";
-import { packed } from "../game/effects";
+import { stowed } from "../game/bins";
 import { createStation, isStation } from "../ui/station";
 import { splittable } from "../game/storage";
 import { conditionOf, wearsOut } from "../game/upkeep";
@@ -43,7 +43,7 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
   const drawBag = (s: GameState) => {
     if (!s.inventory.length) body.append(make("p", "lead", "Plecak jest pusty. Zbieraj patyki, kamienie i liście."));
     body.append(make("div", "grip", make("h3", "", "✋ W rękach"), drawPalms(s, { button, picked: null, hold: (id, side) => ask({ t: "hold", item: id ?? inHand(s, side)!, side }), pick: () => {}, unsling: () => ask({ t: "sling", index: -1 }) })));
-    for (const pile of piles(packed(s))) {
+    for (const pile of piles(stowed(s))) {
       const { id, count, wet, inside } = pile, { icon, restores } = items[id], key = pileKey(pile), own = pile.apart !== undefined ? { apart: pile.apart } : {}, side = { ...(wet && { wet }), ...own }, worn = pile.slot && wearsOut(id) && items[id].stack === 1 ? ` · stan ${Math.max(1, Math.floor(conditionOf(pile.slot)))}/100` : "";
       body.append(row(icon, `${pileName(pile)}${count > 1 ? ` ×${count}` : ""}${worn}`, wet ? [make("p", "", `W środku: ${level(pile)}.`)] : [], [
         ...(restores ? [button(pile.apart === undefined ? `eat-${id}` : `eat-${key}`, useVerb(id), () => ask({ t: "eat", item: id, ...own }))] : []),

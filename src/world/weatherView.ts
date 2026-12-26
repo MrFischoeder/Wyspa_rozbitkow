@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, LineBasicMaterial, LineSegments, type Vector3 } from "three";
+import type { Point } from "./hex";
 import type { WeatherId } from "../game/data/weather";
 
 /** Jak wygląda pogoda: szarość nieba, siła deszczu, wiatr i wysokość fal, wszystko od 0 do 1. */
@@ -20,15 +21,20 @@ export function createRain() {
   // Stały rozrzut według złotego podziału, bez losowania.
   const drops = Array.from({ length: DROPS }, (_, i) => ({ x: ((i * 0.618034) % 1) * WIDE, y: ((i * 0.381966 * 7) % 1) * HIGH, z: ((i * 0.754878) % 1) * WIDE }));
   const wrap = (value: number, center: number, size: number) => center + ((((value - center) % size) + size * 1.5) % size) - size / 2;
+  /** O ile wiatr zniósł krople. Sumowane co klatkę, bo wiatr zmienia kierunek. */
+  const drift = { x: 0, z: 0 };
   return {
     object,
-    update(power: number, wind: number, eye: Vector3, now: number) {
+    update(power: number, wind: number, way: Point, eye: Vector3, now: number, dt: number) {
+      const slant = wind * 7, sx = way.x * slant, sz = way.z * slant;
+      drift.x += sx * dt;
+      drift.z += sz * dt;
       object.visible = power > 0.03;
       if (!object.visible) return;
-      const count = Math.floor(DROPS * power), slant = wind * 7, long = 0.028;
+      const count = Math.floor(DROPS * power), long = 0.028;
       for (let i = 0; i < count; i++) {
-        const o = drops[i]!, x = wrap(o.x + now * slant, eye.x, WIDE), y = wrap(o.y - now * FALL, eye.y + 2, HIGH), z = wrap(o.z, eye.z, WIDE);
-        points.set([x, y, z, x - slant * long, y + FALL * long, z], i * 6);
+        const o = drops[i]!, x = wrap(o.x + drift.x, eye.x, WIDE), y = wrap(o.y - now * FALL, eye.y + 2, HIGH), z = wrap(o.z + drift.z, eye.z, WIDE);
+        points.set([x, y, z, x - sx * long, y + FALL * long, z - sz * long], i * 6);
       }
       geometry.setDrawRange(0, count * 2);
       position.needsUpdate = true;

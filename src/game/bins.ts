@@ -11,10 +11,15 @@ export const bins: readonly Bin[] = ["body", "hand"];
 export type Pouch = Bin | "pack";
 export interface Pouches { lists: Record<Pouch, InventorySlot[]>; slots: Record<Pouch, number> }
 
+/** Rzeczy, które naprawdę leżą w plecaku i kieszeniach. Plecak na plecach nie leży w samym sobie, więc go tu nie ma. */
+export function stowed(state: GameState): InventorySlot[] {
+  const all = packed(state), pack = wornPack(state), at = pack ? all.findIndex(({ id }) => id === pack) : -1;
+  if (at >= 0) all.splice(at, 1);
+  return all;
+}
 /** Co leży w plecaku i kieszeniach spodni, co w kurtce, a co w worku w ręce. Noszony plecak i rzeczy z rąk są pominięte. */
 export function pouches(state: GameState): Pouches {
-  const own = binSlots(state), all = packed(state), pack = wornPack(state), at = all.findIndex(({ id }) => id === pack);
-  if (at >= 0) all.splice(at, 1);
+  const own = binSlots(state), all = stowed(state);
   const slots = { ...own, pack: bagSlots(state) - own.body - own.hand }, lists: Pouches["lists"] = { pack: [], body: [], hand: [] };
   for (const slot of all) lists[slot.bin && lists[slot.bin].length < own[slot.bin] ? slot.bin : "pack"].push(slot);
   // Nadmiar z plecaka idzie do wolnych schowków, od ostatniej rzeczy.
