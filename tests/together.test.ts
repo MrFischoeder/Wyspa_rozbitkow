@@ -1,4 +1,4 @@
-import { cratesAshore, washAway } from "../src/game/crates";
+import { CRATE, cratesAshore, washAway } from "../src/game/crates";
 import { describe, expect, it } from "vitest";
 import { idInZone, zoneOf } from "../src/world/fieldItems";
 import { isNode } from "../src/world/walker";
@@ -305,7 +305,8 @@ it("na wspólnej wyspie fale też zabierają wszystko ze strefy kontenera, ale n
   expect(free.room.view(0).ashore).toMatchObject([{ zone: free.zone, goes: free.goes }]);
   expect(washAwayAt(free.room.view(0), free.goes).dropped).toHaveLength(1);
   const camped = land(true);
-  expect(camped.room.view(0).ashore).toBeUndefined();
+  const crate = camped.room.view(0).ashore?.[0], fire = camped.room.view(0).buildings[0]!;
+  if (crate) expect(Math.hypot(crate.x - fire.x, crate.z - fire.z)).toBeGreaterThanOrEqual(CRATE.apart[1]);
   expect(washAwayAt(camped.room.view(0), camped.goes)).toMatchObject({ dropped: { length: 2 }, buildings: { length: 1 } });
 });
 const washAwayAt = (state: GameState, day: number) => { const turn = { state: { ...state, day }, events: [] }; washAway(turn); return turn.state; };

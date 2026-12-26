@@ -7,7 +7,7 @@ import { isCoastal, zones } from "./data/zones";
 // Kontenery, które wyrzuca sztorm. Leżą kilka dni, a potem fale zabierają je z całą zawartością. Gdzie dokładnie stoją, mówi `world/finds.ts`.
 
 /** Kontener leży od `stays[0]` do `stays[1]` dni po burzy. Na wyspie, na której zaczyna gracz, jest po każdej burzy, na innych z szansą `odds` procent. */
-export const CRATE = { stays: [2, 4] as const, odds: 55, inside: 2, /** Połowa długości i szerokości strefy, z której fale zabierają wszystko: kontener i półtora metra dookoła. */ zone: { long: 6.3, wide: 3.5 } };
+export const CRATE = { stays: [2, 4] as const, odds: 55, inside: 2, /** Tyle metrów od wszystkiego, co zbudował gracz. Gdy na plaży nie ma tyle wolnego miejsca, wystarczy druga liczba. */ apart: [30, 15] as const, /** Połowa długości i szerokości strefy, z której fale zabierają wszystko: kontener i półtora metra dookoła. */ zone: { long: 6.3, wide: 3.5 } };
 /** Numery w `gathered` jednego heksu: sam kontener, rzeczy w środku, części do odkręcenia i ściany. Burza zwalnia je razem z innymi znaleziskami. */
 export const CRATE_IDS = { body: FINDS.storm + 500, loot: FINDS.storm + 501, parts: FINDS.storm + 510, walls: FINDS.storm + 540, end: FINDS.storm + 700 } as const;
 
@@ -36,6 +36,9 @@ export function noteCrate(state: GameState, zone: number, { x, z, turn }: Pick<A
   if (goes === undefined || known.some((one) => one.zone === zone && one.storm === state.storms)) return state;
   return { ...state, ashore: [...known, { zone, x, z, turn, storm: state.storms, goes }] };
 }
+/** Miejsca wszystkiego, co postawił gracz: budowle, domy, pojemniki i tratwy. */
+export const builtPlaces = ({ buildings = [], houses = [], stores = [], boats = [] }: Partial<Pick<GameState, "buildings" | "houses" | "stores" | "boats">>): { x: number; z: number }[] =>
+  [...buildings, ...houses.map(({ place }) => place), ...stores.filter(({ washed }) => washed === undefined), ...boats];
 /** Kontener, w którego strefie jest to miejsce. */
 export const crateAround = (state: Pick<GameState, "ashore" | "storms" | "day">, p: { x: number; z: number }) => state.ashore?.find((one) => one.storm === state.storms && one.goes > state.day && inTideZone(one, p));
 

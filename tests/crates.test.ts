@@ -92,6 +92,23 @@ describe("kontenery ze sztormu", () => {
   });
 });
 
+describe("kontener i obóz gracza", () => {
+  it.each([7, 42])("staje z dala od zabudowań, a kto już stoi, nie ucieka przed nową budowlą (seed %i)", (seed) => {
+    const { land, itemsOf } = worldOf(seed);
+    for (const storms of [1, 2, 3]) for (const { zone, goes } of cratesAshore({ seed, storms, stormed: 9, day: 9 })) {
+      const now = { storms, day: 9, stormed: 9 }, look = (more: object = {}) => findsOn(land, zone, itemsOf(zone), { ...now, ...more }), crateIn = (list: ReturnType<typeof look>) => list.find(({ kind }) => kind === "seaCrate")!;
+      const free = crateIn(look()), place = { x: free.x + 3, z: free.z, zone, turn: 0 };
+      for (const camp of [{ buildings: [{ id: "campfire", ...place }] }, { stores: [{ kind: "chest", items: [], ...place }] }, { houses: [{ place }] }, { boats: [place] }]) {
+        const moved = crateIn(look(camp));
+        expect(moved, `${storms}/${zone}`).toBeDefined();
+        expect(Math.hypot(moved.x - place.x, moved.z - place.z)).toBeGreaterThanOrEqual(CRATE.apart[0]);
+      }
+      const ashore = [{ zone, x: free.x, z: free.z, turn: free.turn, storm: storms, goes }];
+      expect(look({ ashore, buildings: [{ id: "campfire", ...place }] })).toEqual(look());
+    }
+  });
+});
+
 describe("części przyczepione do wraków", () => {
   it.each([7, 42])("wiszą na burcie i da się do nich sięgnąć z ziemi (seed %i)", (seed) => {
     const { land, itemsOf } = worldOf(seed);

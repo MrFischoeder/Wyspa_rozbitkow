@@ -118,7 +118,7 @@ import { nextGoal } from "./game/goals";
 import { rollLayout } from "./game/layout";
 import { createLand, depthInZone, VOLCANO, WADE_DEPTH } from "./world/field";
 import { isAttached } from "./world/crates";
-import { CRATE_IDS, cratesAshore, noteCrate } from "./game/crates";
+import { cratesAshore, noteCrate } from "./game/crates";
 import { hulkName, isHulk, isStranded } from "./game/data/hulks";
 import { hostOf, idInZone, scatterField, worldId, zoneOf, type FieldItem } from "./world/fieldItems";
 import { fetchBodies } from "./world/bodies";
@@ -436,16 +436,11 @@ function start(): void {
   const settled = new Map<number, { fixed: readonly FieldItem[]; loose: readonly FieldItem[]; nuts: readonly HangingNut[] }>(), overdue = new Set<number>();
   /** Nowy bambus nie wyrasta w domu ani tuż przy budowlach. */
   const isBuiltUp = (p: Point) => structures().some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 2) || mainland.walker.homes().some((home) => home.distance(p) < 2);
-  const cratesSeen = new Map<string, boolean>();
   const refind = (zone: number) => {
     const here = settled.get(zone)!, taken = new Set((state.gathered[zone] ?? []).map((id) => worldId(zone, id)));
-    const fresh = findsOn(isles, zone, here.fixed, state, taken), crate = fresh.find(({ kind }) => kind === "seaCrate"), wave = `${zone}:${state.stormed}`;
-    // Fale nie stawiają kontenera na czyimś obozie. Rozstrzyga się to raz, gdy kontener się pojawia.
-    // Kontener, który już stał, zostaje, nawet gdy gracz zbudował coś obok.
-    if (crate && !cratesSeen.has(wave)) cratesSeen.set(wave, !state.ashore?.some((one) => one.zone === zone && one.storm === state.storms) && (state.buildings.some((o) => Math.hypot(o.x - crate.x, o.z - crate.z) < 5) || mainland.walker.homes().some((home) => home.distance(crate) < 5)));
-    const crushed = cratesSeen.get(wave) === true;
-    if (crate && !crushed) state = noteCrate(state, zone, crate);
-    const next = fresh.filter((one) => !taken.has(one.id) && !(crushed && idInZone(one.id) >= CRATE_IDS.body && idInZone(one.id) < CRATE_IDS.end) && !((one.kind === "bambooClump" || one.kind === "fallenObsidian") && isBuiltUp(one)));
+    const fresh = findsOn(isles, zone, here.fixed, state, taken), crate = fresh.find(({ kind }) => kind === "seaCrate");
+    if (crate) state = noteCrate(state, zone, crate);
+    const next = fresh.filter((one) => !taken.has(one.id) && !((one.kind === "bambooClump" || one.kind === "fallenObsidian") && isBuiltUp(one)));
     mainland.walker.swap(here.loose, next);
     here.loose = next;
     here.nuts = hangingOn(isles, zone, here.fixed, state.day, taken);
