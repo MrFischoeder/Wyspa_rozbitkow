@@ -3443,3 +3443,23 @@ test("sprężarka: puste butle napełnia się prądem z panelu, a plecak pokazuj
   await page.screenshot({ path: `test-results/butle-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
+
+test("dźwięki: kroki słychać, a głośność zmienia się w menu i zostaje", async ({ page }) => {
+  const errors = collectErrors(page), body = page.locator("body");
+  await page.goto("./?heks=0&x=0&z=95&kat=0&godzina=10&spokoj");
+  await expect(body).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
+  await page.keyboard.press("Shift");
+  await page.keyboard.down("KeyW");
+  await expect(body).toHaveAttribute("data-sounds", /step/, { timeout: 20_000 });
+  await page.keyboard.up("KeyW");
+  await expect(body).toHaveAttribute("data-ambient", /waves|wind/, { timeout: 20_000 });
+  await page.goto("./?menu&debug");
+  const volume = page.locator("#menu .volume");
+  await expect(volume.locator("output")).toHaveText("70%", { timeout: 60_000 });
+  for (let i = 0; i < 7; i++) await volume.getByRole("button", { name: "Ciszej" }).click();
+  await expect(volume.locator("output")).toHaveText("wyłączone");
+  await volume.getByRole("button", { name: "Głośniej" }).click();
+  await page.reload();
+  await expect(volume.locator("output")).toHaveText("10%", { timeout: 60_000 });
+  expect(errors).toEqual([]);
+});

@@ -9,14 +9,14 @@ import { PLACING, RUN, TIRED_SPEED } from "../game/data/balance";
 import { items } from "../game/data/items";
 import { lookIds, looks, type LookId } from "../game/data/looks";
 import { gatherNodes, treeKinds, type NodeKind } from "../game/data/nodes";
-import { zones } from "../game/data/zones";
+import { biomes, zoneAt, zones } from "../game/data/zones";
 import { isCold, kindlingOf } from "../game/fire";
 import { fits, fuelIn, logs } from "../game/hearth";
 import { laidNear } from "../game/shooting";
 import type { Building, GameState, Place, Position } from "../game/state";
 import { buildings, recipes, type BuildingId } from "../game/data/recipes";
 import { canBreak, canFoldNow } from "../game/moving";
-import { countItem, countOwned } from "../game/turn";
+import { countItem, countOwned, isNight } from "../game/turn";
 import { COOKING, cookProblem, roastFire, roastLook, toRoast, verdict, type Stove } from "../game/cooking";
 import { HEARTH } from "../game/data/balance";
 import type { ItemId } from "../game/data/items";
@@ -27,6 +27,12 @@ import { createCompass } from "../ui/compass";
 import { createStarName } from "../ui/starName";
 import { createControls } from "../ui/controls";
 import { goFullscreen } from "../ui/fullscreen";
+import { createSound } from "../audio/sound";
+import { createScape } from "../audio/scape";
+import { cueOf, surfaceOf } from "../audio/mix";
+import { createVolumeRow } from "../ui/volumeRow";
+import { jobTime, type Job } from "../models/moves";
+import { lightning } from "../world/weatherView";
 import { createHud, describe, timed, tideNotice } from "../ui/hud";
 import { make } from "../ui/grid";
 import { portraits } from "../ui/portraits";
@@ -80,6 +86,7 @@ const keepIsle = (wanted: string, kept: Kept) => {
 
 let handing = false, look: LookId = "bearded", code: string | null = null, key: string | null = null, socket: WebSocket | null = null, hear: ((message: ToPhone) => void) | null = null;
 const send = (message: ToServer) => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message)); };
+const sound = createSound(), scape = createScape(sound), volume = createVolumeRow(sound);
 const lobby = element("lobby"), note = element("lobby-note"), codeField = element<HTMLInputElement>("code"), start = element<HTMLButtonElement>("new-isle"), enter = element<HTMLButtonElement>("join-isle");
 const waiting = (on: boolean, text = "") => { for (const one of element("lobby-saves").children) (one as HTMLButtonElement).disabled = on; start.disabled = enter.disabled = on; note.textContent = text; };
 
@@ -133,6 +140,7 @@ const begin = (wanted: string | null) => {
   waiting(true, "Łączę z serwerem. Gdy dawno nikt nie grał, budzi się nawet minutę.");
   connect();
 };
+element("lobby-form").append(volume);
 element("lobby-looks").append(...lookIds.map((id) => {
   const button = document.createElement("button"), face = document.createElement("img"), name = document.createElement("b");
   button.type = "button";
@@ -163,7 +171,7 @@ element("lobby-form").addEventListener("submit", (e) => { e.preventDefault(); be
 if (!address) waiting(true, "Serwer wspólnej wyspy jeszcze nie działa. Zajrzyj tu za jakiś czas.");
 
 function play(first: ToPhone & { t: "room" }): void {
-  let state = first.state, player: Position = first.state.position!, mates: Mate[] = [], target: FieldItem | null = null, job: { text: string; seconds: number; time: number } | null = null, errand: (() => void) | null = null, runs = false, shift = false;
+  let state = first.state, player: Position = first.state.position!, mates: Mate[] = [], target: FieldItem | null = null, job: { text: string; seconds: number; time: number; tool: Job | null } | null = null, errand: (() => void) | null = null, runs = false, shift = false;
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)"), canvas = element<HTMLCanvasElement>("scene"), isle = createIsle(state.seed, state.wide === true), { land, walker } = isle, sea = createOcean(land);
   const view = createFieldView(canvas, land, () => motion.matches, createSeabed(state.seed, land, sea.wrecks, sea.items)), controls = createControls(canvas, element("stick"), element("knob")), hud = createHud(element), action = element<HTMLButtonElement>("action");
   walker.add(sea.items);
@@ -184,7 +192,7 @@ function play(first: ToPhone & { t: "room" }): void {
     const people = [`${looks[state.look ?? "bearded"].name}: ty`, ...mates.map(({ look: who, away }) => `${looks[who].name}: ${away ? "brak połączenia" : "gra teraz"}`)], ask = make("button", "", "📜 Zaproś drugą osobę");
     ask.id = "invite";
     ask.addEventListener("click", invite);
-    return [make("h3", "", `Kod wyspy: ${first.code}`), ...(mates.length ? [] : [ask]), ...people.map((one) => make("p", "", one)), make("p", "lead", "Wyspę zapamiętują wasze telefony. Żeby wrócić, otwórz ten sam link i dotknij „Wróć na wyspę”.")];
+    return [make("h3", "", `Kod wyspy: ${first.code}`), ...(mates.length ? [] : [ask]), ...people.map((one) => make("p", "", one)), volume, make("p", "lead", "Wyspę zapamiętują wasze telefony. Żeby wrócić, otwórz ten sam link i dotknij „Wróć na wyspę”.")];
   };
   const bag = createBag(element, (wish) => { if (wish.t === "craft" && recipes[wish.recipe].result.kind === "building" && !recipes[wish.recipe].upgrades) startPlacing(recipes[wish.recipe].result.id as BuildingId, wish); else ask(wish); }, () => { const way = inFront(); return Math.atan2(way.x, way.z); }, isleTab);
   const ask = (wish: Wish) => send(wish);
@@ -268,7 +276,8 @@ function play(first: ToPhone & { t: "room" }): void {
       const item = isle.find(id);
       // Drzewo pada w stronę przeciwną do tego, kto stoi bliżej.
       const by = item && [player, ...mates].sort((a, b) => Math.hypot(a.x - item.x, a.z - item.z) - Math.hypot(b.x - item.x, b.z - item.z))[0];
-      if (item && by && treeKinds.has(item.kind) && Math.hypot(player.x - item.x, player.z - item.z) < 60) void view.fell(item, by); else view.remove(id);
+      if (item && by && treeKinds.has(item.kind) && Math.hypot(player.x - item.x, player.z - item.z) < 60) { scape.at(item, { id: "treefall" }, 60, 1.45); void view.fell(item, by); }
+      else { if (item && (["pickaxe", "sledge"] as (string | undefined)[]).includes(gatherNodes[item.kind as NodeKind]?.needs)) scape.at(item, { id: "rock" }); view.remove(id); }
     }
     if (restored.length) view.restore(restored);
     if (moved.length) showFinds();
@@ -298,8 +307,8 @@ function play(first: ToPhone & { t: "room" }): void {
         met = new Set([...(met ?? []), ...message.list.map(({ id }) => id)]);
         mates = message.list; document.body.dataset.mates = mates.map(({ look: who, x, z, away }) => `${who}:${x.toFixed(1)},${z.toFixed(1)}${away ? ":śpi" : ""}`).join(" "); return view.setMates(mates);
       }
-      case "events": for (const event of message.list) { const text = describe(event); if (text) hud.say(text); if (event.type === "damaged") hud.flash(); if (event.type === "buildingFolded" && folding) { startPlacing(folding.id, null, folding); folding = null; } if (event.type === "torchLit" && !event.source) view.swapTorch(); } return;
-      case "work": job = { text: message.text, seconds: message.seconds, time: 0 }; bag.close(); return view.setWork({ at: message, job: message.job }, player);
+      case "events": for (const event of message.list) { const text = describe(event); if (text) hud.say(text); if (event.type === "damaged") hud.flash(); const cue = cueOf(event, { armed: state.hand !== null, shielded: state.offhand !== null && items[state.offhand].block !== undefined }); if (cue) scape.play(cue); if (event.type === "buildingFolded" && folding) { startPlacing(folding.id, null, folding); folding = null; } if (event.type === "torchLit" && !event.source) view.swapTorch(); } return;
+      case "work": job = { text: message.text, seconds: message.seconds, time: 0, tool: message.job }; bag.close(); return view.setWork({ at: message, job: message.job }, player);
       case "roast": bag.close(); document.body.classList.add("fishing"); roast = { item: message.item, at: { x: message.x, z: message.z }, high: message.high, now: { done: message.done, gust: 1, left: 1, pace: message.pace } }; return;
       case "rest": job = null; endRoast(); hud.setWork(null); return view.setWork(null);
       case "cramped": return hud.say("Za ciasno na budowę. Znajdź równe, wolne miejsce.");
@@ -382,6 +391,13 @@ function play(first: ToPhone & { t: "room" }): void {
     const mate = mates[0], away = mate ? Math.hypot(mate.x - player.x, mate.z - player.z) : 0;
     hud.setNotice(document.body.dataset.link === "off" ? "📡 Brak połączenia. Łączę ponownie…" : tideNotice(state, player) ?? (!mate ? (now < codeUntil ? `Kod wyspy: ${first.code}. Zaproszenie jest w plecaku, w zakładce Wyspa.` : "") : mate.away ? `💤 ${looks[mate.look].name}: brak połączenia` : away > 25 ? `${looks[mate.look].name}: ${Math.round(away)} m ${sides[(Math.round(Math.atan2(mate.z - player.z, mate.x - player.x) / (Math.PI / 4)) + 8) % 8]}` : ""));
     view.render(now / 1000, dt, player, Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)));
+    const shore = land.shoreAt(player.x, player.z), { biome } = zoneAt(state.zone), foot = walker.footing(player);
+    scape.frame({
+      dt, player, right: view.toWorld(1, 0), moved: Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)), running: (runs || shift) && !winded, sneaking: false, leaping: false, swimming: false, diving: false,
+      flash: state.weather === "storm" ? lightning(now / 1000) : 0, weather: state.weather, work: job && { job: job.tool, time: job.time, beat: job.tool ? jobTime(job.tool) : 1 },
+      surface: () => surfaceOf({ place: "land", deck: false, above: foot - land.heightAt(player.x, player.z), deep: -foot, shore, biome }),
+      scene: () => ({ place: "land", shore, height: foot, weather: state.weather, dark: isNight(state), lush: biomes[biome].lush, indoors: false, fire: state.buildings.reduce((best, one) => (burns(one) ? Math.min(best, Math.hypot(one.x - player.x, one.z - player.z)) : best), Infinity) }),
+    });
     compass.update(state, view.yaw(), player);
     nameStars(view.gazing());
     hud.setClock(view.shownMinute());

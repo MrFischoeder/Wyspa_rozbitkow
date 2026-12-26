@@ -20,7 +20,7 @@ import { ARMS, BERTH, HANDS, HEARTH, POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE
 import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { isPack, stores, type StoreKind } from "./game/data/stores";
 import { insideKey, siteAt, sites } from "./game/data/sites";
-import { everyZone, islands, placeIslands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
+import { biomes, everyZone, islands, placeIslands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
 import { isDiveSpot, openSeaAt, wreckAt, wreckKey } from "./game/data/wrecks";
 import { BUNKER_WORK, isRunning, isUnbolted, openHatch, startGenerator } from "./game/bunker";
 import { heirsAllowed, nextCastaway } from "./game/castaway";
@@ -31,7 +31,8 @@ import { gaugeOf, GIFT_STONE } from "./world/ruins";
 import { HEART_WORK, isAtRest, returnHeart, truth } from "./game/journal";
 import { hasHint, hasKey, isUnlocked, unlock, UNLOCK_WORK } from "./game/locks";
 import { locks, type LockId } from "./game/data/locks";
-import { isJob, type Job } from "./models/moves";
+import { isJob, jobTime, type Job } from "./models/moves";
+import { lightning } from "./world/weatherView";
 import { climbAboard, dive, emerge, holdBreath, swim } from "./game/diving";
 import { berthOf, claimBed, doze, nightRisk, sleepMinutes, canDoze, sleepQuality, sleepsAtNight, sleepsPastDawn, wakesUp } from "./game/night";
 import { items, type ItemId } from "./game/data/items";
@@ -101,6 +102,10 @@ import { createCompass } from "./ui/compass";
 import { createStarName } from "./ui/starName";
 import { canLight, causes, createHud, describe, hoursOf, describeRisk, describeSleep, duration, timed, tideNotice } from "./ui/hud";
 import { goFullscreen } from "./ui/fullscreen";
+import { createSound } from "./audio/sound";
+import { createScape } from "./audio/scape";
+import { cueOf, surfaceOf } from "./audio/mix";
+import { createVolumeRow } from "./ui/volumeRow";
 import { createPanel } from "./ui/panel";
 import { createWorkshop } from "./ui/workshop";
 import { isLook, lookIds, looks } from "./game/data/looks";
@@ -702,6 +707,7 @@ function start(): void {
 
   /** Kto budzi się po śmierci obecnego rozbitka. */
   let heir: GameState | null = null;
+  const sound = createSound(), scape = createScape(sound);
   /** Czy postać była w wodzie przy ostatnim rysowaniu. */
   let wasWet = false;
   const apply = (result: TurnResult): boolean => {
@@ -715,6 +721,8 @@ function start(): void {
       const text = describe(event, tells(state));
       if (text) hud.say(text);
       if (event.type === "damaged") hud.flash();
+      const cue = cueOf(event, { armed: state.hand !== null, shielded: state.offhand !== null && items[state.offhand].block !== undefined });
+      if (cue) scape.play(cue);
       if (event.type === "torchLit" && !event.source) view.swapTorch();
       if (event.type === "milestoneReached") { const goal = tells(state) && nextGoal(state); if (goal) hud.say(`🎯 Następny cel w dzienniku: ${goal.text}`); }
       if (event.type === "tremor" || event.type === "eruptionStarted") view.quake(event.type === "tremor" ? 0.8 : 1);
@@ -832,6 +840,8 @@ function start(): void {
     if (recipes[id].dig) return "shovel";
     return timber && used.includes("saw") ? "saw" : timber && used.includes("axe") ? "split" : used.includes("hammer") || recipes[id].result.kind !== "item" ? "hammer" : null;
   };
+  /** Co słychać przy pracy: narzędzie, woda albo null, gdy to same ręce. */
+  let chore: string | null = null;
   /** Postać pracuje przez kilka sekund, a wynik przychodzi na końcu. Null oznacza, że nic z tego nie wyszło. */
   async function toil(text: string, effort: number, run: () => TurnResult, at: Point, tool: Job | null = null, cage?: { look: TrapLook; turn: number }, seconds = jobSeconds(effort)): Promise<TurnResult | null> {
     if (rival()) { hud.say(BRAWL); return null; }
@@ -841,6 +851,7 @@ function start(): void {
     panel.close();
     planner.close();
     busy = action.disabled = true;
+    chore = tool ?? ("kind" in at && at.kind === "water" ? "water" : null);
     view.setWork({ at, job: tool, cage: cage && { ...cage, seconds } }, player);
     hud.setWork(text);
     if (!(await new Promise<boolean>((done) => { job = { text, time: 0, seconds, done }; }))) {
@@ -1185,6 +1196,7 @@ function start(): void {
     const store = state.stores[index];
     if (!store || busy) return;
     if (lids.open(store, performance.now())) showCamp();
+    scape.play({ id: "chest" });
     panel.open("bag", undefined, true, { kind: "store", index });
   }
 
@@ -1514,6 +1526,7 @@ function start(): void {
   let onStart: (() => void) | null = null;
   const menu = createMenu({
     store,
+    extra: createVolumeRow(sound),
     current: () => (onStart && fresh ? null : state.status === "playing" ? state : null),
     onContinue: () => { menu.close(); const begin = onStart; onStart = null; begin?.(); },
     onNew: (mode) => { if (onStart && fresh) { state = withMode(state, mode); menu.close(); const begin = onStart; onStart = null; begin(); } else restart(mode); },
@@ -2113,8 +2126,9 @@ function start(): void {
     if (!result) return;
     busy = action.disabled = true;
     if (result.state.gathered[node.zone ?? placeKey(state)]?.includes(node.id)) {
-      if (isTree(item.kind)) await view.fell(item, player);
-      else view.remove(item.id);
+      // Dźwięk zaczyna się w połowie trzasku, żeby pień uderzył w ziemię razem z obrazem.
+      if (isTree(item.kind)) { scape.at(item, { id: "treefall" }, 60, 1.45); await view.fell(item, player); }
+      else { if (["pickaxe", "sledge"].includes(jobAt(kind) ?? "")) scape.at(item, { id: "rock" }); view.remove(item.id); }
       world.walker.remove(item.id);
       under?.diver.remove(item.id);
       shallows?.diver.remove(item.id);
@@ -2141,7 +2155,7 @@ function start(): void {
     return near.sort((a, b) => distanceTo(a) - distanceTo(b))[0] ?? null;
   };
   /** Zamach, gdy przeciwnik jest jeszcze za daleko na cios. */
-  const swipe = (at: Point) => { const now = performance.now() / 1000; if (now - struck < swingOf(state.hand)) return; struck = now; view.strike(player, at); };
+  const swipe = (at: Point) => { const now = performance.now() / 1000; if (now - struck < swingOf(state.hand)) return; struck = now; scape.play({ id: "swing" }); view.strike(player, at); };
   /** Skradanie: wolniejszy, cichy chód. Nie da się skradać w wodzie ani na tratwie. */
   let moving = false, sneaking = false, pressed = Infinity, evade: { left: number; way: Point } | null = null, safeUntil = 0;
   const canSneak = () => state.sailing === null && !state.swimming && !state.dive;
@@ -2396,6 +2410,7 @@ function start(): void {
     const now = performance.now() / 1000;
     if (now - struck < swingOf(state.hand)) return;
     struck = now;
+    scape.play({ id: "swing", gain: 0.7 });
     view.strike(player, rival);
     quarrel = { one: rival, until: now + FIGHT.quarrel };
     if (apply(hitCreature(state, beastOf(rival), { heavy, ambush: unaware(rival) }))) herd?.stagger(rival, player);
@@ -3246,6 +3261,23 @@ function start(): void {
   debug.hidden = !params.has("debug");
   let frames = 0, since = performance.now(), last = since, walked = 0, active = 0, idle = 0, swum = 0, gasped = 0;
 
+  /** Najbliższy płonący ogień w metrach. */
+  const nearestFire = () => state.buildings.reduce((best, one) => (burns(one) ? Math.min(best, distanceTo(one)) : best), Infinity);
+  /** Podaje dźwiękom, co się dzieje: kroki, pracę, pogodę i zwierzęta w pobliżu. */
+  const hearAround = (time: number, dt: number, moved: number) => {
+    const place = under ? "dive" as const : state.site !== null ? "site" as const : "land" as const, { field, walker } = world, shore = () => (place === "land" ? isles.shoreAt(player.x, player.z) : 99);
+    scape.frame({
+      dt, player, right: view.toWorld(1, 0), moved, running: sprinting, sneaking, leaping: leap !== null, swimming: state.swimming, diving: under !== null,
+      flash: place === "land" && state.weather === "storm" ? lightning(time) : 0, weather: state.weather,
+      work: job && !resting() ? { job: chore, time: job.time, beat: chore && isJob(chore) ? jobTime(chore) : 1 } : null,
+      surface: () => {
+        const foot = walker.footing(player), ground = field.heightAt(player.x, player.z);
+        return surfaceOf({ place, deck: place === "land" && (houseCover(state) !== null || !!pierUnder(piersOf(state.buildings), player)), above: foot - ground, deep: (field.waterAt?.(player.x, player.z) ?? 0) - foot, shore: shore(), biome: zoneAt(state.zone).biome });
+      },
+      scene: () => ({ place, shore: shore(), height: place === "land" ? walker.footing(player) : 0, weather: state.weather, dark: isNight(state), lush: biomes[zoneAt(state.zone).biome].lush, indoors: houseCover(state) !== null, fire: nearestFire() }),
+    });
+    if (herd && !resting()) scape.beasts(herd.near());
+  };
   const loop = (now: number) => {
     const dt = Math.min(0.4, Math.max(0.001, (now - last) / 1000));
     last = now;
@@ -3484,6 +3516,7 @@ function start(): void {
     // Mapa rysuje się po drodze, na lądzie i na morzu. Pod ziemią i pod wodą nie widać okolicy.
     noteLand();
     view.render(now / 1000, dt, under ? under.at : ride ? { ...player, y: mix(ride.low, ride.high, rideAt()) } : leap ? { ...player, y: leap.y } : player, farewell ? 0 : moved);
+    hearAround(now / 1000, dt, moved);
     hud.setClock(view.shownMinute());
     if (!document.body.dataset.ready && (choosing || document.body.dataset.body)) {
       document.body.dataset.ready = "true";

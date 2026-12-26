@@ -497,3 +497,8 @@ body.menu > :not(#scene, #menu, #fade, #version, script) { display: none !import
 .doll .palm[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: -3px; }
 .doll .palm em { font-style: normal; font-size: 0.82rem; line-height: 1; opacity: 0.85; }
 .at-face { grid-area: face; } .at-head { grid-area: head; } .at-back { grid-area: back; } .at-left { grid-area: left; } .at-body { grid-area: body; } .at-hands { grid-area: hands; } .at-legs { grid-area: legs; } .at-feet { grid-area: feet; }
+.volume { display: grid; grid-template-columns: 1fr 52px 6.2em 52px; align-items: center; gap: 6px; min-height: 52px; color: var(--cream); font-family: var(--brush); font-size: 1.25rem; }
+.volume b { font-weight: 400; }
+.volume output { text-align: center; }
+.volume button { min-height: 48px; padding: 0; background: var(--plank) center / 100% 100%; color: var(--cream); font-family: var(--brush); font-size: 1.6rem; }
+#panel .volume { color: inherit; }
