@@ -3537,7 +3537,9 @@ test("gwiazdy: nad morzem Orion i Gwiazda Polarna mają podpisy, a po opuszczeni
 
 test("sprężarka: puste butle napełnia się prądem z panelu, a plecak pokazuje, ile mają powietrza", async ({ page }, info) => {
   const errors = collectErrors(page), action = page.locator("#action"), [x, z] = [slipway.x, slipway.z];
-  await resume(page, { position: slipway, minute: 700, inventory: [{ id: "airTank", quantity: 1, wear: 100 }, { id: "airTank", quantity: 1, wear: 40 }], buildings: [{ id: "compressor", zone: 0, x: x + 1.2, z, turn: 0.4 }, { id: "solar", zone: 0, x: x - 4, z, turn: 0, power: 80 }] });
+  // Kamień z plaży obok byłby bliżej niż sprężarka.
+  const picked = lying.filter((one) => Math.hypot(one.x - x, one.z - z) < 6).map(({ id }) => idInZone(id));
+  await resume(page, { position: slipway, minute: 700, gathered: { 0: picked }, inventory: [{ id: "airTank", quantity: 1, wear: 100 }, { id: "airTank", quantity: 1, wear: 40 }], buildings: [{ id: "compressor", zone: 0, x: x + 1.2, z, turn: 0.4 }, { id: "solar", zone: 0, x: x - 4, z, turn: 0, power: 80 }] });
   await expect(action).toContainText("Napełnij", { timeout: 45_000 });
   await expect(action).toContainText("Butle: 2");
   await page.screenshot({ path: `test-results/sprezarka-${info.project.name}.png` });
