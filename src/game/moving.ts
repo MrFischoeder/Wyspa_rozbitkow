@@ -40,9 +40,11 @@ export function breakDown(state: GameState, index: number): TurnResult {
     if (state.site !== null) return "insideSite";
     if (isHot(thing)) return "stillBurning";
     if (!canBreak(state, thing.id)) return "missingTools";
-    if (thing.hides?.count || thing.trap?.prey) return "storeNotEmpty";
+    if (thing.hides?.count || thing.trap?.prey || thing.pot?.dish || thing.pot?.inside.length) return "storeNotEmpty";
     turn.state.buildings.splice(index, 1);
     const returned = (Object.entries(recipes[thing.id].requirements) as [ItemId, number][]).map(([id, count]) => ({ id, quantity: stow(turn, id, Math.floor(count / 2)) })).filter(({ quantity }) => quantity > 0);
+    // Garnek wraca cały, a nie w połowie.
+    if (thing.pot && stow(turn, "pot", 1)) returned.push({ id: "pot", quantity: 1 });
     useTool(turn, "crowbar", 3);
     turn.events.push({ type: "buildingTaken", buildingId: thing.id, returned });
   });

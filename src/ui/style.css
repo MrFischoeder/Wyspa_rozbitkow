@@ -144,7 +144,7 @@ body.waking #sleep, body.waking #bag-open, body.waking #notice, body.waking #sti
 #panel-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 4px 14px calc(var(--bottom) + 20px); }
 #panel h3 { font-size: 1.4rem; margin: 16px 0 2px; }
 #panel .lead { line-height: 1.45; margin: 10px 0 8px; font-size: 1.05rem; }
-.row { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: start; padding: 11px 0; border-bottom: 2px dashed rgb(120 76 30 / 0.3); }
+.row { display: grid; grid-template-columns: 34px 1fr fit-content(36%); gap: 10px; align-items: start; padding: 11px 0; border-bottom: 2px dashed rgb(120 76 30 / 0.3); }
 .row .icon { font-size: 1.9rem; line-height: 1.2; }
 .row h4 { font-size: 1.2rem; line-height: 1.3; }
 .row p { font-size: 1rem; line-height: 1.3; margin-top: 2px; }
@@ -201,6 +201,9 @@ body.waking #sleep, body.waking #bag-open, body.waking #notice, body.waking #sti
 #panel .loads + .do.wide { margin-top: 6px; }
 .hearth { display: grid; grid-template-columns: 98px 1fr; gap: 12px; align-items: center; margin: 8px 0; }
 .hearth .tile { min-height: 92px; }
+.pieces .groups button { min-width: 52px; }
+.simmer { height: 16px; border-radius: 9px; background: rgb(42 23 12 / 0.3); overflow: hidden; box-shadow: inset 0 0 0 2px rgb(42 23 12 / 0.45); }
+.simmer i { display: block; height: 100%; width: 0; background: #d9822b; transition: width 0.3s linear; }
 .loads { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 10px; }
 .loads .tile { min-height: 92px; }
 .loads .tile b { position: static; }

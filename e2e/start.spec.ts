@@ -335,7 +335,7 @@ async function resume(page: Page, changes: Partial<GameState>) {
 test("narzędzia, obóz i powrót do zapisanej gry", async ({ page }, info) => {
   const errors = collectErrors(page);
   const shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
-  await resume(page, { inventory: [{ id: "stick", quantity: 16 }, { id: "stone", quantity: 8 }, { id: "leaf", quantity: 10 }, { id: "rope", quantity: 3 }, { id: "knife", quantity: 1 }, { id: "hammer", quantity: 1 }, { id: "fish", quantity: 1 }, { id: "shell", quantity: 4 }], health: 94 });
+  await resume(page, { inventory: [{ id: "stick", quantity: 16 }, { id: "stone", quantity: 8 }, { id: "leaf", quantity: 10 }, { id: "rope", quantity: 3 }, { id: "knife", quantity: 1 }, { id: "hammer", quantity: 1 }, { id: "fish", quantity: 1 }, { id: "sharpStick", quantity: 1 }, { id: "shell", quantity: 4 }], health: 94 });
   await book(page);
   await expect(page.getByRole("button", { name: "Zrób: Siekiera" })).toBeEnabled();
   for (const box of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(44);
@@ -371,12 +371,18 @@ test("narzędzia, obóz i powrót do zapisanej gry", async ({ page }, info) => {
     await expect(page.locator("#action")).toContainText("Rozpal", { timeout: 2000 });
   }).toPass({ timeout: 30_000 });
   await page.locator("#action").click();
-  await expect(page.locator("#action")).toContainText("Ugotuj", { timeout: 20_000 });
+  await expect(page.locator("#action")).toContainText("Użyj", { timeout: 20_000 });
   await page.locator("#action").click();
-  await page.getByRole("button", { name: "Do garnka: Ryba" }).click();
-  await expect(page.locator("#panel")).toContainText("Wyjdzie: Gotowana ryba");
+  // Rybę najpierw nabija się na patyk na siatce, a potem trzyma w ręce.
+  await page.getByRole("button", { name: /Nabij: Ryba na patyku/ }).click();
   await shot("gotowanie-wybor");
-  await page.getByRole("button", { name: "Na ogień" }).click();
+  await page.getByRole("button", { name: "Przedmiot: Zaostrzony patyk" }).click();
+  await page.getByRole("button", { name: "Przedmiot: Ryba" }).click();
+  await page.locator('#panel [data-key="grid-go"]').click();
+  await carries(page, "fishOnStick", undefined, 45_000);
+  if (await page.getByRole("button", { name: "Zamknij" }).isVisible()) await page.getByRole("button", { name: "Zamknij" }).click();
+  await expect(page.locator("#action")).toContainText("Upiecz", { timeout: 20_000 });
+  await page.locator("#action").click();
   await expect(page.locator("#stove")).toBeVisible();
   await takeOff(page);
   await carries(page, "cookedFish", undefined, 45_000);
@@ -1483,14 +1489,14 @@ test("ogień dogasa, dokłada się do niego drewna i obkłada go kamieniami", as
   const errors = collectErrors(page), action = page.locator("#action"), spot = { x: zoneCenter(0).x + 95, z: zoneCenter(0).z + 128 };
   const hearth = () => page.evaluate((key) => (JSON.parse(localStorage.getItem(key)!).state as GameState).buildings[0]!, SAVE_KEY);
   await resume(page, { minute: 600, position: { x: spot.x, z: spot.z }, inventory: [{ id: "stick", quantity: 6 }, { id: "stone", quantity: 6 }, { id: "fish", quantity: 1 }], buildings: [{ id: "campfire", zone: 0, x: spot.x + 1.4, z: spot.z, turn: 0, fuel: 40 }] });
-  await expect(action).toContainText("Dołóż");
+  // W oknie ognia widać, co się pali i na ile starczy, i wybiera się, ile dorzucić.
+  await expect(action).toContainText("Użyj");
   await action.click();
-  await expect.poll(async () => (await hearth()).fuel ?? 0).toBeGreaterThan(60);
-  // W oknie gotowania widać, na ile starczy drewna, i można wybrać, co dołożyć.
-  await expect(action).toContainText("Ugotuj");
-  await action.click();
-  await expect(page.locator("#panel")).toContainText("Ogień będzie się palił jeszcze");
-  await page.getByRole("button", { name: /Dołóż: Patyk/ }).click();
+  await expect(page.locator("#panel")).toContainText("Pali się. Drewna wystarczy na");
+  await page.locator("#panel .strip").getByRole("button", { name: "Dołóż: Patyk" }).click();
+  await expect(page.locator("#panel .pieces")).toContainText("Ile dorzucić do ognia?");
+  await page.locator('#panel [data-key="log-stick-2"]').click();
+  await expect(page.locator('#panel [data-pile="stick"]')).toContainText("3");
   await expect.poll(async () => (await hearth()).fuel ?? 0).toBeGreaterThan(110);
   await page.screenshot({ path: `test-results/ogien-panel-${info.project.name}.png` });
   await page.keyboard.press("Escape");
@@ -1510,7 +1516,7 @@ test("ognisko: układa się je, dokłada podpałkę i dopiero rozpala", async ({
   await page.screenshot({ path: `test-results/ognisko-zimne-${info.project.name}.png` });
   await action.click();
   await expect.poll(cold, { timeout: 20_000 }).toBe(false);
-  await expect(action).toBeHidden();
+  await expect(action).toContainText("Użyj");
   await page.screenshot({ path: `test-results/ognisko-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
@@ -1954,20 +1960,25 @@ test("przy krośnie i stole krawieckim powstaje płótno żaglowe", async ({ pag
 
 test("deszczówka ze zbieracza i gulasz w kuchni", async ({ page }, info) => {
   const errors = collectErrors(page), action = page.locator("#action");
-  const inventory: GameState["inventory"] = [{ id: "fish", quantity: 1 }, { id: "coconut", quantity: 1 }, { id: "bucket", quantity: 1 }, { id: "knife", quantity: 1 }];
-  await resume(page, { position: slipway, inventory, buildings: [{ id: "collector", zone: 0, x: slipway.x + 2, z: slipway.z, turn: 0, water: 3 }, { id: "kitchen", zone: 0, x: slipway.x - 4, z: slipway.z, turn: 0 }] });
+  const inventory: GameState["inventory"] = [{ id: "fish", quantity: 1 }, { id: "coconut", quantity: 1 }, { id: "bucket", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "pot", quantity: 1 }];
+  await resume(page, { position: slipway, inventory, buildings: [{ id: "collector", zone: 0, x: slipway.x + 2, z: slipway.z, turn: 0, water: 3 }, { id: "kitchen", zone: 0, x: slipway.x - 2, z: slipway.z, turn: 0 }] });
   await expect(action).toContainText("Nabierz");
   await expect(action).toContainText("Deszczówka 3/6");
   await action.click();
   await carries(page, "water", 3, 20_000);
   // Pusty zbieracz nie zasłania innych czynności.
-  await expect(action).toContainText("Ugotuj");
-  await book(page);
-  await page.getByRole("button", { name: "Jedzenie" }).click();
-  await page.waitForTimeout(300);
+  await expect(action).toContainText("Użyj");
+  await action.click();
+  // Garnek z plecaka na ogień, składniki do garnka i czekanie przy otwartym oknie.
+  await page.locator('#panel [data-key="pot-slot"]').click();
+  await page.locator('#panel [data-key="pot-all-stew"]').click();
+  await expect(page.locator("#panel")).toContainText("Wyjdzie: ");
   await page.screenshot({ path: `test-results/kuchnia-${info.project.name}.png` });
   expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await page.locator('#panel [data-key="stew"]').click();
+  await page.locator('#panel [data-key="pot-go"]').click();
+  await expect(page.locator("#panel .simmer")).toBeVisible();
+  await page.screenshot({ path: `test-results/kuchnia-gotuje-${info.project.name}.png` });
+  await page.locator('#panel [data-key="pot-serve"]').click({ timeout: 90_000 });
   await carries(page, "stew", 2, 45_000);
   expect(errors).toEqual([]);
 });
@@ -2022,7 +2033,7 @@ test("piec: główny przycisk otwiera okno, piec trzeba rozpalić, a glinę się
   await expect(action).toContainText("trzeba rozpalić");
   await shot("piec-zimny");
   await action.click();
-  await expect(panel).toContainText("Piec jest zimny");
+  await expect(panel).toContainText("Ognia nie ma");
   // Rzeczy przeciąga się z plecaka, który jest pod piecem. Dotknięcie też działa.
   const pull = async (from: string, to: string) => {
     const [a, b] = [(await key(from).boundingBox())!, (await page.locator(to).first().boundingBox())!];
@@ -2040,7 +2051,7 @@ test("piec: główny przycisk otwiera okno, piec trzeba rozpalić, a glinę się
     await page.mouse.up();
   };
   await pull("pack-stick", '#panel [data-key="fire-slot"]');
-  await key("pack-stick").click();
+  await key("log-stick-2").click();
   await expect(key("pack-stick")).toContainText("4");
   await shot("piec-okno");
   await key("station-light").click();
@@ -3076,7 +3087,7 @@ test("siatka craftingu: kamień z ręki i z plecaka razem wchodzą na pola wzoru
 
 test("pieczenie na patyku: postać kuca, a przegapiona ryba się spala", async ({ page }, info) => {
   const errors = collectErrors(page), body = page.locator("body"), action = page.locator("#action");
-  await page.goto("?heks=1&x=95&z=128&kat=0&godzina=11&spokoj&ogniska&mam=sharpStick,fish");
+  await page.goto("?heks=1&x=95&z=128&kat=0&godzina=11&spokoj&ogniska&mam=fishOnStick");
   await expect(body).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
   // Krótkimi krokami, bo na wolnym komputerze postać przeszłaby obok ogniska, zanim test puści klawisz.
   await expect(async () => {

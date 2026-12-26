@@ -30,6 +30,11 @@ test("drewno i pergamin to poprawne rysunki, za każdym razem takie same", () =>
   for (const name of set) expect(css, name).toContain(`var(${name})`);
 });
 
+test("jeden znak ma na liście tylko jeden rysunek", () => {
+  const signs = read("tools/icons/icons.txt").split("\n").filter((line) => line && !line.startsWith("#")).map((line) => plain(line.split(" ")[0]!));
+  expect(signs.filter((sign, i) => signs.indexOf(sign) !== i)).toEqual([]);
+});
+
 test("każdy materiał ma własną ikonę", () => {
   const seen = new Map<string, ItemId[]>();
   for (const id of Object.keys(items) as ItemId[]) if (items[id].category === "material") seen.set(items[id].icon, [...(seen.get(items[id].icon) ?? []), id]);

@@ -2,6 +2,8 @@ import { AGAVE, AGAVE_IDS } from "./agave";
 import { isMode } from "./mode";
 import { isLook } from "./data/looks";
 import { takesWood } from "./effects";
+import { isLog } from "./hearth";
+import { isGoodPot } from "./kettle";
 import { milestoneIds, type MilestoneId } from "./data/milestones";
 import { AILMENTS, COLLECTOR, DIVE, ERUPTION, HEARTH, LIGHT, MAX_STAT, POWER, SEA, VOYAGE } from "./data/balance";
 import { WELLS } from "./data/crops";
@@ -37,7 +39,7 @@ import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft,
 import { FINDS, isBush, isRoamer, ROCKS, SPROUTS } from "./tides";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 71;
+export const SAVE_VERSION = 72;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -66,7 +68,7 @@ export function loadGame(store: SaveStore, key = SAVE_KEY): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands], [65, withMoreZones], [65, withOneFiber], [65, withoutScraperParts], [66, withTankAir], [67, withOneSea], /* Doszła lista kontenerów na plażach. Dawny zapis jej nie ma i jest dobry bez zmian. */ [68, (old) => old], [70, withClothes], [71, withOneWater]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands], [65, withMoreZones], [65, withOneFiber], [65, withoutScraperParts], [66, withTankAir], [67, withOneSea], /* Doszła lista kontenerów na plażach. Dawny zapis jej nie ma i jest dobry bez zmian. */ [68, (old) => old], [70, withClothes], [71, withOneWater], [72, withPots]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -99,6 +101,8 @@ const withDiving = (old: unknown) => (isRecord(old) ? { ...old, dive: null, air:
 
 /** Rzeczy na heksach dostały nowe miejsca i numery, więc zebrane i ścięte wracają. Wnętrza i dno morza zostają, jak były. */
 /** Dawne ognisko miało od razu kamienie i kij do pieczenia. */
+/** Garnek można teraz zdjąć z ognia, więc trójnogi i kuchnie z dawnych zapisów dostają ten, z którym powstały. */
+const withPots = (old: unknown) => (isRecord(old) && Array.isArray(old.buildings) ? { ...old, buildings: old.buildings.map((one) => (isRecord(one) && (one.id === "tripod" || one.id === "kitchen") ? { ...one, pot: { inside: [] } } : one)) } : old);
 const withSpits = (old: unknown) => (isRecord(old) && Array.isArray(old.buildings) ? { ...old, buildings: old.buildings.map((one) => (isRecord(one) && one.id === "campfire" ? { ...one, id: "spit" } : one)) } : old);
 const withFreshLand = (old: unknown) => (isRecord(old) ? { ...old, gathered: isRecord(old.gathered) ? Object.fromEntries(Object.entries(old.gathered).filter(([key]) => Number(key) >= everyZone.length)) : {}, regrowing: Array.isArray(old.regrowing) ? old.regrowing.filter((one) => isRecord(one) && Number(one.zone) >= everyZone.length) : [] } : null);
 /** Od wersji 37 nad ziemię wystaje tylko mała część bunkrów, więc rzeczy na ich heksach mają nowe numery i wracają. */
@@ -472,7 +476,7 @@ function isPlayableState(value: unknown): value is GameState {
     isRecord(value.shotWear) && Object.entries(value.shotWear).every(([id, used]) => isInt(used, 0, (shooterFor(id as ItemId)?.shooter.uses ?? 0) - 1)) &&
     isInt(value.sprouted, 0) && Array.isArray(value.sprouts) && value.sprouts.length <= SPROUTS.ids && value.sprouts.every((one) => isRecord(one) && isZone(one.zone) && (isInt(one.id, FINDS.sprouts, FINDS.sprouts + SPROUTS.ids - 1) || (isInt(one.id, AGAVE_IDS, AGAVE_IDS + AGAVE.spots - 1) && one.kind === "agavePlant")) && isRoamer(one.kind) && (one.full === undefined || (isBush(one.kind) && isInt(one.full, 1)))) &&
     Array.isArray(boats) && boats.every(isRaft) &&
-    Array.isArray(buildings) && buildings.every((b) => isPlace(b) && isRecord(b) && typeof b.id === "string" && Object.hasOwn(buildingTypes, b.id) && isGoodTrap(b.id, b.trap) && isGoodRack(b.id, b.hides) && (b.cold === undefined || (b.cold === true && takesWood(b.id as "campfire"))) && (b.fuel === undefined || (takesWood(b.id as "campfire") && isNumber(b.fuel, 0, HEARTH.holds))) && (b.hurt === undefined || isInt(b.hurt, 1, 100)) && (b.crop === undefined || (b.id === "bed" && isGoodCrop(b.crop))) && (b.power === undefined || (b.id === "solar" && isNumber(b.power, 0, POWER.holds))) && (b.water === undefined || (b.id === "waterHole" || b.id === "dugWell" ? isNumber(b.water, 0, WELLS[b.id].holds) : isInt(b.water, 0, b.id === "well" ? 12 : COLLECTOR.holds)))) &&
+    Array.isArray(buildings) && buildings.every((b) => isPlace(b) && isRecord(b) && typeof b.id === "string" && Object.hasOwn(buildingTypes, b.id) && isGoodTrap(b.id, b.trap) && isGoodRack(b.id, b.hides) && (b.cold === undefined || (b.cold === true && takesWood(b.id as "campfire"))) && (b.fuel === undefined || (takesWood(b.id as "campfire") && isNumber(b.fuel, 0, HEARTH.holds))) && isGoodPot(b.id as "campfire", b.pot) && (b.pile === undefined || (isRecord(b.pile) && Object.entries(b.pile).every(([log, count]) => isLog(log as ItemId) && isInt(count, 0)))) && (b.hurt === undefined || isInt(b.hurt, 1, 100)) && (b.crop === undefined || (b.id === "bed" && isGoodCrop(b.crop))) && (b.power === undefined || (b.id === "solar" && isNumber(b.power, 0, POWER.holds))) && (b.water === undefined || (b.id === "waterHole" || b.id === "dugWell" ? isNumber(b.water, 0, WELLS[b.id].holds) : isInt(b.water, 0, b.id === "well" ? 12 : COLLECTOR.holds)))) &&
     (value.ailments === undefined || (isRecord(value.ailments) && Object.keys(value.ailments).length > 0 && Object.entries(value.ailments).every(([kind, left]) => Object.hasOwn(AILMENTS.lasts, kind) && isNumber(left, 0, 600) && left !== 0))) &&
     (value.hearty === undefined || (isNumber(value.hearty, 0, 600) && value.hearty !== 0)) &&
     Array.isArray(value.journal) && new Set(value.journal).size === value.journal.length && value.journal.every((id) => pageIds.includes(id as PageId)) &&

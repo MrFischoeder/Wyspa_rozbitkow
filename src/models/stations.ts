@@ -100,7 +100,6 @@ function createKitchen(): BufferGeometry {
     box(1.9, 0.75, 0.85, c.rock, [0, 0.375, 0]), ...[-0.7, -0.1, 0.62].map((x, i) => part(roughen(new IcosahedronGeometry(0.24, 0), 0.06, 80 + i), c.rockDark, { at: [x, 0.16, 0.4], scale: [1.2, 0.8, 0.5] })),
     box(2, 0.09, 0.95, c.clay, [0, 0.79, 0]), box(0.8, 0.08, 0.9, c.plankLight, [0.58, 0.86, 0]),
     box(0.5, 0.36, 0.1, c.tar, [-0.45, 0.4, 0.42]), box(0.36, 0.14, 0.08, c.flame, [-0.45, 0.3, 0.46]), box(0.18, 0.1, 0.08, c.flameCore, [-0.45, 0.31, 0.48]),
-    part(new CylinderGeometry(0.28, 0.2, 0.34, 9), c.brickDark, { at: [-0.45, 1, 0] }), part(new CylinderGeometry(0.24, 0.24, 0.02, 9), c.mango, { at: [-0.45, 1.17, 0] }), pole(0.025, 0.55, c.trunkDark, [-0.36, 1.35, 0], [0, 0, -0.4]),
     ...[0.2, 0.92].map((x) => pole(0.04, 1.2, c.trunkDark, [x, 1.45, -0.4])), pole(0.035, 0.85, c.trunkDark, [0.56, 1.95, -0.4], [0, 0, Math.PI / 2]), ...[0.38, 0.56, 0.74].map((x, i) => box(0.1, 0.3, 0.05, [c.palmLeaf, c.berry, c.straw][i]!, [x, 1.76, -0.4])),
     part(new CylinderGeometry(0.16, 0.1, 0.1, 8), c.thatch, { at: [0.6, 0.95, 0.12] }), part(new IcosahedronGeometry(0.08, 0), c.mango, { at: [0.57, 1.03, 0.12] }), part(new IcosahedronGeometry(0.07, 0), c.banana, { at: [0.67, 1.02, 0.14] }),
   ]);
@@ -132,9 +131,20 @@ function createTripod(): BufferGeometry {
     ...Array.from({ length: 8 }, (_, i) => part(roughen(new IcosahedronGeometry(0.17, 0), 0.2, 120 + i), i % 2 ? c.rock : c.rockDark, { at: [Math.cos((i * Math.PI) / 4) * 0.56, 0.09, Math.sin((i * Math.PI) / 4) * 0.56] })),
     ...[0, 1, 2].map((i) => pole(0.06, 0.8, c.trunkDark, [0, 0.14, 0], [0, i * 2.1, 1.2])),
     ...legs, part(new IcosahedronGeometry(0.09, 0), c.straw, { at: [0, 1.8, 0] }), pole(0.015, 0.55, c.straw, [0, 1.52, 0]),
-    // Garnek z pałąkiem i zupą.
-    part(new CylinderGeometry(0.27, 0.2, 0.32, 9), c.brickDark, { at: [0, 1.02, 0] }), part(new CylinderGeometry(0.3, 0.3, 0.05, 9), c.clay, { at: [0, 1.19, 0] }), part(new CylinderGeometry(0.24, 0.24, 0.02, 9), c.mango, { at: [0, 1.215, 0] }),
-    ...[-1, 1].map((x) => pole(0.015, 0.3, c.trunkDark, [x * 0.14, 1.3, 0], [0, 0, x * 1.05])),
+  ]);
+}
+
+/** Dno garnka nad ziemią: na kamieniach stoi, a z rusztu i trójnogu zwisa na lince. */
+const kettleAt = { campfire: 0.3, fireRing: 0.42, spit: 0.5, tripod: 0.86, kitchen: 0.835 };
+/** Garnek nad ogniem: pusty, z zupą albo z gotowym daniem i łyżką. Osobno od paleniska, bo gracz sam go stawia i zdejmuje. */
+export function createKettle(id: keyof typeof kettleAt, full: boolean): BufferGeometry {
+  const x = id === "kitchen" ? -0.45 : 0, y = kettleAt[id], hangs = id === "spit" || id === "tripod";
+  return merge([
+    part(new CylinderGeometry(0.27, 0.2, 0.32, 9), c.brickDark, { at: [x, y + 0.16, 0] }), part(new CylinderGeometry(0.3, 0.3, 0.05, 9), c.clay, { at: [x, y + 0.33, 0] }), part(new CylinderGeometry(0.24, 0.24, 0.02, 9), full ? c.mango : c.tar, { at: [x, y + 0.355, 0] }),
+    // Na trzech kamieniach w ogniu, żeby garnek nie wisiał w powietrzu.
+    ...(id === "fireRing" || id === "campfire" ? [0, 1, 2].map((i) => part(roughen(new IcosahedronGeometry(0.13, 0), 0.05, 170 + i), c.rock, { at: [Math.sin(i * 2.1) * 0.22, y - 0.17, Math.cos(i * 2.1) * 0.22], scale: [1, 1.7, 1] })) : []),
+    ...(hangs ? [-1, 1].map((side) => pole(0.015, 0.3, c.trunkDark, [side * 0.14, y + 0.44, 0], [0, 0, side * 1.05])) : []),
+    ...(full ? [pole(0.02, 0.5, c.trunkDark, [x + 0.12, y + 0.5, 0.04], [0, 0, -0.45])] : []),
   ]);
 }
 

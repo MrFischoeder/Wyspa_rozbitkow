@@ -44,6 +44,9 @@ const shapes: Partial<Record<ItemId, () => Parts>> = {
   fish: () => fish(c.barracuda), cookedFish: () => fish(c.rust), smokedFish: () => fish(c.trunkDark), saltedFish: () => fish(c.boneDark),
   lobster: () => fish(c.crab), cookedLobster: () => fish(c.flag),
   meat: () => slab(c.crab), roastMeat: () => slab(c.rust), smokedMeat: () => slab(c.trunkDark), saltedMeat: () => slab(c.boneDark),
+  // Surowe jedzenie nabite na zaostrzony patyk: trzyma się za drugi koniec.
+  ...Object.fromEntries(([["fishOnStick", () => ball(0.09, c.barracuda, [0.45, 0.8, 1.9], [0, Y, 0.42])], ["lobsterOnStick", () => ball(0.09, c.crab, [0.6, 0.7, 1.8], [0, Y, 0.42])], ["meatOnStick", () => ball(0.1, c.crab, [0.9, 0.6, 1.4], [0, Y, 0.42])], ["potatoOnStick", () => ball(0.065, c.rust, [0.9, 0.9, 1.6], [0, Y, 0.42])], ["cornOnStick", () => rod(0.24, 0.035, c.banana, 0, 0, 0.42)]] as const).map(([id, food]) => [id, () => [rod(0.85, 0.014, c.trunk, 0, 0, 0.16), food()]])),
+  rawSkewer: () => [rod(0.85, 0.012, c.trunk, 0, 0, 0.16), ...[0.3, 0.38, 0.46].map((z, i) => ball(0.045, i === 1 ? c.nutGreen : c.crab, [1, 1, 1], [0, Y, z]))],
   skewers: () => [rod(0.44, 0.01, c.trunk), ...[0.08, 0.16, 0.24].map((z, i) => ball(0.045, i === 1 ? c.mango : c.rust, [1, 1, 1], [0, Y, z]))],
   cornBread: () => [ball(0.1, c.banana, [1, 0.5, 1.2], [0, Y, 0.1])], burntMeal: () => lump(c.tar),
   jam: () => jar(c.berry), pickles: () => jar(c.nutGreen), pottedMeal: () => jar(c.rust), jar: () => jar(c.clay), cannedFood: () => [part(new CylinderGeometry(0.06, 0.06, 0.13, 9), c.iron, { at: [0, Y, 0.06] })],

@@ -129,7 +129,7 @@ describe("wspólna wyspa", () => {
     expect(rejections(heard[0]!)).toEqual([]);
     expect(room.view(1).buildings[0]!.cold).toBeUndefined();
     const fuel = room.view(0).buildings[0]!.fuel!;
-    room.wish(1, { t: "feed", index: 0, log: "stick" });
+    room.wish(1, { t: "feed", index: 0, log: "stick", count: 1 });
     expect(room.view(0).buildings[0]!.fuel!).toBeGreaterThan(fuel);
     // Zegar jest wspólny i idzie raz, a nie po razie na gracza.
     const minute = room.view(0).minute;
@@ -168,8 +168,9 @@ describe("wspólna wyspa", () => {
 
   it("rybę piecze się nad ogniskiem, a o tym, czy się spaliła, decyduje serwer", () => {
     const { room, heard } = island(), have = (id: string) => room.view(0).inventory.filter((one) => one.id === id).reduce((sum, one) => sum + one.quantity, 0);
-    room.view(0).inventory.push({ id: "fish", quantity: 3 }, { id: "sharpStick", quantity: 1 });
-    room.wish(0, { t: "roast", item: "fish" });
+    room.view(0).inventory.push({ id: "fishOnStick", quantity: 3 });
+    room.wish(0, { t: "hold", item: "fishOnStick" });
+    room.wish(0, { t: "roast", item: "fishOnStick" });
     expect(rejections(heard[0]!)).toEqual(["needsCampfire"]);
     const { x, z } = where(room, 0);
     room.view(0).buildings.push({ id: "campfire", zone: 0, x: x + 1.5, z, turn: 0 });
@@ -177,22 +178,40 @@ describe("wspólna wyspa", () => {
     room.wish(0, { t: "craft", recipe: "cookedFish", turn: 0 });
     run(room, 5);
     room.wish(0, { t: "lift" });
-    expect([have("fish"), have("cookedFish")]).toEqual([3, 0]);
-    expect(heard[0]!.filter((m) => m.t === "roast").at(-1)).toMatchObject({ item: "fish", high: false });
+    expect([have("fishOnStick"), have("cookedFish")]).toEqual([3, 0]);
+    expect(heard[0]!.filter((m) => m.t === "roast").at(-1)).toMatchObject({ item: "fishOnStick", high: false });
     expect(heard[1]!.filter((m) => m.t === "mates").at(-1)).toMatchObject({ list: [{ work: { roast: "fish" } }] });
     // Kto wstanie za wcześnie, zostaje z surową rybą.
     room.wish(0, { t: "stop" });
-    expect(have("fish")).toBe(3);
+    expect(have("fishOnStick")).toBe(3);
     const done = () => { const last = heard[0]!.filter((m) => m.t === "roast").at(-1); return last?.t === "roast" ? last.done : 0; };
-    room.wish(0, { t: "roast", item: "fish" });
+    room.wish(0, { t: "roast", item: "fishOnStick" });
     run(room, 1);
     while (done() < 0.62) run(room, 0.5);
     room.wish(0, { t: "lift" });
-    expect([have("fish"), have("cookedFish") > 0]).toEqual([2, true]);
+    expect([have("fishOnStick"), have("cookedFish") > 0]).toEqual([2, true]);
     const eaten = have("cookedFish");
-    room.wish(0, { t: "roast", item: "fish" });
+    room.wish(0, { t: "roast", item: "fishOnStick" });
     run(room, 60);
-    expect([have("fish"), have("cookedFish"), have("burntMeal")]).toEqual([1, eaten, 1]);
+    expect([have("fishOnStick"), have("cookedFish"), have("burntMeal")]).toEqual([1, eaten, 1]);
+  });
+
+  it("garnek stawia się na wspólnym ogniu, a zupę może zdjąć druga osoba", () => {
+    const { room, heard } = island(), have = (id: number, what: string) => room.view(id).inventory.filter((one) => one.id === what).reduce((sum, one) => sum + one.quantity, 0);
+    goTo(room, 1, where(room, 0), 1.2);
+    const { x, z } = where(room, 0);
+    room.view(0).buildings.push({ id: "tripod", zone: 0, x: x + 1.5, z, turn: 0, fuel: 400 });
+    room.view(0).inventory.push({ id: "pot", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "fish", quantity: 1 }, { id: "corn", quantity: 1 }, { id: "bottle", quantity: 1 }, { id: "water", quantity: 1 });
+    room.wish(0, { t: "pot", index: 0, job: { do: "hang" } });
+    for (const item of ["fish", "corn", "water"] as const) room.wish(0, { t: "pot", index: 0, job: { do: "fill", item, count: 1 } });
+    room.wish(0, { t: "pot", index: 0, job: { do: "start" } });
+    expect(rejections(heard[0]!)).toEqual([]);
+    expect(room.view(1).buildings[0]!.pot?.dish?.id).toBe("fishSoup");
+    for (let i = 0; i < 40 && room.view(1).buildings[0]!.pot?.left; i++) run(room, 10);
+    room.wish(1, { t: "pot", index: 0, job: { do: "serve" } });
+    expect([have(0, "fishSoup"), have(1, "fishSoup")]).toEqual([0, 2]);
+    expect(readWish(JSON.stringify({ t: "pot", index: 0, job: { do: "fill", item: "fish", count: -1 } }))).toBeNull();
+    expect(readWish(JSON.stringify({ t: "pot", index: 0, job: { do: "boil" } }))).toBeNull();
   });
 
   it("rzecz położona na ziemi może podnieść druga osoba", () => {

@@ -35,13 +35,25 @@ export const HEARTH = {
   /** Jak szybko się wypala. Kamienie trzymają żar, więc drewna idzie mniej. */
   spends: { campfire: 1, fireRing: 0.6, spit: 0.6, tripod: 0.6, kitchen: 0.5 },
   /** Na ile starcza jeden kawałek. */
-  logs: { stick: 60, branch: 150, wood: 400 },
+  logs: { stick: 60, branch: 150, wood: 400, charcoal: 100 },
   /** O tych godzinach dokłada pomocnik, także w nocy. */
   keeps: [4, 8, 12, 16, 20, 24],
 } as const;
 
 /** Pieczenie na patyku: po ilu prawdziwych sekundach wychodzi najlepiej nad każdym ogniem i jak blisko trzeba kucnąć. */
 export const ROAST = { seconds: { campfire: 30, fireRing: 21, spit: 14, tripod: 14, kitchen: 10 }, near: 2.6 } as const;
+
+/** Pasek pieczenia: podmuchy zmieniają tempo, a dalej jest to, od kiedy jedzenie jest gotowe, kiedy wychodzi najlepiej i kiedy się przypala. */
+export const COOKING = {
+  gust: [0.55, 1.75], change: [0.5, 1.2],
+  ready: 0.6, best: [0.74, 0.85], burnt: 0.97,
+  /** Szansa na drugą sztukę, gdy pieczeń wyszła najlepiej. */
+  luck: 30,
+  /** Koniec paska: wtedy spalone jedzenie samo schodzi z ognia. */
+  end: 1.15,
+} as const;
+/** Garnek na ogniu: ile rzeczy mieści, ile minut gry gotuje się nieznana mieszanka i ile razy szybciej idzie w kuchni. */
+export const KETTLE = { holds: 8, mush: 25, kitchen: 1.5 } as const;
 
 /** Księżyc: co ile dni wraca ta sama faza i jaki jest wiek księżyca pierwszego dnia (0 to nów, 0,5 pełnia). */
 export const MOON = { days: 16, first: 0.3 } as const;

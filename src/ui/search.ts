@@ -15,6 +15,7 @@ export const topics: readonly { words: string; recipes: readonly RecipeId[] }[] 
   { words: "buty obuwie", recipes: ["sandals", "hideBoots"] },
   { words: "pancerz zbroja ochrona osłona", recipes: ["barkArmor", "hideArmor", "plateArmor", "helmet", "hideCap", "hideJacket", "hideBoots", "woodShield"] },
   { words: "wiązanie sznur sznurek powróz", recipes: ["twine", "rope", "fiber"] },
+  { words: "pieczenie smażenie grill kijek patyk nabijanie", recipes: ["carveStick", "fishOnStick", "meatOnStick", "lobsterOnStick", "potatoOnStick", "cornOnStick", "rawSkewer", "cookedFish", "roastMeat"] },
   { words: "ogień rozpalanie podpałka palenie ciepło ognisko", recipes: ["campfire", "tinder", "carveStick", "fireSteel", "fireRing", "spit", "torch", "resinTorch", "charcoal"] },
   { words: "światło oświetlenie ciemność noc", recipes: ["torch", "resinTorch", "lamp", "solar"] },
   { words: "woda picie pragnienie deszcz deszczówka", recipes: ["collector", "waterHole", "dugWell", "well", "pot", "bucket", "canister", "woodBarrel", "metalBarrel", "pump"] },

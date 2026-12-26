@@ -34,14 +34,13 @@ import { emptyBed } from "../game/garden";
 import { zoneAt, zoneCenter, biomes, zones, type BiomeId } from "../game/data/zones";
 import { POWER, SEA } from "../game/data/balance";
 import { canoePlan, isCanoe, raftCost, raftPieces, hasEngine, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
-import { burnsFor, fits, logs, type Log } from "../game/hearth";
-import { hoursOf } from "./hud";
-import { COOKING, cookProblem, dishOf, pantry, roastFire, roastOf, roastSeconds, toRoast } from "../game/cooking";
+import type { Log } from "../game/hearth";
+import { inPot, type PotJob } from "../game/kettle";
 import { isPack, stores } from "../game/data/stores";
 import { towedTraits } from "../game/towing";
 import { boatNearby, missingRaftPieces, provisionsNeeded } from "../game/sailing";
 import type { Bin, GameState, InventorySlot, Store } from "../game/state";
-import { bagSlots, bagUsed, canHold, containersNearby, countItem, atStation, hasTool, standIn, fullness, type ContainerRef, type Rejection } from "../game/turn";
+import { bagSlots, bagUsed, canHold, containersNearby, countItem, atStation, hasTool, standIn, standsIn, fullness, type ContainerRef, type Rejection } from "../game/turn";
 import type { Point } from "../world/hex";
 import type { Interior } from "../world/interior";
 import { siteAt } from "../game/data/sites";
@@ -52,7 +51,6 @@ import { kindsIn, level, pileKey, pileName, piles, type Pile } from "./piles";
 import { createGrid, need, partChip, reason, sketch, steelChip } from "./grid";
 import { isSeen, PINS } from "../game/explore";
 import { createStation } from "./station";
-import { createStrip } from "./strip";
 import { createSearch, groups, MOST_USES, search } from "./search";
 import { createCaveMap } from "./caveMap";
 import { createLandMap, type Whereabouts } from "./landMap";
@@ -124,14 +122,12 @@ export interface PanelActions {
   /** Czy obok leży druga tratwa, którą można dołączyć, i co w tym przeszkadza. Undefined, gdy nie ma żadnej. */
   joinProblem(): Rejection | null | undefined;
   joinRafts(): void;
-  /** Stawia wybrane składniki na ogniu. */
-  cook(pot: readonly ItemId[]): void;
-  /** Ogień obok gracza: numer budowli albo -1. */
-  hearth(): number;
-  feed(log: Log): void;
+  /** Kuca przy ogniu z patykiem, który gracz trzyma. */
+  roast(): void;
+  pot(index: number, job: PotJob): void;
   /** Stanowisko z własnym oknem, przy którym stoi gracz: numer budowli albo -1. */
   stationHere(): number;
-  feedAt(index: number, log: Log): void;
+  feedAt(index: number, log: Log, count: number): void;
   lightAt(index: number): void;
   repairProblem(): Rejection | null;
   packFood(id: ItemId): void;
@@ -192,6 +188,8 @@ export interface PanelActions {
 
 export interface Panel {
   isOpen(): boolean;
+  /** Czy gracz patrzy w oknie ogniska, jak coś się gotuje. */
+  watches(): boolean;
   /** Z podaną zakładką albo tą, która była ostatnio. */
   /** `move` otwiera plecak od razu z przekładaniem do pojemnika obok. */
   open(tab?: Tab, category?: Recipe["category"], move?: boolean, into?: ContainerRef): void;
@@ -206,7 +204,7 @@ export interface Panel {
 
 /** Radio, łodzie i plany nie mają własnych zakładek: otwierają się przy radiostacji, przy łodzi albo z mapy i przy stole projektowym. */
 export type Opening = "wall" | "door" | "window";
-export type Tab = "craft" | "grid" | "boats" | "plans" | "bag" | "radio" | "cook" | "journal" | "tribe" | "crew" | "map" | "clothes" | "station";
+export type Tab = "craft" | "grid" | "boats" | "plans" | "bag" | "radio" | "journal" | "tribe" | "crew" | "map" | "clothes" | "station";
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
   const made = document.createElement(tag);
@@ -312,7 +310,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     const learnt = isMastered(s, id), lay = button(`lay-${id}`, "Ułóż", () => { grid.lay(id, sets.indexOf(shown)); show("grid"); });
     lay.setAttribute("aria-label", `Ułóż: ${recipe.name ?? name}`);
     // Przy piecu, warsztacie i innych stanowiskach pracuje się w ich oknie, a księga tylko tam prowadzi.
-    const window = atWindow(id), here = window ? s.buildings[actions.stationHere()] : undefined, near = here?.id === recipe.station;
+    const window = atWindow(id) || (inPot(id) && recipe.category === "food"), here = window ? s.buildings[actions.stationHere()] : undefined, near = here !== undefined && (here.id === recipe.station || (inPot(id) && standsIn([{ id: here.id }], recipe.station!)));
     const lead = button(`at-${id}`, near ? "Przejdź" : `Zrobisz tam: ${buildings[recipe.station ?? "workshop"].name.toLowerCase()}`, () => { station.open(id); show("station"); });
     lead.disabled = !near;
     lead.setAttribute("aria-label", `${near ? "Przejdź do okna" : "Podejdź do stanowiska"}: ${recipe.name ?? name}`);
@@ -372,7 +370,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     if (hidden.length) shelf.append(row("🔒", `Nieodkryte: ${hidden.length}`, steps.map(([step]) => milestones[step].goal).join(" "), [], [button("steps", "Kroki", () => { group = "steps"; body.scrollTop = 0; draw(); })]));
   };
   const station = createStation({
-    body, button, redraw: () => draw(), problemOf: actions.craftProblem, craft: (id, set, times) => actions.craft(id, times, set), allowed: () => true, here: actions.stationHere, feed: actions.feedAt, light: actions.lightAt,
+    body, button, redraw: () => draw(), problemOf: actions.craftProblem, craft: (id, set, times) => actions.craft(id, times, set), allowed: () => true, here: actions.stationHere, feed: actions.feedAt, light: actions.lightAt, pot: actions.pot, roast: actions.roast, grab: (id) => actions.hold(id), lay: (id) => { grid.lay(id); show("grid"); },
     detour: (_, part) => { const way = benchFor(part); return way ? () => { grid.lay(way); show("grid"); } : null; },
   });
   const grid = createGrid({ body, button, redraw: () => draw(), problemOf: actions.craftProblem, craft: (id, set) => actions.craft(id, 1, set), book: () => show("craft"), allowed: () => true });
@@ -701,56 +699,6 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     }
     body.append(make("p", "lead", "Możesz też wrócić sam, dużą tratwą z zapasem jedzenia."));
   };
-  /** Składniki wybrane do garnka. */
-  let pot: ItemId[] = [];
-  const drawCook = (s: GameState) => {
-    const owned = new Map(pantry(s)), left = (id: ItemId) => (owned.get(id) ?? 0) - pot.filter((one) => one === id).length;
-    // Czego już nie ma, to wypada z garnka.
-    for (const id of [...new Set(pot)]) while (left(id) < 0) pot.splice(pot.lastIndexOf(id), 1);
-    const tile = (key: string, id: ItemId, count: number, label: string, run: () => void) => {
-      const one = button(key, "", () => { run(); draw(); });
-      one.className = "tile";
-      one.append(make("span", "icon", items[id].icon), make("b", "", count > 1 ? String(count) : ""), make("small", "", items[id].name));
-      one.setAttribute("aria-label", `${label}: ${items[id].name}`);
-      return one;
-    };
-    const near = s.buildings[actions.hearth()];
-    const fire = make("div", ""), pan = make("div", "");
-    if (near) {
-      fire.dataset.drop = "fire";
-      body.append(fire);
-      fire.append(make("h3", "", `🔥 ${buildings[near.id].name}`), make("p", "lead", !tells(s) ? (near.cold ? "Ogień się nie pali." : "Ogień się pali.") : near.cold ? `Ogień się nie pali. Drewna jest na ${hoursOf(burnsFor(near))}.` : `Ogień będzie się palił jeszcze ${hoursOf(burnsFor(near))}.`));
-      body.append(make("div", "groups", ...logs.map((log) => { const one = button(`log-${log}`, `${items[log].icon} Dołóż: ${items[log].name} (${countOwned(s, log)})`, () => actions.feed(log)); one.disabled = !fits(near, log) || countOwned(s, log) < 1; return one; })));
-    }
-    const roasts = toRoast(s);
-    if (roasts.length) {
-      const no = cookProblem(s, [roasts[0]!]), over = roastFire(s);
-      body.append(make("h3", "", "🔥 Upiecz na patyku"), make("p", "lead", no === "missingTools" ? "Weź patyk i coś ostrego, żeby go zaostrzyć: nóż albo ostrze z muszli." : over ? `Kucasz przy ogniu${tells(s) ? ` na około ${roastSeconds(over.id)} sekund` : ""}. Zdejmij jedzenie w porę, bo się spali.` : "Podejdź tuż do ognia."));
-      body.append(make("div", "groups", ...roasts.map((id) => { const one = button(`roast-${id}`, `${items[id].icon} Upiecz: ${items[id].name} (${countOwned(s, id)})`, () => actions.cook([id])); one.disabled = no !== null || !over; return one; })));
-    }
-    const dish = dishOf(pot), known = dish && knows(s, dish.id), problem = cookProblem(s, pot);
-    pan.dataset.drop = "pot";
-    body.append(pan);
-    pan.append(make("h3", "", `🍲 Na ogniu ${pot.length}/${COOKING.pot}`), pot.length ? make("div", "tiles pot", ...pot.map((id, i) => tile(`pot-${i}`, id, 1, "Wyjmij z garnka", () => pot.splice(i, 1)))) : make("p", "lead", "Przeciągnij składniki z plecaka na ogień albo ich dotknij. Jedna rzecz się upiecze, a z kilku wyjdzie danie."));
-    if (pot.length) {
-      const name = dish ? (known ? `${madeBy(dish.id).icon} Wyjdzie: ${recipeName(dish.id)}` : "🤔 Wygląda na przepis, którego jeszcze nie znasz.") : pot.length > 1 ? "🫕 Z tego wyjdzie tylko breja." : "Dołóż coś jeszcze.", go = button("cook-go", "Na ogień", () => { const chosen = pot; pot = []; actions.cook(chosen); }, problem);
-      go.classList.add("wide");
-      const extra = dish ? needsList(dish.needs).filter(([id]) => !pot.includes(id)).map(([id, count]) => need(id, countOwned(s, id), count)) : [];
-      body.append(make("p", "lead", name), ...extra, go);
-      if (reason(problem)) body.append(make("p", "note", reason(problem)));
-      else if (problem === "missingTools") body.append(make("p", "note", roastOf(pot[0]) && pot.length === 1 ? "Weź patyk i coś ostrego, żeby go zaostrzyć." : "Brakuje garnka albo noża."));
-    }
-    const free = [...owned.keys()].filter((id) => left(id) > 0);
-    body.append(make("p", "lead", "Zdejmij danie, gdy znacznik jest na zielonym polu. Na żółtym wyjdzie dodatkowa porcja, a na czerwonym się spali i nic nie zostanie do jedzenia."));
-    const wood = near ? logs.filter((log) => countOwned(s, log) > 0 && !free.includes(log)) : [];
-    body.append(createStrip({ button, key: "add", verb: "Do garnka", things: [...free.map((id) => ({ id, count: left(id), useful: true })), ...wood.map((id) => ({ id, count: countOwned(s, id), useful: true }))], put(id, spot) {
-      const log = logs.find((one) => one === id);
-      if (log && spot !== "pot") { if (near && fits(near, log)) actions.feed(log); return; }
-      if (!free.includes(id) || spot === "fire" || pot.length >= COOKING.pot) return;
-      pot.push(id);
-      draw();
-    } }));
-  };
   const show = (next: Tab) => { tab = next; asked = null; body.scrollTop = 0; draw(); };
   /** Rzeczy z plecaka są na samej górze: najpierw to, co bierze się do ręki, potem reszta. Wszystko inne jest pod nimi. */
   type Box = ReturnType<typeof containersNearby>[number];
@@ -825,7 +773,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     body.append(menu);
   };
 
-  const ofBag = () => tab === "cook" || tab === "journal" || tab === "tribe" || tab === "crew" || tab === "map" || tab === "boats";
+  const ofBag = () => tab === "journal" || tab === "tribe" || tab === "crew" || tab === "map" || tab === "boats";
   /** Rozmowa w osadzie: słowa, zaufanie, dary i gościna. */
   let words: { name: string; role: string; line: string; captive?: number } | null = null;
   const drawTribe = (s: GameState) => {
@@ -921,7 +869,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     for (const name of ["bag", "clothes", "craft"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === (ofBag() ? "bag" : tab === "grid" || tab === "radio" || tab === "plans" || tab === "station" ? "craft" : tab)));
     body.setAttribute("aria-labelledby", `tab-${ofBag() ? "bag" : tab === "grid" || tab === "radio" || tab === "plans" || tab === "station" ? "craft" : tab}`);
     body.replaceChildren();
-    ({ craft: drawCraft, grid: grid.draw, boats: drawBoats, plans: drawPlans, bag: drawBag, radio: drawRadio, cook: drawCook, journal: drawJournal, tribe: drawTribe, crew: drawCrew, map: drawMap, clothes: drawClothes, station: station.draw })[tab](state);
+    ({ craft: drawCraft, grid: grid.draw, boats: drawBoats, plans: drawPlans, bag: drawBag, radio: drawRadio, journal: drawJournal, tribe: drawTribe, crew: drawCrew, map: drawMap, clothes: drawClothes, station: station.draw })[tab](state);
     body.scrollTop = top;
     if (focused) body.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
   }
@@ -937,6 +885,8 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   window.addEventListener("keydown", (e) => { if (e.code === "Escape") close(); });
   return {
     isOpen: () => !root.hidden,
+    /** Gracz patrzy, jak gotuje się obiad, więc zegar nie może stać. */
+    watches: () => !root.hidden && tab === "station" && state !== null && station.watches(state),
     speak(next) { words = next; },
     open(next, category, move = false, into) {
       if (into) { chosen = refKey(into); upper = "bag"; }
@@ -955,7 +905,8 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       state = next;
       // Póki gracz pisze podpis, okna nie układamy od nowa, żeby klawiatura nie znikała.
       if (tab === "map" && document.activeElement === label) return landMap.update(next, actions.whereabouts(), actions.landmarks());
-      if (!root.hidden) draw();
+      if (root.hidden || (tab === "station" && station.tick(next))) return;
+      draw();
     },
   };
 }

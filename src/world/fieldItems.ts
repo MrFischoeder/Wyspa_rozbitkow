@@ -445,6 +445,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   if (divers) beside(createRng(field.seed * 109 + 3), divers.kind, divers.at, "wreckCompressor", 0.45);
   // Tykwy płożą się po ziemi w dżungli.
   if (field.biome === "jungle") late("gourdVine", GOURDS, 40, 0, 1, (p) => shore(p) > 14 && dry(p) && far(p, field.start, 10));
+  if (field.biome === "beach") late("stone", STRAND.pebbles, 6, 0, 1, (p) => shore(p) > 6 && shore(p) < STRAND.wide && dry(p));
   for (const o of cleared) { o.kind = "hull"; o.radius = 0; }
   // Ładunek statków leży w ich wnętrzu. Przenosi się dopiero na końcu, więc numery i miejsca reszty się nie zmieniają.
   for (const { kind, at } of wrecked) if (isBeached(kind)) {
@@ -480,8 +481,10 @@ const ORE: Partial<Record<BiomeId, number>> = { jungle: 3, savanna: 3, hills: 7,
  */
 export const STRAND = {
   wide: 58,
+  /** Dodatkowe kamienie na piasku, bo na nóż, siekierę i obłożenie ogniska idzie ich najwięcej. */
+  pebbles: 12,
   finds: [["stickPile", 12, 13], ["fiberPlant", 10, 13], ["stone", 14, 8], ["redBerryBush", 4, 26], ["wildPotato", 2, 40], ["pineapplePlant", 2, 40], ["leafPlant", 3, 26]],
-} as const satisfies { wide: number; finds: readonly (readonly [NodeKind, number, number])[] };
+} as const satisfies { wide: number; pebbles: number; finds: readonly (readonly [NodeKind, number, number])[] };
 /** Co dziko rośnie na heksie i ile tego jest. */
 const FORAGE: Partial<Record<BiomeId, readonly (readonly ["redBerryBush" | "wolfBerryBush" | "mintPatch" | "plantainPatch" | "boleteRing" | "amanitaRing", number])[]>> = {
   beach: [["plantainPatch", 5], ["redBerryBush", 3], ["mintPatch", 2]],

@@ -6,7 +6,8 @@ import { animals, nightAnimals, PROTECTION, type AnimalId } from "./data/animals
 import { items, type ItemId } from "./data/items";
 import { weathers } from "./data/weather";
 import { zoneAt } from "./data/zones";
-import { armor, chance, changeStat, countItem, damage, hasLight, hasNearby, houseCover, isNight, isSheltered, randomInt, softened, useTool, type TurnResult } from "./effects";
+import { isStuck } from "./cooking";
+import { armor, chance, changeStat, countItem, damage, hasLight, hasNearby, houseCover, isNight, isSheltered, put, randomInt, softened, useTool, type TurnResult } from "./effects";
 import { crewMorning, crewWorks } from "./crew";
 import { stirVolcano } from "./eruption";
 import { growGarden } from "./growth";
@@ -103,8 +104,11 @@ function agePile(turn: TurnResult, slot: { quantity: number; old?: number }, ris
 function spoilFood(turn: TurnResult): void {
   const gone = new Map<ItemId, [number, number]>();
   const age = (list: InventorySlot[], stored: 0 | 1, risk?: number) => {
-    for (const slot of list) if (items[slot.id].spoils) { const count = gone.get(slot.id) ?? [0, 0]; count[stored] += agePile(turn, slot, risk); gone.set(slot.id, count); }
+    let sticks = 0;
+    for (const slot of list) if (items[slot.id].spoils) { const count = gone.get(slot.id) ?? [0, 0], bad = agePile(turn, slot, risk); count[stored] += bad; gone.set(slot.id, count); if (isStuck(slot.id)) sticks += bad; }
     list.splice(0, list.length, ...list.filter(({ quantity }) => quantity > 0));
+    // Psuje się samo jedzenie, a patyk zostaje.
+    if (sticks) put(list, "sharpStick", sticks);
   };
   age(turn.state.inventory, 0);
   // Skrzynia nie chłodzi. W piwniczce i w spichlerzu psuje się tylko część.

@@ -5,7 +5,7 @@ export type ItemId =
   | "crowbar" | "gourd" | "gourdFlask" | "waterskin" | "sealedSkin" | "coconut" | "fish" | "berries" | "water" | "dirtyWater" | "cookedFish" | "skewers" | "meat" | "roastMeat" | "cannedFood" | "medkit" | "aloe" | "guaco" | "redBerries" | "darkBerries" | "mint" | "plantain" | "bolete" | "amanita" | "herbBandage" | "mintTea" | "toadDrops" | "strongBrew" | "nightSalve" | "elixir" | "bandage" | "poultice" | "salve" | "antidote" | "pills" | "balm"
   | "banana" | "mango" | "pineapple" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
   | "crude" | "trunk" | "sledge" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "obsidianBlade" | "bamboo" | "reed" | "bark" | "resin" | "latex" | "rawRubber" | "rubber" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
-  | "axe" | "hammer" | "woodShield" | "fishingRod" | "castNet" | "knife" | "torch" | "lighter" | "matches" | "fireSteel" | "tinder" | "shellBlade" | "sharpStick" | "shavings" | "spear" | "stickSpear" | "bambooSpear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
+  | "axe" | "hammer" | "woodShield" | "fishingRod" | "castNet" | "knife" | "torch" | "lighter" | "matches" | "fireSteel" | "tinder" | "shellBlade" | "sharpStick" | "fishOnStick" | "lobsterOnStick" | "meatOnStick" | "potatoOnStick" | "cornOnStick" | "rawSkewer" | "shavings" | "spear" | "stickSpear" | "bambooSpear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "brokenCompressor" | "fins" | "backpack" | "hideJacket" | "pocketVest" | "kevlar" | "cuirass" | "morion" | "sandals" | "hideBoots" | "sack" | "palmBasket" | "bigSack" | "hidePack" | "battery" | "shovel" | "pickaxe" | "needle" | "sewingKit" | "pot" | "lobster" | "cookedLobster" | "coconutCup" | "bottle" | "bucket" | "canister" | "coat" | "saw" | "pliers" | "wrench" | "map"
   | "hide" | "boarCarcass" | "jaguarCarcass" | "crocodileCarcass" | "monitorCarcass" | "capybaraCarcass" | "monkeyCarcass" | "turtleCarcass" | "rawHide" | "oldHide" | "scrapedHide" | "bone" | "sinew" | "thread" | "agave" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet"
   | "hideGloves" | "hidePants" | "pocketJacket" | "headlamp" | "diveBag";
@@ -197,6 +197,12 @@ export const items: Record<ItemId, Item> = {
   lighter: { name: "Zapalniczka", icon: "🔆", category: "tool", stack: 1, purpose: "Starcza na 20 zapaleń. Działa nawet w burzy.", wear: { craft: 5 } },
   fireSteel: { name: "Krzesiwo", icon: "⚡", category: "tool", stack: 1, purpose: "Krzesze iskry. Do każdego zapalenia potrzebna jest hubka.", wear: { craft: 4 } },
   sharpStick: { name: "Zaostrzony patyk", icon: "🔺", category: "material", stack: 10, hold: 1, strike: 12, purpose: "Nabijasz na niego rybę albo mięso i pieczesz nad ogniskiem. To też prosta broń i gotowe pale." },
+  fishOnStick: { name: "Ryba na patyku", icon: "🎏", category: "material", stack: 4, hold: 1, spoils: true, purpose: "Weź do ręki i podejdź do ognia, żeby upiec." },
+  lobsterOnStick: { name: "Homar na patyku", icon: "🍤", category: "material", stack: 4, hold: 1, spoils: true, purpose: "Weź do ręki i podejdź do ognia, żeby upiec." },
+  meatOnStick: { name: "Mięso na patyku", icon: "🍡", category: "material", stack: 4, hold: 1, spoils: true, purpose: "Weź do ręki i podejdź do ognia, żeby upiec." },
+  potatoOnStick: { name: "Batat na patyku", icon: "🍭", category: "material", stack: 4, hold: 1, spoils: true, purpose: "Weź do ręki i podejdź do ognia, żeby upiec." },
+  cornOnStick: { name: "Kukurydza na patyku", icon: "🍿", category: "material", stack: 4, hold: 1, spoils: true, purpose: "Weź do ręki i podejdź do ognia, żeby upiec." },
+  rawSkewer: { name: "Surowy szaszłyk", icon: "🌭", category: "material", stack: 4, hold: 1, spoils: true, purpose: "Weź go do ręki i podejdź do rusztu, trójnogu albo kuchni." },
   shavings: { name: "Wióry", icon: "🌀", category: "material", stack: 20, purpose: "Podpałka pod ognisko. Łapią też iskry z krzesiwa." },
   tinder: { name: "Hubka", icon: "🟡", category: "material", stack: 10, purpose: "Łapie iskry z krzesiwa. Nadaje się też na podpałkę." },
   matches: { name: "Zapałki", icon: "💥", category: "material", stack: 10, purpose: "Jedna zapałka to jedno zapalenie. Działają nawet w burzy." },
@@ -235,7 +241,7 @@ export const items: Record<ItemId, Item> = {
   coconutCup: { name: "Pusty kokos", icon: "🧉", category: "tool", stack: 6, purpose: "Mieści 1 porcję wody. Zostaje po zjedzonym kokosie." },
   gourdFlask: { name: "Naczynie z tykwy", icon: "🔵", category: "tool", stack: 4, purpose: "Mieści 3 porcje wody. Zostaje po zjedzonej tykwie." },
   waterskin: { name: "Skórzany worek na wodę", icon: "🫗", category: "tool", stack: 2, purpose: "Mieści 3 porcje wody. Szwy trochę puszczają: wysmaruj je żywicą, a zmieści 6." },
-  sealedSkin: { name: "Uszczelniony worek na wodę", icon: "🧊", category: "tool", stack: 2, purpose: "Mieści 6 porcji wody, najwięcej ze wszystkich naczyń." },
+  sealedSkin: { name: "Uszczelniony worek na wodę", icon: "👝", category: "tool", stack: 2, purpose: "Mieści 6 porcji wody, najwięcej ze wszystkich naczyń." },
   bucket: { name: "Wiadro", icon: "🪣", category: "tool", stack: 2, purpose: "Mieści 5 porcji wody." },
   canister: { name: "Pusty kanister", icon: "🧴", category: "tool", stack: 4, purpose: "Mieści 4 porcje wody, a rafineria naleje do niego paliwo." },
   barkArmor: { name: "Pancerz z kory", icon: "🦺", category: "tool", stack: 1, guard: { slot: "body", blocks: 12, wear: 9 } },

@@ -14,7 +14,9 @@ import { buildings, recipes } from "../game/data/recipes";
 import { breakDown, canBreak, foldUp, foldWork, setUp } from "../game/moving";
 import { sideOf } from "../game/hands";
 import { crackShell, feedHearth, fireSource, KINDLE, lightHearth } from "../game/fire";
-import { cook, cookProblem, COOKING, lightStove, rawOf, roastFire, roastLook, roastOf, roastSeconds, stoveOn, verdict, type Stove } from "../game/cooking";
+import { COOKING } from "../game/data/balance";
+import { inPot, tendPot } from "../game/kettle";
+import { roast, roastProblem, lightStove, rawOf, roastFire, roastLook, roastOf, roastSeconds, stoveOn, verdict, type Stove } from "../game/cooking";
 import { planCraft } from "../game/crafting";
 import { createRng } from "../game/rng";
 import { SAVE_VERSION } from "../game/save";
@@ -150,17 +152,17 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
   const startRoast = (one: Player, raw: ItemId): void => {
     const state = view(one), dish = roastOf(raw), fire = roastFire(state, REACH_SLACK);
     if (!dish) return;
-    const problem = cookProblem(state, [raw]) ?? (fire ? null : "needsCampfire");
+    const problem = roastProblem(state, raw) ?? (fire ? null : "needsCampfire");
     if (problem || !fire) return void one.send?.({ t: "events", list: [{ type: "actionRejected", reason: problem! }] });
     const rng = createRng(seed + Math.floor(age * 10) * 7 + one.id), { x, z } = fire;
     one.work = { text: said("Pieczesz"), job: null, at: { x, z }, left: Infinity, run: () => ({ state, events: [] }), roast: { raw, done: recipes[dish].result.id as ItemId, high: fire.id === "kitchen", now: lightStove(rng, roastSeconds(fire.id)), rng, told: Infinity } };
   };
   const takeOff = (one: Player): void => {
-    const roast = one.work?.roast, quality = roast && verdict(roast.now);
-    if (!roast || !quality) return;
+    const spit = one.work?.roast, quality = spit && verdict(spit.now);
+    if (!spit || !quality) return;
     stopWork(one);
     const { x, z } = one.own.position!;
-    accept(one, cook(view(one), [roast.raw], quality, { x, y: isle.walker.footing({ x, z }), z }));
+    accept(one, roast(view(one), spit.raw, quality, { x, y: isle.walker.footing({ x, z }), z }));
   };
   const doWish = (one: Player, wish: Wish): void => {
     if (wish.t === "stop") return stopWork(one);
@@ -183,6 +185,8 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         if (!isTogether(recipe)) return;
         const raw = rawOf(recipe);
         if (raw) return startRoast(one, raw);
+        // Dania z garnka gotują się na ogniu, a nie w rękach.
+        if (inPot(recipe) && recipes[recipe].category === "food") return;
         const radius = result.kind === "building" ? footprints[result.id] ?? 1 : 0;
         const place = () => {
           if (result.kind === "item" || recipes[recipe].upgrades) return undefined;
@@ -211,7 +215,8 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         const hearth = common().buildings[wish.index], source = fireSource(now());
         return hearth && begin(one, said(source === "sticks" ? "Pocierasz patyki…" : "Rozpalasz ogień…"), source ? KINDLE.work[source] : 0, null, hearth, () => lightHearth(now(), wish.index));
       }
-      case "feed": return instant(one, feedHearth(now(), wish.index, wish.log));
+      case "feed": return instant(one, feedHearth(now(), wish.index, wish.log, wish.count));
+      case "pot": { const { x, z } = here(); return instant(one, tendPot(now(), wish.index, wish.job, { x, y: isle.walker.footing({ x, z }), z })); }
       case "roast": return startRoast(one, wish.item);
       case "eat": return instant(one, consume(now(), wish.item, wish.apart));
       case "hold": { const side = wish.side ?? sideOf(wish.item), was = side === "left" ? one.own.offhand : one.own.hand; return instant(one, hold(now(), was === wish.item && wish.apart === undefined ? null : wish.item, side, wish.apart)); }
@@ -359,7 +364,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         if (roast) {
           roast.now = stoveOn(roast.now, seconds, roast.rng);
           roast.told += seconds;
-          if (roast.told >= 0.4) { roast.told = 0; one.send?.({ t: "roast", item: roast.raw, ...at, high: roast.high, done: roast.now.done, pace: (roast.now.pace ?? 0) * roast.now.gust }); }
+          if (roast.told >= 0.4) { roast.told = 0; one.send?.({ t: "roast", item: roast.raw, ...at, high: roast.high, done: roast.now.done, pace: roast.now.pace * roast.now.gust }); }
           if (roast.now.done >= COOKING.end) takeOff(one);
           continue;
         }

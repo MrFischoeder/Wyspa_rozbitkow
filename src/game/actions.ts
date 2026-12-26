@@ -409,7 +409,7 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
       if (result.id === "well") delete one.water;
       turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });
     } else if (result.kind === "building") {
-      turn.state.buildings.push({ id: result.id, ...placeFor(state, spot), ...(fire && { cold: true as const, fuel: isFurnace(result.id) ? 0 : HEARTH.start }), ...(result.id === "waterHole" && { water: WELLS.waterHole.start }), ...(isTrap(result.id) && { trap: { left: traps[result.id].uses } }) });
+      turn.state.buildings.push({ id: result.id, ...placeFor(state, spot), ...(fire && { cold: true as const, fuel: isFurnace(result.id) ? 0 : HEARTH.start }), ...(result.id === "kitchen" && { pot: { inside: [] } }), ...(result.id === "waterHole" && { water: WELLS.waterHole.start }), ...(isTrap(result.id) && { trap: { left: traps[result.id].uses } }) });
       // Wkopany odcinek znika ze znacznika narysowanego na ziemi.
       if (state.fencePlan && isFence(result.id)) { const at = turn.state.buildings.at(-1)!; turn.state.fencePlan = state.fencePlan.filter((one) => Math.hypot(one.x - at.x, one.z - at.z) > 0.6); }
       turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });

@@ -12,15 +12,15 @@ import { items } from "../game/data/items";
 import { lookIds, looks, type LookId } from "../game/data/looks";
 import { gatherNodes, treeKinds, type NodeKind } from "../game/data/nodes";
 import { biomes, isMurky, zoneAt, zones } from "../game/data/zones";
-import { isCold, kindlingOf } from "../game/fire";
-import { fits, fuelIn, logs } from "../game/hearth";
+import { fireSource, isCold, kindlingOf } from "../game/fire";
+import { burnsFor, fuelIn } from "../game/hearth";
 import { laidNear } from "../game/shooting";
 import type { Building, GameState, Place, Position } from "../game/state";
 import { buildings, recipes, type BuildingId } from "../game/data/recipes";
 import { canBreak, canFoldNow } from "../game/moving";
-import { countItem, countOwned, isNight } from "../game/turn";
-import { COOKING, cookProblem, roastFire, roastLook, toRoast, verdict, type Stove } from "../game/cooking";
-import { HEARTH } from "../game/data/balance";
+import { countItem, isNight, takesWood } from "../game/turn";
+import { COOKING } from "../game/data/balance";
+import { roastProblem, roastFire, roastLook, toRoast, verdict, type Stove } from "../game/cooking";
 import type { ItemId } from "../game/data/items";
 import { burns, holdsCrowbar, isHearth, isHot, slungOf } from "../game/effects";
 import { createStoveBar } from "../ui/stove";
@@ -39,7 +39,7 @@ import { createVolumeRows } from "../ui/volumeRow";
 import { jobTime, type Job } from "../models/moves";
 import { lightning } from "../world/weatherView";
 import { isYoung } from "../game/tides";
-import { createHud, describe, sapling, timed, tideNotice } from "../ui/hud";
+import { createHud, describe, hoursOf, sapling, timed, tideNotice } from "../ui/hud";
 import { make } from "../ui/grid";
 import { portraits } from "../ui/portraits";
 import { bogNear, depthInZone } from "../world/field";
@@ -337,18 +337,16 @@ function play(first: ToPhone & { t: "room" }): void {
     if (laid >= 0) return offer("Podnieś", pileName({ id: state.dropped[laid]!.itemId, inside: state.dropped[laid]!.filled ?? {} }), { t: "pick", index: laid });
     if (state.hand === "shell" && walker.rockAt(player)) { view.setTarget(null); return offer("Rozbij", "Muszla o skałę", { t: "crack" }); }
     const hearth = state.buildings.findIndex((one) => isHearth(one.id) && Math.hypot(one.x - player.x, one.z - player.z) < 2.6), fire = state.buildings[hearth];
-    const log = fire && logs.find((id) => countOwned(here, id) > 0 && fits(fire, id));
-    if (fire && isCold(fire) && fuelIn(fire) > 0) { const under = kindlingOf(here); return offer("Rozpal", under ? `Podpałka: ${items[under].name.toLowerCase()}` : "Potrzebna podpałka", { t: "light", index: hearth }); }
-    const bench = state.buildings[stationNear(here)];
-    if (bench && !fire) { view.setTarget(null); hud.setAction({ verb: "Użyj", detail: `${buildings[bench.id].name}${isCold(bench) ? " · trzeba rozpalić" : ""}` }); errand = () => bag.atWork(); return; }
-    const [first] = toRoast(here), over = roastFire(here);
-    // Dogasający ogień ma pierwszeństwo: bez niego nic się nie upiecze.
-    if (over && first && !cookProblem(here, [first]) && !(log && fire && fuelIn(fire) <= HEARTH.low)) { view.setTarget(null); return offer("Upiecz", items[first].name, { t: "roast", item: first }); }
+    const under = kindlingOf(here);
+    if (fire && isCold(fire) && fuelIn(fire) > 0 && under && fireSource(here)) { return offer("Rozpal", `Podpałka: ${items[under].name.toLowerCase()}`, { t: "light", index: hearth }); }
+    // Patyk z jedzeniem w ręce od razu się piecze, a wszystko inne przy ogniu i na stanowiskach robi się w ich oknie.
+    const raw = toRoast(here), over = roastFire(here), bench = state.buildings[stationNear(here)];
+    if (over && raw && !roastProblem(here, raw)) { view.setTarget(null); return offer("Upiecz", items[raw].name, { t: "roast", item: raw }); }
+    if (bench) { view.setTarget(null); hud.setAction({ verb: "Użyj", detail: `${buildings[bench.id].name}${bench.pot?.dish && !bench.pot.left ? ` · gotowe: ${items[bench.pot.dish.id].name.toLowerCase()}` : isCold(bench) ? " · trzeba rozpalić" : takesWood(bench.id) ? ` · pali się ${hoursOf(burnsFor(bench))}` : ""}` }); errand = () => bag.atWork(); return; }
     if (target?.kind === "water") return offer(atSpring(state).verb, atSpring(state).detail, { t: "gather", id: target.id });
     if (target?.kind === "rubberTree") { const { verb, detail } = tapLabel(here, zoneOf(target.id), idInZone(target.id)); return offer(verb, detail, { t: "gather", id: target.id }); }
     if (target && isYoung(state, zoneOf(target.id), idInZone(target.id))) return offer(sapling.verb, sapling.detail, { t: "gather", id: target.id });
     if (target && isNode(target)) { const { action: verb, name, work, needs } = gatherNodes[target.kind as NodeKind]; return offer(verb, needs && countItem(state, needs) === 0 ? `${name} · potrzeba: ${items[needs].name.toLowerCase()}` : timed(name, work), { t: "gather", id: target.id }); }
-    if (fire && log) return offer("Dołóż", `${items[log].name} do ognia`, { t: "feed", index: hearth, log });
     target = walker.bushAt(player);
     view.setTarget(target && isAttached(target.kind) ? null : target);
     view.setGlow(target && isAttached(target.kind) ? target : null);
@@ -392,8 +390,8 @@ function play(first: ToPhone & { t: "room" }): void {
     if (job) { job.time += dt; hud.setWork(job.text, Math.min(1, job.time / job.seconds)); hud.setAction({ verb: "Przerwij", detail: "" }); view.setTarget(null); }
     else if (roast) {
       // Między wiadomościami z serwera pasek idzie dalej w tym samym tempie.
-      roast.now.done = Math.min(COOKING.end, roast.now.done + dt * roast.now.pace!);
-      stoveBar.show(roast.now, true);
+      roast.now.done = Math.min(COOKING.end, roast.now.done + dt * roast.now.pace);
+      stoveBar.show(roast.now);
       view.setRoast({ at: roast.at, high: roast.high, item: roastLook(roast.now, roast.item) });
       hud.setAction({ verb: "Zdejmij", detail: "Z ognia" });
       view.setTarget(null);

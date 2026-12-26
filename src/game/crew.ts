@@ -7,6 +7,7 @@ import { isBed, stores } from "./data/stores";
 import { traps } from "./data/traps";
 import { HEARTH } from "./data/balance";
 import { fits, fuelIn, lay, logs } from "./hearth";
+import { isStuck } from "./cooking";
 import { burns, isFurnace, isHearth, countIn, put, roomIn, standsIn, takeFrom, type TurnResult, type Rejection } from "./effects";
 import { isRipe } from "./growth";
 import { coverAt } from "./joining";
@@ -125,7 +126,9 @@ function make(state: GameState, one: Worker, id: RecipeId): Idle | null {
   if (station && !standsIn(atBase(state).map((o) => (isFurnace(o.id) ? { id: o.id } : o)), station)) return "noStation";
   // Kucharz zostawia trochę warzyw na sadzonki.
   const spare = (item: ItemId) => inStock(state, item) - (isCrop(item) ? CREW.seeds : 0);
-  const set = [requirements, ...or].map(needsList).find((needs) => needs.every(([item, wanted]) => spare(item) >= wanted));
+  // Nad ogniem kucharz ma własny patyk, więc bierze samo jedzenie.
+  const sets = [requirements, ...or].flatMap((one) => { const stuck = (Object.keys(one) as ItemId[]).find(isStuck); return stuck ? [recipes[stuck].requirements, ...(recipes[stuck].or ?? [])].map(({ sharpStick: _, ...food }) => food) : [one]; });
+  const set = sets.map(needsList).find((needs) => needs.every(([item, wanted]) => spare(item) >= wanted));
   if (!set) return "noMaterials";
   if (!hasRoom(state, result.id)) return "full";
   for (const [item, wanted] of set) take(state, item, wanted);

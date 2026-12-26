@@ -2,15 +2,18 @@ import { isMastered } from "../game/bench";
 import { AT_ONCE, inBulk, madeAt, mostTimes, ownedNow as countOwned, planCraft } from "../game/crafting";
 import { items, type ItemId } from "../game/data/items";
 import { buildings, recipes, type BuildingId, type RecipeId } from "../game/data/recipes";
-import { fireSource, isCold, kindlingOf } from "../game/fire";
-import { burnsFor, fits, fuelIn, logs, type Log } from "../game/hearth";
+import { isCold, kindlingOf } from "../game/fire";
+import { isLog, pileIn, type Log } from "../game/hearth";
+import type { PotJob } from "../game/kettle";
 import { knows } from "../game/milestones";
 import { needsList } from "../game/parts";
 import type { GameState } from "../game/state";
-import { hasTool, isFurnace, standIn, type Rejection } from "../game/turn";
+import { hasTool, isFurnace, isHearth, standIn, type Rejection } from "../game/turn";
+import { createFuel } from "./fuel";
+import { createHearthPage } from "./hearthPage";
 import { make, need, reason, steelChip } from "./grid";
 import { atHand, createStrip } from "./strip";
-import { hoursOf, madeBy, recipeName } from "./hud";
+import { madeBy, recipeName } from "./hud";
 
 // Okno stanowiska: otwiera się przy piecu, warsztacie czy krośnie i pokazuje tylko to, co się przy nim robi. To samo w zwykłej grze i na wspólnej wyspie.
 
@@ -26,18 +29,28 @@ export interface StationView {
   allowed(id: RecipeId): boolean;
   /** Numer budowli, przy której stoi gracz, albo -1. */
   here(): number;
-  feed(index: number, log: Log): void;
+  feed(index: number, log: Log, count: number): void;
+  /** Garnek na ogniu, pieczenie na patyku i układanie na siatce: tylko przy ognisku. */
+  pot(index: number, job: PotJob): void;
+  roast(): void;
+  /** Bierze rzecz do ręki. */
+  grab(id: ItemId): void;
+  lay(id: RecipeId): void;
   light(index: number): void;
   /** Prowadzi do zrobienia brakującej rzeczy gdzie indziej: na siatce albo w księdze. Null, gdy się jej nie robi. */
   detour(state: GameState, part: ItemId, wanted: number): (() => void) | null;
 }
-export interface Station { draw(state: GameState): void; /** Zaczyna od listy albo od wybranej receptury. */ open(id?: RecipeId | null): void }
+export interface Station { draw(state: GameState): void; /** Zaczyna od listy albo od wybranej receptury. */ open(id?: RecipeId | null): void; /** Odświeża sam czas, gdy nic innego się nie zmieniło. Zwraca false, gdy okno trzeba ułożyć od nowa. */ tick(state: GameState): boolean; /** Czy gracz patrzy, jak coś się gotuje. */ watches(state: GameState): boolean }
 
 /** Czy przy tej budowli jest co robić. */
-export const isStation = (id: BuildingId): boolean => madeAt(id).length > 0;
+export const isStation = (id: BuildingId): boolean => isHearth(id) || madeAt(id).length > 0;
 
-export function createStation({ body, button, redraw, problemOf, craft, allowed, here, feed, light, detour }: StationView): Station {
+export function createStation({ body, button, redraw, problemOf, craft, allowed, here, feed, light, pot, roast, grab, lay, detour }: StationView): Station {
   let chosen: RecipeId | null = null, set = 0;
+  const view = { body, button, redraw, feed, light }, fire = createFuel(view), hearth = createHearthPage({ ...view, pot, roast, grab, lay });
+  /** Wszystko, od czego zależy wygląd okna, poza upływającym czasem. */
+  const looks = (s: GameState) => { const one = s.buildings[here()]; return JSON.stringify([one && [one.id, one.cold, pileIn(one), one.pot && [one.pot.inside, one.pot.dish, !one.pot.left]], s.inventory, s.hand, s.offhand, s.stores.length]); };
+  let drawn = "";
   /** Składniki, które gracz już dołożył. */
   const laid = new Set<ItemId>();
   const pick = (id: RecipeId | null) => { chosen = id; laid.clear(); body.scrollTop = 0; };
@@ -47,24 +60,6 @@ export function createStation({ body, button, redraw, problemOf, craft, allowed,
   const toolChips = (s: GameState, id: RecipeId) => (recipes[id].tools ?? []).map((tool) => make("span", hasTool(s, tool) ? "need ok" : "need", `${items[standIn(s, tool)].icon} ${items[standIn(s, tool)].name}`));
   const titleOf = (id: RecipeId) => `${recipeName(id)}${recipes[id].count ? ` × ${recipes[id].count}` : ""}`;
 
-  /** Ogień w piecu: ile się jeszcze będzie palił, miejsce na drewno i rozpalanie. */
-  const drawFire = (s: GameState, index: number) => {
-    const one = s.buildings[index]!, cold = isCold(one), empty = fuelIn(one) <= 0, under = kindlingOf(s), slot = button("fire-slot", "", () => { const log = logs.find((id) => countOwned(s, id) > 0 && fits(one, id)); if (log) { feed(index, log); redraw(); } });
-    slot.className = cold ? "tile" : "tile lit";
-    slot.dataset.drop = "fire";
-    slot.setAttribute("aria-label", "Ogień: dołóż drewna");
-    slot.append(make("span", "icon", empty ? "🪵" : "🔥"), make("small", "", empty ? "Miejsce na drewno" : hoursOf(burnsFor(one))));
-    const about = make("div", "about", make("p", cold ? "note" : "note fine", cold ? (empty ? "Piec jest zimny. Włóż drewno, a potem je rozpal." : `Drewno leży w środku na ${hoursOf(burnsFor(one))}. Podpałka: ${under ? items[under].name.toLowerCase() : "brak"}.`) : `Pali się. Drewna wystarczy na ${hoursOf(burnsFor(one))}.`));
-    if (cold && !empty) {
-      const go = button("station-light", "🔥 Rozpal", () => light(index));
-      go.disabled = !under || !fireSource(s);
-      about.append(go);
-      if (!under) about.append(make("p", "note", "Potrzebna podpałka: liść palmowy, wióry, kora albo hubka."));
-      else if (!fireSource(s)) about.append(make("p", "note", "Nie masz czym zapalić ognia. Najprościej dwoma patykami."));
-    }
-    body.append(make("div", "hearth", slot, about));
-  };
-
   /** Receptury stanowiska, do których pasuje wszystko, co gracz już położył. */
   const known = (s: GameState, at: BuildingId) => madeAt(at).filter((id) => allowed(id) && knows(s, id));
   const takes = (id: RecipeId, item: ItemId) => setsOf(id).some((one) => needsList(one).some(([need]) => need === item));
@@ -72,10 +67,10 @@ export function createStation({ body, button, redraw, problemOf, craft, allowed,
   /** Gracz kładzie rzecz z plecaka: przeciąga ją na miejsce (`spot`) albo jej dotyka. */
   const put = (s: GameState, index: number, item: ItemId, spot: string | null) => {
     const one = s.buildings[index]!, furnace = isFurnace(one.id), list = known(s, one.id), wanted = chosen ? takes(chosen, item) && !laid.has(item) : list.some((id) => takes(id, item));
-    const log = logs.find((id) => id === item);
+    const log = isLog(item);
     if (furnace && spot !== "work" && (spot === "fire" || !wanted || (!chosen && log))) {
-      if (log) { if (fits(one, log)) feed(index, log); } else if (item === kindlingOf(s) && isCold(one) && fuelIn(one) > 0 && fireSource(s)) return light(index);
-      return redraw();
+      if (!fire.put(s, index, item)) redraw();
+      return;
     }
     if (!list.some((id) => takes(id, item))) return;
     if (chosen && takes(chosen, item)) {
@@ -160,17 +155,26 @@ export function createStation({ body, button, redraw, problemOf, craft, allowed,
   };
 
   return {
-    open(id = null) { pick(id); },
+    open(id = null) { pick(id); fire.close(); hearth.open(id); },
+    watches(s) { return Boolean(s.buildings[here()]?.pot?.left); },
+    tick(s) {
+      const index = here(), one = s.buildings[index];
+      if (!one || !isHearth(one.id) || looks(s) !== drawn) return false;
+      hearth.tick(s, index);
+      return true;
+    },
     draw(s) {
       const index = here(), one = s.buildings[index];
       if (!one) { body.append(make("p", "lead", "Podejdź do stanowiska.")); return; }
+      drawn = looks(s);
+      if (isHearth(one.id)) return hearth.draw(s, index);
       const { name, icon } = buildings[one.id];
       if (chosen && recipes[chosen].station !== one.id) pick(null);
       body.append(make("h3", "", `${icon} ${name}`));
-      if (isFurnace(one.id)) drawFire(s, index);
+      if (isFurnace(one.id)) fire.draw(s, index);
       if (chosen) drawChosen(s, chosen, one.id); else drawList(s, one.id);
       const list = known(s, one.id), needs = chosen ? needsList(setsOf(chosen)[set]!) : [], warm = isFurnace(one.id), under = kindlingOf(s);
-      const things = atHand(s).map((id) => ({ id, count: countOwned(s, id) - (laid.has(id) ? needs.find(([item]) => item === id)?.[1] ?? 0 : 0), useful: (chosen ? takes(chosen, id) : list.some((each) => takes(each, id))) || (warm && (logs.some((log) => log === id) || (id === under && isCold(one)))) }));
+      const things = atHand(s).map((id) => ({ id, count: countOwned(s, id) - (laid.has(id) ? needs.find(([item]) => item === id)?.[1] ?? 0 : 0), useful: (chosen ? takes(chosen, id) : list.some((each) => takes(each, id))) || (warm && (isLog(id) || (id === under && isCold(one)))) }));
       // Najpierw to, co się tu przyda.
       body.append(createStrip({ button, key: "pack", verb: "Dołóż", things: things.sort((a, b) => Number(b.useful) - Number(a.useful)), put: (id, spot) => put(s, index, id, spot) }));
     },

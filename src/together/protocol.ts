@@ -4,6 +4,7 @@ import { isLook, type LookId } from "../game/data/looks";
 import { recipes, type RecipeId } from "../game/data/recipes";
 import { isLog, type Log } from "../game/hearth";
 import type { Wet } from "../game/effects";
+import type { PotJob } from "../game/kettle";
 import type { GameState } from "../game/state";
 import type { GameEvent } from "../game/turn";
 import type { Job } from "../models/moves";
@@ -41,7 +42,9 @@ export type Wish =
   | { t: "fold"; index: number }
   | { t: "place"; index: number; x: number; z: number; turn: number }
   | { t: "light"; index: number }
-  | { t: "feed"; index: number; log: Log }
+  | { t: "feed"; index: number; log: Log; /** Ile kawałków naraz. */ count: number }
+  /** Garnek na ogniu: stawianie, składniki, gotowanie i zdejmowanie dania. */
+  | { t: "pot"; index: number; job: PotJob }
   | { t: "eat"; item: ItemId; apart?: number }
   /** Kuca przy ognisku i piecze, a potem zdejmuje z ognia. */
   | { t: "roast"; item: ItemId }
@@ -89,12 +92,22 @@ const isIndex = (value: unknown): value is number => isNumber(value, 1e9) && Num
 const slots = Object.fromEntries(armourSlots.map((slot) => [slot, true])) as Record<ArmourSlot, true>;
 const isKeyOf = <T extends object>(list: T, value: unknown): value is keyof T => typeof value === "string" && Object.hasOwn(list, value);
 
+function readPot(raw: unknown): PotJob | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const { do: what, item, count } = raw as Record<string, unknown>;
+  switch (what) {
+    case "hang": case "take": case "start": case "serve": return { do: what };
+    case "fill": return isKeyOf(items, item) && isIndex(count) && count > 0 && count < 100 ? { do: what, item, count } : null;
+    case "empty": return isKeyOf(items, item) ? { do: what, item } : null;
+    default: return null;
+  }
+}
 /** Czyta wiadomość od gracza. Wszystko, co nie jest dokładnie takie, jak trzeba, odrzuca. */
 export function readWish(text: string): ToServer | null {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return null; }
   if (typeof raw !== "object" || raw === null) return null;
-  const { t, x, z, id, index, slot, recipe, turn, log, item, set, amount, code, look, key, age, save, side, wet, apart, each } = raw as Record<string, unknown>;
+  const { t, x, z, id, index, slot, recipe, turn, log, item, set, amount, code, look, key, age, save, side, wet, apart, each, count, job } = raw as Record<string, unknown>;
   if (apart !== undefined && !isIndex(apart)) return null;
   const own = apart !== undefined ? { apart } : {};
   switch (t) {
@@ -107,7 +120,8 @@ export function readWish(text: string): ToServer | null {
     case "place": return isIndex(index) && isNumber(x, 1e5) && isNumber(z, 1e5) && isNumber(turn, 100) ? { t, index, x, z, turn } : null;
     case "unwear": return isKeyOf(slots, slot) ? { t, slot } : null;
     case "light": case "fold": case "pick": case "wear": return isIndex(index) ? { t, index } : null;
-    case "feed": return isIndex(index) && isKeyOf(items, log) && isLog(log) ? { t, index, log } : null;
+    case "feed": return isIndex(index) && isKeyOf(items, log) && isLog(log) && isIndex(count) && count > 0 && count < 100 ? { t, index, log, count } : null;
+    case "pot": { const task = readPot(job); return isIndex(index) && task ? { t, index, job: task } : null; }
     case "drop": return isKeyOf(items, item) && isIndex(amount) && amount > 0 && amount < 1000 ? { t, item, amount, ...((wet === true || wet === "dirty") && { wet }), ...own } : null;
     case "eat": return isKeyOf(items, item) ? { t, item, ...own } : null;
     case "roast": return isKeyOf(items, item) ? { t, item } : null;

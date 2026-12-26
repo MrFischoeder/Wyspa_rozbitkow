@@ -1,3 +1,5 @@
+import { holdsPot } from "../game/kettle";
+import { createKettle } from "../models/stations";
 import { BoxGeometry, type BufferGeometry, Color, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PointLight, Vector3 } from "three";
 import type { BuildingId } from "../game/data/recipes";
 import type { GameState, Place, Position, Store } from "../game/state";
@@ -150,11 +152,14 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
             const fire = put(flames, building, field, blazing);
             // Dogasający ogień jest niski.
             if (burnsFor(building) <= HEARTH.low) fire.userData.low = 0.55;
+            // Płomień liże garnek od spodu, zamiast przechodzić przez zupę.
+            if (building.pot && id !== "tripod") fire.userData.flat = 0.55;
             fires.push(fire);
           }
           // Żarówka świeci tylko w nocy, a widać ją, dopóki lampa ma prąd.
           if (id === "lamp" && sourceFor(state.buildings, building)) bulbs.push(put(bulb, building, field, glow));
           const look = isSet(building) ? lookOf(building.trap) : null, parts = [placed(id === "gate" ? (rows[`gate-${!!building.hurt}`] ??= createGate(!!building.hurt, false)) : building.hurt && id === "palisade" ? (rows["palisade-broken"] ??= createPalisade(true)) : look && isTrap(id) ? (rows[`${id}-${look}`] ??= createTrap(id, look)) : id === "rack" && building.hides ? (rows[`rack-${building.hides.count}-${isDry(building)}`] ??= createRack(building.hides.count, isDry(building))) : building.cold && isFurnace(id) ? (rows[`${id}-cold`] ??= quenched(buildingModels[id]())) : (shapes[id] ??= buildingModels[id]()), building, id === "pier" ? PIER.deck : id === "cage" && look !== "broken" ? -SUNK : undefined)];
+          if (building.pot && holdsPot(id)) { const full = Boolean(building.pot.dish || building.pot.inside.length); parts.push(placed(rows[`kettle-${id}-${full}`] ??= createKettle(id as "tripod", full), building)); }
           if (crop) parts.push(placed(rows[`${crop.kind}${stageOf(crop)}`] ??= createCropRows(crop.kind, stageOf(crop)), building));
           return parts;
         })), mesh = new Mesh(geometry, material);
@@ -186,7 +191,7 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
       for (const one of bulbs) one.visible = darkness > 0.35;
       const nearest = [...fires, ...(outdoors ? steady : []), ...bulbs.filter((one) => one.visible)].reduce<Object3D | null>((best, fire) => (!best || distance(fire) < distance(best) ? fire : best), null);
       const flicker = still ? 0 : Math.sin(now * 11) * 0.08 + Math.sin(now * 7.3) * 0.06;
-      for (const fire of fires) fire.scale.set(1 - flicker * 0.5, 1 + flicker, 1 - flicker * 0.5).multiplyScalar((fire.userData.low as number | undefined) ?? 1);
+      for (const fire of fires) fire.scale.set(1 - flicker * 0.5, (1 + flicker) * ((fire.userData.flat as number | undefined) ?? 1), 1 - flicker * 0.5).multiplyScalar((fire.userData.low as number | undefined) ?? 1);
       light.intensity = 0;
       if (!nearest) return;
       const dark = Math.max(0.12, darkness);

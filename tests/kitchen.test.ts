@@ -54,14 +54,14 @@ describe("kuchnia i zapasy", () => {
       expect(rejection(craft(game({ inventory, buildings: at("campfire") }), id)), id).toBe(reason);
       expect(countItem(craft(game({ inventory, buildings: at(station) }), id).state, recipes[id].result.id as ItemId), id).toBe(recipes[id].count ?? 1);
     }
-    // Lepsze stanowisko robi wszystko, co prostsze, i ma własny garnek. Kamienny piec to nie ognisko.
+    // Lepsze stanowisko robi wszystko, co prostsze, a garnek może stać na ogniu. Kamienny piec to nie ognisko.
     const soup = [...tools, slot("fish"), slot("coconut"), slot("water")];
-    expect(countItem(craft(game({ inventory: soup, buildings: at("kitchen") }), "stew").state, "stew")).toBe(2);
-    expect(rejection(craft(game({ inventory: [slot("fish")], buildings: at("oven") }), "cookedFish"))).toBe("needsCampfire");
-    // Garnek wisi na trójnogu, więc do budowy trzeba go oddać.
+    expect(countItem(craft(game({ inventory: soup, buildings: [{ ...at("kitchen")[0]!, pot: { inside: [] } }] }), "stew").state, "stew")).toBe(2);
+    expect(rejection(craft(game({ inventory: [slot("fishOnStick")], buildings: at("oven") }), "cookedFish"))).toBe("needsCampfire");
+    // Trójnóg stawia się bez garnka, a kuchnię od razu z garnkiem.
     const built = craft(game({ inventory: [...tools, slot("pot"), slot("stick", 5), slot("stone", 6), slot("rope")] }), "tripod").state;
-    expect([built.buildings.map(({ id }) => id), countItem(built, "pot")]).toEqual([["tripod"], 0]);
-    expect(countItem(craft(game({ inventory: [slot("fish", 3)], buildings: at("kitchen") }), "cookedFish", undefined, 3).state, "cookedFish")).toBe(3);
+    expect([built.buildings.map(({ id }) => id), countItem(built, "pot")]).toEqual([["tripod"], 1]);
+    expect(countItem(craft(game({ inventory: [slot("fishOnStick", 3)], buildings: at("kitchen") }), "cookedFish", undefined, 3).state, "cookedFish")).toBe(3);
   });
   it("kamienny piec robi zapasy, które się nie psują, i dużą pieczeń", () => {
     const run = (id: RecipeId, ...inventory: { id: ItemId; quantity: number }[]) => craft(game({ inventory: [...tools, ...inventory], buildings: at("oven") }), id).state;

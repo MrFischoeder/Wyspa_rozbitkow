@@ -18,6 +18,7 @@ import type { WeatherId } from "./data/weather";
 import type { PageId } from "./data/story";
 import { everyZone } from "./data/zones";
 import { firstEruption } from "./eruption";
+import type { Log } from "./hearth";
 import type { EdgeKind } from "./plan";
 import type { TopKind } from "./raftPlan";
 import { firstStorm, type Roamer } from "./tides";
@@ -107,6 +108,10 @@ export interface Building extends Place {
   cold?: true;
   /** Ile drewna zostało w ognisku (`HEARTH`). Bez tej liczby jest pełne. */
   fuel?: number;
+  /** Co leży w ogniu, w kawałkach (`pileIn` w `hearth.ts`). */
+  pile?: Partial<Record<Log, number>>;
+  /** Garnek stojący na ogniu albo wiszący na trójnogu. */
+  pot?: Kettle;
   /** Skóry na stojaku i po ilu suchych dniach. */
   hides?: { count: number; dried: number };
   /** Stan pułapki. */
@@ -114,6 +119,8 @@ export interface Building extends Place {
   /** Ile uderzeń przyjęła już palisada albo brama. */
   hurt?: number;
 }
+/** Garnek na ogniu: najpierw składniki, potem danie, które dochodzi (`left` minut), a na końcu gotowe czeka. */
+export interface Kettle { inside: { id: ItemId; quantity: number }[]; dish?: { id: ItemId; count: number }; left?: number }
 /** Ile zdobyczy pułapka jeszcze wytrzyma, czy ma przynętę i co w niej siedzi od którego dnia. */
 export interface TrapState { left: number; bait?: true; prey?: PreyId; since?: number }
 

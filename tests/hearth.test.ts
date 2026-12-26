@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { craft } from "../src/game/actions";
 import { HEARTH } from "../src/game/data/balance";
 import { feedHearth, lightHearth } from "../src/game/fire";
-import { burnsFor, fuelIn } from "../src/game/hearth";
+import { burnsFor, fuelIn, mostLogs, pileIn } from "../src/game/hearth";
 import { assign } from "../src/game/hiring";
 import { loadGame, SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import type { Building, GameState } from "../src/game/state";
@@ -36,8 +36,20 @@ describe("ognisko, do którego się dokłada", () => {
     expect(rejection(feedHearth(big, 0, "wood"))).toBe("fireFull");
     expect(rejection(feedHearth({ ...big, position: { x: 60, z: 0 } }, 0, "stick"))).toBe("notHere");
   });
+  it("pamięta, co w nim leży, i przyjmuje kilka kawałków naraz", () => {
+    const start = game({ inventory: [slot("stick", 20), slot("charcoal", 2)], buildings: [lit("campfire", { fuel: 0, cold: true })] });
+    const three = feedHearth(start, 0, "stick", 3).state, mixed = feedHearth(three, 0, "charcoal", 2).state, one = mixed.buildings[0]!;
+    expect([pileIn(three.buildings[0]!), countIn(three.inventory, "stick")]).toEqual([{ stick: 3 }, 17]);
+    expect(pileIn(one)).toEqual({ stick: 3, charcoal: 2 });
+    expect(fuelIn(one)).toBe(3 * HEARTH.logs.stick + 2 * HEARTH.logs.charcoal);
+    for (const count of [0, -1, 1.5, 500]) expect(rejection(feedHearth(mixed, 0, "stick", count))).toBe("fireFull");
+    expect(rejection(feedHearth(mixed, 0, "wood", 1))).toBe(mostLogs(one, "wood") ? "missingMaterials" : "fireFull");
+    // Drobne patyki spalają się pierwsze, a ognisko ze starego zapisu liczy się w patykach.
+    expect(pileIn({ ...one, fuel: 2 * HEARTH.logs.charcoal })).toEqual({ charcoal: 2 });
+    expect(pileIn(lit("campfire", { fuel: 2.5 * HEARTH.logs.stick }))).toEqual({ stick: 3 });
+  });
   it("kamienie i ruszt dokłada się do stojącego ogniska i ogień pali się dalej", () => {
-    const bag = [slot("stone", 6), slot("stick", 5), slot("meat", 1), slot("sweetPotato", 1)], bare = game({ inventory: bag, buildings: [lit("campfire", { fuel: 300 })] });
+    const bag = [slot("stone", 6), slot("stick", 5), slot("rawSkewer")], bare = game({ inventory: bag, buildings: [lit("campfire", { fuel: 300 })] });
     expect(rejection(craft(game({ inventory: bag }), "fireRing"))).toBe("needsCampfire");
     expect(rejection(craft(bare, "spit"))).toBe("needsRing");
     const ring = craft(bare, "fireRing").state;

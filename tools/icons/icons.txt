@@ -156,7 +156,6 @@
 🫐 elderberry purple
 🥩 steak meat
 🍗 chicken-leg orange
-🍤 shrimp orange
 🥫 canned-fish iron
 🍌 banana gold
 🥭 peach orange
@@ -170,7 +169,6 @@
 🥗 fruit-bowl leaf
 🧃 amphora meat
 🥔 potato wood
-🍿 corn gold
 🥣 bowl-of-rice leaf
 🐠 tropical-fish bone
 🍯 honey-jar amber
@@ -276,8 +274,14 @@
 🐮 armored-pants bark
 🔵 water-flask wood
 🫗 waterskin bark
-🧊 waterskin coal
+👝 waterskin coal
 🥛 drop bone
 🧿 slipknot rope
 🎛️ attack-gauge iron
 🌐 world water
+🎏 spearfishing water
+🍤 shrimp meat
+🍡 meat-hook meat
+🍭 potato wood
+🍿 triple-corn gold
+🌭 barbecue meat

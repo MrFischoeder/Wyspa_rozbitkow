@@ -25,6 +25,7 @@ const washed: readonly { kind: ItemKind; count: number; odds?: number; beach: bo
   { kind: "stone", count: 10, beach: false, scale: 1.1 },
   // Na końcu, bo od miejsca na liście zależą numery rzeczy.
   { kind: "washedPlank", count: 2, odds: 45, beach: true, scale: 1 },
+  { kind: "stone", count: 6, beach: true, scale: 1.1 },
 ];
 
 /** Ładunek, który leży w kontenerze luzem. */

@@ -1,4 +1,4 @@
-import { burnsFor, fits, fuelIn, lay, type Log } from "./hearth";
+import { burnsFor, fuelIn, lay, mostLogs, type Log } from "./hearth";
 import { addItem, atStation, countOwned, hasLight, isNear, houseCover, isNight, isSheltered, removeItem, spend, takesWood, takeTurn, useTool, type TurnResult } from "./turn";
 import { LIGHT } from "./data/balance";
 import type { Building, GameState } from "./state";
@@ -54,14 +54,14 @@ export function lightHearth(state: GameState, index: number): TurnResult {
     turn.events.push({ type: "fireLit", source });
   });
 }
-/** Dokłada do ognia jeden kawałek drewna. Do zimnego też można, na zapas. */
-export function feedHearth(state: GameState, index: number, log: Log): TurnResult {
+/** Dokłada do ognia tyle kawałków drewna, ile wybrał gracz. Do zimnego też można, na zapas. */
+export function feedHearth(state: GameState, index: number, log: Log, count = 1): TurnResult {
   return takeTurn(state, { work: 2 }, (turn) => {
     const hearth = turn.state.buildings[index];
     if (!hearth || !isNear(state, hearth) || !takesWood(hearth.id)) return "notHere";
-    if (!fits(hearth, log)) return "fireFull";
-    if (!spend(turn, log, 1)) return "missingMaterials";
-    lay(hearth, log);
+    if (!Number.isInteger(count) || count < 1 || mostLogs(hearth, log) < count) return "fireFull";
+    if (!spend(turn, log, count)) return "missingMaterials";
+    for (let i = 0; i < count; i++) lay(hearth, log);
     turn.events.push({ type: "fireFed", itemId: log, minutes: Math.round(burnsFor(hearth)) });
   });
 }

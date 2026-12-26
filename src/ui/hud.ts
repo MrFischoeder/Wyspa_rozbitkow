@@ -41,6 +41,10 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsCampfire: "Stań przy ognisku.",
   needsRing: "Do tego trzeba ogniska w kamieniach. Obłóż ognisko sześcioma kamieniami.",
   needsSpit: "Do tego trzeba rusztu. Dostaw stojaki do ogniska w kamieniach.",
+  needsSkewer: "Nabij jedzenie na zaostrzony patyk i weź go do ręki.",
+  noKettle: "Nad ogniem nie ma garnka. Przenieś go tu z plecaka.",
+  potFull: "Więcej do garnka nie wejdzie.",
+  potBusy: "Garnek jest zajęty.",
   needsFuel: "Nie ma w nim drewna. Najpierw dołóż patyków.",
   fireFull: "Więcej drewna się nie zmieści.",
   notWorn: "Jest jeszcze w dobrym stanie.",
@@ -178,6 +182,7 @@ export function describe(event: GameEvent, told = true): string | null {
     case "fireLow": return event.near ? "🔥 Ogień dogasa. Dołóż drewna." : null;
     case "fireFed": return `${items[event.itemId].icon} Dokładasz do ognia.${told ? ` Starczy na ${hoursOf(event.minutes)}.` : ""}`;
     case "fireTended": return null;
+    case "potReady": return event.near ? `🍲 Gotowe: ${items[event.itemId].icon} ${items[event.itemId].name.toLowerCase()}. Zdejmij z ognia.` : null;
     case "fireLit": return event.source === "hearth" ? null : `🔥 Rozpalasz ogień ${litBy[event.source]}.`;
     case "torchCold": return "🌑 Pochodnia się nie pali. Zapal ją przyciskiem obok.";
     case "batteryLoaded": return `🔋 Wkładasz do latarki nową baterię. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatnia!"}`;

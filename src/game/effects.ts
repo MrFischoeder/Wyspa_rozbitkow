@@ -28,7 +28,7 @@ import type { Bin, GameState, InventorySlot, Place } from "./state";
 export type Rejection =
   | "tribalLand" | "tribeAngry" | "giftToday" | "fedToday" | "weaponOut" | "noTrust" | "notFriend" | "tooPoor" | "soldOut" | "emptyPurse" | "needsGranary" | "needsRoof" | "needsBed" | "needsStock" | "oneGranary"
   | "gameOver" | "notWorn" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
-  | "missingMaterials" | "furnaceCold" | "stillBurning" | "needsCampfire" | "needsRing" | "needsVesselInBox" | "needsEmptyVessel" | "dirtyWater" | "needsSpit" | "needsFuel" | "fireFull" | "needsWaterHole" | "needsDugWell" | "needsWorkshop" | "needsLoom" | "needsDecorticator" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsVessel" | "needsCanister" | "wrongLiquid" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
+  | "missingMaterials" | "furnaceCold" | "stillBurning" | "needsCampfire" | "needsRing" | "needsVesselInBox" | "needsEmptyVessel" | "dirtyWater" | "needsSpit" | "needsSkewer" | "noKettle" | "potFull" | "potBusy" | "needsFuel" | "fireFull" | "needsWaterHole" | "needsDugWell" | "needsWorkshop" | "needsLoom" | "needsDecorticator" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsVessel" | "needsCanister" | "wrongLiquid" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "needsFire" | "needsKindling" | "tooWetForFire"
   | "canoeAlone" | "needsCup" | "sapSlow" | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
@@ -88,6 +88,8 @@ export type GameEvent =
   | { type: "itemFound"; itemId: ItemId; quantity: number; regrowDays?: number; /** Nowa wyrośnie gdzie indziej. */ roams?: true }
   | { type: "nothingFound" }
   | { type: "ambushed"; kind: CreatureId }
+  /** Danie w garnku doszło. */
+  | { type: "potReady"; itemId: ItemId; near: boolean }
   | { type: "cooked"; itemId: ItemId; quantity: number; quality: "good" | "best" | "burnt" }
   | { type: "fishLost"; tool: ItemId }
   | { type: "foodSpoiled"; itemId: ItemId; quantity: number; /** Zepsuło się w pojemniku, a nie przy graczu. */ stored?: boolean }
@@ -229,14 +231,10 @@ export const holdsCrowbar = ({ hand }: Pick<GameState, "hand">): boolean => hand
 export const holdsHammer = ({ hand }: Pick<GameState, "hand">): boolean => hand === "hammer";
 /** Jednorazowe zastępstwa: ostrze z muszli za nóż i zestaw do szycia za igłę. */
 export const makeshift: Partial<Record<ItemId, ItemId>> = { knife: "shellBlade", needle: "sewingKit" };
-/** Czy jest czym pracować. Przy trójnogu i w kuchni garnek wisi już nad ogniem. */
-export const hasTool = (state: GameState, id: ItemId): boolean => countOwned(state, id) > 0 || (id === "pot" && atStation(state, "tripod")) || (makeshift[id] !== undefined && countOwned(state, makeshift[id]) > 0) || (id === "sharpStick" && (hasSkewer(state) || canWhittle(state)));
+/** Czy jest czym pracować. Garnek może też stać na ogniu obok. */
+export const hasTool = (state: GameState, id: ItemId): boolean => countOwned(state, id) > 0 || (id === "pot" && state.buildings.some((one) => one.pot && isNear(state, one))) || (makeshift[id] !== undefined && countOwned(state, makeshift[id]) > 0);
 /** Co gracz naprawdę ma na miejscu tego narzędzia: ostrze z muszli udaje nóż, a zestaw do szycia igłę. */
 export const standIn = (state: GameState, id: ItemId): ItemId => { const other = makeshift[id]; return other && countOwned(state, id) === 0 && countOwned(state, other) > 0 ? other : id; };
-/** Na czym upiec: zaostrzony patyk, włócznia albo ruszt. */
-export const hasSkewer = (state: GameState): boolean => (["sharpStick", "stickSpear", "bambooSpear", "spear"] as const).some((id) => countOwned(state, id) > 0) || atStation(state, "spit");
-/** Zwykły patyk da się zaostrzyć tuż przed pieczeniem. */
-export const canWhittle = (state: GameState): boolean => countOwned(state, "stick") > 0 && hasTool(state, "knife");
 /** Czy gracz jest w zamkniętym, murowanym pokoju. */
 export function inBrickHouse(state: GameState): boolean {
   const { position, houses } = state;

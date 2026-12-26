@@ -124,7 +124,7 @@ export const craftWear = (tool: ItemId, times: number) => (items[tool].wear?.cra
 /** Czy tę rzecz robi się w oknie stanowiska, a nie z księgi: przy piecu, warsztacie, krośnie. Przy ogniskach jest gotowanie. */
 export const atWindow = (id: RecipeId): boolean => { const { station } = recipes[id]; return station !== undefined && !isHearth(station); };
 /** Receptura z siatki, z której powstaje półprodukt, albo null. */
-export const benchFor = (id: ItemId): RecipeId | null => (makers.get(id) ?? []).find((one) => !atWindow(one) && recipes[one].category !== "food") ?? null;
+export const benchFor = (id: ItemId): RecipeId | null => (makers.get(id) ?? []).find((one) => !atWindow(one) && !(recipes[one].category === "food" && recipes[one].station)) ?? null;
 /** Co robi się przy tym stanowisku. */
 export const madeAt = (id: BuildingId): RecipeId[] => (Object.keys(recipes) as RecipeId[]).filter((one) => atWindow(one) && recipes[one].station === id);
 export const stationOf = (id: ItemId): BuildingId | undefined => { const maker = makers.get(id)?.[0]; return maker && recipes[maker].station; };
