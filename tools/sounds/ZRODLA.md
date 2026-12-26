@@ -36,7 +36,8 @@ Pozostałe wolno używać w grze na sprzedaż, bez podpisu. Nagrania mają licen
 
 | Dźwięk w grze | Skąd |
 | --- | --- |
-| fale, sztorm, wiatr, siekiera, kilof, zamach, ostrze, tarcza, ptaki, mewa, drapieżnik, wąż | `make.py`, zrobione od zera |
+| fale, sztorm, wiatr, siekiera, kilof, zamach, ostrze, tarcza, mewa, drapieżnik, wąż | `make.py`, zrobione od zera |
+| szum liści, cykady, głosy ptaków | `runda6.py`, zrobione od zera |
 | młotek, ryk jaguara | `runda4.py`, zrobione od zera (właściciel wybrał je zamiast wersji z Suno) |
 | deszcz | [AMB Rain Loop 1](https://opengameart.org/content/amb-rain-loop-1), Kresiek The Furry |
 | grzmot | [100 CC0 SFX #2](https://opengameart.org/content/100-cc0-sfx-2), rubberduck |

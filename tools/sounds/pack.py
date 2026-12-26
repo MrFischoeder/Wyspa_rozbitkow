@@ -1,6 +1,6 @@
 """Składa wybrane dźwięki w małe pliki dla gry. Uruchom: python3 tools/sounds/pack.py <folder z próbkami>. Wymaga numpy i ffmpeg.
 
-Folder ma podfoldery `runda1`-`runda4` z wynikami `make.py`, `mix.py`, `runda3.py` i `runda4.py` oraz `suno` z plikami WAV pobranymi z Suno (numery są w `ZRODLA.md`). Powstają `src/assets/sounds/*.mp3` i opis `src/audio/pack.json`.
+Folder ma podfoldery `runda1`-`runda4` i `runda6` z wynikami `make.py`, `mix.py`, `runda3.py`, `runda4.py` i `runda6.py` oraz `suno` z plikami WAV pobranymi z Suno (numery są w `ZRODLA.md`). Powstają `src/assets/sounds/*.mp3` i opis `src/audio/pack.json`.
 Każdy kawałek (`at`, `len` w sekundach, trzecia liczba to ściszanie końca) ma przed sobą chwilę ciszy, bo przeglądarki różnie liczą początek pliku MP3.
 Pętla ma na obu końcach zapas z drugiego końca, więc gra bez szwu od `at` do `at + len`."""
 import json, subprocess, sys, wave
@@ -17,7 +17,8 @@ STEPS = [(.03 + k * .52, .5) for k in range(6)]
 sounds = {
     "waves": ("runda1/fale", None, 1, 6), "storm": ("runda1/sztorm", None, 1, 7), "wind": ("runda1/wiatr", None, 1, 7),
     "rain": ("runda2/deszcz-a", None, 1, 7), "night": ("runda2/noc-b", None, 1, 6), "cave": ("runda2/jaskinia-b", None, 1, 6),
-    "fire": ("runda2/ognisko-a", None, 1, 6), "underwater": ("runda2/podwoda-a", None, 1, 7), "birds": ("runda1/ptaki", None, 1, 5),
+    "fire": ("runda2/ognisko-a", None, 1, 6), "underwater": ("runda2/podwoda-a", None, 1, 7),
+    "leaves": ("runda6/liscie", None, 1, 7), "cicadas": ("runda6/cykady", None, 1, 7), "birdcall": ("runda6/glosy", [(k * 2.5, 2.1, .5) for k in range(6)], 1, 6),
     "thunder": ("runda2/grzmot-b", [(.6, 6.8)], 1, 5), "gull": ("runda1/mewa", [(.03, 4.2)], 1, 5),
     "axe": ("runda1/siekiera", [(.03 + k * .75, .74) for k in range(4)], 1, 5), "pick": ("runda1/kilof", [(.03 + k * .78, .77) for k in range(4)], 1, 5),
     "swing": ("runda1/zamach", [(.02, .6), (.72, .6)], 1, 5), "blade": ("runda1/ostrze", [(.04, .9)], 1, 5), "shield": ("runda1/tarcza", [(.01, 1.2)], 1, 5),

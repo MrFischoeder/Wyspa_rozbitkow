@@ -1,5 +1,6 @@
 import type { Music } from "../audio/music";
 import type { Sound } from "../audio/sound";
+import type { Bus, Cue } from "../audio/mix";
 import { STEP } from "../audio/volume";
 
 function createRow(title: string, what: string, { volume, setVolume }: Pick<Music, "volume" | "setVolume">, tried?: () => void): HTMLElement {
@@ -20,9 +21,10 @@ function createRow(title: string, what: string, { volume, setVolume }: Pick<Musi
   row.append(name, knob("−", "Ciszej", -STEP), shown, knob("+", "Głośniej", STEP));
   return row;
 }
-/** Głośność dźwięków i muzyki z dużymi przyciskami − i +. Przy 0% dana rzecz milczy. */
+/** Osobne głośności kroków, postaci, przyrody i muzyki z dużymi przyciskami − i +. Przy 0% dana rzecz milczy. */
 export function createVolumeRows(sound: Sound, music: Music): HTMLElement {
   const both = document.createElement("div");
-  both.append(createRow("Dźwięki", "dźwięki", sound, () => sound.play({ id: "chest", gain: 0.8 })), createRow("Muzyka", "muzyka", music));
+  const one = (bus: Bus, title: string, what: string, sample: Cue) => createRow(title, what, { volume: () => sound.volume(bus), setVolume: (to) => sound.setVolume(bus, to) }, () => sound.play(sample));
+  both.append(one("steps", "Kroki", "kroki", { id: "stepGrass", gain: 0.4 }), one("body", "Postać i praca", "postać i praca", { id: "chest", gain: 0.8 }), one("nature", "Przyroda", "przyroda", { id: "birdcall", gain: 0.4 }), createRow("Muzyka", "muzyka", music));
   return both;
 }

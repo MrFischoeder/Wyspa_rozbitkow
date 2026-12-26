@@ -3532,16 +3532,19 @@ test("dźwięki: kroki słychać, a głośność zmienia się w menu i zostaje",
   await page.keyboard.down("KeyW");
   await expect(body).toHaveAttribute("data-sounds", /step/, { timeout: 20_000 });
   await page.keyboard.up("KeyW");
-  await expect(body).toHaveAttribute("data-ambient", /waves|wind/, { timeout: 20_000 });
+  await expect(body).toHaveAttribute("data-ambient", /leaves/, { timeout: 20_000 });
   await page.goto("./?menu&debug");
-  const [volume, music] = [page.locator("#menu .volume").nth(0), page.locator("#menu .volume").nth(1)];
+  const [volume, figure, nature, music] = [0, 1, 2, 3].map((n) => page.locator("#menu .volume").nth(n)) as [Locator, Locator, Locator, Locator];
   await expect(volume.locator("output")).toHaveText("70%", { timeout: 60_000 });
   for (let i = 0; i < 7; i++) await volume.getByRole("button", { name: "Ciszej" }).click();
   await expect(volume.locator("output")).toHaveText("wyłączone");
   await volume.getByRole("button", { name: "Głośniej" }).click();
   await page.reload();
   await expect(volume.locator("output")).toHaveText("10%", { timeout: 60_000 });
-  // Muzyka ma osobną głośność, a wyciszenie dźwięków jej nie rusza.
+  // Ciszej robią się tylko kroki. Postać, przyroda i muzyka mają własne głośności.
+  await expect(figure.locator("output")).toHaveText("70%");
+  await expect(nature.locator("output")).toHaveText("70%");
+  await page.screenshot({ path: `test-results/glosnosc-${test.info().project.name}.png` });
   await expect(music.locator("output")).toHaveText("50%");
   await expect(body).toHaveAttribute("data-music", "theme");
   for (let i = 0; i < 5; i++) await music.getByRole("button", { name: "Ciszej" }).click();

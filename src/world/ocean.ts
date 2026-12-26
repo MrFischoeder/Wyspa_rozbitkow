@@ -1,3 +1,4 @@
+import { windAngle } from "./wind";
 import type { RaftTraits } from "../game/raftPlan";
 import { archipelago, isCoastal, islands, zoneCenter, zones, zoneUnder } from "../game/data/zones";
 import { wrecks } from "../game/data/wrecks";
@@ -122,9 +123,9 @@ export interface Voyage {
   speed: number;
 }
 
-/** Wiatr podczas burzy: znosi tratwę i co chwilę zmienia kierunek. `time` w sekundach. */
+/** Wiatr podczas burzy: znosi tratwę i powoli zmienia kierunek, ten sam, w którym chylą się drzewa. `time` w sekundach. */
 export function galeAt(time: number): Point {
-  const angle = time * 0.03 + Math.sin(time * 0.11) * 1.3, gust = STORM.drift * (0.75 + 0.45 * Math.sin(time * 0.4));
+  const angle = windAngle(time), gust = STORM.drift * (0.75 + 0.45 * Math.sin(time * 0.4));
   return { x: Math.sin(angle) * gust, z: Math.cos(angle) * gust };
 }
 

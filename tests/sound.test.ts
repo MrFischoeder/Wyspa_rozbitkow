@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ambience, cueOf, jobCue, loops, surfaceOf, voiceOf, type Scene, type SoundId } from "../src/audio/mix";
+import { ambience, birdPause, busOf, SEA_REACH, cueOf, jobCue, loops, surfaceOf, voiceOf, type Scene, type SoundId } from "../src/audio/mix";
 import pack from "../src/audio/pack.json";
 
 const beach: Scene = { place: "land", shore: 8, height: 2, weather: "sunny", dark: false, lush: false, indoors: false, fire: Infinity };
@@ -13,7 +13,7 @@ describe("pliki dźwięków", () => {
     expect(readdirSync("src/assets/sounds").length).toBe(ids.length);
   });
   it("razem ważą mało, żeby telefon szybko je pobrał", () => {
-    expect(ids.reduce((sum, id) => sum + statSync(`src/assets/sounds/${id}.mp3`).size, 0)).toBeLessThan(1_600_000);
+    expect(ids.reduce((sum, id) => sum + statSync(`src/assets/sounds/${id}.mp3`).size, 0)).toBeLessThan(1_700_000);
   });
   it("w pętli grają tylko te z listy tła", () => {
     expect(ids.filter((id) => "loop" in pack[id]).sort()).toEqual([...loops].sort());
@@ -23,12 +23,20 @@ describe("pliki dźwięków", () => {
 
 describe("tło", () => {
   it("nad morzem słychać fale, a w głębi wyspy cichną", () => {
-    expect(ambience(beach).waves).toBeGreaterThan(0.5);
-    expect(ambience({ ...beach, shore: 200 }).waves).toBe(0);
+    expect(ambience(beach).waves).toBeGreaterThan(0.45);
+    expect(ambience({ ...beach, shore: SEA_REACH }).waves).toBe(0);
+    expect(ambience({ ...beach, shore: 30 }).waves).toBeLessThan(0.15);
   });
-  it("w dzień śpiewają ptaki, a w nocy grają świerszcze", () => {
+  it("w dzień cicho grają cykady, a w nocy grają świerszcze", () => {
     const jungle = { ...beach, shore: 120, lush: true }, day = ambience(jungle), night = ambience({ ...jungle, dark: true });
-    expect([day.birds > 0, day.night > 0, night.birds > 0, night.night > 0]).toEqual([true, false, false, true]);
+    expect([day.cicadas > 0, day.night > 0, night.cicadas > 0, night.night > 0]).toEqual([true, false, false, true]);
+  });
+  it("w liściach szumi zawsze, mocniej przy podmuchu, a cykady są cichsze od liści", () => {
+    const jungle = { ...beach, shore: 120, lush: true }, calm = ambience({ ...jungle, gust: 0 }), gusty = ambience({ ...jungle, gust: 1 });
+    expect(calm.leaves).toBeGreaterThan(0.1);
+    expect(gusty.leaves).toBeGreaterThan(calm.leaves * 2);
+    expect(ambience({ ...jungle, buzz: 1 }).cicadas).toBeLessThan(ambience(jungle).leaves);
+    expect(birdPause(true)[0]).toBeGreaterThan(10);
   });
   it("w burzę słychać deszcz i sztorm, a pod dachem ciszej", () => {
     const out = ambience({ ...beach, weather: "storm" }), inside = ambience({ ...beach, weather: "storm", indoors: true });
@@ -37,7 +45,7 @@ describe("tło", () => {
     expect(inside.storm).toBeLessThan(out.storm);
   });
   it("pod wodą i pod ziemią nie słychać wyspy", () => {
-    for (const place of ["dive", "site"] as const) { const { waves, rain, birds, wind } = ambience({ ...beach, place, weather: "storm" }); expect([waves, rain, birds, wind]).toEqual([0, 0, 0, 0]); }
+    for (const place of ["dive", "site"] as const) { const { waves, rain, leaves, wind } = ambience({ ...beach, place, weather: "storm" }); expect([waves, rain, leaves, wind]).toEqual([0, 0, 0, 0]); }
   });
   it("ogień słychać tylko z bliska", () => {
     expect(ambience({ ...beach, fire: 1 }).fire).toBeGreaterThan(0.4);
@@ -78,3 +86,6 @@ it("zebrana rzecz szeleści, jedzenie chrupie, a woda i leki nie", () => {
   expect([found("stick"), found("water"), ate("coconut"), ate("bandage")]).toEqual(["pickup", undefined, "eat", undefined]);
 });
 it("kanibale krzyczą, gdy wysiądą na brzeg", () => { expect(cueOf({ type: "raidLanded", size: 4 }, bare)?.id).toBe("warcry"); });
+it("kroki, postać i przyroda mają osobne głośności", () => {
+  expect([busOf("stepSand"), busOf("hammer"), busOf("swing"), busOf("waves"), busOf("birdcall"), busOf("jaguar")]).toEqual(["steps", "body", "body", "nature", "nature", "nature"]);
+});

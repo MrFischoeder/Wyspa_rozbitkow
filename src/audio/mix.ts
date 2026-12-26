@@ -7,7 +7,7 @@ import pack from "./pack.json";
 
 /** Co i jak głośno słychać. Same liczby, bez przeglądarki, więc da się to sprawdzić w testach. */
 export type SoundId = keyof typeof pack;
-export const loops = ["waves", "storm", "wind", "rain", "night", "cave", "fire", "underwater", "birds"] as const satisfies readonly SoundId[];
+export const loops = ["waves", "storm", "wind", "rain", "night", "cave", "fire", "underwater", "leaves", "cicadas"] as const satisfies readonly SoundId[];
 export type LoopId = (typeof loops)[number];
 export type ShotId = Exclude<SoundId, LoopId>;
 export interface Cue { id: ShotId; gain?: number; /** Szybkość odtwarzania: poniżej 1 niżej i wolniej. */ rate?: number; /** Opóźnienie w sekundach. */ after?: number }
@@ -26,23 +26,36 @@ export interface Scene {
   indoors: boolean;
   /** Metry do najbliższego płonącego ognia. */
   fire: number;
+  /** Podmuch wiatru od 0 do 1, ten sam, który porusza liśćmi. */
+  gust?: number;
+  /** Owady raz grają głośniej, raz prawie milkną: od 0 do 1. */
+  buzz?: number;
 }
+/** Tyle metrów w głąb lądu słychać fale. */
+export const SEA_REACH = 50;
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
+/** Kto ma własną głośność w menu: kroki, postać i jej praca, przyroda. */
+export type Bus = "steps" | "body" | "nature";
+const natural: ReadonlySet<SoundId> = new Set<SoundId>([...loops, "gull", "birdcall", "thunder", "boar", "snake", "jaguar", "predator"]);
+export const busOf = (id: SoundId): Bus => (id.startsWith("step") ? "steps" : natural.has(id) ? "nature" : "body");
+/** Co ile sekund odzywa się ptak: od, do. W dżungli częściej, ale i tak rzadko. */
+export const birdPause = (lush: boolean): readonly [number, number] => (lush ? [16, 42] : [35, 80]);
 /** Głośność każdej pętli, od 0 do 1. */
 export function ambience(scene: Scene): Record<LoopId, number> {
-  const { place, shore, height, weather, dark, lush, indoors } = scene, fire = clamp(1 - scene.fire / 14) ** 2 * 0.8;
-  const quiet = { waves: 0, storm: 0, wind: 0, rain: 0, night: 0, cave: 0, fire: 0, underwater: 0, birds: 0 };
+  const { place, shore, height, weather, dark, lush, indoors, gust = 0.5, buzz = 0.5 } = scene, fire = clamp(1 - scene.fire / 14) ** 2 * 0.8;
+  const quiet = { waves: 0, storm: 0, wind: 0, rain: 0, night: 0, cave: 0, fire: 0, underwater: 0, leaves: 0, cicadas: 0 };
   if (place === "dive") return { ...quiet, underwater: 0.9 };
   if (place === "site") return { ...quiet, cave: 0.75, fire };
-  const wall = indoors ? 0.45 : 1, near = shore < 0 ? 1 : clamp(1 - shore / 85) ** 1.6, bad = weather === "rain" || weather === "storm", gale = weather === "storm";
+  const wall = indoors ? 0.45 : 1, near = shore < 0 ? 1 : clamp(1 - shore / SEA_REACH) ** 2, bad = weather === "rain" || weather === "storm", gale = weather === "storm";
   return {
     ...quiet,
     waves: near * (gale ? 0.4 : 0.7) * wall,
     storm: gale ? clamp(1 - Math.max(0, shore) / 60) * 0.85 * wall : 0,
-    wind: Math.min(0.9, (gale ? 0.75 : weather === "sunny" ? 0.12 : 0.26) + clamp((height - 8) / 26) * 0.45) * wall,
+    wind: Math.min(0.9, (gale ? 0.75 : weather === "sunny" ? 0.05 : 0.16) + clamp((height - 8) / 26) * 0.45) * wall,
     rain: bad ? (gale ? 0.85 : 0.65) * (indoors ? 0.6 : 1) : 0,
-    night: dark && !bad ? 0.6 * (1 - near * 0.5) * wall : 0,
-    birds: !dark && !bad && shore > 0 ? (lush ? 0.42 : 0.16) * (1 - near * 0.4) * wall : 0,
+    night: dark && !bad ? (0.32 + 0.2 * buzz) * (1 - near * 0.5) * wall : 0,
+    leaves: shore > 0 ? (lush ? 0.34 : 0.17) * (weather === "sunny" ? 1 : weather === "storm" ? 1.7 : 1.3) * (0.45 + 0.9 * gust) * (1 - near * 0.5) * wall : 0,
+    cicadas: !dark && !bad && shore > 0 ? (lush ? 0.16 : 0.06) * buzz * (1 - near * 0.7) * wall : 0,
     fire,
   };
 }
