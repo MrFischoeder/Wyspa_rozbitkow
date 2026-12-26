@@ -1,0 +1,37 @@
+{
+ "plusk-c": [
+  "fast/everyday-props/props-splash",
+  "opengameart/splash-2"
+ ],
+ "krok-woda-c": [
+  "fast/everyday-props/props-splash",
+  "opengameart/water_flow-1"
+ ],
+ "luk-a": [
+  "rpg-audio/creak3",
+  "fast/whooshes/whoosh-fast-medium"
+ ],
+ "luk-b": [
+  "rpg-audio/creak3",
+  "fast/whooshes/whoosh-fast-medium",
+  "impact-sounds/impactWood_medium_002"
+ ],
+ "luk-c": [
+  "fast/whooshes/whoosh-fast-soft"
+ ],
+ "drzewo-a": [
+  "rpg-audio/creak2",
+  "impact-sounds/impactWood_heavy_001",
+  "impact-sounds/impactWood_heavy_003"
+ ],
+ "drzewo-b": [
+  "impact-sounds/impactWood_heavy_001",
+  "impact-sounds/impactWood_heavy_003"
+ ],
+ "drzewo-c": [
+  "rpg-audio/creak2",
+  "opengameart/leaves-4",
+  "impact-sounds/impactWood_heavy_001",
+  "impact-sounds/impactWood_heavy_003"
+ ]
+}
