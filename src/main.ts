@@ -103,9 +103,11 @@ import { createStarName } from "./ui/starName";
 import { canLight, causes, createHud, describe, hoursOf, describeRisk, describeSleep, duration, timed, tideNotice } from "./ui/hud";
 import { goFullscreen } from "./ui/fullscreen";
 import { createSound } from "./audio/sound";
+import { createMusic } from "./audio/music";
+import { songOf } from "./audio/songs";
 import { createScape } from "./audio/scape";
-import { cueOf, surfaceOf } from "./audio/mix";
-import { createVolumeRow } from "./ui/volumeRow";
+import { cueOf, surfaceOf, voiceOf } from "./audio/mix";
+import { createVolumeRows } from "./ui/volumeRow";
 import { createPanel } from "./ui/panel";
 import { createWorkshop } from "./ui/workshop";
 import { isLook, lookIds, looks } from "./game/data/looks";
@@ -707,7 +709,7 @@ function start(): void {
 
   /** Kto budzi się po śmierci obecnego rozbitka. */
   let heir: GameState | null = null;
-  const sound = createSound(), scape = createScape(sound);
+  const sound = createSound(), music = createMusic(), scape = createScape(sound);
   /** Czy postać była w wodzie przy ostatnim rysowaniu. */
   let wasWet = false;
   const apply = (result: TurnResult): boolean => {
@@ -1526,7 +1528,7 @@ function start(): void {
   let onStart: (() => void) | null = null;
   const menu = createMenu({
     store,
-    extra: createVolumeRow(sound),
+    extra: createVolumeRows(sound, music),
     current: () => (onStart && fresh ? null : state.status === "playing" ? state : null),
     onContinue: () => { menu.close(); const begin = onStart; onStart = null; begin?.(); },
     onNew: (mode) => { if (onStart && fresh) { state = withMode(state, mode); menu.close(); const begin = onStart; onStart = null; begin(); } else restart(mode); },
@@ -3277,6 +3279,17 @@ function start(): void {
       scene: () => ({ place, shore: shore(), height: place === "land" ? walker.footing(player) : 0, weather: state.weather, dark: isNight(state), lush: biomes[zoneAt(state.zone).biome].lush, indoors: houseCover(state) !== null, fire: nearestFire() }),
     });
     if (herd && !resting()) scape.beasts(herd.near());
+    playMusic();
+  };
+  /** Podaje muzyce nastrój: menu, walka, żywioły, morze, podziemia i pora dnia. */
+  const playMusic = () => {
+    const place = state.dive ? "dive" as const : state.site !== null ? "site" as const : "land" as const, phase = volcanoPhase(state), foe = rival();
+    music.wish(songOf({
+      place, menu: document.body.classList.contains("menu"), over: rescue || farewell || state.status === "won" ? "won" : state.status === "lost" ? "lost" : null,
+      // Kraby i nietoperze to za mało na bitwę.
+      fight: !resting() && ((foe !== null && (voiceOf(foe.spawn.kind) !== null || isPerson(foe.spawn) || foe.spawn.kind === "skeleton")) || seaLife.threatened() || state.raid?.seen === true),
+      weather: state.weather, volcano: phase === "erupting" || phase === "warning", sailing: state.sailing !== null, dark: isNight(state),
+    }));
   };
   const loop = (now: number) => {
     const dt = Math.min(0.4, Math.max(0.001, (now - last) / 1000));

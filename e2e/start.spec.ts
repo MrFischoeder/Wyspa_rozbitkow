@@ -3454,12 +3454,18 @@ test("dźwięki: kroki słychać, a głośność zmienia się w menu i zostaje",
   await page.keyboard.up("KeyW");
   await expect(body).toHaveAttribute("data-ambient", /waves|wind/, { timeout: 20_000 });
   await page.goto("./?menu&debug");
-  const volume = page.locator("#menu .volume");
+  const [volume, music] = [page.locator("#menu .volume").nth(0), page.locator("#menu .volume").nth(1)];
   await expect(volume.locator("output")).toHaveText("70%", { timeout: 60_000 });
   for (let i = 0; i < 7; i++) await volume.getByRole("button", { name: "Ciszej" }).click();
   await expect(volume.locator("output")).toHaveText("wyłączone");
   await volume.getByRole("button", { name: "Głośniej" }).click();
   await page.reload();
   await expect(volume.locator("output")).toHaveText("10%", { timeout: 60_000 });
+  // Muzyka ma osobną głośność, a wyciszenie dźwięków jej nie rusza.
+  await expect(music.locator("output")).toHaveText("50%");
+  await expect(body).toHaveAttribute("data-music", "theme");
+  for (let i = 0; i < 5; i++) await music.getByRole("button", { name: "Ciszej" }).click();
+  await expect(music.locator("output")).toHaveText("wyłączone");
+  await expect(body).toHaveAttribute("data-music", "");
   expect(errors).toEqual([]);
 });

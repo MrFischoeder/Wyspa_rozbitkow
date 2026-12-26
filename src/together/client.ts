@@ -28,9 +28,11 @@ import { createStarName } from "../ui/starName";
 import { createControls } from "../ui/controls";
 import { goFullscreen } from "../ui/fullscreen";
 import { createSound } from "../audio/sound";
+import { createMusic } from "../audio/music";
+import { songOf } from "../audio/songs";
 import { createScape } from "../audio/scape";
 import { cueOf, surfaceOf } from "../audio/mix";
-import { createVolumeRow } from "../ui/volumeRow";
+import { createVolumeRows } from "../ui/volumeRow";
 import { jobTime, type Job } from "../models/moves";
 import { lightning } from "../world/weatherView";
 import { createHud, describe, timed, tideNotice } from "../ui/hud";
@@ -86,7 +88,8 @@ const keepIsle = (wanted: string, kept: Kept) => {
 
 let handing = false, look: LookId = "bearded", code: string | null = null, key: string | null = null, socket: WebSocket | null = null, hear: ((message: ToPhone) => void) | null = null;
 const send = (message: ToServer) => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message)); };
-const sound = createSound(), scape = createScape(sound), volume = createVolumeRow(sound);
+const sound = createSound(), music = createMusic(), scape = createScape(sound), volume = createVolumeRows(sound, music);
+music.wish("theme");
 const lobby = element("lobby"), note = element("lobby-note"), codeField = element<HTMLInputElement>("code"), start = element<HTMLButtonElement>("new-isle"), enter = element<HTMLButtonElement>("join-isle");
 const waiting = (on: boolean, text = "") => { for (const one of element("lobby-saves").children) (one as HTMLButtonElement).disabled = on; start.disabled = enter.disabled = on; note.textContent = text; };
 
@@ -398,6 +401,7 @@ function play(first: ToPhone & { t: "room" }): void {
       surface: () => surfaceOf({ place: "land", deck: false, above: foot - land.heightAt(player.x, player.z), deep: -foot, shore, biome }),
       scene: () => ({ place: "land", shore, height: foot, weather: state.weather, dark: isNight(state), lush: biomes[biome].lush, indoors: false, fire: state.buildings.reduce((best, one) => (burns(one) ? Math.min(best, Math.hypot(one.x - player.x, one.z - player.z)) : best), Infinity) }),
     });
+    music.wish(songOf({ place: "land", over: state.status === "playing" ? null : "lost", fight: false, weather: state.weather, dark: isNight(state) }));
     compass.update(state, view.yaw(), player);
     nameStars(view.gazing());
     hud.setClock(view.shownMinute());

@@ -1,4 +1,22 @@
-# Skąd są dźwięki
+# Skąd są dźwięki i muzyka
+
+## Muzyka
+
+Dziewięć utworów z `src/assets/music` powstało 26 grudnia 2026 w [Suno](https://suno.com) na płatnym koncie właściciela (plan Pro, który daje prawo do użytku na sprzedaż). Wszystkie są przeróbkami jednego motywu, dlatego brzmią jak jedna całość. Pliki gry robi `music.py`.
+
+| Utwór w grze | Kiedy gra | Numer w Suno |
+| --- | --- | --- |
+| `theme` | menu | e2b2c54d-2bf3-4a5d-b76d-2df62fe2e0cc |
+| `day` | dzień na lądzie | af219103-96a5-42ad-913b-d69ed7134895 |
+| `night` | noc na lądzie | 1e52cc9b-db63-4f19-97bc-76f64427df39 |
+| `ruins` | podziemia | 11870f94-2390-4760-8ba6-d4b8943a6414 |
+| `sea` | na tratwie | a3184eac-00cf-4e15-8f9d-ced4a007b30a |
+| `depths` | pod wodą | 78f107a0-da3c-4940-a6a6-7585bd8e9f88 |
+| `fight` | walka, najazd, rekin | 8db8ebc5-a12f-4c23-b7be-5e851542f4f1 |
+| `disaster` | burza i wulkan | 7619aaf9-098a-4881-b8dc-b98618650d28 |
+| `rescue` | wygrana | 3470e452-c0dc-498c-b912-b30b6ec13e7f |
+
+## Dźwięki
 
 Wszystkie wolno używać w grze na sprzedaż, bez podpisu. Nagrania mają licencję [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), czyli są oddane do domeny publicznej. Reszta powstała z obliczeń (`make.py`), bez żadnych nagrań.
 
