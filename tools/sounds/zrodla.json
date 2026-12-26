@@ -1,0 +1,199 @@
+{
+ "deszcz-a": [
+  "opengameart/rain-1"
+ ],
+ "deszcz-b": [
+  "opengameart/rain-2"
+ ],
+ "grzmot-a": [
+  "opengameart/thunder-1"
+ ],
+ "grzmot-b": [
+  "opengameart/thunder-1"
+ ],
+ "noc-a": [
+  "opengameart/crickets-1",
+  "opengameart/frog-1",
+  "opengameart/frog-2",
+  "opengameart/frog-1"
+ ],
+ "noc-b": [
+  "opengameart/crickets-2",
+  "freesound/owl-2"
+ ],
+ "noc-c": [
+  "opengameart/crickets-4"
+ ],
+ "jaskinia-a": [
+  "freesound/drip-1"
+ ],
+ "jaskinia-b": [
+  "freesound/drip-3"
+ ],
+ "ognisko-a": [
+  "opengameart/campfire-1"
+ ],
+ "ognisko-b": [
+  "opengameart/campfire-2"
+ ],
+ "ognisko-c": [
+  "opengameart/campfire-3"
+ ],
+ "podwoda-a": [
+  "opengameart/bubbles-4"
+ ],
+ "podwoda-b": [
+  "opengameart/bubbles-1"
+ ],
+ "krok-piasek-a": [
+  "impact-sounds/footstep_snow_000",
+  "impact-sounds/footstep_snow_001",
+  "impact-sounds/footstep_snow_002",
+  "impact-sounds/footstep_snow_003",
+  "impact-sounds/footstep_snow_004"
+ ],
+ "krok-piasek-b": [
+  "impact-sounds/footstep_carpet_000",
+  "impact-sounds/footstep_carpet_001",
+  "impact-sounds/footstep_carpet_002",
+  "impact-sounds/footstep_carpet_003",
+  "impact-sounds/footstep_carpet_004",
+  "impact-sounds/footstep_snow_000",
+  "impact-sounds/footstep_snow_001",
+  "impact-sounds/footstep_snow_002",
+  "impact-sounds/footstep_snow_003",
+  "impact-sounds/footstep_snow_004"
+ ],
+ "krok-trawa-a": [
+  "impact-sounds/footstep_grass_000",
+  "impact-sounds/footstep_grass_001",
+  "impact-sounds/footstep_grass_002",
+  "impact-sounds/footstep_grass_003",
+  "impact-sounds/footstep_grass_004"
+ ],
+ "krok-trawa-b": [
+  "opengameart/leaves-3",
+  "impact-sounds/footstep_grass_000",
+  "impact-sounds/footstep_grass_001",
+  "impact-sounds/footstep_grass_002",
+  "impact-sounds/footstep_grass_003",
+  "impact-sounds/footstep_grass_004"
+ ],
+ "krok-kamien-a": [
+  "impact-sounds/footstep_concrete_000",
+  "impact-sounds/footstep_concrete_001",
+  "impact-sounds/footstep_concrete_002",
+  "impact-sounds/footstep_concrete_003",
+  "impact-sounds/footstep_concrete_004"
+ ],
+ "krok-kamien-b": [
+  "rpg-audio/footstep00",
+  "rpg-audio/footstep01",
+  "rpg-audio/footstep02",
+  "rpg-audio/footstep03",
+  "rpg-audio/footstep04"
+ ],
+ "krok-drewno-a": [
+  "impact-sounds/footstep_wood_000",
+  "impact-sounds/footstep_wood_001",
+  "impact-sounds/footstep_wood_002",
+  "impact-sounds/footstep_wood_003",
+  "impact-sounds/footstep_wood_004"
+ ],
+ "krok-drewno-b": [
+  "rpg-audio/creak3",
+  "impact-sounds/footstep_wood_000",
+  "impact-sounds/footstep_wood_001",
+  "impact-sounds/footstep_wood_002",
+  "impact-sounds/footstep_wood_003",
+  "impact-sounds/footstep_wood_004"
+ ],
+ "krok-woda-a": [
+  "opengameart/splash-4",
+  "opengameart/splash-2",
+  "opengameart/splash-4",
+  "opengameart/splash-1"
+ ],
+ "krok-woda-b": [
+  "opengameart/swim-1",
+  "opengameart/splash-5",
+  "opengameart/splash-1"
+ ],
+ "drzewo-a": [
+  "opengameart/twig_snap-2",
+  "rpg-audio/creak2",
+  "opengameart/leaves-4",
+  "opengameart/ground_slam-1",
+  "opengameart/leaves-1"
+ ],
+ "drzewo-b": [
+  "impact-sounds/impactWood_heavy_000",
+  "rpg-audio/creak1",
+  "opengameart/leaves-2",
+  "opengameart/ground_slam-4",
+  "opengameart/twig_snap-1"
+ ],
+ "glaz-a": [
+  "impact-sounds/impactMining_000",
+  "impact-sounds/impactMining_001",
+  "impact-sounds/impactMining_002",
+  "impact-sounds/impactMining_003",
+  "impact-sounds/impactMining_004",
+  "impact-sounds/impactMining_000",
+  "opengameart/ground_slam-2"
+ ],
+ "glaz-b": [
+  "opengameart/ground_slam-3",
+  "impact-sounds/impactMining_003",
+  "opengameart/ice-2"
+ ],
+ "skrzynia-a": [
+  "rpg-audio/metalLatch",
+  "rpg-audio/doorOpen_1"
+ ],
+ "skrzynia-b": [
+  "rpg-audio/creak2",
+  "rpg-audio/doorClose_2"
+ ],
+ "piesc-a": [
+  "impact-sounds/impactPunch_heavy_000",
+  "impact-sounds/impactPunch_heavy_001",
+  "impact-sounds/impactPunch_heavy_002"
+ ],
+ "piesc-b": [
+  "impact-sounds/impactPunch_medium_000",
+  "impact-sounds/impactPunch_medium_001",
+  "impact-sounds/impactPunch_medium_002",
+  "impact-sounds/impactSoft_heavy_000",
+  "impact-sounds/impactSoft_heavy_001",
+  "impact-sounds/impactSoft_heavy_002"
+ ],
+ "luk-a": [
+  "opengameart/arrow-1"
+ ],
+ "luk-b": [
+  "opengameart/arrow-2"
+ ],
+ "luk-c": [
+  "rpg-audio/creak3",
+  "opengameart/whip-1",
+  "impact-sounds/impactWood_medium_000"
+ ],
+ "plusk-a": [
+  "opengameart/splash-3"
+ ],
+ "plusk-b": [
+  "opengameart/splash-1",
+  "opengameart/splash-3",
+  "opengameart/bubbles-1"
+ ],
+ "dzik-a": [
+  "freesound/pig-2"
+ ],
+ "dzik-b": [
+  "freesound/pig-3"
+ ],
+ "dzik-c": [
+  "freesound/pig-1"
+ ]
+}
