@@ -27,7 +27,9 @@ const washed: readonly { kind: ItemKind; count: number; odds?: number; beach: bo
   { kind: "washedPlank", count: 2, odds: 45, beach: true, scale: 1 },
 ];
 
-/** Co bywa w kontenerze. */
+/** Ładunek, który leży w kontenerze luzem. */
+const loosely: readonly ItemKind[] = ["scrapPile", "washedPlank", "fuelCan"];
+/** Co bywa w kontenerze w skrzyniach. */
 const cargo: readonly ItemKind[] = ["shipBox", "shipBox", "crate", "crate", "suitcase", "toolbox"];
 
 /** Czy w tym miejscu heksu może coś leżeć: sucha, wolna ziemia z dala od ruin, stawu i lawy. */
@@ -66,8 +68,8 @@ export function findsOn(land: Land, zone: number, items: readonly FieldItem[], {
       const lost = (id: number) => gone.has(worldId(zone, id));
       set(CRATE_IDS.body, "seaCrate", { x: 0, z: 0 }, 0, 0);
       const first = Math.floor(rng() * crateSpots.length);
-      for (let i = 0; i < CRATE.inside + Number(rng() < 0.3); i++) {
-        const p = crateSpots[(first + i) % crateSpots.length]!, on = fromCrate(spot, p), kind = i < CRATE.inside ? cargo[Math.floor(rng() * cargo.length)]! : "fuelCan";
+      for (let i = 0; i <= CRATE.inside; i++) {
+        const p = crateSpots[(first + i) % crateSpots.length]!, on = fromCrate(spot, p), kind = i < CRATE.inside ? cargo[Math.floor(rng() * cargo.length)]! : loosely[Math.floor(rng() * loosely.length)]!;
         set(CRATE_IDS.loot + i, kind, p, Math.PI / 2 + (rng() - 0.5) * 0.7, 0, land.heightAt(on.x, on.z));
         found.at(-1)!.inside = spot;
       }

@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { gather, wait } from "../src/game/actions";
-import { CRATE, CRATE_IDS, cratesAshore } from "../src/game/crates";
+import { CRATE, CRATE_IDS, crateAround, cratesAshore, inTideZone, noteCrate } from "../src/game/crates";
 import { isCoastal, placeIslands, zones } from "../src/game/data/zones";
 import { setStore, shiftLoad } from "../src/game/hauling";
 import { rollLayout } from "../src/game/layout";
 import { loadGame, saveGame } from "../src/game/save";
 import type { GameState } from "../src/game/state";
 import { FINDS } from "../src/game/tides";
-import { crateParts, fromCrate, isAttached, SEA_CRATE, toCrate } from "../src/world/crates";
+import { crateBays, crateParts, crateSpots, fromCrate, inCrate, isAttached, SEA_CRATE, toCrate } from "../src/world/crates";
 import { idInZone, worldId } from "../src/world/fieldItems";
 import { findsOn } from "../src/world/finds";
 import { hulkShapes } from "../src/world/hulks";
@@ -50,6 +50,23 @@ describe("kontenery ze sztormu", () => {
     // Zwykła skrzynia z wraku nie znika.
     expect(gather(start, { id: 5, kind: "shipBox", zone, at: { x: 1, z: 1, turn: 0 } }).state.stores.at(-1)!.washed).toBeUndefined();
   });
+  it("ze strefy kontenera fale zabierają też rzeczy gracza, a wyniesione za linię zostają", () => {
+    const { zone, goes } = cratesAshore({ seed: 7, storms: 1, stormed: 9, day: 9 })[0]!, spot = { x: 100, z: -40, turn: 0.7 };
+    const p = (x: number, z: number) => ({ ...fromCrate(spot, { x, z }), zone, turn: 0 });
+    const box = (at: ReturnType<typeof p>) => ({ kind: "chest" as const, items: [slot("wrench")], ...at }), laid = (at: ReturnType<typeof p>) => ({ itemId: "rope" as const, quantity: 2, x: at.x, z: at.z, y: 1, turn: 0, site: null });
+    const start = noteCrate(game({ seed: 7, storms: 1, stormed: 9, day: 9, stormDay: 30, zone }), zone, spot);
+    const inside = p(-2, 0.5), beside = p(0, CRATE.zone.wide - 0.2), away = p(0, CRATE.zone.wide + 0.4);
+    let state: GameState = { ...start, stores: [box(inside), box(beside), box(away)], dropped: [laid(inside), laid(away)], buildings: [{ id: "rack", ...beside }, { id: "rack", ...away }] } as GameState;
+    expect([inside, beside, away].map((one) => crateAround(state, one)?.goes)).toEqual([goes, goes, undefined]);
+    expect(loadGame((() => { const disk = memoryStore(); saveGame(disk, state); return disk; })())).toEqual(state);
+    let lost = 0;
+    while (state.day < goes) { const next = dawn(state); if (next.state.day < goes) expect(next.state.stores).toHaveLength(3); lost += eventsOf(next, "crateGone").reduce((sum, one) => sum + one.lost, 0); state = next.state; }
+    expect([state.stores.length, state.dropped.length, state.buildings.length, lost, state.ashore]).toEqual([1, 1, 1, 4, undefined]);
+  });
+  it("strefa obejmuje cały kontener razem z drzwiami, a cały ładunek leży w środku", () => {
+    for (const part of [...crateParts, ...crateSpots]) expect(inTideZone({ x: 0, z: 0, turn: 0 }, part)).toBe(true);
+    for (const one of crateSpots) expect(inCrate(one, -0.4)).toBe(true);
+  });
   it.each([7, 42])("stoją na wolnym piasku, a po rzeczy trzeba wejść do środka (seed %i)", (seed) => {
     const { land, itemsOf } = worldOf(seed);
     for (const storms of [1, 2, 3]) for (const { zone } of cratesAshore({ seed, storms, stormed: 9, day: 9 })) {
@@ -57,20 +74,20 @@ describe("kontenery ze sztormu", () => {
       expect(body, name).toBeDefined();
       expect(land.shoreAt(body.x, body.z)).toBeGreaterThan(4);
       const walker = createWalker(land, [...fixed, ...found]), loot = found.filter(({ inside }) => inside);
-      expect(loot.length).toBeGreaterThanOrEqual(CRATE.inside);
+      expect(loot.length).toBe(CRATE.inside + 1);
       // Wejście drzwiami: prosto z plaży do środka.
       const walk = (from: { x: number; z: number }, to: { x: number; z: number }, on = walker) => { let p = fromCrate(body, from); const goal = fromCrate(body, to); for (let i = 0; i < 200 && Math.hypot(goal.x - p.x, goal.z - p.z) > 0.1; i++) p = on.step(p, { x: goal.x - p.x, z: goal.z - p.z }, 0.05); return toCrate(body, p); };
-      expect(Math.abs(walk({ x: 5.5, z: 0 }, { x: 0.8, z: 0 }).x - 0.8), name).toBeLessThan(0.2);
-      expect(walk({ x: 0, z: 3 }, { x: 0, z: 0 }).z, name).toBeGreaterThan(SEA_CRATE.wide / 2);
+      expect(Math.abs(walk({ x: 8, z: 0 }, { x: 0.8, z: 0 }).x - 0.8), name).toBeLessThan(0.2);
+      expect(walk({ x: 0, z: 3.4 }, { x: 0, z: 0 }).z, name).toBeGreaterThan(SEA_CRATE.wide / 2);
       for (const one of loot) {
         const local = toCrate(body, one), side = Math.sign(local.z) || 1;
         expect(walker.nearest(fromCrate(body, { x: local.x, z: side * (SEA_CRATE.wide / 2 + 0.6) }))?.id, name).not.toBe(one.id);
         expect(walker.nearest(fromCrate(body, { x: local.x + 0.7, z: local.z }))?.id, name).toBe(one.id);
       }
       // Po odkręceniu blachy zostaje dziura, przez którą da się przejść.
-      const plate = found.find(({ kind, id }) => kind === "cratePlate" && idInZone(id) === CRATE_IDS.parts + 4)!, gone = new Set([plate.id]);
+      const plate = found.find(({ kind, id }) => kind === "cratePlate" && idInZone(id) === CRATE_IDS.parts + crateBays.length + 2)!, gone = new Set([plate.id]);
       const open = createWalker(land, [...fixed, ...findsOn(land, zone, fixed, { storms, day: 9, stormed: 9 }, gone).filter(({ id }) => !gone.has(id) && id !== worldId(zone, -1))]);
-      expect(walk({ x: 0, z: 3 }, { x: 0, z: 0.4 }, open).z, name).toBeLessThan(0.6);
+      expect(walk({ x: crateBays[2]!, z: 3.4 }, { x: crateBays[2]!, z: 0.4 }, open).z, name).toBeLessThan(0.6);
     }
   });
 });

@@ -34,7 +34,7 @@ import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft,
 import { FINDS, isRoamer, ROCKS, SPROUTS } from "./tides";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 67;
+export const SAVE_VERSION = 68;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -63,7 +63,7 @@ export function loadGame(store: SaveStore, key = SAVE_KEY): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands], [65, withMoreZones], [65, withOneFiber], [65, withoutScraperParts], [66, withTankAir], [67, withOneSea]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands], [65, withMoreZones], [65, withOneFiber], [65, withoutScraperParts], [66, withTankAir], [67, withOneSea], /* Doszła lista kontenerów na plażach. Dawny zapis jej nie ma i jest dobry bez zmian. */ [68, (old) => old]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -421,7 +421,7 @@ function isPlayableState(value: unknown): value is GameState {
     isNumber(value.thirst, 0, MAX_STAT) &&
     isNumber(value.stamina, 0, MAX_STAT) &&
     (value.forecast === undefined || (typeof value.forecast === "string" && Object.hasOwn(weathers, value.forecast))) && (value.seen === undefined || (Array.isArray(value.seen) && value.seen.length <= 40_000 && value.seen.every((one) => isInt(one, 0, 999_999)))) && (value.caves === undefined || (isRecord(value.caves) && Object.entries(value.caves).every(([site, cells]) => isInt(Number(site), 0, sites.length - 1) && Array.isArray(cells) && cells.length <= 3000 && cells.every((one) => isInt(one, 0, 999_999))))) && (value.pins === undefined || (Array.isArray(value.pins) && value.pins.length <= PINS.most && value.pins.every(isPin))) && (value.fencePlan === undefined || (Array.isArray(value.fencePlan) && value.fencePlan.length <= RAID.plan && value.fencePlan.every((one) => isPosition(one) && isRecord(one) && isNumber(one.turn, -100, 100)))) && (value.charted === undefined || typeof value.charted === "boolean") &&
-    typeof value.weather === "string" && Object.hasOwn(weathers, value.weather) && isInt(value.storms, 0) && (value.stormed === undefined || isInt(value.stormed, 1)) && isInt(value.stormDay, 1) &&
+    typeof value.weather === "string" && Object.hasOwn(weathers, value.weather) && isInt(value.storms, 0) && (value.stormed === undefined || isInt(value.stormed, 1)) && (value.ashore === undefined || (Array.isArray(value.ashore) && value.ashore.every((one) => isPlace(one) && isRecord(one) && isInt(one.storm, 1) && isInt(one.goes, 1)))) && isInt(value.stormDay, 1) &&
     Array.isArray(discovered) && discovered.length === everyZone.length && discovered.every((d) => typeof d === "boolean") &&
     // Ze starego zapisu można mieć przy sobie więcej, niż pozwalają miejsca.
     isItems(inventory, Infinity) &&

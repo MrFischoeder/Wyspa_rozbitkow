@@ -23,5 +23,5 @@ export function sortTanks(list: InventorySlot[], first: "full" | "empty"): void 
   const sorted = tanksIn(list).sort((a, b) => (first === "full" ? airIn(b) - airIn(a) : airIn(a) - airIn(b)));
   list.forEach((one, i) => { if (one.id === "airTank") list[i] = sorted.shift()!; });
 }
-/** „100 s, 42 s, pusta” */
+/** „120 s, 42 s, pusta” */
 export const airText = (list: readonly InventorySlot[]) => tanksIn(list).sort((a, b) => airIn(b) - airIn(a)).map((one) => (airIn(one) > 0 ? `${Math.ceil(airIn(one))} s` : "pusta")).join(", ");

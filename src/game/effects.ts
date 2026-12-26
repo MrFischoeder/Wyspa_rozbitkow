@@ -101,7 +101,7 @@ export type GameEvent =
   | { type: "shouldered"; itemId: ItemId }
   | { type: "putDown"; itemId: ItemId }
   | { type: "stormPassed" }
-  | { type: "crateGone" }
+  | { type: "crateGone"; /** Ile rzeczy i pojemników leżało w strefie kontenera. */ lost: number }
   | { type: "drank"; thirst: number }
   /** Kanister wlany do baku. */
   | { type: "refueled"; left: number }

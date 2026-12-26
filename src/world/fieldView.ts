@@ -379,7 +379,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   scene.add(fire.object);
   let shaking = 0, dimmed = 0;
   let filming: FilmShot | null = null;
-  const crates = createCrateView(), ofCrate: ReadonlySet<ItemKind> = new Set(["seaCrate", "crateWall", "cratePlate", "crateDoor"]);
+  const crates = createCrateView(isles.heightAt), ofCrate: ReadonlySet<ItemKind> = new Set(["seaCrate", "crateWall", "cratePlate", "crateDoor"]);
   scene.add(crates.object);
   const loose = createLooseView(), rain = createRain(), air = { ...looks.sunny };
   /** Poziom falującej wody w tym miejscu, z uwzględnieniem dna. */

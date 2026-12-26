@@ -225,6 +225,9 @@ export interface Dropped {
 
 export interface Hunted { id: number; hurt: number; day: number }
 
+/** Kontener na plaży: gdzie stoi, po której burzy i którego dnia o świcie zabiorą go fale. */
+export interface Ashore { zone: number; x: number; z: number; turn: number; storm: number; goes: number }
+
 /** Cały stan gry. Zwykłe dane, które można zapisać jako JSON. */
 export interface GameState {
   /** Ziarno wyspy. Nie zmienia się w trakcie gry. */
@@ -286,6 +289,8 @@ export interface GameState {
   storms: number;
   /** Dzień, w którym minęła ostatnia burza. Od niego zależy, które kontenery jeszcze leżą, patrz `crates.ts`. */
   stormed?: number;
+  /** Miejsca kontenerów ze sztormu, które mapa już ustawiła. Fale zabiorą stąd wszystko, także rzeczy gracza. */
+  ashore?: Ashore[];
   /** Pogoda na jutro, jeśli gracz usłyszał ją przez radio. */
   forecast?: WeatherId;
   /** Kratki mapy, które gracz już widział (`explore.ts`). Bez tego pola mapa zna całe odwiedzone heksy. */

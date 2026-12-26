@@ -118,7 +118,7 @@ import { nextGoal } from "./game/goals";
 import { rollLayout } from "./game/layout";
 import { createLand, depthInZone, VOLCANO, WADE_DEPTH } from "./world/field";
 import { isAttached } from "./world/crates";
-import { CRATE_IDS, cratesAshore } from "./game/crates";
+import { CRATE_IDS, crateAround, cratesAshore, noteCrate } from "./game/crates";
 import { hulkName, isHulk, isStranded } from "./game/data/hulks";
 import { hostOf, idInZone, scatterField, worldId, zoneOf, type FieldItem } from "./world/fieldItems";
 import { fetchBodies } from "./world/bodies";
@@ -441,8 +441,10 @@ function start(): void {
     const here = settled.get(zone)!, taken = new Set((state.gathered[zone] ?? []).map((id) => worldId(zone, id)));
     const fresh = findsOn(isles, zone, here.fixed, state, taken), crate = fresh.find(({ kind }) => kind === "seaCrate"), wave = `${zone}:${state.stormed}`;
     // Fale nie stawiają kontenera na czyimś obozie. Rozstrzyga się to raz, gdy kontener się pojawia.
-    if (crate && !cratesSeen.has(wave)) cratesSeen.set(wave, state.buildings.some((o) => Math.hypot(o.x - crate.x, o.z - crate.z) < 5) || mainland.walker.homes().some((home) => home.distance(crate) < 5));
+    // Kontener, który już stał, zostaje, nawet gdy gracz zbudował coś obok.
+    if (crate && !cratesSeen.has(wave)) cratesSeen.set(wave, !state.ashore?.some((one) => one.zone === zone && one.storm === state.storms) && (state.buildings.some((o) => Math.hypot(o.x - crate.x, o.z - crate.z) < 5) || mainland.walker.homes().some((home) => home.distance(crate) < 5)));
     const crushed = cratesSeen.get(wave) === true;
+    if (crate && !crushed) state = noteCrate(state, zone, crate);
     const next = fresh.filter((one) => !taken.has(one.id) && !(crushed && idInZone(one.id) >= CRATE_IDS.body && idInZone(one.id) < CRATE_IDS.end) && !((one.kind === "bambooClump" || one.kind === "fallenObsidian") && isBuiltUp(one)));
     mainland.walker.swap(here.loose, next);
     here.loose = next;
@@ -2799,6 +2801,11 @@ function start(): void {
   };
 
   /** Nastrój osady, gdy gracz w niej jest. */
+  /** W strefie kontenera: ile zostało czasu, zanim zabiorą ją fale. */
+  const atCrate = () => {
+    const crate = crateAround(state, player);
+    return crate ? `🌊 Strefa fal: ${crate.goes - state.day <= 1 ? "o świcie zniknie" : `za ${crate.goes - state.day} dni zniknie`} stąd wszystko. Wynieś rzeczy za linię na piasku.` : null;
+  };
   const atVillage = (): string | null => {
     if (world.field.place !== "land" || state.zone !== VILLAGE_ZONE || folk.away(player) > 42) return null;
     if (state.tribe.angry) return "⚔️ Osada jest na ciebie zła. Uciekaj albo połóż dary na kamieniu przed bramą.";
@@ -3100,7 +3107,7 @@ function start(): void {
     const siphon = inside && nearSiphon(inside);
     if (siphon && distanceTo(siphon.mouth) < 7) hud.setNotice(`🌊 ${inside.levels.length ? "Syfon, za nim niższy poziom" : "Zalany tunel"}: ${describeTunnel(siphon.length)}${state.offhand === "torch" ? " Pochodnia w wodzie zgaśnie." : ""}`);
     else if (inside) hud.setNotice(`${state.offhand === "flashlight" && hasLight(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}${locks.map(({ icon }, lock) => (hasKey(state, lock as LockId) && !isUnlocked(state, lock as LockId) ? ` · ${icon}` : "")).join("")}${clue(inside)}`);
-    else hud.setNotice(lacking() ?? (volcanoPhase(state) === "erupting" ? (houseCover(state) !== null || roofed(player) ? "🌋 Erupcja! Pod dachem nic ci nie grozi." : "🌋 Erupcja! Uciekaj z czerwonych kręgów.") : null) ?? (canLight(state) ? state.hand === "torch" ? "🌑 Ciemno. Zapal pochodnię." : "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? nearDoor() ?? atVillage() ?? hint));
+    else hud.setNotice(lacking() ?? (volcanoPhase(state) === "erupting" ? (houseCover(state) !== null || roofed(player) ? "🌋 Erupcja! Pod dachem nic ci nie grozi." : "🌋 Erupcja! Uciekaj z czerwonych kręgów.") : null) ?? (canLight(state) ? state.hand === "torch" ? "🌑 Ciemno. Zapal pochodnię." : "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? nearDoor() ?? atVillage() ?? atCrate() ?? hint));
     // Skradający się widzi, na co uważać przy najbliższym groźnym stworzeniu.
     const threat = sneaking ? herd?.near().filter((one) => creatures[one.spawn.kind].threat && one.mood !== "dead" && distanceTo(one) < 18).sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined;
     if (threat) { const { icon, name, threat: danger } = creatures[threat.spawn.kind]; hud.setNotice(`${icon} ${name}: ${unaware(threat) ? danger!.habit : "zauważa cię!"}`); }

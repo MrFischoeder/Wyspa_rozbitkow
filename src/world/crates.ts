@@ -4,24 +4,27 @@ import type { Point } from "./hex";
 
 // Kształt kontenera ze sztormu: ściany, części do odkręcenia i miejsca w środku. Bez Three.js. Drzwi są od strony +x.
 
-export const SEA_CRATE = { long: 6.4, wide: 2.8, high: 2.55, /** Tyle wolnego miejsca musi być wokół środka. */ room: 4.6 } as const;
+export const SEA_CRATE = { long: 9.6, wide: 4, high: 3.2, /** Tyle wolnego miejsca musi być wokół środka. */ room: 6.2 } as const;
 const { long, wide } = SEA_CRATE;
+/** Środki blach na jednym boku i szerokość pola między słupkami. */
+export const crateBays: readonly number[] = [-3.6, -1.2, 1.2, 3.6];
+export const BAY = 2.4;
 export interface CratePart { id: number; kind: Extract<NodeKind, "cratePlate" | "crateDoor">; x: number; z: number; turn: number }
 /** Blachy na bokach i dwoje otwartych drzwi. */
 export const crateParts: readonly CratePart[] = [
-  ...[-1, 1].flatMap((side) => [-2.05, 0, 2.05].map((x) => ({ kind: "cratePlate" as const, x, z: (side * wide) / 2, turn: side > 0 ? 0 : Math.PI }))),
-  { kind: "crateDoor" as const, x: long / 2 + 0.42, z: wide / 2 + 0.45, turn: -0.85 },
-  { kind: "crateDoor" as const, x: long / 2 + 0.42, z: -wide / 2 - 0.45, turn: Math.PI + 0.85 },
+  ...[-1, 1].flatMap((side) => crateBays.map((x) => ({ kind: "cratePlate" as const, x, z: (side * wide) / 2, turn: side > 0 ? 0 : Math.PI }))),
+  { kind: "crateDoor" as const, x: long / 2 + 0.6, z: wide / 2 + 0.68, turn: -0.85 },
+  { kind: "crateDoor" as const, x: long / 2 + 0.6, z: -wide / 2 - 0.68, turn: Math.PI + 0.85 },
 ].map((one, i) => ({ ...one, id: CRATE_IDS.parts + i }));
-/** Miejsca na skrzynie w głębi. */
-export const crateSpots: readonly Point[] = [{ x: -2.45, z: -0.5 }, { x: -1.2, z: 0.6 }, { x: -0.1, z: -0.65 }];
+/** Miejsca na ładunek w głębi. */
+export const crateSpots: readonly Point[] = [{ x: -3.9, z: -1 }, { x: -2.7, z: 1.1 }, { x: -1.1, z: -1.15 }, { x: 0.6, z: 1.15 }];
 /** Koła, które zatrzymują postać. Po odkręceniu blachy da się przejść przez dziurę. */
 export function crateWalls(gone: (part: number) => boolean): readonly (Point & { radius: number })[] {
   const radius = 0.24, walls: (Point & { radius: number })[] = [];
-  for (let z = -wide / 2; z <= wide / 2 + 0.01; z += wide / 7) walls.push({ x: -long / 2, z, radius });
-  for (const [i, side] of [-1, 1].entries()) for (const [j, middle] of [-2.05, 0, 2.05].entries()) {
-    const hole = gone(CRATE_IDS.parts + i * 3 + j);
-    for (const dx of [-1, -0.62, -0.2, 0.2, 0.62, 1]) if (!hole || Math.abs(dx) === 1) walls.push({ x: middle + dx, z: (side * wide) / 2, radius: hole ? 0.12 : radius });
+  for (let z = -wide / 2; z <= wide / 2 + 0.01; z += wide / 10) walls.push({ x: -long / 2, z, radius });
+  for (const [i, side] of [-1, 1].entries()) for (const [j, middle] of crateBays.entries()) {
+    const hole = gone(CRATE_IDS.parts + i * crateBays.length + j);
+    for (const dx of [-1.15, -0.77, -0.38, 0, 0.38, 0.77, 1.15]) if (!hole || Math.abs(dx) === 1.15) walls.push({ x: middle + dx, z: (side * wide) / 2, radius: hole ? 0.12 : radius });
   }
   return walls;
 }
