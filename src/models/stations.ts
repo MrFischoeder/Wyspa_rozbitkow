@@ -61,6 +61,20 @@ function createTailorTable(): BufferGeometry {
   ]);
 }
 
+/** Stół z pochyłym blatem, a na nim plan domu, linijka i węgiel. */
+function createDrafting(): BufferGeometry {
+  const tilt: [number, number, number] = [0.32, 0, 0], on = (x: number, z: number, up = 0): [number, number, number] => [x, 1 - z * 0.33 + up, z];
+  const line = (w: number, d: number, x: number, z: number) => box(w, 0.012, d, c.tar, on(x, z, 0.062), tilt);
+  return merge([
+    ...[-0.72, 0.72].flatMap((x) => [box(0.1, 1.08, 0.1, c.trunkDark, [x, 0.54, -0.36]), box(0.1, 0.8, 0.1, c.trunkDark, [x, 0.4, 0.36]), box(0.07, 0.07, 0.74, c.trunkDark, [x, 0.28, 0])]),
+    box(1.5, 0.07, 0.07, c.trunkDark, [0, 0.28, -0.3]), box(1.8, 0.07, 1.05, c.plank, on(0, 0), tilt), box(1.8, 0.09, 0.05, c.trunkDark, on(0, 0.5, 0.05), tilt),
+    box(1.15, 0.02, 0.78, c.sail, on(-0.18, -0.03, 0.045), tilt),
+    line(0.62, 0.025, -0.2, -0.27), line(0.62, 0.025, -0.2, 0.2), line(0.025, 0.48, -0.51, -0.035), line(0.025, 0.48, 0.11, -0.035), line(0.025, 0.24, -0.16, -0.15), line(0.33, 0.025, -0.34, -0.04),
+    box(0.62, 0.03, 0.07, c.thatch, on(0.1, 0.38, 0.06), tilt), box(0.16, 0.03, 0.03, c.tar, on(0.62, 0.1, 0.055), tilt),
+    pole(0.06, 0.6, c.sail, on(0.68, -0.32, 0.1), [0, 0, Math.PI / 2]),
+  ]);
+}
+
 function createKiln(): BufferGeometry {
   const stones = Array.from({ length: 10 }, (_, i) => { const angle = (i / 10) * Math.PI * 2; return part(roughen(new IcosahedronGeometry(0.25, 0), 0.08, 60 + i), i % 2 ? c.rock : c.rockDark, { at: [Math.cos(angle) * 0.82, 0.14, Math.sin(angle) * 0.82] }); });
   return merge([
@@ -283,4 +297,4 @@ export function createCropRows(kind: CropId, stage: number): BufferGeometry {
   return merge([-0.5, 0, 0.5].flatMap((x) => [-0.32, 0.32].map((z) => one.clone().scale(size, size, size).rotateY(x * 7 + z * 3).translate(x, 0.27, z))));
 }
 
-export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, decorticator: createDecorticator, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, rack: () => createRack(), tripod: createTripod, oven: createOven, bed: createBed, waterHole: () => createHole(false), dugWell: () => createHole(true), well: createWell, composter: createComposter, forge: createForge, electrics: createElectrics, refinery: createRefinery, solar: createSolar, lamp: createLamp, pump: createPump, compressor: createCompressor, tower: createTower, radio: createRadio };
+export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, decorticator: createDecorticator, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, rack: () => createRack(), tripod: createTripod, oven: createOven, bed: createBed, waterHole: () => createHole(false), dugWell: () => createHole(true), well: createWell, composter: createComposter, forge: createForge, drafting: createDrafting, electrics: createElectrics, refinery: createRefinery, solar: createSolar, lamp: createLamp, pump: createPump, compressor: createCompressor, tower: createTower, radio: createRadio };

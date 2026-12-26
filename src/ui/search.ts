@@ -39,6 +39,7 @@ export const topics: readonly { words: string; recipes: readonly RecipeId[] }[] 
   { words: "garncarstwo ceramika glina", recipes: ["kiln", "pot", "jar", "brick", "shovel"] },
   { words: "ogród uprawa rolnictwo sadzenie grządka nawóz", recipes: ["bed", "composter", "compost", "waterHole", "dugWell", "well", "bucket"] },
   { words: "butla tlen powietrze nurkowanie pompa", recipes: ["compressor", "snorkel", "fins", "hideFins"] },
+  { words: "projekt projektowanie plan rysowanie dom chata tratwa łódź statek", recipes: ["drafting"] },
   { words: "prąd elektryka elektryczność energia", recipes: ["electrics", "solar", "lamp", "pump", "compressor", "wire", "cable", "radio"] },
   { words: "ratunek pomoc maszt sygnał", recipes: ["tower", "radio", "solar", "electrics"] },
   { words: "paliwo benzyna silnik motor", recipes: ["refinery", "fuel", "canister", "engine", "metalBarrel"] },
@@ -50,7 +51,7 @@ export const topics: readonly { words: string; recipes: readonly RecipeId[] }[] 
 ];
 
 /** Dom i tratwa powstają z planu, a nie z receptury, więc szuka się ich osobno. */
-const planned = { house: "dom chata budynek ściana dach podłoga piętro schody drabina drzwi okno", raft: "tratwa łódź łódka statek żagiel wiosło pokład ster" };
+const planned = { house: "dom chata budynek ściana dach podłoga piętro schody drabina drzwi okno", raft: "tratwa łódź łódka statek żagiel wiosło pokład ster dłubanka kajak" };
 
 /** Tekst małymi literami i bez polskich znaków. */
 export const plain = (text: string) => text.toLowerCase().replaceAll("ł", "l").normalize("NFD").replace(/\p{M}/gu, "");

@@ -9,6 +9,7 @@ import { isCanoe, hasEngine, affordable, builtPlan, builtTraits, cargoSlots, flo
 import type { GameState, Raft, RaftPlan } from "./state";
 import { countItem, countOwned, damage, isNear, slotsUsed, spend, stow, takeTurn, useTool, type TurnResult } from "./turn";
 import { chance } from "./effects";
+import { canDesign } from "./house";
 
 /** Najwyżej tyle części powstaje za jednym razem. */
 const AT_ONCE = 4;
@@ -69,10 +70,10 @@ export function salvage(turn: TurnResult, pieces: readonly RaftPiece[]): boolean
   return true;
 }
 
-/** Zmienia plan tratwy obok gracza. Części, które zostają na swoim miejscu, nie wymagają pracy. */
-export function changeRaft(state: GameState, plan: RaftPlan): TurnResult {
+/** Zmienia plan tratwy obok gracza albo tej o numerze `index`, gdy gracz stoi przy stole projektowym. Części, które zostają na swoim miejscu, nie wymagają pracy. */
+export function changeRaft(state: GameState, plan: RaftPlan, index?: number): TurnResult {
   return takeTurn(state, { work: WORK.stakeOut }, (turn) => {
-    const near = boatNearby(state);
+    const chosen = index === undefined ? undefined : state.boats[index], near = chosen && index !== state.sailing && canDesign(state, chosen) ? { index: index!, boat: chosen } : boatNearby(state);
     if (!near) return "farFromBoat";
     if (raftProblem(plan) || isCanoe(near.boat) || plan.canoe) return "badPlan";
     const raft = turn.state.boats[near.index]!, next = tidyRaft(plan), floors = new Set(raftPieces(next).map(({ id }) => id).filter((id) => raft.built.includes(id))), kept = new Set(raftPieces(next).filter(({ id, cell }) => floors.has(id) && floors.has(floorId(next, cell))).map(({ id }) => id)), strength = traitsOf(builtPlan(raft)).hull;

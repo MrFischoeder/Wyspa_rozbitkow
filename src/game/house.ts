@@ -1,6 +1,7 @@
 import { isTribal } from "./data/tribe";
 import type { ItemId } from "./data/items";
-import { WORK } from "./data/balance";
+import { DESIGN, WORK } from "./data/balance";
+import { atStation } from "./effects";
 import { cellCenter, cellUnder, costOf, edgeKind, isWeaker, LEVELS, madeOf, materialOf, piecesOf, pieceType, planProblem, ROOM, tidy, toPlan, type Level, type Piece } from "./plan";
 import { join, refreshJoints, touches } from "./joining";
 import { craftWear } from "./crafting";
@@ -14,6 +15,9 @@ import { countOwned, spend, stow, takeTurn, useTool, type TurnResult } from "./t
 export const BUILD_REACH = 5;
 /** Najwyżej tyle części powstaje za jednym razem. */
 const AT_ONCE = 4;
+
+/** Czy gracz stoi przy stole projektowym, z którego może zmienić plan tego domu albo tej tratwy. */
+export const canDesign = (state: GameState, at: { x: number; z: number }): boolean => atStation(state, "drafting") && state.position !== null && Math.hypot(at.x - state.position.x, at.z - state.position.z) <= DESIGN.reach;
 
 /** Odległość gracza od najbliższego pola domu. Zero oznacza, że stoi w środku. */
 export function distanceToHouse({ site, sailing, position }: GameState, house: House): number {
@@ -129,7 +133,7 @@ function salvage(turn: TurnResult, house: House, pieces: readonly Piece[]): void
 export function changePlan(state: GameState, index: number, plan: HousePlan): TurnResult {
   return takeTurn(state, { work: WORK.stakeOut }, (turn) => {
     const house = turn.state.houses[index];
-    if (!house || distanceToHouse(state, house) > BUILD_REACH) return "farFromHouse";
+    if (!house || (distanceToHouse(state, house) > BUILD_REACH && !canDesign(state, house.place))) return "farFromHouse";
     if (planProblem(plan)) return "badPlan";
     const before = piecesOf(house.plan);
     house.plan = tidy(plan);

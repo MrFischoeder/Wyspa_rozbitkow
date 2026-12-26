@@ -3,6 +3,8 @@ import { tells } from "../game/mode";
 import { deckPacks, packProblem } from "../game/packs";
 import { bins, canStash, pouches, pouchItem, type Pouch } from "../game/bins";
 import { drawWardrobe } from "./wardrobe";
+import { canDesign } from "../game/house";
+import { piecesOf } from "../game/plan";
 import { apartIn, countCommon, holdable, holdsCrowbar, packed, pileSize, slotsUsed, wornPack } from "../game/effects";
 import { splittable } from "../game/storage";
 import { fits as fitsHand, inHand, isHeld, sideOf, type Side, slings } from "../game/hands";
@@ -95,7 +97,10 @@ export interface PanelActions {
   /** `set` to zestaw składników, który gracz ułożył na siatce. */
   craft(id: RecipeId, times?: number, set?: number): void;
   /** Otwiera plan domu: nowego albo tego obok. */
-  planHouse(): void;
+  /** Rysuje plan przy stole. Null to nowy dom albo nowa tratwa, a liczba to numer przebudowywanych. */
+  planHouse(index: number | null): void;
+  /** Rozbiera dom obok gracza. */
+  demolishHouse(): void;
   /** Rysowanie po ziemi, którędy ma biec palisada. */
   drawFence(): void;
   planProblem(): Rejection | null;
@@ -105,7 +110,7 @@ export interface PanelActions {
   refit(kind: Opening): void;
   houseHere(): { built: number; all: number } | null;
   /** Otwiera plan tratwy: nowej albo tej obok. */
-  planRaft(): void;
+  planRaft(index: number | null): void;
   planCanoe(): void;
   dismantleRaft(): void;
   raftProblem(): Rejection | null;
@@ -190,9 +195,9 @@ export interface Panel {
   update(state: GameState): void;
 }
 
-/** Radio nie ma własnej zakładki: otwiera się z plecaka albo przy radiostacji. */
+/** Radio, łodzie i plany nie mają własnych zakładek: otwierają się przy radiostacji, przy łodzi albo z mapy i przy stole projektowym. */
 export type Opening = "wall" | "door" | "window";
-export type Tab = "craft" | "grid" | "boats" | "bag" | "radio" | "cook" | "journal" | "tribe" | "crew" | "map" | "clothes";
+export type Tab = "craft" | "grid" | "boats" | "plans" | "bag" | "radio" | "cook" | "journal" | "tribe" | "crew" | "map" | "clothes";
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
   const made = document.createElement(tag);
@@ -265,8 +270,12 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   };
   const seek = createSearch(() => { body.scrollTop = 0; if (state) fillCraft(state); }), shelf = make("div", "found");
   const drawHouse = (s: GameState) => {
-    const here = actions.houseHere(), blocked = actions.planProblem(), plan = button("house", here ? "Przebuduj" : "Narysuj plan", actions.planHouse, blocked);
-    shelf.append(row("🏠", here ? `Twój dom ${here.built}/${here.all}` : "Dom", here ? (here.built < here.all ? "Stań obok i buduj dużym przyciskiem." : "Możesz dodać pokoje, piętra, schody i drabiny.") : "Do czterech poziomów według twojego planu. Postawiony obok innego domu połączy się z nim. W zamkniętym domu śpisz bezpiecznie.", [], [plan], reason(blocked)));
+    const here = actions.houseHere(), blocked = actions.planProblem(), table = atStation(s, "drafting");
+    const raze = button("raze-house", asked === "house" ? "Na pewno?" : "Rozbierz", () => { if (asked === "house") { asked = null; actions.demolishHouse(); } else { asked = "house"; draw(); } });
+    const side = table ? [button("plans", "Do stołu", () => show("plans"))] : [];
+    if (here && holdsCrowbar(s)) side.push(raze);
+    const about = here ? (here.built < here.all ? "Stań obok i buduj dużym przyciskiem." : "Pokoje, piętra i schody dodasz przy stole projektowym.") : "Plan domu i tratwy rysuje się przy stole projektowym: jest w dziale „Warsztaty”.";
+    shelf.append(row(here ? "🏠" : "📐", here ? `Twój dom ${here.built}/${here.all}` : "Dom i tratwa według planu", about, here ? [] : [make("span", table ? "need ok" : "need", `${buildings.drafting.icon} ${buildings.drafting.name}`)], side));
     const wall = blocked ? null : actions.wallHere();
     if (wall) {
       const names: Record<Opening, string> = { door: "Wstaw drzwi", window: "Wstaw okno", wall: "Zabuduj" }, choices = (["door", "window", "wall"] as const).filter((kind) => kind !== wall.kind);
@@ -315,7 +324,10 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   const drawFound = (s: GameState, found: NonNullable<ReturnType<typeof search>>) => {
     const { exact, parts, uses, loose, house, raft } = found, part = (title: string, ids: readonly RecipeId[]) => { if (ids.length) shelf.append(make("h3", "", title)); for (const id of ids) drawRecipe(s, id, true); };
     if (house) drawHouse(s);
-    if (raft) shelf.append(row("🛶", "Tratwa", "Powstaje z części, według twojego planu.", [], [button("to-raft", "Tratwa", () => show("boats"))]));
+    if (raft) {
+      if (!house) shelf.append(row("🛶", "Tratwa", "Powstaje z części, według planu ze stołu projektowego.", [make("span", atStation(s, "drafting") ? "need ok" : "need", `${buildings.drafting.icon} ${buildings.drafting.name}`)], atStation(s, "drafting") ? [button("plans", "Do stołu", () => show("plans"))] : []));
+      drawCanoe(s);
+    }
     for (const id of exact) drawRecipe(s, id, true);
     if (loose.length) shelf.append(row("🧭", "Tego się nie wytwarza", "Szukaj na wyspach, przy wrakach albo na zwierzętach.", loose.map((id) => make("span", countOwned(s, id) ? "need ok" : "need", `${items[id].icon} ${items[id].name}`)), []));
     part("Potrzebne do tego", parts);
@@ -337,7 +349,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     const bench = button("grid", "🔨 Siatka craftingu", () => { grid.lay(null); show("grid"); });
     shelf.append(make("div", "ends halves", bench, button("rescue", "📻 Ratunek przez radio", () => show("radio"))));
     const category = group;
-    if (category === "building") drawHouse(s);
+    if (category === "building") { drawHouse(s); drawCanoe(s); }
     if (category === "defence") shelf.append(row("🪵", "Zaznacz palisadę na ziemi", "Narysuj palcem, którędy ma biec mur. Zostanie znacznik ze sznura i palików, a pale wkopiesz, gdy do niego podejdziesz. Nic nie kosztuje.", [], [button("draw-fence", s.fencePlan?.length ? "Zmień" : "Rysuj", actions.drawFence)]));
     for (const id of Object.keys(recipes) as RecipeId[]) if (recipes[id].category === category && knows(s, id)) drawRecipe(s, id);
     // Czego jeszcze nie ma w tej grupie i jaki krok to odkryje.
@@ -408,11 +420,32 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     landMap.update(s, actions.whereabouts(), actions.landmarks());
     landMap.select(spot, pin);
     const zoom = (key: string, label: string, step: number) => { const made = button(key, label, () => { landMap.zoom(step); draw(); }); made.disabled = !landMap.canZoom(step); return made; };
-    body.append(landMap.element, make("div", "ends", zoom("map-in", "Bliżej", -1), zoom("map-out", "Dalej", 1), button("map-me", "Gdzie jestem", () => landMap.center())));
+    body.append(landMap.element, make("div", "ends", zoom("map-in", "Bliżej", -1), zoom("map-out", "Dalej", 1), button("map-me", "Gdzie jestem", () => landMap.center())), make("div", "groups", button("sea-map", "🌊 Mapa morza i łodzie", () => show("boats"))));
     if (visited.length) body.append(make("h3", "", "Podziemia"), make("p", "lead", "Dotknij wejścia na mapie albo nazwy, żeby otworzyć plan."), make("div", "groups", ...visited.map((site) => button(`cave-${site}`, siteAt(site).name, () => openCave(site)))));
     drawPins(s);
     body.append(make("p", "lead", `Strzałka to ty. Mapa rysuje się sama wzdłuż twojej drogi. ${countItem(s, "map") || s.charted ? "🕳️ to jaskinie, 🏛️ ruiny, a 🔩 wraki." : "Zwinięta mapa ze statku zaznaczy też jaskinie, ruiny i wraki."}`), legend(s));
   };
+  /** Dłubanka to jedyna łódź prosto z księgi: bez planu i bez stołu. */
+  const drawCanoe = (s: GameState) => {
+    const problem = actions.raftProblem();
+    shelf.append(row("🛶", "Dłubanka z pływakiem", "Najprostsza i szybka łódka: wydłubany pień, drugi pień jako pływak na kijach i wiosło. Zabierasz tylko to, co masz przy sobie. W burzę łatwo z niej wypaść.", [...needsList(raftCost(raftPieces(canoePlan)).needs).map(([id, count]) => need(id, countOwned(s, id), count)), make("span", hasTool(s, "axe") ? "need ok" : "need", `${items.axe.icon} ${items.axe.name}`)], [button("canoe", "Wybierz miejsce", actions.planCanoe, problem)], reason(problem) || "Miejsce musi być przy samej wodzie."));
+  };
+  /** Stół projektowy: nowy plan domu albo tratwy i przebudowa tych, które stoją w pobliżu. */
+  const drawPlans = (s: GameState) => {
+    if (!atStation(s, "drafting")) return body.append(make("p", "lead", "Podejdź do stołu projektowego."));
+    const blocked = actions.planProblem(), wet = actions.raftProblem();
+    body.append(make("p", "lead", "Narysuj plan przy stole, a potem idź tam, gdzie ma stanąć budowla, i wybierz dla niej miejsce."));
+    body.append(make("h3", "", "Dom"), row("🏠", "Nowy dom", "Do czterech poziomów. Postawiony obok innego domu połączy się z nim. W zamkniętym domu śpisz bezpiecznie.", [], [button("house", "Narysuj plan", () => actions.planHouse(null), blocked)], reason(blocked)));
+    s.houses.forEach((house, index) => {
+      const all = piecesOf(house.plan).length;
+      if (canDesign(s, house.place)) body.append(row("🏠", `Twój dom ${house.built.length}/${all}`, away(s, house.place), [], [button(`house-${index}`, "Przebuduj", () => actions.planHouse(index), blocked)]));
+    });
+    body.append(make("h3", "", "Tratwa"), row("🛶", "Nowa tratwa", "Pokład, wiosła, żagle i kajuta. Miejsce musi być przy samej wodzie. Potrzebna siekiera i młotek.", [], [button("raft", "Narysuj plan", () => actions.planRaft(null), wet)], reason(wet)));
+    s.boats.forEach((raft, index) => {
+      if (!isCanoe(raft) && canDesign(s, raft)) body.append(row("🛶", `Twoja tratwa ${raft.built.length}/${raftPieces(raft.plan).length}`, away(s, raft), [], [button(`raft-${index}`, "Przebuduj", () => actions.planRaft(index), wet)]));
+    });
+  };
+  const away = (s: GameState, at: { x: number; z: number }) => `Stoi ${Math.round(Math.hypot(at.x - s.position!.x, at.z - s.position!.z))} m stąd.`;
   const drawBoats = (s: GameState) => {
     const near = boatNearby(s), problem = actions.raftProblem();
     if (s.boats.length) body.append(make("h3", "", s.boats.length > 1 ? "Twoje łodzie" : "Twoja łódź"));
@@ -420,12 +453,12 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       const here = near?.index === index, { hull, speed, turning } = towedTraits(raft), left = missingRaftPieces(raft).length, floats = seaworthy(raft), hurt = here && raft.hull < hull;
       const where = s.sailing === index ? "Właśnie nią płyniesz." : here ? "Stoi obok." : `Czeka: ${zoneAt(raft.zone).name}.`;
       const joins = here ? actions.joinProblem() : undefined;
-      const canoe = isCanoe(raft), side = here ? [...(!canoe ? [button("raft", "Przebuduj", actions.planRaft, problem)] : holdsCrowbar(s) ? [button("raze", "Rozbierz", actions.dismantleRaft, problem)] : []), ...(floats ? [button("embark", "Wypłyń", actions.embark)] : []), ...(raft.tow ? [button("untie", "Odwiąż", actions.untie)] : []), ...(joins !== undefined ? [button("couple", "Połącz tratwy", actions.joinRafts, joins)] : []), ...(hurt ? [button("repair", "Napraw", actions.repair, actions.repairProblem())] : [])] : [];
+      const canoe = isCanoe(raft), side = here ? [...(floats ? [button("embark", "Wypłyń", actions.embark)] : []), ...(raft.tow ? [button("untie", "Odwiąż", actions.untie)] : []), ...(joins !== undefined ? [button("couple", "Połącz tratwy", actions.joinRafts, joins)] : []), ...(hurt ? [button("repair", "Napraw", actions.repair, actions.repairProblem())] : []), ...(holdsCrowbar(s) ? [button("raze", asked === "raft" ? "Na pewno?" : "Rozbierz", () => { if (asked === "raft") { asked = null; actions.dismantleRaft(); } else { asked = "raft"; draw(); } }, problem)] : [])] : [];
       const made = row("🛶", `${canoe ? "Dłubanka" : "Tratwa"}${left ? ` ${raft.built.length}/${raft.built.length + left}` : ""}`, `${where} ${raft.built.length ? `Kadłub ${Math.ceil(raft.hull)}/${hull}.` : "Czeka na materiały."}${hasEngine(raft) ? ((raft.fuel ?? 0) > 0 ? ` Paliwo ${Math.ceil(((raft.fuel ?? 0) / SEA.tank) * 100)}%.` : " Bak jest pusty: weź kanister na pokład.") : ""}${raft.tow ? ` Ciągnie segmenty masztu: ${raft.tow}.` : ""}${here && left ? " Stań obok i buduj dużym przyciskiem." : ""}${joins !== undefined ? " Obok leży druga tratwa. Połączenie kosztuje 2 liny." : ""}`, [], side, !hurt ? "" : actions.repairProblem() ? "Do naprawy brakuje kłody." : "Naprawa zużywa 1 kłodę.");
       if (floats) made.querySelector(".about")!.append(make("div", "traits", trait("Wytrzymałość", hull, 400), trait("Szybkość", speed, MAX_SPEED), trait("Zwrotność", turning, 2)));
       body.append(made);
     });
-    if (!near) body.append(make("h3", "", s.boats.length ? "Nowa łódź" : "Zbuduj łódź"), row("🛶", "Tratwa z części", "Narysuj pokład, wiosła, żagle i kajutę, a potem wybierz miejsce przy samej wodzie. Potrzebna siekiera i młotek.", [], [button("raft", "Narysuj plan", actions.planRaft, problem)], reason(problem)), row("🛶", "Dłubanka z pływakiem", "Najprostsza i szybka łódka: wydłubany pień, drugi pień jako pływak na kijach i wiosło. Zabierasz tylko to, co masz przy sobie. W burzę łatwo z niej wypaść. Potrzebna siekiera.", needsList(raftCost(raftPieces(canoePlan)).needs).map(([id, count]) => make("span", countOwned(s, id) >= count ? "need ok" : "need", `${items[id].icon} ${items[id].name} ${count}`)), [button("canoe", "Wybierz miejsce", actions.planCanoe, problem)]));
+    if (!s.boats.length) body.append(make("p", "lead", "Nie masz jeszcze łodzi. Dłubankę zrobisz z księgi receptur, a tratwę zaprojektujesz przy stole projektowym."));
     drawHome(s);
     const { x, z } = s.position && !s.dive ? s.position : zoneCenter(s.zone);
     chart.update(s, { x, z, heading: Math.PI }, actions.landmarks());
@@ -755,7 +788,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     body.append(menu);
   };
 
-  const ofBag = () => tab === "cook" || tab === "journal" || tab === "tribe" || tab === "crew" || tab === "map";
+  const ofBag = () => tab === "cook" || tab === "journal" || tab === "tribe" || tab === "crew" || tab === "map" || tab === "boats";
   /** Rozmowa w osadzie: słowa, zaufanie, dary i gościna. */
   let words: { name: string; role: string; line: string; captive?: number } | null = null;
   const drawTribe = (s: GameState) => {
@@ -848,10 +881,10 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     // Póki gracz pisze, zmieniają się tylko wyniki, żeby klawiatura nie znikała.
     if (tab === "craft" && seek.typing()) return fillCraft(state);
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.key : undefined, top = body.scrollTop;
-    for (const name of ["bag", "clothes", "craft", "boats"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === (ofBag() ? "bag" : tab === "grid" || tab === "radio" ? "craft" : tab)));
-    body.setAttribute("aria-labelledby", `tab-${ofBag() ? "bag" : tab === "grid" || tab === "radio" ? "craft" : tab}`);
+    for (const name of ["bag", "clothes", "craft"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === (ofBag() ? "bag" : tab === "grid" || tab === "radio" || tab === "plans" ? "craft" : tab)));
+    body.setAttribute("aria-labelledby", `tab-${ofBag() ? "bag" : tab === "grid" || tab === "radio" || tab === "plans" ? "craft" : tab}`);
     body.replaceChildren();
-    ({ craft: drawCraft, grid: grid.draw, boats: drawBoats, bag: drawBag, radio: drawRadio, cook: drawCook, journal: drawJournal, tribe: drawTribe, crew: drawCrew, map: drawMap, clothes: drawClothes })[tab](state);
+    ({ craft: drawCraft, grid: grid.draw, boats: drawBoats, plans: drawPlans, bag: drawBag, radio: drawRadio, cook: drawCook, journal: drawJournal, tribe: drawTribe, crew: drawCrew, map: drawMap, clothes: drawClothes })[tab](state);
     body.scrollTop = top;
     if (focused) body.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
   }
@@ -861,7 +894,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     asked = null;
     find("bag-open").focus({ preventScroll: true });
   };
-  for (const name of ["bag", "clothes", "craft", "boats"] as const) find(`tab-${name}`).addEventListener("click", () => show(name));
+  for (const name of ["bag", "clothes", "craft"] as const) find(`tab-${name}`).addEventListener("click", () => show(name));
   find("panel-close").addEventListener("click", close);
   root.addEventListener("click", (e) => { if (e.target === root) close(); });
   window.addEventListener("keydown", (e) => { if (e.code === "Escape") close(); });

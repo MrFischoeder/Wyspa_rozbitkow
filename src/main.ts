@@ -162,7 +162,7 @@ const AT_HAND = 4.5;
 /** Z tak bliska otwiera się skrzynię. */
 const OPENING = 1.8;
 /** Ile miejsca zajmują budowle, w metrach od środka. */
-const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, fireRing: 0.75, spit: 0.75, workshop: 1.1, loom: 1, decorticator: 1, tailor: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, rack: 0.9, tripod: 0.8, oven: 1, bed: 1, waterHole: 0.8, dugWell: 1, well: 1.1, composter: 0.9, forge: 1.2, electrics: 1.1, refinery: 1.3, solar: 1.2, lamp: 0.45, pump: 0.8, compressor: 1, tower: 1.5, radio: 1.1, snare: 0.5, pit: 1.2, cage: 0.6, net: 1.2, palisade: 1.2, gate: 1.2, spikes: 1.2, pier: 1.5, watchtower: 1.45, bell: 0.75 };
+const SIZE: Record<BuildingId, number> = { shelter: 1.8, campfire: 0.75, fireRing: 0.75, spit: 0.75, workshop: 1.1, loom: 1, decorticator: 1, tailor: 1.1, drafting: 1.1, kiln: 1, collector: 0.9, kitchen: 1.1, dryer: 1, rack: 0.9, tripod: 0.8, oven: 1, bed: 1, waterHole: 0.8, dugWell: 1, well: 1.1, composter: 0.9, forge: 1.2, electrics: 1.1, refinery: 1.3, solar: 1.2, lamp: 0.45, pump: 0.8, compressor: 1, tower: 1.5, radio: 1.1, snare: 0.5, pit: 1.2, cage: 0.6, net: 1.2, palisade: 1.2, gate: 1.2, spikes: 1.2, pier: 1.5, watchtower: 1.45, bell: 0.75 };
 /** Większa tratwa i tak wjedzie na brzeg, najwyżej wystaje trochę nad wodę. */
 const LARGEST_SPOT = 4;
 /** Tyle wnętrz i wraków naraz trzymamy w pamięci. */
@@ -340,6 +340,11 @@ function start(): void {
   if (testing && params.has("wieza")) {
     const center = zoneCenter(state.zone), foot = ladderFoot({ x: 0, z: 0, turn: 0 }).z;
     state = { ...state, buildings: [...state.buildings, { id: "watchtower", zone: state.zone, x: center.x + number("x", 0), z: center.z + number("z", 0) - foot, turn: 0 }] };
+  }
+  // &stol stawia przed graczem stół projektowy.
+  if (testing && params.has("stol")) {
+    const center = zoneCenter(state.zone), angle = (number("kat", 0) * Math.PI) / 180;
+    state = { ...state, buildings: [...state.buildings, { id: "drafting", zone: state.zone, x: center.x + number("x", 0) - Math.sin(angle) * 2.4, z: center.z + number("z", 0) - Math.cos(angle) * 2.4, turn: angle + 0.5 }] };
   }
   // &skrobak stawia przed graczem skrobak na korbę i daje mu liście agawy.
   if (testing && params.has("skrobak")) {
@@ -1740,34 +1745,38 @@ function start(): void {
   element("place-cancel").addEventListener("click", stopPlacing);
   /** Pod przyciskiem jest nazwa rzeczy, która się złoży, a ona sama świeci. */
   const nameFold = () => { const thing = state.buildings[foldable()], text = thing ? `${holdsCrowbar(state) ? "🪝 Rozbierz" : "📦 Złóż"}: ${buildings[thing.id].name.toLowerCase()}` : "📦 Złóż"; if (element("fold").textContent !== text) element("fold").textContent = text; };
+  element("boat-open").addEventListener("click", () => { element("boat-open").blur(); if (!busy) panel.open("boats"); });
   element("fold").addEventListener("click", () => { element("fold").blur(); void relocate(foldable()); });
   const planner = createPlanner(element, (id) => countOwned(state, id));
+  /** Numer domu albo tratwy, której plan zmienia się przy stole. */
+  let redrawn = -1;
   const houseSheet = houseSheets({
     confirm: (plan, house) => {
       if (!house) return startPlacing(houseProject(plan));
-      const index = houseNearby(state), problem = world.walker.siteProblem(plan, house.place, house);
+      const index = redrawn, problem = world.walker.siteProblem(plan, house.place, house);
       if (problem) return hud.say(`Nie da się tak rozbudować. ${siteProblems[problem]}`);
       void build("Przebudowujesz dom", WORK.stakeOut, () => changePlan(state, index, plan));
     },
     demolish: () => void build("Rozbierasz dom", WORK.demolish, () => demolishHouse(state, houseNearby(state)), undefined, "crowbar"),
-    crowbar: () => holdsCrowbar(state),
+    crowbar: () => holdsCrowbar(state) && houseNearby(state) === redrawn,
   });
   const raftSheet = raftSheets({
     confirm: (plan, raft) => {
-      const near = boatNearby(state);
-      if (!raft || !near) return startPlacing(raftProject(plan));
+      const index = redrawn;
+      if (!raft || !state.boats[index]) return startPlacing(raftProject(plan));
       const place = { ...movedPlace(raft.plan, plan, raft), turn: raft.turn }, grows = plan.deck.some((cell) => !raft.plan.deck.includes(cell));
       // Tratwa, która już leży na brzegu, może leżeć byle jak. Przeszkadza tylko to, co stoi na nowych polach.
-      const problem = grows ? shoreProblem(isles, plan, place, mainland.walker.obstacles(place, { raft: near.index })) : null;
+      const problem = grows ? shoreProblem(isles, plan, place, mainland.walker.obstacles(place, { raft: index })) : null;
       if (problem === "tree" || problem === "rock" || problem === "building" || problem === "edge") return hud.say(`Nie da się tak rozbudować. ${siteProblems[problem]}`);
-      void build("Przebudowujesz tratwę", WORK.stakeOut, () => changeRaft(state, plan));
+      void build("Przebudowujesz tratwę", WORK.stakeOut, () => changeRaft(state, plan, index));
     },
     dismantle: () => void build("Rozbierasz tratwę", WORK.demolish, () => dismantleRaft(state), undefined, "crowbar"),
-    crowbar: () => holdsCrowbar(state),
+    crowbar: () => holdsCrowbar(state) && boatNearby(state)?.index === redrawn,
   });
   const panel = createPanel(element, {
     drawFence: () => { if (state.site !== null || state.sailing !== null || state.swimming || isTribal(state.zone)) return hud.say(isTribal(state.zone) ? "Na ziemi osady nie wolno budować." : "Stań na lądzie, pod gołym niebem."); drawFence(); },
-    planHouse: () => { if (busy) return; panel.close(); planner.open(houseSheet(state.houses[houseNearby(state)] ?? null)); },
+    planHouse: (index) => { if (busy) return; redrawn = index ?? -1; panel.close(); planner.open(houseSheet(state.houses[redrawn] ?? null)); },
+    demolishHouse: () => { panel.close(); void build("Rozbierasz dom", WORK.demolish, () => demolishHouse(state, houseNearby(state)), undefined, "crowbar"); },
     planProblem: () => (state.sailing !== null ? "atSea" : state.site !== null ? "insideSite" : isTribal(state.zone) && houseNearby(state) < 0 ? "tribalLand" : null),
     giveProblem: (id) => (neighbour(6) ? problemOf(give(state, id)) : "notHere"),
     give: (id) => { if (!busy && neighbour(6)) apply(give(state, id)); },
@@ -1809,7 +1818,7 @@ function start(): void {
     craft: (id, times, set) => void make(id, times, set),
     planCanoe: () => { if (busy) return; panel.close(); startPlacing(raftProject(canoePlan)); },
     dismantleRaft: () => { panel.close(); void build("Rozbierasz łódź", WORK.demolish, () => dismantleRaft(state), undefined, "crowbar"); },
-    planRaft: () => { if (busy) return; panel.close(); planner.open(raftSheet(boatNearby(state)?.boat ?? null)); },
+    planRaft: (index) => { if (busy) return; redrawn = index ?? -1; panel.close(); planner.open(raftSheet(state.boats[redrawn] ?? null)); },
     raftProblem: () => (state.sailing !== null ? "atSea" : state.site !== null ? "insideSite" : null),
     embark: () => { panel.close(); void putToSea(); },
     untie: () => void untie(),
@@ -2900,7 +2909,9 @@ function start(): void {
     // Okno otwiera się też bez patyka do pieczenia, bo mówi, czego brakuje.
     if (fire >= 0 && (first || canCook(state))) return { verb: "Ugotuj", detail: "Wybierz składniki", run: () => panel.open("cook") };
     if (more) return more;
-    const near = boatNearby(state);
+    const near = boatNearby(state), table = state.buildings.find((o) => o.id === "drafting" && distanceTo(o) <= SIZE.drafting + OPENING);
+    // Tratwa obok ma pierwszeństwo, chyba że stół stoi bliżej.
+    if (table && (!near || distanceTo(table) < distanceTo(near.boat))) return { verb: "Projektuj", detail: "Dom albo tratwa", run: () => panel.open("plans") };
     if (!near || distanceTo(near.boat) > CAMP_RANGE - 0.5) return divePier(inFront()) ?? (state.hand === "shovel" && !isTribal(state.zone) && !state.buildings.some((one) => one.id === "waterHole" && distanceTo(one) <= CAMP_RANGE) ? digJob("waterHole") : null);
     const next = nextRaftPieces(state, near.boat);
     if (next.length) {
@@ -3491,6 +3502,7 @@ function start(): void {
     element("haul").hidden = state.carrying !== null || !movable || hauled !== null || Boolean(herd?.hunters());
     element("fold").hidden = !free || busy || placing !== null || aiming || hauled !== null || !element("haul").hidden || !element("split").hidden || boxNear() >= 0 || foldable() < 0 || Boolean(herd?.hunters());
     if (!element("fold").hidden) nameFold();
+    element("boat-open").hidden = !free || busy || placing !== null || aiming || hauled !== null || Boolean(herd?.hunters()) || !boatNearby(state);
     element("lift").hidden = !free || busy || placing !== null || aiming || hauled !== null || boxNear() < 0 || stores[state.stores[boxNear()]!.kind].slots > 0 || Boolean(herd?.hunters());
     document.body.dataset.arms = inArms ? String(hauled!.index) : "";
     document.body.dataset.haul = hauled ? `${hauled.kind}:${hauled.index}` : "";

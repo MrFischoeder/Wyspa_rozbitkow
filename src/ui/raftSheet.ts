@@ -27,7 +27,7 @@ export interface RaftActions {
   /** Gotowy plan. Przy przebudowie `raft` to stojąca tratwa. */
   confirm(plan: RaftPlan, raft: Raft | null): void;
   dismantle(): void;
-  /** Czy gracz trzyma młotek. Bez niego nie ma przycisku rozbierania. */
+  /** Czy gracz stoi przy tratwie i trzyma łom. Bez niego nie ma przycisku rozbierania. */
   crowbar(): boolean;
 }
 /** Prędkość dla gracza, w metrach na sekundę. */

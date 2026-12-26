@@ -16,7 +16,7 @@ export interface HouseActions {
   /** Gotowy plan. Przy przebudowie `house` to stojący dom. */
   confirm(plan: HousePlan, house: House | null): void;
   demolish(): void;
-  /** Czy gracz trzyma młotek. Bez niego nie ma przycisku rozbierania. */
+  /** Czy gracz stoi przy domu i trzyma łom. Bez niego nie ma przycisku rozbierania. */
   crowbar(): boolean;
 }
 

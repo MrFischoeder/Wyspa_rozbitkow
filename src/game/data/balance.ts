@@ -243,3 +243,6 @@ export const HANDS = { reach: 2.6, pace: 0.68 };
 
 /** Kauczukowiec: co tyle minut kapie porcja soku, tyle mieści kubek i tak nacinanie zużywa nóż. */
 export const TAP = { minutes: 5 * 60, holds: 4, wear: 2 } as const;
+
+/** Stół projektowy: jak daleko od niego może stać dom albo tratwa, których plan się zmienia (w metrach). */
+export const DESIGN = { reach: 120 };
