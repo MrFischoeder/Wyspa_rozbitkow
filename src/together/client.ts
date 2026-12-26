@@ -1,3 +1,5 @@
+import { wornIds } from "../game/armour";
+import { wornPack } from "../game/effects";
 import { createSeabed } from "../world/seabed";
 import { isAttached } from "../world/crates";
 import { tapLabel } from "../game/tapping";
@@ -248,7 +250,8 @@ function play(first: ToPhone & { t: "room" }): void {
     view.setWeather(state.weather, false);
     view.setHand(state.hand, state.offhand, state.offhand === "torch" && state.light > 0, state.light);
     view.setSlung(slungOf(state)?.id ?? null);
-    view.setArmour(state.worn?.body?.id ?? null, state.worn?.head?.id ?? null, state.worn?.feet?.id ?? null);
+    view.setClothes(wornIds(state));
+    view.setBackpack(wornPack(state));
     view.setShots([], state.dropped, null);
     view.setTaps(state.taps);
     view.setLugging(state.carrying);

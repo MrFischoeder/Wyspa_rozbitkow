@@ -17,6 +17,8 @@ import { splittable } from "../game/storage";
 import { conditionOf, wearsOut } from "../game/upkeep";
 import { inHand, sideOf, slings } from "../game/hands";
 import { drawPalms, freeSides, gripLabel } from "../ui/palms";
+import { drawWardrobe } from "../ui/wardrobe";
+import { airText } from "../game/air";
 import type { Wish } from "./protocol";
 
 // Plecak wspólnej wyspy: co gracz niesie, co może zrobić (na tej samej siatce co w zwykłej grze) i zaproszenie dla drugiej osoby. Przyciski tylko wysyłają życzenia.
@@ -24,7 +26,7 @@ import type { Wish } from "./protocol";
 export interface Bag { open(): void; close(): void; isOpen(): boolean; update(state: GameState): void }
 
 export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) => void, facing: () => number, isleTab: () => Node[]): Bag {
-  const panel = find("panel"), body = find("panel-body"), tabs = { bag: find("tab-bag"), craft: find("tab-craft"), isle: find("tab-isle") };
+  const panel = find("panel"), body = find("panel-body"), tabs = { bag: find("tab-bag"), clothes: find("tab-clothes"), craft: find("tab-craft"), isle: find("tab-isle") };
   let tab: keyof typeof tabs | "grid" = "bag", state: GameState | null = null, drawn = "";
   const button = (key: string, label: string, run: () => void, plain = false) => {
     const one = make("button", plain ? "do plain" : "do", label) as HTMLButtonElement;
@@ -51,6 +53,12 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
     }
     body.append(make("p", "lead", "Położoną rzecz może podnieść druga osoba."));
   };
+  const drawClothes = (s: GameState) => body.append(...drawWardrobe(s, {
+    button, row: (icon, title, text, side) => row(icon, title, text ? [make("p", "", text)] : [], side),
+    stateOf: (slot) => (slot.id === "airTank" ? airText([slot]) : wearsOut(slot.id) ? `stan ${Math.max(1, Math.floor(conditionOf(slot)))}` : ""),
+    putOn: (index) => ask({ t: "wear", index }), takeOff: (slot) => ask({ t: "unwear", slot }), hold: (id) => ask({ t: "hold", item: id ?? s.offhand!, side: "left" }),
+    packs: { own: [], near: [] }, redraw: () => { drawn = ""; draw(); },
+  }));
   const show = (next: typeof tab) => { tab = next; drawn = ""; body.scrollTop = 0; draw(); };
   const send = (id: RecipeId, set?: number, stay = false) => { ask({ t: "craft", recipe: id, turn: facing(), ...(set !== undefined && { set }) }); if (!stay) close(); };
   const grid = createGrid({
@@ -104,7 +112,7 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
     const top = body.scrollTop;
     for (const [id, one] of Object.entries(tabs)) one.setAttribute("aria-selected", String(id === (tab === "grid" ? "craft" : tab)));
     body.replaceChildren();
-    if (tab === "bag") drawBag(state); else if (tab === "craft") drawCraft(state); else if (tab === "grid") grid.draw(state); else body.append(...isleTab());
+    if (tab === "bag") drawBag(state); else if (tab === "clothes") drawClothes(state); else if (tab === "craft") drawCraft(state); else if (tab === "grid") grid.draw(state); else body.append(...isleTab());
     body.scrollTop = top;
   };
   const close = () => { panel.hidden = true; };

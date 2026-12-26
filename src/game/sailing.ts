@@ -93,7 +93,7 @@ export function dismantleRaft(state: GameState): TurnResult {
   return takeTurn(state, { work: WORK.demolish }, (turn) => {
     const near = boatNearby(state);
     if (!near) return "farFromBoat";
-    if (near.boat.cargo.length > 0) return "storeNotEmpty";
+    if (near.boat.cargo.length > 0 || near.boat.packs) return "storeNotEmpty";
     if (near.boat.tow) return "stillTowing";
     turn.state.boats.splice(near.index, 1);
     if (!salvage(turn, raftPieces(near.boat.plan).filter(({ id }) => near.boat.built.includes(id)))) return "inventoryFull";

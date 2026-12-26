@@ -7,7 +7,7 @@ import type { Building } from "./state";
 /** Surowa skóra wytrzymuje dwa świty: po pierwszym zaczyna gnić, po drugim jest do wyrzucenia. */
 export function ageHides({ state, events }: TurnResult): void {
   let going = 0, gone = 0;
-  for (const list of [state.inventory, ...state.stores.map((store) => store.items), ...state.boats.map((boat) => boat.cargo)]) {
+  for (const list of [state.inventory, ...state.stores.map((store) => store.items), ...state.boats.flatMap((boat) => [boat.cargo, ...(boat.packs ?? []).map((pack) => pack.items)])]) {
     gone += takeFrom(list, "oldHide", countIn(list, "oldHide"));
     const fresh = takeFrom(list, "rawHide", countIn(list, "rawHide"));
     if (fresh) put(list, "oldHide", fresh);

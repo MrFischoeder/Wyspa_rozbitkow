@@ -45,7 +45,7 @@ import { needsList, type Needs } from "./game/parts";
 import { buildHouse, changePlan, demolishHouse, houseCost, houseNearby, missingPieces, nextPieces, placeHouse, refit } from "./game/house";
 import { cellCenter, edgeEnds, edgeParts, templates, levelNames, materialOf, fromPlan, toPlan, piecesOf, pieceType, STOREY, wallsOf } from "./game/plan";
 import { newGame, placeKey, type Building, type GameState, type HousePlan, type Place, type Position, type Raft, type RaftPlan, type Store } from "./game/state";
-import { containersNearby, countItem, countOwned, hasTool, wornPack, hasLight, houseCover, burns, isHearth, isNight, craftSeconds, jobSeconds, fullness, waterRoom, type Rejection, type TurnResult } from "./game/turn";
+import { containersNearby, countItem, countOwned, hasTool, wornPack, hasLight, lampOn, houseCover, burns, isHearth, isNight, craftSeconds, jobSeconds, fullness, waterRoom, type Rejection, type TurnResult } from "./game/turn";
 import { outlineIsland } from "./world/outline";
 import { carve } from "./ui/carving";
 import { createChart } from "./ui/chart";
@@ -67,6 +67,9 @@ import { isAtBase } from "./game/crew";
 import { createCrew } from "./world/crew";
 import { canoes, createRaiders, landingFor, type Landing } from "./world/raiders";
 import { putOnPack, takeOffPack } from "./game/packs";
+import { stash } from "./game/bins";
+import { airIn, tanksIn, tanksOn } from "./game/air";
+import { placeOn, wears, wornIds } from "./game/armour";
 import { breakDown, canBreak, canFoldNow, foldUp, foldWork, setUp } from "./game/moving";
 import { cellUnder, corridorsSeen } from "./world/caveMap";
 import { awayFrom, fenceBlocks, fenceEnds, fenceFits, fenceSpot, freeEnds, traceFence } from "./world/fences";
@@ -260,7 +263,7 @@ function start(): void {
   if (Object.hasOwn(items, behind)) state = { ...state, inventory: [...state.inventory, { id: behind as ItemId, quantity: 1, back: true }] };
   // ?morze=home zaczyna rejs tratwą z gotowego planu o tej nazwie.
   // ?nosze=plateArmor,helmet zakłada pancerz.
-  for (const id of (params.get("nosze") ?? "").split(",")) if (Object.hasOwn(items, id) && items[id as ItemId].guard) state = { ...state, worn: { ...state.worn, [items[id as ItemId].guard!.slot]: { id: id as ItemId, quantity: 1 } } };
+  for (const id of (params.get("nosze") ?? "").split(",")) { const slot = Object.hasOwn(items, id) ? placeOn(id as ItemId) : null; if (slot) state = { ...state, ...(slot === "back" && { inventory: state.inventory.filter((one) => !isPack(one.id as StoreKind)) }), worn: { ...state.worn, [slot === "back" && state.worn?.back ? "spare" : slot]: { id: id as ItemId, quantity: 1 } } }; }
   const volcanoes: Record<string, number> = { drzenie: ERUPTION.warning + 1, erupcja: 1, spokoj: 5000 }, stirred = volcanoes[params.get("wulkan") ?? ""];
   if (stirred !== undefined) state = { ...state, volcano: stirred };
   const sky = params.get("pogoda") ?? "";
@@ -480,7 +483,7 @@ function start(): void {
     // Rzecz w rękach rysuje się osobno, bo co chwilę zmienia miejsce.
     view.setCamp(hauled ? { ...state, stores: state.stores.filter((_, i) => !isHauled("store", i)), boats: state.boats.filter((_, i) => !isHauled("raft", i)) } : lifted || folded ? { ...state, buildings: state.buildings.filter((one) => one !== lifted && !isFolded(one)) } : state, blocks, mainland.walker, lids.isOpen);
   };
-  const gear = () => ({ snorkel: countItem(state, "snorkel") > 0, tank: state.air > 0 || countItem(state, "airTank") > 0, fins: countItem(state, "fins") > 0 });
+  const gear = () => ({ fins: wears(state, "fins") });
   const show = (yaw: number | null) => {
     settleHerd();
     if (state.sailing !== null || state.dive) view.setDiving(gear());
@@ -694,6 +697,8 @@ function start(): void {
 
   /** Kto budzi się po śmierci obecnego rozbitka. */
   let heir: GameState | null = null;
+  /** Czy postać była w wodzie przy ostatnim rysowaniu. */
+  let wasWet = false;
   const apply = (result: TurnResult): boolean => {
     if (state.minute < EVENING && result.state.minute >= EVENING && !isNight(result.state)) hud.say("Robi się późno. O 20:00 zapadnie noc i zaczną krążyć zwierzęta.");
     const before = state.gathered, { hunted } = state;
@@ -733,15 +738,21 @@ function start(): void {
     }
     view.setBackpack(wornPack(state));
     view.setSlung(slungOf(state)?.id ?? null);
-    view.setArmour(state.worn?.body?.id ?? null, state.worn?.head?.id ?? null, state.worn?.feet?.id ?? null);
+    view.setClothes(wornIds(state));
     view.setTime(state.minute, state.day);
     view.setWeather(state.weather, houseCover(state) !== null);
-    view.setHand(state.hand, state.offhand, !dozing && (state.site !== null || isNight(state) || state.offhand === "torch") && hasLight(state), state.light);
+    view.setHand(state.hand, state.offhand, !dozing && (state.site !== null || isNight(state) || state.dive !== null || state.offhand === "torch") && hasLight(state), state.light, lampOn(state));
     const diving = state.dive !== null;
-    element("sleep").hidden = element("bag-open").hidden = element("map-open").hidden = diving || state.swimming;
+    // Plecak otwiera się też w wodzie, żeby dało się zmienić butlę albo wyjąć latarkę.
+    element("bag-open").hidden = false;
+    element("sleep").hidden = element("map-open").hidden = diving || state.swimming;
     element("minimap").hidden = state.sailing === null || diving;
     document.body.classList.toggle("at-sea", state.sailing !== null && !diving);
     document.body.classList.toggle("diving", diving);
+    // Butla w plecaku nie daje powietrza, a łatwo o tym zapomnieć.
+    const wet = diving || state.swimming;
+    if (wet && !wasWet && tells(state) && !tanksOn(state).length && tanksIn(state.inventory).some((one) => airIn(one) > 0)) hud.say("🧯 Butla działa dopiero na plecach. Załóż ją w zakładce „Ubranie”.");
+    wasWet = wet;
     document.body.classList.toggle("in-tunnel", state.tunnel !== null);
     if (diving || state.swimming) view.setDiving(gear());
     if (state.status !== "playing") {
@@ -1838,7 +1849,7 @@ function start(): void {
       const spot = mainland.walker.storeSpot(player, inFront(), stores[id as StoreKind].size) ?? { x: player.x, z: player.z };
       if (!apply(takeOffPack(state, { ...spot, turn: Math.atan2(player.x - spot.x, player.z - spot.z), ...(player.level && { level: player.level }) }, id))) return;
       showCamp();
-      if (carry) lift(state.stores.length - 1);
+      if (carry && state.sailing === null) lift(state.stores.length - 1);
     },
     packOn: (index) => {
       if (busy) return;
@@ -1864,7 +1875,14 @@ function start(): void {
       const spot = dropSpot();
       if (apply(drop(state, id, spot, amount, wet, which)) && isDeep(spot.x, spot.z) && spot.y < -0.5) send(sinking(id, { x: spot.x, y: under ? under.at.y : 0.8, z: spot.z }));
     },
-    putOn: (index) => { if (!busy) apply(putOn(state, index)); },
+    putOn: (index) => {
+      if (busy) return;
+      const pack = wornPack(state), spot = pack && isPack(pack) && state.sailing === null ? mainland.walker.storeSpot(player, inFront(), stores[pack].size) : null, boxes = state.stores.length;
+      apply(putOn(state, index, { ...(spot ?? { x: player.x, z: player.z }), turn: 0, ...(player.level && { level: player.level }) }));
+      if (state.stores.length !== boxes) showCamp();
+    },
+    deckOn: (boat, index) => { if (!busy) apply(putOnPack(state, index, boat)); },
+    stash: (id, bin, { apart, index }) => { if (!busy) apply(stash(state, id, bin, { ...(apart !== undefined && { apart }), ...(index !== undefined && { index }) })); },
     takeOff: (slot) => { if (!busy) apply(takeArmour(state, slot)); },
     menu: () => { panel.close(); if (!busy) menu.open(); },
   });
@@ -2961,7 +2979,7 @@ function start(): void {
   };
 
   /** Długość zalanego tunelu, czas pod wodą i zapas powietrza. */
-  const describeTunnel = (length: number) => `${Math.round(length)} m pod wodą${!tells(state) ? "." : `, ok. ${Math.ceil(length / (WALK_SPEED * SWIM_PACE * (countItem(state, "fins") > 0 ? DIVE.fins : 1)))} s. Powietrza na ${DIVE.lungs + Math.floor(state.air) + countItem(state, "airTank") * DIVE.tank} s.`}`;
+  const describeTunnel = (length: number) => `${Math.round(length)} m pod wodą${!tells(state) ? "." : `, ok. ${Math.ceil(length / (WALK_SPEED * SWIM_PACE * (wears(state, "fins") ? DIVE.fins : 1)))} s. Powietrza na ${DIVE.lungs + Math.floor(state.air + tanksOn(state).reduce((sum, one) => sum + airIn(one), 0))} s.`}`;
 
   /** Zalane przejście, którego początek albo koniec jest najbliżej. */
   const nearSiphon = ({ siphons }: Interior) => { const away = (one: Interior["siphons"][number]) => Math.min(distanceTo(one.mouth), distanceTo(one.chamber)); return siphons.reduce<Interior["siphons"][number] | null>((best, one) => (best && away(best) <= away(one) ? best : one), null); };
@@ -3101,7 +3119,7 @@ function start(): void {
     const inside = world.field.place === "site" ? world.field : null;
     const siphon = inside && nearSiphon(inside);
     if (siphon && distanceTo(siphon.mouth) < 7) hud.setNotice(`🌊 ${inside.levels.length ? "Syfon, za nim niższy poziom" : "Zalany tunel"}: ${describeTunnel(siphon.length)}${state.offhand === "torch" ? " Pochodnia w wodzie zgaśnie." : ""}`);
-    else if (inside) hud.setNotice(`${state.offhand === "flashlight" && hasLight(state) ? (tells(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : "🔦 Latarka świeci") : hasLight(state) ? (tells(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : "🔥 Pochodnia się pali") : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}${locks.map(({ icon }, lock) => (hasKey(state, lock as LockId) && !isUnlocked(state, lock as LockId) ? ` · ${icon}` : "")).join("")}${clue(inside)}`);
+    else if (inside) hud.setNotice(`${(state.offhand === "flashlight" || lampOn(state)) && state.charge > 0 ? (tells(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : "🔦 Latarka świeci") : hasLight(state) ? (tells(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : "🔥 Pochodnia się pali") : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}${locks.map(({ icon }, lock) => (hasKey(state, lock as LockId) && !isUnlocked(state, lock as LockId) ? ` · ${icon}` : "")).join("")}${clue(inside)}`);
     else hud.setNotice(lacking() ?? (volcanoPhase(state) === "erupting" ? (houseCover(state) !== null || roofed(player) ? "🌋 Erupcja! Pod dachem nic ci nie grozi." : "🌋 Erupcja! Uciekaj z czerwonych kręgów.") : null) ?? (canLight(state) ? state.hand === "torch" ? "🌑 Ciemno. Zapal pochodnię." : "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? nearDoor() ?? atVillage() ?? tideNotice(state, player) ?? hint));
     // Skradający się widzi, na co uważać przy najbliższym groźnym stworzeniu.
     const threat = sneaking ? herd?.near().filter((one) => creatures[one.spawn.kind].threat && one.mood !== "dead" && distanceTo(one) < 18).sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined;
@@ -3229,7 +3247,7 @@ function start(): void {
     const free = !busy && state.status === "playing" && !resting();
     if (under && state.dive) {
       if (free) {
-        const swim = swimWay(wish, view.pitch()), way = view.toWorld(swim.x, swim.y), lift = Math.max(-1, Math.min(1, swim.lift + controls.lift())), fins = countItem(state, "fins") > 0;
+        const swim = swimWay(wish, view.pitch()), way = view.toWorld(swim.x, swim.y), lift = Math.max(-1, Math.min(1, swim.lift + controls.lift())), fins = wears(state, "fins");
         if (Math.hypot(under.near.x - under.at.x, under.near.z - under.at.z) > 6) { const now = seabed.around(under.at); if (now.key === under.key) under.near = { x: under.at.x, z: under.at.z }; else Object.assign(under, diverAt(under.at)); }
         for (let left = dt; left > 0; left -= 0.05) under.at = under.diver.step(under.at, way, lift, Math.min(left, 0.05), fins);
         player = { x: under.at.x, z: under.at.z };
@@ -3282,7 +3300,7 @@ function start(): void {
       if (wish.x !== 0 || wish.y !== 0) for (let left = dt; left > 0 && hauled; left -= 0.05) haul(way, Math.min(left, 0.05));
     } else if (free && (wish.x !== 0 || wish.y !== 0)) {
       sprinting = (runs || shift) && canRun();
-      const direction = view.toWorld(wish.x, wish.y), pace = (state.stamina > 0 ? 1 : TIRED_SPEED) * (state.swimming && countItem(state, "fins") > 0 ? DIVE.fins : 1) * (sneaking ? SNEAK.pace : 1) * (aiming ? 0.55 : 1) * (state.carrying ? HANDS.pace : 1) * (inArms ? armsPace(weightOf(state, hauled!) ?? 0) : 1) * (sprinting ? RUN.pace : 1);
+      const direction = view.toWorld(wish.x, wish.y), pace = (state.stamina > 0 ? 1 : TIRED_SPEED) * (state.swimming && wears(state, "fins") ? DIVE.fins : 1) * (sneaking ? SNEAK.pace : 1) * (aiming ? 0.55 : 1) * (state.carrying ? HANDS.pace : 1) * (inArms ? armsPace(weightOf(state, hauled!) ?? 0) : 1) * (sprinting ? RUN.pace : 1);
       // Krótkie kroki, żeby przy słabej płynności nie przeskakiwać przez przeszkody.
       const from = player;
       for (let left = dt; left > 0; left -= 0.05) {

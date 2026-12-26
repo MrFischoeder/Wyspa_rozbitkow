@@ -1,6 +1,7 @@
 import { createTorchFlame, flameMaterial } from "./flames";
-import { caps, shoes, vests } from "./armour";
+import { caps, gloves, shoes, trousers, vests } from "./armour";
 import { packs } from "./packs";
+import type { WornIds } from "../game/armour";
 import { items, type ItemId } from "../game/data/items";
 import { createHandheld } from "./handheld";
 import { isCarcass } from "../game/data/carcasses";
@@ -9,7 +10,7 @@ import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { lidded } from "./lid";
 import { storeModels } from "./stores";
 import type { StoreKind } from "../game/data/stores";
-import { BOW, oaring, aimingWith, carrying, roasting, fishingWith, withLeft, RELEASE, LUGGING, hauling, type Haft, sleeping, SORE, STROKE, striking, swimming, tinkering, working, type Job, type Move } from "./moves";
+import { BOW, oaring, aimingWith, carrying, roasting, fishingWith, withLeft, RELEASE, LUGGING, hauling, type Haft, sleeping, SORE, STROKE, striking, swimming, tinkering, working, type Job, type Move, type V3 } from "./moves";
 import { createPaddle, createCrowbar, createHatchet, createMallet, createNetBundle, createPick, createRod, ROD, createSaw, createSpade } from "./tools";
 import { meshy } from "./meshy";
 import type { LookId } from "../game/data/looks";
@@ -277,7 +278,7 @@ export type LightSource = "torch" | "flashlight";
 type LeftThing = LightSource | "woodShield";
 
 /** Co z ekwipunku nurka ma na sobie gracz. */
-export interface DivingGear { snorkel: boolean; tank: boolean; fins: boolean }
+export interface DivingGear { fins: boolean }
 
 export interface Castaway {
   group: Group;
@@ -315,7 +316,7 @@ export interface Castaway {
   /** Pancerz na tułowiu i głowie. Czego nie ma w modelach, tego nie widać. */
   /** Duże narzędzie albo broń przewieszone przez plecy. */
   sling(id: ItemId | null): void;
-  dress(chest: string | null, cap: string | null, feet: string | null): void;
+  dress(worn: WornIds): void;
   /** Plecak na plecach: który z `packs`. */
   carry(kind: string | null): void;
   /** Pień albo tusza w obu rękach. */
@@ -394,12 +395,18 @@ export function createCastaway(): Castaway {
   });
   head.add(snorkel);
   body.add(tank);
-  const wear = (gear: DivingGear) => {
-    snorkel.visible = gear.snorkel;
-    tank.visible = gear.tank;
-    for (const flipper of flippers) flipper.visible = gear.fins;
+  const second = mesh(tank.geometry);
+  second.position.x = 0.16;
+  body.add(second);
+  /** Maska, butle i płetwy, które gracz ma na sobie. Dwie butle wiszą obok siebie. */
+  const wear = ({ face, back, spare, feet }: WornIds) => {
+    snorkel.visible = face === "snorkel";
+    tank.visible = back !== undefined;
+    second.visible = spare !== undefined;
+    tank.position.x = spare ? -0.16 : 0;
+    for (const flipper of flippers) flipper.visible = feet === "fins";
   };
-  wear({ snorkel: false, tank: false, fins: false });
+  wear({});
   // Narzędzie do pracy powstaje dopiero wtedy, gdy jest potrzebne.
   const makers = { paddle: createPaddle, axe: createHatchet, split: createHatchet, hammer: createMallet, saw: createSaw, pickaxe: createPick, crowbar: createCrowbar, sledge: () => createMallet(1.05), shovel: createSpade, drill: () => part(new CylinderGeometry(0.014, 0.024, 0.72, 5), palette.trunk, { at: [0, -0.64, 0.2], rotate: [Math.PI / 2, 0, 0] }), haul: () => part(new CylinderGeometry(0.02, 0.02, 0.2, 4), palette.hat, { at: [0, -0.64, 0], rotate: [Math.PI / 2, 0, 0] }), crank: () => part(new CylinderGeometry(0.022, 0.022, 0.18, 5), palette.trunk, { at: [0, -0.64, 0], rotate: [Math.PI / 2, 0, 0] }), fishingRod: createRod, castNet: createNetBundle, roast: () => part(new CylinderGeometry(0.018, 0.026, 1, 5), palette.trunk, { at: [0, 0, 0.42], rotate: [Math.PI / 2, 0, 0] }) } satisfies Record<Prop, () => BufferGeometry>, tools: Partial<Record<Prop, Mesh>> = {};
   let busyWith: Prop | null = null;
@@ -456,12 +463,23 @@ export function createCastaway(): Castaway {
   /** Buty widać tylko na modelu, bo figurka nie ma stóp. */
   const boots = [0, 1].map(() => { const boot = mesh(new BufferGeometry()); boot.visible = false; return boot; });
   const kit = mesh(new BufferGeometry()), topper = mesh(new BufferGeometry()), onSpine = mesh(new BufferGeometry());
+  /** Rękawice na obu przedramionach, a potem spodnie: uda i łydki. */
+  const sleeves = Array.from({ length: 6 }, (): { mesh: Mesh; limb: { from: V3; to: V3; wide: number } | null } => { const one = mesh(new BufferGeometry()); one.visible = false; return { mesh: one, limb: null }; });
+  let covered: { hands: ItemId | null; legs: ItemId | null } = { hands: null, legs: null };
   let slung: ItemId | null = null;
   onSpine.visible = false;
   onSpine.position.set(0, 1.32, -0.24);
   /** Pancerz i plecak na modelu. Figurka jest krótsza i szersza od niego. */
   const outfit = () => {
     if (!skin) return;
+    // Rękawy i nogawki idą wzdłuż kości, więc zginają się razem z ręką i nogą.
+    sleeves.forEach((one, i) => {
+      const id = i < 2 ? covered.hands : covered.legs, sew = id === null ? undefined : id in gloves ? gloves[id as keyof typeof gloves] : trousers[id as keyof typeof trousers];
+      one.mesh.visible = sew !== undefined && one.limb !== null;
+      if (!sew || !one.limb) return;
+      one.mesh.geometry.dispose();
+      one.mesh.geometry = merge(sew(one.limb.from, one.limb.to, i, one.limb.wide));
+    });
     const plates = plate?.() ?? [], load = !wet ? onBack(0.2) : [], cap = worn.cap !== null && worn.cap in caps ? caps[worn.cap as keyof typeof caps]() : [];
     for (const one of [kit, topper]) one.geometry.dispose();
     kit.visible = plates.length + load.length > 0;
@@ -501,9 +519,10 @@ export function createCastaway(): Castaway {
       skin = createSkin(model, { group, body, legs, arms }, scale, look);
       // Z oczu widać ręce figurki, więc też mają kolor skóry tej postaci.
       for (const arm of arms) { const one = arm.children[0] as Mesh, was = one.geometry; one.geometry = part(was, skinOf(look)); }
-      skin.chest.add(kit, tank, onSpine);
+      skin.chest.add(kit, tank, second, onSpine);
+      skin.limbs.forEach(({ holder, ...limb }, i) => { holder.add(sleeves[i]!.mesh); sleeves[i]!.limb = limb; });
       skin.head.add(topper, snorkel);
-      if (first) tank.geometry = fitted(tank.geometry, [0.9, 0.9, 0.86], 0.78, 1.09);
+      if (first) tank.geometry = second.geometry = fitted(tank.geometry, [0.9, 0.9, 0.86], 0.78, 1.09);
       if (first) snorkel.geometry = fitted(snorkel.geometry, [0.56, 0.56, 0.56], 1.68, 1.79, 0.03);
       // Płetwy leżą na stopach, a nie zwisają z nóg.
       flippers.forEach((flipper, i) => {
@@ -534,9 +553,12 @@ export function createCastaway(): Castaway {
       // Długa włócznia wisi bardziej pionowo, żeby nie ciągnęła się po ziemi.
       onSpine.rotation.z = max.y > 0.8 ? -0.42 : -0.62;
     },
-    dress(chest, cap, feet) {
-      if (dressed === `${chest} ${cap} ${feet}`) return;
-      dressed = `${chest} ${cap} ${feet}`;
+    dress(ids) {
+      const { body: chest = null, head: cap = null, feet = null } = ids, now = JSON.stringify(ids);
+      if (dressed === now) return;
+      dressed = now;
+      wear(ids);
+      covered = { hands: ids.hands ?? null, legs: ids.legs ?? null };
       boots.forEach((boot, i) => {
         boot.visible = feet !== null && feet in shoes;
         if (!boot.visible) return;
@@ -739,7 +761,6 @@ export function createCastaway(): Castaway {
       // Pod wodą na plecach jest miejsce na butlę.
       torso.geometry = plain;
       hair.visible = true;
-      wear(gear);
       body.position.y = 0;
       const stroke = !moving ? (deep ? "hover" : "tread") : !deep ? "crawl" : gear.fins ? "fins" : "frog", move = swimming(stroke, phase);
       paddling = move.legs;
@@ -757,7 +778,6 @@ export function createCastaway(): Castaway {
       showHands();
       torso.geometry = bag ? loaded : plain;
       hair.visible = false;
-      wear({ snorkel: false, tank: false, fins: false });
       for (const arm of arms) arm.rotation.set(0, 0, 0);
     },
     pose(phase) {

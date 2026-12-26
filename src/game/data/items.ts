@@ -7,10 +7,11 @@ export type ItemId =
   | "crude" | "trunk" | "sledge" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "obsidianBlade" | "bamboo" | "reed" | "bark" | "resin" | "latex" | "rawRubber" | "rubber" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
   | "axe" | "hammer" | "woodShield" | "fishingRod" | "castNet" | "knife" | "torch" | "lighter" | "matches" | "fireSteel" | "tinder" | "shellBlade" | "sharpStick" | "shavings" | "spear" | "stickSpear" | "bambooSpear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "brokenCompressor" | "fins" | "backpack" | "hideJacket" | "pocketVest" | "kevlar" | "cuirass" | "morion" | "sandals" | "hideBoots" | "sack" | "palmBasket" | "bigSack" | "hidePack" | "battery" | "shovel" | "pickaxe" | "needle" | "sewingKit" | "pot" | "lobster" | "cookedLobster" | "coconutCup" | "bottle" | "bucket" | "canister" | "coat" | "waterFilter" | "saw" | "pliers" | "wrench" | "map"
-  | "hide" | "boarCarcass" | "jaguarCarcass" | "crocodileCarcass" | "monitorCarcass" | "capybaraCarcass" | "monkeyCarcass" | "turtleCarcass" | "rawHide" | "oldHide" | "scrapedHide" | "bone" | "sinew" | "thread" | "agave" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet";
+  | "hide" | "boarCarcass" | "jaguarCarcass" | "crocodileCarcass" | "monitorCarcass" | "capybaraCarcass" | "monkeyCarcass" | "turtleCarcass" | "rawHide" | "oldHide" | "scrapedHide" | "bone" | "sinew" | "thread" | "agave" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet"
+  | "hideGloves" | "hidePants" | "pocketJacket" | "headlamp" | "diveBag";
 
-/** Gdzie nosi się pancerz. */
-export type ArmourSlot = "body" | "head" | "feet";
+/** Miejsca na ciele. `back` i `spare` to dwa uchwyty na butle: na plecach jest albo plecak, albo butle. */
+export type ArmourSlot = "head" | "face" | "body" | "hands" | "legs" | "feet" | "back" | "spare";
 
 export interface Item {
   name: string;
@@ -49,6 +50,10 @@ export interface Item {
   /** Pancerz: ile procent rany zatrzymuje i o ile punktów ze 100 zużywa go jeden cios. Ciężki szybciej męczy pływaka. */
   /** Ile miejsc dodaje na plecach. Liczy się tylko największy plecak, a sam nie zajmuje miejsca. */
   carry?: number;
+  /** Mały worek: można go nosić na plecach albo trzymać w lewej ręce, i wtedy też daje swoje miejsca. */
+  handy?: true;
+  /** Sprzęt, który się zakłada, a który nie chroni przed ranami. */
+  on?: ArmourSlot;
   guard?: { slot: ArmourSlot; blocks: number; wear: number; heavy?: true; /** Miejsca w kieszeniach. */ pockets?: number; /** Burza nie rani nocą pod gołym niebem. */ storm?: true; /** Taka część rany zostaje po ukąszeniu węża albo pająka. */ snakes?: number };
   /** Premia do zbierania, gdy narzędzie jest w ekwipunku. */
   gatherBonus?: {
@@ -211,10 +216,11 @@ export const items: Record<ItemId, Item> = {
   flashlight: { name: "Latarka", icon: "🔦", category: "tool", stack: 1, hold: "light", purpose: "Trzymana w ręce świeci w ciemności, także pod wodą. Potrzebuje baterii." },
   map: { name: "Mapa archipelagu", icon: "🗺️", category: "tool", stack: 1, purpose: "Zaznacza jaskinie, ruiny i wraki na odkrytych terenach. Zobaczysz je w zakładce Tratwa." },
   compass: { name: "Kompas", icon: "🧭", category: "tool", stack: 1, purpose: "Pokazuje na ekranie strony świata i drogę do domu, dopóki masz go w plecaku. Na drogę tratwą wystarczy też mniej jedzenia." },
-  snorkel: { name: "Rurka do nurkowania", icon: "🤿", category: "tool", stack: 1, purpose: "Oddychasz przez nią do 3 metrów pod wodą." },
-  airTank: { name: "Butla tlenowa", icon: "🧯", category: "tool", stack: 1, purpose: `Pełna daje ${DIVE.tank} sekund powietrza, a na dużej głębokości ${DIVE.tank / 2}. Otwiera się sama, gdy pod wodą skończy się wdech. Pustą napełnisz przy sprężarce.` },
-  fins: { name: "Płetwy", icon: "🐸", category: "tool", stack: 1, purpose: "Pływasz szybciej o prawie połowę. Z gumy albo ze skóry powleczonej żywicą." },
-  sack: { name: "Stary worek", icon: "🎒", category: "tool", stack: 1, carry: 4, purpose: "4 dodatkowe miejsca na rzeczy. Możesz go powiększyć kawałkiem skóry." },
+  snorkel: { name: "Rurka do nurkowania", icon: "🤿", category: "tool", stack: 1, on: "face", purpose: "Załóż na twarz: oddychasz przez nią do 3 metrów pod wodą." },
+  airTank: { name: "Butla tlenowa", icon: "🧯", category: "tool", stack: 1, on: "back", purpose: `Działa, gdy masz ją na plecach, zamiast plecaka. Mieszczą się tam dwie. Pełna daje ${DIVE.tank} sekund powietrza, a na dużej głębokości ${DIVE.tank / 2}. Otwiera się sama, gdy pod wodą skończy się wdech. Pustą napełnisz przy sprężarce.` },
+  fins: { name: "Płetwy", icon: "🐸", category: "tool", stack: 1, on: "feet", purpose: "Załóż na stopy: pływasz szybciej o prawie połowę. Z gumy albo ze skóry powleczonej żywicą." },
+  sack: { name: "Mały worek", icon: "🎒", category: "tool", stack: 1, carry: 4, handy: true, purpose: "4 miejsca na rzeczy. Nosisz go na plecach albo w lewej ręce, także pod wodą z butlami. Możesz go powiększyć kawałkiem skóry." },
+  diveBag: { name: "Worek nurkowy", icon: "🎒", category: "tool", stack: 1, carry: 8, handy: true, purpose: "8 miejsc na rzeczy. Trzymasz go w lewej ręce, gdy na plecach są butle." },
   palmBasket: { name: "Kosz na plecy", icon: "🧺", category: "tool", stack: 1, carry: 6, purpose: "6 dodatkowych miejsc na rzeczy. Z liści palmy." },
   backpack: { name: "Plecak z plecionki", icon: "🎒", category: "tool", stack: 1, carry: 8, purpose: "8 dodatkowych miejsc na rzeczy." },
   bigSack: { name: "Powiększony worek", icon: "🎒", category: "tool", stack: 1, carry: 10, purpose: "10 dodatkowych miejsc na rzeczy. Stary worek z doszytą skórą." },
@@ -240,6 +246,10 @@ export const items: Record<ItemId, Item> = {
   kevlar: { name: "Kamizelka kuloodporna", icon: "🦺", category: "tool", stack: 1, guard: { slot: "body", blocks: 42, wear: 2 }, purpose: "Najlepszy pancerz i lekki w wodzie. Leży tylko w bunkrach." },
   cuirass: { name: "Kirys konkwistadora", icon: "🛡️", category: "tool", stack: 1, guard: { slot: "body", blocks: 38, wear: 2, heavy: true }, purpose: "Hiszpańska stal sprzed wieków. Stoi tylko w fortach." },
   morion: { name: "Hełm konkwistadora", icon: "🪖", category: "tool", stack: 1, guard: { slot: "head", blocks: 15, wear: 2, heavy: true }, purpose: "Hiszpański hełm z grzebieniem. Stoi tylko w fortach." },
+  pocketJacket: { name: "Kurtka z kieszeniami", icon: "🧥", category: "tool", stack: 1, guard: { slot: "body", blocks: 14, wear: 5, pockets: 6, storm: true }, purpose: "6 miejsc w kieszeniach. Burza cię w niej nie rani, a pasuje także pod butle." },
+  hideGloves: { name: "Rękawice ze skóry", icon: "✋", category: "tool", stack: 1, guard: { slot: "hands", blocks: 4, wear: 6 }, purpose: "Osłaniają dłonie i przedramiona." },
+  hidePants: { name: "Spodnie ze skóry", icon: "🦬", category: "tool", stack: 1, guard: { slot: "legs", blocks: 8, wear: 5, snakes: 0.75 }, purpose: "Osłaniają nogi. Ukąszenia węży i pająków są trochę słabsze." },
+  headlamp: { name: "Latarka na głowę", icon: "🔦", category: "tool", stack: 1, on: "head", purpose: "Świeci z czoła, więc obie ręce są wolne. Działa też pod wodą i bierze te same baterie co latarka." },
   sandals: { name: "Sandały z plecionki", icon: "🐾", category: "tool", stack: 1, guard: { slot: "feet", blocks: 2, wear: 8, snakes: 0.75 }, purpose: "Ukąszenia węży i pająków są trochę słabsze." },
   hideBoots: { name: "Buty ze skóry", icon: "🐾", category: "tool", stack: 1, guard: { slot: "feet", blocks: 5, wear: 5, snakes: 0.4 }, purpose: "Węże i pająki prawie nie przegryzają ich skóry." },
   hideCap: { name: "Czapka ze skóry", icon: "🧢", category: "tool", stack: 1, guard: { slot: "head", blocks: 7, wear: 5 } },

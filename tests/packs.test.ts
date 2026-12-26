@@ -13,7 +13,7 @@ import { game, rejection } from "./helpers";
 import { worldOf } from "./world";
 
 const slot = (id: ItemId, quantity = 1) => ({ id, quantity }), axes = (count: number) => Array.from({ length: count }, () => slot("axe"));
-const packs = (Object.keys(items) as ItemId[]).filter((id) => items[id].carry);
+const packs = (Object.keys(items) as ItemId[]).filter((id) => items[id].carry && id !== "diveBag");
 
 describe("plecaki", () => {
   it("każda nowa postać ma największy plecak, a każdy kolejny mieści więcej", () => {

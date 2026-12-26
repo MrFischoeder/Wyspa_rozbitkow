@@ -70,6 +70,6 @@ describe("pancerz", () => {
     expect(loadGame(disk)).toEqual(state);
     saveGame(disk, { ...state, worn: { head: { id: "plateArmor", quantity: 1 } } });
     expect(loadGame(disk)).toBeNull();
-    expect((Object.keys(items) as ItemId[]).filter(isArmour)).toHaveLength(12);
+    expect((Object.keys(items) as ItemId[]).filter(isArmour)).toHaveLength(15);
   });
 });

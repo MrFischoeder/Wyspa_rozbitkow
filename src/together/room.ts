@@ -1,6 +1,9 @@
 import { joinPile, splitPile } from "../game/storage";
 import { slungOf } from "../game/effects";
 import type { ItemId } from "../game/data/items";
+import { putOn, takeOff as undress } from "../game/dressing";
+import { wornIds } from "../game/armour";
+import { wornPack } from "../game/effects";
 import { consume, craft, drink, drop, enterZone, gather, hold, stepOn, wait, walk, sling } from "../game/actions";
 import { nextCastaway } from "../game/castaway";
 import { CLOCK, PLACING, RUN, TIRED_SPEED, WORK } from "../game/data/balance";
@@ -204,6 +207,9 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       case "roast": return startRoast(one, wish.item);
       case "eat": return instant(one, consume(now(), wish.item, wish.apart));
       case "hold": { const side = wish.side ?? sideOf(wish.item), was = side === "left" ? one.own.offhand : one.own.hand; return instant(one, hold(now(), was === wish.item && wish.apart === undefined ? null : wish.item, side, wish.apart)); }
+      // Zdjęty plecak nie ma tu jeszcze gdzie leżeć, więc butli się nie zakłada.
+      case "wear": return now().inventory[wish.index]?.id === "airTank" ? undefined : instant(one, putOn(now(), wish.index, { ...here(), turn: 0 }));
+      case "unwear": return instant(one, undress(now(), wish.slot));
       case "sling": { const slung = slungOf(now()); return wish.index === -1 ? slung ? instant(one, hold(now(), slung.id, undefined, undefined, true)) : undefined : instant(one, sling(now(), wish.index)); }
       case "drop": {
         const { x, z } = here();
@@ -220,8 +226,8 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
   };
 
   const mateOf = (one: Player): Mate => {
-    const { position, hand = null, offhand = null, light = 0, inventory = [] } = one.own, { x, z } = position!, slung = inventory.find(({ back }) => back);
-    return { id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, offhand, ...(slung && { back: slung.id }), lit: offhand === "torch" && light > 0, ...(one.work && { work: { job: one.work.job, ...one.work.at, ...(one.work.roast && { roast: roastLook(one.work.roast.now, one.work.roast.raw), high: one.work.roast.high }) } }), ...(!one.send && { away: true as const }) };
+    const { position, hand = null, offhand = null, light = 0, inventory = [] } = one.own, { x, z } = position!, slung = inventory.find(({ back }) => back), clothes = wornIds(one.own), pack = wornPack(view(one));
+    return { id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, offhand, ...(slung && { back: slung.id }), ...(Object.keys(clothes).length && { worn: clothes }), ...(pack && { pack }), lit: offhand === "torch" && light > 0, ...(one.work && { work: { job: one.work.job, ...one.work.at, ...(one.work.roast && { roast: roastLook(one.work.roast.now, one.work.roast.raw), high: one.work.roast.high }) } }), ...(!one.send && { away: true as const }) };
   };
   /** Wysyła każdemu tylko to, co się zmieniło: wspólne wszystkim, a własne tylko właścicielowi. Swoje miejsce telefon zna sam, a gdy się pomyli, dostaje `pull`. */
   const welcome = (one: Player): void => {

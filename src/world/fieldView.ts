@@ -10,6 +10,7 @@ import { type Bench, createBenchView } from "./benchView";
 import { createCastaway, thrown, type DivingGear, type LightSource } from "../models/objects";
 import type { Block, Walker } from "./walker";
 import type { ItemId } from "../game/data/items";
+import type { WornIds } from "../game/armour";
 import type { AnimalId } from "../game/data/animals";
 import { type ItemKind, worldId } from "./fieldItems";
 import type { Building, Dropped, GameState, HousePlan, Place, Position, Raft, RaftPlan, Store } from "../game/state";
@@ -80,13 +81,13 @@ export interface FilmShot { eye: { x: number; y: number; z: number }; to: { x: n
 export interface FieldView {
   /** Co gracz trzyma w ręce i czy to teraz świeci. */
   /** `fuel` to minuty palącej się pochodni: gdy się kończą, ogień przygasa. */
-  setHand(id: ItemId | null, left: ItemId | null, lit: boolean, fuel?: number): void;
+  setHand(id: ItemId | null, left: ItemId | null, lit: boolean, fuel?: number, /** Świeci latarka na głowie. */ lamp?: boolean): void;
   /** Pochodnia się wypaliła i zapala się od niej następna: światło gaśnie i rozbłyska na nowo. */
   swapTorch(): void;
   /** Pancerz widoczny na postaci. */
   /** Duże narzędzie albo broń na plecach. */
   setSlung(id: ItemId | null): void;
-  setArmour(body: ItemId | null, head: ItemId | null, feet: ItemId | null): void;
+  setClothes(worn: WornIds): void;
   /** Dokłada rzeczy z kolejnego heksu i chowa te już zebrane. */
   populate(items: readonly FieldItem[], gathered: readonly number[]): void;
   /** Przywraca rzeczy, które odrosły. */
@@ -297,7 +298,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   const seaFloor = createSeaFloorView(isles, seabed);
   scene.add(seaFloor.object);
   /** Nurek pod wodą i to, co mu zagradza drogę. `dip` rośnie do 1, gdy kamera schodzi za nim pod powierzchnię, a `below` mówi, że już tam jest. */
-  let submerged: { solid(x: number, y: number, z: number): boolean } | null = null, dip = 0, below = false, gearOn: DivingGear = { snorkel: false, tank: false, fins: false }, tilt = 0, depthBefore = 0, dry = false;
+  let submerged: { solid(x: number, y: number, z: number): boolean } | null = null, dip = 0, below = false, gearOn: DivingGear = { fins: false }, tilt = 0, depthBefore = 0, dry = false;
   const domeAir = new Color(palette.skyLight), domeSea = new Color(palette.seaShallow), waterNear = new Color(palette.waterNear), waterFar = new Color(palette.waterFar);
   /** Miejsce postaci na pokładzie, gdy nie stoi przy sterze, i jej ostatni krok. */
   let aboard: Position | null = null, strolled: Position | null = null;
@@ -584,14 +585,14 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     sea: seaFloor,
     setBackpack: (on) => castaway.carry(on),
     setSlung: (id) => castaway.sling(id),
-    setArmour: (body, head, feet) => castaway.dress(body, head, feet),
+    setClothes: (worn) => castaway.dress(worn),
     swapTorch() { swapped = 0; },
-    setHand(id, left, lit, fuel = LIGHT.torch) {
+    setHand(id, left, lit, fuel = LIGHT.torch, lamp = false) {
       ebb = Math.min(1, fuel / LIGHT.low);
-      const now = `${id} ${left} ${lit}`;
+      const now = `${id} ${left} ${lit} ${lamp}`;
       if (now === inHand) return;
       inHand = now;
-      carried = lit && (left === "torch" || left === "flashlight") ? left : null;
+      carried = !lit ? null : left === "torch" && fuel > 0 ? "torch" : lamp || left === "flashlight" ? "flashlight" : null;
       castaway.hold(id, left, lit);
     },
     setCamp(state, blocks, ashore, ajar = () => false) {
@@ -891,10 +892,12 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         dome.intensity = (1.45 - down * 0.7) * light.ambient;
         ambient.intensity = 0.3;
         camp.light.color.set(palette.flashlight);
-        camp.light.distance = 15;
+        // Z latarką w ręce albo na głowie widać dużo dalej.
+        const beam = carried === "flashlight";
+        camp.light.distance = beam ? 19 : 12;
         // Pod niskim sufitem statku pełna latarka prześwietlałaby ściany.
         const indoors = [1.2, 1.7, 2.2, 2.6].some((up) => under?.solid(player.x, y + up, player.z) ?? false);
-        camp.light.intensity = (5 + down * 13) * (indoors ? 0.3 : 1);
+        camp.light.intensity = (5 + down * 13) * (indoors ? 0.3 : 1) * (beam ? 1.2 : 0.6);
         camp.light.position.set(player.x + Math.sin(yaw) * 1.2, y + 1, player.z + Math.cos(yaw) * 1.2);
       } else if (field.place === "site") {
         const glow = GLOW[carried ?? "none"], flicker = carried === "torch" && !reducedMotion() ? 1 + Math.sin(now * 11) * 0.06 + Math.sin(now * 7.3) * 0.05 : 1;

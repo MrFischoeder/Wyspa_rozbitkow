@@ -67,7 +67,7 @@ describe("dwie ręce", () => {
     expect(hold(lit, "crossbow").state).toMatchObject({ hand: "crossbow", offhand: null });
   });
   it("każdą rzecz poza wodą, plecakiem i ciężarami da się trzymać, a jedzenie i materiały w dowolnej ręce", () => {
-    const state = game({ inventory: [slot("coconut", 2), slot("stick", 3), slot("mango"), slot("water"), slot("sack")] });
+    const state = game({ inventory: [slot("coconut", 2), slot("stick", 3), slot("mango"), slot("water"), slot("hidePack")] });
     const both = hold(hold(state, "coconut", "left").state, "stick", "right").state;
     expect(both).toMatchObject({ hand: "stick", offhand: "coconut" });
     expect(countIn(packed(both), "coconut")).toBe(1);
@@ -78,7 +78,7 @@ describe("dwie ręce", () => {
     expect(countIn(packed(twins), "coconut")).toBe(0);
     expect(load(twins)).toMatchObject({ hand: "coconut", offhand: "coconut" });
     expect(consume(twins, "coconut").state).toMatchObject({ hand: "coconut", offhand: null });
-    for (const id of ["water", "sack"] as const) expect(rejection(hold(state, id))).toBe("cantHold");
+    for (const id of ["water", "hidePack"] as const) expect(rejection(hold(state, id))).toBe("cantHold");
     for (const id of Object.keys(items) as ItemId[]) if (holdable(id)) {
       expect(fits(id, sideOf(id)), id).toBe(true);
       expect(createHandheld(id, items[id].category === "food").getAttribute("position").count, id).toBeGreaterThan(8);

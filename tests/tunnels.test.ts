@@ -23,7 +23,7 @@ describe("oddech w zalanym tunelu", () => {
     expect(enterWater(game(), true).state).toMatchObject({ swimming: true, tunnel: null });
   });
   it("pod skałą ubywa powietrza, także z rurką, a przy powierzchni szybko wraca", () => {
-    const under = holdBreath({ ...wet, inventory: [{ id: "snorkel", quantity: 1 }] }, 15, true).state;
+    const under = holdBreath({ ...wet, worn: { face: { id: "snorkel", quantity: 1 } } }, 15, true).state;
     expect(canBreathe(under)).toBe(false);
     expect(airLeft(under)).toBe(DIVE.lungs - 15);
     expect(holdBreath(under, 2, false).state.tunnel!.breath).toBe(Math.min(DIVE.lungs, DIVE.lungs - 15 + 2 * DIVE.refill));
@@ -31,7 +31,7 @@ describe("oddech w zalanym tunelu", () => {
   it("bez powietrza gracz się topi, a butla otwiera się sama", () => {
     const drowning = holdBreath(wet, DIVE.lungs + 3, true);
     expect(drowning.state.health).toBe(100 - 3 * DIVE.drowning);
-    const saved = holdBreath({ ...wet, inventory: [{ id: "airTank", quantity: 1 }] }, DIVE.lungs + 3, true);
+    const saved = holdBreath({ ...wet, worn: { back: { id: "airTank", quantity: 1 } } }, DIVE.lungs + 3, true);
     expect(saved.state).toMatchObject({ health: 100, air: 0 });
     expect(airLeft(saved.state)).toBeCloseTo(DIVE.tank - 3);
   });

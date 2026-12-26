@@ -14,8 +14,20 @@ const bundle = (front: number, size: number) => [
   part(new BoxGeometry(0.06, 0.74, 0.05), palette.trunkDark, { at: [0, 1.08, front], rotate: [-0.08, 0, 0.6] }),
 ];
 
+/** Uszczelniony worek zwijany u góry, z klamrą. Stoi na ziemi. */
+const diveSack = () => [
+  part(new CylinderGeometry(0.17, 0.19, 0.44, 9), palette.hideDark, { at: [0, 0.22, 0] }), part(new CylinderGeometry(0.196, 0.2, 0.06, 9), palette.rubber, { at: [0, 0.05, 0] }),
+  part(new BoxGeometry(0.34, 0.09, 0.09), palette.rubber, { at: [0, 0.48, 0] }), part(new BoxGeometry(0.06, 0.1, 0.1), palette.tank, { at: [0, 0.48, 0] }), part(new CylinderGeometry(0.187, 0.19, 0.04, 9), palette.tank, { at: [0, 0.3, 0] }),
+];
+export const createDiveBag = (): BufferGeometry => merge(diveSack());
+/** Worek trzymany w dłoni: wisi na szyjce tuż pod palcami. */
+export const inFist = (id: "sack" | "diveBag"): BufferGeometry[] => id === "diveBag" ? diveSack().map((one) => one.scale(0.85, 0.85, 0.85).translate(0, -1.08, 0.02)) : [
+  part(new IcosahedronGeometry(0.2, 1), palette.hat, { at: [0, -0.92, 0.02], scale: [1, 1.15, 0.9] }), part(new CylinderGeometry(0.1, 0.05, 0.14, 6), palette.hat, { at: [0, -0.66, 0.02] }), part(new CylinderGeometry(0.06, 0.06, 0.035, 6), palette.trunkDark, { at: [0, -0.71, 0.02] }),
+];
+
 export const packs = {
   sack: (front = 0.27) => bundle(front, 0.95),
+  diveBag: (front = 0.27) => [...diveSack().map((one) => one.translate(0, 0.78, -0.36)), ...straps(front, palette.rubber)],
   bigSack: (front = 0.27) => [...bundle(front, 1.2), part(new BoxGeometry(0.34, 0.24, 0.1), palette.hide, { at: [0, 0.92, -0.55] }), ...[-0.1, 0, 0.1].map((x) => part(new BoxGeometry(0.02, 0.06, 0.02), palette.foam, { at: [x, 1.04, -0.6] }))],
   palmBasket: (front = 0.27) => [
     part(new CylinderGeometry(0.27, 0.18, 0.56, 8), palette.thatch, { at: [0, 1.04, -0.44] }),
@@ -41,7 +53,7 @@ export const packs = {
   ],
 };
 /** Plecak zdjęty z pleców: ten sam kształt, tylko stoi na ziemi, klapą do gracza. */
-export function createLaidPack(id: Exclude<keyof typeof packs, "sack">): BufferGeometry {
+export function createLaidPack(id: Exclude<keyof typeof packs, "sack" | "diveBag">): BufferGeometry {
   const geometry = merge(packs[id](-0.2)).rotateX(-0.12).rotateY(Math.PI);
   geometry.computeBoundingBox();
   const { min, max } = geometry.boundingBox!;

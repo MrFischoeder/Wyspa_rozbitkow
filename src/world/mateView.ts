@@ -1,3 +1,4 @@
+import type { WornIds } from "../game/armour";
 import { CanvasTexture, Group, Sprite, SpriteMaterial } from "three";
 import { looks, type LookId } from "../game/data/looks";
 import type { ItemId } from "../game/data/items";
@@ -8,7 +9,7 @@ import { loadBody } from "./bodies";
 import type { Position } from "../game/state";
 
 /** Drugi gracz: gdzie jest i co robi, według ostatniej wiadomości z serwera. */
-export interface MateLook { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; back?: ItemId; lit: boolean; work?: { job: Job | null; x: number; z: number; roast?: ItemId; high?: boolean }; away?: true }
+export interface MateLook { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; back?: ItemId; worn?: WornIds; pack?: ItemId; lit: boolean; work?: { job: Job | null; x: number; z: number; roast?: ItemId; high?: boolean }; away?: true }
 export interface MateView {
   object: Group;
   set(list: readonly MateLook[]): void;
@@ -65,8 +66,8 @@ export function createMateView(): MateView {
         one.at = { x: one.at.x + dx * share, z: one.at.z + dz * share };
         const ground = height(one.at);
         one.y = Number.isNaN(one.y) || Math.abs(ground - one.y) > 3 ? ground : one.y + (ground - one.y) * Math.min(1, dt * 12);
-        const held = `${want.hand} ${want.offhand} ${want.lit} ${want.back}`;
-        if (held !== one.held) { one.held = held; body.hold(want.hand, want.offhand, want.lit); body.sling(want.back ?? null); }
+        const held = `${want.hand} ${want.offhand} ${want.lit} ${want.back} ${want.pack} ${JSON.stringify(want.worn)}`;
+        if (held !== one.held) { one.held = held; body.hold(want.hand, want.offhand, want.lit); body.sling(want.back ?? null); body.dress(want.worn ?? {}); body.carry(want.pack ?? null); }
         const facing = want.work ? Math.atan2(want.work.x - one.at.x, want.work.z - one.at.z) : gap > 0.05 ? Math.atan2(dx, dz) : null;
         if (facing !== null) { const turn = facing - group.rotation.y; group.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 10); }
         const asleep = want.away === true;

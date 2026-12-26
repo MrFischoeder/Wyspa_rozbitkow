@@ -1,4 +1,5 @@
 import { drawFrom, portionsIn } from "./wells";
+import { wears } from "./armour";
 import { LIGHT, POWER } from "./data/balance";
 import { countItem, isNear, isNight } from "./effects";
 import { isRipe } from "./growth";
@@ -24,7 +25,7 @@ export function flow(state: GameState, day: number, night: number): void {
     const source = one.id === "lamp" && night > 0 ? sourceFor(buildings, one) : undefined;
     if (source) take(source, (night / 60) * POWER.lamp);
   }
-  if (state.position === null || countItem(state, "flashlight") === 0 || state.charge >= LIGHT.battery) return;
+  if (state.position === null || (countItem(state, "flashlight") === 0 && countItem(state, "headlamp") === 0 && !wears(state, "headlamp")) || state.charge >= LIGHT.battery) return;
   const source = sourceFor(buildings, state.position);
   if (!source || !isNear(state, source)) return;
   const gained = Math.min(LIGHT.battery - state.charge, (day + night) * POWER.charging, (source.power! / POWER.flashlight) * LIGHT.battery);

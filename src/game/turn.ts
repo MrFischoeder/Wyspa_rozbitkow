@@ -1,4 +1,5 @@
-import { airIn, nextTank, tankAir, tanksIn, useAir } from "./air";
+import { airIn, nextTank, tankAir, tanksOn, useAir } from "./air";
+import { wears } from "./armour";
 import { DIVE, JOB, LIGHT, PER_HOUR, STAMINA, STARVING, type Effort } from "./data/balance";
 import { weathers } from "./data/weather";
 import { ail } from "./ailments";
@@ -57,7 +58,9 @@ export const canHold = canGrip;
 export function burnLight(turn: TurnResult, minutes: number): void {
   const { state } = turn, before = state.light;
   if (state.site === null && (!isNight(state) || state.sailing !== null)) return;
-  if (state.offhand === "flashlight") return drainBattery(turn, minutes);
+  // Latarka na głowie i ta w ręce świecą z tej samej baterii.
+  if (state.offhand === "flashlight" || state.worn?.head?.id === "headlamp") drainBattery(turn, minutes);
+  if (state.offhand === "flashlight") return;
   if (state.offhand !== "torch" || state.swimming) return;
   if (before <= 0) return;
   state.light -= minutes;
@@ -120,9 +123,9 @@ export function comeUp({ state, events }: TurnResult): void {
 }
 
 /** Czy da się tu oddychać: przy powierzchni zawsze, a z rurką trochę niżej. W zalanym tunelu tylko tam, gdzie nad wodą jest powietrze. */
-export const canBreathe = (state: GameState) => state.tunnel ? !state.tunnel.under : state.dive !== null && (state.dive.air === true || state.dive.y >= -(countItem(state, "snorkel") > 0 ? DIVE.snorkel : DIVE.surface));
-/** Ile sekund powietrza zostało razem ze wszystkimi butlami. */
-export const airLeft = (state: GameState) => Math.max(0, (state.dive ?? state.tunnel)?.breath ?? 0) + state.air + tankAir(state.inventory);
+export const canBreathe = (state: GameState) => state.tunnel ? !state.tunnel.under : state.dive !== null && (state.dive.air === true || state.dive.y >= -(wears(state, "snorkel") ? DIVE.snorkel : DIVE.surface));
+/** Ile sekund powietrza zostało razem z butlami na plecach. */
+export const airLeft = (state: GameState) => Math.max(0, (state.dive ?? state.tunnel)?.breath ?? 0) + state.air + tankAir(tanksOn(state));
 
 /** Zużywa powietrze: najpierw wdech, potem butle. Gdy nie ma już nic, gracz zaczyna tonąć. */
 export function breathe(turn: TurnResult, seconds: number): void {
@@ -137,9 +140,9 @@ export function breathe(turn: TurnResult, seconds: number): void {
   while (left > 0) {
     // `air` to reszta z butli otwartej w dawnym zapisie.
     if (state.air > 0) { const used = Math.min(left, state.air); state.air -= used; left -= used; continue; }
-    const tank = nextTank(state.inventory);
+    const tank = nextTank(tanksOn(state));
     if (!tank) break;
-    if (fresh) turn.events.push({ type: "tankOpened", seconds: Math.round(airIn(tank)), left: tanksIn(state.inventory).filter((one) => one !== tank && airIn(one) > 0).length });
+    if (fresh) turn.events.push({ type: "tankOpened", seconds: Math.round(airIn(tank)), left: tanksOn(state).filter((one) => one !== tank && airIn(one) > 0).length });
     const used = Math.min(left, airIn(tank));
     useAir(tank, used);
     fresh = true;

@@ -4,6 +4,7 @@ import { palette as c } from "../world/palette";
 import { merge, part } from "./mesh";
 import { gourdAt } from "./plants";
 import { meshy } from "./meshy";
+import { inFist } from "./packs";
 
 // Wszystko, co można trzymać w dłoni, a co nie jest bronią ani narzędziem: jedzenie, materiały i drobiazgi.
 // Układ jak przy broni: dłoń jest w punkcie [0, -0.64, 0], a przód to dodatnie z.
@@ -31,6 +32,7 @@ const skin = (color: number) => [ball(0.13, color, [0.75, 1.15, 1], [0, Y - 0.02
 
 const shapes: Partial<Record<ItemId, () => Parts>> = {
   gourd: () => gourdAt(0, Y, 0.02, 0, 0.62), gourdFlask: () => [...gourdAt(0, Y, 0.02, 0, 0.62).slice(0, 2), part(new CylinderGeometry(0.022, 0.022, 0.05, 6), c.trunkDark, { at: [0, Y, 0.22], rotate: [Math.PI / 2, 0, 0] })],
+  sack: () => inFist("sack"), diveBag: () => inFist("diveBag"),
   waterskin: () => skin(c.hide), sealedSkin: () => skin(c.hideDark),
   coconut: () => [meshy("nut", { at: [0, Y, 0.1], scale: 0.32 })], coconutCup: () => [part(new CylinderGeometry(0.11, 0.06, 0.1, 8), c.trunk, { at: [0, Y, 0.1] })],
   banana: () => [-1, 0, 1].map((i) => part(new CylinderGeometry(0.022, 0.028, 0.22, 5), c.banana, { at: [i * 0.04, Y, 0.1], rotate: [Math.PI / 2 + 0.25, i * 0.25, 0] })),

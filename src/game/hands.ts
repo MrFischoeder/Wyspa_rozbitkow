@@ -6,8 +6,8 @@ import type { GameState } from "./state";
 
 export type Side = "right" | "left";
 const keys = { right: "hand", left: "offhand" } as const;
-/** Światło i tarcza pasują tylko do lewej ręki, a broń i narzędzia tylko do prawej. Całą resztę, na przykład patyk albo owoc, trzyma dowolna ręka. */
-export const fits = (id: ItemId, side: Side) => side === "left" ? items[id].hold === "light" || items[id].block !== undefined || eitherHand(id) : items[id].hold !== "light" && items[id].block === undefined;
+/** Mały worek, światło i tarcza pasują tylko do lewej ręki, a broń i narzędzia tylko do prawej. Całą resztę, na przykład patyk albo owoc, trzyma dowolna ręka. */
+export const fits = (id: ItemId, side: Side) => items[id].handy ? side === "left" : side === "left" ? items[id].hold === "light" || items[id].block !== undefined || eitherHand(id) : items[id].hold !== "light" && items[id].block === undefined;
 export const eitherHand = (id: ItemId) => items[id].category !== "tool" || items[id].hold === undefined;
 /** Duże narzędzia i broń, które da się przewiesić przez plecy, bez sznurka. Drobiazgi i jedzenie zostają w plecaku. */
 const long = new Set<ItemId>(["axe", "crowbar", "sledge", "pickaxe", "shovel", "saw", "stickSpear", "bambooSpear", "spear", "harpoon", "bow", "crossbow", "speargun", "obsidianClub", "fishingRod", "woodShield"]);
@@ -15,13 +15,14 @@ export const slings = (id: ItemId) => long.has(id);
 /** Ręka, do której rzecz trafia, gdy gracz sam jej nie wskaże. */
 export const sideOf = (id: ItemId): Side => (fits(id, "right") ? "right" : "left");
 /** Czy da się trzymać obie rzeczy naraz. */
-export const together = (right: ItemId, left: ItemId) => !items[right].both || (items[right].both === "light" && items[left].hold === "light");
+/** Worek wisi na lewym przedramieniu, więc nie przeszkadza nawet broni oburęcznej. */
+export const together = (right: ItemId, left: ItemId) => items[left].handy === true || !items[right].both || (items[right].both === "light" && items[left].hold === "light");
 export const inHand = (state: GameState, side: Side): ItemId | null => state[keys[side]];
 export const isHeld = (state: GameState, id: ItemId) => state.hand === id || state.offhand === id;
 
 /** Zmienia to, co jest w ręce. Zwraca false i nic nie zmienia, gdy odkładana rzecz nie zmieści się w plecaku. */
 export function setHand(state: GameState, side: Side, id: ItemId | null): boolean {
-  const { hand, offhand } = state, before = bagUsed(state);
+  const { hand, offhand } = state, before = bagUsed(state), slots = bagSlots(state);
   state[keys[side]] = id;
   // Jedyna sztuka przechodzi z ręki do ręki.
   if (id && hand === id && side === "left" && countItem(state, id) < 2) state.hand = null;
@@ -29,7 +30,8 @@ export function setHand(state: GameState, side: Side, id: ItemId | null): boolea
   // Broń oburęczna potrzebuje obu dłoni. Obok łuku lewa ręka utrzyma jeszcze światło.
   if (state.hand && state.offhand && !together(state.hand, state.offhand)) state[side === "right" ? "offhand" : "hand"] = null;
   const used = bagUsed(state);
-  if (used <= bagSlots(state) || used <= before) return true;
+  // Bez worka w ręce miejsc jest mniej.
+  if (used <= bagSlots(state) || (used <= before && bagSlots(state) >= slots)) return true;
   Object.assign(state, { hand, offhand });
   return false;
 }

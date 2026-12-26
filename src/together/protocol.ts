@@ -1,4 +1,5 @@
-import { items, type ItemId } from "../game/data/items";
+import { armourSlots, type WornIds } from "../game/armour";
+import { items, type ArmourSlot, type ItemId } from "../game/data/items";
 import { isLook, type LookId } from "../game/data/looks";
 import { recipes, type RecipeId } from "../game/data/recipes";
 import { isLog, type Log } from "../game/hearth";
@@ -47,6 +48,9 @@ export type Wish =
   /** Bierze rzecz do ręki, a tę, którą już w niej trzyma, chowa. */
   | { t: "sling"; /** Numer w ekwipunku, null chowa do plecaka, a -1 bierze z pleców do ręki. */ index: number | null }
   | { t: "hold"; item: ItemId; side?: "left" | "right"; /** Osobne okienko w plecaku. */ apart?: number }
+  /** Zakłada rzecz o tym numerze w ekwipunku albo zdejmuje ją z podanego miejsca. */
+  | { t: "wear"; index: number }
+  | { t: "unwear"; slot: ArmourSlot }
   | { t: "split"; item: ItemId; /** Cały stos na pojedyncze sztuki. */ each?: boolean }
   | { t: "unite"; item: ItemId; apart: number }
   | { t: "drop"; item: ItemId; amount: number; /** Naczynia razem z wodą. */ wet?: boolean; apart?: number }
@@ -57,7 +61,7 @@ export type Wish =
 export type ToServer = { t: "join"; code: string | null; look: LookId; key: string | null; /** Ile sekund gry ma zapis w telefonie. */ age?: number; /** Sam zapis, gdy serwer o niego poprosi. */ save?: string } | { t: "at"; x: number; z: number } | Wish;
 
 /** Drugi rozbitek widziany z daleka: to samo, co rysuje `mateView.ts`. */
-export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; lit: boolean; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean }; /** Stracił połączenie i śpi. */ away?: true }
+export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; /** Ubranie i plecak. */ worn?: WornIds; pack?: ItemId; lit: boolean; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean }; /** Stracił połączenie i śpi. */ away?: true }
 /** `older`: serwer nie ma tej wyspy albo ma jej starszą wersję i prosi telefon o zapis. */
 export type Refusal = "older" | "badSave" | "noRoom" | "full" | "lookTaken" | "crowded";
 export type ToPhone =
@@ -80,6 +84,7 @@ export type ToPhone =
 
 const isNumber = (value: unknown, most: number): value is number => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= most;
 const isIndex = (value: unknown): value is number => isNumber(value, 1e9) && Number.isInteger(value) && value >= 0;
+const slots = Object.fromEntries(armourSlots.map((slot) => [slot, true])) as Record<ArmourSlot, true>;
 const isKeyOf = <T extends object>(list: T, value: unknown): value is keyof T => typeof value === "string" && Object.hasOwn(list, value);
 
 /** Czyta wiadomość od gracza. Wszystko, co nie jest dokładnie takie, jak trzeba, odrzuca. */
@@ -87,7 +92,7 @@ export function readWish(text: string): ToServer | null {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return null; }
   if (typeof raw !== "object" || raw === null) return null;
-  const { t, x, z, id, index, recipe, turn, log, item, set, amount, code, look, key, age, save, side, wet, apart, each } = raw as Record<string, unknown>;
+  const { t, x, z, id, index, slot, recipe, turn, log, item, set, amount, code, look, key, age, save, side, wet, apart, each } = raw as Record<string, unknown>;
   if (apart !== undefined && !isIndex(apart)) return null;
   const own = apart !== undefined ? { apart } : {};
   switch (t) {
@@ -98,7 +103,8 @@ export function readWish(text: string): ToServer | null {
     case "gather": return isIndex(id) ? { t, id } : null;
     case "craft": return isKeyOf(recipes, recipe) && isNumber(turn, 100) && (set === undefined || (isIndex(set) && set <= (recipes[recipe].or?.length ?? 0))) ? { t, recipe, turn, ...(set !== undefined && { set }), ...(isNumber(x, 1e5) && isNumber(z, 1e5) && { x, z }) } : null;
     case "place": return isIndex(index) && isNumber(x, 1e5) && isNumber(z, 1e5) && isNumber(turn, 100) ? { t, index, x, z, turn } : null;
-    case "light": case "fold": case "pick": return isIndex(index) ? { t, index } : null;
+    case "unwear": return isKeyOf(slots, slot) ? { t, slot } : null;
+    case "light": case "fold": case "pick": case "wear": return isIndex(index) ? { t, index } : null;
     case "feed": return isIndex(index) && isKeyOf(items, log) && isLog(log) ? { t, index, log } : null;
     case "drop": return isKeyOf(items, item) && isIndex(amount) && amount > 0 && amount < 1000 ? { t, item, amount, ...(wet === true && { wet }), ...own } : null;
     case "eat": return isKeyOf(items, item) ? { t, item, ...own } : null;

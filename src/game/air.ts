@@ -1,5 +1,5 @@
 import { DIVE } from "./data/balance";
-import type { InventorySlot } from "./state";
+import type { GameState, InventorySlot } from "./state";
 
 // Butle tlenowe. Każda leży osobno i sama pamięta, ile ma powietrza: `wear` to zużyta część w procentach, 0 to pełna, a 100 pusta.
 
@@ -7,6 +7,8 @@ type Tank = Pick<InventorySlot, "wear">;
 /** Ile sekund powietrza jest w butli. */
 export const airIn = ({ wear = 0 }: Tank) => (DIVE.tank * (100 - wear)) / 100;
 export const tanksIn = (list: readonly InventorySlot[]) => list.filter(({ id }) => id === "airTank");
+/** Butle na plecach. Tylko z nich da się oddychać. */
+export const tanksOn = ({ worn }: Pick<GameState, "worn">): InventorySlot[] => [worn?.back, worn?.spare].flatMap((one) => (one ? [one] : []));
 export const tankAir = (list: readonly InventorySlot[]) => tanksIn(list).reduce((sum, one) => sum + airIn(one) * one.quantity, 0);
 /** Warto ją dopełnić. */
 export const isLow = ({ wear = 0 }: Tank) => wear >= 1;

@@ -1,6 +1,6 @@
 import { tells } from "../game/mode";
 import { crateAround } from "../game/crates";
-import { airIn, nextTank } from "../game/air";
+import { airIn, nextTank, tanksOn } from "../game/air";
 import { waters } from "../game/data/liquids";
 import { pileName } from "./piles";
 import { captives } from "../game/data/captives";
@@ -66,6 +66,10 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsRoof: "Brakuje miejsca pod dachem: schronienia albo pokoju na parterze obok spichlerza.",
   needsStock: "W spichlerzu jest za mało jedzenia, żeby kogoś zaprosić.",
   oneGranary: "Spichlerz może stać tylko jeden.",
+  packInTheWay: "Na plecach masz plecak. Zdejmij go na lądzie albo na tratwie, zanim założysz butle.",
+  tanksOnBack: "Najpierw zdejmij butle. Plecak i butle nie zmieszczą się razem na plecach.",
+  tooMuchForTank: "Z butlami na plecach masz tylko kilka miejsc przy pasie. Zostaw resztę rzeczy w skrzyni.",
+  binFull: "Tam nie ma już wolnego miejsca.",
   cantSling: "Na plecach powiesisz tylko duże narzędzie albo broń.",
   wrongHand: "Światło i tarcza są do lewej ręki, a broń i narzędzia do prawej.",
   noTrust: "Za mało ci ufają, żeby handlować. Przynieś im dar.",
@@ -257,7 +261,7 @@ export function describe(event: GameEvent, told = true): string | null {
     case "buildingMoved": return `${buildings[event.buildingId].icon} Stoi w nowym miejscu: ${buildings[event.buildingId].name}`;
     case "buildingBuilt": return `${buildings[event.buildingId].icon} Gotowe: ${buildings[event.buildingId].name}`;
     case "storeBuilt": return `${stores[event.kind].icon} Gotowe: ${stores[event.kind].name}. Podejdź i dotknij „Otwórz”.`;
-    case "packOff": return `🎒 Na ziemi leży ${stores[event.kind].name.toLowerCase()}, razem z zawartością. Nie zniknie.`;
+    case "packOff": return event.forTanks ? `🎒 Butle zajmują plecy, więc ${stores[event.kind].name.toLowerCase()} z rzeczami zostaje ${event.deck ? "na pokładzie" : "na ziemi"}.` : event.deck ? `🎒 Na pokładzie leży ${stores[event.kind].name.toLowerCase()}, razem z zawartością.` : `🎒 Na ziemi leży ${stores[event.kind].name.toLowerCase()}, razem z zawartością. Nie zniknie.`;
     case "packOn": return `🎒 Na plecach: ${stores[event.kind].name.toLowerCase()}.${event.swapped ? " Poprzedni leży obok." : ""}`;
     case "buildingTaken": return `Rozebrane: ${buildings[event.buildingId].name}.${event.returned.length ? ` Wraca: ${event.returned.map(({ id, quantity }) => `${items[id].icon} ${quantity}`).join(" ")}` : ""}`;
     case "storeTaken": return `Rozebrane: ${stores[event.kind].name}.${event.returned.length ? ` Wraca: ${event.returned.map(({ id, quantity }) => `${items[id].icon} ${quantity}`).join(" ")}` : ""}`;
@@ -388,7 +392,7 @@ export function createHud(find: (id: string) => HTMLElement): Hud {
       const dive = state.dive ?? state.tunnel;
       find("breath").hidden = !dive;
       if (dive) {
-        const seconds = Math.ceil(airLeft(state)), lungs = dive.breath > 0 || canBreathe(state), spare = airLeft(state) - Math.max(0, dive.breath), tank = nextTank(state.inventory);
+        const seconds = Math.ceil(airLeft(state)), lungs = dive.breath > 0 || canBreathe(state), spare = airLeft(state) - Math.max(0, dive.breath), tank = nextTank(tanksOn(state));
         find("breath-text").textContent = !tells(state) ? (lungs ? `🫁${spare > 0 ? " + 🧯" : ""}` : spare > 0 ? "🧯" : "Brak powietrza!") : lungs ? `🫁 ${Math.ceil(Math.max(0, dive.breath))} s${spare > 0 ? ` + 🧯 ${Math.ceil(spare)} s` : ""}` : spare > 0 ? `🧯 ${seconds} s` : "Brak powietrza!";
         find("breath-bar").style.width = `${Math.round(100 * (lungs ? Math.max(0, dive.breath) / DIVE.lungs : (state.air || (tank ? airIn(tank) : 0)) / DIVE.tank))}%`;
         find("breath").classList.toggle("low", seconds <= DIVE.low);

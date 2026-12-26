@@ -490,3 +490,9 @@ body.menu > :not(#scene, #menu, #fade, #version, script) { display: none !import
 #stars[hidden] { display: none; }
 #stars b { display: block; font-family: var(--brush); font-size: 1.5rem; font-weight: 400; }
 #stars span { font-family: var(--hand); font-size: 1.1rem; line-height: 1.2; }
+/* Ubranie: postać rozłożona na okienka, od głowy po stopy. */
+.doll { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "face head back" "left body hands" "legs feet feet"; gap: 8px; margin: 6px 0 10px; }
+.doll .palm { min-height: 92px; padding: 6px 4px; }
+.doll .palm[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: -3px; }
+.doll .palm em { font-style: normal; font-size: 0.82rem; line-height: 1; opacity: 0.85; }
+.at-face { grid-area: face; } .at-head { grid-area: head; } .at-back { grid-area: back; } .at-left { grid-area: left; } .at-body { grid-area: body; } .at-hands { grid-area: hands; } .at-legs { grid-area: legs; } .at-feet { grid-area: feet; }

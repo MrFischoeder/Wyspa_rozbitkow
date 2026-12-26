@@ -109,7 +109,7 @@ function spoilFood(turn: TurnResult): void {
   age(turn.state.inventory, 0);
   // Skrzynia nie chłodzi. W piwniczce i w spichlerzu psuje się tylko część.
   for (const { kind, items: list } of turn.state.stores) age(list, 1, kind === "cellar" ? CELLAR : kind === "granary" ? GRANARY : undefined);
-  for (const boat of turn.state.boats) age(boat.cargo, 1);
+  for (const boat of turn.state.boats) for (const list of [boat.cargo, ...(boat.packs ?? []).map((pack) => pack.items)]) age(list, 1);
   for (const itemId of Object.keys(items) as ItemId[]) {
     const [carried, stored] = gone.get(itemId) ?? [0, 0];
     if (carried > 0) turn.events.push({ type: "foodSpoiled", itemId, quantity: carried });

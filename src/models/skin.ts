@@ -36,6 +36,8 @@ export interface Stance {
 export interface Skin {
   /** Rzeczy na tułowiu, głowie i stopach. Leżą we współrzędnych stojącej postaci. */
   chest: Group; head: Group; feet: readonly Group[];
+  /** Kończyny z miejscami początku i końca, do rękawic i spodni: oba przedramiona, uda i łydki, zawsze prawa strona przed lewą. */
+  limbs: readonly { holder: Group; from: V3; to: V3; wide: number }[];
   /** Trzymana rzecz w układzie, w którym chwyt to [0, -0.64, 0], trzonek to +z, a ostrze -y. */
   tool: Group;
   /** To samo dla lewej ręki: światło albo tarcza. */
@@ -83,6 +85,8 @@ export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: n
   // Rzeczy są modelowane na brodatego rozbitka. Na drobniejszej postaci są węższe, a buty stoją bliżej siebie.
   const holder = (to: Group, size: readonly [number, number, number], x = 0) => { const one = new Group(); one.scale.set(...size); one.position.set(x, 0, -0.04 * (1 - size[2])); to.add(one); return one; };
   const onChest = holder(chest, build.chest), onHead = holder(head, build.head), onFeet = feet.map((foot, i) => holder(foot, [1, 1, 1], (i ? -1 : 1) * build.foot));
+  const spotIn = (one: Bone): V3 => { const { x, y, z } = one.getWorldPosition(v1).divideScalar(build.size); return [x, y, z]; };
+  const limbs = [...sides.map((side) => ["ForeArm", "Hand", side]), ...sides.map((side) => ["UpLeg", "Leg", side]), ...sides.map((side) => ["Leg", "Foot", side])].map(([top, end, side]) => ({ holder: pinned(bone(`${side}${top}`)), from: spotIn(bone(`${side}${top}`)), to: spotIn(bone(`${side}${end}`)), wide: build.chest[0] }));
   if (isNewLook(look)) {
     const paint = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
     head.add(new Mesh(createHead(look), paint));
@@ -160,7 +164,7 @@ export function createSkin({ scene, animations }: GLTF, puppet: Puppet, scale: n
   group.add(root);
   group.add(tool, other);
   return {
-    chest: onChest, head: onHead, feet: onFeet, tool, other,
+    chest: onChest, head: onHead, feet: onFeet, limbs, tool, other,
     show(on) { root.visible = on; },
     drop() { group.remove(root, tool, other); },
     follow({ stride, crouched, afloat, swinging, move: ask, legs: paddling, still }, dt) {

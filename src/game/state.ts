@@ -13,7 +13,7 @@ import { insideKey } from "./data/sites";
 import { wreckKey } from "./data/wrecks";
 import type { Ailment, ArmourSlot, ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
-import type { StoreKind } from "./data/stores";
+import type { PackKind, StoreKind } from "./data/stores";
 import type { WeatherId } from "./data/weather";
 import type { PageId } from "./data/story";
 import { everyZone } from "./data/zones";
@@ -23,6 +23,7 @@ import type { TopKind } from "./raftPlan";
 import { firstStorm, type Roamer } from "./tides";
 import { rollWeather } from "./weather";
 
+export type Bin = "body" | "hand";
 export interface InventorySlot {
   id: ItemId;
   quantity: number;
@@ -32,6 +33,8 @@ export interface InventorySlot {
   old?: number;
   /** Osobne okienko, które gracz sam wydzielił, z numerem na tej liście. Nic się do niego nie dokłada. */
   apart?: number;
+  /** Osobne okienko włożone do kieszeni kurtki (`body`) albo do worka w lewej ręce (`hand`), patrz `bins.ts`. */
+  bin?: Bin;
   /** To duże narzędzie wisi na plecach. Takie miejsce jest jedno i nie zajmuje plecaka. */
   back?: true;
   /** Tę sztukę z kilku takich samych gracz ma w ręce. Liczy się tylko, dopóki rzecz jest trzymana. */
@@ -45,7 +48,7 @@ export interface Position {
   level?: 0 | 1 | 2 | 3;
 }
 
-/** Pancerz na sobie. Nie zajmuje miejsca w plecaku. */
+/** Ubranie, pancerz i sprzęt na sobie. Nie zajmują miejsca w plecaku. */
 export type Worn = Partial<Record<ArmourSlot, InventorySlot>>;
 
 /** Coś dla każdego z czterech poziomów domu, od parteru. */
@@ -188,6 +191,8 @@ export interface Raft extends Place {
   food: number;
   /** Ile segmentów masztu ciągnie na linie. Brak oznacza, że żadnego. */
   tow?: number;
+  /** Zdjęte plecaki, które leżą na pokładzie, dopóki gracz nosi butle. */
+  packs?: { kind: PackKind; items: InventorySlot[] }[];
   /** Zawartość skrzyń na pokładzie. Tonie razem z tratwą. */
   cargo: InventorySlot[];
 }

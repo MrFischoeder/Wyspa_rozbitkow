@@ -42,7 +42,7 @@ export function couple(first: Raft, second: Raft): Coupled | null {
     // Pierwsza tratwa nie rusza się z miejsca.
     const cell = first.plan.deck[0]!, was = deckCenter(first.plan, cell), now = deckCenter(plan, moveFirst(cell)), spot = fromPlan(first, { x: was.x - now.x, z: was.z - now.z });
     const { fuel: _, tow: _tow, ...rest } = first, fuel = first.fuel === undefined && second.fuel === undefined ? undefined : Math.min(SEA.tank, (first.fuel ?? 0) + (second.fuel ?? 0)), tow = (first.tow ?? 0) + (second.tow ?? 0);
-    const raft: Raft = { ...rest, ...spot, plan, built, hull: first.hull + second.hull, food: Math.min(VOYAGE.food, first.food + second.food), cargo: [...first.cargo, ...second.cargo], ...(fuel !== undefined && { fuel }), ...(tow && { tow }) };
+    const raft: Raft = { ...rest, ...spot, plan, built, hull: first.hull + second.hull, food: Math.min(VOYAGE.food, first.food + second.food), cargo: [...first.cargo, ...second.cargo], ...((first.packs || second.packs) && { packs: [...(first.packs ?? []), ...(second.packs ?? [])] }), ...(fuel !== undefined && { fuel }), ...(tow && { tow }) };
     return raftProblem(plan) ? null : { raft, lost: all.filter((id) => !ids.has(id)) };
   }
   return null;

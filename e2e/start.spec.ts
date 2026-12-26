@@ -1120,7 +1120,7 @@ test("skok do wody z łodzi, oddech i powrót", async ({ page }, info) => {
   await expect(page.locator("#fade")).not.toHaveClass("on");
   await expect(page.getByRole("heading", { name: "Żaglowiec „Syrena”" })).toBeVisible();
   await expect(page.locator("#action")).toContainText("Na tratwę");
-  for (const id of ["#bag-open", "#sleep", "#minimap"]) await expect(page.locator(id)).toBeHidden();
+  for (const id of ["#map-open", "#sleep", "#minimap"]) await expect(page.locator(id)).toBeHidden();
   await expect(page.locator("#debug")).toContainText("trójkątów", { timeout: 60_000 });
   const [triangles, calls] = (await page.locator("#debug").innerText()).match(/(\d+) trójkątów\n(\d+) draw/)!.slice(1).map(Number);
   expect(triangles).toBeLessThan(150_000);
@@ -1168,7 +1168,7 @@ test("skarb w kajucie wraku i butla, gdy kończy się oddech", async ({ page }, 
   const errors = collectErrors(page), chest = createSeabed(7, field, spots, ocean.items).pieceAt(0).items[0]!;
   await resume(page, {
     swimming: true, boats: [{ ...raft, ...spots[0]! }], position: { x: chest.x + 2, z: chest.z }, dive: { wreck: 0, y: chest.y + 1, breath: 6 },
-    inventory: [{ id: "airTank", quantity: 1 }, { id: "snorkel", quantity: 1 }, { id: "fins", quantity: 1 }],
+    worn: { back: { id: "airTank", quantity: 1 }, face: { id: "snorkel", quantity: 1 }, feet: { id: "fins", quantity: 1 } }, inventory: [],
   });
   await expect(page.locator("#action")).toContainText("Skrzynia ze skarbem");
   await page.screenshot({ path: `test-results/skarb-${info.project.name}.png` });
@@ -1335,8 +1335,7 @@ test("wpław też można zanurkować i wypłynąć kawałek dalej", async ({ pag
   await resume(page, { swimming: true, position: from, inventory: [{ id: "harpoon", quantity: 1 }] });
   await expect(page.locator("#notice")).toContainText(/Popatrz w dół i płyń.*Dno, ok\. \d+ m/);
   await expect(action).toBeHidden();
-  // Harpun z plecaka wyjmuje przycisk celowania, bo w wodzie plecaka nie da się otworzyć.
-  await expect(page.locator("#bag-open")).toBeHidden();
+  // Harpun z plecaka wyjmuje przycisk celowania.
   await page.locator("#aim").click();
   await expect(body).toHaveAttribute("data-hand", "harpoon");
   await page.screenshot({ path: `test-results/harpun-wplaw-${info.project.name}.png` });
@@ -2017,6 +2016,7 @@ test("menu: zapis, wczytanie i powrót do gry", async ({ page }, info) => {
   await page.getByRole("button", { name: "Menu: zapisz" }).click();
   await key("new").click();
   await key("new").click();
+  await key("mode-easy").click();
   await expect(page.locator("#date")).toContainText("Dzień 1", { timeout: 45_000 });
   await page.goto("./?debug&menu");
   await key("load").click({ timeout: 45_000 });
@@ -2622,19 +2622,19 @@ test("pancerz: założenie, mniejsze rany i zdjęcie", async ({ page }, info) =>
   const errors = collectErrors(page), bag = page.locator("#bag-open"), body = page.locator("#panel");
   await resume(page, { inventory: [{ id: "hideArmor", quantity: 1 }, { id: "helmet", quantity: 1 }] });
   await bag.click();
-  await expect(body).toContainText("Pancerz zrobisz z kory");
   for (const id of ["hideArmor", "helmet"]) {
     await page.locator(`[data-key=pick-${id}]`).click();
     await page.getByRole("button", { name: "Załóż", exact: true }).click();
     await expect(page.locator(`[data-key=pick-${id}]`)).toHaveCount(0);
   }
+  await page.locator("#tab-clothes").click();
   await expect(body).toContainText("Rany są mniejsze o 35%");
   const off = page.getByRole("button", { name: "Zdejmij", exact: true });
   await expect(off).toHaveCount(2);
   expect((await off.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await off.first().scrollIntoViewIfNeeded();
   await page.screenshot({ path: `test-results/pancerz-${info.project.name}.png` });
-  await off.first().click();
+  await page.locator("[data-key=off-body]").click();
   await expect(body).toContainText("Rany są mniejsze o 13%");
   expect(errors).toEqual([]);
 });
@@ -2777,6 +2777,43 @@ test("plan podziemi rysuje się w drodze, prowadzi do wyjścia i otwiera się z 
   await key("cave-back").click();
   await key("cave-0").click();
   await expect(plan).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("ubranie: kurtka z osobnymi kieszeniami, butla zamiast plecaka i worek w lewej ręce", async ({ page }, info) => {
+  const errors = collectErrors(page), body = page.locator("body"), tap = (key: string) => page.locator(`#panel [data-key="${key}"]`).click(), shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
+  await resume(page, { position: slipway, minute: 700, inventory: ["hidePack", "airTank", "sack", "pocketJacket", "headlamp", "hideGloves", "hidePants", "snorkel", "bandage"].map((id) => ({ id, quantity: 1 })) as GameState["inventory"] });
+  await page.locator("#bag-open").click();
+  await page.locator("#tab-clothes").click();
+  await expect(page.locator('#panel [data-key="spot-back"]')).toContainText("Plecak ze skóry");
+  await shot("ubranie");
+  for (const [spot, name] of [["body", "Kurtka z kieszeniami"], ["hands", "Rękawice"], ["legs", "Spodnie"], ["face", "Rurka"]] as const) {
+    await tap(`spot-${spot}`);
+    await page.locator("#panel").getByRole("button", { name: "Załóż" }).first().click();
+    await expect(page.locator(`#panel [data-key="spot-${spot}"]`)).toContainText(name);
+    await tap(`spot-${spot}`);
+  }
+  // Bandaż do kieszeni kurtki, osobnej od plecaka.
+  await page.locator("#tab-bag").click();
+  await tap("pick-bandage");
+  await page.locator("#panel").getByRole("button", { name: "Do kurtki" }).click();
+  await expect(page.locator("#panel")).toContainText("Kurtka z kieszeniami 1/6");
+  await shot("kieszenie");
+  // Butla na plecach: plecak zostaje na ziemi, a bandaż w kurtce.
+  await page.locator("#tab-clothes").click();
+  await tap("spot-back");
+  await page.locator("#panel").getByRole("button", { name: "Załóż" }).first().click();
+  await expect(page.locator("#log")).toContainText("Butle zajmują plecy");
+  await expect(page.locator('#panel [data-key="spot-back"]')).toContainText("Butla");
+  await tap("spot-back");
+  await tap("spot-left");
+  await page.locator("#panel").getByRole("button", { name: "Do ręki" }).click();
+  await expect(body).toHaveAttribute("data-offhand", "sack");
+  await shot("ubranie-nurek");
+  await page.locator("#tab-bag").click();
+  await expect(page.locator("#panel")).toContainText("Kurtka z kieszeniami 1/6");
+  await expect(page.locator("#panel")).toContainText("W lewej ręce: mały worek 0/4");
+  await shot("kieszenie-nurek");
   expect(errors).toEqual([]);
 });
 

@@ -50,8 +50,8 @@ export function wait(state: GameState, minutes: number, working = false): TurnRe
 
 /** Bierze rzecz do właściwej ręki: broń do prawej, a światło i tarczę do lewej. Null opróżnia podaną rękę. Pochodnia sama zapala się w ciemności. */
 export function hold(state: GameState, itemId: ItemId | null, side: Side = itemId ? sideOf(itemId) : "right", apart?: number, fromBack = false): TurnResult {
-  // W wodzie da się sięgnąć tylko po broń, która tam działa.
-  return takeTurn(state, { underwater: itemId !== null && shooters[itemId]?.water === true }, (turn) => {
+  // W wodzie da się sięgnąć tylko po broń, która tam działa, po latarkę i po worek.
+  return takeTurn(state, { underwater: itemId !== null && (shooters[itemId]?.water === true || items[itemId].handy === true || itemId === "flashlight") }, (turn) => {
     if (itemId && !holdable(itemId)) return "cantHold";
     if (itemId && state.carrying) return "handsFull";
     if (itemId && !canHold(state, itemId)) return "missingItem";
