@@ -24,7 +24,7 @@ sounds = {
     "punch": ("runda2/piesc-a", [(.02, .6), (.66, .6), (1.31, .6)], 1, 5), "bow": ("runda3/luk-a", [(.4, .7)], 1, 5),
     "splash": ("runda3/plusk-c", [(0, 2.5)], 1, 5), "chest": ("runda2/skrzynia-a", [(0, 1.5)], 1, 5), "treefall": ("runda3/drzewo-c", [(0, 4.5)], 1, 5), "rock": ("runda2/glaz-b", [(.01, 3)], 1, 5),
     "predator": ("runda1/drapieznik", [(.02, 1.65), (1.7, 1.9)], 1, 5), "snake": ("runda1/waz", [(.02, 1.8)], 1, 5), "boar": ("runda2/dzik-b", [(0, .88), (.9, .9)], 1, 5),
-    "hammer": ("suno/hammer", [(0, .5, .2)], 1, 5), "pickup": ("suno/pickup", [(0, 1.1, .15)], 1, 5), "eat": ("suno/eat", [(0, 1.8, .1)], 1, 5),
+    "hammer": ("suno/hammer", [(.06, .23, .06), (.3, .2, .08)], 1, 5), "pickup": ("suno/pickup", [(.09, .44, .08), (.53, .5, .12)], 1, 5), "eat": ("suno/eat", [(0, 1.8, .1)], 1, 5),
     "jaguar": ("suno/jaguar", [(0, 1.8, .2)], 1, 5), "warcry": ("suno/warcry", [(0, 2.55, .5), (4.2, 1.45, .4)], 1, 5),
     "stepSand": ("runda2/krok-piasek-b", STEPS, 1, 5), "stepGrass": ("runda2/krok-trawa-a", STEPS, 1, 5), "stepStone": ("runda2/krok-kamien-a", STEPS, 1, 5),
     "stepWood": ("runda2/krok-drewno-a", STEPS, 1, 5), "stepWater": ("runda3/krok-woda-c", STEPS, 1, 5),
