@@ -1526,7 +1526,11 @@ test("agawa: igła i trochę włókna nożem, a dużo włókna na skrobaku z kor
   await carries(page, "needle", 1, 20_000);
   await make("agaveFiber");
   await carries(page, "fiber", 2, 20_000);
-  await make("crankedFiber");
+  // Skrobak to stanowisko, więc jego receptura jest w jego oknie, a nie w księdze.
+  if (await panel.isVisible()) await page.locator("#panel-close").click();
+  await expect(page.locator("#action")).toContainText("Skrobak", { timeout: 20_000 });
+  await page.locator("#action").click();
+  await page.locator("[data-key=station-crankedFiber]").click();
   await page.waitForTimeout(700);
   await page.screenshot({ path: `test-results/skrobak-${info.project.name}.png` });
   await carries(page, "fiber", 11, 20_000);
@@ -2521,7 +2525,9 @@ test("wszystkie receptury zna się od początku, a krok milowy to już tylko cel
   const errors = collectErrors(page), panel = page.locator("#panel");
   await resume(page, { milestones: [], inventory: [{ id: "stick", quantity: 1 }, { id: "blade", quantity: 1 }, { id: "twine", quantity: 1 }] });
   await book(page);
-  for (const id of ["axe", "bow", "sledge"]) await expect(page.locator(`#panel [data-key="${id}"]`)).toHaveCount(1);
+  for (const id of ["axe", "bow"]) await expect(page.locator(`#panel [data-key="${id}"]`)).toHaveCount(1);
+  // Młot robi się w kuźni, więc w księdze jest tylko opis.
+  await expect(panel).toContainText("Młot kamieniarski");
   await expect(panel).not.toContainText("Nieodkryte");
   await expect(page.locator('#panel [data-key="group-steps"]')).toHaveCount(0);
   for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
