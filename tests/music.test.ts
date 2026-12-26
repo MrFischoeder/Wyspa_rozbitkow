@@ -17,14 +17,14 @@ it("utwór pasuje do tego, co się dzieje", () => {
   for (const [mood, song] of cases) expect(songOf({ ...calm, ...mood }), JSON.stringify(mood)).toBe(song);
 });
 
-it("każda walka losuje inny utwór niż poprzednia, a zagrać może każdy", () => {
-  for (const song of ["fight", "raid"] as const) {
+it("dzień, walka i najazd losują inny utwór niż poprzednio, a zagrać może każdy", () => {
+  for (const song of ["day", "fight", "raid"] as const) {
     const heard = new Set<string>();
     let last: string | undefined;
     for (let i = 0; i < 40; i++) { const next = nextTake(song, last, (i * 0.37) % 1); expect(next).not.toBe(last); heard.add(last = next); }
     expect([...heard].sort()).toEqual(filesOf(song).sort());
   }
-  expect(nextTake("day", "day", 0.99)).toBe("day");
+  expect(nextTake("night", "night", 0.99)).toBe("night");
 });
 
 describe("zmiany utworów", () => {

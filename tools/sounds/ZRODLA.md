@@ -8,6 +8,8 @@ Dziewięć utworów z `src/assets/music` powstało 26 grudnia 2026 w [Suno](http
 | --- | --- | --- |
 | `theme` | menu | e2b2c54d-2bf3-4a5d-b76d-2df62fe2e0cc |
 | `day` | dzień na lądzie | af219103-96a5-42ad-913b-d69ed7134895 |
+| `day-2` | dzień na lądzie, „Laguna” (losowo) | 83600838-fb45-4d1e-b257-7cbd9c169cfa |
+| `day-3` | dzień na lądzie, „Obóz” (losowo) | e2294649-6709-42dc-9d01-48b6ff43ad74 |
 | `night` | noc na lądzie | 1e52cc9b-db63-4f19-97bc-76f64427df39 |
 | `ruins` | podziemia | 11870f94-2390-4760-8ba6-d4b8943a6414 |
 | `sea` | na tratwie | a3184eac-00cf-4e15-8f9d-ced4a007b30a |

@@ -4,7 +4,7 @@ import type { WeatherId } from "../game/data/weather";
 export const songIds = ["theme", "day", "night", "ruins", "sea", "depths", "fight", "raid", "disaster", "rescue"] as const;
 export type SongId = (typeof songIds)[number];
 /** Ile jest wersji utworu, jeśli więcej niż jedna. Pliki to `fight.mp3`, `fight-2.mp3` i tak dalej. */
-const takes: Partial<Record<SongId, number>> = { fight: 3, raid: 2 };
+const takes: Partial<Record<SongId, number>> = { day: 3, fight: 3, raid: 2 };
 export const filesOf = (song: SongId): string[] => Array.from({ length: takes[song] ?? 1 }, (_, i) => (i ? `${song}-${i + 1}` : song));
 /** Losuje wersję utworu, ale nie tę, która grała ostatnio. */
 export function nextTake(song: SongId, last: string | undefined, random: number): string {
