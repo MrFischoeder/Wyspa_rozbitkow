@@ -1,8 +1,8 @@
-import { createConductor, fadeOf, restOf, type SongId } from "./songs";
+import { createConductor, fadeOf, isBattle, nextTake, restOf, type SongId } from "./songs";
 import { MUSIC, readVolume, writeVolume } from "./volume";
 
 const files = import.meta.glob<string>("../assets/music/*.mp3", { eager: true, query: "?url", import: "default" });
-const urlOf = (id: SongId) => files[`../assets/music/${id}.mp3`]!;
+const urlOf = (file: string) => files[`../assets/music/${file}.mp3`]!;
 /** Pusty plik dźwiękowy. iPhone pozwala grać tylko odtwarzaczom włączonym w czasie dotknięcia, więc oba dostają go przy pierwszym. */
 const HUSH = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
 
@@ -15,13 +15,19 @@ export interface Music {
 
 /** Muzyka gry. Utwór pobiera się dopiero, gdy ma zagrać, i gra w czasie pobierania. Przy głośności 0 nic się nie pobiera. */
 export function createMusic(): Music {
-  const conductor = createConductor(), /** Sekundy, na których przerwano utwór: po walce gra dalej od tego miejsca. */ left = new Map<SongId, number>();
+  const conductor = createConductor(), /** Sekundy, na których przerwano utwór: po walce gra dalej od tego miejsca. */ left = new Map<SongId, number>(), /** Która wersja utworu gra albo grała ostatnio. */ take = new Map<SongId, string>();
   let volume = readVolume(MUSIC), context: AudioContext | null = null, master: GainNode | null = null, wanted: SongId | null = null, song: SongId | null = null, deck = 0, rest = 0;
   let decks: { player: HTMLAudioElement; gain: GainNode; song: SongId | null; until: number }[] = [];
   const level = () => MUSIC.loud * volume ** 2, silent = () => volume === 0 || document.hidden || !context;
   const start = (id: SongId) => {
     const one = decks[deck]!, now = context!.currentTime;
-    if (one.song !== id) { one.song = id; one.player.src = urlOf(id); one.player.currentTime = left.get(id) ?? 0; }
+    if (one.song !== id) { 
+      one.song = id;
+      // Przerwany utwór gra dalej tą samą wersją, a każdy nowy dostaje inną.
+      if (!left.has(id) || !take.has(id)) take.set(id, nextTake(id, take.get(id), Math.random()));
+      one.player.src = urlOf(take.get(id)!);
+      one.player.currentTime = left.get(id) ?? 0;
+    }
     one.until = Infinity;
     one.gain.gain.cancelScheduledValues(now);
     one.gain.gain.setTargetAtTime(1, now, fadeOf(id) / 3);
@@ -29,7 +35,11 @@ export function createMusic(): Music {
   };
   const leave = (to: SongId | null) => {
     const one = decks[deck]!, now = context!.currentTime, fade = fadeOf(to);
-    if (one.song) { left.set(one.song, one.player.ended ? 0 : one.player.currentTime); one.until = now + fade * 1.7; one.gain.gain.cancelScheduledValues(now); one.gain.gain.setTargetAtTime(0, now, fade / 3); }
+    if (one.song) {
+      // Każda walka zaczyna się od nowa, inną wersją.
+      if (one.player.ended || isBattle(one.song)) left.delete(one.song); else left.set(one.song, one.player.currentTime);
+      one.until = now + fade * 1.7; one.gain.gain.cancelScheduledValues(now); one.gain.gain.setTargetAtTime(0, now, fade / 3);
+    }
   };
   const tend = (dt: number) => {
     const next = conductor.step(dt, wanted);

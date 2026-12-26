@@ -3312,7 +3312,8 @@ function start(): void {
     music.wish(songOf({
       place, menu: document.body.classList.contains("menu"), over: rescue || farewell || state.status === "won" ? "won" : state.status === "lost" ? "lost" : null,
       // Kraby i nietoperze to za mało na bitwę.
-      fight: !resting() && ((foe !== null && (voiceOf(foe.spawn.kind) !== null || isPerson(foe.spawn) || foe.spawn.kind === "skeleton")) || seaLife.threatened() || state.raid?.seen === true),
+      fight: !resting() && ((foe !== null && (voiceOf(foe.spawn.kind) !== null || isPerson(foe.spawn) || foe.spawn.kind === "skeleton")) || seaLife.threatened()),
+      raid: !resting() && state.raid?.seen === true,
       weather: state.weather, volcano: phase === "erupting" || phase === "warning", sailing: state.sailing !== null, dark: isNight(state),
     }));
   };

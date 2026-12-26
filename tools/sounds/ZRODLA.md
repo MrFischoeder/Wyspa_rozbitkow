@@ -12,7 +12,11 @@ Dziewięć utworów z `src/assets/music` powstało 26 grudnia 2026 w [Suno](http
 | `ruins` | podziemia | 11870f94-2390-4760-8ba6-d4b8943a6414 |
 | `sea` | na tratwie | a3184eac-00cf-4e15-8f9d-ced4a007b30a |
 | `depths` | pod wodą | 78f107a0-da3c-4940-a6a6-7585bd8e9f88 |
-| `fight` | walka, najazd, rekin | 8db8ebc5-a12f-4c23-b7be-5e851542f4f1 |
+| `fight` | walka, rekin | 8db8ebc5-a12f-4c23-b7be-5e851542f4f1 |
+| `fight-2` | walka, rekin (losowo) | 87ff638d-c9a0-4b9d-82d8-40b928749fde |
+| `fight-3` | walka, rekin (losowo) | ee522427-7009-416d-807b-a0f30650856c |
+| `raid` | najazd kanibali | d6efc138-ff4a-453b-b2ed-ab73b079f9d6 |
+| `raid-2` | najazd kanibali (losowo) | ad3be528-855d-4fe4-aaa0-7c2245e847f4 |
 | `disaster` | burza i wulkan | 7619aaf9-098a-4881-b8dc-b98618650d28 |
 | `rescue` | wygrana | 3470e452-c0dc-498c-b912-b30b6ec13e7f |
 

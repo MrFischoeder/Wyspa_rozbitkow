@@ -2,7 +2,9 @@
 import pathlib, subprocess, sys
 source, root = pathlib.Path(sys.argv[1]), pathlib.Path(__file__).resolve().parents[2]
 # nazwa w grze: (pobrany plik, sekundy ściszania na końcu). Burza urywa się nagle, więc gaśnie najdłużej.
-songs = dict(theme=("motyw", 1.5), day=("dzien", 1.5), night=("noc", 1.5), ruins=("ruiny", 1.5), sea=("morze", 1.5), depths=("podwoda", 1.5), fight=("walka", 1.5), disaster=("burza", 5), rescue=("ratunek", 1.5))
+songs = dict(theme=("motyw", 1.5), day=("dzien", 1.5), night=("noc", 1.5), ruins=("ruiny", 1.5), sea=("morze", 1.5), depths=("podwoda", 1.5), fight=("walka", 1.5), raid=("kanibale1", 1.5), disaster=("burza", 5), rescue=("ratunek", 1.5))
+# Dalsze wersje utworów do losowania.
+songs |= {"fight-2": ("zwierz1", 1.5), "fight-3": ("zwierz2", 1.5), "raid-2": ("kanibale2", 1.5)}
 out = root / "src/assets/music"
 out.mkdir(parents=True, exist_ok=True)
 jobs = []
