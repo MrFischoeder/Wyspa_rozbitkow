@@ -1,6 +1,6 @@
 import { airText, tanksIn } from "../game/air";
 import { packProblem } from "../game/packs";
-import { apartIn, countCommon, holdable, holdsHammer, packed, pileSize, wornPack } from "../game/effects";
+import { apartIn, countCommon, holdable, holdsCrowbar, packed, pileSize, wornPack } from "../game/effects";
 import { splittable } from "../game/storage";
 import { fits as fitsHand, inHand, isHeld, sideOf, type Side, slings } from "../game/hands";
 import { drawPalms, freeSides, gripLabel, handMark } from "./palms";
@@ -32,7 +32,7 @@ import { canoePlan, isCanoe, raftCost, raftPieces, hasEngine, homeNeeds, MAX_SPE
 import { burnsFor, fits, logs, type Log } from "../game/hearth";
 import { hoursOf } from "./hud";
 import { COOKING, cookProblem, dishOf, pantry, roastFire, roastOf, roastSeconds, toRoast } from "../game/cooking";
-import { isFound, isPack, stores } from "../game/data/stores";
+import { isPack, stores } from "../game/data/stores";
 import { towedTraits } from "../game/towing";
 import { boatNearby, missingRaftPieces, provisionsNeeded } from "../game/sailing";
 import type { GameState, InventorySlot, Store } from "../game/state";
@@ -413,7 +413,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       const here = near?.index === index, { hull, speed, turning } = towedTraits(raft), left = missingRaftPieces(raft).length, floats = seaworthy(raft), hurt = here && raft.hull < hull;
       const where = s.sailing === index ? "Właśnie nią płyniesz." : here ? "Stoi obok." : `Czeka: ${zoneAt(raft.zone).name}.`;
       const joins = here ? actions.joinProblem() : undefined;
-      const canoe = isCanoe(raft), side = here ? [...(!canoe ? [button("raft", "Przebuduj", actions.planRaft, problem)] : holdsHammer(s) ? [button("raze", "Rozbierz", actions.dismantleRaft, problem)] : []), ...(floats ? [button("embark", "Wypłyń", actions.embark)] : []), ...(raft.tow ? [button("untie", "Odwiąż", actions.untie)] : []), ...(joins !== undefined ? [button("couple", "Połącz tratwy", actions.joinRafts, joins)] : []), ...(hurt ? [button("repair", "Napraw", actions.repair, actions.repairProblem())] : [])] : [];
+      const canoe = isCanoe(raft), side = here ? [...(!canoe ? [button("raft", "Przebuduj", actions.planRaft, problem)] : holdsCrowbar(s) ? [button("raze", "Rozbierz", actions.dismantleRaft, problem)] : []), ...(floats ? [button("embark", "Wypłyń", actions.embark)] : []), ...(raft.tow ? [button("untie", "Odwiąż", actions.untie)] : []), ...(joins !== undefined ? [button("couple", "Połącz tratwy", actions.joinRafts, joins)] : []), ...(hurt ? [button("repair", "Napraw", actions.repair, actions.repairProblem())] : [])] : [];
       const made = row("🛶", `${canoe ? "Dłubanka" : "Tratwa"}${left ? ` ${raft.built.length}/${raft.built.length + left}` : ""}`, `${where} ${raft.built.length ? `Kadłub ${Math.ceil(raft.hull)}/${hull}.` : "Czeka na materiały."}${hasEngine(raft) ? ((raft.fuel ?? 0) > 0 ? ` Paliwo ${Math.ceil(((raft.fuel ?? 0) / SEA.tank) * 100)}%.` : " Bak jest pusty: weź kanister na pokład.") : ""}${raft.tow ? ` Ciągnie segmenty masztu: ${raft.tow}.` : ""}${here && left ? " Stań obok i buduj dużym przyciskiem." : ""}${joins !== undefined ? " Obok leży druga tratwa. Połączenie kosztuje 2 liny." : ""}`, [], side, !hurt ? "" : actions.repairProblem() ? "Do naprawy brakuje kłody." : "Naprawa zużywa 1 kłodę.");
       if (floats) made.querySelector(".about")!.append(make("div", "traits", trait("Wytrzymałość", hull, 400), trait("Szybkość", speed, MAX_SPEED), trait("Zwrotność", turning, 2)));
       body.append(made);
@@ -492,7 +492,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   /** Pojemnik obok: jego zawartość i przyciski. */
   const drawBox = (s: GameState, box: ReturnType<typeof containersNearby>[number], into?: ContainerRef) => {
     const { ref } = box, raft = ref.kind === "raft";
-    if (box.slots === 0) return body.append(make("h3", "", `${box.icon} ${box.name}`), make("p", "lead", "Śpij obok, pod dachem, a szybciej odzyskasz siły."), holdsHammer(s) ? make("div", "ends", careful("store-raze", "Rozbierz", "Na pewno?", () => actions.dismantleStore(ref.index))) : make("p", "note", "Żeby je rozebrać, weź do ręki młotek."));
+    if (box.slots === 0) return body.append(make("h3", "", `${box.icon} ${box.name}`), make("p", "lead", "Śpij obok, pod dachem, a szybciej odzyskasz siły."), holdsCrowbar(s) ? make("div", "ends", careful("store-raze", "Rozbierz", "Na pewno?", () => actions.dismantleStore(ref.index))) : make("p", "note", "Żeby je rozebrać, weź do ręki łom."));
     body.append(make("h3", "", `${box.icon} ${box.name} ${fullness(box).join("/")}`));
     if (tanksIn(box.items).length) body.append(make("p", "lead", `Powietrze w butlach: ${airText(box.items)}.`));
     body.append(box.items.length ? tiles("out", box.items, (id, quantity, wet, apart) => (into ? actions.moveBetween(ref, into, id, quantity, wet, apart) : actions.takeOut(ref, id, quantity, wet, apart)), Boolean(box.holds)) : make("p", "lead", box.holds ? "Pusto. Dotknij wody albo paliwa wyżej, żeby je tu przelać." : raft ? "Pusto. Gdy tratwa zatonie, ładunek przepadnie." : "Pusto. Rzeczy stąd zużyjesz też przy budowaniu i wytwarzaniu obok."));
@@ -502,7 +502,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     gulp.disabled = !box.items.some(({ id }) => id === "water" || id === "rawWater");
     const end = make("div", "ends", box.holds ? gulp : everything);
     if (!raft && ["granary", "woodshed"].includes(s.stores[ref.index]!.kind)) end.append(button("crew", "👥 Ludzie", () => show("crew")));
-    if (!raft && box.items.length === 0 && !isFound(s.stores[ref.index]!.kind) && !isPack(s.stores[ref.index]!.kind) && (holdsHammer(s) || s.stores[ref.index]!.kind === "bundle")) end.append(careful("store-raze", "Rozbierz", "Na pewno?", () => actions.dismantleStore(ref.index)));
+    if (!raft && box.items.length === 0 && !isPack(s.stores[ref.index]!.kind) && (holdsCrowbar(s) || s.stores[ref.index]!.kind === "bundle")) end.append(careful("store-raze", "Rozbierz", "Na pewno?", () => actions.dismantleStore(ref.index)));
     if (!raft && isPack(s.stores[ref.index]!.kind)) end.append(button("pack-on", wornPack(s) ? "🎒 Zamień z tym na plecach" : "🎒 Załóż na plecy", () => actions.packOn(ref.index)));
     body.append(end);
   };

@@ -1,7 +1,7 @@
 import type { NodeKind } from "./nodes";
 
 export type ItemId =
-  | "gourd" | "gourdFlask" | "waterskin" | "sealedSkin" | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "skewers" | "meat" | "roastMeat" | "cannedFood" | "medkit" | "aloe" | "guaco" | "redBerries" | "darkBerries" | "mint" | "plantain" | "bolete" | "amanita" | "herbBandage" | "mintTea" | "toadDrops" | "strongBrew" | "nightSalve" | "elixir" | "bandage" | "poultice" | "salve" | "antidote" | "pills" | "balm"
+  | "crowbar" | "gourd" | "gourdFlask" | "waterskin" | "sealedSkin" | "coconut" | "fish" | "berries" | "water" | "cookedFish" | "skewers" | "meat" | "roastMeat" | "cannedFood" | "medkit" | "aloe" | "guaco" | "redBerries" | "darkBerries" | "mint" | "plantain" | "bolete" | "amanita" | "herbBandage" | "mintTea" | "toadDrops" | "strongBrew" | "nightSalve" | "elixir" | "bandage" | "poultice" | "salve" | "antidote" | "pills" | "balm"
   | "banana" | "mango" | "pineapple" | "rawWater" | "driedFruit" | "smokedFish" | "smokedMeat" | "cornBread" | "roast" | "fruitSalad" | "stew" | "compote" | "bakedPotato" | "roastedCorn" | "soup"
   | "crude" | "trunk" | "sledge" | "wood" | "stick" | "branch" | "plank" | "fiber" | "twine" | "vine" | "weave" | "blade" | "obsidianBlade" | "bamboo" | "reed" | "bark" | "resin" | "latex" | "rawRubber" | "rubber" | "clay" | "brick" | "canvas" | "charcoal" | "compost" | "sweetPotato" | "corn" | "scrap" | "metal" | "nails" | "sheet" | "brokenEngine" | "fuel" | "salt" | "jar" | "saltedFish" | "saltedMeat" | "jam" | "pickles" | "fishSoup" | "hunterStew" | "pottedMeal" | "mush" | "burntMeal" | "wire" | "cable" | "electronics" | "brokenPanel" | "brokenRadio" | "stone" | "rope" | "leaf" | "shell" | "tar" | "obsidian" | "hardwood" | "sailcloth" | "gold" | "pearl" | "engine"
   | "axe" | "hammer" | "woodShield" | "fishingRod" | "castNet" | "knife" | "torch" | "lighter" | "matches" | "fireSteel" | "tinder" | "shellBlade" | "sharpStick" | "shavings" | "spear" | "stickSpear" | "bambooSpear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
@@ -247,6 +247,7 @@ export const items: Record<ItemId, Item> = {
   waterFilter: { name: "Filtr wody", icon: "🧪", category: "tool", stack: 1, purpose: "Woda nabierana do naczyń jest od razu czysta.", wear: { craft: 5 } },
   saw: { name: "Piła", icon: "🪚", category: "tool", stack: 1, hold: 0.95, strike: 11, purpose: "W warsztacie robi z kłody 3 deski zamiast 2.", wear: { craft: 3 } },
   pliers: { name: "Szczypce", icon: "🗜️", category: "tool", stack: 1, purpose: "Do obróbki złomu i metalu.", wear: { craft: 3 } },
+  crowbar: { name: "Łom", icon: "🪝", category: "tool", stack: 1, hold: 0.7, strike: 20, swing: 0.95, lunge: 0.1, purpose: "Trzymany w ręce rozbiera rzeczy na części: skrzynie, meble, budowle, domy i łodzie. Wraca połowa materiałów.", wear: { hit: 2, craft: 3 } },
   wrench: { name: "Klucz", icon: "🔧", category: "tool", stack: 1, purpose: "Odkręcisz nim blachę z wraków.", wear: { gather: 5, craft: 4 } },
   battery: { name: "Bateria", icon: "🔋", category: "material", stack: 6, purpose: "Do latarki. Wymienia się sama, gdy poprzednia się wyczerpie." },
 };

@@ -7,7 +7,7 @@ import { CLOCK, PLACING, RUN, TIRED_SPEED, WORK } from "../game/data/balance";
 import { gatherNodes, treeKinds } from "../game/data/nodes";
 import type { LookId } from "../game/data/looks";
 import { buildings, recipes } from "../game/data/recipes";
-import { foldUp, foldWork, setUp } from "../game/moving";
+import { breakDown, canBreak, foldUp, foldWork, setUp } from "../game/moving";
 import { sideOf } from "../game/hands";
 import { crackShell, feedHearth, fireSource, KINDLE, lightHearth } from "../game/fire";
 import { cook, cookProblem, COOKING, lightStove, rawOf, roastFire, roastLook, roastOf, roastSeconds, stoveOn, verdict, type Stove } from "../game/cooking";
@@ -180,6 +180,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         const radius = footprints[thing.id] ?? 1;
         // Ktoś inny mógł ją w tym czasie przestawić, więc przed końcem pracy trzeba poznać tę samą rzecz.
         const same = () => { const index = common().buildings.findIndex((o) => o.id === thing.id && o.x === thing.x && o.z === thing.z); return index < 0 ? Infinity : index; };
+        if (wish.t === "fold" && canBreak(now(), thing.id)) return Math.hypot(thing.x - here().x, thing.z - here().z) < radius + REACH_SLACK + 2 ? begin(one, `Rozbierasz: ${buildings[thing.id].name}`, foldWork(thing.id), "crowbar", thing, () => breakDown(now(), same())) : undefined;
         if (wish.t === "fold") return Math.hypot(thing.x - here().x, thing.z - here().z) < radius + REACH_SLACK + 2 ? begin(one, `Składasz: ${buildings[thing.id].name}`, foldWork(thing.id), "hammer", thing, () => foldUp(now(), same())) : undefined;
         const { x, z, turn } = wish;
         if (!free({ x, z }, radius, wish.index)) return void one.send?.({ t: "cramped" });

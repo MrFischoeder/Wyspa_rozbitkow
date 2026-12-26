@@ -215,11 +215,12 @@ describe("znalezione skrzynie", () => {
       expect(putAway(game({ ...state, inventory: [slot("stick", 3)] }), first, "stick", 3).state.stores[0]!.items).toEqual([...left!.items, slot("stick", 3)]);
     }
   });
-  it("także przy pełnym plecaku skrzynia się otwiera, a pustej skrzyni nie da się rozebrać", () => {
+  it("także przy pełnym plecaku skrzynia się otwiera, a pusta stara skrzynia rozbiera się na deski", () => {
     const full = game({ inventory: kinds(9) }), opened = gather({ ...full, inventory: [...full.inventory, slot("engine", 1)] }, { id: 5, kind: "toolbox", at });
     expect(opened.state.stores[0]!.items.length).toBeGreaterThan(0);
     expect(eventsOf(opened, "boxOpened")).toHaveLength(1);
-    expect(rejection(dismantleStore(game({ stores: [box([], { kind: "oldChest" })] }), 0))).toBe("farFromStore");
+    const broken = dismantleStore(game({ inventory: [], stores: [box([], { kind: "oldChest" })] }), 0).state;
+    expect([broken.stores.length, countItem(broken, "plank")]).toEqual([0, 2]);
   });
   it("w podziemiach łup trafia do plecaka jak dawniej", () => {
     expect(gather(game({ site: 1, offhand: "torch", light: 60, inventory: [slot("torch", 1)] }), { id: 5, kind: "crate", at }).state.stores).toEqual([]);

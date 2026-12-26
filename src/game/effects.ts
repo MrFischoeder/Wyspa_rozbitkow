@@ -131,6 +131,7 @@ export type GameEvent =
   /** Plecak zdjęty razem z zawartością albo założony, czasem w zamian za poprzedni. */
   | { type: "packOff"; kind: StoreKind }
   | { type: "packOn"; kind: StoreKind; swapped: boolean }
+  | { type: "buildingTaken"; buildingId: BuildingId; returned: { id: ItemId; quantity: number }[] }
   | { type: "storeTaken"; kind: StoreKind; returned: { id: ItemId; quantity: number }[] }
   | { type: "itemsMoved"; into: "store" | "bag"; moved: { id: ItemId; quantity: number }[] }
   | { type: "housePlanned" }
@@ -212,6 +213,8 @@ export const isHearth = (id: BuildingId): boolean => id === "campfire" || (bette
 /** Ognisko, trójnóg albo kuchnia, w których naprawdę się pali. */
 export const burns = ({ id, cold }: { id: BuildingId; cold?: true }): boolean => isHearth(id) && !cold;
 /** Młotek w ręce: tylko z nim coś się składa albo rozbiera. */
+/** Rozbiera tylko łom trzymany w ręce. */
+export const holdsCrowbar = ({ hand }: Pick<GameState, "hand">): boolean => hand === "crowbar";
 export const holdsHammer = ({ hand }: Pick<GameState, "hand">): boolean => hand === "hammer";
 /** Jednorazowe zastępstwa: ostrze z muszli za nóż i zestaw do szycia za igłę. */
 export const makeshift: Partial<Record<ItemId, ItemId>> = { knife: "shellBlade", needle: "sewingKit" };

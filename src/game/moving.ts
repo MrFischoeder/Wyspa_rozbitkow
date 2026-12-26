@@ -1,7 +1,8 @@
 import type { BuildingId } from "./data/recipes";
 import { recipes } from "./data/recipes";
 import { isTribal } from "./data/tribe";
-import { burns, holdsHammer } from "./effects";
+import type { ItemId } from "./data/items";
+import { burns, holdsCrowbar, holdsHammer, stow, useTool } from "./effects";
 import type { Building, GameState, Place } from "./state";
 import { takeTurn, type TurnResult } from "./turn";
 
@@ -26,6 +27,25 @@ const refusal = (state: GameState, index: number) => {
 export function foldUp(state: GameState, index: number): TurnResult {
   const thing = one(state, index);
   return takeTurn(state, { work: thing ? foldWork(thing.id) : 0, effort: "light" }, (turn) => refusal(state, index) ?? (canFoldNow(state, thing!.id) ? null : "missingTools" as const) ?? void turn.events.push({ type: "buildingFolded", buildingId: thing!.id }));
+}
+/** Tego nie rozbiera łom: dziury w ziemi zostają, a maszt trzymają trzy stalowe segmenty. */
+const whole: ReadonlySet<BuildingId> = new Set(["waterHole", "dugWell", "pit", "tower"]);
+export const canBreak = (state: Pick<GameState, "hand">, id: BuildingId) => !whole.has(id) && holdsCrowbar(state);
+/** Rozbiera budowlę na części. Wraca połowa materiałów, a gdy nie ma na nie miejsca, przepada. */
+export function breakDown(state: GameState, index: number): TurnResult {
+  const thing = one(state, index);
+  return takeTurn(state, { work: thing ? foldWork(thing.id) : 0 }, (turn) => {
+    if (!thing) return "notHere";
+    if (state.sailing !== null) return "atSea";
+    if (state.site !== null) return "insideSite";
+    if (burns(thing)) return "stillBurning";
+    if (!canBreak(state, thing.id)) return "missingTools";
+    if (thing.hides?.count || thing.trap?.prey) return "storeNotEmpty";
+    turn.state.buildings.splice(index, 1);
+    const returned = (Object.entries(recipes[thing.id].requirements) as [ItemId, number][]).map(([id, count]) => ({ id, quantity: stow(turn, id, Math.floor(count / 2)) })).filter(({ quantity }) => quantity > 0);
+    useTool(turn, "crowbar", 3);
+    turn.events.push({ type: "buildingTaken", buildingId: thing.id, returned });
+  });
 }
 /** Rozstawia złożoną rzecz w nowym miejscu razem z tym, co w niej było: wodą, skórami albo przynętą. */
 export function setUp(state: GameState, index: number, spot: Omit<Place, "zone">): TurnResult {

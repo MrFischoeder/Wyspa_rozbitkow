@@ -37,6 +37,10 @@ export const stores: Record<StoreKind, { name: string; icon: string; slots: numb
   /** Stalowa kratownica z wraku. Nie da się jej nosić, tylko pchać i holować. */
   girder: { name: "Segment masztu", icon: "🏗️", slots: 0, size: 0.8 },
 };
+/** Co zostaje ze znalezionej skrzyni po rozebraniu łomem. */
+export const boxParts: Record<FoundBox, Partial<Record<ItemId, number>>> = {
+  oldChest: { plank: 2 }, shipBox: { plank: 2, nails: 2 }, crate: { plank: 1, nails: 2 }, strongbox: { plank: 2, metal: 1 }, suitcase: { canvas: 1 }, toolbox: { scrap: 1 }, firstAidBox: { scrap: 1 },
+};
 export const isFound = (kind: StoreKind): kind is FoundBox => ["oldChest", "suitcase", "shipBox", "crate", "strongbox", "toolbox", "firstAidBox"].includes(kind);
 const packKinds: readonly string[] = ["sack", "palmBasket", "backpack", "bigSack", "hidePack"];
 export const isPack = (kind: StoreKind | ItemId): kind is PackKind => packKinds.includes(kind);

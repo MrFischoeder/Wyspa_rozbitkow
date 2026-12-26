@@ -3261,6 +3261,21 @@ test("łopata w ręce: dołek na wodę, pogłębianie i picie", async ({ page },
   expect(errors).toEqual([]);
 });
 
+test("łom rozbiera budowlę, na którą patrzy gracz", async ({ page }, info) => {
+  const errors = collectErrors(page), land = createLand(7), walker = createWalker(land, scatterField(land, 1)), { x: cx, z: cz } = zoneCenter(1);
+  const spot = Array.from({ length: 1600 }, (_, i) => ({ x: cx + (i % 40) * 5 - 100, z: cz + Math.floor(i / 40) * 5 - 100 })).find((p) => land.shoreAt(p.x, p.z) > 45 && walker.arrival(p).x === p.x && walker.arrival(p).z === p.z && !walker.nearest(p))!;
+  await resume(page, { zone: 1, position: spot, minute: 660, weather: "sunny", hand: "crowbar", inventory: [{ id: "crowbar", quantity: 1 }], buildings: [{ id: "workshop", zone: 1, x: spot.x, z: spot.z - 2.4, turn: 0 }] });
+  await expect(page.locator("#fold")).toContainText("Rozbierz: warsztat");
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `test-results/lom-${info.project.name}.png` });
+  await page.locator("#fold").click();
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `test-results/lom-praca-${info.project.name}.png` });
+  await expect(page.locator("#log")).toContainText("Rozebrane: Warsztat", { timeout: 20_000 });
+  await expect(page.locator("#fold")).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test("stojak na skóry składa się, przenosi cieniem i rozstawia w nowym miejscu", async ({ page }, info) => {
   const errors = collectErrors(page), action = page.locator("#action"), land = createLand(7), walker = createWalker(land, scatterField(land, 1)), { x: cx, z: cz } = zoneCenter(1);
   const spot = Array.from({ length: 1600 }, (_, i) => ({ x: cx + (i % 40) * 5 - 100, z: cz + Math.floor(i / 40) * 5 - 100 })).find((p) => land.shoreAt(p.x, p.z) > 45 && walker.arrival(p).x === p.x && !walker.nearest(p) && [0, 1, 2, 3].every((i) => walker.spotProblem({ x: p.x + Math.sin(i * 1.57) * 2.3, z: p.z + Math.cos(i * 1.57) * 2.3 }, 0.9) === null))!;

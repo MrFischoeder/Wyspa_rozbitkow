@@ -74,7 +74,7 @@ export function along(track: Track, time: number): Pose {
 
 type Kind = "rod" | "net" | "small" | "axe" | "club" | "sledge" | "spear" | "bow" | "gun" | "torch" | "flashlight" | "shield";
 const kinds: Record<string, Kind> = {
-  axe: "axe", knife: "small", stone: "small", stick: "small", sharpStick: "small", shellBlade: "small", shell: "small", hammer: "small", saw: "small", pickaxe: "axe", shovel: "axe", obsidianClub: "club", sledge: "sledge", spear: "spear", stickSpear: "spear", bambooSpear: "spear", harpoon: "spear",
+  axe: "axe", knife: "small", stone: "small", stick: "small", sharpStick: "small", shellBlade: "small", shell: "small", hammer: "small", crowbar: "club", saw: "small", pickaxe: "axe", shovel: "axe", obsidianClub: "club", sledge: "sledge", spear: "spear", stickSpear: "spear", bambooSpear: "spear", harpoon: "spear",
   fishingRod: "rod", castNet: "net",
   bow: "bow", crossbow: "gun", speargun: "gun", torch: "torch", flashlight: "flashlight", woodShield: "shield",
 };
@@ -361,7 +361,7 @@ const drilling: Track = Array.from({ length: 5 }, (_, i) => {
 });
 /** Praca narzędziem i to, ile sekund trwa jeden ruch: rąbanie drzewa, łupanie na pieńku, przybijanie, piłowanie, kilof, młot i łopata. */
 const jobs = {
-  axe: { track: felling, seconds: 0.95 }, split: { track: overhead(1.02, 0.12, 0.14, 0.16), seconds: 1.25 }, hammer: { track: hammering, seconds: 0.62 }, saw: { track: sawing, seconds: 0.85 },
+  axe: { track: felling, seconds: 0.95 }, split: { track: overhead(1.02, 0.12, 0.14, 0.16), seconds: 1.25 }, hammer: { track: hammering, seconds: 0.62 }, crowbar: { track: overhead(0.7, 0.3, 0.16, 0.06), seconds: 0.95 }, saw: { track: sawing, seconds: 0.85 },
   pickaxe: { track: overhead(0.92, 0.5, 0.2, 0.06), seconds: 1.1 }, sledge: { track: overhead(0.95, 0.4, 0.2, 0.14), seconds: 1.25 }, shovel: { track: digging, seconds: 1.7 }, haul: { track: roping, seconds: 1.3 }, crank: { track: cranking, seconds: 1.1 }, drill: { track: drilling, seconds: 0.4 },
 };
 export type Job = keyof typeof jobs;

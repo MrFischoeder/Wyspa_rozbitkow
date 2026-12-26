@@ -10,7 +10,7 @@ const keys = { right: "hand", left: "offhand" } as const;
 export const fits = (id: ItemId, side: Side) => side === "left" ? items[id].hold === "light" || items[id].block !== undefined || eitherHand(id) : items[id].hold !== "light" && items[id].block === undefined;
 export const eitherHand = (id: ItemId) => items[id].category !== "tool" || items[id].hold === undefined;
 /** Duże narzędzia i broń, które da się przewiesić przez plecy, bez sznurka. Drobiazgi i jedzenie zostają w plecaku. */
-const long = new Set<ItemId>(["axe", "sledge", "pickaxe", "shovel", "saw", "stickSpear", "bambooSpear", "spear", "harpoon", "bow", "crossbow", "speargun", "obsidianClub", "fishingRod", "woodShield"]);
+const long = new Set<ItemId>(["axe", "crowbar", "sledge", "pickaxe", "shovel", "saw", "stickSpear", "bambooSpear", "spear", "harpoon", "bow", "crossbow", "speargun", "obsidianClub", "fishingRod", "woodShield"]);
 export const slings = (id: ItemId) => long.has(id);
 /** Ręka, do której rzecz trafia, gdy gracz sam jej nie wskaże. */
 export const sideOf = (id: ItemId): Side => (fits(id, "right") ? "right" : "left");

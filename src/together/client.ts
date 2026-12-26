@@ -13,12 +13,12 @@ import { fits, fuelIn, logs } from "../game/hearth";
 import { laidNear } from "../game/shooting";
 import type { Building, GameState, Place, Position } from "../game/state";
 import { buildings, recipes, type BuildingId } from "../game/data/recipes";
-import { canFoldNow } from "../game/moving";
+import { canBreak, canFoldNow } from "../game/moving";
 import { countItem, countOwned } from "../game/turn";
 import { COOKING, cookProblem, roastFire, roastLook, toRoast, verdict, type Stove } from "../game/cooking";
 import { HEARTH } from "../game/data/balance";
 import type { ItemId } from "../game/data/items";
-import { burns, isHearth, slungOf } from "../game/effects";
+import { burns, holdsCrowbar, isHearth, slungOf } from "../game/effects";
 import { createStoveBar } from "../ui/stove";
 import { carve } from "../ui/carving";
 import { createCompass } from "../ui/compass";
@@ -223,8 +223,8 @@ function play(first: ToPhone & { t: "room" }): void {
   element("place-turn").addEventListener("click", () => { if (placing) placing.quarter++; });
   element("place-cancel").addEventListener("click", stopPlacing);
   /** Budowla przy graczu, którą da się złożyć. */
-  const foldable = () => state.carrying ? -1 : state.buildings.findIndex((one) => canFoldNow(state, one.id) && !burns(one) && Math.hypot(one.x - player.x, one.z - player.z) < (footprints[one.id] ?? 1) + 1.8);
-  element("fold").addEventListener("click", () => { const index = foldable(); element("fold").blur(); if (index < 0 || job || placing) return; folding = state.buildings[index]!; ask({ t: "fold", index }); });
+  const foldable = () => state.carrying ? -1 : state.buildings.findIndex((one) => (canFoldNow(state, one.id) || canBreak(state, one.id)) && !burns(one) && Math.hypot(one.x - player.x, one.z - player.z) < (footprints[one.id] ?? 1) + 1.8);
+  element("fold").addEventListener("click", () => { const index = foldable(); element("fold").blur(); if (index < 0 || job || placing) return; if (!holdsCrowbar(state)) folding = state.buildings[index]!; ask({ t: "fold", index }); });
 
   const showFinds = () => {
     const all = [...isle.settled.values()];
@@ -375,7 +375,7 @@ function play(first: ToPhone & { t: "room" }): void {
     // Rzecz, którą złoży przycisk, świeci, a jej nazwa jest na przycisku.
     const apart = element("fold").hidden ? null : state.buildings[foldable()] ?? null;
     view.setFolding(target && isAttached(target.kind) ? null : apart);
-    if (apart) { const text = `📦 Złóż: ${buildings[apart.id].name.toLowerCase()}`; if (element("fold").textContent !== text) element("fold").textContent = text; }
+    if (apart) { const text = `${holdsCrowbar(state) ? "🪝 Rozbierz" : "📦 Złóż"}: ${buildings[apart.id].name.toLowerCase()}`; if (element("fold").textContent !== text) element("fold").textContent = text; }
     const mate = mates[0], away = mate ? Math.hypot(mate.x - player.x, mate.z - player.z) : 0;
     hud.setNotice(document.body.dataset.link === "off" ? "📡 Brak połączenia. Łączę ponownie…" : !mate ? (now < codeUntil ? `Kod wyspy: ${first.code}. Zaproszenie jest w plecaku, w zakładce Wyspa.` : "") : mate.away ? `💤 ${looks[mate.look].name}: brak połączenia` : away > 25 ? `${looks[mate.look].name}: ${Math.round(away)} m ${sides[(Math.round(Math.atan2(mate.z - player.z, mate.x - player.x) / (Math.PI / 4)) + 8) % 8]}` : "");
     view.render(now / 1000, dt, player, Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)));

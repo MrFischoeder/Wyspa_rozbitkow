@@ -126,7 +126,7 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   wildPotato: { name: "Dziki batat", action: "Wykop", work: 20, effort: "hard", gives: ["sweetPotato"], min: 2, max: 3, needs: "shovel" },
   wildCorn: { name: "Dzika kukurydza", action: "Zerwij", work: 12, effort: "light", gives: ["corn"], min: 1, max: 2 },
   // Przy każdym wraku na lądzie. Nie odrastają.
-  toolbox: { name: "Skrzynka z narzędziami", action: "Otwórz", work: 10, effort: "light", gives: ["saw", "pliers", "wrench"], all: true, min: 1, max: 1, box: "toolbox" },
+  toolbox: { name: "Skrzynka z narzędziami", action: "Otwórz", work: 10, effort: "light", gives: ["saw", "pliers", "wrench", "crowbar"], all: true, min: 1, max: 1, box: "toolbox" },
   scrapPile: { name: "Złom", action: "Zbierz", work: 15, effort: "light", gives: ["scrap"], min: 3, max: 4 },
   // Części wraku: wiszą na nim, a po zdjęciu znikają z modelu.
   tornPlate: { name: "Naderwana blacha", action: "Oderwij", work: 15, effort: "light", gives: ["scrap"], min: 3, max: 4 },

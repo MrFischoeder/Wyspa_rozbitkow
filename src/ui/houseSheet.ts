@@ -17,7 +17,7 @@ export interface HouseActions {
   confirm(plan: HousePlan, house: House | null): void;
   demolish(): void;
   /** Czy gracz trzyma młotek. Bez niego nie ma przycisku rozbierania. */
-  hammer(): boolean;
+  crowbar(): boolean;
 }
 
 /** Plan domu. Zwraca funkcję, która otwiera nowy plan albo przebudowę stojącego domu. */
@@ -86,7 +86,7 @@ export function houseSheets(actions: HouseActions): (standing: House | null) => 
         return { ...costOf(pieces, material), note: houseMaterials[material].about, left: pieces.length, problem: problem && problems[problem] };
       },
       go: { label: house ? "Zapisz zmiany" : "Wybierz miejsce", run: () => actions.confirm(plan, house) },
-      ...(house && actions.hammer() && { raze: { label: "Rozbierz dom", run: () => actions.demolish() } }),
+      ...(house && actions.crowbar() && { raze: { label: "Rozbierz dom", run: () => actions.demolish() } }),
     };
   };
 }

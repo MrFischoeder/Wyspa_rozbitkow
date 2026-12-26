@@ -375,6 +375,8 @@ body.fencing :is(#sleep, #bag-open, #map-open, #action, #stick, #own-eyes, #snea
 /* Celowanie: krąg zwęża się razem z naciągiem, a na celu robi się czerwony. */
 #aim, #kindle { position: fixed; right: calc(env(safe-area-inset-right) + 144px); bottom: calc(var(--bottom) + 46px); min-height: 50px; padding: 0 16px; }
 #haul, #fold, #lift, #stroll, #split { position: fixed; right: calc(env(safe-area-inset-right) + 144px); bottom: calc(var(--bottom) + 104px); min-height: 50px; padding: 0 16px; }
+/* Nazwa rzeczy bywa długa, więc ten przycisk stoi nad joystickiem. */
+#fold { bottom: calc(var(--bottom) + 166px); }
 #aim[aria-pressed="true"] { background-image: var(--dark); color: #ffc850; }
 #sight { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
 #sight::before { content: ""; position: absolute; left: -2.5px; top: -2.5px; width: 5px; height: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.65); }

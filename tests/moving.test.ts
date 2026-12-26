@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { recipes, type BuildingId } from "../src/game/data/recipes";
-import { canFold, foldUp, foldWork, setUp } from "../src/game/moving";
+import { breakDown, canFold, foldUp, foldWork, setUp } from "../src/game/moving";
 import type { Building } from "../src/game/state";
 import { eventsOf, game, rejection } from "./helpers";
 import { createWalker } from "../src/world/walker";
@@ -38,6 +38,28 @@ it("wszystko składa się tylko z młotkiem w ręce", () => {
     expect(fold(id, "hammer")).toBeUndefined();
     for (const hand of [null, "axe"] as const) expect(fold(id, hand)).toBe("missingTools");
   }
+});
+
+describe("łom", () => {
+  const near = (id: BuildingId, more: Partial<Building> = {}) => ({ id, zone: 0, x: 2, z: 0, turn: 0, ...more }) as Building;
+  const at = (thing: Building, hand: "crowbar" | "hammer" | null = "crowbar") => game({ buildings: [thing], inventory: [{ id: "hammer", quantity: 1 }, { id: "crowbar", quantity: 1 }], hand });
+  it("rozbiera budowlę i oddaje połowę materiałów", () => {
+    const done = breakDown(at(near("workshop")), 0);
+    expect(done.state.buildings).toEqual([]);
+    const taken = eventsOf(done, "buildingTaken")[0]!;
+    for (const { id, quantity } of taken.returned) { expect(quantity).toBe(Math.floor(recipes.workshop.requirements[id]! / 2)); expect(done.state.inventory.find((one) => one.id === id)?.quantity).toBe(quantity); }
+    expect(taken.returned.length).toBeGreaterThan(0);
+    expect(done.state.inventory.find(({ id }) => id === "crowbar")!.wear).toBeGreaterThan(0);
+  });
+  it("bez łomu w ręce nie rozbierze nic, a młotek tylko składa", () => {
+    for (const hand of ["hammer", null] as const) expect(rejection(breakDown(at(near("workshop"), hand), 0))).toBe("missingTools");
+    expect(rejection(foldUp(at(near("workshop")), 0))).toBe("missingTools");
+  });
+  it("nie rusza ognia, który się pali, pełnego stojaka, dołów ani masztu", () => {
+    expect(rejection(breakDown(at(near("campfire")), 0))).toBe("stillBurning");
+    expect(rejection(breakDown(at(near("rack", { hides: { count: 1, dried: 0 } })), 0))).toBe("storeNotEmpty");
+    for (const id of ["waterHole", "dugWell", "pit", "tower"] as BuildingId[]) expect(rejection(breakDown(at(near(id)), 0))).toBe("missingTools");
+  });
 });
 
 it("cień mówi, dlaczego budowla nie stanie, a wolne miejsce jest wolne także dla dawnego sposobu", () => {

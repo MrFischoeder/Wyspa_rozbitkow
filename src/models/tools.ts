@@ -79,3 +79,10 @@ export const createTrestle = (): BufferGeometry => merge([
   part(new CylinderGeometry(0.03, 0.03, 0.84, 5), palette.trunkDark, { at: [0, 0.42, 0], rotate: [0, 0, Math.PI / 2] }),
   meshy("log", { at: [0.12, 0.7, 0], scale: [1.25, 0.8, 0.8] }),
 ]);
+/** Łom: żelazny pręt z zagiętym, rozszczepionym końcem. */
+export const createCrowbar = (): BufferGeometry => merge([
+  part(new CylinderGeometry(0.024, 0.024, 0.78, 6), palette.iron, { at: [0, -0.64, 0.24], rotate: [Math.PI / 2, 0, 0] }),
+  part(new CylinderGeometry(0.024, 0.024, 0.13, 6), palette.iron, { at: [0, -0.685, 0.655], rotate: [Math.PI / 4, 0, 0] }),
+  ...[-1, 1].map((side) => part(new BoxGeometry(0.016, 0.1, 0.03), palette.rockDark, { at: [side * 0.014, -0.765, 0.69], rotate: [-0.15, 0, side * 0.1] })),
+  part(new BoxGeometry(0.05, 0.014, 0.1), palette.iron, { at: [0, -0.64, -0.17] }),
+]);

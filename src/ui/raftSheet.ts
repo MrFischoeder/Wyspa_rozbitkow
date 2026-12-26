@@ -28,7 +28,7 @@ export interface RaftActions {
   confirm(plan: RaftPlan, raft: Raft | null): void;
   dismantle(): void;
   /** Czy gracz trzyma młotek. Bez niego nie ma przycisku rozbierania. */
-  hammer(): boolean;
+  crowbar(): boolean;
 }
 /** Prędkość dla gracza, w metrach na sekundę. */
 export const speedText = (speed: number) => speed.toLocaleString("pl", { maximumFractionDigits: 1 });
@@ -81,7 +81,7 @@ export function raftSheets(actions: RaftActions): (standing: Raft | null) => She
         return { ...raftCost(pieces), left: pieces.length, problem: problem && problems[problem], note: `Kadłub ${hull}, prędkość ${speedText(speed)} m/s, ${turning > 1.2 ? "zwrotna" : turning > 0.75 ? "średnio zwrotna" : "skręca powoli"}.` };
       },
       go: { label: raft ? "Zapisz zmiany" : "Wybierz miejsce", run: () => actions.confirm(plan, raft) },
-      ...(raft && actions.hammer() && { raze: { label: "Rozbierz tratwę", run: () => actions.dismantle() } }),
+      ...(raft && actions.crowbar() && { raze: { label: "Rozbierz tratwę", run: () => actions.dismantle() } }),
     };
   };
 }
