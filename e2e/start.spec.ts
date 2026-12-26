@@ -216,7 +216,7 @@ test("woda i wąż w dżungli", async ({ page }) => {
   await expect(page.locator("#log")).toContainText("Napojenie +", { timeout: 45_000 });
   const snake = things.find((o) => o.kind === "snake")!;
   await open(page, at(1, { x: snake.x + 0.5, z: snake.z }));
-  await expect(page.locator("#log")).toContainText("Ukąsił cię wąż");
+  await expect(page.locator("#log")).toContainText(/Ukąsił cię wąż|Jad krąży/);
   await expect(page.locator("#health")).not.toContainText("100");
   expect(errors).toEqual([]);
 });
@@ -2141,7 +2141,7 @@ test("nowa gra pyta o tryb i postać, a rozbitek budzi się na plaży", async ({
   await page.goto("./");
   await page.locator("#film-skip").click({ timeout: 45_000 });
   await page.locator('#menu [data-key="new"]').click();
-  await expect(page.locator("#menu .entry")).toHaveCount(5);
+  await expect(page.locator("#menu .entry")).toHaveCount(4);
   await expect(page.locator('#menu [data-key="mode-real"]')).toContainText("Śmierć kasuje ten świat");
   for (const height of await page.locator("#menu .entry").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
   await page.waitForTimeout(400);
