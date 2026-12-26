@@ -3,7 +3,7 @@ import { gather, wait } from "../src/game/actions";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
 import { loadGame, SAVE_KEY, SAVE_VERSION, saveGame } from "../src/game/save";
 import type { GameState } from "../src/game/state";
-import { FINDS, SPROUTS } from "../src/game/tides";
+import { FINDS, isYoung, SPROUTS } from "../src/game/tides";
 import { idInZone, worldId } from "../src/world/fieldItems";
 import { findsOn } from "../src/world/finds";
 import { hostOf } from "../src/world/fieldItems";
@@ -61,4 +61,29 @@ it("nowe rośliny są w zapisie, a stara gra zaczyna bez nich", () => {
   const { sprouts: _, sprouted: __, ...old } = state;
   store.setItem(SAVE_KEY, JSON.stringify({ version: 52, state: { ...old, regrowing: [] } }));
   expect(loadGame(store)).toMatchObject({ sprouts: [], sprouted: 0 });
+});
+
+it.each(["bush", "berryBush"] as const)("%s po połamaniu rośnie od nowa gdzie indziej: mały, większy i po tygodniu pełny", (kind) => {
+  const old = growing(game({ zone: ZONE }), kind)[0]!;
+  let state = gather(fresh(game({ zone: ZONE })), { id: idInZone(old.id), kind, zone: ZONE }).state;
+  const seen: [number, number][] = [], mine = () => findsOn(land, ZONE, fixed, state).find((o) => o.kind === kind);
+  for (let day = 1; day <= 8; day++) {
+    state = dawn(state);
+    const now = mine();
+    if (now) seen.push([day, now.scale]);
+    if (day === 4) {
+      // Młody krzak da się połamać, ale nic z niego nie ma, a rośnie następny.
+      const broken = gather(fresh(state), { id: idInZone(now!.id), kind, zone: ZONE });
+      expect([isYoung(state, ZONE, idInZone(now!.id)), eventsOf(broken, "itemFound"), eventsOf(broken, "sproutBroken").length]).toEqual([true, [], 1]);
+      expect([broken.state.sprouts, broken.state.regrowing.at(-1)!.full]).toEqual([[], state.day + 7]);
+    }
+  }
+  const full = mine()!, at = (day: number) => seen.find(([when]) => when === day)![1] / full.scale;
+  expect([2, 3]).toContain(seen[0]![0]);
+  expect([at(3), at(5), at(7)].map((part) => Math.round(part * 100))).toEqual([38, 68, 100]);
+  expect(Math.hypot(full.x - old.x, full.z - old.z)).toBeGreaterThan(3);
+  expect(eventsOf(gather(fresh(state), { id: idInZone(full.id), kind, zone: ZONE }), "itemFound")).toHaveLength(1);
+  const store = memoryStore();
+  saveGame(store, state);
+  expect(loadGame(store)?.sprouts).toEqual(state.sprouts);
 });

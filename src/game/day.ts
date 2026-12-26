@@ -41,7 +41,7 @@ export interface NightRisk {
   campfire: boolean;
   /** Gracz jest w świetle lampy, do której nic nie podejdzie. */
   lamp: boolean;
-  /** Broń, która osłabi atak: śpiący sięga po najlepszą, jaką ma, a czuwający broni się tym, co trzyma. */
+  /** Broń, która osłabi atak: śpiący sięga po najlepszą, jaką ma. */
   weapon: ItemId | null;
   /** Gracz jest w zamkniętym domu, do którego nic nie wejdzie. */
   indoors: boolean;
@@ -52,10 +52,10 @@ export interface NightRisk {
 const bestWeapon = (state: GameState): ItemId | null => state.inventory.map(({ id }) => id).filter((id) => armor(id) < 1).sort((a, b) => armor(a) - armor(b))[0] ?? null;
 
 /** Co grozi nocą graczowi tam, gdzie teraz stoi. */
-export function nightRisk(state: GameState, awake = false): NightRisk {
+export function nightRisk(state: GameState): NightRisk {
   const animal = nightAnimals[zoneAt(state.zone).biome], shelter = isSheltered(state), cover = houseCover(state), indoors = cover === "closed", frail = cover === "frail", campfire = (["campfire", "fireRing", "spit", "tripod"] as const).some((id) => hasNearby(state, id)), lamp = byLamp(state);
   const atSea = state.sailing !== null, factor = atSea || indoors || lamp ? 0 : shelter && campfire ? 0 : frail ? PROTECTION.palmHouseChance : (shelter ? PROTECTION.shelterChance : 1) * (campfire ? PROTECTION.campfireChance : 1);
-  return { animal, atSea, chance: Math.round(animals[animal].chance * factor), shelter, campfire, lamp, weapon: awake ? (state.hand && armor(state.hand) < 1 ? state.hand : null) : bestWeapon(state), indoors, frail };
+  return { animal, atSea, chance: Math.round(animals[animal].chance * factor), shelter, campfire, lamp, weapon: bestWeapon(state), indoors, frail };
 }
 
 function strike(turn: TurnResult, { animal, shelter, weapon }: NightRisk): void {
@@ -80,13 +80,13 @@ export function attackSleeper(turn: TurnResult, minutes: number): void {
   if (chance(turn, inTime(animals[risk.animal].chance - risk.chance))) turn.events.push({ type: "attackAvoided", animal: risk.animal });
 }
 
-/** Atak na kogoś, kto w nocy chodzi albo pracuje pod gołym niebem. Światło odstrasza. */
+/** Do kogoś, kto w nocy chodzi albo pracuje pod gołym niebem, podchodzi zwierzę (`stalked`). Światło odstrasza. Czuwającego nic nie rani bez walki. */
 export function attackAwake(turn: TurnResult, before: GameState, minutes: number): void {
   const dark = nightMinutes(before, minutes), { state } = turn;
   if (dark === 0 || state.sailing !== null || state.swimming || state.site !== null || state.status !== "playing") return;
-  const risk = nightRisk(state, true), lit = hasLight(state);
+  const risk = nightRisk(state), lit = hasLight(state);
   const whole = (risk.chance / 100) * (lit ? PROTECTION.lightChance : 1);
-  if (whole > 0 && chance(turn, 100 * (1 - (1 - whole) ** ((dark / NIGHT_LENGTH) * PROTECTION.awakeFactor)))) strike(turn, risk);
+  if (whole > 0 && chance(turn, 100 * (1 - (1 - whole) ** ((dark / NIGHT_LENGTH) * PROTECTION.awakeFactor)))) turn.events.push({ type: "stalked", animal: risk.animal });
 }
 
 /**
@@ -133,10 +133,13 @@ function regrow(turn: TurnResult): void {
   if (ready.length === 0) return;
   state.regrowing = state.regrowing.filter(({ day }) => day > state.day);
   // Liany i bambusy pojawiają się gdzie indziej, a miejsce po ściętych zostaje puste.
-  for (const { zone, kind } of ready) if (kind === "agavePlant" && state.split) growAgave(state, (count) => randomInt(turn, 0, count - 1));
+  for (const { zone, kind, full } of ready) if (kind === "agavePlant" && state.split) growAgave(state, (count) => randomInt(turn, 0, count - 1));
   else if (kind) {
+    if (state.sprouts.length >= SPROUTS.ids) continue;
+    // Krzaków jest dużo, więc numery wracają. Ten, który jeszcze gdzieś rośnie, zostaje zajęty.
+    while (state.sprouts.some((one) => one.zone === zone && one.id === FINDS.sprouts + (state.sprouted % SPROUTS.ids))) state.sprouted++;
     const id = FINDS.sprouts + (state.sprouted++ % SPROUTS.ids);
-    state.sprouts.push({ zone, id, kind });
+    state.sprouts.push({ zone, id, kind, ...(full !== undefined && { full }) });
     state.gathered[zone] = (state.gathered[zone] ?? []).filter((taken) => taken !== id);
   }
   const same = ready.filter(({ kind }) => !kind);

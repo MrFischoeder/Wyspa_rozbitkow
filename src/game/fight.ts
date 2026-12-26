@@ -34,8 +34,8 @@ export interface Blow {
 export const swingOf = (hand: ItemId | null) => (hand && items[hand].swing) || FIGHT.pause;
 export const lungeOf = (hand: ItemId | null) => (hand && items[hand].lunge) || 0;
 
-/** Unik: odskok, przy którym przez chwilę nic nie rani. Ruch robi świat. */
-export const dodge = (state: GameState): TurnResult => takeTurn(state, { stamina: FIGHT.dodge.stamina }, () => (state.sailing !== null ? "atSea" : undefined));
+/** Unik: odskok, przy którym przez chwilę nic nie rani. Ruch robi świat. Kto nie ma sił, odskakuje bliżej (`weary`), ale odskoczyć może zawsze. */
+export const dodge = (state: GameState): TurnResult => takeTurn(state, { stamina: Math.min(state.stamina, FIGHT.dodge.stamina) }, () => (state.sailing !== null ? "atSea" : undefined));
 
 /** Zadaje ranę i rozlicza śmierć stworzenia. Fałsz oznacza, że nie ma już kogo ranić. */
 export function wound(turn: TurnResult, beast: Beast, strength: number): boolean {

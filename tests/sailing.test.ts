@@ -145,7 +145,7 @@ describe("budowa tratwy", () => {
   });
   it("twarde drewno daje tylko siekiera", () => {
     expect(rejection(gather(game({ zone: 7 }), { id: 1, kind: "mahogany" }))).toBe("needsAxe");
-    expect(gather(game({ zone: 7, inventory: tools }), { id: 1, kind: "mahogany" }).state.dropped.filter(({ itemId }) => itemId === "hardwood").length).toBeGreaterThanOrEqual(2);
+    expect(gather(game({ zone: 7, hand: "axe", inventory: tools }), { id: 1, kind: "mahogany" }).state.dropped.filter(({ itemId }) => itemId === "hardwood").length).toBeGreaterThanOrEqual(2);
   });
 });
 

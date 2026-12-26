@@ -26,7 +26,7 @@ export const mends: Partial<Record<ItemId, Needs>> = {
   barkArmor: { bark: 2 }, hideArmor: { hide: 1 }, hideJacket: { hide: 1 }, pocketJacket: { hide: 1 }, hideGloves: { thread: 1 }, hidePants: { hide: 1 }, pocketVest: { hide: 1 }, sandals: { twine: 1 }, hideBoots: { thread: 1 }, kevlar: { canvas: 2, thread: 2 }, cuirass: { sheet: 1 }, morion: { sheet: 1 }, hideCap: { thread: 1 }, plateArmor: { sheet: 1 }, helmet: { sheet: 1 },
   woodShield: { plank: 1 }, obsidianClub: { obsidianBlade: 1, resin: 1 },
   lighter: { fuel: 1 }, fireSteel: { stone: 1 },
-  saw: { metal: 1 }, pliers: { metal: 1 }, wrench: { metal: 1 }, crowbar: { metal: 1 }, waterFilter: { charcoal: 1 },
+  saw: { metal: 1 }, pliers: { metal: 1 }, wrench: { metal: 1 }, crowbar: { metal: 1 },
 };
 /** Metalowe ostrze naprawia się metalem, dopóki całe się nie zetrze. */
 export const metalMend: Needs = { metal: 1 };

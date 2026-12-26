@@ -3,7 +3,7 @@ import { biomes, yields, zones } from "../game/data/zones";
 import { fromCrater } from "../game/eruption";
 import { createRng } from "../game/rng";
 import type { GameState } from "../game/state";
-import { FINDS, FRONDS, frondTurn, NUTS, NUT_SLOTS, nutShare, nutState, nutTurn, ROCKS, type Roamer } from "../game/tides";
+import { FINDS, FRONDS, frondTurn, NUTS, NUT_SLOTS, nutShare, nutState, nutTurn, ROCKS, type Roamer, bushSize, isBush } from "../game/tides";
 import { VINE_ARM } from "./boughs";
 import type { Land } from "./field";
 import { worldId, type FieldItem, type ItemKind } from "./fieldItems";
@@ -49,6 +49,8 @@ function openOn(land: Land, zone: number, items: readonly FieldItem[]) {
 }
 const freeUnder = (land: Land, zone: number, items: readonly FieldItem[]) => { const open = openOn(land, zone, items); return (p: Point) => open(p, 0.4); };
 
+/** Rośliny i skały, które nie pojawiają się tuż przy budowlach. */
+export const keepsOff = (kind: ItemKind) => kind === "bambooClump" || kind === "fallenObsidian" || isBush(kind);
 /** Co leży teraz na heksie poza tym, co było tam od początku. `items` to stałe rzeczy z tego heksu, także ścięte, a `gone` to numery ściętych: spod ściętej palmy kokos znika. */
 export function findsOn(land: Land, zone: number, items: readonly FieldItem[], now: Pick<GameState, "storms" | "day"> & Partial<Pick<GameState, "sprouts" | "eruptions" | "plenty" | "stormed" | "ashore" | "buildings" | "houses" | "stores" | "boats">>, gone: ReadonlySet<number> = new Set()): FieldItem[] {
   const { storms, day, sprouts = [], eruptions = [], plenty, stormed } = now, { center } = land.fields[zone]!, found: FieldItem[] = [];
@@ -114,7 +116,7 @@ export function findsOn(land: Land, zone: number, items: readonly FieldItem[], n
     }
   }
   /** Liana zwisa z losowego drzewa, które jeszcze stoi, a bambus wyrasta na wolnej ziemi. Miejsce zależy tylko od numeru, więc nie zmienia się do ścięcia. */
-  const sprout = (id: number, kind: Roamer): void => {
+  const sprout = (id: number, kind: Roamer, full = 0): void => {
     const rng = createRng(land.seed * 83 + zone * 5_471 + id * 131);
     if (kind === "vine") {
       const trees = items.filter((o) => o.kind === "tree");
@@ -129,6 +131,7 @@ export function findsOn(land: Land, zone: number, items: readonly FieldItem[], n
     for (let attempt = 0; attempt < 400; attempt++) {
       const p = { x: center.x + (rng() * 2 - 1) * CORNER, z: center.z + (rng() * 2 - 1) * CORNER };
       if (land.shoreAt(p.x, p.z) <= 24 || !open(p, 1.6)) continue;
+      if (isBush(kind)) return void lay(id, kind, p, (1.2 + rng() * (kind === "bush" ? 1 : 0.4)) * bushSize(full - day), rng);
       lay(id, kind, p, 1 + rng() * 0.3, rng, undefined, kind === "bambooClump" ? 0.55 : kind === "agavePlant" ? 0.3 : 0.15);
       return;
     }
@@ -152,7 +155,7 @@ export function findsOn(land: Land, zone: number, items: readonly FieldItem[], n
       }
     }
   }
-  for (const one of sprouts) if (one.zone === zone) sprout(one.id, one.kind);
+  for (const one of sprouts) if (one.zone === zone) sprout(one.id, one.kind, one.full);
   return found;
 }
 

@@ -1199,23 +1199,24 @@ test("zmrok nie przerywa nurkowania", async ({ page }, info) => {
   await page.screenshot({ path: `test-results/nurkowanie-noca-${info.project.name}.png` });
 });
 
-test("nocny atak na kogoś, kto nie śpi", async ({ page }, info) => {
+test("nocą z ciemności wychodzi prawdziwe zwierzę, z którym da się walczyć i przed którym da się odskoczyć", async ({ page }, info) => {
   const errors = collectErrors(page);
   const place = createWalker(field, jungleItems).arrival({ x: zoneCenter(1).x + 20, z: zoneCenter(1).z + 60 });
-  // Pantera przyjdzie w ciągu kilkunastu minut gry, czyli zaraz po wczytaniu.
+  // Łowca przyjdzie w ciągu kilku minut gry, czyli zaraz po wczytaniu.
   const rng = Array.from({ length: 20_000 }, (_, i) => i + 1).find((rng) => {
-    let state: GameState = { ...newGame(7), zone: 1, minute: 1260, weather: "sunny", rng };
-    for (let i = 0; i < 6; i++) state = wait(state, 0.9).state;
-    return state.health < 85;
+    let state: GameState = { ...newGame(7), zone: 1, minute: 1260, weather: "sunny", rng }, met = false;
+    for (let i = 0; i < 6; i++) { const next = wait(state, 0.9); met ||= next.events.some(({ type }) => type === "stalked"); state = next.state; }
+    return met;
   })!;
-  await resume(page, { zone: 1, position: place, minute: 1260, rng });
-  // Komunikat znika po chwili, więc czekamy na niego od razu, a nie dopiero po zrzucie ekranu.
-  const said = expect(page.locator("#log")).toContainText("Nocny atak", { timeout: 100_000 });
-  await expect(page.locator("body")).toHaveClass(/cinematic/, { timeout: 40_000 });
-  await page.screenshot({ path: `test-results/atak-na-jawie-${info.project.name}.png` });
-  await said;
-  await expect(page.locator("#health")).not.toContainText("100");
-  await expect(page.locator("body")).not.toHaveClass(/cinematic/, { timeout: 60_000 });
+  await resume(page, { zone: 1, position: place, minute: 1260, rng, stamina: 5, inventory: [{ id: "spear", quantity: 1 }], hand: "spear" });
+  await expect(page.locator("#log")).toContainText("Z ciemności wychodzi", { timeout: 100_000 });
+  // Sterowanie zostaje przy graczu: jest cios, a odskoczyć da się nawet bez sił.
+  await expect(page.locator("body")).not.toHaveClass(/cinematic/);
+  await expect(page.locator("#action")).toContainText(/Uderz|Pchnij|Dźgnij|Bij|Atakuj/, { timeout: 30_000 });
+  await expect(page.locator("#dodge")).toBeVisible();
+  await page.screenshot({ path: `test-results/lowca-${info.project.name}.png` });
+  await page.locator("#dodge").click();
+  await page.locator("#action").click();
   expect(errors).toEqual([]);
 });
 
@@ -1838,15 +1839,14 @@ test("pierwsze narzędzie powstaje z tego, co leży na ziemi", async ({ page }, 
   await action.click();
   await expect(log).toContainText("Włókno +", { timeout: 45_000 });
   await book(page);
-  await expect(panel).toContainText("Brakujące zrobi się samo: 🔻 kamienne ostrze 1, 🧵 sznurek 1.");
+  await expect(panel).toContainText("Brakujące zrobi się samo: 🔻 kamienne ostrze 1, 🪀 sznurek 1.");
   await page.screenshot({ path: `test-results/noz-${info.project.name}.png` });
   await page.getByRole("button", { name: "Zrób: Nóż" }).click();
   await expect(log).toContainText("Gotowe: Nóż", { timeout: 45_000 });
-  // Bez siekiery przycisk przy drzewie mówi, czego trzeba.
+  // Bez siekiery w ręce przycisk nie widzi drzewa, żeby nie przeszkadzało w walce.
   await resume(page, { position: { x: tree.x, z: tree.z + 1.9 }, inventory: [{ id: "wood", quantity: 6 }, { id: "fiber", quantity: 7 }] });
-  await expect(action).toContainText("potrzebna siekiera");
-  await action.click();
-  await expect(log).toContainText("Potrzebna jest siekiera");
+  await page.waitForTimeout(1000);
+  await expect(action).not.toContainText(/Rąb|siekiera/);
   await resume(page, { position: { x: tree.x, z: tree.z + 1.9 }, hand: "axe", inventory: [{ id: "wood", quantity: 6 }, { id: "fiber", quantity: 7 }, { id: "axe", quantity: 1, wear: 55 }] });
   await book(page);
   await page.getByRole("button", { name: "Materiały" }).click();
@@ -1964,17 +1964,41 @@ test("deszczówka ze zbieracza i gulasz w kuchni", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
+test("beczka: jednym przyciskiem wlewa się każdą słodką wodę, także z wiadra w ręce", async ({ page }, info) => {
+  const errors = collectErrors(page);
+  await resume(page, { position: slipway, hand: "bucket", inventory: [{ id: "bucket", quantity: 2 }, { id: "water", quantity: 10 }, { id: "thread", quantity: 2 }, { id: "twine", quantity: 2 }, { id: "rope", quantity: 2 }, { id: "vine", quantity: 2 }, { id: "sinew", quantity: 1 }],
+    stores: [{ kind: "woodBarrel", items: [{ id: "water", quantity: 5 }], zone: 0, x: slipway.x + 1.2, z: slipway.z, turn: 0 }] });
+  await page.locator("#bag-open").click();
+  await page.locator('#panel [data-key="mode-move"]').click();
+  await page.screenshot({ path: `test-results/beczka-${info.project.name}.png` });
+  await page.locator('#panel [data-key="pour-all"]').click();
+  await expect(page.locator("#panel")).toContainText("Drewniana beczka 15/20");
+  await expect(page.locator('#panel [data-key="pour-all"]')).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test("celowanie: żaden napis nie zasłania celownika", async ({ page }, info) => {
+  await page.goto("/?heks=1&x=95&z=128&kat=0&godzina=10&spokoj&mam=bambooSpear");
+  await page.locator("#aim").click();
+  const notice = page.locator("#notice");
+  await expect(notice).toContainText("mierz tym samym palcem");
+  await page.screenshot({ path: `test-results/celownik-${info.project.name}.png` });
+  const [text, sight] = await Promise.all([page.locator("#messages").boundingBox(), page.locator("#sight").boundingBox()]);
+  expect(Math.abs(text!.y + (text!.y > sight!.y ? 0 : text!.height) - sight!.y)).toBeGreaterThan(40);
+  await expect(notice).toHaveText("", { timeout: 20_000 });
+});
+
 test("grządka: sadzenie, podlewanie i zbiory", async ({ page }, info) => {
   const errors = collectErrors(page), action = page.locator("#action");
   const beds: GameState["buildings"] = [{ id: "bed", zone: 0, x: slipway.x + 1.6, z: slipway.z, turn: 0 }];
-  await resume(page, { position: slipway, inventory: [{ id: "corn", quantity: 1 }, { id: "sweetPotato", quantity: 1 }, { id: "rawWater", quantity: 1 }], buildings: beds });
+  await resume(page, { position: slipway, inventory: [{ id: "corn", quantity: 1 }, { id: "sweetPotato", quantity: 1 }, { id: "bucket", quantity: 1 }, { id: "water", quantity: 1 }], hand: "bucket", buildings: beds });
   // Dwie różne sadzonki, więc wybiera się w ekwipunku.
   await expect(action).toContainText("Posadź");
   await action.click();
   await page.locator('#panel [data-key="plant-corn"]').click();
   await expect(action).toContainText("Podlej", { timeout: 20_000 });
   await action.click();
-  await carries(page, "rawWater", 0, 20_000);
+  await carries(page, "water", 0, 20_000);
   await expect(page.locator("body")).toContainText("Kukurydza: podlane, zbiory za 4 dni");
   await page.screenshot({ path: `test-results/grzadka-${info.project.name}.png` });
   await resume(page, { position: slipway, inventory: [{ id: "stick", quantity: 1 }], buildings: [{ ...beds[0]!, crop: { kind: "corn", grown: 4, watered: false } }, { id: "well", zone: 0, x: slipway.x - 5, z: slipway.z, turn: 0, water: 4 }] });
@@ -2974,7 +2998,7 @@ test("księga mówi, że przed pierwszym ułożeniem brakujący sznurek trzeba z
   await resume(page, { mastered: [], inventory: [{ id: "knife", quantity: 1 }, { id: "weave", quantity: 1 }, { id: "twine", quantity: 1 }, { id: "fiber", quantity: 3 }] });
   await book(page);
   const sandals = page.locator("#panel .row", { has: page.getByRole("button", { name: "Ułóż: Sandały" }) });
-  await expect(sandals).toContainText("Najpierw zrób osobno: 🧵 sznurek 1. Masz na to materiały.");
+  await expect(sandals).toContainText("Najpierw zrób osobno: 🪀 sznurek 1. Masz na to materiały.");
   await expect(sandals.locator(".need", { hasText: "Sznurek" })).not.toHaveClass(/ok/);
 });
 

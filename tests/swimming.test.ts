@@ -49,7 +49,7 @@ describe("pływanie z plaży", () => {
   it("w wodzie nie da się spać, odpoczywać ani jeść, a zwierzęta nie atakują", () => {
     const state = game({ swimming: true, stamina: 40, inventory: [{ id: "coconut", quantity: 1 }] });
     for (const result of [sleep(state), consume(state, "coconut"), hold(state, null)]) expect(rejection(result)).toBe("swimming");
-    for (const rng of seeds(60)) expect(eventsOf(paddle(game({ swimming: true, rng, zone: 1, minute: CLOCK.dusk + 10 }), 120, false), "attacked")).toEqual([]);
+    for (const rng of seeds(60)) expect(eventsOf(paddle(game({ swimming: true, rng, zone: 1, minute: CLOCK.dusk + 10 }), 120, false), "stalked")).toEqual([]);
   });
 });
 

@@ -371,6 +371,10 @@ body.fencing :is(#sleep, #bag-open, #map-open, #action, #stick, #own-eyes, #snea
 #stove-bar .burnt { background: #b3341c; }
 #stove-mark { background: #fff; box-shadow: 0 0 0 2px var(--ink); }
 :is(#angling-stop, #stove-stop) { min-height: 46px; margin-top: 16px; padding: 0 22px; }
+/* Przy celowaniu napisy schodzą nad przyciski, żeby środek ekranu z celownikiem był wolny. */
+body.aiming #messages { top: auto; right: auto; bottom: calc(var(--bottom) + 184px); left: 50%; transform: translateX(-50%); width: min(420px, 100% - 40px); flex-direction: column-reverse; }
+body.aiming #messages p { font-size: 1.05rem; }
+@media (max-height: 520px) { body.aiming #messages { top: 8px; bottom: auto; flex-direction: column; } }
 .fishing :is(#stick, #sleep, #bag-open, #minimap, #messages) { visibility: hidden; }
 /* Celowanie: krąg zwęża się razem z naciągiem, a na celu robi się czerwony. */
 #aim, #kindle { position: fixed; right: calc(env(safe-area-inset-right) + 144px); bottom: calc(var(--bottom) + 46px); min-height: 50px; padding: 0 16px; }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { craft, gather } from "../src/game/actions";
 import { TAP } from "../src/game/data/balance";
 import type { ItemId } from "../src/game/data/items";
-import { islands, placeIslands, zones } from "../src/game/data/zones";
+import { placeIslands, zones } from "../src/game/data/zones";
 import { rollLayout } from "../src/game/layout";
 import { sapIn } from "../src/game/tapping";
 import { countItem } from "../src/game/turn";
@@ -34,11 +34,9 @@ describe("kauczuk", () => {
     const made = craft(game({ inventory: [slot("rawRubber")], buildings: [nearby("campfire")] }), "rubber").state;
     expect(countItem(made, "rubber")).toBe(1);
   });
-  it("kauczukowce rosną na głównej wyspie", () => {
-    for (const wide of [false, true]) {
-      if (wide) placeIslands(rollLayout(7));
-      const land = createLand(7), at = (kind: string) => new Set(zones.flatMap(({ island }, zone) => (scatterField(land, zone).filter((o) => o.kind === kind).length > 1 ? [islands[island]!.name] : [])));
-      expect(at("rubberTree").has(islands[zones[0]!.island]!.name)).toBe(true);
-    }
+  it.each([false, true])("kauczukowce rosną na głównej wyspie (większy świat: %s)", (wide) => {
+    if (wide) placeIslands(rollLayout(7));
+    const land = createLand(7), main = zones[0]!.island;
+    expect(zones.some(({ island }, zone) => island === main && scatterField(land, zone).filter((o) => o.kind === "rubberTree").length > 1)).toBe(true);
   }, 60_000);
 });

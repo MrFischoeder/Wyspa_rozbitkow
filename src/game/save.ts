@@ -34,10 +34,10 @@ import { placeOn } from "./armour";
 import { canHold, slotsUsed } from "./turn";
 import { vessels } from "./data/liquids";
 import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
-import { FINDS, isRoamer, ROCKS, SPROUTS } from "./tides";
+import { FINDS, isBush, isRoamer, ROCKS, SPROUTS } from "./tides";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 70;
+export const SAVE_VERSION = 71;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -66,7 +66,7 @@ export function loadGame(store: SaveStore, key = SAVE_KEY): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands], [65, withMoreZones], [65, withOneFiber], [65, withoutScraperParts], [66, withTankAir], [67, withOneSea], /* Doszła lista kontenerów na plażach. Dawny zapis jej nie ma i jest dobry bez zmian. */ [68, (old) => old], [70, withClothes]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands], [65, withMoreZones], [65, withOneFiber], [65, withoutScraperParts], [66, withTankAir], [67, withOneSea], /* Doszła lista kontenerów na plażach. Dawny zapis jej nie ma i jest dobry bez zmian. */ [68, (old) => old], [70, withClothes], [71, withOneWater]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -190,6 +190,26 @@ const merge = (from: string, to: ItemId) => function change(old: unknown): unkno
   }
   if (!isRecord(old)) return old === from ? to : old;
   return Object.fromEntries(Object.entries(old).map(([key, one]) => [key, change(one)]));
+};
+/**
+ * Od v0.162.0 każda słodka woda jest taka sama: surowa staje się zwykłą, a w beczce obie to jeden płyn. Filtr nie był już do niczego
+ * potrzebny, więc wraca z niego płótno.
+ */
+const withOneWater = (old: unknown): unknown => {
+  const tidy = (one: unknown): unknown => {
+    if (Array.isArray(one)) return one.map(tidy);
+    if (!isRecord(one)) return one;
+    if (one.id === "waterFilter" && one.x === undefined) return { id: "canvas", quantity: 2 };
+    const next = Object.fromEntries(Object.entries(one).map(([key, value]) => [key, tidy(value)]));
+    if (one.itemId === "waterFilter") { delete next.wear; Object.assign(next, { itemId: "canvas", quantity: 2 }); }
+    if (isRecord(next.filled)) next.filled = { water: Number(next.filled.water ?? 0) + Number(next.filled.rawWater ?? 0) };
+    return next;
+  };
+  if (!isRecord(old)) return old;
+  const next = tidy(old) as Record<string, unknown>;
+  for (const key of ["hand", "offhand"]) if (next[key] === "waterFilter") next[key] = null;
+  if (Array.isArray(next.mastered)) next.mastered = next.mastered.filter((id) => id !== "waterFilter" && id !== "boiledWater");
+  return merge("rawWater", "water")(next);
 };
 /** Od v0.111.0 suchy liść palmy to zwykły liść palmowy. */
 const withOneLeaf = merge("dryFrond", "leaf");
@@ -447,10 +467,10 @@ function isPlayableState(value: unknown): value is GameState {
     // Ze starego zapisu można mieć przy sobie więcej, niż pozwalają miejsca.
     isItems(inventory, Infinity) &&
     isRecord(gathered) && Object.entries(gathered).every(([zone, ids]) => isKey(Number(zone)) && Array.isArray(ids) && ids.every((id) => isInt(id, 0))) &&
-    Array.isArray(regrowing) && regrowing.every((r) => isRecord(r) && isKey(r.zone) && isInt(r.id, 0) && isInt(r.day, 1) && (r.kind === undefined || isRoamer(r.kind))) &&
+    Array.isArray(regrowing) && regrowing.every((r) => isRecord(r) && isKey(r.zone) && isInt(r.id, 0) && isInt(r.day, 1) && (r.kind === undefined || isRoamer(r.kind)) && (r.full === undefined || (isBush(r.kind) && isInt(r.full, 1)))) &&
     Array.isArray(value.eruptions) && value.eruptions.length <= ROCKS.turns && value.eruptions.every((one) => isRecord(one) && isInt(one.id, 0, ROCKS.turns - 1) && isInt(one.day, 1)) &&
     isRecord(value.shotWear) && Object.entries(value.shotWear).every(([id, used]) => isInt(used, 0, (shooterFor(id as ItemId)?.shooter.uses ?? 0) - 1)) &&
-    isInt(value.sprouted, 0) && Array.isArray(value.sprouts) && value.sprouts.length <= SPROUTS.ids && value.sprouts.every((one) => isRecord(one) && isZone(one.zone) && (isInt(one.id, FINDS.sprouts, FINDS.sprouts + SPROUTS.ids - 1) || (isInt(one.id, AGAVE_IDS, AGAVE_IDS + AGAVE.spots - 1) && one.kind === "agavePlant")) && isRoamer(one.kind)) &&
+    isInt(value.sprouted, 0) && Array.isArray(value.sprouts) && value.sprouts.length <= SPROUTS.ids && value.sprouts.every((one) => isRecord(one) && isZone(one.zone) && (isInt(one.id, FINDS.sprouts, FINDS.sprouts + SPROUTS.ids - 1) || (isInt(one.id, AGAVE_IDS, AGAVE_IDS + AGAVE.spots - 1) && one.kind === "agavePlant")) && isRoamer(one.kind) && (one.full === undefined || (isBush(one.kind) && isInt(one.full, 1)))) &&
     Array.isArray(boats) && boats.every(isRaft) &&
     Array.isArray(buildings) && buildings.every((b) => isPlace(b) && isRecord(b) && typeof b.id === "string" && Object.hasOwn(buildingTypes, b.id) && isGoodTrap(b.id, b.trap) && isGoodRack(b.id, b.hides) && (b.cold === undefined || (b.cold === true && isHearth(b.id as "campfire"))) && (b.fuel === undefined || (isHearth(b.id as "campfire") && isNumber(b.fuel, 0, HEARTH.holds))) && (b.hurt === undefined || isInt(b.hurt, 1, 100)) && (b.crop === undefined || (b.id === "bed" && isGoodCrop(b.crop))) && (b.power === undefined || (b.id === "solar" && isNumber(b.power, 0, POWER.holds))) && (b.water === undefined || (b.id === "waterHole" || b.id === "dugWell" ? isNumber(b.water, 0, WELLS[b.id].holds) : isInt(b.water, 0, b.id === "well" ? 12 : COLLECTOR.holds)))) &&
     (value.ailments === undefined || (isRecord(value.ailments) && Object.keys(value.ailments).length > 0 && Object.entries(value.ailments).every(([kind, left]) => Object.hasOwn(AILMENTS.lasts, kind) && isNumber(left, 0, 600) && left !== 0))) &&
@@ -469,7 +489,7 @@ function isPlayableState(value: unknown): value is GameState {
     (value.carrying === null || (typeof value.carrying === "string" && Object.hasOwn(items, value.carrying) && items[value.carrying as ItemId].heavy === true)) &&
     Array.isArray(value.dropped) && value.dropped.length <= SHOOTING.lying + SHOOTING.laid && value.dropped.every((one) => isPosition(one) && isRecord(one) && isNumber(one.y, -100, 500) && typeof one.itemId === "string" && Object.hasOwn(items, one.itemId) &&
       (one.quantity === undefined ? one.itemId === "obsidian" || shooterFor(one.itemId as ItemId) !== null : isInt(one.quantity, 1)) &&
-      (one.site === null || isInt(one.site, 0, sites.length - 1)) && (one.old === undefined || isInt(one.old, 0)) && (one.filled === undefined || (isRecord(one.filled) && vessels[one.itemId as ItemId] !== undefined && [one.filled.water, one.filled.rawWater].every((n) => n === undefined || isInt(n, 0)))) && (one.wear === undefined || isNumber(one.wear, -1000, 100)) && (one.turn === undefined || isNumber(one.turn, -100, 100)) && (one.burns === undefined || isNumber(one.burns, 0, LIGHT.torch))) &&
+      (one.site === null || isInt(one.site, 0, sites.length - 1)) && (one.old === undefined || isInt(one.old, 0)) && (one.filled === undefined || (isRecord(one.filled) && vessels[one.itemId as ItemId] !== undefined && (one.filled.water === undefined || isInt(one.filled.water, 0)))) && (one.wear === undefined || isNumber(one.wear, -1000, 100)) && (one.turn === undefined || isNumber(one.turn, -100, 100)) && (one.burns === undefined || isNumber(one.burns, 0, LIGHT.torch))) &&
     isRecord(stats) && [stats.itemsCrafted, stats.distanceTraveled, stats.foodEaten].every((n) => isInt(n, 0))
   );
 }

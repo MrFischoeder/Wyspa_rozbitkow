@@ -17,7 +17,7 @@ export const topics: readonly { words: string; recipes: readonly RecipeId[] }[] 
   { words: "wiązanie sznur sznurek powróz", recipes: ["twine", "rope", "fiber"] },
   { words: "ogień rozpalanie podpałka palenie ciepło ognisko", recipes: ["campfire", "tinder", "carveStick", "fireSteel", "fireRing", "spit", "torch", "resinTorch", "charcoal"] },
   { words: "światło oświetlenie ciemność noc", recipes: ["torch", "resinTorch", "lamp", "solar"] },
-  { words: "woda picie pragnienie deszcz deszczówka", recipes: ["collector", "boiledWater", "waterFilter", "waterHole", "dugWell", "well", "pot", "bucket", "canister", "woodBarrel", "metalBarrel", "pump"] },
+  { words: "woda picie pragnienie deszcz deszczówka", recipes: ["collector", "waterHole", "dugWell", "well", "pot", "bucket", "canister", "woodBarrel", "metalBarrel", "pump"] },
   { words: "jedzenie głód gotowanie pieczenie smażenie obiad kuchnia", recipes: ["stickSpear", "campfire", "spit", "tripod", "kitchen", "pot", "cookedFish", "roastMeat", "skewers", "soup", "stew", "bakedPotato", "roastedCorn"] },
   { words: "zapasy konserwowanie wędzenie suszenie przetwory", recipes: ["dryer", "oven", "salt", "jar", "driedFruit", "smokedFish", "smokedMeat", "saltedFish", "saltedMeat", "jam", "pickles", "pottedMeal", "cellar"] },
   { words: "łowienie wędkarstwo ryby połów", recipes: ["fishingRod", "castNet", "stickSpear", "bambooSpear", "harpoon", "cage", "net", "pier"] },

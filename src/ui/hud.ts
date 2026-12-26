@@ -96,7 +96,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   noPower: "Za mało prądu. Panel z akumulatorem musi stać do 25 m stąd i się naładować.",
   needsWrench: "Potrzebny jest klucz. Jest w skrzynkach z narzędziami przy wrakach.",
   needsComposter: "Stań przy kompostowniku.",
-  needsWater: "Nie masz wody. Nabierz jej do naczynia albo wykop studnię obok.",
+  needsWater: "Weź do ręki naczynie z wodą, na przykład wiadro.",
   wellEmpty: "Sucho. Woda podchodzi powoli, wróć za kilka godzin.",
   needsWaterHole: "Najpierw wykop dołek na wodę: weź łopatę do ręki, odejdź od morza i naciśnij „Kop”.",
   needsDugWell: "Najpierw pogłęb dołek na wodę, a dopiero potem buduj nad nim studnię.",
@@ -107,7 +107,7 @@ export const rejections: Partial<Record<Rejection, string>> = {
   farFromBoat: "Trzeba stać przy tratwie.",
   missingTools: "Brakuje narzędzia.",
   unknownRecipe: "Tej receptury jeszcze nie znasz. Zobacz kroki milowe w księdze.",
-  needsAxe: "Potrzebna jest siekiera. Zrobisz ją w księdze receptur.",
+  needsAxe: "Potrzebna jest siekiera w ręce. Zrobisz ją w księdze receptur.",
   needsShovel: "Potrzebna jest łopata. Zrobisz ją w warsztacie.",
   needsPickaxe: "Potrzebny jest kilof. Zrobisz go w księdze receptur.",
   needsCup: "Potrzebny jest pusty kokos na sok. Zostaje po zjedzonym kokosie.",
@@ -184,7 +184,8 @@ export function describe(event: GameEvent, told = true): string | null {
     case "held": return event.itemId ? `✊ W ${event.side === "left" ? "lewej" : "prawej"} ręce: ${items[event.itemId].icon} ${items[event.itemId].name.toLowerCase()}` : `${event.side === "left" ? "Lewa" : "Prawa"} ręka jest pusta.`;
     case "lightLow": return `${event.flashlight ? "Bateria zaraz się wyczerpie" : "Pochodnia zaraz zgaśnie"}${told ? `: ${event.minutes} min` : ""}.`;
     case "lightOut": return `🌑 Nie masz światła!${told ? " Zrób pochodnię: 1 patyk i 1 liść." : ""}`;
-    case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}${waters.includes(event.itemId) ? " · w naczyniach" : ""}${!told ? "" : event.roams ? " · nowa wyrośnie za kilka dni w innym miejscu" : event.regrowDays ? ` · ${event.itemId === "fish" ? "ryby wrócą" : "odrośnie"} za ${event.regrowDays} dni` : ""}`;
+    case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}${waters.includes(event.itemId) ? " · w naczyniach" : ""}${!told ? "" : event.roams ? event.regrowDays === 7 ? " · nowy krzak urośnie za tydzień w innym miejscu" : " · nowa wyrośnie za kilka dni w innym miejscu" : event.regrowDays ? ` · ${event.itemId === "fish" ? "ryby wrócą" : "odrośnie"} za ${event.regrowDays} dni` : ""}`;
+    case "sproutBroken": return "🌱 Młody krzak: nic na nim jeszcze nie było.";
     case "foodSpoiled": return `${event.stored ? "W pojemnikach zepsuło się" : "Zepsuło się w nocy"}: ${items[event.itemId].icon} ${items[event.itemId].name} × ${event.quantity}`;
     case "nightFell": return "🌙 Zapadła noc.";
     case "tremor": return event.minutes > 60 ? "🌋 Ziemia drży, a nad wulkanem rośnie czarny dym." + (told ? " Za kilka godzin będzie erupcja." : "") : "🌋 Ziemia drży coraz mocniej! Poszukaj dachu nad głową.";
@@ -203,7 +204,7 @@ export function describe(event: GameEvent, told = true): string | null {
     case "radioHeard": return `📡 Jutro: ${weathers[event.weather].icon} ${weathers[event.weather].name.toLowerCase()}.${event.first ? " Na mapie morza są teraz wszystkie wyspy, wraki i ruiny!" : ""}`;
     case "refueled": return `⛽ Wlewasz kanister paliwa. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatni!"}`;
     case "fuelOut": return "⛽ Bak jest pusty, silnik nie działa. Kanistry leżą przy wrakach.";
-    case "planted": return `🌱 Posadzone: ${crops[event.kind].name.toLowerCase()}${event.compost ? " z kompostem" : ""}. Podlewaj codziennie.`;
+    case "planted": return `🌱 Posadzone: ${crops[event.kind].name.toLowerCase()}${event.compost ? " z kompostem" : ""}. Podlewaj codziennie z naczynia w ręce, chyba że pada.`;
     case "trapSprung": return `${preys[event.prey].icon} Coś się złapało: ${buildings[event.trap].name.toLowerCase()}.`;
     case "trapBaited": return `${items[event.bait].icon} Przynęta założona. Zajrzyj tu rano albo wieczorem.`;
     case "trapMended": return `${buildings[event.trap].icon} Naprawione: ${buildings[event.trap].name.toLowerCase()}.`;
@@ -319,6 +320,8 @@ export const canLight = (state: GameState) => (isNight(state) || state.site !== 
 /** Ile potrwa praca na ekranie, np. „10 s”. */
 export const duration = (work: number) => `${Math.max(1, Math.round(jobSeconds(work)))} s`;
 /** To samo jako dopisek do nazwy. Drobne czynności są prawie od razu, więc nic nie dopisujemy. */
+/** Przycisk przy krzaku, który jeszcze rośnie. */
+export const sapling = { verb: "Połam", detail: "Młody krzak · jeszcze nic nie da" } as const;
 export const timed = (name: string, work: number) => (jobSeconds(work) < 2 ? name : `${name} · ${duration(work).replace(" ", "\u00a0")}`);
 /** Podsumowanie snu po wstaniu. */
 export function describeSleep(state: GameState, before: { health: number }): string {

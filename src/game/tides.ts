@@ -6,10 +6,20 @@ import type { GameState } from "./state";
 
 /** Od tych numerów zaczynają się na każdym heksie rzeczy po ostatniej burzy, kokosy leżące pod palmami i te, które jeszcze wiszą. */
 export const FINDS = { fronds: 16_000, storm: 17_000, sprouts: 18_000, rocks: 19_800, nuts: 19_900, hung: 19_950 } as const;
+/** Krzaki. Po połamaniu nowy wyrasta gdzie indziej i widać, jak rośnie: po 2 albo 3 dniach jest mały, po 5 większy, a po tygodniu pełny. */
+const bushes = ["bush", "berryBush", "redBerryBush", "wolfBerryBush"] as const;
+export type Bush = (typeof bushes)[number];
+export const isBush = (kind: unknown): kind is Bush => bushes.includes(kind as Bush);
+/** Na ile dni przed pełnym wzrostem krzaczek wychodzi z ziemi i na ile jest już większy. */
+export const BUSHES = { shows: [4, 5], bigger: 2 } as const;
+/** Jak duży jest krzak w porównaniu z pełnym. */
+export const bushSize = (left: number) => (left <= 0 ? 1 : left <= BUSHES.bigger ? 0.68 : 0.38);
+/** Czy ta roślina jeszcze rośnie. Da się ją połamać, ale nic z niej nie ma. */
+export const isYoung = ({ sprouts, day }: Pick<GameState, "sprouts" | "day">, zone: number, id: number): boolean => sprouts.some((one) => one.zone === zone && one.id === id && (one.full ?? 0) > day);
 /** Rośliny, które po ścięciu wyrastają gdzie indziej. */
-export type Roamer = "vine" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant";
+export type Roamer = "vine" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant" | Bush;
 export const isRoamer = (kind: unknown): kind is Roamer => roamers.has(kind as Roamer);
-const roamers: ReadonlySet<Roamer> = new Set(["vine", "bambooClump", "agavePlant", "aloePlant", "guacoPlant"]);
+const roamers: ReadonlySet<Roamer> = new Set(["vine", "bambooClump", "agavePlant", "aloePlant", "guacoPlant", ...bushes]);
 /** Skały po jednej erupcji mają `each` kolejnych numerów, a erupcje na zmianę `turns` miejsc na liście. */
 export const ROCKS = { each: 10, turns: 10 } as const;
 /** Tyle numerów mają na zmianę, a nowa wyrasta do `late` dni później, niż mówi `regrowDays`. */

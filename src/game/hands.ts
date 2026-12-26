@@ -1,4 +1,5 @@
 import { items, type ItemId } from "./data/items";
+import { gatherNodes, type NodeKind } from "./data/nodes";
 import { bagSlots, bagUsed, canGrip, countItem, pieceOf, slungOf } from "./effects";
 import type { GameState } from "./state";
 
@@ -54,3 +55,9 @@ export function dropLost(state: GameState): void {
   // Po zużyciu jednej z dwóch takich samych rzeczy zostaje jedna, w prawej ręce.
   if (state.offhand && state.offhand === state.hand && countItem(state, state.hand) < 2) state[sideOf(state.hand) === "right" ? "offhand" : "hand"] = null;
 }
+
+/** Rośliny, które tnie się nożem. Z bronią w ręce nie zabierają przycisku, żeby nie przeszkadzały w pogoni i w walce. */
+const cuttings = new Set<NodeKind>(["bambooClump", "reedBed", "agavePlant", "fallenLog", "rubberTree"]);
+/** Czy przycisk ma w ogóle pomijać tę rzecz. Drzewa istnieją dla niego tylko z siekierą w ręce. */
+export const ignores = ({ hand }: Pick<GameState, "hand">, kind: NodeKind): boolean =>
+  gatherNodes[kind].needs === "axe" ? hand !== "axe" : cuttings.has(kind) && hand !== null && !["knife", "shellBlade", "axe", "hammer"].includes(hand) && (items[hand].strike ?? 0) > 0;

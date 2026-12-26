@@ -87,8 +87,8 @@ describe("wyspy ze specjalizacją", () => {
 
 describe("naczynie i płaszcz", () => {
   it("przy piciu napełnia naczynia, ale nie ponad miarę", () => {
-    const thirsty = (inventory: ReturnType<typeof slot>[]) => countItem(drink(game({ zone: 1, thirst: 20, inventory })).state, "rawWater");
-    expect([thirsty([]), thirsty([slot("pot")]), thirsty([slot("pot", 2)]), thirsty([slot("pot"), slot("rawWater", 1)]), thirsty([slot("pot"), slot("water", 5)])]).toEqual([0, 2, 4, 2, 0]);
+    const thirsty = (inventory: ReturnType<typeof slot>[]) => countItem(drink(game({ zone: 1, thirst: 20, inventory })).state, "water");
+    expect([thirsty([]), thirsty([slot("pot")]), thirsty([slot("pot", 2)]), thirsty([slot("pot"), slot("water", 1)]), thirsty([slot("pot"), slot("water", 5)])]).toEqual([0, 2, 4, 2, 5]);
   });
   it("w płaszczu burza nie rani", () => {
     const hurt = (inventory: ReturnType<typeof slot>[]) => seeds(20).some((rng) => eventsOf(doze(game({ weather: "storm", minute: 355, rng, inventory })), "damaged").some(({ cause }) => cause === "storm"));

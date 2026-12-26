@@ -41,7 +41,7 @@ describe("sen", () => {
       state = result.state;
     }
     expect(state.health).toBeCloseTo(10 + SLEEP.outside.health / 2);
-    expect(rejection(gather({ ...state, inventory: tools }, { id: 1, kind: "tree" }))).toBeUndefined();
+    expect(rejection(gather({ ...state, hand: "axe", inventory: tools }, { id: 1, kind: "tree" }))).toBeUndefined();
   });
   it("przywraca zdrowie, w schronieniu lepiej, a na głodnego gorzej", () => {
     expect(nap({})).toEqual({ health: SLEEP.outside.health });
@@ -75,7 +75,7 @@ describe("sen", () => {
 describe("noc jest grywalna", () => {
   it("można chodzić, rąbać i tworzyć", () => {
     expect(rejection(walk(game(), 10))).toBeUndefined();
-    expect(rejection(gather(game({ inventory: tools }), { id: 1, kind: "tree" }))).toBeUndefined();
+    expect(rejection(gather(game({ hand: "axe", inventory: tools }), { id: 1, kind: "tree" }))).toBeUndefined();
     expect(rejection(craft(game({ inventory: [{ id: "stick", quantity: 3 }, { id: "stone", quantity: 2 }, { id: "twine", quantity: 1 }] }), "knife"))).toBeUndefined();
   });
   it("zmrok i świt przychodzą same, a dzień zmienia się o świcie, nie o północy", () => {
@@ -144,19 +144,19 @@ describe("nowy dzień", () => {
     expect([later.state.inventory, later.state.dropped]).toEqual([[], []]);
   });
   it("zebrane jedzenie odrasta w swoim dniu, a drewno nie", () => {
-    let state = gather(gather(morning({ rng: quiet }), { id: 4, kind: "berryBush" }).state, { id: 7, kind: "driftwood" }).state;
-    for (let day = 2; day <= 1 + gatherNodes.berryBush.regrowDays!; day++) {
+    let state = gather(gather(morning({ rng: quiet }), { id: 4, kind: "wildPotato" }).state, { id: 7, kind: "driftwood" }).state;
+    for (let day = 2; day <= 1 + gatherNodes.wildPotato.regrowDays!; day++) {
       expect(state.gathered[0]).toEqual([4, 7]);
       const result = sleep({ ...state, minute: CLOCK.dusk, health: 100, hunger: 100, thirst: 100, zone: 1, rng: quiet });
       state = result.state;
-      expect(eventsOf(result, "foodRegrown")).toEqual(day <= gatherNodes.berryBush.regrowDays! ? [] : [{ type: "foodRegrown", zones: [0] }]);
+      expect(eventsOf(result, "foodRegrown")).toEqual(day <= gatherNodes.wildPotato.regrowDays! ? [] : [{ type: "foodRegrown", zones: [0] }]);
     }
     expect(state.gathered[0]).toEqual([7]);
     expect(state.regrowing).toEqual([]);
   });
   it("po odrośnięciu dalej pamięta się resztę zebranych rzeczy", () => {
     const state = wait(morning({ minute: 355, gathered: { 0: [4, 9] }, regrowing: [{ zone: 0, id: 4, day: 2 }] }), 10).state;
-    expect(gather({ ...state, inventory: tools }, { id: 7, kind: "tree" }).state.gathered[0]).toEqual([9, 7]);
+    expect(gather({ ...state, hand: "axe", inventory: tools }, { id: 7, kind: "tree" }).state.gathered[0]).toEqual([9, 7]);
   });
 });
 
@@ -206,14 +206,14 @@ describe("ataki na śpiącego", { timeout: 20_000 }, () => {
   });
 });
 
-describe("ataki na czuwającego", () => {
+describe("nocny łowca przy czuwającym", () => {
   const tent = { hunger: 100, thirst: 100, stamina: 100, health: 100 };
-  /** Ilu graczy zostanie choć raz zaatakowanych przez całą noc na nogach. */
+  /** Ilu graczy choć raz spotka łowcę przez całą noc na nogach. */
   const awake = (changes: Partial<GameState>, step = 5) => seeds(400).filter((rng) => {
     let state: GameState = evening({ rng, zone: 1, ...changes });
     for (let left = 600; left > 0; left -= step) {
       const next = wait({ ...state, ...tent }, step);
-      if (eventsOf(next, "attacked").length > 0) return true;
+      if (eventsOf(next, "stalked").length > 0) return true;
       state = next.state;
     }
     return false;
@@ -224,6 +224,12 @@ describe("ataki na czuwającego", () => {
     expect(expected(chance)).toBeGreaterThan(chance);
     for (const step of [1, 5, 60]) expect(Math.abs(awake({}, step) - expected(chance))).toBeLessThan(7);
   });
+  it("zwierzę samo nie rani: o wyniku decyduje walka na mapie", () => {
+    for (const rng of seeds(100)) {
+      const night = wait(evening({ rng, zone: 1 }), 300);
+      expect([eventsOf(night, "attacked"), eventsOf(night, "damaged"), night.state.health]).toEqual([[], [], 100]);
+    }
+  });
   it("światło w ręce pomaga, a pełny obóz chroni całkowicie", () => {
     expect(Math.abs(awake({ offhand: "flashlight", charge: 600, inventory: [{ id: "flashlight", quantity: 1 }] }) - expected(animals.panther.chance * PROTECTION.lightChance))).toBeLessThan(7);
     // Latarka w plecaku nie pomaga.
@@ -233,9 +239,9 @@ describe("ataki na czuwającego", () => {
   });
   it("w dzień, we wnętrzach i na morzu nikt nie atakuje", () => {
     for (const rng of seeds(200)) {
-      expect(eventsOf(wait(morning({ rng, zone: 1 }), 700), "attacked")).toEqual([]);
-      expect(eventsOf(walk(evening({ rng, zone: 0, site: 0, light: 900 }), 400), "attacked")).toEqual([]);
-      expect(eventsOf(wait(evening({ rng, sailing: 0, boats: [raftOf()] }), 400), "attacked")).toEqual([]);
+      expect(eventsOf(wait(morning({ rng, zone: 1 }), 700), "stalked")).toEqual([]);
+      expect(eventsOf(walk(evening({ rng, zone: 0, site: 0, light: 900 }), 400), "stalked")).toEqual([]);
+      expect(eventsOf(wait(evening({ rng, sailing: 0, boats: [raftOf()] }), 400), "stalked")).toEqual([]);
     }
   });
 });

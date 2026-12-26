@@ -36,7 +36,7 @@ describe("kolejność wytwarzania", () => {
           if (isTrap(result.id)) for (const prey of Object.values(traps[result.id].preys).flat()) for (const one of preys[prey].gives) have.add(one.id);
         }
         // Do naczynia nabiera się wody ze zbiornika.
-        if (have.has("pot")) have.add("rawWater");
+        if (have.has("pot")) have.add("water");
       }
     }
     expect(ids.filter((id) => !done.has(id))).toEqual([]);
@@ -93,7 +93,7 @@ describe("zużywanie się narzędzi", () => {
   it("siekiera zużywa się przy rąbaniu i deskach, ostrzega, a na końcu pęka", () => {
     let state: GameState = game({ inventory: [slot("axe")] }), worn = 0, broke = 0, trees = 0;
     while (broke === 0) {
-      const result = gather({ ...state, stamina: 100, hunger: 100, thirst: 100, inventory: state.inventory.filter(({ id }) => id === "axe") }, { id: trees++, kind: "tree" });
+      const result = gather({ ...state, stamina: 100, hunger: 100, thirst: 100, hand: "axe", inventory: state.inventory.filter(({ id }) => id === "axe") }, { id: trees++, kind: "tree" });
       worn += eventsOf(result, "toolWorn").length;
       broke += eventsOf(result, "toolBroke").length;
       expect(result.state.dropped.some(({ itemId }) => itemId === "trunk")).toBe(true);

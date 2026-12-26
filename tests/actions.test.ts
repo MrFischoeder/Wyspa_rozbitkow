@@ -66,7 +66,7 @@ describe("przejście na inny heks", () => {
 
 describe("zegar, głód i stamina", () => {
   it("czas płynie także na postoju, a stojąc najszybciej wracają siły", () => {
-    const idle = wait(game({ stamina: 0 }), 10).state, walked = walk(game({ stamina: 0 }), 10).state, working = wait(game({ stamina: 0 }), 10, true).state, chopped = gather(game({ inventory: tools }), { id: 1, kind: "tree" }).state;
+    const idle = wait(game({ stamina: 0 }), 10).state, walked = walk(game({ stamina: 0 }), 10).state, working = wait(game({ stamina: 0 }), 10, true).state, chopped = gather(game({ hand: "axe", inventory: tools }), { id: 1, kind: "tree" }).state;
     expect(idle).toMatchObject({ minute: 370, stamina: 35, hunger: 99.5 });
     expect(walked).toMatchObject({ minute: 370, stamina: 20 });
     expect(chopped).toMatchObject({ minute: 360, stamina: 73, hunger: 92.5 });
@@ -76,7 +76,7 @@ describe("zegar, głód i stamina", () => {
   });
   it("praca nie przesuwa zegara, tylko męczy, a na ekranie trwa kilka sekund", () => {
     const inventory = [...tools, { id: "stick" as const, quantity: 20 }, { id: "stone" as const, quantity: 9 }, { id: "fiber" as const, quantity: 20 }];
-    for (const result of [gather(game({ inventory }), { id: 1, kind: "tree" }), craft(game({ inventory }), "axe"), craft(game({ inventory }), "campfire"), drink(game({ zone: 1 }))]) {
+    for (const result of [gather(game({ hand: "axe", inventory }), { id: 1, kind: "tree" }), craft(game({ inventory }), "axe"), craft(game({ inventory }), "campfire"), drink(game({ zone: 1 }))]) {
       expect(rejection(result)).toBeUndefined();
       expect(result.state.minute).toBe(360);
     }
@@ -85,15 +85,15 @@ describe("zegar, głód i stamina", () => {
     expect(jobSeconds(500)).toBe(15);
     expect(jobSeconds(gatherNodes.stone.work)).toBeLessThan(1);
     // Praca w nocy sama nie ściąga zwierząt ani nie wypala pochodni.
-    const night = gather(game({ zone: 1, minute: 1300, offhand: "torch", light: 20, inventory: tools }), { id: 1, kind: "tree" });
-    expect([night.state.light, eventsOf(night, "attacked").length]).toEqual([20, 0]);
+    const night = gather(game({ zone: 1, minute: 1300, offhand: "torch", light: 20, hand: "axe", inventory: tools }), { id: 1, kind: "tree" });
+    expect([night.state.light, eventsOf(night, "stalked").length]).toEqual([20, 0]);
   });
   it("bez staminy można chodzić, zbierać i łowić, ale nie rąbać", () => {
     const tired = game({ stamina: 1, zone: 1 });
     expect(rejection(gather(tired, { id: 1, kind: "tree" }))).toBe("tooTired");
     expect(rejection(gather(tired, { id: 2, kind: "fish" }))).toBeUndefined();
     for (const result of [walk(tired, 60), drink(tired), gather(tired, { id: 3, kind: "coconut" }), gather(tired, { id: 4, kind: "berryBush" })]) expect(rejection(result)).toBeUndefined();
-    expect(rejection(gather({ ...wait(tired, 30).state, inventory: tools }, { id: 1, kind: "tree" }))).toBeUndefined();
+    expect(rejection(gather({ ...wait(tired, 30).state, hand: "axe", inventory: tools }, { id: 1, kind: "tree" }))).toBeUndefined();
   });
   it("pusty żołądek i brak wody powoli zabierają zdrowie, a w końcu życie", () => {
     expect(wait(game({ hunger: 0 }), 60).state.health).toBe(98);

@@ -11,10 +11,11 @@ import { hulks } from "../src/game/data/hulks";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
 import { insideKey, sites } from "../src/game/data/sites";
 import { zoneAt, zones } from "../src/game/data/zones";
+import { ignores } from "../src/game/hands";
 import { dodge, hitCreature, hurtOf, lungeOf, slainAt, sufferBite, swingOf, vigor } from "../src/game/fight";
 import { loadGame, saveGame } from "../src/game/save";
 import type { GameState, Position } from "../src/game/state";
-import { createHerd, PACE, spawnInside, spawnLand, type Animal, type Spawn, type Surroundings } from "../src/world/creatures";
+import { createHerd, wake, PACE, spawnInside, spawnLand, type Animal, type Spawn, type Surroundings } from "../src/world/creatures";
 import { ENTRANCE } from "../src/world/field";
 import { createInterior, furnish, TILE } from "../src/world/interior";
 import { createWalker, isEmptied, isLoot, isNode, WALK_SPEED } from "../src/world/walker";
@@ -107,7 +108,8 @@ describe("walka", () => {
   });
   it("unik kosztuje staminę i nie działa na tratwie", () => {
     expect(dodge(game()).state.stamina).toBe(100 - FIGHT.dodge.stamina);
-    expect(rejection(dodge(game({ stamina: 5 })))).toBe("tooTired");
+    // Bez sił też da się odskoczyć, tylko bliżej.
+    expect([rejection(dodge(game({ stamina: 5 }))), dodge(game({ stamina: 5 })).state.stamina]).toEqual([undefined, 0]);
     expect(rejection(dodge(game({ sailing: 0 })))).toBe("atSea");
   });
   it("broń w ręce osłabia ranę, a każda rana mieści się w granicach", () => {
@@ -418,5 +420,17 @@ describe("polowanie i proste włócznie", () => {
     expect(items.stickSpear.strike!).toBeLessThan(items.bambooSpear.strike!);
     expect(items.bambooSpear.strike!).toBeLessThan(items.spear.strike!);
     for (const id of ["stickSpear", "bambooSpear"] as const) expect(eventsOf(shoot(with_(id)), "shot")).toEqual([{ type: "shot", itemId: id }]);
+  });
+});
+
+describe("walka ma pierwszeństwo", () => {
+  it("drzewa ścina tylko siekiera trzymana w ręce", () => {
+    const bag = [{ id: "axe" as const, quantity: 1 }, { id: "spear" as const, quantity: 1 }], tree = { id: 1, kind: "tree" as const };
+    for (const hand of [null, "spear"] as const) expect(rejection(gather(game({ inventory: bag, hand }), tree))).toBe("needsAxe");
+    expect(rejection(gather(game({ inventory: bag, hand: "axe" }), tree))).toBeUndefined();
+    expect([ignores({ hand: "spear" }, "tree"), ignores({ hand: "spear" }, "bambooClump"), ignores({ hand: "knife" }, "bambooClump"), ignores({ hand: "spear" }, "stone"), ignores({ hand: "axe" }, "tree")]).toEqual([true, true, false, false, false]);
+  });
+  it("nocny łowca od razu wie, gdzie jest gracz", () => {
+    expect([wake({ id: 1, kind: "wildBoar", x: 0, z: 0, zone: 0, stalker: true }).mood, wake({ id: 1, kind: "wildBoar", x: 0, z: 0, zone: 0 }).mood]).toEqual(["alert", "calm"]);
   });
 });

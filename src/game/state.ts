@@ -222,7 +222,7 @@ export interface Dropped {
   /** Ile z tych sztuk przetrwało już jedną noc. */
   old?: number;
   /** Ile porcji wody stoi w tych naczyniach. */
-  filled?: { water?: number; rawWater?: number };
+  filled?: { water?: number };
   /** W którą stronę leży pień. */
   turn?: number;
   /** Ile minut będzie się jeszcze palić rzucona pochodnia. */
@@ -312,9 +312,9 @@ export interface GameState {
   /** Numery rzeczy zabranych lub ściętych na mapie, osobno dla każdego heksu i wnętrza, patrz `placeKey`. */
   gathered: Record<number, number[]>;
   /** Zebrane jedzenie, które odrośnie podanego dnia. Do tego czasu jest też w `gathered`. */
-  regrowing: { zone: number; id: number; day: number; /** Roślina, która wyrośnie w nowym miejscu, a nie w starym. */ kind?: Roamer }[];
+  regrowing: { zone: number; id: number; day: number; /** Roślina, która wyrośnie w nowym miejscu, a nie w starym. */ kind?: Roamer; /** Dzień, w którym krzak będzie już pełny. */ full?: number }[];
   /** Rośliny, które wyrosły w nowych miejscach. Gdzie rosną, liczy `world/finds.ts` z numeru, a `sprouted` to numer następnej. */
-  sprouts: { zone: number; id: number; kind: Roamer }[];
+  sprouts: { zone: number; id: number; kind: Roamer; /** Dzień, w którym krzak będzie już pełny. */ full?: number }[];
   sprouted: number;
   /** Ile razy użyto strzał i bełtów od ostatniego, który pękł. */
   shotWear: Partial<Record<ItemId, number>>;

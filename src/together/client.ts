@@ -27,6 +27,7 @@ import { createCompass } from "../ui/compass";
 import { createStarName } from "../ui/starName";
 import { createControls } from "../ui/controls";
 import { goFullscreen } from "../ui/fullscreen";
+import { ignores } from "../game/hands";
 import { createSound } from "../audio/sound";
 import { createMusic } from "../audio/music";
 import { songOf } from "../audio/songs";
@@ -35,7 +36,8 @@ import { cueOf, surfaceOf } from "../audio/mix";
 import { createVolumeRows } from "../ui/volumeRow";
 import { jobTime, type Job } from "../models/moves";
 import { lightning } from "../world/weatherView";
-import { createHud, describe, timed, tideNotice } from "../ui/hud";
+import { isYoung } from "../game/tides";
+import { createHud, describe, sapling, timed, tideNotice } from "../ui/hud";
 import { make } from "../ui/grid";
 import { portraits } from "../ui/portraits";
 import { depthInZone } from "../world/field";
@@ -310,7 +312,7 @@ function play(first: ToPhone & { t: "room" }): void {
         met = new Set([...(met ?? []), ...message.list.map(({ id }) => id)]);
         mates = message.list; document.body.dataset.mates = mates.map(({ look: who, x, z, away }) => `${who}:${x.toFixed(1)},${z.toFixed(1)}${away ? ":śpi" : ""}`).join(" "); return view.setMates(mates);
       }
-      case "events": for (const event of message.list) { const text = describe(event); if (text) hud.say(text); if (event.type === "damaged") hud.flash(); const cue = cueOf(event, { armed: state.hand !== null, shielded: state.offhand !== null && items[state.offhand].block !== undefined }); if (cue) scape.play(cue); if (event.type === "buildingFolded" && folding) { startPlacing(folding.id, null, folding); folding = null; } if (event.type === "torchLit" && !event.source) view.swapTorch(); } return;
+      case "events": for (const event of message.list) { if (event.type === "stalked") continue; const text = describe(event); if (text) hud.say(text); if (event.type === "damaged") hud.flash(); const cue = cueOf(event, { armed: state.hand !== null, shielded: state.offhand !== null && items[state.offhand].block !== undefined }); if (cue) scape.play(cue); if (event.type === "buildingFolded" && folding) { startPlacing(folding.id, null, folding); folding = null; } if (event.type === "torchLit" && !event.source) view.swapTorch(); } return;
       case "work": job = { text: message.text, seconds: message.seconds, time: 0, tool: message.job }; bag.close(); return view.setWork({ at: message, job: message.job }, player);
       case "roast": bag.close(); document.body.classList.add("fishing"); roast = { item: message.item, at: { x: message.x, z: message.z }, high: message.high, now: { done: message.done, gust: 1, left: 1, pace: message.pace } }; return;
       case "rest": job = null; endRoast(); hud.setWork(null); return view.setWork(null);
@@ -322,7 +324,7 @@ function play(first: ToPhone & { t: "room" }): void {
   /** Co proponuje duży przycisk: rzecz z ziemi, zbieranie albo ognisko. */
   const lookAround = () => {
     const here = { ...state, position: player }, laid = laidNear(here, walker.footing(player));
-    target = laid >= 0 ? null : walker.nearest(player, (kind) => { const needs = kind === "water" ? undefined : gatherNodes[kind].needs; return !needs || (needs === "axe" ? state.hand === "axe" : countItem(state, needs) > 0); });
+    target = laid >= 0 ? null : walker.nearest(player, (kind) => { if (kind === "water") return true; const { needs } = gatherNodes[kind]; return ignores(state, kind) ? null : !needs || countItem(state, needs) > 0; });
     view.setTarget(target && isAttached(target.kind) ? null : target);
     view.setGlow(target && isAttached(target.kind) ? target : null);
     errand = null;
@@ -337,11 +339,13 @@ function play(first: ToPhone & { t: "room" }): void {
     if (over && first && !cookProblem(here, [first]) && !(log && fire && fuelIn(fire) <= HEARTH.low)) { view.setTarget(null); return offer("Upiecz", items[first].name, { t: "roast", item: first }); }
     if (target?.kind === "water") return offer(atSpring(state).verb, atSpring(state).detail, { t: "gather", id: target.id });
     if (target?.kind === "rubberTree") { const { verb, detail } = tapLabel(here, zoneOf(target.id), idInZone(target.id)); return offer(verb, detail, { t: "gather", id: target.id }); }
+    if (target && isYoung(state, zoneOf(target.id), idInZone(target.id))) return offer(sapling.verb, sapling.detail, { t: "gather", id: target.id });
     if (target && isNode(target)) { const { action: verb, name, work, needs } = gatherNodes[target.kind as NodeKind]; return offer(verb, needs && countItem(state, needs) === 0 ? `${name} · potrzeba: ${items[needs].name.toLowerCase()}` : timed(name, work), { t: "gather", id: target.id }); }
     if (fire && log) return offer("Dołóż", `${items[log].name} do ognia`, { t: "feed", index: hearth, log });
     target = walker.bushAt(player);
     view.setTarget(target && isAttached(target.kind) ? null : target);
     view.setGlow(target && isAttached(target.kind) ? target : null);
+    if (target && isYoung(state, zoneOf(target.id), idInZone(target.id))) return offer(sapling.verb, sapling.detail, { t: "gather", id: target.id });
     if (target) { const { action: verb, name, work } = gatherNodes.bush; return offer(verb, timed(name, work), { t: "gather", id: target.id }); }
     hud.setAction(null);
   };

@@ -152,7 +152,7 @@ describe("dom chroni", () => {
     const house = finished(home), at = inCell(house, home.rooms[0][0]!);
     for (const rng of seeds(200)) {
       expect(eventsOf(sleep(night(house, at, { rng })), "attacked")).toEqual([]);
-      expect(eventsOf(wait(night(house, at, { rng }), 300), "attacked")).toEqual([]);
+      expect(eventsOf(wait(night(house, at, { rng }), 300), "stalked")).toEqual([]);
     }
   });
   it("brak jednej ściany albo drzwi wpuszcza zwierzęta, a brak dachu odbiera schronienie", () => {

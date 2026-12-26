@@ -89,7 +89,7 @@ export function cook(state: GameState, pot: readonly ItemId[], quality: Quality,
 /** Składniki, które gracz ma przy sobie i w pojemnikach obok. */
 export const pantry = (state: GameState): [ItemId, number][] => ingredients.map((id): [ItemId, number] => [id, countOwned(state, id)]).filter(([, count]) => count > 0);
 /** Czy przy ogniu jest co robić. */
-export const canCook = (state: GameState) => state.sailing === null && state.site === null && atStation(state, "campfire") && pantry(state).some(([id]) => cookProblem(state, [id]) === null || (id !== "water" && id !== "rawWater" && atStation(state, "tripod")));
+export const canCook = (state: GameState) => state.sailing === null && state.site === null && atStation(state, "campfire") && pantry(state).some(([id]) => cookProblem(state, [id]) === null || (id !== "water" && atStation(state, "tripod")));
 
 type Rng = () => number;
 export interface Stove { done: number; gust: number; left: number; /** Tempo pieczenia nad ogniskiem. Garnek ma swoje. */ pace?: number }

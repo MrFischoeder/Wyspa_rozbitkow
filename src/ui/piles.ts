@@ -11,15 +11,15 @@ export function piles(list: readonly InventorySlot[]): Pile[] {
   return [...new Set(list.map(({ id }) => id))].flatMap((id): Pile[] => {
     const vessel = full.find((one) => one.id === id);
     if (vessel) return [...(vessel.wet ? [{ id, count: vessel.wet, wet: true, inside: vessel.inside }] : []), ...(vessel.empty ? [{ id, count: vessel.empty, wet: false, inside: {} }] : [])];
-    const count = id === "water" || id === "rawWater" ? loose[id] ?? 0 : countCommon(list, id);
+    const count = id === "water" ? loose[id] ?? 0 : countCommon(list, id);
     return [...(count > 0 ? [{ id, count, wet: false, inside: {} }] : []), ...list.flatMap((slot) => (slot.id === id && slot.apart !== undefined ? [{ id, count: slot.quantity, wet: false, inside: {}, apart: slot.apart, slot }] : []))];
   });
 }
 export const pileKey = ({ id, wet, apart }: Pick<Pile, "id" | "wet" | "apart">) => (wet ? `${id}-wet` : apart !== undefined ? `${id}-own${apart}` : id);
-const short: Record<Water, string> = { water: "woda", rawWater: "woda surowa" };
+const short: Record<Water, string> = { water: "woda" };
 /** Pełny kokos nie może nazywać się pusty. */
 const filled: Partial<Record<ItemId, string>> = { coconutCup: "Kokos", gourdFlask: "Tykwa", waterskin: "Worek", sealedSkin: "Uszczelniony worek" };
-export const kindsIn = (inside: Filling) => (["water", "rawWater"] as const).filter((kind) => (inside[kind] ?? 0) > 0);
+export const kindsIn = (inside: Filling) => (["water"] as const).filter((kind) => (inside[kind] ?? 0) > 0);
 /** „Butelka: woda”. */
 export const pileName = ({ id, inside }: Pick<Pile, "id" | "inside">) => (portions(inside) ? `${filled[id] ?? items[id].name}: ${kindsIn(inside).map((kind) => short[kind]).join(" i ")}` : items[id].name);
 /** „woda 1 z 2”: ile jest w środku, a ile się mieści. */

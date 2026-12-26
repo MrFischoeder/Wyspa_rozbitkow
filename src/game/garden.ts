@@ -2,10 +2,11 @@ import type { ItemId } from "./data/items";
 import { crops, isSown, sown, WELL, type CropId } from "./data/crops";
 import { DRINK_THIRST, WORK } from "./data/balance";
 import { fillPots } from "./actions";
-import { isRipe } from "./growth";
+import { isRipe, isRainy } from "./growth";
+import { vessels } from "./data/liquids";
 import { drawFrom, isWell, portionsIn } from "./wells";
 import type { Building, GameState } from "./state";
-import { addItem, changeStat, countItem, countOwned, isNear, removeItem, spend, takeTurn, type TurnResult } from "./turn";
+import { addItem, changeStat, countItem, isNear, removeItem, takeTurn, waterIn, type TurnResult } from "./turn";
 
 // Grządki i studnia. Rośliny rosną o świcie (`growGarden` w `growth.ts`), a podlewać trzeba je codziennie, chyba że pada.
 
@@ -15,8 +16,8 @@ export const plantable = (state: GameState): CropId[] => sown.filter((id) => cou
 export const emptyBed = (state: GameState): number => state.buildings.findIndex((one) => one.id === "bed" && !one.crop && isNear(state, one));
 /** Czy jest co podlać: suchą, jeszcze niedojrzałą roślinę obok. */
 export const isThirsty = ({ crop }: Building): boolean => crop !== undefined && !crop.watered && !isRipe(crop);
-/** Skąd wziąć wodę do podlewania: najpierw ze studni obok, potem z naczyń. */
-const waterSource = (state: GameState): Building | ItemId | null => state.buildings.find((one) => portionsIn(one) > 0 && isNear(state, one)) ?? (["rawWater", "water"] as const).find((id) => countOwned(state, id) > 0) ?? null;
+/** Naczynie z wodą trzymane w którejś ręce: tylko z niego podlewa się grządki. */
+export const canInHand = (state: GameState): ItemId | null => [state.hand, state.offhand].find((id) => id !== null && id in vessels && (waterIn(state.inventory, id, countItem(state, id)).water ?? 0) > 0) ?? null;
 
 /** Sadzi roślinę w grządce. Kompost, jeśli gracz go ma, trafia do ziemi od razu. */
 export function plant(state: GameState, index: number, kind: ItemId): TurnResult {
@@ -25,20 +26,18 @@ export function plant(state: GameState, index: number, kind: ItemId): TurnResult
     if (state.sailing !== null || state.site !== null || bed?.id !== "bed" || bed.crop || !isNear(state, bed)) return "notHere";
     if (!isSown(kind) || !removeItem(turn, kind, 1)) return "missingItem";
     const compost = removeItem(turn, "compost", 1);
-    bed.crop = { kind, grown: 0, watered: false, ...(compost && { compost }) };
+    bed.crop = { kind, grown: 0, watered: isRainy(state), ...(compost && { compost }) };
     turn.events.push({ type: "planted", kind, compost });
   });
 }
 
-/** Jedna porcja wody wystarcza na wszystkie grządki obok. */
+/** Jedna porcja wody z naczynia w ręce wystarcza na wszystkie grządki obok. */
 export function waterBeds(state: GameState): TurnResult {
   return takeTurn(state, { work: WORK.garden }, (turn) => {
     if (state.sailing !== null || state.site !== null) return "notHere";
-    const dry = bedsNear(turn.state).filter(isThirsty), source = waterSource(turn.state);
+    const dry = bedsNear(turn.state).filter(isThirsty);
     if (dry.length === 0) return "notHere";
-    if (source === null) return "needsWater";
-    if (typeof source === "string") spend(turn, source, 1);
-    else drawFrom(source, 1);
+    if (!canInHand(state) || !removeItem(turn, "water", 1)) return "needsWater";
     for (const { crop } of dry) crop!.watered = true;
     turn.events.push({ type: "bedsWatered", count: dry.length });
   });

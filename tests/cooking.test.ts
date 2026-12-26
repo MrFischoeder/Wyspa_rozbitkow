@@ -21,7 +21,7 @@ describe("tryb gotowania", () => {
   it("rozpoznaje danie po składnikach, w dowolnej kolejności", () => {
     expect(dishOf(["fish"])?.id).toBe("cookedFish");
     expect(dishOf(["water", "corn", "fish"])?.id).toBe("fishSoup");
-    expect(dishOf(["rawWater", "sweetPotato", "meat"])?.id).toBe("hunterStew");
+    expect(dishOf(["water", "sweetPotato", "meat"])?.id).toBe("hunterStew");
     expect(dishOf(["berries", "berries", "berries"])?.id).toBe("jam");
     expect(dishOf(["fish", "fish"])).toBeNull();
     for (const id of ingredients) expect(items[id].category === "food" || ["sweetPotato", "corn", "salt"].includes(id)).toBe(true);
@@ -34,12 +34,11 @@ describe("tryb gotowania", () => {
     expect([countItem(burnt, "burntMeal"), countItem(burnt, "fishSoup"), countItem(burnt, "fish")]).toEqual([1, 0, 0]);
     expect(burnt.stats.itemsCrafted).toBe(1);
   });
-  it("pojedyncza rzecz tylko czasem wychodzi podwójnie, a woda nigdy", () => {
+  it("pojedyncza rzecz tylko czasem wychodzi podwójnie", () => {
     let lucky = 0;
     for (let rng = 0; rng < 200; rng++) lucky += countItem(cook({ ...camp([slot("sharpStick"), slot("fish")], fire), rng }, ["fish"], "best").state, "cookedFish") - 1;
     expect(lucky).toBeGreaterThan(30);
     expect(lucky).toBeLessThan(95);
-    expect(countItem(cook(camp([slot("pot"), slot("rawWater")], fire), ["rawWater"], "best").state, "water")).toBe(1);
   });
   it("kuchnia, garnek i składniki są potrzebne, a zła mieszanka to breja", () => {
     const bag = [slot("knife"), slot("fish"), slot("corn"), slot("water")];
@@ -47,7 +46,6 @@ describe("tryb gotowania", () => {
     // W kuchni i na trójnogu garnek już jest, a nóż trzeba mieć.
     expect(cookProblem(camp(bag), ["fish", "corn", "water"])).toBeNull();
     expect(cookProblem(camp(bag.slice(1)), ["fish", "corn", "water"])).toBe("missingTools");
-    expect(cookProblem(camp([slot("rawWater")], fire), ["rawWater"])).toBe("missingTools");
     expect(cookProblem(camp([slot("pot"), slot("fish")]), ["fish", "fish"])).toBe("missingMaterials");
     expect(cookProblem(game({ inventory: [slot("fish")] }), ["fish"])).toBe("needsCampfire");
     expect(rejection(cook(camp([]), [], "good"))).toBe("missingMaterials");
@@ -64,7 +62,7 @@ describe("tryb gotowania", () => {
       expect(cookProblem(camp([slot(raw)], fires("campfire")), [raw])).toBe("missingTools");
       expect(cookProblem(camp([slot(raw)], fires("spit")), [raw])).toBeNull();
     }
-    expect([roastOf("rawWater"), roastOf("coconut"), rawOf("skewers")]).toEqual([null, null, null]);
+    expect([roastOf("water"), roastOf("coconut"), rawOf("skewers")]).toEqual([null, null, null]);
     // Zwykły patyk ostrzy się przy okazji, a włócznia też się nadaje.
     const cut = cook(camp([slot("stick", 2), slot("shellBlade"), slot("fish")], fires("campfire")), ["fish"], "good").state;
     expect(cut.inventory).toEqual(expect.arrayContaining([slot("stick"), slot("sharpStick"), slot("cookedFish")]));

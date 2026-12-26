@@ -28,15 +28,15 @@ describe("ścinanie i rozbijanie", () => {
   });
   it("drzewa i głazy nigdy nie odrastają", () => {
     for (const kind of [...treeKinds, "boulder"] as NodeKind[]) {
-      const { state } = gather(game({ inventory: [slot("axe"), slot("pickaxe")] }), { id: 4, kind });
+      const { state } = gather(game({ hand: "axe", inventory: [slot("axe"), slot("pickaxe")] }), { id: 4, kind });
       expect([gatherNodes[kind].regrowDays, state.regrowing, state.gathered[0]], kind).toEqual([undefined, [], [4]]);
     }
   });
   it("palma daje liście, jeden pień i swoje dojrzałe kokosy, a inne drzewa więcej pni", () => {
-    const inventory = [slot("axe")], palm = gather(game({ inventory }), { id: 4, kind: "palm", nuts: [FINDS.hung, FINDS.nuts + 3] }).state;
+    const inventory = [slot("axe")], palm = gather(game({ hand: "axe", inventory }), { id: 4, kind: "palm", nuts: [FINDS.hung, FINDS.nuts + 3] }).state;
     expect([lies(palm, "trunk"), lies(palm, "coconut"), palm.gathered[0]]).toEqual([1, 2, [4, FINDS.hung, FINDS.nuts + 3]]);
     expect(lies(palm, "leaf")).toBeGreaterThanOrEqual(4);
-    const tree = gather(game({ inventory }), { id: 4, kind: "tree" }).state;
+    const tree = gather(game({ hand: "axe", inventory }), { id: 4, kind: "tree" }).state;
     expect(lies(tree, "trunk")).toBeGreaterThanOrEqual(2);
     expect(lies(tree, "coconut") + lies(tree, "leaf")).toBe(0);
   });

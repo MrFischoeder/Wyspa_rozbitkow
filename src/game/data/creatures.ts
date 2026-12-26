@@ -141,7 +141,7 @@ export const FIGHT = {
   /** Cios w stworzenie, które nie zauważyło gracza. */
   ambush: 2.5,
   /** Unik: stamina, sekundy odskoku, ile razy szybszy od chodu i przez ile sekund nic nie rani. */
-  dodge: { stamina: 14, time: 0.3, speed: 3.4, safe: 0.5 },
+  dodge: { stamina: 14, time: 0.3, speed: 3.4, safe: 0.5, weary: 0.7 },
 };
 
 /** Skąd biorą się stworzenia na heksie: ile grup, ile sztuk w grupie i jak daleko od morza. */

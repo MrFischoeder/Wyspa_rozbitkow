@@ -16,7 +16,7 @@ import { WALK_SPEED, type Walker } from "./walker";
 // Stworzenia, które same się ruszają. Czysta matematyka, bez Three.js. Rany i śmierć liczy `src/game/fight.ts`.
 
 /** Skąd pochodzi stworzenie. Numer jest stały dla danego miejsca, więc zapis pamięta, kto został pokonany. */
-export interface Spawn extends Point { id: number; kind: CreatureId; zone?: number; /** Mieszkaniec osady z listy `people`. */ person?: number; /** Jeniec z listy `captives`. */ captive?: number; /** Który to napastnik w najeździe (`raiders.ts`). */ raider?: number; /** Uciekinier, którego gonią (numer z `captives`). */ runner?: number; /** Mieszka przy spichlerzu, który stoi w tym miejscu. */ base?: string; /** Tubylec z wersji deweloperskiej: chodzi spokojnie i nie walczy. */ tame?: true }
+export interface Spawn extends Point { id: number; kind: CreatureId; zone?: number; /** Mieszkaniec osady z listy `people`. */ person?: number; /** Jeniec z listy `captives`. */ captive?: number; /** Który to napastnik w najeździe (`raiders.ts`). */ raider?: number; /** Uciekinier, którego gonią (numer z `captives`). */ runner?: number; /** Mieszka przy spichlerzu, który stoi w tym miejscu. */ base?: string; /** Tubylec z wersji deweloperskiej: chodzi spokojnie i nie walczy. */ tame?: true; /** Nocny łowca: od razu wie, gdzie jest gracz, a rano odchodzi. */ stalker?: true }
 
 /** Człowiek, którym rządzi osada, a nie zwykłe zachowanie zwierząt. */
 export const isPerson = ({ person, captive, raider, runner }: Spawn) => person !== undefined || captive !== undefined || raider !== undefined || runner !== undefined;
@@ -109,8 +109,8 @@ export interface Herd {
 }
 
 export const wake = (spawn: Spawn): Animal => ({
-  spawn, x: spawn.x, z: spawn.z, mood: "calm", time: 0, heading: (spawn.id * 2.4) % 6.28, stride: spawn.id, speed: 0,
-  lift: spawn.kind === "bat" ? 1.5 : 0, goal: null, rest: (spawn.id % 5) * 0.7, stamina: creatures[spawn.kind].threat?.stamina ?? 0, hurt: 0, aware: 0, climb: undefined,
+  spawn, x: spawn.x, z: spawn.z, mood: spawn.stalker ? "alert" : "calm", time: 0, heading: (spawn.id * 2.4) % 6.28, stride: spawn.id, speed: 0,
+  lift: spawn.kind === "bat" ? 1.5 : 0, goal: null, rest: (spawn.id % 5) * 0.7, stamina: creatures[spawn.kind].threat?.stamina ?? 0, hurt: 0, aware: spawn.stalker ? 1 : 0, climb: undefined,
 });
 
 export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: number, first: readonly Spawn[] = []): Herd {

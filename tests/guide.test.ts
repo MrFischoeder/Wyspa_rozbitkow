@@ -28,7 +28,7 @@ describe("poradnik", () => {
     expect(recipeIds.map(recipeName).every(Boolean)).toBe(true);
   });
   it("wie, skąd wziąć każdy przedmiot i gdzie leży każda rzecz", () => {
-    const start = ["mush", "burntMeal", "rawWater"];
+    const start = ["mush", "burntMeal", "water"];
     for (const id of itemIds) if (!start.includes(id)) expect(makersOf(id).length + sourcesOf(id, atlas).filter(({ where }) => where).length, items[id].name).toBeGreaterThan(0);
     for (const kind of nodeIds) expect(placesOf(kind, atlas), gatherNodes[kind].name).not.toBe("");
   });

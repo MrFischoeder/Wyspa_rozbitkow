@@ -5,7 +5,7 @@ import { bins, canStash, pouches, pouchItem, type Pouch } from "../game/bins";
 import { drawWardrobe } from "./wardrobe";
 import { canDesign } from "../game/house";
 import { piecesOf } from "../game/plan";
-import { apartIn, countCommon, holdable, holdsCrowbar, packed, pileSize, slotsUsed, wornPack } from "../game/effects";
+import { apartIn, countCommon, countIn, roomInBox, holdable, holdsCrowbar, packed, pileSize, slotsUsed, wornPack } from "../game/effects";
 import { splittable } from "../game/storage";
 import { fits as fitsHand, inHand, isHeld, sideOf, type Side, slings } from "../game/hands";
 import { drawPalms, freeSides, gripLabel, handMark } from "./palms";
@@ -180,6 +180,7 @@ export interface PanelActions {
   /** Prosto z pojemnika do pojemnika. */
   moveBetween(from: ContainerRef, to: ContainerRef, id: ItemId, quantity: number, wet?: boolean, apart?: number): void;
   sip(ref: ContainerRef): void;
+  pourAll(ref: ContainerRef): void;
   menu(): void;
 }
 
@@ -541,8 +542,10 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     const everything = button("stash", "Schowaj materiały", () => actions.putMaterials(ref));
     everything.disabled = !s.inventory.some(({ id }) => items[id].category === "material");
     const gulp = button("sip", "Napij się", () => actions.sip(ref));
-    gulp.disabled = !box.items.some(({ id }) => id === "water" || id === "rawWater");
-    const end = make("div", "ends", box.holds ? gulp : everything);
+    gulp.disabled = !box.items.some(({ id }) => id === "water");
+    const mine = countIn(s.inventory, "water"), fill = button("pour-all", `Wlej całą wodę${mine ? ` (${mine})` : ""}`, () => actions.pourAll(ref));
+    fill.disabled = mine === 0 || roomInBox(box, "water") <= 0;
+    const end = make("div", "ends", ...(box.holds ? [fill, gulp] : [everything]));
     if (!raft && ["granary", "woodshed"].includes(s.stores[ref.index]!.kind)) end.append(button("crew", "👥 Ludzie", () => show("crew")));
     if (!raft && box.items.length === 0 && !isPack(s.stores[ref.index]!.kind) && (holdsCrowbar(s) || s.stores[ref.index]!.kind === "bundle")) end.append(careful("store-raze", "Rozbierz", "Na pewno?", () => actions.dismantleStore(ref.index)));
     if (!raft && isPack(s.stores[ref.index]!.kind)) end.append(button("pack-on", wornPack(s) ? "🎒 Zamień z tym na plecach" : "🎒 Załóż na plecy", () => actions.packOn(ref.index)));
@@ -738,7 +741,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       body.append(make("p", "lead", "Ile przenieść jednym dotknięciem:"), make("div", "boxes portions", ...portions.map(([key, label]) => pick(`portion-${key}`, label, `Przenoś: ${label}`, portion === key, () => { portion = key; }))));
       body.append(make("h3", "", other ? `${other.icon} ${other.name} ${fullness(other).join("/")}` : `🎒 Plecak ${bagUsed(s)}/${bagSlots(s)}`));
       if (others.length) body.append(make("div", "boxes", pick("upper-bag", "🎒 Plecak", "Z plecaka", !other, () => { upper = "bag"; }), ...others.map((one) => pick(`upper-${refKey(one.ref)}`, `${one.icon} ${fullness(one).join("/")}`, `Z pojemnika: ${one.name}`, one === other, () => { upper = refKey(one.ref); }))));
-      const list = other ? other.items : packed(s);
+      const list = other ? other.items : box.holds ? s.inventory : packed(s);
       body.append(list.length ? tiles("in", list, (id, quantity, wet, apart) => (other ? actions.moveBetween(other.ref, box.ref, id, quantity, wet, apart) : actions.putAway(box.ref, id, quantity, wet, apart)), Boolean((other ?? box).holds)) : make("p", "lead", other ? "Pusto." : "Nic nie masz przy sobie."));
       body.append(make("p", "swap", "⇅ Dotknij rzeczy, żeby ją przenieść"));
       if (boxes.length > 1) body.append(boxChips(boxes, box));

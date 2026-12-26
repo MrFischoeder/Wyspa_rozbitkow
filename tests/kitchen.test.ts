@@ -33,12 +33,11 @@ describe("woda", () => {
     // Woda idzie do wiadra, więc pełny plecak nie przeszkadza.
     expect(countItem(drawWater(full, 0).state, "water")).toBe(3);
   });
-  it("surową wodę się gotuje, a filtr daje od razu czystą i powoli się zużywa", () => {
-    const pots = [slot("pot", 2)], raw = drink(game({ zone: 1, inventory: pots })).state, clean = drink(game({ zone: 1, inventory: [...pots, slot("waterFilter")] })).state;
-    expect([countItem(raw, "rawWater"), countItem(raw, "water")]).toEqual([4, 0]);
-    expect([countItem(clean, "rawWater"), countItem(clean, "water")]).toEqual([0, 4]);
-    expect(clean.inventory.find(({ id }) => id === "waterFilter")!.wear).toBe(items.waterFilter.wear!.craft);
-    expect(countItem(craft({ ...raw, buildings: at("fireRing") }, "boiledWater", undefined, 4).state, "water")).toBe(4);
+  it("woda z jeziora, ze zbieracza i ze studni to ta sama woda pitna", () => {
+    const lake = drink(game({ zone: 1, inventory: [slot("bucket")] })).state;
+    expect(countItem(lake, "water")).toBe(5);
+    const both = drawWater({ ...lake, inventory: [...lake.inventory, slot("bucket")], buildings: [{ ...nearby("collector", 1), water: 3 }], position: { x: 3, z: 0 } }, 0).state;
+    expect(both.inventory.filter(({ id }) => id === "water")).toEqual([slot("water", 8)]);
   });
   it("zapis pamięta wodę w zbieraczu, a zepsutej liczby nie przyjmuje", () => {
     const load = (water: unknown) => { const store = memoryStore(); store.setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, state: game({ buildings: [{ ...nearby("collector"), water: water as number }] }) })); return loadGame(store); };
@@ -49,17 +48,15 @@ describe("woda", () => {
 
 describe("kuchnia i zapasy", () => {
   it("potrawy powstają przy swoim stanowisku, a kuchnia zastępuje ognisko", () => {
-    const list: [RecipeId, BuildingId, string, ItemId[]][] = [["smokedFish", "oven", "needsOven", ["fish", "stick"]], ["driedFruit", "dryer", "needsDryer", ["mango", "mango"]], ["fruitSalad", "kitchen", "needsKitchen", ["banana", "mango", "pineapple"]], ["stew", "tripod", "needsTripod", ["fish", "coconut", "rawWater"]], ["compote", "tripod", "needsTripod", ["pineapple", "pineapple", "water"]]];
+    const list: [RecipeId, BuildingId, string, ItemId[]][] = [["smokedFish", "oven", "needsOven", ["fish", "stick"]], ["driedFruit", "dryer", "needsDryer", ["mango", "mango"]], ["fruitSalad", "kitchen", "needsKitchen", ["banana", "mango", "pineapple"]], ["stew", "tripod", "needsTripod", ["fish", "coconut", "water"]], ["compote", "tripod", "needsTripod", ["pineapple", "pineapple", "water"]]];
     for (const [id, station, reason, needs] of list) {
       const inventory = [...tools, slot("pot"), ...[...new Set(needs)].map((item) => slot(item, needs.filter((one) => one === item).length))];
       expect(rejection(craft(game({ inventory, buildings: at("campfire") }), id)), id).toBe(reason);
       expect(countItem(craft(game({ inventory, buildings: at(station) }), id).state, recipes[id].result.id as ItemId), id).toBe(recipes[id].count ?? 1);
     }
     // Lepsze stanowisko robi wszystko, co prostsze, i ma własny garnek. Kamienny piec to nie ognisko.
-    const soup = [...tools, slot("fish"), slot("coconut"), slot("rawWater")];
+    const soup = [...tools, slot("fish"), slot("coconut"), slot("water")];
     expect(countItem(craft(game({ inventory: soup, buildings: at("kitchen") }), "stew").state, "stew")).toBe(2);
-    for (const station of ["tripod", "kitchen"] as const) expect(countItem(craft(game({ inventory: [slot("rawWater")], buildings: at(station) }), "boiledWater").state, "water"), station).toBe(1);
-    expect(rejection(craft(game({ inventory: [slot("rawWater")], buildings: at("fireRing") }), "boiledWater"))).toBe("missingTools");
     expect(rejection(craft(game({ inventory: [slot("fish")], buildings: at("oven") }), "cookedFish"))).toBe("needsCampfire");
     // Garnek wisi na trójnogu, więc do budowy trzeba go oddać.
     const built = craft(game({ inventory: [...tools, slot("pot"), slot("stick", 5), slot("stone", 6), slot("rope")] }), "tripod").state;
@@ -69,7 +66,7 @@ describe("kuchnia i zapasy", () => {
   it("kamienny piec robi zapasy, które się nie psują, i dużą pieczeń", () => {
     const run = (id: RecipeId, ...inventory: { id: ItemId; quantity: number }[]) => craft(game({ inventory: [...tools, ...inventory], buildings: at("oven") }), id).state;
     expect(countItem(run("smokedMeat", slot("meat", 2), slot("stick", 2)), "smokedMeat")).toBe(2);
-    expect(countItem(run("cornBread", slot("corn", 2), slot("rawWater")), "cornBread")).toBe(3);
+    expect(countItem(run("cornBread", slot("corn", 2), slot("water")), "cornBread")).toBe(3);
     expect(countItem(run("roast", slot("meat", 2), slot("sweetPotato", 2)), "roast")).toBe(4);
     for (const id of ["smokedMeat", "cornBread"] as const) expect(items[id].spoils, id).toBeUndefined();
     expect(items.roast.hearty).toBeGreaterThan(0);

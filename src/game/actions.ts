@@ -21,7 +21,7 @@ import { hazards, type HazardKind } from "./data/hazards";
 import { shooters } from "./data/ranged";
 import { items, type ItemId } from "./data/items";
 import { gatherNodes, type NodeKind } from "./data/nodes";
-import { SPROUTS, type Roamer, shareOf } from "./tides";
+import { SPROUTS, type Roamer, shareOf, BUSHES, isBush, isYoung } from "./tides";
 import { buildings, recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { AT_ONCE, craftWear, inBulk, planCraft } from "./crafting";
 import { needsList } from "./parts";
@@ -155,6 +155,12 @@ const awayFrom: Partial<Record<BuildingId, Rejection>> = { campfire: "needsCampf
 function partlyUsed(turn: TurnResult, found: readonly GameState["inventory"][number][]): void {
   for (const tank of tanksIn(found)) if (!chance(turn, DIVE.found.full)) tank.wear = 100 - randomInt(turn, ...DIVE.found.left);
 }
+/** Po zerwanym albo połamanym krzaku: nowy zacznie rosnąć gdzie indziej. */
+function sowBush(turn: TurnResult, zone: number, id: number, kind: Roamer, days: number): void {
+  const { state } = turn, full = state.day + days;
+  state.sprouts = state.sprouts.filter((one) => one.zone !== zone || one.id !== id);
+  state.regrowing.push({ zone, id, day: Math.max(state.day + 1, full - randomInt(turn, ...BUSHES.shows)), kind, full });
+}
 /** Zabiera jedną rzecz z mapy. Przy nieudanej próbie albo pełnym ekwipunku rzecz zostaje na miejscu. */
 export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
   const { work, effort, gives, min, max, chance: percent, regrowDays, roams, needs, orNeeds, spills, extra, all, leaves, box, key: lock, hint, page, heart } = gatherNodes[node.kind];
@@ -166,8 +172,15 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     if (state.site !== null && !hasLight(state)) return "tooDark";
     if (state.carrying) return "handsFull";
     if (node.kind === "rubberTree") return tapTree(turn, node.zone ?? state.zone, node.id);
+    if (isYoung(state, key, node.id)) {
+      turn.state.gathered[key] = [...taken, node.id];
+      sowBush(turn, key, node.id, node.kind as Roamer, regrowDays!);
+      return void turn.events.push({ type: "sproutBroken" });
+    }
     // Ropę da się nabrać do glinianego naczynia, wiadra albo kanistra.
     const tool = orNeeds && countItem(state, orNeeds) > 0 ? orNeeds : needs === "knife" && countItem(state, "knife") === 0 && countItem(state, "shellBlade") > 0 ? "shellBlade" : needs;
+    // Siekiera w plecaku nie wystarcza, żeby w walce nikt nie ścinał drzew przypadkiem.
+    if (needs === "axe" && state.hand !== "axe") return "needsAxe";
     if (tool && needs && countItem(state, tool) === 0 && !(needs === "pot" && (countItem(state, "bucket") > 0 || countItem(state, "canister") > 0))) return lacks[needs] ?? "missingTools";
     const helpers = (Object.keys(items) as ItemId[]).filter((id) => countItem(state, id) > 0 && (items[id].gatherBonus?.quantity?.[node.kind] || (percent !== undefined && items[id].gatherBonus?.chance?.[gives[0]!])));
     const tools = helpers.map((id) => items[id].gatherBonus);
@@ -246,7 +259,8 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
     // Znaleziona latarka ma w środku świeżą baterię.
     if (itemId === "flashlight") turn.state.charge = LIGHT.battery;
     turn.state.gathered[key] = [...taken, node.id];
-    if (roams) {
+    if (isBush(node.kind)) sowBush(turn, key, node.id, node.kind, returns!);
+    else if (roams) {
       turn.state.sprouts = turn.state.sprouts.filter((one) => one.zone !== key || one.id !== node.id);
       turn.state.regrowing.push({ zone: key, id: node.id, day: turn.state.day + (isAgaveSpot(node.id) ? randomInt(turn, ...AGAVE.back) : regrowDays! + randomInt(turn, 0, SPROUTS.late)), kind: node.kind as Roamer });
     } else if (regrowDays !== undefined) turn.state.regrowing.push({ zone: key, id: node.id, day: turn.state.day + returns! });
@@ -254,13 +268,11 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
   });
 }
 
-/** Napełnia puste naczynia i zwraca, ile porcji weszło. Z filtrem woda jest od razu czysta. */
+/** Napełnia puste naczynia i zwraca, ile porcji weszło. Każda słodka woda jest taka sama: z jeziora, ze studni i z deszczu. */
 export function fillPots(turn: TurnResult, limit = Infinity): number {
-  const { state } = turn, clean = countItem(state, "waterFilter") > 0, kind = clean ? "water" : "rawWater";
-  const filled = Math.min(limit, waterRoom(state), bagRoom(state, kind));
-  if (filled <= 0 || !addItem(turn, kind, filled)) return 0;
-  turn.events.push({ type: "itemFound", itemId: kind, quantity: filled });
-  if (clean) useTool(turn, "waterFilter", items.waterFilter.wear!.craft!);
+  const { state } = turn, filled = Math.min(limit, waterRoom(state), bagRoom(state, "water"));
+  if (filled <= 0 || !addItem(turn, "water", filled)) return 0;
+  turn.events.push({ type: "itemFound", itemId: "water", quantity: filled });
   return filled;
 }
 
@@ -338,7 +350,7 @@ export function drop(state: GameState, itemId: ItemId, at?: { x: number; y: numb
     const lost = !at && (state.sailing !== null || state.swimming || state.dive !== null || !state.position);
     if (!lost && !layDown(turn, { itemId, site: state.site, x: at?.x ?? state.position!.x, y: at?.y ?? 0, z: at?.z ?? state.position!.z, quantity, ...(old > 0 && { old }), ...(some && { filled }), ...(wear !== undefined && { wear }) })) return "tooMuchLying";
     // Woda zostaje w swoim naczyniu, więc na ziemi leży jedna rzecz.
-    for (const id of ["water", "rawWater"] as const) takeFrom(turn.state.inventory, id, filled[id] ?? 0);
+    takeFrom(turn.state.inventory, "water", filled.water ?? 0);
     turn.events.push({ type: "itemDropped", itemId, quantity, ...(some && { filled }), ...(lost && { lost }), ...(state.site === null && at !== undefined && at.y < -0.5 && { sunk: true }) });
   });
 }

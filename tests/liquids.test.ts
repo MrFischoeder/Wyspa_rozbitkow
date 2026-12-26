@@ -5,10 +5,9 @@ import { gatherNodes } from "../src/game/data/nodes";
 import { laidNear, pickUp } from "../src/game/shooting";
 import type { ItemId } from "../src/game/data/items";
 import { stores, type StoreKind } from "../src/game/data/stores";
-import { waterBeds } from "../src/game/garden";
 import { loadGame, SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import type { GameState, InventorySlot } from "../src/game/state";
-import { dismantleStore, putAway, putMaterials, sip, takeOut } from "../src/game/storage";
+import { dismantleStore, putAway, putMaterials, sip, takeOut, pourAll } from "../src/game/storage";
 import { bagUsed, countItem, fullness, packed, containersNearby, waterRoom, type ContainerRef } from "../src/game/turn";
 import { atSpring, pileName, piles } from "../src/ui/piles";
 import { eventsOf, game, memoryStore, nearby, rejection, seeds, tools } from "./helpers";
@@ -20,8 +19,8 @@ const by = (kind: StoreKind, items: InventorySlot[], inventory: InventorySlot[] 
 
 describe("naczynia", () => {
   it("każde ma swoją pojemność, a woda nie wchodzi ponad nią", () => {
-    for (const [id, holds] of Object.entries(vessels) as [ItemId, number][]) expect(countItem(drink(game({ zone: 1, inventory: [slot(id)] })).state, "rawWater"), id).toBe(holds);
-    expect(waterRoom(game({ inventory: [slot("bucket"), slot("coconutCup", 2), slot("water", 3), slot("rawWater", 1)] }))).toBe(3);
+    for (const [id, holds] of Object.entries(vessels) as [ItemId, number][]) expect(countItem(drink(game({ zone: 1, inventory: [slot(id)] })).state, "water"), id).toBe(holds);
+    expect(waterRoom(game({ inventory: [slot("bucket"), slot("coconutCup", 2), slot("water", 4)] }))).toBe(3);
     expect(waterRoom(game({ inventory: [slot("water", 9)] }))).toBe(0);
   });
   it("po kokosie zostaje kubek, ale tylko kilka", () => {
@@ -38,10 +37,13 @@ describe("naczynia", () => {
     expect(rejection(gather(game({ inventory: [] }), seep))).toBe("needsPot");
     expect(countItem(gather(game({ inventory: [slot("bucket")] }), seep).state, "crude")).toBeGreaterThan(2);
   });
-  it("przegotowana woda z beczki też potrzebuje naczynia", () => {
-    const boil = (inventory: InventorySlot[]) => craft(by("woodBarrel", [slot("rawWater", 10)], inventory, { buildings: [nearby("tripod")] }), "boiledWater", undefined, 3);
-    expect(rejection(boil([]))).toBe("needsVessel");
-    expect(countItem(boil([slot("bucket")]).state, "water")).toBe(3);
+  it("każda słodka woda wchodzi do jednej beczki, aż do pełna, także z wiadra w ręce", () => {
+    let state = by("woodBarrel", [slot("water", 4)], [slot("bucket", 2), slot("water", 10)], { hand: "bucket" });
+    state = pourAll(state, first).state;
+    expect([state.stores[0]!.items, countItem(state, "water"), countItem(state, "bucket")]).toEqual([[slot("water", 14)], 0, 2]);
+    state = pourAll({ ...state, inventory: [slot("bucket", 2), slot("water", 10)] }, first).state;
+    expect([state.stores[0]!.items, countItem(state, "water")]).toEqual([[slot("water", 20)], 4]);
+    expect(rejection(pourAll(state, first))).toBe("storeFull");
   });
 });
 
@@ -76,10 +78,6 @@ describe("beczki", () => {
     expect([drunk.thirst > 20, drunk.stores[0]!.items[0]!.quantity]).toEqual([true, 8]);
     expect(countItem(takeOut(by("woodBarrel", [slot("water", 9)], [slot("bucket")]), first, "water", 9).state, "water")).toBe(5);
     expect(rejection(sip(by("metalBarrel", [slot("fuel", 2)]), first))).toBe("missingItem");
-  });
-  it("grządki podlewa się wodą z beczki obok", () => {
-    const bed = { ...nearby("bed"), crop: { kind: "corn" as const, grown: 0, watered: false } };
-    expect(waterBeds(by("woodBarrel", [slot("rawWater", 4)], [], { buildings: [bed] })).state.stores[0]!.items).toEqual([slot("rawWater", 3)]);
   });
   it("zapis pamięta pełną beczkę, a przepełnionej ani mieszanej nie przyjmuje", () => {
     const load = (items: InventorySlot[]) => { const store = memoryStore(); store.setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, state: by("metalBarrel", items) })); return loadGame(store); };
@@ -154,7 +152,17 @@ it("pełny plecak nie przeszkadza nabrać wody do pustych kokosów", () => {
   const loot = (["wood", "stone", "stick", "fiber", "leaf", "scrap", "clay", "shell"] as const).map((id) => ({ id, quantity: 1000 })), state = game({ zone: 1, inventory: [{ id: "coconutCup", quantity: 3 }, ...loot] });
   expect(atSpring(state)).toEqual({ verb: "Nabierz", detail: "Słodka woda do naczyń: 3" });
   const after = drink(state).state, full = piles(after.inventory).find(({ id }) => id === "coconutCup")!;
-  expect(countItem(after, "rawWater")).toBe(3);
-  expect(pileName(full)).toBe("Kokos: woda surowa");
+  expect(countItem(after, "water")).toBe(3);
+  expect(pileName(full)).toBe("Kokos: woda");
   expect(atSpring(after).verb).toBe("Pij");
+});
+
+it("stary zapis: woda surowa i filtr znikają, a woda się sumuje", () => {
+  const store = memoryStore(), state = game({ inventory: [slot("bucket"), slot("water", 2)], stores: [{ kind: "woodBarrel", items: [slot("water", 7)], zone: 0, x: 1, z: 0, turn: 0 }] });
+  const old = { ...state, mastered: ["axe", "waterFilter", "boiledWater"], hand: "waterFilter", inventory: [slot("bucket"), slot("water", 2), { id: "rawWater", quantity: 3 }, { id: "waterFilter", quantity: 1, wear: 20 }],
+    stores: [{ ...state.stores[0]!, items: [{ id: "rawWater", quantity: 7 }] }], dropped: [{ itemId: "bucket", site: null, x: 1, y: 0, z: 1, quantity: 1, filled: { water: 1, rawWater: 2 } }] };
+  store.setItem(SAVE_KEY, JSON.stringify({ version: 70, state: old }));
+  const next = loadGame(store)!;
+  expect(next.inventory).toEqual([slot("bucket"), slot("water", 5), slot("canvas", 2)]);
+  expect([next.stores[0]!.items, next.dropped[0]!.filled, next.mastered, next.hand]).toEqual([[slot("water", 7)], { water: 3 }, ["axe"], null]);
 });

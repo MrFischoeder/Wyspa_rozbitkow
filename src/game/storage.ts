@@ -111,6 +111,11 @@ export function moveBetween(state: GameState, from: ContainerRef, to: ContainerR
   });
 }
 
+/** Wlewa do beczki całą wodę, którą gracz ma w naczyniach, także w tym trzymanym w ręce. Naczynia zostają przy nim puste. */
+export function pourAll(state: GameState, ref: ContainerRef): TurnResult {
+  return putAway(state, ref, "water", countIn(state.inventory, "water"));
+}
+
 /** Napić się prosto z beczki, bez żadnego naczynia. */
 export function sip(state: GameState, ref: ContainerRef): TurnResult {
   return takeTurn(state, {}, (turn) => {

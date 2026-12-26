@@ -49,8 +49,8 @@ export interface Walker {
   /** Przesuwa punkt w zadanym kierunku. Ślizga się po przeszkodach. Na głębokiej wodzie postać płynie. `lift` to wysokość nad ziemią przy skoku: tyle da się przeskoczyć. */
   step(from: Position, direction: Point, dt: number, stranger?: boolean, lift?: number): Position;
   /** Najbliższa rzecz w zasięgu ręki, z którą da się coś zrobić. */
-  /** Gdy podano `can`, rzecz, na którą nie ma teraz narzędzia, ustępuje każdej innej w zasięgu ręki. */
-  nearest(from: Position, can?: (kind: Target["kind"]) => boolean): Target | null;
+  /** Gdy podano `can`, rzecz, na którą nie ma teraz narzędzia, ustępuje każdej innej w zasięgu ręki, a ta z odpowiedzią null nie liczy się wcale. */
+  nearest(from: Position, can?: (kind: Target["kind"]) => boolean | null): Target | null;
   /** Wąż albo pułapka, na którą gracz właśnie nadepnął. */
   hazardAt(from: Position): (FieldItem & { kind: HazardKind }) | null;
   /** Suche miejsce bez przeszkód przy krawędzi, najbliżej podanego punktu. */
@@ -274,8 +274,10 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const ruins = ruinsAt(from, REACH), stood = ruins.length ? groundAt(from) : 0, ships = holds.filter((hold) => hold.within(from, REACH));
       // Przez burtę i gródź nie da się niczego sięgnąć, ani ze środka, ani z zewnątrz. Blachy wiszą tuż przy ścianie, więc ostatnie centymetry się nie liczą.
       const walledOff = (o: Point) => ships.some((hold) => { const far = Math.hypot(o.x - from.x, o.z - from.z), steps = Math.floor((far - 0.18) / 0.1); return Array.from({ length: Math.max(0, steps) }, (_, i) => (i * 0.1) / far).some((t) => hold.wall(from.x + (o.x - from.x) * t, stood + 1.2, from.z + (o.z - from.z) * t)); });
-      for (const item of around(from)) {
-        if (!isTarget(item)) continue;
+      for (const thing of around(from)) {
+        // Z pominiętego drzewa dalej da się zerwać lianę.
+        const skipped = isTarget(thing) && can?.(thing.kind) === null, item = skipped && thing.kind === "tree" ? around(from).find((o) => o.kind === "vine" && hostOf(o, around(from)) === thing) : skipped ? undefined : thing;
+        if (!item || !isTarget(item)) continue;
         const d = Math.hypot(item.x - from.x, item.z - from.z) - item.radius;
         if (ruins.length && Math.abs(item.y - stood) > 1.6) continue;
         if (d >= REACH || (item.inside && !inCrate(toCrate(item.inside, from), 0.1))) continue;

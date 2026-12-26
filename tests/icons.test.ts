@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
+import { items, type ItemId } from "../src/game/data/items";
 import { carve, hoop, logSlice, parchment, plank } from "../src/ui/carving";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -27,4 +28,10 @@ test("drewno i pergamin to poprawne rysunki, za każdym razem takie same", () =>
   carve({ style: { setProperty: (name: string) => set.push(name) } } as unknown as HTMLElement);
   const css = read("src/ui/style.css");
   for (const name of set) expect(css, name).toContain(`var(${name})`);
+});
+
+test("każdy materiał ma własną ikonę", () => {
+  const seen = new Map<string, ItemId[]>();
+  for (const id of Object.keys(items) as ItemId[]) if (items[id].category === "material") seen.set(items[id].icon, [...(seen.get(items[id].icon) ?? []), id]);
+  expect([...seen.values()].filter((ids) => ids.length > 1)).toEqual([]);
 });

@@ -94,6 +94,8 @@ export type GameEvent =
   | { type: "foodRegrown"; zones: number[] }
   | { type: "stormBrewing" }
   /** Drzewo albo głaz: rzeczy leżą na ziemi. */
+  /** Połamany młody krzak, z którego nic nie ma. */
+  | { type: "sproutBroken" }
   | { type: "spilled"; from: NodeKind; items: Partial<Record<ItemId, number>> }
   | { type: "nutKnocked" }
   | { type: "hidesRot"; going: number; gone: number }
@@ -166,6 +168,8 @@ export type GameEvent =
   | { type: "creatureHit"; kind: CreatureId; left: number }
   | { type: "creatureSlain"; kind: CreatureId }
   | { type: "attacked"; animal: AnimalId; amount: number }
+  /** Z ciemności wychodzi prawdziwe zwierzę. Nie rani samo: gracz może walczyć, odskoczyć albo uciec. */
+  | { type: "stalked"; animal: AnimalId }
   /** Zwierzę podeszło, ale obóz je zatrzymał. */
   | { type: "attackAvoided"; animal: AnimalId }
   /** Wskaźnik właśnie spadł do zera. */
@@ -344,15 +348,15 @@ export function pieceOf(list: readonly InventorySlot[], id: ItemId, inHand: bool
   return (inHand ? all.find(({ held }) => held) : undefined) ?? (items[id].stack > 1 ? all[0] : (common.length ? common : all).reduce<InventorySlot | undefined>((worst, slot) => (!worst || (slot.wear ?? 0) > (worst.wear ?? 0) ? slot : worst), undefined));
 }
 /** Ile czego jest w naczyniach albo poza nimi. */
-export type Water = "water" | "rawWater";
+export type Water = "water";
 export type Filling = Partial<Record<Water, number>>;
-export const portions = (inside: Filling) => (inside.water ?? 0) + (inside.rawWater ?? 0);
+export const portions = (inside: Filling) => inside.water ?? 0;
 /** Jeden rodzaj naczyń z listy: ile sztuk ma w sobie wodę, ile jest pustych i co w nich stoi. */
 export interface Vessel { id: ItemId; wet: number; empty: number; inside: Filling }
 /** Rozlewa wodę z listy po naczyniach, od pierwszego. */
 function pour(list: readonly InventorySlot[]): { vessels: Vessel[]; loose: Filling } {
-  const pool: Filling = { water: countIn(list, "water"), rawWater: countIn(list, "rawWater") }, found = new Set(list.map(({ id }) => id).filter((id) => vessels[id]));
-  const take = (most: number) => { const water = Math.min(most, pool.water!), rawWater = Math.min(most - water, pool.rawWater!); pool.water! -= water; pool.rawWater! -= rawWater; return { ...(water > 0 && { water }), ...(rawWater > 0 && { rawWater }) }; };
+  const pool: Filling = { water: countIn(list, "water") }, found = new Set(list.map(({ id }) => id).filter((id) => vessels[id]));
+  const take = (most: number) => { const water = Math.min(most, pool.water!); pool.water! -= water; return water > 0 ? { water } : {}; };
   return { vessels: [...found].map((id) => { const count = countIn(list, id), inside = take(count * vessels[id]!), wet = Math.ceil(portions(inside) / vessels[id]!); return { id, wet, empty: count - wet, inside }; }), loose: pool };
 }
 export const fillings = (list: readonly InventorySlot[]): Vessel[] => pour(list).vessels;
@@ -360,8 +364,8 @@ export const fillings = (list: readonly InventorySlot[]): Vessel[] => pour(list)
 export const looseWater = (list: readonly InventorySlot[]): Filling => pour(list).loose;
 /** Woda w tylu pełnych naczyniach tego rodzaju. */
 export function waterIn(list: readonly InventorySlot[], id: ItemId, count: number): Filling {
-  const inside = fillings(list).find((one) => one.id === id)?.inside ?? {}, most = count * (vessels[id] ?? 0), water = Math.min(most, inside.water ?? 0), rawWater = Math.min(most - water, inside.rawWater ?? 0);
-  return { ...(water > 0 && { water }), ...(rawWater > 0 && { rawWater }) };
+  const inside = fillings(list).find((one) => one.id === id)?.inside ?? {}, most = count * (vessels[id] ?? 0), water = Math.min(most, inside.water ?? 0);
+  return water > 0 ? { water } : {};
 }
 /** Ile jeszcze sztuk zmieści się na liście, która ma podaną liczbę miejsc. */
 export function roomIn(list: readonly InventorySlot[], slots: number, id: ItemId): number {
@@ -388,7 +392,7 @@ export function packed(state: GameState, list: readonly InventorySlot[] = state.
     // Naczynie w ręce trzyma swoją wodę.
     const along = vessels[id] ? waterIn(left, id, 1) : {};
     takeFrom(left, id, 1, pieceOf(left, id, true));
-    for (const kind of ["water", "rawWater"] as const) takeFrom(left, kind, along[kind] ?? 0);
+    takeFrom(left, "water", along.water ?? 0);
   }
   const slung = left.findIndex(({ back }) => back);
   if (slung >= 0) left.splice(slung, 1);
@@ -468,19 +472,14 @@ export const vesselRoom = (list: readonly InventorySlot[]) => list.reduce((sum, 
 export function waterAlong(list: readonly InventorySlot[], id: ItemId, count: number, wet: boolean): Filling {
   if (!vessels[id]) return {};
   if (wet) return waterIn(list, id, count);
-  let over = Math.min(0, vesselRoom(list)) - vesselRoom(list) + count * vessels[id]!;
+  const over = Math.min(0, vesselRoom(list)) - vesselRoom(list) + count * vessels[id]!;
   const water = Math.max(0, Math.min(over, countIn(list, "water")));
-  over -= water;
-  const rawWater = Math.max(0, Math.min(over, countIn(list, "rawWater")));
-  return { ...(water > 0 && { water }), ...(rawWater > 0 && { rawWater }) };
+  return water > 0 ? { water } : {};
 }
 /** Zabiera z listy wodę, która poszła z naczyniem, i oddaje ją dalej. Zwraca false, gdy nie ma dla niej miejsca. */
 export function pourAlong(list: InventorySlot[], along: Filling, onto: (id: ItemId, quantity: number) => boolean): boolean {
-  for (const id of ["water", "rawWater"] as const) {
-    const part = takeFrom(list, id, along[id] ?? 0);
-    if (part > 0 && !onto(id, part)) return false;
-  }
-  return true;
+  const part = takeFrom(list, "water", along.water ?? 0);
+  return part <= 0 || onto("water", part);
 }
 /** Ile jeszcze porcji wody zmieści się w naczyniach, które gracz ma przy sobie. */
 export const waterRoom = (state: GameState) => Math.max(0, state.inventory.reduce((sum, { id, quantity }) => sum + (vessels[id] ?? 0) * quantity, 0) - waters.reduce((sum, id) => sum + countItem(state, id), 0));

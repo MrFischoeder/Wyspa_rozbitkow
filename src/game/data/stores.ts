@@ -12,8 +12,8 @@ export const stores: Record<StoreKind, { name: string; icon: string; slots: numb
   basket: { name: "Kosz", icon: "🧺", slots: 6, size: 0.45 },
   chest: { name: "Skrzynia", icon: "📦", slots: 16, size: 0.6 },
   strongChest: { name: "Wzmocniona skrzynia", icon: "🧳", slots: 28, size: 0.7 },
-  woodBarrel: { name: "Drewniana beczka", icon: "🍶", slots: 1, holds: { water: 20, rawWater: 20 }, size: 0.45 },
-  metalBarrel: { name: "Metalowa beczka", icon: "🛢️", slots: 1, holds: { water: 40, rawWater: 40, fuel: 12, crude: 24 }, size: 0.45 },
+  woodBarrel: { name: "Drewniana beczka", icon: "🍶", slots: 1, holds: { water: 20 }, size: 0.45 },
+  metalBarrel: { name: "Metalowa beczka", icon: "🛢️", slots: 1, holds: { water: 40, fuel: 12, crude: 24 }, size: 0.45 },
   /** Mebel, w którym nic się nie trzyma. */
   bunk: { name: "Łóżko", icon: "🛏️", slots: 0, size: 0.75 },
   /** Najprostsze łóżko, dla pracownika. */

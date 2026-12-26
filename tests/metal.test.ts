@@ -65,7 +65,7 @@ describe("metal", () => {
     expect([planks([]), planks(at("workshop"))]).toEqual([4, 3]);
   });
   it("metalowe narzędzia wytrzymują trzy razy dłużej i dobrze się zapisują", () => {
-    const uses = (inventory: GameState["inventory"]) => { let state = game({ inventory }), count = 0; while (countItem(state, "axe") > 0) { state = { ...gather({ ...state, stamina: 100, hunger: 100, thirst: 100, gathered: {} }, { id: 1, kind: "tree" }).state, day: 1 }; state = { ...state, inventory: state.inventory.filter(({ id }) => id === "axe") }; count++; } return count; };
+    const uses = (inventory: GameState["inventory"]) => { let state = game({ inventory }), count = 0; while (countItem(state, "axe") > 0) { state = { ...gather({ ...state, stamina: 100, hunger: 100, thirst: 100, gathered: {}, hand: "axe" }, { id: 1, kind: "tree" }).state, day: 1 }; state = { ...state, inventory: state.inventory.filter(({ id }) => id === "axe") }; count++; } return count; };
     const forged = craft(game({ inventory: [...kit.filter(({ id }) => id !== "axe"), slot("metal", 2), slot("stick")], buildings: at("forge") }), "metalAxe").state;
     const axe = forged.inventory.filter(({ id }) => id === "axe");
     expect(axe).toEqual([{ id: "axe", quantity: 1, wear: -200 }]);
