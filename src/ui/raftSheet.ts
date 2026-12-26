@@ -1,3 +1,4 @@
+import { locale } from "../i18n/lang";
 import { type CanoePart, COLS, column, PAGE, deckAt, emptyRaft, fits, raftCost, raftParts, raftPieces, raftProblem, raftTemplates, rowOf, ROWS, setDeck, setStrong, toggleTop, topKinds, traitsOf, floorKind, type DeckKind, type RaftPart, type RaftProblem, type TopKind } from "../game/raftPlan";
 import type { Raft, RaftPlan } from "../game/state";
 import { CELL, PAD, type Sheet, type Touch } from "./planner";
@@ -31,7 +32,7 @@ export interface RaftActions {
   crowbar(): boolean;
 }
 /** Prędkość dla gracza, w metrach na sekundę. */
-export const speedText = (speed: number) => speed.toLocaleString("pl", { maximumFractionDigits: 1 });
+export const speedText = (speed: number) => speed.toLocaleString(locale(), { maximumFractionDigits: 1 });
 
 /** Plan tratwy. Zwraca funkcję, która otwiera nowy plan albo przebudowę stojącej tratwy. */
 export function raftSheets(actions: RaftActions): (standing: Raft | null) => Sheet {

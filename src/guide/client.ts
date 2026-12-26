@@ -2,6 +2,9 @@ import "@fontsource-variable/overpass";
 import "@fontsource/caveat-brush/latin-400.css";
 import "@fontsource/caveat-brush/latin-ext-400.css";
 import "./guide.css";
+import { switchLanguage } from "../ui/language";
+
+document.querySelector("#language")!.addEventListener("click", switchLanguage);
 
 // Cała treść jest już na stronie. Skrypt tylko obsługuje mapę, wyszukiwarkę i odsyłacze.
 

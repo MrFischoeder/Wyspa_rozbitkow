@@ -1,3 +1,5 @@
+import { isEnglish } from "../../i18n/lang";
+
 export type BiomeId = "beach" | "jungle" | "swamp" | "savanna" | "hills" | "mountains" | "volcano" | "glowwood";
 
 /** Heks na mapie świata. Położenie w układzie osiowym: q na wschód, r na południowy wschód. */
@@ -98,7 +100,8 @@ export const biomes: Record<BiomeId, { name: string; freshWater: boolean; lush: 
   savanna: { name: "sawanna", freshWater: false, lush: false },
   hills: { name: "wzgórza", freshWater: true, lush: true },
   mountains: { name: "góry", freshWater: true, lush: true },
-  volcano: { name: "wulkan", freshWater: false, lush: true },
+  // To samo słowo jest w adresach i odsyłaczach poradnika, więc nie może być w słowniku.
+  volcano: { name: isEnglish() ? "volcano" : "wulkan", freshWater: false, lush: true },
   glowwood: { name: "świecący las", freshWater: true, lush: true },
 };
 

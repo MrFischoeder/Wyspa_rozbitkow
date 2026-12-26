@@ -1,3 +1,5 @@
+import { locale } from "../i18n/lang";
+import { otherLanguage, switchLanguage } from "./language";
 import { looks } from "../game/data/looks";
 import { zoneAt } from "../game/data/zones";
 import { SLOT_COUNT, clearSlot, readSlots, writeSlot, type SavedGame } from "../game/slots";
@@ -30,7 +32,7 @@ type Screen = "main" | "mode" | "save" | "load";
 const hour = (minute: number) => `${Math.floor(minute / 60)}:${String(Math.floor(minute % 60)).padStart(2, "0")}`;
 /** Krótki opis gry na przycisku. */
 export const describe = (state: GameState) => `Dzień ${state.day}, ${hour(state.minute)} · ${zoneAt(state.zone).name}${state.mode ? ` · ${modeNames[state.mode].name.toLowerCase()}` : ""}`;
-const written = (at: number) => (at ? new Date(at).toLocaleString("pl-PL", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "");
+const written = (at: number) => (at ? new Date(at).toLocaleString(locale(), { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "");
 
 /** Menu startowe i menu w czasie gry: dalej, nowa gra, zapisz, wczytaj, wspólna wyspa i poradnik. */
 export function createMenu({ store, current, onContinue, onNew, onLoad, extra }: Options): Menu {
@@ -68,6 +70,7 @@ export function createMenu({ store, current, onContinue, onNew, onLoad, extra }:
       link("👥", "Gra we dwoje", "Wspólna wyspa, zapisuje się sama", "razem/"),
       link("📘", "Poradnik", "Receptury, mapa i fabuła", "poradnik/"),
       ...(opening ? [button("film", "🌋", "Intro", "Obejrzyj jeszcze raz", () => film.replay())] : []),
+      button("language", "🌐", otherLanguage(), "", switchLanguage),
       extra,
     );
   };

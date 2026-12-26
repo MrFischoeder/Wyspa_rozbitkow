@@ -1,3 +1,5 @@
+import { isEnglish } from "../i18n/lang";
+import { otherLanguage, switchLanguage } from "../ui/language";
 import { wornIds } from "../game/armour";
 import { wornPack } from "../game/effects";
 import { createSeabed } from "../world/seabed";
@@ -145,7 +147,10 @@ const begin = (wanted: string | null) => {
   waiting(true, "Łączę z serwerem. Gdy dawno nikt nie grał, budzi się nawet minutę.");
   connect();
 };
-element("lobby-form").append(volume);
+const language = make("button", "", `🌐 ${otherLanguage()}`);
+language.id = "language";
+language.addEventListener("click", switchLanguage);
+element("lobby-form").append(volume, language);
 element("lobby-looks").append(...lookIds.map((id) => {
   const button = document.createElement("button"), face = document.createElement("img"), name = document.createElement("b");
   button.type = "button";
@@ -313,7 +318,7 @@ function play(first: ToPhone & { t: "room" }): void {
         mates = message.list; document.body.dataset.mates = mates.map(({ look: who, x, z, away }) => `${who}:${x.toFixed(1)},${z.toFixed(1)}${away ? ":śpi" : ""}`).join(" "); return view.setMates(mates);
       }
       case "events": for (const event of message.list) { if (event.type === "stalked") continue; const text = describe(event); if (text) hud.say(text); if (event.type === "damaged") hud.flash(); const cue = cueOf(event, { armed: state.hand !== null, shielded: state.offhand !== null && items[state.offhand].block !== undefined }); if (cue) scape.play(cue); if (event.type === "buildingFolded" && folding) { startPlacing(folding.id, null, folding); folding = null; } if (event.type === "torchLit" && !event.source) view.swapTorch(); } return;
-      case "work": job = { text: message.text, seconds: message.seconds, time: 0, tool: message.job }; bag.close(); return view.setWork({ at: message, job: message.job }, player);
+      case "work": job = { text: isEnglish() ? message.en : message.text, seconds: message.seconds, time: 0, tool: message.job }; bag.close(); return view.setWork({ at: message, job: message.job }, player);
       case "roast": bag.close(); document.body.classList.add("fishing"); roast = { item: message.item, at: { x: message.x, z: message.z }, high: message.high, now: { done: message.done, gust: 1, left: 1, pace: message.pace } }; return;
       case "rest": job = null; endRoast(); hud.setWork(null); return view.setWork(null);
       case "cramped": return hud.say("Za ciasno na budowę. Znajdź równe, wolne miejsce.");

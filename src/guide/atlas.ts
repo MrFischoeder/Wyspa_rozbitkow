@@ -27,6 +27,9 @@ const SEEDS = [7, 101, 2024];
 
 const trace = (lines: readonly (readonly Point[])[]) => lines.map((line) => `M${line.filter((_, i) => i % 2 === 0).map(({ x, z }) => `${Math.round(x)} ${Math.round(z)}`).join("L")}Z`).join("");
 
+/** Układ wysp, który pokazuje mapa w poradniku. */
+export const placeGuideIslands = () => placeIslands(rollLayout(SEEDS[0]!));
+
 export function surveyArchipelago(): Atlas {
   // Mapa w poradniku pokazuje układ jednej z nowych gier.
   placeIslands(rollLayout(SEEDS[0]!));

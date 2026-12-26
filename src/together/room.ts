@@ -1,3 +1,4 @@
+import dictionary from "../i18n/en.json";
 import { joinPile, splitPile } from "../game/storage";
 import { slungOf } from "../game/effects";
 import type { ItemId } from "../game/data/items";
@@ -32,7 +33,14 @@ import { isOwn, OWN, ROOM, type Mate, type Refusal, type ToPhone, type Wish } fr
 // Jedna wspólna wyspa na serwerze. Nie zna sieci: dostaje życzenia graczy i czas, a oddaje wiadomości. Wszystko rozstrzygają te same zasady co w zwykłej grze.
 
 type Own = Partial<GameState>;
-interface Task { text: string; job: Job | null; at: { x: number; z: number }; left: number; run: () => TurnResult; roast?: { raw: ItemId; done: ItemId; high: boolean; now: Stove; rng: () => number; told: number } }
+/** Co robi gracz, w obu językach, bo serwer nie wie, który wybrał telefon. */
+interface Said { text: string; en: string }
+const words: Record<string, string> = dictionary;
+const said = (key: string, ...names: string[]): Said => {
+  const fill = (form: string, list: string[]) => form.replace(/\{(\d)\}/g, (_, i: string) => list[Number(i)]!);
+  return { text: fill(key, names), en: fill(words[key] ?? key, names.map((name) => words[name] ?? name)) };
+};
+interface Task { text: Said; job: Job | null; at: { x: number; z: number }; left: number; run: () => TurnResult; roast?: { raw: ItemId; done: ItemId; high: boolean; now: Stove; rng: () => number; told: number } }
 interface Player {
   id: number;
   key: string;
@@ -128,13 +136,13 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
   };
   const stopWork = (one: Player): void => { if (!one.work) return; one.work = null; one.send?.({ t: "rest" }); };
   const reject = (result: TurnResult): GameEvent | undefined => result.events.find((e) => e.type === "actionRejected");
-  const begin = (one: Player, text: string, work: number, job: Job | null, at: { x: number; z: number }, run: () => TurnResult): void => {
+  const begin = (one: Player, text: Said, work: number, job: Job | null, at: { x: number; z: number }, run: () => TurnResult): void => {
     // Czego nie da się zrobić, to widać od razu, a nie dopiero po pracy.
     const first = run(), problem = reject(first);
     if (problem) return void one.send?.({ t: "events", list: [problem] });
     const seconds = jobSeconds(work);
     one.work = { text, job, at: { x: at.x, z: at.z }, left: seconds, run };
-    one.send?.({ t: "work", text, seconds, job, x: at.x, z: at.z });
+    one.send?.({ t: "work", ...text, seconds, job, x: at.x, z: at.z });
   };
   const instant = (one: Player, result: TurnResult): void => accept(one, result);
 
@@ -145,7 +153,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
     const problem = cookProblem(state, [raw]) ?? (fire ? null : "needsCampfire");
     if (problem || !fire) return void one.send?.({ t: "events", list: [{ type: "actionRejected", reason: problem! }] });
     const rng = createRng(seed + Math.floor(age * 10) * 7 + one.id), { x, z } = fire;
-    one.work = { text: "Pieczesz", job: null, at: { x, z }, left: Infinity, run: () => ({ state, events: [] }), roast: { raw, done: recipes[dish].result.id as ItemId, high: fire.id === "kitchen", now: lightStove(rng, roastSeconds(fire.id)), rng, told: Infinity } };
+    one.work = { text: said("Pieczesz"), job: null, at: { x, z }, left: Infinity, run: () => ({ state, events: [] }), roast: { raw, done: recipes[dish].result.id as ItemId, high: fire.id === "kitchen", now: lightStove(rng, roastSeconds(fire.id)), rng, told: Infinity } };
   };
   const takeOff = (one: Player): void => {
     const roast = one.work?.roast, quality = roast && verdict(roast.now);
@@ -165,10 +173,10 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         const { id } = wish, item = isle.find(id);
         const present = () => item !== null && !(common().gathered[zoneOf(id)] ?? []).includes(idInZone(id)) && isle.inReach(item, here(), REACH_SLACK);
         if (!item || !present()) return;
-        if (item.kind === "water") return begin(one, "Pijesz…", WORK.drink, null, item, () => drink(now()));
+        if (item.kind === "water") return begin(one, said("Pijesz…"), WORK.drink, null, item, () => drink(now()));
         if (!isNode(item)) return;
         const { action, name, work, needs } = gatherNodes[item.kind], job: Job | null = treeKinds.has(item.kind) ? "axe" : needs === "pickaxe" || needs === "shovel" ? needs : null;
-        return begin(one, `${action}: ${name}`, work, job, item, () => (present() ? gather(now(), isle.node(item, here())) : { state: now(), events: [{ type: "actionRejected", reason: "alreadyGathered" }] }));
+        return begin(one, said("{0}: {1}", action, name), work, job, item, () => (present() ? gather(now(), isle.node(item, here())) : { state: now(), events: [{ type: "actionRejected", reason: "alreadyGathered" }] }));
       }
       case "craft": {
         const { recipe, turn, set } = wish, { result } = recipes[recipe], way = { x: Math.sin(turn), z: Math.cos(turn) };
@@ -185,7 +193,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         };
         const at = place();
         if (at === null) return void one.send?.({ t: "cramped" });
-        return begin(one, result.kind === "item" ? "Pracujesz…" : "Budujesz…", planCraft(now(), recipe, 1, set).work, result.kind === "item" ? null : "hammer", at ?? { x: here().x + way.x, z: here().z + way.z }, () => craft(now(), recipe, place() ?? undefined, 1, set, { ...here(), y: isle.walker.footing(here()) }));
+        return begin(one, said(result.kind === "item" ? "Pracujesz…" : "Budujesz…"), planCraft(now(), recipe, 1, set).work, result.kind === "item" ? null : "hammer", at ?? { x: here().x + way.x, z: here().z + way.z }, () => craft(now(), recipe, place() ?? undefined, 1, set, { ...here(), y: isle.walker.footing(here()) }));
       }
       case "fold": case "place": {
         const thing = common().buildings[wish.index];
@@ -193,15 +201,15 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         const radius = footprints[thing.id] ?? 1;
         // Ktoś inny mógł ją w tym czasie przestawić, więc przed końcem pracy trzeba poznać tę samą rzecz.
         const same = () => { const index = common().buildings.findIndex((o) => o.id === thing.id && o.x === thing.x && o.z === thing.z); return index < 0 ? Infinity : index; };
-        if (wish.t === "fold" && canBreak(now(), thing.id)) return Math.hypot(thing.x - here().x, thing.z - here().z) < radius + REACH_SLACK + 2 ? begin(one, `Rozbierasz: ${buildings[thing.id].name}`, foldWork(thing.id), "crowbar", thing, () => breakDown(now(), same())) : undefined;
-        if (wish.t === "fold") return Math.hypot(thing.x - here().x, thing.z - here().z) < radius + REACH_SLACK + 2 ? begin(one, `Składasz: ${buildings[thing.id].name}`, foldWork(thing.id), "hammer", thing, () => foldUp(now(), same())) : undefined;
+        if (wish.t === "fold" && canBreak(now(), thing.id)) return Math.hypot(thing.x - here().x, thing.z - here().z) < radius + REACH_SLACK + 2 ? begin(one, said("Rozbierasz: {0}", buildings[thing.id].name), foldWork(thing.id), "crowbar", thing, () => breakDown(now(), same())) : undefined;
+        if (wish.t === "fold") return Math.hypot(thing.x - here().x, thing.z - here().z) < radius + REACH_SLACK + 2 ? begin(one, said("Składasz: {0}", buildings[thing.id].name), foldWork(thing.id), "hammer", thing, () => foldUp(now(), same())) : undefined;
         const { x, z, turn } = wish;
         if (!free({ x, z }, radius, wish.index)) return void one.send?.({ t: "cramped" });
-        return begin(one, `Rozstawiasz: ${buildings[thing.id].name}`, foldWork(thing.id), "hammer", { x, z }, () => setUp(now(), same(), { x, z, turn }));
+        return begin(one, said("Rozstawiasz: {0}", buildings[thing.id].name), foldWork(thing.id), "hammer", { x, z }, () => setUp(now(), same(), { x, z, turn }));
       }
       case "light": {
         const hearth = common().buildings[wish.index], source = fireSource(now());
-        return hearth && begin(one, source === "sticks" ? "Pocierasz patyki…" : "Rozpalasz ogień…", source ? KINDLE.work[source] : 0, null, hearth, () => lightHearth(now(), wish.index));
+        return hearth && begin(one, said(source === "sticks" ? "Pocierasz patyki…" : "Rozpalasz ogień…"), source ? KINDLE.work[source] : 0, null, hearth, () => lightHearth(now(), wish.index));
       }
       case "feed": return instant(one, feedHearth(now(), wish.index, wish.log));
       case "roast": return startRoast(one, wish.item);

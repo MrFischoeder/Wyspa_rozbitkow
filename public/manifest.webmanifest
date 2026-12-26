@@ -1,7 +1,7 @@
 {
-  "name": "Wyspa Rozbitków",
-  "short_name": "Rozbitkowie",
-  "lang": "pl",
+  "name": "Castaway Island",
+  "short_name": "Castaway",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

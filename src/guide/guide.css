@@ -29,7 +29,7 @@ header p { font-size: 18px; margin: 0 0 14px; max-width: 44ch; }
 .mark { display: none; font-size: 170px; text-anchor: middle; dominant-baseline: central; }
 .spot:hover .ring { opacity: 0.35; } .spot.on .ring { opacity: 1; stroke: #b13a21; stroke-width: 30; }
 #map:not([data-layer]) .mark[data-layer="podziemia"], #map[data-layer="podziemia"] .mark[data-layer="podziemia"], #map[data-layer="maszt"] .mark[data-layer="maszt"], #map[data-layer="wraki"] .mark[data-layer="wraki"], #map[data-layer="ropa"] .mark[data-layer="ropa"],
-#map[data-layer="woda"] .mark[data-layer="woda"], #map[data-layer="posagi"] .mark[data-layer="posagi"], #map[data-layer="dziennik"] .mark[data-layer="dziennik"] { display: inline; }
+#map[data-layer="slodka"] .mark[data-layer="slodka"], #map[data-layer="posagi"] .mark[data-layer="posagi"], #map[data-layer="dziennik"] .mark[data-layer="dziennik"] { display: inline; }
 #layers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 #layers button, #groups button { background: light-dark(#ffffffa6, #ffffff1f); }
 #layers button[aria-pressed="true"], #groups button[aria-pressed="true"] { background: light-dark(#16303d, #ffd257); color: light-dark(#fff, #16303d); }

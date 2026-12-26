@@ -73,7 +73,7 @@ export type ToPhone =
   /** Zmienione części stanu. Klucze z `gone` zniknęły. */
   | { t: "state"; patch: Partial<GameState>; gone?: string[] }
   | { t: "events"; list: GameEvent[] }
-  | { t: "work"; text: string; seconds: number; job: Job | null; x: number; z: number }
+  | { t: "work"; text: string; /** To samo po angielsku. */ en: string; seconds: number; job: Job | null; x: number; z: number }
   /** Pieczenie: co leży nad ogniem, jak bardzo jest upieczone i jak szybko się piecze. */
   | { t: "roast"; item: ItemId; x: number; z: number; high: boolean; done: number; pace: number }
   | { t: "rest" }

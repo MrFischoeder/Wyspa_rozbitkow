@@ -2137,7 +2137,7 @@ test("nowa gra pyta o tryb i postać, a rozbitek budzi się na plaży", async ({
   await page.goto("./");
   await page.locator("#film-skip").click({ timeout: 45_000 });
   await page.locator('#menu [data-key="new"]').click();
-  await expect(page.locator("#menu .entry")).toHaveCount(4);
+  await expect(page.locator("#menu .entry")).toHaveCount(5);
   await expect(page.locator('#menu [data-key="mode-real"]')).toContainText("Śmierć kasuje ten świat");
   for (const height of await page.locator("#menu .entry").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
   await page.waitForTimeout(400);
