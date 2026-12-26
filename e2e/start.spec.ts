@@ -3365,7 +3365,7 @@ test("sprężarka: puste butle napełnia się prądem z panelu, a plecak pokazuj
   await expect(page.locator("#log")).toContainText("Napełnione butle: 2", { timeout: 45_000 });
   await page.locator("#bag-open").click();
   await page.locator(`#panel [data-key="pick-airTank"]`).click();
-  await expect(page.locator(".picked")).toContainText("Powietrze: 100 s, 100 s");
+  await expect(page.locator(".picked")).toContainText("Powietrze: 120 s, 120 s");
   await page.screenshot({ path: `test-results/butle-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
