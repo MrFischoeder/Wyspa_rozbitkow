@@ -2523,7 +2523,7 @@ function start(): void {
       if (chip.textContent !== text) chip.textContent = text;
     }
     if (herd !== wildlife) return;
-    if (raid?.phase === "ashore" && heart && !raid.seen && state.site === null && !state.dive && distanceTo(heart) < RAID.near) apply(joinRaid(state));
+    if (raid?.phase === "ashore" && heart && !raid.seen && state.site === null && !state.dive && distanceTo(heart) < RAID.near) { apply(joinRaid(state)); scape.play({ id: "warcry" }); }
     const coming = raiders.spawns(state, heart ? landingNow(heart) : { x: 0, z: 0, out: { x: 0, z: 1 }, away: 60 });
     if (coming.length) { wildlife.dismiss(); wildlife.add(coming); countSlain(); joinAt = performance.now() / 1000; }
     for (const event of raiders.events()) {

@@ -19,7 +19,7 @@ export interface Sound {
 /** Dźwięki gry. Przeglądarka pozwala grać dopiero po pierwszym dotknięciu albo klawiszu, więc do tego czasu nic się nie pobiera. */
 export function createSound(): Sound {
   let volume = readVolume(), context: AudioContext | null = null, master: GainNode | null = null, playing = 0;
-  const buffers = new Map<SoundId, Promise<AudioBuffer | null>>(), ready = new Map<SoundId, AudioBuffer>(), running = new Map<LoopId, { source: AudioBufferSourceNode; gain: GainNode; level: number }>(), last = new Map<SoundId, number>();
+  const buffers = new Map<SoundId, Promise<AudioBuffer | null>>(), ready = new Map<SoundId, AudioBuffer>(), running = new Map<LoopId, { source: AudioBufferSourceNode; gain: GainNode; level: number }>(), last = new Map<SoundId, number>(), since = new Map<SoundId, number>();
   let recent: string[] = [];
   const load = (id: SoundId) => {
     const at = context!;
@@ -56,7 +56,9 @@ export function createSound(): Sound {
       document.body.dataset.sounds = recent.join(" ");
       if (!context || context.state !== "running" || volume === 0 || playing >= CROWD) return;
       const buffer = ready.get(id);
-      if (!buffer) return;
+      // Kilka rzeczy zebranych jednym ruchem szeleści raz.
+      if (!buffer || context.currentTime - (since.get(id) ?? -1) < 0.08) return;
+      since.set(id, context.currentTime);
       const { at, len } = pack[id], before = last.get(id) ?? -1;
       // Nigdy dwa razy z rzędu to samo nagranie, a każde brzmi odrobinę inaczej.
       const pick = at.length === 1 ? 0 : (before + 1 + Math.floor(Math.random() * (at.length - 1))) % at.length, source = context.createBufferSource(), level = context.createGain();

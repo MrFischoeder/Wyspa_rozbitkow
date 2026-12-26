@@ -1,7 +1,7 @@
 """Składa wybrane dźwięki w małe pliki dla gry. Uruchom: python3 tools/sounds/pack.py <folder z próbkami>. Wymaga numpy i ffmpeg.
 
-Folder ma podfoldery `runda1`, `runda2` i `runda3` z wynikami `make.py`, `mix.py` i `runda3.py`. Powstają `src/assets/sounds/*.mp3` i opis `src/audio/pack.json`.
-Każdy kawałek (`at`, `len` w sekundach) ma przed sobą chwilę ciszy, bo przeglądarki różnie liczą początek pliku MP3.
+Folder ma podfoldery `runda1`, `runda2` i `runda3` z wynikami `make.py`, `mix.py` i `runda3.py` oraz `suno` z plikami WAV pobranymi z Suno (numery są w `ZRODLA.md`). Powstają `src/assets/sounds/*.mp3` i opis `src/audio/pack.json`.
+Każdy kawałek (`at`, `len` w sekundach, trzecia liczba to ściszanie końca) ma przed sobą chwilę ciszy, bo przeglądarki różnie liczą początek pliku MP3.
 Pętla ma na obu końcach zapas z drugiego końca, więc gra bez szwu od `at` do `at + len`."""
 import json, subprocess, sys, wave
 from pathlib import Path
@@ -24,6 +24,8 @@ sounds = {
     "punch": ("runda2/piesc-a", [(.02, .6), (.66, .6), (1.31, .6)], 1, 5), "bow": ("runda3/luk-a", [(.4, .7)], 1, 5),
     "splash": ("runda3/plusk-c", [(0, 2.5)], 1, 5), "chest": ("runda2/skrzynia-a", [(0, 1.5)], 1, 5), "treefall": ("runda3/drzewo-c", [(0, 4.5)], 1, 5), "rock": ("runda2/glaz-b", [(.01, 3)], 1, 5),
     "predator": ("runda1/drapieznik", [(.02, 1.65), (1.7, 1.9)], 1, 5), "snake": ("runda1/waz", [(.02, 1.8)], 1, 5), "boar": ("runda2/dzik-b", [(0, .88), (.9, .9)], 1, 5),
+    "hammer": ("suno/hammer", [(0, .5, .2)], 1, 5), "pickup": ("suno/pickup", [(0, 1.1, .15)], 1, 5), "eat": ("suno/eat", [(0, 1.8, .1)], 1, 5),
+    "jaguar": ("suno/jaguar", [(0, 1.8, .2)], 1, 5), "warcry": ("suno/warcry", [(0, 2.55, .5), (4.2, 1.45, .4)], 1, 5),
     "stepSand": ("runda2/krok-piasek-b", STEPS, 1, 5), "stepGrass": ("runda2/krok-trawa-a", STEPS, 1, 5), "stepStone": ("runda2/krok-kamien-a", STEPS, 1, 5),
     "stepWood": ("runda2/krok-drewno-a", STEPS, 1, 5), "stepWater": ("runda3/krok-woda-c", STEPS, 1, 5),
 }
@@ -49,15 +51,15 @@ for name, (sample, slices, _, quality) in sounds.items():
         y, info = np.concatenate([x[-pad:], x, x[:pad]]), dict(loop=True, at=[PAD], len=[round(len(x) / SR, 4)])
     else:
         parts, at = [], []
-        for start, secs in slices:
+        for start, secs, *tail in slices:
             piece = x[int(start * SR):int((start + secs) * SR)].copy()
-            end = min(len(piece), int(.04 * SR))
+            end = min(len(piece), int((tail[0] if tail else .04) * SR))
             piece[-end:] *= np.linspace(1, 0, end)
             piece[:88] *= np.linspace(0, 1, 88)
             at.append(round(sum(map(len, parts)) / SR + GAP, 4))
             parts += [np.zeros(int(GAP * SR)), piece]
         parts.append(np.zeros(int(GAP * SR)))
-        y, info = np.concatenate(parts), dict(at=at, len=[secs for _, secs in slices])
+        y, info = np.concatenate(parts), dict(at=at, len=[one[1] for one in slices])
     # Ta sama głośność wszystkich: najgłośniejsze pół sekundy na jednym poziomie. Resztą rządzi gra.
     power = np.add.reduceat(y ** 2, np.arange(0, len(y), SR // 4)) / (SR // 4)
     y = np.tanh(y * (.12 if slices is None else .2) / power.max() ** .5)
