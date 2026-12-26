@@ -1,3 +1,4 @@
+import { cratesAshore, washAway } from "../src/game/crates";
 import { describe, expect, it } from "vitest";
 import { idInZone, zoneOf } from "../src/world/fieldItems";
 import { isNode } from "../src/world/walker";
@@ -8,7 +9,7 @@ import { createRoom, type Room } from "../src/together/room";
 import { placeIslands } from "../src/game/data/zones";
 import { afterEach } from "vitest";
 import { gather } from "../src/game/actions";
-import { newGame } from "../src/game/state";
+import { newGame, type GameState } from "../src/game/state";
 import { FINDS, nutTurn } from "../src/game/tides";
 import { findsOn } from "../src/world/finds";
 
@@ -288,3 +289,23 @@ it("rzecz ułożoną na siatce przez jedną osobę obie robią potem jednym przy
   expect(room.view(0).inventory.some(({ id }) => id === "blade")).toBe(true);
   for (const id of [0, 1]) expect(room.view(id).mastered).toContain("blade");
 });
+
+it("na wspólnej wyspie fale też zabierają wszystko ze strefy kontenera, ale nie stawiają go na obozie", () => {
+  const land = (camp: boolean) => {
+    const { room } = island();
+    room.view(0);
+    const saved = room.pack(), { zone, goes } = cratesAshore({ seed: 7, storms: 1, stormed: 9, day: 9 })[0]!, map = createIsle(7);
+    const stormy = { ...room.view(0), storms: 1, stormed: 9, day: 9, stormDay: 30, minute: 600 };
+    map.settle(zone, stormy);
+    const crate = map.settled.get(zone)!.loose.find(({ kind }) => kind === "seaCrate")!, { x, z } = crate, at = (dx: number) => ({ itemId: "stone" as const, quantity: 1, x: x + dx, z, y: 1, turn: 0, site: null });
+    room.load({ ...saved, shared: { ...saved.shared, storms: 1, stormed: 9, day: 9, stormDay: 30, minute: 600, dropped: [at(0), at(20)], buildings: camp ? [{ id: "campfire", x: x + 2, z, zone, turn: 0 }] : [] }, players: saved.players.map((one) => ({ ...one, own: { ...one.own, zone, position: { x: x + 12, z } } })) } as typeof saved);
+    return { room, goes, zone };
+  };
+  const free = land(false);
+  expect(free.room.view(0).ashore).toMatchObject([{ zone: free.zone, goes: free.goes }]);
+  expect(washAwayAt(free.room.view(0), free.goes).dropped).toHaveLength(1);
+  const camped = land(true);
+  expect(camped.room.view(0).ashore).toBeUndefined();
+  expect(washAwayAt(camped.room.view(0), camped.goes)).toMatchObject({ dropped: { length: 2 }, buildings: { length: 1 } });
+});
+const washAwayAt = (state: GameState, day: number) => { const turn = { state: { ...state, day }, events: [] }; washAway(turn); return turn.state; };

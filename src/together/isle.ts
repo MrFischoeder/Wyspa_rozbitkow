@@ -8,6 +8,7 @@ import type { Dropped, GameState, Position } from "../game/state";
 import { createLand, depthInZone, WADE_DEPTH, type Land } from "../world/field";
 import { idInZone, scatterField, worldId, zoneOf, type FieldItem } from "../world/fieldItems";
 import { landingsOf } from "../world/felling";
+import { CRATE_IDS } from "../game/crates";
 import { findsOn, hangingOn, type HangingNut } from "../world/finds";
 import type { Point } from "../world/hex";
 import { createWalker, REACH, WALK_SPEED, type Block, type Walker } from "../world/walker";
@@ -50,7 +51,10 @@ export function createIsle(seed: number, wide = true): Isle {
   const blocksOf = (state: GameState): Block[] => [...state.stores.map(({ kind, x, z }) => ({ x, z, radius: stores[kind].size, store: true as const })), ...state.buildings.map(({ id, x, z }) => ({ x, z, radius: footprints[id] ?? 1 }))];
   const refind = (zone: number, state: GameState) => {
     const here = settled.get(zone)!, taken = new Set((state.gathered[zone] ?? []).map((id) => worldId(zone, id))), blocks = blocksOf(state);
-    const next = findsOn(land, zone, here.fixed, state, taken).filter((one) => !taken.has(one.id) && !(one.kind === "bambooClump" && blocks.some((o) => Math.hypot(o.x - one.x, o.z - one.z) < o.radius + 2)));
+    const fresh = findsOn(land, zone, here.fixed, state, taken), crate = fresh.find(({ kind }) => kind === "seaCrate");
+    // Fale nie stawiają kontenera na czyimś obozie, a ten, który już stał, zostaje.
+    const crushed = crate !== undefined && !state.ashore?.some((one) => one.zone === zone && one.storm === state.storms) && state.buildings.some((o) => Math.hypot(o.x - crate.x, o.z - crate.z) < 5);
+    const next = fresh.filter((one) => !taken.has(one.id) && !(crushed && idInZone(one.id) >= CRATE_IDS.body && idInZone(one.id) < CRATE_IDS.end) && !(one.kind === "bambooClump" && blocks.some((o) => Math.hypot(o.x - one.x, o.z - one.z) < o.radius + 2)));
     walker.swap(here.loose, next);
     settled.set(zone, { ...here, loose: next, nuts: hangingOn(land, zone, here.fixed, state.day, taken, state.plenty) });
   };

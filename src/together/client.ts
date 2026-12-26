@@ -25,7 +25,7 @@ import { createCompass } from "../ui/compass";
 import { createStarName } from "../ui/starName";
 import { createControls } from "../ui/controls";
 import { goFullscreen } from "../ui/fullscreen";
-import { createHud, describe, timed } from "../ui/hud";
+import { createHud, describe, timed, tideNotice } from "../ui/hud";
 import { make } from "../ui/grid";
 import { portraits } from "../ui/portraits";
 import { depthInZone } from "../world/field";
@@ -377,7 +377,7 @@ function play(first: ToPhone & { t: "room" }): void {
     view.setFolding(target && isAttached(target.kind) ? null : apart);
     if (apart) { const text = `${holdsCrowbar(state) ? "🪝 Rozbierz" : "📦 Złóż"}: ${buildings[apart.id].name.toLowerCase()}`; if (element("fold").textContent !== text) element("fold").textContent = text; }
     const mate = mates[0], away = mate ? Math.hypot(mate.x - player.x, mate.z - player.z) : 0;
-    hud.setNotice(document.body.dataset.link === "off" ? "📡 Brak połączenia. Łączę ponownie…" : !mate ? (now < codeUntil ? `Kod wyspy: ${first.code}. Zaproszenie jest w plecaku, w zakładce Wyspa.` : "") : mate.away ? `💤 ${looks[mate.look].name}: brak połączenia` : away > 25 ? `${looks[mate.look].name}: ${Math.round(away)} m ${sides[(Math.round(Math.atan2(mate.z - player.z, mate.x - player.x) / (Math.PI / 4)) + 8) % 8]}` : "");
+    hud.setNotice(document.body.dataset.link === "off" ? "📡 Brak połączenia. Łączę ponownie…" : tideNotice(state, player) ?? (!mate ? (now < codeUntil ? `Kod wyspy: ${first.code}. Zaproszenie jest w plecaku, w zakładce Wyspa.` : "") : mate.away ? `💤 ${looks[mate.look].name}: brak połączenia` : away > 25 ? `${looks[mate.look].name}: ${Math.round(away)} m ${sides[(Math.round(Math.atan2(mate.z - player.z, mate.x - player.x) / (Math.PI / 4)) + 8) % 8]}` : ""));
     view.render(now / 1000, dt, player, Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)));
     compass.update(state, view.yaw(), player);
     nameStars(view.gazing());

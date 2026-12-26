@@ -1,3 +1,4 @@
+import { crateAround } from "../game/crates";
 import { airIn, nextTank } from "../game/air";
 import { waters } from "../game/data/liquids";
 import { pileName } from "./piles";
@@ -333,6 +334,12 @@ export interface Hud {
   /** Krótki komunikat, który sam znika. */
   say(text: string): void;
   setNotice(text: string): void;
+}
+
+/** W strefie kontenera: ile zostało czasu, zanim zabiorą ją fale. */
+export function tideNotice(state: Parameters<typeof crateAround>[0], at: { x: number; z: number }): string | null {
+  const crate = crateAround(state, at);
+  return crate ? `🌊 Strefa fal: ${crate.goes - state.day <= 1 ? "o świcie zniknie" : `za ${crate.goes - state.day} dni zniknie`} stąd wszystko. Wynieś rzeczy za linię na piasku.` : null;
 }
 
 /** Jak długo wisi napis, w milisekundach: tyle, żeby spokojnie go przeczytać. */

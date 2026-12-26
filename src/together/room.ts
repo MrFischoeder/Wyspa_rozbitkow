@@ -22,6 +22,7 @@ import { depthInZone } from "../world/field";
 import { idInZone, zoneOf } from "../world/fieldItems";
 import { isNode, WALK_SPEED } from "../world/walker";
 import { zoneUnder } from "../game/data/zones";
+import { cratesAshore, noteCrate } from "../game/crates";
 import { createIsle, footprints, isTogether, startOf, towards, washAshore, type Isle } from "./isle";
 import { isOwn, OWN, ROOM, type Mate, type Refusal, type ToPhone, type Wish } from "./protocol";
 
@@ -87,6 +88,15 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
   const ownOf = (state: GameState): Own => Object.fromEntries(OWN.filter((key) => state[key] !== undefined).map((key) => [key, state[key]]));
   const view = (one: Player, common = shared): GameState => ({ ...common, ...one.own }) as GameState;
   const common = () => shared as GameState;
+  /** Wczytuje tereny wokół gracza i zapamiętuje, gdzie stoją kontenery, żeby fale zabrały je razem ze strefą. */
+  const settle = (at: { x: number; z: number }): void => {
+    isle.settleAround(at, common());
+    for (const { zone } of cratesAshore(common())) {
+      if (common().ashore?.some((one) => one.zone === zone && one.storm === common().storms)) continue;
+      const crate = isle.settled.get(zone)?.loose.find(({ kind }) => kind === "seaCrate"), next = crate && noteCrate(common(), zone, crate);
+      if (next?.ashore) { shared = { ...shared, ashore: next.ashore }; stale = true; }
+    }
+  };
   const live = () => players.filter(({ send }) => send);
 
   /** Przyjmuje wynik zasad: własne rzeczy gracza osobno, a wspólne osobno. */
@@ -262,7 +272,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       }
       for (const one of old) if (players.length < ROOM.players) players.push({ ...one, id: players.length, work: null });
       isle.sync(before, common());
-      for (const one of players) isle.settleAround(one.own.position!, common());
+      for (const one of players) settle(one.own.position!);
       stale = true;
       for (const one of players) welcome(one);
     },
@@ -277,7 +287,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         const id = players.length, at = startOf(isle, 0, id);
         one = { id, key: newKey(), look, own: { ...ownOf(fresh as GameState), inventory: pocket(), look, heirs: 0, position: at }, send: null, budget: 0, walked: 0, strode: 0, played: [0, 0], work: null, known: new Map() };
         players.push(one);
-        isle.settleAround(at, common());
+        settle(at);
         shared = { ...shared, dropped: [...common().dropped, ...washAshore(isle, at, id)] };
         stale = true;
       }
@@ -308,7 +318,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       one.own = { ...one.own, position: at };
       const zone = zoneUnder(at);
       if (zone !== one.own.zone && depthInZone(zone, at) > 3) accept(one, enterZone(view(one), zone));
-      if (one.strode > 6) { one.strode = 0; isle.settleAround(at, common()); }
+      if (one.strode > 6) { one.strode = 0; settle(at); }
       const hazard = isle.walker.hazardAt(at);
       if (hazard) accept(one, stepOn(view(one), { id: idInZone(hazard.id), kind: hazard.kind, zone: zoneOf(hazard.id) }));
     },
