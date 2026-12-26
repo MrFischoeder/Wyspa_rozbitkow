@@ -2,7 +2,8 @@ import { tells } from "../game/mode";
 import { crateAround } from "../game/crates";
 import { airIn, nextTank, tanksOn } from "../game/air";
 import { waters } from "../game/data/liquids";
-import { pileName } from "./piles";
+import { lookOf, pileName } from "./piles";
+import { makeOf } from "../game/data/upkeep";
 import { captives } from "../game/data/captives";
 import { preys } from "../game/data/traps";
 import { heldTool } from "../game/upkeep";
@@ -85,6 +86,8 @@ export const rejections: Partial<Record<Rejection, string>> = {
   needsVesselInBox: "Woda rozlałaby się w środku. Włóż tam najpierw naczynie, a woda z niego przejdzie razem z nim.",
   needsEmptyVessel: "Potrzebne puste naczynie. Brudna woda zepsułaby tę, którą już niesiesz.",
   dirtyWater: "To brudna woda z bagna. Nie da się jej pić, ale możesz nią podlać grządki.",
+  holdVessel: "Weź do ręki naczynie na wodę, na przykład wiadro albo butelkę.",
+  emptyVessel: "Naczynie w ręce jest puste.",
   needsVessel: "Nie masz wolnego naczynia na wodę. Zrób wiadro albo zjedz kokos i zachowaj skorupę.",
   needsCanister: "Nie masz pustego kanistra. Zrobisz go w kuźni.",
   wrongLiquid: "Do beczki wejdzie tylko jeden rodzaj płynu naraz.",
@@ -189,7 +192,7 @@ export function describe(event: GameEvent, told = true): string | null {
     case "flashlightDead": return "🔦 Latarka nie świeci, brakuje baterii. Są w wojskowych skrzynkach.";
     case "torchSoaked": return "💦 Woda zgasiła pochodnię.";
     case "slung": return event.on ? `🎒 Na plecach: ${items[event.itemId].icon} ${items[event.itemId].name.toLowerCase()}` : `${items[event.itemId].icon} Schowane w plecaku`;
-    case "held": return event.itemId ? `✊ W ${event.side === "left" ? "lewej" : "prawej"} ręce: ${items[event.itemId].icon} ${items[event.itemId].name.toLowerCase()}` : `${event.side === "left" ? "Lewa" : "Prawa"} ręka jest pusta.`;
+    case "held": return event.itemId ? `✊ W ${event.side === "left" ? "lewej" : "prawej"} ręce: ${lookOf(event.itemId, event.make).icon} ${lookOf(event.itemId, event.make).name.toLowerCase()}` : `${event.side === "left" ? "Lewa" : "Prawa"} ręka jest pusta.`;
     case "lightLow": return `${event.flashlight ? "Bateria zaraz się wyczerpie" : "Pochodnia zaraz zgaśnie"}${told ? `: ${event.minutes} min` : ""}.`;
     case "lightOut": return `🌑 Nie masz światła!${told ? " Zrób pochodnię: 1 patyk i 1 liść." : ""}`;
     case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}${waters.includes(event.itemId) ? " · w naczyniach" : ""}${!told ? "" : event.roams ? event.regrowDays === 7 ? " · nowy krzak urośnie za tydzień w innym miejscu" : " · nowa wyrośnie za kilka dni w innym miejscu" : event.regrowDays ? ` · ${event.itemId === "fish" ? "ryby wrócą" : "odrośnie"} za ${event.regrowDays} dni` : ""}`;
@@ -262,10 +265,10 @@ export function describe(event: GameEvent, told = true): string | null {
     case "crateGone": return `🌊 Przypływ zabrał kontener ze wszystkim, co w nim zostało.${event.lost ? ` Przepadło też to, co leżało w jego strefie: ${event.lost}.` : ""}`;
     case "milestoneReached": return !TECH_TREE.on ? `🏁 Krok milowy! ${milestones[event.id].icon} ${milestones[event.id].goal.replace(/\.$/, "")}: zrobione.` : `🏁 Krok milowy! Nowe receptury w księdze: ${milestones[event.id].unlocks.map(recipeName).join(", ").toLowerCase()}.`;
     case "dressed": return `${items[event.itemId].icon} ${event.on ? "Zakładasz" : "Zdejmujesz"}: ${items[event.itemId].name.toLowerCase()}`;
-    case "itemCrafted": return `${items[event.itemId].icon} Gotowe: ${items[event.itemId].name}${event.quantity > 1 ? ` × ${event.quantity}` : ""}`;
+    case "itemCrafted": return `${lookOf(event.itemId, event.make).icon} Gotowe: ${lookOf(event.itemId, event.make).name}${event.quantity > 1 ? ` × ${event.quantity}` : ""}`;
     case "toolBroke": return event.itemId === "shellBlade" ? "🐚 Ostrze z muszli pękło. Starczyło na jedną robotę." : event.itemId === "sewingKit" ? "✂️ Zestaw do szycia zużyty." : `💥 Zużyte do końca: ${items[event.itemId].name.toLowerCase()}. Zrób nowe.`;
     case "toolWorn": return `⚠️ ${items[event.itemId].icon} ${items[event.itemId].name}: zaraz się złamie. Naostrz albo napraw w warsztacie.`;
-    case "toolMended": return `${event.honed ? "🪨 Naostrzone" : "🔧 Naprawione"}: ${items[event.itemId].name.toLowerCase()}, stan ${Math.floor(event.condition)}`;
+    case "toolMended": return `${event.honed ? "🪨 Naostrzone" : "🔧 Naprawione"}: ${lookOf(event.itemId, event.make).name.toLowerCase()}, stan ${Math.floor(event.condition)}`;
     case "buildingFolded": return `📦 Złożone: ${buildings[event.buildingId].name}. Wybierz nowe miejsce.`;
     case "buildingMoved": return `${buildings[event.buildingId].icon} Stoi w nowym miejscu: ${buildings[event.buildingId].name}`;
     case "buildingBuilt": return `${buildings[event.buildingId].icon} Gotowe: ${buildings[event.buildingId].name}`;
@@ -313,7 +316,7 @@ export function describeRisk({ animal, atSea, chance, shelter, campfire, weapon,
 
 /** Jak nazwać użycie rzeczy, która coś przywraca. */
 /** Nazwa i ikona tego, co powstaje z receptury. */
-export const madeBy = (id: RecipeId) => { const { result } = recipes[id]; return result.kind === "item" ? items[result.id] : result.kind === "store" ? stores[result.id] : buildings[result.id]; };
+export const madeBy = (id: RecipeId) => { const { result } = recipes[id]; return result.kind === "item" ? lookOf(result.id, makeOf(result.id, recipes[id].wear)) : result.kind === "store" ? stores[result.id] : buildings[result.id]; };
 export const recipeName = (id: RecipeId) => recipes[id].name ?? madeBy(id).name;
 export const useVerb = (id: ItemId) => (items[id].restores?.hunger ? "Zjedz" : items[id].restores?.thirst ? "Wypij" : "Użyj");
 
@@ -386,8 +389,8 @@ export function createHud(find: (id: string) => HTMLElement): Hud {
       const tool = heldTool(state);
       find("tool").hidden = tool === null;
       if (tool) {
-        find("tool").textContent = `${items[tool.id].icon} ${Math.max(1, Math.floor(tool.condition))}`;
-        find("tool").title = `${items[tool.id].name}: stan`;
+        find("tool").textContent = `${lookOf(tool.id, tool.make).icon} ${Math.max(1, Math.floor(tool.condition))}`;
+        find("tool").title = `${lookOf(tool.id, tool.make).name}: stan`;
       }
       find("tool").classList.toggle("low", tool !== null && tool.condition <= LOW);
       find("thirst").textContent = `💧 ${Math.ceil(state.thirst)}`;

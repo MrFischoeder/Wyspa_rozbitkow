@@ -6,7 +6,7 @@ import { ail } from "./ailments";
 import { burnHearths } from "./hearth";
 import { attackAwake, moveClock } from "./day";
 import { dropLost } from "./hands";
-import { brand, canGrip, changeStat, countItem, damage, drain, isNight, removeItem, type Rejection, type TurnResult } from "./effects";
+import { brand, sortMakes, canGrip, changeStat, countItem, damage, drain, isNight, removeItem, type Rejection, type TurnResult } from "./effects";
 import { recipes, type RecipeId } from "./data/recipes";
 import { seep } from "./wells";
 import { reachMilestones } from "./milestones";
@@ -49,7 +49,7 @@ export function takeTurn(state: GameState, { minutes = 0, work = 0, effort = "li
   // Rzecz, której gracz już nie ma, znika też z ręki.
   dropLost(turn.state);
   // Brudna woda zostaje w swoich naczyniach, także w pojemnikach i na tratwach.
-  for (const list of [turn.state.inventory, ...turn.state.stores.map((box) => box.items), ...turn.state.boats.map(({ cargo }) => cargo)]) brand(list);
+  for (const list of [turn.state.inventory, ...turn.state.stores.map((box) => box.items), ...turn.state.boats.map(({ cargo }) => cargo)]) { brand(list); sortMakes(list); }
   reachMilestones(turn);
   return turn;
 }

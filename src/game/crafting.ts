@@ -1,3 +1,4 @@
+import { makeOf, makes } from "./data/upkeep";
 import { gatherNodes } from "./data/nodes";
 import { items, type ItemId } from "./data/items";
 import { recipes, type BuildingId, type RecipeId } from "./data/recipes";
@@ -83,6 +84,13 @@ function stockOf(state: GameState): Map<ItemId, number> {
   return stock;
 }
 /** To samo co `countOwned`, ale z pamięcią. Tylko dla gotowego stanu, nigdy dla tego, który akcja właśnie zmienia. */
+/** Ile gracz ma wyników tej receptury: metalowy nóż nie liczy się jako kamienny. */
+export function ownedOf(state: GameState, id: RecipeId): number {
+  const { result, wear } = recipes[id];
+  if (result.kind !== "item") return 0;
+  const make = makeOf(result.id, wear);
+  return !makes[result.id] ? ownedNow(state, result.id) : [state.inventory, ...containersNearby(state).map((box) => box.items)].flat().filter((one) => one.id === result.id && one.make === make).length;
+}
 export const ownedNow = (state: GameState, id: ItemId): number => (items[id].heavy ? countOwned(state, id) : stockOf(state).get(id) ?? 0);
 const aroundPlayer = (state: GameState): Around => {
   const owned = (id: ItemId) => ownedNow(state, id);

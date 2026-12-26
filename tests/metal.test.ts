@@ -68,7 +68,7 @@ describe("metal", () => {
     const uses = (inventory: GameState["inventory"]) => { let state = game({ inventory }), count = 0; while (countItem(state, "axe") > 0) { state = { ...gather({ ...state, stamina: 100, hunger: 100, thirst: 100, gathered: {}, hand: "axe" }, { id: 1, kind: "tree" }).state, day: 1 }; state = { ...state, inventory: state.inventory.filter(({ id }) => id === "axe") }; count++; } return count; };
     const forged = craft(game({ inventory: [...kit.filter(({ id }) => id !== "axe"), slot("metal", 2), slot("stick")], buildings: at("forge") }), "metalAxe").state;
     const axe = forged.inventory.filter(({ id }) => id === "axe");
-    expect(axe).toEqual([{ id: "axe", quantity: 1, wear: -200 }]);
+    expect(axe).toEqual([{ id: "axe", quantity: 1, wear: -200, make: "metal", apart: 1 }]);
     expect(uses(axe)).toBe(3 * uses([slot("axe")]));
     const store = memoryStore();
     store.setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, state: forged }));

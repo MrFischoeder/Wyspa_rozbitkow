@@ -50,7 +50,7 @@ it("skałę łupie się młotkiem, a z obsydianu robi się ostrza i lepsze narz�
   const blades = craft(game({ inventory: [slot("hammer"), slot("obsidian")] }), "obsidianBlade").state.inventory;
   expect(blades).toContainEqual({ id: "obsidianBlade", quantity: 2 });
   const knife = craft(game({ inventory: [slot("obsidianBlade"), slot("stick"), slot("resin")] }), "obsidianKnife").state.inventory;
-  expect(knife).toEqual([{ id: "knife", quantity: 1, wear: -100 }]);
+  expect(knife).toEqual([{ id: "knife", quantity: 1, wear: -100, make: "obsidian", apart: 1 }]);
 });
 
 it("obsydian rani mocniej, a łuk bierze najpierw lepsze strzały", () => {

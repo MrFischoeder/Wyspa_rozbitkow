@@ -1,10 +1,14 @@
 import { items, type ItemId } from "../game/data/items";
 import { vessels } from "../game/data/liquids";
 import { countCommon, fillings, looseWater, portions, waterIn, waterRoom, type Filling, type Water, type Wet } from "../game/effects";
+import { makes, type Make } from "../game/data/upkeep";
 import { isMurky } from "../game/data/zones";
 import type { GameState, InventorySlot } from "../game/state";
 
 // Rzeczy tak, jak widzi je gracz: woda nie leży osobno, tylko stoi w butelce, kubku albo wiadrze.
+
+/** Nazwa i ikona rzeczy: lepsze narzędzie wygląda inaczej niż zwykłe. */
+export const lookOf = (id: ItemId, make?: Make): { name: string; icon: string } => (make && makes[id]?.[make]) || items[id];
 
 export interface Pile { id: ItemId; count: number; /** Naczynia z wodą pitną (`true`) albo brudną. Puste są osobnym stosem. */ wet: Wet; inside: Filling; /** Osobne okienko wydzielone przez gracza. */ apart?: number; slot?: InventorySlot }
 export function piles(list: readonly InventorySlot[]): Pile[] {
@@ -22,7 +26,7 @@ const short: Record<Water, string> = { water: "woda", dirtyWater: "brudna woda" 
 const filled: Partial<Record<ItemId, string>> = { coconutCup: "Kokos", gourdFlask: "Tykwa", waterskin: "Worek", sealedSkin: "Uszczelniony worek" };
 export const kindsIn = (inside: Filling) => (["water", "dirtyWater"] as const).filter((kind) => (inside[kind] ?? 0) > 0);
 /** „Butelka: woda”. */
-export const pileName = ({ id, inside }: Pick<Pile, "id" | "inside">) => (portions(inside) ? `${filled[id] ?? items[id].name}: ${kindsIn(inside).map((kind) => short[kind]).join(" i ")}` : items[id].name);
+export const pileName = ({ id, inside, slot }: Pick<Pile, "id" | "inside" | "slot">) => (portions(inside) ? `${filled[id] ?? items[id].name}: ${kindsIn(inside).map((kind) => short[kind]).join(" i ")}` : lookOf(id, slot?.make).name);
 /** „woda 1 z 2”: ile jest w środku, a ile się mieści. */
 export const level = ({ id, count, inside }: Pile) => `${kindsIn(inside).map((kind) => `${short[kind]} ${inside[kind]}`).join(", ")} z ${count * vessels[id]!}`;
 /** Napis przy bagnie. Brudnej wody nie da się pić, więc bez pustego naczynia nie ma tu nic do zrobienia. */

@@ -66,7 +66,7 @@ describe("ostrzenie i naprawa", () => {
     expect(events).toContainEqual({ type: "toolMended", itemId: "axe", condition: 100, honed: false });
   });
   it("metalowe narzędzie naprawia się metalem i zostaje metalowe", () => {
-    const { state } = mend(shop({ id: "axe", quantity: 1, wear: -120 }, { id: "metal", quantity: 1 }), 0);
+    const { state } = mend(shop({ id: "axe", quantity: 1, wear: -120, make: "metal" }, { id: "metal", quantity: 1 }), 0);
     expect(conditionOf(state.inventory[0]!)).toBe(280);
     expect(worthMending({ id: "axe", quantity: 1, wear: -200 })).toBe(false);
   });

@@ -1,6 +1,8 @@
 import { containersNearby } from "../game/effects";
 import { ownedNow as countOwned } from "../game/crafting";
-import { items, type ItemId } from "../game/data/items";
+import { makes, type Make } from "../game/data/upkeep";
+import { lookOf } from "./piles";
+import { type ItemId } from "../game/data/items";
 import type { GameState } from "../game/state";
 import { make } from "./grid";
 
@@ -13,10 +15,20 @@ const PULL = 8;
 /** Wszystko, co gracz ma przy sobie i w pojemnikach obok, każda rzecz raz. */
 export const atHand = (s: GameState): ItemId[] => [...new Set([...s.inventory.map(({ id }) => id), ...containersNearby(s).flatMap((box) => box.items.map(({ id }) => id))])].filter((id) => countOwned(s, id) > 0);
 
+interface Thing { id: ItemId; count: number; useful: boolean; make?: Make }
+/** Noże i inne narzędzia z różnych materiałów pokazuje osobno, każde ze swoją ikoną i liczbą. */
+export function byMake(s: GameState, things: readonly Thing[]): Thing[] {
+  const own = [s.inventory, ...containersNearby(s).map((box) => box.items)].flat();
+  return things.flatMap((thing) => {
+    const all = own.filter(({ id }) => id === thing.id);
+    if (!makes[thing.id] || !all.some(({ make }) => make)) return [thing];
+    return [...new Set(all.map(({ make }) => make))].sort((a, b) => Number(Boolean(a)) - Number(Boolean(b))).map((kind) => ({ ...thing, count: all.filter(({ make }) => make === kind).length, ...(kind && { make: kind }) }));
+  });
+}
 export interface StripView {
   button(key: string, label: string, onClick: () => void): HTMLButtonElement;
   /** Rzeczy po kolei: ile ich zostało i czy przydają się w tym miejscu. */
-  things: readonly { id: ItemId; count: number; useful: boolean }[];
+  things: readonly Thing[];
   key: string;
   verb: string;
   /** Rzecz położona: na którym miejscu (`data-drop`), a przy dotknięciu null. */
@@ -28,13 +40,14 @@ const spotAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closes
 
 export function createStrip({ button, things, key, verb, put }: StripView): HTMLElement {
   const row = make("div", things.length > 5 ? "strip two" : "strip"), box = make("div", "stash", make("h3", "", "🎒 Plecak"), things.length ? row : make("p", "lead", "Nie masz nic przy sobie."));
-  for (const { id, count, useful } of things) {
+  for (const { id, count, useful, make: kind } of things) {
+    const { name, icon } = lookOf(id, kind);
     let pulled = false;
-    const tile = button(`${key}-${id}`, "", () => { if (!pulled) put(id, null); });
+    const tile = button(`${key}-${id}${kind ? `-${kind}` : ""}`, "", () => { if (!pulled) put(id, null); });
     tile.className = useful ? "tile" : "tile dull";
     tile.disabled = count < 1;
-    tile.setAttribute("aria-label", `${verb}: ${items[id].name}`);
-    tile.append(make("span", "icon", items[id].icon), make("b", "", String(count)), make("small", "", items[id].name));
+    tile.setAttribute("aria-label", `${verb}: ${name}`);
+    tile.append(make("span", "icon", icon), make("b", "", String(count)), make("small", "", name));
     tile.addEventListener("dragstart", (event) => event.preventDefault());
     tile.addEventListener("pointerdown", (down) => {
       if (tile.disabled || down.button !== 0) return;
@@ -47,7 +60,7 @@ export function createStrip({ button, things, key, verb, put }: StripView): HTML
         if (!ghost) {
           if (Math.hypot(move.clientX - down.clientX, move.clientY - down.clientY) < PULL) return;
           pulled = true;
-          ghost = make("div", "pulled", make("span", "icon", items[id].icon));
+          ghost = make("div", "pulled", make("span", "icon", icon));
           document.body.append(ghost);
         }
         ghost.style.transform = `translate(${move.clientX}px, ${move.clientY}px)`;

@@ -5,8 +5,8 @@ import { bins, canStash, pouches, pouchItem, stowed, type Pouch } from "../game/
 import { drawWardrobe } from "./wardrobe";
 import { canDesign } from "../game/house";
 import { piecesOf } from "../game/plan";
-import { apartIn, countCommon, countIn, roomInBox, holdable, holdsCrowbar, packed, pileSize, slotsUsed, wornPack, type Water, type Wet } from "../game/effects";
-import { splittable } from "../game/storage";
+import { apartIn, countCommon, countIn, pieceOf, holdable, holdsCrowbar, packed, pileSize, slotsUsed, wornPack, type Wet } from "../game/effects";
+import { barrelWork, heldVessel, splittable } from "../game/storage";
 import { fits as fitsHand, inHand, isHeld, sideOf, type Side, slings } from "../game/hands";
 import { drawPalms, freeSides, gripLabel, handMark } from "./palms";
 import { captives, trades, type Trade } from "../game/data/captives";
@@ -24,7 +24,7 @@ import { readPage } from "../game/journal";
 import { items, type ArmourSlot, type ItemId } from "../game/data/items";
 import { buildings, recipes, type Recipe, type RecipeId } from "../game/data/recipes";
 import { isMastered, layoutOf } from "../game/bench";
-import { atWindow, benchFor, AT_ONCE, inBulk, mostTimes, ownedNow as countOwned, planCraft, stationOf } from "../game/crafting";
+import { atWindow, benchFor, AT_ONCE, inBulk, mostTimes, ownedNow as countOwned, ownedOf, planCraft, stationOf } from "../game/crafting";
 import { milestoneIds, milestones, TECH_TREE, type MilestoneId } from "../game/data/milestones";
 import { knows, taughtBy } from "../game/milestones";
 import { rescueState } from "../game/radio";
@@ -46,8 +46,8 @@ import type { Interior } from "../world/interior";
 import { siteAt } from "../game/data/sites";
 import type { IslandOutline } from "../world/outline";
 import { createChart, type Landmark } from "./chart";
-import { vessels } from "../game/data/liquids";
-import { kindsIn, level, pileKey, pileName, piles, type Pile } from "./piles";
+import { vessels, waters } from "../game/data/liquids";
+import { heldWater, kindsIn, level, lookOf, pileKey, pileName, piles, type Pile } from "./piles";
 import { createGrid, need, partChip, reason, sketch, steelChip } from "./grid";
 import { isSeen, PINS } from "../game/explore";
 import { createStation } from "./station";
@@ -170,7 +170,7 @@ export interface PanelActions {
   takeOff(slot: ArmourSlot): void;
   mend(index: number): void;
   /** Bierze broń albo światło do ręki. Null opróżnia rękę. */
-  hold(id: ItemId | null, side?: Side, apart?: number): void;
+  hold(id: ItemId | null, side?: Side, apart?: number, index?: number): void;
   /** Wiesza na plecach rzecz o tym numerze w ekwipunku, a null chowa ją do plecaka. */
   sling(index: number | null): void;
   unsling(): void;
@@ -182,7 +182,8 @@ export interface PanelActions {
   /** Prosto z pojemnika do pojemnika. */
   moveBetween(from: ContainerRef, to: ContainerRef, id: ItemId, quantity: number, wet?: Wet, apart?: number): void;
   sip(ref: ContainerRef): void;
-  pourAll(ref: ContainerRef, kind?: Water): void;
+  pourHeld(ref: ContainerRef): void;
+  fillHeld(ref: ContainerRef): void;
   menu(): void;
 }
 
@@ -294,7 +295,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   const drawRecipe = (s: GameState, id: RecipeId, others = false) => {
     const recipe = recipes[id];
     const { name, icon } = madeBy(id);
-    const owned = recipe.result.kind === "item" ? countOwned(s, recipe.result.id) : 0, plan = planCraft(s, id), problem = actions.craftProblem(id);
+    const owned = ownedOf(s, id), plan = planCraft(s, id), problem = actions.craftProblem(id);
     // Pokazujemy zestaw, który gracz ma w całości, a gdy nie ma żadnego, ten podstawowy.
     const sets = [recipe.requirements, ...(recipe.or ?? [])], shown = sets.find((set) => needsList(set).every(([item, wanted]) => countOwned(s, item) >= wanted)) ?? sets[0]!;
     const needs = needsList(shown).map(([item, wanted]) => {
@@ -370,7 +371,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     if (hidden.length) shelf.append(row("🔒", `Nieodkryte: ${hidden.length}`, steps.map(([step]) => milestones[step].goal).join(" "), [], [button("steps", "Kroki", () => { group = "steps"; body.scrollTop = 0; draw(); })]));
   };
   const station = createStation({
-    body, button, redraw: () => draw(), problemOf: actions.craftProblem, craft: (id, set, times) => actions.craft(id, times, set), allowed: () => true, here: actions.stationHere, feed: actions.feedAt, light: actions.lightAt, pot: actions.pot, roast: actions.roast, grab: (id) => actions.hold(id), lay: (id) => { grid.lay(id); show("grid"); },
+    body, button, redraw: () => draw(), problemOf: actions.craftProblem, craft: (id, set, times) => actions.craft(id, times, set), allowed: () => true, here: actions.stationHere, feed: actions.feedAt, light: actions.lightAt, mend: actions.mend, pot: actions.pot, roast: actions.roast, grab: (id) => actions.hold(id), lay: (id) => { grid.lay(id); show("grid"); },
     detour: (_, part) => { const way = benchFor(part); return way ? () => { grid.lay(way); show("grid"); } : null; },
   });
   const grid = createGrid({ body, button, redraw: () => draw(), problemOf: actions.craftProblem, craft: (id, set) => actions.craft(id, 1, set), book: () => show("craft"), allowed: () => true });
@@ -528,16 +529,16 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     // W beczce płyn jest sam, a wszędzie indziej woda stoi w naczyniu.
     const all: Pile[] = from === "out" && barrel ? list.map(({ id, quantity }) => ({ id, count: quantity, wet: false, inside: {} })) : piles(list);
     return make("div", "tiles", ...all.flatMap(({ id, count: quantity, wet, inside, apart, slot }) => Array.from({ length: Math.ceil(quantity / pileSize(id)) }, (_, i) => {
-      const count = Math.min(pileSize(id), quantity - i * pileSize(id)), key = pileKey({ id, wet, apart }), n = seen.get(key) ?? 0, name = pileName({ id, inside });
+      const count = Math.min(pileSize(id), quantity - i * pileSize(id)), key = pileKey({ id, wet, apart }), n = seen.get(key) ?? 0, name = pileName({ id, inside, slot });
       const tile = button(`${from}-${key}-${n}`, "", () => {
         const drink = kindsIn(inside)[0];
         // Do beczki wlewa się woda, a naczynie zostaje w plecaku.
-        if (barrel && drink) move(drink, share(inside[drink]!), false);
+        if (barrel && drink) { if (heldVessel(state!) === id) move(drink, share(inside[drink]!), false); else actions.hold(id); }
         else move(id, share(count), wet, apart);
       });
       seen.set(key, n + 1);
       tile.className = "tile";
-      tile.append(make("span", "icon", items[id].icon), make("b", "", count > 1 ? String(count) : ""), make("small", "", name));
+      tile.append(make("span", "icon", lookOf(id, slot?.make).icon), make("b", "", count > 1 ? String(count) : ""), make("small", "", name));
       if (slot && stateOf(slot)) tile.append(make("em", "", stateOf(slot)));
       tile.setAttribute("aria-label", `${from === "in" ? "Schowaj" : "Wyjmij"}: ${name}, sztuk: ${count}`);
       return tile;
@@ -553,29 +554,28 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     if (box.slots === 0) return body.append(make("h3", "", `${box.icon} ${box.name}`), make("p", "lead", "Śpij obok, pod dachem, a szybciej odzyskasz siły."), holdsCrowbar(s) ? make("div", "ends", careful("store-raze", "Rozbierz", "Na pewno?", () => actions.dismantleStore(ref.index))) : make("p", "note", "Żeby je rozebrać, weź do ręki łom."));
     body.append(make("h3", "", `${box.icon} ${box.name} ${fullness(box).join("/")}`));
     if (tanksIn(box.items).length) body.append(make("p", "lead", `Powietrze w butlach: ${airOf(box.items)}.`));
-    body.append(box.items.length ? tiles("out", box.items, (id, quantity, wet, apart) => (into ? actions.moveBetween(ref, into, id, quantity, wet, apart) : actions.takeOut(ref, id, quantity, wet, apart)), Boolean(box.holds)) : make("p", "lead", box.holds ? "Pusto. Dotknij wody albo paliwa wyżej, żeby je tu przelać." : raft ? "Pusto. Gdy tratwa zatonie, ładunek przepadnie." : "Pusto. Rzeczy stąd zużyjesz też przy budowaniu i wytwarzaniu obok."));
+    body.append(box.items.length ? tiles("out", box.items, (id, quantity, wet, apart) => (into ? actions.moveBetween(ref, into, id, quantity, wet, apart) : actions.takeOut(ref, id, quantity, wet, apart)), Boolean(box.holds)) : make("p", "lead", box.holds ? "Pusto. Wodę wlejesz naczyniem trzymanym w ręce, a paliwo dotknięciem wyżej." : raft ? "Pusto. Gdy tratwa zatonie, ładunek przepadnie." : "Pusto. Rzeczy stąd zużyjesz też przy budowaniu i wytwarzaniu obok."));
     const everything = button("stash", "Schowaj materiały", () => actions.putMaterials(ref));
     everything.disabled = !s.inventory.some(({ id }) => items[id].category === "material");
     const gulp = button("sip", "Napij się", () => actions.sip(ref));
     gulp.disabled = !box.items.some(({ id }) => id === "water");
-    const mine = countIn(s.inventory, "water"), fill = button("pour-all", `Wlej całą wodę${mine ? ` (${mine})` : ""}`, () => actions.pourAll(ref));
-    fill.disabled = mine === 0 || roomInBox(box, "water") <= 0;
-    // Pitna i brudna woda mieszają się w beczce, a wtedy cała robi się brudna. Gracz potwierdza to drugim dotknięciem.
-    const foul = countIn(s.inventory, "dirtyWater"), cleanIn = countIn(box.items, "water") > 0, foulIn = countIn(box.items, "dirtyWater") > 0;
-    const mud = foul ? [cleanIn ? careful("pour-dirty", `Wlej brudną wodę (${foul})`, "Zepsuje pitną! Wlać?", () => actions.pourAll(ref, "dirtyWater")) : button("pour-dirty", `Wlej brudną wodę (${foul})`, () => actions.pourAll(ref, "dirtyWater"))] : [];
-    for (const one of mud) one.disabled = roomInBox(box, "dirtyWater") <= 0;
-    const pourClean = foulIn && mine ? careful("pour-all", `Wlej całą wodę (${mine})`, "Zrobi się brudna! Wlać?", () => actions.pourAll(ref)) : fill;
-    if (foulIn) pourClean.disabled = fill.disabled;
-    const end = make("div", "ends", ...(box.holds ? [pourClean, ...mud, gulp] : [everything]));
+    // Wodę przelewa się tylko naczyniem trzymanym w ręce. Brudna psuje pitną i odwrotnie, więc wtedy gracz potwierdza drugim dotknięciem.
+    const vessel = box.holds ? heldVessel(s) : null, { pour, fill } = barrelWork(s, ref), spoils = pour !== null && countIn(box.items, pour.kind === "water" ? "dirtyWater" : "water") > 0;
+    const pours = !vessel ? [] : [
+      ...(pour ? [spoils ? careful("pour-held", `Wlej (${pour.count})`, pour.kind === "water" ? "Zrobi się brudna! Wlać?" : "Zepsuje pitną! Wlać?", () => actions.pourHeld(ref)) : button("pour-held", `Wlej (${pour.count})`, () => actions.pourHeld(ref))] : []),
+      ...(fill ? [button("fill-held", `Napełnij (${fill.count})`, () => actions.fillHeld(ref))] : [])];
+    if (box.holds?.water && !vessel && !box.items.some(({ id }) => !waters.includes(id))) body.append(make("p", "note", "Weź do ręki naczynie na wodę: pełne wlejesz do beczki, a puste z niej napełnisz."));
+    else if (vessel) body.append(make("p", "lead", `✋ ${pileName({ id: vessel, inside: heldWater(s, vessel) })}`));
+    const end = make("div", "ends", ...(box.holds ? [...pours, gulp] : [everything]));
     if (!raft && ["granary", "woodshed"].includes(s.stores[ref.index]!.kind)) end.append(button("crew", "👥 Ludzie", () => show("crew")));
     if (!raft && box.items.length === 0 && !isPack(s.stores[ref.index]!.kind) && (holdsCrowbar(s) || s.stores[ref.index]!.kind === "bundle")) end.append(careful("store-raze", "Rozbierz", "Na pewno?", () => actions.dismantleStore(ref.index)));
     if (!raft && isPack(s.stores[ref.index]!.kind)) end.append(button("pack-on", wornPack(s) ? "🎒 Zamień z tym na plecach" : "🎒 Załóż na plecy", () => actions.packOn(ref.index)));
     body.append(end);
   };
-  const tileOf = (key: string, id: ItemId, count: number, label: string, onClick: () => void, name = items[id].name) => {
+  const tileOf = (key: string, id: ItemId, count: number, label: string, onClick: () => void, name = items[id].name, icon = items[id].icon) => {
     const tile = button(key, "", onClick);
     tile.className = "tile";
-    tile.append(make("span", "icon", items[id].icon), make("b", "", count > 1 ? String(count) : ""), make("small", "", name));
+    tile.append(make("span", "icon", icon), make("b", "", count > 1 ? String(count) : ""), make("small", "", name));
     tile.setAttribute("aria-label", label);
     return tile;
   };
@@ -627,7 +627,9 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     s.inventory.forEach((slot, index) => {
       // Wszystkie butle są w jednym wierszu, bo różnią się tylko powietrzem.
       if (!shown(slot) || (id === "airTank" && card.childElementCount)) return;
-      const { quantity, wear = 0 } = slot, mending = wearsOut(id) && worthMending(slot) ? mendNeeds(slot) : null, side = grip.splice(0);
+      const { quantity, wear = 0 } = slot, mending = wearsOut(id) && worthMending(slot) ? mendNeeds(slot) : null, first = card.childElementCount === 0, held = pieceOf(s.inventory, id, true) === slot;
+      // Każda sztuka ze stosu ma własny przycisk, żeby dało się wziąć tę w lepszym stanie bez rozdzielania.
+      const side = own || stack > 1 || id === "airTank" ? grip.splice(0) : !canHold(s, id) || !holdable(id) || slot.back ? [] : (["left", "right"] as const).filter((hand) => fitsHand(id, hand) && !(held && inHand(s, hand) === id)).map((hand) => button(`${hand === sideOf(id) ? "grip" : "grip-left"}-${id}${first ? "" : `-${index}`}`, gripLabel(hand), () => actions.hold(id, hand, undefined, index)));
       if (restores) side.push(button(`eat-${id}`, useVerb(id), () => actions.eat(id, takenApart)));
       if (slot.back) side.push(button("sling-off", "Do plecaka", () => { taken = null; actions.sling(null); }));
       else if (slings(id)) side.push(button(`sling-${index}`, "🎒 Na plecy", () => { taken = null; actions.sling(index); }));
@@ -648,12 +650,12 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       if (tossing && (tossing.id !== id || !many)) tossing = null;
       // Z kilku sztuk gracz wybiera, ile wyrzuca. Jedną potwierdza drugim dotknięciem.
       if (!many) side.push(careful(`drop-${id}-${index}`, "Wyrzuć", "Na pewno?", () => isPack(id) && !packProblem(s) ? actions.packOff(id, false) : actions.drop(id, undefined, undefined, id === "airTank" ? { apart: takenApart } : { index })));
-      if (own) side.push(button("part-join", "Na wspólny stos", () => { takenApart = undefined; actions.join(id, own.apart!); }));
+      if (own && !slot.make) side.push(button("part-join", "Na wspólny stos", () => { takenApart = undefined; actions.join(id, own.apart!); }));
       else if (stack === 1 && id !== "airTank" && common > 1) side.push(button(`part-one-${index}`, "Osobno", () => actions.split(id, 1, { index })));
       if (many && !tossing) { const start = button(`drop-${id}-${index}`, "Wyrzuć", () => { tossing = { id, count: 1 }; draw(); }); start.classList.add("plain"); side.push(start); }
       if (parting && (parting.id !== id || common < 2 || own)) parting = null;
       if (!own && !parting && splittable(id) && common > 1 && (stack > 1 || id === "airTank")) side.push(button("part", "Rozdziel", () => { parting = { id, count: 1 }; tossing = null; draw(); }));
-      const one = row(icon, id === "airTank" ? `${name}${owned > 1 ? ` × ${owned}` : ""}` : stack === 1 ? `${name}${wearsOut(id) ? ` · stan ${Math.max(1, Math.floor(conditionOf(slot)))}${wear < 0 ? ", mocne ostrze" : "/100"}` : ""}` : `${name} × ${quantity}`, [id === "airTank" && `Powietrze: ${airOf(s.inventory.filter(shown))}.`, gains, weapon].filter(Boolean).join(" "),
+      const look = lookOf(id, slot.make), one = row(look.icon, id === "airTank" ? `${name}${owned > 1 ? ` × ${owned}` : ""}` : stack === 1 ? `${look.name}${wearsOut(id) ? ` · stan ${Math.max(1, Math.floor(conditionOf(slot)))}${wear < 0 ? ", mocne ostrze" : "/100"}` : ""}${held && isHeld(s, id) ? ", w ręce" : ""}` : `${name} × ${quantity}`, [id === "airTank" && `Powietrze: ${airOf(s.inventory.filter(shown))}.`, gains, weapon].filter(Boolean).join(" "),
         mending ? needsList(mending).map(([one, count]) => need(one, countOwned(s, one), count)) : [], [], mending && mendProblem(s, index) === "needsWorkshop" ? "Naprawisz w warsztacie." : "");
       one.querySelector(".side")!.replaceWith(button("unpick", "✕", () => { taken = null; draw(); }));
       card.append(one, make("div", "ends", ...side));
@@ -748,7 +750,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       const rest: Pile[] = [...piles(lists[pouch]), ...(pouch === "pack" && s.light > 0 && s.offhand !== "torch" && !packed(s).some(({ id }) => id === "torch") ? [{ id: "torch" as const, count: 0, wet: false, inside: {} }] : [])].sort((a, b) => rank(a.id) - rank(b.id));
       if (rest.length) body.append(...(pouch === "pack" ? [make("p", "lead", "Dotknij rzeczy, a potem ręki, do której ma trafić.")] : []), make("div", "tiles picks", ...rest.map((pile) => {
         const { id, count, wet } = pile, key = pileKey(pile), name = pileName(pile), on = taken === id && takenApart === pile.apart && (!vessels[id] || takenWet === wet);
-        const tile = tileOf(`pick-${pouch === "pack" ? "" : `${pouch}-`}${key}`, id, count, `${name}, sztuk: ${count}`, () => { taken = on ? null : id; takenWet = wet; takenApart = pile.apart; draw(); }, name);
+        const tile = tileOf(`pick-${pouch === "pack" ? "" : `${pouch}-`}${key}`, id, count, `${name}, sztuk: ${count}`, () => { taken = on ? null : id; takenWet = wet; takenApart = pile.apart; draw(); }, name, lookOf(id, pile.slot?.make).icon);
         if (pile.slot && stateOf(pile.slot)) tile.append(make("em", "", stateOf(pile.slot)));
         tile.setAttribute("aria-pressed", String(on));
         const mark = handMark(id);

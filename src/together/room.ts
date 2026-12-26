@@ -219,7 +219,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       case "pot": { const { x, z } = here(); return instant(one, tendPot(now(), wish.index, wish.job, { x, y: isle.walker.footing({ x, z }), z })); }
       case "roast": return startRoast(one, wish.item);
       case "eat": return instant(one, consume(now(), wish.item, wish.apart));
-      case "hold": { const side = wish.side ?? sideOf(wish.item), was = side === "left" ? one.own.offhand : one.own.hand; return instant(one, hold(now(), was === wish.item && wish.apart === undefined ? null : wish.item, side, wish.apart)); }
+      case "hold": { const side = wish.side ?? sideOf(wish.item), was = side === "left" ? one.own.offhand : one.own.hand; return instant(one, hold(now(), was === wish.item && wish.apart === undefined && wish.index === undefined ? null : wish.item, side, wish.apart, false, wish.index)); }
       // Zdjęty plecak nie ma tu jeszcze gdzie leżeć, więc butli się nie zakłada.
       case "wear": return now().inventory[wish.index]?.id === "airTank" ? undefined : instant(one, putOn(now(), wish.index, { ...here(), turn: 0 }));
       case "unwear": return instant(one, undress(now(), wish.slot));

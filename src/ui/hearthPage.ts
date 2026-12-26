@@ -13,7 +13,7 @@ import { knows } from "../game/milestones";
 import { createFuel } from "./fuel";
 import { make, need, reason } from "./grid";
 import { hoursOf, madeBy, recipeName } from "./hud";
-import { atHand, createStrip } from "./strip";
+import { atHand, byMake, createStrip } from "./strip";
 
 // Okno ogniska, rusztu, trójnogu i kuchni: ogień, garnek i to, co nabija się na patyk. To samo w zwykłej grze i na wspólnej wyspie.
 
@@ -149,7 +149,7 @@ export function createHearthPage({ body, button, redraw, feed, light, pot: tend,
       drawPot(s, index);
       drawStick(s, index);
       const useful = (id: ItemId) => isLog(id) || (id === "pot" && holdsPot(one.id) && !pot) || (pot !== undefined && !pot.dish && ingredients.includes(id));
-      body.append(createStrip({ button, key: "pack", verb: "Dołóż", things: atHand(s).map((id) => ({ id, count: countOwned(s, id), useful: useful(id) })).sort((a, b) => Number(b.useful) - Number(a.useful)), put: (id, spot) => put(s, index, id, spot) }));
+      body.append(createStrip({ button, key: "pack", verb: "Dołóż", things: byMake(s, atHand(s).map((id) => ({ id, count: countOwned(s, id), useful: useful(id) })).sort((a, b) => Number(b.useful) - Number(a.useful))), put: (id, spot) => put(s, index, id, spot) }));
       this.tick(s, index);
     },
     tick(s: GameState, index: number): void {

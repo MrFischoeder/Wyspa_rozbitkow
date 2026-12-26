@@ -1,5 +1,7 @@
+import { conditionOf, mendNeeds, mendProblem, worthMending } from "../game/upkeep";
+import { lookOf } from "./piles";
 import { isMastered } from "../game/bench";
-import { AT_ONCE, inBulk, madeAt, mostTimes, ownedNow as countOwned, planCraft } from "../game/crafting";
+import { AT_ONCE, inBulk, madeAt, mostTimes, ownedNow as countOwned, ownedOf, planCraft } from "../game/crafting";
 import { items, type ItemId } from "../game/data/items";
 import { buildings, recipes, type BuildingId, type RecipeId } from "../game/data/recipes";
 import { isCold, kindlingOf } from "../game/fire";
@@ -12,7 +14,7 @@ import { hasTool, isFurnace, isHearth, standIn, type Rejection } from "../game/t
 import { createFuel } from "./fuel";
 import { createHearthPage } from "./hearthPage";
 import { make, need, reason, steelChip } from "./grid";
-import { atHand, createStrip } from "./strip";
+import { atHand, byMake, createStrip } from "./strip";
 import { madeBy, recipeName } from "./hud";
 
 // Okno stanowiska: otwiera się przy piecu, warsztacie czy krośnie i pokazuje tylko to, co się przy nim robi. To samo w zwykłej grze i na wspólnej wyspie.
@@ -36,6 +38,8 @@ export interface StationView {
   /** Bierze rzecz do ręki. */
   grab(id: ItemId): void;
   lay(id: RecipeId): void;
+  /** Naprawia rzecz o tym numerze w plecaku. Bez tego warsztat nie pokazuje listy do naprawy. */
+  mend?(index: number): void;
   light(index: number): void;
   /** Prowadzi do zrobienia brakującej rzeczy gdzie indziej: na siatce albo w księdze. Null, gdy się jej nie robi. */
   detour(state: GameState, part: ItemId, wanted: number): (() => void) | null;
@@ -45,7 +49,7 @@ export interface Station { draw(state: GameState): void; /** Zaczyna od listy al
 /** Czy przy tej budowli jest co robić. */
 export const isStation = (id: BuildingId): boolean => isHearth(id) || madeAt(id).length > 0;
 
-export function createStation({ body, button, redraw, problemOf, craft, allowed, here, feed, light, pot, roast, grab, lay, detour }: StationView): Station {
+export function createStation({ body, button, redraw, problemOf, craft, allowed, here, feed, light, pot, roast, grab, lay, mend, detour }: StationView): Station {
   let chosen: RecipeId | null = null, set = 0;
   const view = { body, button, redraw, feed, light }, fire = createFuel(view), hearth = createHearthPage({ ...view, pot, roast, grab, lay });
   /** Wszystko, od czego zależy wygląd okna, poza upływającym czasem. */
@@ -130,6 +134,20 @@ export function createStation({ body, button, redraw, problemOf, craft, allowed,
     body.append(make("p", full && !problem ? "note fine" : "note", lacks.length ? `Brakuje: ${lacks.map(([item, wanted]) => `${items[item].icon} ${items[item].name.toLowerCase()} ${wanted - countOwned(s, item)}`).join(", ")}.` : problem === "missingTools" ? "Brakuje narzędzia." : problem ? reason(problem) : full ? "Wszystko jest na miejscu." : "Przeciągnij rzeczy z plecaka na ich miejsca albo ich dotknij."));
   };
 
+  /** Zużyte narzędzia, broń i pancerze z plecaka, od najbardziej zniszczonych. */
+  const drawMends = (s: GameState, mend: (index: number) => void) => {
+    const worn = s.inventory.map((slot, index) => ({ slot, index })).filter(({ slot }) => worthMending(slot)).sort((a, b) => conditionOf(a.slot) - conditionOf(b.slot));
+    body.append(make("h3", "", "🔧 Do naprawy"));
+    if (!worn.length) return void body.append(make("p", "lead", "Nic nie wymaga naprawy. Zużyte narzędzia, broń i pancerze z plecaka pojawią się tutaj."), make("h3", "", "🛠️ Wytwarzanie"));
+    for (const { slot, index } of worn) {
+      const { name, icon } = lookOf(slot.id, slot.make), go = button(`mend-${index}`, "Napraw", () => mend(index));
+      go.disabled = mendProblem(s, index) !== null;
+      go.setAttribute("aria-label", `Napraw: ${name}`);
+      body.append(make("div", "row", make("span", "icon", icon), make("div", "about", make("h4", "", `${name} · stan ${Math.max(1, Math.floor(conditionOf(slot)))}`), make("div", "needs", ...needsList(mendNeeds(slot)!).map(([item, wanted]) => need(item, countOwned(s, item), wanted)))), make("div", "side", go)));
+    }
+    body.append(make("h3", "", "🛠️ Wytwarzanie"));
+  };
+
   const drawList = (s: GameState, at: BuildingId) => {
     for (const item of [...laid]) if (countOwned(s, item) < 1) laid.delete(item);
     // Puste miejsce na materiały: to, co gracz położy, od razu zawęża listę.
@@ -140,7 +158,7 @@ export function createStation({ body, button, redraw, problemOf, craft, allowed,
     // To, co da się zrobić od razu, jest na górze.
     list.sort((a, b) => Number(a.problem !== null) - Number(b.problem !== null));
     for (const { id, best, problem } of list) {
-      const learnt = isMastered(s, id), ready = problem === null, needs = needsList(setsOf(id)[best]!), { result } = recipes[id], owned = result.kind === "item" ? countOwned(s, result.id) : 0;
+      const learnt = isMastered(s, id), ready = problem === null, needs = needsList(setsOf(id)[best]!), owned = ownedOf(s, id);
       const about = make("div", "about", make("h4", "", `${titleOf(id)}${owned ? ` (masz ${owned})` : ""}`), make("div", "needs", ...needs.map(([item, wanted]) => need(item, countOwned(s, item), wanted)), ...toolChips(s, id), ...(recipes[id].girders ? [steelChip(s, recipes[id].girders!)] : [])));
       const side: HTMLElement[] = [], most = learnt && ready && inBulk(id) ? mostTimes(s, id, AT_ONCE) : 0;
       // Co gracz raz tu zrobił, robi potem jednym dotknięciem.
@@ -172,11 +190,11 @@ export function createStation({ body, button, redraw, problemOf, craft, allowed,
       if (chosen && recipes[chosen].station !== one.id) pick(null);
       body.append(make("h3", "", `${icon} ${name}`));
       if (isFurnace(one.id)) fire.draw(s, index);
-      if (chosen) drawChosen(s, chosen, one.id); else drawList(s, one.id);
+      if (chosen) drawChosen(s, chosen, one.id); else { if (mend && one.id === "workshop") drawMends(s, mend); drawList(s, one.id); }
       const list = known(s, one.id), needs = chosen ? needsList(setsOf(chosen)[set]!) : [], warm = isFurnace(one.id), under = kindlingOf(s);
       const things = atHand(s).map((id) => ({ id, count: countOwned(s, id) - (laid.has(id) ? needs.find(([item]) => item === id)?.[1] ?? 0 : 0), useful: (chosen ? takes(chosen, id) : list.some((each) => takes(each, id))) || (warm && (isLog(id) || (id === under && isCold(one)))) }));
       // Najpierw to, co się tu przyda.
-      body.append(createStrip({ button, key: "pack", verb: "Dołóż", things: things.sort((a, b) => Number(b.useful) - Number(a.useful)), put: (id, spot) => put(s, index, id, spot) }));
+      body.append(createStrip({ button, key: "pack", verb: "Dołóż", things: byMake(s, things.sort((a, b) => Number(b.useful) - Number(a.useful))), put: (id, spot) => put(s, index, id, spot) }));
     },
   };
 }

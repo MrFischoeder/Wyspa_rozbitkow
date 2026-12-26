@@ -1,7 +1,8 @@
 import { AGAVE, AGAVE_IDS } from "./agave";
 import { isMode } from "./mode";
 import { isLook } from "./data/looks";
-import { takesWood } from "./effects";
+import { sortMakes, takesWood } from "./effects";
+import { makes, type Make } from "./data/upkeep";
 import { isLog } from "./hearth";
 import { isGoodPot } from "./kettle";
 import { milestoneIds, type MilestoneId } from "./data/milestones";
@@ -39,7 +40,7 @@ import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft,
 import { FINDS, isBush, isRoamer, ROCKS, SPROUTS } from "./tides";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 72;
+export const SAVE_VERSION = 73;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -68,7 +69,7 @@ export function loadGame(store: SaveStore, key = SAVE_KEY): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands], [65, withMoreZones], [65, withOneFiber], [65, withoutScraperParts], [66, withTankAir], [67, withOneSea], /* Doszła lista kontenerów na plażach. Dawny zapis jej nie ma i jest dobry bez zmian. */ [68, (old) => old], [70, withClothes], [71, withOneWater], [72, withPots]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands], [65, withMoreZones], [65, withOneFiber], [65, withoutScraperParts], [66, withTankAir], [67, withOneSea], /* Doszła lista kontenerów na plażach. Dawny zapis jej nie ma i jest dobry bez zmian. */ [68, (old) => old], [70, withClothes], [71, withOneWater], [72, withPots], [73, withMakes]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -102,6 +103,13 @@ const withDiving = (old: unknown) => (isRecord(old) ? { ...old, dive: null, air:
 /** Rzeczy na heksach dostały nowe miejsca i numery, więc zebrane i ścięte wracają. Wnętrza i dno morza zostają, jak były. */
 /** Dawne ognisko miało od razu kamienie i kij do pieczenia. */
 /** Garnek można teraz zdjąć z ognia, więc trójnogi i kuchnie z dawnych zapisów dostają ten, z którym powstały. */
+/** Od wersji 73 narzędzie pamięta, z czego jest, a każde lepsze leży osobno. */
+const withMakes = (old: unknown) => {
+  if (!isRecord(old)) return old;
+  const next = structuredClone(old) as Partial<GameState>;
+  for (const list of [next.inventory, ...(Array.isArray(next.stores) ? next.stores.map((one) => one?.items) : []), ...(Array.isArray(next.boats) ? next.boats.map((one) => one?.cargo) : [])]) if (Array.isArray(list)) sortMakes(list);
+  return next;
+};
 const withPots = (old: unknown) => (isRecord(old) && Array.isArray(old.buildings) ? { ...old, buildings: old.buildings.map((one) => (isRecord(one) && (one.id === "tripod" || one.id === "kitchen") ? { ...one, pot: { inside: [] } } : one)) } : old);
 const withSpits = (old: unknown) => (isRecord(old) && Array.isArray(old.buildings) ? { ...old, buildings: old.buildings.map((one) => (isRecord(one) && one.id === "campfire" ? { ...one, id: "spit" } : one)) } : old);
 const withFreshLand = (old: unknown) => (isRecord(old) ? { ...old, gathered: isRecord(old.gathered) ? Object.fromEntries(Object.entries(old.gathered).filter(([key]) => Number(key) >= everyZone.length)) : {}, regrowing: Array.isArray(old.regrowing) ? old.regrowing.filter((one) => isRecord(one) && Number(one.zone) >= everyZone.length) : [] } : null);
@@ -422,7 +430,9 @@ function isPlayableState(value: unknown): value is GameState {
     return !planProblem(plan) && JSON.stringify(same.rooms) === JSON.stringify(plan.rooms) && JSON.stringify(same.stairs) === JSON.stringify(plan.stairs) && JSON.stringify(same.joints) === JSON.stringify(joints) && plan.edges.every((level, i) => sorted(level) === sorted(same.edges[i]!)) &&
       new Set(h.built).size === h.built.length && h.built.every((id) => ids.has(id as string));
   };
-  const isItems = (list: unknown, slots: number) => Array.isArray(list) && list.length <= 2000 && list.every((slot) => isRecord(slot) && typeof slot.id === "string" && Object.hasOwn(items, slot.id) && isInt(slot.quantity, 1) && (slot.old === undefined || isInt(slot.old, 0, slot.quantity as number)) && (slot.foul === undefined || (vessels[slot.id as ItemId] !== undefined && isInt(slot.foul, 1, slot.quantity as number))) && (slot.apart === undefined || isInt(slot.apart, 1, 1_000_000)) && (slot.held === undefined || slot.held === true) && (slot.back === undefined || slot.back === true) && (slot.bin === undefined || slot.bin === "body" || slot.bin === "hand") && (slot.wear === undefined || (isNumber(slot.wear, -200, 100) && (slot.wear !== 100 || slot.id === "airTank") && slot.quantity === 1))) && slotsUsed(list as InventorySlot[]) <= slots;
+  const isMake = (id: unknown, make: unknown) => make === undefined || makes[id as ItemId]?.[make as Make] !== undefined;
+  // Lepsze narzędzia rozkładają się na osobne okienka także w pełnej skrzyni, więc mogą zająć w niej trochę więcej.
+  const isItems = (list: unknown, slots: number) => Array.isArray(list) && list.length <= 2000 && list.every((slot) => isRecord(slot) && typeof slot.id === "string" && Object.hasOwn(items, slot.id) && isInt(slot.quantity, 1) && (slot.old === undefined || isInt(slot.old, 0, slot.quantity as number)) && (slot.foul === undefined || (vessels[slot.id as ItemId] !== undefined && isInt(slot.foul, 1, slot.quantity as number))) && (slot.apart === undefined || isInt(slot.apart, 1, 1_000_000)) && (slot.held === undefined || slot.held === true) && (slot.back === undefined || slot.back === true) && (slot.bin === undefined || slot.bin === "body" || slot.bin === "hand") && isMake(slot.id, slot.make) && (slot.wear === undefined || (isNumber(slot.wear, -200, 100) && (slot.wear !== 100 || slot.id === "airTank") && slot.quantity === 1))) && slotsUsed(list as InventorySlot[]) <= slots + (list as InventorySlot[]).filter(({ make }) => make).length;
   /** W beczce jest najwyżej jeden płyn, za to więcej, niż wynosi zwykły stos. */
   const inStore = (list: unknown, { slots, holds }: (typeof storeTypes)[StoreKind]) => holds ? Array.isArray(list) && list.length <= 1 && list.every((one) => isRecord(one) && Object.hasOwn(holds, String(one.id)) && isInt(one.quantity, 1, holds[one.id as ItemId]!)) : isItems(list, slots);
   const isPosition = (p: unknown) => isRecord(p) && isNumber(p.x, -9000, 9000) && isNumber(p.z, -9000, 9000) && (p.level === undefined || isInt(p.level, 0, 3));
@@ -493,7 +503,7 @@ function isPlayableState(value: unknown): value is GameState {
     (value.carrying === null || (typeof value.carrying === "string" && Object.hasOwn(items, value.carrying) && items[value.carrying as ItemId].heavy === true)) &&
     Array.isArray(value.dropped) && value.dropped.length <= SHOOTING.lying + SHOOTING.laid && value.dropped.every((one) => isPosition(one) && isRecord(one) && isNumber(one.y, -100, 500) && typeof one.itemId === "string" && Object.hasOwn(items, one.itemId) &&
       (one.quantity === undefined ? one.itemId === "obsidian" || shooterFor(one.itemId as ItemId) !== null : isInt(one.quantity, 1)) &&
-      (one.site === null || isInt(one.site, 0, sites.length - 1)) && (one.old === undefined || isInt(one.old, 0)) && (one.filled === undefined || (isRecord(one.filled) && vessels[one.itemId as ItemId] !== undefined && (one.filled.water === undefined || isInt(one.filled.water, 0)) && (one.filled.dirtyWater === undefined || isInt(one.filled.dirtyWater, 0)))) && (one.wear === undefined || isNumber(one.wear, -1000, 100)) && (one.turn === undefined || isNumber(one.turn, -100, 100)) && (one.burns === undefined || isNumber(one.burns, 0, LIGHT.torch))) &&
+      (one.site === null || isInt(one.site, 0, sites.length - 1)) && (one.old === undefined || isInt(one.old, 0)) && (one.filled === undefined || (isRecord(one.filled) && vessels[one.itemId as ItemId] !== undefined && (one.filled.water === undefined || isInt(one.filled.water, 0)) && (one.filled.dirtyWater === undefined || isInt(one.filled.dirtyWater, 0)))) && isMake(one.itemId, one.make) && (one.wear === undefined || isNumber(one.wear, -1000, 100)) && (one.turn === undefined || isNumber(one.turn, -100, 100)) && (one.burns === undefined || isNumber(one.burns, 0, LIGHT.torch))) &&
     isRecord(stats) && [stats.itemsCrafted, stats.distanceTraveled, stats.foodEaten].every((n) => isInt(n, 0))
   );
 }

@@ -19,6 +19,7 @@ export interface Flight extends Spot {
   /** Jak mocno hamuje go woda, na metr drogi pod powierzchnią. Harpun i podwodna kusza są do niej zrobione. */
   drag?: number;
   wear?: number;
+  make?: "obsidian" | "metal";
   burns?: number;
 }
 /** Zwykła strzała albo włócznia traci w wodzie mniej więcej połowę prędkości na 9 metrach, a wolniejsza niż `SPENT` już tylko opada. */

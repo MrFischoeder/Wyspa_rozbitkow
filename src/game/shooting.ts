@@ -1,3 +1,5 @@
+import { bagSlots, bagUsed } from "./effects";
+import { makeOf } from "./data/upkeep";
 import { isCanoe } from "./raftPlan";
 import { HANDS, LIGHT } from "./data/balance";
 import type { HazardKind } from "./data/hazards";
@@ -55,7 +57,7 @@ export function shoot(state: GameState): TurnResult {
     if (items[ammo].stack === 1) {
       // Rzucona broń zabiera ze sobą swoje zużycie.
       const [slot] = turn.state.inventory.splice(turn.state.inventory.indexOf(pieceOf(turn.state.inventory, ammo, true)!), 1);
-      turn.events.push({ type: "shot", itemId: ammo, ...(slot?.wear !== undefined && { wear: slot.wear }) });
+      turn.events.push({ type: "shot", itemId: ammo, ...(slot?.wear !== undefined && { wear: slot.wear }), ...(slot?.make && { make: slot.make }) });
       return;
     }
     turn.events.push({ type: "shot", itemId: ammo });
@@ -84,7 +86,8 @@ export interface Feet { x: number; y: number; z: number }
  * Zwraca false, gdy nie ma gdzie położyć: w wodzie, na tratwie, gdy na ziemi leży już za dużo, albo gdy to woda, która potrzebuje naczynia.
  */
 export function handOver(turn: TurnResult, itemId: ItemId, quantity: number, feet?: Feet, wear?: number): boolean {
-  const { state } = turn, fits = Math.min(quantity, bagRoom(state, itemId)), left = quantity - fits;
+  // Lepsze narzędzie leży osobno, więc potrzebuje własnego miejsca.
+  const { state } = turn, make = makeOf(itemId, wear), fits = make && bagUsed(state) >= bagSlots(state) ? 0 : Math.min(quantity, bagRoom(state, itemId)), left = quantity - fits;
   if (fits > 0) {
     addItem(turn, itemId, fits);
     if (wear !== undefined) state.inventory.filter(({ id }) => id === itemId).at(-1)!.wear = wear;
@@ -92,7 +95,7 @@ export function handOver(turn: TurnResult, itemId: ItemId, quantity: number, fee
   if (left <= 0) return true;
   if (state.sailing !== null || state.swimming || state.dive || !state.position || waters.includes(itemId)) return false;
   const { x, y, z } = feet ?? { ...state.position, y: 0 }, single = items[itemId].stack === 1;
-  for (let i = 0; i < (single ? left : 1); i++) if (!layDown(turn, { itemId, site: state.site, x: x + i * 0.35, y, z, quantity: single ? 1 : left, ...(wear !== undefined && { wear }) })) return false;
+  for (let i = 0; i < (single ? left : 1); i++) if (!layDown(turn, { itemId, site: state.site, x: x + i * 0.35, y, z, quantity: single ? 1 : left, ...(wear !== undefined && { wear }), ...(make && { make }) })) return false;
   turn.events.push({ type: "laidAtFeet", itemId, quantity: left });
   return true;
 }
@@ -192,7 +195,7 @@ export function pickUp(state: GameState, index: number): TurnResult {
       }
       if (filled) stays.set(i, Object.keys(rest).length ? rest : undefined);
     }
-    if (one.wear !== undefined) turn.state.inventory.push({ id: one.itemId, quantity: 1, wear: one.wear });
+    if (one.wear !== undefined) turn.state.inventory.push({ id: one.itemId, quantity: 1, wear: one.wear, ...(one.make && { make: one.make }) });
     else put(turn.state.inventory, one.itemId, taken, old);
     // Czego gracz nie uniesie, to dalej leży.
     turn.state.dropped = turn.state.dropped.flatMap((o, i) => { const rest = left.get(i); return rest === undefined ? [o] : rest > 0 ? [{ ...o, ...(o.filled && { filled: stays.get(i) }), quantity: rest, ...(o.old !== undefined && { old: Math.max(0, o.old - ((o.quantity ?? 1) - rest)) }) }] : []; });

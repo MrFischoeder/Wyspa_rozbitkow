@@ -1,7 +1,7 @@
 import { craft } from "../game/actions";
 import { isMastered, layoutOf } from "../game/bench";
 import { items, type ItemId } from "../game/data/items";
-import { kindsIn, level, pileKey, pileName, piles } from "../ui/piles";
+import { kindsIn, level, lookOf, pileKey, pileName, piles } from "../ui/piles";
 import { buildings, recipes, type RecipeId } from "../game/data/recipes";
 import { atWindow, benchFor, ownedNow, planCraft } from "../game/crafting";
 import { knows } from "../game/milestones";
@@ -47,13 +47,14 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
     body.append(make("div", "grip", make("h3", "", "✋ W rękach"), drawPalms(s, { button, picked: null, hold: (id, side) => ask({ t: "hold", item: id ?? inHand(s, side)!, side }), pick: () => {}, unsling: () => ask({ t: "sling", index: -1 }) })));
     for (const pile of piles(stowed(s))) {
       const { id, count, wet, inside } = pile, { icon, restores } = items[id], key = pileKey(pile), own = pile.apart !== undefined ? { apart: pile.apart } : {}, side = { ...(wet && { wet }), ...own }, worn = pile.slot && wearsOut(id) && items[id].stack === 1 ? ` · stan ${Math.max(1, Math.floor(conditionOf(pile.slot)))}/100` : "";
-      body.append(row(icon, `${pileName(pile)}${count > 1 ? ` ×${count}` : ""}${worn}`, wet ? [make("p", "", `W środku: ${level(pile)}.`)] : [], [
+      body.append(row(pile.slot?.make ? lookOf(id, pile.slot.make).icon : icon, `${pileName(pile)}${count > 1 ? ` ×${count}` : ""}${worn}`, wet ? [make("p", "", `W środku: ${level(pile)}.`)] : [], [
         ...(restores ? [button(pile.apart === undefined ? `eat-${id}` : `eat-${key}`, useVerb(id), () => ask({ t: "eat", item: id, ...own }))] : []),
         ...kindsIn(inside).map((kind) => button(`eat-${kind}`, useVerb(kind), () => ask({ t: "eat", item: kind }))),
-        ...freeSides(s, id).map((hand) => button(hand === sideOf(id) ? `hold-${key}` : `hold-left-${key}`, gripLabel(hand), () => ask({ t: "hold", item: id, side: hand, ...own }))),
+        // Z kilku noży w różnym stanie gracz wskazuje ten, który chce wziąć.
+        ...(count > 1 && items[id].stack === 1 && wearsOut(id) ? s.inventory.flatMap((slot, index) => (slot.id !== id || slot.apart !== undefined || slot.held || slot.back ? [] : [button(`hold-${key}-${index}`, `${gripLabel(sideOf(id))} · stan ${Math.max(1, Math.floor(conditionOf(slot)))}`, () => ask({ t: "hold", item: id, side: sideOf(id), index }))])) : freeSides(s, id).map((hand) => button(hand === sideOf(id) ? `hold-${key}` : `hold-left-${key}`, gripLabel(hand), () => ask({ t: "hold", item: id, side: hand, ...own })))),
         ...(slings(id) ? [button(`sling-${key}`, "🎒 Na plecy", () => ask({ t: "sling", index: s.inventory.findIndex((one) => one.id === id && one.apart === pile.apart && !one.back) }))] : []),
         ...(count > 1 ? [button(`drop-one-${key}`, "Połóż 1", () => ask({ t: "drop", item: id, amount: 1, ...side }), true)] : []),
-        ...(own.apart !== undefined ? [button(`unite-${key}`, "Na wspólny stos", () => ask({ t: "unite", item: id, apart: own.apart! }), true)] : count > 1 && splittable(id) ? [button(`split-${key}`, "Wydziel 1", () => ask({ t: "split", item: id }), true)] : []),
+        ...(pile.slot?.make ? [] : own.apart !== undefined ? [button(`unite-${key}`, "Na wspólny stos", () => ask({ t: "unite", item: id, apart: own.apart! }), true)] : count > 1 && splittable(id) ? [button(`split-${key}`, "Wydziel 1", () => ask({ t: "split", item: id }), true)] : []),
         button(`drop-${key}`, count > 1 ? "Połóż wszystko" : "Połóż", () => ask({ t: "drop", item: id, amount: count, ...side }), true),
       ]));
     }

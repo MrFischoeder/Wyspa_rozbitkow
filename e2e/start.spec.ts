@@ -1983,16 +1983,28 @@ test("deszczówka ze zbieracza i gulasz w kuchni", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
-test("beczka: jednym przyciskiem wlewa się każdą słodką wodę, także z wiadra w ręce", async ({ page }, info) => {
+test("beczka: pełne wiadro w ręce się wlewa, a puste napełnia", async ({ page }, info) => {
   const errors = collectErrors(page);
   await resume(page, { position: slipway, hand: "bucket", inventory: [{ id: "bucket", quantity: 2 }, { id: "water", quantity: 10 }, { id: "thread", quantity: 2 }, { id: "twine", quantity: 2 }, { id: "rope", quantity: 2 }, { id: "vine", quantity: 2 }, { id: "sinew", quantity: 1 }],
     stores: [{ kind: "woodBarrel", items: [{ id: "water", quantity: 5 }], zone: 0, x: slipway.x + 1.2, z: slipway.z, turn: 0 }] });
   await page.locator("#bag-open").click();
   await page.locator('#panel [data-key="mode-move"]').click();
   await page.screenshot({ path: `test-results/beczka-${info.project.name}.png` });
-  await page.locator('#panel [data-key="pour-all"]').click();
+  const pour = page.locator('#panel [data-key="pour-held"]'), fill = page.locator('#panel [data-key="fill-held"]');
+  await pour.click();
+  await expect(page.locator("#panel")).toContainText("Drewniana beczka 10/20");
+  await pour.click();
   await expect(page.locator("#panel")).toContainText("Drewniana beczka 15/20");
-  await expect(page.locator('#panel [data-key="pour-all"]')).toBeDisabled();
+  await expect(pour).toHaveCount(0);
+  await fill.click();
+  await expect(page.locator("#panel")).toContainText("Drewniana beczka 10/20");
+  await page.locator("#panel-close").click();
+  // To samo głównym przyciskiem, bez otwierania okna.
+  const action = page.locator("#action");
+  await expect(action).toContainText("Wlej");
+  await page.screenshot({ path: `test-results/beczka-przycisk-${info.project.name}.png` });
+  await action.click();
+  await expect(action).toContainText("Napełnij");
   expect(errors).toEqual([]);
 });
 
@@ -2089,7 +2101,7 @@ test("metalowa siekiera z kuźni", async ({ page }, info) => {
   if (!(await panel.isVisible())) await page.locator("#bag-open").click();
   await page.locator("#tab-bag").click();
   await page.locator("[data-key=palm-right]").click();
-  await expect(panel).toContainText("Siekiera · stan 300, mocne ostrze");
+  await expect(panel).toContainText("Metalowa siekiera · stan 300, mocne ostrze");
   await page.screenshot({ path: `test-results/kuznia-${info.project.name}.png` });
   expect(errors).toEqual([]);
 });
@@ -3581,15 +3593,38 @@ test("brudna woda: nabieranie na bagnie i mieszanie w beczce", async ({ page }, 
   await expect(panel).toContainText("brudna woda");
   await expect(panel.locator('[data-key="eat-dirtyWater"]')).toHaveCount(0);
 
-  await resume(page, { position: slipway, inventory: [{ id: "bottle", quantity: 2, foul: 1 }, { id: "water", quantity: 1 }, { id: "dirtyWater", quantity: 2 }],
+  await resume(page, { position: slipway, hand: "bottle", inventory: [{ id: "bottle", quantity: 1, foul: 1 }, { id: "dirtyWater", quantity: 2 }],
     stores: [{ kind: "woodBarrel", items: [{ id: "water", quantity: 5 }], zone: 0, x: slipway.x + 1.2, z: slipway.z, turn: 0 }] });
   await page.locator("#bag-open").click();
   await panel.locator('[data-key="mode-move"]').click();
-  await panel.locator('[data-key="pour-dirty"]').click();
-  await expect(panel.locator('[data-key="pour-dirty"]')).toContainText("Zepsuje pitną");
+  await panel.locator('[data-key="pour-held"]').click();
+  await expect(panel.locator('[data-key="pour-held"]')).toContainText("Zepsuje pitną");
   await page.screenshot({ path: `test-results/brudna-beczka-${info.project.name}.png` });
-  await panel.locator('[data-key="pour-dirty"]').click();
+  await panel.locator('[data-key="pour-held"]').click();
   await expect(panel).toContainText("Drewniana beczka 7/20");
   await expect(panel.locator('[data-key="sip"]')).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test("noże z różnych materiałów leżą osobno, a warsztat ma listę do naprawy", async ({ page }, info) => {
+  const errors = collectErrors(page), panel = page.locator("#panel");
+  await resume(page, { position: slipway, inventory: [{ id: "knife", quantity: 1, wear: 80 }, { id: "knife", quantity: 1 }, { id: "knife", quantity: 1, wear: -100, make: "obsidian", apart: 1 }, { id: "knife", quantity: 1, wear: 60, make: "metal", apart: 2 }, { id: "axe", quantity: 1, wear: 70 }, { id: "metal", quantity: 1 }],
+    buildings: [{ id: "workshop", zone: 0, x: slipway.x + 0.2, z: slipway.z + 2.3, turn: 3.4 }] });
+  await page.locator("#bag-open").click();
+  // Każdy z noży na wspólnym stosie ma własny przycisk do ręki.
+  await panel.locator('[data-key="pick-knife"]').click();
+  await expect(panel.locator('.picked [data-key^="grip-knife"]')).toHaveCount(2);
+  await page.screenshot({ path: `test-results/noze-stos-${info.project.name}.png` });
+  await panel.locator('[data-key="grip-knife-1"]').click();
+  for (const name of ["Obsydianowy nóż", "Metalowy nóż"]) await expect(panel.locator(".tile", { hasText: name })).toHaveCount(1);
+  await page.screenshot({ path: `test-results/noze-${info.project.name}.png` });
+  await page.locator("#panel-close").click();
+  await page.locator("#action").click();
+  await expect(panel).toContainText("Do naprawy");
+  await expect(panel.locator('[data-key="pack-knife-metal"]')).toContainText("Metalowy nóż");
+  await page.screenshot({ path: `test-results/do-naprawy-${info.project.name}.png` });
+  await expect(panel.getByRole("button", { name: "Napraw: Siekiera" })).toBeDisabled();
+  await panel.getByRole("button", { name: "Napraw: Metalowy nóż" }).click();
+  await carries(page, "metal", 0, 45_000);
   expect(errors).toEqual([]);
 });

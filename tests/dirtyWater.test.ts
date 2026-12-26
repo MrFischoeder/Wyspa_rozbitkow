@@ -7,7 +7,7 @@ import { waterBeds } from "../src/game/garden";
 import { loadGame, SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import { pickUp } from "../src/game/shooting";
 import type { GameState, InventorySlot } from "../src/game/state";
-import { pourAll, putAway, sip, takeOut } from "../src/game/storage";
+import { pourHeld, putAway, sip, takeOut } from "../src/game/storage";
 import { countItem, type ContainerRef } from "../src/game/turn";
 import { atSpring, pileName, piles } from "../src/ui/piles";
 import { bogNear, createLand } from "../src/world/field";
@@ -15,7 +15,7 @@ import { game, memoryStore, nearby, rejection } from "./helpers";
 
 const slot = (id: ItemId, quantity = 1): InventorySlot => ({ id, quantity }), swamp = zones.findIndex(({ biome }) => biome === "swamp");
 const first: ContainerRef = { kind: "store", index: 0 };
-const by = (kind: StoreKind, items: InventorySlot[], inventory: InventorySlot[] = []) => game({ inventory, stores: [{ kind, items, zone: 0, x: 1, z: 0, turn: 0 }] });
+const by = (kind: StoreKind, items: InventorySlot[], inventory: InventorySlot[] = [], more: Partial<GameState> = {}) => game({ inventory, stores: [{ kind, items, zone: 0, x: 1, z: 0, turn: 0 }], ...more });
 const seen = (state: GameState) => piles(state.inventory).map((one) => `${pileName(one)} ×${one.count}`);
 const resaved = (state: GameState) => { const store = memoryStore(); store.setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, state })); return loadGame(store); };
 
@@ -42,11 +42,11 @@ describe("brudna woda", () => {
     expect(hasCleanWater(swamp)).toBe(false);
   });
   it("wlana do beczki z czystą robi z całej brudną, w obie strony", () => {
-    const barrel = (items: InventorySlot[], own: InventorySlot[], kind: "water" | "dirtyWater") => pourAll(by("woodBarrel", items, own), first, kind).state.stores[0]!.items;
-    expect(barrel([slot("water", 6)], [slot("bottle"), slot("dirtyWater", 2)], "dirtyWater")).toEqual([slot("dirtyWater", 8)]);
-    expect(barrel([slot("dirtyWater", 6)], [slot("bottle"), slot("water", 2)], "water")).toEqual([slot("dirtyWater", 8)]);
-    expect(barrel([slot("water", 19)], [slot("bottle"), slot("dirtyWater", 2)], "dirtyWater")).toEqual([slot("dirtyWater", 20)]);
-    const out = takeOut(by("woodBarrel", [slot("dirtyWater", 6)], [slot("bottle"), slot("bucket"), slot("water", 1)]), first, "dirtyWater", 9).state;
+    const barrel = (items: InventorySlot[], own: InventorySlot[]) => pourHeld(by("woodBarrel", items, own, { hand: "bottle" }), first).state.stores[0]!.items;
+    expect(barrel([slot("water", 6)], [slot("bottle"), slot("dirtyWater", 2)])).toEqual([slot("dirtyWater", 8)]);
+    expect(barrel([slot("dirtyWater", 6)], [slot("bottle"), slot("water", 2)])).toEqual([slot("dirtyWater", 8)]);
+    expect(barrel([slot("water", 19)], [slot("bottle"), slot("dirtyWater", 2)])).toEqual([slot("dirtyWater", 20)]);
+    const out = takeOut(by("woodBarrel", [slot("dirtyWater", 6)], [slot("bottle"), slot("bucket"), slot("water", 1)], { hand: "bucket" }), first, "dirtyWater", 9).state;
     expect([countItem(out, "water"), countItem(out, "dirtyWater")]).toEqual([1, 5]);
   });
   it("idzie razem ze swoim naczyniem: na ziemię, z powrotem i do skrzyni", () => {

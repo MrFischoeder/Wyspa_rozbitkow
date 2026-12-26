@@ -1,3 +1,4 @@
+import { makeOf, type Make } from "./data/upkeep";
 import type { FireSource } from "./fire";
 import { tanksOn } from "./air";
 import { ailmentOf, fallIll } from "./ailments";
@@ -28,7 +29,7 @@ import type { Bin, GameState, InventorySlot, Place } from "./state";
 export type Rejection =
   | "tribalLand" | "tribeAngry" | "giftToday" | "fedToday" | "weaponOut" | "noTrust" | "notFriend" | "tooPoor" | "soldOut" | "emptyPurse" | "needsGranary" | "needsRoof" | "needsBed" | "needsStock" | "oneGranary"
   | "gameOver" | "notWorn" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
-  | "missingMaterials" | "furnaceCold" | "stillBurning" | "needsCampfire" | "needsRing" | "needsVesselInBox" | "needsEmptyVessel" | "dirtyWater" | "needsSpit" | "needsSkewer" | "noKettle" | "potFull" | "potBusy" | "needsFuel" | "fireFull" | "needsWaterHole" | "needsDugWell" | "needsWorkshop" | "needsLoom" | "needsDecorticator" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsVessel" | "needsCanister" | "wrongLiquid" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
+  | "missingMaterials" | "furnaceCold" | "stillBurning" | "needsCampfire" | "needsRing" | "needsVesselInBox" | "holdVessel" | "emptyVessel" | "needsEmptyVessel" | "dirtyWater" | "needsSpit" | "needsSkewer" | "noKettle" | "potFull" | "potBusy" | "needsFuel" | "fireFull" | "needsWaterHole" | "needsDugWell" | "needsWorkshop" | "needsLoom" | "needsDecorticator" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsVessel" | "needsCanister" | "wrongLiquid" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "needsFire" | "needsKindling" | "tooWetForFire"
   | "canoeAlone" | "needsCup" | "sapSlow" | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
@@ -77,8 +78,8 @@ export type GameEvent =
   /** Pomocnik dołożył drewna albo rozpalił ogień. */
   | { type: "fireTended" }
   | { type: "slung"; itemId: ItemId; on: boolean }
-  | { type: "held"; itemId: ItemId | null; side: "right" | "left" }
-  | { type: "shot"; itemId: ItemId; wear?: number; burns?: number }
+  | { type: "held"; itemId: ItemId | null; make?: Make; side: "right" | "left" }
+  | { type: "shot"; itemId: ItemId; wear?: number; make?: Make; burns?: number }
   | { type: "shotLost" | "shotBroke"; itemId: ItemId }
   | { type: "hazardSlain"; kind: HazardKind }
   | { type: "lightLow"; minutes: number; flashlight?: true }
@@ -122,14 +123,14 @@ export type GameEvent =
   | { type: "itemDropped"; itemId: ItemId; quantity: number; /** Woda w położonym naczyniu. */ filled?: Filling; /** Wpadło do wody. */ lost?: true; /** Opada na dno i tam zostanie. */ sunk?: true; /** Wylane na ziemię. */ poured?: true }
   | { type: "consumed"; itemId: ItemId }
   | { type: "milestoneReached"; id: MilestoneId }
-  | { type: "itemCrafted"; itemId: ItemId; quantity: number }
+  | { type: "itemCrafted"; itemId: ItemId; make?: Make; quantity: number }
   | { type: "dressed"; itemId: ItemId; on: boolean }
   /** Narzędzie zużyło się do końca i przepadło. */
   | { type: "toolBroke"; itemId: ItemId }
   /** Narzędzie wytrzyma już tylko kilka użyć. */
   | { type: "toolWorn"; itemId: ItemId }
   /** Narzędzie naostrzone kamieniem albo naprawione w warsztacie. */
-  | { type: "toolMended"; itemId: ItemId; condition: number; honed: boolean }
+  | { type: "toolMended"; itemId: ItemId; make?: Make; condition: number; honed: boolean }
   | { type: "buildingBuilt"; buildingId: BuildingId; zone: number }
   | { type: "buildingFolded" | "buildingMoved"; buildingId: BuildingId }
   | { type: "storeBuilt"; kind: StoreKind }
@@ -345,7 +346,7 @@ export const countCommon = (list: readonly InventorySlot[], id: ItemId) => list.
 export const apartIn = <T extends InventorySlot>(list: readonly T[], id: ItemId, apart?: number): T | undefined => (apart === undefined ? undefined : list.find((slot) => slot.id === id && slot.apart === apart));
 export const nextApart = (list: readonly InventorySlot[]) => list.reduce((most, { apart = 0 }) => Math.max(most, apart), 0) + 1;
 /** Kolejność, w jakiej ubywa sztuk: najpierw wspólny stos, a osobne okienka na końcu. */
-const inOrder = (list: readonly InventorySlot[], id: ItemId) => { const all = list.filter((slot) => slot.id === id); return [...all.filter(({ apart }) => apart === undefined), ...all.filter(({ apart }) => apart !== undefined)]; };
+export const inOrder = (list: readonly InventorySlot[], id: ItemId) => { const all = list.filter((slot) => slot.id === id); return [...all.filter(({ apart }) => apart === undefined), ...all.filter(({ apart }) => apart !== undefined)]; };
 /** Sztuka, której się używa: ta z ręki, a bez wskazanej najbardziej zniszczona ze wspólnego stosu. */
 export function pieceOf(list: readonly InventorySlot[], id: ItemId, inHand: boolean): InventorySlot | undefined {
   const found = inOrder(list, id), free = found.filter(({ back }) => !back), all = inHand && free.length ? free : found, common = all.filter(({ apart }) => apart === undefined);
@@ -392,6 +393,15 @@ export function waterIn(list: readonly InventorySlot[], id: ItemId, count: numbe
   if (!one) return {};
   const clean = dirty ? 0 : Math.min(count, one.wet), water = Math.min(clean * size, one.inside.water), dirtyWater = Math.min((count - clean) * size, one.inside.dirtyWater);
   return { ...(water > 0 && { water }), ...(dirtyWater > 0 && { dirtyWater }) };
+}
+/** Zapisuje przy lepszych narzędziach, z czego są, i daje każdemu osobne okienko. */
+export function sortMakes(list: InventorySlot[]): void {
+  for (const slot of list) {
+    const make = slot.make ?? makeOf(slot.id, slot.wear);
+    if (!make) continue;
+    slot.make = make;
+    slot.apart ??= nextApart(list);
+  }
 }
 /** Zapisuje przy naczyniach, w których z nich stoi brudna woda. */
 export function brand(list: InventorySlot[]): void {

@@ -51,7 +51,7 @@ export type Wish =
   | { t: "lift" }
   /** Bierze rzecz do ręki, a tę, którą już w niej trzyma, chowa. */
   | { t: "sling"; /** Numer w ekwipunku, null chowa do plecaka, a -1 bierze z pleców do ręki. */ index: number | null }
-  | { t: "hold"; item: ItemId; side?: "left" | "right"; /** Osobne okienko w plecaku. */ apart?: number }
+  | { t: "hold"; item: ItemId; side?: "left" | "right"; /** Osobne okienko w plecaku. */ apart?: number; /** Sztuka ze stosu, jej numer w ekwipunku. */ index?: number }
   /** Zakłada rzecz o tym numerze w ekwipunku albo zdejmuje ją z podanego miejsca. */
   | { t: "wear"; index: number }
   | { t: "unwear"; slot: ArmourSlot }
@@ -126,7 +126,7 @@ export function readWish(text: string): ToServer | null {
     case "eat": return isKeyOf(items, item) ? { t, item, ...own } : null;
     case "roast": return isKeyOf(items, item) ? { t, item } : null;
     case "sling": return index === null || index === -1 || isIndex(index) ? { t, index } : null;
-    case "hold": return isKeyOf(items, item) && (side === undefined || side === "left" || side === "right") ? { t, item, ...(side && { side }), ...own } : null;
+    case "hold": return isKeyOf(items, item) && (side === undefined || side === "left" || side === "right") ? { t, item, ...(side && { side }), ...own, ...(isIndex(index) && { index }) } : null;
     case "stop": case "lift": case "crack": case "scoop": return { t };
     default: return null;
   }

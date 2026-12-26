@@ -16,6 +16,7 @@ import type { BuildingId } from "./data/recipes";
 import type { PackKind, StoreKind } from "./data/stores";
 import type { WeatherId } from "./data/weather";
 import type { PageId } from "./data/story";
+import type { Make } from "./data/upkeep";
 import { everyZone } from "./data/zones";
 import { firstEruption } from "./eruption";
 import type { Log } from "./hearth";
@@ -30,6 +31,8 @@ export interface InventorySlot {
   quantity: number;
   /** Zużycie narzędzia od 0 do 100. Brak oznacza nowe. */
   wear?: number;
+  /** Lepsze narzędzie: z obsydianu albo z metalu, także wtedy, gdy zapas stanu już się starł. Leży zawsze w osobnym okienku. */
+  make?: Make;
   /** Ile sztuk świeżego jedzenia przetrwało już jedną noc. Te zepsują się o następnym świcie. */
   old?: number;
   /** Osobne okienko, które gracz sam wydzielił, z numerem na tej liście. Nic się do niego nie dokłada. */
@@ -226,6 +229,7 @@ export interface Dropped {
   y: number;
   z: number;
   wear?: number;
+  make?: Make;
   /** Ile sztuk gracz tu położył. Brak oznacza jedną rzecz po strzale. */
   quantity?: number;
   /** Ile z tych sztuk przetrwało już jedną noc. */

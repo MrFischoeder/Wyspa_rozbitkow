@@ -1,3 +1,4 @@
+import { makeOf } from "./game/data/upkeep";
 import { tapLabel } from "./game/tapping";
 import { burnsFor, fuelIn, type Log } from "./game/hearth";
 import { canKindle, crackShell, feedHearth, fireSource, isCold, KINDLE, kindlingOf, lightHearth, lightTorch } from "./game/fire";
@@ -43,7 +44,7 @@ import { buildings, recipes, type BuildingId, type RecipeId } from "./game/data/
 import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
 import { boatNearby, buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaftPieces, nextRaftPieces, packFood, placeRaft, repairBoat, sail, sailHome } from "./game/sailing";
 import { boatName, canoePlan, isCanoe, cellUnderDeck, DECK, deckCenter, deckSpots, hasEngine, helmCell, builtPlan, builtTraits, finished, movedPlace, raftCost, raftParts, raftTemplates, seaworthy, type RaftTemplate } from "./game/raftPlan";
-import { joinPile, splitPile, moveBetween, dismantleStore, putAway, putMaterials, pourAll, sip, takeOut } from "./game/storage";
+import { joinPile, splitPile, moveBetween, dismantleStore, putAway, putMaterials, pourHeld, fillHeld, barrelWork, heldVessel, sip, takeOut } from "./game/storage";
 import { needsList, type Needs } from "./game/parts";
 import { buildHouse, changePlan, demolishHouse, houseCost, houseNearby, missingPieces, nextPieces, placeHouse, refit } from "./game/house";
 import { cellCenter, edgeEnds, edgeParts, templates, levelNames, materialOf, fromPlan, toPlan, piecesOf, pieceType, STOREY, wallsOf } from "./game/plan";
@@ -57,7 +58,7 @@ import { BLOODY, creatures, lifeOf, FIGHT, SNEAK, type CreatureId } from "./game
 import type { HazardKind } from "./game/data/hazards";
 import { shooterFor, shooters, SHOOTING, type Shooter, spears } from "./game/data/ranged";
 import { holdable, holdsCrowbar, slungOf } from "./game/effects";
-import { atBog, atSpring, pileName } from "./ui/piles";
+import { atBog, atSpring, heldWater, pileName } from "./ui/piles";
 import { ignores, inHand, sideOf } from "./game/hands";
 import { handful, harpoonHazard, knockNut, laidNear, landShot, lyingNear, onRaft, pickUp, pullOf, putDown, readyShooter, shoot, throwerOf, waterWeapon } from "./game/shooting";
 import { aimedAt, bodyOf, fly, launch, lineOfSight, WATER_DRAG, type Flight, type Mark } from "./world/projectiles";
@@ -902,7 +903,11 @@ function start(): void {
     apply(result);
     // Nowe narzędzie albo broń od razu ląduje w pustej ręce.
     const side = made.kind !== "item" ? undefined : isStuck(made.id) && state.hand !== null ? "left" : sideOf(made.id);
-    if (made.kind === "item" && side && inHand(state, side) === null && !state.carrying && typeof items[made.id].hold === "number" && (items[made.id].category === "tool" || isStuck(made.id)) && countItem(state, made.id) > 0) apply(hold(state, made.id, side));
+    if (made.kind === "item" && side && inHand(state, side) === null && !state.carrying && typeof items[made.id].hold === "number" && (items[made.id].category === "tool" || isStuck(made.id)) && countItem(state, made.id) > 0) {
+      // Z kilku noży do ręki idzie ten nowy, a nie najbardziej zużyty.
+      const better = makeOf(made.id, recipes[id].wear), fresh = better && state.inventory.filter((one) => one.id === made.id && one.make === better).at(-1);
+      apply(hold(state, made.id, side, fresh ? fresh.apart : undefined));
+    }
     // Kto robi coś z panelu, zwykle chce zrobić więcej.
     if (!spot && wasOpen && state.status === "playing") panel.open();
     if (!spot) return;
@@ -1854,10 +1859,11 @@ function start(): void {
     takeOut: (ref, id, quantity, wet, apart) => { if (!busy) apply(takeOut(state, ref, id, quantity, wet, apart)); },
     moveBetween: (from, to, id, quantity, wet, apart) => { if (!busy) apply(moveBetween(state, from, to, id, quantity, wet, apart)); },
     sip: (ref) => { if (!busy) apply(sip(state, ref)); },
-    pourAll: (ref, kind) => { if (!busy) apply(pourAll(state, ref, kind)); },
+    pourHeld: (ref) => { if (!busy) apply(pourHeld(state, ref)); },
+    fillHeld: (ref) => { if (!busy) apply(fillHeld(state, ref)); },
     putMaterials: (ref) => { if (!busy) apply(putMaterials(state, ref)); },
     dismantleStore: (index) => { panel.close(); void build("Rozbierasz pojemnik", WORK.takeApart, () => dismantleStore(state, index), undefined, "crowbar"); },
-    hold: (id, side, apart) => { if (busy) return; if (id && inArms) return hud.say("Masz pełne ręce. Najpierw postaw to, co niesiesz."); apply(hold(state, id, side, apart)); },
+    hold: (id, side, apart, index) => { if (busy) return; if (id && inArms) return hud.say("Masz pełne ręce. Najpierw postaw to, co niesiesz."); apply(hold(state, id, side, apart, false, index)); },
     sling: (index) => { if (!busy) apply(sling(state, index)); },
     unsling: () => { const slung = slungOf(state); if (busy || !slung) return; if (inArms) return hud.say("Masz pełne ręce. Najpierw postaw to, co niesiesz."); apply(hold(state, slung.id, undefined, undefined, true)); },
     inArms: () => (inArms && hauled ? state.stores[hauled.index] ?? null : null),
@@ -2352,7 +2358,7 @@ function start(): void {
     const result = shoot(state), shot = result.events.find((e) => e.type === "shot");
     if (!apply(result) || !shot) return;
     loadedAt = now + shooter.load;
-    flights.push({ ...flightOf(shooter, shot.itemId, to, mark !== null, draw, wet), wear: shot.wear, burns: shot.burns });
+    flights.push({ ...flightOf(shooter, shot.itemId, to, mark !== null, draw, wet), wear: shot.wear, make: shot.make, burns: shot.burns });
     view.strike(player, to);
     if (!readyShooter(state)) takeAim(false);
   }
@@ -2400,7 +2406,7 @@ function start(): void {
       const wet = isDeep(one.x, one.z), water = world.field.waterAt?.(one.x, one.z) ?? 0, ground = world.field.heightAt(one.x, one.z), lost = !wet && ground < water + WADE_DEPTH;
       if (wet) delete one.burns;
       const y = wet || lost ? one.y : world.walker.stopsShot(one.x, one.y - 0.4, one.z) ? one.y : ground;
-      apply(landShot(state, { itemId: one.itemId, site: state.site, x: one.x, y, z: one.z, ...(one.wear !== undefined && { wear: one.wear }), ...(one.burns !== undefined && { burns: one.burns }) }, { lost, struck: hit !== null }));
+      apply(landShot(state, { itemId: one.itemId, site: state.site, x: one.x, y, z: one.z, ...(one.wear !== undefined && { wear: one.wear }), ...(one.make && { make: one.make }), ...(one.burns !== undefined && { burns: one.burns }) }, { lost, struck: hit !== null }));
       if (!wet) herd?.noise(one);
     }
   }
@@ -2922,6 +2928,14 @@ function start(): void {
     // Bez drewna, podpałki albo iskry otwiera się okno ognia, które mówi, czego brakuje.
     if (cold >= 0 && (fuelIn(state.buildings[cold]!) <= 0 || !kindlingOf(state) || !fireSource(state))) cold = -1;
     if (cold >= 0) { const under = kindlingOf(state)!; return { verb: "Rozpal", detail: `Podpałka: ${items[under].name.toLowerCase()}`, run: () => void kindleHearth(cold) }; }
+    // Z naczyniem w ręce przycisk przy beczce od razu przelewa wodę: pełne wlewa, a puste napełnia.
+    const barrelRef = watched && stores[state.stores[watched.index]!.kind].holds ? { kind: "store" as const, index: watched.index } : null, { pour, fill } = barrelRef ? barrelWork(state, barrelRef) : { pour: null, fill: null };
+    // Pitną z brudną miesza się tylko w oknie beczki, po potwierdzeniu.
+    const spoils = pour && state.stores[barrelRef!.index]!.items.some(({ id }) => id !== pour.kind);
+    if (barrelRef && (pour ? !spoils : fill)) {
+      const vessel = heldVessel(state)!, [now, room] = fullness({ ...stores[state.stores[barrelRef.index]!.kind], items: state.stores[barrelRef.index]!.items });
+      return { verb: pour ? "Wlej" : "Napełnij", detail: `${pour ? pileName({ id: vessel, inside: heldWater(state, vessel) }) : items[vessel].name} · beczka ${now}/${room}`, run: () => void apply(pour ? pourHeld(state, barrelRef) : fillHeld(state, barrelRef)) };
+    }
     if (watched) { faced = facedBox(watched.index); return { verb: "Otwórz", detail: faced.detail, run: tapBox }; }
     const steel = segmentNearby(state);
     if (steel >= 0 && distanceTo(state.stores[steel]!) < stores.girder.size + OPENING && !problemOf(hitch(state))) return { verb: "Przywiąż", detail: "Segment do tratwy · 1 lina", run: () => void tie() };
@@ -3149,7 +3163,7 @@ function start(): void {
     const heap = laid >= 0 ? handful(state, laid).reduce((sum, i) => sum + state.dropped[i]!.quantity!, 0) : 0;
     const job = state.carrying ? { verb: "Połóż", detail: items[state.carrying].name, run: () => void apply(putDown(state, { ...dropSpot(), turn: Math.atan2(inFront().x, inFront().z) + Math.PI / 2 })) }
       : laid >= 0 && isCarcass(state.dropped[laid]!.itemId) && hasTool(state, "knife") ? { verb: "Oprawiaj", detail: `${items[state.dropped[laid]!.itemId].name} · ${duration(HIDES.dress)}`, run: () => void butcher(laid) }
-      : laid >= 0 ? { verb: "Podnieś", detail: `${pileName({ id: state.dropped[laid]!.itemId, inside: state.dropped[laid]!.filled ?? {} })}${heap > 1 ? ` ×${heap}` : ""}`, run: () => void apply(pickUp(state, laid)) } : rock ? { verb: "Rozbij", detail: "Muszla o skałę", run: () => { view.strike(player, rock); void apply(crackShell(state)); } } : target ? null : findErrand();
+      : laid >= 0 ? { verb: "Podnieś", detail: `${pileName({ id: state.dropped[laid]!.itemId, inside: state.dropped[laid]!.filled ?? {}, slot: { id: state.dropped[laid]!.itemId, quantity: 1, make: state.dropped[laid]!.make } })}${heap > 1 ? ` ×${heap}` : ""}`, run: () => void apply(pickUp(state, laid)) } : rock ? { verb: "Rozbij", detail: "Muszla o skałę", run: () => { view.strike(player, rock); void apply(crackShell(state)); } } : target ? null : findErrand();
     // Gołą ręką nikt nie zaczepia spokojnego zwierzęcia, gdy obok jest coś do zrobienia.
     if (foe && job && !isArmed(state) && !creatures[foe.spawn.kind].threat) foe = null;
     errand = job?.run ?? null;

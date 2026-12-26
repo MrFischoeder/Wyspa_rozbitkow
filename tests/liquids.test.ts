@@ -7,7 +7,7 @@ import type { ItemId } from "../src/game/data/items";
 import { stores, type StoreKind } from "../src/game/data/stores";
 import { loadGame, SAVE_KEY, SAVE_VERSION } from "../src/game/save";
 import type { GameState, InventorySlot } from "../src/game/state";
-import { dismantleStore, putAway, putMaterials, sip, takeOut, pourAll } from "../src/game/storage";
+import { dismantleStore, putAway, putMaterials, sip, takeOut, barrelWork, fillHeld, pourHeld } from "../src/game/storage";
 import { bagUsed, countItem, fullness, packed, containersNearby, waterRoom, type ContainerRef } from "../src/game/turn";
 import { atSpring, pileName, piles } from "../src/ui/piles";
 import { eventsOf, game, memoryStore, nearby, rejection, seeds, tools } from "./helpers";
@@ -39,17 +39,21 @@ describe("naczynia", () => {
   });
   it("każda słodka woda wchodzi do jednej beczki, aż do pełna, także z wiadra w ręce", () => {
     let state = by("woodBarrel", [slot("water", 4)], [slot("bucket", 2), slot("water", 10)], { hand: "bucket" });
-    state = pourAll(state, first).state;
-    expect([state.stores[0]!.items, countItem(state, "water"), countItem(state, "bucket")]).toEqual([[slot("water", 14)], 0, 2]);
-    state = pourAll({ ...state, inventory: [slot("bucket", 2), slot("water", 10)] }, first).state;
+    state = pourHeld(state, first).state;
+    expect([state.stores[0]!.items, countItem(state, "water"), countItem(state, "bucket")]).toEqual([[slot("water", 9)], 5, 2]);
+    state = pourHeld({ ...state, inventory: [slot("bucket", 2), slot("water", 10)] }, first).state;
+    expect([state.stores[0]!.items, countItem(state, "water")]).toEqual([[slot("water", 14)], 5]);
+    state = pourHeld({ ...state, inventory: [slot("bucket", 2), slot("water", 10)] }, first).state;
+    expect(state.stores[0]!.items).toEqual([slot("water", 19)]);
+    state = pourHeld(state, first).state;
     expect([state.stores[0]!.items, countItem(state, "water")]).toEqual([[slot("water", 20)], 4]);
-    expect(rejection(pourAll(state, first))).toBe("storeFull");
+    expect(rejection(pourHeld(state, first))).toBe("storeFull");
   });
 });
 
 describe("beczki", () => {
   it("trzymają jeden płyn naraz i nic poza płynami", () => {
-    const empty = by("metalBarrel", [], [slot("water", 3), slot("fuel", 2), slot("stone", 5)]);
+    const empty = by("metalBarrel", [], [slot("bucket"), slot("bottle"), slot("water", 3), slot("fuel", 2), slot("stone", 5)], { hand: "bucket" });
     expect(rejection(putAway(empty, first, "stone", 5))).toBe("wrongLiquid");
     expect(rejection(putMaterials(empty, first))).toBe("wrongLiquid");
     const filled = putAway(empty, first, "water", 3).state;
@@ -57,8 +61,27 @@ describe("beczki", () => {
     expect(rejection(putAway(filled, first, "fuel", 1))).toBe("wrongLiquid");
     expect(rejection(putAway(by("woodBarrel", [], [slot("fuel")]), first, "fuel", 1))).toBe("wrongLiquid");
   });
+  it("wodę przelewa tylko naczynie trzymane w ręce: pełne się wlewa, a puste napełnia", () => {
+    const box = [slot("water", 9)], own = [slot("bottle"), slot("bucket")];
+    expect(barrelWork(by("woodBarrel", box, own), first)).toEqual({ pour: null, fill: null });
+    expect(rejection(pourHeld(by("woodBarrel", box, [...own, slot("water", 5)]), first))).toBe("holdVessel");
+    const empty = by("woodBarrel", box, own, { hand: "bucket" });
+    expect(barrelWork(empty, first)).toEqual({ pour: null, fill: { kind: "water", count: 5 } });
+    expect(rejection(pourHeld(empty, first))).toBe("missingItem");
+    const full = fillHeld(empty, first).state;
+    expect([countItem(full, "water"), full.stores[0]!.items]).toEqual([5, [slot("water", 4)]]);
+    expect(barrelWork(full, first)).toEqual({ pour: { kind: "water", count: 5 }, fill: null });
+    expect(pourHeld(full, first).state.stores[0]!.items).toEqual(box);
+    // Opróżnione naczynie zostaje puste, choć w plecaku jest jeszcze inne z wodą, a drugie takie samo da się napełnić bez odkładania.
+    const other = pourHeld(by("woodBarrel", [], [slot("bucket"), slot("bottle"), slot("water", 7)], { hand: "bucket" }), first).state;
+    expect([other.stores[0]!.items, barrelWork(other, first).pour]).toEqual([[slot("water", 5)], null]);
+    const pair = fillHeld(by("woodBarrel", box, [slot("bucket", 2)], { hand: "bucket" }), first).state;
+    expect(barrelWork(pair, first)).toEqual({ pour: { kind: "water", count: 5 }, fill: { kind: "water", count: 4 } });
+    // W beczce z paliwem ani w pełnej nie ma miejsca na wodę.
+    expect(barrelWork(by("metalBarrel", [slot("fuel", 2)], [slot("bucket"), slot("water", 5)], { hand: "bucket" }), first)).toEqual({ pour: null, fill: null });
+  });
   it("mają swoją pojemność", () => {
-    const { state } = putAway(by("woodBarrel", [slot("water", 18)], [slot("water", 5)]), first, "water", 5);
+    const { state } = putAway(by("woodBarrel", [slot("water", 18)], [slot("bucket"), slot("water", 5)], { hand: "bucket" }), first, "water", 5);
     expect([state.stores[0]!.items[0]!.quantity, countItem(state, "water")]).toEqual([20, 3]);
     expect(rejection(putAway(state, first, "water", 1))).toBe("storeFull");
     expect(fullness(containersNearby(state)[0]!)).toEqual([20, 20]);
@@ -73,10 +96,10 @@ describe("beczki", () => {
   });
   it("wodę nalewa się do naczyń, a pije też bez nich", () => {
     const thirsty = by("woodBarrel", [slot("water", 9)], [], { thirst: 20 });
-    expect(rejection(takeOut(thirsty, first, "water", 1))).toBe("needsVessel");
+    expect(rejection(takeOut(thirsty, first, "water", 1))).toBe("holdVessel");
     const drunk = sip(thirsty, first).state;
     expect([drunk.thirst > 20, drunk.stores[0]!.items[0]!.quantity]).toEqual([true, 8]);
-    expect(countItem(takeOut(by("woodBarrel", [slot("water", 9)], [slot("bucket")]), first, "water", 9).state, "water")).toBe(5);
+    expect(countItem(takeOut(by("woodBarrel", [slot("water", 9)], [slot("bucket")], { hand: "bucket" }), first, "water", 9).state, "water")).toBe(5);
     expect(rejection(sip(by("metalBarrel", [slot("fuel", 2)]), first))).toBe("missingItem");
   });
   it("zapis pamięta pełną beczkę, a przepełnionej ani mieszanej nie przyjmuje", () => {

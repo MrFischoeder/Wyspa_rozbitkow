@@ -10,8 +10,8 @@ export const UPKEEP = {
   stone: 1, hone: 25, honeTo: 60, honeWork: 9,
   /** Naprawa w warsztacie dodaje tyle punktów, aż do pełnego stanu. */
   mend: 60, mendWork: 27,
-  /** Najlepszy stan zwykłego i metalowego narzędzia. */
-  full: 100, metal: 300,
+  /** Najlepszy stan zwykłego narzędzia. */
+  full: 100,
   /** Metalowa i obsydianowa broń bije tyle razy mocniej, dopóki ma ponad `full` punktów stanu. */
   keen: 1.25,
 } as const;
@@ -28,5 +28,17 @@ export const mends: Partial<Record<ItemId, Needs>> = {
   lighter: { fuel: 1 }, fireSteel: { stone: 1 },
   saw: { metal: 1 }, pliers: { metal: 1 }, wrench: { metal: 1 }, crowbar: { metal: 1 },
 };
-/** Metalowe ostrze naprawia się metalem, dopóki całe się nie zetrze. */
-export const metalMend: Needs = { metal: 1 };
+/** Z czego jest lepsze narzędzie. Kamienne i drewniane nie mają tego znacznika. */
+export type Make = "obsidian" | "metal";
+/** Jak wygląda i nazywa się lepsza wersja narzędzia. Każda jest osobną rzeczą i ma własne okienko. */
+export const makes: Partial<Record<ItemId, Partial<Record<Make, { name: string; icon: string }>>>> = {
+  knife: { obsidian: { name: "Obsydianowy nóż", icon: "🗡️" }, metal: { name: "Metalowy nóż", icon: "⛸️" } },
+  axe: { obsidian: { name: "Obsydianowa siekiera", icon: "🏑" }, metal: { name: "Metalowa siekiera", icon: "🏒" } },
+  pickaxe: { metal: { name: "Metalowy kilof", icon: "🎿" } },
+  shovel: { metal: { name: "Metalowa łopata", icon: "🥍" } },
+  spear: { metal: { name: "Metalowa włócznia", icon: "🏸" } },
+};
+/** Najlepszy stan i materiał na naprawę lepszego narzędzia. */
+export const finest: Record<Make, { full: number; mend: Needs }> = { obsidian: { full: 200, mend: { obsidianBlade: 1 } }, metal: { full: 300, mend: { metal: 1 } } };
+/** Nowe narzędzie poznaje się po zapasie stanu, z którym powstało. */
+export const makeOf = (id: ItemId, wear = 0): Make | undefined => (wear >= 0 || !makes[id] ? undefined : makes[id].obsidian && wear >= -100 ? "obsidian" : "metal");

@@ -59,7 +59,7 @@
 🤝 shaking-hands skin
 🎁 present red
 🪤 box-trap wood
-🪓 wood-axe iron
+🪓 stone-axe stone
 🛠️ hammer-nails iron
 🍽️ meal bone
 🧑‍🌾 farmer rope
@@ -205,8 +205,8 @@
 🧭 compass gold
 🐸 swimfins leaf
 🎒 knapsack wood
-🥄 spade iron
-⛏️ war-pick iron
+🥄 spade bark
+⛏️ war-pick stone
 🪡 sewing-needle bone
 🧉 coconuts leaf
 🪣 empty-wood-bucket-handle wood
@@ -285,3 +285,10 @@
 🍭 potato wood
 🍿 triple-corn gold
 🌭 barbecue meat
+🗡 sacrificial-dagger purple
+⛸ bowie-knife iron
+🏑 battle-axe purple
+🏒 battered-axe iron
+🎿 war-pick iron
+🥍 trench-spade iron
+🏸 barbed-spear iron
