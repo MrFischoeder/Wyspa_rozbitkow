@@ -27,9 +27,9 @@ import { AT_ONCE, craftWear, inBulk, planCraft } from "./crafting";
 import { needsList } from "./parts";
 import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
-import { isCoastal, hasFreshWater, zones } from "./data/zones";
+import { isCoastal, hasFreshWater, isMurky, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { isFurnace, apartIn, pieceOf, oldAmong, portions, takeFrom, waterAlong, put, addItem, atStation, spills, waterRoom, girdersNearby, isNear, slungOf, bagRoom, burnLight, canHold, holdable, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
+import { isFurnace, apartIn, pieceOf, oldAmong, portions, waterAlong, pourAlong, fillings, type Wet, put, addItem, atStation, spills, waterRoom, girdersNearby, isNear, slungOf, bagRoom, burnLight, canHold, holdable, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number, running = false): TurnResult {
@@ -280,8 +280,21 @@ export function fillPots(turn: TurnResult, limit = Infinity): number {
 export function drink(state: GameState): TurnResult {
   return takeTurn(state, { work: WORK.drink }, (turn) => {
     if (state.sailing !== null || state.site !== null || !hasFreshWater(state.zone)) return "noFreshWater";
+    if (isMurky(state.zone)) return "dirtyWater";
     turn.events.push({ type: "drank", thirst: changeStat(turn, "thirst", DRINK_THIRST) });
     fillPots(turn);
+  });
+}
+
+/** Nabiera brudnej wody z bagna do pustych naczyń, najpierw do tego w ręce. Do naczyń z wodą pitną nie leje, żeby jej nie zepsuć. Czy gracz stoi przy rozlewisku, pilnuje świat. */
+export function scoopBog(state: GameState): TurnResult {
+  return takeTurn(state, { work: WORK.drink }, (turn) => {
+    if (state.sailing !== null || state.site !== null || !isMurky(state.zone)) return "notHere";
+    const quantity = Math.min(waterRoom(state, "dirtyWater"), bagRoom(state, "dirtyWater")), { inventory } = turn.state;
+    const held = [state.hand, state.offhand].find((id) => id !== null && fillings(inventory).some((one) => one.id === id && one.empty > 0)), slot = held && pieceOf(inventory, held, true);
+    if (slot) slot.foul = Math.min(slot.quantity, (slot.foul ?? 0) + 1);
+    if (quantity <= 0 || !addItem(turn, "dirtyWater", quantity)) return "needsEmptyVessel";
+    turn.events.push({ type: "itemFound", itemId: "dirtyWater", quantity });
   });
 }
 
@@ -336,7 +349,7 @@ export function consume(state: GameState, itemId: ItemId, apart?: number): TurnR
 }
 
 /** Wyrzuca na ziemię tyle sztuk, ile chce gracz (bez `amount` wszystkie), a z narzędzi zawsze jedno. Miejsce podaje świat, a bez niego rzecz ląduje pod nogami. W wodzie opada na dno i tam leży, a przepada tylko wtedy, gdy świat nie zna dna. */
-export function drop(state: GameState, itemId: ItemId, at?: { x: number; y: number; z: number }, amount = Infinity, wet = false, which: { apart?: number; index?: number } = {}): TurnResult {
+export function drop(state: GameState, itemId: ItemId, at?: { x: number; y: number; z: number }, amount = Infinity, wet: Wet = false, which: { apart?: number; index?: number } = {}): TurnResult {
   return takeTurn(state, { underwater: true }, (turn) => {
     const { inventory } = turn.state, only = apartIn(inventory, itemId, which.apart) ?? (which.index !== undefined && inventory[which.index]?.id === itemId ? inventory[which.index] : undefined);
     const quantity = items[itemId].stack > 1 ? Math.min(only ? only.quantity : countItem(state, itemId), Math.max(1, Math.floor(amount))) : 1;
@@ -350,7 +363,7 @@ export function drop(state: GameState, itemId: ItemId, at?: { x: number; y: numb
     const lost = !at && (state.sailing !== null || state.swimming || state.dive !== null || !state.position);
     if (!lost && !layDown(turn, { itemId, site: state.site, x: at?.x ?? state.position!.x, y: at?.y ?? 0, z: at?.z ?? state.position!.z, quantity, ...(old > 0 && { old }), ...(some && { filled }), ...(wear !== undefined && { wear }) })) return "tooMuchLying";
     // Woda zostaje w swoim naczyniu, więc na ziemi leży jedna rzecz.
-    takeFrom(turn.state.inventory, "water", filled.water ?? 0);
+    pourAlong(turn.state.inventory, filled, () => true);
     turn.events.push({ type: "itemDropped", itemId, quantity, ...(some && { filled }), ...(lost && { lost }), ...(state.site === null && at !== undefined && at.y < -0.5 && { sunk: true }) });
   });
 }

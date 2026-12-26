@@ -3549,3 +3549,30 @@ test("dźwięki: kroki słychać, a głośność zmienia się w menu i zostaje",
   await expect(body).toHaveAttribute("data-music", "");
   expect(errors).toEqual([]);
 });
+
+test("brudna woda: nabieranie na bagnie i mieszanie w beczce", async ({ page }, info) => {
+  const errors = collectErrors(page), action = page.locator("#action"), panel = page.locator("#panel");
+  await page.goto("?seed=7&heks=32&x=-56&z=-64&spokoj&mam=bucket&kat=0");
+  await expect(action).toContainText("Brudna woda do pustych naczyń", { timeout: 45_000 });
+  await page.screenshot({ path: `test-results/bagno-${info.project.name}.png` });
+  await action.click();
+  await expect(page.locator("body")).toHaveAttribute("data-bag", /dirtyWater/, { timeout: 20_000 });
+  await expect(action).toBeHidden();
+  await page.locator("#bag-open").click();
+  await panel.locator('[data-key="tile-bucket-dirty"], [data-key*="bucket"]').first().click();
+  await page.screenshot({ path: `test-results/bagno-plecak-${info.project.name}.png` });
+  await expect(panel).toContainText("brudna woda");
+  await expect(panel.locator('[data-key="eat-dirtyWater"]')).toHaveCount(0);
+
+  await resume(page, { position: slipway, inventory: [{ id: "bottle", quantity: 2, foul: 1 }, { id: "water", quantity: 1 }, { id: "dirtyWater", quantity: 2 }],
+    stores: [{ kind: "woodBarrel", items: [{ id: "water", quantity: 5 }], zone: 0, x: slipway.x + 1.2, z: slipway.z, turn: 0 }] });
+  await page.locator("#bag-open").click();
+  await panel.locator('[data-key="mode-move"]').click();
+  await panel.locator('[data-key="pour-dirty"]').click();
+  await expect(panel.locator('[data-key="pour-dirty"]')).toContainText("Zepsuje pitną");
+  await page.screenshot({ path: `test-results/brudna-beczka-${info.project.name}.png` });
+  await panel.locator('[data-key="pour-dirty"]').click();
+  await expect(panel).toContainText("Drewniana beczka 7/20");
+  await expect(panel.locator('[data-key="sip"]')).toBeDisabled();
+  expect(errors).toEqual([]);
+});

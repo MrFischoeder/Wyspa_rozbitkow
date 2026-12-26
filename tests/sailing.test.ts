@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { craft, drink, enterSite, gather, enterZone } from "../src/game/actions";
 import { SLOTS, SEA, VOYAGE } from "../src/game/data/balance";
 import type { ItemId } from "../src/game/data/items";
-import { hasFreshWater, isCoastal, islands, neighborOf, sides, zones } from "../src/game/data/zones";
+import { hasCleanWater, isCoastal, islands, neighborOf, sides, zones } from "../src/game/data/zones";
 import { nightRisk, sleepQuality } from "../src/game/night";
 import { deckAt, deckSpots, emptyRaft, finished, helmCell, MAX_SPEED, oceanGoing, raftProblem, raftTemplates, setDeck, setStrong, tidyRaft, toggleTop, traitsOf } from "../src/game/raftPlan";
 import { boatNearby, buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaftPieces, nextRaftPieces, packFood, placeRaft, provisionsNeeded, repairBoat, sail, sailHome } from "../src/game/sailing";
@@ -16,7 +16,7 @@ describe("archipelag", () => {
   it("na każdej wyspie jest brzeg i słodka woda", () => {
     islands.forEach((_, island) => {
       const mine = zones.flatMap((zone, id) => (zone.island === island ? [id] : []));
-      expect(mine.some(isCoastal) && mine.some(hasFreshWater)).toBe(true);
+      expect(mine.some(isCoastal) && mine.some(hasCleanWater)).toBe(true);
     });
     expect(rejection(drink(game({ zone: 16, thirst: 20 })))).toBeUndefined();
   });

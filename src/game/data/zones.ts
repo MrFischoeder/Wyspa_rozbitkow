@@ -128,6 +128,10 @@ export function isAdjacent(from: number, to: number): boolean {
 }
 
 /** Czy na heksie jest jeziorko ze słodką wodą. */
+/** Bagienne jezioro jest brudne, więc wody pitnej w nim nie ma. */
+export const isMurky = (id: number): boolean => zoneAt(id).biome === "swamp";
+/** Czy na terenie jest źródło wody, którą da się pić. */
+export const hasCleanWater = (id: number): boolean => hasFreshWater(id) && !isMurky(id);
 export const hasFreshWater = (id: number): boolean => biomes[zoneAt(id).biome].freshWater || zoneAt(id).spring === true;
 /** Czy heks ma brzeg, przy którym da się budować tratwę i przybić. */
 export const isCoastal = (id: number): boolean => sides.some((_, side) => neighborOf(id, side) === null);

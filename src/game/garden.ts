@@ -6,7 +6,7 @@ import { isRipe, isRainy } from "./growth";
 import { vessels } from "./data/liquids";
 import { drawFrom, isWell, portionsIn } from "./wells";
 import type { Building, GameState } from "./state";
-import { addItem, changeStat, countItem, isNear, removeItem, takeTurn, waterIn, type TurnResult } from "./turn";
+import { addItem, changeStat, countItem, isNear, portions, removeItem, takeTurn, waterIn, type TurnResult } from "./turn";
 
 // Grządki i studnia. Rośliny rosną o świcie (`growGarden` w `growth.ts`), a podlewać trzeba je codziennie, chyba że pada.
 
@@ -17,7 +17,7 @@ export const emptyBed = (state: GameState): number => state.buildings.findIndex(
 /** Czy jest co podlać: suchą, jeszcze niedojrzałą roślinę obok. */
 export const isThirsty = ({ crop }: Building): boolean => crop !== undefined && !crop.watered && !isRipe(crop);
 /** Naczynie z wodą trzymane w którejś ręce: tylko z niego podlewa się grządki. */
-export const canInHand = (state: GameState): ItemId | null => [state.hand, state.offhand].find((id) => id !== null && id in vessels && (waterIn(state.inventory, id, countItem(state, id)).water ?? 0) > 0) ?? null;
+export const canInHand = (state: GameState): ItemId | null => [state.hand, state.offhand].find((id) => id !== null && id in vessels && portions(waterIn(state.inventory, id, countItem(state, id))) > 0) ?? null;
 
 /** Sadzi roślinę w grządce. Kompost, jeśli gracz go ma, trafia do ziemi od razu. */
 export function plant(state: GameState, index: number, kind: ItemId): TurnResult {
@@ -37,7 +37,9 @@ export function waterBeds(state: GameState): TurnResult {
     if (state.sailing !== null || state.site !== null) return "notHere";
     const dry = bedsNear(turn.state).filter(isThirsty);
     if (dry.length === 0) return "notHere";
-    if (!canInHand(state) || !removeItem(turn, "water", 1)) return "needsWater";
+    // Najpierw idzie brudna woda z bagna, bo do picia i tak się nie nadaje.
+    const can = canInHand(state);
+    if (!can || !removeItem(turn, waterIn(state.inventory, can, countItem(state, can), true).dirtyWater ? "dirtyWater" : "water", 1)) return "needsWater";
     for (const { crop } of dry) crop!.watered = true;
     turn.events.push({ type: "bedsWatered", count: dry.length });
   });

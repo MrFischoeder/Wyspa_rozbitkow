@@ -9,7 +9,7 @@ import { OLD_SITES, sites } from "../src/game/data/sites";
 import { createInterior, furnish } from "../src/world/interior";
 import { recipes, type RecipeId } from "../src/game/data/recipes";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
-import { hasFreshWater, isAdjacent, isCoastal, islands, zoneCenter, zones } from "../src/game/data/zones";
+import { hasCleanWater, isAdjacent, isCoastal, islands, zoneCenter, zones } from "../src/game/data/zones";
 import { buildHouse, changePlan, demolishHouse, placeHouse } from "../src/game/house";
 import { AT_ONCE, planCraft, planNeeds } from "../src/game/crafting";
 import { needsList, type Needs } from "../src/game/parts";
@@ -150,12 +150,12 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
   const shelter = state.buildings.find((b) => b.id === "shelter" && b.zone === state.zone);
   if (shelter && state.minute + (distance(shelter) / WALK_SPEED) * CLOCK.perSecond > CLOCK.dusk - 50) return hasNearby(state, "shelter") ? sleep(state) : goTo(shelter);
   // Do jeziorka trzeba dojść, więc bot pije tylko wtedy, gdy naprawdę musi.
-  if (hasFreshWater(state.zone) && state.thirst < 60) return distance(ponds[state.zone]!) < 25 ? toil(drink(state), WORK.drink) : goTo(ponds[state.zone]!);
+  if (hasCleanWater(state.zone) && state.thirst < 60) return distance(ponds[state.zone]!) < 25 ? toil(drink(state), WORK.drink) : goTo(ponds[state.zone]!);
   if (state.thirst < 50 && has("water")) return consume(state, "water");
   // Praca zajmuje chwilę, a przed następną trzeba złapać oddech.
   if (state.stamina < STAMINA.most) return wait(state, 5);
 
-  const fresh = zones.findIndex((zone, id) => hasFreshWater(id) && zone.island === islandOf(state.zone));
+  const fresh = zones.findIndex((zone, id) => hasCleanWater(id) && zone.island === islandOf(state.zone));
   if (state.thirst < 25) return travel(fresh);
 
   const goals: RecipeId[] = (["knife", "axe", "hammer", "backpack"] as const).filter((id) => !has(id) && (id !== "backpack" || bagUsed(state) >= SLOTS.pockets - 2));

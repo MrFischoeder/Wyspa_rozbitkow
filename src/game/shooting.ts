@@ -6,7 +6,7 @@ import { shooterFor, shooters, SHOOTING, upgraded, type Shooter } from "./data/r
 import { vessels, waters } from "./data/liquids";
 import { placeKey, type Dropped, type GameState } from "./state";
 import { inHand, setHand, sideOf } from "./hands";
-import { pieceOf, addItem, bagRoom, countItem, put, removeItem, takeTurn, useTool, waterRoom, type TurnResult } from "./turn";
+import { pieceOf, addItem, bagRoom, countItem, put, removeItem, takeTurn, useTool, waterRoom, type TurnResult, type Water } from "./turn";
 
 // Strzelanie i rzucanie. Lot pocisku liczy świat, a tu jest to, co ubywa, trafia i zostaje na ziemi.
 
@@ -98,13 +98,13 @@ export function handOver(turn: TurnResult, itemId: ItemId, quantity: number, fee
 }
 /** Najbliższa rzecz położona na ziemi albo leżąca na dnie, którą gracz może podnieść przyciskiem. */
 export function laidNear(state: GameState, y: number): number {
-  const { position, dropped, site, sailing, swimming, dive } = state, dry = waterRoom(state) === 0;
+  const { position, dropped, site, sailing, swimming, dive } = state, dry = (id: ItemId) => waters.includes(id) && waterRoom(state, id as Water) === 0;
   if (!position || sailing !== null || (swimming && !dive)) return -1;
   let best = -1, away = Infinity;
   dropped.forEach((one, i) => {
     const d = Math.hypot(one.x - position.x, one.z - position.z);
     // Wody z ziemi nie da się podnieść bez naczynia, więc najpierw bierze się naczynie.
-    if (one.quantity !== undefined && !(dive && items[one.itemId].heavy) && !(dry && waters.includes(one.itemId)) && one.site === site && d < away && d < (items[one.itemId].heavy ? HANDS.reach : SHOOTING.reach) && Math.abs(one.y - y) < 2) { best = i; away = d; }
+    if (one.quantity !== undefined && !(dive && items[one.itemId].heavy) && !dry(one.itemId) && one.site === site && d < away && d < (items[one.itemId].heavy ? HANDS.reach : SHOOTING.reach) && Math.abs(one.y - y) < 2) { best = i; away = d; }
   });
   return best;
 }
@@ -174,25 +174,29 @@ export function pickUp(state: GameState, index: number): TurnResult {
     }
     const all = handful(state, index), wet = waters.includes(one.itemId), side = sideOf(one.itemId);
     // Rzucona broń wraca do pustej ręki, więc nie potrzebuje miejsca w plecaku.
-    const back = one.quantity === undefined && shooters[one.itemId] !== undefined && !inHand(state, side), room = Math.max(back ? 1 : 0, Math.min(bagRoom(state, one.itemId), wet ? waterRoom(state) : Infinity));
-    if (room < 1) return wet && waterRoom(state) < 1 ? "needsVessel" : "inventoryFull";
+    const back = one.quantity === undefined && shooters[one.itemId] !== undefined && !inHand(state, side), room = Math.max(back ? 1 : 0, Math.min(bagRoom(state, one.itemId), wet ? waterRoom(state, one.itemId as Water) : Infinity));
+    if (room < 1) return wet && waterRoom(state, one.itemId as Water) < 1 ? "needsVessel" : "inventoryFull";
     let taken = 0, old = 0;
-    const poured = { water: 0 }, stays = new Map<number, Dropped["filled"]>();
+    const poured = { water: 0, dirtyWater: 0 }, stays = new Map<number, Dropped["filled"]>();
     const left = new Map<number, number>();
     for (const i of all) { const have = state.dropped[i]!.quantity ?? 1, part = Math.min(have, room - taken); taken += part; old += Math.min(part, state.dropped[i]!.old ?? 0); left.set(i, have - part);
       // Z naczyniem podnosi się wodę, która w nim stoi.
       const { filled } = state.dropped[i]!, rest = { ...filled };
-      const most = part * (vessels[one.itemId] ?? 0);
-      const some = Math.min(most, rest.water ?? 0);
-      poured.water += some;
-      if (some > 0 && (rest.water! -= some) <= 0) delete rest.water;
+      let units = part;
+      for (const kind of ["water", "dirtyWater"] as const) {
+        const size = vessels[one.itemId] ?? 0, some = Math.min(units * size, rest[kind] ?? 0);
+        if (some <= 0) continue;
+        poured[kind] += some;
+        units -= Math.ceil(some / size);
+        if ((rest[kind]! -= some) <= 0) delete rest[kind];
+      }
       if (filled) stays.set(i, Object.keys(rest).length ? rest : undefined);
     }
     if (one.wear !== undefined) turn.state.inventory.push({ id: one.itemId, quantity: 1, wear: one.wear });
     else put(turn.state.inventory, one.itemId, taken, old);
     // Czego gracz nie uniesie, to dalej leży.
     turn.state.dropped = turn.state.dropped.flatMap((o, i) => { const rest = left.get(i); return rest === undefined ? [o] : rest > 0 ? [{ ...o, ...(o.filled && { filled: stays.get(i) }), quantity: rest, ...(o.old !== undefined && { old: Math.max(0, o.old - ((o.quantity ?? 1) - rest)) }) }] : []; });
-    if (poured.water > 0) put(turn.state.inventory, "water", poured.water);
+    for (const kind of ["water", "dirtyWater"] as const) if (poured[kind] > 0) put(turn.state.inventory, kind, poured[kind]);
     if (back) setHand(turn.state, side, one.itemId);
     turn.events.push({ type: "itemFound", itemId: one.itemId, quantity: taken });
   });

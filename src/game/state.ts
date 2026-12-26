@@ -35,6 +35,8 @@ export interface InventorySlot {
   apart?: number;
   /** Osobne okienko włożone do kieszeni kurtki (`body`) albo do worka w lewej ręce (`hand`), patrz `bins.ts`. */
   bin?: Bin;
+  /** Ile z tych naczyń ma w sobie brudną wodę. Nowe rozlanie liczy `brand` po każdej czynności. */
+  foul?: number;
   /** To duże narzędzie wisi na plecach. Takie miejsce jest jedno i nie zajmuje plecaka. */
   back?: true;
   /** Tę sztukę z kilku takich samych gracz ma w ręce. Liczy się tylko, dopóki rzecz jest trzymana. */
@@ -222,7 +224,7 @@ export interface Dropped {
   /** Ile z tych sztuk przetrwało już jedną noc. */
   old?: number;
   /** Ile porcji wody stoi w tych naczyniach. */
-  filled?: { water?: number };
+  filled?: { water?: number; dirtyWater?: number };
   /** W którą stronę leży pień. */
   turn?: number;
   /** Ile minut będzie się jeszcze palić rzucona pochodnia. */

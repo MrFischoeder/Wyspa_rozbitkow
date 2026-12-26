@@ -28,7 +28,7 @@ import type { Bin, GameState, InventorySlot, Place } from "./state";
 export type Rejection =
   | "tribalLand" | "tribeAngry" | "giftToday" | "fedToday" | "weaponOut" | "noTrust" | "notFriend" | "tooPoor" | "soldOut" | "emptyPurse" | "needsGranary" | "needsRoof" | "needsBed" | "needsStock" | "oneGranary"
   | "gameOver" | "notWorn" | "tooHungry" | "tooThirsty" | "tooTired" | "noFreshWater" | "missingItem" | "notFood"
-  | "missingMaterials" | "furnaceCold" | "stillBurning" | "needsCampfire" | "needsRing" | "needsVesselInBox" | "needsSpit" | "needsFuel" | "fireFull" | "needsWaterHole" | "needsDugWell" | "needsWorkshop" | "needsLoom" | "needsDecorticator" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsVessel" | "needsCanister" | "wrongLiquid" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
+  | "missingMaterials" | "furnaceCold" | "stillBurning" | "needsCampfire" | "needsRing" | "needsVesselInBox" | "needsEmptyVessel" | "dirtyWater" | "needsSpit" | "needsFuel" | "fireFull" | "needsWaterHole" | "needsDugWell" | "needsWorkshop" | "needsLoom" | "needsDecorticator" | "needsTailor" | "needsKiln" | "needsKitchen" | "needsDryer" | "needsTripod" | "needsOven" | "collectorEmpty" | "needsComposter" | "needsForge" | "needsRefinery" | "needsPot" | "needsVessel" | "needsCanister" | "wrongLiquid" | "needsWrench" | "needsPliers" | "needsSpear" | "noPower" | "weakPower" | "needsMast" | "needsGirders" | "raftTooWide" | "needsSeaWater" | "needsRope" | "towFull" | "stillTowing" | "noAmmo" | "needsWater" | "wellEmpty" | "alreadyBuilt" | "inventoryFull"
   | "foodWouldSpoil" | "notOnBeach" | "farFromBoat" | "alreadyGathered" | "boatHasEnough"
   | "needsFire" | "needsKindling" | "tooWetForFire"
   | "canoeAlone" | "needsCup" | "sapSlow" | "missingTools" | "needsAxe" | "needsKnife" | "needsShovel" | "needsPickaxe" | "needsHammer" | "raftUnfinished" | "notOceanGoing" | "needsProvisions" | "boatDamaged" | "atSea" | "notAtSea"
@@ -354,24 +354,59 @@ export function pieceOf(list: readonly InventorySlot[], id: ItemId, inHand: bool
   return (inHand ? all.find(({ held }) => held) : undefined) ?? (items[id].stack > 1 ? all[0] : (common.length ? common : all).reduce<InventorySlot | undefined>((worst, slot) => (!worst || (slot.wear ?? 0) > (worst.wear ?? 0) ? slot : worst), undefined));
 }
 /** Ile czego jest w naczyniach albo poza nimi. */
-export type Water = "water";
+export type Water = "water" | "dirtyWater";
 export type Filling = Partial<Record<Water, number>>;
-export const portions = (inside: Filling) => inside.water ?? 0;
-/** Jeden rodzaj naczyń z listy: ile sztuk ma w sobie wodę, ile jest pustych i co w nich stoi. */
-export interface Vessel { id: ItemId; wet: number; empty: number; inside: Filling }
-/** Rozlewa wodę z listy po naczyniach, od pierwszego. */
-function pour(list: readonly InventorySlot[]): { vessels: Vessel[]; loose: Filling } {
-  const pool: Filling = { water: countIn(list, "water") }, found = new Set(list.map(({ id }) => id).filter((id) => vessels[id]));
-  const take = (most: number) => { const water = Math.min(most, pool.water!); pool.water! -= water; return water > 0 ? { water } : {}; };
-  return { vessels: [...found].map((id) => { const count = countIn(list, id), inside = take(count * vessels[id]!), wet = Math.ceil(portions(inside) / vessels[id]!); return { id, wet, empty: count - wet, inside }; }), loose: pool };
+export const portions = (inside: Filling) => (inside.water ?? 0) + (inside.dirtyWater ?? 0);
+/** Jeden rodzaj naczyń z listy: ile sztuk ma w sobie wodę pitną, ile brudną, ile jest pustych i ile porcji w nich stoi. */
+export interface Vessel { id: ItemId; wet: number; foul: number; empty: number; inside: { water: number; dirtyWater: number } }
+/**
+ * Rozlewa wodę z listy po naczyniach, od pierwszego. Brudna i pitna nigdy nie stoją w jednym: brudna trzyma się naczyń,
+ * w których już była (`foul`), a pitna pozostałych.
+ */
+function pour(list: readonly InventorySlot[]): { vessels: Vessel[]; loose: Record<Water, number> } {
+  const loose = { water: countIn(list, "water"), dirtyWater: countIn(list, "dirtyWater") };
+  const all = [...new Set(list.map(({ id }) => id).filter((id) => vessels[id]))].map((id) => {
+    const count = countIn(list, id), marked = loose.dirtyWater > 0 ? list.reduce((sum, slot) => (slot.id === id ? sum + Math.min(slot.quantity, slot.foul ?? 0) : sum), 0) : 0;
+    return { id, wet: 0, foul: 0, empty: count, marked, inside: { water: 0, dirtyWater: 0 } };
+  });
+  const fill = (kind: Water, most: (one: (typeof all)[number]) => number) => {
+    for (const one of all) {
+      const size = vessels[one.id]!, free = Math.min(one.empty, most(one)), part = Math.min(loose[kind], free * size), used = Math.ceil(part / size);
+      if (part <= 0) continue;
+      loose[kind] -= part;
+      one.inside[kind] += part;
+      one.empty -= used;
+      if (kind === "water") one.wet += used; else one.foul += used;
+    }
+  };
+  fill("dirtyWater", ({ marked }) => marked);
+  fill("water", ({ empty, foul, marked }) => empty + foul - marked);
+  fill("dirtyWater", ({ empty }) => empty);
+  fill("water", ({ empty }) => empty);
+  return { vessels: all.map(({ marked: _marked, ...one }) => one), loose };
 }
 export const fillings = (list: readonly InventorySlot[]): Vessel[] => pour(list).vessels;
 /** Woda, na którą nie ma naczynia. */
 export const looseWater = (list: readonly InventorySlot[]): Filling => pour(list).loose;
-/** Woda w tylu pełnych naczyniach tego rodzaju. */
-export function waterIn(list: readonly InventorySlot[], id: ItemId, count: number): Filling {
-  const inside = fillings(list).find((one) => one.id === id)?.inside ?? {}, most = count * (vessels[id] ?? 0), water = Math.min(most, inside.water ?? 0);
-  return water > 0 ? { water } : {};
+/** Woda w tylu pełnych naczyniach tego rodzaju: najpierw pitna, potem brudna, a z `dirty` tylko brudna. */
+export function waterIn(list: readonly InventorySlot[], id: ItemId, count: number, dirty = false): Filling {
+  const one = fillings(list).find((vessel) => vessel.id === id), size = vessels[id] ?? 0;
+  if (!one) return {};
+  const clean = dirty ? 0 : Math.min(count, one.wet), water = Math.min(clean * size, one.inside.water), dirtyWater = Math.min((count - clean) * size, one.inside.dirtyWater);
+  return { ...(water > 0 && { water }), ...(dirtyWater > 0 && { dirtyWater }) };
+}
+/** Zapisuje przy naczyniach, w których z nich stoi brudna woda. */
+export function brand(list: InventorySlot[]): void {
+  if (!list.some(({ id, foul }) => id === "dirtyWater" || foul !== undefined)) return;
+  const marks = new Map(fillings(list).map(({ id, foul }) => [id, foul]));
+  // Zostaje w tym samym naczyniu, a dopiero potem przechodzi na inne.
+  for (const slot of [...list].sort((a, b) => (b.foul ?? 0) - (a.foul ?? 0))) {
+    const part = Math.min(slot.quantity, marks.get(slot.id) ?? 0);
+    delete slot.foul;
+    if (part <= 0) continue;
+    slot.foul = part;
+    marks.set(slot.id, marks.get(slot.id)! - part);
+  }
 }
 /** Ile jeszcze sztuk zmieści się na liście, która ma podaną liczbę miejsc. */
 export function roomIn(list: readonly InventorySlot[], slots: number, id: ItemId): number {
@@ -398,7 +433,7 @@ export function packed(state: GameState, list: readonly InventorySlot[] = state.
     // Naczynie w ręce trzyma swoją wodę.
     const along = vessels[id] ? waterIn(left, id, 1) : {};
     takeFrom(left, id, 1, pieceOf(left, id, true));
-    takeFrom(left, "water", along.water ?? 0);
+    pourAlong(left, along, () => true);
   }
   const slung = left.findIndex(({ back }) => back);
   if (slung >= 0) left.splice(slung, 1);
@@ -416,7 +451,7 @@ export function bagRoom(state: GameState, id: ItemId): number {
   const { slots, used } = room(state.inventory, state), { heavy, carry = 0 } = items[id], pack = wornPack(state);
   if (heavy) return 0;
   // Woda wlewa się do naczyń, które gracz już ma, więc pełny plecak w niczym nie przeszkadza.
-  if (waters.includes(id)) return Math.max(waterRoom(state), roomIn(packed(state), slots + (pack ? 1 : 0), id));
+  if (waters.includes(id)) return Math.max(waterRoom(state, id as Water), roomIn(packed(state), slots + (pack ? 1 : 0), id));
   // Większy plecak idzie od razu na plecy, a dotychczasowy trafia do niego.
   if (!tanksOn(state).length && carry > (pack ? items[pack].carry! : 0)) return used + (pack ? 1 : 0) <= slots - (pack ? items[pack].carry! : 0) + carry ? 1 : 0;
   return roomIn(packed(state), slots + (pack ? 1 : 0), id);
@@ -461,8 +496,13 @@ export interface Container { ref: ContainerRef; name: string; icon: string; slot
 export function roomInBox({ items: list, slots, holds }: Pick<Container, "items" | "slots" | "holds">, id: ItemId): number {
   if (items[id].heavy) return 0;
   // Woda w skrzyni stoi tylko w naczyniach, które też tam leżą.
-  if (!holds) return waters.includes(id) ? Math.max(0, Math.min(roomIn(list, slots, id), vesselRoom(list))) : roomIn(list, slots, id);
-  return list.some((one) => one.id !== id) ? 0 : (holds[id] ?? 0) - countIn(list, id);
+  if (!holds) return waters.includes(id) ? Math.max(0, Math.min(roomIn(list, slots, id), vesselRoom(list, id as Water))) : roomIn(list, slots, id);
+  return list.some((one) => one.id !== id && !(waters.includes(one.id) && waters.includes(id))) ? 0 : (holds[id] ?? 0) - list.reduce((sum, one) => sum + one.quantity, 0);
+}
+/** Brudna woda psuje całą pitną w beczce. */
+export function taint({ items: list, holds }: Pick<Container, "items" | "holds">): void {
+  const clean = countIn(list, "water");
+  if (holds && clean > 0 && countIn(list, "dirtyWater") > 0) put(list, "dirtyWater", takeFrom(list, "water", clean));
 }
 /** Jak pełny jest pojemnik: zajęte i wszystkie miejsca, a w beczce porcje. */
 export function fullness({ items: list, slots, holds }: Pick<Container, "items" | "slots" | "holds">): [number, number] {
@@ -470,27 +510,29 @@ export function fullness({ items: list, slots, holds }: Pick<Container, "items" 
   return holds ? [inside?.quantity ?? 0, inside ? holds[inside.id] ?? 0 : Math.max(...Object.values(holds))] : [slotsUsed(list), slots];
 }
 /** Ile wody zmieści się jeszcze w naczyniach z listy. Ujemne, gdy wody jest za dużo. */
-export const vesselRoom = (list: readonly InventorySlot[]) => list.reduce((sum, { id, quantity }) => sum + ((vessels[id] ?? 0) - (waters.includes(id) ? 1 : 0)) * quantity, 0);
+export const vesselRoom = (list: readonly InventorySlot[], kind: Water = "water") => fillings(list).reduce((sum, { id, wet, foul, empty }) => sum + (empty + (kind === "water" ? wet : foul)) * vessels[id]!, 0) - countIn(list, kind);
+/** Które naczynia bierze gracz: puste, z wodą pitną (`true`) albo z brudną. */
+export type Wet = boolean | "dirty";
 /**
  * Woda, która idzie razem z tyloma zabranymi naczyniami. `wet` to naczynia z wodą, a bez niego gracz bierze puste,
  * więc idzie tylko to, co nie zmieści się w pozostałych. Licz to, zanim naczynie zniknie z listy.
  */
-export function waterAlong(list: readonly InventorySlot[], id: ItemId, count: number, wet: boolean): Filling {
+export function waterAlong(list: readonly InventorySlot[], id: ItemId, count: number, wet: Wet): Filling {
   if (!vessels[id]) return {};
-  if (wet) return waterIn(list, id, count);
+  if (wet) return waterIn(list, id, count, wet === "dirty");
+  if (countIn(list, "dirtyWater") > 0) return waterIn(list, id, count - (fillings(list).find((one) => one.id === id)?.empty ?? 0));
   const over = Math.min(0, vesselRoom(list)) - vesselRoom(list) + count * vessels[id]!;
   const water = Math.max(0, Math.min(over, countIn(list, "water")));
   return water > 0 ? { water } : {};
 }
 /** Zabiera z listy wodę, która poszła z naczyniem, i oddaje ją dalej. Zwraca false, gdy nie ma dla niej miejsca. */
 export function pourAlong(list: InventorySlot[], along: Filling, onto: (id: ItemId, quantity: number) => boolean): boolean {
-  const part = takeFrom(list, "water", along.water ?? 0);
-  return part <= 0 || onto("water", part);
+  return (["water", "dirtyWater"] as const).every((kind) => { const part = takeFrom(list, kind, along[kind] ?? 0); return part <= 0 || onto(kind, part); });
 }
 /** Ile jeszcze porcji wody zmieści się w naczyniach, które gracz ma przy sobie. */
-export const waterRoom = (state: GameState) => Math.max(0, state.inventory.reduce((sum, { id, quantity }) => sum + (vessels[id] ?? 0) * quantity, 0) - waters.reduce((sum, id) => sum + countItem(state, id), 0));
+export const waterRoom = (state: GameState, kind: Water = "water") => Math.max(0, vesselRoom(state.inventory, kind));
 /** Czy po gotowaniu wody jest więcej, niż mieszczą naczynia. Co gracz już niósł w starym zapisie, to mu zostaje. */
-export const spills = (before: GameState, after: GameState) => waters.reduce((sum, id) => sum + countItem(after, id) - countItem(before, id), 0) > waterRoom(before);
+export const spills = (before: GameState, after: GameState) => countItem(after, "water") - countItem(before, "water") > waterRoom(before);
 
 /** Pojemniki w zasięgu gracza, od najbliższego. Na morzu tylko te na jego tratwie. */
 export function containersNearby(state: GameState): Container[] {

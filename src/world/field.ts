@@ -128,6 +128,8 @@ export interface Land extends Ground {
   heightsOf(cx: number, cz: number): Float32Array;
   slopeAt(x: number, z: number): number;
   groveAt(x: number, z: number): number;
+  /** Rozlewiska w głębi bagien. Woda przy plaży zostaje morska. */
+  bogAt(x: number, z: number): boolean;
   entrances: readonly Entrance[];
   ruins: readonly Ruin[];
   mounds: readonly Ruin[];
@@ -353,8 +355,10 @@ export function createLand(seed: number): Land {
     }
     return fields[zoneUnder(from)]!.center;
   };
+  const bogs = fields.filter(({ biome }) => biome === "swamp").map(({ center }) => center);
   return {
     place: "land", seed, fields, blend, shapeAt, heightsOf, heightAt, shoreAt, landing,
+    bogAt: (x, z) => bogs.some((o) => Math.hypot(o.x - x, o.z - z) < 480) && shoreAt(x, z) > 32 && blend(x, z).some(({ field, weight }) => field.biome === "swamp" && weight > 0.5),
     slopeAt: (x, z) => Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) / 2,
     groveAt: (x, z) => mixed(x, z, (field) => field.groveAt(x, z), 0),
     start: fields.find((field) => field.wrecked)!.start,
@@ -368,4 +372,9 @@ export function createLand(seed: number): Land {
     keep: (p) => p,
     solid: () => false,
   };
+}
+
+/** Miejsce, w którym gracz sięga naczyniem do rozlewiska bagna, albo null, gdy stoi za daleko od wody. */
+export function bogNear(land: Land, from: Point, way: Point): Point | null {
+  return [1.2, 0.5, 0].map((d) => ({ x: from.x + way.x * d, z: from.z + way.z * d })).find((p) => land.heightAt(p.x, p.z) < -0.06 && land.bogAt(p.x, p.z)) ?? null;
 }

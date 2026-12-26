@@ -15,12 +15,12 @@ import { hoursToDrink, isWell, portionsIn } from "./game/wells";
 import { crops, WELL, WELLS } from "./game/data/crops";
 import { canInHand, drinkFromWell, emptyBed, harvest, isThirsty, plant, plantable, waterBeds } from "./game/garden";
 import { daysLeft, isRipe } from "./game/growth";
-import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, jump, leaveSite, paddle, drawWater, stepOn, wait, walk, sling } from "./game/actions";
+import { consume, craft, drink, drop, enterSite, enterZone, enterWater, gather, hold, jump, leaveSite, scoopBog, paddle, drawWater, stepOn, wait, walk, sling } from "./game/actions";
 import { ARMS, BERTH, HANDS, HEARTH, POWER, CAMP_RANGE, CLOCK, COLLECTOR, COUPLE, DIVE, ERUPTION, JUMP, LIGHT, PLACING, RUN, SEA, SLEEP, TIRED_SPEED, WORK, TOW } from "./game/data/balance";
 import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { isPack, stores, type StoreKind } from "./game/data/stores";
 import { insideKey, siteAt, sites } from "./game/data/sites";
-import { biomes, everyZone, islands, placeIslands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
+import { biomes, everyZone, islands, isMurky, placeIslands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
 import { isDiveSpot, openSeaAt, wreckAt, wreckKey } from "./game/data/wrecks";
 import { BUNKER_WORK, isRunning, isUnbolted, openHatch, startGenerator } from "./game/bunker";
 import { heirsAllowed, nextCastaway } from "./game/castaway";
@@ -57,7 +57,7 @@ import { BLOODY, creatures, lifeOf, FIGHT, SNEAK, type CreatureId } from "./game
 import type { HazardKind } from "./game/data/hazards";
 import { shooterFor, shooters, SHOOTING, type Shooter, spears } from "./game/data/ranged";
 import { holdable, holdsCrowbar, slungOf } from "./game/effects";
-import { atSpring, pileName } from "./ui/piles";
+import { atBog, atSpring, pileName } from "./ui/piles";
 import { ignores, inHand, sideOf } from "./game/hands";
 import { handful, harpoonHazard, knockNut, laidNear, landShot, lyingNear, onRaft, pickUp, pullOf, putDown, readyShooter, shoot, throwerOf, waterWeapon } from "./game/shooting";
 import { aimedAt, bodyOf, fly, launch, lineOfSight, WATER_DRAG, type Flight, type Mark } from "./world/projectiles";
@@ -130,7 +130,7 @@ import { nextGoal } from "./game/goals";
 import { modes, tells, withMode, type Mode } from "./game/mode";
 import { buryWorld } from "./game/slots";
 import { rollLayout } from "./game/layout";
-import { createLand, depthInZone, VOLCANO, WADE_DEPTH } from "./world/field";
+import { bogNear, createLand, depthInZone, VOLCANO, WADE_DEPTH } from "./world/field";
 import { isAttached } from "./world/crates";
 import { cratesAshore, noteCrate } from "./game/crates";
 import { hulkName, isHulk, isStranded } from "./game/data/hulks";
@@ -1852,7 +1852,7 @@ function start(): void {
     takeOut: (ref, id, quantity, wet, apart) => { if (!busy) apply(takeOut(state, ref, id, quantity, wet, apart)); },
     moveBetween: (from, to, id, quantity, wet, apart) => { if (!busy) apply(moveBetween(state, from, to, id, quantity, wet, apart)); },
     sip: (ref) => { if (!busy) apply(sip(state, ref)); },
-    pourAll: (ref) => { if (!busy) apply(pourAll(state, ref)); },
+    pourAll: (ref, kind) => { if (!busy) apply(pourAll(state, ref, kind)); },
     putMaterials: (ref) => { if (!busy) apply(putMaterials(state, ref)); },
     dismantleStore: (index) => { panel.close(); void build("Rozbierasz pojemnik", WORK.takeApart, () => dismantleStore(state, index), undefined, "crowbar"); },
     hold: (id, side, apart) => { if (busy) return; if (id && inArms) return hud.say("Masz pełne ręce. Najpierw postaw to, co niesiesz."); apply(hold(state, id, side, apart)); },
@@ -2105,10 +2105,18 @@ function start(): void {
     if (!angling) perch = null;
   }
 
+  /** Nabiera brudnej wody z bagna. */
+  const scoop = async (at: Point) => { const result = await toil("Nabierasz wodę…", WORK.drink, () => scoopBog(state), Object.assign({ kind: "water" as const }, at)); if (result) apply(result); };
+  /** Rozlewisko bagna tuż przed graczem. Bez pustego naczynia i z łopatą w ręce przycisk się nie pojawia. */
+  const bogJob = () => {
+    const at = waterRoom(state, "dirtyWater") > 0 && state.hand !== "shovel" && isMurky(state.zone) ? bogNear(isles, player, inFront()) : null;
+    return at && { ...atBog(state), run: () => void scoop(at) };
+  };
   /** Praca przy rzeczy. Z otwartej skrzyni zostaje pojemnik i wraca jego numer. */
   async function work(item: Target): Promise<number | undefined> {
     if (item.kind === "fish" && fishingTool(state)) return void (await goFishing({ id: idInZone(item.id), zone: zoneOf(item.id) }, item));
     if (item.kind === "water") {
+      if (isMurky(state.zone)) return void (await scoop(item));
       const result = await toil(waterRoom(state) ? "Nabierasz wodę…" : "Pijesz…", WORK.drink, () => drink(state), item);
       return void (result && apply(result));
     }
@@ -2953,7 +2961,7 @@ function start(): void {
     const near = boatNearby(state), table = state.buildings.find((o) => o.id === "drafting" && distanceTo(o) <= SIZE.drafting + OPENING);
     // Tratwa obok ma pierwszeństwo, chyba że stół stoi bliżej.
     if (table && (!near || distanceTo(table) < distanceTo(near.boat))) return { verb: "Projektuj", detail: "Dom albo tratwa", run: () => panel.open("plans") };
-    if (!near || distanceTo(near.boat) > CAMP_RANGE - 0.5) return divePier(inFront()) ?? (state.hand === "shovel" && !isTribal(state.zone) && !state.buildings.some((one) => one.id === "waterHole" && distanceTo(one) <= CAMP_RANGE) ? digJob("waterHole") : null);
+    if (!near || distanceTo(near.boat) > CAMP_RANGE - 0.5) return divePier(inFront()) ?? bogJob() ?? (state.hand === "shovel" && !isTribal(state.zone) && !state.buildings.some((one) => one.id === "waterHole" && distanceTo(one) <= CAMP_RANGE) ? digJob("waterHole") : null);
     const next = nextRaftPieces(state, near.boat);
     if (next.length) {
       const { work: effort } = raftCost(next), { name } = raftParts[next[0]!.kind];

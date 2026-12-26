@@ -79,6 +79,8 @@ export const rejections: Partial<Record<Rejection, string>> = {
   emptyPurse: "Osada nie ma już dziś monet.",
   weaponOut: "Z bronią w ręce nikt z tobą nie porozmawia. Schowaj ją.",
   needsVesselInBox: "Woda rozlałaby się w środku. Włóż tam najpierw naczynie, a woda z niego przejdzie razem z nim.",
+  needsEmptyVessel: "Potrzebne puste naczynie. Brudna woda zepsułaby tę, którą już niesiesz.",
+  dirtyWater: "To brudna woda z bagna. Nie da się jej pić, ale możesz nią podlać grządki.",
   needsVessel: "Nie masz wolnego naczynia na wodę. Zrób wiadro albo zjedz kokos i zachowaj skorupę.",
   needsCanister: "Nie masz pustego kanistra. Zrobisz go w kuźni.",
   wrongLiquid: "Do beczki wejdzie tylko jeden rodzaj płynu naraz.",

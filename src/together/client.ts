@@ -1,17 +1,17 @@
 import { isEnglish } from "../i18n/lang";
 import { otherLanguage, switchLanguage } from "../ui/language";
 import { wornIds } from "../game/armour";
-import { wornPack } from "../game/effects";
+import { waterRoom, wornPack } from "../game/effects";
 import { createSeabed } from "../world/seabed";
 import { isAttached } from "../world/crates";
 import { tapLabel } from "../game/tapping";
-import { atSpring, pileName } from "../ui/piles";
+import { atBog, atSpring, pileName } from "../ui/piles";
 import "../ui/style.css";
 import { PLACING, RUN, TIRED_SPEED } from "../game/data/balance";
 import { items } from "../game/data/items";
 import { lookIds, looks, type LookId } from "../game/data/looks";
 import { gatherNodes, treeKinds, type NodeKind } from "../game/data/nodes";
-import { biomes, zoneAt, zones } from "../game/data/zones";
+import { biomes, isMurky, zoneAt, zones } from "../game/data/zones";
 import { isCold, kindlingOf } from "../game/fire";
 import { fits, fuelIn, logs } from "../game/hearth";
 import { laidNear } from "../game/shooting";
@@ -42,7 +42,7 @@ import { isYoung } from "../game/tides";
 import { createHud, describe, sapling, timed, tideNotice } from "../ui/hud";
 import { make } from "../ui/grid";
 import { portraits } from "../ui/portraits";
-import { depthInZone } from "../world/field";
+import { bogNear, depthInZone } from "../world/field";
 import { createFieldView } from "../world/fieldView";
 import { createOcean } from "../world/ocean";
 import { scatterAll } from "../world/scatter";
@@ -354,6 +354,7 @@ function play(first: ToPhone & { t: "room" }): void {
     view.setGlow(target && isAttached(target.kind) ? target : null);
     if (target && isYoung(state, zoneOf(target.id), idInZone(target.id))) return offer(sapling.verb, sapling.detail, { t: "gather", id: target.id });
     if (target) { const { action: verb, name, work } = gatherNodes.bush; return offer(verb, timed(name, work), { t: "gather", id: target.id }); }
+    if (waterRoom(here, "dirtyWater") > 0 && isMurky(here.zone) && bogNear(isle.land, player, inFront())) return offer(atBog(here).verb, atBog(here).detail, { t: "scoop" });
     hud.setAction(null);
   };
   const act = () => { if (roast) return verdict(roast.now) ? ask({ t: "lift" }) : hud.say("Jeszcze surowe. Poczekaj chwilę."); if (job) return ask({ t: "stop" }); if (!bag.isOpen()) errand?.(); };

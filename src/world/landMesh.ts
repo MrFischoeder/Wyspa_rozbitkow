@@ -132,16 +132,14 @@ export function createLandView(land: Land): LandView {
     }
     return highest;
   };
-  const bogs = land.fields.filter(({ biome }) => biome === "swamp").map(({ center }) => center), scum = createNoise(land.seed + 71);
-  /** Rozlewiska w głębi bagien. Woda przy plaży zostaje morska. */
-  const isBog = (x: number, z: number) => bogs.some((o) => Math.hypot(o.x - x, o.z - z) < 480) && land.shoreAt(x, z) > 32 && land.blend(x, z).some(({ field, weight }) => field.biome === "swamp" && weight > 0.5);
+  const scum = createNoise(land.seed + 71);
   /** Kwadrat wody. Z daleka piany i dna nie widać, więc głębokość ma dolną granicę. */
   const waterOf = (x0: number, z0: number, size: number, count: number, heightAt: (x: number, z: number) => number, shallowest: number, positions: number[], colors: number[], depths: number[], swells?: number[]) => {
     const step = size / count, row = count + 1, grid = Array.from({ length: row * row }, (_, n) => -heightAt(x0 + (n % row) * step, z0 + Math.floor(n / row) * step));
     const put = (i: number, j: number) => {
       const depth = grid[j * row + i]!;
       positions.push(x0 + i * step, 0, z0 + j * step);
-      const [x, z] = [x0 + i * step, z0 + j * step], bog = isBog(x, z);
+      const [x, z] = [x0 + i * step, z0 + j * step], bog = land.bogAt(x, z);
       if (bog) murkColor(color, depth, smoothstep(0.24, 0.42, scum(x / 9, z / 9)) * 0.7); else waterColor(color, depth);
       colors.push(color.r, color.g, color.b);
       depths.push(Math.max(shallowest, depth) + (bog ? MURKY : 0));

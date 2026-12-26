@@ -5,7 +5,7 @@ import { bins, canStash, pouches, pouchItem, type Pouch } from "../game/bins";
 import { drawWardrobe } from "./wardrobe";
 import { canDesign } from "../game/house";
 import { piecesOf } from "../game/plan";
-import { apartIn, countCommon, countIn, roomInBox, holdable, holdsCrowbar, packed, pileSize, slotsUsed, wornPack } from "../game/effects";
+import { apartIn, countCommon, countIn, roomInBox, holdable, holdsCrowbar, packed, pileSize, slotsUsed, wornPack, type Water, type Wet } from "../game/effects";
 import { splittable } from "../game/storage";
 import { fits as fitsHand, inHand, isHeld, sideOf, type Side, slings } from "../game/hands";
 import { drawPalms, freeSides, gripLabel, handMark } from "./palms";
@@ -162,7 +162,7 @@ export interface PanelActions {
   homeProblem(): Rejection | null;
   eat(id: ItemId, apart?: number): void;
   /** `amount` to liczba sztuk. */
-  drop(id: ItemId, amount?: number, wet?: boolean, which?: { apart?: number; index?: number }): void;
+  drop(id: ItemId, amount?: number, wet?: Wet, which?: { apart?: number; index?: number }): void;
   /** Wydziela rzeczy do osobnego okienka albo odkłada je z powrotem na stos. */
   split(id: ItemId, quantity: number, how?: { index?: number; each?: boolean }): void;
   join(id: ItemId, apart: number): void;
@@ -179,14 +179,14 @@ export interface PanelActions {
   sling(index: number | null): void;
   unsling(): void;
   /** Przekładanie rzeczy między graczem a pojemnikiem obok. */
-  putAway(ref: ContainerRef, id: ItemId, quantity: number, wet?: boolean, apart?: number): void;
-  takeOut(ref: ContainerRef, id: ItemId, quantity: number, wet?: boolean, apart?: number): void;
+  putAway(ref: ContainerRef, id: ItemId, quantity: number, wet?: Wet, apart?: number): void;
+  takeOut(ref: ContainerRef, id: ItemId, quantity: number, wet?: Wet, apart?: number): void;
   putMaterials(ref: ContainerRef): void;
   dismantleStore(index: number): void;
   /** Prosto z pojemnika do pojemnika. */
-  moveBetween(from: ContainerRef, to: ContainerRef, id: ItemId, quantity: number, wet?: boolean, apart?: number): void;
+  moveBetween(from: ContainerRef, to: ContainerRef, id: ItemId, quantity: number, wet?: Wet, apart?: number): void;
   sip(ref: ContainerRef): void;
-  pourAll(ref: ContainerRef): void;
+  pourAll(ref: ContainerRef, kind?: Water): void;
   menu(): void;
 }
 
@@ -514,7 +514,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   /** Pojemnik, do którego gracz teraz zagląda, gdy obok jest ich kilka. */
   let chosen: string | null = null;
   /** Rzecz wybrana w plecaku i to, czy dotknięcie przekłada rzeczy do pojemnika obok. */
-  let taken: ItemId | null = null, takenWet = false, takenApart: number | undefined, shifting = false;
+  let taken: ItemId | null = null, takenWet: Wet = false, takenApart: number | undefined, shifting = false;
   /** Ile sztuk gracz chce wydzielić do osobnego okienka. */
   let parting: { id: ItemId; count: number } | null = null;
   /** Ile sztuk wybranej rzeczy gracz chce wyrzucić. Null oznacza, że jeszcze o tym nie myśli. */
@@ -525,7 +525,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
   const portions = [["one", "1", () => 1], ["five", "5", () => 5], ["half", "Połowa", (count: number) => Math.ceil(count / 2)], ["all", "Cały stos", (count: number) => count]] as const;
   let portion: (typeof portions)[number][0] = "all", upper = "bag";
   const share = (count: number) => Math.min(count, portions.find(([key]) => key === portion)![2](count));
-  const tiles = (from: "in" | "out", list: readonly InventorySlot[], move: (id: ItemId, quantity: number, wet: boolean, apart?: number) => void, barrel = false) => {
+  const tiles = (from: "in" | "out", list: readonly InventorySlot[], move: (id: ItemId, quantity: number, wet: Wet, apart?: number) => void, barrel = false) => {
     const seen = new Map<string, number>();
     // W beczce płyn jest sam, a wszędzie indziej woda stoi w naczyniu.
     const all: Pile[] = from === "out" && barrel ? list.map(({ id, quantity }) => ({ id, count: quantity, wet: false, inside: {} })) : piles(list);
@@ -562,7 +562,13 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     gulp.disabled = !box.items.some(({ id }) => id === "water");
     const mine = countIn(s.inventory, "water"), fill = button("pour-all", `Wlej całą wodę${mine ? ` (${mine})` : ""}`, () => actions.pourAll(ref));
     fill.disabled = mine === 0 || roomInBox(box, "water") <= 0;
-    const end = make("div", "ends", ...(box.holds ? [fill, gulp] : [everything]));
+    // Pitna i brudna woda mieszają się w beczce, a wtedy cała robi się brudna. Gracz potwierdza to drugim dotknięciem.
+    const foul = countIn(s.inventory, "dirtyWater"), cleanIn = countIn(box.items, "water") > 0, foulIn = countIn(box.items, "dirtyWater") > 0;
+    const mud = foul ? [cleanIn ? careful("pour-dirty", `Wlej brudną wodę (${foul})`, "Zepsuje pitną! Wlać?", () => actions.pourAll(ref, "dirtyWater")) : button("pour-dirty", `Wlej brudną wodę (${foul})`, () => actions.pourAll(ref, "dirtyWater"))] : [];
+    for (const one of mud) one.disabled = roomInBox(box, "dirtyWater") <= 0;
+    const pourClean = foulIn && mine ? careful("pour-all", `Wlej całą wodę (${mine})`, "Zrobi się brudna! Wlać?", () => actions.pourAll(ref)) : fill;
+    if (foulIn) pourClean.disabled = fill.disabled;
+    const end = make("div", "ends", ...(box.holds ? [pourClean, ...mud, gulp] : [everything]));
     if (!raft && ["granary", "woodshed"].includes(s.stores[ref.index]!.kind)) end.append(button("crew", "👥 Ludzie", () => show("crew")));
     if (!raft && box.items.length === 0 && !isPack(s.stores[ref.index]!.kind) && (holdsCrowbar(s) || s.stores[ref.index]!.kind === "bundle")) end.append(careful("store-raze", "Rozbierz", "Na pewno?", () => actions.dismantleStore(ref.index)));
     if (!raft && isPack(s.stores[ref.index]!.kind)) end.append(button("pack-on", wornPack(s) ? "🎒 Zamień z tym na plecach" : "🎒 Załóż na plecy", () => actions.packOn(ref.index)));
@@ -607,12 +613,12 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       // Naczynie i woda w nim to dla gracza jedna rzecz: pije się z niego, wylewa i wyrzuca je razem z wodą.
       const { count, wet, inside } = pile, kinds = kindsIn(inside), many = stack > 1 && count > 1, ends = grip.splice(0);
       takenWet = wet;
-      for (const kind of kinds) ends.unshift(button(`eat-${kind}`, kinds.length > 1 ? `Pij: ${items[kind].name.toLowerCase()}` : useVerb(kind), () => actions.eat(kind)));
+      for (const kind of kinds) if (items[kind].restores) ends.unshift(button(`eat-${kind}`, kinds.length > 1 ? `Pij: ${items[kind].name.toLowerCase()}` : useVerb(kind), () => actions.eat(kind)));
       for (const kind of kinds) ends.push(careful(`pour-${kind}`, "Wylej", "Na pewno?", () => actions.drop(kind, inside[kind])));
       if (tossing && (tossing.id !== id || !many)) tossing = null;
       if (!many) ends.push(careful(`drop-${id}`, "Wyrzuć", "Na pewno?", () => actions.drop(id, 1, wet)));
       else if (!tossing) { const start = button(`drop-${id}`, "Wyrzuć", () => { tossing = { id, count: 1 }; draw(); }); start.classList.add("plain"); ends.push(start); }
-      const one = row(icon, `${pileName(pile)}${count > 1 ? ` × ${count}` : ""}`, wet ? `W środku: ${level(pile)}. ${tells(s) ? `${kinds.map((kind) => `Porcja: napojenie +${items[kind].restores!.thirst}`).join(", ")}.` : ""}` : `Puste. Mieści porcji wody: ${vessels[id]}.`, [], []);
+      const one = row(icon, `${pileName(pile)}${count > 1 ? ` × ${count}` : ""}`, wet ? `W środku: ${level(pile)}. ${kinds.includes("dirtyWater") ? items.dirtyWater.purpose : tells(s) ? `${kinds.map((kind) => `Porcja: napojenie +${items[kind].restores!.thirst}`).join(", ")}.` : ""}` : `Puste. Mieści porcji wody: ${vessels[id]}.`, [], []);
       one.querySelector(".side")!.replaceWith(button("unpick", "✕", () => { taken = null; draw(); }));
       card.append(one, make("div", "ends", ...ends));
       if (tossing) card.append(tossRow(id, Math.min(tossing.count, count), count));

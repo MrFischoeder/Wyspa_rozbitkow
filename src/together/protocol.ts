@@ -3,6 +3,7 @@ import { items, type ArmourSlot, type ItemId } from "../game/data/items";
 import { isLook, type LookId } from "../game/data/looks";
 import { recipes, type RecipeId } from "../game/data/recipes";
 import { isLog, type Log } from "../game/hearth";
+import type { Wet } from "../game/effects";
 import type { GameState } from "../game/state";
 import type { GameEvent } from "../game/turn";
 import type { Job } from "../models/moves";
@@ -53,10 +54,11 @@ export type Wish =
   | { t: "unwear"; slot: ArmourSlot }
   | { t: "split"; item: ItemId; /** Cały stos na pojedyncze sztuki. */ each?: boolean }
   | { t: "unite"; item: ItemId; apart: number }
-  | { t: "drop"; item: ItemId; amount: number; /** Naczynia razem z wodą. */ wet?: boolean; apart?: number }
+  | { t: "drop"; item: ItemId; amount: number; /** Naczynia razem z wodą. */ wet?: Wet; apart?: number }
   | { t: "pick"; index: number }
   /** Rozbija trzymaną muszlę o skałę. */
   | { t: "crack" }
+  | { t: "scoop" }
   | { t: "stop" };
 export type ToServer = { t: "join"; code: string | null; look: LookId; key: string | null; /** Ile sekund gry ma zapis w telefonie. */ age?: number; /** Sam zapis, gdy serwer o niego poprosi. */ save?: string } | { t: "at"; x: number; z: number } | Wish;
 
@@ -106,12 +108,12 @@ export function readWish(text: string): ToServer | null {
     case "unwear": return isKeyOf(slots, slot) ? { t, slot } : null;
     case "light": case "fold": case "pick": case "wear": return isIndex(index) ? { t, index } : null;
     case "feed": return isIndex(index) && isKeyOf(items, log) && isLog(log) ? { t, index, log } : null;
-    case "drop": return isKeyOf(items, item) && isIndex(amount) && amount > 0 && amount < 1000 ? { t, item, amount, ...(wet === true && { wet }), ...own } : null;
+    case "drop": return isKeyOf(items, item) && isIndex(amount) && amount > 0 && amount < 1000 ? { t, item, amount, ...((wet === true || wet === "dirty") && { wet }), ...own } : null;
     case "eat": return isKeyOf(items, item) ? { t, item, ...own } : null;
     case "roast": return isKeyOf(items, item) ? { t, item } : null;
     case "sling": return index === null || index === -1 || isIndex(index) ? { t, index } : null;
     case "hold": return isKeyOf(items, item) && (side === undefined || side === "left" || side === "right") ? { t, item, ...(side && { side }), ...own } : null;
-    case "stop": case "lift": case "crack": return { t };
+    case "stop": case "lift": case "crack": case "scoop": return { t };
     default: return null;
   }
 }

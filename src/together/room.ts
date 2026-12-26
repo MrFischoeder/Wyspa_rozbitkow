@@ -5,7 +5,7 @@ import type { ItemId } from "../game/data/items";
 import { putOn, takeOff as undress } from "../game/dressing";
 import { wornIds } from "../game/armour";
 import { wornPack } from "../game/effects";
-import { consume, craft, drink, drop, enterZone, gather, hold, stepOn, wait, walk, sling } from "../game/actions";
+import { consume, craft, drink, drop, enterZone, gather, hold, scoopBog, stepOn, wait, walk, sling } from "../game/actions";
 import { nextCastaway } from "../game/castaway";
 import { CLOCK, PLACING, RUN, TIRED_SPEED, WORK } from "../game/data/balance";
 import { gatherNodes, treeKinds } from "../game/data/nodes";
@@ -22,10 +22,10 @@ import { laidNear, pickUp } from "../game/shooting";
 import { newGame, type GameState, type Position } from "../game/state";
 import { jobSeconds, type GameEvent, type TurnResult } from "../game/turn";
 import type { Job } from "../models/moves";
-import { depthInZone } from "../world/field";
+import { bogNear, depthInZone } from "../world/field";
 import { idInZone, zoneOf } from "../world/fieldItems";
 import { isNode, WALK_SPEED } from "../world/walker";
-import { zoneUnder } from "../game/data/zones";
+import { isMurky, zoneUnder } from "../game/data/zones";
 import { cratesAshore, noteCrate } from "../game/crates";
 import { createIsle, footprints, isTogether, startOf, towards, washAshore, type Isle } from "./isle";
 import { isOwn, OWN, ROOM, type Mate, type Refusal, type ToPhone, type Wish } from "./protocol";
@@ -173,7 +173,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         const { id } = wish, item = isle.find(id);
         const present = () => item !== null && !(common().gathered[zoneOf(id)] ?? []).includes(idInZone(id)) && isle.inReach(item, here(), REACH_SLACK);
         if (!item || !present()) return;
-        if (item.kind === "water") return begin(one, said("Pijesz…"), WORK.drink, null, item, () => drink(now()));
+        if (item.kind === "water") return begin(one, said("Pijesz…"), WORK.drink, null, item, () => (isMurky(now().zone) ? scoopBog(now()) : drink(now())));
         if (!isNode(item)) return;
         const { action, name, work, needs } = gatherNodes[item.kind], job: Job | null = treeKinds.has(item.kind) ? "axe" : needs === "pickaxe" || needs === "shovel" ? needs : null;
         return begin(one, said("{0}: {1}", action, name), work, job, item, () => (present() ? gather(now(), isle.node(item, here())) : { state: now(), events: [{ type: "actionRejected", reason: "alreadyGathered" }] }));
@@ -225,6 +225,11 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       }
       case "split": return instant(one, splitPile(now(), wish.item, 1, { each: wish.each === true }));
       case "unite": return instant(one, joinPile(now(), wish.item, wish.apart));
+      case "scoop": {
+        // Serwer nie wie, dokąd patrzy gracz, więc szuka wody dookoła niego.
+        const at = Array.from({ length: 12 }, (_, i) => bogNear(isle.land, here(), { x: Math.sin((i * Math.PI) / 6), z: Math.cos((i * Math.PI) / 6) })).find((spot) => spot !== null);
+        return at ? begin(one, said("Nabierasz wodę…"), WORK.drink, null, at, () => scoopBog(now())) : undefined;
+      }
       case "crack": return isle.walker.rockAt(here()) ? instant(one, crackShell(now())) : undefined;
       case "pick": {
         const index = laidNear(now(), isle.walker.footing(here()));

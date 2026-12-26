@@ -6,12 +6,13 @@ import type { ToPhone, Wish } from "../src/together/protocol";
 import { readWish, tidyCode } from "../src/together/protocol";
 import { createIsle } from "../src/together/isle";
 import { createRoom, type Room } from "../src/together/room";
-import { placeIslands } from "../src/game/data/zones";
+import { isMurky, placeIslands, zones, zoneCenter } from "../src/game/data/zones";
 import { afterEach } from "vitest";
 import { gather } from "../src/game/actions";
 import { newGame, type GameState } from "../src/game/state";
 import { FINDS, nutTurn } from "../src/game/tides";
 import { findsOn } from "../src/world/finds";
+import { bogNear } from "../src/world/field";
 
 afterEach(() => placeIslands(null));
 
@@ -59,6 +60,19 @@ describe("wspólna wyspa", () => {
     // Spóźnione zamknięcie starego połączenia nie wyrzuca gracza.
     room.leave(1, () => {});
     expect(room.awake()).toBe(2);
+  });
+
+  it("na bagnie wspólnej wyspy nabiera się brudnej wody, a na plaży nie", () => {
+    const { room, isle, heard } = island(), zone = zones.findIndex(({ island: home }, id) => home === 0 && isMurky(id)), c = zoneCenter(zone);
+    room.wish(0, { t: "scoop" });
+    expect(room.view(0).inventory.some(({ id }) => id === "dirtyWater")).toBe(false);
+    const edge = Array.from({ length: 2601 }, (_, i) => ({ x: c.x - 100 + (i % 51) * 4, z: c.z - 100 + Math.floor(i / 51) * 4 })).find((p) => { const y = isle.land.heightAt(p.x, p.z); return y > 0.05 && y < 0.4 && bogNear(isle.land, p, { x: 0, z: -1 }) !== null; })!;
+    const pack = room.pack(), one = pack.players[0]!;
+    room.load({ ...pack, players: [{ ...one, own: { ...one.own, zone, position: { ...one.own.position!, ...edge }, inventory: [...one.own.inventory!, { id: "bottle", quantity: 1 }] } }, pack.players[1]!] });
+    room.wish(0, { t: "scoop" });
+    run(room, 12);
+    expect(rejections(heard[0]!)).toEqual([]);
+    expect(room.view(0).inventory).toContainEqual({ id: "dirtyWater", quantity: 2 });
   });
 
   it("nie da się przeskoczyć na drugi koniec wyspy ani biec szybciej, niż wolno", () => {

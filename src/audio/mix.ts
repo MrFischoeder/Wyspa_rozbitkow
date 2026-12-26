@@ -83,7 +83,7 @@ export function cueOf(event: GameEvent, { armed, shielded }: { armed: boolean; s
     case "capsized": return { id: "splash" };
     case "buildingBuilt": case "storeBuilt": case "housePiecesBuilt": case "raftPiecesBuilt": return { id: "hammer" };
     // Woda i sok z drzewa nie szeleszczą w plecaku.
-    case "itemFound": return event.itemId === "water" || event.itemId === "latex" ? null : { id: "pickup", gain: 0.45 };
+    case "itemFound": return event.itemId === "water" || event.itemId === "dirtyWater" || event.itemId === "latex" ? null : { id: "pickup", gain: 0.45 };
     case "consumed": return items[event.itemId].restores?.hunger && !isMedicine(event.itemId) ? { id: "eat", gain: 0.7 } : null;
     case "raidLanded": return { id: "warcry", gain: 0.55 };
     case "buildingFolded": return { id: "chest", rate: 0.9 };
