@@ -2113,7 +2113,7 @@ test("przy wolnym łączu widać od razu wybraną postać, bez kapitana i proste
 
 test("tryb realistyczny: bez podpowiedzi, a śmierć prowadzi do nowego świata", async ({ page }, info) => {
   const errors = collectErrors(page), end = page.locator("#end");
-  await resume(page, { mode: "real", day: 4, inventory: [{ id: "airTank", quantity: 1 }] });
+  await resume(page, { mode: "real", look: "bearded", day: 4, inventory: [{ id: "airTank", quantity: 1 }] });
   await page.locator("#bag-open").click();
   await page.locator('#panel [data-key="pick-airTank"]').click();
   await expect(page.locator(".picked")).toContainText("Butla tlenowa");
