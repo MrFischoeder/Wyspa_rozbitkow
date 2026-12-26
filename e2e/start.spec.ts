@@ -2017,6 +2017,7 @@ test("menu: zapis, wczytanie i powrót do gry", async ({ page }, info) => {
   await page.getByRole("button", { name: "Menu: zapisz" }).click();
   await key("new").click();
   await key("new").click();
+  await key("mode-easy").click();
   await expect(page.locator("#date")).toContainText("Dzień 1", { timeout: 45_000 });
   await page.goto("./?debug&menu");
   await key("load").click({ timeout: 45_000 });
