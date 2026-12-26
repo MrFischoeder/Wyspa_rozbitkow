@@ -1,1 +1,20 @@
-{"deszcz":"a","grzmot":"b","noc":"b","jaskinia":"b","ognisko":"a","podwoda":"a","krok-piasek":"b","krok-trawa":"a","krok-kamien":"a","krok-drewno":"a","glaz":"b","skrzynia":"a","piesc":"a","dzik":"b"}
+{
+ "deszcz": "a",
+ "grzmot": "b",
+ "noc": "b",
+ "jaskinia": "b",
+ "ognisko": "a",
+ "podwoda": "a",
+ "krok-piasek": "b",
+ "krok-trawa": "a",
+ "krok-kamien": "a",
+ "krok-drewno": "a",
+ "glaz": "b",
+ "skrzynia": "a",
+ "piesc": "a",
+ "dzik": "b",
+ "plusk": "runda3-c",
+ "krok-woda": "runda3-c",
+ "luk": "runda3-a",
+ "drzewo": "runda3-c"
+}
