@@ -77,7 +77,9 @@ function play(state: GameState, wantsCamp: boolean, tally: Tally): TurnResult {
     return at(walk(state, (distance(to) / WALK_SPEED) * CLOCK.perSecond), to);
   };
   const take = (o: FieldItem & { kind: NodeKind }) => {
-    const arrived = goTo(o), result = toil(gather(arrived.state, { id: o.id, kind: o.kind }), gatherNodes[o.kind].work);
+    const walked = goTo(o);
+    // Drzewo ścina się tylko z siekierą w ręce.
+    const armed = gatherNodes[o.kind].needs === "axe" && walked.state.hand !== "axe" ? hold(walked.state, "axe") : null, arrived = armed && !rejection(armed) ? { state: armed.state, events: [...walked.events, ...armed.events] } : walked, result = toil(gather(arrived.state, { id: o.id, kind: o.kind }), gatherNodes[o.kind].work);
     // Kto doszedł na miejsce bez sił, ten najpierw musi się przespać.
     if (rejection(result) === "inventoryFull") return makeRoom(arrived.state, tally);
     if (rejection(result)) return arrived;
@@ -322,8 +324,9 @@ describe("ile jedzenia daje wyspa", () => {
       if (process.env.BALANCE) console.log(`${zones[zone]!.name}: ${Math.round(perDay(zone))} sytości na dzień, potrzeba ${daily}`);
       // Na przetrwanie wystarcza plaża (życzenie właściciela), ale tylko temu, kto wyzbiera wszystko.
       // Żółwia Plaża żywi z małym zapasem, ale nie ma na niej materiałów.
+      // Od v0.162.0 czerwone jagody odrastają co tydzień (życzenie właściciela), stąd odrobina więcej.
       // W dżungli rosną jeszcze tykwy (życzenie właściciela), rzadko, więc dają o parę procent więcej.
-      expect(perDay(zone)).toBeLessThan(daily * (zones[zone]!.rich === "food" ? 1.35 : zones[zone]!.biome === "beach" ? 1.12 : zones[zone]!.biome === "jungle" ? 1.07 : 1.02));
+      expect(perDay(zone)).toBeLessThan(daily * (zones[zone]!.rich === "food" ? 1.37 : zones[zone]!.biome === "beach" ? 1.12 : zones[zone]!.biome === "jungle" ? 1.07 : 1.02));
     }
   });
   it("pierwsza wyspa daje dość, żeby przeżyć, a najbardziej obfity heks jest na małej wyspie", () => {
