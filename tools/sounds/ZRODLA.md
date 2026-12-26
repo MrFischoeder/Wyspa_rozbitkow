@@ -28,10 +28,8 @@ Te są z Suno (plan Pro, własne konto właściciela), wybrane z playlisty „Wy
 
 | Dźwięk w grze | Kiedy | Numer w Suno |
 | --- | --- | --- |
-| `hammer` | praca młotkiem i gotowa budowla | 87a18b7e-634a-4840-88dc-f87894d1679a |
 | `pickup` | zebrana albo podniesiona rzecz | 6e0ddc55-65bb-471a-8168-368e849077d1 |
 | `eat` | jedzenie | cdfca8ea-88ff-4eb3-9d26-7362064c4f16 |
-| `jaguar` | jaguar zauważył gracza albo atakuje w nocy | fbef0857-9757-45dc-9d7b-b77837f2297d |
 | `warcry` | kanibale wysiedli na brzeg i widzą gracza | a739226f-4830-4821-ac2c-27a8a98daecf |
 
 Pozostałe wolno używać w grze na sprzedaż, bez podpisu. Nagrania mają licencję [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), czyli są oddane do domeny publicznej. Reszta powstała z obliczeń (`make.py`), bez żadnych nagrań.
@@ -39,6 +37,7 @@ Pozostałe wolno używać w grze na sprzedaż, bez podpisu. Nagrania mają licen
 | Dźwięk w grze | Skąd |
 | --- | --- |
 | fale, sztorm, wiatr, siekiera, kilof, zamach, ostrze, tarcza, ptaki, mewa, drapieżnik, wąż | `make.py`, zrobione od zera |
+| młotek, ryk jaguara | `runda4.py`, zrobione od zera (właściciel wybrał je zamiast wersji z Suno) |
 | deszcz | [AMB Rain Loop 1](https://opengameart.org/content/amb-rain-loop-1), Kresiek The Furry |
 | grzmot | [100 CC0 SFX #2](https://opengameart.org/content/100-cc0-sfx-2), rubberduck |
 | noc | [cricket sounds](https://opengameart.org/content/cricket-sounds), syncopika; sowa: freesound 398734, Anthousai |
