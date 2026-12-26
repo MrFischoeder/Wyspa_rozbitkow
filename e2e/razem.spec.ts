@@ -45,7 +45,7 @@ test("dwie osoby spotykają się na jednej wyspie, widzą się i dzielą rzeczam
   await isReady(other);
   await expect(page.locator("body")).toHaveAttribute("data-mates", /curly:/);
   await expect(other.locator("body")).toHaveAttribute("data-mates", /bearded:/);
-  await expect(other.locator("body")).toHaveAttribute("data-bag", "compass:1");
+  await expect(other.locator("body")).toHaveAttribute("data-bag", "compass:1 hidePack:1");
   await expect(other.locator("#compass")).toBeVisible();
   await expect(other.locator("#action")).toContainText("Podnieś", { timeout: 20_000 });
   await other.screenshot({ path: `test-results/razem-szczatki-${info.project.name}.png` });
