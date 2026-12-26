@@ -268,7 +268,8 @@ describe("jedzenie dla większej liczby osób", () => {
     const pick = (plenty?: number[]) => Array.from({ length: 200 }, (_, rng) => gather({ ...newGame(7), position: { x: 0, z: 0 }, inventory: [], rng, ...(plenty && { plenty }) }, { id: 5, kind: "berryBush" })).map(({ state }) => ({ found: state.inventory.reduce((all, { quantity }) => all + quantity, 0), back: state.regrowing[0]!.day }));
     const mean = (list: { found: number }[]) => list.reduce((all, { found }) => all + found, 0) / list.length, alone = pick(), pair = pick([1.8]);
     expect(mean(pair) / mean(alone)).toBeCloseTo(Math.sqrt(1.8), 1);
-    expect([alone[0]!.back, pair[0]!.back]).toEqual([7, 5]);
+    // Mały krzak wschodzi wcześniej dla kilku osób, a pełny wyrasta kilka dni po nim.
+    expect([alone[0]!.back, pair[0]!.back]).toEqual([4, 2]);
     expect(pick([1])).toEqual(alone);
   });
 });
