@@ -2016,15 +2016,37 @@ test("piec: główny przycisk otwiera okno, piec trzeba rozpalić, a glinę się
   await shot("piec-zimny");
   await action.click();
   await expect(panel).toContainText("Piec jest zimny");
-  await key("log-stick").click();
-  await key("log-stick").click();
+  // Rzeczy przeciąga się z plecaka, który jest pod piecem. Dotknięcie też działa.
+  const pull = async (from: string, to: string) => {
+    const [a, b] = [(await key(from).boundingBox())!, (await page.locator(to).first().boundingBox())!];
+    if (info.project.name === "telefon") {
+      // Prawdziwy palec: przeglądarka mogłaby wziąć taki ruch za przewijanie okna.
+      const finger = await page.context().newCDPSession(page), touch = (type: "touchStart" | "touchMove" | "touchEnd", at?: number) => finger.send("Input.dispatchTouchEvent", { type, touchPoints: at === undefined ? [] : [{ x: a.x + a.width / 2 + (b.x + b.width / 2 - a.x - a.width / 2) * at, y: a.y + a.height / 2 + (b.y + b.height / 2 - a.y - a.height / 2) * at }] });
+      await touch("touchStart", 0);
+      for (let i = 1; i <= 8; i++) await touch("touchMove", i / 8);
+      await touch("touchEnd");
+      return;
+    }
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 });
+    await page.mouse.up();
+  };
+  await pull("pack-stick", '#panel [data-key="fire-slot"]');
+  await key("pack-stick").click();
+  await expect(key("pack-stick")).toContainText("4");
   await shot("piec-okno");
   await key("station-light").click();
   await expect(panel).toContainText("Pali się.", { timeout: 45_000 });
+  await pull("pack-clay", '#panel [data-drop="work"]');
+  // Lista pokazuje już tylko to, co powstaje z gliny.
+  await expect(key("station-metal")).toHaveCount(0);
+  await shot("piec-lista");
   await key("station-brick").click();
   await expect(key("station-go")).toBeDisabled();
-  await key("load-clay").click();
   await shot("piec-glina");
+  await pull("pack-stick", '#panel [data-drop="work"]');
+  await expect(panel).toContainText("Wszystko jest na miejscu.");
   expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
   await key("station-go").click();

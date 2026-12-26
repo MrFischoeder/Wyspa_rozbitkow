@@ -52,6 +52,7 @@ import { kindsIn, level, pileKey, pileName, piles, type Pile } from "./piles";
 import { createGrid, need, partChip, reason, sketch, steelChip } from "./grid";
 import { isSeen, PINS } from "../game/explore";
 import { createStation } from "./station";
+import { createStrip } from "./strip";
 import { createSearch, groups, MOST_USES, search } from "./search";
 import { createCaveMap } from "./caveMap";
 import { createLandMap, type Whereabouts } from "./landMap";
@@ -708,8 +709,11 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       return one;
     };
     const near = s.buildings[actions.hearth()];
+    const fire = make("div", ""), pan = make("div", "");
     if (near) {
-      body.append(make("h3", "", `🔥 ${buildings[near.id].name}`), make("p", "lead", !tells(s) ? (near.cold ? "Ogień się nie pali." : "Ogień się pali.") : near.cold ? `Ogień się nie pali. Drewna jest na ${hoursOf(burnsFor(near))}.` : `Ogień będzie się palił jeszcze ${hoursOf(burnsFor(near))}.`));
+      fire.dataset.drop = "fire";
+      body.append(fire);
+      fire.append(make("h3", "", `🔥 ${buildings[near.id].name}`), make("p", "lead", !tells(s) ? (near.cold ? "Ogień się nie pali." : "Ogień się pali.") : near.cold ? `Ogień się nie pali. Drewna jest na ${hoursOf(burnsFor(near))}.` : `Ogień będzie się palił jeszcze ${hoursOf(burnsFor(near))}.`));
       body.append(make("div", "groups", ...logs.map((log) => { const one = button(`log-${log}`, `${items[log].icon} Dołóż: ${items[log].name} (${countOwned(s, log)})`, () => actions.feed(log)); one.disabled = !fits(near, log) || countOwned(s, log) < 1; return one; })));
     }
     const roasts = toRoast(s);
@@ -719,8 +723,9 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       body.append(make("div", "groups", ...roasts.map((id) => { const one = button(`roast-${id}`, `${items[id].icon} Upiecz: ${items[id].name} (${countOwned(s, id)})`, () => actions.cook([id])); one.disabled = no !== null || !over; return one; })));
     }
     const dish = dishOf(pot), known = dish && knows(s, dish.id), problem = cookProblem(s, pot);
-    body.append(make("h3", "", `🍲 Na ogniu ${pot.length}/${COOKING.pot}`));
-    body.append(pot.length ? make("div", "tiles pot", ...pot.map((id, i) => tile(`pot-${i}`, id, 1, "Wyjmij z garnka", () => pot.splice(i, 1)))) : make("p", "lead", "Dotknij składników, które chcesz ugotować. Jedna rzecz się upiecze, a z kilku wyjdzie danie."));
+    pan.dataset.drop = "pot";
+    body.append(pan);
+    pan.append(make("h3", "", `🍲 Na ogniu ${pot.length}/${COOKING.pot}`), pot.length ? make("div", "tiles pot", ...pot.map((id, i) => tile(`pot-${i}`, id, 1, "Wyjmij z garnka", () => pot.splice(i, 1)))) : make("p", "lead", "Przeciągnij składniki z plecaka na ogień albo ich dotknij. Jedna rzecz się upiecze, a z kilku wyjdzie danie."));
     if (pot.length) {
       const name = dish ? (known ? `${madeBy(dish.id).icon} Wyjdzie: ${recipeName(dish.id)}` : "🤔 Wygląda na przepis, którego jeszcze nie znasz.") : pot.length > 1 ? "🫕 Z tego wyjdzie tylko breja." : "Dołóż coś jeszcze.", go = button("cook-go", "Na ogień", () => { const chosen = pot; pot = []; actions.cook(chosen); }, problem);
       go.classList.add("wide");
@@ -730,8 +735,15 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       else if (problem === "missingTools") body.append(make("p", "note", roastOf(pot[0]) && pot.length === 1 ? "Weź patyk i coś ostrego, żeby go zaostrzyć." : "Brakuje garnka albo noża."));
     }
     const free = [...owned.keys()].filter((id) => left(id) > 0);
-    body.append(make("h3", "", "Składniki"), free.length ? make("div", "tiles", ...free.map((id) => tile(`add-${id}`, id, left(id), "Do garnka", () => { if (pot.length < COOKING.pot) pot.push(id); }))) : make("p", "lead", "Nie masz nic więcej do ugotowania."));
     body.append(make("p", "lead", "Zdejmij danie, gdy znacznik jest na zielonym polu. Na żółtym wyjdzie dodatkowa porcja, a na czerwonym się spali i nic nie zostanie do jedzenia."));
+    const wood = near ? logs.filter((log) => countOwned(s, log) > 0 && !free.includes(log)) : [];
+    body.append(createStrip({ button, key: "add", verb: "Do garnka", things: [...free.map((id) => ({ id, count: left(id), useful: true })), ...wood.map((id) => ({ id, count: countOwned(s, id), useful: true }))], put(id, spot) {
+      const log = logs.find((one) => one === id);
+      if (log && spot !== "pot") { if (near && fits(near, log)) actions.feed(log); return; }
+      if (!free.includes(id) || spot === "fire" || pot.length >= COOKING.pot) return;
+      pot.push(id);
+      draw();
+    } }));
   };
   const show = (next: Tab) => { tab = next; asked = null; body.scrollTop = 0; draw(); };
   /** Rzeczy z plecaka są na samej górze: najpierw to, co bierze się do ręki, potem reszta. Wszystko inne jest pod nimi. */

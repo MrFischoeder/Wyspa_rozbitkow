@@ -58,6 +58,7 @@ Każdy krok to osobna wersja gry. Obecne materiały (drewno, liść, lina, kamie
    - Cegły robi się prosto z gliny i patyka na opał, bez zaprawy. W murowanym domu sen przywraca siły o ćwierć szybciej.
    - Igła była z muszli, a od v0.98.0 jest z kości albo z ości ryby. Naczynie mieści 2 porcje wody i napełnia się przy piciu ze zbiornika.
    - Apteczka powstaje z 2 płócien i żywicy, a płaszcz chroni przed burzą.
+   - Od v0.163.0 piec, kamienny piec, kuźnia i rafineria działają dopiero po rozpaleniu, a drewno się w nich wypala. Przy każdym stanowisku pracuje się w jego oknie.
 4. **K4. Woda i kuchnia (v0.27.0, zrobione).** Deszczówka, filtr, owoce, kuchnia, suszarnia i wędzarnia (od v0.66.0 kamienny piec, a zupy gotuje trójnóg).
    - Od v0.162.0 każda słodka woda jest pitna i taka sama (z jeziora, ze studni, z deszczu). Filtr i gotowanie wody wypadły z gry.
    - Zbieracz mieści 6 porcji. O świcie przybywają 4 w deszczowy dzień, a 1 w suchy. Dzięki niemu da się mieszkać na plaży.
