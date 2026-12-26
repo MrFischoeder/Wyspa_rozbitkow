@@ -1,3 +1,4 @@
+import { tells } from "../game/mode";
 import { crateAround } from "../game/crates";
 import { airIn, nextTank } from "../game/air";
 import { waters } from "../game/data/liquids";
@@ -147,8 +148,8 @@ export const causes = {
 export const hoursOf = (minutes: number): string => (minutes >= 90 ? `${Math.round(minutes / 60)} h` : `${Math.max(1, Math.round(minutes))} min`);
 
 const taken = (list: readonly { id: ItemId; quantity: number }[]) => list.map(({ id, quantity }) => `${items[id].icon} ${quantity}`).join(", ");
-/** Tekst dla gracza albo null, gdy zdarzenia nie trzeba ogłaszać. */
-export function describe(event: GameEvent): string | null {
+/** Tekst dla gracza albo null, gdy zdarzenia nie trzeba ogłaszać. Bez `told` nie ma w nim czasów ani liczb, które gracz ma odkryć sam. */
+export function describe(event: GameEvent, told = true): string | null {
   switch (event.type) {
     case "actionRejected": return rejections[event.reason] ?? null;
     case "hintFound": return "📜 W gnieździe leży strzęp planu! Na górze ekranu widać teraz, gdzie jest skarb.";
@@ -162,13 +163,13 @@ export function describe(event: GameEvent): string | null {
     case "hatchOpened": return "🔓 Rygiel puścił. Drabiną można teraz chodzić w obie strony.";
     case "siteEntered": return null;
     case "surfaced": return null;
-    case "tankOpened": return `🧯 Oddychasz z butli: ${event.seconds} s powietrza. ${event.left > 0 ? `Butle z powietrzem na później: ${event.left}` : "To ostatnia!"}`;
-    case "tanksFilled": return `🫧 ${event.count > 1 ? `Napełnione butle: ${event.count}` : "Butla jest pełna"}. ${event.by === "fuel" ? "Poszedł na to kanister paliwa." : "Każda daje " + event.seconds + " s powietrza."}`;
-    case "airLow": return `🫧 Powietrza na ${event.seconds} s. Wypływaj!`;
+    case "tankOpened": return `🧯 Oddychasz z butli${told ? `: ${event.seconds} s powietrza` : ""}. ${event.left > 0 ? `Butle z powietrzem na później: ${event.left}` : "To ostatnia!"}`;
+    case "tanksFilled": return `🫧 ${event.count > 1 ? `Napełnione butle: ${event.count}` : "Butla jest pełna"}. ${event.by === "fuel" ? "Poszedł na to kanister paliwa." : told ? "Każda daje " + event.seconds + " s powietrza." : ""}`.trimEnd();
+    case "airLow": return told ? `🫧 Powietrza na ${event.seconds} s. Wypływaj!` : "🫧 Powietrze się kończy. Wypływaj!";
     case "torchLit": return !event.source ? `🔥 Pochodnia się wypaliła. Zapalasz od niej następną. ${event.left > 0 ? `W zapasie zostało: ${event.left}` : "To ostatnia!"}` : `🔥 Zapalasz pochodnię${event.source && event.source !== "hearth" ? ` ${litBy[event.source]}` : event.source ? " od ognia" : ""}. ${event.left > 0 ? `Zostało ich: ${event.left}` : "To ostatnia!"}`;
     case "fireOut": return event.near ? "🔥 Ogień zgasł, bo drewno się wypaliło. Dołóż patyków i rozpal go na nowo." : null;
     case "fireLow": return event.near ? "🔥 Ogień dogasa. Dołóż drewna." : null;
-    case "fireFed": return `${items[event.itemId].icon} Dokładasz do ognia. Starczy na ${hoursOf(event.minutes)}.`;
+    case "fireFed": return `${items[event.itemId].icon} Dokładasz do ognia.${told ? ` Starczy na ${hoursOf(event.minutes)}.` : ""}`;
     case "fireTended": return null;
     case "fireLit": return event.source === "hearth" ? null : `🔥 Rozpalasz ogień ${litBy[event.source]}.`;
     case "torchCold": return "🌑 Pochodnia się nie pali. Zapal ją przyciskiem obok.";
@@ -177,12 +178,12 @@ export function describe(event: GameEvent): string | null {
     case "torchSoaked": return "💦 Woda zgasiła pochodnię.";
     case "slung": return event.on ? `🎒 Na plecach: ${items[event.itemId].icon} ${items[event.itemId].name.toLowerCase()}` : `${items[event.itemId].icon} Schowane w plecaku`;
     case "held": return event.itemId ? `✊ W ${event.side === "left" ? "lewej" : "prawej"} ręce: ${items[event.itemId].icon} ${items[event.itemId].name.toLowerCase()}` : `${event.side === "left" ? "Lewa" : "Prawa"} ręka jest pusta.`;
-    case "lightLow": return `${event.flashlight ? "Bateria zaraz się wyczerpie" : "Pochodnia zaraz zgaśnie"}: ${event.minutes} min.`;
-    case "lightOut": return "🌑 Nie masz światła! Zrób pochodnię: 1 patyk i 1 liść.";
-    case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}${waters.includes(event.itemId) ? " · w naczyniach" : ""}${event.roams ? " · nowa wyrośnie za kilka dni w innym miejscu" : event.regrowDays ? ` · ${event.itemId === "fish" ? "ryby wrócą" : "odrośnie"} za ${event.regrowDays} dni` : ""}`;
+    case "lightLow": return `${event.flashlight ? "Bateria zaraz się wyczerpie" : "Pochodnia zaraz zgaśnie"}${told ? `: ${event.minutes} min` : ""}.`;
+    case "lightOut": return `🌑 Nie masz światła!${told ? " Zrób pochodnię: 1 patyk i 1 liść." : ""}`;
+    case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}${waters.includes(event.itemId) ? " · w naczyniach" : ""}${!told ? "" : event.roams ? " · nowa wyrośnie za kilka dni w innym miejscu" : event.regrowDays ? ` · ${event.itemId === "fish" ? "ryby wrócą" : "odrośnie"} za ${event.regrowDays} dni` : ""}`;
     case "foodSpoiled": return `${event.stored ? "W pojemnikach zepsuło się" : "Zepsuło się w nocy"}: ${items[event.itemId].icon} ${items[event.itemId].name} × ${event.quantity}`;
     case "nightFell": return "🌙 Zapadła noc.";
-    case "tremor": return event.minutes > 60 ? "🌋 Ziemia drży, a nad wulkanem rośnie czarny dym. Za kilka godzin będzie erupcja." : "🌋 Ziemia drży coraz mocniej! Poszukaj dachu nad głową.";
+    case "tremor": return event.minutes > 60 ? "🌋 Ziemia drży, a nad wulkanem rośnie czarny dym." + (told ? " Za kilka godzin będzie erupcja." : "") : "🌋 Ziemia drży coraz mocniej! Poszukaj dachu nad głową.";
     case "eruptionStarted": return "🌋 Erupcja! Z nieba lecą kamienie. Uciekaj z czerwonych kręgów albo schowaj się pod dachem.";
     case "eruptionOver": return "🌋 Wulkan cichnie. Stygną nowe skały z obsydianu.";
     case "houseStruck": return `🪨 Kamień z wulkanu trafił w twój dom! Zerwany dach: ${event.count} ${event.count === 1 ? "część" : "części"}. Podejdź i dotknij „Buduj”.`;
@@ -239,12 +240,12 @@ export function describe(event: GameEvent): string | null {
     case "spilled": return `${event.from === "boulder" || event.from === "obsidianRock" || event.from === "fallenObsidian" || event.from === "oreVein" ? "Rozbite" : "Ścięte"}! Na ziemi leży: ${(Object.entries(event.items) as [ItemId, number][]).map(([id, count]) => `${items[id].icon} ${items[id].name.toLowerCase()} ${count}`).join(", ")}`;
     case "nutKnocked": return "🥥 Trafiony! Kokos spadł na ziemię.";
     case "hidesRot": return event.gone ? `🦬 Zgniły skóry, których nikt nie oczyścił: ${event.gone}.` : "🦬 Skóry zaczynają gnić. Oczyść je dziś nożem.";
-    case "hidesHung": return `🦬 Skóry na stojaku: +${event.count}. Potrzebują dwóch suchych dni.`;
+    case "hidesHung": return `🦬 Skóry na stojaku: +${event.count}.${told ? " Potrzebują dwóch suchych dni." : ""}`;
     case "carcassLeft": return `${items[event.itemId].icon} ${items[event.itemId].name} leży na ziemi. Opraw ją nożem albo zanieś do obozu.`;
     case "shouldered": return `${items[event.itemId].icon} Niesiesz w obu rękach: ${items[event.itemId].name.toLowerCase()}`;
     case "putDown": return `${items[event.itemId].icon} ${items[event.itemId].name} leży na ziemi`;
     case "stormBrewing": return "🌧️ Ciemne chmury na horyzoncie. Jutro przyjdzie burza.";
-    case "stormPassed": return "🌊 Burza minęła. Na plażach leżą nowe rzeczy, a na brzegu Wyspy Rozbitków osiadł kontener. Za kilka dni zabiorą go fale.";
+    case "stormPassed": return "🌊 Burza minęła. Na plażach leżą nowe rzeczy, a na brzegu Wyspy Rozbitków osiadł kontener." + (told ? " Za kilka dni zabiorą go fale." : "");
     case "crateGone": return `🌊 Przypływ zabrał kontener ze wszystkim, co w nim zostało.${event.lost ? ` Przepadło też to, co leżało w jego strefie: ${event.lost}.` : ""}`;
     case "milestoneReached": return !TECH_TREE.on ? `🏁 Krok milowy! ${milestones[event.id].icon} ${milestones[event.id].goal.replace(/\.$/, "")}: zrobione.` : `🏁 Krok milowy! Nowe receptury w księdze: ${milestones[event.id].unlocks.map(recipeName).join(", ").toLowerCase()}.`;
     case "dressed": return `${items[event.itemId].icon} ${event.on ? "Zakładasz" : "Zdejmujesz"}: ${items[event.itemId].name.toLowerCase()}`;
@@ -272,7 +273,7 @@ export function describe(event: GameEvent): string | null {
     case "boatRepaired": return `🔧 Kadłub: ${Math.ceil(event.hull)}`;
     case "boatHit": return `💥 Uderzasz w skałę! Kadłub −${event.amount}`;
     case "boxOpened": return `${stores[event.kind].icon} ${stores[event.kind].name} zostaje tutaj. Możesz do niej wracać albo zanieść ją do bazy.`;
-    case "treeTapped": return "🧉 Kora nacięta, sok kapie do kubka. Pierwsza porcja za kilka godzin.";
+    case "treeTapped": return "🧉 Kora nacięta, sok kapie do kubka. " + (told ? "Pierwsza porcja za kilka godzin." : "Zajrzyj tu później.");
     case "girderFreed": return "🏗️ Segment masztu odkręcony. Przepchnij go do tratwy i przywiąż liną.";
     case "hitched": return `🪢 Segment przywiązany do tratwy${event.tow > 1 ? ", razem dwa" : ""}. Popłynie za nią, ale wolniej.`;
     case "unhitched": return "🏗️ Segment odwiązany. Lina wraca do ciebie.";
@@ -337,9 +338,9 @@ export interface Hud {
 }
 
 /** W strefie kontenera: ile zostało czasu, zanim zabiorą ją fale. */
-export function tideNotice(state: Parameters<typeof crateAround>[0], at: { x: number; z: number }): string | null {
+export function tideNotice(state: Parameters<typeof crateAround>[0] & Pick<GameState, "mode">, at: { x: number; z: number }): string | null {
   const crate = crateAround(state, at);
-  return crate ? `🌊 Strefa fal: ${crate.goes - state.day <= 1 ? "o świcie zniknie" : `za ${crate.goes - state.day} dni zniknie`} stąd wszystko. Wynieś rzeczy za linię na piasku.` : null;
+  return crate ? tells(state) ? `🌊 Strefa fal: ${crate.goes - state.day <= 1 ? "o świcie zniknie" : `za ${crate.goes - state.day} dni zniknie`} stąd wszystko. Wynieś rzeczy za linię na piasku.` : "🌊 Dotąd dochodzą fale." : null;
 }
 
 /** Jak długo wisi napis, w milisekundach: tyle, żeby spokojnie go przeczytać. */
@@ -381,14 +382,14 @@ export function createHud(find: (id: string) => HTMLElement): Hud {
       find("hunger").classList.toggle("low", state.hunger < LOW);
       find("thirst").classList.toggle("low", state.thirst < LOW);
       // Krwawienie i jad: ile jeszcze potrwają.
-      const { bleeding, venom, poison } = state.ailments ?? {}, still = (minutes: number) => (minutes >= 60 ? `${Math.ceil(minutes / 60)} h` : `${Math.ceil(minutes)} min`);
+      const { bleeding, venom, poison } = state.ailments ?? {}, still = (minutes: number) => (minutes >= 60 ? `: ${Math.ceil(minutes / 60)} h` : `: ${Math.ceil(minutes)} min`), left = (minutes: number) => (tells(state) ? still(minutes) : "");
       find("ailments").hidden = !state.ailments || state.status !== "playing";
-      find("ailments").textContent = [bleeding && `🩹 Krwawisz: ${still(bleeding)}`, venom && `🐍 Jad: ${still(venom)}`, poison && `🔻 Zatrucie: ${still(poison)}`].filter(Boolean).join("\n");
+      find("ailments").textContent = [bleeding && `🩹 Krwawisz${left(bleeding)}`, venom && `🐍 Jad${left(venom)}`, poison && `🔻 Zatrucie${left(poison)}`].filter(Boolean).join("\n");
       const dive = state.dive ?? state.tunnel;
       find("breath").hidden = !dive;
       if (dive) {
         const seconds = Math.ceil(airLeft(state)), lungs = dive.breath > 0 || canBreathe(state), spare = airLeft(state) - Math.max(0, dive.breath), tank = nextTank(state.inventory);
-        find("breath-text").textContent = lungs ? `🫁 ${Math.ceil(Math.max(0, dive.breath))} s${spare > 0 ? ` + 🧯 ${Math.ceil(spare)} s` : ""}` : spare > 0 ? `🧯 ${seconds} s` : "Brak powietrza!";
+        find("breath-text").textContent = !tells(state) ? (lungs ? `🫁${spare > 0 ? " + 🧯" : ""}` : spare > 0 ? "🧯" : "Brak powietrza!") : lungs ? `🫁 ${Math.ceil(Math.max(0, dive.breath))} s${spare > 0 ? ` + 🧯 ${Math.ceil(spare)} s` : ""}` : spare > 0 ? `🧯 ${seconds} s` : "Brak powietrza!";
         find("breath-bar").style.width = `${Math.round(100 * (lungs ? Math.max(0, dive.breath) / DIVE.lungs : (state.air || (tank ? airIn(tank) : 0)) / DIVE.tank))}%`;
         find("breath").classList.toggle("low", seconds <= DIVE.low);
         find("breath").classList.toggle("tank", !lungs);

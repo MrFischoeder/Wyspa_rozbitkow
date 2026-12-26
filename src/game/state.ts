@@ -1,4 +1,5 @@
 import { firstAgave } from "./agave";
+import type { Mode } from "./mode";
 import type { Pin } from "./explore";
 import type { LookId } from "./data/looks";
 import type { Trade } from "./data/captives";
@@ -353,6 +354,8 @@ export interface GameState {
   volcano?: number;
   /** Ilu rozbitków zginęło już przed obecnym. Brak oznacza, że śmierć kończy grę. */
   heirs?: number;
+  /** Tryb gry. Brak oznacza grę sprzed wyboru trybu. */
+  mode?: Mode;
   /** Wygląd rozbitka. Brak oznacza, że gracz jeszcze nie wybrał. */
   look?: LookId;
   /** Krwawienie i jad: ile minut jeszcze potrwają. */

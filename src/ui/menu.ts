@@ -1,6 +1,7 @@
 import { looks } from "../game/data/looks";
 import { zoneAt } from "../game/data/zones";
 import { SLOT_COUNT, clearSlot, readSlots, writeSlot, type SavedGame } from "../game/slots";
+import { modeNames, modes, type Mode } from "../game/mode";
 import type { SaveStore } from "../game/save";
 import type { GameState } from "../game/state";
 import { createFilm } from "./film";
@@ -19,14 +20,14 @@ interface Options {
   /** Wraca do trwającej gry. */
   onContinue(): void;
   /** Zaczyna od nowa. Trwająca gra przepada. */
-  onNew(): void;
+  onNew(mode: Mode): void;
   onLoad(state: GameState): void;
 }
-type Screen = "main" | "save" | "load";
+type Screen = "main" | "mode" | "save" | "load";
 
 const hour = (minute: number) => `${Math.floor(minute / 60)}:${String(Math.floor(minute % 60)).padStart(2, "0")}`;
 /** Krótki opis gry na przycisku. */
-export const describe = (state: GameState) => `Dzień ${state.day}, ${hour(state.minute)} · ${zoneAt(state.zone).name}`;
+export const describe = (state: GameState) => `Dzień ${state.day}, ${hour(state.minute)} · ${zoneAt(state.zone).name}${state.mode ? ` · ${modeNames[state.mode].name.toLowerCase()}` : ""}`;
 const written = (at: number) => (at ? new Date(at).toLocaleString("pl-PL", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "");
 
 /** Menu startowe i menu w czasie gry: dalej, nowa gra, zapisz, wczytaj, wspólna wyspa i poradnik. */
@@ -55,7 +56,7 @@ export function createMenu({ store, current, onContinue, onNew, onLoad }: Option
   const drawMain = () => {
     const state = current(), kept = readSlots(store).filter(Boolean).length;
     title.textContent = opening ? "Wyspa Rozbitków" : "Menu gry";
-    const fresh = button("new", "🌊", sure === "new" ? "Na pewno zacząć od nowa?" : "Nowa gra", sure === "new" ? "Trwająca gra przepadnie, jeśli jej nie zapiszesz." : "Obudź się na plaży nieznanej wyspy", careful("new", state !== null, onNew));
+    const fresh = button("new", "🌊", sure === "new" ? "Na pewno zacząć od nowa?" : "Nowa gra", sure === "new" ? "Trwająca gra przepadnie, jeśli jej nie zapiszesz." : "Obudź się na plaży nieznanej wyspy", careful("new", state !== null, () => go("mode")));
     if (sure === "new") fresh.classList.add("sure");
     body.replaceChildren(
       ...(state ? [button("continue", "🏝️", opening ? "Kontynuuj" : "Wróć do gry", describe(state), onContinue)] : []),
@@ -66,6 +67,10 @@ export function createMenu({ store, current, onContinue, onNew, onLoad }: Option
       link("📘", "Poradnik", "Receptury, mapa i fabuła", "poradnik/"),
       ...(opening ? [button("film", "🌋", "Intro", "Obejrzyj jeszcze raz", () => film.replay())] : []),
     );
+  };
+  const drawModes = () => {
+    title.textContent = "Tryb gry";
+    body.replaceChildren(...modes.map((mode) => button(`mode-${mode}`, modeNames[mode].icon, modeNames[mode].name, modeNames[mode].about, () => onNew(mode))), make("p", "small", "Tego wyboru nie da się potem zmienić."), back());
   };
   const drawSlots = () => {
     const saving = screen === "save", games = readSlots(store);
@@ -92,7 +97,7 @@ export function createMenu({ store, current, onContinue, onNew, onLoad }: Option
     });
     body.replaceChildren(...(note ? [make("p", "note", note)] : []), ...list, make("p", "small", saving ? `Masz ${SLOT_COUNT} miejsc. Trwająca gra zapisuje się też sama.` : "Zapisy są w tej przeglądarce, na tym urządzeniu."), back());
   };
-  const draw = () => { if (screen === "main") drawMain(); else drawSlots(); root.scrollTop = 0; };
+  const draw = () => { if (screen === "main") drawMain(); else if (screen === "mode") drawModes(); else drawSlots(); root.scrollTop = 0; };
   window.addEventListener("keydown", (e) => {
     if (e.code !== "Escape" || root.hidden) return;
     e.stopImmediatePropagation();

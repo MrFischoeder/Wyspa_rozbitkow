@@ -779,6 +779,7 @@ test("nowa gra z panelu zaczyna od dnia 1 i zostaje po odświeżeniu", async ({ 
   await page.locator('#menu [data-key="new"]').click();
   await expect(page.locator('#menu [data-key="new"]')).toContainText("Na pewno");
   await page.locator('#menu [data-key="new"]').click();
+  await page.locator('#menu [data-key="mode-hard"]').click();
   await expect(page.locator("#date")).toContainText("Dzień 1", { timeout: 45_000 });
   await page.reload();
   await expect(page.locator("#date")).toContainText("Dzień 1", { timeout: 45_000 });
@@ -2046,22 +2047,23 @@ test("intro: za pierwszym razem film z podpisami, potem menu", async ({ page }, 
   expect(errors).toEqual([]);
 });
 
-test("nowa gra pyta o postać i zasadę śmierci, a rozbitek budzi się na plaży", async ({ page }, info) => {
+test("nowa gra pyta o tryb i postać, a rozbitek budzi się na plaży", async ({ page }, info) => {
   const errors = collectErrors(page), body = page.locator("body"), kept = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).state as GameState, SAVE_KEY);
   await page.goto("./");
   await page.locator("#film-skip").click({ timeout: 45_000 });
   await page.locator('#menu [data-key="new"]').click();
+  await expect(page.locator("#menu .entry")).toHaveCount(4);
+  await expect(page.locator('#menu [data-key="mode-real"]')).toContainText("Śmierć kasuje ten świat");
+  for (const height of await page.locator("#menu .entry").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `test-results/tryby-${info.project.name}.png` });
+  await page.locator('#menu [data-key="mode-easy"]').click();
   await expect(page.getByRole("heading", { name: "Kim jesteś?" })).toBeVisible({ timeout: 45_000 });
   await expect(page.locator("#looks button")).toHaveCount(4);
   for (const { height, width } of await page.locator("#looks button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect()))) expect(Math.min(height, width)).toBeGreaterThanOrEqual(44);
   expect(await page.locator("#looks > div").evaluate((one) => one.getBoundingClientRect().height)).toBeLessThanOrEqual(page.viewportSize()!.height);
   await page.screenshot({ path: `test-results/postacie-${info.project.name}.png` });
   await page.getByRole("button", { name: "Podróżniczka" }).click();
-  await expect(page.getByRole("heading", { name: "Co po śmierci?" })).toBeVisible({ timeout: 45_000 });
-  await expect(page.locator("#bag-open")).toBeHidden();
-  for (const height of await page.locator("#rules button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
-  await page.screenshot({ path: `test-results/zasada-${info.project.name}.png` });
-  await page.getByRole("button", { name: "Kolejny rozbitek" }).click();
   await expect(body).toHaveClass(/waking/);
   await expect(page.locator("#thoughts")).toContainText("gdzie ja jestem", { timeout: 30_000 });
   await expect(page.locator("#thoughts")).toContainText("Statek się rozbił", { timeout: 30_000 });
@@ -2072,7 +2074,7 @@ test("nowa gra pyta o postać i zasadę śmierci, a rozbitek budzi się na plaż
   await expect(body).not.toHaveClass(/waking/, { timeout: 30_000 });
   await expect(page.locator("#bag-open")).toBeVisible();
   await expect(page.locator("#eyes")).toBeHidden({ timeout: 30_000 });
-  expect(await kept()).toMatchObject({ heirs: 0, look: "curly" });
+  expect(await kept()).toMatchObject({ heirs: 0, mode: "easy", look: "curly" });
   // Pierwszy cel widać krótko, a przycisk prowadzi do dziennika, w którym cele zostają.
   await expect(page.locator("#notice")).toContainText("Zrób nóż", { timeout: 60_000 });
   await page.screenshot({ path: `test-results/cel-${info.project.name}.png` });
@@ -2098,16 +2100,43 @@ test("przy wolnym łączu widać od razu wybraną postać, bez kapitana i proste
   await page.goto("./");
   await page.locator("#film-skip").click({ timeout: 45_000 });
   await page.locator('#menu [data-key="new"]').click();
+  await page.locator('#menu [data-key="mode-easy"]').click();
   await expect(page.getByRole("heading", { name: "Kim jesteś?" })).toBeVisible({ timeout: 45_000 });
   // Zanim ktoś wybierze, na plaży nikt nie leży.
   await expect(body).not.toHaveAttribute("data-body");
   await page.getByRole("button", { name: "Kapitan" }).click();
   await expect(fade).toHaveClass("on");
-  await expect(page.locator("#rules")).toBeHidden();
   open();
-  await expect(page.getByRole("heading", { name: "Co po śmierci?" })).toBeVisible({ timeout: 45_000 });
-  await expect(body).toHaveAttribute("data-body", "ready");
+  await expect(body).toHaveAttribute("data-body", "ready", { timeout: 45_000 });
   await expect(fade).not.toHaveClass("on");
+});
+
+test("tryb realistyczny: bez podpowiedzi, a śmierć prowadzi do nowego świata", async ({ page }, info) => {
+  const errors = collectErrors(page), end = page.locator("#end");
+  await resume(page, { mode: "real", day: 4, inventory: [{ id: "airTank", quantity: 1 }] });
+  await page.locator("#bag-open").click();
+  await page.locator('#panel [data-key="pick-airTank"]').click();
+  await expect(page.locator(".picked")).toContainText("Butla tlenowa");
+  await expect(page.locator(".picked")).not.toContainText(/\d+ (s|sekund)/);
+  await expect(page.locator(".picked").getByRole("button", { name: "Wyrzuć" })).toHaveCount(1);
+  await page.screenshot({ path: `test-results/realistyczny-${info.project.name}.png` });
+  // Dalej zwykłym wejściem przez menu, bo adres testowy nie pyta o postać ani o tryb.
+  const dying = await page.evaluate((key) => { const kept = JSON.parse(localStorage.getItem(key)!); Object.assign(kept.state, { health: 0.3, hunger: 0, thirst: 0 }); return JSON.stringify(kept); }, SAVE_KEY);
+  await page.goto("poradnik/");
+  await page.evaluate(([key, kept]) => localStorage.setItem(key!, kept!), [SAVE_KEY, dying]);
+  await page.goto("./");
+  await page.locator("#film-skip").click({ timeout: 45_000 });
+  await page.locator('#menu [data-key="continue"]').click();
+  await expect(end).toBeVisible({ timeout: 60_000 });
+  await expect(end).not.toContainText("kolejną osobę");
+  await page.getByRole("button", { name: "Zacznij w nowym świecie" }).click();
+  await expect(page.getByRole("heading", { name: "Kim jesteś?" })).toBeVisible({ timeout: 45_000 });
+  await page.getByRole("button", { name: "Kapitan" }).click();
+  await expect(page.getByRole("heading", { name: "Tryb gry" })).toBeVisible({ timeout: 45_000 });
+  await page.screenshot({ path: `test-results/zasada-${info.project.name}.png` });
+  await page.locator("#rules-real").click();
+  await expect(page.locator("body")).toHaveClass(/waking/);
+  expect(errors).toEqual([]);
 });
 
 test("po śmierci budzi się kolejny rozbitek i znajduje rzeczy poprzedniego", async ({ page }, info) => {

@@ -115,6 +115,8 @@ import { clearRuins } from "./world/relocate";
 import { beforeDoor, doorwaysOf, goesIn, goesOut, interiorBelow, moveBelow } from "./world/doors";
 import { addPin, removePin, renamePin, survey, surveyCave } from "./game/explore";
 import { nextGoal } from "./game/goals";
+import { modes, tells, withMode, type Mode } from "./game/mode";
+import { buryWorld } from "./game/slots";
 import { rollLayout } from "./game/layout";
 import { createLand, depthInZone, VOLCANO, WADE_DEPTH } from "./world/field";
 import { isAttached } from "./world/crates";
@@ -700,11 +702,11 @@ function start(): void {
     if (lab?.undying && state.status !== "won") state = { ...state, status: "playing", health: 100, hunger: 100, thirst: 100, stamina: 100 };
     if (state.hunted !== hunted && result.events.some((e) => e.type === "creatureSlain" || e.type === "dayStarted")) countSlain();
     for (const event of result.events) {
-      const text = describe(event);
+      const text = describe(event, tells(state));
       if (text) hud.say(text);
       if (event.type === "damaged") hud.flash();
       if (event.type === "torchLit" && !event.source) view.swapTorch();
-      if (event.type === "milestoneReached") { const goal = nextGoal(state); if (goal) hud.say(`🎯 Następny cel w dzienniku: ${goal.text}`); }
+      if (event.type === "milestoneReached") { const goal = tells(state) && nextGoal(state); if (goal) hud.say(`🎯 Następny cel w dzienniku: ${goal.text}`); }
       if (event.type === "tremor" || event.type === "eruptionStarted") view.quake(event.type === "tremor" ? 0.8 : 1);
       if (event.type === "houseStruck") {
         // Gdy gracz to widzi, dach znika dopiero wtedy, gdy kamień doleci.
@@ -753,8 +755,9 @@ function start(): void {
       const won = state.status === "won", { itemsCrafted } = state.stats;
       // Następny rozbitek jest zapisany od razu, więc zamknięcie strony na tym ekranie niczego nie psuje.
       if (!won && heirsAllowed(state)) heir = nextCastaway(state, { turn: 0.4, ...remains() });
+      if (!won) buryWorld(store, state);
       saveGame(store, heir ?? state);
-      element("again").textContent = heir ? "Obudź się jako kolejny rozbitek" : "Zacznij od nowa";
+      element("again").textContent = heir ? "Obudź się jako kolejny rozbitek" : state.mode === "real" && !won ? "Zacznij w nowym świecie" : "Zacznij od nowa";
       element("end-title").textContent = won ? (result.events.some((e) => e.type === "gameWon" && e.by === "radio") ? "Ratunek! Wracasz do domu" : "Udało się! Wracasz do domu") : "Nie udało się przetrwać";
       element("end-text").textContent = won
         ? `${result.events.some((e) => e.type === "gameWon" && e.by === "radio") ? "Helikopter zabiera cię" : "Odpływasz"} z archipelagu w ${state.day}. dniu.\nOdkryte wyspy: ${islands.filter((_, island) => zones.some((zone, id) => zone.island === island && state.discovered[id])).length} z ${islands.length}.\nWykonane rzeczy: ${itemsCrafted}. Odkryte okolice: ${state.discovered.filter(Boolean).length} z ${zones.length}.${countItem(state, "gold") > 0 ? `\nWyłowiony skarb: 🪙 ${countItem(state, "gold")} monet.` : ""}${truth(state) ? `\n${truth(state)}` : ""}`
@@ -1483,11 +1486,12 @@ function start(): void {
   };
   /** Wczytuje stronę od nowa i wchodzi prosto do gry, bez menu. */
   const enter = () => { try { sessionStorage.setItem(ENTER_KEY, "1"); } catch { /* Wtedy najpierw pokaże się menu. */ } location.reload(); };
-  const restart = () => {
+  const restart = (mode?: Mode) => {
     heir = null;
     busy = true;
     // Najpierw podmieniamy stan, żeby zapis przy zamykaniu strony nie przywrócił starej gry.
     state = startNewGame(store, Math.floor(Math.random() * 1_000_000));
+    if (mode) saveGame(store, (state = withMode(state, mode)));
     enter();
   };
   /** Menu na początku i w czasie gry. Świat pod nim stoi. */
@@ -1496,7 +1500,7 @@ function start(): void {
     store,
     current: () => (onStart && fresh ? null : state.status === "playing" ? state : null),
     onContinue: () => { menu.close(); const begin = onStart; onStart = null; begin?.(); },
-    onNew: () => { if (onStart && fresh) { menu.close(); const begin = onStart; onStart = null; begin(); } else restart(); },
+    onNew: (mode) => { if (onStart && fresh) { state = withMode(state, mode); menu.close(); const begin = onStart; onStart = null; begin(); } else restart(mode); },
     onLoad: (loaded) => {
       heir = null;
       busy = true;
@@ -2643,17 +2647,17 @@ function start(): void {
     element("bed-nap").hidden = !nap;
     element("bed-sleep").hidden = !canDoze(state);
     if (!canDoze(state)) {
-      element("bed-text").textContent = `Chcesz się zdrzemnąć? Miną ${BERTH.nap / 60} godziny, a wstać możesz w każdej chwili.`;
+      element("bed-text").textContent = `Chcesz się zdrzemnąć? ${tells(state) ? `Miną ${BERTH.nap / 60} godziny, a wstać` : "Wstać"} możesz w każdej chwili.`;
       bed.hidden = false;
       return element("bed-nap").focus();
     }
     const minutes = sleepMinutes(state), { health, sleptWell, sheltered } = sleepQuality(state);
     element("bed-text").textContent = [
-      `Zdrowie ${Math.ceil(state.health)} → ${Math.min(100, Math.ceil(state.health + (health * minutes) / 60))}.`,
+      tells(state) ? `Zdrowie ${Math.ceil(state.health)} → ${Math.min(100, Math.ceil(state.health + (health * minutes) / 60))}.` : "",
       "Wstać możesz w każdej chwili.",
       !sleptWell ? "Głód albo pragnienie nie dadzą ci się wyspać." : berth?.kind === "bunk" && sheltered ? "Wygodnie, więc siły wrócą szybciej." : berth && !sheltered ? "Nad łóżkiem nie ma dachu." : sheltered || state.sailing !== null ? "" : "W schronieniu sen jest lepszy.",
-      sleepsAtNight(state) ? describeRisk(nightRisk(state)) : "",
-      sleepsPastDawn(state) && [state.inventory, ...containersNearby(state).map((box) => box.items)].flat().some(({ old }) => (old ?? 0) > 0) ? "Wczorajsze jedzenie zepsuje się do rana, zjedz je teraz." : "",
+      tells(state) && sleepsAtNight(state) ? describeRisk(nightRisk(state)) : "",
+      tells(state) && sleepsPastDawn(state) && [state.inventory, ...containersNearby(state).map((box) => box.items)].flat().some(({ old }) => (old ?? 0) > 0) ? "Wczorajsze jedzenie zepsuje się do rana, zjedz je teraz." : "",
     ].filter(Boolean).join(" ");
     element("bed-sleep").textContent = "🌙 Śpij";
     bed.hidden = false;
@@ -2784,6 +2788,7 @@ function start(): void {
     if (explained || !element("thoughts").hidden) return;
     hinted += dt;
     if (!told && (went || hinted > HINTS.controls)) {
+      if (!tells(state)) return endHint();
       const goal = nextGoal(state);
       told = true;
       hinted = 0;
@@ -2869,7 +2874,7 @@ function start(): void {
     const water = wellJob();
     if (water) return water;
     const fire = state.buildings.findIndex((o) => burns(o) && distanceTo(o) <= SIZE[o.id] + AT_HAND), log = fire >= 0 ? logFor(fire) : undefined;
-    const more = log && { verb: "Dołóż", detail: `${items[log].name} · ogień na ${hoursOf(burnsFor(state.buildings[fire]!))}`, run: () => feed(fire, log) };
+    const more = log && { verb: "Dołóż", detail: `${items[log].name} ${tells(state) ? ` · ogień na ${hoursOf(burnsFor(state.buildings[fire]!))}` : ""}`, run: () => feed(fire, log) };
     if (more && burnsFor(state.buildings[fire]!) <= HEARTH.low) return more;
     // To, co gracz trzyma w ręce, piecze się od razu, a resztę wybiera się w oknie.
     const [first] = toRoast(state);
@@ -2891,7 +2896,7 @@ function start(): void {
   /** Czego brakuje do dokończenia domu albo tratwy, przy której stoi gracz. */
   const lacking = (): string | null => {
     const bed = state.buildings.find((o) => o.id === "bed" && distanceTo(o) < SIZE.bed + OPENING);
-    if (bed) return bed.crop ? `🌱 ${crops[bed.crop.kind].name}: ${isRipe(bed.crop) ? "można zbierać" : `${bed.crop.watered ? "podlane" : "sucho"}, zbiory za ${daysLeft(bed.crop)} dni`}.` : plantable(state).length ? null : "🌱 Pusta grządka. Poszukaj dzikich batatów, kukurydzy albo ananasów.";
+    if (bed) return bed.crop ? `🌱 ${crops[bed.crop.kind].name}: ${isRipe(bed.crop) ? "można zbierać" : `${bed.crop.watered ? "podlane" : "sucho"}${tells(state) ? `, zbiory za ${daysLeft(bed.crop)} dni` : ""}`}.` : plantable(state).length ? null : "🌱 Pusta grządka. Poszukaj dzikich batatów, kukurydzy albo ananasów.";
     const wants = (needs: Needs) => `Potrzeba: ${needsList(needs).map(([id, count]) => `${items[id].icon} ${count}`).join(" ")}.`, near = boatNearby(state);
     const house = state.houses[houseNearby(state)], left = house ? missingPieces(house) : [];
     if (!house && near) {
@@ -2956,7 +2961,7 @@ function start(): void {
   };
 
   /** Długość zalanego tunelu, czas pod wodą i zapas powietrza. */
-  const describeTunnel = (length: number) => `${Math.round(length)} m pod wodą, ok. ${Math.ceil(length / (WALK_SPEED * SWIM_PACE * (countItem(state, "fins") > 0 ? DIVE.fins : 1)))} s. Powietrza na ${DIVE.lungs + Math.floor(state.air) + countItem(state, "airTank") * DIVE.tank} s.`;
+  const describeTunnel = (length: number) => `${Math.round(length)} m pod wodą${!tells(state) ? "." : `, ok. ${Math.ceil(length / (WALK_SPEED * SWIM_PACE * (countItem(state, "fins") > 0 ? DIVE.fins : 1)))} s. Powietrza na ${DIVE.lungs + Math.floor(state.air) + countItem(state, "airTank") * DIVE.tank} s.`}`;
 
   /** Zalane przejście, którego początek albo koniec jest najbliżej. */
   const nearSiphon = ({ siphons }: Interior) => { const away = (one: Interior["siphons"][number]) => Math.min(distanceTo(one.mouth), distanceTo(one.chamber)); return siphons.reduce<Interior["siphons"][number] | null>((best, one) => (best && away(best) <= away(one) ? best : one), null); };
@@ -3096,7 +3101,7 @@ function start(): void {
     const inside = world.field.place === "site" ? world.field : null;
     const siphon = inside && nearSiphon(inside);
     if (siphon && distanceTo(siphon.mouth) < 7) hud.setNotice(`🌊 ${inside.levels.length ? "Syfon, za nim niższy poziom" : "Zalany tunel"}: ${describeTunnel(siphon.length)}${state.offhand === "torch" ? " Pochodnia w wodzie zgaśnie." : ""}`);
-    else if (inside) hud.setNotice(`${state.offhand === "flashlight" && hasLight(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : hasLight(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}${locks.map(({ icon }, lock) => (hasKey(state, lock as LockId) && !isUnlocked(state, lock as LockId) ? ` · ${icon}` : "")).join("")}${clue(inside)}`);
+    else if (inside) hud.setNotice(`${state.offhand === "flashlight" && hasLight(state) ? (tells(state) ? `🔦 Bateria: ${Math.ceil((state.charge / LIGHT.battery) * 100)}%` : "🔦 Latarka świeci") : hasLight(state) ? (tells(state) ? `🔥 Światło: ${Math.ceil(state.light)} min` : "🔥 Pochodnia się pali") : canLight(state) ? "🌑 Ciemno. Weź światło do ręki" : "🌑 Ciemno, łatwo się potknąć"} · ${inside.wayOut(player) < 5 ? "wyjście tuż obok" : `do wyjścia ${Math.round(inside.wayOut(player) / 5) * 5} m`}${locks.map(({ icon }, lock) => (hasKey(state, lock as LockId) && !isUnlocked(state, lock as LockId) ? ` · ${icon}` : "")).join("")}${clue(inside)}`);
     else hud.setNotice(lacking() ?? (volcanoPhase(state) === "erupting" ? (houseCover(state) !== null || roofed(player) ? "🌋 Erupcja! Pod dachem nic ci nie grozi." : "🌋 Erupcja! Uciekaj z czerwonych kręgów.") : null) ?? (canLight(state) ? state.hand === "torch" ? "🌑 Ciemno. Zapal pochodnię." : "🌑 Ciemno. Dotknij pochodni albo latarki na górze, żeby wziąć ją do ręki." : atPanel() ?? nearDoor() ?? atVillage() ?? tideNotice(state, player) ?? hint));
     // Skradający się widzi, na co uważać przy najbliższym groźnym stworzeniu.
     const threat = sneaking ? herd?.near().filter((one) => creatures[one.spawn.kind].threat && one.mood !== "dead" && distanceTo(one) < 18).sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined;
@@ -3117,7 +3122,7 @@ function start(): void {
       if (crate.kind !== "seaCrate" || hailed.has(state.storms * 100 + state.zone) || distanceTo(crate) > SPOTTED) continue;
       hailed.add(state.storms * 100 + state.zone);
       const left = (cratesAshore(state).find(({ zone }) => zone === state.zone)?.goes ?? state.day + 1) - state.day;
-      hud.say(`👀 Na ${directionTo(crate)} stoi kontener. ${left <= 1 ? "O świcie zabiorą go fale" : `Za ${left} dni zabiorą go fale`} razem ze wszystkim w środku.`);
+      hud.say(`👀 Na ${directionTo(crate)} stoi kontener.${!tells(state) ? "" : ` ${left <= 1 ? "O świcie zabiorą go fale" : `Za ${left} dni zabiorą go fale`} razem ze wszystkim w środku.`}`);
     }
     if (world.field.place === "land") for (const o of unseen) {
       if (distanceTo(o) > (isStranded(o.kind) ? TOWERING : SPOTTED)) continue;
@@ -3191,10 +3196,10 @@ function start(): void {
     view.lookAt(player, { x: player.x - wave.z + wave.x * 0.35, z: player.z + wave.x + wave.z * 0.35 });
     view.setAsleep(true);
     const begin = () => {
-      if (heirsAllowed(state)) { void wakeUp(); return; }
+      if (state.mode || heirsAllowed(state)) { void wakeUp(); return; }
       element("rules").hidden = false;
-      for (const [id, heirs] of [["rules-heirs", true], ["rules-once", false]] as const) element(id).addEventListener("click", () => {
-        if (heirs) state = { ...state, heirs: 0 };
+      for (const mode of modes) element(`rules-${mode}`).addEventListener("click", () => {
+        state = withMode(state, mode);
         element("rules").hidden = true;
         void wakeUp();
       }, { once: true });

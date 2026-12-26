@@ -28,6 +28,12 @@ export function writeSlot(store: SaveStore, slot: number, state: GameState, at: 
   }
 }
 
+/** Śmierć w trybie realistycznym zabiera też kopie tego samego świata, bo inaczej dałoby się ją cofnąć. */
+export function buryWorld(store: SaveStore, { mode, seed }: Pick<GameState, "mode" | "seed">): void {
+  if (mode !== "real") return;
+  readSlots(store).forEach((game, slot) => { if (game?.state.mode === "real" && game.state.seed === seed) clearSlot(store, slot); });
+}
+
 export function clearSlot(store: SaveStore, slot: number): void {
   try { store.removeItem(slotKey(slot)); } catch { /* Bez pamięci przeglądarki nie ma czego kasować. */ }
 }
