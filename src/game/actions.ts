@@ -29,7 +29,7 @@ import { sites } from "./data/sites";
 import { weathers } from "./data/weather";
 import { isCoastal, hasFreshWater, zones } from "./data/zones";
 import { placeKey, type GameState, type Place } from "./state";
-import { apartIn, pieceOf, oldAmong, portions, takeFrom, waterAlong, put, addItem, atStation, spills, waterRoom, girdersNearby, isNear, slungOf, bagRoom, burnLight, canHold, holdable, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
+import { isFurnace, apartIn, pieceOf, oldAmong, portions, takeFrom, waterAlong, put, addItem, atStation, spills, waterRoom, girdersNearby, isNear, slungOf, bagRoom, burnLight, canHold, holdable, canPower, chance, changeStat, countItem, damage, hasLight, keepsBackpack, randomInt, removeItem, spend, stow, takeTurn, useTool, type Rejection, type TurnResult } from "./turn";
 
 /** Czas mijający podczas chodzenia. Bez światła łatwo się we wnętrzu potknąć. */
 export function walk(state: GameState, minutes: number, running = false): TurnResult {
@@ -371,7 +371,7 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
     if (result.kind === "building" && state.buildings.filter((one) => one.id === result.id && isNear(state, one)).length >= (buildings[result.id].many ?? 1)) return "alreadyBuilt";
     const base = upgrades ? state.buildings.findIndex((one) => one.id === upgrades && isNear(state, one)) : -1;
     if (upgrades && base < 0) return awayFrom[upgrades] ?? "notHere";
-    if (station && !atStation(state, station)) return awayFrom[station] ?? "needsWorkshop";
+    if (station && !atStation(state, station)) return isFurnace(station) && state.buildings.some((one) => one.id === station && one.cold && isNear(state, one)) ? "furnaceCold" : awayFrom[station] ?? "needsWorkshop";
     if (!Number.isInteger(times) || times < 1 || times > (inBulk(recipeId) ? AT_ONCE : 1)) return "missingMaterials";
     if (plan.tools.length > 0) return "missingTools";
     if (plan.steps.some(({ id }) => recipes[id].sea) && !isCoastal(state.zone)) return "needsSeaWater";
@@ -396,7 +396,7 @@ export function craft(state: GameState, recipeId: RecipeId, spot?: Spot, times =
       if (result.id === "well") delete one.water;
       turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });
     } else if (result.kind === "building") {
-      turn.state.buildings.push({ id: result.id, ...placeFor(state, spot), ...(fire && { cold: true as const, fuel: HEARTH.start }), ...(result.id === "waterHole" && { water: WELLS.waterHole.start }), ...(isTrap(result.id) && { trap: { left: traps[result.id].uses } }) });
+      turn.state.buildings.push({ id: result.id, ...placeFor(state, spot), ...(fire && { cold: true as const, fuel: isFurnace(result.id) ? 0 : HEARTH.start }), ...(result.id === "waterHole" && { water: WELLS.waterHole.start }), ...(isTrap(result.id) && { trap: { left: traps[result.id].uses } }) });
       // Wkopany odcinek znika ze znacznika narysowanego na ziemi.
       if (state.fencePlan && isFence(result.id)) { const at = turn.state.buildings.at(-1)!; turn.state.fencePlan = state.fencePlan.filter((one) => Math.hypot(one.x - at.x, one.z - at.z) > 0.6); }
       turn.events.push({ type: "buildingBuilt", buildingId: result.id, zone: state.zone });

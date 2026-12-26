@@ -3,7 +3,7 @@ import { isMastered, layoutOf } from "../game/bench";
 import { items, type ItemId } from "../game/data/items";
 import { kindsIn, level, pileKey, pileName, piles } from "../ui/piles";
 import { buildings, recipes, type RecipeId } from "../game/data/recipes";
-import { ownedNow, planCraft } from "../game/crafting";
+import { atWindow, benchFor, ownedNow, planCraft } from "../game/crafting";
 import { knows } from "../game/milestones";
 import { needsList } from "../game/parts";
 import type { GameState } from "../game/state";
@@ -11,8 +11,9 @@ import { atStation, hasTool, standIn } from "../game/turn";
 import { createGrid, make, partChip, sketch } from "../ui/grid";
 import { createSearch, MOST_USES, search } from "../ui/search";
 import { madeBy, recipeName, useVerb } from "../ui/hud";
-import { isTogether } from "./isle";
+import { footprints, isTogether } from "./isle";
 import { packed } from "../game/effects";
+import { createStation, isStation } from "../ui/station";
 import { splittable } from "../game/storage";
 import { conditionOf, wearsOut } from "../game/upkeep";
 import { inHand, sideOf, slings } from "../game/hands";
@@ -23,11 +24,14 @@ import type { Wish } from "./protocol";
 
 // Plecak wspólnej wyspy: co gracz niesie, co może zrobić (na tej samej siatce co w zwykłej grze) i zaproszenie dla drugiej osoby. Przyciski tylko wysyłają życzenia.
 
-export interface Bag { open(): void; close(): void; isOpen(): boolean; update(state: GameState): void }
+export interface Bag { open(): void; /** Otwiera okno stanowiska obok. */ atWork(): void; close(): void; isOpen(): boolean; update(state: GameState): void }
+
+/** Stanowisko, przy którym stoi gracz: numer budowli albo -1. */
+export const stationNear = ({ buildings: all, position }: GameState): number => (position ? all.map((one, index) => ({ index, away: Math.hypot(one.x - position.x, one.z - position.z) - (footprints[one.id] ?? 1), ok: isStation(one.id) })).filter(({ ok, away }) => ok && away <= 1.6).sort((a, b) => a.away - b.away)[0]?.index ?? -1 : -1);
 
 export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) => void, facing: () => number, isleTab: () => Node[]): Bag {
   const panel = find("panel"), body = find("panel-body"), tabs = { bag: find("tab-bag"), clothes: find("tab-clothes"), craft: find("tab-craft"), isle: find("tab-isle") };
-  let tab: keyof typeof tabs | "grid" = "bag", state: GameState | null = null, drawn = "";
+  let tab: keyof typeof tabs | "grid" | "station" = "bag", state: GameState | null = null, drawn = "";
   const button = (key: string, label: string, run: () => void, plain = false) => {
     const one = make("button", plain ? "do plain" : "do", label) as HTMLButtonElement;
     one.type = "button";
@@ -61,6 +65,13 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
   }));
   const show = (next: typeof tab) => { tab = next; drawn = ""; body.scrollTop = 0; draw(); };
   const send = (id: RecipeId, set?: number, stay = false) => { ask({ t: "craft", recipe: id, turn: facing(), ...(set !== undefined && { set }) }); if (!stay) close(); };
+  /** Najbliższe stanowisko z własnym oknem. */
+  const station = createStation({
+    body, button, allowed: isTogether, redraw() { drawn = ""; draw(); }, here: () => (state ? stationNear(state) : -1),
+    problemOf(id, set) { const no = craft(state!, id, undefined, 1, set).events.find((e) => e.type === "actionRejected"); return no?.type === "actionRejected" ? no.reason : null; },
+    craft: (id, set) => send(id, set), feed: (index, log) => ask({ t: "feed", index, log }), light: (index) => { ask({ t: "light", index }); close(); },
+    detour: (_, part) => { const way = benchFor(part); return way ? () => { grid.lay(way); show("grid"); } : null; },
+  });
   const grid = createGrid({
     body, button, allowed: isTogether, craft: send, book: () => show("craft"),
     redraw() { drawn = ""; draw(); },
@@ -86,38 +97,38 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
     if (!wanted) list.sort((a, b) => Number(b.ready) - Number(a.ready) || Number(b.place) - Number(a.place) || a.missing.length - b.missing.length);
     const names = (all: readonly [ItemId, number][]) => all.map(([one, count]) => `${items[one].icon} ${items[one].name.toLowerCase()} ${count}`).join(", ");
     for (const { id, plan, missing, place, needs, set, ready } of list) {
-      const { station, upgrades, requirements, or = [], result, tools = [], purpose } = recipes[id], at = station ?? upgrades, learnt = isMastered(s, id), layout = layoutOf(id, set);
+      const { station: station_, upgrades, requirements, or = [], result, tools = [], purpose } = recipes[id], at = station_ ?? upgrades, learnt = isMastered(s, id), layout = layoutOf(id, set);
       const between = plan.steps.slice(0, -1).map(({ id: step, times }): [ItemId, number] => [recipes[step].result.id as ItemId, times * (recipes[step].count ?? 1)]);
       const note = missing.length ? `Nazbieraj: ${names(missing)}.` : between.length ? (learnt ? `Brakujące zrobi się samo: ${names(between)}.` : `Najpierw zrób osobno: ${names(between)}. Masz na to materiały.`) : "";
       const made = row(madeBy(id).icon, recipeName(id), [
         ...(purpose ? [make("p", "", purpose)] : []),
-        make("div", "needs", ...needsList(needs).map(([one, wanted]) => { const go = layout ? grid.detour(s, one, wanted, id, set) : null; return partChip(button, one, ownedNow(s, one), wanted, go && (() => { grid.lay(null); go(); show("grid"); }), learnt && !missing.length); }),
+        make("div", "needs", ...needsList(needs).map(([one, wanted]) => { const go = layout && !atWindow(id) ? grid.detour(s, one, wanted, id, set) : null; return partChip(button, one, ownedNow(s, one), wanted, go && (() => { grid.lay(null); go(); show("grid"); }), learnt && !missing.length); }),
           ...tools.map((one) => make("span", hasTool(s, one) ? "need ok" : "need", `${items[standIn(s, one)].icon} ${items[standIn(s, one)].name}`)),
           ...(at ? [make("span", place ? "need ok" : "need", `${buildings[at].icon} Stań obok: ${buildings[at].name.toLowerCase()}`)] : [])),
         ...(wanted && or.length ? [make("p", "", `Albo zamiast tego: ${[requirements, ...or].filter((one) => one !== needs).map((one) => names(needsList(one))).join("; ")}.`)] : []),
         ...(note ? [make("p", learnt && !missing.length ? "note fine" : "note", note)] : []),
-        ...(layout ? [sketch(layout)] : []),
-      ], learnt ? (ready ? [button(`craft-${id}`, result.kind === "building" ? "Zbuduj" : "Zrób", () => send(id))] : []) : [button(`lay-${id}`, "Ułóż", () => { grid.lay(id, set); show("grid"); })]);
+        ...(layout && !atWindow(id) ? [sketch(layout)] : []),
+      ], atWindow(id) ? (state!.buildings[stationNear(s)]?.id === station_ ? [button(`at-${id}`, "Przejdź", () => { station.open(id); show("station"); })] : []) : learnt ? (ready ? [button(`craft-${id}`, result.kind === "building" ? "Zbuduj" : "Zrób", () => send(id))] : []) : [button(`lay-${id}`, "Ułóż", () => { grid.lay(id, set); show("grid"); })]);
       shelf.append(made);
     }
   };
   const draw = () => {
     if (panel.hidden || !state) return;
     // Stan przychodzi co sekundę, a przerysowanie zabrałoby przycisk spod palca.
-    const now = JSON.stringify([tab, tab === "isle" && isleTab().map((one) => one.textContent), state.inventory, state.hand, state.offhand, state.buildings.length, state.milestones.length, state.mastered.length, state.position && state.buildings.map((one) => Math.hypot(one.x - state!.position!.x, one.z - state!.position!.z) < 5)]);
+    const now = JSON.stringify([tab, tab === "isle" && isleTab().map((one) => one.textContent), state.inventory, state.hand, state.offhand, state.buildings.map((one) => [one.id, one.cold, Math.round((one.fuel ?? 0) / 30)]), state.milestones.length, state.mastered.length, state.position && state.buildings.map((one) => Math.hypot(one.x - state!.position!.x, one.z - state!.position!.z) < 5)]);
     if (now === drawn) return;
     drawn = now;
     // Póki gracz pisze, zmieniają się tylko wyniki, żeby klawiatura nie znikała.
     if (tab === "craft" && seek.typing()) return fillCraft(state);
     const top = body.scrollTop;
-    for (const [id, one] of Object.entries(tabs)) one.setAttribute("aria-selected", String(id === (tab === "grid" ? "craft" : tab)));
+    for (const [id, one] of Object.entries(tabs)) one.setAttribute("aria-selected", String(id === (tab === "grid" || tab === "station" ? "craft" : tab)));
     body.replaceChildren();
-    if (tab === "bag") drawBag(state); else if (tab === "clothes") drawClothes(state); else if (tab === "craft") drawCraft(state); else if (tab === "grid") grid.draw(state); else body.append(...isleTab());
+    if (tab === "bag") drawBag(state); else if (tab === "clothes") drawClothes(state); else if (tab === "craft") drawCraft(state); else if (tab === "grid") grid.draw(state); else if (tab === "station") station.draw(state); else body.append(...isleTab());
     body.scrollTop = top;
   };
   const close = () => { panel.hidden = true; };
   for (const id of ["bag", "craft", "isle"] as const) tabs[id].addEventListener("click", () => show(id));
   find("panel-close").addEventListener("click", close);
   panel.addEventListener("click", (e) => { if (e.target === panel) close(); });
-  return { open() { panel.hidden = false; drawn = ""; draw(); }, close, isOpen: () => !panel.hidden, update(next) { state = next; draw(); } };
+  return { atWork() { station.open(); tab = "station"; this.open(); }, open() { if (tab === "station" && state && stationNear(state) < 0) tab = "bag"; panel.hidden = false; drawn = ""; draw(); }, close, isOpen: () => !panel.hidden, update(next) { state = next; draw(); } };
 }

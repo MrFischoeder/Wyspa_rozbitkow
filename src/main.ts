@@ -25,6 +25,7 @@ import { isDiveSpot, openSeaAt, wreckAt, wreckKey } from "./game/data/wrecks";
 import { BUNKER_WORK, isRunning, isUnbolted, openHatch, startGenerator } from "./game/bunker";
 import { heirsAllowed, nextCastaway } from "./game/castaway";
 import { isYoung } from "./game/tides";
+import { isStation } from "./ui/station";
 import { CRATER_ZONE, fromCrater, rockPause, seismograph, volcanoPhase } from "./game/eruption";
 import { rockLands } from "./game/rockfall";
 import { createFallout } from "./world/fallout";
@@ -47,7 +48,7 @@ import { needsList, type Needs } from "./game/parts";
 import { buildHouse, changePlan, demolishHouse, houseCost, houseNearby, missingPieces, nextPieces, placeHouse, refit } from "./game/house";
 import { cellCenter, edgeEnds, edgeParts, templates, levelNames, materialOf, fromPlan, toPlan, piecesOf, pieceType, STOREY, wallsOf } from "./game/plan";
 import { newGame, placeKey, type Building, type GameState, type HousePlan, type Place, type Position, type Raft, type RaftPlan, type Store } from "./game/state";
-import { containersNearby, countItem, countOwned, hasTool, wornPack, hasLight, lampOn, houseCover, burns, isHearth, isNight, craftSeconds, jobSeconds, fullness, waterRoom, type Rejection, type TurnResult } from "./game/turn";
+import { containersNearby, countItem, countOwned, hasTool, wornPack, hasLight, lampOn, houseCover, burns, isFurnace, isHearth, isHot, isNight, craftSeconds, jobSeconds, fullness, waterRoom, type Rejection, type TurnResult } from "./game/turn";
 import { outlineIsland } from "./world/outline";
 import { carve } from "./ui/carving";
 import { createChart } from "./ui/chart";
@@ -913,6 +914,8 @@ function start(): void {
     const result = await toil(`${text}…`, effort, run, state.buildings[index]!);
     if (result && apply(result)) showCamp();
   }
+  /** Najbliższe stanowisko z własnym oknem, przy którym stoi gracz. */
+  const stationNear = () => state.buildings.map((one, index) => ({ index, away: distanceTo(one) - SIZE[one.id], ok: isStation(one.id) })).filter(({ ok, away }) => ok && away <= OPENING).sort((a, b) => a.away - b.away)[0]?.index ?? -1;
   async function kindleHearth(index: number): Promise<void> {
     if (busy) return;
     const source = fireSource(state), result = await toil(source === "sticks" ? "Pocierasz patyki…" : "Rozpalasz ogień…", source ? KINDLE.work[source] : 0, () => lightHearth(state, index), state.buildings[index]!, source === "sticks" ? "drill" : null);
@@ -1670,7 +1673,7 @@ function start(): void {
     const way = inFront();
     let best = -1, least = Infinity;
     state.buildings.forEach((one, index) => {
-      if (!(canFoldNow(state, one.id) || canBreak(state, one.id)) || burns(one) || distanceTo(one) - SIZE[one.id] >= OPENING) return;
+      if (!(canFoldNow(state, one.id) || canBreak(state, one.id)) || isHot(one) || distanceTo(one) - SIZE[one.id] >= OPENING) return;
       const look = gaze(player, way, { x: one.x, z: one.z, radius: SIZE[one.id] });
       if (look < least) { best = index; least = look; }
     });
@@ -1829,6 +1832,9 @@ function start(): void {
     cook: startCooking,
     hearth: () => state.buildings.findIndex((o) => isHearth(o.id) && distanceTo(o) <= CAMP_RANGE),
     feed: (log) => { feed(state.buildings.findIndex((o) => isHearth(o.id) && distanceTo(o) <= CAMP_RANGE), log); panel.update(state); },
+    stationHere: stationNear,
+    feedAt: (index, log) => { feed(index, log); panel.update(state); },
+    lightAt: (index) => { panel.close(); void kindleHearth(index).then(() => { if (state.status === "playing" && stationNear() >= 0) panel.open("station"); }); },
     repairProblem: () => problemOf(repairBoat(state)),
     repair: () => void build("Naprawiasz kadłub", WORK.repair, () => repairBoat(state)),
     packProblem: (id) => problemOf(packFood(state, id)),
@@ -2882,6 +2888,7 @@ function start(): void {
     }
     return { x: player.x, z: player.z, y: here };
   };
+  const boatCloser = (one: Point) => { const near = boatNearby(state); return near !== null && distanceTo(near.boat) < distanceTo(one); };
   const findErrand = (): { verb: string; detail: string; run: () => void } | null => {
     if (state.site !== null) return findMachine();
     if (state.tribe.angry && distanceTo(giftStone) < 2.4) return { verb: "Przeproś", detail: amendsFor(state) ? "Połóż dary na kamieniu" : "4 perły albo 20 monet", run: () => void apply(apologize(state)) };
@@ -2898,7 +2905,7 @@ function start(): void {
     if (tower) return tower;
     // Ułożone ognisko czeka na podpałkę i ogień.
     const watched = facedStore();
-    let cold = state.buildings.findIndex((o) => isCold(o) && distanceTo(o) <= SIZE[o.id] + AT_HAND);
+    let cold = state.buildings.findIndex((o) => isCold(o) && isHearth(o.id) && distanceTo(o) <= SIZE[o.id] + AT_HAND);
     // Skrzynia, na którą patrzy gracz, jest ważniejsza niż zimne ognisko gdzieś obok.
     if (cold >= 0 && watched) { const hearth = state.buildings[cold]!; if (watched.look <= gaze(player, inFront(), { x: hearth.x, z: hearth.z, radius: SIZE[hearth.id] })) cold = -1; }
     if (cold >= 0 && fuelIn(state.buildings[cold]!) <= 0) { const log = logFor(cold); return { verb: "Dołóż", detail: log ? `${items[log].name} do ognia` : "Drewno się wypaliło", run: () => feed(cold, log ?? "stick") }; }
@@ -2941,6 +2948,8 @@ function start(): void {
     // Okno otwiera się też bez patyka do pieczenia, bo mówi, czego brakuje.
     if (fire >= 0 && (first || canCook(state))) return { verb: "Ugotuj", detail: "Wybierz składniki", run: () => panel.open("cook") };
     if (more) return more;
+    const at = stationNear(), job = state.buildings[at];
+    if (job && !boatCloser(job)) return { verb: "Użyj", detail: `${buildings[job.id].name}${isFurnace(job.id) ? (job.cold ? " · trzeba rozpalić" : ` · pali się ${hoursOf(burnsFor(job))}`) : ""}`, run: () => panel.atWork() };
     const near = boatNearby(state), table = state.buildings.find((o) => o.id === "drafting" && distanceTo(o) <= SIZE.drafting + OPENING);
     // Tratwa obok ma pierwszeństwo, chyba że stół stoi bliżej.
     if (table && (!near || distanceTo(table) < distanceTo(near.boat))) return { verb: "Projektuj", detail: "Dom albo tratwa", run: () => panel.open("plans") };

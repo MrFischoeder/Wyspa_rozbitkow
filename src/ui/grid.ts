@@ -1,5 +1,5 @@
 import { GRID, hasPattern, layoutOf, layoutsOf, readGrid, settledAt, type Layout } from "../game/bench";
-import { ownedNow as countOwned } from "../game/crafting";
+import { atWindow, ownedNow as countOwned } from "../game/crafting";
 import { items, type ItemId } from "../game/data/items";
 import { buildings, recipes, type RecipeId } from "../game/data/recipes";
 import { stores } from "../game/data/stores";
@@ -12,7 +12,7 @@ import { madeBy, recipeName, rejections } from "./hud";
 // Siatka craftingu w panelu, ta sama w zwykłej grze i na wspólnej wyspie.
 
 /** Co może leżeć na siatce craftingu: narzędzia osobno, składniki osobno. */
-const onGrid = (Object.keys(recipes) as RecipeId[]).filter(hasPattern);
+const onGrid = (Object.keys(recipes) as RecipeId[]).filter((id) => hasPattern(id) && !atWindow(id));
 const benchTools = [...new Set(onGrid.flatMap((id) => recipes[id].tools ?? []))], benchItems = [...new Set(onGrid.flatMap((id) => layoutsOf(id).flatMap(({ needs }) => needsList(needs).map(([item]) => item))))];
 
 export const make = (tag: string, className = "", ...children: (Node | string)[]): HTMLElement => {

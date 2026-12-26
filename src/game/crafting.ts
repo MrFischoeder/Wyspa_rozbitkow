@@ -3,7 +3,7 @@ import { items, type ItemId } from "./data/items";
 import { recipes, type BuildingId, type RecipeId } from "./data/recipes";
 import { needsList, type Needs } from "./parts";
 import type { GameState } from "./state";
-import { atStation, containersNearby, countOwned, hasTool } from "./effects";
+import { atStation, containersNearby, countOwned, hasTool, isHearth } from "./effects";
 
 // Wytwarzanie razem z półproduktami: kto chce siekierę, a ma same włókna, ten nie musi osobno zlecać sznurka i liny.
 
@@ -121,4 +121,10 @@ export const inBulk = (id: RecipeId) => ["materials", "food"].includes(recipes[i
 /** Ile zużywa się narzędzie, którym robi się tę recepturę podaną liczbę razy. */
 export const craftWear = (tool: ItemId, times: number) => (items[tool].wear?.craft ?? 0) * times;
 /** Stanowisko, przy którym powstaje materiał, jeśli jakieś jest potrzebne. */
+/** Czy tę rzecz robi się w oknie stanowiska, a nie z księgi: przy piecu, warsztacie, krośnie. Przy ogniskach jest gotowanie. */
+export const atWindow = (id: RecipeId): boolean => { const { station } = recipes[id]; return station !== undefined && !isHearth(station); };
+/** Receptura z siatki, z której powstaje półprodukt, albo null. */
+export const benchFor = (id: ItemId): RecipeId | null => (makers.get(id) ?? []).find((one) => !atWindow(one) && recipes[one].category !== "food") ?? null;
+/** Co robi się przy tym stanowisku. */
+export const madeAt = (id: BuildingId): RecipeId[] => (Object.keys(recipes) as RecipeId[]).filter((one) => atWindow(one) && recipes[one].station === id);
 export const stationOf = (id: ItemId): BuildingId | undefined => { const maker = makers.get(id)?.[0]; return maker && recipes[maker].station; };

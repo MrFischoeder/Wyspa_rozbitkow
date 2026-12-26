@@ -1,6 +1,6 @@
 import { milestoneIds, milestones, TECH_TREE, type MilestoneId } from "./data/milestones";
 import type { RecipeId } from "./data/recipes";
-import type { TurnResult } from "./effects";
+import { isFurnace, type TurnResult } from "./effects";
 import type { GameState } from "./state";
 
 const teacher = new Map<RecipeId, MilestoneId>(milestoneIds.flatMap((id) => milestones[id].unlocks.map((recipe) => [recipe, id] as const)));
@@ -11,7 +11,7 @@ export const knows = (state: GameState, id: RecipeId): boolean => { const step =
 
 const isReached = ({ state, events }: TurnResult, id: MilestoneId): boolean => {
   const { made = [], built = [], house } = milestones[id];
-  return events.some((event) => event.type === "itemCrafted" && made.includes(event.itemId)) || state.buildings.some((one) => !one.cold && built.includes(one.id)) || (house === true && state.houses.some((one) => one.built.length > 0));
+  return events.some((event) => event.type === "itemCrafted" && made.includes(event.itemId)) || state.buildings.some((one) => (!one.cold || isFurnace(one.id)) && built.includes(one.id)) || (house === true && state.houses.some((one) => one.built.length > 0));
 };
 
 /** Dopisuje kroki, które gracz właśnie zrobił. Raz zrobiony zostaje na zawsze, nawet gdy narzędzie się zużyje. */

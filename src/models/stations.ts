@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
 import type { CropId } from "../game/data/crops";
 import type { StationId } from "../game/data/recipes";
 import { palette as c } from "../world/palette";
@@ -298,3 +298,10 @@ export function createCropRows(kind: CropId, stage: number): BufferGeometry {
 }
 
 export const stationModels: Record<StationId, () => BufferGeometry> = { workshop: createWorkshop, loom: createLoom, decorticator: createDecorticator, tailor: createTailorTable, kiln: createKiln, collector: createCollector, kitchen: createKitchen, dryer: createDryer, rack: () => createRack(), tripod: createTripod, oven: createOven, bed: createBed, waterHole: () => createHole(false), dugWell: () => createHole(true), well: createWell, composter: createComposter, forge: createForge, drafting: createDrafting, electrics: createElectrics, refinery: createRefinery, solar: createSolar, lamp: createLamp, pump: createPump, compressor: createCompressor, tower: createTower, radio: createRadio };
+
+/** Zimny piec: te same bryły, tylko płomienie i żar są czarne. */
+export function quenched(geometry: BufferGeometry): BufferGeometry {
+  const colors = geometry.getAttribute("color"), hot = [c.flame, c.flameCore].map((one) => new Color(one)), ash = new Color(c.tar);
+  for (let i = 0; i < colors.count; i++) if (hot.some(({ r, g, b }) => Math.abs(colors.getX(i) - r) + Math.abs(colors.getY(i) - g) + Math.abs(colors.getZ(i) - b) < 0.01)) colors.setXYZ(i, ash.r, ash.g, ash.b);
+  return geometry;
+}

@@ -1,7 +1,7 @@
 import { HEARTH } from "./data/balance";
 import type { ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
-import { burns, isHearth, isNear, type TurnResult } from "./effects";
+import { isHot, isNear, type TurnResult } from "./effects";
 import type { Building } from "./state";
 
 // Drewno w ognisku: ile go jest, jak szybko się wypala i kiedy ogień gaśnie. Bez akcji, bo woła to zegar.
@@ -23,7 +23,7 @@ export const lay = (one: Building, log: Log): void => { one.fuel = Math.min(HEAR
 /** Wypala drewno we wszystkich ogniskach. */
 export function burnHearths(turn: TurnResult, minutes: number): void {
   for (const one of turn.state.buildings) {
-    if (!isHearth(one.id) || !burns(one)) continue;
+    if (!isHot(one)) continue;
     const before = burnsFor(one), after = before - minutes, near = isNear(turn.state, one);
     one.fuel = Math.max(0, after * pace(one.id));
     if (after <= 0) { one.fuel = 0; one.cold = true; turn.events.push({ type: "fireOut", near }); }

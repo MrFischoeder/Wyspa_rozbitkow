@@ -20,7 +20,7 @@ import { countItem, countOwned, isNight } from "../game/turn";
 import { COOKING, cookProblem, roastFire, roastLook, toRoast, verdict, type Stove } from "../game/cooking";
 import { HEARTH } from "../game/data/balance";
 import type { ItemId } from "../game/data/items";
-import { burns, holdsCrowbar, isHearth, slungOf } from "../game/effects";
+import { burns, holdsCrowbar, isHearth, isHot, slungOf } from "../game/effects";
 import { createStoveBar } from "../ui/stove";
 import { carve } from "../ui/carving";
 import { createCompass } from "../ui/compass";
@@ -47,7 +47,7 @@ import { scatterAll } from "../world/scatter";
 import { worldId, type FieldItem, zoneOf, idInZone } from "../world/fieldItems";
 import { isNode, WALK_SPEED } from "../world/walker";
 import { serverAddress } from "./address";
-import { createBag } from "./bag";
+import { createBag, stationNear } from "./bag";
 import { createIsle, footprints } from "./isle";
 import { ROOM, tidyCode, type Mate, type Refusal, type ToPhone, type ToServer, type Wish } from "./protocol";
 
@@ -238,7 +238,7 @@ function play(first: ToPhone & { t: "room" }): void {
   element("place-turn").addEventListener("click", () => { if (placing) placing.quarter++; });
   element("place-cancel").addEventListener("click", stopPlacing);
   /** Budowla przy graczu, którą da się złożyć. */
-  const foldable = () => state.carrying ? -1 : state.buildings.findIndex((one) => (canFoldNow(state, one.id) || canBreak(state, one.id)) && !burns(one) && Math.hypot(one.x - player.x, one.z - player.z) < (footprints[one.id] ?? 1) + 1.8);
+  const foldable = () => state.carrying ? -1 : state.buildings.findIndex((one) => (canFoldNow(state, one.id) || canBreak(state, one.id)) && !isHot(one) && Math.hypot(one.x - player.x, one.z - player.z) < (footprints[one.id] ?? 1) + 1.8);
   element("fold").addEventListener("click", () => { const index = foldable(); element("fold").blur(); if (index < 0 || job || placing) return; if (!holdsCrowbar(state)) folding = state.buildings[index]!; ask({ t: "fold", index }); });
 
   const showFinds = () => {
@@ -334,6 +334,8 @@ function play(first: ToPhone & { t: "room" }): void {
     const hearth = state.buildings.findIndex((one) => isHearth(one.id) && Math.hypot(one.x - player.x, one.z - player.z) < 2.6), fire = state.buildings[hearth];
     const log = fire && logs.find((id) => countOwned(here, id) > 0 && fits(fire, id));
     if (fire && isCold(fire) && fuelIn(fire) > 0) { const under = kindlingOf(here); return offer("Rozpal", under ? `Podpałka: ${items[under].name.toLowerCase()}` : "Potrzebna podpałka", { t: "light", index: hearth }); }
+    const bench = state.buildings[stationNear(here)];
+    if (bench && !fire) { view.setTarget(null); hud.setAction({ verb: "Użyj", detail: `${buildings[bench.id].name}${isCold(bench) ? " · trzeba rozpalić" : ""}` }); errand = () => bag.atWork(); return; }
     const [first] = toRoast(here), over = roastFire(here);
     // Dogasający ogień ma pierwszeństwo: bez niego nic się nie upiecze.
     if (over && first && !cookProblem(here, [first]) && !(log && fire && fuelIn(fire) <= HEARTH.low)) { view.setTarget(null); return offer("Upiecz", items[first].name, { t: "roast", item: first }); }

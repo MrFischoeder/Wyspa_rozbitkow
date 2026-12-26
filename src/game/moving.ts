@@ -2,7 +2,7 @@ import type { BuildingId } from "./data/recipes";
 import { recipes } from "./data/recipes";
 import { isTribal } from "./data/tribe";
 import type { ItemId } from "./data/items";
-import { burns, holdsCrowbar, holdsHammer, stow, useTool } from "./effects";
+import { isHot, holdsCrowbar, holdsHammer, stow, useTool } from "./effects";
 import type { Building, GameState, Place } from "./state";
 import { takeTurn, type TurnResult } from "./turn";
 
@@ -21,7 +21,7 @@ const one = (state: GameState, index: number): Building | undefined => state.bui
 const refusal = (state: GameState, index: number) => {
   const thing = one(state, index);
   if (!thing || !canFold(thing.id)) return "notHere" as const;
-  return state.sailing !== null ? "atSea" as const : state.site !== null ? "insideSite" as const : burns(thing) ? "stillBurning" as const : null;
+  return state.sailing !== null ? "atSea" as const : state.site !== null ? "insideSite" as const : isHot(thing) ? "stillBurning" as const : null;
 };
 /** Składa rzecz. Samo miejsce zmienia dopiero `setUp`. */
 export function foldUp(state: GameState, index: number): TurnResult {
@@ -38,7 +38,7 @@ export function breakDown(state: GameState, index: number): TurnResult {
     if (!thing) return "notHere";
     if (state.sailing !== null) return "atSea";
     if (state.site !== null) return "insideSite";
-    if (burns(thing)) return "stillBurning";
+    if (isHot(thing)) return "stillBurning";
     if (!canBreak(state, thing.id)) return "missingTools";
     if (thing.hides?.count || thing.trap?.prey) return "storeNotEmpty";
     turn.state.buildings.splice(index, 1);

@@ -1924,7 +1924,7 @@ test("bambus ścina się nożem", async ({ page }, info) => {
 test("przy krośnie i stole krawieckim powstaje płótno żaglowe", async ({ page }, info) => {
   const errors = collectErrors(page), panel = page.locator("#panel"), log = page.locator("#log");
   const inventory: GameState["inventory"] = [{ id: "plank", quantity: 12 }, { id: "stick", quantity: 4 }, { id: "rope", quantity: 4 }, { id: "bamboo", quantity: 6 }, { id: "fiber", quantity: 20 }, { id: "twine", quantity: 2 }, { id: "needle", quantity: 1 }, { id: "knife", quantity: 1 }, { id: "hammer", quantity: 1 }];
-  await resume(page, { position: slipway, inventory, buildings: [{ id: "tailor", zone: 0, x: slipway.x + 4, z: slipway.z, turn: 0 }] });
+  await resume(page, { position: slipway, inventory, buildings: [{ id: "tailor", zone: 0, x: slipway.x, z: slipway.z + 2, turn: 0 }] });
   const open = async (group: string) => { if (!(await panel.isVisible())) await book(page); await page.getByRole("button", { name: group }).click(); };
   // Bez krosna obok gra mówi, gdzie zrobić płótno.
   await open("Materiały");
@@ -1939,8 +1939,9 @@ test("przy krośnie i stole krawieckim powstaje płótno żaglowe", async ({ pag
   await open("Materiały");
   for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
   expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await page.getByRole("button", { name: "Zrób: Płótno żaglowe" }).click();
-  await carries(page, "sailcloth", undefined, 60_000);
+  // Szyje się w oknie stołu krawieckiego, a księga tylko tam prowadzi.
+  await page.locator('#panel [data-key="at-sailcloth"]').scrollIntoViewIfNeeded();
+  await expect(page.locator('#panel [data-key="at-sailcloth"]')).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -2008,14 +2009,42 @@ test("grządka: sadzenie, podlewanie i zbiory", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
+test("piec: główny przycisk otwiera okno, piec trzeba rozpalić, a glinę się do niego wkłada", async ({ page }, info) => {
+  const errors = collectErrors(page), panel = page.locator("#panel"), action = page.locator("#action"), key = (name: string) => page.locator(`#panel [data-key="${name}"]`), shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
+  await resume(page, { position: slipway, mastered: [], inventory: [{ id: "clay", quantity: 9 }, { id: "stick", quantity: 6 }, { id: "leaf", quantity: 2 }], buildings: [{ id: "kiln", zone: 0, x: slipway.x, z: slipway.z + 2, turn: Math.PI, cold: true, fuel: 0 }] });
+  await expect(action).toContainText("trzeba rozpalić");
+  await shot("piec-zimny");
+  await action.click();
+  await expect(panel).toContainText("Piec jest zimny");
+  await key("log-stick").click();
+  await key("log-stick").click();
+  await shot("piec-okno");
+  await key("station-light").click();
+  await expect(panel).toContainText("Pali się.", { timeout: 45_000 });
+  await key("station-brick").click();
+  await expect(key("station-go")).toBeDisabled();
+  await key("load-clay").click();
+  await shot("piec-glina");
+  expect(await page.locator("#panel-body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  for (const height of await page.locator("#panel button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(44);
+  await key("station-go").click();
+  await carries(page, "brick", undefined, 45_000);
+  // Po robocie okno pieca wraca, a znana rzecz robi się jednym dotknięciem.
+  await expect(key("station-brick")).toHaveText("Wypal", { timeout: 20_000 });
+  expect(errors).toEqual([]);
+});
+
 test("metalowa siekiera z kuźni", async ({ page }, info) => {
   const errors = collectErrors(page), panel = page.locator("#panel");
   const inventory: GameState["inventory"] = [{ id: "scrap", quantity: 4 }, { id: "stick", quantity: 1 }, { id: "hammer", quantity: 1 }, { id: "pliers", quantity: 1 }];
-  await resume(page, { position: slipway, inventory, buildings: [{ id: "forge", zone: 0, x: slipway.x + 4, z: slipway.z, turn: 0 }, { id: "kiln", zone: 0, x: slipway.x - 4, z: slipway.z, turn: 0 }] });
-  await book(page);
+  await resume(page, { position: slipway, inventory, buildings: [{ id: "forge", zone: 0, x: slipway.x, z: slipway.z + 2.1, turn: Math.PI }, { id: "kiln", zone: 0, x: slipway.x - 4, z: slipway.z, turn: 0 }] });
+  // Kuźnia ma własne okno, które otwiera główny przycisk.
+  await expect(page.locator("#action")).toContainText("Użyj");
+  await page.locator("#action").click();
+  await expect(panel).toContainText("Pali się.");
   // Złom przetapia się po drodze, bo piec stoi obok.
-  await expect(panel).toContainText("Brakujące zrobi się samo: ⬛ metal 2.");
-  await page.getByRole("button", { name: "Zrób: Metalowa siekiera" }).click();
+  await expect(panel).toContainText("Brakujące zrobi się samo: ⬛ metal");
+  await page.getByRole("button", { name: "Wykuj: Metalowa siekiera" }).click();
   await carries(page, "axe", undefined, 45_000);
   if (!(await panel.isVisible())) await page.locator("#bag-open").click();
   await page.locator("#tab-bag").click();
@@ -2248,12 +2277,11 @@ test("beczka: przelewanie paliwa i picie wody", async ({ page }) => {
 
 test("rafineria robi paliwo z ropy", async ({ page }, info) => {
   const errors = collectErrors(page), panel = page.locator("#panel");
-  await resume(page, { position: slipway, inventory: [{ id: "crude", quantity: 3 }, { id: "charcoal", quantity: 1 }, { id: "canister", quantity: 2 }], buildings: [{ id: "refinery", zone: 0, x: slipway.x + 0.4, z: slipway.z + 4, turn: 3.4 }] });
+  await resume(page, { position: slipway, inventory: [{ id: "crude", quantity: 3 }, { id: "charcoal", quantity: 1 }, { id: "canister", quantity: 2 }], buildings: [{ id: "refinery", zone: 0, x: slipway.x + 0.2, z: slipway.z + 2.3, turn: 3.4 }] });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `test-results/rafineria-${info.project.name}.png` });
-  await book(page);
-  await page.getByRole("button", { name: "Materiały" }).click();
-  await page.getByRole("button", { name: "Zrób: Kanister paliwa" }).click();
+  await page.locator("#action").click();
+  await page.getByRole("button", { name: "Przerób: Kanister paliwa" }).click();
   await carries(page, "fuel", undefined, 45_000);
   if (!(await panel.isVisible())) await page.locator("#bag-open").click();
   await page.locator("#tab-bag").click();

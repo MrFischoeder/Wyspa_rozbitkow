@@ -7,7 +7,7 @@ import { isBed, stores } from "./data/stores";
 import { traps } from "./data/traps";
 import { HEARTH } from "./data/balance";
 import { fits, fuelIn, lay, logs } from "./hearth";
-import { burns, isHearth, countIn, put, roomIn, standsIn, takeFrom, type TurnResult, type Rejection } from "./effects";
+import { burns, isFurnace, isHearth, countIn, put, roomIn, standsIn, takeFrom, type TurnResult, type Rejection } from "./effects";
 import { isRipe } from "./growth";
 import { coverAt } from "./joining";
 import { knows } from "./milestones";
@@ -121,7 +121,8 @@ const take = (state: Base, id: ItemId, quantity: number) => { let left = quantit
 function make(state: GameState, one: Worker, id: RecipeId): Idle | null {
   const { requirements, or = [], station, count = 1, result } = recipes[id];
   if (result.kind !== "item") return "noMaterials";
-  if (station && !standsIn(atBase(state), station)) return "noStation";
+  // W piecu, którego potrzebuje, pracownik sam rozpala.
+  if (station && !standsIn(atBase(state).map((o) => (isFurnace(o.id) ? { id: o.id } : o)), station)) return "noStation";
   // Kucharz zostawia trochę warzyw na sadzonki.
   const spare = (item: ItemId) => inStock(state, item) - (isCrop(item) ? CREW.seeds : 0);
   const set = [requirements, ...or].map(needsList).find((needs) => needs.every(([item, wanted]) => spare(item) >= wanted));

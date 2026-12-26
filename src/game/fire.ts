@@ -1,5 +1,5 @@
 import { burnsFor, fits, fuelIn, lay, type Log } from "./hearth";
-import { addItem, atStation, countOwned, hasLight, isHearth, isNear, houseCover, isNight, isSheltered, removeItem, spend, takeTurn, useTool, type TurnResult } from "./turn";
+import { addItem, atStation, countOwned, hasLight, isNear, houseCover, isNight, isSheltered, removeItem, spend, takesWood, takeTurn, useTool, type TurnResult } from "./turn";
 import { LIGHT } from "./data/balance";
 import type { Building, GameState } from "./state";
 
@@ -34,8 +34,8 @@ function useUp(turn: TurnResult, source: FireSource): void {
 export const kindling = { leaf: 1, shavings: 1, bark: 1, tinder: 1 } as const;
 export type Kindling = keyof typeof kindling;
 export const kindlingOf = (state: GameState): Kindling | null => (Object.keys(kindling) as Kindling[]).find((id) => countOwned(state, id) >= kindling[id]) ?? null;
-/** Ułożone, ale jeszcze zimne ognisko, trójnóg albo kuchnia. */
-export const isCold = ({ id, cold }: Building) => isHearth(id) && cold === true;
+/** Ułożone, ale jeszcze zimne ognisko, trójnóg, kuchnia albo piec. */
+export const isCold = ({ id, cold }: Building) => takesWood(id) && cold === true;
 
 /** Rozpala ułożone ognisko: podpałka idzie pod patyki, a potem trzeba ją od czegoś zapalić. */
 export function lightHearth(state: GameState, index: number): TurnResult {
@@ -58,7 +58,7 @@ export function lightHearth(state: GameState, index: number): TurnResult {
 export function feedHearth(state: GameState, index: number, log: Log): TurnResult {
   return takeTurn(state, { work: 2 }, (turn) => {
     const hearth = turn.state.buildings[index];
-    if (!hearth || !isNear(state, hearth) || !isHearth(hearth.id)) return "notHere";
+    if (!hearth || !isNear(state, hearth) || !takesWood(hearth.id)) return "notHere";
     if (!fits(hearth, log)) return "fireFull";
     if (!spend(turn, log, 1)) return "missingMaterials";
     lay(hearth, log);

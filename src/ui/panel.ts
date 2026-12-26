@@ -24,7 +24,7 @@ import { readPage } from "../game/journal";
 import { items, type ArmourSlot, type ItemId } from "../game/data/items";
 import { buildings, recipes, type Recipe, type RecipeId } from "../game/data/recipes";
 import { isMastered, layoutOf } from "../game/bench";
-import { AT_ONCE, inBulk, mostTimes, ownedNow as countOwned, planCraft, stationOf } from "../game/crafting";
+import { atWindow, benchFor, AT_ONCE, inBulk, mostTimes, ownedNow as countOwned, planCraft, stationOf } from "../game/crafting";
 import { milestoneIds, milestones, TECH_TREE, type MilestoneId } from "../game/data/milestones";
 import { knows, taughtBy } from "../game/milestones";
 import { rescueState } from "../game/radio";
@@ -51,6 +51,7 @@ import { vessels } from "../game/data/liquids";
 import { kindsIn, level, pileKey, pileName, piles, type Pile } from "./piles";
 import { createGrid, need, partChip, reason, sketch, steelChip } from "./grid";
 import { isSeen, PINS } from "../game/explore";
+import { createStation } from "./station";
 import { createSearch, groups, MOST_USES, search } from "./search";
 import { createCaveMap } from "./caveMap";
 import { createLandMap, type Whereabouts } from "./landMap";
@@ -127,6 +128,10 @@ export interface PanelActions {
   /** Ogień obok gracza: numer budowli albo -1. */
   hearth(): number;
   feed(log: Log): void;
+  /** Stanowisko z własnym oknem, przy którym stoi gracz: numer budowli albo -1. */
+  stationHere(): number;
+  feedAt(index: number, log: Log): void;
+  lightAt(index: number): void;
   repairProblem(): Rejection | null;
   packFood(id: ItemId): void;
   packProblem(id: ItemId): Rejection | null;
@@ -189,6 +194,8 @@ export interface Panel {
   /** Z podaną zakładką albo tą, która była ostatnio. */
   /** `move` otwiera plecak od razu z przekładaniem do pojemnika obok. */
   open(tab?: Tab, category?: Recipe["category"], move?: boolean, into?: ContainerRef): void;
+  /** Okno stanowiska obok: od listy, od nowa. */
+  atWork(): void;
   /** Co mówi osoba, z którą gracz rozmawia. */
   speak(words: { name: string; role: string; line: string; captive?: number }): void;
   close(): void;
@@ -198,7 +205,7 @@ export interface Panel {
 
 /** Radio, łodzie i plany nie mają własnych zakładek: otwierają się przy radiostacji, przy łodzi albo z mapy i przy stole projektowym. */
 export type Opening = "wall" | "door" | "window";
-export type Tab = "craft" | "grid" | "boats" | "plans" | "bag" | "radio" | "cook" | "journal" | "tribe" | "crew" | "map" | "clothes";
+export type Tab = "craft" | "grid" | "boats" | "plans" | "bag" | "radio" | "cook" | "journal" | "tribe" | "crew" | "map" | "clothes" | "station";
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
   const made = document.createElement(tag);
@@ -303,7 +310,12 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     go.setAttribute("aria-label", `${label}: ${recipe.name ?? name}`);
     const learnt = isMastered(s, id), lay = button(`lay-${id}`, "Ułóż", () => { grid.lay(id, sets.indexOf(shown)); show("grid"); });
     lay.setAttribute("aria-label", `Ułóż: ${recipe.name ?? name}`);
-    const side: Node[] = [learnt ? go : lay, make("small", "", duration(plan.work))], most = learnt && inBulk(id) && !problem ? mostTimes(s, id, AT_ONCE) : 0;
+    // Przy piecu, warsztacie i innych stanowiskach pracuje się w ich oknie, a księga tylko tam prowadzi.
+    const window = atWindow(id), here = window ? s.buildings[actions.stationHere()] : undefined, near = here?.id === recipe.station;
+    const lead = button(`at-${id}`, near ? "Przejdź" : `Zrobisz tam: ${buildings[recipe.station ?? "workshop"].name.toLowerCase()}`, () => { station.open(id); show("station"); });
+    lead.disabled = !near;
+    lead.setAttribute("aria-label", `${near ? "Przejdź do okna" : "Podejdź do stanowiska"}: ${recipe.name ?? name}`);
+    const side: Node[] = [window ? lead : learnt ? go : lay, make("small", "", duration(plan.work))], most = !window && learnt && inBulk(id) && !problem ? mostTimes(s, id, AT_ONCE) : 0;
     if (most > 1) {
       const many = button(`${id}-many`, `× ${most}`, () => actions.craft(id, most));
       many.classList.add("plain");
@@ -317,7 +329,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     // Czerwony jest tylko prawdziwy brak.
     if (learnt && between.length && !problem) made.querySelector(".note")?.classList.add("fine");
     const layout = layoutOf(id, sets.indexOf(shown));
-    if (layout) made.querySelector(".about")!.append(sketch(layout));
+    if (layout && !window) made.querySelector(".about")!.append(sketch(layout));
     const rest = others ? sets.filter((set) => set !== shown) : [];
     if (rest.length) made.querySelector(".needs")!.after(make("p", "", `Albo zamiast tego: ${rest.map((set) => names(needsList(set))).join("; ")}.`));
     shelf.append(made);
@@ -358,6 +370,10 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     const steps = milestoneIds.map((step) => [step, hidden.filter((id) => taughtBy(id) === step).length] as const).filter(([, count]) => count > 0);
     if (hidden.length) shelf.append(row("🔒", `Nieodkryte: ${hidden.length}`, steps.map(([step]) => milestones[step].goal).join(" "), [], [button("steps", "Kroki", () => { group = "steps"; body.scrollTop = 0; draw(); })]));
   };
+  const station = createStation({
+    body, button, redraw: () => draw(), problemOf: actions.craftProblem, craft: (id, set, times) => actions.craft(id, times, set), allowed: () => true, here: actions.stationHere, feed: actions.feedAt, light: actions.lightAt,
+    detour: (_, part) => { const way = benchFor(part); return way ? () => { grid.lay(way); show("grid"); } : null; },
+  });
   const grid = createGrid({ body, button, redraw: () => draw(), problemOf: actions.craftProblem, craft: (id, set) => actions.craft(id, 1, set), book: () => show("craft"), allowed: () => true });
   const chart = createChart(true, actions.outlines);
   chart.mark(actions.wrecks);
@@ -884,10 +900,10 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     // Póki gracz pisze, zmieniają się tylko wyniki, żeby klawiatura nie znikała.
     if (tab === "craft" && seek.typing()) return fillCraft(state);
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.key : undefined, top = body.scrollTop;
-    for (const name of ["bag", "clothes", "craft"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === (ofBag() ? "bag" : tab === "grid" || tab === "radio" || tab === "plans" ? "craft" : tab)));
-    body.setAttribute("aria-labelledby", `tab-${ofBag() ? "bag" : tab === "grid" || tab === "radio" || tab === "plans" ? "craft" : tab}`);
+    for (const name of ["bag", "clothes", "craft"] as const) find(`tab-${name}`).setAttribute("aria-selected", String(name === (ofBag() ? "bag" : tab === "grid" || tab === "radio" || tab === "plans" || tab === "station" ? "craft" : tab)));
+    body.setAttribute("aria-labelledby", `tab-${ofBag() ? "bag" : tab === "grid" || tab === "radio" || tab === "plans" || tab === "station" ? "craft" : tab}`);
     body.replaceChildren();
-    ({ craft: drawCraft, grid: grid.draw, boats: drawBoats, plans: drawPlans, bag: drawBag, radio: drawRadio, cook: drawCook, journal: drawJournal, tribe: drawTribe, crew: drawCrew, map: drawMap, clothes: drawClothes })[tab](state);
+    ({ craft: drawCraft, grid: grid.draw, boats: drawBoats, plans: drawPlans, bag: drawBag, radio: drawRadio, cook: drawCook, journal: drawJournal, tribe: drawTribe, crew: drawCrew, map: drawMap, clothes: drawClothes, station: station.draw })[tab](state);
     body.scrollTop = top;
     if (focused) body.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
   }
@@ -915,6 +931,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       if (tab === "map") { choosePin(null, -1); landMap.center(); }
       find("panel-close").focus({ preventScroll: true });
     },
+    atWork() { station.open(); this.open("station"); },
     close,
     update(next) {
       state = next;
