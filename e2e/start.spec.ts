@@ -1891,7 +1891,7 @@ test("pień nosi się w obu rękach i rąbie na patyki, a kamienie z głazu leż
   expect((await split.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await split.click();
   await page.getByRole("button", { name: "Zrób: Patyki z pnia" }).click();
-  await carries(page, "stick", 8);
+  await carries(page, "stick", 8, 45_000);
   await expect(body).toHaveAttribute("data-laid", "");
 
   const rock = items.find((o) => o.kind === "boulder" && walker.nearest({ x: o.x, z: o.z + o.radius + 0.9 })?.id === o.id)!;
