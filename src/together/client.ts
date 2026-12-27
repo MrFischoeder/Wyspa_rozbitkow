@@ -74,6 +74,7 @@ const OPENING = 1.8;
 const refusals: Record<Refusal, string> = {
   older: "Wczytuję zapis wyspy…",
   badSave: "Tego zapisu nie da się już wczytać. Zacznij nową wyspę.",
+  vault: "Serwer nie może teraz odczytać zapisu wyspy. Spróbuj za chwilę.",
   noRoom: "Nie ma wyspy o takim kodzie. Sprawdź kod albo zacznij nową.",
   full: "Na tej wyspie są już dwie osoby.",
   lookTaken: "Tą postacią gra już druga osoba. Wybierz inną.",
@@ -87,7 +88,7 @@ const keyName = (code: string) => `wyspa-razem-${code}`;
 const remember = (code: string, key: string) => { try { localStorage.setItem(keyName(code), key); } catch { /* Bez tego po zerwaniu połączenia działa jeszcze klucz z pamięci strony. */ } };
 const recall = (code: string) => { try { return localStorage.getItem(keyName(code)); } catch { return null; } };
 
-/** Zapisy wysp, które serwer oddał temu telefonowi na przechowanie, od ostatnio granej. */
+/** Wyspy, na których grał ten telefon, od ostatnio granej. Zapis trzyma serwer, a `text` jest pełny tylko wtedy, gdy nie miał on gdzie go schować. */
 interface Kept { text: string; age: number; day: number; when: number; look: LookId; /** Czy wyspę założył ten gracz. Starsze zapisy tego nie wiedzą. */ mine?: boolean }
 const saveName = "wyspa-razem-zapis-";
 let latest: { code: string; kept: Kept } | null = null;
@@ -142,14 +143,14 @@ function connect(): void {
   socket = mine;
   mine.addEventListener("open", () => {
     const kept = keptOf(code);
-    send({ t: "join", code, look, key, ...(kept && { age: kept.age, ...(handing && { save: kept.text }) }) });
+    send({ t: "join", code, look, key, ...(kept?.text && { age: kept.age, ...(handing && { save: kept.text }) }) });
     handing = false;
   });
   mine.addEventListener("message", ({ data }) => {
     const message = JSON.parse(String(data)) as ToPhone;
     if (message.t === "save") return void (code && keepIsle(code, { text: message.text, age: message.age, day: message.day, when: Date.now(), look, ...(founder !== undefined && { mine: founder }) }));
     if (message.t === "removed") { forget(message.code); return toLobby(refusals.removed); }
-    if (message.t === "no" && message.why === "older" && keptOf(code)) {
+    if (message.t === "no" && message.why === "older" && keptOf(code)?.text) {
       // Serwer wstał od nowa, więc telefon oddaje mu wyspę.
       handing = true;
       socket = null;
@@ -215,7 +216,7 @@ function drawIsles(): void {
     const now = news.find((one) => one.code === name), mine = now?.founder ?? kept.mine, back = make("button", "isle") as HTMLButtonElement, row = make("div", "isle-row", back), here = now?.mates.filter(({ awake }) => awake).map(({ look: who }) => looks[who].name) ?? [];
     back.type = "button";
     back.dataset.isle = name;
-    back.append(make("b", "", `Wróć na wyspę ${name}, dzień ${kept.day}`), make("small", "", here.length ? `Gra teraz: ${here.join(", ")}` : now?.mates.length ? `Razem z: ${now.mates.map(({ look: who }) => looks[who].name).join(", ")}` : `Ostatnio: ${new Date(kept.when).toLocaleDateString(locale(), { day: "numeric", month: "long" })}`));
+    back.append(make("b", "", `Wróć na wyspę ${name}, dzień ${now?.day ?? kept.day}`), make("small", "", here.length ? `Gra teraz: ${here.join(", ")}` : now?.mates.length ? `Razem z: ${now.mates.map(({ look: who }) => looks[who].name).join(", ")}` : `Ostatnio: ${new Date(kept.when).toLocaleDateString(locale(), { day: "numeric", month: "long" })}`));
     back.addEventListener("click", () => { pickLook(kept.look); codeField.value = name; begin(name); });
     // Cudzej wyspy usunąć się nie da. O starszych zapisach nie wiadomo, czyje są, więc rozstrzyga serwer.
     if (mine !== false) {
@@ -241,7 +242,7 @@ const askServer = (question: ToServer, answer: (message: ToPhone) => void, silen
 };
 function removeIsle(name: string, kept: Kept): void {
   waiting(true, "Usuwam wyspę…");
-  askServer({ t: "remove", code: name, key: recall(name) ?? "", save: kept.text }, (message) => {
+  askServer({ t: "remove", code: name, key: recall(name) ?? "", ...(kept.text && { save: kept.text }) }, (message) => {
     if (message.t === "removed") forget(name, message.proof);
     else if (message.t === "no" && message.why === "removed") forget(name);
     else if (message.t === "no") keepIsle(name, { ...kept, mine: false });

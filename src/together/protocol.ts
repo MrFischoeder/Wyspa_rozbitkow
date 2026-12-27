@@ -104,9 +104,9 @@ export const ISLES = { kept: 6, gone: 40 };
 /** Drugi rozbitek widziany z daleka: to samo, co rysuje `mateView.ts`. */
 export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; /** Ubranie i plecak. */ worn?: WornIds; pack?: ItemId; lit: boolean; /** Co niesie w obu rękach: pień, tuszę albo pojemnik. */ load?: ItemId; box?: StoreKind; /** Skrzynia, do której właśnie zagląda. */ peek?: { x: number; z: number }; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean; /** Czym łowi i co się dzieje z rybą. */ fish?: { tool: FishingTool; phase: Angling["phase"] } }; /** Stracił połączenie i śpi. */ away?: true }
 /** `older`: serwer nie ma tej wyspy albo ma jej starszą wersję i prosi telefon o zapis. */
-export type Refusal = "older" | "badSave" | "noRoom" | "full" | "lookTaken" | "crowded" | "removed" | "notFounder";
+export type Refusal = "older" | "badSave" | "noRoom" | "full" | "lookTaken" | "crowded" | "removed" | "notFounder" | "vault";
 /** Co serwer wie o wyspie, na której gracz ma swoje miejsce. */
-export interface IsleNews { code: string; founder: boolean; mates: { look: LookId; awake: boolean }[] }
+export interface IsleNews { code: string; /** Dzień w grze, gdy wyspa śpi, a zna go tylko serwer. */ day?: number; founder: boolean; mates: { look: LookId; awake: boolean }[] }
 export type ToPhone =
   | { t: "room"; code: string; key: string; you: number; state: GameState }
   | { t: "no"; why: Refusal }
@@ -115,7 +115,7 @@ export type ToPhone =
   /** Wyspa usunięta. `proof` dostaje tylko założyciel: jego telefon przypomina o usunięciu serwerowi, który wstał od nowa. */
   | { t: "removed"; code: string; proof?: string }
   /** Zapis wyspy na przechowanie. */
-  | { t: "save"; text: string; age: number; day: number }
+  | { t: "save"; /** Pusty, gdy wyspę zapisał już serwer. */ text: string; age: number; day: number }
   | { t: "mates"; list: Mate[] }
   /** Zmienione części stanu. Klucze z `gone` zniknęły. */
   | { t: "state"; patch: Partial<GameState>; gone?: string[] }

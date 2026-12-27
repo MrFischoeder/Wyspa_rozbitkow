@@ -15,3 +15,6 @@ services:
       # Klucz do zapisów wysp, które przechowują telefony. Render losuje go raz i nikomu nie pokazuje.
       - key: ISLE_KEY
         generateValue: true
+      # Adres bazy Postgres, w której serwer trwale zapisuje wyspy. Wpisuje go właściciel na stronie Rendera, nigdy w repozytorium.
+      - key: DATABASE_URL
+        sync: false
