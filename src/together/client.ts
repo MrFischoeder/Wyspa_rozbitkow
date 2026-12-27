@@ -300,7 +300,7 @@ function play(first: ToPhone & { t: "room" }): void {
     const people = [`${looks[state.look ?? "bearded"].name}: ty`, ...mates.map(({ look: who, away }) => `${looks[who].name}: ${away ? "brak połączenia" : "gra teraz"}`)], ask = make("button", "", "📜 Zaproś drugą osobę");
     ask.id = "invite";
     ask.addEventListener("click", invite);
-    return [make("h3", "", `Kod wyspy: ${first.code}`), ...(mates.length ? [] : [ask]), ...people.map((one) => make("p", "", one)), volume, quit, make("p", "lead", "Wyspę zapamiętują wasze telefony, więc możesz wyjść w każdej chwili. Czeka potem na liście wysp.")];
+    return [make("h3", "", `Kod wyspy: ${first.code}`), ...(mates.length ? [] : [ask]), ...people.map((one) => make("p", "", one)), volume, quit, make("p", "lead", "Wyspa zapisuje się sama, więc możesz wyjść w każdej chwili. Czeka potem na liście wysp.")];
   };
   const quit = make("button", "", "🚪 Wyjdź do menu") as HTMLButtonElement;
   quit.id = "quit";
