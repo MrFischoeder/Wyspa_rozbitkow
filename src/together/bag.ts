@@ -172,7 +172,7 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
     body.scrollTop = top;
   };
   const close = () => { if (!panel.hidden) ask({ t: "shut" }); panel.hidden = true; shelf.open(false); };
-  for (const id of ["bag", "craft", "isle"] as const) tabs[id].addEventListener("click", () => show(id));
+  for (const id of ["bag", "clothes", "craft", "isle"] as const) tabs[id].addEventListener("click", () => show(id));
   find("panel-close").addEventListener("click", close);
   panel.addEventListener("click", (e) => { if (e.target === panel) close(); });
   return { openBox(index) { shelf.open(true, { kind: "store", index }); tab = "bag"; this.open(); }, atWork() { station.open(); tab = "station"; this.open(); }, open() { if (tab === "station" && state && stationNear(state) < 0) tab = "bag"; pack.clear(); asked = null; panel.hidden = false; drawn = ""; draw(); }, close, isOpen: () => !panel.hidden, update(next) { state = next; draw(); } };

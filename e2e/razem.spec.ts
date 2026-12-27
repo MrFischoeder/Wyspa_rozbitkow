@@ -8,7 +8,8 @@ const enter = async (page: Page, look: string, code: string | null) => {
 const isReady = (page: Page) => expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 90_000 });
 
 test("dwie osoby spotykają się na jednej wyspie, widzą się i dzielą rzeczami", async ({ page, browser }, info) => {
-  test.setTimeout(240_000);
+  test.setTimeout(420_000);
+  page.setDefaultTimeout(45_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await enter(page, "bearded", null);
@@ -78,7 +79,11 @@ test("dwie osoby spotykają się na jednej wyspie, widzą się i dzielą rzeczam
   await other.locator('[data-key="pack-off"]').click();
   await other.locator("#panel-close").click();
   await expect(page.locator("body")).toHaveAttribute("data-stores", "hidePack");
-  await other.locator("#action").click();
+  // Kokosy leżące bliżej niż plecak podnosi się najpierw.
+  await expect(async () => {
+    if (!(await other.locator("#box-open").isVisible())) await other.locator("#action").click({ timeout: 20_000 });
+    await expect(other.locator("#box-open")).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 120_000 });
   await other.locator("#box-open").click();
   await expect(other.locator("#panel-body")).toContainText("Dotknij rzeczy, żeby ją przenieść");
   await other.screenshot({ path: `test-results/razem-skrzynia-${info.project.name}.png` });
