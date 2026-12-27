@@ -99,7 +99,7 @@ describe("jaskinie", () => {
       for (const seed of [7, 21, 99]) {
         const interior = createInterior(seed, site), items = furnish(interior), solid = items.filter((o) => o.radius > 0), rocks = items.filter((o) => ["caveRock", "stalagmite", "stalactite"].includes(o.kind));
         expect(rocks.length, name).toBeGreaterThan(60);
-        for (const o of rocks) if (o.kind === "stalactite") expect(interior.ceilingAt(o.x, o.z) - o.y).toBeLessThan(0.1);
+        for (const o of rocks) if (o.kind === "stalactite") { const gap = interior.ceilingAt(o.x, o.z) - o.y; expect(gap).toBeGreaterThan(-0.2); expect(gap).toBeLessThan(0.6); }
         // Kratki co ćwierć metra zalewamy od wejścia, z miejscem na całą postać.
         const near = new Map<string, typeof solid>(), key = (x: number, z: number) => `${Math.round(x / STEP)},${Math.round(z / STEP)}`;
         for (const o of solid) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const at = `${Math.floor(o.x) + i},${Math.floor(o.z) + j}`; near.set(at, [...(near.get(at) ?? []), o]); }

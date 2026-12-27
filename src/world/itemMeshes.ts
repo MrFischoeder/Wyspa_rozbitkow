@@ -234,6 +234,8 @@ export interface ItemMeshes {
   /** Usuwa rzecz razem z pniem, gdy staje na niej dom. */
   clear(id: number): void;
   /** Zwalnia pamięć karty graficznej. */
+  /** Skały jaskini bliżej kamery niż podany dystans kurczą się do zera, żeby nie zasłaniały postaci. */
+  uncover(distance: number): void;
   dispose(): void;
   /** Osobny model ścinanego drzewa, żeby mogło się przewrócić. */
   single(item: FieldItem): Mesh;
@@ -242,11 +244,17 @@ export interface ItemMeshes {
 export function createItemMeshes(items: readonly FieldItem[], gathered: ReadonlySet<number>): ItemMeshes {
   const object = new Group(), helper = new Object3D(), color = new Color();
   const material = new MeshLambertMaterial({ vertexColors: true }), shining = new MeshBasicMaterial({ vertexColors: true });
+  const cleared = { value: 0 }, yielding = new MeshLambertMaterial({ vertexColors: true });
+  yielding.onBeforeCompile = (shader) => {
+    shader.uniforms.uClear = cleared;
+    shader.vertexShader = `uniform float uClear;\n${shader.vertexShader}`.replace("#include <begin_vertex>", `#include <begin_vertex>
+      transformed *= smoothstep(uClear - 0.9, uClear - 0.3, -(modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).z);`);
+  };
   const removed = new Set(gathered), stumps: FieldItem[] = [];
   const batches: Batch[] = [], batchOf = new Map<number, Batch>();
 
-  const instanced = (geometry: BufferGeometry, count: number, shadow: boolean, glows = false) => {
-    const mesh = new InstancedMesh(geometry, glows ? shining : material, count);
+  const instanced = (geometry: BufferGeometry, count: number, shadow: boolean, glows = false, yields = false) => {
+    const mesh = new InstancedMesh(geometry, glows ? shining : yields ? yielding : material, count);
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(DynamicDrawUsage);
     mesh.frustumCulled = false;
@@ -272,7 +280,7 @@ export function createItemMeshes(items: readonly FieldItem[], gathered: Readonly
       if (mine.length === 0) return;
       const batch: Batch = {
         items: mine, range: model.range, shadow: !shadowless.has(kind), matrices: new Float32Array(mine.length * 16), tints: new Float32Array(mine.length * 3),
-        near: instanced(model.near, mine.length, !shadowless.has(kind), kind === "mooncapRing"), far: model.far ? instanced(model.far, mine.length, false) : null,
+        near: instanced(model.near, mine.length, !shadowless.has(kind), kind === "mooncapRing", kind === "caveRock" || kind === "stalagmite" || kind === "stalactite"), far: model.far ? instanced(model.far, mine.length, false) : null,
       };
       mine.forEach((item, i) => {
         place(item).toArray(batch.matrices, i * 16);
@@ -334,6 +342,7 @@ export function createItemMeshes(items: readonly FieldItem[], gathered: Readonly
       const item = items[id]!;
       if (isTree(item)) { stumps.push(item); refreshStumps(); }
     },
+    uncover(distance) { cleared.value = distance; },
     clear(id) {
       removed.add(id);
       const stump = stumps.findIndex((o) => o.id === id);
@@ -343,6 +352,7 @@ export function createItemMeshes(items: readonly FieldItem[], gathered: Readonly
       for (const mesh of object.children) if (mesh instanceof InstancedMesh) { mesh.geometry.dispose(); mesh.dispose(); }
       material.dispose();
       shining.dispose();
+      yielding.dispose();
     },
     single(item) {
       const mesh = new Mesh(batchOf.get(item.id)!.near.geometry, material);

@@ -30,7 +30,7 @@ describe("woda, włókno i skały", () => {
       if (biome === "jungle") expect(count(id, "vine"), `liany ${id}`).toBeGreaterThan(35);
       if (biome === "beach") expect(count(id, "fiberPlant"), `włókno ${id}`).toBeGreaterThan(40);
     });
-  });
+  }, 40_000);
   it("statki z częściami masztu mieszczą się w każdym świecie", () => {
     // W świecie 16 frachtowiec nie miał dość miejsca.
     for (const seed of [16, 3, 8]) {

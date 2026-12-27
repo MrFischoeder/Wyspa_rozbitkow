@@ -1,13 +1,13 @@
 import { hazards } from "../game/data/hazards";
 import { createRng } from "../game/rng";
 import type { FieldItem, ItemKind } from "./fieldItems";
-import { TILE, type Cell, type Interior } from "./interior";
+import { TILE, vaultDrop, type Cell, type Interior } from "./interior";
 import { hasWall, placeMurals, sides } from "./murals";
 
 // Skały, które łamią proste korytarze jaskiń. Nic tu nie może zagrodzić drogi: środek korytarza zawsze zostaje wolny, a pilnuje tego test.
 
-/** Szanse na kratkę: `floor` to głazy przy ścianie, `spikes` stalagmity, `wall` skały wtopione w ścianę, `roof` stalaktyty. */
-const ODDS = { floor: 0.34, spikes: 0.26, wall: 0.62, roof: 0.55 };
+/** Szanse na kratkę: `floor` to głazy przy ścianie, `spikes` stalagmity, `wall` skały wtopione w ścianę, `roof` stalaktyty, a `corner` i `edge` skały pod sklepieniem: w narożnikach i wzdłuż ściany. */
+const ODDS = { floor: 0.34, spikes: 0.26, wall: 0.62, roof: 0.55, corner: 0.85, edge: 0.45 };
 
 /** Głazy, stalagmity i stalaktyty. Ściany liczymy we własnym układzie jaskini, a gotowe miejsca przekładamy na mapę. `items` to rzeczy, które już tam są. */
 export function rocksIn(interior: Interior, items: readonly FieldItem[]): FieldItem[] {
@@ -33,7 +33,15 @@ export function rocksIn(interior: Interior, items: readonly FieldItem[]): FieldI
       const shift = (rng() - 0.5) * (TILE - 1), scale = 0.45 + rng() * 0.45, away = TILE / 2 + 0.3;
       add("caveRock", x + wall[0] * away - wall[1] * shift, z + wall[1] * away + wall[0] * shift, floor + rng() * (ceiling - floor - 0.6), scale, 0);
     }
-    if (rng() < ODDS.roof) add("stalactite", x + (rng() - 0.5) * 2.6, z + (rng() - 0.5) * 2.6, ceiling + 0.1, 0.6 + rng() * 0.6, 0);
+    // Górne krawędzie i narożniki zasłaniają skały, żeby nie było tam prostych kątów.
+    const under = (at: number) => ceiling - at - rng() * 0.35;
+    for (const [n, wall] of bare.entries()) {
+      const next = bare[(n + 1) % bare.length]!;
+      if (rng() < ODDS.edge) { const shift = (rng() - 0.5) * 2.4, away = TILE / 2 - 0.05; add("caveRock", x + wall[0] * away - wall[1] * shift, z + wall[1] * away + wall[0] * shift, under(1.35), 0.5 + rng() * 0.35, 0); }
+      if (wall[0] * next[0] + wall[1] * next[1] === 0 && (n > 0 || bare.length !== 2) && rng() < ODDS.corner) { const away = TILE / 2 - 0.15; add("caveRock", x + (wall[0] + next[0]) * away, z + (wall[1] + next[1]) * away, under(1.5), 0.75 + rng() * 0.45, 0); }
+    }
+    const hang = { x: x + (rng() - 0.5) * 2.6, z: z + (rng() - 0.5) * 2.6 };
+    if (rng() < ODDS.roof) add("stalactite", hang.x, hang.z, ceiling + 0.15 - vaultDrop(interior.local, hang.x, hang.z, ceiling - floor), 0.6 + rng() * 0.6, 0);
   }
   return rocks;
 }

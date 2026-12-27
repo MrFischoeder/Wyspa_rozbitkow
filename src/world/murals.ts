@@ -1,6 +1,6 @@
 import type { SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
-import { TILE, type Cell, type Interior, type Shaft } from "./interior";
+import { TILE, vaultDrop, type Cell, type Interior, type Shaft } from "./interior";
 
 // Gdzie na ścianach podziemi są malowidła, płaskorzeźby i napisy. Same rysunki są w `src/models/murals.ts`.
 
@@ -44,7 +44,7 @@ export const hasWall = (local: Interior, { i, j }: Cell, [di, dj]: Side) => !loc
 /** Punkt na ścianie: `along` w metrach od jej środka, a `up` od 0 przy podłodze do 1 przy suficie. */
 export function wallPoint(local: Interior, cell: Cell, [di, dj]: Side, along: number, up: number): [number, number, number] {
   const { x, z } = local.center(cell), u = x + (di * TILE) / 2 - dj * along, v = z + (dj * TILE) / 2 + di * along, { floor, ceiling } = local.bounds(cell, u, v);
-  return [u, floor + (ceiling - floor) * up, v];
+  return [u, floor + (ceiling - vaultDrop(local, u, v, ceiling - floor) - floor) * up, v];
 }
 
 export interface Mural { cell: Cell; side: Side; /** Lewy brzeg w metrach od środka ściany. */ from: number; motif: Motif }

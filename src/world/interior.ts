@@ -157,6 +157,13 @@ export interface Interior extends Ground {
   wayOut(p: Point): number;
 }
 
+/** O ile metrów sklepienie jaskini schodzi ku ścianom. Dzięki temu nie ma tam prostych kątów. W niskich przejściach i pod wodą zanika. */
+const VAULT = { drop: 1.15, wide: 2.4, bow: 1.6 };
+export function vaultDrop(local: Interior, x: number, z: number, room: number): number {
+  if (local.kind !== "cave") return 0;
+  return VAULT.drop * Math.min(1, Math.max(0, (room - 3) / 0.9)) * Math.max(0, 1 - local.margin({ x, z }) / VAULT.wide) ** VAULT.bow;
+}
+
 const around = [{ i: 0, j: -1 }, { i: 1, j: 0 }, { i: 0, j: 1 }, { i: -1, j: 0 }] as const;
 
 export function createInterior(seed: number, site: number): Interior {
@@ -391,7 +398,7 @@ export function createInterior(seed: number, site: number): Interior {
       }
       return p;
     },
-    solid: (x, y, z) => { if (z > doorZ) return false; const { i, j } = cellAt(x, z); const { floor, ceiling } = bounds({ i, j }, x, z); return (!isOpen(i, j) && !shafts.has(key(i, j))) || y > ceiling - 0.3 || y < floor; },
+    solid: (x, y, z) => { if (z > doorZ) return false; const { i, j } = cellAt(x, z); const { floor, ceiling } = bounds({ i, j }, x, z); return (!isOpen(i, j) && !shafts.has(key(i, j))) || y > ceiling - 0.3 - vaultDrop(interior, x, z, ceiling - floor) || y < floor; },
     wayOut: (p) => (fromDoor(p) < Infinity ? Math.max(0, fromDoor(p)) : depth(p) + long),
   };
   interior.local = interior;

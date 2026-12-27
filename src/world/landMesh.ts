@@ -435,6 +435,7 @@ export function createLandView(land: Land): LandView {
   };
   return {
     object,
+    uncover() { /* Skały zasłaniają postać tylko w jaskiniach. */ },
     add(items) {
       const touched = new Set<Chunk>();
       for (const item of items) {

@@ -4,7 +4,7 @@ import type { SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
 import { createGate, createGenerator, createHatchLid, createLiftCage, createShaftLadder, createSwitch } from "../models/machines";
 import { paintMurals } from "../models/murals";
-import { descents, DOORWAY, FLOOR, RAMP, TILE, type Cell, type Interior } from "./interior";
+import { vaultDrop, descents, DOORWAY, FLOOR, RAMP, TILE, type Cell, type Interior } from "./interior";
 import { hasWall, placeMurals, SHEET, sides, wallPoint } from "./murals";
 import { createNoise } from "./noise";
 import { palette } from "./palette";
@@ -68,7 +68,7 @@ export function createInteriorMesh(placed: Interior): InteriorView {
       }
     }
     for (let s = 0; s < TILE; s++) for (let t = 0; t < TILE; t++) {
-      const l = x - half + s, n = z - half + t, floor = (u: number, v: number): Vertex => [u, bounds({ i, j }, u, v).floor, v], top = (u: number, v: number): Vertex => [u, bounds({ i, j }, u, v).ceiling, v];
+      const l = x - half + s, n = z - half + t, floor = (u: number, v: number): Vertex => [u, bounds({ i, j }, u, v).floor, v], top = (u: number, v: number): Vertex => { const { floor, ceiling } = bounds({ i, j }, u, v); return [u, ceiling - vaultDrop(placed.local, u, v, ceiling - floor), v]; };
       if (!treads) quad([floor(l, n), floor(l, n + 1), floor(l + 1, n + 1), floor(l + 1, n)], look.floor, look.floorAlt, kind === "fort" ? s % 2 : rng() * 0.7);
       quad([top(l, n), top(l + 1, n), top(l + 1, n + 1), top(l, n + 1)], look.ceiling, look.ceiling, 0);
     }

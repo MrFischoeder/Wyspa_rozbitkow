@@ -39,7 +39,7 @@ import { setWind } from "./sway";
 import { windAt } from "./wind";
 import { createLandView, type LandView } from "./landMesh";
 import type { FieldItem } from "./fieldItems";
-import type { Interior } from "./interior";
+import { vaultDrop, type Interior } from "./interior";
 import { carve } from "./carve";
 import { createInteriorMesh, type InteriorView } from "./interiorMesh";
 import type { Animal } from "./creatures";
@@ -1103,6 +1103,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         const rest = !aiming && !work && blow >= BLOW_SECONDS && !load && !floating && !under;
         castaway.ownEyes({ spread: Math.min(0.36, 0.06 + 0.25 * camera.aspect), pitch, rest });
       } else eye.multiplyScalar(reach).add(look);
+      // Przy ścianach sklepienie jaskini jest niżej, więc kamera schodzi razem z nim.
+      if (cave && !first && cave.fromDoor(player) === Infinity) eye.y = Math.min(eye.y, roof - 0.45 - vaultDrop(cave, eye.x, eye.z, roof - cave.heightAt(player.x, player.z)));
+      meshes.uncover(cave && !first ? reach : 0);
       const near = cave && Math.abs(cave.heightAt(eye.x, eye.z) - cave.heightAt(player.x, player.z)) > 5 ? player : eye;
       if (first) { /* Oczy są już tam, gdzie głowa. */ }
       else if (dip > 0) {
