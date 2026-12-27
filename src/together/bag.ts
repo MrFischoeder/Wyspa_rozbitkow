@@ -1,7 +1,6 @@
 import { craft } from "../game/actions";
 import { isMastered, layoutOf } from "../game/bench";
 import { items, type ItemId } from "../game/data/items";
-import { kindsIn, level, lookOf, pileKey, pileName, piles } from "../ui/piles";
 import { buildings, recipes, type RecipeId } from "../game/data/recipes";
 import { atWindow, benchFor, ownedNow, planCraft } from "../game/crafting";
 import { knows } from "../game/milestones";
@@ -12,14 +11,12 @@ import { inPot } from "../game/kettle";
 import { toRoast } from "../game/cooking";
 import { createGrid, make, partChip, sketch } from "../ui/grid";
 import { createSearch, MOST_USES, search } from "../ui/search";
-import { madeBy, recipeName, useVerb } from "../ui/hud";
+import { madeBy, recipeName } from "../ui/hud";
 import { footprints, isTogether } from "./isle";
-import { stowed } from "../game/bins";
 import { createStation, isStation } from "../ui/station";
-import { splittable } from "../game/storage";
 import { conditionOf, wearsOut } from "../game/upkeep";
-import { inHand, sideOf, slings } from "../game/hands";
-import { drawPalms, freeSides, gripLabel } from "../ui/palms";
+import { inHand } from "../game/hands";
+import { createPack } from "../ui/pack";
 import { drawWardrobe } from "../ui/wardrobe";
 import { airText } from "../game/air";
 import type { Wish } from "./protocol";
@@ -42,22 +39,34 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
     return one;
   };
   const row = (icon: string, title: string, inside: Node[], side: Node[]) => make("div", "row", make("span", "icon", icon), make("div", "about", make("h4", "", title), ...inside), make("div", "side", ...side));
+  /** Przycisk, który czeka na drugie dotknięcie. */
+  let asked: string | null = null;
+  const redraw = () => { drawn = ""; draw(); };
+  const careful = (key: string, label: string, question: string, run: () => void) => {
+    const sure = asked === key, one = button(key, sure ? question : label, () => { asked = sure ? null : key; if (sure) run(); redraw(); }, true);
+    one.classList.toggle("sure", sure);
+    return one;
+  };
+  const which = ({ apart, index }: { apart?: number | undefined; index?: number } = {}) => ({ ...(apart !== undefined && { apart }), ...(index !== undefined && { index }) });
+  /** To samo okno plecaka co w zwykłej grze. Tutaj każdy przycisk wysyła życzenie. */
+  const pack = createPack({
+    button: (key, label, run) => button(key, label, () => { asked = null; run(); }), careful, redraw,
+    row: (icon, title, text, needs, side, note) => row(icon, title, [...(text ? [make("p", "", text)] : []), ...(needs.length ? [make("div", "needs", ...needs)] : []), ...(note ? [make("p", "note", note)] : [])], side),
+    actions: {
+      eat: (item, apart) => ask({ t: "eat", item, ...which({ apart }) }), hold: (id, side = "right", apart, index) => ask({ t: "hold", item: id ?? inHand(state!, side)!, side, ...which(id ? { apart, ...(index !== undefined && { index }) } : {}) }),
+      sling: (index) => ask({ t: "sling", index }), unsling: () => ask({ t: "sling", index: -1 }),
+      drop: (item, amount, wet, one) => ask({ t: "drop", item, ...(amount !== undefined && { amount }), ...(wet && { wet }), ...which(one) }),
+      split: (item, amount, how) => ask({ t: "split", item, amount, ...(how?.each && { each: true }), ...which(how) }), join: (item, apart) => ask({ t: "unite", item, apart }),
+      stash: (item, bin, one) => ask({ t: "stash", item, bin, ...which(one) }), putOn: (index) => ask({ t: "wear", index }), hone: (index) => ask({ t: "hone", index }), mend: (index) => ask({ t: "mend", index }),
+    },
+  });
   const drawBag = (s: GameState) => {
-    if (!s.inventory.length) body.append(make("p", "lead", "Plecak jest pusty. Zbieraj patyki, kamienie i liście."));
-    body.append(make("div", "grip", make("h3", "", "✋ W rękach"), drawPalms(s, { button, picked: null, hold: (id, side) => ask({ t: "hold", item: id ?? inHand(s, side)!, side }), pick: () => {}, unsling: () => ask({ t: "sling", index: -1 }) })));
-    for (const pile of piles(stowed(s))) {
-      const { id, count, wet, inside } = pile, { icon, restores } = items[id], key = pileKey(pile), own = pile.apart !== undefined ? { apart: pile.apart } : {}, side = { ...(wet && { wet }), ...own }, worn = pile.slot && wearsOut(id) && items[id].stack === 1 ? ` · stan ${Math.max(1, Math.floor(conditionOf(pile.slot)))}/100` : "";
-      body.append(row(pile.slot?.make ? lookOf(id, pile.slot.make).icon : icon, `${pileName(pile)}${count > 1 ? ` ×${count}` : ""}${worn}`, wet ? [make("p", "", `W środku: ${level(pile)}.`)] : [], [
-        ...(restores ? [button(pile.apart === undefined ? `eat-${id}` : `eat-${key}`, useVerb(id), () => ask({ t: "eat", item: id, ...own }))] : []),
-        ...kindsIn(inside).map((kind) => button(`eat-${kind}`, useVerb(kind), () => ask({ t: "eat", item: kind }))),
-        // Z kilku noży w różnym stanie gracz wskazuje ten, który chce wziąć.
-        ...(count > 1 && items[id].stack === 1 && wearsOut(id) ? s.inventory.flatMap((slot, index) => (slot.id !== id || slot.apart !== undefined || slot.held || slot.back ? [] : [button(`hold-${key}-${index}`, `${gripLabel(sideOf(id))} · stan ${Math.max(1, Math.floor(conditionOf(slot)))}`, () => ask({ t: "hold", item: id, side: sideOf(id), index }))])) : freeSides(s, id).map((hand) => button(hand === sideOf(id) ? `hold-${key}` : `hold-left-${key}`, gripLabel(hand), () => ask({ t: "hold", item: id, side: hand, ...own })))),
-        ...(slings(id) ? [button(`sling-${key}`, "🎒 Na plecy", () => ask({ t: "sling", index: s.inventory.findIndex((one) => one.id === id && one.apart === pile.apart && !one.back) }))] : []),
-        ...(count > 1 ? [button(`drop-one-${key}`, "Połóż 1", () => ask({ t: "drop", item: id, amount: 1, ...side }), true)] : []),
-        ...(pile.slot?.make ? [] : own.apart !== undefined ? [button(`unite-${key}`, "Na wspólny stos", () => ask({ t: "unite", item: id, apart: own.apart! }), true)] : count > 1 && splittable(id) ? [button(`split-${key}`, "Wydziel 1", () => ask({ t: "split", item: id }), true)] : []),
-        button(`drop-${key}`, count > 1 ? "Połóż wszystko" : "Połóż", () => ask({ t: "drop", item: id, amount: count, ...side }), true),
-      ]));
-    }
+    const grip = make("div", "grip", make("h3", "", "✋ W rękach"));
+    if (s.carrying) grip.append(row(items[s.carrying].icon, items[s.carrying].name, [make("p", "", "Obie ręce są zajęte.")], [button("set-down", "Połóż", () => { ask({ t: "setDown", turn: facing() }); close(); })]));
+    else grip.append(pack.hands(s));
+    body.append(grip, ...pack.shelves(s, s.carrying !== null));
+    const card = pack.card(s);
+    if (card) body.append(card);
     body.append(make("p", "lead", "Położoną rzecz może podnieść druga osoba."));
   };
   const drawClothes = (s: GameState) => body.append(...drawWardrobe(s, {
@@ -66,7 +75,7 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
     putOn: (index) => ask({ t: "wear", index }), takeOff: (slot) => ask({ t: "unwear", slot }), hold: (id) => ask({ t: "hold", item: id ?? s.offhand!, side: "left" }),
     packs: { own: [], near: [] }, redraw: () => { drawn = ""; draw(); },
   }));
-  const show = (next: typeof tab) => { tab = next; drawn = ""; body.scrollTop = 0; draw(); };
+  const show = (next: typeof tab) => { tab = next; drawn = ""; asked = null; pack.clear(); body.scrollTop = 0; draw(); };
   const send = (id: RecipeId, set?: number, stay = false) => { ask({ t: "craft", recipe: id, turn: facing(), ...(set !== undefined && { set }) }); if (!stay) close(); };
   /** Najbliższe stanowisko z własnym oknem. */
   const station = createStation({
@@ -121,7 +130,7 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
   const draw = () => {
     if (panel.hidden || !state) return;
     // Stan przychodzi co sekundę, a przerysowanie zabrałoby przycisk spod palca.
-    const now = JSON.stringify([tab, tab === "isle" && isleTab().map((one) => one.textContent), state.inventory, state.hand, state.offhand, state.buildings.map((one) => [one.id, one.cold, Math.round((one.fuel ?? 0) / 30), one.pot && [one.pot.inside, one.pot.dish, !one.pot.left]]), state.milestones.length, state.mastered.length, state.position && state.buildings.map((one) => Math.hypot(one.x - state!.position!.x, one.z - state!.position!.z) < 5)]);
+    const now = JSON.stringify([tab, tab === "isle" && isleTab().map((one) => one.textContent), state.inventory, state.carrying, state.hand, state.offhand, state.buildings.map((one) => [one.id, one.cold, Math.round((one.fuel ?? 0) / 30), one.pot && [one.pot.inside, one.pot.dish, !one.pot.left]]), state.milestones.length, state.mastered.length, state.position && state.buildings.map((one) => Math.hypot(one.x - state!.position!.x, one.z - state!.position!.z) < 5)]);
     if (tab === "station" && drawn && station.tick(state)) return;
     if (now === drawn) return;
     drawn = now;
@@ -137,5 +146,5 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
   for (const id of ["bag", "craft", "isle"] as const) tabs[id].addEventListener("click", () => show(id));
   find("panel-close").addEventListener("click", close);
   panel.addEventListener("click", (e) => { if (e.target === panel) close(); });
-  return { atWork() { station.open(); tab = "station"; this.open(); }, open() { if (tab === "station" && state && stationNear(state) < 0) tab = "bag"; panel.hidden = false; drawn = ""; draw(); }, close, isOpen: () => !panel.hidden, update(next) { state = next; draw(); } };
+  return { atWork() { station.open(); tab = "station"; this.open(); }, open() { if (tab === "station" && state && stationNear(state) < 0) tab = "bag"; pack.clear(); asked = null; panel.hidden = false; drawn = ""; draw(); }, close, isOpen: () => !panel.hidden, update(next) { state = next; draw(); } };
 }

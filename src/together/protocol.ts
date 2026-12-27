@@ -5,7 +5,7 @@ import { recipes, type RecipeId } from "../game/data/recipes";
 import { isLog, type Log } from "../game/hearth";
 import type { Wet } from "../game/effects";
 import type { PotJob } from "../game/kettle";
-import type { GameState } from "../game/state";
+import type { Bin, GameState } from "../game/state";
 import type { GameEvent } from "../game/turn";
 import type { Job } from "../models/moves";
 
@@ -55,9 +55,15 @@ export type Wish =
   /** Zakłada rzecz o tym numerze w ekwipunku albo zdejmuje ją z podanego miejsca. */
   | { t: "wear"; index: number }
   | { t: "unwear"; slot: ArmourSlot }
-  | { t: "split"; item: ItemId; /** Cały stos na pojedyncze sztuki. */ each?: boolean }
+  | { t: "split"; item: ItemId; amount: number; /** Cały stos na pojedyncze sztuki. */ each?: boolean; index?: number }
+  /** Kieszeń kurtki albo worek w ręce, a null z powrotem do plecaka. */
+  | { t: "stash"; item: ItemId; bin: Bin | null; apart?: number; index?: number }
+  | { t: "hone"; index: number }
+  | { t: "mend"; index: number }
+  /** Odkłada niesiony pień albo tuszę. */
+  | { t: "setDown"; turn: number }
   | { t: "unite"; item: ItemId; apart: number }
-  | { t: "drop"; item: ItemId; amount: number; /** Naczynia razem z wodą. */ wet?: Wet; apart?: number }
+  | { t: "drop"; item: ItemId; /** Bez liczby wszystko. */ amount?: number; /** Naczynia razem z wodą. */ wet?: Wet; apart?: number; index?: number }
   | { t: "pick"; index: number }
   /** Rozbija trzymaną muszlę o skałę. */
   | { t: "crack" }
@@ -107,11 +113,13 @@ export function readWish(text: string): ToServer | null {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return null; }
   if (typeof raw !== "object" || raw === null) return null;
-  const { t, x, z, id, index, slot, recipe, turn, log, item, set, amount, code, look, key, age, save, side, wet, apart, each, count, job } = raw as Record<string, unknown>;
+  const { t, x, z, id, index, slot, recipe, turn, log, item, set, amount, code, look, key, age, save, side, wet, apart, each, count, job, bin } = raw as Record<string, unknown>;
   if (apart !== undefined && !isIndex(apart)) return null;
   const own = apart !== undefined ? { apart } : {};
   switch (t) {
-    case "split": return isKeyOf(items, item) ? { t, item, ...(each === true && { each }) } : null;
+    case "split": return isKeyOf(items, item) && isIndex(amount) && amount > 0 && amount < 1000 ? { t, item, amount, ...(each === true && { each }), ...(isIndex(index) && { index }) } : null;
+    case "stash": return isKeyOf(items, item) && (bin === null || bin === "body" || bin === "hand") ? { t, item, bin, ...own, ...(isIndex(index) && { index }) } : null;
+    case "setDown": return isNumber(turn, 100) ? { t, turn } : null;
     case "unite": return isKeyOf(items, item) && isIndex(apart) ? { t, item, apart } : null;
     case "join": return isLook(look) && (code === null || (typeof code === "string" && code.length <= 12)) && (key === null || (typeof key === "string" && key.length <= 64)) && (age === undefined || isNumber(age, 1e9)) && (save === undefined || (typeof save === "string" && save.length <= ROOM.save)) ? { t, code, look, key, ...(age !== undefined && { age }), ...(save !== undefined && { save }) } : null;
     case "at": return isNumber(x, 1e5) && isNumber(z, 1e5) ? { t, x, z } : null;
@@ -119,10 +127,10 @@ export function readWish(text: string): ToServer | null {
     case "craft": return isKeyOf(recipes, recipe) && isNumber(turn, 100) && (set === undefined || (isIndex(set) && set <= (recipes[recipe].or?.length ?? 0))) ? { t, recipe, turn, ...(set !== undefined && { set }), ...(isNumber(x, 1e5) && isNumber(z, 1e5) && { x, z }) } : null;
     case "place": return isIndex(index) && isNumber(x, 1e5) && isNumber(z, 1e5) && isNumber(turn, 100) ? { t, index, x, z, turn } : null;
     case "unwear": return isKeyOf(slots, slot) ? { t, slot } : null;
-    case "light": case "fold": case "pick": case "wear": return isIndex(index) ? { t, index } : null;
+    case "light": case "fold": case "pick": case "wear": case "hone": case "mend": return isIndex(index) ? { t, index } : null;
     case "feed": return isIndex(index) && isKeyOf(items, log) && isLog(log) && isIndex(count) && count > 0 && count < 100 ? { t, index, log, count } : null;
     case "pot": { const task = readPot(job); return isIndex(index) && task ? { t, index, job: task } : null; }
-    case "drop": return isKeyOf(items, item) && isIndex(amount) && amount > 0 && amount < 1000 ? { t, item, amount, ...((wet === true || wet === "dirty") && { wet }), ...own } : null;
+    case "drop": return isKeyOf(items, item) && (amount === undefined || (isIndex(amount) && amount > 0 && amount < 1000)) ? { t, item, ...(amount !== undefined && { amount }), ...(isIndex(index) && { index }), ...((wet === true || wet === "dirty") && { wet }), ...own } : null;
     case "eat": return isKeyOf(items, item) ? { t, item, ...own } : null;
     case "roast": return isKeyOf(items, item) ? { t, item } : null;
     case "sling": return index === null || index === -1 || isIndex(index) ? { t, index } : null;

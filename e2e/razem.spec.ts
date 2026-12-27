@@ -62,7 +62,14 @@ test("dwie osoby spotykają się na jednej wyspie, widzą się i dzielą rzeczam
   await page.screenshot({ path: `test-results/razem-${info.project.name}.png` });
   // Kokosy położone przez jedną osobę leżą także u drugiej.
   await other.locator("#bag-open").click();
-  await other.locator('[data-key="drop-coconut"]').click();
+  // Plecak to kafelki, a przyciski widać dopiero po dotknięciu rzeczy.
+  await expect(other.locator("#panel .picked")).toHaveCount(0);
+  await other.screenshot({ path: `test-results/razem-kafelki-${info.project.name}.png` });
+  await other.locator('[data-key="pick-coconut"]').click();
+  await other.screenshot({ path: `test-results/razem-wybrana-${info.project.name}.png` });
+  await other.locator('[data-key^="drop-coconut"]').click();
+  await other.locator('[data-key="toss-all"]').click();
+  await other.locator('[data-key="toss-go"]').click();
   await expect(other.locator("body")).not.toHaveAttribute("data-bag", /coconut/);
   await other.screenshot({ path: `test-results/razem-plecak-${info.project.name}.png` });
   const [triangles, calls] = (await page.locator("body").getAttribute("data-cost"))!.split(",").map(Number);

@@ -1,3 +1,4 @@
+import type { ItemId } from "../src/game/data/items";
 import { CRATE, cratesAshore, washAway } from "../src/game/crates";
 import { describe, expect, it } from "vitest";
 import { idInZone, zoneOf } from "../src/world/fieldItems";
@@ -225,6 +226,55 @@ describe("wspólna wyspa", () => {
     expect(have(0)).toBe(0);
     room.wish(1, { t: "pick", index: 0 });
     expect(have(1)).toBe(4);
+  });
+
+  it("tej samej rzeczy nigdy nie dostają dwie osoby: podniesionej, zebranej ani wyrzuconej dwa razy", () => {
+    const { room, isle } = island();
+    goTo(room, 1, where(room, 0), 0.8);
+    const have = (id: number, item: ItemId) => room.view(id).inventory.filter((one) => one.id === item).reduce((sum, one) => sum + one.quantity, 0), both = (item: ItemId) => have(0, item) + have(1, item);
+    const { x, z } = where(room, 0), y = isle.walker.footing({ x, z }), lying = room.view(0).dropped;
+    lying.length = 0;
+    lying.push({ itemId: "rope", quantity: 1, site: null, x, y, z });
+    // Oboje dotykają w tej samej chwili, każdy po kilka razy.
+    for (let i = 0; i < 3; i++) for (const id of [1, 0]) room.wish(id, { t: "pick", index: 0 });
+    expect([have(0, "rope"), have(1, "rope"), room.view(0).dropped.length]).toEqual([0, 1, 0]);
+    // Jedno dotknięcie wysłane dwa razy nie wyrzuca rzeczy, której już nie ma.
+    for (let i = 0; i < 2; i++) room.wish(1, { t: "drop", item: "rope", amount: 1 });
+    expect([both("rope"), room.view(0).dropped.length]).toEqual([0, 1]);
+    // Oboje zbierają ten sam patyk: praca trwa u obojga, a patyk dostaje jeden.
+    room.view(0).dropped.length = 0;
+    isle.settleAround({ x, z }, room.view(0));
+    const stick = [...isle.settled.values()].flatMap(({ fixed, loose }) => [...fixed, ...loose]).filter((one) => one.kind === "driftwood").sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]!;
+    for (const id of [0, 1]) goTo(room, id, stick, 1);
+    const before = both("stick");
+    for (const id of [0, 1]) room.wish(id, { t: "gather", id: stick.id });
+    run(room, 12);
+    expect(both("stick") - before).toBeGreaterThan(0);
+    expect(Math.min(have(0, "stick"), have(1, "stick"))).toBe(0);
+    expect(room.view(0).gathered[zoneOf(stick.id)]!.filter((id) => id === idInZone(stick.id))).toHaveLength(1);
+  });
+
+  it("okno plecaka działa jak w zwykłej grze: wydzielanie, ostrzenie, naprawa i odkładanie pnia", () => {
+    const { room, heard } = island(), of = (id: ItemId) => room.view(0).inventory.filter((one) => one.id === id);
+    room.view(0).inventory.push({ id: "coconut", quantity: 5 }, { id: "stone", quantity: 2 }, { id: "knife", quantity: 1, wear: 80 });
+    room.wish(0, { t: "split", item: "coconut", amount: 3 });
+    expect(of("coconut").map((one) => [one.quantity, one.apart !== undefined])).toEqual([[2, false], [3, true]]);
+    room.wish(0, { t: "drop", item: "coconut", apart: of("coconut")[1]!.apart! });
+    expect(of("coconut").map((one) => one.quantity)).toEqual([2]);
+    room.wish(0, { t: "hone", index: room.view(0).inventory.findIndex((one) => one.id === "knife") });
+    run(room, 20);
+    expect(of("knife")[0]!.wear).toBeLessThan(80);
+    room.wish(0, { t: "mend", index: room.view(0).inventory.findIndex((one) => one.id === "knife") });
+    expect(rejections(heard[0]!)).toHaveLength(1);
+    const { x, z } = where(room, 0), lying = room.view(0).dropped;
+    lying.length = 0;
+    lying.push({ itemId: "trunk", quantity: 1, site: null, x, y: createIsle(7).walker.footing({ x, z }), z });
+    room.wish(0, { t: "pick", index: 0 });
+    expect([room.view(0).carrying, room.view(0).dropped.length]).toEqual(["trunk", 0]);
+    room.wish(0, { t: "setDown", turn: 1 });
+    expect([room.view(0).carrying, room.view(0).dropped.map((one) => one.itemId)]).toEqual([null, ["trunk"]]);
+    expect(readWish(JSON.stringify({ t: "stash", item: "coconut", bin: "sock" }))).toBeNull();
+    expect(readWish(JSON.stringify({ t: "split", item: "coconut", amount: -2 }))).toBeNull();
   });
 
   it("telefon dostaje tylko to, co się zmieniło, i nigdy cudzego plecaka", () => {

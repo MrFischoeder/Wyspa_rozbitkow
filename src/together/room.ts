@@ -20,7 +20,10 @@ import { roast, roastProblem, lightStove, rawOf, roastFire, roastLook, roastOf, 
 import { planCraft } from "../game/crafting";
 import { createRng } from "../game/rng";
 import { SAVE_VERSION } from "../game/save";
-import { laidNear, pickUp } from "../game/shooting";
+import { laidNear, pickUp, putDown } from "../game/shooting";
+import { stash } from "../game/bins";
+import { UPKEEP } from "../game/data/upkeep";
+import { hone, mend } from "../game/upkeep";
 import { newGame, type GameState, type Position } from "../game/state";
 import { jobSeconds, type GameEvent, type TurnResult } from "../game/turn";
 import type { Job } from "../models/moves";
@@ -226,9 +229,16 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       case "sling": { const slung = slungOf(now()); return wish.index === -1 ? slung ? instant(one, hold(now(), slung.id, undefined, undefined, true)) : undefined : instant(one, sling(now(), wish.index)); }
       case "drop": {
         const { x, z } = here();
-        return instant(one, drop(now(), wish.item, { x, y: isle.walker.footing(here()), z }, wish.amount, wish.wet, { apart: wish.apart }));
+        return instant(one, drop(now(), wish.item, { x, y: isle.walker.footing(here()), z }, wish.amount, wish.wet, { ...(wish.apart !== undefined && { apart: wish.apart }), ...(wish.index !== undefined && { index: wish.index }) }));
       }
-      case "split": return instant(one, splitPile(now(), wish.item, 1, { each: wish.each === true }));
+      case "split": return instant(one, splitPile(now(), wish.item, wish.amount, { each: wish.each === true, ...(wish.index !== undefined && { index: wish.index }) }));
+      case "stash": return instant(one, stash(now(), wish.item, wish.bin, { ...(wish.apart !== undefined && { apart: wish.apart }), ...(wish.index !== undefined && { index: wish.index }) }));
+      case "hone": return begin(one, said("Ostrzysz kamieniem…"), UPKEEP.honeWork, null, here(), () => hone(now(), wish.index));
+      case "mend": return begin(one, said("Naprawiasz…"), UPKEEP.mendWork, null, here(), () => mend(now(), wish.index));
+      case "setDown": {
+        const { x, z } = here(), at = { x: x + Math.sin(wish.turn) * 0.9, z: z + Math.cos(wish.turn) * 0.9 }, spot = isle.walker.stopsShot(at.x, isle.walker.footing(at) + 0.3, at.z) ? { x, z } : at;
+        return instant(one, putDown(now(), { ...spot, y: isle.walker.footing(spot), turn: wish.turn + Math.PI / 2 }));
+      }
       case "unite": return instant(one, joinPile(now(), wish.item, wish.apart));
       case "scoop": {
         // Serwer nie wie, dokąd patrzy gracz, więc szuka wody dookoła niego.
