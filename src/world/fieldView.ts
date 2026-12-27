@@ -211,7 +211,7 @@ export interface FieldView {
   toWorld(x: number, y: number): Point;
   setTarget(item: FieldItem | null): void;
   /** Dno morza: co z niego zniknęło. */
-  sea: Pick<SeaFloorView, "remove" | "setGone">;
+  sea: Pick<SeaFloorView, "remove" | "setGone" | "setClock">;
   /** Postać schodzi pod wodę albo z niej wraca. Świat zostaje ten sam, zmienia się tylko ruch, światło i kamera. */
   setDive(diver: { solid(x: number, y: number, z: number): boolean } | null): void;
   /** Postać pracuje zwrócona do miejsca: rąbie albo robi coś rękami. Null kończy pracę. */

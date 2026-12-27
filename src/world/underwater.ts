@@ -31,9 +31,11 @@ const TOP = -0.55;
 const BODY = 0.42;
 /** Środek ciała nad podłogą, gdy ktoś stoi, i jak głęboko może być, żeby głowa wystawała nad wodę. */
 const STAND = 0.95, BREATH = 0.45;
-const SWIM_SPEED = 3.2;
+export const SWIM_SPEED = 3.2;
 const CLIMB_SPEED = SWIM_SPEED;
 const GRASP = 2.6;
+/** Zasięg ręki nurka. */
+export const REACHES = GRASP;
 /** Z tak bliska parzy meduza i gryzie rekin. */
 const STING: Partial<Record<HazardKind, number>> = { jellyfish: 1.15, shark: 1.9, barracuda: 1.3, moray: 1.5 };
 

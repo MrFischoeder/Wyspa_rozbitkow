@@ -49,6 +49,8 @@ export interface SeaFloorView {
   remove(id: number): void;
   /** Czego nie ma: numery rzeczy zabranych z danego miejsca. Woła się na początku i gdy coś odrośnie. */
   setGone(gone: (spot: number) => readonly number[]): void;
+  /** O ile sekund zegar zwierząt różni się od zegara obrazu. Na wspólnej wyspie podaje go serwer. */
+  setClock(shift: number): void;
 }
 
 interface Batch { items: { item: FieldItem; matrix: Matrix4; tint: Color }[]; mesh: InstancedMesh; range: number }
@@ -295,9 +297,11 @@ export function createSeaFloorView(land: Pick<Land, "heightAt" | "shoreAt">, sea
     fish.count = schools.length * SCHOOL;
     fish.instanceMatrix.needsUpdate = true;
   };
+  let shift = 0;
   const forget = () => { removed.clear(); for (const { spot } of near) for (const id of goneAt(spot)) removed.add(seabedId(spot, id)); };
   return {
     object,
+    setClock(next) { shift = next; },
     setGone(gone) { goneAt = gone; forget(); settle(); },
     remove(id) { removed.add(id); drawn = { x: Infinity, z: 0 }; },
     update(player, time, still, { below, diver, sky, afloat, eye, forward, half }) {
@@ -316,7 +320,7 @@ export function createSeaFloorView(land: Pick<Land, "heightAt" | "shoreAt">, sea
       const now = aimOf(forward, half);
       if (below !== sunk || turned(now) || Math.hypot(player.x - drawn.x, player.z - drawn.z) > 3) { sunk = below; aim = now; fill(player, dense, below, eye); }
       build(player);
-      stir(player, time, still);
+      stir(player, time + shift, still);
       breathe(time, dt, diver);
       surface.visible = rays.visible = below;
       if (below) fromBelow(player, time, still, sky);

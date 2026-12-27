@@ -4,10 +4,12 @@ import type { ItemId } from "../src/game/data/items";
 import { CRATE, cratesAshore, washAway } from "../src/game/crates";
 import { describe, expect, it } from "vitest";
 import { idInZone, zoneOf } from "../src/world/fieldItems";
+import { gatherNodes } from "../src/game/data/nodes";
 import { isNode, SWIM_PACE, WALK_SPEED } from "../src/world/walker";
 import type { BoxRef, ToPhone, Wish } from "../src/together/protocol";
 import { readWish, tidyCode } from "../src/together/protocol";
 import { createIsle } from "../src/together/isle";
+import { createDepths } from "../src/together/depths";
 import { createRoom, type Room } from "../src/together/room";
 import { isMurky, placeIslands, zones, zoneCenter } from "../src/game/data/zones";
 import { afterEach } from "vitest";
@@ -745,15 +747,15 @@ describe("strzelanie na wspólnej wyspie", () => {
   });
 });
 
+/** Płynie prosto w morze, aż brzeg zostanie `far` metrów za plecami. */
+const swimOut = (room: Room, isle: ReturnType<typeof createIsle>, id: number, far: number) => {
+  for (let i = 0; i < 1500 && isle.land.shoreAt(where(room, id).x, where(room, id).z) > -far; i++) {
+    const at = where(room, id), shore = (x: number, z: number) => isle.land.shoreAt(x, z), dx = shore(at.x - 2, at.z) - shore(at.x + 2, at.z), dz = shore(at.x, at.z - 2) - shore(at.x, at.z + 2), long = Math.hypot(dx, dz) || 1;
+    room.move(id, at.x + (dx / long) * 0.3, at.z + (dz / long) * 0.3);
+    room.tick(0.1);
+  }
+};
 describe("pływanie na wspólnej wyspie", () => {
-  /** Płynie prosto w morze, aż brzeg zostanie `far` metrów za plecami. */
-  const swimOut = (room: Room, isle: ReturnType<typeof createIsle>, id: number, far: number) => {
-    for (let i = 0; i < 1500 && isle.land.shoreAt(where(room, id).x, where(room, id).z) > -far; i++) {
-      const at = where(room, id), shore = (x: number, z: number) => isle.land.shoreAt(x, z), dx = shore(at.x - 2, at.z) - shore(at.x + 2, at.z), dz = shore(at.x, at.z - 2) - shore(at.x, at.z + 2), long = Math.hypot(dx, dz) || 1;
-      room.move(id, at.x + (dx / long) * 0.3, at.z + (dz / long) * 0.3);
-      room.tick(0.1);
-    }
-  };
   it("z plaży można wypłynąć i wrócić, a druga osoba to widzi", () => {
     const { room, heard, isle } = island();
     swimOut(room, isle, 0, 25);
@@ -763,10 +765,11 @@ describe("pływanie na wspólnej wyspie", () => {
     expect(room.view(1).swimming).toBe(false);
     expect(room.view(0).stamina).toBeLessThan(room.view(1).stamina);
     expect(heard[1]!.filter((m) => m.t === "mates").at(-1)).toMatchObject({ list: [{ id: 0, swims: true }] });
-    // Na głębokiej wodzie niczego się nie wyrzuca ani nie kładzie spać.
+    // Na głębokiej wodzie nikt się nie kładzie spać, a rzecz wyrzucona z plecaka opada na dno.
     room.wish(0, { t: "drop", item: "compass" });
     room.wish(0, { t: "sleep", nap: false });
-    expect(rejections(heard[0]!)).toEqual(["swimming", "swimming"]);
+    expect(rejections(heard[0]!)).toEqual(["swimming"]);
+    expect(room.view(1).dropped.find(({ itemId }) => itemId === "compass")!.y).toBeLessThan(-2);
     const home = isle.land.landing(out);
     goTo(room, 0, home, 1);
     expect(room.view(0).swimming).toBe(false);
@@ -804,5 +807,98 @@ describe("pływanie na wspólnej wyspie", () => {
     expect(isle.land.heightAt(bundle.x, bundle.z)).toBeGreaterThan(0);
     expect(Math.hypot(bundle.x - at.x, bundle.z - at.z)).toBeLessThan(60);
     expect(room.view(0).swimming).toBe(false);
+  });
+});
+
+describe("nurkowanie na wspólnej wyspie", () => {
+  /** Dno widziane z zewnątrz, takie samo jak na serwerze. */
+  const bottom = (room: Room, isle: ReturnType<typeof createIsle>) => createDepths(isle, 7, () => room.view(0).gathered);
+  /** Zanurza gracza tam, gdzie pływa. */
+  const duckHere = (room: Room, id: number) => { const at = where(room, id); room.move(id, at.x, at.z, -0.9); room.tick(0.1); };
+  it("z powierzchni nurkuje się w dół, druga osoba to widzi, a powietrze ubywa", () => {
+    const { room, heard, isle } = island();
+    swimOut(room, isle, 0, 40);
+    duckHere(room, 0);
+    expect(room.view(0).dive).toMatchObject({ y: -0.9 });
+    const from = where(room, 0);
+    for (let i = 0; i < 20; i++) { room.move(0, from.x, from.z, Math.max(-4, -0.9 - i * 0.25)); room.tick(0.1); }
+    expect(room.view(0).dive!.y).toBeLessThan(-3);
+    expect(heard[1]!.filter((m) => m.t === "mates").at(-1)).toMatchObject({ list: [{ id: 0, y: room.view(0).dive!.y }] });
+    run(room, 5);
+    expect(room.view(0).dive!.breath).toBeLessThan(37);
+    expect(room.view(1).dive).toBeNull();
+    // Z głębi nie wyskakuje się od razu na powierzchnię.
+    room.move(0, from.x, from.z);
+    expect(room.view(0).dive).not.toBeNull();
+    for (let i = 0; i < 20; i++) { room.move(0, from.x, from.z, Math.min(-0.6, room.view(0).dive!.y + 0.3)); room.tick(0.1); }
+    room.move(0, from.x, from.z);
+    expect(room.view(0)).toMatchObject({ dive: null, swimming: true });
+  });
+  it("przez dno, ściany i zbyt szybko nikt nie przepłynie", () => {
+    const { room, heard, isle } = island();
+    swimOut(room, isle, 0, 40);
+    duckHere(room, 0);
+    const from = where(room, 0);
+    room.move(0, from.x, from.z, -60);
+    expect(room.view(0).dive!.y).toBeGreaterThan(-2);
+    expect(heard[0]!.at(-1)).toMatchObject({ t: "pull", y: -0.9 });
+    for (let i = 0; i < 120; i++) { room.move(0, from.x, from.z, room.view(0).dive!.y - 0.3); room.tick(0.1); }
+    expect(room.view(0).dive!.y).toBeGreaterThan(bottom(room, isle).seabed().heightAt(from.x, from.z));
+  });
+  it("rzecz z dna bierze tylko jedna osoba, a drugiej znika", () => {
+    const { room, heard, isle } = island();
+    swimOut(room, isle, 0, 45);
+    swimOut(room, isle, 1, 45);
+    const depths = bottom(room, isle), prize = depths.seabed().pieceAt(0).items.filter(isNode).find(({ kind }) => gatherNodes[kind].work <= 12 && !gatherNodes[kind].needs)!;
+    expect(prize).toBeDefined();
+    // Z powierzchni nie da się sięgnąć dna.
+    room.wish(0, { t: "gather", id: prize.id });
+    expect(heard[0]!.some((m) => m.t === "work")).toBe(false);
+    for (const id of [0, 1]) {
+      const pack = room.pack();
+      pack.players[id]!.own = { ...pack.players[id]!.own, position: { x: prize.x + id * 0.4, z: prize.z }, swimming: true, stamina: 100, dive: { wreck: depths.seabed().spotAt(prize), y: prize.y + 0.9, breath: 40 } };
+      room.load(pack);
+    }
+    room.wish(0, { t: "gather", id: prize.id });
+    room.wish(1, { t: "gather", id: prize.id });
+    run(room, 8);
+    const took = (id: number) => heard[id]!.some((m) => m.t === "events" && m.list.some((e) => e.type === "itemFound"));
+    expect([took(0), took(1)].filter(Boolean)).toHaveLength(1);
+    expect(depths.find(prize.id, { x: prize.x, y: prize.y, z: prize.z })).toBeNull();
+    room.wish(1, { t: "gather", id: prize.id });
+    expect(heard[1]!.at(-1)).toMatchObject({ t: "gone" });
+  });
+  it("meduza parzy nurka, który jej dotknie, a harpun ją usuwa u obu osób", () => {
+    const { room, heard, isle } = island();
+    swimOut(room, isle, 0, 60);
+    const depths = bottom(room, isle), at = where(room, 0), pack = room.pack();
+    const jelly = depths.at(3, at).prey(pack.age + 1).sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))[0]!;
+    expect(jelly).toBeDefined();
+    pack.players[0]!.own = { ...pack.players[0]!.own, position: { x: jelly.x, z: jelly.z }, swimming: true, stamina: 100, dive: { wreck: depths.seabed().spotAt(jelly), y: jelly.y, breath: 40 } };
+    room.load(pack);
+    heard[0]!.length = 0;
+    // Tuż po wejściu na wyspę nic jeszcze nikogo nie rani.
+    run(room, 1);
+    expect(heard[0]!.some((m) => m.t === "events" && m.list.some((e) => e.type === "damaged"))).toBe(false);
+    for (let i = 0; i < 80; i++) {
+      const now = depths.at(3, where(room, 0)).prey(room.age()).find(({ id }) => id === jelly.id);
+      if (now) room.move(0, now.x, now.z, now.y);
+      room.tick(0.1);
+    }
+    expect(heard[0]!.some((m) => m.t === "events" && m.list.some((e) => e.type === "damaged" && e.cause === jelly.kind))).toBe(true);
+    expect(depths.at(4, jelly).prey(room.age()).some(({ id }) => id === jelly.id)).toBe(false);
+  });
+  it("wyrzucona pod wodą rzecz leży na dnie i podnosi ją druga osoba", () => {
+    const { room, isle } = island();
+    swimOut(room, isle, 0, 40);
+    duckHere(room, 0);
+    const at = where(room, 0);
+    room.wish(0, { t: "drop", item: "compass", amount: 1 });
+    const { dropped } = room.view(1), index = dropped.findIndex(({ itemId }) => itemId === "compass"), lying = dropped[index]!, pack = room.pack();
+    expect(lying.y).toBeLessThan(-3);
+    pack.players[1]!.own = { ...pack.players[1]!.own, position: { x: at.x, z: at.z }, swimming: true, dive: { wreck: room.view(0).dive!.wreck, y: lying.y + 0.8, breath: 40 } };
+    room.load(pack);
+    room.wish(1, { t: "pick", index });
+    expect(room.view(1).inventory.filter(({ id }) => id === "compass").reduce((sum, { quantity }) => sum + quantity, 0)).toBe(2);
   });
 });

@@ -12,7 +12,7 @@ import type { Position } from "../game/state";
 import { BERTHS } from "../game/night";
 
 /** Drugi gracz: gdzie jest i co robi, według ostatniej wiadomości z serwera. */
-export interface MateLook { /** Płynie wpław. */ swims?: true; low?: true; aim?: number; blow?: { n: number; x: number; z: number }; id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; back?: ItemId; load?: ItemId; box?: StoreKind; peek?: { x: number; z: number }; worn?: WornIds; pack?: ItemId; lit: boolean; work?: { job: Job | null; x: number; z: number; roast?: ItemId; high?: boolean; fish?: { tool: FishingTool; phase: string } }; lies?: { kind: keyof typeof BERTHS | "ground"; x: number; z: number; turn: number }; away?: true }
+export interface MateLook { /** Płynie wpław. */ swims?: true; /** Nurkuje na tej wysokości, a z `dry` stoi w pokoju z powietrzem. */ y?: number; dry?: true; low?: true; aim?: number; blow?: { n: number; x: number; z: number }; id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; back?: ItemId; load?: ItemId; box?: StoreKind; peek?: { x: number; z: number }; worn?: WornIds; pack?: ItemId; lit: boolean; work?: { job: Job | null; x: number; z: number; roast?: ItemId; high?: boolean; fish?: { tool: FishingTool; phase: string } }; lies?: { kind: keyof typeof BERTHS | "ground"; x: number; z: number; turn: number }; away?: true }
 export interface MateView {
   object: Group;
   set(list: readonly MateLook[]): void;
@@ -70,8 +70,8 @@ export function createMateView(): MateView {
         // Wiadomości przychodzą kilka razy na sekundę, więc postać płynnie dogania ostatnie znane miejsce.
         const share = gap > 12 ? 1 : Math.min(1, dt * 8), moved = gap > 12 ? 0 : gap * share;
         one.at = { x: one.at.x + dx * share, z: one.at.z + dz * share };
-        const swims = want.swims === true && !want.away, ground = swims ? wave(one.at.x, one.at.z) - 0.12 : height(one.at);
-        one.y = Number.isNaN(one.y) || Math.abs(ground - one.y) > 3 ? ground : one.y + (ground - one.y) * Math.min(1, dt * 12);
+        const diving = want.y !== undefined && !want.away, floats = diving && want.dry !== true, swims = (want.swims === true && !diving || floats) && !want.away, before = one.y, ground = diving ? want.y! - (floats ? 0 : 0.95) : swims ? wave(one.at.x, one.at.z) - 0.12 : height(one.at);
+        one.y = Number.isNaN(one.y) || Math.abs(ground - one.y) > 3 ? ground : one.y + (ground - one.y) * Math.min(1, dt * (diving ? 8 : 12));
         const held = `${want.hand} ${want.offhand} ${want.lit} ${want.back} ${want.pack} ${JSON.stringify(want.worn)}`;
         if (held !== one.held) { one.held = held; body.hold(want.hand, want.offhand, want.lit); body.sling(want.back ?? null); body.dress(want.worn ?? {}); body.carry(want.pack ?? null); }
         body.lug(want.load ?? null, want.box ?? null);
@@ -85,7 +85,14 @@ export function createMateView(): MateView {
         group.position.set(one.at.x, one.y, one.at.z);
         if (one.wet && !swims) { one.tilt = group.rotation.x = 0; body.dryOff(); }
         one.wet = swims;
-        if (swims) {
+        if (floats) {
+          const lift = Number.isNaN(before) ? 0 : one.y - before, lying = moved > 0.002 ? Math.PI / 2 - Math.max(-0.9, Math.min(0.9, Math.atan2(lift, moved))) : lift < -0.002 ? 2.7 : 0.35, turned = group.rotation.y;
+          one.tilt += (lying - one.tilt) * Math.min(1, dt * 4);
+          group.rotation.order = "YXZ";
+          group.rotation.x = one.tilt;
+          group.position.set(one.at.x - Math.sin(turned) * Math.sin(one.tilt) * 0.95, one.y - Math.cos(one.tilt) * 0.95, one.at.z - Math.cos(turned) * Math.sin(one.tilt) * 0.95);
+          body.swim((one.stride += Math.max(dt * 1.6, Math.hypot(moved, lift) * 2.2)), moved > 0.002 || Math.abs(lift) > 0.002, { fins: want.worn?.feet === "fins" }, true);
+        } else if (swims) {
           // Tak samo jak własna postać: w ruchu leży na wodzie, a w miejscu wystaje z niej głowa.
           one.tilt += ((moved > 0.004 ? 1.3 : 0.25) - one.tilt) * Math.min(1, dt * 4);
           const turned = group.rotation.y, lean = Math.sin(one.tilt) * 0.95;
@@ -117,7 +124,7 @@ export function createMateView(): MateView {
           body.strike(Math.min(1, one.blow / BLOW));
         }
         body.settle(dt, still);
-        one.tag.position.set(one.at.x, one.y + (swims ? 0.9 : asleep ? 1.1 : 2.25), one.at.z);
+        one.tag.position.set(one.at.x, one.y + (swims || floats ? 0.9 : asleep ? 1.1 : 2.25), one.at.z);
       }
     },
   };
