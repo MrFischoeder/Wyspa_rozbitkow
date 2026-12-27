@@ -36,7 +36,7 @@ export const SEA_REACH = 50;
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 /** Kto ma własną głośność w menu: kroki, postać i jej praca, przyroda. */
 export type Bus = "steps" | "body" | "nature";
-const natural: ReadonlySet<SoundId> = new Set<SoundId>([...loops, "gull", "birdcall", "thunder", "boar", "snake", "jaguar", "predator"]);
+const natural: ReadonlySet<SoundId> = new Set<SoundId>([...loops, "gull", "birdcall", "thunder", "boar", "snake", "jaguar", "predator", "crocodile", "zombie"]);
 export const busOf = (id: SoundId): Bus => (id.startsWith("step") ? "steps" : natural.has(id) ? "nature" : "body");
 /** Co ile sekund odzywa się ptak: od, do. W dżungli częściej, ale i tak rzadko. */
 export const birdPause = (lush: boolean): readonly [number, number] => (lush ? [16, 42] : [35, 80]);
@@ -73,15 +73,18 @@ export function surfaceOf({ place, deck, above, deep, shore, biome }: { place: S
 /** Dźwięk jednego ruchu przy pracy. Praca samymi rękami szeleści. */
 const jobCues: Record<string, Cue> = {
   axe: { id: "axe" }, split: { id: "axe", rate: 0.92 }, hammer: { id: "hammer", gain: 0.8 }, pickaxe: { id: "pick" }, sledge: { id: "pick", rate: 0.85 }, crowbar: { id: "pick", rate: 1.2, gain: 0.5 },
-  shovel: { id: "stepSand", rate: 0.7 }, saw: { id: "stepWood", rate: 1.5, gain: 0.35 }, water: { id: "stepWater", gain: 0.7 },
+  shovel: { id: "shovel", gain: 0.8 }, saw: { id: "saw", gain: 0.6 }, anvil: { id: "anvil", gain: 0.6 }, water: { id: "stepWater", gain: 0.7 },
 };
 export const jobCue = (job: string | null): Cue => (job && jobCues[job]) || { id: "stepGrass", rate: 0.9, gain: 0.4 };
 
 const voices: Partial<Record<CreatureId, Cue>> = {
-  wildBoar: { id: "boar" }, viper: { id: "snake" }, jaguar: { id: "jaguar" }, crocodile: { id: "predator", rate: 0.75 }, monitor: { id: "snake", rate: 0.8 }, zombie: { id: "predator", rate: 0.6 }, mummy: { id: "predator", rate: 0.68 }, giantSpider: { id: "snake", rate: 1.25 },
+  wildBoar: { id: "boar" }, viper: { id: "snake" }, jaguar: { id: "jaguar" }, crocodile: { id: "crocodile" }, monitor: { id: "snake", rate: 0.8 }, zombie: { id: "zombie" }, mummy: { id: "zombie", rate: 0.82 }, giantSpider: { id: "snake", rate: 1.25 },
 };
 /** Głos stworzenia, które zauważyło gracza. */
 export const voiceOf = (kind: CreatureId): Cue | null => voices[kind] ?? null;
+
+/** Skrzydło drzwi albo bramy: otwiera się lekko, a zamyka mocnym stukiem. */
+export const doorCue = (kind: "house" | "gate", opens: boolean): Cue => ({ id: "door", gain: opens ? 0.35 : 0.7, rate: (kind === "gate" ? 0.8 : 1) * (opens ? 1.15 : 1) });
 
 /** Co słychać przy zdarzeniu. `armed`: gracz ma broń w ręce, `shielded`: tarczę. */
 export function cueOf(event: GameEvent, { armed, shielded }: { armed: boolean; shielded: boolean }): Cue | null {

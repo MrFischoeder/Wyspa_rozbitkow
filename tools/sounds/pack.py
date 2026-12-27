@@ -1,6 +1,6 @@
 """Składa wybrane dźwięki w małe pliki dla gry. Uruchom: python3 tools/sounds/pack.py <folder z próbkami>. Wymaga numpy i ffmpeg.
 
-Folder ma podfoldery `runda1`-`runda4` i `runda6` z wynikami `make.py`, `mix.py`, `runda3.py`, `runda4.py` i `runda6.py` oraz `suno` z plikami WAV pobranymi z Suno (numery są w `ZRODLA.md`). Powstają `src/assets/sounds/*.mp3` i opis `src/audio/pack.json`.
+Folder ma podfoldery `runda1`-`runda6` z wynikami `make.py`, `mix.py`, `runda3.py`-`runda6.py` oraz `suno` z plikami WAV pobranymi z Suno (numery są w `ZRODLA.md`). Powstają `src/assets/sounds/*.mp3` i opis `src/audio/pack.json`.
 Każdy kawałek (`at`, `len` w sekundach, trzecia liczba to ściszanie końca) ma przed sobą chwilę ciszy, bo przeglądarki różnie liczą początek pliku MP3.
 Pętla ma na obu końcach zapas z drugiego końca, więc gra bez szwu od `at` do `at + len`."""
 import json, subprocess, sys, wave
@@ -25,8 +25,11 @@ sounds = {
     "punch": ("runda2/piesc-a", [(.02, .6), (.66, .6), (1.31, .6)], 1, 5), "bow": ("runda3/luk-a", [(.4, .7)], 1, 5),
     "splash": ("runda3/plusk-c", [(0, 2.5)], 1, 5), "chest": ("runda2/skrzynia-a", [(0, 1.5)], 1, 5), "treefall": ("runda3/drzewo-c", [(0, 4.5)], 1, 5), "rock": ("runda2/glaz-b", [(.01, 3)], 1, 5),
     "predator": ("runda1/drapieznik", [(.02, 1.65), (1.7, 1.9)], 1, 5), "snake": ("runda1/waz", [(.02, 1.8)], 1, 5), "boar": ("runda2/dzik-b", [(0, .88), (.9, .9)], 1, 5),
-    "hammer": ("runda4/hammer", [(0, .3)], 1, 5), "pickup": ("suno/pickup", [(.09, .44, .08), (.53, .5, .12)], 1, 5), "eat": ("suno/eat", [(0, 1.8, .1)], 1, 5),
+    "hammer": ("runda4/hammer", [(0, .3)], 1, 5), "pickup": ("runda5/pickup-c", [(0, .3)], 1, 5), "eat": ("suno/eat", [(0, 1.8, .1)], 1, 5),
     "jaguar": ("runda4/jaguar", [(0, 2.1, .2)], 1, 5), "warcry": ("suno/warcry", [(0, 2.55, .5), (4.2, 1.45, .4)], 1, 5),
+    "saw": ("runda5/saw-c", [(0, .6)], 1, 5), "shovel": ("runda5/shovel-a", [(0, 1.15)], 1, 5), "anvil": ("runda5/anvil-a", [(0, 1.5, .3)], 1, 5), "door": ("runda5/door-c", [(0, .8, .2)], 1, 5),
+    # Bez kłapnięcia szczęk na końcu, na życzenie właściciela.
+    "crocodile": ("runda5/crocodile-a", [(0, 1.35, .15)], 1, 5), "zombie": ("runda5/zombie-a", [(0, 2.4, .4)], 1, 5),
     "stepSand": ("runda2/krok-piasek-b", STEPS, 1, 5), "stepGrass": ("runda2/krok-trawa-a", STEPS, 1, 5), "stepStone": ("runda2/krok-kamien-a", STEPS, 1, 5),
     "stepWood": ("runda2/krok-drewno-a", STEPS, 1, 5), "stepWater": ("runda3/krok-woda-c", STEPS, 1, 5),
 }

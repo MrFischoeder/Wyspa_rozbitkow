@@ -19,7 +19,7 @@ import { createDoorView } from "./doorView";
 import { gateLeaves } from "./fences";
 import { createPalisade } from "../models/defences";
 import { RAID } from "../game/data/raid";
-import { levelGround, type Home } from "./home";
+import { levelGround, type Home, type Leaf } from "./home";
 import { createAnimal } from "../models/animals";
 import { deckHeight, createRaft, helmOf, wholeRaft } from "../models/boats";
 import { builtTraits } from "../game/raftPlan";
@@ -110,6 +110,8 @@ export interface FieldView {
   /** Pokazuje budowle i usuwa spod nich trawę. */
   /** Czy postać nosi plecak. */
   setBackpack(kind: ItemId | null): void;
+  /** Mówi, kiedy drzwi domu albo brama ruszają i kiedy się zatrzaskują. */
+  onDoor(heard: (leaf: Leaf, opens: boolean) => void): void;
   setCamp(state: GameState, blocks: readonly Block[], ashore: Walker, ajar?: (store: Store) => boolean): void;
   /** Zaznacza obrysem skrzynię, na którą patrzy gracz. */
   setFocus(box: (Place & { kind: StoreKind; y: number; open: boolean }) | null): void;
@@ -597,6 +599,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       carried = !lit ? null : left === "torch" && fuel > 0 ? "torch" : lamp || left === "flashlight" ? "flashlight" : null;
       castaway.hold(id, left, lit);
     },
+    onDoor(heard) { doors.onMove = heard; },
     setCamp(state, blocks, ashore, ajar = () => false) {
       camp.show(isles, state, ashore.footing, ajar);
       clearHouses();

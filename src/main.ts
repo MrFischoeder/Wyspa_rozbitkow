@@ -109,7 +109,7 @@ import { createSound } from "./audio/sound";
 import { createMusic } from "./audio/music";
 import { songOf } from "./audio/songs";
 import { createScape } from "./audio/scape";
-import { cueOf, surfaceOf, voiceOf } from "./audio/mix";
+import { cueOf, doorCue, surfaceOf, voiceOf } from "./audio/mix";
 import { createVolumeRows } from "./ui/volumeRow";
 import { createPanel } from "./ui/panel";
 import { createWorkshop } from "./ui/workshop";
@@ -716,6 +716,7 @@ function start(): void {
   /** Kto budzi się po śmierci obecnego rozbitka. */
   let heir: GameState | null = null;
   const sound = createSound(), music = createMusic(), scape = createScape(sound);
+  view.onDoor(({ kind, middle }, opens) => scape.at(middle, doorCue(kind, opens)));
   /** Czy postać była w wodzie przy ostatnim rysowaniu. */
   let wasWet = false;
   const apply = (result: TurnResult): boolean => {
@@ -851,7 +852,7 @@ function start(): void {
     return timber && used.includes("saw") ? "saw" : timber && used.includes("axe") ? "split" : used.includes("hammer") || recipes[id].result.kind !== "item" ? "hammer" : null;
   };
   /** Co słychać przy pracy: narzędzie, woda albo null, gdy to same ręce. */
-  let chore: string | null = null;
+  let chore: string | null = null, /** Metal w kuźni kuje się na kowadle. */ forging = false;
   /** Postać pracuje przez kilka sekund, a wynik przychodzi na końcu. Null oznacza, że nic z tego nie wyszło. */
   async function toil(text: string, effort: number, run: () => TurnResult, at: Point, tool: Job | null = null, cage?: { look: TrapLook; turn: number }, seconds = jobSeconds(effort)): Promise<TurnResult | null> {
     if (rival()) { hud.say(BRAWL); return null; }
@@ -898,7 +899,9 @@ function start(): void {
       if (!found) return hud.say("Stań na plaży, blisko wody, albo na końcu pomostu.");
       spot = found;
     }
+    forging = recipes[id].station === "forge";
     const wasOpen = panel.isOpen(), way = inFront(), result = await toil(recipes[id].dig ? "Kopiesz…" : made.kind !== "item" ? "Budujesz…" : category === "food" ? "Gotujesz…" : "Pracujesz…", effort, () => craft(state, id, spot, times, set, dropSpot()), spot ?? (id === "crankedFiber" ? state.buildings.filter((one) => one.id === "decorticator").sort((a, b) => distanceTo(a) - distanceTo(b))[0] : undefined) ?? { x: player.x + way.x, z: player.z + way.z }, craftJob(id), undefined, craftSeconds(id, effort));
+    forging = false;
     if (!result) return;
     apply(result);
     // Nowe narzędzie albo broń od razu ląduje w pustej ręce.
@@ -3313,7 +3316,7 @@ function start(): void {
     scape.frame({
       dt, player, right: view.toWorld(1, 0), moved, running: sprinting, sneaking, leaping: leap !== null, swimming: state.swimming, diving: under !== null,
       flash: place === "land" && state.weather === "storm" ? lightning(time) : 0, weather: state.weather,
-      work: job && !resting() ? { job: chore, time: job.time, beat: chore && isJob(chore) ? jobTime(chore) : 1 } : null,
+      work: job && !resting() ? { job: forging && chore === "hammer" ? "anvil" : chore, time: job.time, beat: chore && isJob(chore) ? jobTime(chore) : 1 } : null,
       surface: () => {
         const foot = walker.footing(player), ground = field.heightAt(player.x, player.z);
         return surfaceOf({ place, deck: place === "land" && (houseCover(state) !== null || !!pierUnder(piersOf(state.buildings), player)), above: foot - ground, deep: (field.waterAt?.(player.x, player.z) ?? 0) - foot, shore: shore(), biome: zoneAt(state.zone).biome });

@@ -2097,6 +2097,8 @@ test("metalowa siekiera z kuźni", async ({ page }, info) => {
   // Złom przetapia się po drodze, bo piec stoi obok.
   await expect(panel).toContainText("Brakujące zrobi się samo: ⬛ metal");
   await page.getByRole("button", { name: "Wykuj: Metalowa siekiera" }).click();
+  // Kucie słychać: młot bije w kowadło.
+  await expect(page.locator("body")).toHaveAttribute("data-sounds", /anvil/, { timeout: 30_000 });
   await carries(page, "axe", undefined, 45_000);
   if (!(await panel.isVisible())) await page.locator("#bag-open").click();
   await page.locator("#tab-bag").click();

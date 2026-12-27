@@ -28,7 +28,6 @@ Te są z Suno (plan Pro, własne konto właściciela), wybrane z playlisty „Wy
 
 | Dźwięk w grze | Kiedy | Numer w Suno |
 | --- | --- | --- |
-| `pickup` | zebrana albo podniesiona rzecz | 6e0ddc55-65bb-471a-8168-368e849077d1 |
 | `eat` | jedzenie | cdfca8ea-88ff-4eb3-9d26-7362064c4f16 |
 | `warcry` | kanibale wysiedli na brzeg i widzą gracza | a739226f-4830-4821-ac2c-27a8a98daecf |
 
@@ -38,6 +37,7 @@ Pozostałe wolno używać w grze na sprzedaż, bez podpisu. Nagrania mają licen
 | --- | --- |
 | fale, sztorm, wiatr, siekiera, kilof, zamach, ostrze, tarcza, mewa, drapieżnik, wąż | `make.py`, zrobione od zera |
 | szum liści, cykady, głosy ptaków | `runda6.py`, zrobione od zera |
+| podniesienie rzeczy, piła, łopata, kowadło, drzwi, krokodyl (bez kłapnięcia), zombi | `runda5.py`, zrobione od zera, wybór właściciela z 27 grudnia 2026 |
 | młotek, ryk jaguara | `runda4.py`, zrobione od zera (właściciel wybrał je zamiast wersji z Suno) |
 | deszcz | [AMB Rain Loop 1](https://opengameart.org/content/amb-rain-loop-1), Kresiek The Furry |
 | grzmot | [100 CC0 SFX #2](https://opengameart.org/content/100-cc0-sfx-2), rubberduck |

@@ -26,13 +26,16 @@ export interface DoorView {
   set(leaves: readonly Leaf[]): void;
   /** `friends` to ludzie gracza. `inside` mówi, czy gracz jest w tym samym domu, bo wtedy znikają drzwi, które by go zasłaniały. */
   update(dt: number, player: Position | null, friends: readonly Position[], yaw: number, inside: ((leaf: Leaf) => boolean) | null, still: boolean): void;
+  /** Woła się, gdy skrzydło rusza i gdy się zatrzaśnie. */
+  onMove: ((leaf: Leaf, opens: boolean) => void) | null;
 }
 
 export function createDoorView(): DoorView {
   const object = new Group(), material = new MeshLambertMaterial({ vertexColors: true, flatShading: true }), color = new Color(), matrix = new Matrix4(), shape: Partial<Record<Leaf["kind"], BufferGeometry>> = {};
   let rows: { mesh: InstancedMesh; leaves: { leaf: Leaf; open: number; side: number; shown: string }[] }[] = [];
-  return {
+  const view: DoorView = {
     object,
+    onMove: null,
     set(leaves) {
       const before = new Map(rows.flatMap((row) => row.leaves.map((one) => [`${one.leaf.x.toFixed(2)},${one.leaf.z.toFixed(2)}`, one] as const)));
       for (const { mesh } of rows) { object.remove(mesh); mesh.dispose(); }
@@ -48,7 +51,7 @@ export function createDoorView(): DoorView {
       });
     },
     update(dt, player, friends, yaw, inside, still) {
-      const view = { x: Math.sin(yaw), z: Math.cos(yaw) };
+      const eye = { x: Math.sin(yaw), z: Math.cos(yaw) };
       for (const { mesh, leaves } of rows) {
         let changed = false;
         leaves.forEach((one, i) => {
@@ -56,10 +59,12 @@ export function createDoorView(): DoorView {
           const comer = player && near(player) ? player : friends.find(near), normal = { x: Math.sin(leaf.turn), z: Math.cos(leaf.turn) };
           // Skrzydło odchyla się od tego, kto idzie, więc nigdy go nie uderza.
           if (comer && one.open < 0.05) one.side = (comer.x - leaf.x) * normal.x + (comer.z - leaf.z) * normal.z >= 0 ? 1 : -1;
+          const was = one.open > 0;
           one.open = still ? Number(!!comer) : comer ? Math.min(1, one.open + dt * PACE) : Math.max(0, one.open - dt * PACE * 0.6);
+          if (one.open > 0 !== was) view.onMove?.(leaf, !was);
           let hidden = false;
           if (player && inside?.(leaf)) {
-            const side = view.x * normal.x + view.z * normal.z, away = (leaf.middle.x - player.x) * normal.x + (leaf.middle.z - player.z) * normal.z;
+            const side = eye.x * normal.x + eye.z * normal.z, away = (leaf.middle.x - player.x) * normal.x + (leaf.middle.z - player.z) * normal.z;
             hidden = leaf.level > (player.level ?? 0) || (Math.abs(side) > 0.3 && away * side > 0);
           }
           const key = `${one.open.toFixed(3)},${one.side},${hidden}`;
@@ -74,4 +79,5 @@ export function createDoorView(): DoorView {
       }
     },
   };
+  return view;
 }

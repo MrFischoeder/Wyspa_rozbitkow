@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ambience, birdPause, busOf, SEA_REACH, cueOf, jobCue, loops, surfaceOf, voiceOf, type Scene, type SoundId } from "../src/audio/mix";
+import { ambience, birdPause, busOf, SEA_REACH, cueOf, doorCue, jobCue, loops, surfaceOf, voiceOf, type Scene, type SoundId } from "../src/audio/mix";
 import pack from "../src/audio/pack.json";
 
 const beach: Scene = { place: "land", shore: 8, height: 2, weather: "sunny", dark: false, lush: false, indoors: false, fire: Infinity };
@@ -78,8 +78,8 @@ it("strzał z łuku i rzut włócznią to dwa różne dźwięki", () => {
   expect(cueOf({ type: "shot", itemId: "spear" }, bare)?.id).toBe("swing");
 });
 it("zwierzęta mają własne głosy, a praca własne odgłosy", () => {
-  expect([voiceOf("wildBoar")?.id, voiceOf("viper")?.id, voiceOf("jaguar")?.id, voiceOf("crocodile")?.id, voiceOf("crab")]).toEqual(["boar", "snake", "jaguar", "predator", null]);
-  expect([jobCue("axe").id, jobCue("hammer").id, jobCue("pickaxe").id, jobCue(null).id]).toEqual(["axe", "hammer", "pick", "stepGrass"]);
+  expect([voiceOf("wildBoar")?.id, voiceOf("viper")?.id, voiceOf("jaguar")?.id, voiceOf("crocodile")?.id, voiceOf("zombie")?.id, voiceOf("crab")]).toEqual(["boar", "snake", "jaguar", "crocodile", "zombie", null]);
+  expect([jobCue("axe").id, jobCue("hammer").id, jobCue("pickaxe").id, jobCue("saw").id, jobCue("shovel").id, jobCue("anvil").id, jobCue(null).id]).toEqual(["axe", "hammer", "pick", "saw", "shovel", "anvil", "stepGrass"]);
 });
 it("zebrana rzecz szeleści, jedzenie chrupie, a woda i leki nie", () => {
   const found = (itemId: "stick" | "water") => cueOf({ type: "itemFound", itemId, quantity: 1 }, bare)?.id, ate = (itemId: "coconut" | "bandage") => cueOf({ type: "consumed", itemId }, bare)?.id;
@@ -88,4 +88,8 @@ it("zebrana rzecz szeleści, jedzenie chrupie, a woda i leki nie", () => {
 it("kanibale krzyczą, gdy wysiądą na brzeg", () => { expect(cueOf({ type: "raidLanded", size: 4 }, bare)?.id).toBe("warcry"); });
 it("kroki, postać i przyroda mają osobne głośności", () => {
   expect([busOf("stepSand"), busOf("hammer"), busOf("swing"), busOf("waves"), busOf("birdcall"), busOf("jaguar")]).toEqual(["steps", "body", "body", "nature", "nature", "nature"]);
+});
+it("drzwi zamykają się głośniej, niż się otwierają, a brama brzmi niżej", () => {
+  expect(doorCue("house", false).gain!).toBeGreaterThan(doorCue("house", true).gain!);
+  expect(doorCue("gate", false).rate!).toBeLessThan(doorCue("house", false).rate!);
 });
