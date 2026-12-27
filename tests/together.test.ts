@@ -4,7 +4,7 @@ import type { ItemId } from "../src/game/data/items";
 import { CRATE, cratesAshore, washAway } from "../src/game/crates";
 import { describe, expect, it } from "vitest";
 import { idInZone, zoneOf } from "../src/world/fieldItems";
-import { isNode } from "../src/world/walker";
+import { isNode, SWIM_PACE, WALK_SPEED } from "../src/world/walker";
 import type { BoxRef, ToPhone, Wish } from "../src/together/protocol";
 import { readWish, tidyCode } from "../src/together/protocol";
 import { createIsle } from "../src/together/isle";
@@ -742,5 +742,67 @@ describe("strzelanie na wspólnej wyspie", () => {
     expect(JSON.stringify(heard[1]!.filter((m) => m.t === "mates").at(-1))).not.toContain("aim");
     expect(readWish('{"t":"shoot","x":1,"y":2,"z":3,"draw":0.5,"what":"beast","id":7}')).toEqual({ t: "shoot", x: 1, y: 2, z: 3, draw: 0.5, what: "beast", id: 7 });
     for (const bad of ['{"t":"shoot","x":1,"y":2,"z":3,"draw":2}', '{"t":"shoot","x":1,"z":3,"draw":1}', '{"t":"aim","turn":"a"}']) expect(readWish(bad)).toBeNull();
+  });
+});
+
+describe("pływanie na wspólnej wyspie", () => {
+  /** Płynie prosto w morze, aż brzeg zostanie `far` metrów za plecami. */
+  const swimOut = (room: Room, isle: ReturnType<typeof createIsle>, id: number, far: number) => {
+    for (let i = 0; i < 1500 && isle.land.shoreAt(where(room, id).x, where(room, id).z) > -far; i++) {
+      const at = where(room, id), shore = (x: number, z: number) => isle.land.shoreAt(x, z), dx = shore(at.x - 2, at.z) - shore(at.x + 2, at.z), dz = shore(at.x, at.z - 2) - shore(at.x, at.z + 2), long = Math.hypot(dx, dz) || 1;
+      room.move(id, at.x + (dx / long) * 0.3, at.z + (dz / long) * 0.3);
+      room.tick(0.1);
+    }
+  };
+  it("z plaży można wypłynąć i wrócić, a druga osoba to widzi", () => {
+    const { room, heard, isle } = island();
+    swimOut(room, isle, 0, 25);
+    const out = where(room, 0);
+    expect(isle.land.shoreAt(out.x, out.z)).toBeLessThan(-24);
+    expect(room.view(0).swimming).toBe(true);
+    expect(room.view(1).swimming).toBe(false);
+    expect(room.view(0).stamina).toBeLessThan(room.view(1).stamina);
+    expect(heard[1]!.filter((m) => m.t === "mates").at(-1)).toMatchObject({ list: [{ id: 0, swims: true }] });
+    // Na głębokiej wodzie niczego się nie wyrzuca ani nie kładzie spać.
+    room.wish(0, { t: "drop", item: "compass" });
+    room.wish(0, { t: "sleep", nap: false });
+    expect(rejections(heard[0]!)).toEqual(["swimming", "swimming"]);
+    const home = isle.land.landing(out);
+    goTo(room, 0, home, 1);
+    expect(room.view(0).swimming).toBe(false);
+  });
+  it("płynąc, nikt nie przyspieszy ponad możliwości", () => {
+    const { room, isle } = island();
+    swimOut(room, isle, 0, 25);
+    const from = where(room, 0), home = isle.land.landing(from), away = Math.hypot(from.x - home.x, from.z - home.z);
+    for (let i = 0; i < 20; i++) { const at = where(room, 0); room.move(0, at.x + ((from.x - home.x) / away) * 1.5, at.z + ((from.z - home.z) / away) * 1.5); room.tick(0.1); }
+    const at = where(room, 0);
+    expect(room.view(0).swimming).toBe(true);
+    expect(Math.hypot(at.x - from.x, at.z - from.z)).toBeLessThan(WALK_SPEED * SWIM_PACE * 1.15 * 3.3);
+  });
+  it("rekina widzą obie osoby, a gryzie tylko pływającą, i nie od razu", () => {
+    const { room, heard, isle } = island(), rows = (id: number) => heard[id]!.flatMap((m) => (m.t === "wild" ? m.list.filter(([, kind]) => kind === "reefShark") : []));
+    swimOut(room, isle, 0, 22);
+    const mauled = () => heard[0]!.some((m) => m.t === "events" && m.list.some((e) => e.type === "damaged" && e.cause === "reefShark"));
+    let calm = 0;
+    while (!mauled() && calm < 90) { room.tick(0.1); calm += 0.1; }
+    expect(mauled()).toBe(true);
+    expect(calm).toBeGreaterThan(8);
+    expect(rows(0).some((row) => row[7] === 1 && row[10] === 1)).toBe(true);
+    expect(rows(1).some((row) => row[7] === 1 && row[10] === 0)).toBe(true);
+    expect(room.view(1).health).toBe(100);
+  });
+  it("kto zginie w morzu, tego rzeczy czekają na brzegu", () => {
+    const { room, isle } = island(), saved = room.pack();
+    swimOut(room, isle, 0, 25);
+    const at = where(room, 0), pack = room.pack();
+    pack.players[0]!.own = { ...pack.players[0]!.own, health: 0.01, stamina: 0 };
+    room.load({ ...pack, age: saved.age + 100 });
+    run(room, 4);
+    const bundle = room.view(1).stores.find(({ kind }) => kind === "bundle")!;
+    expect(bundle).toBeDefined();
+    expect(isle.land.heightAt(bundle.x, bundle.z)).toBeGreaterThan(0);
+    expect(Math.hypot(bundle.x - at.x, bundle.z - at.z)).toBeLessThan(60);
+    expect(room.view(0).swimming).toBe(false);
   });
 });

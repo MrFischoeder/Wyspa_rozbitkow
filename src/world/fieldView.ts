@@ -1217,7 +1217,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       bench.update(benches);
       markerMaterial.opacity = reducedMotion() ? 0.85 : 0.65 + Math.sin(now * 4) * 0.25;
       castaway.settle(dt, reducedMotion());
-      if (mates.object.children.length) mates.step(now, dt, height, reducedMotion());
+      if (mates.object.children.length) mates.step(now, dt, height, reducedMotion(), swellAt);
       drawLines();
       renderer.render(scene, camera);
     },

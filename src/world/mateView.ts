@@ -12,11 +12,11 @@ import type { Position } from "../game/state";
 import { BERTHS } from "../game/night";
 
 /** Drugi gracz: gdzie jest i co robi, według ostatniej wiadomości z serwera. */
-export interface MateLook { low?: true; aim?: number; blow?: { n: number; x: number; z: number }; id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; back?: ItemId; load?: ItemId; box?: StoreKind; peek?: { x: number; z: number }; worn?: WornIds; pack?: ItemId; lit: boolean; work?: { job: Job | null; x: number; z: number; roast?: ItemId; high?: boolean; fish?: { tool: FishingTool; phase: string } }; lies?: { kind: keyof typeof BERTHS | "ground"; x: number; z: number; turn: number }; away?: true }
+export interface MateLook { /** Płynie wpław. */ swims?: true; low?: true; aim?: number; blow?: { n: number; x: number; z: number }; id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; back?: ItemId; load?: ItemId; box?: StoreKind; peek?: { x: number; z: number }; worn?: WornIds; pack?: ItemId; lit: boolean; work?: { job: Job | null; x: number; z: number; roast?: ItemId; high?: boolean; fish?: { tool: FishingTool; phase: string } }; lies?: { kind: keyof typeof BERTHS | "ground"; x: number; z: number; turn: number }; away?: true }
 export interface MateView {
   object: Group;
   set(list: readonly MateLook[]): void;
-  step(now: number, dt: number, height: (p: Position) => number, still: boolean): void;
+  step(now: number, dt: number, height: (p: Position) => number, still: boolean, wave: (x: number, z: number) => number): void;
 }
 
 const SCALE = 0.92;
@@ -43,7 +43,7 @@ function nameTag(text: string): Sprite {
 }
 
 export function createMateView(): MateView {
-  const object = new Group(), all = new Map<number, { body: Castaway; tag: Sprite; want: MateLook; at: Position; y: number; stride: number; since: number; held: string; busy: boolean; asleep: boolean; low: boolean; blow: number; aims: boolean }>();
+  const object = new Group(), all = new Map<number, { body: Castaway; tag: Sprite; want: MateLook; at: Position; y: number; stride: number; since: number; held: string; busy: boolean; asleep: boolean; low: boolean; blow: number; aims: boolean; tilt: number; wet: boolean }>();
   return {
     object,
     set(list) {
@@ -58,19 +58,19 @@ export function createMateView(): MateView {
         const body = createCastaway(), tag = nameTag(looks[want.look].name);
         body.group.scale.setScalar(SCALE);
         object.add(tag);
-        all.set(want.id, { body, tag, want, at: { x: want.x, z: want.z }, y: NaN, stride: 0, since: 0, held: "", busy: false, asleep: false, low: false, blow: Infinity, aims: false });
+        all.set(want.id, { body, tag, want, at: { x: want.x, z: want.z }, y: NaN, stride: 0, since: 0, held: "", busy: false, asleep: false, low: false, blow: Infinity, aims: false, tilt: 0, wet: false });
         void loadBody(want.look).then((model) => body.embody(model, SCALE, want.look), (error: unknown) => console.warn("Nie udało się wczytać postaci", error))
           .then(() => { if (all.get(want.id)?.body === body) object.add(body.group); });
       }
       for (const [id, one] of all) if (!list.some((want) => want.id === id)) { object.remove(one.body.group, one.tag); all.delete(id); }
     },
-    step(now, dt, height, still) {
+    step(now, dt, height, still, wave) {
       for (const one of all.values()) {
         const { body, want } = one, { group } = body, { lies } = want, spot = lies ?? want, dx = spot.x - one.at.x, dz = spot.z - one.at.z, gap = Math.hypot(dx, dz);
         // Wiadomości przychodzą kilka razy na sekundę, więc postać płynnie dogania ostatnie znane miejsce.
         const share = gap > 12 ? 1 : Math.min(1, dt * 8), moved = gap > 12 ? 0 : gap * share;
         one.at = { x: one.at.x + dx * share, z: one.at.z + dz * share };
-        const ground = height(one.at);
+        const swims = want.swims === true && !want.away, ground = swims ? wave(one.at.x, one.at.z) - 0.12 : height(one.at);
         one.y = Number.isNaN(one.y) || Math.abs(ground - one.y) > 3 ? ground : one.y + (ground - one.y) * Math.min(1, dt * 12);
         const held = `${want.hand} ${want.offhand} ${want.lit} ${want.back} ${want.pack} ${JSON.stringify(want.worn)}`;
         if (held !== one.held) { one.held = held; body.hold(want.hand, want.offhand, want.lit); body.sling(want.back ?? null); body.dress(want.worn ?? {}); body.carry(want.pack ?? null); }
@@ -83,7 +83,17 @@ export function createMateView(): MateView {
         one.busy = want.work !== undefined;
         one.since += dt;
         group.position.set(one.at.x, one.y, one.at.z);
-        if (asleep) {
+        if (one.wet && !swims) { one.tilt = group.rotation.x = 0; body.dryOff(); }
+        one.wet = swims;
+        if (swims) {
+          // Tak samo jak własna postać: w ruchu leży na wodzie, a w miejscu wystaje z niej głowa.
+          one.tilt += ((moved > 0.004 ? 1.3 : 0.25) - one.tilt) * Math.min(1, dt * 4);
+          const turned = group.rotation.y, lean = Math.sin(one.tilt) * 0.95;
+          group.rotation.order = "YXZ";
+          group.rotation.x = one.tilt;
+          group.position.set(one.at.x - Math.sin(turned) * lean, one.y - 1.38 * Math.cos(one.tilt) + 0.17 * Math.sin(one.tilt), one.at.z - Math.cos(turned) * lean);
+          body.swim((one.stride += Math.max(dt * 1.6, moved * 2.6)), moved > 0.004, { fins: want.worn?.feet === "fins" }, false);
+        } else if (asleep) {
           group.position.x += Math.cos(group.rotation.y) * 0.95;
           group.position.z -= Math.sin(group.rotation.y) * 0.95;
           group.position.y += 0.24 + (berth?.high ?? 0);
@@ -107,7 +117,7 @@ export function createMateView(): MateView {
           body.strike(Math.min(1, one.blow / BLOW));
         }
         body.settle(dt, still);
-        one.tag.position.set(one.at.x, one.y + (asleep ? 1.1 : 2.25), one.at.z);
+        one.tag.position.set(one.at.x, one.y + (swims ? 0.9 : asleep ? 1.1 : 2.25), one.at.z);
       }
     },
   };

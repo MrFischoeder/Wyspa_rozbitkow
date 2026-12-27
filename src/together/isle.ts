@@ -29,8 +29,10 @@ export interface Isle {
   /** Uzgadnia mapę ze stanem gry. Zwraca numery rzeczy, które zniknęły i wróciły, i heksy z nowymi drobiazgami. */
   sync(before: GameState, now: GameState): { removed: number[]; restored: number[]; moved: number[] };
   find(id: number): FieldItem | null;
-  /** Krok po lądzie. Na głęboką wodę na razie nie wolno. */
-  step(from: Position, way: Point, seconds: number): Position;
+  /** Krok po lądzie, a z `swims` także wpław. Z pojemnikiem w rękach na głęboką wodę się nie wejdzie. */
+  step(from: Position, way: Point, seconds: number, swims?: boolean): Position;
+  /** Czy w tym miejscu traci się grunt pod nogami. `was` mówi, czy ktoś już płynie: mały zapas, żeby na granicy nic nie migało. */
+  isAfloat(at: Position, was: boolean): boolean;
   /** Rzecz w takiej postaci, jakiej chcą zasady gry. */
   node(item: FieldItem & { kind: NodeKind }, from: Point): { id: number; zone: number; kind: NodeKind; at?: Point & { turn: number }; lands?: (id: ItemId, index: number) => Point & { y: number }; nuts?: number[]; fungi?: number[] };
   inReach(item: FieldItem, from: Point, slack?: number): boolean;
@@ -109,11 +111,12 @@ export function createIsle(seed: number, wide = true): Isle {
       const here = settled.get(zoneOf(id));
       return here ? here.loose.find((one) => one.id === id) ?? here.fixed.find((one) => one.id === id) ?? null : null;
     },
-    step(from, way, seconds) {
+    isAfloat: (at, was) => walker.footing(at) < (land.waterAt?.(at.x, at.z) ?? 0) + WADE_DEPTH + (was ? 0.08 : 0),
+    step(from, way, seconds, swims = false) {
       let at = from;
       for (let left = seconds; left > 1e-6; left -= 0.05) {
         const next = walker.step(at, way, Math.min(left, 0.05));
-        if (!wades(next)) break;
+        if (!swims && !wades(next)) break;
         at = next;
       }
       return at;
@@ -133,9 +136,9 @@ export function createIsle(seed: number, wide = true): Isle {
 }
 
 /** Droga z miejsca do miejsca, w krokach takich jak na telefonie. */
-export function towards(isle: Isle, from: Position, to: Point): Position {
+export function towards(isle: Isle, from: Position, to: Point, swims = false): Position {
   const away = Math.hypot(to.x - from.x, to.z - from.z);
-  return away < 1e-3 ? from : isle.step(from, { x: (to.x - from.x) / away, z: (to.z - from.z) / away }, away / WALK_SPEED);
+  return away < 1e-3 ? from : isle.step(from, { x: (to.x - from.x) / away, z: (to.z - from.z) / away }, away / WALK_SPEED, swims);
 }
 /** Co morze wyrzuca razem z nowym rozbitkiem: szczątki łodzi i trochę jedzenia, dla każdego, kto je znajdzie. Pierwsze leżą tuż obok, żeby od razu je zauważył. */
 const wreckage: readonly [ItemId, number][] = [["coconut", 2], ["coconut", 1], ["cannedFood", 1], ["plank", 2], ["stick", 3]];

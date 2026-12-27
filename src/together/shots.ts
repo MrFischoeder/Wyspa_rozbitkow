@@ -16,7 +16,7 @@ import type { Isle } from "./isle";
 /** Pocisk w wiadomości: kto go wypuścił i skąd leci. */
 export interface Loosed { n: number; by: number; flight: Flight }
 /** Gdzie skończył. `roll` to początek odbijania się i toczenia, które telefon liczy sam, a `end` miejsce, w którym rzecz zostaje. */
-export interface Landed { n: number; hit: boolean; roll?: Tumbler; end?: { x: number; z: number } }
+export interface Landed { n: number; hit: boolean; roll?: Tumbler; /** Trafiony rekin tylko odpływa. */ shark?: true; end?: { x: number; z: number } }
 /** To, w co można trafić: zwierzę albo kokos na palmie. */
 export interface Prey extends Mark { key: number; animal?: Animal; nut?: HangingNut }
 /** Rodzaj celu w życzeniu, bo zwierzęta i kokosy mają osobne numery. */
@@ -35,9 +35,13 @@ export function flightOf(shooter: Shooter, itemId: ItemId, from: Spot, to: Spot,
   const pull = pullOf(draw), straight = shooter.straight * pull;
   return { ...from, ...launch(from, to, shooter.speed * pull, locked ? shooter.gravity : 0, straight), itemId, gravity: shooter.gravity, straight, draw, gone: 0, range: shooter.rope ?? 200, ...(!shooter.water && { drag: WATER_DRAG }) };
 }
-export const beastMark = (isle: Isle, animal: Animal): Prey => { const [up, r] = bodyOf(animal.spawn.kind); return { x: animal.x, y: isle.walker.footing(animal) + animal.lift + up, z: animal.z, r, animal, key: keyOf(animal) }; };
+export const beastMark = (isle: Isle, animal: Animal): Prey => { const [up, r] = bodyOf(animal.spawn.kind); return { x: animal.x, y: animal.y ?? isle.walker.footing(animal) + animal.lift + up, z: animal.z, r, animal, key: keyOf(animal) }; };
 export const nutMark = (nut: HangingNut): Prey => ({ x: nut.x, y: nut.y, z: nut.z, r: 0.5, nut, key: nut.id });
 export const isPrey = ({ spawn: { kind }, mood, hidden }: { spawn: { kind: CreatureId }; mood: string; hidden?: boolean }): boolean => lifeOf(kind) !== null && !creatures[kind].child && !hidden && mood !== "dead";
+/** Tak głęboko wchodzi w wodę pocisk, zanim zniknie. Rekin płynie tuż pod powierzchnią, więc da się go trafić. */
+const PLUNGE = -0.9;
+/** Skąd strzela ktoś, kto stoi albo płynie: pływak ma głowę nad wodą, a nie na dnie. */
+export const levelOf = (isle: Isle, at: { x: number; z: number }) => Math.max(-1.2, isle.walker.footing(at));
 /** Cele w promieniu od miejsca. */
 export const preyNear = (isle: Isle, herd: readonly Animal[], { x, z }: { x: number; z: number }, away: number): Prey[] => [
   ...herd.filter((one) => isPrey(one) && Math.hypot(one.x - x, one.z - z) < away).map((one) => beastMark(isle, one)),
@@ -45,7 +49,7 @@ export const preyNear = (isle: Isle, herd: readonly Animal[], { x, z }: { x: num
 ];
 
 const isDeep = ({ land }: Isle, x: number, z: number) => land.heightAt(x, z) < WADE_DEPTH;
-export const solidIn = (isle: Isle) => (x: number, y: number, z: number): boolean => (isDeep(isle, x, z) && y < -0.05) || isle.walker.stopsShot(x, y, z);
+export const solidIn = (isle: Isle) => (x: number, y: number, z: number): boolean => (isDeep(isle, x, z) && y < PLUNGE) || isle.walker.stopsShot(x, y, z);
 /** Droga rzeczy, która odbija się i toczy. Ta sama na serwerze i na telefonie. */
 export function rollOf(isle: Isle, from: Tumbler): Tumbler[] {
   const solid = solidIn(isle), path = track(from, { ground: (x, z, y) => { const low = isle.walker.footing({ x, z }); return y > low + 0.35 && solid(x, y - 0.12, z) && !solid(x, y + 0.15, z) ? y - 0.04 : low; }, solid });
@@ -63,7 +67,7 @@ export function createVolley(isle: Isle, herd: () => readonly Animal[]) {
   return {
     /** Wypuszcza pocisk w stronę wskazaną przez telefon. Cel, który ucieka, bierze się z serwera. */
     loose(by: number, shot: { itemId: ItemId; wear?: number; make?: Flight["make"]; burns?: number }, at: { x: number; z: number }, to: Spot, aimed: { what: Aimed; key: number } | null, draw: number): Loosed {
-      const { shooter } = shooterFor(shot.itemId)!, floor = isle.walker.footing(at);
+      const { shooter } = shooterFor(shot.itemId)!, floor = levelOf(isle, at);
       const range = shooter.rope ?? shooter.aim, prey = aimed && preyNear(isle, herd(), at, range + LAG.reach).find((one) => one.key === aimed.key && (aimed.what === "nut") === (one.nut !== undefined));
       const goal = prey ?? to, one: Loosed = { n: ++made, by, flight: { ...flightOf(shooter, shot.itemId, muzzleOf(at, floor, goal), goal, Boolean(prey), draw), ...(shot.wear !== undefined && { wear: shot.wear }), ...(shot.make && { make: shot.make }), ...(shot.burns !== undefined && { burns: shot.burns }) } };
       flying.push(one);
@@ -77,7 +81,7 @@ export function createVolley(isle: Isle, herd: () => readonly Animal[]) {
         const { flight } = loosed, struck = fly(flight, seconds, solid, preyNear(isle, herd(), flight, 14 + Math.hypot(flight.vx, flight.vz) * seconds));
         if (!struck) continue;
         flying.splice(flying.indexOf(loosed), 1);
-        const prey = struck === "stop" ? null : struck, { by, shooter } = shooterFor(flight.itemId)!, landed: Landed = { n: loosed.n, hit: prey !== null };
+        const prey = struck === "stop" ? null : struck, { by, shooter } = shooterFor(flight.itemId)!, landed: Landed = { n: loosed.n, hit: prey !== null, ...(prey?.animal?.spawn.kind === "reefShark" && { shark: true as const }) };
         let end: Spot = { x: flight.x, y: flight.y, z: flight.z };
         if (tumbles(flight.itemId) && !(isDeep(isle, end.x, end.z) && end.y < 0.2)) {
           // Kamień, patyk i pochodnia odbijają się i toczą, a od trafionego celu odskakują.
