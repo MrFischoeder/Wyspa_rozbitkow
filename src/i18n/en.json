@@ -2386,6 +2386,7 @@
  "Przy pasie": "On your belt",
  "Plecak": "Backpack",
  "W lewej ręce: {0}": "In your left hand: {0}",
+ "Na plecach, dodaje miejsc: {0}.": "On your back, extra slots: {0}.",
  "Na plecach, dodaje miejsc: {0}. Zdejmiesz go razem z rzeczami.": "On your back, extra slots: {0}. You take it off together with its contents.",
  "Dotknij rzeczy, a potem ręki, do której ma trafić.": "Tap a thing, then the hand it should go to.",
  "{0}, sztuk: {1}": "{0}, pieces: {1}",

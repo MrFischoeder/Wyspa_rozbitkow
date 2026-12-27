@@ -162,7 +162,7 @@ export function createPack({ button, careful, row, redraw: draw, actions }: Tool
     for (const pouch of ["pack", ...bins] as const) {
       if (!slots[pouch]) continue;
       found.push(make("h3", "", heading(pouch)));
-      if (pouch === "pack" && pack) found.push(row(items[pack].icon, items[pack].name, `Na plecach, dodaje miejsc: ${items[pack].carry}. Zdejmiesz go razem z rzeczami.`, [], !actions.packOff || packProblem(s) || busy ? [] : [button("pack-off", "Zdejmij", () => actions.packOff!(pack, false)), ...(s.sailing === null ? [button("pack-arms", "W ręce", () => actions.packOff!(pack, true))] : [])]));
+      if (pouch === "pack" && pack) found.push(row(items[pack].icon, items[pack].name, actions.packOff ? `Na plecach, dodaje miejsc: ${items[pack].carry}. Zdejmiesz go razem z rzeczami.` : `Na plecach, dodaje miejsc: ${items[pack].carry}.`, [], !actions.packOff || packProblem(s) || busy ? [] : [button("pack-off", "Zdejmij", () => actions.packOff!(pack, false)), ...(s.sailing === null ? [button("pack-arms", "W ręce", () => actions.packOff!(pack, true))] : [])]));
       // Zapalonej, a schowanej pochodni nie ma już na liście rzeczy.
       const rest: Pile[] = [...piles(lists[pouch]), ...(pouch === "pack" && s.light > 0 && s.offhand !== "torch" && !packed(s).some(({ id }) => id === "torch") ? [{ id: "torch" as const, count: 0, wet: false, inside: {} }] : [])].sort((a, b) => rank(a.id) - rank(b.id));
       if (rest.length) found.push(...(pouch === "pack" ? [make("p", "lead", "Dotknij rzeczy, a potem ręki, do której ma trafić.")] : []), make("div", "tiles picks", ...rest.map((pile) => {
