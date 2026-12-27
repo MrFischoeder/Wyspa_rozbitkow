@@ -74,8 +74,11 @@ it("z procesu w tle dociera każdy rodzaj rzeczy z każdego heksu", () => {
 });
 it("numer rzeczy na mapie zawiera numer heksu, a pakowanie niczego nie gubi", () => {
   const items = worldOf(7).itemsOf(3), copy = unpackItems(3, packItems(items));
-  expect(items.map((o) => [zoneOf(o.id), idInZone(o.id)])).toEqual(items.map((_, i) => [3, i]));
-  expect(worldId(3, 5)).toBe(items[5]!.id);
+  // Numery rosną, ale z lukami po dawnych ławicach, które zostają zajęte.
+  const numbers = items.map((o) => idInZone(o.id));
+  expect(items.every((o) => zoneOf(o.id) === 3)).toBe(true);
+  expect(numbers.every((n, i) => i === 0 || n > numbers[i - 1]!)).toBe(true);
+  expect(worldId(3, numbers[5]!)).toBe(items[5]!.id);
   expect(copy).toHaveLength(items.length);
   copy.forEach((o, i) => {
     const { x, z, y, site, ...rest } = items[i]!;
@@ -194,7 +197,8 @@ describe.each(maps)("seed %i, heks %i", (seed, zone) => {
     if (!biomes[options.biome].lush) {
       expect(count("driftwood")).toBe(6);
       expect(count("coconut")).toBeGreaterThanOrEqual(5);
-      expect(count("fish")).toBeGreaterThanOrEqual(2);
+      // Ryby pływają po całym morzu, więc przy brzegu nie ma ławic.
+      expect(count("fish")).toBe(0);
       expect(count("palm") + count("acacia")).toBeGreaterThan(250);
       expect(count("snake")).toBe(0);
     } else {
