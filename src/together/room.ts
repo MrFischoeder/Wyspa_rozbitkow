@@ -674,6 +674,9 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         shared = { ...shared, dropped: [...common().dropped, ...washAshore(isle, at, id)] };
         stale = true;
       }
+      // Kto wraca prosto pod wodę, ma czas, żeby gra się wczytała: pełne płuca i chwilę spokoju.
+      one.duel.safe = Math.max(one.duel.safe, clock + WAKING);
+      if (one.own.dive) one.own = { ...one.own, dive: { ...one.own.dive, breath: Math.max(one.own.dive.breath, DIVE.lungs) } };
       one.send = send;
       welcome(one);
       return { id: one.id };
