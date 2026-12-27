@@ -1,4 +1,4 @@
-import { stores } from "../game/data/stores";
+import { stores, type StoreKind } from "../game/data/stores";
 import { recipes, type BuildingId, type RecipeId } from "../game/data/recipes";
 import { gatherNodes, type NodeKind } from "../game/data/nodes";
 import { placeIslands, zones } from "../game/data/zones";
@@ -38,18 +38,21 @@ export interface Isle {
 }
 
 export const NEAR = 75;
-/** Budowle, które można już stawiać razem, i ich promienie. Domy, tratwy i skrzynie dojdą w następnych etapach. */
+/** Budowle, które można już stawiać razem, i ich promienie. Domy i tratwy dojdą w następnych etapach. */
 export const footprints: Partial<Record<BuildingId, number>> = { campfire: 0.75, fireRing: 0.75, spit: 0.75, shelter: 1.8, workshop: 1.1 };
-export const isTogether = (id: RecipeId): boolean => { const { result } = recipes[id]; return result.kind === "item" || (result.kind === "building" && result.id in footprints); };
+export const isTogether = (id: RecipeId): boolean => { const { result } = recipes[id]; return result.kind === "item" || (result.kind === "building" && result.id in footprints) || (result.kind === "store" && stores[result.id].slots > 0); };
+/** Promień tego, co się stawia: budowli albo pojemnika. */
+export const sizeOf = (id: BuildingId | StoreKind): number => (id in stores ? stores[id as StoreKind].size : footprints[id as BuildingId] ?? 1);
+/** Wszystko, co zagradza drogę: pojemniki i budowle. */
+export const blocksIn = (state: GameState): Block[] => [...state.stores.map(({ kind, x, z }) => ({ x, z, radius: stores[kind].size, store: true as const })), ...state.buildings.map(({ id, x, z }) => ({ x, z, radius: footprints[id] ?? 1 }))];
 const same = (a: readonly number[], b: readonly number[]) => a === b || (a.length === b.length && a.every((id, i) => id === b[i]));
 
 export function createIsle(seed: number, wide = true): Isle {
   const layout = { ...rollLayout(seed, wide, false), shared: true as const };
   placeIslands(layout);
   const land = createLand(seed), walker = createWalker(land, []), settled = new Map<number, Settled>();
-  const blocksOf = (state: GameState): Block[] => [...state.stores.map(({ kind, x, z }) => ({ x, z, radius: stores[kind].size, store: true as const })), ...state.buildings.map(({ id, x, z }) => ({ x, z, radius: footprints[id] ?? 1 }))];
   const refind = (zone: number, state: GameState) => {
-    const here = settled.get(zone)!, taken = new Set((state.gathered[zone] ?? []).map((id) => worldId(zone, id))), blocks = blocksOf(state);
+    const here = settled.get(zone)!, taken = new Set((state.gathered[zone] ?? []).map((id) => worldId(zone, id))), blocks = blocksIn(state);
     const next = findsOn(land, zone, here.fixed, state, taken).filter((one) => !taken.has(one.id) && !(keepsOff(one.kind) && blocks.some((o) => Math.hypot(o.x - one.x, o.z - one.z) < o.radius + 2)));
     walker.swap(here.loose, next);
     settled.set(zone, { ...here, loose: next, nuts: hangingOn(land, zone, here.fixed, state.day, taken, state.plenty) });
@@ -77,14 +80,14 @@ export function createIsle(seed: number, wide = true): Isle {
     settleAround: (p, state) => zones.map((_, zone) => zone).filter((zone) => !settled.has(zone) && depthInZone(zone, p) > -NEAR && isle.settle(zone, state)),
     isFree(state, p, radius, except) {
       if (except === undefined) return walker.spotProblem(p, radius) === null;
-      walker.setBlocks(blocksOf({ ...state, buildings: state.buildings.filter((_, i) => i !== except) }));
+      walker.setBlocks(blocksIn({ ...state, buildings: state.buildings.filter((_, i) => i !== except) }));
       const free = walker.spotProblem(p, radius) === null;
-      walker.setBlocks(blocksOf(state));
+      walker.setBlocks(blocksIn(state));
       return free;
     },
     sync(before, now) {
       const removed: number[] = [], restored: number[] = [], moved: number[] = [];
-      if (before.buildings !== now.buildings || before.stores !== now.stores) walker.setBlocks(blocksOf(now));
+      if (before.buildings !== now.buildings || before.stores !== now.stores) walker.setBlocks(blocksIn(now));
       const stirred = before.day !== now.day || before.storms !== now.storms || before.sprouts.length !== now.sprouts.length || before.sprouted !== now.sprouted;
       for (const zone of settled.keys()) {
         const old = before.gathered[zone] ?? [], next = now.gathered[zone] ?? [];
@@ -116,8 +119,6 @@ export function createIsle(seed: number, wide = true): Isle {
     },
     node(item, from) {
       const node = { id: idInZone(item.id), zone: zoneOf(item.id), kind: item.kind, at: { x: item.x, z: item.z, turn: item.turn } };
-      // W próbie nie da się jeszcze sięgnąć do pojemnika, więc skrzynia nie zostaje, a przy pełnym plecaku czeka zamknięta.
-      if (gatherNodes[item.kind].box) return { id: node.id, zone: node.zone, kind: node.kind };
       if (!gatherNodes[item.kind].spills) return node;
       // Z palmą spadają jej dojrzałe kokosy, a te, które już pod nią leżą, zostają na swoich miejscach.
       const here = settled.get(node.zone), palm = item.kind === "palm";

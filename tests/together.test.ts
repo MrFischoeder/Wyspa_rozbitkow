@@ -3,12 +3,13 @@ import { CRATE, cratesAshore, washAway } from "../src/game/crates";
 import { describe, expect, it } from "vitest";
 import { idInZone, zoneOf } from "../src/world/fieldItems";
 import { isNode } from "../src/world/walker";
-import type { ToPhone, Wish } from "../src/together/protocol";
+import type { BoxRef, ToPhone, Wish } from "../src/together/protocol";
 import { readWish, tidyCode } from "../src/together/protocol";
 import { createIsle } from "../src/together/isle";
 import { createRoom, type Room } from "../src/together/room";
 import { isMurky, placeIslands, zones, zoneCenter } from "../src/game/data/zones";
 import { afterEach } from "vitest";
+import { createRng } from "../src/game/rng";
 import { gather } from "../src/game/actions";
 import { newGame, type GameState } from "../src/game/state";
 import { FINDS, nutTurn } from "../src/game/tides";
@@ -252,6 +253,110 @@ describe("wspólna wyspa", () => {
     expect(both("stick") - before).toBeGreaterThan(0);
     expect(Math.min(have(0, "stick"), have(1, "stick"))).toBe(0);
     expect(room.view(0).gathered[zoneOf(stick.id)]!.filter((id) => id === idInZone(stick.id))).toHaveLength(1);
+  });
+
+  /** Skrzynia między dwiema osobami, które stoją obok siebie. */
+  const chestBetween = (inside: GameState["inventory"]) => {
+    const all = island(), { room } = all;
+    goTo(room, 1, where(room, 0), 0.8);
+    const { x, z } = where(room, 0), spot = all.isle.walker.storeSpot({ x, z }, { x: 0, z: 1 }, 0.6)!;
+    room.view(0).stores.push({ kind: "chest", items: inside, x: spot.x, z: spot.z, turn: 0, zone: room.view(0).zone });
+    const box = (index = 0): BoxRef => { const { kind, x, z } = room.view(0).stores[index]!; return { index, kind, x, z }; };
+    const count = (list: GameState["inventory"], item: ItemId) => list.filter((one) => one.id === item).reduce((sum, one) => sum + one.quantity, 0);
+    const have = (id: number, item: ItemId) => count(room.view(id).inventory, item), stored = (item: ItemId) => room.view(0).stores.reduce((sum, one) => sum + count(one.items, item), 0);
+    return { ...all, box, have, stored };
+  };
+
+  it("dwie osoby przy jednej skrzyni: rzecz dostaje jedna, druga dowiaduje się, że się spóźniła", () => {
+    const { room, heard, box, have, stored } = chestBetween([{ id: "rope", quantity: 1 }, { id: "stick", quantity: 7 }]), both = box();
+    for (const id of [0, 1]) room.wish(id, { t: "box", box: both, do: "peek" });
+    run(room, 1);
+    expect(heard[0]!.filter((m) => m.t === "mates").at(-1)).toMatchObject({ list: [{ peek: { x: both.x, z: both.z } }] });
+    for (const id of [1, 0]) room.wish(id, { t: "take", box: both, item: "rope", amount: 1 });
+    expect([have(0, "rope"), have(1, "rope"), stored("rope")]).toEqual([0, 1, 0]);
+    expect(heard.map((list) => list.filter((m) => m.t === "gone").length)).toEqual([1, 0]);
+    // Oboje chcą po pięć z siedmiu: pierwszy bierze pięć, drugi to, co zostało.
+    for (const id of [0, 1]) room.wish(id, { t: "take", box: both, item: "stick", amount: 5 });
+    expect([have(0, "stick"), have(1, "stick"), stored("stick")]).toEqual([5, 2, 0]);
+    // Schowane od razu widzi i może wziąć druga osoba.
+    room.wish(0, { t: "put", box: both, item: "stick", amount: 5 });
+    room.wish(1, { t: "take", box: both, item: "stick", amount: 5 });
+    expect([have(0, "stick"), have(1, "stick")]).toEqual([0, 7]);
+  });
+
+  it("choćby oboje klikali na oślep przy skrzyniach, żadnej rzeczy nie ubywa ani nie przybywa", () => {
+    const { room, box, have, stored, heard } = chestBetween([{ id: "stick", quantity: 23 }, { id: "stone", quantity: 9 }, { id: "rope", quantity: 3 }]), rng = createRng(5), kinds: ItemId[] = ["stick", "stone", "rope"];
+    const { x, z } = where(room, 0), second = createIsle(7).walker.storeSpot({ x, z }, { x: 1, z: 0 }, 0.45)!;
+    room.view(0).stores.push({ kind: "basket", items: [{ id: "stick", quantity: 4 }], x: second.x, z: second.z, turn: 0, zone: room.view(0).zone });
+    const arms = () => heard.flatMap((list) => { const last = list.filter((m) => m.t === "arms").at(-1); return last?.t === "arms" && last.box ? [last.box] : []; });
+    const total = (item: ItemId) => have(0, item) + have(1, item) + stored(item) + arms().reduce((sum, one) => sum + one.items.filter(({ id }) => id === item).reduce((n, { quantity }) => n + quantity, 0), 0), start = kinds.map(total);
+    // Telefon zna stan sprzed chwili, więc połowa życzeń dotyczy skrzyni, która już stoi gdzie indziej.
+    let known = [box(0), box(1)], lifts = 0;
+    for (let i = 0; i < 1500; i++) {
+      const id = Math.floor(rng() * 2), item = kinds[Math.floor(rng() * 3)]!, amount = 1 + Math.floor(rng() * 6), one = known[Math.floor(rng() * known.length)]!, other = known[Math.floor(rng() * known.length)]!, dice = rng(), here = where(room, id);
+      if (dice < 0.35) room.wish(id, { t: "take", box: one, item, amount });
+      else if (dice < 0.6) room.wish(id, { t: "put", box: one, item, amount });
+      else if (dice < 0.75) room.wish(id, { t: "move", box: one, into: other, item, amount });
+      else if (dice < 0.8) room.wish(id, { t: "box", box: one, do: "materials" });
+      else if (dice < 0.88) room.wish(id, { t: "box", box: one, do: "carry" });
+      else { const turn = rng() * 6.28; room.wish(id, { t: "setBox", x: here.x + Math.sin(turn) * 1.5, z: here.z + Math.cos(turn) * 1.5, turn }); }
+      if (room.view(0).stores.length < 2) lifts++;
+      expect(room.view(0).stores.length + arms().length).toBe(2);
+      expect(kinds.map(total)).toEqual(start);
+      if (i % 3 === 0 && room.view(0).stores.length) known = room.view(0).stores.map((_, index) => box(index));
+    }
+    expect(lifts).toBeGreaterThan(20);
+  });
+
+  it("skrzynię w rękach ma tylko jedna osoba, a gdy ta zniknie, skrzynia wraca na ziemię", () => {
+    const { room, heard, phones, box, have, stored } = chestBetween([{ id: "rope", quantity: 2 }]), was = box();
+    for (const id of [0, 1]) room.wish(id, { t: "box", box: was, do: "carry" });
+    run(room, 1);
+    expect(room.view(0).stores).toHaveLength(0);
+    expect(heard[0]!.filter((m) => m.t === "arms").at(-1)).toMatchObject({ box: { kind: "chest", items: [{ id: "rope", quantity: 2 }] } });
+    expect(heard[1]!.filter((m) => m.t === "arms").at(-1)).toEqual({ t: "arms", box: null });
+    expect(heard[1]!.some((m) => m.t === "gone")).toBe(true);
+    expect(heard[1]!.filter((m) => m.t === "mates").at(-1)).toMatchObject({ list: [{ box: "chest" }] });
+    // Kto dalej ma otwarte okno tej skrzyni, niczego już z niej nie wyjmie.
+    room.wish(1, { t: "take", box: was, item: "rope", amount: 1 });
+    expect(have(1, "rope")).toBe(0);
+    // Z pełnymi rękami nic się nie zbiera ani nie robi.
+    room.wish(0, { t: "hold", item: "compass" });
+    expect(rejections(heard[0]!)).toContain("handsFull");
+    // Zapis zrobiony w tej chwili nie gubi skrzyni.
+    expect(room.pack().shared.stores).toMatchObject([{ kind: "chest", items: [{ id: "rope" }] }]);
+    const here = where(room, 0);
+    room.wish(0, { t: "setBox", x: here.x + 9, z: here.z, turn: 0 });
+    expect(heard[0]!.at(-1)).toEqual({ t: "cramped" });
+    room.leave(0, phones[0]!);
+    expect(room.view(1).stores).toHaveLength(1);
+    room.wish(1, { t: "take", box: box(), item: "rope", amount: 2 });
+    expect([have(1, "rope"), stored("rope")]).toEqual([2, 0]);
+  });
+
+  it("życzenie trafia do właściwej skrzyni, choć druga osoba zabrała tę, która stała na liście wcześniej", () => {
+    const { room, isle, box, have, stored } = chestBetween([{ id: "stone", quantity: 1 }]), { x, z } = where(room, 0), spot = isle.walker.storeSpot({ x, z }, { x: 1, z: 0 }, 0.45)!;
+    room.view(0).stores.push({ kind: "basket", items: [{ id: "rope", quantity: 1 }], x: spot.x, z: spot.z, turn: 0, zone: 0 });
+    const first = box(0), second = box(1);
+    room.wish(0, { t: "box", box: first, do: "carry" });
+    room.wish(1, { t: "put", box: second, item: "compass", amount: 1 });
+    expect([room.view(1).stores[0]!.kind, stored("compass"), have(1, "compass")]).toEqual(["basket", 1, 0]);
+    expect(readWish(JSON.stringify({ t: "take", box: { ...first, kind: "worek" }, item: "rope", amount: 1 }))).toBeNull();
+    expect(readWish(JSON.stringify({ t: "take", box: first, item: "rope", amount: -1 }))).toBeNull();
+    expect(readWish(JSON.stringify({ t: "take", box: first, item: "rope", amount: 2 }))).toEqual({ t: "take", box: first, item: "rope", amount: 2 });
+  });
+
+  it("zdjęty plecak leży na ziemi z rzeczami, a założyć może go druga osoba", () => {
+    const { room, box, have } = chestBetween([]);
+    room.view(0).inventory.push({ id: "coconut", quantity: 9 });
+    room.wish(0, { t: "packOff", item: "hidePack", carry: false, turn: 2 });
+    expect(room.view(0).stores).toHaveLength(2);
+    expect([have(0, "hidePack"), have(0, "coconut")]).toEqual([0, 0]);
+    // Druga osoba zdejmuje swój i zakłada ten z kokosami. Zdjęty zostaje na ziemi, więc plecaki są dalej dwa.
+    const left = box(1);
+    room.wish(1, { t: "box", box: left, do: "wear" });
+    room.wish(1, { t: "box", box: left, do: "wear" });
+    expect([have(1, "hidePack"), have(0, "hidePack"), room.view(0).stores.filter((one) => one.kind === "hidePack").length]).toEqual([1, 0, 1]);
   });
 
   it("okno plecaka działa jak w zwykłej grze: wydzielanie, ostrzenie, naprawa i odkładanie pnia", () => {

@@ -5,7 +5,8 @@ import { recipes, type RecipeId } from "../game/data/recipes";
 import { isLog, type Log } from "../game/hearth";
 import type { Wet } from "../game/effects";
 import type { PotJob } from "../game/kettle";
-import type { Bin, GameState } from "../game/state";
+import type { Bin, GameState, Store } from "../game/state";
+import { stores, type StoreKind } from "../game/data/stores";
 import type { GameEvent } from "../game/turn";
 import type { Job } from "../models/moves";
 
@@ -35,7 +36,22 @@ export type OwnKey = (typeof OWN)[number];
 const own: ReadonlySet<string> = new Set(OWN);
 export const isOwn = (key: string): key is OwnKey => own.has(key);
 
+/** Który pojemnik gracz ma na myśli. Numer mógł się zmienić, gdy druga osoba coś zabrała, więc liczy się też rodzaj i miejsce. */
+export interface BoxRef { index: number; kind: StoreKind; x: number; z: number }
+export const boxTasks = ["materials", "pour", "fill", "sip", "raze", "wear", "carry", "peek"] as const;
+export type BoxTask = (typeof boxTasks)[number];
 export type Wish =
+  /** Chowa do pojemnika, wyjmuje z niego i przekłada prosto do drugiego. */
+  | { t: "put" | "take"; box: BoxRef; item: ItemId; amount: number; wet?: Wet; apart?: number }
+  | { t: "move"; box: BoxRef; into: BoxRef; item: ItemId; amount: number; wet?: Wet; apart?: number }
+  /** Cała reszta przy pojemniku: `carry` bierze go w obie ręce, `wear` zakłada plecak z ziemi, a `peek` uchyla wieko. */
+  | { t: "box"; box: BoxRef; do: BoxTask }
+  /** Gracz odszedł od okna skrzyni. */
+  | { t: "shut" }
+  /** Zdejmuje plecak na ziemię albo od razu do rąk. */
+  | { t: "packOff"; item: ItemId; carry: boolean; turn: number }
+  /** Stawia niesiony pojemnik tam, gdzie leży jego cień. */
+  | { t: "setBox"; x: number; z: number; turn: number }
   | { t: "gather"; id: number }
   | { t: "craft"; recipe: RecipeId; turn: number; /** Zestaw składników ułożony na siatce. */ set?: number; /** Miejsce wybrane cieniem. */ x?: number; z?: number }
   /** Składa postawioną rzecz, a potem rozstawia ją w nowym miejscu. */
@@ -72,7 +88,7 @@ export type Wish =
 export type ToServer = { t: "join"; code: string | null; look: LookId; key: string | null; /** Ile sekund gry ma zapis w telefonie. */ age?: number; /** Sam zapis, gdy serwer o niego poprosi. */ save?: string } | { t: "at"; x: number; z: number } | Wish;
 
 /** Drugi rozbitek widziany z daleka: to samo, co rysuje `mateView.ts`. */
-export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; /** Ubranie i plecak. */ worn?: WornIds; pack?: ItemId; lit: boolean; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean }; /** Stracił połączenie i śpi. */ away?: true }
+export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; /** Ubranie i plecak. */ worn?: WornIds; pack?: ItemId; lit: boolean; /** Co niesie w obu rękach: pień, tuszę albo pojemnik. */ load?: ItemId; box?: StoreKind; /** Skrzynia, do której właśnie zagląda. */ peek?: { x: number; z: number }; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean }; /** Stracił połączenie i śpi. */ away?: true }
 /** `older`: serwer nie ma tej wyspy albo ma jej starszą wersję i prosi telefon o zapis. */
 export type Refusal = "older" | "badSave" | "noRoom" | "full" | "lookTaken" | "crowded";
 export type ToPhone =
@@ -88,6 +104,10 @@ export type ToPhone =
   /** Pieczenie: co leży nad ogniem, jak bardzo jest upieczone i jak szybko się piecze. */
   | { t: "roast"; item: ItemId; x: number; z: number; high: boolean; done: number; pace: number }
   | { t: "rest" }
+  /** Pojemnik w rękach gracza. Póki go niesie, nikt inny do niego nie sięgnie. */
+  | { t: "arms"; box: Store | null }
+  /** Druga osoba była szybsza i tej rzeczy już nie ma. */
+  | { t: "gone" }
   /** Nie ma tu miejsca na budowę. */
   | { t: "cramped" }
   /** Serwer nie zgadza się z miejscem gracza i podaje właściwe. */
@@ -108,15 +128,29 @@ function readPot(raw: unknown): PotJob | null {
     default: return null;
   }
 }
+const readBox = (raw: unknown): BoxRef | null => {
+  if (typeof raw !== "object" || raw === null) return null;
+  const { index, kind, x, z } = raw as Record<string, unknown>;
+  return isIndex(index) && isKeyOf(stores, kind) && isNumber(x, 1e5) && isNumber(z, 1e5) ? { index, kind, x, z } : null;
+};
 /** Czyta wiadomość od gracza. Wszystko, co nie jest dokładnie takie, jak trzeba, odrzuca. */
 export function readWish(text: string): ToServer | null {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return null; }
   if (typeof raw !== "object" || raw === null) return null;
-  const { t, x, z, id, index, slot, recipe, turn, log, item, set, amount, code, look, key, age, save, side, wet, apart, each, count, job, bin } = raw as Record<string, unknown>;
+  const { t, x, z, id, index, slot, recipe, turn, log, item, set, amount, code, look, key, age, save, side, wet, apart, each, count, job, bin, box, into, carry } = raw as Record<string, unknown>;
   if (apart !== undefined && !isIndex(apart)) return null;
   const own = apart !== undefined ? { apart } : {};
   switch (t) {
+    case "put": case "take": case "move": {
+      const ref = readBox(box), other = readBox(into);
+      if (!ref || !isKeyOf(items, item) || !isIndex(amount) || amount < 1 || amount > 1000) return null;
+      const part = { box: ref, item, amount, ...((wet === true || wet === "dirty") && { wet: wet as Wet }), ...own };
+      return t !== "move" ? { t, ...part } : other ? { t, ...part, into: other } : null;
+    }
+    case "box": { const ref = readBox(box), task = boxTasks.find((one) => one === (raw as Record<string, unknown>).do); return ref && task ? { t, box: ref, do: task } : null; }
+    case "packOff": return isKeyOf(items, item) && typeof carry === "boolean" && isNumber(turn, 100) ? { t, item, carry, turn } : null;
+    case "setBox": return isNumber(x, 1e5) && isNumber(z, 1e5) && isNumber(turn, 100) ? { t, x, z, turn } : null;
     case "split": return isKeyOf(items, item) && isIndex(amount) && amount > 0 && amount < 1000 ? { t, item, amount, ...(each === true && { each }), ...(isIndex(index) && { index }) } : null;
     case "stash": return isKeyOf(items, item) && (bin === null || bin === "body" || bin === "hand") ? { t, item, bin, ...own, ...(isIndex(index) && { index }) } : null;
     case "setDown": return isNumber(turn, 100) ? { t, turn } : null;
@@ -135,7 +169,7 @@ export function readWish(text: string): ToServer | null {
     case "roast": return isKeyOf(items, item) ? { t, item } : null;
     case "sling": return index === null || index === -1 || isIndex(index) ? { t, index } : null;
     case "hold": return isKeyOf(items, item) && (side === undefined || side === "left" || side === "right") ? { t, item, ...(side && { side }), ...own, ...(isIndex(index) && { index }) } : null;
-    case "stop": case "lift": case "crack": case "scoop": return { t };
+    case "stop": case "shut": case "lift": case "crack": case "scoop": return { t };
     default: return null;
   }
 }

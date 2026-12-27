@@ -72,6 +72,19 @@ test("dwie osoby spotykają się na jednej wyspie, widzą się i dzielą rzeczam
   await other.locator('[data-key="toss-go"]').click();
   await expect(other.locator("body")).not.toHaveAttribute("data-bag", /coconut/);
   await other.screenshot({ path: `test-results/razem-plecak-${info.project.name}.png` });
+  // Zdjęty plecak leży na ziemi u obojga i oboje mogą do niego zaglądać naraz.
+  await other.locator("#tab-clothes").click();
+  await other.locator('[data-key="spot-back"]').click();
+  await other.locator('[data-key="pack-off"]').click();
+  await other.locator("#panel-close").click();
+  await expect(page.locator("body")).toHaveAttribute("data-stores", "hidePack");
+  await other.locator("#action").click();
+  await other.locator("#box-open").click();
+  await expect(other.locator("#panel-body")).toContainText("Dotknij rzeczy, żeby ją przenieść");
+  await other.screenshot({ path: `test-results/razem-skrzynia-${info.project.name}.png` });
+  await other.locator('[data-key="pack-on"]').click();
+  await expect(page.locator("body")).toHaveAttribute("data-stores", "");
+  await other.locator("#panel-close").click();
   const [triangles, calls] = (await page.locator("body").getAttribute("data-cost"))!.split(",").map(Number);
   expect(triangles).toBeLessThan(150_000);
   expect(calls).toBeLessThan(100);
