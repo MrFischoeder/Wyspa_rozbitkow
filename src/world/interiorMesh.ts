@@ -6,6 +6,7 @@ import { createGate, createGenerator, createHatchLid, createLiftCage, createShaf
 import { paintMurals } from "../models/murals";
 import { vaultDrop, descents, DOORWAY, FLOOR, RAMP, TILE, type Cell, type Interior } from "./interior";
 import { hasWall, placeMurals, SHEET, sides, wallPoint } from "./murals";
+import { roundOff } from "./caveShape";
 import { createNoise } from "./noise";
 import { palette } from "./palette";
 
@@ -38,6 +39,11 @@ export function createInteriorMesh(placed: Interior): InteriorView {
   type Vertex = [number, number, number];
   /** Przesunięcie zależy tylko od miejsca, więc sąsiednie ściany zawsze się stykają. Podłoga zostaje prawie równa. */
   const bend = ([x, y, z]: Vertex): Vertex => {
+    if (kind === "cave") {
+      // Skała nie zna prostych kątów: najpierw owal, a potem nierówności, także przy samym otworze.
+      const { at, up } = roundOff(placed.local, x, y, z), rough = look.rough * Math.min(1, 0.45 + Math.max(0, door.z - z) / 6), [a, b, c] = noise.map((n) => n(x * 0.55 + y * 0.7, z * 0.55 - y * 0.45)) as Vertex;
+      return [at[0] + a * rough * 0.7, at[1] + b * rough * (up < 0.01 ? 0.12 : 0.8), at[2] + c * rough * 0.7];
+    }
     // Przy drzwiach ściany są proste, żeby pasowały do otworu w murze albo w skale.
     const rough = look.rough * Math.min(1, Math.max(0, (door.z - z - 1) / 4)), up = (y - bounds({ i: 0, j: Math.floor((z + (size * TILE) / 2) / TILE) }, x, z).floor) / height, [a, b, c] = noise.map((n) => n(x * 0.55 + y * 0.7, z * 0.55 - y * 0.45)) as Vertex;
     return [x + a * rough * 0.7, y + (up < 0.01 ? b * rough * 0.12 : b * rough), z + c * rough * 0.7];
@@ -102,12 +108,16 @@ export function createInteriorMesh(placed: Interior): InteriorView {
       for (const v of [a, b, c, a, c, d]) { positions.push(...v); colors.push(0.012, 0.012, 0.014); }
     }
   }
-  // Mur z drzwiami widziany od środka.
-  {
+  // Mur z drzwiami widziany od środka. Jaskinia go nie ma: korytarz sam zwęża się w otwór i rozchyla ku skałom przed progiem.
+  if (kind === "cave") {
+    const { floor, ceiling } = bounds(stairs.at(-1)!, door.x, door.z), high = ceiling - floor, rim: (readonly [number, number])[] = [...Array.from({ length: rows + 1 }, (_, n) => [-half, n / rows] as const), ...[-1, 0, 1].map((s) => [s, 1] as const), ...Array.from({ length: rows + 1 }, (_, n) => [half, 1 - n / rows] as const)];
+    const at = ([s, up]: readonly [number, number], z: number): Vertex => [door.x + s, floor + (high - vaultDrop(placed.local, door.x + s, door.z, high)) * up, z];
+    for (let n = 0; n + 1 < rim.length; n++) quad([at(rim[n]!, door.z), at(rim[n + 1]!, door.z), at(rim[n + 1]!, door.z + 0.3), at(rim[n]!, door.z + 0.3)], look.wallAlt, look.wallAlt, 0);
+  } else {
     const { half: opening, depth } = DOORWAY, z = door.z - depth, y = sill, top = bounds(stairs.at(-1)!, door.x, z).ceiling, [l, r, a, b] = [door.x - half, door.x + half, door.x - opening + 0.02, door.x + opening - 0.02];
     for (const [from, to] of [[l, a], [b, r]] as const) quad([[to, y, z], [from, y, z], [from, top, z], [to, top, z]], look.wall, look.wallAlt, block());
-    // Framuga zasłania wycięte wnętrze kamiennych słupków, a w jaskini ich nie ma.
-    const edge = door.z + (kind === "cave" ? 0 : 0.44);
+    // Framuga zasłania wycięte wnętrze kamiennych słupków.
+    const edge = door.z + 0.44;
     quad([[a, y, z], [a, y, edge], [a, top, edge], [a, top, z]], look.wallAlt, look.wall, block());
     quad([[b, y, edge], [b, y, z], [b, top, z], [b, top, edge]], look.wallAlt, look.wall, block());
   }
@@ -146,8 +156,8 @@ export function createInteriorMesh(placed: Interior): InteriorView {
   pigment.onBeforeCompile = dim;
   pigment.customProgramCacheKey = () => `murals${placed.site}`;
   // Głęboko pod ziemią powierzchni się nie rysuje, a dzień w drzwiach widać z daleka, więc nie znika w ciemności.
-  const day = new Mesh(new PlaneGeometry(DOORWAY.half * 2, 3.2), new MeshBasicMaterial({ color: palette.skyHorizon, fog: false }));
-  day.position.set(door.x, sill + 1.6, door.z);
+  const day = new Mesh(new PlaneGeometry(kind === "cave" ? 4 : DOORWAY.half * 2, kind === "cave" ? 3.8 : 3.2), new MeshBasicMaterial({ color: palette.skyHorizon, fog: false }));
+  day.position.set(door.x, sill + 1.6, door.z + (kind === "cave" ? 0.6 : 0));
   day.rotation.y = Math.PI;
   // Z zewnątrz korytarz kończy się ciemnością, bo labiryntu się wtedy nie rysuje.
   const dark = new Mesh(new PlaneGeometry(TILE + 2, height + 2), new MeshBasicMaterial({ color: palette.darkness, fog: false }));

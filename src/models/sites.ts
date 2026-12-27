@@ -25,8 +25,10 @@ export function createCaveMouth(): BufferGeometry {
     crag("rockRound", [0.2, 3.7, 3.4], [7.4, 4.4, 5.4], 1.2), crag("rockRound", [-2.6, 3.3, 4.2], [3.6, 2.6, 2.8], 0.5), crag("rockRound", [2.7, 3.2, 4.3], [3.4, 2.4, 2.6], 2.4),
     // Słupy groty, a między nimi u góry skała, która zamyka otwór.
     ...both.map((side) => crag("rockRound", [side * 2.95, -0.4, 3.7], [2.7, 4.8, 2.6], 2 + side)), boulder(1.3, c.rockDark, [0, 4.1, 3.5], 9),
+    // Kamienie u stóp otworu i przy jego ramionach, żeby brzeg był nierówny.
+    ...both.flatMap((side) => [crag("rockRound", [side * 2.05, -0.35, 4.7], [1.3, 1.25, 1.4], side * 1.3 + 1), crag("rockRound", [side * 1.75, 2.25, 4.3], [1.5, 1.3, 1.4], side * 2.2)]),
     // Otwór to czarna bryła wystająca ze skały.
-    part(new CylinderGeometry(1.45, 1.6, 3.6, 7), c.darkness, { at: [0, 1.4, 2.95], scale: [1, 1, 0.6] }),
+    part(roughen(new IcosahedronGeometry(1, 2), 0.06, 4), c.darkness, { at: [0, 1.25, 3.05], scale: [1.42, 1.6, 1.2] }),
     ...([[-1, 3.7, 5, 0.9], [-0.35, 3.6, 5.2, 0.6], [0.8, 3.7, 5, 1.1], [1.5, 3.6, 4.7, 0.6]] as const).map(([x, y, z, long]) => part(new ConeGeometry(0.2, long, 4), c.rock, { at: [x, y - long / 2 + 0.2, z], rotate: [Math.PI, 0, 0] })),
   ]);
 }
