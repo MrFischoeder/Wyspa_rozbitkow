@@ -92,15 +92,27 @@ export type Wish =
   | { t: "strike" }
   | { t: "pull"; on: boolean }
   | { t: "stop" };
-export type ToServer = { t: "join"; code: string | null; look: LookId; key: string | null; /** Ile sekund gry ma zapis w telefonie. */ age?: number; /** Sam zapis, gdy serwer o niego poprosi. */ save?: string } | { t: "at"; x: number; z: number } | Wish;
+export type ToServer = { t: "join"; code: string | null; look: LookId; key: string | null; /** Ile sekund gry ma zapis w telefonie. */ age?: number; /** Sam zapis, gdy serwer o niego poprosi. */ save?: string } | { t: "at"; x: number; z: number }
+  /** Lista wysp pamiętanych przez telefon i dowody usuniętych. */
+  | { t: "isles"; list: { code: string; key: string }[]; gone: { code: string; proof: string }[] }
+  /** Założyciel usuwa wyspę. */
+  | { t: "remove"; code: string; key: string; save?: string } | Wish;
+/** Tyle wysp pamięta telefon, od ostatnio granej, i tyle dowodów usunięcia. */
+export const ISLES = { kept: 6, gone: 40 };
 
 /** Drugi rozbitek widziany z daleka: to samo, co rysuje `mateView.ts`. */
 export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; /** Ubranie i plecak. */ worn?: WornIds; pack?: ItemId; lit: boolean; /** Co niesie w obu rękach: pień, tuszę albo pojemnik. */ load?: ItemId; box?: StoreKind; /** Skrzynia, do której właśnie zagląda. */ peek?: { x: number; z: number }; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean; /** Czym łowi i co się dzieje z rybą. */ fish?: { tool: FishingTool; phase: Angling["phase"] } }; /** Stracił połączenie i śpi. */ away?: true }
 /** `older`: serwer nie ma tej wyspy albo ma jej starszą wersję i prosi telefon o zapis. */
-export type Refusal = "older" | "badSave" | "noRoom" | "full" | "lookTaken" | "crowded";
+export type Refusal = "older" | "badSave" | "noRoom" | "full" | "lookTaken" | "crowded" | "removed" | "notFounder";
+/** Co serwer wie o wyspie, na której gracz ma swoje miejsce. */
+export interface IsleNews { code: string; founder: boolean; mates: { look: LookId; awake: boolean }[] }
 export type ToPhone =
   | { t: "room"; code: string; key: string; you: number; state: GameState }
   | { t: "no"; why: Refusal }
+  /** Odpowiedź na pytanie z listy wysp: które usunął założyciel i co słychać na tych, które teraz działają. */
+  | { t: "isles"; gone: string[]; list: IsleNews[] }
+  /** Wyspa usunięta. `proof` dostaje tylko założyciel: jego telefon przypomina o usunięciu serwerowi, który wstał od nowa. */
+  | { t: "removed"; code: string; proof?: string }
   /** Zapis wyspy na przechowanie. */
   | { t: "save"; text: string; age: number; day: number }
   | { t: "mates"; list: Mate[] }
@@ -149,10 +161,20 @@ export function readWish(text: string): ToServer | null {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return null; }
   if (typeof raw !== "object" || raw === null) return null;
-  const { t, x, z, id, index, slot, recipe, turn, log, item, set, amount, code, look, key, age, save, side, wet, apart, each, count, job, bin, box, into, carry, on } = raw as Record<string, unknown>;
+  const { t, x, z, id, index, slot, recipe, turn, log, item, set, amount, code, look, key, age, save, side, wet, apart, each, count, job, bin, box, into, carry, on, list, gone } = raw as Record<string, unknown>;
   if (apart !== undefined && !isIndex(apart)) return null;
   const own = apart !== undefined ? { apart } : {};
+  const pairs = (all: unknown, second: "key" | "proof", most: number) => {
+    if (!Array.isArray(all) || all.length > most) return null;
+    const read = all.map((one: unknown) => { const { code: name, [second]: word } = (one ?? {}) as Record<string, unknown>; return typeof name === "string" && name.length <= 8 && typeof word === "string" && word.length <= 64 ? { code: name, word } : null; });
+    return read.some((one) => one === null) ? null : (read as { code: string; word: string }[]);
+  };
   switch (t) {
+    case "isles": {
+      const known = pairs(list, "key", ISLES.kept * 2), away = pairs(gone, "proof", ISLES.gone);
+      return known && away ? { t, list: known.map(({ code: name, word }) => ({ code: name, key: word })), gone: away.map(({ code: name, word }) => ({ code: name, proof: word })) } : null;
+    }
+    case "remove": return typeof code === "string" && code.length <= 8 && typeof key === "string" && key.length <= 64 && (save === undefined || (typeof save === "string" && save.length <= ROOM.save)) ? { t, code, key, ...(save !== undefined && { save: save as string }) } : null;
     case "put": case "take": case "move": {
       const ref = readBox(box), other = readBox(into);
       if (!ref || !isKeyOf(items, item) || !isIndex(amount) || amount < 1 || amount > 1000) return null;

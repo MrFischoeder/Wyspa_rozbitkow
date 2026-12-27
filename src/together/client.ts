@@ -2,7 +2,7 @@ import { tells } from "../game/mode";
 import { coast, fishingTool, type Angling } from "../game/fishing";
 import { castSpot } from "../world/angling";
 import { createAnglingBar } from "../ui/angling";
-import { isEnglish } from "../i18n/lang";
+import { isEnglish, locale } from "../i18n/lang";
 import { ARMS } from "../game/data/balance";
 import { stores, type StoreKind } from "../game/data/stores";
 import { armsPace, canLift, weightOf } from "../game/hauling";
@@ -62,7 +62,7 @@ import { isNode, WALK_SPEED } from "../world/walker";
 import { serverAddress } from "./address";
 import { createBag, stationNear } from "./bag";
 import { blocksIn, createIsle, footprints, sizeOf } from "./isle";
-import { ROOM, tidyCode, type BoxRef, type Mate, type Refusal, type ToPhone, type ToServer, type Wish } from "./protocol";
+import { ISLES, ROOM, tidyCode, type BoxRef, type IsleNews, type Mate, type Refusal, type ToPhone, type ToServer, type Wish } from "./protocol";
 
 // Wspólna wyspa na telefonie. Obraz i chodzenie liczy telefon, a o wszystkim innym rozstrzyga serwer.
 
@@ -77,6 +77,8 @@ const refusals: Record<Refusal, string> = {
   noRoom: "Nie ma wyspy o takim kodzie. Sprawdź kod albo zacznij nową.",
   full: "Na tej wyspie są już dwie osoby.",
   lookTaken: "Tą postacią gra już druga osoba. Wybierz inną.",
+  removed: "Tę wyspę usunęła osoba, która ją założyła.",
+  notFounder: "Wyspę może usunąć tylko osoba, która ją założyła.",
   crowded: "Wszystkie wyspy są teraz zajęte. Spróbuj za kilka minut.",
 };
 const sides = ["na wschodzie", "na południowym wschodzie", "na południu", "na południowym zachodzie", "na zachodzie", "na północnym zachodzie", "na północy", "na północnym wschodzie"];
@@ -85,8 +87,8 @@ const keyName = (code: string) => `wyspa-razem-${code}`;
 const remember = (code: string, key: string) => { try { localStorage.setItem(keyName(code), key); } catch { /* Bez tego po zerwaniu połączenia działa jeszcze klucz z pamięci strony. */ } };
 const recall = (code: string) => { try { return localStorage.getItem(keyName(code)); } catch { return null; } };
 
-/** Zapisy wysp, które serwer oddał temu telefonowi na przechowanie. Najwyżej trzy, od ostatnio granej. */
-interface Kept { text: string; age: number; day: number; when: number; look: LookId }
+/** Zapisy wysp, które serwer oddał temu telefonowi na przechowanie, od ostatnio granej. */
+interface Kept { text: string; age: number; day: number; when: number; look: LookId; /** Czy wyspę założył ten gracz. Starsze zapisy tego nie wiedzą. */ mine?: boolean }
 const saveName = "wyspa-razem-zapis-";
 let latest: { code: string; kept: Kept } | null = null;
 const keptIsles = (): { code: string; kept: Kept }[] => {
@@ -98,11 +100,33 @@ const keptOf = (wanted: string | null) => (wanted === null ? undefined : latest?
 const keepIsle = (wanted: string, kept: Kept) => {
   latest = { code: wanted, kept };
   try {
-    for (const old of keptIsles().filter((one) => one.code !== wanted).slice(2)) localStorage.removeItem(saveName + old.code);
+    for (const old of keptIsles().filter((one) => one.code !== wanted).slice(ISLES.kept - 1)) localStorage.removeItem(saveName + old.code);
     localStorage.setItem(saveName + wanted, JSON.stringify(kept));
   } catch { /* Brak miejsca albo tryb prywatny: zostaje zapis w pamięci strony. */ }
 };
 
+/** Dowody usuniętych wysp: przypominają o nich serwerowi, który wstał od nowa. */
+const goneName = "wyspa-razem-usuniete";
+const proofs = (): { code: string; proof: string }[] => { try { return JSON.parse(localStorage.getItem(goneName) ?? "[]") as { code: string; proof: string }[]; } catch { return []; } };
+const forget = (gone: string, proof?: string) => {
+  try {
+    localStorage.removeItem(saveName + gone);
+    localStorage.removeItem(keyName(gone));
+    if (proof) localStorage.setItem(goneName, JSON.stringify([{ code: gone, proof }, ...proofs().filter((one) => one.code !== gone)].slice(0, ISLES.gone)));
+  } catch { /* Tryb prywatny: nie ma czego usuwać. */ }
+  if (latest?.code === gone) latest = null;
+};
+/** Wychodzi z wyspy do listy wysp, z powodem, jeśli to nie gracz tak chciał. */
+const farewellName = "wyspa-razem-uwaga";
+const toLobby = (why = "") => {
+  try { if (why) sessionStorage.setItem(farewellName, why); } catch { /* Wtedy lista pokaże się bez powodu. */ }
+  const mine = socket;
+  socket = null;
+  mine?.close();
+  location.href = `${location.pathname}${params.has("serwer") ? `?${new URLSearchParams({ serwer: params.get("serwer")! })}` : ""}`;
+};
+
+let founder: boolean | undefined;
 let handing = false, look: LookId = "bearded", code: string | null = null, key: string | null = null, socket: WebSocket | null = null, hear: ((message: ToPhone) => void) | null = null, entering = false;
 /** Wiadomości, które przyszły, zanim wczytała się wyspa. Bez nich telefon widziałby rzeczy, których już nie ma. */
 const early: ToPhone[] = [];
@@ -110,7 +134,7 @@ const send = (message: ToServer) => { if (socket?.readyState === WebSocket.OPEN)
 const sound = createSound(), music = createMusic(), scape = createScape(sound), volume = createVolumeRows(sound, music);
 music.wish("theme");
 const lobby = element("lobby"), note = element("lobby-note"), codeField = element<HTMLInputElement>("code"), start = element<HTMLButtonElement>("new-isle"), enter = element<HTMLButtonElement>("join-isle");
-const waiting = (on: boolean, text = "") => { for (const one of element("lobby-saves").children) (one as HTMLButtonElement).disabled = on; start.disabled = enter.disabled = on; note.textContent = text; };
+const waiting = (on: boolean, text = "") => { for (const one of element("lobby-saves").querySelectorAll("button")) one.disabled = on; start.disabled = enter.disabled = on; note.textContent = text; };
 
 /** Łączy z serwerem i po zerwaniu połączenia próbuje dalej, dopóki gracz jest na wyspie. */
 function connect(): void {
@@ -123,7 +147,8 @@ function connect(): void {
   });
   mine.addEventListener("message", ({ data }) => {
     const message = JSON.parse(String(data)) as ToPhone;
-    if (message.t === "save") return void (code && keepIsle(code, { text: message.text, age: message.age, day: message.day, when: Date.now(), look }));
+    if (message.t === "save") return void (code && keepIsle(code, { text: message.text, age: message.age, day: message.day, when: Date.now(), look, ...(founder !== undefined && { mine: founder }) }));
+    if (message.t === "removed") { forget(message.code); return toLobby(refusals.removed); }
     if (message.t === "no" && message.why === "older" && keptOf(code)) {
       // Serwer wstał od nowa, więc telefon oddaje mu wyspę.
       handing = true;
@@ -135,13 +160,14 @@ function connect(): void {
       // Odmowa to nie awaria, więc zamknięcie tego połączenia nie próbuje go wznawiać.
       socket = null;
       mine.close();
+      if (message.why === "removed" && code) { forget(code); drawIsles(); }
       if (!hear && !entering) return waiting(false, refusals[message.why]);
-      element("fade-text").textContent = "Tej wyspy już nie ma. Odśwież stronę i zacznij nową.";
-      return element("fade").classList.add("on");
+      return toLobby(message.why === "removed" ? refusals.removed : "Tej wyspy już nie ma. Zacznij nową.");
     }
     if (message.t === "room") {
       ({ code, key } = message);
       look = message.state.look ?? look;
+      founder = message.you === 0;
       remember(code, key);
       history.replaceState(null, "", `?${new URLSearchParams({ ...(params.has("serwer") && { serwer: params.get("serwer")! }), wyspa: code })}`);
       if (!hear && !entering) { entering = true; early.length = 0; lobby.hidden = true; element("fade").classList.add("on"); return void requestAnimationFrame(() => setTimeout(() => play(message), 30)); }
@@ -181,14 +207,57 @@ element("lobby-looks").append(...lookIds.map((id) => {
   return button;
 }));
 const saved = element("lobby-saves"), pickLook = (id: LookId) => { look = id; for (const one of element("lobby-looks").children) one.setAttribute("aria-pressed", String((one as HTMLElement).dataset.look === id)); };
-saved.append(...keptIsles().map(({ code: name, kept }) => {
-  const back = document.createElement("button");
-  back.type = "button";
-  back.dataset.isle = name;
-  back.textContent = `Wróć na wyspę ${name}, dzień ${kept.day}`;
-  back.addEventListener("click", () => { pickLook(kept.look); codeField.value = name; begin(name); });
-  return back;
-}));
+/** Co serwer mówi o wyspach z listy, i wyspa, której usunięcie czeka na drugie dotknięcie. */
+let news: IsleNews[] = [], sure = "";
+/** Lista wysp gracza: założone przez niego, które może usunąć, i te, na które ktoś go zaprosił. */
+function drawIsles(): void {
+  const rows = keptIsles().map(({ code: name, kept }) => {
+    const now = news.find((one) => one.code === name), mine = now?.founder ?? kept.mine, back = make("button", "isle") as HTMLButtonElement, row = make("div", "isle-row", back), here = now?.mates.filter(({ awake }) => awake).map(({ look: who }) => looks[who].name) ?? [];
+    back.type = "button";
+    back.dataset.isle = name;
+    back.append(make("b", "", `Wróć na wyspę ${name}, dzień ${kept.day}`), make("small", "", here.length ? `Gra teraz: ${here.join(", ")}` : now?.mates.length ? `Razem z: ${now.mates.map(({ look: who }) => looks[who].name).join(", ")}` : `Ostatnio: ${new Date(kept.when).toLocaleDateString(locale(), { day: "numeric", month: "long" })}`));
+    back.addEventListener("click", () => { pickLook(kept.look); codeField.value = name; begin(name); });
+    // Cudzej wyspy usunąć się nie da. O starszych zapisach nie wiadomo, czyje są, więc rozstrzyga serwer.
+    if (mine !== false) {
+      const asking = sure === name, drop = make("button", asking ? "drop sure" : "drop", asking ? "Usunąć?" : "✕") as HTMLButtonElement;
+      drop.type = "button";
+      drop.dataset.drop = name;
+      drop.setAttribute("aria-label", asking ? `Na pewno usunąć wyspę ${name}?` : `Usuń wyspę ${name}`);
+      drop.addEventListener("click", () => { if (asking) { sure = ""; removeIsle(name, kept); } else { sure = name; note.textContent = "Wyspa zniknie u wszystkich i nie da się jej odzyskać. Dotknij jeszcze raz."; } drawIsles(); });
+      row.append(drop);
+    }
+    return { row, mine };
+  });
+  const part = (title: string, list: typeof rows) => (list.length ? [make("h2", "", title), ...list.map(({ row }) => row)] : []);
+  saved.replaceChildren(...part("Założone przez ciebie", rows.filter(({ mine }) => mine === true)), ...part("Wyspy, na które cię zaproszono", rows.filter(({ mine }) => mine === false)), ...part("Twoje wyspy", rows.filter(({ mine }) => mine === undefined)));
+}
+/** Krótka rozmowa z serwerem poza grą. */
+const askServer = (question: ToServer, answer: (message: ToPhone) => void, silent: () => void) => {
+  const line = new WebSocket(address);
+  let heard = false;
+  line.addEventListener("open", () => line.send(JSON.stringify(question)));
+  line.addEventListener("message", ({ data }) => { heard = true; line.close(); answer(JSON.parse(String(data)) as ToPhone); });
+  line.addEventListener("close", () => { if (!heard) silent(); });
+};
+function removeIsle(name: string, kept: Kept): void {
+  waiting(true, "Usuwam wyspę…");
+  askServer({ t: "remove", code: name, key: recall(name) ?? "", save: kept.text }, (message) => {
+    if (message.t === "removed") forget(name, message.proof);
+    else if (message.t === "no" && message.why === "removed") forget(name);
+    else if (message.t === "no") keepIsle(name, { ...kept, mine: false });
+    latest = null;
+    drawIsles();
+    waiting(false, message.t === "removed" ? `Wyspa ${name} usunięta.` : message.t === "no" ? refusals[message.why] : "");
+  }, () => { drawIsles(); waiting(false, "Serwer nie odpowiada. Spróbuj jeszcze raz za chwilę."); });
+}
+drawIsles();
+try { note.textContent = sessionStorage.getItem(farewellName) ?? ""; sessionStorage.removeItem(farewellName); } catch { /* Bez powodu też da się grać dalej. */ }
+if (address && (keptIsles().length || proofs().length)) askServer({ t: "isles", list: keptIsles().flatMap(({ code: name }) => { const word = recall(name); return word ? [{ code: name, key: word }] : []; }), gone: proofs() }, (message) => {
+  if (message.t !== "isles") return;
+  news = message.list;
+  for (const name of message.gone) forget(name);
+  if (!hear && !entering) { drawIsles(); if (start.disabled) waiting(true, note.textContent ?? ""); }
+}, () => { /* Serwer śpi: lista i tak jest w telefonie. */ });
 codeField.value = tidyCode(params.get("wyspa") ?? "");
 codeField.addEventListener("input", () => { codeField.value = tidyCode(codeField.value); });
 start.addEventListener("click", () => begin(null));
@@ -230,8 +299,13 @@ function play(first: ToPhone & { t: "room" }): void {
     const people = [`${looks[state.look ?? "bearded"].name}: ty`, ...mates.map(({ look: who, away }) => `${looks[who].name}: ${away ? "brak połączenia" : "gra teraz"}`)], ask = make("button", "", "📜 Zaproś drugą osobę");
     ask.id = "invite";
     ask.addEventListener("click", invite);
-    return [make("h3", "", `Kod wyspy: ${first.code}`), ...(mates.length ? [] : [ask]), ...people.map((one) => make("p", "", one)), volume, make("p", "lead", "Wyspę zapamiętują wasze telefony. Żeby wrócić, otwórz ten sam link i dotknij „Wróć na wyspę”.")];
+    return [make("h3", "", `Kod wyspy: ${first.code}`), ...(mates.length ? [] : [ask]), ...people.map((one) => make("p", "", one)), volume, quit, make("p", "lead", "Wyspę zapamiętują wasze telefony, więc możesz wyjść w każdej chwili. Czeka potem na liście wysp.")];
   };
+  const quit = make("button", "", "🚪 Wyjdź do menu") as HTMLButtonElement;
+  quit.id = "quit";
+  quit.type = "button";
+  quit.addEventListener("click", () => toLobby());
+  element("to-menu").addEventListener("click", () => { element("to-menu").blur(); bag.showIsle(); });
   /** Pojemnik w rękach: zna go tylko ten, kto go niesie. */
   let arms: Store | null = null, faced: Faced | null = null, picked = "", then: "open" | "carry" | null = null;
   interface Faced { key: string; kind: StoreKind; name: string; place: Place; index: number; item: FieldItem | null }

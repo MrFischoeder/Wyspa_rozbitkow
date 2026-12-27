@@ -26,7 +26,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 #top { position: fixed; pointer-events: none; left: calc(env(safe-area-inset-left) + var(--edge)); top: var(--top);
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: calc(100% - 2 * var(--edge)); }
 /* Napisy na obrazie gry nie mają okienek. */
-#top, #version, #sleep, #bag-open, #sneak, #own-eyes, #run, #messages, #raid, #ailments, #work, #angling, #stove, #bed, #rules, #looks, #menu, #end { color: var(--cream); font-family: var(--brush); text-shadow: var(--hang); }
+#top, #version, #to-menu, #sleep, #bag-open, #sneak, #own-eyes, #run, #messages, #raid, #ailments, #work, #angling, #stove, #bed, #rules, #looks, #menu, #end { color: var(--cream); font-family: var(--brush); text-shadow: var(--hang); }
 #where, #stats { padding: 0 4px; }
 h1 { font-size: 1.5rem; line-height: 1.1; }
 #day { font-size: 1.1rem; }
@@ -35,7 +35,7 @@ h1 { font-size: 1.5rem; line-height: 1.1; }
   font-size: 0.8rem; opacity: 0.75; padding: 2px 4px; }
 #sleep, #bag-open { position: fixed; right: calc(env(safe-area-inset-right) + var(--edge)); top: calc(var(--top) + 148px);
   min-height: 44px; padding: 0 6px; font-size: 1.3rem; }
-:is(#sleep, #bag-open, #sneak, #own-eyes, #run):active { color: #ffc850; }
+:is(#to-menu, #sleep, #bag-open, #sneak, #own-eyes, #run):active { color: #ffc850; }
 #debug { position: fixed; right: var(--edge); top: calc(var(--top) + 200px); pointer-events: none;
   font-size: 0.72rem; color: #fff; background: rgb(20 9 2 / 0.8); padding: 6px 9px; border-radius: 6px; text-align: right; }
 
@@ -130,6 +130,8 @@ body.waking #sleep, body.waking #bag-open, body.waking #notice, body.waking #sti
 #bed #bed-close { background-image: var(--dark); }
 
 #bag-open { top: calc(var(--top) + 98px); }
+#to-menu { position: fixed; right: calc(env(safe-area-inset-right) + var(--edge)); top: calc(var(--top) + 26px); min-height: 44px; padding: 0 6px; font-size: 1.1rem; }
+:is(.cinematic, .placing, .fencing, .fishing, .asleep, .waking) #to-menu { display: none; }
 #bag-open b { font-size: 1rem; }
 #bag-open.full { color: #ff8b6b; }
 #end p { white-space: pre-line; }
@@ -465,8 +467,14 @@ body.aiming #messages p { font-size: 1.05rem; }
 #lobby-note { color: #ffd77e; }
 #lobby-saves { display: grid; gap: 8px; }
 #lobby-saves:empty { display: none; }
+#lobby-saves h2 { margin-top: 4px; font-family: var(--brush); font-size: 1.25rem; font-weight: 400; color: #ffd77e; }
+.isle-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.isle-row small { display: block; font-family: var(--hand); font-size: 1rem; }
+#lobby .isle-row .isle { padding: 8px 14px; font-size: 1.15rem; }
+#lobby .isle-row .drop { min-width: 50px; padding: 0 12px; }
+#lobby .isle-row .drop.sure { color: #ff8b6b; }
 #lobby-looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-#lobby button, #invite { min-height: 50px; padding: 0 18px; background: var(--plank) center / 100% 100%; color: var(--cream); font-family: var(--brush); font-size: 1.3rem; text-shadow: var(--hang); }
+#lobby button, #invite, #quit { min-height: 50px; padding: 0 18px; background: var(--plank) center / 100% 100%; color: var(--cream); font-family: var(--brush); font-size: 1.3rem; text-shadow: var(--hang); }
 #lobby button:disabled { opacity: 0.55; }
 #lobby #lobby-looks button { padding: 6px 4px 8px; font-size: 0.92rem; background: rgb(255 242 210 / 0.08); border-radius: 14px; }
 #lobby #lobby-looks button[aria-pressed="true"] { background: rgb(240 178 60 / 0.35); box-shadow: inset 0 0 0 3px #ffc850; }

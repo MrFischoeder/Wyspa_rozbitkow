@@ -24,6 +24,8 @@ interface Options {
   /** Zaczyna od nowa. Trwająca gra przepada. */
   onNew(mode: Mode): void;
   onLoad(state: GameState): void;
+  /** Zapisuje grę i wychodzi do ekranu startowego. */
+  onQuit(): void;
   /** Wiersz pod przyciskami: głośność. */
   extra: HTMLElement;
 }
@@ -35,7 +37,7 @@ export const describe = (state: GameState) => `Dzień ${state.day}, ${hour(state
 const written = (at: number) => (at ? new Date(at).toLocaleString(locale(), { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "");
 
 /** Menu startowe i menu w czasie gry: dalej, nowa gra, zapisz, wczytaj, wspólna wyspa i poradnik. */
-export function createMenu({ store, current, onContinue, onNew, onLoad, extra }: Options): Menu {
+export function createMenu({ store, current, onContinue, onNew, onLoad, onQuit, extra }: Options): Menu {
   const root = document.getElementById("menu")!, title = document.getElementById("menu-title")!, body = document.getElementById("menu-body")!;
   const film = createFilm(() => go("main"));
   let screen: Screen = "main", opening = false, /** Co czeka na drugie dotknięcie. */ sure = "", note = "";
@@ -71,6 +73,7 @@ export function createMenu({ store, current, onContinue, onNew, onLoad, extra }:
       link("📘", "Poradnik", "Receptury, mapa i fabuła", "poradnik/"),
       ...(opening ? [button("film", "🌋", "Intro", "Obejrzyj jeszcze raz", () => film.replay())] : []),
       button("language", "🌐", otherLanguage(), "", switchLanguage),
+      ...(opening ? [] : [button("quit", "🚪", "Wyjdź do menu startowego", "Gra zapisze się sama", onQuit)]),
       extra,
     );
   };

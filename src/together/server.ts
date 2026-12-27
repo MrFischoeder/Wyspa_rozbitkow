@@ -46,6 +46,9 @@ export function startServer(port: number, seedOf: () => number = () => randomInt
     entry.kept = isle.age;
     if (text.length <= ROOM.save) entry.room.tell({ t: "save", text, age: isle.age, day: isle.shared.day ?? 1 });
   };
+  /** Usunięte wyspy. Po starcie od nowa serwer dowiaduje się o nich z telefonów założycieli. */
+  const removed = new Set<string>();
+  const remove = (code: string): void => { removed.add(code); rooms.get(code)?.room.tell({ t: "removed", code }); rooms.delete(code); };
   const drop = (code: string, why: unknown) => { console.error(`Wyspa ${code} zatrzymana`, why); rooms.delete(code); };
 
   sockets.on("connection", (socket: WebSocket) => {
@@ -63,6 +66,20 @@ export function startServer(port: number, seedOf: () => number = () => randomInt
       if (text.length > LIMITS.bytes && seat) return socket.terminate();
       const wish = readWish(text);
       if (!wish) return;
+      if (wish.t === "isles") {
+        if (seat || ++tries > LIMITS.tries) return;
+        for (const { code, proof } of wish.gone) if (!removed.has(code) && proof === keeper.proof(code)) remove(code);
+        return send({ t: "isles", gone: wish.list.map(({ code }) => code).filter((code) => removed.has(code)), list: wish.list.flatMap(({ code, key }) => rooms.get(code)?.room.news(key) ?? []) });
+      }
+      if (wish.t === "remove") {
+        if (seat || ++tries > LIMITS.tries) return;
+        const code = tidyCode(wish.code), done = () => send({ t: "removed", code, proof: keeper.proof(code) }), here = rooms.get(code)?.room.news(wish.key);
+        // Na śpiącej wyspie założyciela zna tylko zapis z telefonu.
+        const kept = rooms.has(code) || wish.save === undefined ? null : keeper.open(wish.save);
+        if (!(here?.founder ?? (kept?.code === code && kept.players[0]?.key === wish.key))) return send({ t: "no", why: removed.has(code) ? "removed" : "notFounder" });
+        remove(code);
+        return done();
+      }
       if (wish.t !== "join") {
         if (!seat || rooms.get(seat.code)?.room !== seat.room) return;
         try { if (wish.t === "at") seat.room.move(seat.id, wish.x, wish.z); else seat.room.wish(seat.id, wish); } catch (error) { drop(seat.code, error); socket.close(); }
@@ -72,6 +89,7 @@ export function startServer(port: number, seedOf: () => number = () => randomInt
       if (++tries > LIMITS.tries) return socket.terminate();
       const code = wish.code === null ? null : tidyCode(wish.code);
       const name = code ?? newCode(), age = wish.age ?? -1;
+      if (code !== null && removed.has(code)) return send({ t: "no", why: "removed" });
       let entry = rooms.get(name);
       // Telefon ma nowszą wersję niż serwer, bo serwer dopiero wstał albo ktoś wcześniej oddał starszy zapis.
       if (code !== null && wish.save === undefined && age > (entry?.room.age() ?? -1)) return send({ t: "no", why: "older" });

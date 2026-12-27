@@ -40,7 +40,7 @@ import { isNode, WALK_SPEED } from "../world/walker";
 import { isMurky, zoneUnder } from "../game/data/zones";
 import { cratesAshore, noteCrate } from "../game/crates";
 import { createIsle, footprints, isTogether, sizeOf, startOf, towards, washAshore, type Isle } from "./isle";
-import { isOwn, OWN, ROOM, type Mate, type BoxRef, type Refusal, type ToPhone, type Wish } from "./protocol";
+import { isOwn, OWN, ROOM, type Mate, type BoxRef, type IsleNews, type Refusal, type ToPhone, type Wish } from "./protocol";
 
 // Jedna wspólna wyspa na serwerze. Nie zna sieci: dostaje życzenia graczy i czas, a oddaje wiadomości. Wszystko rozstrzygają te same zasady co w zwykłej grze.
 
@@ -88,6 +88,8 @@ export interface Room {
   tell(message: ToPhone): void;
   /** Ilu graczy ma teraz połączenie. */
   awake(): number;
+  /** Co słychać na wyspie. Tylko dla kogoś, kto ma na niej miejsce; założyciel był pierwszy. */
+  news(key: string): IsleNews | null;
   join(look: LookId, key: string | null, send: (message: ToPhone) => void): { id: number } | { why: Refusal };
   leave(id: number, send: (message: ToPhone) => void): void;
   move(id: number, x: number, z: number): void;
@@ -446,6 +448,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       for (const one of players) welcome(one);
     },
     awake: () => live().length,
+    news: (key) => { const me = players.find((one) => one.key === key); return me ? { code, founder: me === players[0], mates: players.filter((one) => one !== me).map(({ look, send }) => ({ look, awake: send !== null })) } : null; },
     view: (id) => view(players[id]!),
     join(look, key, send) {
       isle.use();

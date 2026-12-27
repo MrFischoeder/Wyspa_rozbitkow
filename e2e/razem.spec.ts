@@ -8,7 +8,7 @@ const enter = async (page: Page, look: string, code: string | null) => {
 const isReady = (page: Page) => expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 90_000 });
 
 test("dwie osoby spotykają się na jednej wyspie, widzą się i dzielą rzeczami", async ({ page, browser }, info) => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await enter(page, "bearded", null);
@@ -98,6 +98,20 @@ test("dwie osoby spotykają się na jednej wyspie, widzą się i dzielą rzeczam
   await isReady(other);
   await expect(page.locator("#notice")).not.toContainText("brak połączenia");
   await expect(other.locator("body")).toHaveAttribute("data-mates", /bearded:/);
+  // Wyjście do menu: założyciel ma swoją wyspę na liście i może ją usunąć, a drugiej osobie znika od razu.
+  expect((await page.locator("#to-menu").boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.locator("#to-menu").click();
+  await page.locator("#quit").click();
+  await expect(page.locator("#lobby-saves")).toContainText("Założone przez ciebie", { timeout: 20_000 });
+  await expect(page.locator(`[data-isle="${code}"]`)).toContainText("Gra teraz: Podróżniczka", { timeout: 20_000 });
+  await page.screenshot({ path: `test-results/razem-lista-${info.project.name}.png` });
+  await page.locator(`[data-drop="${code}"]`).click();
+  await expect(page.locator(`[data-isle="${code}"]`)).toBeVisible();
+  await page.locator(`[data-drop="${code}"]`).click();
+  await expect(page.locator("#lobby-note")).toContainText("usunięta");
+  await expect(page.locator(`[data-isle="${code}"]`)).toHaveCount(0);
+  await expect(other.locator("#lobby-note")).toContainText("usunęła osoba, która ją założyła", { timeout: 20_000 });
+  await expect(other.locator(`[data-isle="${code}"]`)).toHaveCount(0);
   await other.close();
   expect(errors).toEqual([]);
 });

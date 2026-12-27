@@ -2131,6 +2131,14 @@ test("menu: zapis, wczytanie i powrót do gry", async ({ page }, info) => {
   await key("continue").click();
   await expect(menu).toBeHidden();
   await expect(page.locator("#bag-open")).toBeVisible();
+  // Przycisk na ekranie i wyjście do ekranu startowego. Gra czeka tam dalej.
+  expect((await page.locator("#to-menu").boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await shot("menu-przycisk");
+  await page.locator("#to-menu").click();
+  await key("quit").click();
+  await expect(menu).toHaveClass(/first/, { timeout: 45_000 });
+  await key("continue").click();
+  await expect(page.locator("#date")).toContainText("Dzień 9", { timeout: 45_000 });
   // Nowa gra nie rusza zapisu, więc da się do niego wrócić.
   await page.locator("#bag-open").click();
   await page.getByRole("button", { name: "Menu: zapisz" }).click();

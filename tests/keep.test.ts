@@ -104,3 +104,36 @@ it("adres samego serwera przenosi na stronę gry, a sprawdzanie zdrowia działa 
     expect((await fetch("http://localhost:4392/zdrowie")).status).toBe(200);
   } finally { server.close(); }
 });
+
+it("wyspę usuwa tylko założyciel, a usunięta nie wraca nawet po resecie serwera", { timeout: 40_000 }, async () => {
+  const port = 4392, start = () => startServer(port, () => 7, "tajne"), call = async (message: ToServer) => { const one = phone(port); await one.ready; one.say(message); return one; };
+  let server = start();
+  const first = await call({ t: "join", code: null, look: "bearded", key: null }), room = await first.wait("room"), second = await call({ t: "join", code: room.code, look: "curly", key: null }), guest = await second.wait("room"), kept = await second.wait("save");
+  const list = [{ code: room.code, key: guest.key }], mine = [{ code: room.code, key: room.key }];
+  // Lista mówi, czyja to wyspa i kto na niej teraz jest, ale tylko komuś, kto ma tam miejsce.
+  expect(await (await call({ t: "isles", list, gone: [] })).wait("isles")).toEqual({ t: "isles", gone: [], list: [{ code: room.code, founder: false, mates: [{ look: "bearded", awake: true }] }] });
+  expect(await (await call({ t: "isles", list: mine, gone: [] })).wait("isles")).toMatchObject({ list: [{ founder: true }] });
+  expect(await (await call({ t: "isles", list: [{ code: room.code, key: "obcy" }], gone: [{ code: room.code, proof: "zmyślony" }] })).wait("isles")).toMatchObject({ gone: [], list: [] });
+  expect(await (await call({ t: "remove", code: room.code, key: guest.key, save: kept.text })).wait("no")).toMatchObject({ why: "notFounder" });
+  const { proof } = await (await call({ t: "remove", code: room.code, key: room.key })).wait("removed");
+  // Kto właśnie gra, dowiaduje się od razu, ale bez dowodu.
+  expect(await second.wait("removed")).toEqual({ t: "removed", code: room.code });
+  expect(await (await call({ t: "join", code: room.code, look: "curly", key: guest.key, age: kept.age, save: kept.text })).wait("no")).toMatchObject({ why: "removed" });
+  server.close();
+  await new Promise((done) => setTimeout(done, 300));
+  server = start();
+  // Druga osoba zdążyła oddać swój zapis, zanim serwer dowiedział się o usunięciu.
+  const back = await call({ t: "join", code: room.code, look: "curly", key: guest.key, age: kept.age, save: kept.text });
+  await back.wait("room");
+  await (await call({ t: "isles", list: [], gone: [{ code: room.code, proof: proof! }] })).wait("isles");
+  await back.wait("removed");
+  expect(await (await call({ t: "isles", list, gone: [] })).wait("isles")).toMatchObject({ gone: [room.code] });
+  server.close();
+});
+
+it("założyciel usuwa też wyspę, której serwer akurat nie trzyma", { timeout: 40_000 }, async () => {
+  const text = createKeeper("tajne").seal(played(2).pack()), server = startServer(4393, () => 7, "tajne"), call = async (message: ToServer) => { const one = phone(4393); await one.ready; one.say(message); return one; };
+  expect(await (await call({ t: "remove", code: "ABCDE", key: "klucz1", save: text })).wait("no")).toMatchObject({ why: "notFounder" });
+  expect(await (await call({ t: "remove", code: "ABCDE", key: "klucz0", save: text })).wait("removed")).toMatchObject({ code: "ABCDE" });
+  server.close();
+});

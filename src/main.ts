@@ -1538,6 +1538,7 @@ function start(): void {
     current: () => (onStart && fresh ? null : state.status === "playing" ? state : null),
     onContinue: () => { menu.close(); const begin = onStart; onStart = null; begin?.(); },
     onNew: (mode) => { if (onStart && fresh) { state = withMode(state, mode); menu.close(); const begin = onStart; onStart = null; begin(); } else restart(mode); },
+    onQuit: () => { busy = true; saveGame(store, state); location.reload(); },
     onLoad: (loaded) => {
       heir = null;
       busy = true;
@@ -1920,6 +1921,7 @@ function start(): void {
     takeOff: (slot) => { if (!busy) apply(takeArmour(state, slot)); },
     menu: () => { panel.close(); if (!busy) menu.open(); },
   });
+  element("to-menu").addEventListener("click", () => { element("to-menu").blur(); if (busy) return; panel.close(); menu.open(); });
   element("map-open").addEventListener("click", () => { if (busy) return; noteLand(); panel.update(state); panel.open("map"); });
   element("bag-open").addEventListener("click", () => { const near = facedStore(); if (!busy) panel.open("bag", undefined, false, near ? { kind: "store", index: near.index } : undefined); });
 
