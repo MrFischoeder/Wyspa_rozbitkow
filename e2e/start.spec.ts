@@ -319,6 +319,14 @@ async function design(page: Page) {
 }
 
 /** Wczytuje przygotowany zapis, tak jak po powrocie na stronę. */
+/** Czeka, aż podpłynie ryba. Czasem nic nie bierze i trzeba zacząć od nowa. */
+async function untilThrow(page: Page) {
+  await expect.poll(async () => {
+    if (!(await page.evaluate(() => document.body.dataset.fishing))) await page.locator("#fish").click({ timeout: 3000 }).catch(() => {});
+    return page.evaluate(() => document.body.dataset.fishing);
+  }, { timeout: 120_000, intervals: [200] }).toBe("aim");
+}
+
 async function resume(page: Page, changes: Partial<GameState>) {
   const state: GameState = { ...newGame(7), weather: "sunny", position: beach, milestones: [...milestoneIds], mastered: Object.keys(recipes) as RecipeId[], ...changes };
   await page.goto("./?debug");
@@ -1407,7 +1415,7 @@ test("rzutką łowi się z pomostu, a klatkę wyciąga się na linie", async ({ 
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 60_000 });
   const fish = page.getByRole("button", { name: "Łów ryby" }), action = page.locator("#action");
   await fish.click();
-  await expect(action).toContainText("Rzuć", { timeout: 60_000 });
+  await untilThrow(page);
   await page.evaluate(() => {
     const timer = setInterval(() => {
       const phase = document.body.dataset.fishing, mark = document.getElementById("angling-mark")!, field = document.getElementById("angling-field")!;
@@ -2605,7 +2613,8 @@ test("dwie tratwy łączy się w jedną, a po pokładzie chodzi się na morzu", 
   await shot("na-pokladzie");
   await page.locator("#fish").click();
   await expect(body).toHaveAttribute("data-fishing", /.+/);
-  await expect(action).toContainText("Rzuć");
+  // Najpierw wypatruje się ryby, a rzuca dopiero, gdy podpłynie.
+  await untilThrow(page);
   await shot("wlocznia-z-tratwy");
   await page.locator("#angling-stop").click();
   // Rzucona włócznia jest na lince i wraca do ręki.
