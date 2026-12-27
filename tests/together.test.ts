@@ -96,13 +96,14 @@ describe("wspólna wyspa", () => {
     expect(Math.hypot(where(room, 0).x - from.x, where(room, 0).z - from.z)).toBeLessThan(10);
   });
 
-  it("nie wchodzi się na głęboką wodę", () => {
+  it("na głębokiej wodzie jest się tylko wpław", () => {
     const { room, isle } = island(), from = where(room, 0);
     for (let turn = 0; turn < 8; turn++) {
       const angle = (turn * Math.PI) / 4;
       goTo(room, 0, { x: from.x + Math.sin(angle) * 150, z: from.z + Math.cos(angle) * 150 }, 140);
       const at = where(room, 0);
-      expect(isle.land.heightAt(at.x, at.z)).toBeGreaterThan(-0.75);
+      expect(isle.isAfloat(at, room.view(0).swimming === true)).toBe(room.view(0).swimming === true);
+      if (isle.land.heightAt(at.x, at.z) < -1.2) expect(room.view(0).swimming).toBe(true);
     }
   });
 
@@ -773,6 +774,16 @@ describe("pływanie na wspólnej wyspie", () => {
     const home = isle.land.landing(out);
     goTo(room, 0, home, 1);
     expect(room.view(0).swimming).toBe(false);
+  });
+  it("ze skrzynią w rękach nie wchodzi się na głęboką wodę", () => {
+    const { room, heard, isle } = island(), at = where(room, 0), box = { index: 0, kind: "chest" as const, x: at.x + 1.2, z: at.z };
+    room.view(0).stores.push({ kind: "chest", x: box.x, z: box.z, zone: room.view(0).zone, turn: 0, items: [] } as never);
+    room.wish(0, { t: "box", box, do: "carry" });
+    run(room, 3);
+    expect(heard[0]!.some((m) => m.t === "arms" && m.box)).toBe(true);
+    swimOut(room, isle, 0, 25);
+    expect(room.view(0).swimming).toBe(false);
+    expect(isle.land.heightAt(where(room, 0).x, where(room, 0).z)).toBeGreaterThan(-0.8);
   });
   it("płynąc, nikt nie przyspieszy ponad możliwości", () => {
     const { room, isle } = island();
