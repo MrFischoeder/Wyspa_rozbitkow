@@ -215,6 +215,10 @@
 🥋 leather-armor wood
 🧢 ushanka wood
 🪖 brodie-helmet iron
+🎽 belt-buckles wood
+🔖 scabbard wood
+🎀 cowboy-holster wood
+👛 pouch-with-beads wood
 🧥 cloak leaf
 🧪 funnel water
 🪚 hand-saw iron

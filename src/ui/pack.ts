@@ -5,7 +5,7 @@ import { ownedNow as countOwned } from "../game/crafting";
 import { items, type ItemId } from "../game/data/items";
 import { vessels } from "../game/data/liquids";
 import { isPack } from "../game/data/stores";
-import { apartIn, countCommon, holdable, packed, pieceOf, slotsUsed, wornPack, type Wet } from "../game/effects";
+import { accepts, apartIn, countCommon, holdable, packed, pieceOf, slotsUsed, wornPack, type Wet } from "../game/effects";
 import { fits as fitsHand, inHand, isHeld, sideOf, slings, type Side } from "../game/hands";
 import { tells } from "../game/mode";
 import { packProblem } from "../game/packs";
@@ -128,8 +128,8 @@ export function createPack({ button, careful, row, redraw: draw, actions }: Tool
       // Kurtka i worek w ręce to osobne schowki.
       if (canStash(id) && !slot.held && !slot.back) for (const bin of bins) {
         const pouch = pouchItem(s, bin);
-        if (pouch && slot.bin !== bin) side.push(button(`stash-${bin}-${index}`, bin === "body" ? "Do kurtki" : "Do worka", () => { taken = null; actions.stash(id, bin, own ? { apart: own.apart } : { index }); }));
-        else if (pouch) side.push(button(`unstash-${index}`, "Do plecaka", () => { taken = null; actions.stash(id, null, own ? { apart: own.apart } : { index }); }));
+        if (pouch && slot.bin !== bin && accepts(bin, id)) side.push(button(`stash-${bin}-${index}`, { body: "Do kurtki", hand: "Do worka", belt: "Do pasa", sheath: "Do pochwy" }[bin], () => { taken = null; actions.stash(id, bin, own ? { apart: own.apart } : { index }); }));
+        else if (pouch && slot.bin === bin) side.push(button(`unstash-${index}`, "Do plecaka", () => { taken = null; actions.stash(id, null, own ? { apart: own.apart } : { index }); }));
       }
       const owned = own ? own.quantity : common || countItem(s, id), many = stack > 1 && owned > 1;
       if (tossing && (tossing.id !== id || !many)) tossing = null;
@@ -158,7 +158,7 @@ export function createPack({ button, careful, row, redraw: draw, actions }: Tool
     const found: HTMLElement[] = [];
     const pack = wornPack(s), { lists, slots } = pouches(s), order = ["food", "tool", "material"], rank = (id: ItemId) => (canHold(s, id) && (items[id].category === "tool" || (items[id].strike ?? 0) > 9) ? -1 : order.indexOf(items[id].category));
     // Plecak, kieszenie kurtki i worek w ręce to osobne schowki, każdy ze swoim licznikiem.
-    const heading = (pouch: Pouch) => { const one = pouch === "pack" ? pack : pouchItem(s, pouch); return `${one ? items[one].icon : "🎒"} ${pouch === "pack" ? (tanksOn(s).length ? "Przy pasie" : "Plecak") : pouch === "hand" ? `W lewej ręce: ${items[one!].name.toLowerCase()}` : items[one!].name} ${slotsUsed(lists[pouch])}/${slots[pouch]}`; };
+    const heading = (pouch: Pouch) => { const one = pouch === "pack" ? pack : pouch === "sheath" ? "sheath" as const : pouchItem(s, pouch); return `${one ? items[one].icon : "🎒"} ${pouch === "pack" ? (tanksOn(s).length ? "Przy pasie" : "Plecak") : pouch === "hand" ? `W lewej ręce: ${items[one!].name.toLowerCase()}` : items[one!].name} ${slotsUsed(lists[pouch])}/${slots[pouch]}`; };
     for (const pouch of ["pack", ...bins] as const) {
       if (!slots[pouch]) continue;
       found.push(make("h3", "", heading(pouch)));

@@ -74,6 +74,16 @@ export const shoes = {
   ],
 };
 
+/** Pas na biodrach: zaczepy, kieszonki dookoła i pochwa z nożem na prawym boku. */
+const strap = (color: number, pouches: number, knife = false) => () => [
+  part(new CylinderGeometry(0.352, 0.362, 0.075, 12), color, { at: [0, 0.8, 0] }), part(new BoxGeometry(0.1, 0.095, 0.03), palette.brass, { at: [0, 0.8, 0.36] }),
+  ...[0.55, -0.55, 0.95, -0.95, 2.4, -2.4].slice(0, pouches).flatMap((turn) => { const at = (away: number, y: number) => [Math.sin(turn) * away, y, Math.cos(turn) * away] as [number, number, number]; return [part(new BoxGeometry(0.13, 0.13, 0.08), palette.hide, { at: at(0.385, 0.765), rotate: [0, turn, 0] }), part(new BoxGeometry(0.14, 0.045, 0.095), palette.hideDark, { at: at(0.39, 0.82), rotate: [0, turn, 0] })]; }),
+  ...(knife ? [part(new BoxGeometry(0.035, 0.27, 0.09), palette.hideDark, { at: [-0.4, 0.66, 0.02], rotate: [0.12, 0, 0] }), part(new CylinderGeometry(0.022, 0.026, 0.13, 6), palette.trunk, { at: [-0.4, 0.855, 0.045], rotate: [0.12, 0, 0] })] : []),
+];
+export const belts = {
+  ropeBelt: strap(palette.thatch, 0), belt: strap(palette.hideDark, 0), knifeBelt: strap(palette.hideDark, 0, true), pouchBelt: strap(palette.hideDark, 2), pouchKnifeBelt: strap(palette.hideDark, 2, true), bigBelt: strap(palette.hideDark, 6), bigKnifeBelt: strap(palette.hideDark, 6, true),
+};
+
 /** Zbroja konkwistadora na drewnianym stojaku. */
 export const createArmourStand = (): BufferGeometry => merge([
   ...vests.cuirass(), ...caps.morion(),

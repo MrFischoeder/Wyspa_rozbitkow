@@ -1,5 +1,5 @@
 import { createTorchFlame, flameMaterial } from "./flames";
-import { caps, gloves, shoes, trousers, vests } from "./armour";
+import { belts, caps, gloves, shoes, trousers, vests } from "./armour";
 import { packs } from "./packs";
 import type { WornIds } from "../game/armour";
 import { items, type ItemId } from "../game/data/items";
@@ -355,7 +355,7 @@ export function createCastaway(): Castaway {
   // Plecak i pancerz są w tej samej siatce co tułów, więc nie kosztują dodatkowego rysowania.
   const bagged = () => merge([...person(), ...onBack()]);
   const onBack = (front?: number) => (bag !== null && bag in packs ? packs[bag as keyof typeof packs](front) : []);
-  let bag: string | null = null, plain = merge(person()), loaded = bagged(), dressed = "", crouched = false, inside = false;
+  let bag: string | null = null, plain = merge(person()), loaded = bagged(), dressed = "", girdle = "", crouched = false, inside = false;
   const torso = mesh(plain);
   body.add(torso);
   const strawHat = () => merge([
@@ -488,7 +488,7 @@ export function createCastaway(): Castaway {
       one.mesh.geometry.dispose();
       one.mesh.geometry = merge(sew(one.limb.from, one.limb.to, i, one.limb.wide));
     });
-    const plates = plate?.() ?? [], load = !wet ? onBack(0.2) : [], cap = worn.cap !== null && worn.cap in caps ? caps[worn.cap as keyof typeof caps]() : [];
+    const plates = [...(plate?.() ?? []), ...(girdle in belts ? belts[girdle as keyof typeof belts]() : [])], load = !wet ? onBack(0.2) : [], cap = worn.cap !== null && worn.cap in caps ? caps[worn.cap as keyof typeof caps]() : [];
     for (const one of [kit, topper]) one.geometry.dispose();
     kit.visible = plates.length + load.length > 0;
     topper.visible = cap.length > 0;
@@ -566,6 +566,7 @@ export function createCastaway(): Castaway {
       if (dressed === now) return;
       dressed = now;
       wear(ids);
+      girdle = ids.waist ?? "";
       covered = { hands: ids.hands ?? null, legs: ids.legs ?? null };
       boots.forEach((boot, i) => {
         boot.visible = feet !== null && feet in shoes;

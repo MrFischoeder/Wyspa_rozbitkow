@@ -8,10 +8,11 @@ export type ItemId =
   | "axe" | "hammer" | "woodShield" | "fishingRod" | "castNet" | "knife" | "torch" | "lighter" | "matches" | "fireSteel" | "tinder" | "shellBlade" | "sharpStick" | "fishOnStick" | "lobsterOnStick" | "meatOnStick" | "potatoOnStick" | "cornOnStick" | "rawSkewer" | "shavings" | "spear" | "stickSpear" | "bambooSpear" | "bow" | "arrow" | "obsidianArrow" | "obsidianClub" | "crossbow" | "bolt" | "harpoon" | "speargun" | "flashlight" | "compass"
   | "snorkel" | "airTank" | "brokenCompressor" | "fins" | "backpack" | "hideJacket" | "pocketVest" | "kevlar" | "cuirass" | "morion" | "sandals" | "hideBoots" | "sack" | "palmBasket" | "bigSack" | "hidePack" | "battery" | "shovel" | "pickaxe" | "needle" | "sewingKit" | "pot" | "lobster" | "cookedLobster" | "coconutCup" | "bottle" | "bucket" | "canister" | "coat" | "saw" | "pliers" | "wrench" | "map"
   | "hide" | "boarCarcass" | "jaguarCarcass" | "crocodileCarcass" | "monitorCarcass" | "capybaraCarcass" | "monkeyCarcass" | "turtleCarcass" | "rawHide" | "oldHide" | "scrapedHide" | "bone" | "sinew" | "thread" | "agave" | "barkArmor" | "hideArmor" | "plateArmor" | "hideCap" | "helmet"
-  | "hideGloves" | "hidePants" | "pocketJacket" | "headlamp" | "diveBag";
+  | "hideGloves" | "hidePants" | "pocketJacket" | "headlamp" | "diveBag"
+  | "ropeBelt" | "belt" | "knifeBelt" | "pouchBelt" | "pouchKnifeBelt" | "bigBelt" | "bigKnifeBelt" | "sheath" | "beltPouch";
 
 /** Miejsca na ciele. `back` i `spare` to dwa uchwyty na butle: na plecach jest albo plecak, albo butle. */
-export type ArmourSlot = "head" | "face" | "body" | "hands" | "legs" | "feet" | "back" | "spare";
+export type ArmourSlot = "head" | "face" | "body" | "hands" | "legs" | "feet" | "waist" | "back" | "spare";
 
 export interface Item {
   name: string;
@@ -54,6 +55,8 @@ export interface Item {
   handy?: true;
   /** Sprzęt, który się zakłada, a który nie chroni przed ranami. */
   on?: ArmourSlot;
+  /** Pas: miejsca na małe rzeczy i pochwa na nóż. */
+  belt?: { small: number; knife?: true };
   guard?: { slot: ArmourSlot; blocks: number; wear: number; heavy?: true; /** Miejsca w kieszeniach. */ pockets?: number; /** Burza nie rani nocą pod gołym niebem. */ storm?: true; /** Taka część rany zostaje po ukąszeniu węża albo pająka. */ snakes?: number };
   /** Premia do zbierania, gdy narzędzie jest w ekwipunku. */
   gatherBonus?: {
@@ -257,6 +260,15 @@ export const items: Record<ItemId, Item> = {
   cuirass: { name: "Kirys konkwistadora", icon: "🛡️", category: "tool", stack: 1, guard: { slot: "body", blocks: 38, wear: 2, heavy: true }, purpose: "Hiszpańska stal sprzed wieków. Stoi tylko w fortach." },
   morion: { name: "Hełm konkwistadora", icon: "🪖", category: "tool", stack: 1, guard: { slot: "head", blocks: 15, wear: 2, heavy: true }, purpose: "Hiszpański hełm z grzebieniem. Stoi tylko w fortach." },
   pocketJacket: { name: "Kurtka z kieszeniami", icon: "🧥", category: "tool", stack: 1, guard: { slot: "body", blocks: 14, wear: 5, pockets: 6, storm: true }, purpose: "6 miejsc w kieszeniach. Burza cię w niej nie rani, a pasuje także pod butle." },
+  ropeBelt: { name: "Pas z liny", icon: "🎽", category: "tool", stack: 1, on: "waist", belt: { small: 1 }, purpose: "Przypniesz do niego 1 małą rzecz: kompas, mapę albo lek." },
+  belt: { name: "Pas skórzany", icon: "🎽", category: "tool", stack: 1, on: "waist", belt: { small: 2 }, purpose: "Przypniesz do niego 2 małe rzeczy. Możesz doszyć pochwę na nóż i kieszonki." },
+  knifeBelt: { name: "Pas z pochwą", icon: "🎀", category: "tool", stack: 1, on: "waist", belt: { small: 2, knife: true }, purpose: "Nóż wisi w pochwie, a obok mieszczą się 2 małe rzeczy. Możesz doszyć kieszonki." },
+  pouchBelt: { name: "Pas z kieszonkami", icon: "🎽", category: "tool", stack: 1, on: "waist", belt: { small: 4 }, purpose: "Miejsce na 4 małe rzeczy. Możesz doszyć pochwę na nóż i kolejne kieszonki." },
+  pouchKnifeBelt: { name: "Pas z kieszonkami i pochwą", icon: "🎀", category: "tool", stack: 1, on: "waist", belt: { small: 4, knife: true }, purpose: "Nóż w pochwie i miejsce na 4 małe rzeczy. Możesz doszyć kolejne kieszonki." },
+  bigBelt: { name: "Pas podróżnika", icon: "🎽", category: "tool", stack: 1, on: "waist", belt: { small: 6 }, purpose: "Kieszonki dookoła: miejsce na 6 małych rzeczy. Możesz doszyć pochwę na nóż." },
+  bigKnifeBelt: { name: "Pas podróżnika z pochwą", icon: "🎀", category: "tool", stack: 1, on: "waist", belt: { small: 6, knife: true }, purpose: "Nóż w pochwie i miejsce na 6 małych rzeczy." },
+  sheath: { name: "Pochwa na nóż", icon: "🔖", category: "material", stack: 6, purpose: "Doszyj ją do pasa." },
+  beltPouch: { name: "Kieszonka do pasa", icon: "👛", category: "material", stack: 6, purpose: "Doszyj po dwie do pasa." },
   hideGloves: { name: "Rękawice ze skóry", icon: "✋", category: "tool", stack: 1, guard: { slot: "hands", blocks: 4, wear: 6 }, purpose: "Osłaniają dłonie i przedramiona." },
   hidePants: { name: "Spodnie ze skóry", icon: "🐮", category: "tool", stack: 1, guard: { slot: "legs", blocks: 8, wear: 5, snakes: 0.75 }, purpose: "Osłaniają nogi. Ukąszenia węży i pająków są trochę słabsze." },
   headlamp: { name: "Latarka na głowę", icon: "🔦", category: "tool", stack: 1, on: "head", purpose: "Świeci z czoła, więc obie ręce są wolne. Działa też pod wodą i bierze te same baterie co latarka." },
@@ -275,4 +287,7 @@ export const items: Record<ItemId, Item> = {
 /** Krwawienie po głębokiej ranie i jad po ukąszeniu. */
 export type Ailment = "bleeding" | "venom" | "poison";
 /** Lek: przywraca tylko zdrowie. Nie je się go i nie wrzuca do garnka. */
+/** Małe rzeczy, które da się przypiąć do pasa, poza lekami. */
+const trinkets: ReadonlySet<ItemId> = new Set(["compass", "map", "needle", "thread", "sewingKit", "lighter", "matches", "fireSteel", "tinder", "battery", "pearl", "gold"]);
+export const isSmall = (id: ItemId) => trinkets.has(id) || isMedicine(id);
 export const isMedicine = (id: ItemId) => { const { restores } = items[id]; return restores?.health !== undefined && !restores.hunger && !restores.thirst; };

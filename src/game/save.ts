@@ -37,7 +37,8 @@ import { DECK_PACK } from "./packs";
 import { placeOn } from "./armour";
 import { canHold, slotsUsed } from "./turn";
 import { vessels } from "./data/liquids";
-import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
+import { bins } from "./bins";
+import { newGame, type Bin, type GameState, type HousePlan, type InventorySlot, type Raft, type RaftPlan } from "./state";
 import { FINDS, isBush, isRoamer, ROCKS, SPROUTS } from "./tides";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
@@ -439,7 +440,7 @@ function isPlayableState(value: unknown): value is GameState {
   };
   const isMake = (id: unknown, make: unknown) => make === undefined || makes[id as ItemId]?.[make as Make] !== undefined;
   // Lepsze narzędzia rozkładają się na osobne okienka także w pełnej skrzyni, więc mogą zająć w niej trochę więcej.
-  const isItems = (list: unknown, slots: number) => Array.isArray(list) && list.length <= 2000 && list.every((slot) => isRecord(slot) && typeof slot.id === "string" && Object.hasOwn(items, slot.id) && isInt(slot.quantity, 1) && (slot.old === undefined || isInt(slot.old, 0, slot.quantity as number)) && (slot.foul === undefined || (vessels[slot.id as ItemId] !== undefined && isInt(slot.foul, 1, slot.quantity as number))) && (slot.apart === undefined || isInt(slot.apart, 1, 1_000_000)) && (slot.held === undefined || slot.held === true) && (slot.back === undefined || slot.back === true) && (slot.bin === undefined || slot.bin === "body" || slot.bin === "hand") && isMake(slot.id, slot.make) && (slot.wear === undefined || (isNumber(slot.wear, -200, 100) && (slot.wear !== 100 || slot.id === "airTank") && slot.quantity === 1))) && slotsUsed(list as InventorySlot[]) <= slots + (list as InventorySlot[]).filter(({ make }) => make).length;
+  const isItems = (list: unknown, slots: number) => Array.isArray(list) && list.length <= 2000 && list.every((slot) => isRecord(slot) && typeof slot.id === "string" && Object.hasOwn(items, slot.id) && isInt(slot.quantity, 1) && (slot.old === undefined || isInt(slot.old, 0, slot.quantity as number)) && (slot.foul === undefined || (vessels[slot.id as ItemId] !== undefined && isInt(slot.foul, 1, slot.quantity as number))) && (slot.apart === undefined || isInt(slot.apart, 1, 1_000_000)) && (slot.held === undefined || slot.held === true) && (slot.back === undefined || slot.back === true) && (slot.bin === undefined || bins.includes(slot.bin as Bin)) && isMake(slot.id, slot.make) && (slot.wear === undefined || (isNumber(slot.wear, -200, 100) && (slot.wear !== 100 || slot.id === "airTank") && slot.quantity === 1))) && slotsUsed(list as InventorySlot[]) <= slots + (list as InventorySlot[]).filter(({ make }) => make).length;
   /** W beczce jest najwyżej jeden płyn, za to więcej, niż wynosi zwykły stos. */
   const inStore = (list: unknown, { slots, holds }: (typeof storeTypes)[StoreKind]) => holds ? Array.isArray(list) && list.length <= 1 && list.every((one) => isRecord(one) && Object.hasOwn(holds, String(one.id)) && isInt(one.quantity, 1, holds[one.id as ItemId]!)) : isItems(list, slots);
   const isPosition = (p: unknown) => isRecord(p) && isNumber(p.x, -9000, 9000) && isNumber(p.z, -9000, 9000) && (p.level === undefined || isInt(p.level, 0, 3));

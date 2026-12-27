@@ -14,9 +14,9 @@ type Spot = Exclude<ArmourSlot, "spare"> | "left";
 const spots: Record<Spot, { name: string; takes: string }> = {
   face: { name: "Twarz", takes: "maska z rurką" }, head: { name: "Głowa", takes: "czapka, hełm, latarka" }, back: { name: "Plecy", takes: "plecak albo butle" },
   left: { name: "Lewa ręka", takes: "mały worek" }, body: { name: "Tułów", takes: "kurtka albo pancerz" }, hands: { name: "Dłonie", takes: "rękawice" },
-  legs: { name: "Nogi", takes: "spodnie" }, feet: { name: "Stopy", takes: "buty albo płetwy" },
+  legs: { name: "Nogi", takes: "spodnie" }, waist: { name: "Pas", takes: "pas na nóż i małe rzeczy" }, feet: { name: "Stopy", takes: "buty albo płetwy" },
 };
-const order: readonly Spot[] = ["face", "head", "back", "left", "body", "hands", "legs", "feet"];
+const order: readonly Spot[] = ["face", "head", "back", "left", "body", "hands", "legs", "waist", "feet"];
 export interface Wardrobe {
   button(key: string, label: string, run: () => void): HTMLButtonElement;
   row(icon: string, title: string, text: string, side: HTMLElement[]): HTMLElement;
@@ -66,7 +66,7 @@ export function drawWardrobe(state: GameState, { button, row, stateOf, putOn, ta
   }));
   const shown = (spot: Spot) => picked === null || picked === spot, title = (slot: InventorySlot) => `${items[slot.id].name}${wearsOut(slot.id) || slot.id === "airTank" ? ` · ${stateOf(slot)}` : ""}`;
   const on: HTMLElement[] = [], off: HTMLElement[] = [];
-  for (const slot of ["head", "face", "body", "hands", "legs", "feet", "back", "spare"] as const) {
+  for (const slot of ["head", "face", "body", "hands", "legs", "waist", "feet", "back", "spare"] as const) {
     const one = state.worn?.[slot];
     if (one && shown(slot === "spare" ? "back" : slot)) on.push(row(items[one.id].icon, title(one), about(state, one.id), [button(`off-${slot}`, "Zdejmij", () => takeOff(slot))]));
   }

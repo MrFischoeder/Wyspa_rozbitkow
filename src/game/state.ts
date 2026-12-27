@@ -25,7 +25,7 @@ import type { TopKind } from "./raftPlan";
 import { firstStorm, type Roamer } from "./tides";
 import { rollWeather } from "./weather";
 
-export type Bin = "body" | "hand";
+export type Bin = "body" | "hand" | "belt" | "sheath";
 export interface InventorySlot {
   id: ItemId;
   quantity: number;

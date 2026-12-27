@@ -137,3 +137,36 @@ it("założyciel usuwa też wyspę, której serwer akurat nie trzyma", { timeout
   expect(await (await call({ t: "remove", code: "ABCDE", key: "klucz0", save: text })).wait("removed")).toMatchObject({ code: "ABCDE" });
   server.close();
 });
+
+it("gdy założyciel wyjdzie, druga osoba gra dalej, a potem sama uruchamia wyspę", { timeout: 40_000 }, async () => {
+  const port = 4394, start = () => startServer(port, () => 7, "tajne"), call = async (message: ToServer) => { const one = phone(port); await one.ready; one.say(message); return one; }, wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  let server = start();
+  const first = await call({ t: "join", code: null, look: "bearded", key: null }), room = await first.wait("room"), second = await call({ t: "join", code: room.code, look: "curly", key: null }), guest = await second.wait("room"), old = await first.wait("save");
+  first.close();
+  await wait(1500);
+  // Założyciela nie ma, a wyspa działa: gość odbiera kolejne wiadomości i dostaje własny zapis.
+  const before = second.heard.length;
+  await wait(500);
+  expect(second.heard.length).toBeGreaterThan(before);
+  second.close();
+  await wait(300);
+  const alone = await call({ t: "join", code: room.code, look: "curly", key: guest.key });
+  expect((await alone.wait("room")).you).toBe(1);
+  await wait(1200);
+  alone.close();
+  await wait(200);
+  const later = await call({ t: "join", code: room.code, look: "curly", key: guest.key }), kept = await later.wait("save");
+  expect(kept.age).toBeGreaterThan(old.age + 1);
+  server.close();
+  await wait(300);
+  server = start();
+  try {
+    // Serwer wstał od nowa, a wyspę otwiera sam gość.
+    const back = await call({ t: "join", code: room.code, look: "curly", key: guest.key, age: kept.age, save: kept.text });
+    expect((await back.wait("room")).you).toBe(1);
+    // Założyciel wraca ze starszym zapisem i trafia do gry, która poszła dalej bez niego.
+    const founder = await call({ t: "join", code: room.code, look: "bearded", key: room.key, age: old.age });
+    expect((await founder.wait("room")).you).toBe(0);
+    expect((await founder.wait("save")).age).toBeGreaterThanOrEqual(kept.age);
+  } finally { server.close(); }
+});

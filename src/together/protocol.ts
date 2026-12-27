@@ -6,6 +6,7 @@ import { recipes, type RecipeId } from "../game/data/recipes";
 import { isLog, type Log } from "../game/hearth";
 import type { Wet } from "../game/effects";
 import type { PotJob } from "../game/kettle";
+import { bins } from "../game/bins";
 import type { Bin, GameState, Store } from "../game/state";
 import { stores, type StoreKind } from "../game/data/stores";
 import type { GameEvent } from "../game/turn";
@@ -185,7 +186,7 @@ export function readWish(text: string): ToServer | null {
     case "packOff": return isKeyOf(items, item) && typeof carry === "boolean" && isNumber(turn, 100) ? { t, item, carry, turn } : null;
     case "setBox": return isNumber(x, 1e5) && isNumber(z, 1e5) && isNumber(turn, 100) ? { t, x, z, turn } : null;
     case "split": return isKeyOf(items, item) && isIndex(amount) && amount > 0 && amount < 1000 ? { t, item, amount, ...(each === true && { each }), ...(isIndex(index) && { index }) } : null;
-    case "stash": return isKeyOf(items, item) && (bin === null || bin === "body" || bin === "hand") ? { t, item, bin, ...own, ...(isIndex(index) && { index }) } : null;
+    case "stash": return isKeyOf(items, item) && (bin === null || bins.includes(bin as Bin)) ? { t, item, bin: bin as Bin | null, ...own, ...(isIndex(index) && { index }) } : null;
     case "setDown": return isNumber(turn, 100) ? { t, turn } : null;
     case "unite": return isKeyOf(items, item) && isIndex(apart) ? { t, item, apart } : null;
     case "join": return isLook(look) && (code === null || (typeof code === "string" && code.length <= 12)) && (key === null || (typeof key === "string" && key.length <= 64)) && (age === undefined || isNumber(age, 1e9)) && (save === undefined || (typeof save === "string" && save.length <= ROOM.save)) ? { t, code, look, key, ...(age !== undefined && { age }), ...(save !== undefined && { save }) } : null;

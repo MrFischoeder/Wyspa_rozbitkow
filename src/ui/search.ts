@@ -29,7 +29,7 @@ export const topics: readonly { words: string; recipes: readonly RecipeId[] }[] 
   { words: "obrona najazd kanibale mur ogrodzenie płot", recipes: ["palisade", "gate", "spikes", "watchtower", "bell"] },
   { words: "pułapka sidła", recipes: ["snare", "pit", "cage", "net"] },
   { words: "plecak torba noszenie", recipes: ["sack", "palmBasket", "bigSack", "backpack", "hidePack", "diveBag", "pocketVest", "pocketJacket"] },
-  { words: "ubranie ubrania odzież strój kieszenie kurtka rękawice spodnie buty czapka", recipes: ["hideCap", "hideJacket", "pocketVest", "pocketJacket", "hideGloves", "hidePants", "hideBoots", "sandals", "coat"] },
+  { words: "ubranie ubrania odzież strój kieszenie pas paski pochwa kurtka rękawice spodnie buty czapka", recipes: ["ropeBelt", "belt", "knifeBelt", "pouchBelt", "pouchKnifeBelt", "bigBelt", "bigKnifeBelt", "hideCap", "hideJacket", "pocketVest", "pocketJacket", "hideGloves", "hidePants", "hideBoots", "sandals", "coat"] },
   { words: "światło latarka czołówka ciemność", recipes: ["torch", "resinTorch", "headlamp", "lamp"] },
   { words: "pojemnik przechowywanie schowek magazyn", recipes: ["basket", "chest", "strongChest", "woodBarrel", "metalBarrel", "woodshed", "granary", "cellar"] },
   { words: "spanie sen łóżko nocleg", recipes: ["cot", "bunk", "shelter"] },

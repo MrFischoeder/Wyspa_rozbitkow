@@ -13,7 +13,7 @@ import { HANDS, BUNK, CAMP_RANGE, CLOCK, MAX_STAT, SLOTS, TRIAL } from "./data/b
 import type { AnimalId } from "./data/animals";
 import type { CreatureId } from "./data/creatures";
 import type { HazardKind } from "./data/hazards";
-import { type Ailment, items, type ItemId } from "./data/items";
+import { isSmall, type Ailment, items, type ItemId } from "./data/items";
 import type { BuildingId } from "./data/recipes";
 import { stores, type StoreKind } from "./data/stores";
 import type { WeatherId } from "./data/weather";
@@ -449,14 +449,22 @@ export function packed(state: GameState, list: readonly InventorySlot[] = state.
 }
 /** Miejsca w samych kieszeniach spodni, a z butlami na plecach tylko przy pasie. */
 const pocketRoom = (state: GameState) => (tanksOn(state).length ? SLOTS.belt : SLOTS.pockets);
-/** Miejsca poza plecakiem i kieszeniami spodni: w kurtce i w worku trzymanym w lewej ręce. */
-export const binSlots = (state: GameState): Record<Bin, number> => { const bag = handBag(state); return { body: pocketsOf(state), hand: bag ? items[bag].carry! : 0 }; };
-/** Miejsca przy sobie i te już zajęte. Noszony plecak sam nie zajmuje miejsca. */
-const room = (all: readonly InventorySlot[], state: GameState) => { const list = packed(state, all), pack = wornPack(state, all), { body, hand } = binSlots(state); return { slots: pocketRoom(state) + body + hand + (pack ? items[pack].carry! : 0), used: slotsUsed(list) - (pack ? 1 : 0) }; };
+/** Miejsca poza plecakiem i kieszeniami spodni: w kurtce, w worku trzymanym w lewej ręce, przy pasie i w pochwie na nóż. */
+export const binSlots = (state: GameState): Record<Bin, number> => { const bag = handBag(state), belt = state.worn?.waist && items[state.worn.waist.id].belt; return { body: pocketsOf(state), hand: bag ? items[bag].carry! : 0, belt: belt?.small ?? 0, sheath: belt?.knife ? 1 : 0 }; };
+/** Przy pasie mieszczą się tylko małe rzeczy, a w pochwie tylko nóż. */
+export const accepts = (bin: Bin, id: ItemId) => (bin === "belt" ? isSmall(id) : bin === "sheath" ? id === "knife" : true);
+/** Miejsca na cokolwiek: plecak, kieszenie, kurtka i worek w ręce. */
+export const openSlots = (state: GameState, pack = wornPack(state)) => { const { body, hand } = binSlots(state); return pocketRoom(state) + body + hand + (pack ? items[pack].carry! : 0); };
+/** Miejsca przy sobie i te już zajęte. Noszony plecak sam nie zajmuje miejsca. Pas dodaje tyle miejsc, ile małych rzeczy naprawdę może na nim wisieć, a dla rzeczy `next`, która do niego pasuje, wszystkie. */
+const room = (all: readonly InventorySlot[], state: GameState, next?: ItemId) => {
+  const list = packed(state, all), pack = wornPack(state, all), own = binSlots(state);
+  const hung = (["belt", "sheath"] as const).reduce((sum, bin) => sum + (next && accepts(bin, next) ? own[bin] : own[bin] ? Math.min(own[bin], slotsUsed(list.filter(({ id }) => accepts(bin, id)))) : 0), 0);
+  return { slots: openSlots(state, pack) + hung, used: slotsUsed(list) - (pack ? 1 : 0) };
+};
 export const bagSlots = (state: GameState) => room(state.inventory, state).slots;
 export const bagUsed = (state: GameState) => room(state.inventory, state).used;
 export function bagRoom(state: GameState, id: ItemId): number {
-  const { slots, used } = room(state.inventory, state), { heavy, carry = 0 } = items[id], pack = wornPack(state);
+  const { slots, used } = room(state.inventory, state, id), { heavy, carry = 0 } = items[id], pack = wornPack(state);
   if (heavy) return 0;
   // Woda wlewa się do naczyń, które gracz już ma, więc pełny plecak w niczym nie przeszkadza.
   if (waters.includes(id)) return Math.max(waterRoom(state, id as Water), roomIn(packed(state), slots + (pack ? 1 : 0), id));

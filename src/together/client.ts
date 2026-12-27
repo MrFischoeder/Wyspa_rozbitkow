@@ -228,8 +228,8 @@ function drawIsles(): void {
     }
     return { row, mine };
   });
-  const part = (title: string, list: typeof rows) => (list.length ? [make("h2", "", title), ...list.map(({ row }) => row)] : []);
-  saved.replaceChildren(...part("Założone przez ciebie", rows.filter(({ mine }) => mine === true)), ...part("Wyspy, na które cię zaproszono", rows.filter(({ mine }) => mine === false)), ...part("Twoje wyspy", rows.filter(({ mine }) => mine === undefined)));
+  const part = (title: string, list: typeof rows, hint = "") => (list.length ? [make("h2", "", title), ...(hint ? [make("p", "", hint)] : []), ...list.map(({ row }) => row)] : []);
+  saved.replaceChildren(...part("Założone przez ciebie", rows.filter(({ mine }) => mine === true)), ...part("Wyspy, na które cię zaproszono", rows.filter(({ mine }) => mine === false), "Otworzysz je w każdej chwili, także bez osoby, która je założyła."), ...part("Twoje wyspy", rows.filter(({ mine }) => mine === undefined)));
 }
 /** Krótka rozmowa z serwerem poza grą. */
 const askServer = (question: ToServer, answer: (message: ToPhone) => void, silent: () => void) => {

@@ -4,7 +4,7 @@ import type { GameState, InventorySlot } from "./state";
 
 // Co gracz ma na sobie i ile to daje. Zakładanie i zdejmowanie jest w `dressing.ts`, a rany i zużycie liczy `damage` w `effects.ts`.
 
-export const armourSlots: readonly ArmourSlot[] = ["head", "face", "body", "hands", "legs", "feet", "back", "spare"];
+export const armourSlots: readonly ArmourSlot[] = ["head", "face", "body", "hands", "legs", "feet", "waist", "back", "spare"];
 /** Czy to osłona przed ranami, a nie sam sprzęt. */
 export const isArmour = (id: ItemId) => items[id].guard !== undefined;
 /** Miejsce na ciele, na które się to zakłada. */
