@@ -1,5 +1,5 @@
 import { isFence } from "../game/data/raid";
-import type { Building, Place } from "../game/state";
+import type { Building, GameState, Place } from "../game/state";
 import type { Ground } from "./field";
 import type { Point } from "./hex";
 import type { Leaf } from "./home";
@@ -10,7 +10,7 @@ import type { Block } from "./walker";
 /** Długość odcinka w metrach. */
 export const SPAN = 2.4;
 const HALF = SPAN / 2;
-type Spot = Omit<Place, "zone">;
+export type Spot = Omit<Place, "zone">;
 /** Końce odcinka. Mur biegnie w poprzek strony, w którą patrzy. */
 export const endsOf = ({ x, z, turn }: Spot): [Point, Point] => [{ x: x + Math.cos(turn) * HALF, z: z - Math.sin(turn) * HALF }, { x: x - Math.cos(turn) * HALF, z: z + Math.sin(turn) * HALF }];
 /** Odległość od linii odcinka. */
@@ -91,3 +91,13 @@ export function traceFence(line: readonly Point[], ends: readonly Point[] = []):
 export const fenceFits = (field: Pick<Ground, "heightAt">, spot: Spot, buildings: readonly Building[], obstacles: readonly Block[]) => fits(field, spot, buildings, obstacles);
 /** Końce muru i znacznika, od których można rysować dalej. */
 export const fenceEnds = (buildings: readonly Building[], plan: readonly Spot[]): Point[] => [...freeEnds(buildings).map(({ at }) => at), ...plan.flatMap((one) => endsOf(one).filter((at) => !plan.some((other) => other !== one && endsOf(other).some((end) => same(end, at)))))];
+/** Najbliższe miejsce ze znacznika narysowanego na ziemi, w które da się teraz wkopać odcinek. */
+export function markedSpot({ fencePlan, buildings }: Pick<GameState, "fencePlan" | "buildings">, field: Pick<Ground, "heightAt">, from: Point, within: number, around: (p: Point) => readonly Block[]): Spot | null {
+  const far = (p: Point) => Math.hypot(p.x - from.x, p.z - from.z);
+  return (fencePlan ?? []).filter((one) => far(one) < within && fits(field, one, buildings, around(one))).sort((a, b) => far(a) - far(b))[0] ?? null;
+}
+/** Gdzie stanie odcinek niesiony przed graczem: przy znaczniku, przy gotowym murze albo wolno stojący, który obraca gracz. */
+export function fenceAhead(state: Pick<GameState, "fencePlan" | "buildings">, field: Pick<Ground, "heightAt">, from: Point, way: Point, quarter: number, around: (p: Point) => readonly Block[]): { spot: Spot; stands: boolean } {
+  const joined = markedSpot(state, field, from, 4, around) ?? fenceSpot(field, state.buildings, from, way, around(from), false), spot = joined ?? { x: from.x + way.x * 1.8, z: from.z + way.z * 1.8, turn: Math.atan2(way.x, way.z) + (quarter * Math.PI) / 8 };
+  return { spot, stands: joined !== null || fits(field, spot, state.buildings, around(from)) };
+}

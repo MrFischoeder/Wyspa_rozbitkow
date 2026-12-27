@@ -72,6 +72,10 @@ import { plotOf, wallBeside } from "../game/joining";
 import { houseSheets } from "../ui/houseSheet";
 import { houseLack, houseOffer, ladderOffer, siteProblems } from "../ui/homes";
 import { createPlanner } from "../ui/planner";
+import { createFencing, fenceOffer } from "../ui/fencing";
+import { isFence } from "../game/data/raid";
+import { fenceAhead } from "../world/fences";
+import { towerBeside, towersOf, towerUnder } from "../world/tower";
 import { ownedNow } from "../game/crafting";
 import { HIDES, isCarcass } from "../game/data/carcasses";
 import { BLOODY, creatures, FIGHT, SNEAK } from "../game/data/creatures";
@@ -362,6 +366,11 @@ function play(first: ToPhone & { t: "room" }): void {
       if (wall) ask({ t: "house", do: "refit", ...spotOf(house), level: wall.level, edge: wall.edge, kind });
     },
     demolish: () => raze(),
+    fence() {
+      bag.close();
+      if (job || arms || afloat || isTribal(state.zone)) return hud.say(isTribal(state.zone) ? "Na ziemi osady nie wolno budować." : "Stań na lądzie, pod gołym niebem.");
+      fencing.open();
+    },
   }, {
     held: () => arms, setDown: () => errand?.(), gone: () => hud.say("👋 Tej skrzyni już tu nie ma. Druga osoba ją zabrała."),
     peek(index) { const store = state.stores[index]; if (!store) return; if (lids.open(store, performance.now())) showCamp(); const key = `${store.x}|${store.z}`; if (key !== peeked) { peeked = key; ask({ t: "box", box: boxRef(index), do: "peek" }); } },
@@ -371,6 +380,11 @@ function play(first: ToPhone & { t: "room" }): void {
   /** Dom poznaje się po miejscu, bo numery zmieniają się, gdy druga osoba jakiś rozbierze. */
   const spotOf = ({ place: { x, z } }: House) => ({ x, z }), raze = () => { const house = state.houses[houseNearby({ ...state, position: player })]; bag.close(); if (house) ask({ t: "house", do: "raze", ...spotOf(house) }); };
   const planner = createPlanner(element, (id) => ownedNow({ ...state, position: player }, id));
+  /** Znacznik palisady jest wspólny: wkopuje przy nim pale, kto akurat ma czas. */
+  const fencing = createFencing({
+    element, canvas, view, player: () => player, state: () => state, fits: (spot) => isle.fitsFence(state, spot),
+    done(spots, note) { ask({ t: "fence", spots }); if (note) hud.say(note); },
+  });
   const houseSheet = houseSheets({
     confirm(plan, house) {
       if (!house) return startPlacing("drafting", null, undefined, plan);
@@ -422,13 +436,24 @@ function play(first: ToPhone & { t: "room" }): void {
   const aimShade = () => {
     if (placing!.house) return aimHouse();
     const { id, quarter, moved } = placing!, way = inFront(), radius = sizeOf(id), away = radius + PLACING.gap;
+    if (isFence(id)) {
+      const index = moved ? state.buildings.findIndex(isMoved) : undefined;
+      if (index === -1) return stopPlacing();
+      const { spot, stands } = fenceAhead(moved ? { ...state, buildings: state.buildings.filter((one) => !isMoved(one)) } : state, land, player, way, quarter, (p) => walker.obstacles(p));
+      placing = { ...placing!, place: { zone: 0, ...spot }, ok: stands && !isTribal(state.zone) };
+      return showShade(index);
+    }
     const box = id in stores, place = { zone: 0, x: player.x + way.x * away, z: player.z + way.z * away, turn: Math.atan2(-way.x, -way.z) + (quarter * Math.PI) / 4, ...(box && player.level && { level: player.level }) }, index = moved ? state.buildings.findIndex(isMoved) : undefined;
     if (index === -1) return stopPlacing();
     placing = { ...placing!, place, ok: (box ? isle.isRoom(player, place, radius) : isle.isFree(state, place, radius, index)) && !salty(id, place) };
-    view.setShade({ kind: id, place, ok: placing.ok });
+    showShade(index);
+  };
+  const showShade = (index: number | undefined) => {
+    const { id, moved, place, ok: free } = placing!;
+    view.setShade({ kind: id, place, ok: free });
     view.setTarget(null);
     view.setGlow(null);
-    hud.setAction({ verb: moved ? "Rozstaw tu" : "Postaw tu", detail: placing.ok ? (id in stores ? stores[id as StoreKind] : buildings[id as BuildingId]).name : "Tu się nie da" });
+    hud.setAction({ verb: moved ? "Rozstaw tu" : "Postaw tu", detail: free ? (id in stores ? stores[id as StoreKind] : buildings[id as BuildingId]).name : "Tu się nie da" });
     errand = () => {
       const { wish, place: { x, z, turn }, ok } = placing!;
       if (!ok) return hud.say(salty(id, placing!.place) ? SALTY : "Tu się nie zmieści. Znajdź miejsce, w którym cień jest zielony.");
@@ -486,6 +511,7 @@ function play(first: ToPhone & { t: "room" }): void {
   scatterAll(land, order.filter((id) => !soon.includes(id)), populate);
   walker.setBlocks(blocksIn(state));
   walker.setHouses(state.houses);
+  walker.setTowers(towersOf(state.buildings));
 
   let roofed = false;
   const isRoofed = () => houseCover({ ...state, position: player }) !== null;
@@ -523,7 +549,7 @@ function play(first: ToPhone & { t: "room" }): void {
     }
     if (restored.length) view.restore(restored);
     if (moved.length) showFinds();
-    if (before.buildings !== state.buildings || before.stores !== state.stores || before.houses !== state.houses) showCamp();
+    if (before.buildings !== state.buildings || before.stores !== state.stores || before.houses !== state.houses || before.fencePlan !== state.fencePlan) showCamp();
     if (then && opened) {
       const index = state.stores.findIndex((one) => !before.stores.some(({ kind, x, z }) => kind === one.kind && x === one.x && z === one.z)), what = then;
       if (index >= 0) { then = null; opened = false; show(); return void (what === "open" ? openStore(index) : liftStore(index)); }
@@ -736,6 +762,7 @@ function play(first: ToPhone & { t: "room" }): void {
       if (job || roast || angling) { ask({ t: "stop" }); hud.say(`${creatures[enemy.spawn.kind].icon} ${creatures[enemy.spawn.kind].name} rusza na ciebie! Praca przerwana.`); }
       if (bag.isOpen()) bag.close();
       planner.close();
+      if (fencing.isOpen()) fencing.close();
       if (placing) stopPlacing();
     }
     brawl = enemy ?? (quarrel && quarrel.one.mood !== "dead" && near.includes(quarrel.one) && seconds() < quarrel.until ? attackerOf([quarrel.one], walker, player, quarrel.one) : null);
@@ -835,7 +862,10 @@ function play(first: ToPhone & { t: "room" }): void {
   const tellPlace = () => { told = performance.now(); sent = { x: player.x, z: player.z, ...(under ? { y: under.at.y } : player.level && { level: player.level }) }; send({ t: "at", ...sent }); };
 
   /** Co proponuje duży przycisk: rzecz z ziemi, zbieranie albo ognisko. */
+  /** Cień następnego odcinka muru, dopóki przycisk go proponuje. */
+  let fenceShade = false;
   const lookAround = () => {
+    if (fenceShade) { fenceShade = false; view.setShade(null); }
     faced = null;
     foe = null;
     if (under) return lookUnder(under.at);
@@ -875,6 +905,8 @@ function play(first: ToPhone & { t: "room" }): void {
     view.setGlow(target && isAttached(target.kind) ? target : null);
     errand = null;
     const offer = (verb: string, detail: string, wish: Wish) => { errand = () => ask(wish); hud.setAction({ verb, detail }); };
+    const towers = towersOf(state.buildings), up = towerBeside(towers, player), on = towerUnder(towers, player);
+    if (on || up) { view.setTarget(null); view.setGlow(null); return offer(on ? "Zejdź" : "Wejdź", on ? "Na ziemię" : "Na wieżę", { t: "climb" }); }
     if (laid >= 0 && isCarcass(state.dropped[laid]!.itemId) && !state.carrying && hasTool(state, "knife")) return offer("Oprawiaj", `${items[state.dropped[laid]!.itemId].name} · ${duration(HIDES.dress)}`, { t: "dress" });
     if (laid >= 0) return offer("Podnieś", pileName({ id: state.dropped[laid]!.itemId, inside: state.dropped[laid]!.filled ?? {} }), { t: "pick", index: laid });
     if (state.hand === "shell" && walker.rockAt(player)) { view.setTarget(null); return offer("Rozbij", "Muszla o skałę", { t: "crack" }); }
@@ -897,6 +929,19 @@ function play(first: ToPhone & { t: "room" }): void {
     if (over && raw && !roastProblem(here, raw)) { view.setTarget(null); return offer("Upiecz", items[raw].name, { t: "roast", item: raw }); }
     const raising = houseOffer(here);
     if (raising) { view.setTarget(null); return offer("Buduj", raising.detail, { t: "house", do: "build", ...spotOf(raising.house) }); }
+    const fence = state.carrying ? null : fenceOffer(here, player, inFront(), land, (p) => walker.obstacles(p));
+    if (fence) {
+      view.setTarget(null);
+      hud.setAction({ verb: fence.verb, detail: fence.detail });
+      if (fence.do === "add") { fenceShade = true; view.setShade({ kind: fence.id, place: fence.spot, ok: true }); }
+      errand = () => {
+        if (fence.do === "mend") return ask({ t: "mend", index: fence.index });
+        if (fence.do === "add") return ask({ t: "craft", recipe: fence.id, turn: fence.spot.turn, x: fence.spot.x, z: fence.spot.z });
+        if (fence.do === "learn") return bag.open();
+        hud.say("Brakuje rzeczy na palisadę. Potrzebne materiały są w recepturach.");
+      };
+      return;
+    }
     if (ladder) { view.setTarget(null); return offer(ladder.verb, ladder.detail, { t: "climb" }); }
     const berth = berthOf(here);
     if (berth) { view.setTarget(null); hud.setAction({ verb: isNight(state) || state.minute >= SLEEP.evening ? "Śpij" : "Połóż się", detail: berth.kind === "shelter" ? "W szałasie" : BERTHS[berth.kind].title }); errand = () => bedside.ask(here); return; }
@@ -995,7 +1040,7 @@ function play(first: ToPhone & { t: "room" }): void {
     if (!under && afloat !== isle.isAfloat(player, afloat)) { afloat = !afloat; if (afloat) { stopPlacing(); sneak(false); } }
     watchSharks();
     brace();
-    const idle = !job && !roast && !angling && !asleep && !bedside.isOpen() && !bag.isOpen() && !planner.isOpen() && state.status === "playing" && document.body.dataset.link !== "off";
+    const idle = !job && !roast && !angling && !asleep && !bedside.isOpen() && !bag.isOpen() && !planner.isOpen() && !fencing.isOpen() && state.status === "playing" && document.body.dataset.link !== "off";
     if (under) swimUnder(dt, wish, idle);
     else if (evade) {
       for (let left = Math.min(dt, evade.left); left > 0; left -= 0.05) player = isle.step(player, evade.way, Math.min(left, 0.05) * FIGHT.dodge.speed);
@@ -1005,6 +1050,7 @@ function play(first: ToPhone & { t: "room" }): void {
       const pace = (state.stamina <= 0 ? TIRED_SPEED : (runs || shift) && !winded && !sneaking && !afloat ? RUN.pace : 1) * (afloat && wears(state, "fins") ? DIVE.fins : 1) * (sneaking ? SNEAK.pace : 1) * (arms ? armsPace(weightOf({ ...state, stores: [arms] }, { kind: "store", index: 0 }) ?? 0) : 1);
       player = isle.step(player, view.toWorld(wish.x, wish.y), dt * pace, !arms);
     }
+    fencing.update(dt);
     if (roofed !== isRoofed()) view.setWeather(state.weather, roofed = !roofed);
     duck(dt, idle && wish.y < -0.4);
     if (now - told > 1000 / ROOM.rate && Math.hypot(player.x - sent.x, player.z - sent.z, under && sent.y !== undefined ? under.at.y - sent.y : 0) > 0.02) tellPlace();

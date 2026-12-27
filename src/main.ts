@@ -45,7 +45,6 @@ import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
 import { boatNearby, buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaftPieces, nextRaftPieces, packFood, placeRaft, repairBoat, sail, sailHome } from "./game/sailing";
 import { boatName, canoePlan, isCanoe, cellUnderDeck, DECK, deckCenter, deckSpots, hasEngine, helmCell, builtPlan, builtTraits, finished, movedPlace, raftCost, raftParts, raftTemplates, seaworthy, type RaftTemplate } from "./game/raftPlan";
 import { joinPile, splitPile, moveBetween, dismantleStore, putAway, putMaterials, pourHeld, fillHeld, barrelWork, heldVessel, sip, takeOut } from "./game/storage";
-import { needsList } from "./game/parts";
 import { buildHouse, changePlan, demolishHouse, houseNearby, placeHouse, refit } from "./game/house";
 import { edgeEnds, templates, materialOf, fromPlan, toPlan, piecesOf, pieceType, STOREY, wallsOf } from "./game/plan";
 import { newGame, placeKey, type Building, type GameState, type HousePlan, type Place, type Position, type Raft, type RaftPlan, type Store } from "./game/state";
@@ -78,11 +77,12 @@ import { airIn, tanksIn, tanksOn } from "./game/air";
 import { placeOn, wears, wornIds } from "./game/armour";
 import { breakDown, canBreak, canFoldNow, foldUp, foldWork, setUp } from "./game/moving";
 import { cellUnder, corridorsSeen } from "./world/caveMap";
-import { awayFrom, fenceBlocks, fenceEnds, fenceFits, fenceSpot, freeEnds, traceFence } from "./world/fences";
+import { fenceAhead, fenceBlocks, fenceFits } from "./world/fences";
+import { createFencing, fenceOffer } from "./ui/fencing";
 import { lookOf } from "./world/campView";
 import type { TrapLook } from "./models/traps";
 import { mooring, offEdge, ontoPier, PIER, pierBlocks, pierEnds, pierSpot, piersOf, isPier, pierUnder } from "./world/pier";
-import { isFence, RAID, toughness } from "./game/data/raid";
+import { isFence, RAID } from "./game/data/raid";
 import { hiringProblem, present } from "./game/crew";
 import { knows } from "./game/milestones";
 import { baseHeart, fallen, isWarned, raiderId } from "./game/raid";
@@ -979,93 +979,33 @@ function start(): void {
     if (result) apply(result);
   }
 
-  /** Najbliższe miejsce ze znacznika narysowanego na ziemi, w które da się teraz wkopać odcinek. */
-  const plural = (n: number, one: string, few: string, many: string) => (n === 1 ? one : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? few : many);
-  const markedSpot = (within: number) => (state.fencePlan ?? []).filter((one) => distanceTo(one) < within && fenceFits(isles, one, state.buildings, mainland.walker.obstacles(one))).sort((a, b) => distanceTo(a) - distanceTo(b))[0] ?? null;
-  const markJob = (): { verb: string; detail: string; run: () => void } | null => {
-    if (!markedSpot(3)) return null;
-    const plan = planCraft(state, "palisade"), problem = problemOf(craft(state, "palisade", { x: player.x, z: player.z, turn: 0 }));
-    return { verb: "Wkop pale", detail: !state.mastered.includes("palisade") ? "Najpierw ułóż na siatce" : problem ? "Brakuje rzeczy" : `Palisada · ${duration(plan.work)}`, run: () => (!state.mastered.includes("palisade") ? panel.open() : problem ? void apply(craft(state, "palisade", { x: player.x, z: player.z, turn: 0 })) : void make("palisade")) };
-  };
-  /** Rysowanie palisady palcem po ziemi, widok z góry. Każde pociągnięcie to osobna linia, którą można cofnąć. */
-  let drawing: { strokes: { x: number; z: number; turn: number }[][]; line: Point[]; finger: { id: number; x: number; y: number } | null; center: Point; stale: boolean } | null = null;
-  const drawnFence = () => (drawing ? [...drawing.strokes.flat(), ...traceFence(drawing.line, fenceEnds(state.buildings, drawing.strokes.flat()))] : []);
+  const fits = (one: Omit<Place, "zone">) => !isTribal(state.zone) && fenceFits(isles, one, state.buildings, mainland.walker.obstacles(one));
+  const fencing = createFencing({
+    element, canvas, view, player: () => player, state: () => state, fits,
+    done(spots, note) {
+      busy = false;
+      state = markFence(state, spots);
+      showCamp();
+      refresh();
+      if (note) hud.say(note);
+    },
+  });
   function drawFence(): void {
-    if (busy || drawing) return;
+    if (busy || fencing.isOpen()) return;
     panel.close();
     busy = true;
-    drawing = { strokes: state.fencePlan?.length ? [state.fencePlan] : [], line: [], finger: null, center: { x: player.x, z: player.z }, stale: true };
-    document.body.classList.add("fencing");
-    element("fencing").hidden = false;
+    fencing.open();
     refresh();
   }
-  function endFence(): void {
-    if (!drawing) return;
-    const spots = checkFence(drawnFence()).filter(({ ok }) => ok);
-    drawing = null;
-    busy = false;
-    document.body.classList.remove("fencing");
-    element("fencing").hidden = true;
-    view.setAbove(null);
-    view.setFenceDraft([]);
-    state = markFence(state, spots);
-    showCamp();
-    refresh();
-    if (spots.length) hud.say(`Znacznik gotowy: ${spots.length} ${plural(spots.length, "odcinek", "odcinki", "odcinków")}. Podejdź do niego i wkop pale.`);
-  }
-  const checkFence = (spots: readonly { x: number; z: number; turn: number }[]) => spots.map((one) => ({ ...one, ok: !isTribal(state.zone) && fenceFits(isles, one, state.buildings, mainland.walker.obstacles(one)) }));
-  const stepFence = (dt: number) => {
-    if (!drawing) return;
-    const { finger } = drawing;
-    if (finger) {
-      // Palec przy krawędzi przesuwa widok, więc da się obrysować całą bazę jednym ruchem.
-      const push = (at: number, size: number) => (at < 48 ? -1 : at > size - 48 ? 1 : 0), way = view.toWorld(push(finger.x, window.innerWidth), push(finger.y, window.innerHeight)), next = { x: drawing.center.x + way.x * dt * 7, z: drawing.center.z + way.z * dt * 7 };
-      if (Math.hypot(next.x - player.x, next.z - player.z) < 45) drawing.center = next;
-      const at = view.groundUnder(finger.x, finger.y), last = drawing.line.at(-1);
-      if (at && (!last || Math.hypot(at.x - last.x, at.z - last.z) > 0.25)) { drawing.line.push(at); drawing.stale = true; }
-    }
-    view.setAbove(drawing.center);
-    if (!drawing.stale) return;
-    drawing.stale = false;
-    const spots = checkFence(drawnFence()), good = spots.filter(({ ok }) => ok).length, cost = needsList(recipes.palisade.requirements).map(([id, count]) => `${items[id].icon} ${countOwned(state, id)}/${count * good}`).join("  ");
-    view.setFenceDraft(spots);
-    element("fence-text").textContent = !spots.length ? "Rysuj palcem po ziemi, którędy ma biec palisada." : good < spots.length ? `Czerwone odcinki się nie zmieszczą. Zostanie ${good}.` : `${good} ${plural(good, "odcinek", "odcinki", "odcinków")}: ${cost}`;
-    document.body.dataset.fence = `${good}/${spots.length}`;
-  };
-  element("fence-done").addEventListener("click", endFence);
-  element("fence-back").addEventListener("click", () => { if (drawing) { drawing.strokes.pop(); drawing.line = []; drawing.stale = true; } });
-  element("fence-clear").addEventListener("click", () => { if (drawing) { drawing.strokes = []; drawing.line = []; drawing.stale = true; } });
-  window.addEventListener("pointerdown", (e) => {
-    if (!drawing || e.target !== canvas) return;
-    e.stopPropagation();
-    if (!drawing.finger) Object.assign(drawing, { finger: { id: e.pointerId, x: e.clientX, y: e.clientY }, line: [] });
-  }, true);
-  window.addEventListener("pointermove", (e) => { if (drawing?.finger?.id === e.pointerId) { e.stopPropagation(); Object.assign(drawing.finger, { x: e.clientX, y: e.clientY }); } }, true);
-  for (const type of ["pointerup", "pointercancel"] as const) window.addEventListener(type, (e) => {
-    if (drawing?.finger?.id !== e.pointerId) return;
-    const spots = traceFence(drawing.line, fenceEnds(state.buildings, drawing.strokes.flat()));
-    if (spots.length) drawing.strokes.push(spots);
-    Object.assign(drawing, { finger: null, line: [], stale: true });
-  }, true);
-
-  /** Mur przy graczu: naprawa odcinka albo dostawienie następnego do wolnego końca. */
   const fenceJob = (): { verb: string; detail: string; run: () => void } | null => {
-    const hurt = state.buildings.map((one, index) => ({ one, index, away: awayFrom(one, player) })).filter(({ one, away }) => one.hurt && isFence(one.id) && away < 2).sort((a, b) => a.away - b.away)[0];
-    if (hurt) {
-      const { hits, mend } = toughness[hurt.one.id as "palisade"]!, needs = needsList(mend), ready = needs.every(([id, count]) => countOwned(state, id) >= count);
-      return { verb: "Napraw", detail: ready ? `${buildings[hurt.one.id].name} · ${hits - hurt.one.hurt!}/${hits}` : needs.map(([id, count]) => `${items[id].icon} ${items[id].name.toLowerCase()} ${countOwned(state, id)}/${count}`).join(", "), run: () => void tend("Naprawiasz", 14, hurt.index, () => mendFence(state, hurt.index)) };
-    }
-    const marked = markJob();
-    if (marked) return marked;
-    const end = freeEnds(state.buildings).filter(({ at }) => distanceTo(at) < 2.2).sort((a, b) => distanceTo(a.at) - distanceTo(b.at))[0];
-    if (!end || !knows(state, "palisade")) return null;
-    // Za pale dostawia się pale, a za bramę i palisadę palisadę.
-    const id = end.of.id === "spikes" ? "spikes" : "palisade", plan = planCraft(state, id);
-    if (problemOf(craft(state, id, { x: player.x, z: player.z, turn: 0 }))) return null;
-    const spot = fenceSpot(isles, state.buildings, player, inFront(), world.walker.obstacles(player), false);
-    if (!spot) return null;
-    nextShade = { kind: id, place: spot };
-    return { verb: "Dostaw", detail: `${buildings[id].name} · ${duration(plan.work)}`, run: () => void make(id, 1, undefined, spot) };
+    const offer = fenceOffer(state, player, inFront(), isles, (p) => mainland.walker.obstacles(p));
+    if (!offer) return null;
+    const { verb, detail } = offer;
+    if (offer.do === "mend") return { verb, detail, run: () => void tend("Naprawiasz", offer.effort, offer.index, () => mendFence(state, offer.index)) };
+    if (offer.do === "learn") return { verb, detail, run: () => panel.open() };
+    if (offer.do === "lack") return { verb, detail, run: () => void apply(craft(state, "palisade", { x: player.x, z: player.z, turn: 0 })) };
+    nextShade = { kind: offer.id, place: offer.spot };
+    return { verb, detail, run: () => void make(offer.id, 1, undefined, offer.spot) };
   };
 
   /** Na końcu pomostu dostawia się następny odcinek. */
@@ -1614,10 +1554,9 @@ function start(): void {
         const facing = Math.atan2(-way.x, -way.z), away = radius + (made.kind === "store" ? 0.9 : PLACING.gap), ahead = { x: player.x + way.x * away, z: player.z + way.z * away, turn: facing + (quarter * Math.PI) / 4 };
         if (sea) { const wet = wetSpot(isles, player, way, TRAPPING.depth, radius * 0.6, [...structures(), ...piersOf(state.buildings).flatMap(pierBlocks)]); stands = wet !== null; return wet ? { ...wet, turn: ahead.turn } : ahead; }
         if (!fence) return ahead;
-        // Odcinek przy znaczniku albo przy gotowym murze ma już swój kierunek, wolno stojący obraca gracz.
-        const around = world.walker.obstacles(player), others = folded ? state.buildings.filter((one) => one.id !== folded!.id || one.x !== folded!.x || one.z !== folded!.z) : state.buildings, joined = markedSpot(4) ?? fenceSpot(isles, others, player, way, around, false), free = { ...ahead, x: player.x + way.x * 1.8, z: player.z + way.z * 1.8, turn: facing + Math.PI + (quarter * Math.PI) / 8 };
-        stands = joined !== null || fenceFits(isles, free, others, around);
-        return joined ?? free;
+        const others = folded ? state.buildings.filter((one) => one.id !== folded!.id || one.x !== folded!.x || one.z !== folded!.z) : state.buildings, next = fenceAhead({ ...state, buildings: others }, isles, player, way, quarter, (p) => world.walker.obstacles(p));
+        stands = next.stands;
+        return next.spot;
       },
       problem(place) {
         if (!stands) return sea ? "farFromSea" : "building";
@@ -3439,8 +3378,8 @@ function start(): void {
 
     // Przy sterze żagiel i ściany tratwy zasłaniałyby morze, więc żegluje się zawsze zza pleców.
     const steering = state.sailing !== null && !state.dive && !onDeck;
-    stepFence(dt);
-    view.setOwnEyes(ownEyes && !steering && !drawing && !placing && !farewell && !document.body.classList.contains("cinematic"));
+    fencing.update(dt);
+    view.setOwnEyes(ownEyes && !steering && !fencing.isOpen() && !placing && !farewell && !document.body.classList.contains("cinematic"));
     compass.update(state, view.yaw(), under ? under.at : player);
     nameStars(resting() ? null : view.gazing());
     // Mapa rysuje się po drodze, na lądzie i na morzu. Pod ziemią i pod wodą nie widać okolicy.

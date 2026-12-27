@@ -11,7 +11,7 @@ import { readPlan, readWish, tidyCode } from "../src/together/protocol";
 import { createIsle } from "../src/together/isle";
 import { createDepths } from "../src/together/depths";
 import { createRoom, type Room } from "../src/together/room";
-import { isMurky, placeIslands, zones, zoneCenter } from "../src/game/data/zones";
+import { isMurky, placeIslands, zones, zoneCenter, zoneUnder } from "../src/game/data/zones";
 import { afterEach } from "vitest";
 import { creatures, FIGHT } from "../src/game/data/creatures";
 import { spawnLand } from "../src/world/creatures";
@@ -25,6 +25,8 @@ import { findsOn } from "../src/world/finds";
 import { bogNear } from "../src/world/field";
 import { houseCost, missingPieces } from "../src/game/house";
 import { cellCenter, fromPlan, templates } from "../src/game/plan";
+import { SPAN } from "../src/world/fences";
+import { ladderFoot } from "../src/world/tower";
 
 afterEach(() => placeIslands(null));
 
@@ -1030,5 +1032,70 @@ describe("domy na wspólnej wyspie", () => {
     expect(room.view(1).houses).toEqual([]);
     room.wish(1, { t: "house", do: "build", x, z });
     expect(heard[1]!.at(-1)).toMatchObject({ t: "gone" });
+  });
+});
+
+describe("palisada i wieża na wspólnej wyspie", () => {
+  const load = (room: Room, phones: ((m: ToPhone) => void)[]) => { const again = createRoom("TEST2", 7, () => "x"); again.load(room.pack()); again.join("bearded", "klucz0", phones[0]!); again.join("curly", "klucz1", phones[1]!); return again; };
+  /** Płaskie miejsce na trzy odcinki obok siebie, blisko gracza. */
+  const line = (isle: ReturnType<typeof createIsle>, room: Room) => {
+    const at = where(room, 0);
+    for (const zone of new Set([zoneUnder(at), room.view(0).zone])) isle.settle(zone, room.view(0));
+    return Array.from({ length: 900 }, (_, i) => ({ x: at.x + (i % 30) - 15, z: at.z + Math.floor(i / 30) - 15 })).map(({ x, z }) => [-1, 0, 1].map((n) => ({ x: x + n * SPAN, z, turn: 0 }))).find((spots) => spots.every((spot) => isle.fitsFence(room.view(0), spot)) && Math.hypot(spots[1]!.x - at.x, spots[1]!.z - at.z) > 4)!;
+  };
+  it("znacznik widzą obie osoby, a pale wkopuje przy nim druga", () => {
+    const { room, heard, isle } = island(), spots = line(isle, room);
+    room.wish(0, { t: "fence", spots: [...spots, { x: spots[0]!.x + 500, z: 0, turn: 0 }] });
+    room.tick(0.1);
+    expect(room.view(1).fencePlan).toEqual(spots);
+    goTo(room, 1, { x: spots[1]!.x, z: spots[1]!.z + 1.5 }, 0.5);
+    for (const id of ["wood", "rope", "twine", "stick", "axe", "hammer"] as ItemId[]) room.view(1).inventory.push({ id, quantity: id === "axe" || id === "hammer" ? 1 : 20 } as never);
+    room.wish(1, { t: "craft", recipe: "palisade", ...spots[1]! });
+    run(room, 30);
+    expect(rejections(heard[1]!)).toEqual([]);
+    expect(room.view(0).buildings).toMatchObject([{ id: "palisade", x: spots[1]!.x, z: spots[1]!.z, turn: 0 }]);
+    expect(room.view(0).fencePlan).toHaveLength(2);
+    // W to samo miejsce ani daleko od siebie nikt niczego nie wkopie.
+    room.wish(1, { t: "craft", recipe: "palisade", ...spots[1]! });
+    room.wish(1, { t: "craft", recipe: "palisade", x: spots[1]!.x + 40, z: spots[1]!.z, turn: 0 });
+    run(room, 30);
+    expect(room.view(0).buildings).toHaveLength(1);
+    room.wish(0, { t: "fence", spots: [] });
+    expect(room.view(1).fencePlan).toBeUndefined();
+    expect(readWish(JSON.stringify({ t: "fence", spots: [{ x: 1 }] }))).toBeNull();
+  });
+  it("mur zatrzymuje, a brama przepuszcza graczy, ale nie zwierzęta", () => {
+    const { room, isle, phones } = island(), spots = line(isle, room), zone = room.view(0).zone;
+    const fenced = (id: "palisade" | "gate") => { room.view(0).buildings.splice(0, 9, ...spots.map((spot) => ({ id, ...spot, zone }))); return load(room, phones); };
+    const middle = spots[1]!, start = { x: middle.x, z: middle.z + 1.6 }, over = { x: middle.x, z: middle.z - 1.6 };
+    for (const [id, passes] of [["palisade", false], ["gate", true]] as const) {
+      const again = fenced(id);
+      goTo(again, 0, start, 0.3);
+      for (let i = 0; i < 12; i++) { const at = where(again, 0); again.move(0, at.x, at.z - 0.35); again.tick(0.1); }
+      expect(where(again, 0).z < over.z + 0.8, id).toBe(passes);
+      isle.sync({ ...again.view(0), buildings: [] }, again.view(0));
+      // Kilka kroków: dłużej idąc, zwierzę obeszłoby taki krótki mur.
+      let beast = { ...start };
+      for (let i = 0; i < 6; i++) beast = isle.walker.step(beast, { x: 0, z: -1 }, 0.1, true);
+      expect(beast.z, id).toBeGreaterThan(middle.z);
+    }
+  });
+  it("na wieżę wchodzi się i schodzi po drabinie, a mur się naprawia", () => {
+    const { room, isle, phones, heard } = island(), spots = line(isle, room), zone = room.view(0).zone, one = { ...spots[1]!, zone };
+    room.view(0).buildings.push({ id: "watchtower", ...one } as never, { id: "palisade", x: one.x + 6, z: one.z, turn: 0, zone, hurt: 3 } as never);
+    const again = load(room, phones), foot = ladderFoot(one);
+    goTo(again, 0, foot, 0.4);
+    again.wish(0, { t: "climb" });
+    expect(where(again, 0)).toMatchObject({ x: one.x, z: one.z, level: 1 });
+    for (let i = 0; i < 20; i++) { const at = where(again, 0); again.move(0, at.x + 0.2, at.z, undefined, 1); again.tick(0.1); }
+    expect(where(again, 0).x).toBeLessThan(one.x + 1);
+    again.wish(0, { t: "climb" });
+    expect(where(again, 0).level).toBeUndefined();
+    goTo(again, 0, { x: one.x + 6, z: one.z + 1 }, 0.5);
+    for (const id of ["wood", "hammer"] as ItemId[]) again.view(0).inventory.push({ id, quantity: 2 } as never);
+    again.wish(0, { t: "mend", index: 1 });
+    run(again, 10);
+    expect(rejections(heard[0]!)).toEqual([]);
+    expect(again.view(1).buildings[1]!.hurt).toBeUndefined();
   });
 });

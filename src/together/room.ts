@@ -12,6 +12,9 @@ import type { ItemId } from "../game/data/items";
 import { buildHouse, changePlan, demolishHouse, houseCost, nextPieces, placeHouse, refit } from "../game/house";
 import { materialOf, pieceType, tidy, type Level } from "../game/plan";
 import { ladderAt } from "../game/joining";
+import { isFence, MEND } from "../game/data/raid";
+import { markFence, mendFence } from "../game/defence";
+import { ladderFoot, onDeck, towerBeside, towersOf, towerUnder } from "../world/tower";
 import { holdsCrowbar } from "../game/effects";
 import { putOn, takeOff as undress } from "../game/dressing";
 import { wears, wornIds } from "../game/armour";
@@ -140,6 +143,8 @@ const HASTE = 0.8;
 const BEAT = 1;
 /** Najdalej tak daleko od gracza może stanąć nowy dom: połowa największego planu i odstęp. */
 const PLOT = 30;
+/** Tak daleko od siebie można narysować palisadę. */
+const MARKS = 70;
 
 /** `wide` to większe wyspy. Bez nich są tylko światy zapisane przed wersją 0.128. */
 export function createRoom(code: string, seed: number, newKey: () => string, wide = true): Room {
@@ -334,7 +339,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
   /** Z pojemnikiem w rękach można tylko iść, jeść i go postawić. */
   const freeHands: ReadonlySet<Wish["t"]> = new Set(["climb", "setBox", "eat", "shut", "split", "unite", "stash", "sling"]);
   /** Tego nie robi się w głębokiej wodzie. Resztę odrzucają same zasady. */
-  const onLand: ReadonlySet<Wish["t"]> = new Set(["put", "take", "move", "box", "craft", "place", "fold", "roast", "sleep", "drop", "gather", "pick", "pot", "feed", "light", "tend", "dress", "scoop", "crack", "setDown", "packOff", "house", "climb"]);
+  const onLand: ReadonlySet<Wish["t"]> = new Set(["put", "take", "move", "box", "craft", "place", "fold", "roast", "sleep", "drop", "gather", "pick", "pot", "feed", "light", "tend", "dress", "scoop", "crack", "setDown", "packOff", "house", "climb", "fence", "mend"]);
   /** A to da się zrobić nurkując. */
   const inDepths: ReadonlySet<Wish["t"]> = new Set(["gather", "pick", "drop"]);
   const placeOf = ({ own: { position, dive: deep } }: Player): Point3 => ({ x: position!.x, y: deep?.y ?? -DIVE.surface, z: position!.z });
@@ -545,6 +550,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
           // Miejsce z cienia musi być blisko i wolne, bo telefon mógłby podać dowolne.
           const box = result.kind === "store", goal = wish.x !== undefined && wish.z !== undefined ? { x: wish.x, z: wish.z } : null;
           if (box && goal) return Math.hypot(goal.x - here().x, goal.z - here().z) < radius + PLACING.reach && isle.isRoom(here(), goal, radius) ? { ...goal, turn, ...floor() } : null;
+          if (goal && isFence(result.id)) return Math.hypot(goal.x - here().x, goal.z - here().z) < radius + PLACING.reach && isle.fitsFence(now(), { ...goal, turn }) ? { ...goal, turn } : null;
           if (goal) return free(goal, radius) ? { ...goal, turn } : null;
           const spot = box ? isle.walker.storeSpot(here(), way, radius) : isle.walker.clearSpot(here(), way, radius);
           return spot && { ...spot, turn: Math.atan2(here().x - spot.x, here().z - spot.z) };
@@ -564,13 +570,32 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         if (wish.t === "fold" && canBreak(now(), thing.id)) return Math.hypot(thing.x - here().x, thing.z - here().z) < radius + REACH_SLACK + 2 ? begin(one, said("Rozbierasz: {0}", buildings[thing.id].name), foldWork(thing.id), "crowbar", thing, () => breakDown(now(), same())) : undefined;
         if (wish.t === "fold") return Math.hypot(thing.x - here().x, thing.z - here().z) < radius + REACH_SLACK + 2 ? begin(one, said("Składasz: {0}", buildings[thing.id].name), foldWork(thing.id), "hammer", thing, () => foldUp(now(), same())) : undefined;
         const { x, z, turn } = wish;
-        if (!free({ x, z }, radius, wish.index)) return void one.send?.({ t: "cramped" });
+        if (isFence(thing.id) ? Math.hypot(x - here().x, z - here().z) > radius + PLACING.reach || !isle.fitsFence(now(), { x, z, turn }, wish.index) : !free({ x, z }, radius, wish.index)) return void one.send?.({ t: "cramped" });
         if (thing.id === "waterHole" && isle.land.shoreAt(x, z) < WELL.inland) return void one.send?.({ t: "cramped", salty: true });
         return begin(one, said("Rozstawiasz: {0}", buildings[thing.id].name), foldWork(thing.id), "hammer", { x, z }, () => setUp(now(), same(), { x, z, turn }));
       }
       case "house": return atHouse(one, wish);
+      case "fence": {
+        const { fencePlan } = markFence(common(), wish.spots.filter((spot) => Math.hypot(spot.x - here().x, spot.z - here().z) < MARKS && isle.fitsFence(now(), spot))), { fencePlan: _, ...rest } = shared;
+        shared = fencePlan ? { ...rest, fencePlan } : rest;
+        stale = true;
+        return;
+      }
+      case "mend": {
+        const thing = common().buildings[wish.index];
+        if (!thing?.hurt) return;
+        const same = () => common().buildings.findIndex((o) => o.id === thing.id && o.x === thing.x && o.z === thing.z);
+        return begin(one, said("Naprawiasz"), MEND, "hammer", thing, () => mendFence(now(), same()));
+      }
       case "climb": {
         const ladder = common().houses.flatMap((house) => ladderAt(house, here()) ?? [])[0];
+        const towers = towersOf(common().buildings), up = towerBeside(towers, here()), on = towerUnder(towers, here());
+        // Z wieży schodzi się tylko drabiną, więc ona liczy się pierwsza.
+        if (on || up) {
+          const { x, z, level } = on ? isle.walker.arrival(ladderFoot(on)) : onDeck(up!, up!);
+          one.own = { ...one.own, position: { x, z, ...(level && { level }) } };
+          return pullBack(one);
+        }
         if (!ladder) return;
         const { x, z } = here();
         one.own = { ...one.own, position: { x, z, ...(ladder.level && { level: ladder.level }) } };

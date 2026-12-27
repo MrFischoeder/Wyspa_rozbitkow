@@ -11,6 +11,7 @@ import { isLog, type Log } from "../game/hearth";
 import type { Wet } from "../game/effects";
 import type { PotJob } from "../game/kettle";
 import { bins } from "../game/bins";
+import { RAID } from "../game/data/raid";
 import type { Opening } from "../game/house";
 import { allEdges, edgeKinds, GRID, houseMaterials, LEVELS, type Level } from "../game/plan";
 import { choreIds, type Chore } from "../game/chores";
@@ -80,6 +81,10 @@ export type Wish =
   | { t: "house"; do: "plan"; plan: HousePlan; x: number; z: number }
   | { t: "house"; do: "build" | "raze"; x: number; z: number }
   | { t: "house"; do: "refit"; x: number; z: number; level: Level; edge: string; kind: Opening }
+  /** Znacznik palisady narysowany na ziemi. Pusta lista go usuwa. */
+  | { t: "fence"; spots: { x: number; z: number; turn: number }[] }
+  /** Naprawia uszkodzony odcinek muru. */
+  | { t: "mend"; index: number }
   /** Wchodzi albo schodzi po drabinie obok. */
   | { t: "climb" }
   /** Kładzie się spać albo na drzemkę. Wstaje przez `stop`. */
@@ -264,6 +269,12 @@ export function readWish(text: string): ToServer | null {
     }
     case "tend": { const { what, kind } = raw as Record<string, unknown>, chore = choreIds.find((one) => one === what); return chore && isIndex(index) && (kind === undefined || isKeyOf(items, kind)) ? { t, what: chore, index, ...(kind !== undefined && { kind }) } : null; }
     case "climb": return { t };
+    case "mend": return isIndex(index) ? { t, index } : null;
+    case "fence": {
+      const { spots } = raw as Record<string, unknown>;
+      const read = Array.isArray(spots) && spots.length <= RAID.plan ? spots.map((one: unknown) => { const { x, z, turn } = (typeof one === "object" && one !== null ? one : {}) as Record<string, unknown>; return isNumber(x, 1e5) && isNumber(z, 1e5) && isNumber(turn, 100) ? { x, z, turn } : null; }) : [null];
+      return read.includes(null) ? null : { t, spots: read as { x: number; z: number; turn: number }[] };
+    }
     case "house": {
       const { do: what, plan, level, edge, kind } = raw as Record<string, unknown>;
       if (!isNumber(x, 1e5) || !isNumber(z, 1e5)) return null;

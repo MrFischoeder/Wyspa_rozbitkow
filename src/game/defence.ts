@@ -1,4 +1,4 @@
-import { RAID, toughness } from "./data/raid";
+import { MEND, RAID, toughness } from "./data/raid";
 import { wound, type Beast } from "./fight";
 import { needsList } from "./parts";
 import { loseRunaway, closeRaid, fallen, giveBackLoot, grab, add, isRaider } from "./raid";
@@ -52,7 +52,7 @@ export function endRaid(state: GameState): TurnResult {
   });
 }
 export function mendFence(state: GameState, index: number): TurnResult {
-  return takeTurn(state, { work: 14 }, (turn) => {
+  return takeTurn(state, { work: MEND }, (turn) => {
     const one = turn.state.buildings[index], needs = one && toughness[one.id as "palisade"]?.mend;
     if (!one?.hurt || !needs || !isNear(state, one)) return "notHere";
     if (needsList(needs).some(([id, count]) => countOwned(state, id) < count)) return "missingMaterials";

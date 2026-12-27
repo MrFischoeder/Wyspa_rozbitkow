@@ -10,6 +10,8 @@ export const toughness: Partial<Record<DefenceId, { hits: number; mend: Partial<
   palisade: { hits: 10, mend: { wood: 1 } },
   gate: { hits: 8, mend: { wood: 1, twine: 1 } },
 };
+/** Wysiłek naprawy odcinka. */
+export const MEND = 14;
 export const isFence = (id: string): id is "palisade" | "gate" | "spikes" => fences.includes(id as DefenceId);
 
 /** Najazdy kanibali. Czas w minutach gry, odległości w metrach. */
