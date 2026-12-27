@@ -2907,6 +2907,30 @@ test("plan podziemi rysuje się w drodze, prowadzi do wyjścia i otwiera się z 
   expect(errors).toEqual([]);
 });
 
+test("pas: nóż w pochwie, małe rzeczy w kieszonkach i pas na postaci", async ({ page }, info) => {
+  const errors = collectErrors(page), tap = (key: string) => page.locator(`#panel [data-key="${key}"]`).click(), shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
+  await resume(page, { position: slipway, minute: 700, inventory: ["hidePack", "bigKnifeBelt", "knife", "compass", "map", "bandage", "stone"].map((id) => ({ id, quantity: 1 })) as GameState["inventory"] });
+  await page.locator("#bag-open").click();
+  await page.locator("#tab-clothes").click();
+  await tap("spot-waist");
+  await page.locator("#panel").getByRole("button", { name: "Załóż" }).first().click();
+  await expect(page.locator('#panel [data-key="spot-waist"]')).toContainText("Pas podróżnika");
+  await shot("pas-ubranie");
+  await page.locator("#tab-bag").click();
+  for (const [id, verb] of [["knife", "Do pochwy"], ["compass", "Do pasa"], ["map", "Do pasa"], ["bandage", "Do pasa"]] as const) {
+    await tap(`pick-${id}`);
+    await page.locator("#panel").getByRole("button", { name: verb }).click();
+  }
+  await expect(page.locator("#panel")).toContainText("Pochwa na nóż 1/1");
+  await expect(page.locator("#panel")).toContainText("Pas podróżnika z pochwą 3/6");
+  await tap("pick-stone");
+  await expect(page.locator("#panel").getByRole("button", { name: "Do pasa" })).toHaveCount(0);
+  await shot("pas-plecak");
+  await page.locator("#panel-close").click();
+  await shot("pas-postac");
+  expect(errors).toEqual([]);
+});
+
 test("ubranie: kurtka z osobnymi kieszeniami, butla zamiast plecaka i worek w lewej ręce", async ({ page }, info) => {
   const errors = collectErrors(page), body = page.locator("body"), tap = (key: string) => page.locator(`#panel [data-key="${key}"]`).click(), shot = (name: string) => page.screenshot({ path: `test-results/${name}-${info.project.name}.png` });
   await resume(page, { position: slipway, minute: 700, inventory: ["hidePack", "airTank", "sack", "pocketJacket", "headlamp", "hideGloves", "hidePants", "snorkel", "bandage"].map((id) => ({ id, quantity: 1 })) as GameState["inventory"] });
