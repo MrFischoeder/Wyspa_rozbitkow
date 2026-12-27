@@ -1093,7 +1093,7 @@ describe("palisada i wieża na wspólnej wyspie", () => {
     expect(where(again, 0).level).toBeUndefined();
     goTo(again, 0, { x: one.x + 6, z: one.z + 1 }, 0.5);
     for (const id of ["wood", "hammer"] as ItemId[]) again.view(0).inventory.push({ id, quantity: 2 } as never);
-    again.wish(0, { t: "mend", index: 1 });
+    again.wish(0, { t: "mendWall", index: 1 });
     run(again, 10);
     expect(rejections(heard[0]!)).toEqual([]);
     expect(again.view(1).buildings[1]!.hurt).toBeUndefined();

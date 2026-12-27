@@ -935,7 +935,7 @@ function play(first: ToPhone & { t: "room" }): void {
       hud.setAction({ verb: fence.verb, detail: fence.detail });
       if (fence.do === "add") { fenceShade = true; view.setShade({ kind: fence.id, place: fence.spot, ok: true }); }
       errand = () => {
-        if (fence.do === "mend") return ask({ t: "mend", index: fence.index });
+        if (fence.do === "mend") return ask({ t: "mendWall", index: fence.index });
         if (fence.do === "add") return ask({ t: "craft", recipe: fence.id, turn: fence.spot.turn, x: fence.spot.x, z: fence.spot.z });
         if (fence.do === "learn") return bag.open();
         hud.say("Brakuje rzeczy na palisadę. Potrzebne materiały są w recepturach.");

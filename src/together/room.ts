@@ -339,7 +339,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
   /** Z pojemnikiem w rękach można tylko iść, jeść i go postawić. */
   const freeHands: ReadonlySet<Wish["t"]> = new Set(["climb", "setBox", "eat", "shut", "split", "unite", "stash", "sling"]);
   /** Tego nie robi się w głębokiej wodzie. Resztę odrzucają same zasady. */
-  const onLand: ReadonlySet<Wish["t"]> = new Set(["put", "take", "move", "box", "craft", "place", "fold", "roast", "sleep", "drop", "gather", "pick", "pot", "feed", "light", "tend", "dress", "scoop", "crack", "setDown", "packOff", "house", "climb", "fence", "mend"]);
+  const onLand: ReadonlySet<Wish["t"]> = new Set(["put", "take", "move", "box", "craft", "place", "fold", "roast", "sleep", "drop", "gather", "pick", "pot", "feed", "light", "tend", "dress", "scoop", "crack", "setDown", "packOff", "house", "climb", "fence", "mendWall"]);
   /** A to da się zrobić nurkując. */
   const inDepths: ReadonlySet<Wish["t"]> = new Set(["gather", "pick", "drop"]);
   const placeOf = ({ own: { position, dive: deep } }: Player): Point3 => ({ x: position!.x, y: deep?.y ?? -DIVE.surface, z: position!.z });
@@ -581,7 +581,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         stale = true;
         return;
       }
-      case "mend": {
+      case "mendWall": {
         const thing = common().buildings[wish.index];
         if (!thing?.hurt) return;
         const same = () => common().buildings.findIndex((o) => o.id === thing.id && o.x === thing.x && o.z === thing.z);
