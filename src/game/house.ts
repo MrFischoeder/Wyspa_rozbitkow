@@ -158,8 +158,10 @@ export function demolishHouse(state: GameState, index: number): TurnResult {
   });
 }
 
+/** Na co można wymienić kawałek ściany. */
+export type Opening = "wall" | "door" | "window";
 /** Wymienia jedną gotową ścianę, okno albo drzwi na coś innego, bez otwierania planu. */
-export function refit(state: GameState, index: number, level: Level, edge: string, kind: "wall" | "door" | "window"): TurnResult {
+export function refit(state: GameState, index: number, level: Level, edge: string, kind: Opening): TurnResult {
   const house = state.houses[index], type = pieceType(kind, house && materialOf(house.plan));
   return takeTurn(state, { work: type.work }, (turn) => {
     const now = house && edgeKind(house.plan, level, edge);

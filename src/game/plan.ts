@@ -13,7 +13,8 @@ export type Level = 0 | 1 | 2 | 3;
 /** Parter i trzy piętra. */
 export const LEVELS = [0, 1, 2, 3] as const satisfies readonly Level[];
 export const levelNames = ["Parter", "Piętro 1", "Piętro 2", "Piętro 3"] as const;
-export type EdgeKind = "wall" | "door" | "window" | "open" | "rail";
+export const edgeKinds = ["wall", "door", "window", "open", "rail"] as const;
+export type EdgeKind = (typeof edgeKinds)[number];
 export type PieceKind = "floor" | "wall" | "door" | "window" | "stairs" | "ladder" | "rail" | "roof";
 /** Kierunki na planie: w górę, w prawo, w dół, w lewo. */
 export const ways = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;

@@ -38,16 +38,18 @@ export interface Isle {
   inReach(item: FieldItem, from: Point, slack?: number): boolean;
   /** Czy budowla zmieści się w tym miejscu. `except` to numer tej, którą się właśnie przenosi. */
   isFree(state: GameState, p: Point, radius: number, except?: number): boolean;
+  /** Czy zmieści się tu pojemnik. W domu stoi on na podłodze, na tym samym piętrze co gracz. */
+  isRoom(from: Position, p: Point, radius: number): boolean;
 }
 
 export const NEAR = 75;
-/** Budowle, które na wspólnej wyspie czekają na swój etap: razem z domami, morzem, najazdami i ratunkiem. */
-const later: ReadonlySet<BuildingId> = new Set(["drafting", "pier", "cage", "net", "compressor", "tower", "radio", "palisade", "gate", "spikes", "watchtower", "bell"]);
+/** Budowle, które na wspólnej wyspie czekają na swój etap: razem z morzem, najazdami i ratunkiem. */
+const later: ReadonlySet<BuildingId> = new Set(["pier", "cage", "net", "compressor", "tower", "radio", "palisade", "gate", "spikes", "watchtower", "bell"]);
 export const isTogether = (id: RecipeId): boolean => { const { result } = recipes[id]; return result.kind === "item" || (result.kind === "building" && !later.has(result.id)) || (result.kind === "store" && result.id !== "girder"); };
 /** Promień tego, co się stawia: budowli albo pojemnika. */
 export const sizeOf = (id: BuildingId | StoreKind): number => (id in stores ? stores[id as StoreKind].size : SIZE[id as BuildingId]);
 /** Wszystko, co zagradza drogę: pojemniki i budowle. */
-export const blocksIn = (state: GameState): Block[] => [...state.stores.map(({ kind, x, z }) => ({ x, z, radius: stores[kind].size, store: true as const })), ...state.buildings.map(({ id, x, z }) => ({ x, z, radius: SIZE[id] }))];
+export const blocksIn = (state: GameState): Block[] => [...state.stores.map(({ kind, x, z, level }) => ({ x, z, radius: stores[kind].size, store: true as const, ...(level && { level }) })), ...state.buildings.map(({ id, x, z }) => ({ x, z, radius: SIZE[id] }))];
 const same = (a: readonly number[], b: readonly number[]) => a === b || (a.length === b.length && a.every((id, i) => id === b[i]));
 
 export function createIsle(seed: number, wide = true): Isle {
@@ -56,7 +58,7 @@ export function createIsle(seed: number, wide = true): Isle {
   const land = createLand(seed), walker = createWalker(land, []), settled = new Map<number, Settled>();
   const refind = (zone: number, state: GameState) => {
     const here = settled.get(zone)!, taken = new Set((state.gathered[zone] ?? []).map((id) => worldId(zone, id))), blocks = blocksIn(state);
-    const next = findsOn(land, zone, here.fixed, state, taken).filter((one) => !taken.has(one.id) && !(keepsOff(one.kind) && blocks.some((o) => Math.hypot(o.x - one.x, o.z - one.z) < o.radius + 2)));
+    const next = findsOn(land, zone, here.fixed, state, taken).filter((one) => !taken.has(one.id) && !(keepsOff(one.kind) && (blocks.some((o) => Math.hypot(o.x - one.x, o.z - one.z) < o.radius + 2) || walker.homes().some((home) => home.distance(one) < 2))));
     walker.swap(here.loose, next);
     settled.set(zone, { ...here, loose: next, nuts: hangingOn(land, zone, here.fixed, state.day, taken, state.plenty) });
   };
@@ -72,6 +74,8 @@ export function createIsle(seed: number, wide = true): Isle {
     settle(zone, state, items = scatterField(land, zone)) {
       if (settled.has(zone)) return false;
       walker.add(items);
+      // Trawa i krzaki pod podłogą domu znikają dopiero, gdy ten teren się wczyta.
+      if (state.houses.length) walker.setHouses(state.houses);
       const gone = new Set((state.gathered[zone] ?? []).map((id) => worldId(zone, id)));
       // Grzyb z pnia, który ścięto, zanim grzyby zaczęły rosnąć na drzewach.
       if (gone.size) for (const one of items) if (one.kind === "treeFungus" && gone.has(hostOf(one, items)?.id ?? -1)) gone.add(one.id);
@@ -88,9 +92,11 @@ export function createIsle(seed: number, wide = true): Isle {
       walker.setBlocks(blocksIn(state));
       return free;
     },
+    isRoom: (from, p, radius) => walker.storeProblem(from, p, radius) === null,
     sync(before, now) {
       const removed: number[] = [], restored: number[] = [], moved: number[] = [];
       if (before.buildings !== now.buildings || before.stores !== now.stores) walker.setBlocks(blocksIn(now));
+      if (before.houses !== now.houses) walker.setHouses(now.houses);
       const stirred = before.day !== now.day || before.storms !== now.storms || before.sprouts.length !== now.sprouts.length || before.sprouted !== now.sprouted;
       for (const zone of settled.keys()) {
         const old = before.gathered[zone] ?? [], next = now.gathered[zone] ?? [];

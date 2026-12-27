@@ -11,9 +11,11 @@ import { isLog, type Log } from "../game/hearth";
 import type { Wet } from "../game/effects";
 import type { PotJob } from "../game/kettle";
 import { bins } from "../game/bins";
+import type { Opening } from "../game/house";
+import { allEdges, edgeKinds, GRID, houseMaterials, LEVELS, type Level } from "../game/plan";
 import { choreIds, type Chore } from "../game/chores";
 import type { Berth } from "../game/night";
-import type { Bin, GameState, Store } from "../game/state";
+import type { Bin, GameState, HousePlan, Store } from "../game/state";
 import { stores, type StoreKind } from "../game/data/stores";
 import type { GameEvent } from "../game/turn";
 import type { Job } from "../models/moves";
@@ -73,6 +75,13 @@ export type Wish =
   /** Znak na wspólnej mapie. Istniejący poznaje się po miejscu, bo numery zmieniają się, gdy ktoś jakiś zabierze. */
   | { t: "pin"; do: "add" | "name"; x: number; z: number; text: string }
   | { t: "pin"; do: "drop"; x: number; z: number }
+  /** Domy. Stojący dom poznaje się po miejscu, bo numery zmieniają się, gdy ktoś jakiś rozbierze. */
+  | { t: "house"; do: "place"; plan: HousePlan; x: number; z: number; turn: number }
+  | { t: "house"; do: "plan"; plan: HousePlan; x: number; z: number }
+  | { t: "house"; do: "build" | "raze"; x: number; z: number }
+  | { t: "house"; do: "refit"; x: number; z: number; level: Level; edge: string; kind: Opening }
+  /** Wchodzi albo schodzi po drabinie obok. */
+  | { t: "climb" }
   /** Kładzie się spać albo na drzemkę. Wstaje przez `stop`. */
   | { t: "sleep"; nap: boolean }
   | { t: "feed"; index: number; log: Log; /** Ile kawałków naraz. */ count: number }
@@ -116,7 +125,7 @@ export type Wish =
   | { t: "strike" }
   | { t: "pull"; on: boolean }
   | { t: "stop" };
-export type ToServer = { t: "join"; code: string | null; look: LookId; key: string | null; /** Ile sekund gry ma zapis w telefonie. */ age?: number; /** Sam zapis, gdy serwer o niego poprosi. */ save?: string } | { t: "at"; x: number; z: number; /** Pod wodą: wysokość nurka. */ y?: number }
+export type ToServer = { t: "join"; code: string | null; look: LookId; key: string | null; /** Ile sekund gry ma zapis w telefonie. */ age?: number; /** Sam zapis, gdy serwer o niego poprosi. */ save?: string } | { t: "at"; x: number; z: number; /** Pod wodą: wysokość nurka. */ y?: number; /** Piętro domu, żeby serwer mógł poprawić pomyłkę. */ level?: Level }
   /** Lista wysp pamiętanych przez telefon i dowody usuniętych. */
   | { t: "isles"; list: { code: string; key: string }[]; gone: { code: string; proof: string }[] }
   /** Założyciel usuwa wyspę. */
@@ -125,9 +134,9 @@ export type ToServer = { t: "join"; code: string | null; look: LookId; key: stri
 export const ISLES = { kept: 6, gone: 40 };
 
 /** Gdzie ktoś śpi. */
-export interface Lie { kind: Berth["kind"] | "ground"; x: number; z: number; turn: number }
+export interface Lie { kind: Berth["kind"] | "ground"; x: number; z: number; turn: number; /** Piętro domu. */ level?: Level }
 /** Drugi rozbitek widziany z daleka: to samo, co rysuje `mateView.ts`. */
-export interface Mate { /** Płynie wpław. */ swims?: true; /** Nurkuje na tej wysokości, a z `dry` stoi w pokoju z powietrzem. */ y?: number; dry?: true; /** Skrada się. */ low?: true; /** Celuje w tę stronę. */ aim?: number; /** Ile ciosów już zadał i w którą stronę ostatni, żeby było widać zamach. */ blow?: { n: number; x: number; z: number }; /** Krwawi. */ sore?: true; id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; /** Ubranie i plecak. */ worn?: WornIds; pack?: ItemId; lit: boolean; /** Co niesie w obu rękach: pień, tuszę albo pojemnik. */ load?: ItemId; box?: StoreKind; /** Skrzynia, do której właśnie zagląda. */ peek?: { x: number; z: number }; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean; /** Czym łowi i co się dzieje z rybą. */ fish?: { tool: FishingTool; phase: Angling["phase"] } }; /** Leży i śpi, na posłaniu albo na ziemi. */ lies?: Lie; /** Stracił połączenie i śpi. */ away?: true }
+export interface Mate { /** Piętro domu. */ level?: Level; /** Płynie wpław. */ swims?: true; /** Nurkuje na tej wysokości, a z `dry` stoi w pokoju z powietrzem. */ y?: number; dry?: true; /** Skrada się. */ low?: true; /** Celuje w tę stronę. */ aim?: number; /** Ile ciosów już zadał i w którą stronę ostatni, żeby było widać zamach. */ blow?: { n: number; x: number; z: number }; /** Krwawi. */ sore?: true; id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; /** Ubranie i plecak. */ worn?: WornIds; pack?: ItemId; lit: boolean; /** Co niesie w obu rękach: pień, tuszę albo pojemnik. */ load?: ItemId; box?: StoreKind; /** Skrzynia, do której właśnie zagląda. */ peek?: { x: number; z: number }; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean; /** Czym łowi i co się dzieje z rybą. */ fish?: { tool: FishingTool; phase: Angling["phase"] } }; /** Leży i śpi, na posłaniu albo na ziemi. */ lies?: Lie; /** Stracił połączenie i śpi. */ away?: true }
 /** `older`: serwer nie ma tej wyspy albo ma jej starszą wersję i prosi telefon o zapis. */
 export type Refusal = "older" | "badSave" | "noRoom" | "full" | "lookTaken" | "crowded" | "removed" | "notFounder" | "vault";
 /** Co serwer wie o wyspie, na której gracz ma swoje miejsce. */
@@ -169,10 +178,28 @@ export type ToPhone =
   /** Nie ma tu miejsca na budowę. */
   | { t: "cramped"; /** Dołek na wodę za blisko morza. */ salty?: true }
   /** Serwer nie zgadza się z miejscem gracza i podaje właściwe. */
-  | { t: "pull"; x: number; z: number; /** Pod wodą. Bez niego głowa jest nad wodą. */ y?: number };
+  | { t: "pull"; x: number; z: number; /** Pod wodą. Bez niego głowa jest nad wodą. */ y?: number; /** Piętro domu. */ level?: Level };
 
 const isNumber = (value: unknown, most: number): value is number => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= most;
 const isIndex = (value: unknown): value is number => isNumber(value, 1e9) && Number.isInteger(value) && value >= 0;
+const isLevel = (value: unknown): value is Level => LEVELS.some((one) => one === value);
+/** Plan domu z telefonu. Rysunek musi mieć dokładnie taki kształt jak w grze, a czy dom ma sens, sprawdzają potem zasady. */
+export function readPlan(raw: unknown): HousePlan | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const { rooms, edges, stairs, material } = raw as Record<string, unknown>, whole = (list: unknown): list is unknown[] => Array.isArray(list) && list.length === LEVELS.length;
+  const isCell = (value: unknown) => isIndex(value) && value < GRID * GRID;
+  if (!whole(rooms) || !whole(edges) || !whole(stairs) || (material !== undefined && !(typeof material === "string" && material !== "wood" && isKeyOf(houseMaterials, material)))) return null;
+  if (!rooms.every((cells) => Array.isArray(cells) && cells.length <= GRID * GRID && cells.every(isCell))) return null;
+  if (!edges.every((kinds) => typeof kinds === "object" && kinds !== null && !Array.isArray(kinds) && Object.entries(kinds as object).every(([edge, kind]) => allEdges.includes(edge) && edgeKinds.some((one) => one === kind)))) return null;
+  const read = stairs.map((rise: unknown) => {
+    if (rise === null) return null;
+    const { cell, way, ladder } = (typeof rise === "object" ? rise : {}) as Record<string, unknown>;
+    return isCell(cell) && isIndex(way) && way < 4 ? { cell: cell as number, way, ...(ladder === true && { ladder: true as const }) } : undefined;
+  });
+  if (read.some((rise) => rise === undefined)) return null;
+  // Styki z sąsiednim domem liczy serwer, więc tego, co mówi o nich telefon, nie czyta.
+  return { rooms, edges, stairs: read, ...(material !== undefined && { material }) } as unknown as HousePlan;
+}
 const slots = Object.fromEntries(armourSlots.map((slot) => [slot, true])) as Record<ArmourSlot, true>;
 const isKeyOf = <T extends object>(list: T, value: unknown): value is keyof T => typeof value === "string" && Object.hasOwn(list, value);
 
@@ -224,7 +251,7 @@ export function readWish(text: string): ToServer | null {
     case "setDown": return isNumber(turn, 100) ? { t, turn } : null;
     case "unite": return isKeyOf(items, item) && isIndex(apart) ? { t, item, apart } : null;
     case "join": return isLook(look) && (code === null || (typeof code === "string" && code.length <= 12)) && (key === null || (typeof key === "string" && key.length <= 64)) && (age === undefined || isNumber(age, 1e9)) && (save === undefined || (typeof save === "string" && save.length <= ROOM.save)) ? { t, code, look, key, ...(age !== undefined && { age }), ...(save !== undefined && { save }) } : null;
-    case "at": { const { y } = raw as Record<string, unknown>; return isNumber(x, 1e5) && isNumber(z, 1e5) && (y === undefined || isNumber(y, 100)) ? { t, x, z, ...(y !== undefined && { y }) } : null; }
+    case "at": { const { y, level } = raw as Record<string, unknown>; return isNumber(x, 1e5) && isNumber(z, 1e5) && (y === undefined || isNumber(y, 100)) && (level === undefined || isLevel(level)) ? { t, x, z, ...(y !== undefined && { y }), ...(level !== undefined && { level }) } : null; }
     case "gather": return isIndex(id) ? { t, id } : null;
     case "craft": return isKeyOf(recipes, recipe) && isNumber(turn, 100) && (set === undefined || (isIndex(set) && set <= (recipes[recipe].or?.length ?? 0))) ? { t, recipe, turn, ...(set !== undefined && { set }), ...(isNumber(x, 1e5) && isNumber(z, 1e5) && { x, z }) } : null;
     case "place": return isIndex(index) && isNumber(x, 1e5) && isNumber(z, 1e5) && isNumber(turn, 100) ? { t, index, x, z, turn } : null;
@@ -236,6 +263,16 @@ export function readWish(text: string): ToServer | null {
       return what === "drop" ? { t, do: what, x, z } : (what === "add" || what === "name") && typeof text === "string" && text.length <= PINS.text ? { t, do: what, x, z, text } : null;
     }
     case "tend": { const { what, kind } = raw as Record<string, unknown>, chore = choreIds.find((one) => one === what); return chore && isIndex(index) && (kind === undefined || isKeyOf(items, kind)) ? { t, what: chore, index, ...(kind !== undefined && { kind }) } : null; }
+    case "climb": return { t };
+    case "house": {
+      const { do: what, plan, level, edge, kind } = raw as Record<string, unknown>;
+      if (!isNumber(x, 1e5) || !isNumber(z, 1e5)) return null;
+      if (what === "build" || what === "raze") return { t, do: what, x, z };
+      if (what === "refit") return isLevel(level) && typeof edge === "string" && allEdges.includes(edge) && (kind === "wall" || kind === "door" || kind === "window") ? { t, do: what, x, z, level, edge, kind } : null;
+      const drawn = readPlan(plan);
+      if (!drawn) return null;
+      return what === "plan" ? { t, do: what, plan: drawn, x, z } : what === "place" && isNumber(turn, 100) ? { t, do: what, plan: drawn, x, z, turn } : null;
+    }
     case "sleep": { const { nap } = raw as Record<string, unknown>; return typeof nap === "boolean" ? { t, nap } : null; }
     case "feed": return isIndex(index) && isKeyOf(items, log) && isLog(log) && isIndex(count) && count > 0 && count < 100 ? { t, index, log, count } : null;
     case "pot": { const task = readPot(job); return isIndex(index) && task ? { t, index, job: task } : null; }

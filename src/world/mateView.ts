@@ -12,7 +12,7 @@ import type { Position } from "../game/state";
 import { BERTHS } from "../game/night";
 
 /** Drugi gracz: gdzie jest i co robi, według ostatniej wiadomości z serwera. */
-export interface MateLook { /** Płynie wpław. */ swims?: true; /** Nurkuje na tej wysokości, a z `dry` stoi w pokoju z powietrzem. */ y?: number; dry?: true; low?: true; aim?: number; blow?: { n: number; x: number; z: number }; id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; back?: ItemId; load?: ItemId; box?: StoreKind; peek?: { x: number; z: number }; worn?: WornIds; pack?: ItemId; lit: boolean; work?: { job: Job | null; x: number; z: number; roast?: ItemId; high?: boolean; fish?: { tool: FishingTool; phase: string } }; lies?: { kind: keyof typeof BERTHS | "ground"; x: number; z: number; turn: number }; away?: true }
+export interface MateLook { /** Piętro domu. */ level?: Position["level"]; /** Płynie wpław. */ swims?: true; /** Nurkuje na tej wysokości, a z `dry` stoi w pokoju z powietrzem. */ y?: number; dry?: true; low?: true; aim?: number; blow?: { n: number; x: number; z: number }; id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; back?: ItemId; load?: ItemId; box?: StoreKind; peek?: { x: number; z: number }; worn?: WornIds; pack?: ItemId; lit: boolean; work?: { job: Job | null; x: number; z: number; roast?: ItemId; high?: boolean; fish?: { tool: FishingTool; phase: string } }; lies?: { kind: keyof typeof BERTHS | "ground"; x: number; z: number; turn: number; level?: Position["level"] }; away?: true }
 export interface MateView {
   object: Group;
   set(list: readonly MateLook[]): void;
@@ -69,7 +69,7 @@ export function createMateView(): MateView {
         const { body, want } = one, { group } = body, { lies } = want, spot = lies ?? want, dx = spot.x - one.at.x, dz = spot.z - one.at.z, gap = Math.hypot(dx, dz);
         // Wiadomości przychodzą kilka razy na sekundę, więc postać płynnie dogania ostatnie znane miejsce.
         const share = gap > 12 ? 1 : Math.min(1, dt * 8), moved = gap > 12 ? 0 : gap * share;
-        one.at = { x: one.at.x + dx * share, z: one.at.z + dz * share };
+        one.at = { x: one.at.x + dx * share, z: one.at.z + dz * share, ...(spot.level && { level: spot.level }) };
         const diving = want.y !== undefined && !want.away, floats = diving && want.dry !== true, swims = (want.swims === true && !diving || floats) && !want.away, before = one.y, ground = diving ? want.y! - (floats ? 0 : 0.95) : swims ? wave(one.at.x, one.at.z) - 0.12 : height(one.at);
         one.y = Number.isNaN(one.y) || Math.abs(ground - one.y) > 3 ? ground : one.y + (ground - one.y) * Math.min(1, dt * (diving ? 8 : 12));
         const held = `${want.hand} ${want.offhand} ${want.lit} ${want.back} ${want.pack} ${JSON.stringify(want.worn)}`;

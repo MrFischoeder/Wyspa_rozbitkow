@@ -45,9 +45,9 @@ import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
 import { boatNearby, buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaftPieces, nextRaftPieces, packFood, placeRaft, repairBoat, sail, sailHome } from "./game/sailing";
 import { boatName, canoePlan, isCanoe, cellUnderDeck, DECK, deckCenter, deckSpots, hasEngine, helmCell, builtPlan, builtTraits, finished, movedPlace, raftCost, raftParts, raftTemplates, seaworthy, type RaftTemplate } from "./game/raftPlan";
 import { joinPile, splitPile, moveBetween, dismantleStore, putAway, putMaterials, pourHeld, fillHeld, barrelWork, heldVessel, sip, takeOut } from "./game/storage";
-import { needsList, type Needs } from "./game/parts";
-import { buildHouse, changePlan, demolishHouse, houseCost, houseNearby, missingPieces, nextPieces, placeHouse, refit } from "./game/house";
-import { cellCenter, edgeEnds, edgeParts, templates, levelNames, materialOf, fromPlan, toPlan, piecesOf, pieceType, STOREY, wallsOf } from "./game/plan";
+import { needsList } from "./game/parts";
+import { buildHouse, changePlan, demolishHouse, houseNearby, placeHouse, refit } from "./game/house";
+import { edgeEnds, templates, materialOf, fromPlan, toPlan, piecesOf, pieceType, STOREY, wallsOf } from "./game/plan";
 import { newGame, placeKey, type Building, type GameState, type HousePlan, type Place, type Position, type Raft, type RaftPlan, type Store } from "./game/state";
 import { containersNearby, countItem, countOwned, hasTool, wornPack, hasLight, lampOn, houseCover, burns, isHearth, isHot, takesWood, isNight, craftSeconds, jobSeconds, fullness, waterRoom, type Rejection, type TurnResult } from "./game/turn";
 import { outlineIsland } from "./world/outline";
@@ -125,9 +125,9 @@ import type { Listed } from "./game/data/workshop";
 import { milestoneIds } from "./game/data/milestones";
 import { freeSpot, roomOfThing, thingsAt } from "./world/showcase";
 import { houseSheets } from "./ui/houseSheet";
+import { houseLack, houseOffer, ladderOffer, siteProblems, wants, type SpotProblem } from "./ui/homes";
 import { createPlanner } from "./ui/planner";
 import { raftSheets } from "./ui/raftSheet";
-import type { SiteProblem } from "./world/home";
 import { clearRuins } from "./world/relocate";
 import { beforeDoor, doorwaysOf, goesIn, goesOut, interiorBelow, moveBelow } from "./world/doors";
 import { addPin, removePin, renamePin, survey, surveyCave } from "./game/explore";
@@ -153,10 +153,10 @@ import { isStuck, lightStove, rawOf, roast, roastFire, roastLook, roastProblem, 
 import { tendPot } from "./game/kettle";
 import { createSeabed, isSeabedId, seabedId, seabedThing } from "./world/seabed";
 import { ladderFoot, onDeck as onDeckOf, towerBeside, towersOf, towerUnder } from "./world/tower";
-import { ladderAt, snap, wallBeside } from "./game/joining";
+import { plotOf, wallBeside } from "./game/joining";
 import { couple, joinRafts, partnerOf, walkable, walkDeck } from "./game/coupling";
 import { armsPace, canLift, lug, setStore, haulPace, shiftLoad, strain, weightOf, type Load } from "./game/hauling";
-import { raftBlocks, shoreProblem, type ShoreProblem, wetSpot } from "./world/shore";
+import { raftBlocks, shoreProblem, wetSpot } from "./world/shore";
 import { BOX_FIRST, createLids, gaze, LID } from "./world/boxes";
 import { createWalker, isEmptied, SWIM_PACE, WALK_SPEED, type Block, type Target } from "./world/walker";
 
@@ -193,8 +193,6 @@ const BREATH_STEP = 0.4;
 const SAIL_SECONDS = 6;
 /** Tyle trwa przylot helikoptera. */
 const RESCUE_SECONDS = 7;
-type SpotProblem = SiteProblem | ShoreProblem | "salty" | "apart";
-const siteProblems: Record<SpotProblem, string> = { thing: "Coś tu leży albo rośnie. Zbierz to albo przejdź dalej.", indoors: "Tu się nie zmieści. Ustaw to na wolnej podłodze.", doorway: "Za blisko drzwi.", salty: "Za blisko morza, woda byłaby słona. Odejdź w głąb wyspy.", apart: "Za daleko od rzeczy albo stanowiska, których do tego potrzebujesz.", farFromSea: "Za daleko od wody.", deep: "Za głęboko.", steep: "Za stromo.", water: "Za blisko wody.", edge: "Za blisko skraju mapy.", tree: "Drzewo przeszkadza. Zetnij je albo przejdź dalej.", rock: "Skała przeszkadza.", building: "Coś już tu stoi." };
 /** Godzina ostrzeżenia przed nocą. */
 const EVENING = CLOCK.dusk - 60;
 
@@ -1594,8 +1592,6 @@ function start(): void {
     if (isUnbolted(state)) return { verb: below ? "Wejdź" : "Zejdź", detail: "Drabina", run: () => takeRide(works.hatch, false) };
     return { verb: below ? "Odrygluj" : "Właz", detail: below ? "Właz nad drabiną" : "Zaryglowany od dołu", run: () => { if (below) void build("Odsuwasz rygiel", BUNKER_WORK.hatch, () => openHatch(state), works.hatch.middle); else hud.say(describe({ type: "actionRejected", reason: "hatchBolted" })!); } };
   };
-  /** Drabina przy graczu w gotowym domu. */
-  const ladderHere = () => mainland.walker.homes().flatMap(({ house }) => ladderAt(house, player) ?? [])[0] ?? null;
   const climb = (level: Position["level"]) => {
     player = { x: player.x, z: player.z, ...(level && { level }) };
     state = { ...state, position: player };
@@ -1674,19 +1670,10 @@ function start(): void {
     showCamp();
   }
   const houseProject = (plan: HousePlan): Project => {
-    const cells = plan.rooms[0].map(cellCenter), middle = { x: cells.reduce((sum, o) => sum + o.x, 0) / cells.length, z: cells.reduce((sum, o) => sum + o.z, 0) / cells.length };
-    const reach = Math.max(...cells.map((o) => Math.hypot(o.x - middle.x, o.z - middle.z))) + 5.5;
-    // Drzwi są zwrócone do gracza.
-    const door = wallsOf(plan, 0).find(({ edge, kind }) => kind === "door" && plan.rooms[0].includes(edgeParts(edge).before) !== plan.rooms[0].includes(edgeParts(edge).after));
-    const across = !door || edgeParts(door.edge).across, inner = door && plan.rooms[0].includes(edgeParts(door.edge).before) ? 1 : -1, front = !door ? 0 : across ? Math.atan2(0, inner) : Math.atan2(inner, 0);
+    const place = plotOf(plan);
     return {
       name: "Dom", plan,
-      at(way, quarter) {
-        const turn = Math.atan2(-way.x, -way.z) - front + (quarter * Math.PI) / 2, off = fromPlan({ x: 0, z: 0, turn }, middle);
-        const free = { x: player.x + way.x * reach - off.x, z: player.z + way.z * reach - off.z, turn };
-        // Obok stojącego domu nowy sam dosuwa się do jego ściany.
-        return snap(state.houses, plan, free) ?? free;
-      },
+      at: (way, quarter) => place(state.houses, player, way, quarter),
       problem: (place) => world.walker.siteProblem(plan, place),
       settle: (place) => build("Wytyczasz dom", WORK.stakeOut, () => placeHouse(state, plan, place)),
     };
@@ -1766,11 +1753,6 @@ function start(): void {
     crewHere: () => state.site === null && state.sailing === null && isAtBase(state, player),
     feastProblem: () => (neighbour(6) ? problemOf(feast(state)) : "notHere"),
     feast: () => { if (!busy && neighbour(6)) apply(feast(state)); },
-    houseHere: () => { const house = state.houses[houseNearby(state)]; return house ? { built: house.built.length, all: piecesOf(house.plan).length } : null; },
-    wallHere: () => {
-      const index = houseNearby(state), house = state.houses[index], wall = house && wallBeside(house, player);
-      return wall ? { kind: wall.kind, problem: (kind) => problemOf(refit(state, index, wall.level, wall.edge, kind)), needs: (kind) => pieceType(kind, materialOf(house.plan)).needs } : null;
-    },
     refit: (kind) => {
       const index = houseNearby(state), house = state.houses[index], wall = house && wallBeside(house, player);
       if (!wall || busy) return;
@@ -2822,7 +2804,7 @@ function start(): void {
     if (state.heart === "carried" && lava && distanceTo(lava) < VOLCANO.rim + 8) return { verb: "Oddaj Serce", detail: "Wrzuć kamień do krateru", run: () => void giveBack(lava) };
     const gauge = isles.stations.map(gaugeOf).find((o) => o && distanceTo(o) < 1.9);
     if (gauge) return { verb: "Odczytaj", detail: "Sejsmograf", run: () => hud.say(`📈 ${seismograph(state)}`) };
-    const ladder = ladderHere(), byLadder = ladder && { verb: ladder.up ? "Wejdź" : "Zejdź", detail: `Na ${levelNames[ladder.level].toLowerCase()}`, run: () => climb(ladder.level) };
+    const ladder = ladderOffer({ ...state, position: player }), byLadder = ladder && { ...ladder, run: () => climb(ladder.level) };
     if (byLadder && ladder.away < 0.75) return byLadder;
     const tower = towerJob();
     if (tower) return tower;
@@ -2848,11 +2830,8 @@ function start(): void {
     if (watched) { faced = facedBox(watched.index); return { verb: "Otwórz", detail: faced.detail, run: tapBox }; }
     const steel = segmentNearby(state);
     if (steel >= 0 && distanceTo(state.stores[steel]!) < stores.girder.size + OPENING && !problemOf(hitch(state))) return { verb: "Przywiąż", detail: "Segment do tratwy · 1 lina", run: () => void tie() };
-    const index = houseNearby(state), house = state.houses[index], pieces = house ? nextPieces(state, house) : [];
-    if (pieces.length) {
-      const { work: effort } = houseCost(house!, pieces), { name } = pieceType(pieces[0]!.kind, materialOf(house!.plan));
-      return { verb: "Buduj", detail: `${name}${pieces.length > 1 ? ` i ${pieces.length - 1} dalej` : ""} · ${duration(effort)}`, run: () => void build("Budujesz dom", effort, () => buildHouse(state, index), house!.place) };
-    }
+    const raising = houseOffer(state);
+    if (raising) return { verb: "Buduj", detail: raising.detail, run: () => void build("Budujesz dom", raising.effort, () => buildHouse(state, raising.index), raising.house.place) };
     if (byLadder) return byLadder;
     const berth = berthOf(state);
     if (berth) return { verb: isNight(state) || state.minute >= SLEEP.evening ? "Śpij" : "Połóż się", detail: berth.kind === "shelter" ? "W szałasie" : berth.mine ? "Twoje łóżko" : BERTHS[berth.kind].title, run: askSleep };
@@ -2887,14 +2866,12 @@ function start(): void {
   const lacking = (): string | null => {
     const bed = state.buildings.find((o) => o.id === "bed" && distanceTo(o) < SIZE.bed + OPENING);
     if (bed) return bed.crop ? `🌱 ${crops[bed.crop.kind].name}: ${isRipe(bed.crop) ? "można zbierać" : `${bed.crop.watered ? "podlane" : "sucho"}${tells(state) ? `, zbiory za ${daysLeft(bed.crop)} dni` : ""}`}.` : plantable(state).length ? null : "🌱 Pusta grządka. Poszukaj dzikich batatów, kukurydzy albo ananasów.";
-    const wants = (needs: Needs) => `Potrzeba: ${needsList(needs).map(([id, count]) => `${items[id].icon} ${items[id].name.toLowerCase()} ${count}`).join(", ")}.`, near = boatNearby(state);
-    const house = state.houses[houseNearby(state)], left = house ? missingPieces(house) : [];
-    if (!house && near) {
+    const near = boatNearby(state);
+    if (near && houseNearby(state) < 0) {
       const rest = missingRaftPieces(near.boat);
       return rest.length === 0 || nextRaftPieces(state, near.boat).length ? null : `🛶 ${boatName(near.boat)} ${near.boat.built.length}/${near.boat.built.length + rest.length}. ${wants(raftCost(rest).needs)}${[...new Set(rest.map(({ kind }) => raftParts[kind].tool))].flatMap((tool) => (tool && countOwned(state, tool) === 0 ? ` Brakuje: ${items[tool].icon} ${items[tool].name.toLowerCase()}.` : [])).join("")}`;
     }
-    if (!house || left.length === 0 || nextPieces(state, house).length) return null;
-    return `🏠 Dom ${house.built.length}/${house.built.length + left.length}. ${wants(houseCost(house, left).needs)}`;
+    return houseLack(state);
   };
   const directionTo = (o: Point) => directions[(Math.round(Math.atan2(o.z - player.z, o.x - player.x) / (Math.PI / 4)) + 8) % 8]!;
   /** Czy pod graczem jest dość wody, żeby się zanurzyć. Tuż przy plaży się tylko pływa. */

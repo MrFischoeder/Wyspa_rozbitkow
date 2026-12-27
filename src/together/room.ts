@@ -9,6 +9,10 @@ import { isPack, stores } from "../game/data/stores";
 import { boxFits } from "../world/hauling";
 import { slungOf } from "../game/effects";
 import type { ItemId } from "../game/data/items";
+import { buildHouse, changePlan, demolishHouse, houseCost, nextPieces, placeHouse, refit } from "../game/house";
+import { materialOf, pieceType, tidy, type Level } from "../game/plan";
+import { ladderAt } from "../game/joining";
+import { holdsCrowbar } from "../game/effects";
 import { putOn, takeOff as undress } from "../game/dressing";
 import { wears, wornIds } from "../game/armour";
 import { wornPack } from "../game/effects";
@@ -114,7 +118,7 @@ export interface Room {
   join(look: LookId, key: string | null, send: (message: ToPhone) => void): { id: number } | { why: Refusal };
   leave(id: number, send: (message: ToPhone) => void): void;
   /** `y` to wysokość nurka. Bez niego gracz jest na lądzie albo ma głowę nad wodą. */
-  move(id: number, x: number, z: number, y?: number): void;
+  move(id: number, x: number, z: number, y?: number, level?: Level): void;
   wish(id: number, wish: Wish): void;
   /** Upływ czasu w sekundach. */
   tick(seconds: number): void;
@@ -134,6 +138,8 @@ const WAKING = 6, LAG = 0.15, FAR = 32;
 const HASTE = 0.8;
 /** Co tyle sekund zasady liczą upływ czasu. */
 const BEAT = 1;
+/** Najdalej tak daleko od gracza może stanąć nowy dom: połowa największego planu i odstęp. */
+const PLOT = 30;
 
 /** `wide` to większe wyspy. Bez nich są tylko światy zapisane przed wersją 0.128. */
 export function createRoom(code: string, seed: number, newKey: () => string, wide = true): Room {
@@ -176,10 +182,10 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
   };
   const show = (one: Player): void => one.send?.({ t: "arms", box: one.arms });
   /** Stawia niesiony pojemnik na ziemi: w podanym miejscu albo tuż obok gracza. */
-  const letGo = (one: Player, at?: { x: number; z: number; turn: number }): void => {
+  const letGo = (one: Player, at?: Position & { turn: number }): void => {
     if (!one.arms) return;
-    const here = one.own.position!, turn = at?.turn ?? 0, box = one.arms, spot = at ?? isle.walker.storeSpot(here, { x: Math.sin(turn), z: Math.cos(turn) }, stores[box.kind].size) ?? here;
-    const { stores: list } = setStore({ ...common(), stores: [...common().stores, box] }, common().stores.length, { x: spot.x, z: spot.z, turn, zone: zoneUnder(spot) });
+    const here = one.own.position!, turn = at?.turn ?? 0, box = one.arms, spot: Position = at ?? isle.walker.storeSpot(here, { x: Math.sin(turn), z: Math.cos(turn) }, stores[box.kind].size) ?? here;
+    const { stores: list } = setStore({ ...common(), stores: [...common().stores, box] }, common().stores.length, { x: spot.x, z: spot.z, turn, zone: zoneUnder(spot), ...(spot.level && { level: spot.level }) });
     one.arms = null;
     change({ stores: list });
     show(one);
@@ -246,7 +252,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
     if (!spit || !quality) return;
     stopWork(one);
     const { x, z } = one.own.position!;
-    accept(one, roast(view(one), spit.raw, quality, { x, y: isle.walker.footing({ x, z }), z }));
+    accept(one, roast(view(one), spit.raw, quality, { x, y: isle.walker.footing(one.own.position!), z }));
   };
   /** Kładzie się na wolnym posłaniu obok, w schronieniu albo na ziemi. */
   const lieDown = (one: Player, nap: boolean): void => {
@@ -254,7 +260,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
     const state = view(one), berth = berthOf({ ...state, stores: state.stores.filter((box) => !taken(box)) }), here = state.position!;
     if (nap ? !berth || isNight(state) || state.minute >= SLEEP.evening : !canDoze(state)) return;
     // W schronieniu mieszczą się dwie osoby, jedna obok drugiej.
-    const lie: Lie = berth ? { kind: berth.kind, x: berth.x, z: berth.z, turn: berth.turn } : { kind: "ground", x: here.x, z: here.z, turn: 0 }, beside = lie.kind === "shelter" && others.some((o) => o.kind === "shelter" && Math.hypot(o.x - lie.x, o.z - lie.z) < 0.1);
+    const lie: Lie = berth ? { kind: berth.kind, x: berth.x, z: berth.z, turn: berth.turn, ...(berth.level && { level: berth.level }) } : { kind: "ground", x: here.x, z: here.z, turn: 0, ...(here.level && { level: here.level }) }, beside = lie.kind === "shelter" && others.some((o) => o.kind === "shelter" && Math.hypot(o.x - lie.x, o.z - lie.z) < 0.1);
     if (beside) { lie.x += Math.sin(lie.turn) * 0.7; lie.z += Math.cos(lie.turn) * 0.7; }
     one.work = { text: said("Śpisz"), job: null, at: { x: lie.x, z: lie.z }, left: Infinity, run: () => ({ state: view(one), events: [] }), sleep: { lie, ...(nap && { nap: BERTH.nap }) } };
     one.send?.({ t: "asleep", at: lie });
@@ -307,7 +313,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       // Zanim życzenie doszło, tę samą rzecz mogła wziąć druga osoba.
       return problem?.type === "actionRejected" && problem.reason === "missingItem" ? gone(one) : accept(one, result);
     }
-    const store = common().stores[index]!, near = Math.hypot(store.x - one.own.position!.x, store.z - one.own.position!.z) < stores[store.kind].size + REACH_SLACK + 1.8;
+    const store = common().stores[index]!, near = (store.level ?? 0) === (one.own.position!.level ?? 0) && Math.hypot(store.x - one.own.position!.x, store.z - one.own.position!.z) < stores[store.kind].size + REACH_SLACK + 1.8;
     switch (wish.do) {
       case "materials": return accept(one, putMaterials(now(), ref));
       case "pour": return accept(one, pourHeld(now(), ref));
@@ -326,9 +332,9 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
     }
   };
   /** Z pojemnikiem w rękach można tylko iść, jeść i go postawić. */
-  const freeHands: ReadonlySet<Wish["t"]> = new Set(["setBox", "eat", "shut", "split", "unite", "stash", "sling"]);
+  const freeHands: ReadonlySet<Wish["t"]> = new Set(["climb", "setBox", "eat", "shut", "split", "unite", "stash", "sling"]);
   /** Tego nie robi się w głębokiej wodzie. Resztę odrzucają same zasady. */
-  const onLand: ReadonlySet<Wish["t"]> = new Set(["put", "take", "move", "box", "craft", "place", "fold", "roast", "sleep", "drop", "gather", "pick", "pot", "feed", "light", "tend", "dress", "scoop", "crack", "setDown", "packOff"]);
+  const onLand: ReadonlySet<Wish["t"]> = new Set(["put", "take", "move", "box", "craft", "place", "fold", "roast", "sleep", "drop", "gather", "pick", "pot", "feed", "light", "tend", "dress", "scoop", "crack", "setDown", "packOff", "house", "climb"]);
   /** A to da się zrobić nurkując. */
   const inDepths: ReadonlySet<Wish["t"]> = new Set(["gather", "pick", "drop"]);
   const placeOf = ({ own: { position, dive: deep } }: Player): Point3 => ({ x: position!.x, y: deep?.y ?? -DIVE.surface, z: position!.z });
@@ -433,6 +439,34 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
     if (list.length || lost.length || duel.fresh) one.send?.({ t: "wild", list, ...(lost.length && { gone: lost }), ...(duel.fresh && { new: true as const }) });
     duel.fresh = false;
   };
+  /** Mówi telefonowi, gdzie gracz naprawdę stoi. */
+  const pullBack = (one: Player): void => { const { x, z, level } = one.own.position!; one.send?.({ t: "pull", x, z, ...(level && { level }) }); };
+  /** Domy: plan z telefonu serwer sprawdza jeszcze raz, a dom poznaje po miejscu, bo ktoś mógł w tym czasie rozebrać inny. */
+  const atHouse = (one: Player, wish: Extract<Wish, { t: "house" }>): void => {
+    const now = () => view(one), here = one.own.position!, { x, z } = wish, cramped = () => one.send?.({ t: "cramped" });
+    if (wish.do === "place") {
+      const plan = tidy(wish.plan), place = { x, z, turn: wish.turn };
+      // Plan rysuje się przy stole, ale stawia się go potem gdziekolwiek.
+      if (!plan.rooms[0].length || !common().buildings.some(({ id }) => id === "drafting") || Math.hypot(x - here.x, z - here.z) > PLOT) return;
+      if (isle.walker.siteProblem(plan, place)) return void cramped();
+      return begin(one, said("Wytyczasz dom"), WORK.stakeOut, "hammer", place, () => (isle.walker.siteProblem(plan, place) ? { state: now(), events: [{ type: "actionRejected", reason: "badPlan" }] } : placeHouse(now(), plan, place)));
+    }
+    const same = () => common().houses.findIndex(({ place }) => Math.abs(place.x - x) < 0.01 && Math.abs(place.z - z) < 0.01), house = common().houses[same()];
+    if (!house) return gone(one);
+    switch (wish.do) {
+      case "plan": {
+        const plan = () => { const { joints } = common().houses[same()]?.plan ?? {}; return tidy({ ...wish.plan, ...(joints && { joints }) }); };
+        if (!plan().rooms[0].length || isle.walker.siteProblem(plan(), house.place, house)) return void cramped();
+        return begin(one, said("Przebudowujesz dom"), WORK.stakeOut, "hammer", house.place, () => changePlan(now(), same(), plan()));
+      }
+      case "build": return begin(one, said("Budujesz dom"), houseCost(house, nextPieces(now(), house)).work, "hammer", house.place, () => buildHouse(now(), same()));
+      case "raze": return holdsCrowbar(now()) ? begin(one, said("Rozbierasz dom"), WORK.demolish, "crowbar", house.place, () => demolishHouse(now(), same())) : undefined;
+      case "refit": {
+        const { level, edge, kind } = wish;
+        return begin(one, said(kind === "wall" ? "Zamurowujesz" : kind === "door" ? "Wstawiasz drzwi" : "Wstawiasz okno"), pieceType(kind, materialOf(house.plan)).work, "hammer", house.place, () => refit(now(), same(), level, edge, kind));
+      }
+    }
+  };
   const doWish = (one: Player, wish: Wish): void => {
     if (wish.t === "sneak") { one.duel.low = wish.on; return; }
     if (wish.t === "aim") { one.duel.aim = wish.turn; return; }
@@ -453,6 +487,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
     if (one.own.dive && !inDepths.has(wish.t) && onLand.has(wish.t) || one.own.swimming && !one.own.dive && wish.t !== "drop" && onLand.has(wish.t)) return void one.send?.({ t: "events", list: [{ type: "actionRejected", reason: "swimming" }] });
     const now = () => view(one), here = () => one.own.position!;
     if (one.arms && (!freeHands.has(wish.t) || (wish.t === "sling" && wish.index === -1))) return void one.send?.({ t: "events", list: [{ type: "actionRejected", reason: "handsFull" }] });
+    const floor = () => (here().level ? { level: here().level! } : {});
     const free = (p: { x: number; z: number }, radius: number, except?: number) => Math.hypot(p.x - here().x, p.z - here().z) < radius + PLACING.reach && isle.isFree(common(), p, radius, except);
     switch (wish.t) {
       case "hit": return;
@@ -468,14 +503,14 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       case "setBox": {
         if (!one.arms) return;
         const { x, z, turn } = wish, { size } = stores[one.arms.kind];
-        if (Math.hypot(x - here().x, z - here().z) > size + ARMS.gap + REACH_SLACK || !boxFits(isle.land, isle.walker, here(), { x, z }, size)) return void one.send?.({ t: "cramped" });
-        return letGo(one, { x, z, turn });
+        if (Math.hypot(x - here().x, z - here().z) > size + ARMS.gap + REACH_SLACK || !boxFits(isle.land, isle.walker, here(), { x, z, ...floor() }, size)) return void one.send?.({ t: "cramped" });
+        return letGo(one, { x, z, turn, ...floor() });
       }
       case "packOff": {
         const { item, carry, turn } = wish, { hand, offhand, carrying } = now();
         if (!isPack(item)) return;
         if (carrying || (carry && (hand || offhand))) return void one.send?.({ t: "events", list: [{ type: "actionRejected", reason: "handsFull" }] });
-        const spot = isle.walker.storeSpot(here(), { x: Math.sin(turn), z: Math.cos(turn) }, stores[item].size) ?? here(), result = takeOffPack(now(), { x: spot.x, z: spot.z, turn: turn + Math.PI }, item);
+        const spot = isle.walker.storeSpot(here(), { x: Math.sin(turn), z: Math.cos(turn) }, stores[item].size) ?? here(), result = takeOffPack(now(), { x: spot.x, z: spot.z, turn: turn + Math.PI, ...floor() }, item);
         accept(one, result);
         if (carry && !reject(result)) lift(one, common().stores.length - 1);
         return;
@@ -508,8 +543,10 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         const place = () => {
           if (result.kind === "item" || recipes[recipe].upgrades) return undefined;
           // Miejsce z cienia musi być blisko i wolne, bo telefon mógłby podać dowolne.
-          if (wish.x !== undefined && wish.z !== undefined) return free({ x: wish.x, z: wish.z }, radius) ? { x: wish.x, z: wish.z, turn } : null;
-          const spot = isle.walker.clearSpot(here(), way, radius);
+          const box = result.kind === "store", goal = wish.x !== undefined && wish.z !== undefined ? { x: wish.x, z: wish.z } : null;
+          if (box && goal) return Math.hypot(goal.x - here().x, goal.z - here().z) < radius + PLACING.reach && isle.isRoom(here(), goal, radius) ? { ...goal, turn, ...floor() } : null;
+          if (goal) return free(goal, radius) ? { ...goal, turn } : null;
+          const spot = box ? isle.walker.storeSpot(here(), way, radius) : isle.walker.clearSpot(here(), way, radius);
           return spot && { ...spot, turn: Math.atan2(here().x - spot.x, here().z - spot.z) };
         };
         const at = place();
@@ -530,6 +567,14 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         if (!free({ x, z }, radius, wish.index)) return void one.send?.({ t: "cramped" });
         if (thing.id === "waterHole" && isle.land.shoreAt(x, z) < WELL.inland) return void one.send?.({ t: "cramped", salty: true });
         return begin(one, said("Rozstawiasz: {0}", buildings[thing.id].name), foldWork(thing.id), "hammer", { x, z }, () => setUp(now(), same(), { x, z, turn }));
+      }
+      case "house": return atHouse(one, wish);
+      case "climb": {
+        const ladder = common().houses.flatMap((house) => ladderAt(house, here()) ?? [])[0];
+        if (!ladder) return;
+        const { x, z } = here();
+        one.own = { ...one.own, position: { x, z, ...(ladder.level && { level: ladder.level }) } };
+        return pullBack(one);
       }
       case "light": {
         const hearth = common().buildings[wish.index], source = fireSource(now());
@@ -553,7 +598,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       }
       case "sleep": return lieDown(one, wish.nap);
       case "feed": return instant(one, feedHearth(now(), wish.index, wish.log, wish.count));
-      case "pot": { const { x, z } = here(); return instant(one, tendPot(now(), wish.index, wish.job, { x, y: isle.walker.footing({ x, z }), z })); }
+      case "pot": { const { x, z } = here(); return instant(one, tendPot(now(), wish.index, wish.job, { x, y: isle.walker.footing(here()), z })); }
       case "roast": return startRoast(one, wish.item);
       case "eat": return instant(one, consume(now(), wish.item, wish.apart));
       case "hold": { const side = wish.side ?? sideOf(wish.item), was = side === "left" ? one.own.offhand : one.own.hand; return instant(one, hold(now(), was === wish.item && wish.apart === undefined && wish.index === undefined ? null : wish.item, side, wish.apart, false, wish.index)); }
@@ -569,8 +614,8 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       case "hone": return begin(one, said("Ostrzysz kamieniem…"), UPKEEP.honeWork, null, here(), () => hone(now(), wish.index));
       case "mend": return begin(one, said("Naprawiasz…"), UPKEEP.mendWork, null, here(), () => mend(now(), wish.index));
       case "setDown": {
-        const { x, z } = here(), at = { x: x + Math.sin(wish.turn) * 0.9, z: z + Math.cos(wish.turn) * 0.9 }, spot = isle.walker.stopsShot(at.x, isle.walker.footing(at) + 0.3, at.z) ? { x, z } : at;
-        return instant(one, putDown(now(), { ...spot, y: isle.walker.footing(spot), turn: wish.turn + Math.PI / 2 }));
+        const { x, z } = here(), at = { x: x + Math.sin(wish.turn) * 0.9, z: z + Math.cos(wish.turn) * 0.9, ...floor() }, spot = isle.walker.stopsShot(at.x, isle.walker.footing(at) + 0.3, at.z) ? here() : at;
+        return instant(one, putDown(now(), { x: spot.x, z: spot.z, y: isle.walker.footing(spot), turn: wish.turn + Math.PI / 2 }));
       }
       case "unite": return instant(one, joinPile(now(), wish.item, wish.apart));
       case "scoop": {
@@ -590,7 +635,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
   const mateOf = (one: Player): Mate => {
     const { position, hand = null, offhand = null, light = 0, inventory = [] } = one.own, { x, z } = position!, slung = inventory.find(({ back }) => back), clothes = wornIds(one.own), pack = wornPack(view(one));
     const { low, blow, aim } = one.duel;
-    return { ...(one.own.swimming && { swims: true as const }), ...(one.own.dive && { y: Math.round(one.own.dive.y * 100) / 100, ...(one.own.dive.air && depths.at(one.id, position!).airAt(placeOf(one))?.floor != null && { dry: true as const }) }), ...(low && { low: true as const }), ...(aim !== null && !one.work && !one.arms && { aim: Math.round(aim * 100) / 100 }), ...(blow && { blow }), ...(one.own.ailments?.bleeding && { sore: true as const }), id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, offhand, ...(slung && { back: slung.id }), ...(Object.keys(clothes).length && { worn: clothes }), ...(pack && { pack }), ...(one.own.carrying && { load: one.own.carrying }), ...(one.arms && { box: one.arms.kind }), ...(one.peek && { peek: one.peek }), lit: offhand === "torch" && light > 0, ...(one.work?.sleep ? { lies: one.work.sleep.lie } : one.work && { work: { job: one.work.job, ...one.work.at, ...(one.work.roast && { roast: roastLook(one.work.roast.now, one.work.roast.raw), high: one.work.roast.high }), ...(one.work.angling && { fish: { tool: one.work.angling.now.tool, phase: one.work.angling.now.phase } }) } }), ...(!one.send && { away: true as const }) };
+    return { ...(position!.level && { level: position!.level }), ...(one.own.swimming && { swims: true as const }), ...(one.own.dive && { y: Math.round(one.own.dive.y * 100) / 100, ...(one.own.dive.air && depths.at(one.id, position!).airAt(placeOf(one))?.floor != null && { dry: true as const }) }), ...(low && { low: true as const }), ...(aim !== null && !one.work && !one.arms && { aim: Math.round(aim * 100) / 100 }), ...(blow && { blow }), ...(one.own.ailments?.bleeding && { sore: true as const }), id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, offhand, ...(slung && { back: slung.id }), ...(Object.keys(clothes).length && { worn: clothes }), ...(pack && { pack }), ...(one.own.carrying && { load: one.own.carrying }), ...(one.arms && { box: one.arms.kind }), ...(one.peek && { peek: one.peek }), lit: offhand === "torch" && light > 0, ...(one.work?.sleep ? { lies: one.work.sleep.lie } : one.work && { work: { job: one.work.job, ...one.work.at, ...(one.work.roast && { roast: roastLook(one.work.roast.now, one.work.roast.raw), high: one.work.roast.high }), ...(one.work.angling && { fish: { tool: one.work.angling.now.tool, phase: one.work.angling.now.phase } }) } }), ...(!one.send && { away: true as const }) };
   };
   /** Wysyła każdemu tylko to, co się zmieniło: wspólne wszystkim, a własne tylko właścicielowi. Swoje miejsce telefon zna sam, a gdy się pomyli, dostaje `pull`. */
   const welcome = (one: Player): void => {
@@ -637,7 +682,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
     code,
     age: () => age,
     // Pojemnik z rąk zapisuje się jako postawiony obok gracza, żeby nie zginął, gdy ten już nie wróci.
-    pack: () => (isle.use(), { version: SAVE_VERSION, code, seed, age, shared: { ...shared, stores: [...common().stores, ...players.flatMap(({ arms, own: { position } }) => (arms && position ? [{ ...arms, x: position.x, z: position.z, zone: zoneUnder(position) }] : []))] }, players: players.map(({ key, look, own, played }) => ({ key, look, own, played })) }),
+    pack: () => (isle.use(), { version: SAVE_VERSION, code, seed, age, shared: { ...shared, stores: [...common().stores, ...players.flatMap(({ arms, own: { position } }) => (arms && position ? [{ ...arms, x: position.x, z: position.z, zone: zoneUnder(position), ...(position.level && { level: position.level }) }] : []))] }, players: players.map(({ key, look, own, played }) => ({ key, look, own, played })) }),
     tell: (message) => { for (const one of live()) one.send?.(message); },
     load(saved) {
       isle.use();
@@ -691,7 +736,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       isle.use();
       letGo(one);
     },
-    move(id, x, z, y) {
+    move(id, x, z, y, level) {
       const one = players[id];
       if (!one?.own.position) return;
       isle.use();
@@ -716,9 +761,9 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         if (depths.canDuck(spot)) accept(one, dive(view(one), depths.seabed().spotAt(spot)));
         return void (one.own.dive || one.send?.({ t: "pull", ...spot }));
       }
-      if (away < 0.01) return;
+      if (away < 0.01) return void ((level ?? 0) !== (from.level ?? 0) && pullBack(one));
       const at = !one.work && away <= one.budget ? towards(isle, from, { x, z }, !one.arms) : from;
-      if (Math.hypot(x - at.x, z - at.z) > STRAY || (one.work && away > 0.3)) one.send?.({ t: "pull", x: at.x, z: at.z });
+      if (Math.hypot(x - at.x, z - at.z) > STRAY || (one.work && away > 0.3) || (level ?? 0) !== (at.level ?? 0)) one.send?.({ t: "pull", x: at.x, z: at.z, ...(at.level && { level: at.level }) });
       const moved = Math.hypot(at.x - from.x, at.z - from.z);
       if (moved === 0) return;
       one.budget -= moved;

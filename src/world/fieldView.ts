@@ -365,6 +365,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   castaway.group.add(blob);
   let leaping: { lift: number; rise: number } | null = null;
   const mates = createMateView();
+  /** Przed drugą osobą drzwi też się otwierają. */
+  let others: readonly MateLook[] = [];
   scene.add(mates.object);
   const bench = createBenchView();
   scene.add(bench.object);
@@ -763,7 +765,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       drawn.x = shaded.x = Infinity;
     },
     setLoose(items) { loose.set(items.filter(({ kind }) => !ofCrate.has(kind))); crates.set(items); },
-    setMates(list) { mates.set(list); },
+    setMates(list) { others = list.filter(({ away }) => !away); mates.set(list); },
     setWeather(next, covered) { if (!weather) Object.assign(air, looks[next]); weather = next; roofed = covered; },
     restore(ids) { archipelago.restore(ids); drawn.x = Infinity; },
     setTaps(taps) {
@@ -853,7 +855,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       stood = y;
       {
         const home = !first && houses.find(({ home }) => home.cellAt(player) >= 0 && home.floorAt(player) !== null)?.home;
-        doors.update(dt, under ? null : player, animals.filter(({ spawn, hidden }) => !hidden && (spawn.captive !== undefined || spawn.base)), yaw, home ? (leaf) => home.cellAt(leaf.middle) >= 0 || home.distance(leaf.middle) < 0.2 : null, reducedMotion());
+        doors.update(dt, under ? null : player, [...animals.filter(({ spawn, hidden }) => !hidden && (spawn.captive !== undefined || spawn.base)), ...others], yaw, home ? (leaf) => home.cellAt(leaf.middle) >= 0 || home.distance(leaf.middle) < 0.2 : null, reducedMotion());
       }
       // Na głębokiej wodzie postać płynie po powierzchni.
       const cave = field.place === "site" ? field : null, water = field.waterAt?.(player.x, player.z) ?? 0;

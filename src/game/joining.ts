@@ -40,6 +40,18 @@ export function touches<T extends Standing>(houses: readonly T[], from: Standing
   })));
 }
 
+/** Miejsce nowego domu przed graczem, który patrzy w stronę `way`: drzwiami do niego, a obok stojącego domu dosunięte do jego ściany. */
+export function plotOf(plan: HousePlan): (houses: readonly House[], from: Position, way: Position, quarter: number) => Spot {
+  const cells = plan.rooms[0].map(cellCenter), middle = { x: cells.reduce((sum, o) => sum + o.x, 0) / cells.length, z: cells.reduce((sum, o) => sum + o.z, 0) / cells.length };
+  const reach = Math.max(...cells.map((o) => Math.hypot(o.x - middle.x, o.z - middle.z))) + 5.5;
+  const door = wallsOf(plan, 0).find(({ edge, kind }) => kind === "door" && plan.rooms[0].includes(edgeParts(edge).before) !== plan.rooms[0].includes(edgeParts(edge).after));
+  const across = !door || edgeParts(door.edge).across, inner = door && plan.rooms[0].includes(edgeParts(door.edge).before) ? 1 : -1, front = !door ? 0 : across ? Math.atan2(0, inner) : Math.atan2(inner, 0);
+  return (houses, from, way, quarter) => {
+    const turn = Math.atan2(-way.x, -way.z) - front + (quarter * Math.PI) / 2, off = fromPlan({ x: 0, z: 0, turn }, middle), free = { x: from.x + way.x * reach - off.x, z: from.z + way.z * reach - off.z, turn };
+    return snap(houses, plan, free) ?? free;
+  };
+}
+
 /** Przysuwa nowy dom do stojącego obok, gdy brakuje mu do niego niewiele. Null, gdy nie ma do czego. */
 export function snap(houses: readonly House[], plan: HousePlan, place: Spot): Spot | null {
   let best: Spot | null = null, least = ROOM * 0.8;

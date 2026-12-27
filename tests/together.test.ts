@@ -7,7 +7,7 @@ import { idInZone, zoneOf } from "../src/world/fieldItems";
 import { gatherNodes } from "../src/game/data/nodes";
 import { isNode, SWIM_PACE, WALK_SPEED } from "../src/world/walker";
 import type { BoxRef, ToPhone, Wish } from "../src/together/protocol";
-import { readWish, tidyCode } from "../src/together/protocol";
+import { readPlan, readWish, tidyCode } from "../src/together/protocol";
 import { createIsle } from "../src/together/isle";
 import { createDepths } from "../src/together/depths";
 import { createRoom, type Room } from "../src/together/room";
@@ -23,6 +23,8 @@ import { newGame, type GameState } from "../src/game/state";
 import { FINDS, nutTurn } from "../src/game/tides";
 import { findsOn } from "../src/world/finds";
 import { bogNear } from "../src/world/field";
+import { houseCost, missingPieces } from "../src/game/house";
+import { cellCenter, fromPlan, templates } from "../src/game/plan";
 
 afterEach(() => placeIslands(null));
 
@@ -911,5 +913,122 @@ describe("nurkowanie na wspólnej wyspie", () => {
     room.load(pack);
     room.wish(1, { t: "pick", index });
     expect(room.view(1).inventory.filter(({ id }) => id === "compass").reduce((sum, { quantity }) => sum + quantity, 0)).toBe(2);
+  });
+});
+
+describe("domy na wspólnej wyspie", () => {
+  const hut = templates[0]!.plan, tower = templates[3]!.plan;
+  /** Miejsce pod dom najbliżej gracza i gracz przy nim, z kilofem i ze stołem projektowym na wyspie. */
+  const plotted = (plan = hut) => {
+    const all = island(), { room, isle } = all, from = where(room, 0);
+    const spots = Array.from({ length: 41 * 41 }, (_, i) => ({ x: from.x + ((i % 41) - 20) * 4, z: from.z + (Math.floor(i / 41) - 20) * 4, turn: 0 })).sort((a, b) => Math.hypot(a.x - from.x, a.z - from.z) - Math.hypot(b.x - from.x, b.z - from.z));
+    const place = spots.find((one) => Math.hypot(one.x - from.x, one.z - from.z) > 8 && !isle.walker.siteProblem(plan, one))!;
+    const zone = room.view(0).zone;
+    room.view(0).buildings.push({ id: "drafting", x: from.x + 1.5, z: from.z, turn: 0, zone } as never);
+    return { ...all, place, zone };
+  };
+  /** Dom stoi gotowy, bez wydawania materiałów. */
+  const raised = (plan = hut) => {
+    const all = plotted(plan);
+    goTo(all.room, 0, all.place, 9);
+    all.room.wish(0, { t: "house", do: "place", plan, ...all.place });
+    run(all.room, 6);
+    const house = all.room.view(0).houses[0]!;
+    house.built.push(...missingPieces(house).map((piece) => piece.id));
+    return { ...all, house };
+  };
+
+  const arm = (room: Room, id: number, item: ItemId) => { room.view(id).inventory.push({ id: item, quantity: 1 } as never); room.wish(id, { t: "hold", item, side: "right" }); };
+
+  it("plan z telefonu musi mieć właściwy kształt", () => {
+    expect(readPlan(JSON.parse(JSON.stringify(hut)))).toEqual(hut);
+    for (const bad of [null, {}, { ...hut, rooms: [[1]] }, { ...hut, rooms: [[99], [], [], []] }, { ...hut, edges: [{ zły: "door" }, {}, {}, {}] }, { ...hut, edges: [{ "h2,3": "portal" }, {}, {}, {}] }, { ...hut, stairs: [{ cell: 3, way: 7 }, null, null, null] }, { ...hut, material: "gold" }]) expect(readPlan(bad)).toBeNull();
+    expect(readWish(JSON.stringify({ t: "house", do: "refit", x: 0, z: 0, level: 0, edge: "h2,3", kind: "open" }))).toBeNull();
+    expect(readWish(JSON.stringify({ t: "house", do: "build", x: 1, z: 2 }))).toEqual({ t: "house", do: "build", x: 1, z: 2 });
+  });
+  it("jedna osoba wytycza dom, a obie go budują", () => {
+    const { room, heard, place, zone } = plotted();
+    goTo(room, 0, place, 9);
+    room.wish(0, { t: "house", do: "place", plan: hut, ...place });
+    run(room, 6);
+    expect(room.view(1).houses).toHaveLength(1);
+    const { x, z } = room.view(1).houses[0]!.place;
+    // Druga osoba przychodzi z materiałami.
+    room.view(1).stores.push({ kind: "chest", x: x + 4.5, z, zone, turn: 0, items: Object.entries(houseCost(room.view(1).houses[0]!, missingPieces(room.view(1).houses[0]!)).needs).map(([id, quantity]) => ({ id, quantity: quantity! })) } as never);
+    goTo(room, 1, { x, z }, 4.5);
+    arm(room, 1, "hammer");
+    for (let i = 0; i < 12 && missingPieces(room.view(1).houses[0]!).length; i++) { room.wish(1, { t: "house", do: "build", x, z }); run(room, 8); }
+    expect(rejections(heard[1]!)).toEqual([]);
+    expect(missingPieces(room.view(0).houses[0]!)).toEqual([]);
+  });
+  it("domu nie da się postawić w drzewie, daleko ani bez stołu na wyspie", () => {
+    const { room, heard, place, isle } = plotted(), from = where(room, 0);
+    room.wish(0, { t: "house", do: "place", plan: hut, x: from.x + 90, z: from.z, turn: 0 });
+    const taken = Array.from({ length: 400 }, (_, i) => ({ x: from.x + (i % 20) - 10, z: from.z + Math.floor(i / 20) - 10, turn: 0 })).find((one) => isle.walker.siteProblem(hut, one))!;
+    room.wish(0, { t: "house", do: "place", plan: hut, ...taken });
+    run(room, 6);
+    expect(heard[0]!.some((m) => m.t === "cramped")).toBe(true);
+    room.view(0).buildings.length = 0;
+    goTo(room, 0, place, 9);
+    room.wish(0, { t: "house", do: "place", plan: hut, ...place });
+    run(room, 6);
+    expect(room.view(0).houses).toEqual([]);
+  });
+  it("po drabinie wchodzi się na piętro, a serwer pilnuje poziomu", () => {
+    const { room, heard, phones, house } = raised(tower);
+    // Po powrocie serwer czyta ściany gotowego domu.
+    const again = createRoom("TEST2", 7, () => "x");
+    again.load(room.pack());
+    expect(again.join("bearded", "klucz0", phones[0]!)).toEqual({ id: 0 });
+    expect(again.join("curly", "klucz1", phones[1]!)).toEqual({ id: 1 });
+    const rise = house.plan.stairs[0]!, foot = fromPlan(house.place, { x: cellCenter(rise.cell).x, z: cellCenter(rise.cell).z - 0.8 });
+    again.wish(0, { t: "climb" });
+    expect(where(again, 0).level).toBeUndefined();
+    const door = fromPlan(house.place, { x: cellCenter(rise.cell).x, z: cellCenter(rise.cell).z + 4 });
+    goTo(again, 0, door, 0.4);
+    goTo(again, 0, foot, 0.4);
+    again.wish(0, { t: "climb" });
+    expect(where(again, 0).level).toBe(1);
+    expect(heard[0]!.filter((m) => m.t === "pull").at(-1)).toMatchObject({ level: 1 });
+    run(again, 1);
+    expect(heard[1]!.filter((m) => m.t === "mates").at(-1)).toMatchObject({ list: [{ id: 0, level: 1 }] });
+    // Telefon, który myśli, że stoi na dole, dostaje poprawkę.
+    const at = where(again, 0), count = heard[0]!.length;
+    again.move(0, at.x, at.z);
+    expect(heard[0]!.slice(count)).toContainEqual({ t: "pull", x: at.x, z: at.z, level: 1 });
+    // Kosz z rąk staje tam, gdzie gracz: na piętrze.
+    again.view(0).stores.push({ kind: "basket", x: at.x, z: at.z, zone: again.view(0).zone, turn: 0, items: [], level: 1 } as never);
+    again.wish(1, { t: "box", box: { index: 0, kind: "basket", x: at.x, z: at.z }, do: "carry" });
+    again.wish(0, { t: "box", box: { index: 0, kind: "basket", x: at.x, z: at.z }, do: "carry" });
+    run(again, 3);
+    expect(heard[0]!.some((m) => m.t === "arms" && m.box)).toBe(true);
+    again.wish(0, { t: "climb" });
+    expect(where(again, 0).level).toBeUndefined();
+    expect(again.view(0).stores).toEqual([]);
+    again.wish(0, { t: "climb" });
+    // Na górze jest tylko jeden pokój: kosz staje w nim, na podłodze piętra.
+    const up = where(again, 0), middle = fromPlan(house.place, cellCenter(rise.cell));
+    again.wish(0, { t: "setBox", x: middle.x + 0.9, z: middle.z + 0.9, turn: 0 });
+    expect(up.level).toBe(1);
+    expect(again.view(0).stores[0]).toMatchObject({ kind: "basket", level: 1 });
+  });
+  it("wymiana ściany i rozbiórka działają na dom z tego miejsca", () => {
+    const { room, heard, house } = raised(), { x, z } = house.place;
+    goTo(room, 0, { x, z: z + 3.2 }, 0.5);
+    for (const id of ["plank", "wood", "rope", "leaf", "stick"] as ItemId[]) room.view(0).inventory.push({ id, quantity: 30 } as never);
+    arm(room, 0, "hammer");
+    const edge = Object.entries(house.plan.edges[0]).find(([, kind]) => kind === "window")![0];
+    room.wish(0, { t: "house", do: "refit", x, z, level: 0, edge, kind: "wall" });
+    run(room, 6);
+    room.wish(0, { t: "house", do: "raze", x, z });
+    run(room, 12);
+    expect(room.view(1).houses).toHaveLength(1);
+    arm(room, 0, "crowbar");
+    room.wish(0, { t: "house", do: "raze", x, z });
+    run(room, 12);
+    expect(rejections(heard[0]!)).toEqual([]);
+    expect(room.view(1).houses).toEqual([]);
+    room.wish(1, { t: "house", do: "build", x, z });
+    expect(heard[1]!.at(-1)).toMatchObject({ t: "gone" });
   });
 });

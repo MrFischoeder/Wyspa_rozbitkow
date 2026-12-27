@@ -39,7 +39,7 @@ export function createWild(isle: Isle, seed: number) {
         known = null;
       }
       this.sync(state);
-      const havens = havensOf(state), dark = isNight(state), isSafe: Surroundings["isSafe"] = (p) => havens.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.reach);
+      const havens = havensOf(state), dark = isNight(state), isSafe: Surroundings["isSafe"] = (p) => havens.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.reach) || walker.homes().some((home) => home.distance(p) < 1.2);
       const [first, ...others] = hunters.map(({ id, state: own, at, prey, moving, running, sneaking }): Surroundings => ({ who: id, player: at, prey, isSafe, caution: dark && hasLight(own) ? 0.6 : 1, sneaking, moving, running, lit: hasLight(own) || !dark }));
       // Bez drugiego gracza numer też musi być ustawiony, bo po nim poznaje się, kogo ugryzło.
       return herd.update(seconds, first!, others.length ? others : [first!]);
