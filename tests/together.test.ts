@@ -170,6 +170,29 @@ describe("wspólna wyspa", () => {
     expect(rejections(heard[0]!)).toEqual([]);
   });
 
+  it("mapa jest wspólna: rysuje ją droga obu osób, a znaki stawia i zabiera każda z nich", () => {
+    const { room, heard } = island(), at = where(room, 0), pins = (id: number) => room.view(id).pins ?? [], start = room.view(1).seen!.length;
+    expect(start).toBeGreaterThan(0);
+    const spot = { x: at.x + 20.4, z: at.z };
+    room.wish(0, { t: "pin", do: "add", ...spot, text: "  jagody   tu " });
+    expect(pins(1)).toMatchObject([{ x: Math.round(spot.x), text: "jagody tu" }]);
+    // Nieodkrytego miejsca nie da się zaznaczyć.
+    room.wish(1, { t: "pin", do: "add", x: at.x + 3000, z: at.z, text: "daleko" });
+    room.wish(1, { t: "pin", do: "add", x: at.x, z: at.z + 5, text: "obóz" });
+    const [first, second] = pins(0);
+    expect(pins(0)).toHaveLength(2);
+    // Oboje zabierają ten sam znak: drugi zostaje na miejscu.
+    for (const id of [0, 1]) room.wish(id, { t: "pin", do: "drop", x: first!.x, z: first!.z });
+    expect(pins(0)).toEqual([second]);
+    room.wish(0, { t: "pin", do: "name", x: second!.x, z: second!.z, text: "baza" });
+    run(room, 2);
+    expect(heard[1]!.flatMap((m) => (m.t === "state" && m.patch.pins ? [m.patch.pins] : [])).at(-1)).toEqual([{ ...second!, text: "baza" }]);
+    goTo(room, 1, { x: at.x + 90, z: at.z }, 25);
+    expect(room.view(0).seen!.length).toBeGreaterThan(start);
+    expect(readWish(JSON.stringify({ t: "pin", do: "add", x: 1, z: 2, text: "x".repeat(21) }))).toBeNull();
+    expect(readWish(JSON.stringify({ t: "pin", do: "drop", x: 1, z: 2 }))).toEqual({ t: "pin", do: "drop", x: 1, z: 2 });
+  });
+
   it("ogród, deszczówka i pułapki są wspólne: jedna osoba sadzi, a druga podlewa i zbiera", () => {
     const { room, heard } = island(), at = where(room, 0), have = (id: number, item: string) => room.view(id).inventory.filter((one) => one.id === item).reduce((sum, one) => sum + one.quantity, 0);
     goTo(room, 1, at, 1.5);

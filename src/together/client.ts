@@ -56,6 +56,9 @@ import { portraits } from "../ui/portraits";
 import { bogNear, depthInZone } from "../world/field";
 import { createFieldView } from "../world/fieldView";
 import { createOcean } from "../world/ocean";
+import { outlineIsland } from "../world/outline";
+import { siteAt } from "../game/data/sites";
+import { isHulk } from "../game/data/hulks";
 import { scatterAll } from "../world/scatter";
 import { worldId, type FieldItem, zoneOf, idInZone } from "../world/fieldItems";
 import { isNode, WALK_SPEED } from "../world/walker";
@@ -320,6 +323,14 @@ function play(first: ToPhone & { t: "room" }): void {
   /** Budowlę najpierw ustawia się cieniem, a resztę serwer robi od razu. */
   const request = (wish: Wish) => { if (wish.t === "craft" && recipes[wish.recipe].result.kind !== "item" && !recipes[wish.recipe].upgrades) startPlacing(recipes[wish.recipe].result.id as BuildingId | StoreKind, wish); else ask(wish); };
   const bag = createBag(element, request, () => { const way = inFront(); return Math.atan2(way.x, way.z); }, isleTab, {
+    get outlines() { return [outlineIsland(land, zoneAt(state.zone).island)]; },
+    whereabouts: () => ({ x: player.x, z: player.z, heading: view.yaw() + Math.PI }),
+    landmarks: () => [
+      ...land.entrances.map(({ x, z, site }) => ({ x, z, zone: siteAt(site).zone, icon: siteAt(site).kind === "cave" ? "🕳️" : "🏛️" })),
+      ...[...isle.settled.values()].flatMap(({ fixed }) => fixed.filter(({ kind }) => isHulk(kind))).map(({ id, x, z }) => ({ x, z, zone: zoneOf(id), icon: "🔩" })),
+      ...mates.filter(({ away }) => !away).map(({ x, z, look: who }) => ({ x, z, zone: state.zone, icon: looks[who].name, known: true })),
+    ],
+  }, {
     held: () => arms, setDown: () => errand?.(), gone: () => hud.say("👋 Tej skrzyni już tu nie ma. Druga osoba ją zabrała."),
     peek(index) { const store = state.stores[index]; if (!store) return; if (lids.open(store, performance.now())) showCamp(); const key = `${store.x}|${store.z}`; if (key !== peeked) { peeked = key; ask({ t: "box", box: boxRef(index), do: "peek" }); } },
   });
@@ -422,7 +433,7 @@ function play(first: ToPhone & { t: "room" }): void {
     view.setTaps(state.taps);
     view.setLugging(state.carrying, arms?.kind ?? null);
     bag.update({ ...state, position: player });
-    element("bag-open").hidden = false;
+    element("bag-open").hidden = element("map-open").hidden = false;
     document.body.dataset.buildings = state.buildings.map(({ id, cold }) => (cold ? `${id}:zimne` : id)).join(" ");
     document.body.dataset.stores = state.stores.map(({ kind }) => kind).join(" ");
     document.body.dataset.bag = state.inventory.map(({ id, quantity }) => `${id}:${quantity}`).join(" ");
@@ -575,6 +586,7 @@ function play(first: ToPhone & { t: "room" }): void {
   const act = () => { if (bedside.isOpen()) return; if (asleep) return ask({ t: "stop" }); if (angling) return ask({ t: "strike" }); if (roast) return verdict(roast.now) ? ask({ t: "lift" }) : hud.say("Jeszcze surowe. Poczekaj chwilę."); if (job) return ask({ t: "stop" }); if (!bag.isOpen()) errand?.(); };
   action.addEventListener("click", act);
   element("bag-open").addEventListener("click", () => bag.open());
+  element("map-open").addEventListener("click", () => bag.showMap());
   const run = element("run");
   run.hidden = false;
   run.addEventListener("click", () => { runs = !runs; run.setAttribute("aria-pressed", String(runs)); });

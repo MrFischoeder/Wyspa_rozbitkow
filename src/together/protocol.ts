@@ -3,6 +3,7 @@ import { armourSlots, type WornIds } from "../game/armour";
 import { items, type ArmourSlot, type ItemId } from "../game/data/items";
 import { isLook, type LookId } from "../game/data/looks";
 import { recipes, type RecipeId } from "../game/data/recipes";
+import { PINS } from "../game/explore";
 import { isLog, type Log } from "../game/hearth";
 import type { Wet } from "../game/effects";
 import type { PotJob } from "../game/kettle";
@@ -66,6 +67,9 @@ export type Wish =
   | { t: "light"; index: number }
   /** Praca przy budowli: grządka, studnia, stojak, pułapka albo zbieracz deszczówki. */
   | ({ t: "tend" } & Chore)
+  /** Znak na wspólnej mapie. Istniejący poznaje się po miejscu, bo numery zmieniają się, gdy ktoś jakiś zabierze. */
+  | { t: "pin"; do: "add" | "name"; x: number; z: number; text: string }
+  | { t: "pin"; do: "drop"; x: number; z: number }
   /** Kładzie się spać albo na drzemkę. Wstaje przez `stop`. */
   | { t: "sleep"; nap: boolean }
   | { t: "feed"; index: number; log: Log; /** Ile kawałków naraz. */ count: number }
@@ -206,6 +210,11 @@ export function readWish(text: string): ToServer | null {
     case "place": return isIndex(index) && isNumber(x, 1e5) && isNumber(z, 1e5) && isNumber(turn, 100) ? { t, index, x, z, turn } : null;
     case "unwear": return isKeyOf(slots, slot) ? { t, slot } : null;
     case "light": case "fold": case "pick": case "wear": case "hone": case "mend": return isIndex(index) ? { t, index } : null;
+    case "pin": {
+      const { do: what, x, z, text } = raw as Record<string, unknown>;
+      if (!isNumber(x, 20_000) || !isNumber(z, 20_000)) return null;
+      return what === "drop" ? { t, do: what, x, z } : (what === "add" || what === "name") && typeof text === "string" && text.length <= PINS.text ? { t, do: what, x, z, text } : null;
+    }
     case "tend": { const { what, kind } = raw as Record<string, unknown>, chore = choreIds.find((one) => one === what); return chore && isIndex(index) && (kind === undefined || isKeyOf(items, kind)) ? { t, what: chore, index, ...(kind !== undefined && { kind }) } : null; }
     case "sleep": { const { nap } = raw as Record<string, unknown>; return typeof nap === "boolean" ? { t, nap } : null; }
     case "feed": return isIndex(index) && isKeyOf(items, log) && isLog(log) && isIndex(count) && count > 0 && count < 100 ? { t, index, log, count } : null;

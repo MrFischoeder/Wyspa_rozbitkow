@@ -26,18 +26,19 @@ import { packProblem } from "../game/packs";
 import { isPack, stores } from "../game/data/stores";
 import { drawWardrobe } from "../ui/wardrobe";
 import { airText } from "../game/air";
+import { createMapPage, type MapTools } from "../ui/mapPage";
 import type { BoxRef, BoxTask, Wish } from "./protocol";
 
 // Plecak wspólnej wyspy: co gracz niesie, co może zrobić (na tej samej siatce co w zwykłej grze) i zaproszenie dla drugiej osoby. Przyciski tylko wysyłają życzenia.
 
-export interface Bag { open(): void; /** Otwiera okno od razu przy pojemniku o tym numerze. */ openBox(index: number): void; /** Otwiera zakładkę „Wyspa”. */ showIsle(): void; /** Otwiera okno stanowiska obok. */ atWork(): void; close(): void; isOpen(): boolean; update(state: GameState): void }
+export interface Bag { open(): void; /** Otwiera okno od razu przy pojemniku o tym numerze. */ openBox(index: number): void; /** Otwiera zakładkę „Wyspa”. */ showIsle(): void; /** Otwiera mapę odkrytego terenu. */ showMap(): void; /** Otwiera okno stanowiska obok. */ atWork(): void; close(): void; isOpen(): boolean; update(state: GameState): void }
 
 /** Stanowisko, przy którym stoi gracz: numer budowli albo -1. */
 export const stationNear = ({ buildings: all, position }: GameState): number => (position ? all.map((one, index) => ({ index, away: Math.hypot(one.x - position.x, one.z - position.z) - SIZE[one.id], ok: isStation(one.id) })).filter(({ ok, away }) => ok && away <= 1.6).sort((a, b) => a.away - b.away)[0]?.index ?? -1 : -1);
 
-export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) => void, facing: () => number, isleTab: () => Node[], box: { /** Pojemnik w rękach. */ held(): Store | null; peek(index: number): void; gone(): void; setDown(): void }): Bag {
+export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) => void, facing: () => number, isleTab: () => Node[], land: Pick<MapTools, "outlines" | "whereabouts" | "landmarks">, box: { /** Pojemnik w rękach. */ held(): Store | null; peek(index: number): void; gone(): void; setDown(): void }): Bag {
   const panel = find("panel"), body = find("panel-body"), tabs = { bag: find("tab-bag"), clothes: find("tab-clothes"), craft: find("tab-craft"), isle: find("tab-isle") };
-  let tab: keyof typeof tabs | "grid" | "station" = "bag", state: GameState | null = null, drawn = "";
+  let tab: keyof typeof tabs | "grid" | "station" | "map" = "bag", state: GameState | null = null, drawn = "";
   const button = (key: string, label: string, run: () => void, plain = false) => {
     const one = make("button", plain ? "do plain" : "do", label) as HTMLButtonElement;
     one.type = "button";
@@ -112,6 +113,13 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
     packs, redraw,
   }));
   };
+  const pinAt = (index: number) => { const { x, z } = state!.pins![index]!; return { x, z }; };
+  /** Powstaje przy pierwszym otwarciu, bo liczenie brzegów trwa chwilę. */
+  let page: ReturnType<typeof createMapPage> | null = null;
+  const mapPage = () => page ??= createMapPage({
+    ...land, button, redraw, shared: true,
+    addPin: ({ x, z }, text) => ask({ t: "pin", do: "add", x, z, text }), renamePin: (index, text) => ask({ t: "pin", do: "name", ...pinAt(index), text }), removePin: (index) => ask({ t: "pin", do: "drop", ...pinAt(index) }),
+  });
   const show = (next: typeof tab) => { tab = next; drawn = ""; asked = null; pack.clear(); body.scrollTop = 0; draw(); };
   const send = (id: RecipeId, set?: number, stay = false) => { ask({ t: "craft", recipe: id, turn: facing(), ...(set !== undefined && { set }) }); if (!stay) close(); };
   /** Najbliższe stanowisko z własnym oknem. */
@@ -167,8 +175,9 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
   const draw = () => {
     if (panel.hidden || !state) return;
     // Stan przychodzi co sekundę, a przerysowanie zabrałoby przycisk spod palca.
-    const now = JSON.stringify([tab, box.held()?.kind, containersNearby(state).map(({ ref, items: inside }) => [state!.stores[ref.index]?.x, inside]), tab === "isle" && isleTab().map((one) => one.textContent), state.inventory, state.carrying, state.hand, state.offhand, state.buildings.map((one) => [one.id, one.cold, Math.round((one.fuel ?? 0) / 30), one.pot && [one.pot.inside, one.pot.dish, !one.pot.left]]), state.milestones.length, state.mastered.length, state.position && state.buildings.map((one) => Math.hypot(one.x - state!.position!.x, one.z - state!.position!.z) < 5)]);
+    const now = JSON.stringify([tab, box.held()?.kind, containersNearby(state).map(({ ref, items: inside }) => [state!.stores[ref.index]?.x, inside]), tab === "isle" && isleTab().map((one) => one.textContent), state.inventory, state.carrying, state.hand, state.offhand, state.buildings.map((one) => [one.id, one.cold, Math.round((one.fuel ?? 0) / 30), one.pot && [one.pot.inside, one.pot.dish, !one.pot.left]]), state.milestones.length, state.mastered.length, tab === "map" && [state.pins, state.discovered.filter(Boolean).length], state.position && state.buildings.map((one) => Math.hypot(one.x - state!.position!.x, one.z - state!.position!.z) < 5)]);
     if (tab === "station" && drawn && station.tick(state)) return;
+    if (tab === "map" && drawn) { mapPage().tick(state); if (mapPage().typing()) return; }
     if (now === drawn) return;
     drawn = now;
     // Póki gracz pisze, zmieniają się tylko wyniki, żeby klawiatura nie znikała.
@@ -176,12 +185,13 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
     const top = body.scrollTop;
     for (const [id, one] of Object.entries(tabs)) one.setAttribute("aria-selected", String(id === (tab === "grid" || tab === "station" ? "craft" : tab)));
     body.replaceChildren();
-    if (tab === "bag") drawBag(state); else if (tab === "clothes") drawClothes(state); else if (tab === "craft") drawCraft(state); else if (tab === "grid") grid.draw(state); else if (tab === "station") station.draw(state); else body.append(...isleTab());
+    if (tab === "bag") drawBag(state); else if (tab === "clothes") drawClothes(state); else if (tab === "craft") drawCraft(state); else if (tab === "grid") grid.draw(state); else if (tab === "station") station.draw(state); else if (tab === "map") body.append(...mapPage().draw(state)); else body.append(...isleTab());
     body.scrollTop = top;
   };
   const close = () => { if (!panel.hidden) ask({ t: "shut" }); panel.hidden = true; shelf.open(false); };
   for (const id of ["bag", "clothes", "craft", "isle"] as const) tabs[id].addEventListener("click", () => show(id));
   find("panel-close").addEventListener("click", close);
   panel.addEventListener("click", (e) => { if (e.target === panel) close(); });
-  return { openBox(index) { shelf.open(true, { kind: "store", index }); tab = "bag"; this.open(); }, showIsle() { tab = "isle"; this.open(); }, atWork() { station.open(); tab = "station"; this.open(); }, open() { if (tab === "station" && state && stationNear(state) < 0) tab = "bag"; pack.clear(); asked = null; panel.hidden = false; drawn = ""; draw(); }, close, isOpen: () => !panel.hidden, update(next) { state = next; draw(); } };
+  return { openBox(index) { shelf.open(true, { kind: "store", index }); tab = "bag"; this.open(); }, showMap() { tab = "map"; panel.hidden = false; drawn = ""; if (state) mapPage().open(state); },
+  showIsle() { tab = "isle"; this.open(); }, atWork() { station.open(); tab = "station"; this.open(); }, open() { if (tab === "station" && state && stationNear(state) < 0) tab = "bag"; pack.clear(); asked = null; panel.hidden = false; drawn = ""; draw(); }, close, isOpen: () => !panel.hidden, update(next) { state = next; draw(); } };
 }

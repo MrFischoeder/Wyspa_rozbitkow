@@ -44,6 +44,7 @@ import { idInZone, zoneOf } from "../world/fieldItems";
 import { isNode, WALK_SPEED } from "../world/walker";
 import { isMurky, zoneUnder } from "../game/data/zones";
 import { cratesAshore, noteCrate } from "../game/crates";
+import { addPin, removePin, renamePin, survey } from "../game/explore";
 import { createIsle, isTogether, sizeOf, startOf, towards, washAshore, type Isle } from "./isle";
 import { isOwn, OWN, ROOM, type Lie, type Mate, type BoxRef, type IsleNews, type Refusal, type ToPhone, type Wish } from "./protocol";
 
@@ -124,6 +125,11 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
   const ownOf = (state: GameState): Own => Object.fromEntries(OWN.filter((key) => state[key] !== undefined).map((key) => [key, state[key]]));
   const view = (one: Player, common = shared): GameState => ({ ...common, ...one.own }) as GameState;
   const common = () => shared as GameState;
+  /** Dorysowuje na wspólnej mapie okolicę gracza. */
+  const chart = ({ own: { position } }: Player): void => {
+    const before = common(), next = position ? survey(before, position) : before;
+    if (next !== before) { shared = { ...shared, seen: next.seen! }; stale = true; }
+  };
   /** Wczytuje tereny wokół gracza i zapamiętuje, gdzie stoją kontenery, żeby fale zabrały je razem ze strefą. */
   const settle = (at: { x: number; z: number }): void => {
     isle.settleAround(at, common());
@@ -379,6 +385,15 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         const { text, work } = choreWork(now(), wish), same = () => common().buildings.findIndex((o) => o.id === thing.id && o.x === thing.x && o.z === thing.z);
         return begin(one, said("{0}…", text), work, null, thing, () => doChore(now(), { ...wish, index: same() }));
       }
+      case "pin": {
+        const state = now(), index = (state.pins ?? []).findIndex(({ x, z }) => x === wish.x && z === wish.z);
+        if (wish.do !== "add" && index < 0) return;
+        const { pins } = wish.do === "add" ? addPin(state, wish, wish.text) : wish.do === "name" ? renamePin(state, index, wish.text) : removePin(state, index);
+        if (pins === state.pins) return;
+        shared = { ...shared, pins: pins ?? [] };
+        stale = true;
+        return;
+      }
       case "sleep": return lieDown(one, wish.nap);
       case "feed": return instant(one, feedHearth(now(), wish.index, wish.log, wish.count));
       case "pot": { const { x, z } = here(); return instant(one, tendPot(now(), wish.index, wish.job, { x, y: isle.walker.footing({ x, z }), z })); }
@@ -477,7 +492,9 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       }
       for (const one of old) if (players.length < ROOM.players) players.push({ ...one, id: players.length, work: null, arms: null, peek: null });
       isle.sync(before, common());
-      for (const one of players) settle(one.own.position!);
+      // Wyspy sprzed wspólnej mapy nie pamiętają drogi, więc rysują się na niej całe odwiedzone tereny.
+      if (!common().seen?.length) { const { seen: _none, ...rest } = shared; shared = rest; }
+      for (const one of players) { settle(one.own.position!); chart(one); }
       stale = true;
       for (const one of players) welcome(one);
     },
@@ -494,6 +511,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         one = { id, key: newKey(), look, own: { ...ownOf(fresh as GameState), inventory: pocket(), look, heirs: 0, position: at }, send: null, budget: 0, walked: 0, strode: 0, played: [0, 0], work: null, arms: null, lugged: 0, peek: null, known: new Map() };
         players.push(one);
         settle(at);
+        chart(one);
         shared = { ...shared, dropped: [...common().dropped, ...washAshore(isle, at, id)] };
         stale = true;
       }
@@ -532,7 +550,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         one.lugged -= ARMS.every;
         accept(one, lug({ ...view(one), stores: [one.arms] }, 0), false);
       }
-      if (one.strode > 6) { one.strode = 0; settle(at); }
+      if (one.strode > 6) { one.strode = 0; settle(at); chart(one); }
       const hazard = isle.walker.hazardAt(at);
       if (hazard) accept(one, stepOn(view(one), { id: idInZone(hazard.id), kind: hazard.kind, zone: zoneOf(hazard.id) }));
     },

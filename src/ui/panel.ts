@@ -24,7 +24,7 @@ import { rescueState } from "../game/radio";
 import { needsList, type Needs } from "../game/parts";
 import { isSown } from "../game/data/crops";
 import { emptyBed } from "../game/garden";
-import { zoneAt, zoneCenter, biomes, zones, type BiomeId } from "../game/data/zones";
+import { zoneAt, zoneCenter } from "../game/data/zones";
 import { POWER, SEA } from "../game/data/balance";
 import { canoePlan, isCanoe, raftCost, raftPieces, hasEngine, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
 import type { Log } from "../game/hearth";
@@ -40,13 +40,13 @@ import { siteAt } from "../game/data/sites";
 import type { IslandOutline } from "../world/outline";
 import { createChart, type Landmark } from "./chart";
 import { createGrid, need, partChip, reason, sketch, steelChip } from "./grid";
-import { isSeen, PINS } from "../game/explore";
 import { createPack, stateText, type PackActions } from "./pack";
 import { createShelf, type ShelfActions } from "./shelf";
 import { createStation } from "./station";
 import { createSearch, groups, MOST_USES, search } from "./search";
 import { createCaveMap } from "./caveMap";
-import { createLandMap, type Whereabouts } from "./landMap";
+import type { Whereabouts } from "./landMap";
+import { createLegend, createMapPage } from "./mapPage";
 import { duration, madeBy, recipeName } from "./hud";
 
 /** Co panel może zlecić grze. */
@@ -347,63 +347,32 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     bar.append(fill);
     return make("div", "trait", make("span", "", label), bar);
   };
-  /** Miejsce wybrane na mapie i znak, którego podpis jest w polu. */
-  let spot: Point | null = null, pin = -1;
-  const label = document.createElement("input");
-  label.type = "text";
-  label.maxLength = PINS.text;
-  label.placeholder = "Podpis, np. jagody";
-  label.className = "pin-text";
-  label.dataset.key = "pin-text";
-  label.setAttribute("aria-label", "Podpis znaku");
-  label.autocomplete = "off";
-  // Litery podpisu to nie sterowanie postacią.
-  label.addEventListener("keydown", (e) => { if (e.code === "Escape") return; e.stopPropagation(); if (e.code === "Enter") body.querySelector<HTMLElement>('[data-key="pin-save"]')?.click(); });
-  const choosePin = (at: Point | null, index: number) => { spot = index < 0 ? at : null; pin = index; label.value = state?.pins?.[index]?.text ?? ""; label.blur(); draw(); };
   const caveMap = createCaveMap();
   /** Podziemia, których plan jest otwarty. Null to mapa wyspy. */
   let cave: number | null = null;
   const openCave = (site: number | null) => { cave = site; body.scrollTop = 0; draw(); };
-  const landMap = createLandMap(actions.outlines, (at, index, finger) => {
-    // Dotknięte wejście otwiera plan podziemi.
-    const doors = index < 0 && state ? actions.entrances().map((o) => ({ ...o, away: Math.hypot(o.x - at.x, o.z - at.z) })).filter((o) => o.away < finger && state!.caves?.[o.site]).sort((a, b) => a.away - b.away) : [];
-    if (doors[0]) openCave(doors[0].site); else choosePin(at, index);
+  const mapPage = createMapPage({
+    ...actions, button, redraw: () => draw(), shared: false,
+    tapped(at, finger) {
+      // Dotknięte wejście otwiera plan podziemi.
+      const doors = state ? actions.entrances().map((o) => ({ ...o, away: Math.hypot(o.x - at.x, o.z - at.z) })).filter((o) => o.away < finger && state!.caves?.[o.site]).sort((a, b) => a.away - b.away) : [];
+      if (doors[0]) openCave(doors[0].site);
+      return doors.length > 0;
+    },
   });
   const drawCave = (s: GameState, site: number) => {
     const here = s.site === site;
     caveMap.update(s, actions.interiorOf(site), actions.whereabouts());
     const zoom = button("cave-zoom", caveMap.close ? "Cały plan" : "Bliżej", () => { caveMap.zoom(!caveMap.close); draw(); });
     zoom.disabled = !here;
-    body.append(make("h3", "", siteAt(site).name), caveMap.element, make("div", "ends", button("cave-back", "Mapa wyspy", () => { openCave(null); landMap.center(); }), zoom));
+    body.append(make("h3", "", siteAt(site).name), caveMap.element, make("div", "ends", button("cave-back", "Mapa wyspy", () => { openCave(null); mapPage.center(); }), zoom));
     body.append(make("p", "lead", `Plan rysuje się sam, gdy chodzisz ze światłem. ${here ? "Strzałka to ty, a kropki prowadzą do wyjścia. " : ""}Tam, gdzie ściana jest przerywana, korytarz biegnie dalej w nieznane.`));
-  };
-  /** Znaki gracza: podpis, postawienie nowego i lista. */
-  const drawPins = (s: GameState) => {
-    const pins = s.pins ?? [], one = pins[pin], full = pins.length >= PINS.most, { x, z } = actions.whereabouts(), at = spot ?? { x, z }, blank = !isSeen(s, at);
-    const save = button("pin-save", one ? "Zapisz podpis" : spot ? "Postaw w wybranym miejscu" : "Postaw tam, gdzie stoję", () => {
-      const text = label.value;
-      if (one) actions.renamePin(pin, text); else actions.addPin(at, text);
-      choosePin(null, -1);
-    });
-    save.disabled = !one && (full || blank);
-    body.append(make("h3", "", `Twoje znaki ${pins.length}/${PINS.most}`), make("p", "lead", one ? "Zmień podpis albo zabierz znak." : full ? "Więcej znaków się nie zmieści. Dotknij któregoś, żeby go zabrać." : blank && spot ? "Tego miejsca jeszcze nie znasz. Wybierz odkryty teren." : "Dotknij mapy, żeby wybrać miejsce na krzyżyk."));
-    body.append(make("div", "ends", label, save, ...(one ? [button("pin-remove", "Zabierz znak", () => { actions.removePin(pin); choosePin(null, -1); }), button("pin-back", "Wróć", () => choosePin(null, -1))] : [])));
-    if (pins.length) body.append(make("div", "groups", ...pins.map(({ text, ...place }, i) => {
-      const made = button(`pin-${i}`, `✕ ${text || "bez podpisu"}`, () => { landMap.look(place); choosePin(null, i); });
-      made.setAttribute("aria-pressed", String(i === pin));
-      return made;
-    })));
   };
   const drawMap = (s: GameState) => {
     if (cave !== null) return drawCave(s, cave);
     const visited = Object.keys(s.caves ?? {}).map(Number);
-    landMap.update(s, actions.whereabouts(), actions.landmarks());
-    landMap.select(spot, pin);
-    const zoom = (key: string, label: string, step: number) => { const made = button(key, label, () => { landMap.zoom(step); draw(); }); made.disabled = !landMap.canZoom(step); return made; };
-    body.append(landMap.element, make("div", "ends", zoom("map-in", "Bliżej", -1), zoom("map-out", "Dalej", 1), button("map-me", "Gdzie jestem", () => landMap.center())), make("div", "groups", button("sea-map", "🌊 Mapa morza i łodzie", () => show("boats"))));
-    if (visited.length) body.append(make("h3", "", "Podziemia"), make("p", "lead", "Dotknij wejścia na mapie albo nazwy, żeby otworzyć plan."), make("div", "groups", ...visited.map((site) => button(`cave-${site}`, siteAt(site).name, () => openCave(site)))));
-    drawPins(s);
-    body.append(make("p", "lead", `Strzałka to ty. Mapa rysuje się sama wzdłuż twojej drogi. ${countItem(s, "map") || s.charted ? "🕳️ to jaskinie, 🏛️ ruiny, a 🔩 wraki." : "Zwinięta mapa ze statku zaznaczy też jaskinie, ruiny i wraki."}`), legend(s));
+    const caves = visited.length ? [make("h3", "", "Podziemia"), make("p", "lead", "Dotknij wejścia na mapie albo nazwy, żeby otworzyć plan."), make("div", "groups", ...visited.map((site) => button(`cave-${site}`, siteAt(site).name, () => openCave(site))))] : [];
+    body.append(...mapPage.draw(s, [make("div", "groups", button("sea-map", "🌊 Mapa morza i łodzie", () => show("boats")))], caves));
   };
   /** Dłubanka to jedyna łódź prosto z księgi: bez planu i bez stołu. */
   const drawCanoe = (s: GameState) => {
@@ -442,14 +411,9 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     drawHome(s);
     const { x, z } = s.position && !s.dive ? s.position : zoneCenter(s.zone);
     chart.update(s, { x, z, heading: Math.PI }, actions.landmarks());
-    body.append(make("h3", "", "Mapa morza"), make("p", "lead", "Krzyżyki to zatopione wraki. Podpłyń tratwą i zanurkuj."+(countItem(s, "map") || s.charted ? " 🕳️ to jaskinie, 🏛️ ruiny, a 🔩 wraki na lądzie." : " Mapa archipelagu zaznaczy tu jaskinie, ruiny i wraki na lądzie.")), chart.element, legend(s));
+    body.append(make("h3", "", "Mapa morza"), make("p", "lead", "Krzyżyki to zatopione wraki. Podpłyń tratwą i zanurkuj."+(countItem(s, "map") || s.charted ? " 🕳️ to jaskinie, 🏛️ ruiny, a 🔩 wraki na lądzie." : " Mapa archipelagu zaznaczy tu jaskinie, ruiny i wraki na lądzie.")), chart.element, createLegend(s));
   };
   /** Kolory terenów na odkrytych wyspach. */
-  const legend = (s: GameState) => {
-    const seen = new Set(zones.filter((zone) => s.charted || zones.some((one, id) => one.island === zone.island && s.discovered[id])).map(({ biome }) => biome)), list = make("div", "legend");
-    for (const biome of Object.keys(biomes) as BiomeId[]) if (seen.has(biome)) list.append(make("span", biome, biomes[biome].name));
-    return list;
-  };
   /** Droga do domu: czego brakuje tratwie, a potem zapas jedzenia. */
   const drawHome = (s: GameState) => {
     const ship = boatNearby(s, true) ?? boatNearby(s);
@@ -667,7 +631,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
       root.hidden = false;
       if (next === "map") cave = state?.site ?? null;
       draw();
-      if (tab === "map") { choosePin(null, -1); landMap.center(); }
+      if (tab === "map" && state) mapPage.open(state);
       find("panel-close").focus({ preventScroll: true });
     },
     atWork() { station.open(); this.open("station"); },
@@ -675,7 +639,7 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     update(next) {
       state = next;
       // Póki gracz pisze podpis, okna nie układamy od nowa, żeby klawiatura nie znikała.
-      if (tab === "map" && document.activeElement === label) return landMap.update(next, actions.whereabouts(), actions.landmarks());
+      if (tab === "map" && mapPage.typing()) return mapPage.tick(next);
       if (root.hidden || (tab === "station" && station.tick(next))) return;
       draw();
     },
