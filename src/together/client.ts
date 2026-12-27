@@ -45,12 +45,12 @@ import { createSound } from "../audio/sound";
 import { createMusic } from "../audio/music";
 import { songOf } from "../audio/songs";
 import { createScape } from "../audio/scape";
-import { cueOf, surfaceOf } from "../audio/mix";
+import { cueOf, surfaceOf, voiceOf } from "../audio/mix";
 import { createVolumeRows } from "../ui/volumeRow";
 import { jobTime, type Job } from "../models/moves";
 import { lightning } from "../world/weatherView";
 import { isYoung } from "../game/tides";
-import { createHud, describe, describeSleep, hoursOf, sapling, timed, tideNotice } from "../ui/hud";
+import { createHud, describe, describeSleep, duration, hoursOf, sapling, timed, tideNotice } from "../ui/hud";
 import { make } from "../ui/grid";
 import { portraits } from "../ui/portraits";
 import { bogNear, depthInZone } from "../world/field";
@@ -64,6 +64,15 @@ import { worldId, type FieldItem, zoneOf, idInZone } from "../world/fieldItems";
 import { isNode, WALK_SPEED } from "../world/walker";
 import { serverAddress } from "./address";
 import { createBag, stationNear } from "./bag";
+import { HIDES, isCarcass } from "../game/data/carcasses";
+import { BLOODY, creatures, FIGHT, SNEAK } from "../game/data/creatures";
+import { lungeOf, swingOf, vigor } from "../game/fight";
+import { isArmed } from "../game/tribe";
+import { hasTool } from "../game/effects";
+import { createBlood, type Bleeder } from "../world/blood";
+import { attackerOf, foeNear, isHunting, type Animal } from "../world/creatures";
+import { createBeasts } from "./beasts";
+import { keyOf } from "./key";
 import { SIZE } from "../game/data/sizes";
 import { isTribal } from "../game/data/tribe";
 import { WELL } from "../game/data/crops";
@@ -487,7 +496,7 @@ function play(first: ToPhone & { t: "room" }): void {
         for (const { peek } of mates) if (peek && lids.open(peek, performance.now())) showCamp();
         document.body.dataset.mates = mates.map(({ look: who, x, z, away }) => `${who}:${x.toFixed(1)},${z.toFixed(1)}${away ? ":śpi" : ""}`).join(" "); return view.setMates(mates);
       }
-      case "events": for (const event of message.list) { if (event.type === "boxOpened") opened = true; if (event.type === "actionRejected") then = null; if (event.type === "stalked") continue; const text = describe(event); if (text) hud.say(text); if (event.type === "damaged") hud.flash(); const cue = cueOf(event, { armed: state.hand !== null, shielded: state.offhand !== null && items[state.offhand].block !== undefined }); if (cue) scape.play(cue); if (event.type === "buildingFolded" && folding) { startPlacing(folding.id, null, folding); folding = null; } if (event.type === "torchLit" && !event.source) view.swapTorch(); } return;
+      case "events": for (const event of message.list) { if (event.type === "boxOpened") opened = true; if (event.type === "actionRejected") then = null; if (event.type === "stalked") continue; const text = describe(event, tells(state)); if (text) hud.say(text); if (event.type === "damaged") hud.flash(); const cue = cueOf(event, { armed: state.hand !== null, shielded: state.offhand !== null && items[state.offhand].block !== undefined }); if (cue) scape.play(cue); if (event.type === "buildingFolded" && folding) { startPlacing(folding.id, null, folding); folding = null; } if (event.type === "torchLit" && !event.source) view.swapTorch(); } return;
       case "work": job = { text: isEnglish() ? message.en : message.text, seconds: message.seconds, time: 0, tool: message.job }; bag.close(); return view.setWork({ at: message, job: message.job }, player);
       case "roast": bag.close(); document.body.classList.add("fishing"); roast = { item: message.item, at: { x: message.x, z: message.z }, high: message.high, now: { done: message.done, gust: 1, left: 1, pace: message.pace } }; return;
       case "angling": {
@@ -495,6 +504,8 @@ function play(first: ToPhone & { t: "room" }): void {
         angling = { now: message.now, at: { x: message.x, z: message.z } };
         return;
       }
+      case "prowler": { const { icon, name } = creatures[message.kind]; return hud.say(`${icon} Z ciemności wychodzi ${name.toLowerCase()}! Broń się, odskocz albo uciekaj do ognia.`); }
+      case "wild": if (message.new) beasts.clear(); return beasts.take(message.list, message.gone ?? []);
       case "early": return hud.say("Za wcześnie. Ryba się spłoszyła, czekaj dalej.");
       case "asleep": {
         bag.close();
@@ -518,9 +529,77 @@ function play(first: ToPhone & { t: "room" }): void {
     }
   };
 
+  // Walka. Kto kogo dosięgnął, rozstrzyga serwer, a telefon od razu pokazuje zamach i odskok.
+  const beasts = createBeasts(), blood = createBlood(), wounds = new Map<Animal, number>(), aching = new Set<string>();
+  let foe: Animal | null = null, brawl: Animal | null = null, quarrel: { one: Animal; until: number } | null = null, struck = 0, pressed = Infinity, spent = 0, sneaking = false, evade: { left: number; way: Position } | null = null, rested = 0;
+  const seconds = () => performance.now() / 1000, unaware = (one: Animal) => one.mood === "calm" || one.mood === "tired", charged = () => performance.now() - pressed > FIGHT.charge * 1000;
+  const healthOf = ({ spawn: { id, kind, zone } }: Animal) => vigor(state, { id, kind, ...(zone !== undefined && { zone }) });
+  const hit = (one: Animal, heavy = false) => {
+    if (seconds() - struck < swingOf(state.hand)) return;
+    struck = seconds();
+    scape.play({ id: "swing", gain: 0.7 });
+    view.strike(player, one);
+    quarrel = { one, until: struck + FIGHT.quarrel };
+    ask({ t: "hit", id: keyOf(one), heavy });
+  };
+  /** Zamach, gdy przeciwnik jest jeszcze za daleko na cios. */
+  const swipe = (one: Animal) => { if (seconds() - struck < swingOf(state.hand)) return; struck = seconds(); scape.play({ id: "swing", gain: 0.7 }); view.strike(player, one); };
+  const evadeNow = () => {
+    if (job || roast || angling || asleep || arms || evade || state.status !== "playing" || seconds() < rested) return;
+    const wish = controls.direction(), rival = foeNear(beasts.near(), walker, player, 4), way = wish.x || wish.y ? view.toWorld(wish.x, wish.y) : rival ? { x: player.x - rival.x, z: player.z - rival.z } : null;
+    if (!way) return;
+    const long = Math.hypot(way.x, way.z) || 1;
+    rested = seconds() + FIGHT.dodge.time + 0.1;
+    evade = { left: FIGHT.dodge.time * (state.stamina < FIGHT.dodge.stamina ? FIGHT.dodge.weary : 1), way: { x: way.x / long, z: way.z / long } };
+    ask({ t: "dodge" });
+  };
+  element("dodge").addEventListener("click", evadeNow);
+  const sneak = (on: boolean) => {
+    if (sneaking === on) return;
+    if (on) { runs = false; run.setAttribute("aria-pressed", "false"); }
+    sneaking = on;
+    element("sneak").setAttribute("aria-pressed", String(on));
+    view.setSneaking(on);
+    ask({ t: "sneak", on });
+  };
+  element("sneak").addEventListener("click", () => { element("sneak").blur(); sneak(!sneaking); });
+  /** Gdy zwierzę rusza na gracza, plecak się zamyka, a praca przerywa: ręce są od razu wolne. */
+  const brace = () => {
+    const near = beasts.near(), enemy = attackerOf(near.filter(({ rival }) => rival === 0), walker, player);
+    if (enemy) quarrel = { one: enemy, until: seconds() + FIGHT.quarrel };
+    if (enemy && !brawl && !asleep) {
+      if (job || roast || angling) { ask({ t: "stop" }); hud.say(`${creatures[enemy.spawn.kind].icon} ${creatures[enemy.spawn.kind].name} rusza na ciebie! Praca przerwana.`); }
+      if (bag.isOpen()) bag.close();
+      if (placing) stopPlacing();
+    }
+    brawl = enemy ?? (quarrel && quarrel.one.mood !== "dead" && near.includes(quarrel.one) && seconds() < quarrel.until ? attackerOf([quarrel.one], walker, player, quarrel.one) : null);
+  };
+  /** Krew: ranne zwierzęta i ranni rozbitkowie zostawiają ślady. */
+  const bleed = (dt: number, moved: number) => {
+    const list: Bleeder[] = [], people = [{ id: "me", x: player.x, z: player.z, sore: Boolean(state.ailments?.bleeding), speed: moved / Math.max(dt, 0.001) }, ...mates.map(({ id, x, z, sore }) => ({ id: `mate${id}`, x, z, sore: sore === true, speed: 1 }))];
+    for (const { id, x, z, sore, speed } of people) {
+      if (!sore) { aching.delete(id); continue; }
+      const one: Bleeder = { id, x, z, y: walker.footing({ x, z }), wound: 1, size: 1, speed };
+      list.push(one);
+      if (!aching.has(id)) { aching.add(id); blood.burst(one); }
+    }
+    for (const one of beasts.near()) {
+      const size = BLOODY[one.spawn.kind], was = wounds.get(one) ?? 0;
+      wounds.set(one, one.hurt);
+      if (!size || healthOf(one) >= 100) continue;
+      const it: Bleeder = { id: String(keyOf(one)), x: one.x, z: one.z, y: walker.footing(one) + one.lift, wound: 0.45 + Math.min(size, 1) * 0.35, size, speed: one.mood === "dead" ? 0 : one.speed };
+      list.push(it);
+      if (one.hurt > was + 0.3) blood.burst(it);
+    }
+    if (wounds.size > 200) wounds.clear();
+    blood.update(dt, list, (at) => { const y = walker.footing(at); return y < 0.03 ? null : y; }, state.weather === "rain" || state.weather === "storm");
+    view.setBlood(blood, Boolean(state.ailments?.bleeding));
+  };
+
   /** Co proponuje duży przycisk: rzecz z ziemi, zbieranie albo ognisko. */
   const lookAround = () => {
     faced = null;
+    foe = null;
     if (arms) {
       const way = inFront(), { size, name } = stores[arms.kind], away = size + ARMS.gap, place = { zone: 0, x: player.x + way.x * away, z: player.z + way.z * away, turn: Math.atan2(-way.x, -way.z) }, ok = boxFits(land, walker, player, place, size);
       target = null;
@@ -533,10 +612,25 @@ function play(first: ToPhone & { t: "room" }): void {
     }
     const here = { ...state, position: player }, laid = laidNear(here, walker.footing(player));
     target = laid >= 0 ? null : walker.nearest(player, (kind) => { if (kind === "water") return true; const { needs } = gatherNodes[kind]; return ignores(state, kind) ? null : !needs || countItem(state, needs) > 0; });
+    foe = foeNear(beasts.near(), walker, player, lungeOf(state.hand), state.carrying ? 0 : target ? Math.hypot(target.x - player.x, target.z - player.z) : Infinity);
+    // Gołą ręką nikt nie zaczepia spokojnego zwierzęcia, gdy obok leży coś do podniesienia.
+    if (foe && laid >= 0 && !isArmed(state) && !creatures[foe.spawn.kind].threat) foe = null;
+    const rival = foe ?? (state.carrying ? null : brawl);
+    if (rival) {
+      target = null;
+      view.setTarget(null);
+      view.setGlow(null);
+      const one = rival, sure = foe !== null, ready = sure && charged();
+      action.classList.toggle("charged", ready);
+      errand = () => (sure ? hit(one) : swipe(one));
+      return hud.setAction(sure ? { verb: ready ? "Mocny cios" : unaware(one) ? "Zaskocz" : "Uderz", detail: `${creatures[one.spawn.kind].name} ❤️ ${healthOf(one)}%` } : { verb: "Uderz", detail: `${creatures[one.spawn.kind].name} · ${Math.max(1, Math.round(Math.hypot(one.x - player.x, one.z - player.z)))} m` });
+    }
+    action.classList.remove("charged");
     view.setTarget(target && isAttached(target.kind) ? null : target);
     view.setGlow(target && isAttached(target.kind) ? target : null);
     errand = null;
     const offer = (verb: string, detail: string, wish: Wish) => { errand = () => ask(wish); hud.setAction({ verb, detail }); };
+    if (laid >= 0 && isCarcass(state.dropped[laid]!.itemId) && !state.carrying && hasTool(state, "knife")) return offer("Oprawiaj", `${items[state.dropped[laid]!.itemId].name} · ${duration(HIDES.dress)}`, { t: "dress" });
     if (laid >= 0) return offer("Podnieś", pileName({ id: state.dropped[laid]!.itemId, inside: state.dropped[laid]!.filled ?? {} }), { t: "pick", index: laid });
     if (state.hand === "shell" && walker.rockAt(player)) { view.setTarget(null); return offer("Rozbij", "Muszla o skałę", { t: "crack" }); }
     faced = faceBox(target);
@@ -584,13 +678,18 @@ function play(first: ToPhone & { t: "room" }): void {
   const getUp = () => { if (!asleep) return; const before = asleep; asleep = null; document.body.classList.remove("asleep"); view.setAsleep(false); hud.say(describeSleep(state, before)); };
   element("sleep").addEventListener("click", () => { element("sleep").blur(); if (!job && !roast && !angling && !arms) bedside.ask({ ...state, position: player }); });
   const act = () => { if (bedside.isOpen()) return; if (asleep) return ask({ t: "stop" }); if (angling) return ask({ t: "strike" }); if (roast) return verdict(roast.now) ? ask({ t: "lift" }) : hud.say("Jeszcze surowe. Poczekaj chwilę."); if (job) return ask({ t: "stop" }); if (!bag.isOpen()) errand?.(); };
-  action.addEventListener("click", act);
+  action.addEventListener("click", () => { if (performance.now() > spent) act(); });
+  // Mocny cios: przytrzymanie i puszczenie. Telefon po długim dotknięciu nie zawsze wysyła kliknięcie.
+  action.addEventListener("contextmenu", (e) => e.preventDefault());
+  action.addEventListener("pointerdown", () => { pressed = performance.now(); });
+  action.addEventListener("pointerup", () => { if (charged() && foe && !job) { spent = performance.now() + 350; hit(foe, true); } });
+  for (const name of ["pointerup", "pointercancel", "blur"]) window.addEventListener(name, () => { pressed = Infinity; });
   element("bag-open").addEventListener("click", () => bag.open());
   element("map-open").addEventListener("click", () => bag.showMap());
   const run = element("run");
   run.hidden = false;
-  run.addEventListener("click", () => { runs = !runs; run.setAttribute("aria-pressed", String(runs)); });
-  window.addEventListener("keydown", (e) => { if (e.code.startsWith("Shift")) shift = true; if (e.code === "KeyE" && !e.repeat) act(); });
+  run.addEventListener("click", () => { runs = !runs; if (runs) sneak(false); run.setAttribute("aria-pressed", String(runs)); });
+  window.addEventListener("keydown", (e) => { if (e.target instanceof HTMLInputElement) return; if (e.code.startsWith("Shift")) { shift = true; if (!e.repeat && beasts.near().some((one) => one.rival === 0 && isHunting(one))) evadeNow(); } if (e.repeat) return; if (e.code === "KeyE") act(); if (e.code === "KeyC") sneak(!sneaking); if (e.code === "KeyF" && foe && !job) hit(foe, true); });
   window.addEventListener("keyup", (e) => { if (e.code.startsWith("Shift")) shift = false; });
   window.addEventListener("blur", () => { shift = false; });
   const compass = createCompass(element("compass")), nameStars = createStarName(element("stars"));
@@ -613,8 +712,14 @@ function play(first: ToPhone & { t: "room" }): void {
     view.look(-looked.x * 0.006, looked.y * 0.004);
     if (state.stamina <= 0) winded = true; else if (state.stamina >= RUN.from) winded = false;
     if (asleep && (wish.x !== 0 || wish.y !== 0) && now - told > 500) { told = now; ask({ t: "stop" }); }
-    if (!job && !roast && !angling && !asleep && !bedside.isOpen() && !bag.isOpen() && (wish.x !== 0 || wish.y !== 0) && document.body.dataset.link !== "off") {
-      const pace = (state.stamina <= 0 ? TIRED_SPEED : (runs || shift) && !winded ? RUN.pace : 1) * (arms ? armsPace(weightOf({ ...state, stores: [arms] }, { kind: "store", index: 0 }) ?? 0) : 1);
+    beasts.step(dt);
+    brace();
+    if (evade) {
+      for (let left = Math.min(dt, evade.left); left > 0; left -= 0.05) player = isle.step(player, evade.way, Math.min(left, 0.05) * FIGHT.dodge.speed);
+      evade.left -= dt;
+      if (evade.left <= 0) evade = null;
+    } else if (!job && !roast && !angling && !asleep && !bedside.isOpen() && !bag.isOpen() && (wish.x !== 0 || wish.y !== 0) && document.body.dataset.link !== "off") {
+      const pace = (state.stamina <= 0 ? TIRED_SPEED : (runs || shift) && !winded && !sneaking ? RUN.pace : 1) * (sneaking ? SNEAK.pace : 1) * (arms ? armsPace(weightOf({ ...state, stores: [arms] }, { kind: "store", index: 0 }) ?? 0) : 1);
       player = isle.step(player, view.toWorld(wish.x, wish.y), dt * pace);
     }
     if (now - told > 1000 / ROOM.rate && Math.hypot(player.x - sent.x, player.z - sent.z) > 0.02) { told = now; sent = { ...player }; send({ t: "at", x: player.x, z: player.z }); }
@@ -633,6 +738,12 @@ function play(first: ToPhone & { t: "room" }): void {
       view.setFishing({ ...angling, pulling });
       view.setTarget(null);
     } else if (placing) aimShade(); else lookAround();
+    const hunted = beasts.near().some((one) => one.rival === 0 && isHunting(one));
+    element("dodge").hidden = !!job || !!roast || !!angling || !!asleep || !!arms || bag.isOpen() || !hunted;
+    element("sneak").hidden = !!job || !!roast || !!angling || !!placing || !!asleep || bag.isOpen();
+    if (job || roast || angling || asleep) foe = null;
+    view.setCreatures(beasts.near(), hunted);
+    bleed(dt, Math.hypot(player.x - from.x, player.z - from.z));
     element("sleep").hidden = !!job || !!roast || !!angling || !!placing || !!asleep || !!arms || bag.isOpen() || !(isNight(state) || state.minute >= SLEEP.evening);
     element("fish").hidden = !!asleep || !!job || !!roast || !!angling || !!placing || bag.isOpen() || fishing() === null;
     if (asleep || job || roast || angling || placing) faced = null;
@@ -651,17 +762,18 @@ function play(first: ToPhone & { t: "room" }): void {
     view.render(now / 1000, dt, player, Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)));
     const shore = land.shoreAt(player.x, player.z), { biome } = zoneAt(state.zone), foot = walker.footing(player);
     scape.frame({
-      dt, player, right: view.toWorld(1, 0), moved: Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)), running: (runs || shift) && !winded, sneaking: false, leaping: false, swimming: false, diving: false,
+      dt, player, right: view.toWorld(1, 0), moved: Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)), running: (runs || shift) && !winded, sneaking, leaping: false, swimming: false, diving: false,
       flash: state.weather === "storm" ? lightning(now / 1000) : 0, weather: state.weather, work: job && { job: job.tool, time: job.time, beat: job.tool ? jobTime(job.tool) : 1 },
       surface: () => surfaceOf({ place: "land", deck: false, above: foot - land.heightAt(player.x, player.z), deep: -foot, shore, biome }),
       scene: () => ({ place: "land", shore, height: foot, weather: state.weather, dark: isNight(state), lush: biomes[biome].lush, indoors: false, fire: state.buildings.reduce((best, one) => (burns(one) ? Math.min(best, Math.hypot(one.x - player.x, one.z - player.z)) : best), Infinity) }),
     });
-    music.wish(songOf({ place: "land", over: state.status === "playing" ? null : "lost", fight: false, weather: state.weather, dark: isNight(state) }));
+    scape.beasts(beasts.near());
+    music.wish(songOf({ place: "land", over: state.status === "playing" ? null : "lost", fight: brawl !== null && voiceOf(brawl.spawn.kind) !== null, weather: state.weather, dark: isNight(state) }));
     compass.update(state, view.yaw(), player);
     nameStars(view.gazing());
     hud.setClock(view.shownMinute());
     document.body.dataset.pos = `${player.x.toFixed(1)},${player.z.toFixed(1)}`;
-    if (debug) { const { triangles, drawCalls } = view.stats(); document.body.dataset.cost = `${triangles},${drawCalls}`; document.body.dataset.target = target?.kind ?? ""; }
+    if (debug) { const { triangles, drawCalls } = view.stats(); document.body.dataset.cost = `${triangles},${drawCalls}`; document.body.dataset.target = target?.kind ?? ""; document.body.dataset.beasts = beasts.near().map((one) => `${one.spawn.kind}:${one.mood}:${one.x.toFixed(1)},${one.z.toFixed(1)}`).join(" "); }
     if (!document.body.dataset.ready && document.body.dataset.body) { document.body.dataset.ready = "true"; element("fade").classList.remove("on"); }
     requestAnimationFrame(loop);
   };

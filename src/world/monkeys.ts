@@ -10,7 +10,7 @@ import type { Walker } from "./walker";
 
 /** Miejsce na drzewie: wysokość nad ziemią i kierunek od pnia. */
 interface Seat extends Point { up: number; facing: number; tree: FieldItem }
-type Act = "sit" | "hang" | "leap" | "up" | "down" | "run" | "tease";
+export type Act = "sit" | "hang" | "leap" | "up" | "down" | "run" | "tease";
 export interface Climbing { act: Act; time: number; /** Ile potrwa to zajęcie. */ span: number; from: Point & { up: number }; seat: Seat; /** Tyle sekund minie, zanim znów zaczepi gracza. */ calm: number }
 
 export const TROOP = {

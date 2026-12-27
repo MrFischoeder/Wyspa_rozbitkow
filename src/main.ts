@@ -56,7 +56,7 @@ import { createChart } from "./ui/chart";
 import { createControls } from "./ui/controls";
 import { BLOODY, creatures, lifeOf, FIGHT, SNEAK, type CreatureId } from "./game/data/creatures";
 import type { HazardKind } from "./game/data/hazards";
-import { shooterFor, shooters, SHOOTING, type Shooter, spears } from "./game/data/ranged";
+import { shooterFor, shooters, type Shooter, spears } from "./game/data/ranged";
 import { holdable, holdsCrowbar, slungOf } from "./game/effects";
 import { atBog, atSpring, heldWater, pileName } from "./ui/piles";
 import { ignores, inHand, sideOf } from "./game/hands";
@@ -66,8 +66,7 @@ import { endFishing, fishingTool, fishOn, isFishingTool, isPole, startAngling, s
 import type { FishingTool } from "./game/fishing";
 import { castSpot } from "./world/angling";
 import { createAnglingBar } from "./ui/angling";
-import { dodge, hitCreature, hurtOf, lungeOf, swingOf, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
-import { isLit } from "./game/power";
+import { dodge, hitCreature, hurtOf, lungeOf, swingOf, isSlain, sufferBite, vigor, type Beast } from "./game/fight";
 import { captives } from "./game/data/captives";
 import { assign, assignBed, invite as hire, sendAway } from "./game/hiring";
 import { isAtBase } from "./game/crew";
@@ -93,7 +92,8 @@ import { amendsFor, apologize, feast, greet, isArmed, isFriend, lineOf, give } f
 import { isTribal, people, roles, TRIBE, VILLAGE_ZONE, welcome } from "./game/data/tribe";
 import { createFolk } from "./world/folk";
 import { createBlood, type Bleeder } from "./world/blood";
-import { createHerd, isPerson, SPAWN_NEAR, spawnInside, spawnLand, type Animal, type Herd, type Spawn } from "./world/creatures";
+import { havensOf } from "./world/havens";
+import { attackerOf, createHerd, isPerson, SPAWN_NEAR, spawnInside, spawnLand, type Animal, type Herd, type Spawn } from "./world/creatures";
 import { createSeaLife, visitorsOf } from "./world/seaLife";
 import { GULLS } from "./world/seabirds";
 import { waterTime, waveAt } from "./world/water";
@@ -190,8 +190,6 @@ const TOWERING = 170;
 const WRECK_SPOTTED = 170;
 /** Co tyle sekund liczymy oddech pod wodą. */
 const BREATH_STEP = 0.4;
-/** Bliżej ogniska niż tyle metrów zwierzęta nie podejdą. */
-const HAVEN = 7;
 const SAIL_SECONDS = 6;
 /** Tyle trwa przylot helikoptera. */
 const RESCUE_SECONDS = 7;
@@ -567,11 +565,8 @@ function start(): void {
   /** Uzgadnia ze stanem gry, kto jest pokonany. */
   const countSlain = () => {
     if (!herd) return;
-    const gone = new Map<number, Set<number>>();
-    const lists = herd === wildlife ? [...peopled] : [[placeKey(state), inmates] as const];
     const beaten = new Set(fallen(state).map((nth) => raiderId(state.raid!, nth)));
-    for (const [key, spawns] of lists) gone.set(key, new Set(slainAt(state, key, (id) => spawns[id]?.kind)));
-    herd.setSlain((spawn) => (spawn.raider !== undefined && state.raid ? beaten.has(spawn.id) : gone.get(spawn.zone ?? placeKey(state))?.has(spawn.id) ?? false));
+    herd.setSlain((spawn) => (spawn.raider !== undefined && state.raid ? beaten.has(spawn.id) : isSlain(state, spawn)));
   };
   let inmates: Spawn[] = [];
   // ?stwor=wildBoar stawia kilka kroków przed graczem jedno stworzenie, do testów i zrzutów ekranu, a kilka po przecinku stają obok siebie.
@@ -2102,9 +2097,7 @@ function start(): void {
   /** Z kim gracz teraz walczy. W walce przycisk służy tylko do bicia, a żadnej pracy nie da się zacząć. */
   const rival = (hostile = false): Animal | null => {
     if (!herd || state.status !== "playing" || state.sailing !== null || state.dive || state.swimming) return null;
-    const near = herd.near().filter((one) => one.mood !== "dead" && !one.hidden && !one.peace && distanceTo(one) < FIGHT.engaged && Math.abs(world.walker.footing(one) - world.walker.footing(player)) <= 1.6
-      && ((creatures[one.spawn.kind].threat && !one.spawn.tame && ["alert", "chase", "lunge", "retreat"].includes(one.mood)) || (!hostile && quarrel?.one === one && performance.now() / 1000 < quarrel.until)));
-    return near.sort((a, b) => distanceTo(a) - distanceTo(b))[0] ?? null;
+    return attackerOf(herd.near(), world.walker, player, !hostile && quarrel && performance.now() / 1000 < quarrel.until ? quarrel.one : null);
   };
   /** Czy ktoś atakował już w poprzedniej klatce. */
   let assailed = false;
@@ -2440,7 +2433,7 @@ function start(): void {
     });
     const joining = herd === wildlife ? crew.spawns(state) : [];
     if (joining.length) wildlife.add(joining);
-    const lit = isNight(state) && hasLight(state), havens = [...state.buildings.filter(burns).map(({ x, z }) => ({ x, z, reach: HAVEN })), ...state.buildings.filter((one) => isLit(state, one)).map(({ x, z }) => ({ x, z, reach: CAMP_RANGE })), ...state.dropped.filter(({ burns, site }) => burns && site === null).map(({ x, z }) => ({ x, z, reach: SHOOTING.scares }))];
+    const lit = isNight(state) && hasLight(state), havens = havensOf(state);
     const bites = herd.update(dt, {
       player, caution: lit && herd === wildlife ? 0.6 : 1,
       folk: (one, step) => (one.spawn.raider !== undefined || one.spawn.runner !== undefined ? (raiders.guide(one, step, { state, player, prey: state.sailing === null && !state.swimming && state.site === null && state.status === "playing" }), true) : one.spawn.base ? (crew.guide(one, step, state, player), true) : folk.guide(one, step, {

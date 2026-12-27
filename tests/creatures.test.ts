@@ -9,10 +9,10 @@ import { creatures, dwellers, nesting, FIGHT, lifeOf, SNEAK, type CreatureId } f
 import { items } from "../src/game/data/items";
 import { hulks } from "../src/game/data/hulks";
 import { gatherNodes, type NodeKind } from "../src/game/data/nodes";
-import { insideKey, sites } from "../src/game/data/sites";
+import { sites } from "../src/game/data/sites";
 import { zoneAt, zones } from "../src/game/data/zones";
 import { ignores } from "../src/game/hands";
-import { dodge, hitCreature, hurtOf, lungeOf, slainAt, sufferBite, swingOf, vigor } from "../src/game/fight";
+import { dodge, hitCreature, hurtOf, isSlain, lungeOf, sufferBite, swingOf, vigor } from "../src/game/fight";
 import { loadGame, saveGame } from "../src/game/save";
 import type { GameState, Position } from "../src/game/state";
 import { createHerd, wake, PACE, spawnInside, spawnLand, type Animal, type Spawn, type Surroundings } from "../src/world/creatures";
@@ -59,24 +59,27 @@ describe("walka", () => {
     expect(rejection(hitCreature(result.state, boar))).toBe("alreadyGathered");
     expect(eventsOf(result, "carcassLeft").map(({ itemId }) => itemId)).toEqual(["boarCarcass"]);
   });
+  it("zwierzę, które nocą wyszło z ciemności, też ginie, choć nie należy do żadnego terenu", () => {
+    const guest = { ...boar, id: 20_010 }, { result } = slay(game(), guest);
+    expect([isSlain(result.state, guest), isSlain(result.state, boar)]).toEqual([true, false]);
+  });
   it("rana goi się do rana, a pokonane stworzenie wraca dopiero po kilku dniach", () => {
     const wounded = hitCreature(game({ minute: 300 }), boar).state;
     expect(hurtOf(wounded, boar)).toBeGreaterThan(0);
     expect(hurtOf(wait(wounded, 120).state, boar)).toBe(0);
     let { state } = slay(game({ minute: 300 }), boar).result;
-    const kindOf = () => boar.kind;
     for (let day = 0; day < creatures.wildBoar.threat!.returnDays; day++) {
-      expect(slainAt(state, 1, kindOf)).toEqual([boar.id]);
+      expect(isSlain({ ...state, site: null }, { ...boar, zone: 1 })).toBe(true);
       state = wait({ ...state, minute: 300, health: 100, hunger: 100, thirst: 100, stamina: 100, site: 0 }, 120).state;
     }
-    expect(slainAt(state, 1, kindOf)).toEqual([]);
+    expect(isSlain({ ...state, site: null }, { ...boar, zone: 1 })).toBe(false);
     expect(state.hunted).toEqual({});
   });
   it("w przeszukanych podziemiach i wrakach nic nowego się nie pojawia, poza jaskiniami", () => {
     const skeleton = { id: 0, kind: "skeleton" as const }, fort = sites.findIndex(({ kind }) => kind === "fort");
     let { state } = slay(game({ site: fort, light: 9999, offhand: "torch" }), skeleton).result;
     for (let day = 0; day < 40; day++) state = wait({ ...state, minute: 300, health: 100, hunger: 100, thirst: 100, stamina: 100 }, 120).state;
-    expect(slainAt(state, insideKey(fort), () => "skeleton")).toEqual([0]);
+    expect(isSlain(state, skeleton)).toBe(true);
     const loot: NodeKind[] = [...hulks.flatMap((hulk) => hulk.loot), ...cargo.flatMap((one) => [one.treasure, ...one.loot]), ...sites.flatMap(({ tunnel }) => tunnel?.loot ?? [])];
     for (const kind of loot) expect(gatherNodes[kind].regrowDays, kind).toBeUndefined();
     sites.forEach((_, site) => { for (const o of furnish(createInterior(7, site))) if (isNode(o)) if (o.kind !== "mooncapRing") expect(gatherNodes[o.kind].regrowDays, o.kind).toBeUndefined(); });

@@ -17,9 +17,8 @@ const keyOf = (state: GameState, { zone }: Beast) => (state.site !== null ? plac
 export const hurtOf = (state: GameState, beast: Beast) => state.hunted[keyOf(state, beast)]?.find(({ id }) => id === beast.id)?.hurt ?? 0;
 /** Zdrowie stworzenia w procentach. */
 export const vigor = (state: GameState, beast: Beast) => { const life = lifeOf(beast.kind); return life ? Math.max(0, Math.ceil((1 - hurtOf(state, beast) / life.health) * 100)) : 100; };
-/** Numery pokonanych stworzeń, które jeszcze nie wróciły w miejsce o tym kluczu. */
-export const slainAt = (state: GameState, key: number, kindOf: (id: number) => CreatureId | undefined) =>
-  (state.hunted[key] ?? []).filter(({ id, hurt }) => { const kind = kindOf(id); return hurt >= ((kind && lifeOf(kind)?.health) ?? Infinity); }).map(({ id }) => id);
+/** Czy to stworzenie jest pokonane i jeszcze nie wróciło. */
+export const isSlain = (state: GameState, beast: Beast) => { const life = lifeOf(beast.kind); return life !== undefined && hurtOf(state, beast) >= life.health; };
 
 /** Po ilu dniach w jaskini pojawia się nowy potwór w miejsce pokonanego. */
 export const CAVE_BACK = [6, 10] as const;

@@ -1,3 +1,5 @@
+import type { CreatureId } from "../game/data/creatures";
+import type { Row } from "./wild";
 import type { Angling, FishingTool } from "../game/fishing";
 import { armourSlots, type WornIds } from "../game/armour";
 import { items, type ArmourSlot, type ItemId } from "../game/data/items";
@@ -98,6 +100,12 @@ export type Wish =
   /** Rozbija trzymaną muszlę o skałę. */
   | { t: "crack" }
   | { t: "scoop" }
+  /** Cios w zwierzę o tym numerze (`Row` w `wild.ts`), unik i skradanie się. */
+  | { t: "hit"; id: number; heavy: boolean }
+  | { t: "dodge" }
+  | { t: "sneak"; on: boolean }
+  /** Oprawia tuszę, która leży obok. */
+  | { t: "dress" }
   /** Łowienie: zarzuca w stronę, w którą patrzy, zacina albo rzuca, i trzyma przycisk. */
   | { t: "cast"; turn: number }
   | { t: "strike" }
@@ -114,7 +122,7 @@ export const ISLES = { kept: 6, gone: 40 };
 /** Gdzie ktoś śpi. */
 export interface Lie { kind: Berth["kind"] | "ground"; x: number; z: number; turn: number }
 /** Drugi rozbitek widziany z daleka: to samo, co rysuje `mateView.ts`. */
-export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; /** Ubranie i plecak. */ worn?: WornIds; pack?: ItemId; lit: boolean; /** Co niesie w obu rękach: pień, tuszę albo pojemnik. */ load?: ItemId; box?: StoreKind; /** Skrzynia, do której właśnie zagląda. */ peek?: { x: number; z: number }; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean; /** Czym łowi i co się dzieje z rybą. */ fish?: { tool: FishingTool; phase: Angling["phase"] } }; /** Leży i śpi, na posłaniu albo na ziemi. */ lies?: Lie; /** Stracił połączenie i śpi. */ away?: true }
+export interface Mate { /** Skrada się. */ low?: true; /** Ile ciosów już zadał i w którą stronę ostatni, żeby było widać zamach. */ blow?: { n: number; x: number; z: number }; /** Krwawi. */ sore?: true; id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; /** Ubranie i plecak. */ worn?: WornIds; pack?: ItemId; lit: boolean; /** Co niesie w obu rękach: pień, tuszę albo pojemnik. */ load?: ItemId; box?: StoreKind; /** Skrzynia, do której właśnie zagląda. */ peek?: { x: number; z: number }; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean; /** Czym łowi i co się dzieje z rybą. */ fish?: { tool: FishingTool; phase: Angling["phase"] } }; /** Leży i śpi, na posłaniu albo na ziemi. */ lies?: Lie; /** Stracił połączenie i śpi. */ away?: true }
 /** `older`: serwer nie ma tej wyspy albo ma jej starszą wersję i prosi telefon o zapis. */
 export type Refusal = "older" | "badSave" | "noRoom" | "full" | "lookTaken" | "crowded" | "removed" | "notFounder" | "vault";
 /** Co serwer wie o wyspie, na której gracz ma swoje miejsce. */
@@ -144,6 +152,10 @@ export type ToPhone =
   | { t: "arms"; box: Store | null }
   /** Druga osoba była szybsza i tej rzeczy już nie ma. */
   | { t: "gone" }
+  /** Z ciemności wychodzi zwierzę. */
+  | { t: "prowler"; kind: CreatureId }
+  /** Zwierzęta w pobliżu: te, które się ruszyły, i numery tych, których już nie widać. `new` znaczy, że to cała lista od nowa. */
+  | { t: "wild"; list: Row[]; gone?: number[]; new?: true }
   /** Zacięcie za wcześnie. */
   | { t: "early" }
   /** Nie ma tu miejsca na budowę. */
@@ -224,6 +236,9 @@ export function readWish(text: string): ToServer | null {
     case "roast": return isKeyOf(items, item) ? { t, item } : null;
     case "sling": return index === null || index === -1 || isIndex(index) ? { t, index } : null;
     case "hold": return isKeyOf(items, item) && (side === undefined || side === "left" || side === "right") ? { t, item, ...(side && { side }), ...own, ...(isIndex(index) && { index }) } : null;
+    case "hit": { const { heavy } = raw as Record<string, unknown>; return isIndex(id) && typeof heavy === "boolean" ? { t, id, heavy } : null; }
+    case "sneak": return typeof on === "boolean" ? { t, on } : null;
+    case "dodge": case "dress":
     case "stop": case "shut": case "lift": case "crack": case "scoop": case "strike": return { t };
     case "cast": return isNumber(turn, 100) ? { t, turn } : null;
     case "pull": return typeof on === "boolean" ? { t, on } : null;

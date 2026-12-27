@@ -11,6 +11,9 @@ import { createIsle } from "../src/together/isle";
 import { createRoom, type Room } from "../src/together/room";
 import { isMurky, placeIslands, zones, zoneCenter } from "../src/game/data/zones";
 import { afterEach } from "vitest";
+import { creatures, FIGHT } from "../src/game/data/creatures";
+import { spawnLand } from "../src/world/creatures";
+import type { Row } from "../src/together/wild";
 import { createRng } from "../src/game/rng";
 import { gather } from "../src/game/actions";
 import { newGame, type GameState } from "../src/game/state";
@@ -617,4 +620,79 @@ it("branie losuje serwer: telefon nie wie, kiedy ryba weźmie, a złowiona trafi
   expect(fish()).toBe(1);
   expect(heard[1]!.some((m) => m.t === "mates" && m.list.some(({ work }) => work?.fish?.phase === "wait"))).toBe(true);
   expect(countItem(room.view(1), "fish")).toBe(0);
+});
+
+describe("zwierzęta na wspólnej wyspie", () => {
+  /** Stawia pierwszego gracza tuż przy dziku, a drugiego zostawia na plaży. */
+  const meet = (mine: Partial<GameState> = {}) => {
+    const all = island(), { room, isle } = all;
+    const boar = zones.flatMap((zone, id) => (zone.island === 0 ? spawnLand(isle.land, id).filter(({ kind }) => kind === "wildBoar") : []))[0]!;
+    const pack = room.pack(), one = pack.players[0]!, spot = Array.from({ length: 16 }, (_, i) => ({ x: boar.x + Math.sin(i * 0.4) * 5, z: boar.z + Math.cos(i * 0.4) * 5 })).find((p) => isle.walker.clearLine(p, boar))!;
+    room.load({ ...pack, players: [{ ...one, own: { ...one.own, ...mine, zone: boar.zone!, position: { ...one.own.position!, ...spot } } }, pack.players[1]!] });
+    const seen = new Map<number, Row>();
+    let read = 0;
+    /** Zwierzęta tak, jak zna je telefon pierwszego gracza. */
+    const look = () => { for (const m of all.heard[0]!.slice(read)) if (m.t === "wild") { if (m.new) seen.clear(); for (const key of m.gone ?? []) seen.delete(key); for (const row of m.list) seen.set(row[0], row); } read = all.heard[0]!.length; return seen; };
+    const key = boar.zone! * 100_000 + boar.id;
+    return { ...all, boar, key, look };
+  };
+  const wounds = (list: ToPhone[]) => list.flatMap((m) => (m.t === "events" ? m.list.filter((e) => e.type === "damaged") : []));
+
+  it("telefon widzi dzika, a dzik rani tylko tego, kto jest blisko", () => {
+    const { room, heard, key, look } = meet();
+    run(room, 2);
+    expect(look().get(key)?.[1]).toBe("wildBoar");
+    // Po wejściu na wyspę przez chwilę nic nie rani.
+    expect(wounds(heard[0]!)).toHaveLength(0);
+    run(room, 25);
+    expect(wounds(heard[0]!).length).toBeGreaterThan(0);
+    expect(wounds(heard[1]!)).toHaveLength(0);
+    expect(room.view(0).health).toBeLessThan(room.view(1).health);
+  });
+  it("cios liczy serwer: z daleka i za szybko się nie da, a pokonany dzik zostawia tuszę dla obu", () => {
+    const { room, heard, key, look, isle } = meet({ hand: "spear", inventory: [{ id: "spear", quantity: 1 }, { id: "knife", quantity: 1 }] });
+    room.wish(1, { t: "hit", id: key, heavy: false });
+    run(room, 1);
+    expect(room.view(1).hunted).toEqual({});
+    let blows = 0;
+    for (let i = 0; i < 900 && !room.view(1).dropped.some(({ itemId }) => itemId === "boarCarcass"); i++) {
+      room.tick(0.1);
+      const row = look().get(key), at = where(room, 0);
+      if (!row) continue;
+      const away = Math.hypot(row[2] - at.x, row[3] - at.z);
+      if (away > 2) room.move(0, at.x + ((row[2] - at.x) / away) * 0.3, at.z + ((row[3] - at.z) / away) * 0.3);
+      // Telefon, który prosi o cios sto razy na sekundę, i tak bije w tempie broni.
+      const before = heard[0]!.length;
+      for (let n = 0; n < 5; n++) room.wish(0, { t: "hit", id: key, heavy: false });
+      const hits = heard[0]!.slice(before).filter((m) => m.t === "events" && m.list.some((e) => e.type === "creatureHit" || e.type === "creatureSlain")).length;
+      expect(hits).toBeLessThanOrEqual(1);
+      blows += hits;
+    }
+    expect(blows).toBeGreaterThan(0);
+    const body = room.view(1).dropped.find(({ itemId }) => itemId === "boarCarcass")!;
+    expect(body.y).toBeCloseTo(isle.walker.footing(body), 1);
+    run(room, 0.3);
+    expect(look().get(key)?.[5] ?? "dead").toBe("dead");
+    goTo(room, 0, body, 0.6);
+    room.wish(0, { t: "dress" });
+    run(room, 12);
+    expect(room.view(0).inventory.some(({ id }) => id === "rawHide")).toBe(true);
+    expect(room.view(1).dropped.some(({ itemId }) => itemId === "boarCarcass")).toBe(false);
+  });
+  it("unik kosztuje siły i przez chwilę chroni, a skradanie widzi druga osoba", () => {
+    const { room, heard } = meet();
+    run(room, 1);
+    const before = room.view(0).stamina;
+    room.wish(0, { t: "dodge" });
+    expect(before - room.view(0).stamina).toBeCloseTo(FIGHT.dodge.stamina, 0);
+    room.wish(0, { t: "sneak", on: true });
+    run(room, 1);
+    expect(heard[1]!.filter((m) => m.t === "mates").at(-1)).toMatchObject({ list: [{ id: 0, low: true }] });
+    expect(creatures.wildBoar.threat).toBeDefined();
+  });
+  it("życzenia walki muszą mieć poprawny kształt", () => {
+    expect(readWish('{"t":"hit","id":100003,"heavy":true}')).toEqual({ t: "hit", id: 100003, heavy: true });
+    for (const bad of ['{"t":"hit","id":-1,"heavy":true}', '{"t":"hit","id":1}', '{"t":"sneak","on":1}']) expect(readWish(bad)).toBeNull();
+    expect(readWish('{"t":"dodge"}')).toEqual({ t: "dodge" });
+  });
 });

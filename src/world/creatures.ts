@@ -55,9 +55,13 @@ export interface Animal extends Position {
   climb?: Climbing | undefined;
   /** Teraz go tu nie ma. */
   hidden?: boolean;
+  /** Numer gracza, na którego stworzenie teraz patrzy (`who`). */
+  rival?: number | undefined;
 }
 
 export interface Surroundings {
+  /** Numer gracza, gdy na wyspie jest ich kilku. */
+  who?: number;
   player: Position;
   /** Czy gracza da się teraz zaatakować: nie na tratwie, nie w wodzie i nie w środku filmowego ataku. */
   prey: boolean;
@@ -90,7 +94,7 @@ export interface Herd {
   /** Stworzenia w pobliżu, także te, które właśnie padają. */
   near(): readonly Animal[];
   /** Rusza stworzeniami i zwraca te, które właśnie dosięgły gracza. */
-  update(dt: number, around: Surroundings): Animal[];
+  update(dt: number, around: Surroundings, /** Pozostali gracze. Każde stworzenie zajmuje się jednym, a kogo dosięgło, mówi `rival`. */ others?: readonly Surroundings[]): Animal[];
   /** Najbliższe groźne stworzenie w zasięgu ciosu. */
   foe(player: Position, further?: number, /** Z tak bliska da się też zapolować na spokojne zwierzę. */ hunting?: number): Animal | null;
   /** Czy ktoś właśnie goni gracza. */
@@ -112,6 +116,34 @@ export const wake = (spawn: Spawn): Animal => ({
   spawn, x: spawn.x, z: spawn.z, mood: spawn.stalker ? "alert" : "calm", time: 0, heading: (spawn.id * 2.4) % 6.28, stride: spawn.id, speed: 0,
   lift: spawn.kind === "bat" ? 1.5 : 0, goal: null, rest: (spawn.id % 5) * 0.7, stamina: creatures[spawn.kind].threat?.stamina ?? 0, hurt: 0, aware: spawn.stalker ? 1 : 0, climb: undefined,
 });
+
+/** Czy stworzenie właśnie atakuje. */
+export const isHunting = ({ mood }: Pick<Animal, "mood">) => mood === "alert" || mood === "chase" || mood === "lunge" || mood === "retreat";
+const between = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
+const sameFloor = (walker: Walker, a: Position, b: Position) => Math.abs(walker.footing(a) - walker.footing(b)) <= 1.6;
+/** Kogo da się uderzyć: najbliższe groźne stworzenie w zasięgu, a gdy takiego nie ma, spokojne zwierzę tuż obok. */
+export function foeNear(near: readonly Animal[], walker: Walker, player: Position, further = 0, hunting = 0): Animal | null {
+  let best: Animal | null = null, closest = Infinity, tame: Animal | null = null, nearest = Math.min(hunting, FIGHT.game + FIGHT.reach + further);
+  for (const one of near) {
+    const { threat, game } = creatures[one.spawn.kind], away = between(one, player);
+    if (game && one.mood !== "dead" && one.lift < 1.5 && away < nearest && sameFloor(walker, one, player)) { nearest = away; tame = one; }
+    if (!threat || one.spawn.tame || one.peace || one.hidden || one.mood === "dead") continue;
+    if (away < threat.reach + FIGHT.reach + further && away < closest && sameFloor(walker, one, player)) { closest = away; best = one; }
+  }
+  return best ?? tame;
+}
+/** Kto właśnie atakuje gracza z bliska. Przy takim przeciwniku nie robi się nic innego. `quarrel` to ktoś, z kim walka trwa, choć sam tylko ucieka. */
+export function attackerOf(near: readonly Animal[], walker: Walker, player: Position, quarrel: Animal | null = null): Animal | null {
+  return near.filter((one) => one.mood !== "dead" && !one.hidden && !one.peace && between(one, player) < FIGHT.engaged && sameFloor(walker, one, player) && ((creatures[one.spawn.kind].threat && !one.spawn.tame && isHunting(one)) || quarrel === one))
+    .sort((a, b) => between(a, player) - between(b, player))[0] ?? null;
+}
+/** Komu z graczy przygląda się stworzenie: temu, kto jest bliżej, ale w pogoni nie zmienia celu przy byle okazji. */
+function facing(one: Animal, all: readonly Surroundings[]): Surroundings {
+  const cost = ({ player, prey, who }: Surroundings) => between(one, player) * (one.rival === who && isHunting(one) ? 0.55 : 1) + (prey ? 0 : 1000);
+  const best = all.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+  one.rival = best.who;
+  return best;
+}
 
 export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: number, first: readonly Spawn[] = []): Herd {
   const rng = createRng(seed + 90_001);
@@ -228,31 +260,22 @@ export function createHerd(walker: Walker, dry: (p: Point) => boolean, seed: num
 
   return {
     near: () => near,
-    update(dt, around) {
+    update(dt, first, others = []) {
+      const everyone = [first, ...others];
       sinceLook += dt;
       if (sinceLook > 0.4) {
         sinceLook = 0;
-        const close = all.filter((one) => (one.spawn.raider !== undefined || one.spawn.runner !== undefined ? !one.hidden : distance(one, around.player) < ALIVE) && (one.mood !== "dead" || one.time < PACE.dead));
+        const close = all.filter((one) => (one.spawn.raider !== undefined || one.spawn.runner !== undefined ? !one.hidden : everyone.some(({ player }) => distance(one, player) < ALIVE)) && (one.mood !== "dead" || one.time < PACE.dead));
         // Kto został daleko, przy następnym spotkaniu jest znowu u siebie.
         for (const one of near) if (one.mood !== "dead" && !close.includes(one)) Object.assign(one, wake(one.spawn));
         near = close;
       }
       const bites: Animal[] = [];
-      for (let left = dt; left > 0; left -= 0.1) for (const one of near) if (live(one, Math.min(left, 0.1), around)) bites.push(one);
+      for (let left = dt; left > 0; left -= 0.1) for (const one of near) if (live(one, Math.min(left, 0.1), others.length ? facing(one, everyone) : first)) bites.push(one);
       return bites;
     },
-    foe(player, further = 0, hunting = 0) {
-      let best: Animal | null = null, closest = Infinity, tame: Animal | null = null, nearest = Math.min(hunting, FIGHT.game + FIGHT.reach + further);
-      for (const one of near) {
-        const { threat, game } = creatures[one.spawn.kind];
-        if (game && one.mood !== "dead" && one.lift < 1.5 && Math.abs(walker.footing(one) - walker.footing(player)) <= 1.6 && distance(one, player) < nearest) { nearest = distance(one, player); tame = one; }
-        if (!threat || one.spawn.tame || one.peace || one.hidden || one.mood === "dead" || Math.abs(walker.footing(one) - walker.footing(player)) > 1.6) continue;
-        const away = distance(one, player);
-        if (away < threat.reach + FIGHT.reach + further && away < closest) { closest = away; best = one; }
-      }
-      return best ?? tame;
-    },
-    hunters: () => near.filter(({ mood }) => mood === "alert" || mood === "chase" || mood === "lunge" || mood === "retreat").length,
+    foe: (player, further = 0, hunting = 0) => foeNear(near, walker, player, further, hunting),
+    hunters: () => near.filter(isHunting).length,
     stagger(one, from) {
       // Ostatni cios: pokonany już nie wstaje.
       if (one.mood === "dead") return;

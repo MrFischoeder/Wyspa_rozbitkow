@@ -12,7 +12,7 @@ import type { Position } from "../game/state";
 import { BERTHS } from "../game/night";
 
 /** Drugi gracz: gdzie jest i co robi, według ostatniej wiadomości z serwera. */
-export interface MateLook { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; back?: ItemId; load?: ItemId; box?: StoreKind; peek?: { x: number; z: number }; worn?: WornIds; pack?: ItemId; lit: boolean; work?: { job: Job | null; x: number; z: number; roast?: ItemId; high?: boolean; fish?: { tool: FishingTool; phase: string } }; lies?: { kind: keyof typeof BERTHS | "ground"; x: number; z: number; turn: number }; away?: true }
+export interface MateLook { low?: true; blow?: { n: number; x: number; z: number }; id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; back?: ItemId; load?: ItemId; box?: StoreKind; peek?: { x: number; z: number }; worn?: WornIds; pack?: ItemId; lit: boolean; work?: { job: Job | null; x: number; z: number; roast?: ItemId; high?: boolean; fish?: { tool: FishingTool; phase: string } }; lies?: { kind: keyof typeof BERTHS | "ground"; x: number; z: number; turn: number }; away?: true }
 export interface MateView {
   object: Group;
   set(list: readonly MateLook[]): void;
@@ -20,6 +20,8 @@ export interface MateView {
 }
 
 const SCALE = 0.92;
+/** Tyle sekund trwa zamach. */
+const BLOW = 0.46;
 
 function nameTag(text: string): Sprite {
   const canvas = document.createElement("canvas"), pen = canvas.getContext("2d")!;
@@ -41,7 +43,7 @@ function nameTag(text: string): Sprite {
 }
 
 export function createMateView(): MateView {
-  const object = new Group(), all = new Map<number, { body: Castaway; tag: Sprite; want: MateLook; at: Position; y: number; stride: number; since: number; held: string; busy: boolean; asleep: boolean }>();
+  const object = new Group(), all = new Map<number, { body: Castaway; tag: Sprite; want: MateLook; at: Position; y: number; stride: number; since: number; held: string; busy: boolean; asleep: boolean; low: boolean; blow: number }>();
   return {
     object,
     set(list) {
@@ -49,13 +51,14 @@ export function createMateView(): MateView {
         const known = all.get(want.id);
         if (known) {
           if ((known.want.work?.x ?? null) !== (want.work?.x ?? null) || known.want.work?.fish?.phase !== want.work?.fish?.phase) known.since = 0;
+          if (want.blow && want.blow.n !== known.want.blow?.n) known.blow = 0;
           known.want = want;
           continue;
         }
         const body = createCastaway(), tag = nameTag(looks[want.look].name);
         body.group.scale.setScalar(SCALE);
         object.add(tag);
-        all.set(want.id, { body, tag, want, at: { x: want.x, z: want.z }, y: NaN, stride: 0, since: 0, held: "", busy: false, asleep: false });
+        all.set(want.id, { body, tag, want, at: { x: want.x, z: want.z }, y: NaN, stride: 0, since: 0, held: "", busy: false, asleep: false, low: false, blow: Infinity });
         void loadBody(want.look).then((model) => body.embody(model, SCALE, want.look), (error: unknown) => console.warn("Nie udało się wczytać postaci", error))
           .then(() => { if (all.get(want.id)?.body === body) object.add(body.group); });
       }
@@ -93,6 +96,12 @@ export function createMateView(): MateView {
           else if (want.work.job) body.swing((one.since / jobTime(want.work.job)) % 1, want.work.job); else body.tinker(one.since);
         } else if (moved > 0.004) body.pose((one.stride += moved * 2.6));
         else body.pose(null);
+        if (one.low !== (want.low === true)) { one.low = want.low === true; body.crouch(one.low); }
+        if (one.blow < BLOW && want.blow) {
+          one.blow += dt;
+          group.rotation.y = Math.atan2(want.blow.x - one.at.x, want.blow.z - one.at.z);
+          body.strike(Math.min(1, one.blow / BLOW));
+        }
         body.settle(dt, still);
         one.tag.position.set(one.at.x, one.y + (asleep ? 1.1 : 2.25), one.at.z);
       }
