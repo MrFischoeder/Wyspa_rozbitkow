@@ -679,7 +679,9 @@ function play(first: ToPhone & { t: "room" }): void {
   const bedside = createBedside(element, { say: hud.say, lieDown: (nap) => ask({ t: "sleep", nap }), calm: true });
   const getUp = () => { if (!asleep) return; const before = asleep; asleep = null; document.body.classList.remove("asleep"); view.setAsleep(false); hud.say(describeSleep(state, before)); };
   element("sleep").addEventListener("click", () => { element("sleep").blur(); if (!job && !roast && !angling && !arms) bedside.ask({ ...state, position: player }); });
-  const act = () => { if (bedside.isOpen()) return; if (asleep) return ask({ t: "stop" }); if (angling) return ask({ t: "strike" }); if (roast) return verdict(roast.now) ? ask({ t: "lift" }) : hud.say("Jeszcze surowe. Poczekaj chwilę."); if (job) return ask({ t: "stop" }); if (!bag.isOpen()) errand?.(); };
+  /** Tuż po ostatnim ciosie szybkie dotknięcia nie zaczynają i nie przerywają następnej pracy. */
+  const justStruck = () => !foe && !brawl && seconds() - struck < 0.6;
+  const act = () => { if (bedside.isOpen() || justStruck()) return; if (asleep) return ask({ t: "stop" }); if (angling) return ask({ t: "strike" }); if (roast) return verdict(roast.now) ? ask({ t: "lift" }) : hud.say("Jeszcze surowe. Poczekaj chwilę."); if (job) return ask({ t: "stop" }); if (!bag.isOpen()) errand?.(); };
   action.addEventListener("click", () => { if (performance.now() > spent) act(); });
   // Mocny cios: przytrzymanie i puszczenie. Telefon po długim dotknięciu nie zawsze wysyła kliknięcie.
   action.addEventListener("contextmenu", (e) => e.preventDefault());
