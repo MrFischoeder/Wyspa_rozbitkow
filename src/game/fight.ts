@@ -4,6 +4,7 @@ import { bite, heldTool } from "./upkeep";
 import { randomInt, armor, bagRoom, chance, damage, put, removeItem, useTool, type TurnResult } from "./effects";
 import { creatures, FIGHT, FIST, lifeOf, type CreatureId } from "./data/creatures";
 import { items, type ItemId } from "./data/items";
+import { siteAt } from "./data/sites";
 import { shooterFor, shooters, SHOOTING } from "./data/ranged";
 import { placeKey, type GameState } from "./state";
 import { takeTurn } from "./turn";
@@ -20,6 +21,8 @@ export const vigor = (state: GameState, beast: Beast) => { const life = lifeOf(b
 export const slainAt = (state: GameState, key: number, kindOf: (id: number) => CreatureId | undefined) =>
   (state.hunted[key] ?? []).filter(({ id, hurt }) => { const kind = kindOf(id); return hurt >= ((kind && lifeOf(kind)?.health) ?? Infinity); }).map(({ id }) => id);
 
+/** Po ilu dniach w jaskini pojawia się nowy potwór w miejsce pokonanego. */
+export const CAVE_BACK = [6, 10] as const;
 /** Dzień, który nigdy nie przyjdzie. */
 export const NEVER = 1_000_000;
 
@@ -46,8 +49,9 @@ export function wound(turn: TurnResult, beast: Beast, strength: number): boolean
   one.hurt += strength;
   one.day = next.day + 1;
   if (one.hurt < threat.health) { turn.events.push({ type: "creatureHit", kind: beast.kind, left: vigor(next, beast) }); return true; }
-  // W przeszukanych podziemiach i wrakach nic nowego się nie pojawia.
-  one.day = next.site !== null || next.dive ? NEVER : next.day + threat.returnDays;
+  // W przeszukanych podziemiach i wrakach nic nowego się nie pojawia. Wyjątkiem są jaskinie: z czasem wprowadzają się tam nowe potwory.
+  const cave = next.site !== null && siteAt(next.site).kind === "cave";
+  one.day = cave ? next.day + randomInt(turn, ...CAVE_BACK) : next.site !== null || next.dive ? NEVER : next.day + threat.returnDays;
   turn.events.push({ type: "creatureSlain", kind: beast.kind });
   // Duże zwierzę zostaje na ziemi. Trzeba je oprawić albo zanieść do obozu.
   const carcass = carcassOf(beast.kind);

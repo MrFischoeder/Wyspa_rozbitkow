@@ -1,13 +1,13 @@
 import { createBoltedPlate, createCrateDoor, createCrateFrame, createCratePlate, createHangingWire, createTornPlate } from "../models/crates";
-import { createFallenLeaf } from "../models/plants";
+import { createFallenLeaf, createMooncaps, createTreeFungus } from "../models/plants";
 import { createArmourStand, createCompassCase, createSewingBox, createMapCase, createFirstAidBox, createVestCase } from "../models/armour";
 import { createSack } from "../models/packs";
 import { createCamp, createHeartSafe, createLetter, createOldBook, createReport, createSeismograph, createStationLog, createStoryCase, createTablet } from "../models/story";
 import { createCableDrum, createKeyStand, createNest } from "../models/machines";
-import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
+import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, Vector3, type BufferGeometry } from "three";
 import { createBoulder, createChest, createClayPit, createCoconut, createDriftwood, createWashedPlank, createStickPile, createFishSchool, createRock, createFarRock, createFarSpire, createClam, createShell, createSpire, createStone, createWreck } from "../models/objects";
 import { createBamboo, createAgave, createAloe, createForageBush, createMint, createMushrooms, createPlantain, createGourdVine, createGuaco, createCornPlant, createPotatoPlant, createBananaPlant, createMangoTree, createPineapple, createBerryBush, createBush, createFallenPalm, createReeds, createResinStump, createRubberTree, createFarRubberTree, createFarPalm, createFarTree, createMidTree, createFlowers, createGrass, createJungleTree, createFiberPlant, createLeafPlant, createMahogany, createPalm, createStump, createVine } from "../models/plants";
-import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon, createCaveMouth, createBatteryBox, createCrate, createDartTrap, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStatue, createStrongbox, createTar, createUrn } from "../models/sites";
+import { createAltar, createBarrel, createBones, createBrokenFloor, createCannon, createCaveMouth, createBatteryBox, createCrate, createDartTrap, createLocker, createMotor, createMine, createPipes, createSpider, createStalagmite, createStalactite, createCaveRock, createStatue, createStrongbox, createTar, createUrn } from "../models/sites";
 import { createConsole, createWiring, createWreckPanel, createWreckRadio, createWreckCompressor, createFuelCan, createFuelDrum, createOilSeep, createWashedCan, createWreckEngine, createScrapPile, createToolbox, createContainer, createFreighter, createPlane, createShip, createShipBox, createSuitcase } from "../models/hulks";
 import { createRuinModel } from "../models/ruins";
 import { createVillageFlames } from "../models/village";
@@ -38,7 +38,7 @@ export const NEAR = 55;
 /** Bliżej niż tyle metrów rzecz może rzucać cień w kadr, nawet gdy sama jest poza nim. */
 export const SHADED = 40;
 /** Te są za małe albo za płaskie, żeby ich cień było widać. */
-export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "bulrush", "lilyPads", "fallenFrond", "flowers", "leafPlant", "berryBush", "redBerryBush", "wolfBerryBush", "mintPatch", "plantainPatch", "gourdVine", "boleteRing", "amanitaRing", "vent", "resinStump", "treeSnake", "kelp", "coral", "seaFan", "tubeSponge", "seaGrass", "starfish", "urchin", "shell", "stone", "coconut", "snake", "fish", "urn", "crate", "batteryBox", "suitcase", "stickPile", "fiberPlant", "reedBed", "clayPit", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "washedCan", "oilSeep", "wiring", "console", "wreckRadio", "wreckPanel", "tornPlate", "hangingWire", "shipBox"]);
+export const shadowless: ReadonlySet<ItemKind> = new Set(["grass", "bulrush", "lilyPads", "fallenFrond", "flowers", "leafPlant", "berryBush", "redBerryBush", "wolfBerryBush", "mintPatch", "plantainPatch", "gourdVine", "boleteRing", "amanitaRing", "treeFungus", "mooncapRing", "stalactite", "caveRock", "vent", "resinStump", "treeSnake", "kelp", "coral", "seaFan", "tubeSponge", "seaGrass", "starfish", "urchin", "shell", "stone", "coconut", "snake", "fish", "urn", "crate", "batteryBox", "suitcase", "stickPile", "fiberPlant", "reedBed", "clayPit", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "washedCan", "oilSeep", "wiring", "console", "wreckRadio", "wreckPanel", "tornPlate", "hangingWire", "shipBox"]);
 
 /** Modele powstają dopiero, gdy na mapie jest dana rzecz. */
 export const itemModels: Record<ItemKind, () => Model[]> = {
@@ -85,6 +85,8 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   plantainPatch: () => [{ near: createPlantain({ seed: 47 }), range: 50 }],
   boleteRing: () => [{ near: createMushrooms({ seed: 49 }), range: 50 }],
   amanitaRing: () => [{ near: createMushrooms({ seed: 51, toad: true }), range: 50 }],
+  treeFungus: () => [{ near: createTreeFungus({ seed: 55 }), range: 60 }],
+  mooncapRing: () => [{ near: createMooncaps({ seed: 57 }), range: 60 }],
   guacoPlant: () => [{ near: createGuaco({ seed: 33 }), range: 90 }],
   sewingBox: () => [{ near: createSewingBox(), range: 70 }],
   firstAidBox: () => [{ near: createFirstAidBox(), range: 70 }],
@@ -176,6 +178,8 @@ export const itemModels: Record<ItemKind, () => Model[]> = {
   brokenFloor: () => [{ near: createBrokenFloor(), range: 60 }],
   mine: () => [{ near: createMine(), range: 60 }],
   bones: () => [{ near: createBones(), range: 60 }],
+  stalactite: () => [{ near: createStalactite(), range: 45 }],
+  caveRock: () => [0, 1].map((look) => ({ near: createCaveRock(look), range: 60 })),
   stalagmite: () => [{ near: createStalagmite(), range: 60 }],
   statue: () => [{ near: createStatue(), range: 60 }],
   cannon: () => [{ near: createCannon(), range: 60 }],
@@ -237,12 +241,12 @@ export interface ItemMeshes {
 
 export function createItemMeshes(items: readonly FieldItem[], gathered: ReadonlySet<number>): ItemMeshes {
   const object = new Group(), helper = new Object3D(), color = new Color();
-  const material = new MeshLambertMaterial({ vertexColors: true });
+  const material = new MeshLambertMaterial({ vertexColors: true }), shining = new MeshBasicMaterial({ vertexColors: true });
   const removed = new Set(gathered), stumps: FieldItem[] = [];
   const batches: Batch[] = [], batchOf = new Map<number, Batch>();
 
-  const instanced = (geometry: BufferGeometry, count: number, shadow: boolean) => {
-    const mesh = new InstancedMesh(geometry, material, count);
+  const instanced = (geometry: BufferGeometry, count: number, shadow: boolean, glows = false) => {
+    const mesh = new InstancedMesh(geometry, glows ? shining : material, count);
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(DynamicDrawUsage);
     mesh.frustumCulled = false;
@@ -268,7 +272,7 @@ export function createItemMeshes(items: readonly FieldItem[], gathered: Readonly
       if (mine.length === 0) return;
       const batch: Batch = {
         items: mine, range: model.range, shadow: !shadowless.has(kind), matrices: new Float32Array(mine.length * 16), tints: new Float32Array(mine.length * 3),
-        near: instanced(model.near, mine.length, !shadowless.has(kind)), far: model.far ? instanced(model.far, mine.length, false) : null,
+        near: instanced(model.near, mine.length, !shadowless.has(kind), kind === "mooncapRing"), far: model.far ? instanced(model.far, mine.length, false) : null,
       };
       mine.forEach((item, i) => {
         place(item).toArray(batch.matrices, i * 16);
@@ -338,6 +342,7 @@ export function createItemMeshes(items: readonly FieldItem[], gathered: Readonly
     dispose() {
       for (const mesh of object.children) if (mesh instanceof InstancedMesh) { mesh.geometry.dispose(); mesh.dispose(); }
       material.dispose();
+      shining.dispose();
     },
     single(item) {
       const mesh = new Mesh(batchOf.get(item.id)!.near.geometry, material);

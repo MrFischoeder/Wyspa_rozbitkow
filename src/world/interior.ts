@@ -3,6 +3,7 @@ import type { HazardKind } from "../game/data/hazards";
 import type { NodeKind } from "../game/data/nodes";
 import type { LockId } from "../game/data/locks";
 import { siteAt, type SiteKind } from "../game/data/sites";
+import { rocksIn } from "./caveRocks";
 import { createRng } from "../game/rng";
 import type { Ground } from "./field";
 import type { FieldItem, ItemKind } from "./fieldItems";
@@ -435,6 +436,8 @@ function shuffled(seed: number, size: number, isOpen: Interior["isMaze"], depthO
   return { rng, cells, deepest: cells.reduce((best, cell) => (cell.depth > best.depth ? cell : best)) };
 }
 
+/** Ile kęp świecących grzybów rośnie w jaskini na górze i na każdym niższym poziomie. */
+const MOONCAPS = { top: 4, below: 3 };
 /** Wyjście, łupy, pułapki i ozdoby. Najcenniejsza rzecz leży najdalej od wejścia. */
 export function furnish(interior: Interior): FieldItem[] {
   const { spot, toWorld } = interior;
@@ -583,6 +586,21 @@ function arrange(interior: Interior): FieldItem[] {
       put(trap ? plan.hazard : dice() < 0.3 ? "bones" : plan.decor, { x: p.x + way.i * away, z: p.z + way.j * away }, trap ? 0 : 0.4);
     }
   }
+  // Świecące grzyby na leki, tylko w jaskiniach: kilka na górze i po jednej kępie więcej na każdym niższym poziomie.
+  if (kind === "cave") {
+    const dice = createRng(interior.seed * 47 + 31), floors = [{ cells: cells.filter((cell) => cell.depth >= 3 * TILE) as readonly Cell[], drop: 0, count: MOONCAPS.top }, ...interior.levels.map((level) => ({ cells: level.cells as readonly Cell[], drop: level.drop, count: MOONCAPS.below }))];
+    for (const { cells: floor, drop, count } of floors) {
+      const spots = floor.map((cell) => ({ cell, roll: dice() })).sort((one, other) => one.roll - other.roll).map(({ cell }) => center(cell)), grown: Point[] = [];
+      for (const gap of [2, 1.5]) for (const p of spots) {
+        if (grown.length >= count || grown.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 3 * TILE) || items.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < gap)) continue;
+        const angle = dice() * Math.PI * 2;
+        grown.push(p);
+        items.push({ id: items.length, kind: "mooncapRing", x: p.x + Math.sin(angle) * 0.7, z: p.z + Math.cos(angle) * 0.7, y: FLOOR - drop, scale: 1.1, turn: angle, tint: dice(), radius: 0 });
+      }
+    }
+  }
+  // Skały zawsze na samym końcu: nie zbiera się ich, więc ich numerów nie ma w zapisach.
+  if (kind === "cave") items.push(...rocksIn(interior, items));
   return items;
 }
 

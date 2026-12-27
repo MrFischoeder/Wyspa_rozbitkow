@@ -149,7 +149,7 @@ export function enterZone(state: GameState, to: number): TurnResult {
 }
 
 /** Rzecz na mapie: jej numer w heksie i sam heks, gdy to inny niż ten, na którym stoi gracz. */
-interface Thing<Kind> { id: number; kind: Kind; zone?: number; /** Gdzie leży. Potrzebne tylko ciężkim rzeczom, które zostają na ziemi. */ at?: Spot; /** Gdzie spada kolejna rzecz ze ściętego drzewa albo rozbitego głazu. Liczy to świat. */ lands?: (itemId: ItemId, index: number) => { x: number; y: number; z: number; turn?: number }; /** Numery kokosów, które spadają razem z palmą. */ nuts?: readonly number[] }
+interface Thing<Kind> { id: number; kind: Kind; zone?: number; /** Gdzie leży. Potrzebne tylko ciężkim rzeczom, które zostają na ziemi. */ at?: Spot; /** Gdzie spada kolejna rzecz ze ściętego drzewa albo rozbitego głazu. Liczy to świat. */ lands?: (itemId: ItemId, index: number) => { x: number; y: number; z: number; turn?: number }; /** Numery kokosów, które spadają razem z palmą. */ nuts?: readonly number[]; /** Numery grzybów na pniu: spadają ze ściętym drzewem i już nie odrastają. */ fungi?: readonly number[] }
 const keyOf = (state: GameState, { zone }: Thing<unknown>) => (state.site !== null ? placeKey(state) : zone ?? placeKey(state));
 
 const lacks: Partial<Record<ItemId, Rejection>> = { axe: "needsAxe", knife: "needsKnife", shovel: "needsShovel", pickaxe: "needsPickaxe", wrench: "needsWrench", pliers: "needsPliers", spear: "needsSpear", pot: "needsPot" };
@@ -244,13 +244,15 @@ export function gather(state: GameState, node: Thing<NodeKind>): TurnResult {
         const { x, y, z, turn: way } = node.lands?.(id, index) ?? { x: state.position?.x ?? 0, y: 0, z: state.position?.z ?? 0 };
         return { site: state.site, x, y, z, ...(way !== undefined && { turn: way }) };
       };
-      const more = extra ? randomInt(turn, extra.min, extra.max) : 0, nuts = node.nuts ?? [];
+      const more = extra ? randomInt(turn, extra.min, extra.max) : 0, nuts = node.nuts ?? [], fungi = node.fungi ?? [], caps = fungi.filter((id) => !taken.includes(id));
       // Odłamki i kokosy leżą osobno, a liście i gałęzie na jednym stosie.
       for (let i = 0; i < quantity; i++) if (!layDown(turn, { itemId, ...spot(itemId, i) }, true)) return "tooMuchLying";
       if (extra && more > 0 && !layDown(turn, { itemId: extra.id, quantity: more, ...spot(extra.id, 0) }, true)) return "tooMuchLying";
       for (let i = 0; i < nuts.length; i++) if (!layDown(turn, { itemId: "coconut", ...spot("coconut", i) }, true)) return "tooMuchLying";
-      turn.state.gathered[key] = [...taken, node.id, ...nuts.filter((id) => !taken.includes(id))];
-      return void turn.events.push({ type: "spilled", from: node.kind, items: { [itemId]: quantity, ...(extra && more > 0 && { [extra.id]: more }), ...(nuts.length > 0 && { coconut: nuts.length }) } });
+      for (let i = 0; i < caps.length; i++) if (!layDown(turn, { itemId: "reishi", ...spot("reishi", i) }, true)) return "tooMuchLying";
+      turn.state.gathered[key] = [...taken, node.id, ...nuts.filter((id) => !taken.includes(id)), ...caps];
+      if (fungi.length) turn.state.regrowing = turn.state.regrowing.filter((one) => one.zone !== key || !fungi.includes(one.id));
+      return void turn.events.push({ type: "spilled", from: node.kind, items: { [itemId]: quantity, ...(extra && more > 0 && { [extra.id]: more }), ...(nuts.length > 0 && { coconut: nuts.length }), ...(caps.length > 0 && { reishi: caps.length }) } });
     }
     const carried = tanksIn(turn.state.inventory).length;
     if (!addItem(turn, itemId, quantity)) return "inventoryFull";

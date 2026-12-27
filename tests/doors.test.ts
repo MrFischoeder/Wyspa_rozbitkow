@@ -53,7 +53,9 @@ describe.each(cases)("$name", ({ land, site, kind }) => {
     for (const [i, o] of items.entries()) {
       const p = interior.toWorld(own[i]!.x, own[i]!.z);
       expect(Math.hypot(o.x - p.x, o.z - p.z)).toBeLessThan(1e-6);
-      if (o.kind !== "exit") expect(o.y).toBeCloseTo(interior.heightAt(o.x, o.z), 3);
+      // Skały wtopione w ściany i stalaktyty nie leżą na podłodze.
+      if (o.kind === "stalactite" || (o.kind === "caveRock" && o.radius === 0)) expect(o.y).toBeCloseTo(own[i]!.y + interior.spot.y, 3);
+      else if (o.kind !== "exit") expect(o.y).toBeCloseTo(interior.heightAt(o.x, o.z), 3);
     }
   });
 

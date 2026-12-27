@@ -16,10 +16,13 @@ export const BUSHES = { shows: [4, 5], bigger: 2 } as const;
 export const bushSize = (left: number) => (left <= 0 ? 1 : left <= BUSHES.bigger ? 0.68 : 0.38);
 /** Czy ta roślina jeszcze rośnie. Da się ją połamać, ale nic z niej nie ma. */
 export const isYoung = ({ sprouts, day }: Pick<GameState, "sprouts" | "day">, zone: number, id: number): boolean => sprouts.some((one) => one.zone === zone && one.id === id && (one.full ?? 0) > day);
+/** Grzyby lubią wilgoć: wyrastają przy rozlewiskach bagien i w głębi dżungli. */
+export type Mushroom = "boleteRing" | "amanitaRing";
+export const isMushroom = (kind: unknown): kind is Mushroom => kind === "boleteRing" || kind === "amanitaRing";
 /** Rośliny, które po ścięciu wyrastają gdzie indziej. */
-export type Roamer = "vine" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant" | Bush;
+export type Roamer = "vine" | "bambooClump" | "agavePlant" | "aloePlant" | "guacoPlant" | "mintPatch" | "plantainPatch" | Mushroom | Bush;
 export const isRoamer = (kind: unknown): kind is Roamer => roamers.has(kind as Roamer);
-const roamers: ReadonlySet<Roamer> = new Set(["vine", "bambooClump", "agavePlant", "aloePlant", "guacoPlant", ...bushes]);
+const roamers: ReadonlySet<Roamer> = new Set(["vine", "bambooClump", "agavePlant", "aloePlant", "guacoPlant", "mintPatch", "plantainPatch", "boleteRing", "amanitaRing", ...bushes]);
 /** Skały po jednej erupcji mają `each` kolejnych numerów, a erupcje na zmianę `turns` miejsc na liście. */
 export const ROCKS = { each: 10, turns: 10 } as const;
 /** Tyle numerów mają na zmianę, a nowa wyrasta do `late` dni później, niż mówi `regrowDays`. */

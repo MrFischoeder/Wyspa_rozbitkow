@@ -41,6 +41,8 @@ const shapes: Partial<Record<ItemId, () => Parts>> = {
   corn: () => [rod(0.24, 0.032, c.banana), rod(0.12, 0.04, c.nutGreen, 0, 0, 0)], roastedCorn: () => [rod(0.24, 0.032, c.rust), rod(0.12, 0.012, c.trunk, 0, 0, -0.04)],
   berries: () => dots(c.berry), redBerries: () => dots(c.flag), darkBerries: () => dots(c.obsidian), driedFruit: () => dots(c.rust), pearl: () => [ball(0.035, c.sail)], salt: () => dots(c.sail, 0.03), gold: () => dots(c.tank, 0.028), nails: () => strips(c.iron),
   ...Object.fromEntries((["bolete", "amanita"] as const).map((id) => [id, () => [rod(0.12, 0.025, c.bone, 0, 0, 0.04), part(new ConeGeometry(0.08, 0.07, 8), id === "amanita" ? c.flag : c.trunkDark, { at: [0, Y, 0.13], rotate: FLAT })]])),
+  reishi: () => [part(new CylinderGeometry(0.1, 0.07, 0.04, 9), c.rust, { at: [0, Y, 0.1] }), part(new CylinderGeometry(0.105, 0.1, 0.014, 9), c.bone, { at: [0, Y - 0.012, 0.1] })],
+  mooncap: () => [rod(0.13, 0.02, c.bone, 0, 0, 0.04), part(new ConeGeometry(0.075, 0.09, 8), c.tank, { at: [0, Y, 0.14], rotate: FLAT })],
   fish: () => fish(c.barracuda), cookedFish: () => fish(c.rust), smokedFish: () => fish(c.trunkDark), saltedFish: () => fish(c.boneDark),
   lobster: () => fish(c.crab), cookedLobster: () => fish(c.flag),
   meat: () => slab(c.crab), roastMeat: () => slab(c.rust), smokedMeat: () => slab(c.trunkDark), saltedMeat: () => slab(c.boneDark),
@@ -70,7 +72,7 @@ const shapes: Partial<Record<ItemId, () => Parts>> = {
 };
 /** Kolor dania w misce. */
 const dishes: Partial<Record<ItemId, number>> = { fruitSalad: c.mango, compote: c.berry, mintTea: c.nutGreen, mush: c.boneDark };
-const medicines = new Set<ItemId>(["toadDrops", "strongBrew", "nightSalve", "elixir", "poultice", "salve", "antidote", "pills", "balm"]);
+const medicines = new Set<ItemId>(["toadDrops", "strongBrew", "nightSalve", "elixir", "strongAntidote", "moonElixir", "poultice", "salve", "antidote", "pills", "balm"]);
 
 /** Kształt rzeczy trzymanej w dłoni. Co nie ma własnego, jest daniem w misce, słoiczkiem z lekiem albo zawiniątkiem. */
 export function createHandheld(id: ItemId, food: boolean): BufferGeometry {

@@ -135,7 +135,7 @@ import { bogNear, createLand, depthInZone, VOLCANO, WADE_DEPTH } from "./world/f
 import { isAttached } from "./world/crates";
 import { cratesAshore, noteCrate } from "./game/crates";
 import { hulkName, isHulk, isStranded } from "./game/data/hulks";
-import { hostOf, idInZone, scatterField, worldId, zoneOf, type FieldItem } from "./world/fieldItems";
+import { clings, fungiOn, hostOf, idInZone, scatterField, worldId, zoneOf, type FieldItem } from "./world/fieldItems";
 import { fetchBodies } from "./world/bodies";
 import { createFieldView, type World } from "./world/fieldView";
 import type { Point } from "./world/hex";
@@ -476,8 +476,8 @@ function start(): void {
     unseen.push(...found.filter(({ kind }) => isHulk(kind) || kind === "station" || kind === "village"));
     landHulks.push(...found.filter(({ kind }) => isHulk(kind)));
     const gathered = (state.gathered[zone] ?? []).map((id) => worldId(zone, id));
-    // Liana, której drzewo ścięto jeszcze przed tym, jak zaczęły zwisać z drzew, spadła razem z nim.
-    if (gathered.length) { const cut = new Set(gathered); for (const vine of found) if (vine.kind === "vine" && cut.has(hostOf(vine, found)?.id ?? -1)) gathered.push(vine.id); }
+    // Liana albo grzyb, których drzewo ścięto jeszcze przed tym, jak zaczęły rosnąć na drzewach, spadły razem z nim.
+    if (gathered.length) { const cut = new Set(gathered); for (const vine of found) if (clings(vine) && cut.has(hostOf(vine, found)?.id ?? -1)) gathered.push(vine.id); }
     mainland.walker.add(found);
     for (const id of gathered) mainland.walker.remove(id);
     view.populate(found, gathered);
@@ -2132,9 +2132,10 @@ function start(): void {
     const kind = item.kind as NodeKind, spills = gatherNodes[kind].spills, here = spills ? settled.get(zoneOf(item.id)) : undefined;
     // Z palmą spadają jej dojrzałe kokosy, a te, które już pod nią leżą, zostają na swoich miejscach.
     const ripe = kind === "palm" ? here?.nuts.filter((nut) => nut.palm.id === item.id && nut.ripe) ?? [] : [], lyingNuts = kind === "palm" ? here?.loose.filter((o) => o.kind === "coconut" && Math.hypot(o.x - item.x, o.z - item.z) < item.radius + 2.8) ?? [] : [];
+    const fungi = here ? fungiOn(item, here.fixed) : [];
     const landing = spills ? landingsOf(item, player, grounds, isDryLand) : null, used = new Map<string, Fallen>();
     const lands = landing && ((id: ItemId, index: number) => { const resting = id === "coconut" ? lyingNuts[index - ripe.length] : undefined, spot: Fallen = resting ? { x: resting.x, y: resting.y, z: resting.z } : landing(id, index); used.set(`${id}${index}`, spot); return spot; });
-    const node = { ...inGame(item, kind), at: { x: item.x, z: item.z, turn: item.turn }, ...(lands && { lands, nuts: [...ripe, ...lyingNuts].map(({ id }) => idInZone(id)) }) }, { action: verb, work: effort } = gatherNodes[kind];
+    const node = { ...inGame(item, kind), at: { x: item.x, z: item.z, turn: item.turn }, ...(lands && { lands, nuts: [...ripe, ...lyingNuts].map(({ id }) => idInZone(id)), fungi: fungi.map(({ id }) => idInZone(id)) }) }, { action: verb, work: effort } = gatherNodes[kind];
     const result = await toil(`${verb}: ${gatherNodes[kind].name}`, effort, () => gather(state, node), item, jobAt(kind));
     if (!result) return;
     busy = action.disabled = true;
@@ -2143,6 +2144,7 @@ function start(): void {
       if (isTree(item.kind)) { scape.at(item, { id: "treefall" }, 60, 1.45); await view.fell(item, player); }
       else { if (["pickaxe", "sledge"].includes(jobAt(kind) ?? "")) scape.at(item, { id: "rock" }); view.remove(item.id); }
       world.walker.remove(item.id);
+      for (const { id } of fungi) { view.remove(id); world.walker.remove(id); }
       under?.diver.remove(item.id);
       shallows?.diver.remove(item.id);
     }

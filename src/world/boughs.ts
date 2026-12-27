@@ -59,3 +59,14 @@ export function sprigsOf(grass: number): { x: number; z: number; turn: number; s
     return { x: Math.cos(angle) * away, z: Math.sin(angle) * away, turn: rng() * Math.PI * 2, size: 0.5 + rng() * 0.6 };
   });
 }
+
+/** Grubość pnia na wysokości piersi w 16 kierunkach, osobno dla kapoka i figowca, w jednostkach modelu. Zero to szczelina między korzeniami. */
+const BARK: readonly (readonly number[])[] = [
+  [0.26, 0.14, 0.13, 0.15, 0.27, 0.17, 0.16, 0.2, 0.25, 0.23, 0.25, 0.23, 0.22, 0.3, 0.22, 0.22],
+  [0, 0, 0.33, 0.33, 0.24, 0.3, 0.49, 0.24, 0.2, 0.2, 0.24, 0.33, 0.36, 0.21, 0.37, 0.3],
+];
+/** Miejsce na korze drzewa w jednym z 16 kierunków, gdzie może wyrosnąć grzyb. Null, gdy jest tam szczelina. */
+export function barkOf(tree: { id: number; x: number; z: number; turn: number; scale: number }, way: number): { x: number; z: number; turn: number } | null {
+  const thick = BARK[tree.id % BARK.length]![way]!, turn = tree.turn + (way * Math.PI) / 8, away = thick * tree.scale + 0.05;
+  return thick ? { x: tree.x + Math.sin(turn) * away, z: tree.z + Math.cos(turn) * away, turn } : null;
+}

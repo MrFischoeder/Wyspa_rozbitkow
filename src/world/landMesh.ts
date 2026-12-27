@@ -237,7 +237,7 @@ export function createLandView(land: Land): LandView {
     if (batch) return batch;
     const model = variants[variant];
     if (!model) return null;
-    batch = { near: roomy(model.near, 1500, !shadowless.has(item.kind), item.kind === "villageFire" ? blazing : item.kind === "glowcap" || item.kind === "vent" ? glowing : undefined), mid: model.mid ? sharedBy(model.mid, 1500) : null, middle: model.middle ?? 0, far: model.far ? sharedBy(model.far, 4000) : null, range: model.range, close: model.close ?? NEAR };
+    batch = { near: roomy(model.near, 1500, !shadowless.has(item.kind), item.kind === "villageFire" ? blazing : item.kind === "glowcap" || item.kind === "mooncapRing" || item.kind === "vent" ? glowing : undefined), mid: model.mid ? sharedBy(model.mid, 1500) : null, middle: model.middle ?? 0, far: model.far ? sharedBy(model.far, 4000) : null, range: model.range, close: model.close ?? NEAR };
     batches.set(key, batch);
     return batch;
   };

@@ -25,7 +25,7 @@ export const topics: readonly { words: string; recipes: readonly RecipeId[] }[] 
   { words: "broń walka polowanie", recipes: ["stickSpear", "bambooSpear", "spear", "bow", "arrow", "crossbow", "bolt", "obsidianClub", "obsidianArrow", "metalSpear", "harpoon", "speargun", "knife", "woodShield"] },
   { words: "strzelanie amunicja pociski", recipes: ["bow", "arrow", "obsidianArrow", "crossbow", "bolt", "speargun"] },
   { words: "ostrze cięcie ostre", recipes: ["blade", "shellBlade", "obsidianBlade", "knife", "obsidianKnife", "metalKnife"] },
-  { words: "leczenie leki lekarstwo rana rany zdrowie krwawienie jad trucizna zatrucie choroba", recipes: ["bandage", "herbBandage", "poultice", "salve", "antidote", "mintTea", "toadDrops", "strongBrew", "nightSalve", "elixir", "medkit"] },
+  { words: "leczenie leki lekarstwo rana rany zdrowie krwawienie jad trucizna zatrucie choroba", recipes: ["bandage", "herbBandage", "poultice", "salve", "antidote", "mintTea", "toadDrops", "strongBrew", "nightSalve", "elixir", "strongAntidote", "moonElixir", "medkit"] },
   { words: "obrona najazd kanibale mur ogrodzenie płot", recipes: ["palisade", "gate", "spikes", "watchtower", "bell"] },
   { words: "pułapka sidła", recipes: ["snare", "pit", "cage", "net"] },
   { words: "plecak torba noszenie", recipes: ["sack", "palmBasket", "bigSack", "backpack", "hidePack", "diveBag", "pocketVest", "pocketJacket"] },

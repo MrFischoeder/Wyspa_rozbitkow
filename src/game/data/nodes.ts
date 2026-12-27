@@ -4,7 +4,7 @@ import type { ItemId } from "./items";
 import type { FoundBox, StoreKind } from "./stores";
 
 /** Rzeczy na mapie, które można zabrać. */
-export type NodeKind = "gourdVine" | "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "copal" | "deadTree" | "giantMushroom" | "obsidianRock" | "fallenObsidian" | "oreVein" | "glowcap" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
+export type NodeKind = "treeFungus" | "mooncapRing" | "gourdVine" | "palm" | "tree" | "mahogany" | "acacia" | "mangrove" | "copal" | "deadTree" | "giantMushroom" | "obsidianRock" | "fallenObsidian" | "oreVein" | "glowcap" | "driftwood" | "stone" | "shell" | "coconut" | "chest" | "fish" | "berryBush" | "leafPlant" | "vine"
   // Tylko we wnętrzach.
   | "sailRoll" | "tar" | "urn" | "altar" | "barrel" | "strongbox" | "crate" | "locker" | "motor" | "batteryBox" | "cableDrum" | "ironKey" | "captainKey" | "nest" | "oilSeep" | "washedCan" | "fuelDrum"
   // Fabuła: strony dziennika i sejf z Sercem Góry.
@@ -101,11 +101,15 @@ export const gatherNodes: Record<NodeKind, GatherNode> = {
   guacoPlant: { name: "Guako", action: "Zerwij", work: 10, effort: "light", gives: ["guaco"], min: 1, max: 2, regrowDays: 5, roams: true },
   redBerryBush: { name: "Czerwone jagody", action: "Zbierz", work: 12, effort: "light", gives: ["redBerries"], min: 2, max: 4, regrowDays: 7, roams: true },
   wolfBerryBush: { name: "Wilcze jagody", action: "Zbierz", work: 12, effort: "light", gives: ["darkBerries"], min: 2, max: 3, regrowDays: 7, roams: true },
-  mintPatch: { name: "Mięta", action: "Zerwij", work: 8, effort: "light", gives: ["mint"], min: 2, max: 4, regrowDays: 5 },
+  mintPatch: { name: "Mięta", action: "Zerwij", work: 8, effort: "light", gives: ["mint"], min: 2, max: 4, regrowDays: 5, roams: true },
   gourdVine: { name: "Tykwy", action: "Zbierz", work: 12, effort: "light", gives: ["gourd"], min: 1, max: 2, regrowDays: 28 },
-  plantainPatch: { name: "Babka", action: "Zerwij", work: 8, effort: "light", gives: ["plantain"], min: 2, max: 4, regrowDays: 5 },
-  boleteRing: { name: "Brązowe grzyby", action: "Zbierz", work: 8, effort: "light", gives: ["bolete"], min: 1, max: 3, regrowDays: 14 },
-  amanitaRing: { name: "Czerwone grzyby", action: "Zbierz", work: 8, effort: "light", gives: ["amanita"], min: 1, max: 2, regrowDays: 7 },
+  plantainPatch: { name: "Babka", action: "Zerwij", work: 8, effort: "light", gives: ["plantain"], min: 2, max: 4, regrowDays: 5, roams: true },
+  boleteRing: { name: "Brązowe grzyby", action: "Zbierz", work: 8, effort: "light", gives: ["bolete"], min: 1, max: 3, regrowDays: 6, roams: true },
+  amanitaRing: { name: "Czerwone grzyby", action: "Zbierz", work: 8, effort: "light", gives: ["amanita"], min: 1, max: 2, regrowDays: 6, roams: true },
+  // Rośnie na pniu, dopóki drzewo stoi. Ścięte drzewo zrzuca go na ziemię i nowy już tam nie wyrośnie.
+  treeFungus: { name: "Lakownica na pniu", action: "Odetnij", work: 12, effort: "light", gives: ["reishi"], min: 1, max: 2, regrowDays: 8 },
+  // Tylko w jaskiniach.
+  mooncapRing: { name: "Księżycowe grzyby", action: "Zbierz", work: 8, effort: "light", gives: ["mooncap"], min: 1, max: 2, regrowDays: 6 },
   firstAidBox: { name: "Skrzynka z lekami", action: "Otwórz", work: 8, effort: "light", gives: ["bandage", "pills", "pills", "antidote", "medkit"], min: 1, max: 2, box: "firstAidBox" },
   sewingBox: { name: "Pudełko z przyborami do szycia", action: "Weź", work: 6, effort: "light", gives: ["sewingKit"], min: 1, max: 2, extra: { id: "thread", min: 2, max: 4 } },
   compassCase: { name: "Kompas z mostka", action: "Weź", work: 6, effort: "light", gives: ["compass"], min: 1, max: 1 },

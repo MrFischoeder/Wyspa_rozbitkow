@@ -6,7 +6,7 @@ import { rollLayout } from "../game/layout";
 import type { ItemId } from "../game/data/items";
 import type { Dropped, GameState, Position } from "../game/state";
 import { createLand, depthInZone, WADE_DEPTH, type Land } from "../world/field";
-import { idInZone, scatterField, worldId, zoneOf, type FieldItem } from "../world/fieldItems";
+import { fungiOn, hostOf, idInZone, scatterField, worldId, zoneOf, type FieldItem } from "../world/fieldItems";
 import { landingsOf } from "../world/felling";
 import { findsOn, keepsOff, hangingOn, type HangingNut } from "../world/finds";
 import type { Point } from "../world/hex";
@@ -31,7 +31,7 @@ export interface Isle {
   /** Krok po lądzie. Na głęboką wodę na razie nie wolno. */
   step(from: Position, way: Point, seconds: number): Position;
   /** Rzecz w takiej postaci, jakiej chcą zasady gry. */
-  node(item: FieldItem & { kind: NodeKind }, from: Point): { id: number; zone: number; kind: NodeKind; at?: Point & { turn: number }; lands?: (id: ItemId, index: number) => Point & { y: number }; nuts?: number[] };
+  node(item: FieldItem & { kind: NodeKind }, from: Point): { id: number; zone: number; kind: NodeKind; at?: Point & { turn: number }; lands?: (id: ItemId, index: number) => Point & { y: number }; nuts?: number[]; fungi?: number[] };
   inReach(item: FieldItem, from: Point, slack?: number): boolean;
   /** Czy budowla zmieści się w tym miejscu. `except` to numer tej, którą się właśnie przenosi. */
   isFree(state: GameState, p: Point, radius: number, except?: number): boolean;
@@ -66,7 +66,10 @@ export function createIsle(seed: number, wide = true): Isle {
     settle(zone, state, items = scatterField(land, zone)) {
       if (settled.has(zone)) return false;
       walker.add(items);
-      for (const id of state.gathered[zone] ?? []) walker.remove(worldId(zone, id));
+      const gone = new Set((state.gathered[zone] ?? []).map((id) => worldId(zone, id)));
+      // Grzyb z pnia, który ścięto, zanim grzyby zaczęły rosnąć na drzewach.
+      if (gone.size) for (const one of items) if (one.kind === "treeFungus" && gone.has(hostOf(one, items)?.id ?? -1)) gone.add(one.id);
+      for (const id of gone) walker.remove(id);
       settled.set(zone, { fixed: items, loose: [], nuts: [] });
       refind(zone, state);
       return true;
@@ -120,7 +123,7 @@ export function createIsle(seed: number, wide = true): Isle {
       const here = settled.get(node.zone), palm = item.kind === "palm";
       const ripe = palm ? here?.nuts.filter((nut) => nut.palm.id === item.id && nut.ripe) ?? [] : [], lying = palm ? here?.loose.filter((o) => o.kind === "coconut" && Math.hypot(o.x - item.x, o.z - item.z) < item.radius + 2.8) ?? [] : [];
       const landing = landingsOf(item, from, around, isDry);
-      return { ...node, nuts: [...ripe, ...lying].map(({ id }) => idInZone(id)), lands: (id, index) => (id === "coconut" ? lying[index - ripe.length] : undefined) ?? landing(id, index) };
+      return { ...node, fungi: here ? fungiOn(item, here.fixed).map(({ id }) => idInZone(id)) : [], nuts: [...ripe, ...lying].map(({ id }) => idInZone(id)), lands: (id, index) => (id === "coconut" ? lying[index - ripe.length] : undefined) ?? landing(id, index) };
     },
     inReach: (item, from, slack = 0) => Math.hypot(item.x - from.x, item.z - from.z) <= item.radius + REACH + slack,
   };

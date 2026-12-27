@@ -72,14 +72,14 @@ describe("walka", () => {
     expect(slainAt(state, 1, kindOf)).toEqual([]);
     expect(state.hunted).toEqual({});
   });
-  it("w przeszukanych podziemiach i wrakach nic nowego się nie pojawia", () => {
-    const skeleton = { id: 0, kind: "skeleton" as const };
-    let { state } = slay(game({ site: 0, light: 9999, offhand: "torch" }), skeleton).result;
+  it("w przeszukanych podziemiach i wrakach nic nowego się nie pojawia, poza jaskiniami", () => {
+    const skeleton = { id: 0, kind: "skeleton" as const }, fort = sites.findIndex(({ kind }) => kind === "fort");
+    let { state } = slay(game({ site: fort, light: 9999, offhand: "torch" }), skeleton).result;
     for (let day = 0; day < 40; day++) state = wait({ ...state, minute: 300, health: 100, hunger: 100, thirst: 100, stamina: 100 }, 120).state;
-    expect(slainAt(state, insideKey(0), () => "skeleton")).toEqual([0]);
+    expect(slainAt(state, insideKey(fort), () => "skeleton")).toEqual([0]);
     const loot: NodeKind[] = [...hulks.flatMap((hulk) => hulk.loot), ...cargo.flatMap((one) => [one.treasure, ...one.loot]), ...sites.flatMap(({ tunnel }) => tunnel?.loot ?? [])];
     for (const kind of loot) expect(gatherNodes[kind].regrowDays, kind).toBeUndefined();
-    sites.forEach((_, site) => { for (const o of furnish(createInterior(7, site))) if (isNode(o)) expect(gatherNodes[o.kind].regrowDays, o.kind).toBeUndefined(); });
+    sites.forEach((_, site) => { for (const o of furnish(createInterior(7, site))) if (isNode(o)) if (o.kind !== "mooncapRing") expect(gatherNodes[o.kind].regrowDays, o.kind).toBeUndefined(); });
   });
   it("miejsce jest puste dopiero, gdy znikną z niego wszystkie łupy", () => {
     const { items: things } = createUnderwater(7, 0), loot = things.filter(isLoot).map(({ id }) => id);

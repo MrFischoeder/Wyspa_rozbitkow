@@ -76,7 +76,8 @@ describe("jaskinie z niższymi poziomami", () => {
       sites[site]!.deeper!.forEach(({ loot }, n) => {
         const here = items.filter((item) => inside.levelAt(item) === n + 1);
         for (const kind of new Set(loot)) expect(here.filter((item) => item.kind === kind).length, `${seed} ${kind}`).toBeGreaterThanOrEqual(loot.filter((one) => one === kind).length);
-        for (const item of here) { expect(item.y).toBeCloseTo(FLOOR - inside.levels[n]!.drop); expect(inside.margin(item)).toBeGreaterThan(0); }
+        // Stalaktyty i skały w ścianach nie leżą na podłodze.
+        for (const item of here) if (item.kind !== "stalactite" && (item.kind !== "caveRock" || item.radius > 0)) { expect(item.y).toBeCloseTo(FLOOR - inside.levels[n]!.drop); expect(inside.margin(item)).toBeGreaterThan(0); }
         expect(beasts.filter((one) => inside.levelAt(one) === n + 1).length).toBeGreaterThanOrEqual(4);
       });
       expect(items.map(({ id }) => id)).toEqual(items.map((_, id) => id));

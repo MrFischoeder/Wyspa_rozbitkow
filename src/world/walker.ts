@@ -5,7 +5,7 @@ import { treeKinds, gatherNodes, type NodeKind } from "../game/data/nodes";
 import { cellCenter, edgeEnds, fromPlan, ROOM, wallsOf } from "../game/plan";
 import type { SiteKind } from "../game/data/sites";
 import { WADE_DEPTH, type Ground } from "./field";
-import { hostOf, type FieldItem } from "./fieldItems";
+import { clings, hostOf, type FieldItem } from "./fieldItems";
 import type { House, HousePlan, Place, Position } from "../game/state";
 import type { Point } from "./hex";
 import { isBeached } from "./beached";
@@ -276,7 +276,7 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
       const walledOff = (o: Point) => ships.some((hold) => { const far = Math.hypot(o.x - from.x, o.z - from.z), steps = Math.floor((far - 0.18) / 0.1); return Array.from({ length: Math.max(0, steps) }, (_, i) => (i * 0.1) / far).some((t) => hold.wall(from.x + (o.x - from.x) * t, stood + 1.2, from.z + (o.z - from.z) * t)); });
       for (const thing of around(from)) {
         // Z pominiętego drzewa dalej da się zerwać lianę.
-        const skipped = isTarget(thing) && can?.(thing.kind) === null, item = skipped && thing.kind === "tree" ? around(from).find((o) => o.kind === "vine" && hostOf(o, around(from)) === thing) : skipped ? undefined : thing;
+        const skipped = isTarget(thing) && can?.(thing.kind) === null, item = skipped && thing.kind === "tree" ? around(from).find((o) => clings(o) && hostOf(o, around(from)) === thing) : skipped ? undefined : thing;
         if (!item || !isTarget(item)) continue;
         const d = Math.hypot(item.x - from.x, item.z - from.z) - item.radius;
         if (ruins.length && Math.abs(item.y - stood) > 1.6) continue;
@@ -285,8 +285,8 @@ export function createWalker(field: Ground, items: readonly FieldItem[]): Walker
         const rank = d + (can && !can(item.kind) ? REACH : 0) + (isAttached(item.kind) ? 0.35 : 0);
         if (rank < bestDistance && !(barred.length && behindBars(from, item)) && !(ships.length && walledOff(item))) { bestDistance = rank; best = item; }
       }
-      // Póki z drzewa zwisa liana, najpierw zbiera się ją.
-      if (best?.kind === "tree") { const tree = best, near = around(from); return near.find((o): o is Target => o.kind === "vine" && hostOf(o, near) === tree) ?? best; }
+      // Póki z drzewa zwisa liana albo rośnie na nim grzyb, najpierw zbiera się je.
+      if (best?.kind === "tree") { const tree = best, near = around(from); return near.find((o): o is Target => clings(o) && hostOf(o, near) === tree) ?? best; }
       return best;
     },
     bushAt(from) {

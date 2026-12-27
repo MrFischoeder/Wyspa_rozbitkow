@@ -292,3 +292,7 @@
 🎿 war-pick iron
 🥍 trench-spade iron
 🏸 barbed-spear iron
+🫘 trunk-mushroom orange
+🌚 mushrooms-cluster water
+🧫 round-potion leaf
+🔮 magic-potion purple

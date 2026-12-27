@@ -5,7 +5,8 @@ import type { NodeKind } from "../game/data/nodes";
 import { biomes, currentLayout, isCoastal, isSplit, yields, OLD_ZONES, zoneAt, zones, type BiomeId } from "../game/data/zones";
 import { siteAt, type SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
-import { VINE_ARM } from "./boughs";
+import { barkOf, VINE_ARM } from "./boughs";
+import type { Mushroom } from "../game/tides";
 import { ENTRANCE, POND, type Land } from "./field";
 import { holds, isBeached } from "./beached";
 import { fromHulk, hulkShapes } from "./hulks";
@@ -24,7 +25,7 @@ export type ItemKind = NodeKind | HazardKind | SiteKind | HulkKind | "station" |
   // Kontener ze sztormu i jego ściany, przez które nie da się przejść.
   | "seaCrate" | "crateWall"
   // Tylko we wnętrzach.
-  | "exit" | "bones" | "stalagmite" | "statue" | "cannon" | "pipes"
+  | "exit" | "bones" | "stalagmite" | "stalactite" | "caveRock" | "statue" | "cannon" | "pipes"
   // Na dnie morza oraz to, co z wraków wystaje nad wodę.
   | "kelp" | "coral" | "seaBoulder" | "reefRock" | "seaFan" | "tubeSponge" | "seaGrass" | "starfish" | "urchin" | "octopus" | "mast" | "funnel" | "buoy";
 export interface FieldItem extends Point {
@@ -446,6 +447,19 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   // Tykwy płożą się po ziemi w dżungli.
   if (field.biome === "jungle") late("gourdVine", GOURDS, 40, 0, 1, (p) => shore(p) > 14 && dry(p) && far(p, field.start, 10));
   if (field.biome === "beach") late("stone", STRAND.pebbles, 6, 0, 1, (p) => shore(p) > 6 && shore(p) < STRAND.wide && dry(p));
+  // Grzyby lubią wilgoć: przybywa ich przy rozlewiskach i w głębi dżungli, a na pniach rosną lakownice.
+  const { rings, trunks } = FUNGI[field.biome] ?? { rings: [], trunks: 0 };
+  for (const [kind, count] of rings) late(kind, count, 14, 0, 0.8, (p) => dry(p) && isDamp(field, field.biome, p));
+  if (trunks) {
+    const hosts = items.filter((o) => o.kind === "tree" && insideHex(o, 6) && o.y > 0.3 && shore(o) > 30);
+    for (let tries = 0, grown = 0; tries < 3000 && grown < trunks && hosts.length; tries++) {
+      const tree = hosts[Math.floor(sea() * hosts.length)]!, p = barkOf(tree, Math.floor(sea() * 16));
+      if (!p || near(p, 30).some((o) => o.kind === "treeFungus") || near(p, 3).some((o) => o !== tree && o.radius > 0)) continue;
+      add("treeFungus", p, 1, 0, tree.y);
+      items.at(-1)!.turn = p.turn;
+      grown++;
+    }
+  }
   for (const o of cleared) { o.kind = "hull"; o.radius = 0; }
   // Ładunek statków leży w ich wnętrzu. Przenosi się dopiero na końcu, więc numery i miejsca reszty się nie zmieniają.
   for (const { kind, at } of wrecked) if (isBeached(kind)) {
@@ -512,6 +526,19 @@ const SALVAGE: Record<HulkKind, readonly [number, number]> = { plane: [5, 3], sh
 /** Kadłub statku ze startu: odległość od środka w stronę dziobu i promień. */
 const WRECK_HULL: readonly (readonly [number, number])[] = [[-5, 1.4], [-2.8, 2.1], [0, 2.3], [2.8, 2.1], [5, 1.4]];
 
+/** Ile dodatkowych grzybów rośnie w wilgotnych miejscach, w tym na pniach drzew. */
+const FUNGI: Partial<Record<BiomeId, { rings: readonly (readonly [Mushroom, number])[]; trunks: number }>> = {
+  jungle: { rings: [["boleteRing", 7]], trunks: 6 },
+  swamp: { rings: [["amanitaRing", 8], ["boleteRing", 8]], trunks: 3 },
+};
+/** Czy grzyby lubią to miejsce: brzeg rozlewiska na bagnach, a w dżungli jej głąb. */
+export const isDamp = (land: Pick<Land, "heightAt" | "shoreAt">, biome: BiomeId, { x, z }: Point): boolean =>
+  biome === "swamp" ? land.shoreAt(x, z) > 30 && [[3, 0], [-3, 0], [0, 3], [0, -3]].some(([i, j]) => land.heightAt(x + i!, z + j!) < -0.05) : land.shoreAt(x, z) > (biomes[biome].lush ? 60 : 24);
+/** Czy ta rzecz trzyma się drzewa: liana zwisa z konara, a grzyb rośnie na pniu. */
+export const clings = ({ kind }: { kind: ItemKind }) => kind === "vine" || kind === "treeFungus";
+/** Grzyby na pniu tego drzewa. */
+export const fungiOn = (tree: FieldItem, among: readonly FieldItem[]): FieldItem[] => (tree.kind === "tree" ? among.filter((o) => o.kind === "treeFungus" && Math.hypot(o.x - tree.x, o.z - tree.z) < 3 && hostOf(o, among) === tree) : []);
+
 /** Drzewo, z którego zwisa liana. */
 export function hostOf(vine: Point, among: readonly FieldItem[]): FieldItem | null {
   let best: FieldItem | null = null, distance = 5;
@@ -527,7 +554,7 @@ const kinds: readonly ItemKind[] = [
   "coconut", "fish", "leafPlant", "berryBush", "vine", "snake", "urn", "barrel", "crate",
   "plane", "ship", "freighter", "container", "hull", "suitcase", "shipBox", "batteryBox", "sailRoll", "motor", "stickPile", "fallenFrond", "fiberPlant", "bambooClump", "reedBed", "fallenLog", "resinStump", "clayPit", "boulder", "bananaPlant", "mangoTree", "pineapplePlant", "wildPotato", "wildCorn", "toolbox", "scrapPile", "plating", "fuelCan", "wreckEngine", "wiring", "console", "wreckPanel", "wreckRadio", "mastPart", "oilSeep", "washedCan", "fuelDrum", "tiki", "moai", "helenaCase", "fieldNotes", "station", "seismograph", "stationLog", "village", "villageFire", "treeSnake", "fallenObsidian", "agavePlant", "aloePlant", "guacoPlant", "firstAidBox", "compassCase", "mapCase", "oldSack", "vestCase", "armourStand", "washedPlank", "rubberTree",
   "redBerryBush", "wolfBerryBush", "mintPatch", "plantainPatch", "boleteRing", "amanitaRing", "bulrush", "lilyPads", "sewingBox",
-  "tornPlate", "hangingWire", "cratePlate", "crateDoor", "seaCrate", "crateWall", "wreckCompressor", "gourdVine",
+  "tornPlate", "hangingWire", "cratePlate", "crateDoor", "seaCrate", "crateWall", "wreckCompressor", "gourdVine", "treeFungus", "mooncapRing",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
 const SIZE = 9;

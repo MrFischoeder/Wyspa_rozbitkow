@@ -15,6 +15,7 @@ import { buildings as buildingTypes, recipes, type RecipeId } from "./data/recip
 import { isBed, isPack, stores as storeTypes, type StoreKind } from "./data/stores";
 import { pageIds, type PageId } from "./data/story";
 import { insideKey, sites } from "./data/sites";
+import { CAVE_BACK, NEVER } from "./fight";
 import { weathers } from "./data/weather";
 import { isDiveSpot, wreckKey, wrecks } from "./data/wrecks";
 import { everyZone, OLD_ZONES, zoneCenter, zones } from "./data/zones";
@@ -40,7 +41,7 @@ import { newGame, type GameState, type HousePlan, type InventorySlot, type Raft,
 import { FINDS, isBush, isRoamer, ROCKS, SPROUTS } from "./tides";
 
 /** Podnieś po każdej zmianie kształtu GameState. */
-export const SAVE_VERSION = 73;
+export const SAVE_VERSION = 74;
 export const SAVE_KEY = "wyspa-rozbitkow.save";
 
 /** Tyle z localStorage potrzebuje zapis. Dzięki temu logika nie zna przeglądarki. */
@@ -69,7 +70,7 @@ export function loadGame(store: SaveStore, key = SAVE_KEY): GameState | null {
     const { version } = data;
     const { state: raw } = data;
     // Stary zapis przechodzi po kolei przez wszystkie późniejsze zmiany.
-    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands], [65, withMoreZones], [65, withOneFiber], [65, withoutScraperParts], [66, withTankAir], [67, withOneSea], /* Doszła lista kontenerów na plażach. Dawny zapis jej nie ma i jest dobry bez zmian. */ [68, (old) => old], [70, withClothes], [71, withOneWater], [72, withPots], [73, withMakes]];
+    const changes: readonly [number, (old: unknown) => unknown][] = [[8, upgrade], [9, withDiving], [10, withEnergy], [11, withHouses], [12, withOneMap], [13, withRafts], [14, withStores], [15, withHand], [16, withRuins], [17, withBites], [18, withTunnels], [19, withBatteries], [20, withNewCrafting], [25, withFuel], [27, withHunting], [28, withMilestones], [29, withFreshLand], [30, withIslandOfFire], [31, withStamina], [32, withRadioStation], [33, withDropped], [34, withTowing], [35, withCooking], [36, withTowers], [37, withLowBunkers], [39, withJournal], [40, withEruptions], [42, withTechnology], [43, withNewIslands], [44, withHearths], [46, withTribe], [47, withFreed], [48, withCrew], [49, (old) => old], [50, withStorms], [51, withGrid], [52, withHands], [53, withSprouts], [54, withShotWear], [55, withRocks], [60, withSpits], [56, (old) => old], [57, (old) => old], [62, withOneLeaf], [63, withTwoHands], [65, withMoreZones], [65, withOneFiber], [65, withoutScraperParts], [66, withTankAir], [67, withOneSea], /* Doszła lista kontenerów na plażach. Dawny zapis jej nie ma i jest dobry bez zmian. */ [68, (old) => old], [70, withClothes], [71, withOneWater], [72, withPots], [73, withMakes], [74, withCaveLife]];
     const state = typeof version === "number" && version >= 5 && version <= SAVE_VERSION ? changes.reduce((old, [since, change]) => (version < since ? change(old) : old), raw) : null;
     return isPlayableState(state) ? state : null;
   } catch {
@@ -103,6 +104,12 @@ const withDiving = (old: unknown) => (isRecord(old) ? { ...old, dive: null, air:
 /** Rzeczy na heksach dostały nowe miejsca i numery, więc zebrane i ścięte wracają. Wnętrza i dno morza zostają, jak były. */
 /** Dawne ognisko miało od razu kamienie i kij do pieczenia. */
 /** Garnek można teraz zdjąć z ognia, więc trójnogi i kuchnie z dawnych zapisów dostają ten, z którym powstały. */
+/** Od wersji 74 w jaskiniach z czasem pojawiają się nowe potwory, także w miejsce tych, które gracz pokonał wcześniej. */
+const withCaveLife = (old: unknown) => {
+  if (!isRecord(old) || !isRecord(old.hunted) || typeof old.day !== "number") return old;
+  const back = old.day + CAVE_BACK[0], caves = new Set(sites.flatMap(({ kind }, site) => (kind === "cave" ? [String(insideKey(site))] : [])));
+  return { ...old, hunted: Object.fromEntries(Object.entries(old.hunted).map(([key, list]) => [key, caves.has(key) && Array.isArray(list) ? list.map((one, i) => (isRecord(one) && one.day === NEVER ? { ...one, day: back + (i % 5) } : one)) : list])) };
+};
 /** Od wersji 73 narzędzie pamięta, z czego jest, a każde lepsze leży osobno. */
 const withMakes = (old: unknown) => {
   if (!isRecord(old)) return old;

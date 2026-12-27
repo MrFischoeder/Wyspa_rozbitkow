@@ -86,6 +86,13 @@ export const createBones = (): BufferGeometry => merge([
 export const createStalagmite = (): BufferGeometry => merge([
   part(roughen(new ConeGeometry(0.34, 1.7, 6, 2), 0.1, 3), c.rock, { at: [0, 0.8, 0] }), part(roughen(new ConeGeometry(0.22, 0.9, 5, 1), 0.1, 4), c.rockDark, { at: [0.32, 0.42, 0.12] }), part(roughen(new ConeGeometry(0.17, 0.6, 5, 1), 0.1, 5), c.rock, { at: [-0.24, 0.28, 0.26] }),
 ]);
+/** Stalaktyty: wiszą w dół od punktu zaczepienia w sklepieniu. */
+export const createStalactite = (): BufferGeometry => merge(([[0, 0, 0.3, 1.5, 6], [0.34, 0.12, 0.2, 0.9, 5], [-0.26, 0.24, 0.16, 0.65, 5], [0.05, -0.34, 0.14, 0.45, 5]] as const).map(([x, z, wide, long, edges], i) =>
+  part(roughen(new ConeGeometry(wide, long, edges, 2), 0.06, 20 + i), i % 2 ? c.rockDark : c.rock, { at: [x, 0.1 - long / 2, z], rotate: [Math.PI, i, 0] })));
+/** Głaz z mniejszymi kamieniami u podnóża. */
+export const createCaveRock = (look: number): BufferGeometry => merge(look
+  ? [boulder(0.85, c.rock, [0, 0.42, 0], 31), boulder(0.42, c.rockDark, [0.72, 0.2, 0.35], 32), boulder(0.3, c.rock, [-0.5, 0.15, 0.7], 33)]
+  : [part(roughen(new IcosahedronGeometry(0.8, 1), 0.16, 34), c.rockDark, { at: [0, 0.62, 0], scale: [1, 1.35, 0.9] }), boulder(0.5, c.rock, [-0.62, 0.25, 0.3], 35)]);
 export const createStatue = (): BufferGeometry => merge([
   box(0.85, 0.35, 0.85, c.templeDark, [0, 0.18, 0]), box(0.62, 0.9, 0.55, c.temple, [0, 0.8, 0]), box(0.74, 0.62, 0.65, c.templeDark, [0, 1.56, 0]), box(0.95, 0.14, 0.75, c.moss, [0, 1.94, 0]),
   box(0.15, 0.12, 0.06, c.gold, [-0.18, 1.64, 0.34]), box(0.15, 0.12, 0.06, c.gold, [0.18, 1.64, 0.34]), box(0.42, 0.12, 0.06, c.darkness, [0, 1.4, 0.34]),

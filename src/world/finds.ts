@@ -3,10 +3,10 @@ import { biomes, yields, zones } from "../game/data/zones";
 import { fromCrater } from "../game/eruption";
 import { createRng } from "../game/rng";
 import type { GameState } from "../game/state";
-import { FINDS, FRONDS, frondTurn, NUTS, NUT_SLOTS, nutShare, nutState, nutTurn, ROCKS, type Roamer, bushSize, isBush } from "../game/tides";
+import { FINDS, FRONDS, frondTurn, NUTS, NUT_SLOTS, nutShare, nutState, nutTurn, ROCKS, type Roamer, bushSize, isBush, isMushroom } from "../game/tides";
 import { VINE_ARM } from "./boughs";
 import type { Land } from "./field";
-import { worldId, type FieldItem, type ItemKind } from "./fieldItems";
+import { isDamp, worldId, type FieldItem, type ItemKind } from "./fieldItems";
 import { builtPlaces, CRATE, CRATE_IDS, cratesAshore } from "../game/crates";
 import { crateParts, crateSpots, crateWalls, fromCrate, SEA_CRATE } from "./crates";
 import { CORNER, nearestSide, type Point } from "./hex";
@@ -132,6 +132,7 @@ export function findsOn(land: Land, zone: number, items: readonly FieldItem[], n
     for (let attempt = 0; attempt < 400; attempt++) {
       const p = { x: center.x + (rng() * 2 - 1) * CORNER, z: center.z + (rng() * 2 - 1) * CORNER };
       if (land.shoreAt(p.x, p.z) <= 24 || !open(p, 1.6)) continue;
+      if (isMushroom(kind) && attempt < 300 && !isDamp(land, zones[zone]!.biome, p)) continue;
       if (isBush(kind)) return void lay(id, kind, p, (1.2 + rng() * (kind === "bush" ? 1 : 0.4)) * bushSize(full - day), rng);
       lay(id, kind, p, 1 + rng() * 0.3, rng, undefined, kind === "bambooClump" ? 0.55 : kind === "agavePlant" ? 0.3 : 0.15);
       return;

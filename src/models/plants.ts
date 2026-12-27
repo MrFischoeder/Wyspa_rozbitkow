@@ -447,3 +447,27 @@ export function createMushrooms({ seed, toad = false }: { seed: number; toad?: b
     ];
   }).flat());
 }
+
+/** Lakownica: trzy lśniące półki wyrastające z pnia. Przód modelu to +z, a pień stoi za nim. */
+export function createTreeFungus({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed), shelves = [[0, 1.15, 0.36], [0.12, 1.5, 0.29], [-0.13, 1.8, 0.22]] as const;
+  return merge(shelves.flatMap(([x, y, size]) => {
+    const tilt = (rng() - 0.5) * 0.2;
+    return [
+      part(new CylinderGeometry(size, size * 0.72, size * 0.3, 9), palette.reishi, { at: [x, y, 0], rotate: [0.12, 0, tilt] }),
+      part(new CylinderGeometry(size * 1.09, size * 1.02, size * 0.13, 9), palette.boleteStem, { at: [x, y - size * 0.05, 0.01], rotate: [0.12, 0, tilt] }),
+      part(new CylinderGeometry(size * 0.55, size * 0.7, size * 0.1, 9), palette.reishiDark, { at: [x, y + size * 0.17, -0.01], rotate: [0.12, 0, tilt] }),
+    ];
+  }));
+}
+/** Księżycowe grzyby: smukłe, blade nóżki i jasne kapelusze, które świecą w jaskini. */
+export function createMooncaps({ seed }: { seed: number }): BufferGeometry {
+  const rng = createRng(seed);
+  return merge(Array.from({ length: 7 }, (_, i) => {
+    const turn = i * 2.4, out = i ? 0.12 + rng() * 0.24 : 0, size = i ? 0.55 + rng() * 0.4 : 1.1, tall = 0.34 * size, x = Math.sin(turn) * out, z = Math.cos(turn) * out;
+    return [
+      part(new CylinderGeometry(0.022 * size, 0.04 * size, tall, 5, 1, true), palette.mooncapStem, { at: [x, tall / 2, z] }),
+      part(new SphereGeometry(0.14 * size, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2), i % 3 ? palette.mooncap : palette.glowDot, { at: [x, tall - 0.02, z], scale: [1, 0.95, 1] }),
+    ];
+  }).flat());
+}

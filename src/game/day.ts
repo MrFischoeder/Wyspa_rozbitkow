@@ -4,6 +4,7 @@ import { ageHides, dryHides, rotCarcasses } from "./rot";
 import { CELLAR, CLOCK, COLLECTOR, GRANARY, SEA } from "./data/balance";
 import { animals, nightAnimals, PROTECTION, type AnimalId } from "./data/animals";
 import { items, type ItemId } from "./data/items";
+import { insideKey } from "./data/sites";
 import { weathers } from "./data/weather";
 import { zoneAt } from "./data/zones";
 import { isStuck } from "./cooking";
@@ -171,6 +172,8 @@ function dawn(turn: TurnResult): void {
   regrow(turn);
   fillIsle(turn);
   for (const [key, list] of Object.entries(next.hunted)) {
+    // Nic nie wyrasta obok gracza, który siedzi w jaskini: nowe potwory czekają, aż wyjdzie.
+    if (next.site !== null && Number(key) === insideKey(next.site)) continue;
     const left = list.filter(({ day }) => day > next.day);
     if (left.length) next.hunted[Number(key)] = left;
     else delete next.hunted[Number(key)];
