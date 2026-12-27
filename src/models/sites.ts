@@ -2,21 +2,32 @@ import { lidded } from "./lid";
 import { BoxGeometry, type BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, TorusGeometry } from "three";
 import { palette as c } from "../world/palette";
 import { merge, part, roughen } from "./mesh";
+import { meshy } from "./meshy";
 
 // Wejścia na heksach. Drzwi są zawsze od strony +z, około 4,4 m od środka.
 
 const box = (w: number, h: number, d: number, color: number, at: [number, number, number], rotate: [number, number, number] = [0, 0, 0]) => part(new BoxGeometry(w, h, d), color, { at, rotate });
 const boulder = (size: number, color: number, at: [number, number, number], seed: number) => part(roughen(new IcosahedronGeometry(size, 1), 0.14, seed), color, { at });
 
-/** Skalny kopiec z ciemnym otworem. */
+/** Skała z Meshy: szerokość, wysokość i głębokość w metrach. */
+const crag = (id: "rockB" | "rockRound", at: [number, number, number], scale: [number, number, number], turn = 0, lean = 0) => meshy(id, { at, scale, rotate: [0, turn, lean] });
+
+/** Skalne wzgórze z grotą, w której głębi czernieje otwór. Bryły, które zatrzymują, są w `mound` w `ruins.ts`. */
 export function createCaveMouth(): BufferGeometry {
+  const both = [-1, 1] as const;
   return merge([
-    boulder(3.7, c.rock, [0, 0.7, -0.9], 1), boulder(2.3, c.rockDark, [-2.7, 0.8, 1], 2), boulder(2.4, c.rock, [2.7, 0.7, 0.8], 3),
-    boulder(1.35, c.rockDark, [-2.1, 0.8, 3.2], 4), boulder(1.25, c.rock, [2.1, 0.7, 3.3], 5), boulder(1.7, c.rock, [0, 3.7, 2.1], 6),
-    boulder(1, c.rockDark, [-1.5, 2.9, 3], 7), boulder(0.95, c.rock, [1.5, 2.8, 3.1], 8),
+    // Wzgórze: trzon, ramiona i szczyt.
+    crag("rockRound", [0, -0.8, -2.6], [13.5, 11.5, 11], 0.4), crag("rockRound", [-4.6, -0.8, -1.6], [8, 9, 9], 2.1), crag("rockRound", [4.8, -0.8, -2], [8, 8, 9.5], 4),
+    crag("rockRound", [-2.2, 4.4, -2.4], [7, 5.6, 6], 0.7), crag("rockRound", [3, 3.6, -3.4], [6.5, 4.6, 5.5], 3.2),
+    // Skrzydła, które wychodzą przed otwór i robią przed nim zatokę.
+    ...both.flatMap((side) => [crag("rockRound", [side * 4.6, -0.6, 3.3], [4.6, 6.4, 5.4], side), crag("rockRound", [side * 5.2, -0.3, 5.4], [3.4, 2.6, 2.8], side * 1.8), crag("rockB", [side * 7, -0.3, 2.8], [3.2, 2.4, 3], side * 0.6)]),
+    // Okap nad wejściem.
+    crag("rockRound", [0.2, 3.7, 3.4], [7.4, 4.4, 5.4], 1.2), crag("rockRound", [-2.6, 3.3, 4.2], [3.6, 2.6, 2.8], 0.5), crag("rockRound", [2.7, 3.2, 4.3], [3.4, 2.4, 2.6], 2.4),
+    // Słupy groty, a między nimi u góry skała, która zamyka otwór.
+    ...both.map((side) => crag("rockRound", [side * 2.95, -0.4, 3.7], [2.7, 4.8, 2.6], 2 + side)), boulder(1.3, c.rockDark, [0, 4.1, 3.5], 9),
     // Otwór to czarna bryła wystająca ze skały.
-    part(new CylinderGeometry(1.45, 1.6, 3, 7), c.darkness, { at: [0, 1.1, 2.55], scale: [1, 1, 0.6] }),
-    part(new ConeGeometry(0.16, 0.7, 4), c.rock, { at: [-0.5, 2.6, 3.5], rotate: [Math.PI, 0, 0] }), part(new ConeGeometry(0.13, 0.5, 4), c.rock, { at: [0.4, 2.65, 3.5], rotate: [Math.PI, 0, 0] }),
+    part(new CylinderGeometry(1.45, 1.6, 3.6, 7), c.darkness, { at: [0, 1.4, 2.95], scale: [1, 1, 0.6] }),
+    ...([[-1, 3.7, 5, 0.9], [-0.35, 3.6, 5.2, 0.6], [0.8, 3.7, 5, 1.1], [1.5, 3.6, 4.7, 0.6]] as const).map(([x, y, z, long]) => part(new ConeGeometry(0.2, long, 4), c.rock, { at: [x, y - long / 2 + 0.2, z], rotate: [Math.PI, 0, 0] })),
   ]);
 }
 

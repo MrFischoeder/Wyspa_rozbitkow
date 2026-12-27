@@ -133,9 +133,10 @@ function bunker(): Shape {
   return { slabs, bounds: { x: 9, z: 4, w: 62, d: 54 }, door: 0, loot: [["barrel", 15.5, -2], ["crate", 3, 1], ["crate", 10, 7]], props };
 }
 
-/** Skały wokół wejścia do jaskini. Model jest okrągły, a to są tylko bryły, które zatrzymują. */
+/** Skały wokół wejścia do jaskini: wzgórze i dwa skrzydła, między którymi wchodzi się do groty. Model (`createCaveMouth`) jest okrągły, a to są tylko bryły, które zatrzymują. */
 function mound(): Shape {
-  return { slabs: [span(-4, 4, -3.4, DOOR, 4.2, { stuff: "rubble" })], bounds: { x: 0, z: 0.5, w: 8, d: 7.8 }, door: 0, loot: [], props: [] };
+  const rock = { stuff: "rubble" as const };
+  return { slabs: [span(-5.2, 5.2, -7.5, DOOR, 7, rock), span(-7.6, -5.2, -5, 3, 5, rock), span(5.2, 7.6, -5, 3, 5, rock), span(-6.6, -2.7, 3, 6.2, 4, rock), span(2.7, 6.6, 3, 6.2, 4, rock)], bounds: { x: 0, z: 0, w: 15.2, d: 15 }, door: 0, loot: [], props: [] };
 }
 
 /** Stacja badawcza: betonowy pawilon pod wulkanem. Nad tyłem lewej sali został dach, a prawą zasypał popiół, po którym też da się wejść. */

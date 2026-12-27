@@ -8,6 +8,8 @@ import { createWalker } from "../src/world/walker";
 
 const cases = [7, 42].flatMap((seed) => { const land = createLand(seed); return sites.slice(0, OLD_SITES).map(({ kind }, site) => ({ land, site, kind, name: `seed ${seed}, ${kind} ${site}` })); });
 
+const caves = cases.filter((o) => o.kind === "cave");
+
 describe.each(cases)("$name", ({ land, site, kind }) => {
   const door = doorwaysOf(land).find((o) => o.site === site)!, interior = interiorBelow(land, site), items = furnish(interior);
   const above = createWalker(land, []), below = createWalker(interior, items);
@@ -66,4 +68,18 @@ describe.each(cases)("$name", ({ land, site, kind }) => {
     expect(interior.margin(moveBelow(interior, { x: 9999, z: 0 }))).toBeGreaterThan(0.3);
     expect(moveBelow(interior, { ...start, y: 1.5 }).y).toBeCloseTo(interior.heightAt(moved.x, moved.z) + 0.5);
   });
+});
+
+it.each(caves)("$name: skały wokół wejścia stoją na równym gruncie, zatrzymują z boku, a środkiem prowadzi droga do groty", ({ land, site }) => {
+  const rocks = land.mounds.find((o) => o.site === site)!, walker = createWalker(land, []);
+  for (const [x, z] of [[-7.6, 0], [7.6, 0], [0, -7.5], [-6.6, 6], [6.6, 6]] as const) { const p = rocks.toWorld(x, z); expect(Math.abs(land.heightAt(p.x, p.z) - rocks.y)).toBeLessThan(0.5); }
+  const walk = (x: number, way: number) => {
+    let p = rocks.toWorld(x, 14);
+    const to = rocks.toWorld(x, 13), from = rocks.toWorld(x, 14);
+    for (let n = 0; n < 200; n++) p = walker.step(p, { x: to.x - from.x, z: to.z - from.z }, way);
+    return Math.hypot(p.x - rocks.x, p.z - rocks.z);
+  };
+  // Kto idzie prosto na skrzydło, staje przed skałą.
+  expect(walk(5, 0.05)).toBeGreaterThan(7.5);
+  expect(walk(0, 0.05)).toBeLessThan(4);
 });
