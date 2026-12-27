@@ -42,7 +42,7 @@ import { SIZE } from "./game/data/sizes";
 import { createBedside } from "./ui/bed";
 import { choreWork, digOffer, doChore, gardenOffer, rackOffer, rainOffer, trapOffer, wellOffer, type Chore, type Offer } from "./game/chores";
 import { loadGame, saveGame, startNewGame, type SaveStore } from "./game/save";
-import { boatNearby, buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, missingRaftPieces, nextRaftPieces, packFood, placeRaft, repairBoat, sail, sailHome } from "./game/sailing";
+import { boatNearby, buildRaft, changeRaft, dismantleRaft, embark, hitRock, land, nextRaftPieces, packFood, placeRaft, repairBoat, sail, sailHome } from "./game/sailing";
 import { boatName, canoePlan, isCanoe, cellUnderDeck, DECK, deckCenter, deckSpots, hasEngine, helmCell, builtPlan, builtTraits, finished, movedPlace, raftCost, raftParts, raftTemplates, seaworthy, type RaftTemplate } from "./game/raftPlan";
 import { joinPile, splitPile, moveBetween, dismantleStore, putAway, putMaterials, pourHeld, fillHeld, barrelWork, heldVessel, sip, takeOut } from "./game/storage";
 import { buildHouse, changePlan, demolishHouse, houseNearby, placeHouse, refit } from "./game/house";
@@ -125,7 +125,8 @@ import type { Listed } from "./game/data/workshop";
 import { milestoneIds } from "./game/data/milestones";
 import { freeSpot, roomOfThing, thingsAt } from "./world/showcase";
 import { houseSheets } from "./ui/houseSheet";
-import { houseLack, houseOffer, ladderOffer, siteProblems, wants, type SpotProblem } from "./ui/homes";
+import { houseLack, houseOffer, ladderOffer, siteProblems, type SpotProblem } from "./ui/homes";
+import { raftLack } from "./ui/rafts";
 import { createPlanner } from "./ui/planner";
 import { raftSheets } from "./ui/raftSheet";
 import { clearRuins } from "./world/relocate";
@@ -2805,12 +2806,7 @@ function start(): void {
   const lacking = (): string | null => {
     const bed = state.buildings.find((o) => o.id === "bed" && distanceTo(o) < SIZE.bed + OPENING);
     if (bed) return bed.crop ? `🌱 ${crops[bed.crop.kind].name}: ${isRipe(bed.crop) ? "można zbierać" : `${bed.crop.watered ? "podlane" : "sucho"}${tells(state) ? `, zbiory za ${daysLeft(bed.crop)} dni` : ""}`}.` : plantable(state).length ? null : "🌱 Pusta grządka. Poszukaj dzikich batatów, kukurydzy albo ananasów.";
-    const near = boatNearby(state);
-    if (near && houseNearby(state) < 0) {
-      const rest = missingRaftPieces(near.boat);
-      return rest.length === 0 || nextRaftPieces(state, near.boat).length ? null : `🛶 ${boatName(near.boat)} ${near.boat.built.length}/${near.boat.built.length + rest.length}. ${wants(raftCost(rest).needs)}${[...new Set(rest.map(({ kind }) => raftParts[kind].tool))].flatMap((tool) => (tool && countOwned(state, tool) === 0 ? ` Brakuje: ${items[tool].icon} ${items[tool].name.toLowerCase()}.` : [])).join("")}`;
-    }
-    return houseLack(state);
+    return raftLack(state) ?? houseLack(state);
   };
   const directionTo = (o: Point) => directions[(Math.round(Math.atan2(o.z - player.z, o.x - player.x) / (Math.PI / 4)) + 8) % 8]!;
   /** Czy pod graczem jest dość wody, żeby się zanurzyć. Tuż przy plaży się tylko pływa. */

@@ -29,7 +29,7 @@ import { biomes, isMurky, zoneAt, zones } from "../game/data/zones";
 import { fireSource, isCold, kindlingOf } from "../game/fire";
 import { burnsFor, fuelIn } from "../game/hearth";
 import { laidNear, readyShooter, throwerOf } from "../game/shooting";
-import type { Building, GameState, House, HousePlan, Place, Position, Store } from "../game/state";
+import type { Building, GameState, House, HousePlan, Raft, RaftPlan, Place, Position, Store } from "../game/state";
 import { buildings, recipes, type BuildingId } from "../game/data/recipes";
 import { canBreak, canFoldNow } from "../game/moving";
 import { countItem, isNight, takesWood } from "../game/turn";
@@ -58,7 +58,17 @@ import { make } from "../ui/grid";
 import { portraits } from "../ui/portraits";
 import { bogNear, depthInZone } from "../world/field";
 import { createFieldView } from "../world/fieldView";
-import { createOcean, DIVE_RANGE } from "../world/ocean";
+import { createOcean, DIVE_RANGE, DOCK, nearestShore, seaward, type Voyage } from "../world/ocean";
+import { mooring, offEdge, ontoPier, PIER, pierSpot, piersOf, pierUnder } from "../world/pier";
+import { shoreProblem } from "../world/shore";
+import { builtTraits, canoePlan, finished, hasEngine, isCanoe, movedPlace, seaworthy } from "../game/raftPlan";
+import { boatNearby } from "../game/sailing";
+import { craft } from "../game/actions";
+import { planCraft } from "../game/crafting";
+import { SEA } from "../game/data/balance";
+import { raftSheets } from "../ui/raftSheet";
+import { raftLack, raftOffer } from "../ui/rafts";
+import { BOARDING, cruise, follow, fromHull, seatOf, type ShipRow } from "./ships";
 import { outlineIsland } from "../world/outline";
 import { siteAt } from "../game/data/sites";
 import { isHulk } from "../game/data/hulks";
@@ -349,7 +359,7 @@ function play(first: ToPhone & { t: "room" }): void {
   interface Faced { key: string; kind: StoreKind; name: string; place: Place; index: number; item: FieldItem | null }
   const lids = createLids(), boxMenu = element("box-menu"), boxRef = (index: number): BoxRef => { const { kind, x, z } = state.stores[index]!; return { index, kind, x, z }; };
   /** Budowlę najpierw ustawia się cieniem, a resztę serwer robi od razu. */
-  const request = (wish: Wish) => { if (wish.t === "craft" && recipes[wish.recipe].result.kind !== "item" && !recipes[wish.recipe].upgrades) startPlacing(recipes[wish.recipe].result.id as BuildingId | StoreKind, wish); else ask(wish); };
+  const request = (wish: Wish) => { if (wish.t === "craft" && recipes[wish.recipe].result.kind !== "item" && !recipes[wish.recipe].upgrades && wish.recipe !== "pier") startPlacing(recipes[wish.recipe].result.id as BuildingId | StoreKind, wish); else ask(wish); };
   const bag = createBag(element, request, () => { const way = inFront(); return Math.atan2(way.x, way.z); }, isleTab, {
     get outlines() { return [outlineIsland(land, zoneAt(state.zone).island)]; },
     whereabouts: () => ({ x: player.x, z: player.z, heading: view.yaw() + Math.PI }),
@@ -374,6 +384,24 @@ function play(first: ToPhone & { t: "room" }): void {
   }, {
     held: () => arms, setDown: () => errand?.(), gone: () => hud.say("👋 Tej skrzyni już tu nie ma. Druga osoba ją zabrała."),
     peek(index) { const store = state.stores[index]; if (!store) return; if (lids.open(store, performance.now())) showCamp(); const key = `${store.x}|${store.z}`; if (key !== peeked) { peeked = key; ask({ t: "box", box: boxRef(index), do: "peek" }); } },
+  }, {
+    canoe() { bag.close(); if (!job && !arms) placeRaft(canoePlan); },
+    plan(index) { bag.close(); redrawn = index === null ? null : state.boats[index] ?? null; if (!job && !arms) planner.open(raftSheet(redrawn)); },
+    repair: () => atBoat("mend"), dismantle: () => atBoat("raze"),
+  });
+  /** Łódź poznaje się po miejscu, tak jak dom. */
+  const atBoat = (what: "build" | "mend" | "raze") => { const near = boatNearby({ ...state, position: player }); bag.close(); if (near) ask({ t: "raft", do: what, x: near.boat.x, z: near.boat.z }); };
+  let redrawn: Raft | null = null;
+  const placeRaft = (plan: RaftPlan) => startPlacing("drafting", null, undefined, undefined, plan);
+  const raftSheet = raftSheets({
+    confirm(plan, raft) {
+      if (!raft) return placeRaft(plan);
+      const index = state.boats.findIndex(({ x, z }) => x === raft.x && z === raft.z), grows = plan.deck.some((cell) => !raft.plan.deck.includes(cell)), place = { ...movedPlace(raft.plan, plan, raft), turn: raft.turn }, problem = grows ? shoreProblem(land, plan, place, walker.obstacles(place, { raft: index })) : null;
+      if (problem === "tree" || problem === "rock" || problem === "building" || problem === "edge") return hud.say(`Nie da się tak rozbudować. ${siteProblems[problem]}`);
+      ask({ t: "raft", do: "plan", plan, x: raft.x, z: raft.z });
+    },
+    dismantle: () => atBoat("raze"),
+    crowbar: () => { const near = boatNearby({ ...state, position: player }); return holdsCrowbar(state) && near !== null && near.boat.x === redrawn?.x && near.boat.z === redrawn.z; },
   });
   let peeked = "";
   const ask = (wish: Wish) => send(wish);
@@ -396,10 +424,10 @@ function play(first: ToPhone & { t: "room" }): void {
     crowbar: () => holdsCrowbar(state) && houseNearby({ ...state, position: player }) >= 0,
   });
   /** Cień nowej albo przenoszonej budowli. Stoi tuż przed graczem i idzie razem z nim. */
-  let placing: { id: BuildingId | StoreKind; quarter: number; wish: Wish & { t: "craft" } | null; moved?: Building; place: Place; ok: boolean; /** Plan nowego domu i miejsce na niego. */ house?: { plan: HousePlan; plot: ReturnType<typeof plotOf>; checked: number } } | null = null, folding: Building | null = null;
+  let placing: { id: BuildingId | StoreKind; quarter: number; wish: Wish & { t: "craft" } | null; moved?: Building; place: Place; ok: boolean; /** Plan nowego domu i miejsce na niego. */ house?: { plan: HousePlan; plot: ReturnType<typeof plotOf>; checked: number }; /** Plan nowej łodzi. */ raft?: { plan: RaftPlan; reach: number; checked: number } } | null = null, folding: Building | null = null;
   const isMoved = (one: Building) => { const old = placing?.moved; return old !== undefined && old.id === one.id && old.x === one.x && old.z === one.z; };
-  const startPlacing = (id: BuildingId | StoreKind, wish: (Wish & { t: "craft" }) | null, moved?: Building, plan?: HousePlan) => {
-    placing = { id, quarter: 0, wish, ...(plan && { house: { plan, plot: plotOf(plan), checked: -Infinity } }), ...(moved && { moved }), place: { zone: 0, x: 0, z: 0, turn: 0 }, ok: false };
+  const startPlacing = (id: BuildingId | StoreKind, wish: (Wish & { t: "craft" }) | null, moved?: Building, plan?: HousePlan, raft?: RaftPlan) => {
+    placing = { id, quarter: 0, wish, ...(plan && { house: { plan, plot: plotOf(plan), checked: -Infinity } }), ...(raft && { raft: { plan: raft, reach: builtTraits(finished(raft)).radius + 4, checked: -Infinity } }), ...(moved && { moved }), place: { zone: 0, x: 0, z: 0, turn: 0 }, ok: false };
     element("placing").hidden = false;
     document.body.classList.add("placing");
     if (moved) showCamp();
@@ -432,9 +460,27 @@ function play(first: ToPhone & { t: "room" }): void {
       };
     }
   };
+  /** Zarys nowej łodzi: dziób patrzy w morze, a miejsce musi być przy samej wodzie. */
+  const aimRaft = () => {
+    const { raft, quarter } = placing!, { plan, reach, checked } = raft!, now = performance.now(), way = inFront(), name = plan.canoe ? "Dłubanka" : "Tratwa";
+    view.setTarget(null);
+    view.setGlow(null);
+    if (now - checked <= 80) return;
+    const spot = { x: player.x + way.x * reach, z: player.z + way.z * reach }, place = { zone: 0, ...spot, turn: seaward(sea, spot) + (quarter * Math.PI) / 2 }, problem = isTribal(state.zone) ? "building" : shoreProblem(land, plan, place, walker.obstacles(place));
+    raft!.checked = now;
+    placing = { ...placing!, place, ok: problem === null };
+    view.preview(plan, place, problem === null);
+    hud.setAction({ verb: "Postaw tu", detail: problem === null ? name : "Tu się nie da" });
+    errand = () => {
+      if (problem) return hud.say(siteProblems[problem]);
+      stopPlacing();
+      ask({ t: "raft", do: "place", plan, x: place.x, z: place.z, turn: place.turn });
+    };
+  };
   const SALTY = "Za blisko morza, woda byłaby słona. Odejdź w głąb wyspy.", salty = (id: string, { x, z }: { x: number; z: number }) => id === "waterHole" && land.shoreAt(x, z) < WELL.inland;
   const aimShade = () => {
     if (placing!.house) return aimHouse();
+    if (placing!.raft) return aimRaft();
     const { id, quarter, moved } = placing!, way = inFront(), radius = sizeOf(id), away = radius + PLACING.gap;
     if (isFence(id)) {
       const index = moved ? state.buildings.findIndex(isMoved) : undefined;
@@ -512,6 +558,7 @@ function play(first: ToPhone & { t: "room" }): void {
   walker.setBlocks(blocksIn(state));
   walker.setHouses(state.houses);
   walker.setTowers(towersOf(state.buildings));
+  walker.setPiers(piersOf(state.buildings));
 
   let roofed = false;
   const isRoofed = () => houseCover({ ...state, position: player }) !== null;
@@ -534,6 +581,8 @@ function play(first: ToPhone & { t: "room" }): void {
   };
   /** Rzeczy z dna, których już nie ma. */
   const deepGone = ({ gathered }: GameState) => Object.entries(gathered).filter(([key]) => Number(key) >= wreckKey(0)).map(([key, ids]) => `${key}:${ids.length}`).join();
+  /** Łodzie na brzegu i na kotwicy. O płynących mówi osobna wiadomość. */
+  const berthed = ({ boats }: GameState) => JSON.stringify(boats.map((one, i) => (one.crew ? i : [one.x, one.z, one.turn, one.plan, one.built])));
   const take = (next: GameState) => {
     const before = state;
     // Gdzie jest nurek, telefon wie wcześniej niż serwer, a ile ma powietrza, liczy serwer.
@@ -549,7 +598,9 @@ function play(first: ToPhone & { t: "room" }): void {
     }
     if (restored.length) view.restore(restored);
     if (moved.length) showFinds();
-    if (before.buildings !== state.buildings || before.stores !== state.stores || before.houses !== state.houses || before.fencePlan !== state.fencePlan) showCamp();
+    if (before.buildings !== state.buildings || before.stores !== state.stores || before.houses !== state.houses || before.fencePlan !== state.fencePlan || (before.boats !== state.boats && berthed(before) !== berthed(state))) showCamp();
+    if (state.sailing !== null && before.sailing === null) { stopPlacing(); takeAim(false); if (planner.isOpen()) planner.close(); bag.close(); view.level(); }
+    if (state.sailing === null && before.sailing !== null) view.leaveBoat();
     if (then && opened) {
       const index = state.stores.findIndex((one) => !before.stores.some(({ kind, x, z }) => kind === one.kind && x === one.x && z === one.z)), what = then;
       if (index >= 0) { then = null; opened = false; show(); return void (what === "open" ? openStore(index) : liftStore(index)); }
@@ -590,6 +641,8 @@ function play(first: ToPhone & { t: "room" }): void {
         if (met) for (const { id, look: who } of message.list) if (!met.has(id)) hud.say(`🌊 Morze wyrzuciło na plażę nowego rozbitka: ${looks[who].name}. Obok leżą rzeczy z rozbitej łodzi.`);
         met = new Set([...(met ?? []), ...message.list.map(({ id }) => id)]);
         mates = message.list;
+        for (const index of [...ships.keys()]) if (!message.ships?.some(({ i }) => i === index)) ships.delete(index);
+        for (const row of message.ships ?? []) { const known = ships.get(row.i); if (known) Object.assign(known, { row, age: 0 }); else ships.set(row.i, { row, age: 0, at: { x: row.x, z: row.z, heading: row.turn, speed: row.v } }); }
         // Meduzy i rekiny z dna pływają według zegara serwera, więc obie osoby widzą je w tym samym miejscu.
         const ahead = message.now - seconds();
         seaShift = Math.abs(ahead - seaShift) > 0.7 ? ahead : seaShift + (ahead - seaShift) * 0.05;
@@ -635,9 +688,10 @@ function play(first: ToPhone & { t: "room" }): void {
         view.setLugging(state.carrying, arms?.kind ?? null);
         return bag.update({ ...state, position: player });
       }
-      case "cramped": return hud.say(message.salty ? SALTY : "Za ciasno na budowę. Znajdź równe, wolne miejsce.");
+      case "cramped": return hud.say(message.salty ? SALTY : message.pier ? "Stań na plaży, blisko wody, albo na końcu pomostu." : "Za ciasno na budowę. Znajdź równe, wolne miejsce.");
       case "pull": {
         player = { x: message.x, z: message.z, ...(message.level && { level: message.level }) };
+        if (state.sailing !== null) { state = { ...state, sailing: null }; view.leaveBoat(); afloat = isle.isAfloat(player, false); sent = { ...player }; }
         if (message.y === undefined) return comeUp();
         if (under) under.at = { ...player, y: message.y }; else goUnder({ ...player, y: message.y });
         return;
@@ -662,7 +716,7 @@ function play(first: ToPhone & { t: "room" }): void {
   // Celowanie. Telefon mierzy i rysuje lot, a czy pocisk trafił, mówi serwer.
   const flights: Loosed[] = [], rolling: { path: Tumbler[]; time: number; end: { x: number; z: number } }[] = [], solid = solidIn(isle, () => depths.at(0, player)), SIGHT = 90;
   let aiming = false, pullSince: number | null = null, loadedAt = 0, finger: { x: number; y: number } | null = null, hintUntil = 0, aims = 0, facing = 0;
-  const canAim = () => !job && !roast && !angling && !asleep && !arms && !placing && !bag.isOpen() && !bedside.isOpen() && state.status === "playing" && !state.carrying && readyShooter(state) !== null;
+  const canAim = () => state.sailing === null && !job && !roast && !angling && !asleep && !arms && !placing && !bag.isOpen() && !bedside.isOpen() && state.status === "playing" && !state.carrying && readyShooter(state) !== null;
   const drawn = () => { const pull = readyShooter(state)?.pull ?? 0; return pullSince === null ? 0 : pull === 0 ? 1 : Math.min(1, (seconds() - pullSince) / pull); };
   const farFrom = (one: { x: number; z: number; y?: number }) => Math.hypot(one.x - player.x, one.z - player.z, under && one.y !== undefined ? one.y - under.at.y : 0);
   /** Zwierzęta z dna, których nie zasłania wrak, skała ani dno. */
@@ -736,7 +790,7 @@ function play(first: ToPhone & { t: "room" }): void {
   /** Zamach, gdy przeciwnik jest jeszcze za daleko na cios. */
   const swipe = (one: Animal) => { if (seconds() - struck < swingOf(state.hand)) return; struck = seconds(); scape.play({ id: "swing", gain: 0.7 }); view.strike(player, one); };
   const evadeNow = () => {
-    if (job || roast || angling || asleep || arms || afloat || evade || state.status !== "playing" || seconds() < rested) return;
+    if (state.sailing !== null || job || roast || angling || asleep || arms || afloat || evade || state.status !== "playing" || seconds() < rested) return;
     const wish = controls.direction(), rival = foeNear(beasts.near(), walker, player, 4), way = wish.x || wish.y ? view.toWorld(wish.x, wish.y) : rival ? { x: player.x - rival.x, z: player.z - rival.z } : null;
     if (!way) return;
     const long = Math.hypot(way.x, way.z) || 1;
@@ -852,15 +906,68 @@ function play(first: ToPhone & { t: "room" }): void {
     else hud.setAction(null);
   };
   const deepNote = (at: Point3) => `${state.dive?.air ? "💨 Powietrze · " : at.y < -DIVE.deep ? "⚠️ Ciśnienie, powietrze ucieka 2 razy szybciej · " : ""}Głębokość ${Math.max(0, -at.y).toFixed(0)} m`;
+  const wreckBelow = () => sea.wrecks.findIndex((spot) => Math.hypot(spot.x - player.x, spot.z - player.z) < DIVE_RANGE || Math.hypot(wreckMiddle(spot).x - player.x, wreckMiddle(spot).z - player.z) < 24), bedNote = () => `Dno, ok. ${Math.max(1, Math.round(-seabed.heightAt(player.x, player.z)))} m`;
   /** Wrak pod pływakiem albo głębokość dna. */
   const duckNote = () => {
     if (!depths.canDuck(player)) return "";
-    const below = sea.wrecks.findIndex((spot) => Math.hypot(spot.x - player.x, spot.z - player.z) < DIVE_RANGE || Math.hypot(wreckMiddle(spot).x - player.x, wreckMiddle(spot).z - player.z) < 24);
-    return ` · 🤿 Popatrz w dół i płyń, a zanurkujesz. ${below >= 0 ? `Wrak, ${wreckAt(below).depth} m w dół` : `Dno, ok. ${Math.max(1, Math.round(-seabed.heightAt(player.x, player.z)))} m`}`;
+    const below = wreckBelow();
+    return ` · 🤿 Popatrz w dół i płyń, a zanurkujesz. ${below >= 0 ? `Wrak, ${wreckAt(below).depth} m w dół` : bedNote()}`;
   };
   let told = 0, sent: { x: number; z: number; y?: number; level?: Position["level"] } = { ...first.state.position! };
-  const tellPlace = () => { told = performance.now(); sent = { x: player.x, z: player.z, ...(under ? { y: under.at.y } : player.level && { level: player.level }) }; send({ t: "at", ...sent }); };
+  const tellPlace = () => { if (state.sailing !== null) return; told = performance.now(); sent = { x: player.x, z: player.z, ...(under ? { y: under.at.y } : player.level && { level: player.level }) }; send({ t: "at", ...sent }); };
 
+  // Łodzie. Sternik widzi swój ruch od razu, a miejsce z serwera powoli go poprawia.
+  const ships = new Map<number, { row: ShipRow; age: number; at: Voyage }>();
+  const myShip = () => (state.sailing === null ? null : ships.get(state.sailing) ?? null), atHelm = () => myShip()?.row.crew[0] === self;
+  let steered = { x: 0, z: 0 }, steeredAt = 0, tookHelm = 0;
+  const steerTo = (way: { x: number; z: number }) => {
+    const now = performance.now(), turned = Math.hypot(way.x - steered.x, way.z - steered.z), stops = way.x === 0 && way.z === 0;
+    if (turned < 0.02 ? stops || now - steeredAt < 500 : now - steeredAt < 90 && !stops) return;
+    steered = way;
+    steeredAt = now;
+    ask({ t: "steer", x: way.x, z: way.z });
+  };
+  const floatShips = (dt: number, wish: { x: number; y: number }, idle: boolean) => {
+    const way = idle && (wish.x !== 0 || wish.y !== 0) ? view.toWorld(wish.x, wish.y) : { x: 0, z: 0 }, helm = atHelm();
+    if (state.sailing !== null && myShip()) {
+      if (helm) steerTo(way);
+      // Pasażer przejmuje ster, gdy łódź stoi, a on rusza joystickiem.
+      else if ((way.x !== 0 || way.z !== 0) && myShip()!.at.speed < 1.5 && performance.now() - tookHelm > 600) { tookHelm = performance.now(); steered = { x: 0, z: 0 }; ask({ t: "helm" }); }
+    }
+    const shown = [...ships].flatMap(([index, ship]) => {
+      const raft = state.boats[index], mine = index === state.sailing;
+      if (!raft) return [];
+      ship.age += dt;
+      if (mine && helm && !ship.row.glides) ship.at = follow(cruise(ship.at, way, dt, raft, sea, { buildings: state.buildings, weather: state.weather, time: seconds() + seaShift }).at, ship.row, ship.age, Math.min(1, dt * 1.5), Math.min(1, dt * 0.4));
+      else ship.at = follow(ship.at, ship.row, ship.age, Math.min(1, dt * 7));
+      const seat = seatOf(raft);
+      if (mine) { player = { x: ship.at.x, z: ship.at.z }; view.sail(raft, ship.at, null, helm ? null : seat); }
+      return [{ key: index, raft, voyage: ship.at, ...(mine && { mine: true as const }), crew: ship.row.crew.map((id, nth) => ({ id, seat: nth === 0 ? null : seat })) }];
+    });
+    view.setShips(shown);
+    document.body.dataset.sail = state.sailing === null ? "" : helm ? "helm" : "crew";
+  };
+  /** Na łodzi: przybicie, nurkowanie i to, kto steruje. */
+  const lookAtSea = () => {
+    const ship = myShip(), raft = ship && state.boats[ship.row.i];
+    target = errand = null;
+    view.setTarget(null);
+    view.setGlow(null);
+    if (!ship || !raft || ship.row.glides) return hud.setAction(null);
+    const berth = atHelm() ? mooring(land, state.buildings, state.boats.filter((_, i) => i !== state.sailing), raft, player) : null, zone = nearestShore(player);
+    if (berth || (atHelm() && land.shoreAt(player.x, player.z) > -DOCK)) { errand = () => ask({ t: "dock" }); return hud.setAction(berth ? { verb: "Przycumuj", detail: "Do pomostu" } : { verb: "Przybij", detail: state.discovered[zone] ? zoneAt(zone).name : "Nieznany brzeg" }); }
+    if (!depths.canDuck(player)) return hud.setAction(null);
+    errand = () => ask({ t: "hop", turn: 0 });
+    hud.setAction({ verb: "Nurkuj", detail: wreckBelow() >= 0 ? `${wreckAt(wreckBelow()).depth} m w dół` : bedNote() });
+  };
+  const sailNote = () => {
+    const ship = myShip(), raft = ship && state.boats[ship.row.i];
+    if (!raft) return null;
+    if (!atHelm()) { const pilot = mates.find(({ id }) => id === ship.row.crew[0]); return pilot ? `🛶 Steruje ${looks[pilot.look].name}. Gdy łódź stanie, przejmiesz ster joystickiem.` : null; }
+    return `${hasEngine(raft) ? `⛽ ${Math.ceil(((raft.fuel ?? 0) / SEA.tank) * 100)}% · ` : ""}Kadłub ${Math.ceil(raft.hull)}/${builtTraits(raft).hull}${state.weather === "storm" ? ` · ⛈️ ${isCanoe(raft) ? "trzymaj się, łatwo wypaść!" : "burza niszczy tratwę!"}` : ""}`;
+  };
+  /** Z wody na pomost. */
+  const climbPier = () => { const piers = piersOf(state.buildings); return !pierUnder(piers, player) && PIER.deck - walker.footing(player) >= 0.5 ? ontoPier(piers, player, 2.4) : null; };
   /** Co proponuje duży przycisk: rzecz z ziemi, zbieranie albo ognisko. */
   /** Cień następnego odcinka muru, dopóki przycisk go proponuje. */
   let fenceShade = false;
@@ -868,11 +975,15 @@ function play(first: ToPhone & { t: "room" }): void {
     if (fenceShade) { fenceShade = false; view.setShade(null); }
     faced = null;
     foe = null;
+    if (state.sailing !== null) return lookAtSea();
     if (under) return lookUnder(under.at);
     if (afloat) {
       target = errand = null;
       view.setTarget(null);
       view.setGlow(null);
+      const raft = state.boats.find((one) => seaworthy(one) && fromHull(one, player) < BOARDING);
+      if (raft) { errand = () => ask({ t: "embark" }); return hud.setAction({ verb: "Na tratwę", detail: "Z wody na pokład" }); }
+      if (climbPier()) { errand = () => ask({ t: "hop", turn: 0 }); return hud.setAction({ verb: "Na pomost", detail: "Wejdź z wody" }); }
       return hud.setAction(null);
     }
     if (arms) {
@@ -942,13 +1053,17 @@ function play(first: ToPhone & { t: "room" }): void {
       };
       return;
     }
+    if (climbPier()) { view.setTarget(null); return offer("Na pomost", "Wejdź z wody", { t: "hop", turn: 0 }); }
+    const plank = state.carrying || job ? null : pierSpot(land, state.buildings, player, walker.obstacles(player), false, inFront());
+    if (plank && !craft(here, "pier", { x: player.x, z: player.z, turn: 0 }).events.some(({ type }) => type === "actionRejected")) { view.setTarget(null); fenceShade = true; view.setShade({ kind: "pier", place: plank, ok: true }); return offer("Dostaw", `Pomost · ${duration(planCraft(here, "pier").work)}`, { t: "craft", recipe: "pier", turn: wayOf() }); }
+    const boat = raftOffer(here), nearer = (one: { x: number; z: number }) => boat !== null && fromHull(boat.boat, player) < Math.hypot(one.x - player.x, one.z - player.z) - 1;
     if (ladder) { view.setTarget(null); return offer(ladder.verb, ladder.detail, { t: "climb" }); }
     const berth = berthOf(here);
     if (berth) { view.setTarget(null); hud.setAction({ verb: isNight(state) || state.minute >= SLEEP.evening ? "Śpij" : "Połóż się", detail: berth.kind === "shelter" ? "W szałasie" : BERTHS[berth.kind].title }); errand = () => bedside.ask(here); return; }
     const chore = gardenOffer(here) ?? rackOffer(here) ?? trapOffer(here) ?? rainOffer(here) ?? wellOffer(here);
     if (chore) return propose(chore);
-    if (bench) { view.setTarget(null); hud.setAction({ verb: "Użyj", detail: `${buildings[bench.id].name}${bench.pot?.dish && !bench.pot.left ? ` · gotowe: ${items[bench.pot.dish.id].name.toLowerCase()}` : isCold(bench) ? " · trzeba rozpalić" : takesWood(bench.id) ? ` · pali się ${hoursOf(burnsFor(bench))}` : ""}` }); errand = () => bag.atWork(); return; }
-    if (state.buildings.some((one) => one.id === "drafting" && Math.hypot(one.x - player.x, one.z - player.z) <= SIZE.drafting + OPENING)) { view.setTarget(null); hud.setAction({ verb: "Projektuj", detail: "Dom" }); errand = () => bag.design(); return; }
+    if (bench && !nearer(bench)) { view.setTarget(null); hud.setAction({ verb: "Użyj", detail: `${buildings[bench.id].name}${bench.pot?.dish && !bench.pot.left ? ` · gotowe: ${items[bench.pot.dish.id].name.toLowerCase()}` : isCold(bench) ? " · trzeba rozpalić" : takesWood(bench.id) ? ` · pali się ${hoursOf(burnsFor(bench))}` : ""}` }); errand = () => bag.atWork(); return; }
+    if (state.buildings.some((one) => one.id === "drafting" && Math.hypot(one.x - player.x, one.z - player.z) <= SIZE.drafting + OPENING && !nearer(one))) { view.setTarget(null); hud.setAction({ verb: "Projektuj", detail: "Dom albo tratwa" }); errand = () => bag.design(); return; }
     if (target?.kind === "water") return offer(atSpring(state).verb, atSpring(state).detail, { t: "gather", id: target.id });
     if (target?.kind === "rubberTree") { const { verb, detail } = tapLabel(here, zoneOf(target.id), idInZone(target.id)); return offer(verb, detail, { t: "gather", id: target.id }); }
     if (target && isYoung(state, zoneOf(target.id), idInZone(target.id))) return offer(sapling.verb, sapling.detail, { t: "gather", id: target.id });
@@ -958,6 +1073,9 @@ function play(first: ToPhone & { t: "room" }): void {
     view.setGlow(target && isAttached(target.kind) ? target : null);
     if (target && isYoung(state, zoneOf(target.id), idInZone(target.id))) return offer(sapling.verb, sapling.detail, { t: "gather", id: target.id });
     if (target) { const { action: verb, name, work } = gatherNodes.bush; return offer(verb, timed(name, work), { t: "gather", id: target.id }); }
+    if (boat?.do === "build") return offer("Buduj", boat.detail, { t: "raft", do: "build", x: boat.boat.x, z: boat.boat.z });
+    if (boat && (!boat.boat.crew || fromHull(boat.boat, player) < BOARDING)) return offer(boat.boat.crew ? "Wsiądź" : "Wypłyń", boat.detail, { t: "embark" });
+    if (!state.carrying && offEdge(land, piersOf(state.buildings), player, inFront())) return offer("Do wody", "Zejdź z pomostu", { t: "hop", turn: wayOf() });
     if (waterRoom(here, "dirtyWater") > 0 && isMurky(here.zone) && bogNear(isle.land, player, inFront())) return offer(atBog(here).verb, atBog(here).detail, { t: "scoop" });
     if (state.hand === "shovel" && !isTribal(state.zone) && !state.buildings.some((one) => one.id === "waterHole" && Math.hypot(one.x - player.x, one.z - player.z) <= CAMP_RANGE)) return propose(digOffer(here, "waterHole"));
     hud.setAction(null);
@@ -1037,11 +1155,14 @@ function play(first: ToPhone & { t: "room" }): void {
     if (state.stamina <= 0) winded = true; else if (state.stamina >= RUN.from) winded = false;
     if (asleep && (wish.x !== 0 || wish.y !== 0) && now - told > 500) { told = now; ask({ t: "stop" }); }
     beasts.step(dt, (x, z) => waveAt(x, z, waterTime.value, -land.heightAt(x, z)));
-    if (!under && afloat !== isle.isAfloat(player, afloat)) { afloat = !afloat; if (afloat) { stopPlacing(); sneak(false); } }
+    if (state.sailing !== null) afloat = false;
+    else if (!under && afloat !== isle.isAfloat(player, afloat)) { afloat = !afloat; if (afloat) { stopPlacing(); sneak(false); } }
     watchSharks();
     brace();
     const idle = !job && !roast && !angling && !asleep && !bedside.isOpen() && !bag.isOpen() && !planner.isOpen() && !fencing.isOpen() && state.status === "playing" && document.body.dataset.link !== "off";
-    if (under) swimUnder(dt, wish, idle);
+    floatShips(dt, wish, idle);
+    if (state.sailing !== null) evade = null;
+    else if (under) swimUnder(dt, wish, idle);
     else if (evade) {
       for (let left = Math.min(dt, evade.left); left > 0; left -= 0.05) player = isle.step(player, evade.way, Math.min(left, 0.05) * FIGHT.dodge.speed);
       evade.left -= dt;
@@ -1073,36 +1194,36 @@ function play(first: ToPhone & { t: "room" }): void {
     element("aim").hidden = !aiming && !canAim();
     const hunted = beasts.near().some((one) => one.rival === 0 && isHunting(one));
     element("dodge").hidden = !!job || !!roast || !!angling || !!asleep || !!arms || bag.isOpen() || !hunted;
-    element("sneak").hidden = !!job || !!roast || !!angling || !!placing || !!asleep || afloat || bag.isOpen();
-    run.hidden = afloat;
+    element("sneak").hidden = !!job || !!roast || !!angling || !!placing || !!asleep || afloat || state.sailing !== null || bag.isOpen();
+    run.hidden = afloat || state.sailing !== null;
     if (job || roast || angling || asleep) { foe = null; takeAim(false); }
     view.setCreatures([...beasts.near(), ...beasts.sharks()], hunted || chased);
     bleed(dt, Math.hypot(player.x - from.x, player.z - from.z));
-    element("sleep").hidden = !!job || !!roast || !!angling || !!placing || !!asleep || !!arms || afloat || bag.isOpen() || !(isNight(state) || state.minute >= SLEEP.evening);
-    element("fish").hidden = !!asleep || !!job || !!roast || !!angling || !!placing || bag.isOpen() || afloat || fishing() === null;
+    element("sleep").hidden = !!job || !!roast || !!angling || !!placing || !!asleep || !!arms || afloat || state.sailing !== null || bag.isOpen() || !(isNight(state) || state.minute >= SLEEP.evening);
+    element("fish").hidden = !!asleep || !!job || !!roast || !!angling || !!placing || bag.isOpen() || afloat || state.sailing !== null || fishing() === null;
     if (asleep || job || roast || angling || placing) faced = null;
     if (picked && (bag.isOpen() || (faced as Faced | null)?.key !== picked)) chooseBox(false);
     view.setFocus(faced && { ...(faced as Faced).place, y: Math.max(0, walker.footing((faced as Faced).place)), kind: (faced as Faced).kind, open: lids.isOpen((faced as Faced).place) });
     if (lids.count() && lids.update(now, state.stores.filter((one) => Math.hypot(one.x - player.x, one.z - player.z) < LID.near))) showCamp();
     if (!bag.isOpen()) peeked = "";
     document.body.dataset.arms = arms?.kind ?? "";
-    element("fold").hidden = !!asleep || !!job || !!roast || !!angling || !!placing || bag.isOpen() || afloat || foldable() < 0;
+    element("fold").hidden = !!asleep || !!job || !!roast || !!angling || !!placing || bag.isOpen() || afloat || state.sailing !== null || foldable() < 0;
     // Rzecz, którą złoży przycisk, świeci, a jej nazwa jest na przycisku.
     const apart = element("fold").hidden ? null : state.buildings[foldable()] ?? null;
     view.setFolding(target && isAttached(target.kind) ? null : apart);
     if (apart) { const text = `${holdsCrowbar(state) ? "🪝 Rozbierz" : "📦 Złóż"}: ${buildings[apart.id].name.toLowerCase()}`; if (element("fold").textContent !== text) element("fold").textContent = text; }
     const mate = mates[0], away = mate ? Math.hypot(mate.x - player.x, mate.z - player.z) : 0;
-    hud.setNotice(document.body.dataset.link === "off" ? "📡 Brak połączenia. Łączę ponownie…" : aiming && aimNote ? aimNote : (asleep ? (mates.every(({ lies, away }) => lies || away) ? "💤 Śpisz. Zegar płynie teraz szybciej." : "💤 Śpisz. Zegar przyspieszy, gdy położą się wszyscy.") : mate?.lies ? `💤 ${looks[mate.look].name} śpi. Połóż się i ty, a noc minie szybciej.` : under ? deepNote(under.at) : afloat ? `${shoreNote()}${duckNote()}` : null) ?? tideNotice(state, player) ?? houseLack({ ...state, position: player }) ?? (!mate ? (now < codeUntil ? `Kod wyspy: ${first.code}. Zaproszenie jest w plecaku, w zakładce Wyspa.` : "") : mate.away ? `💤 ${looks[mate.look].name}: brak połączenia` : away > 25 ? `${looks[mate.look].name}: ${Math.round(away)} m ${sides[(Math.round(Math.atan2(mate.z - player.z, mate.x - player.x) / (Math.PI / 4)) + 8) % 8]}` : ""));
+    hud.setNotice(document.body.dataset.link === "off" ? "📡 Brak połączenia. Łączę ponownie…" : aiming && aimNote ? aimNote : (asleep ? (mates.every(({ lies, away }) => lies || away) ? "💤 Śpisz. Zegar płynie teraz szybciej." : "💤 Śpisz. Zegar przyspieszy, gdy położą się wszyscy.") : mate?.lies ? `💤 ${looks[mate.look].name} śpi. Połóż się i ty, a noc minie szybciej.` : under ? deepNote(under.at) : state.sailing !== null ? sailNote() : afloat ? `${shoreNote()}${duckNote()}` : null) ?? tideNotice(state, player) ?? raftLack({ ...state, position: player }) ?? houseLack({ ...state, position: player }) ?? (!mate ? (now < codeUntil ? `Kod wyspy: ${first.code}. Zaproszenie jest w plecaku, w zakładce Wyspa.` : "") : mate.away ? `💤 ${looks[mate.look].name}: brak połączenia` : away > 25 ? `${looks[mate.look].name}: ${Math.round(away)} m ${sides[(Math.round(Math.atan2(mate.z - player.z, mate.x - player.x) / (Math.PI / 4)) + 8) % 8]}` : ""));
     view.render(now / 1000, dt, under ? under.at : player, Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)));
     const shore = land.shoreAt(player.x, player.z), { biome } = zoneAt(state.zone), foot = walker.footing(player);
     scape.frame({
-      dt, player, right: view.toWorld(1, 0), moved: Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)), running: (runs || shift) && !winded && !afloat, sneaking, leaping: false, swimming: afloat, diving: under !== null && !under.dry,
+      dt, player, right: view.toWorld(1, 0), moved: Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)), running: (runs || shift) && !winded && !afloat, sneaking, leaping: false, swimming: afloat && state.sailing === null, diving: under !== null && !under.dry,
       flash: state.weather === "storm" ? lightning(now / 1000) : 0, weather: state.weather, work: job && { job: job.tool, time: job.time, beat: job.tool ? jobTime(job.tool) : 1 },
       surface: () => surfaceOf({ place: under ? "dive" : "land", deck: roofed, above: foot - land.heightAt(player.x, player.z), deep: -foot, shore, biome }),
       scene: () => ({ place: under ? "dive" : "land", shore, height: foot, weather: state.weather, dark: isNight(state), lush: biomes[biome].lush, indoors: roofed, fire: state.buildings.reduce((best, one) => (burns(one) ? Math.min(best, Math.hypot(one.x - player.x, one.z - player.z)) : best), Infinity) }),
     });
     scape.beasts(beasts.near());
-    music.wish(songOf({ place: under ? "dive" : "land", over: state.status === "playing" ? null : "lost", fight: chased || brawl !== null && voiceOf(brawl.spawn.kind) !== null, weather: state.weather, dark: isNight(state) }));
+    music.wish(songOf({ place: under ? "dive" : "land", over: state.status === "playing" ? null : "lost", fight: chased || brawl !== null && voiceOf(brawl.spawn.kind) !== null, weather: state.weather, sailing: state.sailing !== null, dark: isNight(state) }));
     compass.update(state, view.yaw(), under ? under.at : player);
     nameStars(view.gazing());
     hud.setClock(view.shownMinute());

@@ -28,6 +28,7 @@ import { isPack, stores } from "../game/data/stores";
 import { drawWardrobe } from "../ui/wardrobe";
 import { airText } from "../game/air";
 import { createHouseRows } from "../ui/homes";
+import { createRaftRows } from "../ui/rafts";
 import { createMapPage, type MapTools } from "../ui/mapPage";
 import type { BoxRef, BoxTask, Wish } from "./protocol";
 
@@ -38,7 +39,7 @@ export interface Bag { open(): void; /** Otwiera okno od razu przy pojemniku o t
 /** Stanowisko, przy którym stoi gracz: numer budowli albo -1. */
 export const stationNear = ({ buildings: all, position }: GameState): number => (position ? all.map((one, index) => ({ index, away: Math.hypot(one.x - position.x, one.z - position.z) - SIZE[one.id], ok: isStation(one.id) })).filter(({ ok, away }) => ok && away <= 1.6).sort((a, b) => a.away - b.away)[0]?.index ?? -1 : -1);
 
-export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) => void, facing: () => number, isleTab: () => Node[], land: Pick<MapTools, "outlines" | "whereabouts" | "landmarks">, homes: Pick<Parameters<typeof createHouseRows>[0], "plan" | "refit" | "demolish"> & { /** Rysowanie palisady po ziemi. */ fence(): void }, box: { /** Pojemnik w rękach. */ held(): Store | null; peek(index: number): void; gone(): void; setDown(): void }): Bag {
+export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) => void, facing: () => number, isleTab: () => Node[], land: Pick<MapTools, "outlines" | "whereabouts" | "landmarks">, homes: Pick<Parameters<typeof createHouseRows>[0], "plan" | "refit" | "demolish"> & { /** Rysowanie palisady po ziemi. */ fence(): void }, box: { /** Pojemnik w rękach. */ held(): Store | null; peek(index: number): void; gone(): void; setDown(): void }, boats: Pick<Parameters<typeof createRaftRows>[0], "plan" | "canoe" | "repair" | "dismantle">): Bag {
   const panel = find("panel"), body = find("panel-body"), tabs = { bag: find("tab-bag"), clothes: find("tab-clothes"), craft: find("tab-craft"), isle: find("tab-isle") };
   let tab: keyof typeof tabs | "grid" | "station" | "map" | "plans" = "bag", state: GameState | null = null, drawn = "";
   const button = (key: string, label: string, run: () => void, plain = false) => {
@@ -71,7 +72,7 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
     },
   });
   /** Pojemnik tak, jak rozpozna go serwer, choćby numery już się zmieniły. */
-  const at = ({ index }: ContainerRef): BoxRef => { const { kind, x, z } = state!.stores[index]!; return { index, kind, x, z }; };
+  const at = ({ index, kind: what }: ContainerRef): BoxRef => { if (what === "raft") { const { x, z } = state!.boats[index]!; return { index, kind: "raft", x, z }; } const { kind, x, z } = state!.stores[index]!; return { index, kind, x, z }; };
   const task = (what: BoxTask) => (ref: ContainerRef) => ask({ t: "box", box: at(ref), do: what }), some = (amount: number) => Math.max(1, Math.min(1000, Math.floor(amount)));
   const shelf = createShelf({
     button: (key, label, run) => button(key, label, () => { asked = null; run(); }), careful, redraw,
@@ -137,13 +138,18 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
     problemOf(id, set) { const no = craft(state!, id, undefined, 1, set).events.find((e) => e.type === "actionRejected"); return no?.type === "actionRejected" ? no.reason : null; },
   });
   const houses = createHouseRows({
-    ...homes, careful, rafts: false, toTable: () => show("plans"), problem: (s) => (isTribal(s.zone) ? "tribalLand" : null),
+    ...homes, careful, rafts: true, toTable: () => show("plans"), problem: (s) => (isTribal(s.zone) ? "tribalLand" : null),
+    button(key, label, run, no = null) { const one = button(key, label, run); one.disabled = no !== null; return one; },
+    row: (icon, title, text, needs, side, note) => row(icon, title, [...(text ? [make("p", "", text)] : []), ...(needs.length ? [make("div", "needs", ...needs)] : []), ...(note ? [make("p", "note", note)] : [])], side),
+  });
+  const rafts = createRaftRows({
+    ...boats, careful, problem: (s) => (s.sailing !== null ? "atSea" : isTribal(s.zone) ? "tribalLand" : null),
     button(key, label, run, no = null) { const one = button(key, label, run); one.disabled = no !== null; return one; },
     row: (icon, title, text, needs, side, note) => row(icon, title, [...(text ? [make("p", "", text)] : []), ...(needs.length ? [make("div", "needs", ...needs)] : []), ...(note ? [make("p", "note", note)] : [])], side),
   });
   const drawPlans = (s: GameState) => {
     if (!atStation(s, "drafting")) return body.append(make("p", "lead", "Podejdź do stołu projektowego."));
-    body.append(make("p", "lead", "Narysuj plan przy stole, a potem idź tam, gdzie ma stanąć budowla, i wybierz dla niej miejsce."), make("h3", "", "Dom"), ...houses.table(s));
+    body.append(make("p", "lead", "Narysuj plan przy stole, a potem idź tam, gdzie ma stanąć budowla, i wybierz dla niej miejsce."), make("h3", "", "Dom"), ...houses.table(s), make("h3", "", "Tratwa"), ...rafts.table(s));
   };
   const drawCraft = (s: GameState) => {
     body.append(seek.bar, results);
@@ -157,10 +163,11 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
     const bench = button("grid", "🔨 Siatka craftingu", () => { grid.lay(null); show("grid"); }), found = search(seek.text(), (id) => isTogether(id) && knows(s, id));
     const wanted = found && [...found.exact, ...found.parts, ...found.uses.slice(0, MOST_USES)];
     results.replaceChildren();
-    if (wanted && !wanted.length) results.append(make("p", "lead", "Nic takiego nie ma w księdze wspólnej wyspy. Wpisz krótsze słowo, na przykład „nóż” albo „ogień”."));
+    if (wanted && !wanted.length && !found?.raft) results.append(make("p", "lead", "Nic takiego nie ma w księdze wspólnej wyspy. Wpisz krótsze słowo, na przykład „nóż” albo „ogień”."));
     const fence = () => row("🪵", "Zaznacz palisadę na ziemi", [make("p", "", "Narysuj palcem, którędy ma biec mur. Zostanie znacznik ze sznura i palików, a pale wkopiesz, gdy do niego podejdziesz. Nic nie kosztuje.")], [button("draw-fence", s.fencePlan?.length ? "Zmień" : "Rysuj", homes.fence)]);
     if (wanted?.includes("palisade")) results.append(fence());
-    if (!wanted) results.append(make("p", "lead", "Kwadraty pokazują, jak ułożyć rzeczy na siatce. Co raz ułożysz, to oboje robicie potem jednym przyciskiem."), bench, ...houses.book(s), fence());
+    if (!wanted) results.append(make("p", "lead", "Kwadraty pokazują, jak ułożyć rzeczy na siatce. Co raz ułożysz, to oboje robicie potem jednym przyciskiem."), bench, ...rafts.beside(s), ...houses.book(s), rafts.canoe(s), fence());
+    if (found?.raft) results.append(...rafts.beside(s), rafts.canoe(s));
     const list = (wanted ?? (Object.keys(recipes) as RecipeId[]).filter((id) => isTogether(id) && knows(s, id))).map((id) => {
       const { station, upgrades, requirements, or = [] } = recipes[id], plan = planCraft(s, id), missing = needsList(plan.missing), place = (!station || atStation(s, station)) && (!upgrades || s.buildings.some((one) => one.id === upgrades));
       // Zestaw, który jest w całości, a gdy nie ma żadnego, ten podstawowy.
@@ -188,7 +195,7 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
   const draw = () => {
     if (panel.hidden || !state) return;
     // Stan przychodzi co sekundę, a przerysowanie zabrałoby przycisk spod palca.
-    const now = JSON.stringify([tab, box.held()?.kind, containersNearby(state).map(({ ref, items: inside }) => [state!.stores[ref.index]?.x, inside]), tab === "isle" && isleTab().map((one) => one.textContent), state.inventory, state.carrying, state.hand, state.offhand, state.buildings.map((one) => [one.id, one.cold, Math.round((one.fuel ?? 0) / 30), one.pot && [one.pot.inside, one.pot.dish, !one.pot.left]]), state.milestones.length, state.mastered.length, state.fencePlan?.length, state.houses.map((one) => [one.built.length, one.plan]), state.position?.level, tab === "map" && [state.pins, state.discovered.filter(Boolean).length], state.position && state.buildings.map((one) => Math.hypot(one.x - state!.position!.x, one.z - state!.position!.z) < 5)]);
+    const now = JSON.stringify([tab, box.held()?.kind, containersNearby(state).map(({ ref, items: inside }) => [ref.kind, ref.kind === "store" && state!.stores[ref.index]?.x, inside]), state.boats.map((one) => [one.built.length, Math.ceil(one.hull), one.crew, one.plan.deck.length]), tab === "isle" && isleTab().map((one) => one.textContent), state.inventory, state.carrying, state.hand, state.offhand, state.buildings.map((one) => [one.id, one.cold, Math.round((one.fuel ?? 0) / 30), one.pot && [one.pot.inside, one.pot.dish, !one.pot.left]]), state.milestones.length, state.mastered.length, state.fencePlan?.length, state.houses.map((one) => [one.built.length, one.plan]), state.position?.level, tab === "map" && [state.pins, state.discovered.filter(Boolean).length], state.position && state.buildings.map((one) => Math.hypot(one.x - state!.position!.x, one.z - state!.position!.z) < 5)]);
     if (tab === "station" && drawn && station.tick(state)) return;
     if (tab === "map" && drawn) { mapPage().tick(state); if (mapPage().typing()) return; }
     if (now === drawn) return;

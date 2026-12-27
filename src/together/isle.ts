@@ -1,6 +1,8 @@
 import { isFence } from "../game/data/raid";
 import { isTribal } from "../game/data/tribe";
 import { fenceBlocks, fenceFits, type Spot } from "../world/fences";
+import { isPier, piersOf } from "../world/pier";
+import { raftBlocks } from "../world/shore";
 import { towersOf } from "../world/tower";
 import { stores, type StoreKind } from "../game/data/stores";
 import { recipes, type BuildingId, type RecipeId } from "../game/data/recipes";
@@ -50,12 +52,14 @@ export interface Isle {
 
 export const NEAR = 75;
 /** Budowle, które na wspólnej wyspie czekają na swój etap: razem z morzem, najazdami i ratunkiem. */
-const later: ReadonlySet<BuildingId> = new Set(["pier", "cage", "net", "compressor", "tower", "radio", "spikes", "bell"]);
+const later: ReadonlySet<BuildingId> = new Set(["cage", "net", "compressor", "tower", "radio", "spikes", "bell"]);
 export const isTogether = (id: RecipeId): boolean => { const { result } = recipes[id]; return result.kind === "item" || (result.kind === "building" && !later.has(result.id)) || (result.kind === "store" && result.id !== "girder"); };
 /** Promień tego, co się stawia: budowli albo pojemnika. */
 export const sizeOf = (id: BuildingId | StoreKind): number => (id in stores ? stores[id as StoreKind].size : SIZE[id as BuildingId]);
-/** Wszystko, co zagradza drogę: pojemniki i budowle. */
-export const blocksIn = (state: GameState): Block[] => [...state.stores.map(({ kind, x, z, level }) => ({ x, z, radius: stores[kind].size, store: true as const, ...(level && { level }) })), ...state.buildings.flatMap((one) => (isFence(one.id) ? fenceBlocks(one) : [{ x: one.x, z: one.z, radius: SIZE[one.id] }]))];
+/** Wszystko, co zagradza drogę: pojemniki, budowle i łodzie, którymi nikt teraz nie płynie. Po pomoście się chodzi. */
+export const blocksIn = (state: GameState): Block[] => [...state.stores.map(({ kind, x, z, level }) => ({ x, z, radius: stores[kind].size, store: true as const, ...(level && { level }) })), ...state.buildings.flatMap((one) => (isPier(one) ? [] : isFence(one.id) ? fenceBlocks(one) : [{ x: one.x, z: one.z, radius: SIZE[one.id] }])), ...state.boats.flatMap((raft, index) => (raft.crew ? [] : raftBlocks(raft, index)))];
+/** Łodzie, które stoją: tylko one zagradzają drogę. */
+const ashore = ({ boats }: GameState) => boats.map(({ x, z, turn, crew, plan }, i) => (crew ? i : `${i} ${x} ${z} ${turn} ${plan.deck.join()}`)).join("|");
 const same = (a: readonly number[], b: readonly number[]) => a === b || (a.length === b.length && a.every((id, i) => id === b[i]));
 
 export function createIsle(seed: number, wide = true): Isle {
@@ -102,7 +106,7 @@ export function createIsle(seed: number, wide = true): Isle {
     isRoom: (from, p, radius) => walker.storeProblem(from, p, radius) === null,
     sync(before, now) {
       const removed: number[] = [], restored: number[] = [], moved: number[] = [];
-      if (before.buildings !== now.buildings || before.stores !== now.stores) { walker.setBlocks(blocksIn(now)); walker.setTowers(towersOf(now.buildings)); }
+      if (before.buildings !== now.buildings || before.stores !== now.stores || (before.boats !== now.boats && ashore(before) !== ashore(now))) { walker.setBlocks(blocksIn(now)); walker.setTowers(towersOf(now.buildings)); walker.setPiers(piersOf(now.buildings)); }
       if (before.houses !== now.houses) walker.setHouses(now.houses);
       const stirred = before.day !== now.day || before.storms !== now.storms || before.sprouts.length !== now.sprouts.length || before.sprouted !== now.sprouted;
       for (const zone of settled.keys()) {

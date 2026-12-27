@@ -1,8 +1,9 @@
 import { tells } from "../game/mode";
 import { deckPacks, packProblem } from "../game/packs";
 import { drawWardrobe } from "./wardrobe";
-import { canDesign, type Opening } from "../game/house";
+import type { Opening } from "../game/house";
 import { createHouseRows } from "./homes";
+import { createRaftRows } from "./rafts";
 import { holdsCrowbar, wornPack } from "../game/effects";
 import { captives, trades, type Trade } from "../game/data/captives";
 import { CREW, orders, type Idle, type Order } from "../game/data/crew";
@@ -26,7 +27,7 @@ import { isSown } from "../game/data/crops";
 import { emptyBed } from "../game/garden";
 import { zoneAt, zoneCenter } from "../game/data/zones";
 import { POWER, SEA } from "../game/data/balance";
-import { canoePlan, isCanoe, raftCost, raftPieces, hasEngine, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
+import { isCanoe, hasEngine, homeNeeds, MAX_SPEED, oceanGoing, raftParts, seaworthy } from "../game/raftPlan";
 import type { Log } from "../game/hearth";
 import { inPot, type PotJob } from "../game/kettle";
 import { isPack, stores } from "../game/data/stores";
@@ -360,23 +361,14 @@ export function createPanel(find: (id: string) => HTMLElement, actions: PanelAct
     const caves = visited.length ? [make("h3", "", "Podziemia"), make("p", "lead", "Dotknij wejścia na mapie albo nazwy, żeby otworzyć plan."), make("div", "groups", ...visited.map((site) => button(`cave-${site}`, siteAt(site).name, () => openCave(site))))] : [];
     body.append(...mapPage.draw(s, [make("div", "groups", button("sea-map", "🌊 Mapa morza i łodzie", () => show("boats")))], caves));
   };
-  /** Dłubanka to jedyna łódź prosto z księgi: bez planu i bez stołu. */
-  const drawCanoe = (s: GameState) => {
-    const problem = actions.raftProblem();
-    shelf.append(row("🛶", "Dłubanka z pływakiem", "Najprostsza i szybka łódka: wydłubany pień, drugi pień jako pływak na kijach i wiosło. Zabierasz tylko to, co masz przy sobie. W burzę łatwo z niej wypaść.", [...needsList(raftCost(raftPieces(canoePlan)).needs).map(([id, count]) => need(id, countOwned(s, id), count)), make("span", hasTool(s, "axe") ? "need ok" : "need", `${items.axe.icon} ${items.axe.name}`)], [button("canoe", "Wybierz miejsce", actions.planCanoe, problem)], reason(problem) || "Miejsce musi być przy samej wodzie."));
-  };
+  const rafts = createRaftRows({ button, careful, row, problem: actions.raftProblem, canoe: actions.planCanoe, plan: actions.planRaft, repair: actions.repair, dismantle: actions.dismantleRaft });
+  const drawCanoe = (s: GameState) => shelf.append(rafts.canoe(s));
   /** Stół projektowy: nowy plan domu albo tratwy i przebudowa tych, które stoją w pobliżu. */
   const drawPlans = (s: GameState) => {
     if (!atStation(s, "drafting")) return body.append(make("p", "lead", "Podejdź do stołu projektowego."));
-    const wet = actions.raftProblem();
     body.append(make("p", "lead", "Narysuj plan przy stole, a potem idź tam, gdzie ma stanąć budowla, i wybierz dla niej miejsce."));
-    body.append(make("h3", "", "Dom"), ...homes.table(s));
-    body.append(make("h3", "", "Tratwa"), row("🛶", "Nowa tratwa", "Pokład, wiosła, żagle i kajuta. Miejsce musi być przy samej wodzie. Potrzebna siekiera i młotek.", [], [button("raft", "Narysuj plan", () => actions.planRaft(null), wet)], reason(wet)));
-    s.boats.forEach((raft, index) => {
-      if (!isCanoe(raft) && canDesign(s, raft)) body.append(row("🛶", `Twoja tratwa ${raft.built.length}/${raftPieces(raft.plan).length}`, away(s, raft), [], [button(`raft-${index}`, "Przebuduj", () => actions.planRaft(index), wet)]));
-    });
+    body.append(make("h3", "", "Dom"), ...homes.table(s), make("h3", "", "Tratwa"), ...rafts.table(s));
   };
-  const away = (s: GameState, at: { x: number; z: number }) => `Stoi ${Math.round(Math.hypot(at.x - s.position!.x, at.z - s.position!.z))} m stąd.`;
   const drawBoats = (s: GameState) => {
     const near = boatNearby(s), problem = actions.raftProblem();
     if (s.boats.length) body.append(make("h3", "", s.boats.length > 1 ? "Twoje łodzie" : "Twoja łódź"));

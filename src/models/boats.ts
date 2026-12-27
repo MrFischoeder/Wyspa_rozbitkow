@@ -201,6 +201,8 @@ export function helmOf(raft: Pick<Raft, "plan" | "built">): { deck: number; alon
 
 /** Wysokość gotowego pokładu pod postacią. */
 export function deckHeight(raft: Pick<Raft, "plan" | "built">, p: Position): number {
+  // W dłubance stoi się i siedzi na samym dnie.
+  if (raft.plan.canoe) return 0.04;
   const cell = cellUnderDeck(raft.plan, p);
   return raft.built.includes(`strong:${cell}`) || raft.plan.shell?.includes(cell) ? BOARDS : LOG_TOP;
 }

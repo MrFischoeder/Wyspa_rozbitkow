@@ -4,7 +4,7 @@ import { createHelicopter, createRotor } from "../models/helicopter";
 import { AmbientLight, BackSide, BufferGeometry, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Material, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene, InstancedMesh, Matrix4, Vector3, WebGLRenderer, BufferAttribute, Points, PointsMaterial } from "three";
 import type { LookId } from "../game/data/looks";
 import { loadBody } from "./bodies";
-import { createMateView, type MateLook } from "./mateView";
+import { createMateView, type MateLook, type OnDeck } from "./mateView";
 import { BOW, jobTime, PUSH_GAP, RELEASE, type Job } from "../models/moves";
 import { type Bench, createBenchView } from "./benchView";
 import { createCastaway, thrown, type DivingGear, type LightSource } from "../models/objects";
@@ -82,6 +82,7 @@ export interface World {
 
 /** Ujęcie wolnej kamery: gdzie stoi i na co patrzy. */
 export interface FilmShot { eye: { x: number; y: number; z: number }; to: { x: number; y: number; z: number }; fov?: number; /** Czy widać rozbitka. */ cast?: boolean }
+export interface CrewedShip { key: number; raft: Raft; voyage: Voyage; mine?: true; crew: { id: number; seat: { x: number; z: number } | null }[] }
 export interface FieldView {
   /** Co gracz trzyma w ręce i czy to teraz świeci. */
   /** `fuel` to minuty palącej się pochodni: gdy się kończą, ogień przygasa. */
@@ -146,13 +147,15 @@ export interface FieldView {
   /** Wulkan i spadające kamienie, wołane co klatkę. `gloom` od 0 do 1 mówi, jak bardzo popiół zasłania słońce. */
   setVolcano(phase: VolcanoPhase, rocks: readonly Rock[], gloom: number): void;
   /** Łodzie kanibali: płynące albo wyciągnięte na brzeg. */
+  /** Łodzie wspólnej wyspy, w których ktoś siedzi. Własną (`mine`) rysuje `sail`, a stąd bierze tylko załogę. `seat` to miejsce na pokładzie, a jego brak oznacza sternika. */
+  setShips(list: readonly CrewedShip[]): void;
   setCanoes(boats: readonly { x: number; z: number; turn: number; crewed: boolean }[]): void;
   /** Drżenie ziemi, od 0 do 1. Z `spot` także odłamki kamienia, który tam spadł. */
   quake(strength: number, spot?: Point & { y: number }): void;
   /** Gracz zszedł z łodzi na brzeg. */
   leaveBoat(): void;
   /** Łódź pod graczem, wołane co klatkę na morzu. */
-  sail(raft: Raft, voyage: Voyage, onDeck?: Position | null): void;
+  sail(raft: Raft, voyage: Voyage, onDeck?: Position | null, seat?: { x: number; z: number } | null): void;
   /** Sprzęt nurka i łódź czekająca na górze. Wołane przed `enter` i po każdej zmianie ekwipunku. */
   setDiving(gear: DivingGear): void;
   /** Nurek stoi w pokoju, w którym zostało powietrze. */
@@ -312,6 +315,10 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   const domeAir = new Color(palette.skyLight), domeSea = new Color(palette.seaShallow), waterNear = new Color(palette.waterNear), waterFar = new Color(palette.waterFar);
   /** Miejsce postaci na pokładzie, gdy nie stoi przy sterze, i jej ostatni krok. */
   let aboard: Position | null = null, strolled: Position | null = null;
+  /** Miejsce pasażera na własnej łodzi. */
+  let seated: { x: number; z: number } | null = null;
+  let crewed: readonly CrewedShip[] = [];
+  const hulls = new Map<number, { shape: string; mesh: Mesh }>();
   let ship: { raft: Raft; helm: ReturnType<typeof helmOf>; size: number; mesh: Mesh; voyage: Voyage; lean: number; spray: Spray } | null = null;
   let copter: Group | null = null, load: { mesh: Mesh; at: Place; /** Połowy boków, wysokość i czy to beczka albo kosz. */ shape?: { x: number; z: number; height: number; round: boolean } } | null = null;
   let shade: { kind: StoreKind | BuildingId; mesh: Mesh } | null = null, trod = 0, tread = 0;
@@ -552,6 +559,16 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   };
 
   const last = { x: Infinity, z: 0 };
+  /** Gdzie na pokładzie jest druga osoba. */
+  const onDeckOf = (id: number): OnDeck | null => {
+    for (const { key, raft, voyage: { heading, speed, x, z }, mine, crew } of crewed) {
+      const one = crew.find((o) => o.id === id);
+      if (!one) continue;
+      const hull = mine ? ship?.mesh : hulls.get(key)?.mesh, helm = helmOf(raft), spot = one.seat ?? { x: helm.aside, z: helm.along }, from = hull?.position ?? { x, y: swellAt(x, z) + 0.06, z };
+      return { x: from.x + Math.sin(heading) * spot.z + Math.cos(heading) * spot.x, y: from.y + (one.seat ? deckHeight(raft, one.seat) : helm.deck), z: from.z + Math.cos(heading) * spot.z - Math.sin(heading) * spot.x, turn: heading, rows: raft.plan.canoe === true, moving: speed > 0.4 };
+    }
+    return null;
+  };
   const canoes: Mesh[] = [], canoeSkin = new MeshLambertMaterial({ vertexColors: true, flatShading: true }), canoeShapes: { full?: BufferGeometry; empty?: BufferGeometry } = {};
   return {
     approach,
@@ -741,6 +758,17 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       copter.rotation.set(-left * 0.2, Math.atan2(-dx, -dz) + (1 - left) ** 6 * 1.35, 0, "YXZ");
       copter.children[1]!.rotation.y = reducedMotion() ? 0.4 : time * 160;
     },
+    setShips(list) {
+      crewed = list;
+      for (const [key, { shape, mesh }] of hulls) if (!list.some((one) => one.key === key && !one.mine && one.raft.built.join() === shape)) { scene.remove(mesh); mesh.geometry.dispose(); hulls.delete(key); }
+      for (const { key, raft, mine } of list) {
+        if (mine || hulls.has(key)) continue;
+        const mesh = new Mesh(createRaft(raft), hullMaterial);
+        mesh.castShadow = mesh.receiveShadow = true;
+        hulls.set(key, { shape: raft.built.join(), mesh });
+        scene.add(mesh);
+      }
+    },
     setCanoes(boats) {
       while (canoes.length < boats.length) { const mesh = new Mesh(undefined, canoeSkin); mesh.castShadow = true; canoes.push(mesh); scene.add(mesh); }
       for (const [i, mesh] of canoes.entries()) {
@@ -776,8 +804,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     },
     erase(ids) { archipelago.erase(ids); drawn.x = shaded.x = Infinity; },
     leaveBoat: leaveShip,
-    sail(raft, voyage, onDeck = null) {
+    sail(raft, voyage, onDeck = null, seat = null) {
       aboard = onDeck;
+      seated = seat;
       // Stan gry kopiuje się przy każdej zmianie, a na morzu części nie przybywa.
       if (!ship || (ship.raft !== raft && (ship.raft.built.join() !== raft.built.join() || ship.raft.tow !== raft.tow))) {
         leaveShip();
@@ -891,8 +920,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         const slope = (dx: number, dz: number) => (still || waterRough.value < 0.05 ? 0 : Math.atan2(swellAt(player.x + dx * 4, player.z + dz * 4) - swellAt(player.x - dx * 4, player.z - dz * 4), 8) * waterRough.value);
         mesh.rotation.set((still ? 0 : Math.sin(now * 1.2) * 0.025 - speed * 0.004) - slope(Math.sin(heading), Math.cos(heading)), heading, ship.lean + (still ? 0 : Math.sin(now * 0.9) * 0.03) + slope(Math.cos(heading), -Math.sin(heading)), "YXZ");
         y = mesh.position.y + deck;
-        const spot = aboard ?? { x: aside, z: along };
-        if (aboard) y = mesh.position.y + deckHeight(ship.raft, aboard);
+        const spot = aboard ?? seated ?? { x: aside, z: along };
+        if (aboard || seated) y = mesh.position.y + deckHeight(ship.raft, spot);
         sailor.x += Math.sin(heading) * spot.z + Math.cos(heading) * spot.x;
         sailor.z += Math.cos(heading) * spot.z - Math.sin(heading) * spot.x;
         if (!aboard) castaway.group.rotation.y = heading;
@@ -1219,7 +1248,14 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       bench.update(benches);
       markerMaterial.opacity = reducedMotion() ? 0.85 : 0.65 + Math.sin(now * 4) * 0.25;
       castaway.settle(dt, reducedMotion());
-      if (mates.object.children.length) mates.step(now, dt, height, reducedMotion(), swellAt);
+      for (const { key, voyage: { x, z, heading, speed } } of crewed) {
+        const mesh = hulls.get(key)?.mesh, still = reducedMotion();
+        if (!mesh) continue;
+        mesh.visible = Math.hypot(x - camera.position.x, z - camera.position.z) < 480;
+        mesh.position.set(x, Math.max(swellAt(x, z) + 0.06, field.heightAt(x, z) + 0.05), z);
+        mesh.rotation.set(still ? 0 : Math.sin(now * 1.2 + key) * 0.025 - speed * 0.004, heading, still ? 0 : Math.sin(now * 0.9 + key) * 0.03, "YXZ");
+      }
+      if (mates.object.children.length) mates.step(now, dt, height, reducedMotion(), swellAt, onDeckOf);
       drawLines();
       renderer.render(scene, camera);
     },

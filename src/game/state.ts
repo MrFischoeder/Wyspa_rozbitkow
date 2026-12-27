@@ -205,6 +205,8 @@ export interface Raft extends Place {
   tow?: number;
   /** Zdjęte plecaki, które leżą na pokładzie, dopóki gracz nosi butle. */
   packs?: { kind: PackKind; items: InventorySlot[] }[];
+  /** Ktoś teraz nią płynie. Ustawia to tylko serwer wspólnej wyspy. */
+  crew?: true;
   /** Zawartość skrzyń na pokładzie. Tonie razem z tratwą. */
   cargo: InventorySlot[];
 }

@@ -1,5 +1,6 @@
 import type { CreatureId } from "../game/data/creatures";
 import type { Row } from "./wild";
+import { readRaft, type ShipRow } from "./ships";
 import type { Aimed, Landed, Loosed } from "./shots";
 import type { Angling, FishingTool } from "../game/fishing";
 import { armourSlots, type WornIds } from "../game/armour";
@@ -16,7 +17,7 @@ import type { Opening } from "../game/house";
 import { allEdges, edgeKinds, GRID, houseMaterials, LEVELS, type Level } from "../game/plan";
 import { choreIds, type Chore } from "../game/chores";
 import type { Berth } from "../game/night";
-import type { Bin, GameState, HousePlan, Store } from "../game/state";
+import type { Bin, GameState, HousePlan, RaftPlan, Store } from "../game/state";
 import { stores, type StoreKind } from "../game/data/stores";
 import type { GameEvent } from "../game/turn";
 import type { Job } from "../models/moves";
@@ -49,8 +50,8 @@ export type OwnKey = (typeof OWN)[number];
 const own: ReadonlySet<string> = new Set(OWN);
 export const isOwn = (key: string): key is OwnKey => own.has(key);
 
-/** Który pojemnik gracz ma na myśli. Numer mógł się zmienić, gdy druga osoba coś zabrała, więc liczy się też rodzaj i miejsce. */
-export interface BoxRef { index: number; kind: StoreKind; x: number; z: number }
+/** Który pojemnik gracz ma na myśli. Numer mógł się zmienić, gdy druga osoba coś zabrała, więc liczy się też rodzaj i miejsce. `raft` to skrzynie na tratwie. */
+export interface BoxRef { index: number; kind: StoreKind | "raft"; x: number; z: number }
 export const boxTasks = ["materials", "pour", "fill", "sip", "raze", "wear", "carry", "peek"] as const;
 export type BoxTask = (typeof boxTasks)[number];
 export type Wish =
@@ -85,6 +86,20 @@ export type Wish =
   | { t: "fence"; spots: { x: number; z: number; turn: number }[] }
   /** Naprawia uszkodzony odcinek muru. */
   | { t: "mendWall"; index: number }
+  /** Łodzie. Stojącą poznaje się po miejscu, tak jak dom. */
+  | { t: "raft"; do: "place"; plan: RaftPlan; x: number; z: number; turn: number }
+  | { t: "raft"; do: "plan"; plan: RaftPlan; x: number; z: number }
+  | { t: "raft"; do: "build" | "raze" | "mend"; x: number; z: number }
+  /** Wsiada do łodzi obok, z brzegu, z pomostu albo z wody. */
+  | { t: "embark" }
+  /** Sternik: w którą stronę płynąć. Zero oznacza, że puścił ster. */
+  | { t: "steer"; x: number; z: number }
+  /** Siada przy sterze zamiast drugiej osoby. */
+  | { t: "helm" }
+  /** Przybija do brzegu albo do pomostu. */
+  | { t: "dock" }
+  /** Z pomostu albo z łodzi do wody, a z wody na pomost. */
+  | { t: "hop"; turn: number }
   /** Wchodzi albo schodzi po drabinie obok. */
   | { t: "climb" }
   /** Kładzie się spać albo na drzemkę. Wstaje przez `stop`. */
@@ -141,7 +156,7 @@ export const ISLES = { kept: 6, gone: 40 };
 /** Gdzie ktoś śpi. */
 export interface Lie { kind: Berth["kind"] | "ground"; x: number; z: number; turn: number; /** Piętro domu. */ level?: Level }
 /** Drugi rozbitek widziany z daleka: to samo, co rysuje `mateView.ts`. */
-export interface Mate { /** Piętro domu. */ level?: Level; /** Płynie wpław. */ swims?: true; /** Nurkuje na tej wysokości, a z `dry` stoi w pokoju z powietrzem. */ y?: number; dry?: true; /** Skrada się. */ low?: true; /** Celuje w tę stronę. */ aim?: number; /** Ile ciosów już zadał i w którą stronę ostatni, żeby było widać zamach. */ blow?: { n: number; x: number; z: number }; /** Krwawi. */ sore?: true; id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; /** Ubranie i plecak. */ worn?: WornIds; pack?: ItemId; lit: boolean; /** Co niesie w obu rękach: pień, tuszę albo pojemnik. */ load?: ItemId; box?: StoreKind; /** Skrzynia, do której właśnie zagląda. */ peek?: { x: number; z: number }; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean; /** Czym łowi i co się dzieje z rybą. */ fish?: { tool: FishingTool; phase: Angling["phase"] } }; /** Leży i śpi, na posłaniu albo na ziemi. */ lies?: Lie; /** Stracił połączenie i śpi. */ away?: true }
+export interface Mate { /** Płynie łodzią. */ ship?: true; /** Piętro domu. */ level?: Level; /** Płynie wpław. */ swims?: true; /** Nurkuje na tej wysokości, a z `dry` stoi w pokoju z powietrzem. */ y?: number; dry?: true; /** Skrada się. */ low?: true; /** Celuje w tę stronę. */ aim?: number; /** Ile ciosów już zadał i w którą stronę ostatni, żeby było widać zamach. */ blow?: { n: number; x: number; z: number }; /** Krwawi. */ sore?: true; id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; /** Ubranie i plecak. */ worn?: WornIds; pack?: ItemId; lit: boolean; /** Co niesie w obu rękach: pień, tuszę albo pojemnik. */ load?: ItemId; box?: StoreKind; /** Skrzynia, do której właśnie zagląda. */ peek?: { x: number; z: number }; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean; /** Czym łowi i co się dzieje z rybą. */ fish?: { tool: FishingTool; phase: Angling["phase"] } }; /** Leży i śpi, na posłaniu albo na ziemi. */ lies?: Lie; /** Stracił połączenie i śpi. */ away?: true }
 /** `older`: serwer nie ma tej wyspy albo ma jej starszą wersję i prosi telefon o zapis. */
 export type Refusal = "older" | "badSave" | "noRoom" | "full" | "lookTaken" | "crowded" | "removed" | "notFounder" | "vault";
 /** Co serwer wie o wyspie, na której gracz ma swoje miejsce. */
@@ -155,7 +170,7 @@ export type ToPhone =
   | { t: "removed"; code: string; proof?: string }
   /** Zapis wyspy na przechowanie. */
   | { t: "save"; /** Pusty, gdy wyspę zapisał już serwer. */ text: string; age: number; day: number }
-  | { t: "mates"; list: Mate[]; /** Zegar zwierząt z dna, ten sam na serwerze i na telefonach. */ now: number }
+  | { t: "mates"; list: Mate[]; /** Zegar zwierząt z dna, ten sam na serwerze i na telefonach. */ now: number; /** Łodzie, w których ktoś siedzi. */ ships?: ShipRow[] }
   /** Zmienione części stanu. Klucze z `gone` zniknęły. */
   | { t: "state"; patch: Partial<GameState>; gone?: string[] }
   | { t: "events"; list: GameEvent[] }
@@ -181,7 +196,7 @@ export type ToPhone =
   /** Zacięcie za wcześnie. */
   | { t: "early" }
   /** Nie ma tu miejsca na budowę. */
-  | { t: "cramped"; /** Dołek na wodę za blisko morza. */ salty?: true }
+  | { t: "cramped"; /** Dołek na wodę za blisko morza. */ salty?: true; /** Pomost nie ma tu od czego się zacząć. */ pier?: true }
   /** Serwer nie zgadza się z miejscem gracza i podaje właściwe. */
   | { t: "pull"; x: number; z: number; /** Pod wodą. Bez niego głowa jest nad wodą. */ y?: number; /** Piętro domu. */ level?: Level };
 
@@ -221,7 +236,7 @@ function readPot(raw: unknown): PotJob | null {
 const readBox = (raw: unknown): BoxRef | null => {
   if (typeof raw !== "object" || raw === null) return null;
   const { index, kind, x, z } = raw as Record<string, unknown>;
-  return isIndex(index) && isKeyOf(stores, kind) && isNumber(x, 1e5) && isNumber(z, 1e5) ? { index, kind, x, z } : null;
+  return isIndex(index) && (kind === "raft" || isKeyOf(stores, kind)) && isNumber(x, 1e5) && isNumber(z, 1e5) ? { index, kind, x, z } : null;
 };
 /** Czyta wiadomość od gracza. Wszystko, co nie jest dokładnie takie, jak trzeba, odrzuca. */
 export function readWish(text: string): ToServer | null {
@@ -268,7 +283,17 @@ export function readWish(text: string): ToServer | null {
       return what === "drop" ? { t, do: what, x, z } : (what === "add" || what === "name") && typeof text === "string" && text.length <= PINS.text ? { t, do: what, x, z, text } : null;
     }
     case "tend": { const { what, kind } = raw as Record<string, unknown>, chore = choreIds.find((one) => one === what); return chore && isIndex(index) && (kind === undefined || isKeyOf(items, kind)) ? { t, what: chore, index, ...(kind !== undefined && { kind }) } : null; }
-    case "climb": return { t };
+    case "climb": case "embark": case "helm": case "dock": return { t };
+    case "steer": return isNumber(x, 2) && isNumber(z, 2) ? { t, x, z } : null;
+    case "hop": return isNumber(turn, 100) ? { t, turn } : null;
+    case "raft": {
+      const { do: what, plan } = raw as Record<string, unknown>;
+      if (!isNumber(x, 1e5) || !isNumber(z, 1e5)) return null;
+      if (what === "build" || what === "raze" || what === "mend") return { t, do: what, x, z };
+      const drawn = readRaft(plan);
+      if (!drawn) return null;
+      return what === "plan" ? { t, do: what, plan: drawn, x, z } : what === "place" && isNumber(turn, 100) ? { t, do: what, plan: drawn, x, z, turn } : null;
+    }
     case "mendWall": return isIndex(index) ? { t, index } : null;
     case "fence": {
       const { spots } = raw as Record<string, unknown>;

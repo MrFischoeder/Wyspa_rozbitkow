@@ -27,6 +27,12 @@ import { houseCost, missingPieces } from "../src/game/house";
 import { cellCenter, fromPlan, templates } from "../src/game/plan";
 import { SPAN } from "../src/world/fences";
 import { ladderFoot } from "../src/world/tower";
+import { recipes } from "../src/game/data/recipes";
+import { builtTraits, canoePlan, finished, raftCost, raftPieces, raftTemplates, seaworthy } from "../src/game/raftPlan";
+import { missingRaftPieces } from "../src/game/sailing";
+import { createOcean, seaward } from "../src/world/ocean";
+import { pierSpot } from "../src/world/pier";
+import { shoreProblem } from "../src/world/shore";
 
 afterEach(() => placeIslands(null));
 
@@ -1097,5 +1103,162 @@ describe("palisada i wieża na wspólnej wyspie", () => {
     run(again, 10);
     expect(rejections(heard[0]!)).toEqual([]);
     expect(again.view(1).buildings[1]!.hurt).toBeUndefined();
+  });
+});
+
+describe("łodzie i pomost na wspólnej wyspie", () => {
+  const again = (room: Room, phones: ((m: ToPhone) => void)[]) => { const next = createRoom("TEST2", 7, () => "x"); next.load(room.pack()); next.join("bearded", "klucz0", phones[0]!); next.join("curly", "klucz1", phones[1]!); return next; };
+  const plan = raftTemplates.small.plan;
+  /** Miejsce na łódź najbliżej gracza i gracze obok niego. */
+  const shore = (seed = 7) => {
+    const all = island(seed), { room, isle } = all, sea = createOcean(isle.land), from = where(room, 0);
+    const spots = Array.from({ length: 61 * 61 }, (_, i) => ({ x: from.x + ((i % 61) - 30) * 2, z: from.z + (Math.floor(i / 61) - 30) * 2 })).sort((a, b) => Math.hypot(a.x - from.x, a.z - from.z) - Math.hypot(b.x - from.x, b.z - from.z)).map((one) => ({ ...one, turn: seaward(sea, one) }));
+    const place = spots.find((one) => Math.hypot(one.x - from.x, one.z - from.z) > 6 && shoreProblem(isle.land, canoePlan, one, isle.walker.obstacles(one)) === null && shoreProblem(isle.land, plan, one, isle.walker.obstacles(one)) === null)!;
+    for (const id of [0, 1]) goTo(room, id, place, 6);
+    return { ...all, place, sea };
+  };
+  /** Gotowa łódź na brzegu. */
+  const launched = (canoe = true) => {
+    const all = shore(), { room, place, phones } = all, whole = canoe ? canoePlan : plan;
+    room.view(0).boats.push({ ...finished(whole), hull: builtTraits(finished(whole)).hull, zone: room.view(0).zone, ...place } as never);
+    return { ...all, room: again(room, phones) };
+  };
+  const rows = (list: ToPhone[]) => { const last = list.filter((m) => m.t === "mates").at(-1); return last?.t === "mates" ? last.ships ?? [] : []; };
+  const seat = (room: Room) => { room.wish(0, { t: "embark" }); run(room, 3); goTo(room, 1, room.view(0).position!, 2.5); for (let i = 0; i < 60 && room.view(1).sailing === null; i++) { room.wish(1, { t: "embark" }); room.tick(0.1); } };
+  /** Steruje w stronę otwartego morza. */
+  const out = (room: Room, isle: ReturnType<typeof createIsle>, id: number, far: number) => {
+    for (let i = 0; i < 1500 && room.view(id).sailing !== null; i++) {
+      const { x, z } = where(room, id), at = isle.land.shoreAt(x, z);
+      if (at < -far) return;
+      room.wish(id, { t: "steer", x: isle.land.shoreAt(x - 3, z) - isle.land.shoreAt(x + 3, z), z: isle.land.shoreAt(x, z - 3) - isle.land.shoreAt(x, z + 3) });
+      room.tick(0.1);
+    }
+  };
+
+  it("plan łodzi z telefonu musi mieć właściwy kształt", () => {
+    const ask = (raw: unknown) => readWish(JSON.stringify({ t: "raft", do: "place", x: 1, z: 2, turn: 0, plan: raw }));
+    expect(ask(plan)).toMatchObject({ t: "raft", do: "place", plan });
+    expect(ask(canoePlan)).toMatchObject({ plan: { canoe: true } });
+    for (const bad of [null, { deck: "x" }, { deck: [1, 1e9], tops: {}, strong: [] }, { deck: [0], tops: { 0: "bomba" }, strong: [] }]) expect(ask(bad)).toBeNull();
+    expect(readWish('{"t":"steer","x":1e99,"z":"a"}')).toBeNull();
+  });
+  it("jedna osoba wytycza dłubankę, a druga ją buduje", () => {
+    const { room, heard, place } = shore();
+    room.view(0).inventory.push({ id: "axe", quantity: 1 } as never);
+    room.wish(0, { t: "raft", do: "place", plan: canoePlan, ...place });
+    run(room, 10);
+    expect(rejections(heard[0]!)).toEqual([]);
+    expect(room.view(1).boats).toHaveLength(1);
+    for (const [id, quantity] of Object.entries({ ...raftCost(raftPieces(canoePlan)).needs, axe: 1, hammer: 1 })) room.view(1).inventory.push({ id: id as ItemId, quantity } as never);
+    const { x, z } = room.view(0).boats[0]!;
+    for (let i = 0; i < 6 && missingRaftPieces(room.view(0).boats[0]!).length; i++) { room.wish(1, { t: "raft", do: "build", x, z }); run(room, 25); }
+    expect(rejections(heard[1]!)).toEqual([]);
+    expect(seaworthy(room.view(0).boats[0]!)).toBe(true);
+  });
+  it("tratwy nie da się wytyczyć bez stołu ani daleko od siebie", () => {
+    const { room, place } = shore();
+    room.wish(0, { t: "raft", do: "place", plan, ...place });
+    room.wish(0, { t: "raft", do: "place", plan: canoePlan, ...place, x: place.x + 60 });
+    run(room, 10);
+    expect(room.view(0).boats).toEqual([]);
+  });
+  for (const canoe of [true, false]) it(`dwie osoby płyną ${canoe ? "dłubanką" : "tratwą"}, zamieniają się przy sterze i razem wysiadają`, () => {
+    const { room, heard, isle } = launched(canoe);
+    seat(room);
+    expect([room.view(0).sailing, room.view(1).sailing]).toEqual([0, 0]);
+    expect(rows(heard[1]!)).toMatchObject([{ i: 0, crew: [0, 1] }]);
+    expect(room.view(1).boats[0]!.crew).toBe(true);
+    const start = where(room, 0);
+    // Pasażer nie skręci łodzią, dopóki steruje druga osoba.
+    room.wish(1, { t: "steer", x: 1, z: 0 });
+    out(room, isle, 0, 40);
+    expect(Math.hypot(where(room, 0).x - start.x, where(room, 0).z - start.z)).toBeGreaterThan(15);
+    expect(where(room, 1)).toEqual(where(room, 0));
+    room.wish(1, { t: "helm" });
+    expect(rows(heard[1]!)[0]!.crew[0]).toBe(0);
+    room.wish(0, { t: "steer", x: 0, z: 0 });
+    run(room, 15);
+    room.wish(1, { t: "helm" });
+    room.tick(0.1); room.tick(0.1);
+    expect(rows(heard[0]!)[0]!.crew).toEqual([1, 0]);
+    // Druga osoba wraca na brzeg i przybija.
+    for (let i = 0; i < 1500 && isle.land.shoreAt(where(room, 1).x, where(room, 1).z) < -10; i++) {
+      const { x, z } = where(room, 1);
+      room.wish(1, { t: "steer", x: isle.land.shoreAt(x + 3, z) - isle.land.shoreAt(x - 3, z), z: isle.land.shoreAt(x, z + 3) - isle.land.shoreAt(x, z - 3) });
+      room.tick(0.1);
+    }
+    room.wish(1, { t: "dock" });
+    run(room, 3);
+    expect([room.view(0).sailing, room.view(1).sailing]).toEqual([null, null]);
+    for (const id of [0, 1]) expect(isle.isAfloat(where(room, id), false)).toBe(false);
+    expect(room.view(0).boats[0]!.crew).toBeUndefined();
+    expect(rows(heard[0]!)).toEqual([]);
+    expect(rejections([...heard[0]!, ...heard[1]!])).toEqual([]);
+  });
+  it("kto straci połączenie, oddaje ster, a jego kieszenie zostają jego", () => {
+    const { room, phones, isle } = launched();
+    seat(room);
+    out(room, isle, 0, 30);
+    room.leave(0, phones[0]!);
+    run(room, 1);
+    out(room, isle, 1, 60);
+    expect(isle.land.shoreAt(where(room, 1).x, where(room, 1).z)).toBeLessThan(-59);
+    expect(room.view(0).sailing).toBe(0);
+    // Po zapisie i powrocie oboje dalej siedzą w łodzi.
+    const next = again(room, phones);
+    next.tick(0.1);
+    expect([next.view(0).sailing, next.view(1).sailing]).toEqual([0, 0]);
+  });
+  it("z łodzi nurkuje się przez burtę, a pasażer przejmuje ster i można wrócić z wody", () => {
+    const { room, heard, isle } = launched();
+    seat(room);
+    out(room, isle, 0, 60);
+    room.wish(0, { t: "steer", x: 0, z: 0 });
+    run(room, 12);
+    room.wish(0, { t: "hop", turn: 0 });
+    room.tick(0.1); room.tick(0.1);
+    expect(room.view(0)).toMatchObject({ sailing: null, dive: { y: expect.any(Number) } });
+    expect(rows(heard[1]!)[0]!.crew).toEqual([1]);
+    const { x, z } = where(room, 0);
+    room.move(0, x, z);
+    expect(room.view(0)).toMatchObject({ dive: null, swimming: true });
+    room.wish(0, { t: "embark" });
+    room.tick(0.1); room.tick(0.1);
+    expect(rows(heard[1]!)[0]!.crew).toEqual([1, 0]);
+  });
+  it("w burzę dłubanka się wywraca i obie osoby wpadają do wody", () => {
+    const { room, isle } = launched();
+    seat(room);
+    out(room, isle, 0, 60);
+    (room.view(0).boats[0] as { hull: number }).hull = 1000;
+    const packed = room.pack();
+    (packed.shared as { weather: string }).weather = "storm";
+    room.load(packed);
+    for (let i = 0; i < 6000 && room.view(0).sailing !== null; i++) room.tick(0.1);
+    for (const id of [0, 1]) expect(room.view(id)).toMatchObject({ sailing: null, status: "playing" });
+    expect(room.view(0).boats.some(({ crew }) => crew)).toBe(false);
+  });
+  it("pomost buduje się z plaży, schodzi się z niego do wody i wchodzi z powrotem", () => {
+    const { room, heard, isle, phones } = shore(), near = where(room, 0);
+    const spot = Array.from({ length: 80 * 80 }, (_, i) => ({ x: near.x + (i % 80) - 40, z: near.z + Math.floor(i / 80) - 40 })).sort((a, b) => Math.hypot(a.x - near.x, a.z - near.z) - Math.hypot(b.x - near.x, b.z - near.z)).find((p) => isle.land.shoreAt(p.x, p.z) > 1 && pierSpot(isle.land, [], p, isle.walker.obstacles(p), true));
+    goTo(room, 0, spot!, 0.3);
+    for (const [id, quantity] of Object.entries({ ...recipes.pier.requirements, axe: 1, hammer: 1 })) room.view(0).inventory.push({ id: id as ItemId, quantity: quantity * 9 } as never);
+    let next = room;
+    for (let i = 0; i < 6; i++) {
+      const before = next.view(0).buildings.length, way = pierSpot(isle.land, next.view(0).buildings, where(next, 0), isle.walker.obstacles(where(next, 0)), true);
+      next.wish(0, { t: "craft", recipe: "pier", turn: way?.turn ?? 0 });
+      run(next, 25);
+      expect(rejections(heard[0]!)).toEqual([]);
+      expect(next.view(1).buildings.length).toBe(before + 1);
+      goTo(next, 0, next.view(0).buildings.at(-1)!, 0.3);
+    }
+    const end = next.view(0).buildings.at(-1)!;
+    expect(next.view(0).swimming).toBe(false);
+    for (let i = 0; i < 20; i++) { const at = where(next, 0); next.move(0, at.x + Math.sin(end.turn) * 0.2, at.z + Math.cos(end.turn) * 0.2); next.tick(0.1); }
+    next.wish(0, { t: "hop", turn: end.turn });
+    expect(next.view(0).swimming).toBe(true);
+    next.wish(0, { t: "hop", turn: 0 });
+    expect(next.view(0).swimming).toBe(false);
+    void phones;
   });
 });

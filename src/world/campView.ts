@@ -170,7 +170,7 @@ export function createCampView(hearths: readonly { x: number; y: number; z: numb
       // Pojemniki dorysuje `update`, gdy wiadomo, które są blisko gracza.
       boxed = { stores: state.stores.map((store) => ({ ...store, y: Math.max(0, footing(store)), ...(isAjar(store) && { open: true as const }) })), at: null };
       for (const [index, raft] of state.boats.entries()) {
-        if (index === state.sailing) continue;
+        if (index === state.sailing || raft.crew) continue;
         const geometry = createRaft(raft, true), mesh = put(geometry, raft, field), { y, pitch, roll } = lie(field, raft.plan, raft);
         hulls.push(geometry);
         mesh.position.y = y;

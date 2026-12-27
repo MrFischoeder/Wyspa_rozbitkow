@@ -16,9 +16,12 @@ export interface MateLook { /** Piętro domu. */ level?: Position["level"]; /** 
 export interface MateView {
   object: Group;
   set(list: readonly MateLook[]): void;
-  step(now: number, dt: number, height: (p: Position) => number, still: boolean, wave: (x: number, z: number) => number): void;
+  /** `deck` mówi, gdzie na łodzi jest ta osoba, albo null, gdy nie płynie. */
+  step(now: number, dt: number, height: (p: Position) => number, still: boolean, wave: (x: number, z: number) => number, deck: (id: number) => OnDeck | null): void;
 }
 
+/** Miejsce na pokładzie na mapie. `rows` to dłubanka, w której się wiosłuje. */
+export interface OnDeck { x: number; y: number; z: number; turn: number; rows: boolean; moving: boolean }
 const SCALE = 0.92;
 /** Tyle sekund trwa zamach. */
 const BLOW = 0.46;
@@ -43,7 +46,7 @@ function nameTag(text: string): Sprite {
 }
 
 export function createMateView(): MateView {
-  const object = new Group(), all = new Map<number, { body: Castaway; tag: Sprite; want: MateLook; at: Position; y: number; stride: number; since: number; held: string; busy: boolean; asleep: boolean; low: boolean; blow: number; aims: boolean; tilt: number; wet: boolean }>();
+  const object = new Group(), all = new Map<number, { body: Castaway; tag: Sprite; want: MateLook; at: Position; y: number; stride: number; since: number; held: string; busy: boolean; asleep: boolean; low: boolean; blow: number; aims: boolean; rowed: number; rowing: boolean; tilt: number; wet: boolean }>();
   return {
     object,
     set(list) {
@@ -58,14 +61,29 @@ export function createMateView(): MateView {
         const body = createCastaway(), tag = nameTag(looks[want.look].name);
         body.group.scale.setScalar(SCALE);
         object.add(tag);
-        all.set(want.id, { body, tag, want, at: { x: want.x, z: want.z }, y: NaN, stride: 0, since: 0, held: "", busy: false, asleep: false, low: false, blow: Infinity, aims: false, tilt: 0, wet: false });
+        all.set(want.id, { body, tag, want, at: { x: want.x, z: want.z }, y: NaN, stride: 0, since: 0, held: "", busy: false, asleep: false, low: false, blow: Infinity, aims: false, rowed: 0, rowing: false, tilt: 0, wet: false });
         void loadBody(want.look).then((model) => body.embody(model, SCALE, want.look), (error: unknown) => console.warn("Nie udało się wczytać postaci", error))
           .then(() => { if (all.get(want.id)?.body === body) object.add(body.group); });
       }
       for (const [id, one] of all) if (!list.some((want) => want.id === id)) { object.remove(one.body.group, one.tag); all.delete(id); }
     },
-    step(now, dt, height, still, wave) {
+    step(now, dt, height, still, wave, deck) {
       for (const one of all.values()) {
+        const ride = one.want.away ? null : deck(one.want.id);
+        if (one.rowing && !ride?.rows) { one.rowing = false; one.body.relax(); }
+        if (ride) {
+          const { body, want } = one, { group } = body, held = `${want.hand} ${want.offhand} ${want.lit} ${want.back} ${want.pack} ${JSON.stringify(want.worn)}`;
+          if (held !== one.held) { one.held = held; body.hold(want.hand, want.offhand, want.lit); body.sling(want.back ?? null); body.dress(want.worn ?? {}); body.carry(want.pack ?? null); }
+          if (one.wet) body.dryOff();
+          if (one.busy || one.aims) body.relax();
+          Object.assign(one, { at: { x: ride.x, z: ride.z }, y: ride.y, wet: false, asleep: false, busy: false, aims: false, tilt: 0 });
+          group.position.set(ride.x, ride.y, ride.z);
+          group.rotation.set(0, ride.turn, 0);
+          if (ride.rows) { if (ride.moving) one.rowed += dt; one.rowing = true; body.paddle(one.rowed, ride.moving); } else body.pose(null);
+          body.settle(dt, still);
+          one.tag.position.set(ride.x, ride.y + (ride.rows ? 1.75 : 2.25), ride.z);
+          continue;
+        }
         const { body, want } = one, { group } = body, { lies } = want, spot = lies ?? want, dx = spot.x - one.at.x, dz = spot.z - one.at.z, gap = Math.hypot(dx, dz);
         // Wiadomości przychodzą kilka razy na sekundę, więc postać płynnie dogania ostatnie znane miejsce.
         const share = gap > 12 ? 1 : Math.min(1, dt * 8), moved = gap > 12 ? 0 : gap * share;
