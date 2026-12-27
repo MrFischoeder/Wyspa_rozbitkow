@@ -21,6 +21,7 @@ import { fromHulk } from "../src/world/hulks";
 import { crownOf, findsOn, hangingOn } from "../src/world/finds";
 import { APOTHEM } from "../src/world/hex";
 import { createWalker } from "../src/world/walker";
+import { castSpot } from "../src/world/angling";
 import { createOcean, launchPoint, seaward } from "../src/world/ocean";
 import { PIER, mooring, pierEnds, pierSpot } from "../src/world/pier";
 import { createSeabed } from "../src/world/seabed";
@@ -1316,7 +1317,7 @@ async function fishUntil(page: Page, fish: Locator, reelIn: () => Promise<void>)
 test("łowienie wędką z brzegu i z tratwy", async ({ page }, info) => {
   const errors = collectErrors(page), walker = createWalker(field, items), body = page.locator("body");
   // Mokry piasek naprzeciwko miejsca, z którego wypływają tratwy.
-  const sea = launchPoint(ocean, zoneCenter(0)), out = seaward(ocean, sea), spot = Array.from({ length: 60 }, (_, i) => ({ x: sea.x - Math.sin(out) * i, z: sea.z - Math.cos(out) * i })).find((p) => field.shoreAt(p.x, p.z) > 0.5 && !walker.nearest(p) && walker.arrival(p).x === p.x)!;
+  const sea = launchPoint(ocean, zoneCenter(0)), out = seaward(ocean, sea), spot = Array.from({ length: 60 * 41 }, (_, i) => ({ x: sea.x - Math.sin(out) * (i % 60) + Math.cos(out) * (Math.floor(i / 60) - 20) * 2, z: sea.z - Math.cos(out) * (i % 60) - Math.sin(out) * (Math.floor(i / 60) - 20) * 2 })).find((p) => field.shoreAt(p.x, p.z) > 0.5 && field.shoreAt(p.x, p.z) < 3 && castSpot(field, "fishingRod", p, { x: Math.sin(out), z: Math.cos(out) }) && !walker.nearest(p) && walker.arrival(p).x === p.x)!;
   /** Gracz, który zacina w porę i puszcza przycisk, gdy ryba szarpie. */
   const reelIn = async () => {
     await expect.poll(() => page.evaluate(() => document.body.dataset.fishing)).toBeTruthy();

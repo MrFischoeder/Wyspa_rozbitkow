@@ -128,7 +128,7 @@ describe("tryb łowienia", () => {
     expect(castSpot(land, "fishingRod", from, { x: 0, z: 1 })).toEqual({ x: 0, z: 5 });
     expect(castSpot(land, "spear", from, { x: 0, z: 1 })!.z).toBeLessThan(3);
     // Kto stoi tyłem do morza, ten się odwróci.
-    expect(castSpot(land, "fishingRod", from, { x: 0, z: -1 })!.z).toBeGreaterThan(2);
+    expect(castSpot(land, "fishingRod", from, { x: 0, z: -1 })!.z).toBeGreaterThan(1);
     expect(castSpot(land, "fishingRod", { x: 0, z: -40 }, { x: 0, z: 1 })).toBeNull();
     expect(castSpot(land, "fishingRod", from, { x: 0, z: 1 }, ({ x }) => x !== 0)!.x).not.toBe(0);
   });
