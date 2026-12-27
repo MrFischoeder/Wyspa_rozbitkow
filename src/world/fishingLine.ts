@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Line, LineBasicMaterial, Mesh, MeshBasicMaterial, MeshLambertMaterial, TorusGeometry } from "three";
+import { BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Line, LineBasicMaterial, Mesh, MeshBasicMaterial, MeshLambertMaterial, RingGeometry, TorusGeometry } from "three";
 import { merge, part } from "../models/mesh";
 import { palette } from "./palette";
 
@@ -16,15 +16,21 @@ export function createFishingLine() {
     new Mesh(new ConeGeometry(1, 0.55, 18, 5, true).translate(0, 0.27, 0), new MeshBasicMaterial({ color: palette.sail, wireframe: true })),
     new Mesh(part(new TorusGeometry(1, 0.045, 4, 18), palette.rock, { rotate: [Math.PI / 2, 0, 0] }), solid),
   );
+  // Kręgi na wodzie wokół spławika.
+  const ring = new Mesh(new RingGeometry(0.86, 1, 24).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: palette.foam, transparent: true, depthWrite: false }));
   const points = new BufferAttribute(new Float32Array(BENDS * 3), 3), line = new Line(new BufferGeometry().setAttribute("position", points), new LineBasicMaterial({ color: palette.foam }));
   line.frustumCulled = false;
-  object.add(float, fish, haul, net, line);
+  object.add(float, fish, haul, net, ring, line);
   object.visible = false;
   return {
     object,
     /** `sag` to zwis żyłki w metrach. Sieć ma promień `wide`, a `full` pokazuje w niej ryby. */
-    set({ from, to, sag, end, wide = 0, full = false }: { from: Spot; to: Spot; sag: number; end: "float" | "fish" | "net" | "rope"; wide?: number; full?: boolean }) {
+    set({ from, to, sag, end, wide = 0, full = false, stir = 0, level = 0 }: { from: Spot; to: Spot; sag: number; end: "float" | "fish" | "net" | "rope"; wide?: number; full?: boolean; /** Kręgi na wodzie, od 0 do 1, i wysokość wody. */ stir?: number; level?: number }) {
       object.visible = true;
+      ring.visible = stir > 0;
+      ring.position.set(to.x, level + 0.03, to.z);
+      ring.scale.setScalar(0.15 + stir * 0.95);
+      ring.material.opacity = Math.max(0, 0.75 * (1 - stir));
       float.visible = end === "float";
       fish.visible = end === "fish";
       net.visible = end === "net";

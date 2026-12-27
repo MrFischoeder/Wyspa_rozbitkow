@@ -28,6 +28,7 @@
     <div id="placing" hidden><button id="place-turn" type="button">↻ Obróć</button><button id="place-cancel" type="button">Anuluj</button></div>
     <div id="box-menu" role="group" aria-label="Co zrobić ze skrzynią" hidden><button id="box-open" type="button"><i aria-hidden="true">📦</i>Otwórz</button><button id="box-carry" type="button"><i aria-hidden="true">✋</i>Przenieś</button></div>
     <button id="fold" type="button" hidden>📦 Złóż</button>
+    <button id="fish" type="button" hidden>🎣 Łów ryby</button>
     <button id="run" type="button" aria-pressed="false" hidden>🏃 Biegnij</button>
     <div id="panel" hidden>
       <section role="dialog" aria-modal="true" aria-label="Plecak">
@@ -41,6 +42,7 @@
         <div id="panel-body" role="tabpanel"></div>
       </section>
     </div>
+    <div id="angling" role="status" hidden><p id="angling-text"></p><div id="angling-bar"><i id="angling-field"></i><b id="angling-mark"></b></div><div id="angling-way"><b id="angling-done"></b></div><button id="angling-stop" type="button">Przestań</button></div>
     <div id="stove" role="status" hidden><p id="stove-text"></p><div id="stove-bar"><i class="ready"></i><i class="best"></i><i class="burnt"></i><b id="stove-mark"></b></div><button id="stove-stop" type="button" hidden>Wstań</button></div>
     <div id="work" role="status" hidden><p id="work-text"></p><i id="work-bar"></i></div>
     <div id="hurt" aria-hidden="true"></div>

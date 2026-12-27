@@ -1,3 +1,4 @@
+import { endFishing } from "../src/game/fishing";
 import { describe, expect, it } from "vitest";
 import { pickUp } from "../src/game/shooting";
 import { consume, craft, drink, drop, enterZone, gather, stepOn, wait, walk } from "../src/game/actions";
@@ -91,7 +92,7 @@ describe("zegar, głód i stamina", () => {
   it("bez staminy można chodzić, zbierać i łowić, ale nie rąbać", () => {
     const tired = game({ stamina: 1, zone: 1 });
     expect(rejection(gather(tired, { id: 1, kind: "tree" }))).toBe("tooTired");
-    expect(rejection(gather(tired, { id: 2, kind: "fish" }))).toBeUndefined();
+    expect(rejection(endFishing({ ...tired, inventory: [{ id: "fishingRod", quantity: 1 }] }, 300, "fishingRod", "caught"))).toBeUndefined();
     for (const result of [walk(tired, 60), drink(tired), gather(tired, { id: 3, kind: "coconut" }), gather(tired, { id: 4, kind: "berryBush" })]) expect(rejection(result)).toBeUndefined();
     expect(rejection(gather({ ...wait(tired, 30).state, hand: "axe", inventory: tools }, { id: 1, kind: "tree" }))).toBeUndefined();
   });
@@ -107,7 +108,7 @@ describe("zegar, głód i stamina", () => {
     expect(rejection(gather(game({ hunger: 0 }), tree))).toBe("tooHungry");
     expect(rejection(gather(game({ thirst: 0 }), tree))).toBe("tooThirsty");
     expect(rejection(gather(game({ hunger: 0, thirst: 0 }), { id: 2, kind: "berryBush" }))).toBeUndefined();
-    expect(rejection(gather(game({ hunger: 0, thirst: 0 }), { id: 3, kind: "fish" }))).toBeUndefined();
+    expect(rejection(endFishing(game({ hunger: 0, thirst: 0, inventory: [{ id: "fishingRod", quantity: 1 }] }), 300, "fishingRod", "caught"))).toBeUndefined();
   });
 });
 

@@ -30,7 +30,7 @@ import { openModels, storeModels } from "../models/stores";
 import type { BuildingId } from "../game/data/recipes";
 import { buildingModels, createCampView } from "./campView";
 import { createTrap, SUNK, type TrapLook } from "../models/traps";
-import type { Angling } from "../game/fishing";
+import { isPole, type Angling } from "../game/fishing";
 import { daylightAt, type Daylight } from "./daylight";
 import type { ConstellationId } from "../game/data/stars";
 import { gazeAt } from "./heavens";
@@ -454,7 +454,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   const before = (ahead: number, up: number): Spot => { const { position: p, rotation: { y } } = castaway.group; return { x: p.x + Math.sin(y) * ahead, y: p.y + up, z: p.z + Math.cos(y) * ahead }; };
   const toward = (a: Spot, b: Spot, t: number): Spot => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
   const poseAngler = (dt: number) => {
-    if (!angler || angler.now.tool === "spear") return;
+    if (!angler || isPole(angler.now.tool)) return;
     const { now, pulling } = angler;
     if (angled !== now.phase) { angled = now.phase; since = 0; }
     since += dt;
@@ -474,7 +474,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       hoist.mesh.rotation.z = Math.sin(work.time * 3) * 0.08;
       return fishing.set({ from: hands, to: { x: spot.x, y: hoist.mesh.position.y + 0.25, z: spot.z }, sag: 0.02, end: "rope" });
     }
-    if (!angler || angler.now.tool === "spear") return fishing.hide();
+    if (!angler || isPole(angler.now.tool)) return fishing.hide();
     const { now, at } = angler, t = share(), water = (p: Point, under: number): Spot => ({ x: p.x, y: waveAt(p.x, p.z, waterTime.value) - under, z: p.z }), flown = Math.max(0, (t - RELEASE) / (0.96 - RELEASE));
     if (now.tool === "castNet") {
       const hands = before(0.5, 1.05), far = water(at, 0.12);
@@ -501,7 +501,10 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
     }
     const close = before(2.1, 0), near = water(toward({ ...at, y: 0 }, close, Math.max(0, now.progress - 0.15)), 0);
     if (now.phase === "land") return fishing.set({ from, to: toward({ ...near, y: near.y + 0.1 }, before(0.62, 1.36), Math.min(1, t * 1.5)), sag: 0, end: "fish" });
-    if (now.phase !== "reel") return fishing.set({ from, to: water(at, now.phase === "bite" ? 0.16 : -0.05), sag: now.phase === "bite" ? 0.05 : 0.4, end: "float" });
+    // Skubnięcie: spławik podryguje i znowu stoi. Branie: znika pod wodą, a żyłka się napina.
+    const dip = now.phase === "bite" ? 0.42 - Math.exp(-since * 9) * 0.4 : now.phase === "nibble" ? Math.max(0, Math.sin(since * 15)) * 0.13 : 0;
+    const drift = now.phase === "bite" ? Math.sin(since * 7) * 0.12 : 0, spot = water({ x: at.x + drift, z: at.z + drift }, dip - 0.05);
+    if (now.phase !== "reel") return fishing.set({ from, to: spot, sag: now.phase === "bite" ? 0.03 : now.phase === "nibble" ? 0.3 : 0.4, end: "float", stir: now.phase === "bite" ? 0.35 + (since * 1.3) % 1 : now.phase === "nibble" ? (since * 2.2) % 1 : 0, level: spot.y + dip - 0.05 });
     return fishing.set({ from, to: { x: near.x + Math.sin(since * 5) * 0.12 * (1 + tugged * 2), y: near.y - 0.05, z: near.z + Math.cos(since * 4) * 0.12 * (1 + tugged * 2) }, sag: 0, end: "float" });
   };
 

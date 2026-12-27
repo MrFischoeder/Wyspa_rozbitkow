@@ -1,3 +1,4 @@
+import { isPole, type FishingTool } from "../game/fishing";
 import type { WornIds } from "../game/armour";
 import { CanvasTexture, Group, Sprite, SpriteMaterial } from "three";
 import { looks, type LookId } from "../game/data/looks";
@@ -10,7 +11,7 @@ import { loadBody } from "./bodies";
 import type { Position } from "../game/state";
 
 /** Drugi gracz: gdzie jest i co robi, według ostatniej wiadomości z serwera. */
-export interface MateLook { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; back?: ItemId; load?: ItemId; box?: StoreKind; peek?: { x: number; z: number }; worn?: WornIds; pack?: ItemId; lit: boolean; work?: { job: Job | null; x: number; z: number; roast?: ItemId; high?: boolean }; away?: true }
+export interface MateLook { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; back?: ItemId; load?: ItemId; box?: StoreKind; peek?: { x: number; z: number }; worn?: WornIds; pack?: ItemId; lit: boolean; work?: { job: Job | null; x: number; z: number; roast?: ItemId; high?: boolean; fish?: { tool: FishingTool; phase: string } }; away?: true }
 export interface MateView {
   object: Group;
   set(list: readonly MateLook[]): void;
@@ -46,7 +47,7 @@ export function createMateView(): MateView {
       for (const want of list) {
         const known = all.get(want.id);
         if (known) {
-          if ((known.want.work?.x ?? null) !== (want.work?.x ?? null)) known.since = 0;
+          if ((known.want.work?.x ?? null) !== (want.work?.x ?? null) || known.want.work?.fish?.phase !== want.work?.fish?.phase) known.since = 0;
           known.want = want;
           continue;
         }
@@ -85,7 +86,9 @@ export function createMateView(): MateView {
           body.lie(still ? 0 : now);
         } else if (want.work) {
           body.pose(null);
-          if (want.work.roast) body.roast(want.work.roast, Math.max(0.5, Math.min(1.7, Math.hypot(want.work.x - one.at.x, want.work.z - one.at.z) - 0.5)), want.work.high === true, one.since);
+          const fish = want.work.fish;
+          if (fish && !isPole(fish.tool)) body.fish(fish.tool as "fishingRod" | "castNet", fish.phase, one.since, Math.min(1, one.since / 1.2), 0.6, 0);
+          else if (want.work.roast) body.roast(want.work.roast, Math.max(0.5, Math.min(1.7, Math.hypot(want.work.x - one.at.x, want.work.z - one.at.z) - 0.5)), want.work.high === true, one.since);
           else if (want.work.job) body.swing((one.since / jobTime(want.work.job)) % 1, want.work.job); else body.tinker(one.since);
         } else if (moved > 0.004) body.pose((one.stride += moved * 2.6));
         else body.pose(null);

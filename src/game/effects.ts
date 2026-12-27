@@ -92,7 +92,7 @@ export type GameEvent =
   /** Danie w garnku doszło. */
   | { type: "potReady"; itemId: ItemId; near: boolean }
   | { type: "cooked"; itemId: ItemId; quantity: number; quality: "good" | "best" | "burnt" }
-  | { type: "fishLost"; tool: ItemId }
+  | { type: "fishLost"; tool: ItemId; /** Nic nie brało. */ nothing?: true }
   | { type: "foodSpoiled"; itemId: ItemId; quantity: number; /** Zepsuło się w pojemniku, a nie przy graczu. */ stored?: boolean }
   | { type: "foodRegrown"; zones: number[] }
   | { type: "stormBrewing" }

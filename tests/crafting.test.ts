@@ -1,3 +1,4 @@
+import { endFishing } from "../src/game/fishing";
 import { creatures } from "../src/game/data/creatures";
 import { isTrap, preys, traps } from "../src/game/data/traps";
 import { describe, expect, it } from "vitest";
@@ -113,7 +114,7 @@ describe("zużywanie się narzędzi", () => {
     const state = game({ inventory: [slot("knife"), slot("fishingRod")] }), wear = (kind: NodeKind) => gather(state, { id: 1, kind }).state.inventory.slice(0, 2).map((one) => one.wear);
     expect(wear("stone")).toEqual([undefined, undefined]);
     expect(wear("leafPlant")).toEqual([2, undefined]);
-    expect(wear("fish")).toEqual([undefined, 4]);
+    expect(endFishing(state, 300, "fishingRod", "caught").state.inventory.slice(0, 2).map((one) => one.wear)).toEqual([undefined, 4]);
     expect(consume(state, "fish").state.inventory).toEqual(state.inventory);
   });
   it("skrzynia i zapis pamiętają zużycie", () => {

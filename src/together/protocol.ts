@@ -1,3 +1,4 @@
+import type { Angling, FishingTool } from "../game/fishing";
 import { armourSlots, type WornIds } from "../game/armour";
 import { items, type ArmourSlot, type ItemId } from "../game/data/items";
 import { isLook, type LookId } from "../game/data/looks";
@@ -25,6 +26,8 @@ export const ROOM = {
   keep: 60,
   /** Najdłuższy zapis, jaki przyjmie serwer, w znakach. */
   save: 600_000,
+  /** Tyle sekund więcej ma gracz na zacięcie ryby, bo wiadomości idą przez sieć. */
+  lag: 0.5,
 } as const;
 
 /** To, co każdy ma swoje. Reszta stanu gry jest wspólna dla całej wyspy. */
@@ -84,11 +87,15 @@ export type Wish =
   /** Rozbija trzymaną muszlę o skałę. */
   | { t: "crack" }
   | { t: "scoop" }
+  /** Łowienie: zarzuca w stronę, w którą patrzy, zacina albo rzuca, i trzyma przycisk. */
+  | { t: "cast"; turn: number }
+  | { t: "strike" }
+  | { t: "pull"; on: boolean }
   | { t: "stop" };
 export type ToServer = { t: "join"; code: string | null; look: LookId; key: string | null; /** Ile sekund gry ma zapis w telefonie. */ age?: number; /** Sam zapis, gdy serwer o niego poprosi. */ save?: string } | { t: "at"; x: number; z: number } | Wish;
 
 /** Drugi rozbitek widziany z daleka: to samo, co rysuje `mateView.ts`. */
-export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; /** Ubranie i plecak. */ worn?: WornIds; pack?: ItemId; lit: boolean; /** Co niesie w obu rękach: pień, tuszę albo pojemnik. */ load?: ItemId; box?: StoreKind; /** Skrzynia, do której właśnie zagląda. */ peek?: { x: number; z: number }; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean }; /** Stracił połączenie i śpi. */ away?: true }
+export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; /** Ubranie i plecak. */ worn?: WornIds; pack?: ItemId; lit: boolean; /** Co niesie w obu rękach: pień, tuszę albo pojemnik. */ load?: ItemId; box?: StoreKind; /** Skrzynia, do której właśnie zagląda. */ peek?: { x: number; z: number }; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean; /** Czym łowi i co się dzieje z rybą. */ fish?: { tool: FishingTool; phase: Angling["phase"] } }; /** Stracił połączenie i śpi. */ away?: true }
 /** `older`: serwer nie ma tej wyspy albo ma jej starszą wersję i prosi telefon o zapis. */
 export type Refusal = "older" | "badSave" | "noRoom" | "full" | "lookTaken" | "crowded";
 export type ToPhone =
@@ -103,11 +110,15 @@ export type ToPhone =
   | { t: "work"; text: string; /** To samo po angielsku. */ en: string; seconds: number; job: Job | null; x: number; z: number }
   /** Pieczenie: co leży nad ogniem, jak bardzo jest upieczone i jak szybko się piecze. */
   | { t: "roast"; item: ItemId; x: number; z: number; high: boolean; done: number; pace: number }
+  /** Łowienie: branie losuje serwer, a telefon rysuje tylko chwile między wiadomościami. */
+  | { t: "angling"; now: Angling; x: number; z: number }
   | { t: "rest" }
   /** Pojemnik w rękach gracza. Póki go niesie, nikt inny do niego nie sięgnie. */
   | { t: "arms"; box: Store | null }
   /** Druga osoba była szybsza i tej rzeczy już nie ma. */
   | { t: "gone" }
+  /** Zacięcie za wcześnie. */
+  | { t: "early" }
   /** Nie ma tu miejsca na budowę. */
   | { t: "cramped" }
   /** Serwer nie zgadza się z miejscem gracza i podaje właściwe. */
@@ -138,7 +149,7 @@ export function readWish(text: string): ToServer | null {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return null; }
   if (typeof raw !== "object" || raw === null) return null;
-  const { t, x, z, id, index, slot, recipe, turn, log, item, set, amount, code, look, key, age, save, side, wet, apart, each, count, job, bin, box, into, carry } = raw as Record<string, unknown>;
+  const { t, x, z, id, index, slot, recipe, turn, log, item, set, amount, code, look, key, age, save, side, wet, apart, each, count, job, bin, box, into, carry, on } = raw as Record<string, unknown>;
   if (apart !== undefined && !isIndex(apart)) return null;
   const own = apart !== undefined ? { apart } : {};
   switch (t) {
@@ -169,7 +180,9 @@ export function readWish(text: string): ToServer | null {
     case "roast": return isKeyOf(items, item) ? { t, item } : null;
     case "sling": return index === null || index === -1 || isIndex(index) ? { t, index } : null;
     case "hold": return isKeyOf(items, item) && (side === undefined || side === "left" || side === "right") ? { t, item, ...(side && { side }), ...own, ...(isIndex(index) && { index }) } : null;
-    case "stop": case "shut": case "lift": case "crack": case "scoop": return { t };
+    case "stop": case "shut": case "lift": case "crack": case "scoop": case "strike": return { t };
+    case "cast": return isNumber(turn, 100) ? { t, turn } : null;
+    case "pull": return typeof on === "boolean" ? { t, on } : null;
     default: return null;
   }
 }

@@ -1,3 +1,7 @@
+import { tells } from "../game/mode";
+import { coast, fishingTool, type Angling } from "../game/fishing";
+import { castSpot } from "../world/angling";
+import { createAnglingBar } from "../ui/angling";
 import { isEnglish } from "../i18n/lang";
 import { ARMS } from "../game/data/balance";
 import { stores, type StoreKind } from "../game/data/stores";
@@ -209,6 +213,18 @@ function play(first: ToPhone & { t: "room" }): void {
   let roast: { item: ItemId; now: Stove; at: Position; high: boolean } | null = null;
   const stoveBar = createStoveBar(element), endRoast = () => { if (!roast) return; roast = null; stoveBar.hide(); view.setRoast(null); document.body.classList.remove("fishing"); };
   element("stove-stop").addEventListener("click", () => ask({ t: roast && verdict(roast.now) ? "lift" : "stop" }));
+  /** Łowienie: serwer mówi, co robi ryba, a telefon rysuje chwile między wiadomościami. */
+  let angling: { now: Angling; at: { x: number; z: number } } | null = null, pulling = false;
+  const anglingBar = createAnglingBar(element, (one) => hud.setAction(one)), endFishing = () => { if (!angling) return; angling = null; pull(false); anglingBar.hide(); view.setFishing(null); document.body.classList.remove("fishing"); };
+  const pull = (on: boolean) => { if (pulling !== on) { pulling = on; if (angling || !on) ask({ t: "pull", on }); } };
+  element("angling-stop").addEventListener("click", () => ask({ t: "stop" }));
+  const wayOf = () => { const { x, z } = inFront(); return Math.atan2(x, z); };
+  const fishing = () => { const tool = fishingTool(state); return tool !== null && state.hand === tool && !state.carrying && !arms ? castSpot(land, tool, player, inFront()) : null; };
+  element("fish").addEventListener("click", () => { if (fishing()) ask({ t: "cast", turn: wayOf() }); element("fish").blur(); });
+  action.addEventListener("pointerdown", () => pull(angling !== null));
+  for (const end of ["pointerup", "pointercancel"]) window.addEventListener(end, () => pull(false));
+  window.addEventListener("keydown", (e) => { if (angling && (e.code === "KeyE" || e.code === "Space")) pull(true); });
+  window.addEventListener("keyup", (e) => { if (e.code === "KeyE" || e.code === "Space") pull(false); });
   /** Zakładka „Wyspa”: kod, zaproszenie i kto tu jest. */
   const isleTab = () => {
     const people = [`${looks[state.look ?? "bearded"].name}: ty`, ...mates.map(({ look: who, away }) => `${looks[who].name}: ${away ? "brak połączenia" : "gra teraz"}`)], ask = make("button", "", "📜 Zaproś drugą osobę");
@@ -355,6 +371,7 @@ function play(first: ToPhone & { t: "room" }): void {
         document.body.dataset.link = "on";
         job = null;
         endRoast();
+        endFishing();
         hud.setWork(null);
         view.setWork(null);
         player = message.state.position ?? player;
@@ -377,7 +394,13 @@ function play(first: ToPhone & { t: "room" }): void {
       case "events": for (const event of message.list) { if (event.type === "boxOpened") opened = true; if (event.type === "actionRejected") then = null; if (event.type === "stalked") continue; const text = describe(event); if (text) hud.say(text); if (event.type === "damaged") hud.flash(); const cue = cueOf(event, { armed: state.hand !== null, shielded: state.offhand !== null && items[state.offhand].block !== undefined }); if (cue) scape.play(cue); if (event.type === "buildingFolded" && folding) { startPlacing(folding.id, null, folding); folding = null; } if (event.type === "torchLit" && !event.source) view.swapTorch(); } return;
       case "work": job = { text: isEnglish() ? message.en : message.text, seconds: message.seconds, time: 0, tool: message.job }; bag.close(); return view.setWork({ at: message, job: message.job }, player);
       case "roast": bag.close(); document.body.classList.add("fishing"); roast = { item: message.item, at: { x: message.x, z: message.z }, high: message.high, now: { done: message.done, gust: 1, left: 1, pace: message.pace } }; return;
-      case "rest": job = null; endRoast(); hud.setWork(null); return view.setWork(null);
+      case "angling": {
+        if (!angling) { bag.close(); document.body.classList.add("fishing"); const dx = message.x - player.x, dz = message.z - player.z; view.lookAt(player, { x: player.x + dx * 0.94 + dz * 0.34, z: player.z + dz * 0.94 - dx * 0.34 }); }
+        angling = { now: message.now, at: { x: message.x, z: message.z } };
+        return;
+      }
+      case "early": return hud.say("Za wcześnie. Ryba się spłoszyła, czekaj dalej.");
+      case "rest": job = null; endRoast(); endFishing(); hud.setWork(null); return view.setWork(null);
       case "gone": then = null; return hud.say("👋 Ktoś był szybszy. Tej rzeczy już tu nie ma.");
       case "arms": {
         if (message.box && !arms) { bag.close(); hud.say(`✋ Niesiesz: ${stores[message.box.kind].name}.`); }
@@ -440,7 +463,7 @@ function play(first: ToPhone & { t: "room" }): void {
     if (waterRoom(here, "dirtyWater") > 0 && isMurky(here.zone) && bogNear(isle.land, player, inFront())) return offer(atBog(here).verb, atBog(here).detail, { t: "scoop" });
     hud.setAction(null);
   };
-  const act = () => { if (roast) return verdict(roast.now) ? ask({ t: "lift" }) : hud.say("Jeszcze surowe. Poczekaj chwilę."); if (job) return ask({ t: "stop" }); if (!bag.isOpen()) errand?.(); };
+  const act = () => { if (angling) return ask({ t: "strike" }); if (roast) return verdict(roast.now) ? ask({ t: "lift" }) : hud.say("Jeszcze surowe. Poczekaj chwilę."); if (job) return ask({ t: "stop" }); if (!bag.isOpen()) errand?.(); };
   action.addEventListener("click", act);
   element("bag-open").addEventListener("click", () => bag.open());
   const run = element("run");
@@ -468,7 +491,7 @@ function play(first: ToPhone & { t: "room" }): void {
     last = now;
     view.look(-looked.x * 0.006, looked.y * 0.004);
     if (state.stamina <= 0) winded = true; else if (state.stamina >= RUN.from) winded = false;
-    if (!job && !roast && !bag.isOpen() && (wish.x !== 0 || wish.y !== 0) && document.body.dataset.link !== "off") {
+    if (!job && !roast && !angling && !bag.isOpen() && (wish.x !== 0 || wish.y !== 0) && document.body.dataset.link !== "off") {
       const pace = (state.stamina <= 0 ? TIRED_SPEED : (runs || shift) && !winded ? RUN.pace : 1) * (arms ? armsPace(weightOf({ ...state, stores: [arms] }, { kind: "store", index: 0 }) ?? 0) : 1);
       player = isle.step(player, view.toWorld(wish.x, wish.y), dt * pace);
     }
@@ -481,14 +504,20 @@ function play(first: ToPhone & { t: "room" }): void {
       view.setRoast({ at: roast.at, high: roast.high, item: roastLook(roast.now, roast.item) });
       hud.setAction({ verb: "Zdejmij", detail: "Z ognia" });
       view.setTarget(null);
+    } else if (angling) {
+      angling.now = coast(angling.now, dt, pulling);
+      anglingBar.show(angling.now, tells(state));
+      view.setFishing({ ...angling, pulling });
+      view.setTarget(null);
     } else if (placing) aimShade(); else lookAround();
-    if (job || roast || placing) faced = null;
+    element("fish").hidden = !!job || !!roast || !!angling || !!placing || bag.isOpen() || fishing() === null;
+    if (job || roast || angling || placing) faced = null;
     if (picked && (bag.isOpen() || (faced as Faced | null)?.key !== picked)) chooseBox(false);
     view.setFocus(faced && { ...(faced as Faced).place, y: Math.max(0, walker.footing((faced as Faced).place)), kind: (faced as Faced).kind, open: lids.isOpen((faced as Faced).place) });
     if (lids.count() && lids.update(now, state.stores.filter((one) => Math.hypot(one.x - player.x, one.z - player.z) < LID.near))) showCamp();
     if (!bag.isOpen()) peeked = "";
     document.body.dataset.arms = arms?.kind ?? "";
-    element("fold").hidden = !!job || !!roast || !!placing || bag.isOpen() || foldable() < 0;
+    element("fold").hidden = !!job || !!roast || !!angling || !!placing || bag.isOpen() || foldable() < 0;
     // Rzecz, którą złoży przycisk, świeci, a jej nazwa jest na przycisku.
     const apart = element("fold").hidden ? null : state.buildings[foldable()] ?? null;
     view.setFolding(target && isAttached(target.kind) ? null : apart);

@@ -13,7 +13,7 @@ import { fromHulk, hulkShapes } from "./hulks";
 import { gaugeOf, onPath, ruinShape, type Outpost } from "./ruins";
 import { CORNER, nearestSide, type Point } from "./hex";
 
-export type ItemKind = NodeKind | HazardKind | SiteKind | HulkKind | "station" | "village" | "villageFire" | "seismograph" | "water" | "grass" | "flowers" | "rock" | "spire" | "wreck"
+export type ItemKind = "fish" | NodeKind | HazardKind | SiteKind | HulkKind | "station" | "village" | "villageFire" | "seismograph" | "water" | "grass" | "flowers" | "rock" | "spire" | "wreck"
   // Część wraku na lądzie, której nie widać, bo rysuje ją jeden model. Tylko zatrzymuje postać.
   | "hull"
   // Jezioro lawy: zatrzymuje postać, a rysuje je `landMesh.ts`.
@@ -468,7 +468,8 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   }
   // Skalny przylądek bywa tuż przy osadzie. Skały, które stanęłyby w środku, znikają, a numery reszty się nie zmieniają.
   const village = field.stations.find(({ kind }) => kind === "village");
-  return village ? items.filter(({ kind, ...p }) => (kind !== "spire" && kind !== "chest") || !village.within(p, 1)) : items;
+  // Ławic przy brzegu już nie ma (ryby pływają po całym morzu, `fishing.ts`), ale ich numery zostają zajęte.
+  return items.filter(({ kind, ...p }) => kind !== "fish" && ((kind !== "spire" && kind !== "chest") || !village?.within(p, 1)));
 }
 
 /** To z ładunku i sprzętu statku stoi w jego wnętrzu. */
@@ -557,16 +558,16 @@ const kinds: readonly ItemKind[] = [
   "tornPlate", "hangingWire", "cratePlate", "crateDoor", "seaCrate", "crateWall", "wreckCompressor", "gourdVine", "treeFungus", "mooncapRing",
 ];
 /** Tyle liczb opisuje jedną rzecz po spakowaniu. */
-const SIZE = 9;
-/** Pakuje rzeczy z heksu w jedną tablicę, żeby szybko przeszły z procesu w tle. Numer rzeczy wynika z jej miejsca w tablicy. */
+const SIZE = 10;
+/** Pakuje rzeczy z heksu w jedną tablicę, żeby szybko przeszły z procesu w tle. Numer idzie razem z rzeczą, bo niektóre wypadają z listy. */
 export function packItems(items: readonly FieldItem[]): Float32Array {
   const data = new Float32Array(items.length * SIZE);
-  items.forEach((o, i) => data.set([kinds.indexOf(o.kind), o.x, o.y, o.z, o.scale, o.turn, o.tint, o.radius, o.site ?? -1], i * SIZE));
+  items.forEach((o, i) => data.set([kinds.indexOf(o.kind), o.x, o.y, o.z, o.scale, o.turn, o.tint, o.radius, o.site ?? -1, idInZone(o.id)], i * SIZE));
   return data;
 }
 export function unpackItems(zone: number, data: Float32Array): FieldItem[] {
   return Array.from({ length: data.length / SIZE }, (_, i) => {
-    const [kind, x, y, z, scale, turn, tint, radius, site] = data.subarray(i * SIZE, i * SIZE + SIZE) as unknown as [number, number, number, number, number, number, number, number, number];
-    return { id: worldId(zone, i), kind: kinds[kind]!, x, y, z, scale, turn, tint, radius, ...(site >= 0 && { site }) };
+    const [kind, x, y, z, scale, turn, tint, radius, site, id] = data.subarray(i * SIZE, i * SIZE + SIZE) as unknown as [number, number, number, number, number, number, number, number, number, number];
+    return { id: worldId(zone, id), kind: kinds[kind]!, x, y, z, scale, turn, tint, radius, ...(site >= 0 && { site }) };
   });
 }

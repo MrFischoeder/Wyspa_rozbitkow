@@ -329,9 +329,10 @@ describe("ile jedzenia daje wyspa", () => {
       expect(perDay(zone)).toBeLessThan(daily * (zones[zone]!.rich === "food" ? 1.37 : zones[zone]!.biome === "beach" ? 1.12 : zones[zone]!.biome === "jungle" ? 1.07 : 1.02));
     }
   });
-  it("pierwsza wyspa daje dość, żeby przeżyć, a najbardziej obfity heks jest na małej wyspie", () => {
+  it("pierwsza wyspa daje dość, żeby przeżyć, a najbardziej obfita plaża jest na małej wyspie", () => {
     expect(zones.reduce((sum, { island }, zone) => sum + (island === 0 ? perDay(zone) : 0), 0)).toBeGreaterThan(daily * 2);
-    expect(zones.map((_, zone) => zone).sort((a, b) => perDay(b) - perDay(a))[0]).toBe(zones.findIndex((zone) => zone.rich === "food"));
+    // Ryb nie ma na żadnym heksie: łowi się je w morzu, a ile, zależy od cierpliwości.
+    expect(zones.map((_, zone) => zone).filter((zone) => zones[zone]!.biome === "beach").sort((a, b) => perDay(b) - perDay(a))[0]).toBe(zones.findIndex((zone) => zone.rich === "food"));
   });
   it("nie wszystko jest na jednej wyspie", () => {
     const has = (kind: NodeKind) => islands.map((_, island) => island).filter((island) => world.some((things, zone) => zones[zone]!.island === island && things.some((o) => o.kind === kind)) || mazes.some(({ loot }, site) => zones[sites[site]!.zone]!.island === island && loot.some((o) => o.kind === kind)));

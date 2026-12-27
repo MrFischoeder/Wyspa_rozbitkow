@@ -195,7 +195,7 @@ export function describe(event: GameEvent, told = true): string | null {
     case "held": return event.itemId ? `✊ W ${event.side === "left" ? "lewej" : "prawej"} ręce: ${lookOf(event.itemId, event.make).icon} ${lookOf(event.itemId, event.make).name.toLowerCase()}` : `${event.side === "left" ? "Lewa" : "Prawa"} ręka jest pusta.`;
     case "lightLow": return `${event.flashlight ? "Bateria zaraz się wyczerpie" : "Pochodnia zaraz zgaśnie"}${told ? `: ${event.minutes} min` : ""}.`;
     case "lightOut": return `🌑 Nie masz światła!${told ? " Zrób pochodnię: 1 patyk i 1 liść." : ""}`;
-    case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}${waters.includes(event.itemId) ? " · w naczyniach" : ""}${!told ? "" : event.roams ? event.regrowDays === 7 ? " · nowy krzak urośnie za tydzień w innym miejscu" : " · nowa wyrośnie za kilka dni w innym miejscu" : event.regrowDays ? ` · ${event.itemId === "fish" ? "ryby wrócą" : "odrośnie"} za ${event.regrowDays} dni` : ""}`;
+    case "itemFound": return `${items[event.itemId].icon} ${items[event.itemId].name} +${event.quantity}${waters.includes(event.itemId) ? " · w naczyniach" : ""}${!told ? "" : event.roams ? event.regrowDays === 7 ? " · nowy krzak urośnie za tydzień w innym miejscu" : " · nowa wyrośnie za kilka dni w innym miejscu" : event.regrowDays ? ` · odrośnie za ${event.regrowDays} dni` : ""}`;
     case "sproutBroken": return "🌱 Młody krzak: nic na nim jeszcze nie było.";
     case "foodSpoiled": return `${event.stored ? "W pojemnikach zepsuło się" : "Zepsuło się w nocy"}: ${items[event.itemId].icon} ${items[event.itemId].name} × ${event.quantity}`;
     case "nightFell": return "🌙 Zapadła noc.";
@@ -205,7 +205,7 @@ export function describe(event: GameEvent, told = true): string | null {
     case "houseStruck": return `🪨 Kamień z wulkanu trafił w twój dom! Zerwany dach: ${event.count} ${event.count === 1 ? "część" : "części"}. Podejdź i dotknij „Buduj”.`;
     case "exhausted": return event.stat === "stamina" ? "⚡ Opadasz z sił!" : event.stat === "hunger" ? "🍖 Głodujesz! Tracisz zdrowie." : "💧 Usychasz z pragnienia! Tracisz zdrowie.";
     case "ambushed": return `🎯 Z zaskoczenia: ${creatures[event.kind].name.toLowerCase()}!`;
-    case "fishLost": return event.tool === "spear" ? "🔱 Ryba uciekła." : event.tool === "castNet" ? "🥅 Sieć wyszła pusta, ryby uciekły." : "🎣 Ryba zerwała się z haczyka.";
+    case "fishLost": return event.nothing ? "🎣 Nic nie bierze. Spróbuj jeszcze raz albo w innym miejscu." : event.tool.toLowerCase().endsWith("spear") ? "🔱 Ryba uciekła." : event.tool === "castNet" ? "🥅 Sieć wyszła pusta, ryby uciekły." : "🎣 Ryba zerwała się z haczyka.";
     case "shot": return null;
     case "shotLost": return `🌊 ${items[event.itemId].name}: przepadło w wodzie.`;
     case "shotBroke": return `💥 ${items[event.itemId].name}: jedna sztuka pękła po kilku strzałach.`;

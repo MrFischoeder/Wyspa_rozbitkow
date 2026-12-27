@@ -402,7 +402,7 @@ export function fishingWith(tool: "fishingRod" | "castNet", phase: string, time:
   if (phase === "cast") return { ...base, ...along(casting, progress) };
   if (phase === "land") return { ...base, ...between(WATCH, { grip: [-0.2, 1.24, 0.3], shaft: [-0.04, 1, 0.18], face: [0, -0.18, 1], free: [0.16, 1.36, 0.56], lean: -0.06, feet: READY, drop: 0.04 }, eased(Math.min(1, progress * 1.6))) };
   if (phase !== "reel") {
-    const calm = Math.sin(time * 1.4) * 0.03, nibble = phase === "bite" ? Math.max(0, Math.sin(time * 16)) * 0.16 : 0;
+    const calm = Math.sin(time * 1.4) * 0.03, nibble = phase === "bite" ? 0.1 + Math.sin(time * 13) * 0.03 : phase === "nibble" ? Math.max(0, Math.sin(time * 15)) * 0.04 : 0;
     return { ...base, ...WATCH, shaft: [0.02, 0.5 + calm - nibble, 0.88] };
   }
   // Holowanie: szczytówka idzie powoli w górę razem z tułowiem, a potem opada po żyłkę. Gdy ryba szarpie, wędka ugina się do wody.

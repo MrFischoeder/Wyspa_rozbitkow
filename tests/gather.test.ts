@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { gather } from "../src/game/actions";
 import { SLOTS } from "../src/game/data/balance";
 import { newGame, type GameState } from "../src/game/state";
-import { game, seeds, tools } from "./helpers";
+import { game, tools } from "./helpers";
 import { worldOf } from "./world";
 import { countItem } from "../src/game/turn";
 
@@ -38,19 +38,6 @@ describe("zbieranie rzeczy z mapy", () => {
     const base = newGame(1), knife = { id: "knife" as const, quantity: 1 };
     const vine = (count: number) => countItem(gather({ ...base, inventory: Array.from({ length: count }, () => knife) }, { id: 8, kind: "vine" }).state, "vine");
     expect([vine(1) - vine(0), vine(2) - vine(0)]).toEqual([1, 1]);
-  });
-  it("ryby biorą w połowie prób, a z wędką o 25 punktów częściej", () => {
-    const rate = (rod: boolean) => seeds(3000).filter((rng) => {
-      const state = { ...newGame(1), rng, inventory: rod ? [{ id: "fishingRod" as const, quantity: 1 }] : [] };
-      const result = gather(state, { id: 9, kind: "fish" });
-      expect(result.state.minute).toBe(state.minute);
-      const caught = countItem(result.state, "fish") > 0;
-      // Nieudany połów zostawia ławicę na miejscu.
-      expect(result.state.gathered[0] ?? []).toEqual(caught ? [9] : []);
-      return caught;
-    }).length / 3000;
-    expect(rate(false)).toBeCloseTo(0.5, 1);
-    expect(rate(true)).toBeCloseTo(0.75, 1);
   });
   it("przy pełnym ekwipunku rzecz zostaje na mapie", () => {
     const full = { ...newGame(1), inventory: Array.from({ length: SLOTS.pockets }, () => ({ id: "knife" as const, quantity: 1 })) };

@@ -27,7 +27,7 @@ export const islands: readonly { name: string; about: string }[] = [
   { name: "Wyspa Jaguara", about: "Dżungla ze świątyniami, otoczona rafami. Najwięcej drzew kauczukowych." },
   { name: "Wyspa Fortów", about: "Hiszpańskie twierdze z płótnem na żagle. Tylko na jej suchych zboczach rośnie agawa." },
   { name: "Wyspa Bunkrów", about: "Daleka i zaminowana. Wojskowe zapasy i latarka." },
-  { name: "Wyspa Żółwia", about: "Najbliższa. Tylko tu jest glina na piec, garnki i cegły, a do tego dużo kokosów i ryb." },
+  { name: "Wyspa Żółwia", about: "Najbliższa. Tylko tu jest glina na piec, garnki i cegły, a do tego dużo kokosów." },
   { name: "Wyspa Ognia", about: "Wulkan z obsydianem, źródła ropy i las świecących grzybów." },
   { name: "Wyspa Pereł", about: "Ciepła laguna i namorzyny. Wokół są małże z perłami i wrak łodzi poławiaczy." },
   { name: "Wyspa Mgieł", about: "Wzgórza i góry daleko od domu. Dużo zwierzyny i jedyne żyły rudy żelaza." },

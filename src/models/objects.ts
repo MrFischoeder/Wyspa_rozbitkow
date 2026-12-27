@@ -11,7 +11,7 @@ import { lidded } from "./lid";
 import { storeModels } from "./stores";
 import type { StoreKind } from "../game/data/stores";
 import { BOW, oaring, aimingWith, carrying, roasting, fishingWith, withLeft, RELEASE, LUGGING, hauling, type Haft, sleeping, SORE, STROKE, striking, swimming, tinkering, working, type Job, type Move, type V3 } from "./moves";
-import { createPaddle, createCrowbar, createHatchet, createMallet, createNetBundle, createPick, createRod, ROD, createSaw, createSpade } from "./tools";
+import { createPaddle, createCrowbar, createHatchet, createMallet, createNetBundle, createPick, createRod, ROD, rodBend, createSaw, createSpade } from "./tools";
 import { meshy } from "./meshy";
 import type { LookId } from "../game/data/looks";
 import { skinOf } from "./looks";
@@ -411,6 +411,14 @@ export function createCastaway(): Castaway {
   const makers = { paddle: createPaddle, axe: createHatchet, split: createHatchet, hammer: createMallet, saw: createSaw, pickaxe: createPick, crowbar: createCrowbar, sledge: () => createMallet(1.05), shovel: createSpade, drill: () => part(new CylinderGeometry(0.014, 0.024, 0.72, 5), palette.trunk, { at: [0, -0.64, 0.2], rotate: [Math.PI / 2, 0, 0] }), haul: () => part(new CylinderGeometry(0.02, 0.02, 0.2, 4), palette.hat, { at: [0, -0.64, 0], rotate: [Math.PI / 2, 0, 0] }), crank: () => part(new CylinderGeometry(0.022, 0.022, 0.18, 5), palette.trunk, { at: [0, -0.64, 0], rotate: [Math.PI / 2, 0, 0] }), fishingRod: createRod, castNet: createNetBundle, roast: () => part(new CylinderGeometry(0.018, 0.026, 1, 5), palette.trunk, { at: [0, 0, 0.42], rotate: [Math.PI / 2, 0, 0] }) } satisfies Record<Prop, () => BufferGeometry>, tools: Partial<Record<Prop, Mesh>> = {};
   let busyWith: Prop | null = null;
   const take = (job: Prop | null) => { busyWith = job; if (job && !tools[job]) { tools[job] = mesh(makers[job]()); inHand.add(tools[job]); } for (const [id, tool] of Object.entries(tools)) tool.visible = id === job; if (morsel) morsel.spin.visible = job === "roast"; };
+  /** Ugięcie wędki w metrach na szczytówce. */
+  let bent = 0, straight: Float32Array | null = null;
+  const bendRod = (bend: number) => {
+    const spots = tools.fishingRod!.geometry.getAttribute("position") as BufferAttribute;
+    straight ??= Float32Array.from(spots.array);
+    for (let i = 0; i < spots.count; i++) { const z = straight[i * 3 + 2]!, drop = rodBend(z, bend); spots.setY(i, straight[i * 3 + 1]! - drop); spots.setZ(i, z - drop * 0.3); }
+    spots.needsUpdate = true;
+  };
   // Wszystko, co postać trzyma, wisi w jednym miejscu: z oczu na ręce figurki, a z zewnątrz w dłoni modelu.
   const inHand = new Group(), inLight = new Group();
   arms[1]!.add(inHand);
@@ -671,8 +679,12 @@ export function createCastaway(): Castaway {
       body.rotation.x = 0.2 - lift * 0.3;
     },
     fish(tool, phase, time, progress, pull, tug) {
+      // Wędka gnie się do wody: przy skubnięciu ledwo drgnie, przy braniu wygina się w łuk.
+      const want = phase === "bite" ? 0.5 + Math.sin(time * 13) * 0.07 : phase === "nibble" ? Math.max(0, Math.sin(time * 15)) * 0.2 : phase === "reel" ? 0.32 + pull * 0.25 + tug * 0.3 : phase === "land" ? 0.4 * (1 - progress) : 0.03;
+      bent += (want - bent) * 0.35;
       stride = null;
       if (busyWith !== tool) take(tool);
+      if (tool === "fishingRod") bendRod(bent);
       act = () => fishingWith(tool, phase, time, progress, pull, tug);
       showHands();
       // Rzucona sieć jest już w wodzie.
@@ -717,7 +729,7 @@ export function createCastaway(): Castaway {
       arms[1]!.rotation.set(-1.05, 0, 0);
       arms[0]!.rotation.set(-0.5, 0, 0);
     },
-    rodTip: (into) => inHand.localToWorld(into.set(0, -0.64, ROD - 0.05)),
+    rodTip: (into) => inHand.localToWorld(into.set(0, -0.64 - rodBend(ROD - 0.05, bent), ROD - 0.05 - bent * 0.3)),
     tinker(time) {
       stride = null;
       act = () => tinkering(time);

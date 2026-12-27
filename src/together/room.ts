@@ -1,3 +1,6 @@
+import { endFishing, fishingTool, fishOn, startAngling, strikeFish, tiredness, waterOf, type Angling } from "../game/fishing";
+import { tells } from "../game/mode";
+import { castSpot } from "../world/angling";
 import dictionary from "../i18n/en.json";
 import { dismantleStore, fillHeld, joinPile, moveBetween, pourHeld, putAway, putMaterials, sip, splitPile, takeOut } from "../game/storage";
 import { takeOffPack, putOnPack } from "../game/packs";
@@ -49,7 +52,7 @@ const said = (key: string, ...names: string[]): Said => {
   const fill = (form: string, list: string[]) => form.replace(/\{(\d)\}/g, (_, i: string) => list[Number(i)]!);
   return { text: fill(key, names), en: fill(words[key] ?? key, names.map((name) => words[name] ?? name)) };
 };
-interface Task { text: Said; job: Job | null; at: { x: number; z: number }; left: number; run: () => TurnResult; roast?: { raw: ItemId; done: ItemId; high: boolean; now: Stove; rng: () => number; told: number } }
+interface Task { text: Said; job: Job | null; at: { x: number; z: number }; left: number; run: () => TurnResult; roast?: { raw: ItemId; done: ItemId; high: boolean; now: Stove; rng: () => number; told: number }; angling?: { now: Angling; rng: () => number; pulling: boolean; told: number; sent: string } }
 interface Player {
   id: number;
   key: string;
@@ -202,6 +205,37 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
     const { x, z } = one.own.position!;
     accept(one, roast(view(one), spit.raw, quality, { x, y: isle.walker.footing({ x, z }), z }));
   };
+  /** Zarzuca wędkę, sieć albo włócznię w morze przed sobą. */
+  const startFishing = (one: Player, turn: number): void => {
+    const state = view(one), here = state.position!, tool = fishingTool(state);
+    if (!tool || state.hand !== tool || state.carrying) return;
+    const at = castSpot(isle.land, tool, here, { x: Math.sin(turn), z: Math.cos(turn) });
+    if (!at) return;
+    // Pełny plecak wychodzi na jaw od razu, a nie po złowieniu.
+    const problem = reject(endFishing(state, waterOf(at), tool, "caught"));
+    if (problem) return void one.send?.({ t: "events", list: [problem] });
+    const rng = createRng(seed + Math.floor(age * 10) * 13 + one.id), start = startAngling(tool, rng, { tired: tiredness(state, waterOf(at)), told: tells(state) });
+    one.work = { text: said("Łowisz"), job: null, at, left: Infinity, run: () => ({ state, events: [] }), angling: { now: { ...start, window: start.window + ROOM.lag }, rng, pulling: false, told: 0, sent: "" } };
+  };
+  const tellFishing = (one: Player, seconds: number): void => {
+    const fishing = one.work?.angling;
+    if (!fishing) return;
+    const { now, sent } = fishing, step = `${now.phase} ${now.tugging} ${now.throws} ${now.field}`;
+    fishing.told += seconds;
+    if (step === sent && fishing.told < 0.3) return;
+    Object.assign(fishing, { told: 0, sent: step });
+    // Kiedy ryba weźmie i czy w ogóle, tego telefon się nie dowiaduje.
+    const secret = now.phase !== "cast" && now.phase !== "land";
+    one.send?.({ t: "angling", now: { ...now, empty: null, ...(secret && { until: 999 }) }, ...one.work!.at });
+  };
+  const stepFishing = (one: Player, seconds: number): void => {
+    const work = one.work!, fishing = work.angling!;
+    fishing.now = fishOn(fishing.now, seconds, fishing.pulling, fishing.rng);
+    const { phase, tool } = fishing.now;
+    if (phase !== "caught" && phase !== "lost" && phase !== "none") return tellFishing(one, seconds);
+    stopWork(one);
+    accept(one, endFishing(view(one), waterOf(work.at), tool, phase === "none" ? "nothing" : phase));
+  };
   const gone = (one: Player): void => { one.send?.({ t: "gone" }); };
   /** Ten sam pojemnik, który widział gracz, choćby miał już inny numer. -1, gdy druga osoba go zabrała. */
   const boxOf = ({ index, kind, x, z }: BoxRef): number => {
@@ -242,6 +276,14 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
   const doWish = (one: Player, wish: Wish): void => {
     if (wish.t === "stop") return stopWork(one);
     if (wish.t === "lift") return takeOff(one);
+    const fishing = one.work?.angling;
+    if (fishing && wish.t === "pull") { fishing.pulling = wish.on; return; }
+    if (fishing && wish.t === "strike") {
+      const before = fishing.now;
+      fishing.now = strikeFish(before, fishing.rng);
+      if ((before.phase === "wait" || before.phase === "nibble") && fishing.now !== before) one.send?.({ t: "early" });
+      return stepFishing(one, 0);
+    }
     if (one.work) return;
     const now = () => view(one), here = () => one.own.position!;
     if (one.arms && (!freeHands.has(wish.t) || (wish.t === "sling" && wish.index === -1))) return void one.send?.({ t: "events", list: [{ type: "actionRejected", reason: "handsFull" }] });
@@ -335,6 +377,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         const at = Array.from({ length: 12 }, (_, i) => bogNear(isle.land, here(), { x: Math.sin((i * Math.PI) / 6), z: Math.cos((i * Math.PI) / 6) })).find((spot) => spot !== null);
         return at ? begin(one, said("Nabierasz wodę…"), WORK.drink, null, at, () => scoopBog(now())) : undefined;
       }
+      case "cast": return startFishing(one, wish.turn);
       case "crack": return isle.walker.rockAt(here()) ? instant(one, crackShell(now())) : undefined;
       case "pick": {
         const index = laidNear(now(), isle.walker.footing(here()));
@@ -345,7 +388,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
 
   const mateOf = (one: Player): Mate => {
     const { position, hand = null, offhand = null, light = 0, inventory = [] } = one.own, { x, z } = position!, slung = inventory.find(({ back }) => back), clothes = wornIds(one.own), pack = wornPack(view(one));
-    return { id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, offhand, ...(slung && { back: slung.id }), ...(Object.keys(clothes).length && { worn: clothes }), ...(pack && { pack }), ...(one.own.carrying && { load: one.own.carrying }), ...(one.arms && { box: one.arms.kind }), ...(one.peek && { peek: one.peek }), lit: offhand === "torch" && light > 0, ...(one.work && { work: { job: one.work.job, ...one.work.at, ...(one.work.roast && { roast: roastLook(one.work.roast.now, one.work.roast.raw), high: one.work.roast.high }) } }), ...(!one.send && { away: true as const }) };
+    return { id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, offhand, ...(slung && { back: slung.id }), ...(Object.keys(clothes).length && { worn: clothes }), ...(pack && { pack }), ...(one.own.carrying && { load: one.own.carrying }), ...(one.arms && { box: one.arms.kind }), ...(one.peek && { peek: one.peek }), lit: offhand === "torch" && light > 0, ...(one.work && { work: { job: one.work.job, ...one.work.at, ...(one.work.roast && { roast: roastLook(one.work.roast.now, one.work.roast.raw), high: one.work.roast.high }), ...(one.work.angling && { fish: { tool: one.work.angling.now.tool, phase: one.work.angling.now.phase } }) } }), ...(!one.send && { away: true as const }) };
   };
   /** Wysyła każdemu tylko to, co się zmieniło: wspólne wszystkim, a własne tylko właścicielowi. Swoje miejsce telefon zna sam, a gdy się pomyli, dostaje `pull`. */
   const welcome = (one: Player): void => {
@@ -471,6 +514,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         one.budget = Math.min(one.budget + pace * seconds, pace * BURST);
         if (!one.work) continue;
         const { roast, at } = one.work;
+        if (one.work.angling) { stepFishing(one, seconds); continue; }
         if (roast) {
           roast.now = stoveOn(roast.now, seconds, roast.rng);
           roast.told += seconds;

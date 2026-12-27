@@ -14,9 +14,11 @@ export const createMallet = (size = 0.62) => meshy("hammer", { at: [0, -0.64, si
 export const ROD = 2.1;
 export const createRod = (): BufferGeometry => merge([
   part(new CylinderGeometry(0.024, 0.032, 0.9, 6), palette.trunk, { at: [0, -0.64, 0.05], rotate: [Math.PI / 2, 0, 0] }),
-  part(new CylinderGeometry(0.008, 0.022, ROD - 0.5, 5), palette.hat, { at: [0, -0.64, 0.5 + (ROD - 0.5) / 2], rotate: [Math.PI / 2, 0, 0] }),
+  part(new CylinderGeometry(0.008, 0.022, ROD - 0.5, 5, 7), palette.hat, { at: [0, -0.64, 0.5 + (ROD - 0.5) / 2], rotate: [Math.PI / 2, 0, 0] }),
   ...[-0.3, 0.3, 0.5, 1.05, 1.55].map((z, i) => part(new CylinderGeometry(0.036 - i * 0.004, 0.036 - i * 0.004, 0.035, 6), palette.trunkDark, { at: [0, -0.64, z], rotate: [Math.PI / 2, 0, 0] })),
 ]);
+/** O ile metrów ugięta wędka opada w miejscu `z`: przy rękojeści jest sztywna, a najbardziej gnie się szczytówka. */
+export const rodBend = (z: number, bend: number): number => Math.max(0, (z - 0.35) / (ROD - 0.35)) ** 2 * bend;
 /** Zwinięta sieć zwisa z dłoni wzdłuż z, a na dole ma kamienie. */
 export const createNetBundle = (): BufferGeometry => {
   // Fałdy: co drugi bok jest wciągnięty do środka.

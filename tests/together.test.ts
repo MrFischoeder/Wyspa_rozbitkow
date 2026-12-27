@@ -1,3 +1,5 @@
+import { rollLayout } from "../src/game/layout";
+import { createLand } from "../src/world/field";
 import type { ItemId } from "../src/game/data/items";
 import { CRATE, cratesAshore, washAway } from "../src/game/crates";
 import { describe, expect, it } from "vitest";
@@ -499,3 +501,32 @@ it("na wspólnej wyspie fale też zabierają wszystko ze strefy kontenera, ale n
   expect(washAwayAt(camped.room.view(0), camped.goes)).toMatchObject({ dropped: { length: 2 }, buildings: { length: 1 } });
 });
 const washAwayAt = (state: GameState, day: number) => { const turn = { state: { ...state, day }, events: [] }; washAway(turn); return turn.state; };
+it("branie losuje serwer: telefon nie wie, kiedy ryba weźmie, a złowiona trafia do jednego plecaka", () => {
+  const { room, heard } = island(), way = [...Array(24).keys()].map((i) => (i * Math.PI) / 12), land = (placeIslands({ ...rollLayout(7, true, false), shared: true }), createLand(7)), countItem = (state: GameState, id: string) => state.inventory.reduce((sum, one) => sum + (one.id === id ? one.quantity : 0), 0);
+  room.view(0).inventory.push({ id: "fishingRod", quantity: 1 });
+  room.wish(0, { t: "hold", item: "fishingRod" });
+  // Do wody idzie się tak jak każdy.
+  const last = () => heard[0]!.filter((m) => m.t === "angling").at(-1);
+  for (let step = 0; step < 400 && !last(); step++) {
+    const { x, z } = room.view(0).position!, best = way.map((a) => ({ x: x + Math.sin(a) * 0.4, z: z + Math.cos(a) * 0.4 })).sort((a, b) => land.shoreAt(a.x, a.z) - land.shoreAt(b.x, b.z))[0]!;
+    room.move(0, best.x, best.z);
+    room.tick(0.1);
+    if (step % 10 === 9) { room.wish(0, { t: "cast", turn: Math.atan2(best.x - x, best.z - z) }); room.tick(0.1); }
+  }
+  expect(last()).toBeDefined();
+  const fish = () => countItem(room.view(0), "fish");
+  let bites = 0;
+  for (let i = 0; i < 20_000 && fish() === 0; i++) {
+    const now = last() as Extract<ToPhone, { t: "angling" }>;
+    expect(now.now.empty).toBeNull();
+    if (now.now.phase === "wait") expect(now.now.until).toBe(999);
+    if (now.now.phase === "bite") { bites++; room.wish(0, { t: "strike" }); }
+    room.wish(0, { t: "pull", on: !now.now.tugging && now.now.tension < 0.6 });
+    room.tick(0.1);
+    if (heard[0]!.at(-1)?.t === "mates" && !heard[0]!.slice(-6).some((m) => m.t === "angling") && heard[0]!.slice(-40).some((m) => m.t === "rest")) { const { x, z } = now; const me = room.view(0).position!; room.wish(0, { t: "cast", turn: Math.atan2(x - me.x, z - me.z) }); }
+  }
+  expect(bites).toBeGreaterThan(0);
+  expect(fish()).toBe(1);
+  expect(heard[1]!.some((m) => m.t === "mates" && m.list.some(({ work }) => work?.fish?.phase === "wait"))).toBe(true);
+  expect(countItem(room.view(1), "fish")).toBe(0);
+});

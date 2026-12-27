@@ -22,7 +22,7 @@ import { treeKinds, gatherNodes, type NodeKind } from "./game/data/nodes";
 import { isPack, stores, type StoreKind } from "./game/data/stores";
 import { insideKey, siteAt, sites } from "./game/data/sites";
 import { biomes, everyZone, islands, isMurky, placeIslands, zoneAt, zoneCenter, zones, zoneUnder } from "./game/data/zones";
-import { isDiveSpot, openSeaAt, wreckAt, wreckKey } from "./game/data/wrecks";
+import { isDiveSpot, wreckAt, wreckKey } from "./game/data/wrecks";
 import { BUNKER_WORK, isRunning, isUnbolted, openHatch, startGenerator } from "./game/bunker";
 import { heirsAllowed, nextCastaway } from "./game/castaway";
 import { isYoung } from "./game/tides";
@@ -62,7 +62,10 @@ import { atBog, atSpring, heldWater, pileName } from "./ui/piles";
 import { ignores, inHand, sideOf } from "./game/hands";
 import { handful, harpoonHazard, knockNut, laidNear, landShot, lyingNear, onRaft, pickUp, pullOf, putDown, readyShooter, shoot, throwerOf, waterWeapon } from "./game/shooting";
 import { aimedAt, bodyOf, fly, launch, lineOfSight, WATER_DRAG, type Flight, type Mark } from "./world/projectiles";
-import { endFishing, fieldOf, fishingTool, fishOn, hasFish, SEA_SHOAL, startAngling, strikeFish, type Angling, type Shoal } from "./game/fishing";
+import { endFishing, fishingTool, fishOn, isFishingTool, isPole, startAngling, strikeFish, tiredness, waterOf, type Angling } from "./game/fishing";
+import type { FishingTool } from "./game/fishing";
+import { castSpot } from "./world/angling";
+import { createAnglingBar } from "./ui/angling";
 import { dodge, hitCreature, hurtOf, lungeOf, swingOf, slainAt, sufferBite, vigor, type Beast } from "./game/fight";
 import { isLit } from "./game/power";
 import { captives } from "./game/data/captives";
@@ -1938,28 +1941,27 @@ function start(): void {
   }
 
   /** Łowienie trwa, dopóki ryba nie wpadnie albo nie ucieknie. Czas płynie jak przy pracy. */
-  let angling: { now: Angling; shoal: Shoal; at: Point } | null = null, pulling = false;
+  let angling: { now: Angling; at: Point } | null = null, pulling = false;
+  const anglingBar = createAnglingBar(element, (one) => hud.setAction(one));
   const stopFishing = () => {
     if (!angling) return;
     angling = null;
     perch = null;
     pulling = busy = action.disabled = false;
-    element("angling").hidden = true;
+    anglingBar.hide();
     document.body.classList.remove("fishing");
-    document.body.dataset.fishing = "";
     view.setFishing(null);
   };
-  function goFishing(shoal: Shoal, at: Point): void {
-    const tool = fishingTool(state);
-    if (!tool || busy) return;
+  function goFishing(tool: FishingTool, at: Point): void {
+    if (busy) return;
+    const water = waterOf(at);
     // Pełny plecak albo zniszczone narzędzie wychodzą na jaw od razu, a nie po złowieniu.
-    const trial = endFishing(state, shoal, tool, true);
+    const trial = endFishing(state, water, tool, "caught");
     if (problemOf(trial)) return void apply(trial);
-    if (tool === "spear" && state.hand !== "spear") apply(hold(state, "spear"));
+    if (isPole(tool) && state.hand !== tool) apply(hold(state, tool));
     busy = true;
-    angling = { now: startAngling(tool, Math.random), shoal, at };
+    angling = { now: startAngling(tool, Math.random, { tired: tiredness(state, water), told: tells(state) }), at };
     document.body.classList.add("fishing");
-    element("angling").hidden = false;
     hud.setNotice("");
     // Kamera patrzy trochę z boku, żeby postać nie zasłaniała spławika.
     const me = standing(), dx = at.x - me.x, dz = at.z - me.z;
@@ -1969,35 +1971,21 @@ function start(): void {
   /** Pokazuje, co robi ryba, i kończy łowienie, gdy wszystko już wiadomo. */
   function showFishing(): void {
     if (!angling) return;
-    const { now, shoal, at } = angling, { phase, tool } = now, share = (v: number) => `${(Math.max(0, Math.min(1, v)) * 100).toFixed(1)}%`;
-    document.body.dataset.fishing = phase === "reel" && now.tugging ? "tug" : phase;
-    if (phase === "caught" || phase === "lost") {
-      const result = endFishing(state, shoal, tool, phase === "caught");
+    const { now, at } = angling, { phase, tool } = now;
+    if (phase === "caught" || phase === "lost" || phase === "none") {
+      const result = endFishing(state, waterOf(at), tool, phase === "none" ? "nothing" : phase);
       stopFishing();
-      // Złowiona ławica znika z mapy.
-      if (apply(result) && phase === "caught" && !voyage) { const id = worldId(shoal.zone!, shoal.id); world.walker.remove(id); view.remove(id); }
-      return;
+      return void apply(result);
     }
-    element("angling").classList.toggle("bite", phase === "bite");
-    element("angling-text").textContent = phase === "cast" ? (tool === "castNet" ? "Zarzucasz sieć…" : "Zarzucasz wędkę…") : phase === "land" ? "Masz ją!" : phase === "haul" ? (now.hit ? "Ryby w sieci! Trzymaj i wciągaj." : "Pusto. Wciągasz sieć.") : phase === "wait" ? "Czekaj na branie…" : phase === "bite" ? "Bierze! Zatnij!" : phase === "aim" ? `Rzuć, gdy cień wpłynie na zielone pole. Rzuty: ${now.throws}` : now.tugging ? "Szarpie! Puść!" : "Trzymaj i ciągnij, ale nie zerwij żyłki.";
-    element("angling-bar").hidden = phase !== "aim" && phase !== "reel";
-    element("angling-way").hidden = phase !== "reel" && phase !== "haul";
-    const field = element("angling-field"), mark = element("angling-mark");
-    field.style.left = phase === "aim" ? share(now.field - fieldOf(tool) / 2) : "0";
-    field.style.width = phase === "aim" ? share(fieldOf(tool)) : share(now.tension);
-    field.style.background = phase === "reel" && now.tension > 0.7 ? "#e0452b" : "";
-    mark.hidden = phase !== "aim";
-    mark.style.left = share(now.mark);
-    element("angling-done").style.width = share(now.progress);
-    hud.setAction(phase === "cast" || phase === "land" || (phase === "haul" && !now.hit) ? { verb: "Czekaj", detail: phase === "land" ? "Wyjmujesz rybę" : phase === "haul" ? "Wciągasz sieć" : "Rzut" } : phase === "haul" ? { verb: "Wciągaj", detail: "Trzymaj przycisk" } : phase === "wait" ? { verb: "Czekaj", detail: "Patrz na spławik" } : phase === "bite" ? { verb: "Zatnij!", detail: "Teraz" } : phase === "aim" ? { verb: "Rzuć", detail: tool === "castNet" ? "Sieć" : "Włócznia" } : { verb: "Ciągnij", detail: "Trzymaj przycisk" });
+    anglingBar.show(now, tells(state));
     view.setFishing({ now, at, pulling });
   }
   function tapFishing(): void {
     if (!angling) return;
     const before = angling.now;
     angling.now = strikeFish(before, Math.random);
-    if (before.phase === "aim" && before.tool === "spear") view.strike(standing(), angling.at);
-    if (before.phase === "wait" && before !== angling.now) hud.say("Za wcześnie. Ryba się spłoszyła, czekaj dalej.");
+    if (before.phase === "aim" && isPole(before.tool)) view.strike(standing(), angling.at);
+    if ((before.phase === "wait" || before.phase === "nibble") && before !== angling.now) hud.say("Za wcześnie. Ryba się spłoszyła, czekaj dalej.");
     showFishing();
   }
   /** Danie na ogniu: czeka, aż gracz je zdejmie. Czas płynie jak przy pracy. */
@@ -2072,25 +2060,18 @@ function start(): void {
     element("split").blur();
   });
   element("stroll").addEventListener("click", () => { if (!busy) stroll(!onDeck); element("stroll").blur(); });
-  /** Miejsce na wodzie, na które da się rzucić z pomostu, omijając tratwę: tam, gdzie patrzy gracz, albo najbliżej tego kierunku. */
-  const offPier = (): Point | null => {
-    const piers = piersOf(state.buildings);
-    if (!pierUnder(piers, player)) return null;
-    const way = inFront(), facing = Math.atan2(way.x, way.z);
-    for (let i = 0; i < 9; i++) {
-      const angle = facing + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 5), at = { x: player.x + Math.sin(angle) * 6, z: player.z + Math.cos(angle) * 6 };
-      if (isles.heightAt(at.x, at.z) < -0.5 && !pierUnder(piers, at, 0.8) && !state.boats.some((boat) => Math.hypot(boat.x - (player.x + at.x) / 2, boat.z - (player.z + at.z) / 2) < 3.4)) return at;
-    }
-    return null;
-  };
-  /** Łowisko pod tratwą albo przy pomoście. Null, gdy gracz nie ma czym łowić albo ryby jeszcze nie wróciły. */
-  const seaShoal = (): Shoal | null => {
+  /** Czym i gdzie gracz może teraz zarzucić. Z brzegu tylko tym, co trzyma w ręce, żeby przycisk nie wisiał na każdej plaży. */
+  const fishery = (): { tool: FishingTool; at: Point | null } | null => {
     const tool = fishingTool(state);
-    if (!tool || state.dive || state.swimming || state.site !== null) return null;
+    if (!tool || state.dive || state.swimming || state.site !== null || state.carrying || state.position?.level) return null;
     // Od steru włócznią nie sięgnie się do wody.
-    if (state.sailing !== null ? tool === "spear" && !onDeck && countItem(state, "fishingRod") + countItem(state, "castNet") === 0 : !offPier()) return null;
-    const shoal = { id: SEA_SHOAL, zone: wreckKey(openSeaAt(player)) };
-    return hasFish(state, shoal) ? shoal : null;
+    if (state.sailing !== null) return isPole(tool) && !onDeck ? null : { tool, at: null };
+    const piers = piersOf(state.buildings), stage = pierUnder(piers, player);
+    if (!isFishingTool(state.hand) && !(stage && !isPole(tool))) return null;
+    // Tratwa przy pomoście zasłaniałaby wodę.
+    const clear = (at: Point) => !pierUnder(piers, at, 0.8) && !state.boats.some((boat) => Math.hypot(boat.x - (player.x + at.x) / 2, boat.z - (player.z + at.z) / 2) < 3.4);
+    const at = castSpot(isles, tool, player, inFront(), clear);
+    return at && { tool, at };
   };
   /** Pole przy burcie najbliżej steru, do którego gracz podchodzi, żeby łowić. */
   const railing = (raft: Raft, side: number): Position => {
@@ -2099,12 +2080,10 @@ function start(): void {
     return { x: best.x + side * (DECK / 2 - 0.3), z: best.z };
   };
   function fishAtSea(): void {
-    const shoal = seaShoal();
-    if (!shoal || busy || resting()) return;
-    if (!voyage) {
-      const at = offPier();
-      return void (at && goFishing(shoal, at));
-    }
+    const spot = fishery();
+    if (!spot || busy || resting()) return;
+    if (rival()) return hud.say(BRAWL);
+    if (!voyage) return void (spot.at && goFishing(spot.tool, spot.at));
     const raft = state.boats[state.sailing!]!;
     voyage = { ...voyage, speed: 0 };
     // Z pokładu łowi się przy tej burcie, bliżej której stoi gracz.
@@ -2112,7 +2091,7 @@ function start(): void {
     if (!onDeck) perch = railing(raft, side);
     view.sail(raft, voyage, perch ?? onDeck);
     const from = standing();
-    goFishing(shoal, { x: from.x + Math.sin(aside) * 6, z: from.z + Math.cos(aside) * 6 });
+    goFishing(spot.tool, { x: from.x + Math.sin(aside) * 6, z: from.z + Math.cos(aside) * 6 });
     if (!angling) perch = null;
   }
 
@@ -2125,7 +2104,6 @@ function start(): void {
   };
   /** Praca przy rzeczy. Z otwartej skrzyni zostaje pojemnik i wraca jego numer. */
   async function work(item: Target): Promise<number | undefined> {
-    if (item.kind === "fish" && fishingTool(state)) return void (await goFishing({ id: idInZone(item.id), zone: zoneOf(item.id) }, item));
     if (item.kind === "water") {
       if (isMurky(state.zone)) return void (await scoop(item));
       const result = await toil(waterRoom(state) ? "Nabierasz wodę…" : "Pijesz…", WORK.drink, () => drink(state), item);
@@ -3160,10 +3138,6 @@ function start(): void {
       const box = near && state.stores[near.index]!, closer = box && !isBoxNode(target.kind) && gatherNodes[target.kind as NodeKind]?.action === "Otwórz" && distanceTo(box) - stores[box.kind].size <= distanceTo(target) - target.radius;
       if (near && (closer || near.look - (isBoxNode(target.kind) ? 0 : lead) <= gaze(player, way, target))) target = null;
     }
-    // Zdobycz w pułapce jest ważniejsza niż ławica, która pływa obok.
-    if (target?.kind === "fish" && state.buildings.some((one) => one.trap?.prey && distanceTo(one) < SIZE[one.id] + OPENING)) target = null;
-    // Z młotkiem w ręce buduje się pomost, a nie łowi.
-    if (target?.kind === "fish" && state.hand === "hammer" && longerPier()) target = null;
     foe = herd?.foe(player, lungeOf(state.hand), state.carrying ? 0 : target ? distanceTo(target) : Infinity) ?? null;
     const rock = state.hand === "shell" && laid < 0 && !foe && !brawl ? world.walker.rockAt(player) : null;
     if (rock) target = null;
@@ -3607,7 +3581,7 @@ function start(): void {
     document.body.dataset.pace = leap ? "skok" : sprinting ? "bieg" : "";
     const aboard = state.sailing === null ? undefined : state.boats[state.sailing];
     element("stroll").hidden = !free || busy || state.dive !== null || !aboard || !walkable(aboard);
-    element("fish").hidden = !free || busy || seaShoal() === null;
+    element("fish").hidden = !free || busy || fishery() === null;
     document.body.dataset.pos = `${player.x.toFixed(1)},${player.z.toFixed(1)}`;
     document.body.dataset.indoors = String(houseCover(state) !== null);
     document.body.dataset.beasts = inSight(now / 1000).map(({ spawn, mood, x, y, z }) => `${spawn.kind}:${mood}:${x.toFixed(1)}:${z.toFixed(1)}:${y?.toFixed(1) ?? ""}`).join(" ");
