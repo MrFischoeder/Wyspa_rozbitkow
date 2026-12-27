@@ -37,7 +37,7 @@ export const FISHING = {
   /** Praca, z której wynika głód, i dzień, po którym złowiona ryba ma na łowisku następczynię. */
   work: 25, regrow: 4,
   /** Tak daleko od gracza leci wędka, sieć i włócznia, i jak głęboka musi być tam woda. */
-  reach: { fishingRod: [6, 8, 10], castNet: [5, 6.5], pole: [2.5, 3.5, 5] }, deep: { line: 0.5, pole: 0.15 },
+  reach: { fishingRod: [6, 8, 10], castNet: [5, 6.5], pole: [2.5, 3.5, 5] }, deep: { line: 0.3, pole: 0.15 },
 };
 
 export interface Angling {
