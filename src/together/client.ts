@@ -25,7 +25,7 @@ import { gatherNodes, treeKinds, type NodeKind } from "../game/data/nodes";
 import { biomes, isMurky, zoneAt, zones } from "../game/data/zones";
 import { fireSource, isCold, kindlingOf } from "../game/fire";
 import { burnsFor, fuelIn } from "../game/hearth";
-import { laidNear } from "../game/shooting";
+import { laidNear, readyShooter, throwerOf } from "../game/shooting";
 import type { Building, GameState, Place, Position, Store } from "../game/state";
 import { buildings, recipes, type BuildingId } from "../game/data/recipes";
 import { canBreak, canFoldNow } from "../game/moving";
@@ -72,6 +72,9 @@ import { hasTool } from "../game/effects";
 import { createBlood, type Bleeder } from "../world/blood";
 import { attackerOf, foeNear, isHunting, type Animal } from "../world/creatures";
 import { createBeasts } from "./beasts";
+import { flightOf, preyNear, rollOf, solidIn, type Loosed, type Prey } from "./shots";
+import { aimedAt, fly, lineOfSight, type Spot } from "../world/projectiles";
+import { tumbles, type Tumbler } from "../world/tumble";
 import { keyOf } from "./key";
 import { SIZE } from "../game/data/sizes";
 import { isTribal } from "../game/data/tribe";
@@ -312,7 +315,7 @@ function play(first: ToPhone & { t: "room" }): void {
   action.addEventListener("pointerdown", () => pull(angling !== null));
   for (const end of ["pointerup", "pointercancel"]) window.addEventListener(end, () => pull(false));
   window.addEventListener("keydown", (e) => { if (angling && (e.code === "KeyE" || e.code === "Space")) pull(true); });
-  window.addEventListener("keyup", (e) => { if (e.code === "KeyE" || e.code === "Space") pull(false); });
+  window.addEventListener("keyup", (e) => { if (aiming && (e.code === "KeyE" || e.code === "Space")) release(); if (e.code === "KeyE" || e.code === "Space") pull(false); });
   /** Zakładka „Wyspa”: kod, zaproszenie i kto tu jest. */
   const isleTab = () => {
     const people = [`${looks[state.look ?? "bearded"].name}: ty`, ...mates.map(({ look: who, away }) => `${looks[who].name}: ${away ? "brak połączenia" : "gra teraz"}`)], ask = make("button", "", "📜 Zaproś drugą osobę");
@@ -438,7 +441,6 @@ function play(first: ToPhone & { t: "room" }): void {
     view.setSlung(slungOf(state)?.id ?? null);
     view.setClothes(wornIds(state));
     view.setBackpack(wornPack(state));
-    view.setShots([], state.dropped, null);
     view.setTaps(state.taps);
     view.setLugging(state.carrying, arms?.kind ?? null);
     bag.update({ ...state, position: player });
@@ -481,6 +483,10 @@ function play(first: ToPhone & { t: "room" }): void {
         view.setWork(null);
         player = message.state.position ?? player;
         foe = brawl = null;
+        self = message.you;
+        flights.length = rolling.length = 0;
+        still.clear();
+        takeAim(false);
         if (sneaking) ask({ t: "sneak", on: true });
         return take(message.state);
       }
@@ -507,6 +513,14 @@ function play(first: ToPhone & { t: "room" }): void {
         return;
       }
       case "prowler": { const { icon, name } = creatures[message.kind]; return hud.say(`${icon} Z ciemności wychodzi ${name.toLowerCase()}! Broń się, odskocz albo uciekaj do ognia.`); }
+      case "loosed": flights.push(message.shot); if (message.shot.by !== self) scape.at(message.shot.flight, { id: /arrow|bolt|harpoon/i.test(message.shot.flight.itemId) ? "bow" : "swing" }); return;
+      case "landed": {
+        const { n, roll } = message.shot, one = flights.findIndex((o) => o.n === n);
+        if (one >= 0) flights.splice(one, 1);
+        still.delete(n);
+        if (roll) rolling.push({ path: rollOf(isle, roll), time: 0, end: message.shot.end ?? roll });
+        return;
+      }
       case "wild": if (message.new) beasts.clear(); return beasts.take(message.list, message.gone ?? []);
       case "early": return hud.say("Za wcześnie. Ryba się spłoszyła, czekaj dalej.");
       case "asleep": {
@@ -544,6 +558,75 @@ function play(first: ToPhone & { t: "room" }): void {
     quarrel = { one, until: struck + FIGHT.quarrel };
     ask({ t: "hit", id: keyOf(one), heavy });
   };
+  /** Zamach, gdy przeciwnik jest jeszcze za daleko na cios. */
+  // Celowanie. Telefon mierzy i rysuje lot, a czy pocisk trafił, mówi serwer.
+  const flights: Loosed[] = [], rolling: { path: Tumbler[]; time: number; end: { x: number; z: number } }[] = [], solid = solidIn(isle), SIGHT = 90;
+  let aiming = false, pullSince: number | null = null, loadedAt = 0, finger: { x: number; y: number } | null = null, hintUntil = 0, aims = 0, facing = 0;
+  const canAim = () => !job && !roast && !angling && !asleep && !arms && !placing && !bag.isOpen() && !bedside.isOpen() && state.status === "playing" && !state.carrying && readyShooter(state) !== null;
+  const drawn = () => { const pull = readyShooter(state)?.pull ?? 0; return pullSince === null ? 0 : pull === 0 ? 1 : Math.min(1, (seconds() - pullSince) / pull); };
+  const farFrom = (one: { x: number; z: number }) => Math.hypot(one.x - player.x, one.z - player.z);
+  const prey = () => preyNear(isle, beasts.near(), player, 75);
+  const goalOf = (eye: Spot, way: Spot, range: number): Prey | null => { const all = prey(); return aimedAt(eye, way, all, range) ?? all.find((one) => { const away = farFrom(one); return !one.nut && away < 3.6 && (one.x - player.x) * way.x + (one.z - player.z) * way.z > away * 0.3; }) ?? null; };
+  const takeAim = (on: boolean) => {
+    if (on === aiming || (on && !canAim())) return;
+    aiming = on;
+    pullSince = null;
+    if (on) hintUntil = aims++ < 2 ? seconds() + 5 : 0;
+    document.body.classList.toggle("aiming", on);
+    element("aim").setAttribute("aria-pressed", String(on));
+    element("sight").hidden = !on;
+    if (!on) { view.setArc(null); view.setAiming(null); return ask({ t: "aim", turn: null }); }
+    const by = throwerOf(state)!, way = inFront(), near = prey().filter((one) => !one.nut && farFrom(one) < 25 && (one.x - player.x) * way.x + (one.z - player.z) * way.z > farFrom(one) * 0.35).sort((a, b) => farFrom(a) - farFrom(b))[0]
+      ?? (tumbles(by) ? prey().filter((one) => one.nut?.ripe && farFrom(one) < 14).sort((a, b) => farFrom(a) - farFrom(b))[0] : undefined);
+    view.setAiming({ item: by, draw: 0 });
+    facing = NaN;
+    if (!near) return;
+    const away = farFrom(near) || 1;
+    view.lookAt(player, { x: near.x - ((near.z - player.z) / away) * 0.85, z: near.z + ((near.x - player.x) / away) * 0.85 });
+    if (near.nut) view.look(0, -Math.atan2(near.y - walker.footing(player) - 1.65, away) - view.pitch());
+  };
+  const release = () => {
+    const draw = drawn(), shooter = readyShooter(state);
+    if (pullSince === null) return;
+    pullSince = null;
+    if (!shooter || !aiming || seconds() < loadedAt) return;
+    const { eye, way, reach } = view.sight(), mark = goalOf(eye, way, (shooter.rope ?? shooter.aim) + reach), to = mark ?? lineOfSight(eye, way, reach + 0.5, SIGHT, solid);
+    loadedAt = seconds() + shooter.load;
+    // Zanim serwer policzy strzał, musi wiedzieć, gdzie gracz stoi.
+    send({ t: "at", x: player.x, z: player.z });
+    ask({ t: "shoot", x: to.x, y: to.y, z: to.z, draw, ...(mark && { what: mark.nut ? "nut" as const : "beast" as const, id: mark.key }) });
+    view.strike(player, to);
+  };
+  const showAim = () => {
+    const shooter = readyShooter(state), by = throwerOf(state);
+    if (!shooter || !by || !canAim()) return takeAim(false);
+    const { eye, way, reach } = view.sight(), mark = goalOf(eye, way, (shooter.rope ?? shooter.aim) + reach), wait = loadedAt - seconds(), left = countItem(state, shooter.ammo), draw = drawn();
+    view.setTarget(null);
+    view.setGlow(null);
+    view.setAiming({ item: by, draw });
+    const to = mark ?? lineOfSight(eye, way, reach + 0.5, SIGHT, solid), ghost = flightOf(shooter, shooter.ammo, view.muzzle(), to, mark !== null, pullSince === null ? 1 : draw), dots = [{ x: ghost.x, y: ghost.y, z: ghost.z }];
+    let landed = false;
+    while (dots.length < 60 && !landed) { landed = fly(ghost, 0.05, solid, mark ? [mark] : []) !== null; dots.push({ x: ghost.x, y: ghost.y, z: ghost.z }); }
+    view.setArc(shooter.ammo === by ? dots.slice(1) : dots.slice(-2), landed);
+    element("sight").classList.toggle("locked", mark !== null);
+    element("sight").style.setProperty("--draw", draw.toFixed(2));
+    hud.setAction(wait > 0 ? { verb: shooter.pull === 0 ? "Ładujesz" : "Chwila", detail: `${items[shooter.ammo].name} × ${left}` } : { verb: shooter.ammo === by ? "Rzuć" : "Strzel", detail: pullSince !== null && shooter.pull > 0 ? (draw < 1 ? "Naciągasz…" : "Puść!") : shooter.rope ? "Na linie" : `${items[shooter.ammo].name} × ${left}` });
+    const animal = mark?.animal;
+    aimNote = mark?.nut ? (mark.nut.ripe ? "🥥 Dojrzały kokos. Traf go, a spadnie." : "🥥 Zielony kokos. Jeszcze nie spadnie.") : animal ? `${creatures[animal.spawn.kind].icon} ${creatures[animal.spawn.kind].name} ❤️ ${healthOf(animal)}% · ${Math.round(farFrom(animal))} m` : seconds() > hintUntil ? "" : shooter.pull === 0 ? "Przesuń palcem, żeby mierzyć. Dotknij, żeby strzelić." : "Przytrzymaj przycisk, mierz tym samym palcem i puść.";
+    // Druga osoba widzi, w którą stronę celuje.
+    const turn = Math.atan2(way.x, way.z);
+    if (!(Math.abs(turn - facing) < 0.12) && seconds() - aimTold > 0.2) { facing = turn; aimTold = seconds(); ask({ t: "aim", turn }); }
+  };
+  let aimNote = "", aimTold = 0;
+  element("aim").addEventListener("click", () => { takeAim(!aiming); element("aim").blur(); });
+  /** Rusza pociskami i toczącymi się rzeczami. Pocisk, który już w coś uderzył, czeka na wiadomość z serwera. */
+  const flyShots = (dt: number) => {
+    for (const one of flights) if (!still.has(one.n)) { if (fly(one.flight, dt, solid, preyNear(isle, beasts.near(), one.flight, 12)) !== null) still.add(one.n); }
+    for (const one of [...rolling]) { one.time += dt; if (one.time * 30 >= one.path.length - 1) rolling.splice(rolling.indexOf(one), 1); }
+    view.setShots(flights.map(({ flight }) => flight), state.dropped, null, rolling.map(({ path, time }) => path[Math.min(path.length - 1, Math.floor(time * 30))]!), new Set(rolling.map(({ end }) => `${end.x},${end.z}`)));
+  };
+  const still = new Set<number>();
+  let self = -1;
   /** Zamach, gdy przeciwnik jest jeszcze za daleko na cios. */
   const swipe = (one: Animal) => { if (seconds() - struck < swingOf(state.hand)) return; struck = seconds(); scape.play({ id: "swing", gain: 0.7 }); view.strike(player, one); };
   const evadeNow = () => {
@@ -681,19 +764,28 @@ function play(first: ToPhone & { t: "room" }): void {
   element("sleep").addEventListener("click", () => { element("sleep").blur(); if (!job && !roast && !angling && !arms) bedside.ask({ ...state, position: player }); });
   /** Tuż po ostatnim ciosie szybkie dotknięcia nie zaczynają i nie przerywają następnej pracy. */
   const justStruck = () => !foe && !brawl && seconds() - struck < 0.6;
-  const act = () => { if (bedside.isOpen() || justStruck()) return; if (asleep) return ask({ t: "stop" }); if (angling) return ask({ t: "strike" }); if (roast) return verdict(roast.now) ? ask({ t: "lift" }) : hud.say("Jeszcze surowe. Poczekaj chwilę."); if (job) return ask({ t: "stop" }); if (!bag.isOpen()) errand?.(); };
+  const act = () => { if (aiming || bedside.isOpen() || justStruck()) return; if (asleep) return ask({ t: "stop" }); if (angling) return ask({ t: "strike" }); if (roast) return verdict(roast.now) ? ask({ t: "lift" }) : hud.say("Jeszcze surowe. Poczekaj chwilę."); if (job) return ask({ t: "stop" }); if (!bag.isOpen()) errand?.(); };
   action.addEventListener("click", () => { if (performance.now() > spent) act(); });
   // Mocny cios: przytrzymanie i puszczenie. Telefon po długim dotknięciu nie zawsze wysyła kliknięcie.
   action.addEventListener("contextmenu", (e) => e.preventDefault());
-  action.addEventListener("pointerdown", () => { pressed = performance.now(); });
-  action.addEventListener("pointerup", () => { if (charged() && foe && !job) { spent = performance.now() + 350; hit(foe, true); } });
-  for (const name of ["pointerup", "pointercancel", "blur"]) window.addEventListener(name, () => { pressed = Infinity; });
+  action.addEventListener("pointerdown", (e) => {
+    pressed = performance.now();
+    if (!aiming) return;
+    action.setPointerCapture(e.pointerId);
+    finger = { x: e.clientX, y: e.clientY };
+    pullSince = seconds();
+  });
+  action.addEventListener("pointermove", (e) => { if (!aiming || !finger) return; controls.nudge(e.clientX - finger.x, e.clientY - finger.y); finger = { x: e.clientX, y: e.clientY }; });
+  action.addEventListener("pointerup", () => {
+    if (aiming) { finger = null; spent = performance.now() + 350; return release(); }
+    if (charged() && foe && !job) { spent = performance.now() + 350; hit(foe, true); } });
+  for (const name of ["pointerup", "pointercancel", "blur"]) window.addEventListener(name, () => { pressed = Infinity; if (name !== "pointerup") { pullSince = null; finger = null; } });
   element("bag-open").addEventListener("click", () => bag.open());
   element("map-open").addEventListener("click", () => bag.showMap());
   const run = element("run");
   run.hidden = false;
   run.addEventListener("click", () => { runs = !runs; if (runs) sneak(false); run.setAttribute("aria-pressed", String(runs)); });
-  window.addEventListener("keydown", (e) => { if (e.target instanceof HTMLInputElement) return; if (e.code.startsWith("Shift")) { shift = true; if (!e.repeat && beasts.near().some((one) => one.rival === 0 && isHunting(one))) evadeNow(); } if (e.repeat) return; if (e.code === "KeyE") act(); if (e.code === "KeyC") sneak(!sneaking); if (e.code === "KeyF" && foe && !job) hit(foe, true); });
+  window.addEventListener("keydown", (e) => { if (e.target instanceof HTMLInputElement) return; if (e.code.startsWith("Shift")) { shift = true; if (!e.repeat && beasts.near().some((one) => one.rival === 0 && isHunting(one))) evadeNow(); } if (e.repeat) return; if (e.code === "KeyQ") takeAim(!aiming); if (e.code === "Escape") takeAim(false); if (aiming) { if (e.code === "KeyE" || e.code === "Space") pullSince = seconds(); return; } if (e.code === "KeyE") act(); if (e.code === "KeyC") sneak(!sneaking); if (e.code === "KeyF" && foe && !job) hit(foe, true); });
   window.addEventListener("keyup", (e) => { if (e.code.startsWith("Shift")) shift = false; });
   window.addEventListener("blur", () => { shift = false; });
   const compass = createCompass(element("compass")), nameStars = createStarName(element("stars"));
@@ -741,11 +833,13 @@ function play(first: ToPhone & { t: "room" }): void {
       anglingBar.show(angling.now, tells(state));
       view.setFishing({ ...angling, pulling });
       view.setTarget(null);
-    } else if (placing) aimShade(); else lookAround();
+    } else if (placing) aimShade(); else if (aiming) { foe = null; faced = null; showAim(); } else lookAround();
+    flyShots(dt);
+    element("aim").hidden = !aiming && !canAim();
     const hunted = beasts.near().some((one) => one.rival === 0 && isHunting(one));
     element("dodge").hidden = !!job || !!roast || !!angling || !!asleep || !!arms || bag.isOpen() || !hunted;
     element("sneak").hidden = !!job || !!roast || !!angling || !!placing || !!asleep || bag.isOpen();
-    if (job || roast || angling || asleep) foe = null;
+    if (job || roast || angling || asleep) { foe = null; takeAim(false); }
     view.setCreatures(beasts.near(), hunted);
     bleed(dt, Math.hypot(player.x - from.x, player.z - from.z));
     element("sleep").hidden = !!job || !!roast || !!angling || !!placing || !!asleep || !!arms || bag.isOpen() || !(isNight(state) || state.minute >= SLEEP.evening);
@@ -762,7 +856,7 @@ function play(first: ToPhone & { t: "room" }): void {
     view.setFolding(target && isAttached(target.kind) ? null : apart);
     if (apart) { const text = `${holdsCrowbar(state) ? "🪝 Rozbierz" : "📦 Złóż"}: ${buildings[apart.id].name.toLowerCase()}`; if (element("fold").textContent !== text) element("fold").textContent = text; }
     const mate = mates[0], away = mate ? Math.hypot(mate.x - player.x, mate.z - player.z) : 0;
-    hud.setNotice(document.body.dataset.link === "off" ? "📡 Brak połączenia. Łączę ponownie…" : (asleep ? (mates.every(({ lies, away }) => lies || away) ? "💤 Śpisz. Zegar płynie teraz szybciej." : "💤 Śpisz. Zegar przyspieszy, gdy położą się wszyscy.") : mate?.lies ? `💤 ${looks[mate.look].name} śpi. Połóż się i ty, a noc minie szybciej.` : null) ?? tideNotice(state, player) ?? (!mate ? (now < codeUntil ? `Kod wyspy: ${first.code}. Zaproszenie jest w plecaku, w zakładce Wyspa.` : "") : mate.away ? `💤 ${looks[mate.look].name}: brak połączenia` : away > 25 ? `${looks[mate.look].name}: ${Math.round(away)} m ${sides[(Math.round(Math.atan2(mate.z - player.z, mate.x - player.x) / (Math.PI / 4)) + 8) % 8]}` : ""));
+    hud.setNotice(document.body.dataset.link === "off" ? "📡 Brak połączenia. Łączę ponownie…" : aiming && aimNote ? aimNote : (asleep ? (mates.every(({ lies, away }) => lies || away) ? "💤 Śpisz. Zegar płynie teraz szybciej." : "💤 Śpisz. Zegar przyspieszy, gdy położą się wszyscy.") : mate?.lies ? `💤 ${looks[mate.look].name} śpi. Połóż się i ty, a noc minie szybciej.` : null) ?? tideNotice(state, player) ?? (!mate ? (now < codeUntil ? `Kod wyspy: ${first.code}. Zaproszenie jest w plecaku, w zakładce Wyspa.` : "") : mate.away ? `💤 ${looks[mate.look].name}: brak połączenia` : away > 25 ? `${looks[mate.look].name}: ${Math.round(away)} m ${sides[(Math.round(Math.atan2(mate.z - player.z, mate.x - player.x) / (Math.PI / 4)) + 8) % 8]}` : ""));
     view.render(now / 1000, dt, player, Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)));
     const shore = land.shoreAt(player.x, player.z), { biome } = zoneAt(state.zone), foot = walker.footing(player);
     scape.frame({

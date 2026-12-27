@@ -33,11 +33,12 @@ import { dodge, hitCreature, sufferBite } from "../game/fight";
 import { HIDES, isCarcass } from "../game/data/carcasses";
 import { dress } from "../game/hides";
 import { createWild, type Hunter } from "./wild";
+import { createVolley, drawFor, rollOf, type Arrival } from "./shots";
 import { berthOf, canDoze, doze, wakesUp } from "../game/night";
 import { isNight } from "../game/turn";
 import { createRng } from "../game/rng";
 import { SAVE_VERSION } from "../game/save";
-import { laidNear, pickUp, putDown } from "../game/shooting";
+import { knockNut, laidNear, landShot, lyingNear, pickUp, putDown, pullOf, readyShooter, shoot } from "../game/shooting";
 import { stash } from "../game/bins";
 import { UPKEEP } from "../game/data/upkeep";
 import { hone, mend } from "../game/upkeep";
@@ -65,8 +66,8 @@ const said = (key: string, ...names: string[]): Said => {
 };
 interface Task { text: Said; job: Job | null; at: { x: number; z: number }; left: number; run: () => TurnResult; roast?: { raw: ItemId; done: ItemId; high: boolean; now: Stove; rng: () => number; told: number }; /** Sen, a przy drzemce tyle minut do końca. */ sleep?: { lie: Lie; nap?: number }; angling?: { now: Angling; rng: () => number; pulling: boolean; told: number; sent: string } }
 /** Walka jednego gracza: od kiedy może znów uderzyć i odskoczyć, do kiedy nic go nie rani, czy się skrada, jak szybko idzie i co telefon wie o zwierzętach. */
-interface Duel { ready: number; again: number; safe: number; low: boolean; step: number; pace: number; blow: { n: number; x: number; z: number } | null; told: Map<number, string>; fresh: boolean }
-const calm = (): Duel => ({ ready: 0, again: 0, safe: 0, low: false, step: 0, pace: 0, blow: null, told: new Map(), fresh: true });
+interface Duel { ready: number; again: number; safe: number; low: boolean; step: number; pace: number; blow: { n: number; x: number; z: number } | null; told: Map<number, string>; fresh: boolean; /** Od kiedy może znów strzelić i w którą stronę celuje. */ loaded: number; aim: number | null }
+const calm = (): Duel => ({ ready: 0, again: 0, safe: 0, low: false, step: 0, pace: 0, blow: null, told: new Map(), fresh: true, loaded: 0, aim: null });
 interface Player {
   id: number;
   key: string;
@@ -123,6 +124,8 @@ const REACH_SLACK = 0.8;
 const pocket = (): GameState["inventory"] => [{ id: "compass", quantity: 1 }, { id: "hidePack", quantity: 1 }];
 /** Tyle sekund po wejściu na wyspę i po śmierci zwierzęta nie widzą gracza, zapas na opóźnienie przy uniku i odległość, od której telefon rzadziej słyszy o zwierzętach. */
 const WAKING = 6, LAG = 0.15, FAR = 32;
+/** Taka część przerwy między strzałami wystarcza, bo wiadomości nie idą równo. */
+const HASTE = 0.8;
 /** Co tyle sekund zasady liczą upływ czasu. */
 const BEAT = 1;
 
@@ -133,7 +136,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
   const { volcano: _asleep, wide: _wide, split: _split, deep: _deep, ...started } = newGame(seed), fresh = { ...started, sprouts: [], ...(wide && { wide: true as const }), inventory: pocket(), castaways: 1, plenty: [1] };
   const isle: Isle = createIsle(seed, wide), players: Player[] = [];
   let shared: Own = Object.fromEntries(Object.entries(fresh).filter(([key]) => !isOwn(key))), beat = 0, stale = true, age = 0, clock = 0;
-  const wild = createWild(isle, seed);
+  const wild = createWild(isle, seed), volley = createVolley(isle, wild.herd.near);
   const ownOf = (state: GameState): Own => Object.fromEntries(OWN.filter((key) => state[key] !== undefined).map((key) => [key, state[key]]));
   const view = (one: Player, common = shared): GameState => ({ ...common, ...one.own }) as GameState;
   const common = () => shared as GameState;
@@ -333,6 +336,43 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
     one.duel.safe = clock + FIGHT.dodge.safe * weak + LAG;
     one.budget += WALK_SPEED * FIGHT.dodge.speed * FIGHT.dodge.time * weak * SLACK;
   };
+  /** Strzał albo rzut. Telefon mówi, gdzie mierzył, a tempo, siłę i lot liczy serwer. */
+  const release = (one: Player, wish: Wish & { t: "shoot" }): void => {
+    const { duel } = one, state = view(one), shooter = readyShooter(state), at = one.own.position!;
+    if (!shooter || clock < duel.loaded || Math.hypot(wish.x - at.x, wish.z - at.z) < 0.05) return;
+    const draw = drawFor(shooter, wish.draw, clock - duel.loaded), result = shoot(state), shot = result.events.find((e) => e.type === "shot");
+    accept(one, result);
+    if (!shot) return;
+    stopWork(one);
+    duel.loaded = clock + shooter.load * HASTE;
+    duel.blow = { n: (duel.blow?.n ?? 0) + 1, x: wish.x, z: wish.z };
+    const loosed = volley.loose(one.id, shot, at, wish, wish.what && wish.id !== undefined ? { what: wish.what, key: wish.id } : null, draw);
+    for (const all of live()) all.send?.({ t: "loosed", shot: loosed });
+  };
+  /** Pocisk doleciał: rana, strącony kokos i to, co zostaje na ziemi. */
+  const arrive = ({ loosed, landed, by, shooter, prey, shot, lost }: Arrival): void => {
+    const one = players[loosed.by];
+    if (!one) return;
+    if (prey?.nut?.ripe) {
+      const { nut } = prey, { vx, vz } = loosed.flight, end = rollOf(isle, { itemId: "coconut", x: nut.x, y: nut.y - 0.2, z: nut.z, vx: vx * 0.12, vy: -0.5, vz: vz * 0.12, roll: 0, time: 0 }).at(-1)!, dry = isle.land.heightAt(end.x, end.z) > 0.2 ? end : { ...one.own.position!, y: isle.walker.footing(one.own.position!) };
+      accept(one, knockNut(view(one), { id: idInZone(nut.id), zone: zoneOf(nut.id) }, { x: dry.x, y: dry.y, z: dry.z }));
+    } else if (prey?.animal) {
+      const { animal } = prey;
+      accept(one, hitCreature(view(one), wild.beast(animal), { ambush: animal.mood === "calm" || animal.mood === "tired", shot: { by, with: shot.itemId, pull: pullOf(shot.itemId === "bolt" ? 1 : loosed.flight.draw) } }));
+      wild.sync(common());
+      wild.herd.stagger(animal, one.own.position!);
+      if (shooter.fire) wild.herd.frighten(animal);
+    }
+    accept(one, landShot(view(one), shot, { lost, struck: prey !== null }));
+    if (!lost) wild.herd.noise(shot);
+    for (const all of live()) all.send?.({ t: "landed", shot: landed });
+  };
+  /** Pociski, na które gracz wszedł, same wracają do ręki albo do plecaka. */
+  const collect = (one: Player): void => {
+    if (one.work || one.arms || !common().dropped.some(({ quantity }) => quantity === undefined)) return;
+    const state = view(one), index = lyingNear(state, isle.walker.footing(one.own.position!));
+    if (index >= 0) accept(one, pickUp(state, index));
+  };
   /** Rusza zwierzętami. Kto dosięgnie gracza, ten go rani i przerywa mu pracę albo sen. */
   const stir = (seconds: number): void => {
     const hunters = live().map((one): Hunter => {
@@ -365,6 +405,8 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
   };
   const doWish = (one: Player, wish: Wish): void => {
     if (wish.t === "sneak") { one.duel.low = wish.on; return; }
+    if (wish.t === "aim") { one.duel.aim = wish.turn; return; }
+    if (wish.t === "shoot") return one.arms || one.work ? undefined : release(one, wish);
     if (wish.t === "dodge") return one.work ? undefined : evade(one);
     if (wish.t === "hit" && !one.arms) return strike(one, wish.id, wish.heavy);
     if (wish.t === "stop") return stopWork(one);
@@ -509,8 +551,8 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
 
   const mateOf = (one: Player): Mate => {
     const { position, hand = null, offhand = null, light = 0, inventory = [] } = one.own, { x, z } = position!, slung = inventory.find(({ back }) => back), clothes = wornIds(one.own), pack = wornPack(view(one));
-    const { low, blow } = one.duel;
-    return { ...(low && { low: true as const }), ...(blow && { blow }), ...(one.own.ailments?.bleeding && { sore: true as const }), id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, offhand, ...(slung && { back: slung.id }), ...(Object.keys(clothes).length && { worn: clothes }), ...(pack && { pack }), ...(one.own.carrying && { load: one.own.carrying }), ...(one.arms && { box: one.arms.kind }), ...(one.peek && { peek: one.peek }), lit: offhand === "torch" && light > 0, ...(one.work?.sleep ? { lies: one.work.sleep.lie } : one.work && { work: { job: one.work.job, ...one.work.at, ...(one.work.roast && { roast: roastLook(one.work.roast.now, one.work.roast.raw), high: one.work.roast.high }), ...(one.work.angling && { fish: { tool: one.work.angling.now.tool, phase: one.work.angling.now.phase } }) } }), ...(!one.send && { away: true as const }) };
+    const { low, blow, aim } = one.duel;
+    return { ...(low && { low: true as const }), ...(aim !== null && !one.work && !one.arms && { aim: Math.round(aim * 100) / 100 }), ...(blow && { blow }), ...(one.own.ailments?.bleeding && { sore: true as const }), id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, offhand, ...(slung && { back: slung.id }), ...(Object.keys(clothes).length && { worn: clothes }), ...(pack && { pack }), ...(one.own.carrying && { load: one.own.carrying }), ...(one.arms && { box: one.arms.kind }), ...(one.peek && { peek: one.peek }), lit: offhand === "torch" && light > 0, ...(one.work?.sleep ? { lies: one.work.sleep.lie } : one.work && { work: { job: one.work.job, ...one.work.at, ...(one.work.roast && { roast: roastLook(one.work.roast.now, one.work.roast.raw), high: one.work.roast.high }), ...(one.work.angling && { fish: { tool: one.work.angling.now.tool, phase: one.work.angling.now.phase } }) } }), ...(!one.send && { away: true as const }) };
   };
   /** Wysyła każdemu tylko to, co się zmieniło: wspólne wszystkim, a własne tylko właścicielowi. Swoje miejsce telefon zna sam, a gdy się pomyli, dostaje `pull`. */
   const welcome = (one: Player): void => {
@@ -665,6 +707,8 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         accept(one, run());
       }
       stir(seconds);
+      for (const one of volley.step(seconds)) arrive(one);
+      for (const one of live()) collect(one);
       beat += seconds;
       if (beat >= BEAT) { pass(beat); beat = 0; }
       share();

@@ -13,6 +13,7 @@ import { isMurky, placeIslands, zones, zoneCenter } from "../src/game/data/zones
 import { afterEach } from "vitest";
 import { creatures, FIGHT } from "../src/game/data/creatures";
 import { spawnLand } from "../src/world/creatures";
+import { rollOf } from "../src/together/shots";
 import type { Row } from "../src/together/wild";
 import { createRng } from "../src/game/rng";
 import { gather } from "../src/game/actions";
@@ -622,20 +623,21 @@ it("branie losuje serwer: telefon nie wie, kiedy ryba weźmie, a złowiona trafi
   expect(countItem(room.view(1), "fish")).toBe(0);
 });
 
+/** Stawia pierwszego gracza tuż przy dziku, a drugiego zostawia na plaży. */
+const meet = (mine: Partial<GameState> = {}) => {
+  const all = island(), { room, isle } = all;
+  const boar = zones.flatMap((zone, id) => (zone.island === 0 ? spawnLand(isle.land, id).filter(({ kind }) => kind === "wildBoar") : []))[0]!;
+  const pack = room.pack(), one = pack.players[0]!, spot = Array.from({ length: 16 }, (_, i) => ({ x: boar.x + Math.sin(i * 0.4) * 5, z: boar.z + Math.cos(i * 0.4) * 5 })).find((p) => isle.walker.clearLine(p, boar))!;
+  room.load({ ...pack, players: [{ ...one, own: { ...one.own, ...mine, zone: boar.zone!, position: { ...one.own.position!, ...spot } } }, pack.players[1]!] });
+  const seen = new Map<number, Row>();
+  let read = 0;
+  /** Zwierzęta tak, jak zna je telefon pierwszego gracza. */
+  const look = () => { for (const m of all.heard[0]!.slice(read)) if (m.t === "wild") { if (m.new) seen.clear(); for (const key of m.gone ?? []) seen.delete(key); for (const row of m.list) seen.set(row[0], row); } read = all.heard[0]!.length; return seen; };
+  const key = boar.zone! * 100_000 + boar.id;
+  return { ...all, boar, key, look };
+};
+
 describe("zwierzęta na wspólnej wyspie", () => {
-  /** Stawia pierwszego gracza tuż przy dziku, a drugiego zostawia na plaży. */
-  const meet = (mine: Partial<GameState> = {}) => {
-    const all = island(), { room, isle } = all;
-    const boar = zones.flatMap((zone, id) => (zone.island === 0 ? spawnLand(isle.land, id).filter(({ kind }) => kind === "wildBoar") : []))[0]!;
-    const pack = room.pack(), one = pack.players[0]!, spot = Array.from({ length: 16 }, (_, i) => ({ x: boar.x + Math.sin(i * 0.4) * 5, z: boar.z + Math.cos(i * 0.4) * 5 })).find((p) => isle.walker.clearLine(p, boar))!;
-    room.load({ ...pack, players: [{ ...one, own: { ...one.own, ...mine, zone: boar.zone!, position: { ...one.own.position!, ...spot } } }, pack.players[1]!] });
-    const seen = new Map<number, Row>();
-    let read = 0;
-    /** Zwierzęta tak, jak zna je telefon pierwszego gracza. */
-    const look = () => { for (const m of all.heard[0]!.slice(read)) if (m.t === "wild") { if (m.new) seen.clear(); for (const key of m.gone ?? []) seen.delete(key); for (const row of m.list) seen.set(row[0], row); } read = all.heard[0]!.length; return seen; };
-    const key = boar.zone! * 100_000 + boar.id;
-    return { ...all, boar, key, look };
-  };
   const wounds = (list: ToPhone[]) => list.flatMap((m) => (m.t === "events" ? m.list.filter((e) => e.type === "damaged") : []));
 
   it("telefon widzi dzika, a dzik rani tylko tego, kto jest blisko", () => {
@@ -694,5 +696,51 @@ describe("zwierzęta na wspólnej wyspie", () => {
     expect(readWish('{"t":"hit","id":100003,"heavy":true}')).toEqual({ t: "hit", id: 100003, heavy: true });
     for (const bad of ['{"t":"hit","id":-1,"heavy":true}', '{"t":"hit","id":1}', '{"t":"sneak","on":1}']) expect(readWish(bad)).toBeNull();
     expect(readWish('{"t":"dodge"}')).toEqual({ t: "dodge" });
+  });
+});
+
+describe("strzelanie na wspólnej wyspie", () => {
+  const archer = { hand: "bow" as const, inventory: [{ id: "bow" as const, quantity: 1 }, { id: "arrow" as const, quantity: 5 }] };
+  it("strzała leci w dzika, widzą ją obie osoby, a potem da się ją podnieść", () => {
+    const { room, heard, key, look } = meet(archer);
+    run(room, 1);
+    const row = look().get(key)!, shoot = { t: "shoot", x: row[2], y: 1, z: row[3], draw: 1, what: "beast", id: key } as const;
+    room.wish(0, shoot);
+    // Drugi strzał od razu po pierwszym nie wyleci, a bez broni w ręce nic nie leci.
+    room.wish(0, shoot);
+    room.wish(1, shoot);
+    run(room, 2);
+    for (const list of heard) expect(list.filter((m) => m.t === "loosed")).toHaveLength(1);
+    const landed = heard[1]!.filter((m) => m.t === "landed");
+    expect(landed).toHaveLength(1);
+    expect(room.view(0).inventory.find(({ id }) => id === "arrow")?.quantity).toBe(4);
+    expect(landed[0]).toMatchObject({ shot: { hit: true } });
+    expect(Object.values(room.view(1).hunted).flat().some(({ hurt }) => hurt > 0)).toBe(true);
+    const lying = room.view(1).dropped.find(({ itemId }) => itemId === "arrow")!;
+    expect(lying).toBeDefined();
+    goTo(room, 1, lying, 0.5);
+    run(room, 0.3);
+    expect(room.view(1).inventory.some(({ id }) => id === "arrow")).toBe(true);
+  });
+  it("kamień rzucony w bok toczy się do tego samego miejsca na serwerze i na telefonie", () => {
+    const { room, heard, isle } = meet({ hand: "stone", inventory: [{ id: "stone", quantity: 2 }] }), at = where(room, 0);
+    room.wish(0, { t: "shoot", x: at.x - 8, y: 1, z: at.z - 3, draw: 1 });
+    run(room, 5);
+    const landed = heard[1]!.find((m) => m.t === "landed")!;
+    if (landed.t !== "landed" || !landed.shot.roll) throw new Error("bez toczenia");
+    const end = rollOf(isle, landed.shot.roll).at(-1)!, stone = room.view(1).dropped.find(({ itemId }) => itemId === "stone")!;
+    expect([stone.x, stone.z]).toEqual([end.x, end.z]);
+    expect(landed.shot.end).toEqual({ x: stone.x, z: stone.z });
+  });
+  it("celowanie widzi druga osoba, a życzenia mają poprawny kształt", () => {
+    const { room, heard } = meet(archer);
+    room.wish(0, { t: "aim", turn: 1.5 });
+    run(room, 0.3);
+    expect(heard[1]!.filter((m) => m.t === "mates").at(-1)).toMatchObject({ list: [{ id: 0, aim: 1.5 }] });
+    room.wish(0, { t: "aim", turn: null });
+    run(room, 0.3);
+    expect(JSON.stringify(heard[1]!.filter((m) => m.t === "mates").at(-1))).not.toContain("aim");
+    expect(readWish('{"t":"shoot","x":1,"y":2,"z":3,"draw":0.5,"what":"beast","id":7}')).toEqual({ t: "shoot", x: 1, y: 2, z: 3, draw: 0.5, what: "beast", id: 7 });
+    for (const bad of ['{"t":"shoot","x":1,"y":2,"z":3,"draw":2}', '{"t":"shoot","x":1,"z":3,"draw":1}', '{"t":"aim","turn":"a"}']) expect(readWish(bad)).toBeNull();
   });
 });

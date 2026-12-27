@@ -12,7 +12,7 @@ import type { Position } from "../game/state";
 import { BERTHS } from "../game/night";
 
 /** Drugi gracz: gdzie jest i co robi, według ostatniej wiadomości z serwera. */
-export interface MateLook { low?: true; blow?: { n: number; x: number; z: number }; id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; back?: ItemId; load?: ItemId; box?: StoreKind; peek?: { x: number; z: number }; worn?: WornIds; pack?: ItemId; lit: boolean; work?: { job: Job | null; x: number; z: number; roast?: ItemId; high?: boolean; fish?: { tool: FishingTool; phase: string } }; lies?: { kind: keyof typeof BERTHS | "ground"; x: number; z: number; turn: number }; away?: true }
+export interface MateLook { low?: true; aim?: number; blow?: { n: number; x: number; z: number }; id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; back?: ItemId; load?: ItemId; box?: StoreKind; peek?: { x: number; z: number }; worn?: WornIds; pack?: ItemId; lit: boolean; work?: { job: Job | null; x: number; z: number; roast?: ItemId; high?: boolean; fish?: { tool: FishingTool; phase: string } }; lies?: { kind: keyof typeof BERTHS | "ground"; x: number; z: number; turn: number }; away?: true }
 export interface MateView {
   object: Group;
   set(list: readonly MateLook[]): void;
@@ -43,7 +43,7 @@ function nameTag(text: string): Sprite {
 }
 
 export function createMateView(): MateView {
-  const object = new Group(), all = new Map<number, { body: Castaway; tag: Sprite; want: MateLook; at: Position; y: number; stride: number; since: number; held: string; busy: boolean; asleep: boolean; low: boolean; blow: number }>();
+  const object = new Group(), all = new Map<number, { body: Castaway; tag: Sprite; want: MateLook; at: Position; y: number; stride: number; since: number; held: string; busy: boolean; asleep: boolean; low: boolean; blow: number; aims: boolean }>();
   return {
     object,
     set(list) {
@@ -58,7 +58,7 @@ export function createMateView(): MateView {
         const body = createCastaway(), tag = nameTag(looks[want.look].name);
         body.group.scale.setScalar(SCALE);
         object.add(tag);
-        all.set(want.id, { body, tag, want, at: { x: want.x, z: want.z }, y: NaN, stride: 0, since: 0, held: "", busy: false, asleep: false, low: false, blow: Infinity });
+        all.set(want.id, { body, tag, want, at: { x: want.x, z: want.z }, y: NaN, stride: 0, since: 0, held: "", busy: false, asleep: false, low: false, blow: Infinity, aims: false });
         void loadBody(want.look).then((model) => body.embody(model, SCALE, want.look), (error: unknown) => console.warn("Nie udało się wczytać postaci", error))
           .then(() => { if (all.get(want.id)?.body === body) object.add(body.group); });
       }
@@ -97,6 +97,10 @@ export function createMateView(): MateView {
         } else if (moved > 0.004) body.pose((one.stride += moved * 2.6));
         else body.pose(null);
         if (one.low !== (want.low === true)) { one.low = want.low === true; body.crouch(one.low); }
+        const weapon = want.hand ?? (want.offhand === "torch" ? "torch" : null), aims = want.aim !== undefined && weapon !== null && !asleep && !want.work;
+        if (aims) { group.rotation.y = want.aim!; body.aim(weapon!, 1, 0, 1); }
+        else if (one.aims) body.pose(null);
+        one.aims = aims;
         if (one.blow < BLOW && want.blow) {
           one.blow += dt;
           group.rotation.y = Math.atan2(want.blow.x - one.at.x, want.blow.z - one.at.z);

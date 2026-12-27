@@ -1,5 +1,6 @@
 import type { CreatureId } from "../game/data/creatures";
 import type { Row } from "./wild";
+import type { Aimed, Landed, Loosed } from "./shots";
 import type { Angling, FishingTool } from "../game/fishing";
 import { armourSlots, type WornIds } from "../game/armour";
 import { items, type ArmourSlot, type ItemId } from "../game/data/items";
@@ -104,6 +105,10 @@ export type Wish =
   | { t: "hit"; id: number; heavy: boolean }
   | { t: "dodge" }
   | { t: "sneak"; on: boolean }
+  /** Celuje w tę stronę, a null kończy. Tylko po to, żeby druga osoba to widziała. */
+  | { t: "aim"; turn: number | null }
+  /** Strzał albo rzut w ten punkt, a gdy celownik złapał zwierzę albo kokos, to w nie. */
+  | { t: "shoot"; x: number; y: number; z: number; draw: number; what?: Aimed; id?: number }
   /** Oprawia tuszę, która leży obok. */
   | { t: "dress" }
   /** Łowienie: zarzuca w stronę, w którą patrzy, zacina albo rzuca, i trzyma przycisk. */
@@ -122,7 +127,7 @@ export const ISLES = { kept: 6, gone: 40 };
 /** Gdzie ktoś śpi. */
 export interface Lie { kind: Berth["kind"] | "ground"; x: number; z: number; turn: number }
 /** Drugi rozbitek widziany z daleka: to samo, co rysuje `mateView.ts`. */
-export interface Mate { /** Skrada się. */ low?: true; /** Ile ciosów już zadał i w którą stronę ostatni, żeby było widać zamach. */ blow?: { n: number; x: number; z: number }; /** Krwawi. */ sore?: true; id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; /** Ubranie i plecak. */ worn?: WornIds; pack?: ItemId; lit: boolean; /** Co niesie w obu rękach: pień, tuszę albo pojemnik. */ load?: ItemId; box?: StoreKind; /** Skrzynia, do której właśnie zagląda. */ peek?: { x: number; z: number }; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean; /** Czym łowi i co się dzieje z rybą. */ fish?: { tool: FishingTool; phase: Angling["phase"] } }; /** Leży i śpi, na posłaniu albo na ziemi. */ lies?: Lie; /** Stracił połączenie i śpi. */ away?: true }
+export interface Mate { /** Skrada się. */ low?: true; /** Celuje w tę stronę. */ aim?: number; /** Ile ciosów już zadał i w którą stronę ostatni, żeby było widać zamach. */ blow?: { n: number; x: number; z: number }; /** Krwawi. */ sore?: true; id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; /** Ubranie i plecak. */ worn?: WornIds; pack?: ItemId; lit: boolean; /** Co niesie w obu rękach: pień, tuszę albo pojemnik. */ load?: ItemId; box?: StoreKind; /** Skrzynia, do której właśnie zagląda. */ peek?: { x: number; z: number }; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean; /** Czym łowi i co się dzieje z rybą. */ fish?: { tool: FishingTool; phase: Angling["phase"] } }; /** Leży i śpi, na posłaniu albo na ziemi. */ lies?: Lie; /** Stracił połączenie i śpi. */ away?: true }
 /** `older`: serwer nie ma tej wyspy albo ma jej starszą wersję i prosi telefon o zapis. */
 export type Refusal = "older" | "badSave" | "noRoom" | "full" | "lookTaken" | "crowded" | "removed" | "notFounder" | "vault";
 /** Co serwer wie o wyspie, na której gracz ma swoje miejsce. */
@@ -156,6 +161,9 @@ export type ToPhone =
   | { t: "prowler"; kind: CreatureId }
   /** Zwierzęta w pobliżu: te, które się ruszyły, i numery tych, których już nie widać. `new` znaczy, że to cała lista od nowa. */
   | { t: "wild"; list: Row[]; gone?: number[]; new?: true }
+  /** Pocisk w locie i to, jak skończył. */
+  | { t: "loosed"; shot: Loosed }
+  | { t: "landed"; shot: Landed }
   /** Zacięcie za wcześnie. */
   | { t: "early" }
   /** Nie ma tu miejsca na budowę. */
@@ -237,6 +245,12 @@ export function readWish(text: string): ToServer | null {
     case "sling": return index === null || index === -1 || isIndex(index) ? { t, index } : null;
     case "hold": return isKeyOf(items, item) && (side === undefined || side === "left" || side === "right") ? { t, item, ...(side && { side }), ...own, ...(isIndex(index) && { index }) } : null;
     case "hit": { const { heavy } = raw as Record<string, unknown>; return isIndex(id) && typeof heavy === "boolean" ? { t, id, heavy } : null; }
+    case "aim": return turn === null || isNumber(turn, 100) ? { t, turn } : null;
+    case "shoot": {
+      const { y, draw, what } = raw as Record<string, unknown>;
+      if (!isNumber(x, 1e5) || !isNumber(y, 1e4) || !isNumber(z, 1e5) || !isNumber(draw, 1) || draw < 0) return null;
+      return { t, x, y, z, draw, ...((what === "beast" || what === "nut") && isIndex(id) && { what, id }) };
+    }
     case "sneak": return typeof on === "boolean" ? { t, on } : null;
     case "dodge": case "dress":
     case "stop": case "shut": case "lift": case "crack": case "scoop": case "strike": return { t };
