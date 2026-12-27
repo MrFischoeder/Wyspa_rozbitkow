@@ -480,6 +480,8 @@ function play(first: ToPhone & { t: "room" }): void {
         hud.setWork(null);
         view.setWork(null);
         player = message.state.position ?? player;
+        foe = brawl = null;
+        if (sneaking) ask({ t: "sneak", on: true });
         return take(message.state);
       }
       case "state": {
