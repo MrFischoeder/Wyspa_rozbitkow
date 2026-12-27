@@ -14,7 +14,7 @@ import { wornIds } from "../game/armour";
 import { wornPack } from "../game/effects";
 import { consume, craft, drink, drop, enterZone, gather, hold, scoopBog, stepOn, wait, walk, sling } from "../game/actions";
 import { nextCastaway } from "../game/castaway";
-import { ARMS, CLOCK, PLACING, RUN, TIRED_SPEED, WORK } from "../game/data/balance";
+import { ARMS, BERTH, CLOCK, PLACING, RUN, SLEEP, TIRED_SPEED, WORK } from "../game/data/balance";
 import { gatherNodes, treeKinds } from "../game/data/nodes";
 import type { LookId } from "../game/data/looks";
 import { buildings, recipes } from "../game/data/recipes";
@@ -25,6 +25,11 @@ import { COOKING } from "../game/data/balance";
 import { inPot, tendPot } from "../game/kettle";
 import { roast, roastProblem, lightStove, rawOf, roastFire, roastLook, roastOf, roastSeconds, stoveOn, verdict, type Stove } from "../game/cooking";
 import { planCraft } from "../game/crafting";
+import { choreWork, doChore } from "../game/chores";
+import { WELL } from "../game/data/crops";
+import { SIZE } from "../game/data/sizes";
+import { berthOf, canDoze, doze, wakesUp } from "../game/night";
+import { isNight } from "../game/turn";
 import { createRng } from "../game/rng";
 import { SAVE_VERSION } from "../game/save";
 import { laidNear, pickUp, putDown } from "../game/shooting";
@@ -39,8 +44,8 @@ import { idInZone, zoneOf } from "../world/fieldItems";
 import { isNode, WALK_SPEED } from "../world/walker";
 import { isMurky, zoneUnder } from "../game/data/zones";
 import { cratesAshore, noteCrate } from "../game/crates";
-import { createIsle, footprints, isTogether, sizeOf, startOf, towards, washAshore, type Isle } from "./isle";
-import { isOwn, OWN, ROOM, type Mate, type BoxRef, type IsleNews, type Refusal, type ToPhone, type Wish } from "./protocol";
+import { createIsle, isTogether, sizeOf, startOf, towards, washAshore, type Isle } from "./isle";
+import { isOwn, OWN, ROOM, type Lie, type Mate, type BoxRef, type IsleNews, type Refusal, type ToPhone, type Wish } from "./protocol";
 
 // Jedna wspólna wyspa na serwerze. Nie zna sieci: dostaje życzenia graczy i czas, a oddaje wiadomości. Wszystko rozstrzygają te same zasady co w zwykłej grze.
 
@@ -52,7 +57,7 @@ const said = (key: string, ...names: string[]): Said => {
   const fill = (form: string, list: string[]) => form.replace(/\{(\d)\}/g, (_, i: string) => list[Number(i)]!);
   return { text: fill(key, names), en: fill(words[key] ?? key, names.map((name) => words[name] ?? name)) };
 };
-interface Task { text: Said; job: Job | null; at: { x: number; z: number }; left: number; run: () => TurnResult; roast?: { raw: ItemId; done: ItemId; high: boolean; now: Stove; rng: () => number; told: number }; angling?: { now: Angling; rng: () => number; pulling: boolean; told: number; sent: string } }
+interface Task { text: Said; job: Job | null; at: { x: number; z: number }; left: number; run: () => TurnResult; roast?: { raw: ItemId; done: ItemId; high: boolean; now: Stove; rng: () => number; told: number }; /** Sen, a przy drzemce tyle minut do końca. */ sleep?: { lie: Lie; nap?: number }; angling?: { now: Angling; rng: () => number; pulling: boolean; told: number; sent: string } }
 interface Player {
   id: number;
   key: string;
@@ -207,6 +212,17 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
     const { x, z } = one.own.position!;
     accept(one, roast(view(one), spit.raw, quality, { x, y: isle.walker.footing({ x, z }), z }));
   };
+  /** Kładzie się na wolnym posłaniu obok, w schronieniu albo na ziemi. */
+  const lieDown = (one: Player, nap: boolean): void => {
+    const others = players.flatMap((o) => (o !== one && o.work?.sleep ? [o.work.sleep.lie] : [])), taken = ({ x, z }: { x: number; z: number }) => others.some((o) => o.kind !== "shelter" && o.x === x && o.z === z);
+    const state = view(one), berth = berthOf({ ...state, stores: state.stores.filter((box) => !taken(box)) }), here = state.position!;
+    if (nap ? !berth || isNight(state) || state.minute >= SLEEP.evening : !canDoze(state)) return;
+    // W schronieniu mieszczą się dwie osoby, jedna obok drugiej.
+    const lie: Lie = berth ? { kind: berth.kind, x: berth.x, z: berth.z, turn: berth.turn } : { kind: "ground", x: here.x, z: here.z, turn: 0 }, beside = lie.kind === "shelter" && others.some((o) => o.kind === "shelter" && Math.hypot(o.x - lie.x, o.z - lie.z) < 0.1);
+    if (beside) { lie.x += Math.sin(lie.turn) * 0.7; lie.z += Math.cos(lie.turn) * 0.7; }
+    one.work = { text: said("Śpisz"), job: null, at: { x: lie.x, z: lie.z }, left: Infinity, run: () => ({ state: view(one), events: [] }), sleep: { lie, ...(nap && { nap: BERTH.nap }) } };
+    one.send?.({ t: "asleep", at: lie });
+  };
   /** Zarzuca wędkę, sieć albo włócznię w morze przed sobą. */
   const startFishing = (one: Player, turn: number): void => {
     const state = view(one), here = state.position!, tool = fishingTool(state);
@@ -334,25 +350,36 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
           return spot && { ...spot, turn: Math.atan2(here().x - spot.x, here().z - spot.z) };
         };
         const at = place();
+        // Zbyt blisko morza woda w dołku byłaby słona.
+        if (recipe === "waterHole" && at && isle.land.shoreAt(at.x, at.z) < WELL.inland) return void one.send?.({ t: "cramped", salty: true });
         if (at === null) return void one.send?.({ t: "cramped" });
         return begin(one, said(result.kind === "item" ? "Pracujesz…" : "Budujesz…"), planCraft(now(), recipe, 1, set).work, result.kind === "item" ? null : "hammer", at ?? { x: here().x + way.x, z: here().z + way.z }, () => craft(now(), recipe, place() ?? undefined, 1, set, { ...here(), y: isle.walker.footing(here()) }));
       }
       case "fold": case "place": {
         const thing = common().buildings[wish.index];
         if (!thing) return;
-        const radius = footprints[thing.id] ?? 1;
+        const radius = SIZE[thing.id];
         // Ktoś inny mógł ją w tym czasie przestawić, więc przed końcem pracy trzeba poznać tę samą rzecz.
         const same = () => { const index = common().buildings.findIndex((o) => o.id === thing.id && o.x === thing.x && o.z === thing.z); return index < 0 ? Infinity : index; };
         if (wish.t === "fold" && canBreak(now(), thing.id)) return Math.hypot(thing.x - here().x, thing.z - here().z) < radius + REACH_SLACK + 2 ? begin(one, said("Rozbierasz: {0}", buildings[thing.id].name), foldWork(thing.id), "crowbar", thing, () => breakDown(now(), same())) : undefined;
         if (wish.t === "fold") return Math.hypot(thing.x - here().x, thing.z - here().z) < radius + REACH_SLACK + 2 ? begin(one, said("Składasz: {0}", buildings[thing.id].name), foldWork(thing.id), "hammer", thing, () => foldUp(now(), same())) : undefined;
         const { x, z, turn } = wish;
         if (!free({ x, z }, radius, wish.index)) return void one.send?.({ t: "cramped" });
+        if (thing.id === "waterHole" && isle.land.shoreAt(x, z) < WELL.inland) return void one.send?.({ t: "cramped", salty: true });
         return begin(one, said("Rozstawiasz: {0}", buildings[thing.id].name), foldWork(thing.id), "hammer", { x, z }, () => setUp(now(), same(), { x, z, turn }));
       }
       case "light": {
         const hearth = common().buildings[wish.index], source = fireSource(now());
         return hearth && begin(one, said(source === "sticks" ? "Pocierasz patyki…" : "Rozpalasz ogień…"), source ? KINDLE.work[source] : 0, null, hearth, () => lightHearth(now(), wish.index));
       }
+      case "tend": {
+        const thing = common().buildings[wish.index];
+        if (!thing || Math.hypot(thing.x - here().x, thing.z - here().z) > SIZE[thing.id] + REACH_SLACK + 1.8) return;
+        // Zanim praca się skończy, numery budowli mogły się zmienić.
+        const { text, work } = choreWork(now(), wish), same = () => common().buildings.findIndex((o) => o.id === thing.id && o.x === thing.x && o.z === thing.z);
+        return begin(one, said("{0}…", text), work, null, thing, () => doChore(now(), { ...wish, index: same() }));
+      }
+      case "sleep": return lieDown(one, wish.nap);
       case "feed": return instant(one, feedHearth(now(), wish.index, wish.log, wish.count));
       case "pot": { const { x, z } = here(); return instant(one, tendPot(now(), wish.index, wish.job, { x, y: isle.walker.footing({ x, z }), z })); }
       case "roast": return startRoast(one, wish.item);
@@ -390,7 +417,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
 
   const mateOf = (one: Player): Mate => {
     const { position, hand = null, offhand = null, light = 0, inventory = [] } = one.own, { x, z } = position!, slung = inventory.find(({ back }) => back), clothes = wornIds(one.own), pack = wornPack(view(one));
-    return { id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, offhand, ...(slung && { back: slung.id }), ...(Object.keys(clothes).length && { worn: clothes }), ...(pack && { pack }), ...(one.own.carrying && { load: one.own.carrying }), ...(one.arms && { box: one.arms.kind }), ...(one.peek && { peek: one.peek }), lit: offhand === "torch" && light > 0, ...(one.work && { work: { job: one.work.job, ...one.work.at, ...(one.work.roast && { roast: roastLook(one.work.roast.now, one.work.roast.raw), high: one.work.roast.high }), ...(one.work.angling && { fish: { tool: one.work.angling.now.tool, phase: one.work.angling.now.phase } }) } }), ...(!one.send && { away: true as const }) };
+    return { id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, offhand, ...(slung && { back: slung.id }), ...(Object.keys(clothes).length && { worn: clothes }), ...(pack && { pack }), ...(one.own.carrying && { load: one.own.carrying }), ...(one.arms && { box: one.arms.kind }), ...(one.peek && { peek: one.peek }), lit: offhand === "torch" && light > 0, ...(one.work?.sleep ? { lies: one.work.sleep.lie } : one.work && { work: { job: one.work.job, ...one.work.at, ...(one.work.roast && { roast: roastLook(one.work.roast.now, one.work.roast.raw), high: one.work.roast.high }), ...(one.work.angling && { fish: { tool: one.work.angling.now.tool, phase: one.work.angling.now.phase } }) } }), ...(!one.send && { away: true as const }) };
   };
   /** Wysyła każdemu tylko to, co się zmieniło: wspólne wszystkim, a własne tylko właścicielowi. Swoje miejsce telefon zna sam, a gdy się pomyli, dostaje `pull`. */
   const welcome = (one: Player): void => {
@@ -415,11 +442,18 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
   const pass = (seconds: number): void => {
     for (const one of live()) one.played[0] += seconds;
     shared = { ...shared, castaways: Math.max(1, players.filter(({ played: [today, yesterday] }) => today + yesterday >= ROOM.counts).length) };
-    const minutes = seconds * CLOCK.perSecond, before = shared;
+    // Noc mija szybciej dopiero wtedy, gdy śpią wszyscy, którzy są na wyspie.
+    const minutes = seconds * (live().every(({ work }) => work?.sleep) ? SLEEP.perSecond : CLOCK.perSecond), before = shared;
     // Zegar i wspólne rzeczy posuwa pierwszy gracz, a pozostałym ten sam czas zmienia tylko ich własne siły.
     live().forEach((one, nth) => {
       const state = view(one, nth === 0 ? shared : before), pace = one.walked / seconds, running = pace > WALK_SPEED * 1.2;
-      accept(one, one.work ? wait(state, minutes, true) : pace > 0.5 ? walk(state, minutes, running) : wait(state, minutes), nth === 0);
+      const sleep = one.work?.sleep;
+      if (sleep) {
+        const result = doze(state, minutes, true);
+        accept(one, result, nth === 0);
+        if (sleep.nap !== undefined) sleep.nap -= minutes;
+        if (wakesUp(result, sleep.nap !== undefined) || (sleep.nap ?? 1) <= 0) stopWork(one);
+      } else accept(one, one.work ? wait(state, minutes, true) : pace > 0.5 ? walk(state, minutes, running) : wait(state, minutes), nth === 0);
       one.walked = 0;
     });
     if (shared.day !== before.day) for (const one of players) one.played = [0, one.played[0]];

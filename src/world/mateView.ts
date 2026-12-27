@@ -9,9 +9,10 @@ import { jobTime } from "../models/moves";
 import { createCastaway, type Castaway } from "../models/objects";
 import { loadBody } from "./bodies";
 import type { Position } from "../game/state";
+import { BERTHS } from "../game/night";
 
 /** Drugi gracz: gdzie jest i co robi, według ostatniej wiadomości z serwera. */
-export interface MateLook { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; back?: ItemId; load?: ItemId; box?: StoreKind; peek?: { x: number; z: number }; worn?: WornIds; pack?: ItemId; lit: boolean; work?: { job: Job | null; x: number; z: number; roast?: ItemId; high?: boolean; fish?: { tool: FishingTool; phase: string } }; away?: true }
+export interface MateLook { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; back?: ItemId; load?: ItemId; box?: StoreKind; peek?: { x: number; z: number }; worn?: WornIds; pack?: ItemId; lit: boolean; work?: { job: Job | null; x: number; z: number; roast?: ItemId; high?: boolean; fish?: { tool: FishingTool; phase: string } }; lies?: { kind: keyof typeof BERTHS | "ground"; x: number; z: number; turn: number }; away?: true }
 export interface MateView {
   object: Group;
   set(list: readonly MateLook[]): void;
@@ -62,7 +63,7 @@ export function createMateView(): MateView {
     },
     step(now, dt, height, still) {
       for (const one of all.values()) {
-        const { body, want } = one, { group } = body, dx = want.x - one.at.x, dz = want.z - one.at.z, gap = Math.hypot(dx, dz);
+        const { body, want } = one, { group } = body, { lies } = want, spot = lies ?? want, dx = spot.x - one.at.x, dz = spot.z - one.at.z, gap = Math.hypot(dx, dz);
         // Wiadomości przychodzą kilka razy na sekundę, więc postać płynnie dogania ostatnie znane miejsce.
         const share = gap > 12 ? 1 : Math.min(1, dt * 8), moved = gap > 12 ? 0 : gap * share;
         one.at = { x: one.at.x + dx * share, z: one.at.z + dz * share };
@@ -71,9 +72,9 @@ export function createMateView(): MateView {
         const held = `${want.hand} ${want.offhand} ${want.lit} ${want.back} ${want.pack} ${JSON.stringify(want.worn)}`;
         if (held !== one.held) { one.held = held; body.hold(want.hand, want.offhand, want.lit); body.sling(want.back ?? null); body.dress(want.worn ?? {}); body.carry(want.pack ?? null); }
         body.lug(want.load ?? null, want.box ?? null);
-        const facing = want.peek && gap < 0.05 ? Math.atan2(want.peek.x - one.at.x, want.peek.z - one.at.z) : want.work ? Math.atan2(want.work.x - one.at.x, want.work.z - one.at.z) : gap > 0.05 ? Math.atan2(dx, dz) : null;
+        const berth = lies && lies.kind !== "ground" ? BERTHS[lies.kind] : null, facing = berth && lies ? (berth.along ? lies.turn - Math.PI / 2 : lies.turn) : lies ? null : want.peek && gap < 0.05 ? Math.atan2(want.peek.x - one.at.x, want.peek.z - one.at.z) : want.work ? Math.atan2(want.work.x - one.at.x, want.work.z - one.at.z) : gap > 0.05 ? Math.atan2(dx, dz) : null;
         if (facing !== null) { const turn = facing - group.rotation.y; group.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 10); }
-        const asleep = want.away === true;
+        const asleep = want.away === true || lies !== undefined;
         if (one.asleep !== asleep) { one.asleep = asleep; group.rotation.order = "YXZ"; group.rotation.z = asleep ? Math.PI / 2 : 0; if (!asleep) body.dryOff(); }
         if (one.busy && !want.work) body.relax();
         one.busy = want.work !== undefined;
@@ -82,7 +83,7 @@ export function createMateView(): MateView {
         if (asleep) {
           group.position.x += Math.cos(group.rotation.y) * 0.95;
           group.position.z -= Math.sin(group.rotation.y) * 0.95;
-          group.position.y += 0.24;
+          group.position.y += 0.24 + (berth?.high ?? 0);
           body.lie(still ? 0 : now);
         } else if (want.work) {
           body.pose(null);

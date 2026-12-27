@@ -14,6 +14,8 @@ export function sleepQuality(state: GameState): { sleptWell: boolean; sheltered:
   return { sleptWell, sheltered, health: rest.health * (inBrickHouse(state) ? BRICK_SLEEP : 1) * (!sheltered ? 1 : byBunk(state) ? BUNK.sleep : berthOf(state)?.kind === "cot" ? BUNK.cot : 1) };
 }
 
+/** Wysokość posłania, ułożenie i nazwa. */
+export const BERTHS = { bunk: { high: 0.5, along: false, title: "Łóżko" }, cot: { high: 0.3, along: false, title: "Posłanie" }, shelter: { high: 0.06, along: true, title: "Szałas" } };
 /** Gdzie gracz się położy: jego łóżko, wolne łóżko albo legowisko w schronieniu. `bed` to numer w `stores`. */
 export interface Berth extends Position { kind: "bunk" | "cot" | "shelter"; turn: number; bed?: number; mine: boolean }
 export function berthOf(state: GameState): Berth | null {
@@ -51,10 +53,10 @@ export const sleepsAtNight = (state: GameState) => nightMinutes(state, sleepMinu
 export const sleepsPastDawn = (state: GameState) => sleepMinutes(state) >= untilDawn(state);
 
 /** Kawałek snu. Zdrowie wraca po trochu, a zwierzę może podejść w każdej chwili. */
-export function doze(state: GameState, minutes: number = SLEEP.step): TurnResult {
+export function doze(state: GameState, minutes: number = SLEEP.step, /** Na wspólnej wyspie nie ma jeszcze zwierząt. */ calm = false): TurnResult {
   return takeTurn(state, {}, (turn) => {
     const { sheltered, ...perHour } = sleepQuality(state), over = () => turn.state.status !== "playing";
-    attackSleeper(turn, minutes);
+    if (!calm) attackSleeper(turn, minutes);
     if (over()) return;
     passTime(turn, minutes, sheltered ? "sleepInShelter" : "sleep");
     if (over()) return;

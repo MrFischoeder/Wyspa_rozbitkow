@@ -7,6 +7,8 @@ import { isLog, type Log } from "../game/hearth";
 import type { Wet } from "../game/effects";
 import type { PotJob } from "../game/kettle";
 import { bins } from "../game/bins";
+import { choreIds, type Chore } from "../game/chores";
+import type { Berth } from "../game/night";
 import type { Bin, GameState, Store } from "../game/state";
 import { stores, type StoreKind } from "../game/data/stores";
 import type { GameEvent } from "../game/turn";
@@ -62,6 +64,10 @@ export type Wish =
   | { t: "fold"; index: number }
   | { t: "place"; index: number; x: number; z: number; turn: number }
   | { t: "light"; index: number }
+  /** Praca przy budowli: grządka, studnia, stojak, pułapka albo zbieracz deszczówki. */
+  | ({ t: "tend" } & Chore)
+  /** Kładzie się spać albo na drzemkę. Wstaje przez `stop`. */
+  | { t: "sleep"; nap: boolean }
   | { t: "feed"; index: number; log: Log; /** Ile kawałków naraz. */ count: number }
   /** Garnek na ogniu: stawianie, składniki, gotowanie i zdejmowanie dania. */
   | { t: "pot"; index: number; job: PotJob }
@@ -101,8 +107,10 @@ export type ToServer = { t: "join"; code: string | null; look: LookId; key: stri
 /** Tyle wysp pamięta telefon, od ostatnio granej, i tyle dowodów usunięcia. */
 export const ISLES = { kept: 6, gone: 40 };
 
+/** Gdzie ktoś śpi. */
+export interface Lie { kind: Berth["kind"] | "ground"; x: number; z: number; turn: number }
 /** Drugi rozbitek widziany z daleka: to samo, co rysuje `mateView.ts`. */
-export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; /** Ubranie i plecak. */ worn?: WornIds; pack?: ItemId; lit: boolean; /** Co niesie w obu rękach: pień, tuszę albo pojemnik. */ load?: ItemId; box?: StoreKind; /** Skrzynia, do której właśnie zagląda. */ peek?: { x: number; z: number }; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean; /** Czym łowi i co się dzieje z rybą. */ fish?: { tool: FishingTool; phase: Angling["phase"] } }; /** Stracił połączenie i śpi. */ away?: true }
+export interface Mate { id: number; look: LookId; x: number; z: number; hand: ItemId | null; offhand: ItemId | null; /** Na plecach. */ back?: ItemId; /** Ubranie i plecak. */ worn?: WornIds; pack?: ItemId; lit: boolean; /** Co niesie w obu rękach: pień, tuszę albo pojemnik. */ load?: ItemId; box?: StoreKind; /** Skrzynia, do której właśnie zagląda. */ peek?: { x: number; z: number }; /** Praca, którą właśnie wykonuje, i w którą stronę patrzy. */ work?: { job: Job | null; x: number; z: number; /** Co trzyma nad ogniem. */ roast?: ItemId; high?: boolean; /** Czym łowi i co się dzieje z rybą. */ fish?: { tool: FishingTool; phase: Angling["phase"] } }; /** Leży i śpi, na posłaniu albo na ziemi. */ lies?: Lie; /** Stracił połączenie i śpi. */ away?: true }
 /** `older`: serwer nie ma tej wyspy albo ma jej starszą wersję i prosi telefon o zapis. */
 export type Refusal = "older" | "badSave" | "noRoom" | "full" | "lookTaken" | "crowded" | "removed" | "notFounder" | "vault";
 /** Co serwer wie o wyspie, na której gracz ma swoje miejsce. */
@@ -126,6 +134,8 @@ export type ToPhone =
   /** Łowienie: branie losuje serwer, a telefon rysuje tylko chwile między wiadomościami. */
   | { t: "angling"; now: Angling; x: number; z: number }
   | { t: "rest" }
+  /** Gracz położył się spać. Wstaje na `rest`. */
+  | { t: "asleep"; at: Lie }
   /** Pojemnik w rękach gracza. Póki go niesie, nikt inny do niego nie sięgnie. */
   | { t: "arms"; box: Store | null }
   /** Druga osoba była szybsza i tej rzeczy już nie ma. */
@@ -133,7 +143,7 @@ export type ToPhone =
   /** Zacięcie za wcześnie. */
   | { t: "early" }
   /** Nie ma tu miejsca na budowę. */
-  | { t: "cramped" }
+  | { t: "cramped"; /** Dołek na wodę za blisko morza. */ salty?: true }
   /** Serwer nie zgadza się z miejscem gracza i podaje właściwe. */
   | { t: "pull"; x: number; z: number };
 
@@ -196,6 +206,8 @@ export function readWish(text: string): ToServer | null {
     case "place": return isIndex(index) && isNumber(x, 1e5) && isNumber(z, 1e5) && isNumber(turn, 100) ? { t, index, x, z, turn } : null;
     case "unwear": return isKeyOf(slots, slot) ? { t, slot } : null;
     case "light": case "fold": case "pick": case "wear": case "hone": case "mend": return isIndex(index) ? { t, index } : null;
+    case "tend": { const { what, kind } = raw as Record<string, unknown>, chore = choreIds.find((one) => one === what); return chore && isIndex(index) && (kind === undefined || isKeyOf(items, kind)) ? { t, what: chore, index, ...(kind !== undefined && { kind }) } : null; }
+    case "sleep": { const { nap } = raw as Record<string, unknown>; return typeof nap === "boolean" ? { t, nap } : null; }
     case "feed": return isIndex(index) && isKeyOf(items, log) && isLog(log) && isIndex(count) && count > 0 && count < 100 ? { t, index, log, count } : null;
     case "pot": { const task = readPot(job); return isIndex(index) && task ? { t, index, job: task } : null; }
     case "drop": return isKeyOf(items, item) && (amount === undefined || (isIndex(amount) && amount > 0 && amount < 1000)) ? { t, item, ...(amount !== undefined && { amount }), ...(isIndex(index) && { index }), ...((wet === true || wet === "dirty") && { wet }), ...own } : null;

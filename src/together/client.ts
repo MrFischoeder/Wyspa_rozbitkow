@@ -18,7 +18,7 @@ import { isAttached } from "../world/crates";
 import { tapLabel } from "../game/tapping";
 import { atBog, atSpring, pileName } from "../ui/piles";
 import "../ui/style.css";
-import { PLACING, RUN, TIRED_SPEED } from "../game/data/balance";
+import { CAMP_RANGE, PLACING, RUN, SLEEP, TIRED_SPEED } from "../game/data/balance";
 import { items } from "../game/data/items";
 import { lookIds, looks, type LookId } from "../game/data/looks";
 import { gatherNodes, treeKinds, type NodeKind } from "../game/data/nodes";
@@ -50,7 +50,7 @@ import { createVolumeRows } from "../ui/volumeRow";
 import { jobTime, type Job } from "../models/moves";
 import { lightning } from "../world/weatherView";
 import { isYoung } from "../game/tides";
-import { createHud, describe, hoursOf, sapling, timed, tideNotice } from "../ui/hud";
+import { createHud, describe, describeSleep, hoursOf, sapling, timed, tideNotice } from "../ui/hud";
 import { make } from "../ui/grid";
 import { portraits } from "../ui/portraits";
 import { bogNear, depthInZone } from "../world/field";
@@ -61,8 +61,14 @@ import { worldId, type FieldItem, zoneOf, idInZone } from "../world/fieldItems";
 import { isNode, WALK_SPEED } from "../world/walker";
 import { serverAddress } from "./address";
 import { createBag, stationNear } from "./bag";
-import { blocksIn, createIsle, footprints, sizeOf } from "./isle";
-import { ISLES, ROOM, tidyCode, type BoxRef, type IsleNews, type Mate, type Refusal, type ToPhone, type ToServer, type Wish } from "./protocol";
+import { SIZE } from "../game/data/sizes";
+import { isTribal } from "../game/data/tribe";
+import { WELL } from "../game/data/crops";
+import { digOffer, gardenOffer, rackOffer, rainOffer, trapOffer, wellOffer, type Offer } from "../game/chores";
+import { berthOf, BERTHS } from "../game/night";
+import { createBedside } from "../ui/bed";
+import { blocksIn, createIsle, sizeOf } from "./isle";
+import { ISLES, ROOM, tidyCode, type BoxRef, type IsleNews, type Lie, type Mate, type Refusal, type ToPhone, type ToServer, type Wish } from "./protocol";
 
 // Wspólna wyspa na telefonie. Obraz i chodzenie liczy telefon, a o wszystkim innym rozstrzyga serwer.
 
@@ -311,7 +317,9 @@ function play(first: ToPhone & { t: "room" }): void {
   let arms: Store | null = null, faced: Faced | null = null, picked = "", then: "open" | "carry" | null = null;
   interface Faced { key: string; kind: StoreKind; name: string; place: Place; index: number; item: FieldItem | null }
   const lids = createLids(), boxMenu = element("box-menu"), boxRef = (index: number): BoxRef => { const { kind, x, z } = state.stores[index]!; return { index, kind, x, z }; };
-  const bag = createBag(element, (wish) => { if (wish.t === "craft" && recipes[wish.recipe].result.kind !== "item" && !recipes[wish.recipe].upgrades) startPlacing(recipes[wish.recipe].result.id as BuildingId | StoreKind, wish); else ask(wish); }, () => { const way = inFront(); return Math.atan2(way.x, way.z); }, isleTab, {
+  /** Budowlę najpierw ustawia się cieniem, a resztę serwer robi od razu. */
+  const request = (wish: Wish) => { if (wish.t === "craft" && recipes[wish.recipe].result.kind !== "item" && !recipes[wish.recipe].upgrades) startPlacing(recipes[wish.recipe].result.id as BuildingId | StoreKind, wish); else ask(wish); };
+  const bag = createBag(element, request, () => { const way = inFront(); return Math.atan2(way.x, way.z); }, isleTab, {
     held: () => arms, setDown: () => errand?.(), gone: () => hud.say("👋 Tej skrzyni już tu nie ma. Druga osoba ją zabrała."),
     peek(index) { const store = state.stores[index]; if (!store) return; if (lids.open(store, performance.now())) showCamp(); const key = `${store.x}|${store.z}`; if (key !== peeked) { peeked = key; ask({ t: "box", box: boxRef(index), do: "peek" }); } },
   });
@@ -335,18 +343,19 @@ function play(first: ToPhone & { t: "room" }): void {
     view.setShade(null);
     if (moved) showCamp();
   };
+  const SALTY = "Za blisko morza, woda byłaby słona. Odejdź w głąb wyspy.", salty = (id: string, { x, z }: { x: number; z: number }) => id === "waterHole" && land.shoreAt(x, z) < WELL.inland;
   const aimShade = () => {
     const { id, quarter, moved } = placing!, way = inFront(), radius = sizeOf(id), away = radius + PLACING.gap;
     const place = { zone: 0, x: player.x + way.x * away, z: player.z + way.z * away, turn: Math.atan2(-way.x, -way.z) + (quarter * Math.PI) / 4 }, index = moved ? state.buildings.findIndex(isMoved) : undefined;
     if (index === -1) return stopPlacing();
-    placing = { ...placing!, place, ok: isle.isFree(state, place, radius, index) };
+    placing = { ...placing!, place, ok: isle.isFree(state, place, radius, index) && !salty(id, place) };
     view.setShade({ kind: id, place, ok: placing.ok });
     view.setTarget(null);
     view.setGlow(null);
     hud.setAction({ verb: moved ? "Rozstaw tu" : "Postaw tu", detail: placing.ok ? (id in stores ? stores[id as StoreKind] : buildings[id as BuildingId]).name : "Tu się nie da" });
     errand = () => {
       const { wish, place: { x, z, turn }, ok } = placing!;
-      if (!ok) return hud.say("Tu się nie zmieści. Znajdź miejsce, w którym cień jest zielony.");
+      if (!ok) return hud.say(salty(id, placing!.place) ? SALTY : "Tu się nie zmieści. Znajdź miejsce, w którym cień jest zielony.");
       stopPlacing();
       ask(wish ? { ...wish, x, z, turn: Math.atan2(Math.sin(turn), Math.cos(turn)) } : { t: "place", index: index!, x, z, turn: Math.atan2(Math.sin(turn), Math.cos(turn)) });
     };
@@ -354,7 +363,7 @@ function play(first: ToPhone & { t: "room" }): void {
   element("place-turn").addEventListener("click", () => { if (placing) placing.quarter++; });
   element("place-cancel").addEventListener("click", stopPlacing);
   /** Budowla przy graczu, którą da się złożyć. */
-  const foldable = () => state.carrying || arms ? -1 : state.buildings.findIndex((one) => (canFoldNow(state, one.id) || canBreak(state, one.id)) && !isHot(one) && Math.hypot(one.x - player.x, one.z - player.z) < (footprints[one.id] ?? 1) + 1.8);
+  const foldable = () => state.carrying || arms ? -1 : state.buildings.findIndex((one) => (canFoldNow(state, one.id) || canBreak(state, one.id)) && !isHot(one) && Math.hypot(one.x - player.x, one.z - player.z) < SIZE[one.id] + 1.8);
   element("fold").addEventListener("click", () => { const index = foldable(); element("fold").blur(); if (index < 0 || job || placing) return; if (!holdsCrowbar(state)) folding = state.buildings[index]!; ask({ t: "fold", index }); });
 
   const showFinds = () => {
@@ -445,6 +454,7 @@ function play(first: ToPhone & { t: "room" }): void {
       case "room": {
         document.body.dataset.link = "on";
         job = null;
+        getUp();
         endRoast();
         endFishing();
         hud.setWork(null);
@@ -475,7 +485,15 @@ function play(first: ToPhone & { t: "room" }): void {
         return;
       }
       case "early": return hud.say("Za wcześnie. Ryba się spłoszyła, czekaj dalej.");
-      case "rest": job = null; endRoast(); endFishing(); hud.setWork(null); return view.setWork(null);
+      case "asleep": {
+        bag.close();
+        stopPlacing();
+        asleep = { at: message.at, health: state.health };
+        document.body.classList.add("asleep");
+        const { kind } = message.at;
+        return view.setAsleep(true, kind === "ground" ? null : { ...message.at, ...BERTHS[kind] });
+      }
+      case "rest": job = null; getUp(); endRoast(); endFishing(); hud.setWork(null); return view.setWork(null);
       case "gone": then = null; return hud.say("👋 Ktoś był szybszy. Tej rzeczy już tu nie ma.");
       case "arms": {
         if (message.box && !arms) { bag.close(); hud.say(`✋ Niesiesz: ${stores[message.box.kind].name}.`); }
@@ -484,7 +502,7 @@ function play(first: ToPhone & { t: "room" }): void {
         view.setLugging(state.carrying, arms?.kind ?? null);
         return bag.update({ ...state, position: player });
       }
-      case "cramped": return hud.say("Za ciasno na budowę. Znajdź równe, wolne miejsce.");
+      case "cramped": return hud.say(message.salty ? SALTY : "Za ciasno na budowę. Znajdź równe, wolne miejsce.");
       case "pull": player = { x: message.x, z: message.z }; return;
     }
   };
@@ -525,6 +543,10 @@ function play(first: ToPhone & { t: "room" }): void {
     // Patyk z jedzeniem w ręce od razu się piecze, a wszystko inne przy ogniu i na stanowiskach robi się w ich oknie.
     const raw = toRoast(here), over = roastFire(here), bench = state.buildings[stationNear(here)];
     if (over && raw && !roastProblem(here, raw)) { view.setTarget(null); return offer("Upiecz", items[raw].name, { t: "roast", item: raw }); }
+    const berth = berthOf(here);
+    if (berth) { view.setTarget(null); hud.setAction({ verb: isNight(state) || state.minute >= SLEEP.evening ? "Śpij" : "Połóż się", detail: berth.kind === "shelter" ? "W szałasie" : BERTHS[berth.kind].title }); errand = () => bedside.ask(here); return; }
+    const chore = gardenOffer(here) ?? rackOffer(here) ?? trapOffer(here) ?? rainOffer(here) ?? wellOffer(here);
+    if (chore) return propose(chore);
     if (bench) { view.setTarget(null); hud.setAction({ verb: "Użyj", detail: `${buildings[bench.id].name}${bench.pot?.dish && !bench.pot.left ? ` · gotowe: ${items[bench.pot.dish.id].name.toLowerCase()}` : isCold(bench) ? " · trzeba rozpalić" : takesWood(bench.id) ? ` · pali się ${hoursOf(burnsFor(bench))}` : ""}` }); errand = () => bag.atWork(); return; }
     if (target?.kind === "water") return offer(atSpring(state).verb, atSpring(state).detail, { t: "gather", id: target.id });
     if (target?.kind === "rubberTree") { const { verb, detail } = tapLabel(here, zoneOf(target.id), idInZone(target.id)); return offer(verb, detail, { t: "gather", id: target.id }); }
@@ -536,9 +558,21 @@ function play(first: ToPhone & { t: "room" }): void {
     if (target && isYoung(state, zoneOf(target.id), idInZone(target.id))) return offer(sapling.verb, sapling.detail, { t: "gather", id: target.id });
     if (target) { const { action: verb, name, work } = gatherNodes.bush; return offer(verb, timed(name, work), { t: "gather", id: target.id }); }
     if (waterRoom(here, "dirtyWater") > 0 && isMurky(here.zone) && bogNear(isle.land, player, inFront())) return offer(atBog(here).verb, atBog(here).detail, { t: "scoop" });
+    if (state.hand === "shovel" && !isTribal(state.zone) && !state.buildings.some((one) => one.id === "waterHole" && Math.hypot(one.x - player.x, one.z - player.z) <= CAMP_RANGE)) return propose(digOffer(here, "waterHole"));
     hud.setAction(null);
   };
-  const act = () => { if (angling) return ask({ t: "strike" }); if (roast) return verdict(roast.now) ? ask({ t: "lift" }) : hud.say("Jeszcze surowe. Poczekaj chwilę."); if (job) return ask({ t: "stop" }); if (!bag.isOpen()) errand?.(); };
+  /** Praca przy budowli albo kopanie studni. */
+  const propose = ({ verb, detail, chore, dig }: Offer) => {
+    view.setTarget(null);
+    hud.setAction({ verb, detail });
+    errand = () => (dig ? request({ t: "craft", recipe: dig, turn: wayOf() }) : chore ? ask({ t: "tend", ...chore }) : bag.open());
+  };
+  /** Sen: gdzie gracz leży i z jakim zdrowiem się położył. */
+  let asleep: { at: Lie; health: number } | null = null;
+  const bedside = createBedside(element, { say: hud.say, lieDown: (nap) => ask({ t: "sleep", nap }), calm: true });
+  const getUp = () => { if (!asleep) return; const before = asleep; asleep = null; document.body.classList.remove("asleep"); view.setAsleep(false); hud.say(describeSleep(state, before)); };
+  element("sleep").addEventListener("click", () => { element("sleep").blur(); if (!job && !roast && !angling && !arms) bedside.ask({ ...state, position: player }); });
+  const act = () => { if (bedside.isOpen()) return; if (asleep) return ask({ t: "stop" }); if (angling) return ask({ t: "strike" }); if (roast) return verdict(roast.now) ? ask({ t: "lift" }) : hud.say("Jeszcze surowe. Poczekaj chwilę."); if (job) return ask({ t: "stop" }); if (!bag.isOpen()) errand?.(); };
   action.addEventListener("click", act);
   element("bag-open").addEventListener("click", () => bag.open());
   const run = element("run");
@@ -566,12 +600,14 @@ function play(first: ToPhone & { t: "room" }): void {
     last = now;
     view.look(-looked.x * 0.006, looked.y * 0.004);
     if (state.stamina <= 0) winded = true; else if (state.stamina >= RUN.from) winded = false;
-    if (!job && !roast && !angling && !bag.isOpen() && (wish.x !== 0 || wish.y !== 0) && document.body.dataset.link !== "off") {
+    if (asleep && (wish.x !== 0 || wish.y !== 0) && now - told > 500) { told = now; ask({ t: "stop" }); }
+    if (!job && !roast && !angling && !asleep && !bedside.isOpen() && !bag.isOpen() && (wish.x !== 0 || wish.y !== 0) && document.body.dataset.link !== "off") {
       const pace = (state.stamina <= 0 ? TIRED_SPEED : (runs || shift) && !winded ? RUN.pace : 1) * (arms ? armsPace(weightOf({ ...state, stores: [arms] }, { kind: "store", index: 0 }) ?? 0) : 1);
       player = isle.step(player, view.toWorld(wish.x, wish.y), dt * pace);
     }
     if (now - told > 1000 / ROOM.rate && Math.hypot(player.x - sent.x, player.z - sent.z) > 0.02) { told = now; sent = { ...player }; send({ t: "at", x: player.x, z: player.z }); }
-    if (job) { job.time += dt; hud.setWork(job.text, Math.min(1, job.time / job.seconds)); hud.setAction({ verb: "Przerwij", detail: "" }); view.setTarget(null); }
+    if (asleep) { hud.setAction({ verb: "Wstań", detail: `Zdrowie ${Math.floor(state.health)}` }); view.setTarget(null); }
+    else if (job) { job.time += dt; hud.setWork(job.text, Math.min(1, job.time / job.seconds)); hud.setAction({ verb: "Przerwij", detail: "" }); view.setTarget(null); }
     else if (roast) {
       // Między wiadomościami z serwera pasek idzie dalej w tym samym tempie.
       roast.now.done = Math.min(COOKING.end, roast.now.done + dt * roast.now.pace);
@@ -585,20 +621,21 @@ function play(first: ToPhone & { t: "room" }): void {
       view.setFishing({ ...angling, pulling });
       view.setTarget(null);
     } else if (placing) aimShade(); else lookAround();
-    element("fish").hidden = !!job || !!roast || !!angling || !!placing || bag.isOpen() || fishing() === null;
-    if (job || roast || angling || placing) faced = null;
+    element("sleep").hidden = !!job || !!roast || !!angling || !!placing || !!asleep || !!arms || bag.isOpen() || !(isNight(state) || state.minute >= SLEEP.evening);
+    element("fish").hidden = !!asleep || !!job || !!roast || !!angling || !!placing || bag.isOpen() || fishing() === null;
+    if (asleep || job || roast || angling || placing) faced = null;
     if (picked && (bag.isOpen() || (faced as Faced | null)?.key !== picked)) chooseBox(false);
     view.setFocus(faced && { ...(faced as Faced).place, y: Math.max(0, walker.footing((faced as Faced).place)), kind: (faced as Faced).kind, open: lids.isOpen((faced as Faced).place) });
     if (lids.count() && lids.update(now, state.stores.filter((one) => Math.hypot(one.x - player.x, one.z - player.z) < LID.near))) showCamp();
     if (!bag.isOpen()) peeked = "";
     document.body.dataset.arms = arms?.kind ?? "";
-    element("fold").hidden = !!job || !!roast || !!angling || !!placing || bag.isOpen() || foldable() < 0;
+    element("fold").hidden = !!asleep || !!job || !!roast || !!angling || !!placing || bag.isOpen() || foldable() < 0;
     // Rzecz, którą złoży przycisk, świeci, a jej nazwa jest na przycisku.
     const apart = element("fold").hidden ? null : state.buildings[foldable()] ?? null;
     view.setFolding(target && isAttached(target.kind) ? null : apart);
     if (apart) { const text = `${holdsCrowbar(state) ? "🪝 Rozbierz" : "📦 Złóż"}: ${buildings[apart.id].name.toLowerCase()}`; if (element("fold").textContent !== text) element("fold").textContent = text; }
     const mate = mates[0], away = mate ? Math.hypot(mate.x - player.x, mate.z - player.z) : 0;
-    hud.setNotice(document.body.dataset.link === "off" ? "📡 Brak połączenia. Łączę ponownie…" : tideNotice(state, player) ?? (!mate ? (now < codeUntil ? `Kod wyspy: ${first.code}. Zaproszenie jest w plecaku, w zakładce Wyspa.` : "") : mate.away ? `💤 ${looks[mate.look].name}: brak połączenia` : away > 25 ? `${looks[mate.look].name}: ${Math.round(away)} m ${sides[(Math.round(Math.atan2(mate.z - player.z, mate.x - player.x) / (Math.PI / 4)) + 8) % 8]}` : ""));
+    hud.setNotice(document.body.dataset.link === "off" ? "📡 Brak połączenia. Łączę ponownie…" : (asleep ? (mates.every(({ lies, away }) => lies || away) ? "💤 Śpisz. Zegar płynie teraz szybciej." : "💤 Śpisz. Zegar przyspieszy, gdy położą się wszyscy.") : mate?.lies ? `💤 ${looks[mate.look].name} śpi. Połóż się i ty, a noc minie szybciej.` : null) ?? tideNotice(state, player) ?? (!mate ? (now < codeUntil ? `Kod wyspy: ${first.code}. Zaproszenie jest w plecaku, w zakładce Wyspa.` : "") : mate.away ? `💤 ${looks[mate.look].name}: brak połączenia` : away > 25 ? `${looks[mate.look].name}: ${Math.round(away)} m ${sides[(Math.round(Math.atan2(mate.z - player.z, mate.x - player.x) / (Math.PI / 4)) + 8) % 8]}` : ""));
     view.render(now / 1000, dt, player, Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)));
     const shore = land.shoreAt(player.x, player.z), { biome } = zoneAt(state.zone), foot = walker.footing(player);
     scape.frame({

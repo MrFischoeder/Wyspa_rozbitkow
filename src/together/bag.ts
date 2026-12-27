@@ -12,7 +12,10 @@ import { toRoast } from "../game/cooking";
 import { createGrid, make, partChip, sketch } from "../ui/grid";
 import { createSearch, MOST_USES, search } from "../ui/search";
 import { madeBy, recipeName } from "../ui/hud";
-import { footprints, isTogether } from "./isle";
+import { SIZE } from "../game/data/sizes";
+import { isSown } from "../game/data/crops";
+import { emptyBed } from "../game/garden";
+import { isTogether } from "./isle";
 import { createStation, isStation } from "../ui/station";
 import { conditionOf, wearsOut } from "../game/upkeep";
 import { inHand } from "../game/hands";
@@ -30,7 +33,7 @@ import type { BoxRef, BoxTask, Wish } from "./protocol";
 export interface Bag { open(): void; /** Otwiera okno od razu przy pojemniku o tym numerze. */ openBox(index: number): void; /** Otwiera zakładkę „Wyspa”. */ showIsle(): void; /** Otwiera okno stanowiska obok. */ atWork(): void; close(): void; isOpen(): boolean; update(state: GameState): void }
 
 /** Stanowisko, przy którym stoi gracz: numer budowli albo -1. */
-export const stationNear = ({ buildings: all, position }: GameState): number => (position ? all.map((one, index) => ({ index, away: Math.hypot(one.x - position.x, one.z - position.z) - (footprints[one.id] ?? 1), ok: isStation(one.id) })).filter(({ ok, away }) => ok && away <= 1.6).sort((a, b) => a.away - b.away)[0]?.index ?? -1 : -1);
+export const stationNear = ({ buildings: all, position }: GameState): number => (position ? all.map((one, index) => ({ index, away: Math.hypot(one.x - position.x, one.z - position.z) - SIZE[one.id], ok: isStation(one.id) })).filter(({ ok, away }) => ok && away <= 1.6).sort((a, b) => a.away - b.away)[0]?.index ?? -1 : -1);
 
 export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) => void, facing: () => number, isleTab: () => Node[], box: { /** Pojemnik w rękach. */ held(): Store | null; peek(index: number): void; gone(): void; setDown(): void }): Bag {
   const panel = find("panel"), body = find("panel-body"), tabs = { bag: find("tab-bag"), clothes: find("tab-clothes"), craft: find("tab-craft"), isle: find("tab-isle") };
@@ -87,6 +90,11 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
     else if (s.carrying) grip.append(row(items[s.carrying].icon, items[s.carrying].name, [make("p", "", "Obie ręce są zajęte.")], [button("set-down", "Połóż", () => { ask({ t: "setDown", turn: facing() }); close(); })]));
     else grip.append(pack.hands(s));
     body.append(grip, ...pack.shelves(s, s.carrying !== null || held !== null));
+    const seeds = emptyBed(s) >= 0 ? s.inventory.flatMap(({ id }) => (isSown(id) ? [button(`plant-${id}`, `🌱 Posadź: ${items[id].name.toLowerCase()}`, () => { ask({ t: "tend", what: "sow", index: emptyBed(s), kind: id }); close(); })] : [])) : [];
+    if (seeds.length) body.append(make("div", "ends", ...seeds));
+    // Posłania nie da się otworzyć jak skrzyni, więc bierze się je w ręce stąd.
+    const cot = held || s.carrying || !s.position ? -1 : s.stores.findIndex(({ kind, x, z }) => kind === "cot" && Math.hypot(x - s.position!.x, z - s.position!.z) < 2);
+    if (cot >= 0) { const go = button("lift-cot", `${stores.cot.icon} Weź w ręce: ${stores.cot.name.toLowerCase()}`, () => { task("carry")({ kind: "store", index: cot }); close(); }); go.classList.add("wide"); body.append(go); }
     const card = pack.card(s);
     if (card) body.append(card);
     body.append(make("p", "lead", "Położoną rzecz może podnieść druga osoba."));

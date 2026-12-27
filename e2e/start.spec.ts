@@ -2894,7 +2894,9 @@ test("plan podziemi rysuje się w drodze, prowadzi do wyjścia i otwiera się z 
   await page.locator("#panel-close").click();
   await page.keyboard.down("KeyW");
   await expect(page.locator("body")).toHaveAttribute("data-site", "0", { timeout: 60_000 });
-  await page.waitForTimeout(3000);
+  // Na wolnej maszynie postać idzie wolniej, więc liczy się droga, a nie czas.
+  const spot = async () => (await page.locator("body").getAttribute("data-pos"))!.split(",").map(Number), [x0, z0] = await spot();
+  await expect.poll(async () => { const [x, z] = await spot(); return Math.hypot(x! - x0!, z! - z0!); }, { timeout: 60_000 }).toBeGreaterThan(9);
   await page.keyboard.up("KeyW");
   await page.locator("#map-open").click();
   await expect(page.getByRole("img", { name: "Plan: Grota Rozbitków" })).toBeVisible();

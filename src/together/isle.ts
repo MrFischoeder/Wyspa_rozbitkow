@@ -1,5 +1,6 @@
 import { stores, type StoreKind } from "../game/data/stores";
 import { recipes, type BuildingId, type RecipeId } from "../game/data/recipes";
+import { SIZE } from "../game/data/sizes";
 import { gatherNodes, type NodeKind } from "../game/data/nodes";
 import { placeIslands, zones } from "../game/data/zones";
 import { rollLayout } from "../game/layout";
@@ -38,13 +39,13 @@ export interface Isle {
 }
 
 export const NEAR = 75;
-/** Budowle, które można już stawiać razem, i ich promienie. Domy i tratwy dojdą w następnych etapach. */
-export const footprints: Partial<Record<BuildingId, number>> = { campfire: 0.75, fireRing: 0.75, spit: 0.75, shelter: 1.8, workshop: 1.1 };
-export const isTogether = (id: RecipeId): boolean => { const { result } = recipes[id]; return result.kind === "item" || (result.kind === "building" && result.id in footprints) || (result.kind === "store" && stores[result.id].slots > 0); };
+/** Budowle, które na wspólnej wyspie czekają na swój etap: razem z domami, morzem, najazdami i ratunkiem. */
+const later: ReadonlySet<BuildingId> = new Set(["drafting", "pier", "cage", "net", "compressor", "tower", "radio", "palisade", "gate", "spikes", "watchtower", "bell"]);
+export const isTogether = (id: RecipeId): boolean => { const { result } = recipes[id]; return result.kind === "item" || (result.kind === "building" && !later.has(result.id)) || (result.kind === "store" && result.id !== "girder"); };
 /** Promień tego, co się stawia: budowli albo pojemnika. */
-export const sizeOf = (id: BuildingId | StoreKind): number => (id in stores ? stores[id as StoreKind].size : footprints[id as BuildingId] ?? 1);
+export const sizeOf = (id: BuildingId | StoreKind): number => (id in stores ? stores[id as StoreKind].size : SIZE[id as BuildingId]);
 /** Wszystko, co zagradza drogę: pojemniki i budowle. */
-export const blocksIn = (state: GameState): Block[] => [...state.stores.map(({ kind, x, z }) => ({ x, z, radius: stores[kind].size, store: true as const })), ...state.buildings.map(({ id, x, z }) => ({ x, z, radius: footprints[id] ?? 1 }))];
+export const blocksIn = (state: GameState): Block[] => [...state.stores.map(({ kind, x, z }) => ({ x, z, radius: stores[kind].size, store: true as const })), ...state.buildings.map(({ id, x, z }) => ({ x, z, radius: SIZE[id] }))];
 const same = (a: readonly number[], b: readonly number[]) => a === b || (a.length === b.length && a.every((id, i) => id === b[i]));
 
 export function createIsle(seed: number, wide = true): Isle {

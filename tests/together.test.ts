@@ -170,6 +170,71 @@ describe("wspólna wyspa", () => {
     expect(rejections(heard[0]!)).toEqual([]);
   });
 
+  it("ogród, deszczówka i pułapki są wspólne: jedna osoba sadzi, a druga podlewa i zbiera", () => {
+    const { room, heard } = island(), at = where(room, 0), have = (id: number, item: string) => room.view(id).inventory.filter((one) => one.id === item).reduce((sum, one) => sum + one.quantity, 0);
+    goTo(room, 1, at, 1.5);
+    const put = (one: object) => room.view(0).buildings.push({ zone: 0, turn: 0, x: at.x + 1, z: at.z, ...one } as never) - 1;
+    const bed = put({ id: "bed" }), rain = put({ id: "collector", water: 3, z: at.z + 1 }), snare = put({ id: "snare", z: at.z - 1, trap: { left: 4 } });
+    room.view(0).inventory.push({ id: "corn", quantity: 1 });
+    room.wish(0, { t: "tend", what: "sow", index: bed, kind: "corn" });
+    run(room, 6);
+    expect(room.view(1).buildings[bed]!.crop).toMatchObject({ kind: "corn", grown: 0 });
+    room.view(1).inventory.push({ id: "bottle", quantity: 1 });
+    room.wish(1, { t: "tend", what: "rain", index: rain });
+    run(room, 6);
+    expect(room.view(0).buildings[rain]!.water).toBeLessThan(3);
+    expect(have(1, "water")).toBeGreaterThan(0);
+    room.wish(1, { t: "hold", item: "bottle", side: "right" });
+    room.wish(1, { t: "tend", what: "water", index: bed });
+    run(room, 6);
+    expect(room.view(0).buildings[bed]!.crop!.watered).toBe(true);
+    room.view(0).buildings[bed]!.crop!.grown = 99;
+    // Oboje sięgają po ten sam plon, a dostaje go jedna osoba.
+    room.wish(0, { t: "tend", what: "harvest", index: bed });
+    room.wish(1, { t: "tend", what: "harvest", index: bed });
+    run(room, 6);
+    expect([have(0, "corn"), have(1, "corn")].filter((n) => n > 0)).toHaveLength(1);
+    expect(room.view(0).buildings[bed]!.crop).toBeUndefined();
+    expect(room.view(0).buildings[snare]!.id).toBe("snare");
+    // Z daleka i przy czymś, czego nie ma, nic się nie dzieje.
+    room.wish(0, { t: "tend", what: "rain", index: 99 });
+    expect(readWish(JSON.stringify({ t: "tend", what: "burn", index: 0 }))).toBeNull();
+    expect(readWish(JSON.stringify({ t: "tend", what: "sow", index: 0, kind: "corn" }))).toEqual({ t: "tend", what: "sow", index: 0, kind: "corn" });
+    expect(rejections(heard[0]!).concat(rejections(heard[1]!)).filter((why) => why !== "notHere")).toEqual([]);
+  });
+
+  it("noc mija szybciej dopiero wtedy, gdy śpią wszyscy, a dwie osoby nie leżą na jednym posłaniu", () => {
+    const { room, heard, phones } = island(), at = where(room, 0);
+    goTo(room, 1, at, 1.5);
+    room.wish(0, { t: "sleep", nap: false });
+    expect(heard[0]!.some((m) => m.t === "asleep")).toBe(false);
+    // Wieczór ustawiamy przez zapis, bo zegar wyspy liczy serwer.
+    const saved = room.pack(), { x, z } = at;
+    room.load({ ...saved, shared: { ...saved.shared, minute: 20 * 60, stores: [{ kind: "cot", zone: 0, x: x + 0.8, z, turn: 0, items: [] }] } });
+    const lies = (id: number) => heard[id]!.flatMap((m) => (m.t === "asleep" ? [m.at.kind] : [])), minute = () => room.view(0).minute + room.view(0).day * 1440;
+    room.wish(0, { t: "sleep", nap: false });
+    const before = minute();
+    run(room, 5);
+    expect(minute() - before).toBeLessThan(12);
+    expect(heard[1]!.filter((m) => m.t === "mates").at(-1)).toMatchObject({ list: [{ lies: { kind: "cot" } }] });
+    room.wish(1, { t: "sleep", nap: false });
+    expect([lies(0), lies(1)]).toEqual([["cot"], ["ground"]]);
+    const both = minute();
+    run(room, 5);
+    expect(minute() - both).toBeGreaterThan(30);
+    // Śpiący nie chodzi, a o świcie budzą się oboje.
+    const lying = where(room, 0);
+    room.move(0, x + 1, z);
+    expect(where(room, 0)).toEqual(lying);
+    run(room, 90);
+    expect(room.view(0).day).toBe(saved.shared.day! + 1);
+    for (const id of [0, 1]) expect(heard[id]!.some((m) => m.t === "rest")).toBe(true);
+    expect(heard[1]!.filter((m) => m.t === "mates").at(-1)).not.toMatchObject({ list: [{ lies: {} }] });
+    // Kto zniknie w czasie snu, nie wstrzymuje drugiej osoby.
+    room.leave(1, phones[1]!);
+    expect(readWish(JSON.stringify({ t: "sleep", nap: 1 }))).toBeNull();
+  });
+
   it("rybę piecze się nad ogniskiem, a o tym, czy się spaliła, decyduje serwer", () => {
     const { room, heard } = island(), have = (id: string) => room.view(0).inventory.filter((one) => one.id === id).reduce((sum, one) => sum + one.quantity, 0);
     room.view(0).inventory.push({ id: "fishOnStick", quantity: 3 });

@@ -20,6 +20,7 @@
       <div id="breath" hidden><span id="breath-text"></span><i><b id="breath-bar"></b></i></div>
     </header>
     <div id="compass" role="img" hidden></div>
+    <button id="sleep" type="button" hidden>🌙 Śpij</button>
     <button id="bag-open" type="button" hidden>🎒 Plecak <b id="bag-room"></b></button>
     <p id="stars" aria-live="polite" hidden><b></b><span></span></p>
     <button id="to-menu" type="button">🪵 Menu</button>
@@ -47,6 +48,12 @@
     <div id="stove" role="status" hidden><p id="stove-text"></p><div id="stove-bar"><i class="ready"></i><i class="best"></i><i class="burnt"></i><b id="stove-mark"></b></div><button id="stove-stop" type="button" hidden>Wstań</button></div>
     <div id="work" role="status" hidden><p id="work-text"></p><i id="work-bar"></i></div>
     <div id="hurt" aria-hidden="true"></div>
+    <div id="bed" role="dialog" aria-modal="true" aria-labelledby="bed-title" hidden>
+      <div><h2 id="bed-title">Sen</h2><p id="bed-text"></p></div>
+      <button id="bed-sleep" type="button"></button>
+      <button id="bed-nap" type="button" hidden>Zdrzemnij się</button>
+      <button id="bed-close" type="button">Jeszcze nie</button>
+    </div>
     <div id="fade"><p id="fade-text">Wczytuję wyspę…</p></div>
     <main id="lobby">
       <form id="lobby-form">
