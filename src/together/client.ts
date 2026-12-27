@@ -786,7 +786,7 @@ function play(first: ToPhone & { t: "room" }): void {
     view.setShots(flights.map(({ flight }) => flight), state.dropped, null, rolling.map(({ path, time }) => path[Math.min(path.length - 1, Math.floor(time * 30))]!), new Set(rolling.map(({ end }) => `${end.x},${end.z}`)));
   };
   const still = new Set<number>();
-  let self = -1;
+  let self = first.you;
   /** Zamach, gdy przeciwnik jest jeszcze za daleko na cios. */
   const swipe = (one: Animal) => { if (seconds() - struck < swingOf(state.hand)) return; struck = seconds(); scape.play({ id: "swing", gain: 0.7 }); view.strike(player, one); };
   const evadeNow = () => {
