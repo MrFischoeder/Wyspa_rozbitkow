@@ -270,4 +270,87 @@ item("click", "Przycisk", "Dotknięcie przycisku w menu i w panelu. Słychać je
      B=("Miękko, jak palcem po skórze", lambda l: lay(.14, l, (level(ring_out(l.r.standard_normal(l.n(.1)) * np.exp(-np.arange(l.n(.1)) / 60), [(330, 200, 1), (900, 500, .4)], .05)), .002, 1))),
      C=("Kamyk o kamyk", lambda l: lay(.14, l, (level(ring_out(l.r.standard_normal(l.n(.1)) * np.exp(-np.arange(l.n(.1)) / 12), [(1900, 180, 1), (3300, 300, .7), (5200, 600, .4)], .05)), .002, 1))))
 
+# ---------- Ptaki morskie ----------
+def cry(l, long, path, rough=.25, nasal=2500, breath_=.12):
+    """Krzyk ptaka: jeden głos z wieloma alikwotami, który załamuje się i chrypi. `path` to wysokość w hercach."""
+    n, pitch = l.n(long), l.curve(long, path) * (1 + .02 * l.drift(long, .012, -1, 1))
+    turn = TAU * np.cumsum(pitch) / SR
+    y = np.zeros(n)
+    for k in range(1, 11):
+        f = pitch * k
+        loud = (.35 / k + 1.1 * np.exp(-((f - nasal) / 900) ** 2) + .4 * np.exp(-((f - nasal * 1.9) / 1100) ** 2)) * (f < 11000)
+        y += loud * np.sin(turn * k + l.r.uniform(0, TAU))
+    # Chrypka: krtań ptaka drga nierówno, więc głos szybko się rwie.
+    y *= 1 - rough * (.5 + .5 * np.sin(TAU * np.cumsum(l.drift(long, .03, 55, 95)) / SR)) * l.drift(long, .04, .3, 1)
+    y += l.noise(long, 1200, 9000, -.6) * breath_ * level(np.abs(y) + .01)
+    return np.tanh(level(y) * 1.5) * l.curve(long, [(0, 0), (.08, 1), (.6, .85), (1, 0)])
+
+
+def keow(l, f, long=.42):
+    """Pojedyncze, przeciągłe „kjaau”: szybko w górę i długo w dół."""
+    f *= l.r.uniform(.94, 1.06)
+    return cry(l, long * l.r.uniform(.9, 1.12), [(0, f * .72), (.16, f * 1.3), (.4, f * 1.16), (1, f * .74)])
+
+
+def laugh(l, f, count):
+    """„Ha-ha-ha” mewy: krótkie, coraz szybsze i niższe okrzyki."""
+    out, at = np.zeros(l.n(.24 * count + .3)), 0
+    for k in range(count):
+        put(out, cry(l, .15, [(0, f * .8), (.25, f * 1.22), (1, f * .82)], .35), at, 1 - .05 * k)
+        at += .215 - .008 * k
+        f *= .985
+    return level(out)
+
+
+def clatter(l, long, pace, f):
+    """Klekotanie długiego dzioba."""
+    x, at = np.zeros(l.n(long)), .01
+    while at < long - .06:
+        n = l.n(.03)
+        put(x, ring_out(l.r.standard_normal(n) * np.exp(-np.arange(n) / 22), [(f * l.r.uniform(.95, 1.05), 170, 1), (f * 2.4, 420, .6), (f * 4.3, 900, .25)], .03), at, l.r.uniform(.55, 1))
+        at += l.r.uniform(.85, 1.15) / pace
+    return level(x) * l.curve(long, [(0, .4), (.3, 1), (.8, .8), (1, .2)])
+
+
+def groan(l, long, f):
+    """Niski, gardłowy pomruk dużego ptaka."""
+    return cry(l, long, [(0, f * .8), (.3, f * 1.15), (1, f * .8)], .75, 1100, .3)
+
+
+def shore(l, x, secs):
+    """Otwarta przestrzeń: prawie bez echa, a z daleka giną wysokie tony."""
+    y = np.zeros(l.n(secs))
+    put(y, l.shape(x, 300, 7000, 1), 0)
+    for _ in range(4):
+        put(y, l.shape(x, 400, 2400, 1), l.r.uniform(.12, .4), .06)
+    return y
+
+
+item("gull", "Mewa", "Krzyk mewy, która właśnie leci albo siedzi obok. Zastąpi obecną mewę.",
+     A=("Dwa przeciągłe okrzyki", lambda l: shore(l, lay(1.5, l, (keow(l, 1000), 0, 1), (keow(l, 960, .5), .62, .85)), 1.8)),
+     B=("Śmiech mewy: „ha-ha-ha”", lambda l: shore(l, lay(2.4, l, (keow(l, 980, .5), 0, .9), (laugh(l, 1010, 7), .55, 1)), 2.6)),
+     C=("Krótkie skrzeknięcie przy podrywaniu", lambda l: shore(l, lay(.8, l, (cry(l, .2, [(0, 900), (.2, 1450), (1, 1000)], .5), 0, 1), (cry(l, .16, [(0, 950), (.2, 1380), (1, 980)], .5), .27, .8)), 1.0)))
+
+
+def flock(l, secs, birds):
+    out = np.zeros(l.n(secs))
+    for _ in range(birds):
+        f, far, at = l.r.uniform(820, 1250), l.r.uniform(.15, 1), l.r.uniform(0, secs - .9)
+        one = keow(l, f) if l.r.random() < .65 else laugh(l, f, int(l.r.integers(2, 4)))
+        put(out, l.shape(one, 350, 2500 + 5000 * far, 1), at, far)
+    return level(out)
+
+
+item("gulls", "Stado mew", "Kilka mew naraz: gdy stado kołuje nad plażą albo zrywa się spod nóg.",
+     A=("Kilka mew z daleka", lambda l: shore(l, flock(l, 3.0, 7), 3.3)),
+     B=("Całe stado zrywa się do lotu, słychać skrzydła", lambda l: shore(l, lay(2.6, l, (flock(l, 2.4, 13), 0, 1), *[(l.noise(.09, 250, 2600, -1) * l.env(.09, .02, .03), .02 + k * .083 + l.r.uniform(0, .02), .8 * .9 ** k) for k in range(15)]), 2.8)),
+     C=("Mewy kłócą się o rybę", lambda l: shore(l, lay(2.4, l, (laugh(l, 1100, 5), 0, 1), (laugh(l, 940, 5), .35, .9), (keow(l, 1180), .95, .9), (laugh(l, 1040, 4), 1.2, .8)), 2.7)))
+
+
+item("frigate", "Fregata i albatros", "Duże ptaki odzywają się rzadko i nisko: klekoczą dziobem i pomrukują.",
+     A=("Fregata: szybkie klekotanie dziobem", lambda l: shore(l, clatter(l, 1.2, 19, 820), 1.5)),
+     B=("Fregata: klekot z gardłowym pomrukiem", lambda l: shore(l, lay(1.6, l, (clatter(l, 1.3, 14, 700), 0, .8), (groan(l, .9, 260), .25, .8)), 1.9)),
+     C=("Albatros: przeciągły jęk i dwa stuknięcia dzioba", lambda l: shore(l, lay(1.7, l, (groan(l, .85, 340), 0, 1), (clatter(l, .28, 9, 560), 1.0, .8)), 2.0)))
+
+
 exec(_five[_main:])

@@ -13,7 +13,7 @@ export const palette = {
   skin: 0xe6ac7c, islander: 0x9c6238, raider: 0x87604a, trodden: 0xc09a68, shirt: 0xe4572e, trousers: 0x35506b, hat: 0xf0cf7a, hatBand: 0x8c4a2f, coconut: 0x7a4a2a, berry: 0xd6246e, toadRed: 0xd8301f, wolfBerry: 0x1d1730, boleteCap: 0x9a5c2c, boleteStem: 0xead9b5, reishi: 0xa8391c, reishiDark: 0x6e2314, mooncap: 0x8fc4ff, mooncapStem: 0xa9b8d8, wolfLeaf: 0x3a6e47, mintLeaf: 0x6fcf74, mintTip: 0xc9a9e6, bigLeaf: 0x7ccf52, vine: 0xa6c85a,
   snake: 0xe0452b, snakeBand: 0xf6d743, fish: 0x3d6f94, fishBelly: 0xc9dde6, shell: 0xffc9b8,
   boar: 0x6a4a38, boarSnout: 0x47312a, tusk: 0xf6efdc, panther: 0x2b2a38, pantherLight: 0x5a5566, nightEyes: 0xffe45c,
-  crab: 0xd9523a, crabLight: 0xf0906a, turtleShell: 0x6b5a2e, turtleSkin: 0x7f9d58, parrots: [0xd93a2f, 0x2f7fd0, 0x3fae52], parrotTip: 0xf2c53d, beak: 0x2e2a2a, capybara: 0xa07448, capybaraDark: 0x5e4129,
+  gullWhite: 0xf2f1ea, gullGrey: 0xa9b3ba, beakYellow: 0xe8a93a, frigateBlack: 0x26262c, throat: 0xc23a2e, albatrossWing: 0x4b4640, crab: 0xd9523a, crabLight: 0xf0906a, turtleShell: 0x6b5a2e, turtleSkin: 0x7f9d58, parrots: [0xd93a2f, 0x2f7fd0, 0x3fae52], parrotTip: 0xf2c53d, beak: 0x2e2a2a, capybara: 0xa07448, capybaraDark: 0x5e4129,
   monkey: 0x7b5537, monkeyFace: 0xd8ae86, jaguar: 0xd89a45, jaguarSpot: 0x4a2f1c, jaguarLight: 0xf0ddb4, monitor: 0x5f6b4a, monitorLight: 0xa3ab74, crocodile: 0x4a6338, crocodileLight: 0xb2b679, eyeDark: 0x15120f,
   boneDark: 0xb9ab86, zombie: 0x86a06a, zombieDark: 0x5d7450, bandage: 0xd9c9a0, bandageDark: 0xb39f72, bat: 0x4a3c56, batWing: 0x6d5576, ghostEyes: 0x7dffc0, redEyes: 0xff4a2f,
   flame: 0xff8a2b, flameCore: 0xffd75e,

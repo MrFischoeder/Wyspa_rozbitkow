@@ -36,7 +36,7 @@ import type { ConstellationId } from "../game/data/stars";
 import { gazeAt } from "./heavens";
 import { WADE_DEPTH, type Land } from "./field";
 import { setWind } from "./sway";
-import { windAt } from "./wind";
+import { windAngle, windAt } from "./wind";
 import { createLandView, type LandView } from "./landMesh";
 import type { FieldItem } from "./fieldItems";
 import { vaultDrop, type Interior } from "./interior";
@@ -56,6 +56,8 @@ import { createSky } from "./sky";
 import { LEVEL, type Underwater } from "./underwater";
 import type { Blood } from "./blood";
 import { createBloodView } from "./bloodView";
+import { createSeabirds, type Seabird } from "./seabirds";
+import { createSeabirdView } from "./seabirdView";
 import { createShotView } from "./shotView";
 import type { HangingNut } from "./finds";
 import type { Tumbler } from "./tumble";
@@ -112,6 +114,10 @@ export interface FieldView {
   setBackpack(kind: ItemId | null): void;
   /** Mówi, kiedy drzwi domu albo brama ruszają i kiedy się zatrzaskują. */
   onDoor(heard: (leaf: Leaf, opens: boolean) => void): void;
+  /** Krzyk mewy w miejscu na mapie. */
+  onCry(heard: (at: Point, loud: number) => void): void;
+  /** Ptaki morskie, które teraz są w pobliżu. */
+  seabirds(): readonly Seabird[];
   setCamp(state: GameState, blocks: readonly Block[], ashore: Walker, ajar?: (store: Store) => boolean): void;
   /** Zaznacza obrysem skrzynię, na którą patrzy gracz. */
   setFocus(box: (Place & { kind: StoreKind; y: number; open: boolean }) | null): void;
@@ -379,6 +385,9 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   scene.add(shots.object);
   const bloodied = createBloodView((at) => walker.footing(at));
   scene.add(bloodied.object);
+  const wings = createSeabirdView();
+  let flock: ReturnType<typeof createSeabirds> | null = null, cried: ((at: Point, loud: number) => void) | null = null;
+  scene.add(wings.object);
   let bog = 0;
   const fire = createVolcanoView(), haze = new Color(), volcano: { phase: VolcanoPhase; rocks: readonly Rock[]; gloom: number } = { phase: "calm", rocks: [], gloom: 0 };
   scene.add(fire.object);
@@ -600,6 +609,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       castaway.hold(id, left, lit);
     },
     onDoor(heard) { doors.onMove = heard; },
+    onCry(heard) { cried = heard; },
+    seabirds: () => flock?.birds() ?? [],
     setCamp(state, blocks, ashore, ajar = () => false) {
       camp.show(isles, state, ashore.footing, ajar);
       clearHouses();
@@ -1065,6 +1076,14 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         if (blow >= BLOW_SECONDS && !work) facing = null;
       }
       beasts.update(animals, now, height, reducedMotion(), camera);
+      // Ptaki żyją tylko nad mapą. W podziemiach i pod wodą czekają tam, gdzie były.
+      wings.object.visible = field.place === "land" && !cave && !under;
+      if (wings.object.visible) {
+        flock ??= createSeabirds({ shoreAt: (x, z) => field.shoreAt(x, z), floorAt: (x, z) => field.heightAt(x, z), waveAt: (x, z) => waveAt(x, z, waterTime.value) }, field.seed);
+        const angle = windAngle(now);
+        for (const cry of flock.update(Math.min(dt, 0.1), { player: { ...player, y }, fair: light.dark < 0.5 && weather !== "storm", wind: { x: Math.sin(angle), z: Math.cos(angle) } })) if (!filming) cried?.(cry, cry.loud);
+        wings.set(flock.birds());
+      }
 
       const roof = cave?.ceilingAt(player.x, player.z) ?? 99;
       const center = ship && (aboard || aiming) ? castaway.group.position : player;

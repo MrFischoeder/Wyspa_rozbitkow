@@ -92,6 +92,7 @@ import { createFolk } from "./world/folk";
 import { createBlood, type Bleeder } from "./world/blood";
 import { createHerd, isPerson, SPAWN_NEAR, spawnInside, spawnLand, type Animal, type Herd, type Spawn } from "./world/creatures";
 import { createSeaLife, visitorsOf } from "./world/seaLife";
+import { GULLS } from "./world/seabirds";
 import { waterTime, waveAt } from "./world/water";
 import type { AnimalId } from "./game/data/animals";
 import { fillPlan, fillTanks } from "./game/tanks";
@@ -716,6 +717,7 @@ function start(): void {
   /** Kto budzi się po śmierci obecnego rozbitka. */
   let heir: GameState | null = null;
   const sound = createSound(), music = createMusic(), scape = createScape(sound);
+  view.onCry((at, gain) => scape.at(at, { id: "gull", gain }, GULLS.hears));
   view.onDoor(({ kind, middle }, opens) => scape.at(middle, doorCue(kind, opens)));
   /** Czy postać była w wodzie przy ostatnim rysowaniu. */
   let wasWet = false;

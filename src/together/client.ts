@@ -3,6 +3,7 @@ import { otherLanguage, switchLanguage } from "../ui/language";
 import { wornIds } from "../game/armour";
 import { waterRoom, wornPack } from "../game/effects";
 import { createSeabed } from "../world/seabed";
+import { GULLS } from "../world/seabirds";
 import { isAttached } from "../world/crates";
 import { tapLabel } from "../game/tapping";
 import { atBog, atSpring, pileName } from "../ui/piles";
@@ -184,6 +185,7 @@ function play(first: ToPhone & { t: "room" }): void {
   let state = first.state, player: Position = first.state.position!, mates: Mate[] = [], target: FieldItem | null = null, job: { text: string; seconds: number; time: number; tool: Job | null } | null = null, errand: (() => void) | null = null, runs = false, shift = false;
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)"), canvas = element<HTMLCanvasElement>("scene"), isle = createIsle(state.seed, state.wide === true), { land, walker } = isle, sea = createOcean(land);
   const view = createFieldView(canvas, land, () => motion.matches, createSeabed(state.seed, land, sea.wrecks, sea.items)), controls = createControls(canvas, element("stick"), element("knob")), hud = createHud(element), action = element<HTMLButtonElement>("action");
+  view.onCry((at, gain) => scape.at(at, { id: "gull", gain }, GULLS.hears));
   walker.add(sea.items);
   void view.setLook(state.look ?? "bearded");
   view.populate(sea.items, []);

@@ -31,7 +31,7 @@ const EARSHOT = 32, STRIDE = { walk: 1.05, run: 1.5 };
 
 /** Łączy to, co dzieje się na mapie, z dźwiękami: kroki, tło, pracę, zwierzęta i grzmoty. Ten sam dla zwykłej gry i wspólnej wyspy. */
 export function createScape(sound: Sound) {
-  let gone = 0, look = 0, strokes = 0, task = 0, flashed = false, gull = 9, bird = 6, lush = false, wet: boolean | null = null, under = false, /** Ile sekund temu postać była w powietrzu. */ landed = 9, levels: ReturnType<typeof ambience> | null = null, here: Moment | null = null;
+  let gone = 0, look = 0, strokes = 0, task = 0, flashed = false, bird = 6, lush = false, wet: boolean | null = null, under = false, /** Ile sekund temu postać była w powietrzu. */ landed = 9, levels: ReturnType<typeof ambience> | null = null, here: Moment | null = null;
   const moods = new WeakMap<object, boolean>();
   const from = (at: Point, reach = EARSHOT) => {
     if (!here) return { gain: 1, pan: 0 };
@@ -51,8 +51,6 @@ export function createScape(sound: Sound) {
         lush = scene.lush;
         levels = ambience(scene);
         sound.ambient(levels);
-        // Mewa odzywa się co jakiś czas nad brzegiem, tylko w dzień i przy ładnej pogodzie.
-        if (scene.place === "land" && !scene.dark && scene.shore < 30 && now.weather !== "storm" && now.weather !== "rain" && (gull -= 0.4) < 0) { gull = 14 + Math.random() * 26; sound.play({ id: "gull", gain: 0.3 }, { pan: Math.random() * 1.4 - 0.7 }); }
       }
       // Pojedynczy ptak gdzieś w koronach: za każdym razem inny, z innej strony i z innej odległości. Czasem drugi mu odpowiada.
       if (levels.cicadas > 0 && (bird -= now.dt) < 0) {
