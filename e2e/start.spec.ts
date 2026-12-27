@@ -1316,8 +1316,8 @@ async function fishUntil(page: Page, fish: Locator, reelIn: () => Promise<void>)
 
 test("łowienie wędką z brzegu i z tratwy", async ({ page }, info) => {
   const errors = collectErrors(page), walker = createWalker(field, items), body = page.locator("body");
-  // Mokry piasek naprzeciwko miejsca, z którego wypływają tratwy.
-  const sea = launchPoint(ocean, zoneCenter(0)), out = seaward(ocean, sea), spot = Array.from({ length: 60 * 41 }, (_, i) => ({ x: sea.x - Math.sin(out) * (i % 60) + Math.cos(out) * (Math.floor(i / 60) - 20) * 2, z: sea.z - Math.cos(out) * (i % 60) - Math.sin(out) * (Math.floor(i / 60) - 20) * 2 })).find((p) => field.shoreAt(p.x, p.z) > 0.5 && field.shoreAt(p.x, p.z) < 3 && castSpot(field, "fishingRod", p, { x: Math.sin(out), z: Math.cos(out) }) && !walker.nearest(p) && walker.arrival(p).x === p.x)!;
+  // Mokry piasek, z którego sięga się wędką do wody.
+  const spot = Array.from({ length: 200 * 200 }, (_, i) => ({ x: zoneCenter(0).x - 300 + (i % 200) * 3, z: zoneCenter(0).z - 300 + Math.floor(i / 200) * 3 })).find((p) => field.shoreAt(p.x, p.z) > 0.5 && field.shoreAt(p.x, p.z) < 3 && castSpot(field, "fishingRod", p, { x: 0, z: 1 }) && !walker.nearest(p) && walker.arrival(p).x === p.x)!;
   /** Gracz, który zacina w porę i puszcza przycisk, gdy ryba szarpie. */
   const reelIn = async () => {
     await expect.poll(() => page.evaluate(() => document.body.dataset.fishing)).toBeTruthy();
@@ -1351,7 +1351,7 @@ test("łowienie wędką z brzegu i z tratwy", async ({ page }, info) => {
   await carries(page, "fish", 1, 90_000);
   await expect(page.locator("#angling")).toBeHidden();
 
-  await resume(page, { sailing: 0, boats: [raftOf()], position: sea, inventory: [{ id: "fishingRod", quantity: 1 }] });
+  await resume(page, { sailing: 0, boats: [raftOf()], position: launchPoint(ocean, zoneCenter(0)), inventory: [{ id: "fishingRod", quantity: 1 }] });
   await fishUntil(page, fish, reelIn);
   await expect(body).toHaveAttribute("data-bag", /fish:/);
   expect(errors).toEqual([]);
@@ -1427,7 +1427,8 @@ test("rzutką łowi się z pomostu, a klatkę wyciąga się na linie", async ({ 
   await action.click();
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `test-results/klatka-${info.project.name}.png` });
-  await expect(action).not.toContainText("Zabierz", { timeout: 30_000 });
+  // Pusta klatka: przycisk się chowa albo proponuje coś innego.
+  await expect.poll(async () => (await action.isHidden()) || !(await action.innerText()).includes("Zabierz"), { timeout: 30_000 }).toBe(true);
 });
 
 test("na wieżę wchodzi się po drabinie i strzela z niej z łuku", async ({ page }, info) => {
