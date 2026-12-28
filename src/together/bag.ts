@@ -1,3 +1,7 @@
+import { createCaveMap } from "../ui/caveMap";
+import { siteAt } from "../game/data/sites";
+import type { Point } from "../world/hex";
+import type { Interior } from "../world/interior";
 import { craft } from "../game/actions";
 import { isMastered, layoutOf } from "../game/bench";
 import { items, type ItemId } from "../game/data/items";
@@ -39,7 +43,7 @@ export interface Bag { open(): void; /** Otwiera okno od razu przy pojemniku o t
 /** Stanowisko, przy którym stoi gracz: numer budowli albo -1. */
 export const stationNear = ({ buildings: all, position }: GameState): number => (position ? all.map((one, index) => ({ index, away: Math.hypot(one.x - position.x, one.z - position.z) - SIZE[one.id], ok: isStation(one.id) })).filter(({ ok, away }) => ok && away <= 1.6).sort((a, b) => a.away - b.away)[0]?.index ?? -1 : -1);
 
-export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) => void, facing: () => number, isleTab: () => Node[], land: Pick<MapTools, "outlines" | "whereabouts" | "landmarks">, homes: Pick<Parameters<typeof createHouseRows>[0], "plan" | "refit" | "demolish"> & { /** Rysowanie palisady po ziemi. */ fence(): void }, box: { /** Pojemnik w rękach. */ held(): Store | null; peek(index: number): void; gone(): void; setDown(): void }, boats: Pick<Parameters<typeof createRaftRows>[0], "plan" | "canoe" | "repair" | "dismantle">): Bag {
+export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) => void, facing: () => number, isleTab: () => Node[], land: Pick<MapTools, "outlines" | "whereabouts" | "landmarks"> & { entrances(): readonly (Point & { site: number })[]; interiorOf(site: number): Interior }, homes: Pick<Parameters<typeof createHouseRows>[0], "plan" | "refit" | "demolish"> & { /** Rysowanie palisady po ziemi. */ fence(): void }, box: { /** Pojemnik w rękach. */ held(): Store | null; peek(index: number): void; gone(): void; setDown(): void }, boats: Pick<Parameters<typeof createRaftRows>[0], "plan" | "canoe" | "repair" | "dismantle">): Bag {
   const panel = find("panel"), body = find("panel-body"), tabs = { bag: find("tab-bag"), clothes: find("tab-clothes"), craft: find("tab-craft"), isle: find("tab-isle") };
   let tab: keyof typeof tabs | "grid" | "station" | "map" | "plans" = "bag", state: GameState | null = null, drawn = "";
   const button = (key: string, label: string, run: () => void, plain = false) => {
@@ -121,8 +125,29 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
   let page: ReturnType<typeof createMapPage> | null = null;
   const mapPage = () => page ??= createMapPage({
     ...land, button, redraw, shared: true,
+    tapped(at, finger) {
+      // Dotknięte wejście otwiera plan podziemi, tak jak w zwykłej grze.
+      const door = land.entrances().map((one) => ({ site: one.site, away: Math.hypot(one.x - at.x, one.z - at.z) })).filter(({ site, away }) => away < finger && state?.caves?.[site]).sort((a, b) => a.away - b.away)[0];
+      if (door) openCave(door.site);
+      return door !== undefined;
+    },
     addPin: ({ x, z }, text) => ask({ t: "pin", do: "add", x, z, text }), renamePin: (index, text) => ask({ t: "pin", do: "name", ...pinAt(index), text }), removePin: (index) => ask({ t: "pin", do: "drop", ...pinAt(index) }),
   });
+  const caveMap = createCaveMap();
+  /** Podziemia, których plan jest otwarty. Null to mapa wyspy. */
+  let cave: number | null = null;
+  const openCave = (site: number | null) => { cave = site; body.scrollTop = 0; drawn = ""; draw(); };
+  const drawMap = (s: GameState) => {
+    if (cave === null) {
+      const visited = Object.keys(s.caves ?? {}).map(Number);
+      return body.append(...mapPage().draw(s, [], visited.length ? [make("h3", "", "Podziemia"), make("p", "lead", "Dotknij wejścia na mapie albo nazwy, żeby otworzyć plan."), make("div", "groups", ...visited.map((site) => button(`cave-${site}`, siteAt(site).name, () => openCave(site))))] : []));
+    }
+    const here = s.site === cave, zoom = button("cave-zoom", caveMap.close ? "Cały plan" : "Bliżej", () => { caveMap.zoom(!caveMap.close); drawn = ""; draw(); });
+    zoom.disabled = !here;
+    caveMap.update(s, land.interiorOf(cave), land.whereabouts());
+    body.append(make("h3", "", siteAt(cave).name), caveMap.element, make("div", "ends", button("cave-back", "Mapa wyspy", () => { openCave(null); mapPage().center(); }), zoom));
+    body.append(make("p", "lead", `Plan rysuje się sam, gdy chodzisz ze światłem. ${here ? "Strzałka to ty, a kropki prowadzą do wyjścia. " : ""}Tam, gdzie ściana jest przerywana, korytarz biegnie dalej w nieznane.`));
+  };
   const show = (next: typeof tab) => { tab = next; drawn = ""; asked = null; pack.clear(); body.scrollTop = 0; draw(); };
   const send = (id: RecipeId, set?: number, stay = false) => { ask({ t: "craft", recipe: id, turn: facing(), ...(set !== undefined && { set }) }); if (!stay) close(); };
   /** Najbliższe stanowisko z własnym oknem. */
@@ -197,7 +222,7 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
     // Stan przychodzi co sekundę, a przerysowanie zabrałoby przycisk spod palca.
     const now = JSON.stringify([tab, box.held()?.kind, containersNearby(state).map(({ ref, items: inside }) => [ref.kind, ref.kind === "store" && state!.stores[ref.index]?.x, inside]), state.boats.map((one) => [one.built.length, Math.ceil(one.hull), one.crew, one.plan.deck.length]), tab === "isle" && isleTab().map((one) => one.textContent), state.inventory, state.carrying, state.hand, state.offhand, state.buildings.map((one) => [one.id, one.cold, Math.round((one.fuel ?? 0) / 30), one.pot && [one.pot.inside, one.pot.dish, !one.pot.left]]), state.milestones.length, state.mastered.length, state.fencePlan?.length, state.houses.map((one) => [one.built.length, one.plan]), state.position?.level, tab === "map" && [state.pins, state.discovered.filter(Boolean).length], state.position && state.buildings.map((one) => Math.hypot(one.x - state!.position!.x, one.z - state!.position!.z) < 5)]);
     if (tab === "station" && drawn && station.tick(state)) return;
-    if (tab === "map" && drawn) { mapPage().tick(state); if (mapPage().typing()) return; }
+    if (tab === "map" && cave !== null) { if (drawn) return caveMap.update(state, land.interiorOf(cave), land.whereabouts()); } else if (tab === "map" && drawn) { mapPage().tick(state); if (mapPage().typing()) return; }
     if (now === drawn) return;
     drawn = now;
     // Póki gracz pisze, zmieniają się tylko wyniki, żeby klawiatura nie znikała.
@@ -205,13 +230,13 @@ export function createBag(find: (id: string) => HTMLElement, ask: (wish: Wish) =
     const top = body.scrollTop;
     for (const [id, one] of Object.entries(tabs)) one.setAttribute("aria-selected", String(id === (tab === "grid" || tab === "station" || tab === "plans" ? "craft" : tab)));
     body.replaceChildren();
-    if (tab === "bag") drawBag(state); else if (tab === "clothes") drawClothes(state); else if (tab === "craft") drawCraft(state); else if (tab === "grid") grid.draw(state); else if (tab === "station") station.draw(state); else if (tab === "plans") drawPlans(state); else if (tab === "map") body.append(...mapPage().draw(state)); else body.append(...isleTab());
+    if (tab === "bag") drawBag(state); else if (tab === "clothes") drawClothes(state); else if (tab === "craft") drawCraft(state); else if (tab === "grid") grid.draw(state); else if (tab === "station") station.draw(state); else if (tab === "plans") drawPlans(state); else if (tab === "map") drawMap(state); else body.append(...isleTab());
     body.scrollTop = top;
   };
   const close = () => { if (!panel.hidden) ask({ t: "shut" }); panel.hidden = true; shelf.open(false); };
   for (const id of ["bag", "clothes", "craft", "isle"] as const) tabs[id].addEventListener("click", () => show(id));
   find("panel-close").addEventListener("click", close);
   panel.addEventListener("click", (e) => { if (e.target === panel) close(); });
-  return { openBox(index) { shelf.open(true, { kind: "store", index }); tab = "bag"; this.open(); }, showMap() { tab = "map"; panel.hidden = false; drawn = ""; if (state) mapPage().open(state); },
+  return { openBox(index) { shelf.open(true, { kind: "store", index }); tab = "bag"; this.open(); }, showMap() { tab = "map"; panel.hidden = false; drawn = ""; cave = state?.site ?? null; if (!state) return; if (cave === null) mapPage().open(state); else { caveMap.zoom(true); draw(); } },
   showIsle() { tab = "isle"; this.open(); }, design() { tab = "plans"; this.open(); }, atWork() { station.open(); tab = "station"; this.open(); }, open() { if (tab === "station" && state && stationNear(state) < 0) tab = "bag"; pack.clear(); asked = null; panel.hidden = false; drawn = ""; draw(); }, close, isOpen: () => !panel.hidden, update(next) { state = next; draw(); } };
 }

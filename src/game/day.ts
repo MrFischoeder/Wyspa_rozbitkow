@@ -173,7 +173,7 @@ function dawn(turn: TurnResult): void {
   fillIsle(turn);
   for (const [key, list] of Object.entries(next.hunted)) {
     // Nic nie wyrasta obok gracza, który siedzi w jaskini: nowe potwory czekają, aż wyjdzie.
-    if (next.site !== null && Number(key) === insideKey(next.site)) continue;
+    if ((next.site !== null && Number(key) === insideKey(next.site)) || next.occupied?.some((site) => Number(key) === insideKey(site))) continue;
     const left = list.filter(({ day }) => day > next.day);
     if (left.length) next.hunted[Number(key)] = left;
     else delete next.hunted[Number(key)];

@@ -128,7 +128,7 @@ export function startServer(port: number, seedOf: () => number = () => randomInt
       }
       if (wish.t !== "join") {
         if (!seat || rooms.get(seat.code)?.room !== seat.room) return;
-        try { if (wish.t === "at") seat.room.move(seat.id, wish.x, wish.z, wish.y, wish.level); else seat.room.wish(seat.id, wish); } catch (error) { drop(seat.code, error); socket.close(); }
+        try { if (wish.t === "at") seat.room.move(seat.id, wish.x, wish.z, wish.y, wish.level, wish.site); else seat.room.wish(seat.id, wish); } catch (error) { drop(seat.code, error); socket.close(); }
         return;
       }
       if (seat || busy) return;

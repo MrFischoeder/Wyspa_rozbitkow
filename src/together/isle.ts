@@ -153,7 +153,7 @@ export function createIsle(seed: number, wide = true): Isle {
 }
 
 /** Droga z miejsca do miejsca, w krokach takich jak na telefonie. */
-export function towards(isle: Isle, from: Position, to: Point, swims = false): Position {
+export function towards(isle: Pick<Isle, "step">, from: Position, to: Point, swims = false): Position {
   const away = Math.hypot(to.x - from.x, to.z - from.z);
   return away < 1e-3 ? from : isle.step(from, { x: (to.x - from.x) / away, z: (to.z - from.z) / away }, away / WALK_SPEED, swims);
 }

@@ -106,6 +106,13 @@ import { digOffer, gardenOffer, rackOffer, rainOffer, trapOffer, wellOffer, type
 import { berthOf, BERTHS } from "../game/night";
 import { createBedside } from "../ui/bed";
 import { createDepths } from "./depths";
+import { caveNote, doorNote, machineLabel } from "./below";
+import { createCellars, machineAt, rideNow, startRide, type Cellar, type Ride } from "./cellars";
+import { insideKey } from "../game/data/sites";
+import { isRunning, isUnbolted } from "../game/bunker";
+import { isUnlocked } from "../game/locks";
+import { hasLight, lampOn } from "../game/effects";
+import { DENS } from "./key";
 import { atSurface, DIVE_LOOK, SHOAL, swimWay, wreckMiddle, type Point3 } from "../world/underwater";
 import { dive } from "../game/diving";;
 import { blocksIn, createIsle, sizeOf } from "./isle";
@@ -129,6 +136,8 @@ const refusals: Record<Refusal, string> = {
   notFounder: "Wyspę może usunąć tylko osoba, która ją założyła.",
   crowded: "Wszystkie wyspy są teraz zajęte. Spróbuj za kilka minut.",
 };
+/** Z tej odległości widać już schody za drzwiami podziemi. */
+const DOOR_SEEN = 45;
 const sides = ["na wschodzie", "na południowym wschodzie", "na południu", "na południowym zachodzie", "na zachodzie", "na północnym zachodzie", "na północy", "na północnym wschodzie"];
 const keyName = (code: string) => `wyspa-razem-${code}`;
 /** W trybie prywatnym przeglądarka może nie pozwolić niczego zapamiętać. */
@@ -314,10 +323,14 @@ if (!address) waiting(true, "Serwer wspólnej wyspy jeszcze nie działa. Zajrzyj
 
 function play(first: ToPhone & { t: "room" }): void {
   let state = first.state, player: Position = first.state.position!, mates: Mate[] = [], target: FieldItem | null = null, job: { text: string; seconds: number; time: number; tool: Job | null } | null = null, errand: (() => void) | null = null, runs = false, shift = false;
-  const motion = window.matchMedia("(prefers-reduced-motion: reduce)"), canvas = element<HTMLCanvasElement>("scene"), isle = createIsle(state.seed, state.wide === true), { land, walker } = isle, sea = createOcean(land), seabed = createSeabed(state.seed, land, sea.wrecks, sea.items), depths = createDepths(isle, state.seed, () => state.gathered, seabed);
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)"), canvas = element<HTMLCanvasElement>("scene"), isle = createIsle(state.seed, state.wide === true), { land, walker: ground } = isle, sea = createOcean(land), seabed = createSeabed(state.seed, land, sea.wrecks, sea.items), depths = createDepths(isle, state.seed, () => state.gathered, seabed);
   const view = createFieldView(canvas, land, () => motion.matches, seabed), controls = createControls(canvas, element("stick"), element("knob")), hud = createHud(element), action = element<HTMLButtonElement>("action");
   view.onCry((at, gain) => scape.at(at, { id: "gull", gain }, GULLS.hears));
-  walker.add(sea.items);
+  ground.add(sea.items);
+  /** Podziemia, w których jest gracz. Telefon wie o przejściu przez drzwi pierwszy, a serwer je sprawdza. */
+  const cellars = createCellars(isle);
+  let cellar: Cellar | null = null, walker = ground, ride: Ride | null = null;
+  const floor = () => cellar ?? isle, siteNow = () => cellar?.site ?? null, together = ({ site, away }: Mate) => (site ?? null) === siteNow() || away;
   void view.setLook(state.look ?? "bearded");
   view.populate(sea.items, []);
   const inFront = () => view.toWorld(0, -1);
@@ -368,6 +381,8 @@ function play(first: ToPhone & { t: "room" }): void {
       ...[...isle.settled.values()].flatMap(({ fixed }) => fixed.filter(({ kind }) => isHulk(kind))).map(({ id, x, z }) => ({ x, z, zone: zoneOf(id), icon: "🔩" })),
       ...mates.filter(({ away }) => !away).map(({ x, z, look: who }) => ({ x, z, zone: state.zone, icon: looks[who].name, known: true })),
     ],
+    entrances: () => land.entrances,
+    interiorOf: (site) => cellars.at(site, state).land,
   }, {
     plan(index) { bag.close(); if (!job && !arms) planner.open(houseSheet(index === null ? null : state.houses[index] ?? null)); },
     refit(kind) {
@@ -546,7 +561,7 @@ function play(first: ToPhone & { t: "room" }): void {
     if (what === "open") openStore(box.index); else liftStore(box.index);
   };
   for (const what of ["open", "carry"] as const) element(`box-${what}`).addEventListener("click", (e) => { (e.currentTarget as HTMLElement).blur(); useBox(what); });
-  const showCamp = () => view.setCamp(placing?.moved ? { ...state, buildings: state.buildings.filter((one) => !isMoved(one)) } : state, blocksIn(state), walker, lids.isOpen);
+  const showCamp = () => view.setCamp(placing?.moved ? { ...state, buildings: state.buildings.filter((one) => !isMoved(one)) } : state, blocksIn(state), ground, lids.isOpen);
   const populate = (zone: number, found?: readonly FieldItem[]) => {
     if (!isle.settle(zone, state, found)) return;
     view.populate(isle.settled.get(zone)!.fixed, (state.gathered[zone] ?? []).map((id) => worldId(zone, id)));
@@ -555,18 +570,51 @@ function play(first: ToPhone & { t: "room" }): void {
   const near = (zone: number) => -depthInZone(zone, player), order = zones.map((_, id) => id).sort((a, b) => near(a) - near(b)), soon = order.filter((id) => near(id) < 60);
   for (const zone of soon) populate(zone);
   scatterAll(land, order.filter((id) => !soon.includes(id)), populate);
-  walker.setBlocks(blocksIn(state));
-  walker.setHouses(state.houses);
-  walker.setTowers(towersOf(state.buildings));
-  walker.setPiers(piersOf(state.buildings));
+  ground.setBlocks(blocksIn(state));
+  ground.setHouses(state.houses);
+  ground.setTowers(towersOf(state.buildings));
+  ground.setPiers(piersOf(state.buildings));
+  /** Przechodzi do podziemi albo z powrotem na wyspę. */
+  const goTo = (site: number | null) => {
+    if (site === siteNow()) return;
+    takeAim(false);
+    stopPlacing();
+    cellar = site === null ? null : cellars.at(site, state);
+    walker = cellar?.walker ?? ground;
+    ride = null;
+    foe = brawl = target = errand = null;
+    beasts.clear();
+    wounds.clear();
+    aching.clear();
+    still.clear();
+    state = { ...state, site };
+    view.setTarget(null);
+    view.setGlow(null);
+    view.enter(cellar ? { field: cellar.land, items: cellar.items, walker } : { field: land, items: [], walker }, new Set(cellar ? state.gathered[insideKey(cellar.site)] ?? [] : []), player, null);
+    if (!cellar) view.populate([], [...isle.settled.keys()].flatMap((zone) => (state.gathered[zone] ?? []).map((id) => worldId(zone, id))));
+    afloat = floor().isAfloat(player, false);
+    view.setMates(mates.filter(together));
+    show();
+  };
+  /** Drzwi podziemi. Ze skrzynią w rękach nikt się przez nie nie zmieści. */
+  let refusedAt = -1e9;
+  const crossDoor = () => {
+    if (under || ride || state.sailing !== null) return;
+    const to = cellars.crossing(siteNow(), player, state);
+    if (to === undefined) return;
+    if (arms) { if (performance.now() - refusedAt > 4000) { refusedAt = performance.now(); hud.say("Najpierw odłóż to, co niesiesz."); } return; }
+    goTo(to);
+    tellPlace();
+  };
 
   let roofed = false;
-  const isRoofed = () => houseCover({ ...state, position: player }) !== null;
+  const isRoofed = () => cellar === null && houseCover({ ...state, position: player }) !== null;
   const show = () => {
     hud.update(state);
     view.setTime(state.minute, state.day);
     view.setWeather(state.weather, roofed = isRoofed());
-    view.setHand(state.hand, state.offhand, state.offhand === "torch" && state.light > 0, state.light);
+    view.setHand(state.hand, state.offhand, !asleep && (cellar !== null || isNight(state) || state.dive !== null || state.offhand === "torch") && hasLight(state), state.light, lampOn(state));
+    document.body.classList.toggle("in-tunnel", state.tunnel !== null);
     view.setSlung(slungOf(state)?.id ?? null);
     view.setClothes(wornIds(state));
     view.setBackpack(wornPack(state));
@@ -587,9 +635,13 @@ function play(first: ToPhone & { t: "room" }): void {
     const before = state;
     // Gdzie jest nurek, telefon wie wcześniej niż serwer, a ile ma powietrza, liczy serwer.
     state = under ? { ...next, dive: { ...(next.dive ?? before.dive ?? { breath: DIVE.lungs }), ...diving() } } : next.dive ? { ...next, dive: null } : next;
+    // O tym, gdzie jest gracz, mówi telefon albo wiadomość „pull”, bo stan przychodzi z opóźnieniem.
+    if (state.site !== siteNow()) state = { ...state, site: siteNow() };
+    if (cellar) { const key = insideKey(cellar.site), was = before.gathered[key] ?? [], ids = state.gathered[key] ?? []; if (was !== ids) { cellars.at(cellar.site, state); for (const id of ids) if (!was.includes(id)) view.remove(id); } }
     if (before.gathered !== state.gathered && deepGone(before) !== deepGone(state)) view.sea.setGone(depths.takenAt);
     const { removed, restored, moved } = isle.sync(before, state);
-    for (const id of removed) {
+    // W podziemiach widać tylko ich rzeczy. To, co ubyło na wyspie, znika po powrocie.
+    for (const id of cellar ? [] : removed) {
       const item = isle.find(id);
       // Drzewo pada w stronę przeciwną do tego, kto stoi bliżej.
       const by = item && [player, ...mates].sort((a, b) => Math.hypot(a.x - item.x, a.z - item.z) - Math.hypot(b.x - item.x, b.z - item.z))[0];
@@ -627,6 +679,7 @@ function play(first: ToPhone & { t: "room" }): void {
         takeAim(false);
         if (sneaking) ask({ t: "sneak", on: true });
         comeUp();
+        goTo(message.state.site);
         if (message.state.dive) goUnder({ ...player, y: message.state.dive.y });
         view.sea.setGone(depths.takenAt);
         return take(message.state);
@@ -649,7 +702,7 @@ function play(first: ToPhone & { t: "room" }): void {
         view.sea.setClock(seaShift);
         // Skrzynia, do której zagląda druga osoba, stoi otwarta na obu telefonach.
         for (const { peek } of mates) if (peek && lids.open(peek, performance.now())) showCamp();
-        document.body.dataset.mates = mates.map(({ look: who, x, z, away }) => `${who}:${x.toFixed(1)},${z.toFixed(1)}${away ? ":śpi" : ""}`).join(" "); return view.setMates(mates);
+        document.body.dataset.mates = mates.map(({ look: who, x, z, away }) => `${who}:${x.toFixed(1)},${z.toFixed(1)}${away ? ":śpi" : ""}`).join(" "); return view.setMates(mates.filter(together));
       }
       case "events": for (const event of message.list) { if (event.type === "boxOpened") opened = true; if (event.type === "actionRejected") then = null; if (event.type === "stalked") continue; const text = describe(event, tells(state)); if (text) hud.say(text); if (event.type === "damaged") hud.flash(); const cue = cueOf(event, { armed: state.hand !== null, shielded: state.offhand !== null && items[state.offhand].block !== undefined }); if (cue) scape.play(cue); if (event.type === "buildingFolded" && folding) { startPlacing(folding.id, null, folding); folding = null; } if (event.type === "torchLit" && !event.source) view.swapTorch(); } return;
       case "work": job = { text: isEnglish() ? message.en : message.text, seconds: message.seconds, time: 0, tool: message.job }; bag.close(); return view.setWork({ at: message, job: message.job }, player);
@@ -660,13 +713,13 @@ function play(first: ToPhone & { t: "room" }): void {
         return;
       }
       case "prowler": { const { icon, name } = creatures[message.kind]; return hud.say(`${icon} Z ciemności wychodzi ${name.toLowerCase()}! Broń się, odskocz albo uciekaj do ognia.`); }
-      case "loosed": flights.push(message.shot); if (message.shot.by !== self) scape.at(message.shot.flight, { id: /arrow|bolt|harpoon/i.test(message.shot.flight.itemId) ? "bow" : "swing" }); return;
+      case "loosed": flights.push(message.shot); if (message.shot.by !== self && (message.shot.site ?? null) === siteNow()) scape.at(message.shot.flight, { id: /arrow|bolt|harpoon/i.test(message.shot.flight.itemId) ? "bow" : "swing" }); return;
       case "landed": {
-        const { n, roll } = message.shot, one = flights.findIndex((o) => o.n === n);
+        const { n, roll } = message.shot, one = flights.findIndex((o) => o.n === n), here = (flights[one]?.site ?? null) === siteNow();
         if (message.shot.shark && flights[one]?.by === self) hud.say("🪝 Trafiony rekin odpływa.");
         if (one >= 0) flights.splice(one, 1);
         still.delete(n);
-        if (roll) rolling.push({ path: rollOf(isle, roll), time: 0, end: message.shot.end ?? roll });
+        if (roll && here) rolling.push({ path: rollOf(floor(), roll), time: 0, end: message.shot.end ?? roll });
         return;
       }
       case "wild": if (message.new) beasts.clear(); return beasts.take(message.list, message.gone ?? []);
@@ -689,8 +742,11 @@ function play(first: ToPhone & { t: "room" }): void {
         return bag.update({ ...state, position: player });
       }
       case "cramped": return hud.say(message.salty ? SALTY : message.pier ? "Stań na plaży, blisko wody, albo na końcu pomostu." : "Za ciasno na budowę. Znajdź równe, wolne miejsce.");
+      case "ride": if (cellar) { bag.close(); takeAim(false); ride = startRide(cellar, player, message.lift); } return;
       case "pull": {
+        ride = null;
         player = { x: message.x, z: message.z, ...(message.level && { level: message.level }) };
+        if (message.y === undefined) goTo(message.site ?? null);
         if (state.sailing !== null) { state = { ...state, sailing: null }; view.leaveBoat(); afloat = isle.isAfloat(player, false); sent = { ...player }; }
         if (message.y === undefined) return comeUp();
         if (under) under.at = { ...player, y: message.y }; else goUnder({ ...player, y: message.y });
@@ -703,7 +759,7 @@ function play(first: ToPhone & { t: "room" }): void {
   const beasts = createBeasts(), blood = createBlood(), wounds = new Map<Animal, number>(), aching = new Set<string>();
   let foe: Animal | null = null, brawl: Animal | null = null, quarrel: { one: Animal; until: number } | null = null, struck = 0, pressed = Infinity, spent = 0, sneaking = false, evade: { left: number; way: Position } | null = null, rested = 0;
   const seconds = () => performance.now() / 1000, unaware = (one: Animal) => one.mood === "calm" || one.mood === "tired", charged = () => performance.now() - pressed > FIGHT.charge * 1000;
-  const healthOf = ({ spawn: { id, kind, zone } }: Animal) => vigor(state, { id, kind, ...(zone !== undefined && { zone }) });
+  const healthOf = ({ spawn: { id, kind, zone } }: Animal) => vigor(state, { id, kind, ...(zone !== undefined && zone < DENS && { zone }) });
   const hit = (one: Animal, heavy = false) => {
     if (seconds() - struck < swingOf(state.hand)) return;
     struck = seconds();
@@ -714,18 +770,18 @@ function play(first: ToPhone & { t: "room" }): void {
   };
   /** Zamach, gdy przeciwnik jest jeszcze za daleko na cios. */
   // Celowanie. Telefon mierzy i rysuje lot, a czy pocisk trafił, mówi serwer.
-  const flights: Loosed[] = [], rolling: { path: Tumbler[]; time: number; end: { x: number; z: number } }[] = [], solid = solidIn(isle, () => depths.at(0, player)), SIGHT = 90;
+  const flights: Loosed[] = [], rolling: { path: Tumbler[]; time: number; end: { x: number; z: number } }[] = [], solidOut = solidIn(isle, () => depths.at(0, player)), solid = (x: number, y: number, z: number) => (cellar ? cellar.walker.stopsShot(x, y, z) : solidOut(x, y, z)), SIGHT = 90;
   let aiming = false, pullSince: number | null = null, loadedAt = 0, finger: { x: number; y: number } | null = null, hintUntil = 0, aims = 0, facing = 0;
   const canAim = () => state.sailing === null && !job && !roast && !angling && !asleep && !arms && !placing && !bag.isOpen() && !bedside.isOpen() && state.status === "playing" && !state.carrying && readyShooter(state) !== null;
   const drawn = () => { const pull = readyShooter(state)?.pull ?? 0; return pullSince === null ? 0 : pull === 0 ? 1 : Math.min(1, (seconds() - pullSince) / pull); };
   const farFrom = (one: { x: number; z: number; y?: number }) => Math.hypot(one.x - player.x, one.z - player.z, under && one.y !== undefined ? one.y - under.at.y : 0);
   /** Zwierzęta z dna, których nie zasłania wrak, skała ani dno. */
   const deepOnes = (): Prey[] => {
-    if (land.shoreAt(player.x, player.z) > 25) return [];
+    if (cellar || land.shoreAt(player.x, player.z) > 25) return [];
     const from = under?.at ?? { ...player, y: afloat ? 0.3 : walker.footing(player) + 1.5 };
     return depthPrey(depths.at(0, player), seconds() + seaShift, player, 40).filter((one) => { const far = farFrom(one); for (let d = 0.6; d < far - one.r - 0.3; d += 0.5) { const k = d / far, y = from.y + (one.y - from.y) * k; if (y < 0 && solid(from.x + (one.x - from.x) * k, y, from.z + (one.z - from.z) * k)) return false; } return true; });
   };
-  const prey = () => [...deepOnes(), ...preyNear(isle, [...(afloat ? [] : beasts.near()), ...beasts.sharks()], player, 75).filter(({ nut }) => !afloat || !nut)];
+  const prey = () => [...deepOnes(), ...preyNear(floor(), [...(afloat ? [] : beasts.near()), ...beasts.sharks()], player, 75).filter(({ nut }) => !afloat || !nut)];
   const goalOf = (eye: Spot, way: Spot, range: number): Prey | null => { const all = prey(); return aimedAt(eye, way, all, range) ?? all.find((one) => { const away = farFrom(one); return !one.nut && !one.hazard && !under && away < 3.6 && (one.x - player.x) * way.x + (one.z - player.z) * way.z > away * 0.3; }) ?? null; };
   const takeAim = (on: boolean) => {
     if (on === aiming || (on && !canAim())) return;
@@ -781,16 +837,17 @@ function play(first: ToPhone & { t: "room" }): void {
   element("aim").addEventListener("click", () => { takeAim(!aiming); element("aim").blur(); });
   /** Rusza pociskami i toczącymi się rzeczami. Pocisk, który już w coś uderzył, czeka na wiadomość z serwera. */
   const flyShots = (dt: number) => {
-    for (const one of flights) if (!still.has(one.n)) { if (fly(one.flight, dt, solid, [...preyNear(isle, [...beasts.near(), ...beasts.sharks()], one.flight, 12), ...(one.flight.y < 0.5 && one.by === self ? depthPrey(depths.at(0, player), seconds() + seaShift, one.flight, 12) : [])]) !== null) still.add(one.n); }
+    const mine = flights.filter(({ site }) => (site ?? null) === siteNow());
+    for (const one of mine) if (!still.has(one.n)) { if (fly(one.flight, dt, solid, [...preyNear(floor(), [...beasts.near(), ...beasts.sharks()], one.flight, 12), ...(!cellar && one.flight.y < 0.5 && one.by === self ? depthPrey(depths.at(0, player), seconds() + seaShift, one.flight, 12) : [])]) !== null) still.add(one.n); }
     for (const one of [...rolling]) { one.time += dt; if (one.time * 30 >= one.path.length - 1) rolling.splice(rolling.indexOf(one), 1); }
-    view.setShots(flights.map(({ flight }) => flight), state.dropped, null, rolling.map(({ path, time }) => path[Math.min(path.length - 1, Math.floor(time * 30))]!), new Set(rolling.map(({ end }) => `${end.x},${end.z}`)));
+    view.setShots(mine.map(({ flight }) => flight), state.dropped, siteNow(), rolling.map(({ path, time }) => path[Math.min(path.length - 1, Math.floor(time * 30))]!), new Set(rolling.map(({ end }) => `${end.x},${end.z}`)));
   };
   const still = new Set<number>();
   let self = first.you;
   /** Zamach, gdy przeciwnik jest jeszcze za daleko na cios. */
   const swipe = (one: Animal) => { if (seconds() - struck < swingOf(state.hand)) return; struck = seconds(); scape.play({ id: "swing", gain: 0.7 }); view.strike(player, one); };
   const evadeNow = () => {
-    if (state.sailing !== null || job || roast || angling || asleep || arms || afloat || evade || state.status !== "playing" || seconds() < rested) return;
+    if (state.sailing !== null || job || roast || angling || asleep || arms || afloat || ride || evade || state.status !== "playing" || seconds() < rested) return;
     const wish = controls.direction(), rival = foeNear(beasts.near(), walker, player, 4), way = wish.x || wish.y ? view.toWorld(wish.x, wish.y) : rival ? { x: player.x - rival.x, z: player.z - rival.z } : null;
     if (!way) return;
     const long = Math.hypot(way.x, way.z) || 1;
@@ -823,7 +880,7 @@ function play(first: ToPhone & { t: "room" }): void {
   };
   /** Krew: ranne zwierzęta i ranni rozbitkowie zostawiają ślady. */
   const bleed = (dt: number, moved: number) => {
-    const list: Bleeder[] = [], people = [{ id: "me", ...player, sore: Boolean(state.ailments?.bleeding), speed: moved / Math.max(dt, 0.001) }, ...mates.map(({ id, x, z, level, sore }) => ({ id: `mate${id}`, x, z, ...(level && { level }), sore: sore === true, speed: 1 }))];
+    const list: Bleeder[] = [], people = [{ id: "me", ...player, sore: Boolean(state.ailments?.bleeding), speed: moved / Math.max(dt, 0.001) }, ...mates.filter((one) => together(one) && !one.away).map(({ id, x, z, level, sore }) => ({ id: `mate${id}`, x, z, ...(level && { level }), sore: sore === true, speed: 1 }))];
     for (const { id, sore, speed, ...at } of people) {
       if (!sore) { aching.delete(id); continue; }
       const one: Bleeder = { id, x: at.x, z: at.z, y: walker.footing(at), wound: 1, size: 1, speed };
@@ -864,7 +921,7 @@ function play(first: ToPhone & { t: "room" }): void {
   };
   /** Pod wodę: pływak patrzy w dół i płynie przed siebie. */
   const duck = (dt: number, ahead: boolean) => {
-    ducking = afloat && !under && ahead && view.pitch() > DIVE_LOOK && state.swimming && depths.canDuck(player) ? ducking + dt : 0;
+    ducking = afloat && !cellar && !under && ahead && view.pitch() > DIVE_LOOK && state.swimming && depths.canDuck(player) ? ducking + dt : 0;
     if (ducking < 0.35) return;
     ducking = 0;
     const spot = seabed.spotAt(player), { state: next, events } = dive({ ...state, position: player }, spot), refused = events.find(({ type }) => type === "actionRejected");
@@ -913,8 +970,8 @@ function play(first: ToPhone & { t: "room" }): void {
     const below = wreckBelow();
     return ` · 🤿 Popatrz w dół i płyń, a zanurkujesz. ${below >= 0 ? `Wrak, ${wreckAt(below).depth} m w dół` : bedNote()}`;
   };
-  let told = 0, sent: { x: number; z: number; y?: number; level?: Position["level"] } = { ...first.state.position! };
-  const tellPlace = () => { if (state.sailing !== null) return; told = performance.now(); sent = { x: player.x, z: player.z, ...(under ? { y: under.at.y } : player.level && { level: player.level }) }; send({ t: "at", ...sent }); };
+  let told = 0, sent: { x: number; z: number; y?: number; level?: Position["level"]; site?: number } = { ...first.state.position! };
+  const tellPlace = () => { if (state.sailing !== null || ride) return; told = performance.now(); sent = { x: player.x, z: player.z, ...(cellar && { site: cellar.site }), ...(under ? { y: under.at.y } : player.level && { level: player.level }) }; send({ t: "at", ...sent }); };
 
   // Łodzie. Sternik widzi swój ruch od razu, a miejsce z serwera powoli go poprawia.
   const ships = new Map<number, { row: ShipRow; age: number; at: Voyage }>();
@@ -981,6 +1038,7 @@ function play(first: ToPhone & { t: "room" }): void {
       target = errand = null;
       view.setTarget(null);
       view.setGlow(null);
+      if (cellar) return hud.setAction(null);
       const raft = state.boats.find((one) => seaworthy(one) && fromHull(one, player) < BOARDING);
       if (raft) { errand = () => ask({ t: "embark" }); return hud.setAction({ verb: "Na tratwę", detail: "Z wody na pokład" }); }
       if (climbPier()) { errand = () => ask({ t: "hop", turn: 0 }); return hud.setAction({ verb: "Na pomost", detail: "Wejdź z wody" }); }
@@ -1016,6 +1074,7 @@ function play(first: ToPhone & { t: "room" }): void {
     view.setGlow(target && isAttached(target.kind) ? target : null);
     errand = null;
     const offer = (verb: string, detail: string, wish: Wish) => { errand = () => ask(wish); hud.setAction({ verb, detail }); };
+    if (cellar) return lookInside(cellar, here, laid, offer);
     const towers = towersOf(state.buildings), up = towerBeside(towers, player), on = towerUnder(towers, player);
     if (on || up) { view.setTarget(null); view.setGlow(null); return offer(on ? "Zejdź" : "Wejdź", on ? "Na ziemię" : "Na wieżę", { t: "climb" }); }
     if (laid >= 0 && isCarcass(state.dropped[laid]!.itemId) && !state.carrying && hasTool(state, "knife")) return offer("Oprawiaj", `${items[state.dropped[laid]!.itemId].name} · ${duration(HIDES.dress)}`, { t: "dress" });
@@ -1080,6 +1139,24 @@ function play(first: ToPhone & { t: "room" }): void {
     if (state.hand === "shovel" && !isTribal(state.zone) && !state.buildings.some((one) => one.id === "waterHole" && Math.hypot(one.x - player.x, one.z - player.z) <= CAMP_RANGE)) return propose(digOffer(here, "waterHole"));
     hud.setAction(null);
   };
+  /** W podziemiach: bramy, winda, generator, rzeczy z ziemi i znaleziska. */
+  const lookInside = ({ land: inside }: Cellar, here: GameState, laid: number, offer: (verb: string, detail: string, wish: Wish) => void) => {
+    const machine = state.carrying ? null : machineAt(inside, { ...here, site: inside.site }, player);
+    if (machine) {
+      const { verb, detail } = machineLabel(state, machine);
+      view.setTarget(null);
+      view.setGlow(null);
+      return offer(verb, detail, { t: "machine", do: machine.do === "hatch" && (isUnbolted(state) || !machine.below) ? "ladder" : machine.do });
+    }
+    if (laid >= 0) {
+      const { itemId, filled } = state.dropped[laid]!;
+      return isCarcass(itemId) && !state.carrying && hasTool(state, "knife") ? offer("Oprawiaj", `${items[itemId].name} · ${duration(HIDES.dress)}`, { t: "dress" }) : offer("Podnieś", pileName({ id: itemId, inside: filled ?? {} }), { t: "pick", index: laid });
+    }
+    if (state.hand === "shell" && walker.rockAt(player)) { view.setTarget(null); return offer("Rozbij", "Muszla o skałę", { t: "crack" }); }
+    if (!target || !isNode(target)) return hud.setAction(null);
+    const { id } = target, { action: verb, name, work, needs } = gatherNodes[target.kind as NodeKind];
+    offer(verb, needs && countItem(state, needs) === 0 ? `${name} · potrzeba: ${items[needs].name.toLowerCase()}` : timed(name, work), { t: "gather", id });
+  };
   /** Czy gracz stracił grunt pod nogami. Telefon wie to od razu, a serwer po chwili. */
   let afloat = isle.isAfloat(player, false), chased = false, circling = false;
   const sideOfWorld = (dx: number, dz: number) => sides[(Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) + 8) % 8]!;
@@ -1142,6 +1219,7 @@ function play(first: ToPhone & { t: "room" }): void {
   showCamp();
   view.sea.setGone(depths.takenAt);
   if (state.dive) goUnder({ ...player, y: state.dive.y });
+  { const { site } = state; state = { ...state, site: null }; goTo(site); }
   show();
   for (const message of early.splice(0)) hear(message);
   const debug = params.has("debug") || params.has("serwer");
@@ -1155,22 +1233,24 @@ function play(first: ToPhone & { t: "room" }): void {
     if (state.stamina <= 0) winded = true; else if (state.stamina >= RUN.from) winded = false;
     if (asleep && (wish.x !== 0 || wish.y !== 0) && now - told > 500) { told = now; ask({ t: "stop" }); }
     beasts.step(dt, (x, z) => waveAt(x, z, waterTime.value, -land.heightAt(x, z)));
-    if (state.sailing !== null) afloat = false;
-    else if (!under && afloat !== isle.isAfloat(player, afloat)) { afloat = !afloat; if (afloat) { stopPlacing(); sneak(false); } }
+    if (state.sailing !== null || ride) afloat = false;
+    else if (!under && afloat !== floor().isAfloat(player, afloat)) { afloat = !afloat; if (afloat) { stopPlacing(); sneak(false); } }
     watchSharks();
     brace();
-    const idle = !job && !roast && !angling && !asleep && !bedside.isOpen() && !bag.isOpen() && !planner.isOpen() && !fencing.isOpen() && state.status === "playing" && document.body.dataset.link !== "off";
+    if (ride) { ride.time = Math.min(ride.seconds, ride.time + dt); const { x, z } = rideNow(ride); player = { x, z }; evade = null; }
+    const idle = !ride && !job && !roast && !angling && !asleep && !bedside.isOpen() && !bag.isOpen() && !planner.isOpen() && !fencing.isOpen() && state.status === "playing" && document.body.dataset.link !== "off";
     floatShips(dt, wish, idle);
     if (state.sailing !== null) evade = null;
     else if (under) swimUnder(dt, wish, idle);
     else if (evade) {
-      for (let left = Math.min(dt, evade.left); left > 0; left -= 0.05) player = isle.step(player, evade.way, Math.min(left, 0.05) * FIGHT.dodge.speed);
+      for (let left = Math.min(dt, evade.left); left > 0; left -= 0.05) player = floor().step(player, evade.way, Math.min(left, 0.05) * FIGHT.dodge.speed);
       evade.left -= dt;
       if (evade.left <= 0) evade = null;
     } else if (idle && (wish.x !== 0 || wish.y !== 0)) {
       const pace = (state.stamina <= 0 ? TIRED_SPEED : (runs || shift) && !winded && !sneaking && !afloat ? RUN.pace : 1) * (afloat && wears(state, "fins") ? DIVE.fins : 1) * (sneaking ? SNEAK.pace : 1) * (arms ? armsPace(weightOf({ ...state, stores: [arms] }, { kind: "store", index: 0 }) ?? 0) : 1);
-      player = isle.step(player, view.toWorld(wish.x, wish.y), dt * pace, !arms);
+      player = floor().step(player, view.toWorld(wish.x, wish.y), dt * pace, !arms);
     }
+    crossDoor();
     fencing.update(dt);
     if (roofed !== isRoofed()) view.setWeather(state.weather, roofed = !roofed);
     duck(dt, idle && wish.y < -0.4);
@@ -1189,9 +1269,9 @@ function play(first: ToPhone & { t: "room" }): void {
       anglingBar.show(angling.now, tells(state));
       view.setFishing({ ...angling, pulling });
       view.setTarget(null);
-    } else if (placing) aimShade(); else if (aiming) { foe = null; faced = null; showAim(); } else lookAround();
+    } else if (ride) { target = errand = null; view.setTarget(null); hud.setAction(null); } else if (placing) aimShade(); else if (aiming) { foe = null; faced = null; showAim(); } else lookAround();
     flyShots(dt);
-    element("aim").hidden = !aiming && !canAim();
+    element("aim").hidden = ride !== null || !aiming && !canAim();
     const hunted = beasts.near().some((one) => one.rival === 0 && isHunting(one));
     element("dodge").hidden = !!job || !!roast || !!angling || !!asleep || !!arms || bag.isOpen() || !hunted;
     element("sneak").hidden = !!job || !!roast || !!angling || !!placing || !!asleep || afloat || state.sailing !== null || bag.isOpen();
@@ -1199,31 +1279,40 @@ function play(first: ToPhone & { t: "room" }): void {
     if (job || roast || angling || asleep) { foe = null; takeAim(false); }
     view.setCreatures([...beasts.near(), ...beasts.sharks()], hunted || chased);
     bleed(dt, Math.hypot(player.x - from.x, player.z - from.z));
-    element("sleep").hidden = !!job || !!roast || !!angling || !!placing || !!asleep || !!arms || afloat || state.sailing !== null || bag.isOpen() || !(isNight(state) || state.minute >= SLEEP.evening);
-    element("fish").hidden = !!asleep || !!job || !!roast || !!angling || !!placing || bag.isOpen() || afloat || state.sailing !== null || fishing() === null;
+    element("sleep").hidden = !!job || !!roast || !!angling || !!placing || !!asleep || !!arms || cellar !== null || afloat || state.sailing !== null || bag.isOpen() || !(isNight(state) || state.minute >= SLEEP.evening);
+    element("fish").hidden = !!asleep || !!job || !!roast || !!angling || !!placing || cellar !== null || bag.isOpen() || afloat || state.sailing !== null || fishing() === null;
     if (asleep || job || roast || angling || placing) faced = null;
     if (picked && (bag.isOpen() || (faced as Faced | null)?.key !== picked)) chooseBox(false);
     view.setFocus(faced && { ...(faced as Faced).place, y: Math.max(0, walker.footing((faced as Faced).place)), kind: (faced as Faced).kind, open: lids.isOpen((faced as Faced).place) });
     if (lids.count() && lids.update(now, state.stores.filter((one) => Math.hypot(one.x - player.x, one.z - player.z) < LID.near))) showCamp();
     if (!bag.isOpen()) peeked = "";
     document.body.dataset.arms = arms?.kind ?? "";
-    element("fold").hidden = !!asleep || !!job || !!roast || !!angling || !!placing || bag.isOpen() || afloat || state.sailing !== null || foldable() < 0;
+    element("fold").hidden = !!asleep || !!job || !!roast || !!angling || !!placing || cellar !== null || bag.isOpen() || afloat || state.sailing !== null || foldable() < 0;
     // Rzecz, którą złoży przycisk, świeci, a jej nazwa jest na przycisku.
     const apart = element("fold").hidden ? null : state.buildings[foldable()] ?? null;
     view.setFolding(target && isAttached(target.kind) ? null : apart);
     if (apart) { const text = `${holdsCrowbar(state) ? "🪝 Rozbierz" : "📦 Złóż"}: ${buildings[apart.id].name.toLowerCase()}`; if (element("fold").textContent !== text) element("fold").textContent = text; }
     const mate = mates[0], away = mate ? Math.hypot(mate.x - player.x, mate.z - player.z) : 0;
-    hud.setNotice(document.body.dataset.link === "off" ? "📡 Brak połączenia. Łączę ponownie…" : aiming && aimNote ? aimNote : (asleep ? (mates.every(({ lies, away }) => lies || away) ? "💤 Śpisz. Zegar płynie teraz szybciej." : "💤 Śpisz. Zegar przyspieszy, gdy położą się wszyscy.") : mate?.lies ? `💤 ${looks[mate.look].name} śpi. Połóż się i ty, a noc minie szybciej.` : under ? deepNote(under.at) : state.sailing !== null ? sailNote() : afloat ? `${shoreNote()}${duckNote()}` : null) ?? tideNotice(state, player) ?? raftLack({ ...state, position: player }) ?? houseLack({ ...state, position: player }) ?? (!mate ? (now < codeUntil ? `Kod wyspy: ${first.code}. Zaproszenie jest w plecaku, w zakładce Wyspa.` : "") : mate.away ? `💤 ${looks[mate.look].name}: brak połączenia` : away > 25 ? `${looks[mate.look].name}: ${Math.round(away)} m ${sides[(Math.round(Math.atan2(mate.z - player.z, mate.x - player.x) / (Math.PI / 4)) + 8) % 8]}` : ""));
-    view.render(now / 1000, dt, under ? under.at : player, Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)));
-    const shore = land.shoreAt(player.x, player.z), { biome } = zoneAt(state.zone), foot = walker.footing(player);
+    hud.setNotice(document.body.dataset.link === "off" ? "📡 Brak połączenia. Łączę ponownie…" : aiming && aimNote ? aimNote : (asleep ? (mates.every(({ lies, away }) => lies || away) ? "💤 Śpisz. Zegar płynie teraz szybciej." : "💤 Śpisz. Zegar przyspieszy, gdy położą się wszyscy.") : mate?.lies ? `💤 ${looks[mate.look].name} śpi. Połóż się i ty, a noc minie szybciej.` : under ? deepNote(under.at) : state.sailing !== null ? sailNote() : afloat && !cellar ? `${shoreNote()}${duckNote()}` : null) ?? (cellar ? ride ? "" : caveNote({ ...state, position: player }, cellar, player, afloat) : null) ?? tideNotice(state, player) ?? raftLack({ ...state, position: player }) ?? houseLack({ ...state, position: player }) ?? doorNote(cellars, player) ?? (!mate ? (now < codeUntil ? `Kod wyspy: ${first.code}. Zaproszenie jest w plecaku, w zakładce Wyspa.` : "") : mate.away ? `💤 ${looks[mate.look].name}: brak połączenia` : mate.site !== undefined && mate.site !== siteNow() ? `${looks[mate.look].name}: ${siteAt(mate.site).name}` : away > 25 ? `${looks[mate.look].name}: ${Math.round(away)} m ${sides[(Math.round(Math.atan2(mate.z - player.z, mate.x - player.x) / (Math.PI / 4)) + 8) % 8]}` : ""));
+    if (cellar) {
+      const inside = { ...state, site: cellar.site }, rider = mates.find((one) => one.ride?.lift && one.site === cellar!.site)?.ride;
+      view.setGates((lock) => isUnlocked(inside, lock));
+      if (cellar.land.basement) view.setMachines(ride?.lift ? rideNow(ride).up : rider?.up ?? (cellar.land.isLow(player) ? 0 : 1), isRunning(inside), isUnbolted(inside));
+    } else {
+      // Schody za najbliższymi drzwiami widać, zanim gracz wejdzie.
+      const far = (door: { x: number; z: number }) => Math.hypot(door.x - player.x, door.z - player.z), door = cellars.doors.reduce((best, one) => (far(one) < far(best) ? one : best));
+      if (far(door) < DOOR_SEEN) view.approach(cellars.at(door.site, state).land); else if (far(door) > DOOR_SEEN + 20) view.approach(null);
+    }
+    view.render(now / 1000, dt, under ? under.at : ride ? { ...player, y: rideNow(ride).y } : player, Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)));
+    const shore = land.shoreAt(player.x, player.z), { biome } = zoneAt(state.zone), foot = walker.footing(player), place = under ? "dive" as const : cellar ? "site" as const : "land" as const;
     scape.frame({
       dt, player, right: view.toWorld(1, 0), moved: Math.min(WALK_SPEED * RUN.pace * dt, Math.hypot(player.x - from.x, player.z - from.z)), running: (runs || shift) && !winded && !afloat, sneaking, leaping: false, swimming: afloat && state.sailing === null, diving: under !== null && !under.dry,
-      flash: state.weather === "storm" ? lightning(now / 1000) : 0, weather: state.weather, work: job && { job: job.tool, time: job.time, beat: job.tool ? jobTime(job.tool) : 1 },
-      surface: () => surfaceOf({ place: under ? "dive" : "land", deck: roofed, above: foot - land.heightAt(player.x, player.z), deep: -foot, shore, biome }),
-      scene: () => ({ place: under ? "dive" : "land", shore, height: foot, weather: state.weather, dark: isNight(state), lush: biomes[biome].lush, indoors: roofed, fire: state.buildings.reduce((best, one) => (burns(one) ? Math.min(best, Math.hypot(one.x - player.x, one.z - player.z)) : best), Infinity) }),
+      flash: !cellar && state.weather === "storm" ? lightning(now / 1000) : 0, weather: state.weather, work: job && { job: job.tool, time: job.time, beat: job.tool ? jobTime(job.tool) : 1 },
+      surface: () => surfaceOf({ place, deck: roofed, above: foot - (cellar?.land ?? land).heightAt(player.x, player.z), deep: (cellar?.land.waterAt(player.x, player.z) ?? 0) - foot, shore, biome }),
+      scene: () => ({ place, shore, height: cellar ? 0 : foot, weather: state.weather, dark: isNight(state), lush: biomes[biome].lush, indoors: roofed, fire: state.buildings.reduce((best, one) => (burns(one) ? Math.min(best, Math.hypot(one.x - player.x, one.z - player.z)) : best), Infinity) }),
     });
     scape.beasts(beasts.near());
-    music.wish(songOf({ place: under ? "dive" : "land", over: state.status === "playing" ? null : "lost", fight: chased || brawl !== null && voiceOf(brawl.spawn.kind) !== null, weather: state.weather, sailing: state.sailing !== null, dark: isNight(state) }));
+    music.wish(songOf({ place, over: state.status === "playing" ? null : "lost", fight: chased || brawl !== null && voiceOf(brawl.spawn.kind) !== null, weather: state.weather, sailing: state.sailing !== null, dark: isNight(state) }));
     compass.update(state, view.yaw(), under ? under.at : player);
     nameStars(view.gazing());
     hud.setClock(view.shownMinute());

@@ -19,7 +19,7 @@ import { holdsCrowbar } from "../game/effects";
 import { putOn, takeOff as undress } from "../game/dressing";
 import { wears, wornIds } from "../game/armour";
 import { wornPack } from "../game/effects";
-import { consume, craft, drink, drop, enterWater, enterZone, paddle, gather, hold, scoopBog, stepOn, wait, walk, sling } from "../game/actions";
+import { consume, craft, drink, drop, enterSite, enterWater, enterZone, leaveSite, paddle, gather, hold, scoopBog, stepOn, wait, walk, sling } from "../game/actions";
 import { nextCastaway } from "../game/castaway";
 import { ARMS, BERTH, CLOCK, DIVE, PLACING, RUN, SLEEP, TIRED_SPEED, WORK } from "../game/data/balance";
 import { gatherNodes, treeKinds } from "../game/data/nodes";
@@ -39,7 +39,16 @@ import { FIGHT } from "../game/data/creatures";
 import { dodge, hitCreature, sufferBite } from "../game/fight";
 import { HIDES, isCarcass } from "../game/data/carcasses";
 import { dress } from "../game/hides";
-import { createWild, type Hunter } from "./wild";
+import { createDen, createWild, pauseAfter, type Hunter, type Pack } from "./wild";
+import { createCellars, goesDown, machineAt, rideNow, startRide, type Cellar, type Floor, type Ride } from "./cellars";
+import { BUNKER_WORK, isRunning, openHatch, startGenerator } from "../game/bunker";
+import { isUnlocked, unlock, UNLOCK_WORK } from "../game/locks";
+import { isAtRest } from "../game/journal";
+import { insideKey, siteAt } from "../game/data/sites";
+import type { Animal } from "../world/creatures";
+import { hasLight } from "../game/effects";
+import { beforeDoor } from "../world/doors";
+import { corridorsSeen } from "../world/caveMap";
 import { createSharks } from "./sharks";
 import { createFleet } from "./fleet";
 import { builtTraits, finished, isCanoe, raftCost } from "../game/raftPlan";
@@ -64,13 +73,13 @@ import { idInZone, zoneOf } from "../world/fieldItems";
 import { isNode, SWIM_PACE, WALK_SPEED } from "../world/walker";
 import { isMurky, zoneUnder } from "../game/data/zones";
 import { cratesAshore, noteCrate } from "../game/crates";
-import { addPin, removePin, renamePin, survey } from "../game/explore";
+import { addPin, removePin, renamePin, survey, surveyCave } from "../game/explore";
 import { createDepths, nearTop } from "./depths";
 import { idInSpot, isSeabedId, seabedThing, spotOf } from "../world/seabed";
 import { SWIM_SPEED, type Point3 } from "../world/underwater";
-import { dive, emerge, swim } from "../game/diving";
+import { dive, emerge, holdBreath, swim } from "../game/diving";
 import { createIsle, isTogether, sizeOf, startOf, towards, washAshore, type Isle } from "./isle";
-import { isOwn, OWN, ROOM, type Lie, type Mate, type BoxRef, type IsleNews, type Refusal, type ToPhone, type Wish } from "./protocol";
+import { isOwn, OWN, ROOM, type Lie, type Mate, type BoxRef, type IsleNews, type Refusal, type MachineTask, type ToPhone, type Wish } from "./protocol";
 
 // Jedna wspólna wyspa na serwerze. Nie zna sieci: dostaje życzenia graczy i czas, a oddaje wiadomości. Wszystko rozstrzygają te same zasady co w zwykłej grze.
 
@@ -110,6 +119,10 @@ interface Player {
   /** To, co telefon już wie: każda część stanu jako tekst. */
   known: Map<string, string>;
   duel: Duel;
+  /** Jazda windą albo po drabinie w bunkrze. */
+  ride: Ride | null;
+  /** Kratka podziemi, z której ostatnio dorysowano plan. */
+  cell: string;
 }
 /** Cała wyspa do przechowania poza serwerem. */
 export interface Packed { /** Wersja zapisu gry, żeby nowsza gra umiała go przerobić. */ version: number; code: string; seed: number; /** Sekundy gry od początku wyspy. */ age: number; shared: Own; players: { key: string; look: LookId; own: Own; played: [number, number] }[] }
@@ -129,7 +142,7 @@ export interface Room {
   join(look: LookId, key: string | null, send: (message: ToPhone) => void): { id: number } | { why: Refusal };
   leave(id: number, send: (message: ToPhone) => void): void;
   /** `y` to wysokość nurka. Bez niego gracz jest na lądzie albo ma głowę nad wodą. */
-  move(id: number, x: number, z: number, y?: number, level?: Level): void;
+  move(id: number, x: number, z: number, y?: number, level?: Level, site?: number): void;
   wish(id: number, wish: Wish): void;
   /** Upływ czasu w sekundach. */
   tick(seconds: number): void;
@@ -162,17 +175,40 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
   const isle: Isle = createIsle(seed, wide), players: Player[] = [];
   let shared: Own = Object.fromEntries(Object.entries(fresh).filter(([key]) => !isOwn(key))), beat = 0, stale = true, age = 0, clock = 0;
   const wild = createWild(isle, seed), sharks = createSharks(isle, seed), depths = createDepths(isle, seed, () => common().gathered);
-  const volley = createVolley(isle, () => [...wild.herd.near(), ...sharks.near()], {
+  const cellars = createCellars(isle), dens = new Map<number, Pack>();
+  const cellarOf = ({ own: { site } }: Player): Cellar | null => (site == null ? null : cellars.at(site, common()));
+  /** To, na czym stoi gracz: wyspa albo podziemia. */
+  const floorOf = (one: Player): Floor => cellarOf(one) ?? isle;
+  const denOf = (site: number): Pack => {
+    const known = dens.get(site);
+    if (known) return known;
+    const den = createDen(cellars.at(site, common()), (kind) => players.some(({ own }) => isAtRest({ heart: own.heart ?? null } as GameState, kind)));
+    den.sync(common());
+    dens.set(site, den);
+    return den;
+  };
+  /** Zwierzęta w miejscu, w którym jest gracz. */
+  const packOf = ({ own: { site } }: Player): Pack => (site == null ? wild : denOf(site));
+  const volley = createVolley((site) => (site === null ? { floor: isle, herd: [...wild.herd.near(), ...sharks.near()] } : { floor: cellars.at(site, common()), herd: dens.get(site)?.herd.near() ?? [] }), {
     diver: (by) => depths.at(by, players[by]!.own.position!),
-    prey: (by) => { const at = players[by]!.own.position!; return isle.land.shoreAt(at.x, at.z) > 25 ? [] : depthPrey(depths.at(by, at), age, at, 60); },
+    prey: (by) => { const { position, site } = players[by]!.own, at = position!; return site != null || isle.land.shoreAt(at.x, at.z) > 25 ? [] : depthPrey(depths.at(by, at), age, at, 60); },
     rest: (by, at) => depths.restAt(depths.at(by, players[by]!.own.position!), at),
   });
   const ownOf = (state: GameState): Own => Object.fromEntries(OWN.filter((key) => state[key] !== undefined).map((key) => [key, state[key]]));
   const view = (one: Player, common = shared): GameState => ({ ...common, ...one.own }) as GameState;
   const common = () => shared as GameState;
   /** Dorysowuje na wspólnej mapie okolicę gracza. */
-  const chart = ({ own: { position } }: Player): void => {
-    const before = common(), next = position ? survey(before, position) : before;
+  const chart = (one: Player): void => {
+    const before = common(), { position } = one.own, cellar = cellarOf(one);
+    if (cellar && position) {
+      const state = view(one), { land, site } = cellar, lit = hasLight(state) || (land.isLow(position) && isRunning(state)), cell = `${cellars.cellOf(site, position, before)} ${lit}`;
+      if (cell === one.cell) return;
+      one.cell = cell;
+      const { caves } = surveyCave(before, site, corridorsSeen(land, position, lit, (lock) => isUnlocked(state, lock)));
+      if (caves && caves !== before.caves) { shared = { ...shared, caves }; stale = true; }
+      return;
+    }
+    const next = position ? survey(before, position) : before;
     if (next !== before) { shared = { ...shared, seen: next.seen! }; stale = true; }
   };
   /** Wczytuje tereny wokół gracza i zapamiętuje, gdzie stoją kontenery, żeby fale zabrały je razem ze strefą. */
@@ -196,7 +232,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
   /** Stawia gracza w innym miejscu i mówi o tym telefonowi. */
   const putAt = (one: Player, at: Position): void => {
     one.own = { ...one.own, position: { x: at.x, z: at.z, ...(at.level && { level: at.level }) } };
-    if (isle.isAfloat(at, one.own.swimming === true) !== (one.own.swimming === true) && !one.own.dive) accept(one, enterWater(view(one), !one.own.swimming));
+    if (floorOf(one).isAfloat(at, one.own.swimming === true) !== (one.own.swimming === true) && !one.own.dive) accept(one, enterWater(view(one), !one.own.swimming));
     pullBack(one);
   };
   const fleet = createFleet({
@@ -236,23 +272,23 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
     stale = true;
     if (events.length) one.send?.({ t: "events", list: events });
     for (const event of events) if (event.type === "stalked" && one.send && one.own.position) { const kind = event.animal === "boar" ? "wildBoar" : "jaguar"; if (wild.stalk(kind, view(one), one.own.position)) one.send({ t: "prowler", kind }); }
-    if (events.some(({ type }) => type === "dayStarted")) wild.dawn();
+    if (events.some(({ type }) => type === "dayStarted")) { wild.dawn(); for (const den of dens.values()) den.dawn(); }
     if (state.status !== "playing") revive(one);
   };
   /** Po śmierci ta sama osoba budzi się na plaży, a jej rzeczy zostają tam, gdzie zginęła. Czas dla drugiej osoby się nie zmienia. */
   const revive = (one: Player): void => {
     letGo(one);
-    const state = view(one), { day, minute } = state, here = state.position ?? startOf(isle, 0, one.id), at = state.swimming || state.sailing !== null ? isle.land.landing(here) : here;
+    const state = view(one), { day, minute } = state, here = state.position ?? startOf(isle, 0, one.id), at = state.site !== null ? beforeDoor(cellars.doorOf(state.site)) : state.swimming || state.sailing !== null ? isle.land.landing(here) : here;
     stopWork(one);
     const next = nextCastaway(state, { zone: zoneUnder(at), x: at.x, z: at.z, turn: 0 });
     one.own = { ...ownOf(next), look: one.look, inventory: pocket(), position: startOf(isle, 0, one.id) };
     const before = common();
     shared = { ...shared, stores: next.stores, day, minute };
     isle.sync(before, common());
-    const { x, z } = one.own.position!;
     // Zanim się rozejrzy, nic go nie rani.
-    one.duel.safe = clock + WAKING;
-    one.send?.({ t: "pull", x, z });
+    one.duel = { ...calm(), ready: one.duel.ready, blow: one.duel.blow, safe: clock + WAKING };
+    one.ride = null;
+    pullBack(one);
   };
   const stopWork = (one: Player): void => { if (!one.work) return; one.work = null; one.send?.({ t: "rest" }); };
   const reject = (result: TurnResult): GameEvent | undefined => result.events.find((e) => e.type === "actionRejected");
@@ -280,7 +316,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
     if (!spit || !quality) return;
     stopWork(one);
     const { x, z } = one.own.position!;
-    accept(one, roast(view(one), spit.raw, quality, { x, y: isle.walker.footing(one.own.position!), z }));
+    accept(one, roast(view(one), spit.raw, quality, { x, y: floorOf(one).walker.footing(one.own.position!), z }));
   };
   /** Kładzie się na wolnym posłaniu obok, w schronieniu albo na ziemi. */
   const lieDown = (one: Player, nap: boolean): void => {
@@ -369,18 +405,20 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
   const aboard: ReadonlySet<Wish["t"]> = new Set(["steer", "helm", "dock", "hop", "put", "take", "move", "box", "shut", "eat", "hold", "wear", "unwear", "sling", "split", "unite", "stash", "hone", "mend", "pin", "stop"]);
   /** A to da się zrobić nurkując. */
   const inDepths: ReadonlySet<Wish["t"]> = new Set(["gather", "pick", "drop"]);
+  /** Tego nie robi się pod ziemią: tam nic nie stoi i nikt nic nie buduje. */
+  const overground: ReadonlySet<Wish["t"]> = new Set(["put", "take", "move", "box", "setBox", "packOff", "fold", "place", "house", "raft", "embark", "helm", "dock", "hop", "fence", "mendWall", "climb", "light", "tend", "feed", "pot", "roast", "cast", "scoop"]);
   const placeOf = ({ own: { position, dive: deep } }: Player): Point3 => ({ x: position!.x, y: deep?.y ?? -DIVE.surface, z: position!.z });
   const strike = (one: Player, key: number, heavy: boolean): void => {
-    const rival = wild.find(key), { duel } = one, here = one.own.position!, state = view(one);
-    if (!rival || state.swimming || clock < duel.ready || !wild.inReach(rival, here, state.hand)) return;
+    const pack = packOf(one), rival = pack.find(key), { duel } = one, here = one.own.position!, state = view(one);
+    if (!rival || state.swimming || clock < duel.ready || !pack.inReach(rival, here, state.hand)) return;
     stopWork(one);
-    duel.ready = clock + wild.pauseAfter(state.hand);
+    duel.ready = clock + pauseAfter(state.hand);
     duel.blow = { n: (duel.blow?.n ?? 0) + 1, x: rival.x, z: rival.z };
-    const result = hitCreature(state, wild.beast(rival), { heavy, ambush: rival.mood === "calm" || rival.mood === "tired" }), failed = reject(result);
+    const result = hitCreature(state, pack.beast(rival), { heavy, ambush: rival.mood === "calm" || rival.mood === "tired" }), failed = reject(result);
     accept(one, result);
     if (failed) return;
-    wild.sync(common());
-    wild.herd.stagger(rival, here);
+    pack.sync(common());
+    pack.herd.stagger(rival, here);
   };
   const evade = (one: Player): void => {
     if (clock < one.duel.again || one.own.swimming || one.own.sailing != null) return;
@@ -400,50 +438,58 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
     stopWork(one);
     duel.loaded = clock + shooter.load * HASTE;
     duel.blow = { n: (duel.blow?.n ?? 0) + 1, x: wish.x, z: wish.z };
-    const loosed = volley.loose(one.id, shot, state.dive ? { x: at.x, z: at.z, y: state.dive.y } : at, wish, wish.what && wish.id !== undefined ? { what: wish.what, key: wish.id } : null, draw);
+    const loosed = volley.loose(one.id, shot, state.dive ? { x: at.x, z: at.z, y: state.dive.y } : at, wish, wish.what && wish.id !== undefined ? { what: wish.what, key: wish.id } : null, draw, state.site);
     for (const all of live()) all.send?.({ t: "loosed", shot: loosed });
   };
   /** Pocisk doleciał: rana, strącony kokos i to, co zostaje na ziemi. */
   const arrive = ({ loosed, landed, by, shooter, prey, shot, lost }: Arrival): void => {
     const one = players[loosed.by];
     if (!one) return;
+    const { site = null } = loosed, pack = site === null ? wild : dens.get(site), here = (one.own.site ?? null) === site;
     if (prey?.nut?.ripe) {
       const { nut } = prey, { vx, vz } = loosed.flight, end = rollOf(isle, { itemId: "coconut", x: nut.x, y: nut.y - 0.2, z: nut.z, vx: vx * 0.12, vy: -0.5, vz: vz * 0.12, roll: 0, time: 0 }).at(-1)!, dry = isle.land.heightAt(end.x, end.z) > 0.2 ? end : { ...one.own.position!, y: isle.walker.footing(one.own.position!) };
       accept(one, knockNut(view(one), { id: idInZone(nut.id), zone: zoneOf(nut.id) }, { x: dry.x, y: dry.y, z: dry.z }));
     } else if (prey?.animal?.spawn.kind === "reefShark") sharks.repel(prey.animal);
     else if (prey?.hazard) accept(one, harpoonHazard(view(one), seabedThing(prey.hazard.id, prey.hazard.kind)));
-    else if (prey?.animal) {
+    else if (prey?.animal && pack && here) {
       const { animal } = prey;
-      accept(one, hitCreature(view(one), wild.beast(animal), { ambush: animal.mood === "calm" || animal.mood === "tired", shot: { by, with: shot.itemId, pull: pullOf(shot.itemId === "bolt" ? 1 : loosed.flight.draw) } }));
-      wild.sync(common());
-      wild.herd.stagger(animal, one.own.position!);
-      if (shooter.fire) wild.herd.frighten(animal);
+      accept(one, hitCreature(view(one), pack.beast(animal), { ambush: animal.mood === "calm" || animal.mood === "tired", shot: { by, with: shot.itemId, pull: pullOf(shot.itemId === "bolt" ? 1 : loosed.flight.draw) } }));
+      pack.sync(common());
+      pack.herd.stagger(animal, one.own.position!);
+      if (shooter.fire) pack.herd.frighten(animal);
     }
     accept(one, landShot(view(one), shot, { lost, struck: prey !== null }));
-    if (!lost) wild.herd.noise(shot);
+    if (!lost) pack?.herd.noise(shot);
     for (const all of live()) all.send?.({ t: "landed", shot: landed });
   };
   /** Pociski, na które gracz wszedł, same wracają do ręki albo do plecaka. */
   const collect = (one: Player): void => {
     if (one.work || one.arms || !common().dropped.some(({ quantity }) => quantity === undefined)) return;
-    const state = view(one), index = lyingNear(state, state.dive?.y ?? isle.walker.footing(one.own.position!));
+    const state = view(one), index = lyingNear(state, state.dive?.y ?? floorOf(one).walker.footing(one.own.position!));
     if (index >= 0) accept(one, pickUp(state, index));
   };
   /** Rusza zwierzętami. Kto dosięgnie gracza, ten go rani i przerywa mu pracę albo sen. */
   const stir = (seconds: number): void => {
-    const hunters = live().map((one): Hunter => {
+    const hunterOf = (one: Player): Hunter => {
       const { duel } = one;
       duel.pace += (duel.step / seconds - duel.pace) * Math.min(1, seconds * 6);
       duel.step = 0;
-      return { id: one.id, state: view(one), at: one.own.position!, prey: clock >= duel.safe && !one.own.swimming && one.own.sailing == null, moving: duel.pace > 0.4, running: duel.pace > WALK_SPEED * 1.2, sneaking: duel.low };
-    });
-    for (const beast of wild.update(seconds, common(), hunters)) {
-      const one = players[beast.rival ?? -1];
-      if (!one?.send || clock < one.duel.safe) continue;
-      stopWork(one);
-      accept(one, sufferBite(view(one), beast.spawn.kind));
-    }
-    for (const id of sharks.update(seconds, live().map((one) => ({ id: one.id, at: one.own.position!, swimming: one.own.swimming === true && !one.own.dive && clock >= one.duel.safe })))) {
+      return { id: one.id, state: view(one), at: one.own.position!, prey: clock >= duel.safe && !one.ride && !one.own.swimming && one.own.sailing == null, moving: duel.pace > 0.4, running: duel.pace > WALK_SPEED * 1.2, sneaking: duel.low };
+    };
+    const hunted = (pack: { update(seconds: number, state: GameState, hunters: readonly Hunter[]): readonly Animal[] }, site: number | null): void => {
+      for (const beast of pack.update(seconds, common(), live().filter(({ own }) => (own.site ?? null) === site).map(hunterOf))) {
+        const one = players[beast.rival ?? -1];
+        // Po pierwszym ugryzieniu gracz mógł już obudzić się na plaży.
+        if (!one?.send || clock < one.duel.safe || (one.own.site ?? null) !== site) continue;
+        stopWork(one);
+        accept(one, sufferBite(view(one), beast.spawn.kind));
+      }
+    };
+    hunted(wild, null);
+    const inside = new Set(live().flatMap(({ own: { site } }) => (site == null ? [] : [site])));
+    for (const site of dens.keys()) if (!inside.has(site)) dens.delete(site);
+    for (const site of inside) { const den = denOf(site); hunted({ update: (time, state, hunters) => den.update(time, state, hunters, () => false) }, site); }
+    for (const id of sharks.update(seconds, live().map((one) => ({ id: one.id, at: one.own.position!, swimming: one.own.swimming === true && one.own.site == null && !one.own.dive && clock >= one.duel.safe })))) {
       const one = players[id]!;
       stopWork(one);
       accept(one, sufferBite(view(one), "reefShark"));
@@ -458,7 +504,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
   };
   /** Mówi telefonowi tylko o tych zwierzętach, które się zmieniły, a o dalekich rzadziej. */
   const tellWild = (one: Player): void => {
-    const { duel } = one, at = one.own.position!, rows = [...wild.rows(one.id, at), ...sharks.rows(one.id, at)], seen = new Set(rows.map(([key]) => key)), later = Math.floor(clock * 2.5) === Math.floor((clock - 1 / ROOM.rate) * 2.5);
+    const { duel } = one, at = one.own.position!, rows = one.own.site != null ? denOf(one.own.site).rows(one.id, at) : [...wild.rows(one.id, at), ...sharks.rows(one.id, at)], seen = new Set(rows.map(([key]) => key)), later = Math.floor(clock * 2.5) === Math.floor((clock - 1 / ROOM.rate) * 2.5);
     if (duel.fresh) duel.told.clear();
     const list = rows.filter((row) => {
       const text = JSON.stringify(row), was = duel.told.get(row[0]);
@@ -472,7 +518,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
     duel.fresh = false;
   };
   /** Mówi telefonowi, gdzie gracz naprawdę stoi. */
-  const pullBack = (one: Player): void => { const { x, z, level } = one.own.position!, y = one.own.dive?.y; one.send?.({ t: "pull", x, z, ...(level && { level }), ...(y !== undefined && { y }) }); };
+  const pullBack = (one: Player): void => { const { x, z, level } = one.own.position!, y = one.own.dive?.y, { site } = one.own; one.send?.({ t: "pull", x, z, ...(site != null && { site }), ...(level && { level }), ...(y !== undefined && { y }) }); };
   /** Domy: plan z telefonu serwer sprawdza jeszcze raz, a dom poznaje po miejscu, bo ktoś mógł w tym czasie rozebrać inny. */
   const atHouse = (one: Player, wish: Extract<Wish, { t: "house" }>): void => {
     const now = () => view(one), here = one.own.position!, { x, z } = wish, cramped = () => one.send?.({ t: "cramped" });
@@ -527,8 +573,51 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
     const under = pierUnder(piers, here), spot = under ? offEdge(isle.land, piers, here, { x: Math.sin(turn), z: Math.cos(turn) }) : PIER.deck - isle.walker.footing(here) < 0.5 ? null : ontoPier(piers, here, 2.4 + REACH_SLACK);
     if (spot) putAt(one, spot);
   };
+  /** Brama, generator, winda i drabina w podziemiach. */
+  const atMachine = (one: Player, task: MachineTask): void => {
+    const cellar = cellarOf(one), here = one.own.position!, now = () => view(one), found = cellar && machineAt(cellar.land, now(), here, REACH_SLACK);
+    if (!cellar || !found) return;
+    const still = (run: () => TurnResult) => (): TurnResult => (one.own.site === cellar.site ? run() : { state: now(), events: [{ type: "actionRejected", reason: "notHere" }] });
+    if (task === "gate" && found.do === "gate") return begin(one, said("Otwierasz bramę"), UNLOCK_WORK, null, found.at, still(() => unlock(now(), found.lock, found.inside)));
+    if (task === "generator" && found.do === "generator") return begin(one, said("Uruchamiasz generator"), BUNKER_WORK.generator, null, found.at, still(() => startGenerator(now())));
+    if (task === "hatch" && found.do === "hatch" && found.below && !goesDown(now(), "hatch")) return begin(one, said("Odsuwasz rygiel"), BUNKER_WORK.hatch, null, found.at, still(() => openHatch(now())));
+    const what = task === "ladder" ? "hatch" : task;
+    if ((what !== "lift" && what !== "hatch") || found.do !== what) return;
+    if (!goesDown(now(), what)) return void one.send?.({ t: "events", list: [{ type: "actionRejected", reason: what === "lift" ? "liftDead" : "hatchBolted" }] });
+    one.ride = startRide(cellar, here, what === "lift");
+    one.send?.({ t: "ride", lift: one.ride.lift });
+  };
+  /** Dojeżdża na miejsce. Kto wyszedł z gry w połowie drogi, też wysiada na końcu. */
+  const getOff = (one: Player): void => {
+    if (!one.ride) return;
+    const { to: { x, z } } = one.ride;
+    one.ride = null;
+    one.own = { ...one.own, position: { x, z } };
+    chart(one);
+    pullBack(one);
+  };
+  /** Przejście przez drzwi. Kiedy to się dzieje, mówi telefon, a serwer sprawdza, czy gracz naprawdę stoi przy tych drzwiach. */
+  const crossDoor = (one: Player, to: { x: number; z: number }, site: number | null): void => {
+    const from = one.own.position!, door = site ?? one.own.site ?? -1, state = view(one);
+    if (one.work || one.ride || from.level || state.swimming || !cellars.byDoor(door, from) || !cellars.byDoor(door, to)) return pullBack(one);
+    // Skrzynia zostaje na wyspie, bo pod ziemią nikt by jej nie znalazł.
+    if (one.arms) { one.send?.({ t: "events", list: [{ type: "actionRejected", reason: "handsFull" }] }); return pullBack(one); }
+    const { zone } = siteAt(door), result = site === null ? leaveSite(state) : enterSite(state.zone === zone ? state : enterZone(state, zone).state, site);
+    if (reject(result)) return pullBack(one);
+    accept(one, result);
+    // Drogę od progu liczy już ta strona, na której gracz stanął.
+    const { x, z } = cellars.doorOf(door), at = towards(floorOf(one), { x, z }, to, false);
+    one.own = { ...one.own, position: { x: at.x, z: at.z } };
+    one.duel.fresh = true;
+    one.duel.aim = null;
+    one.peek = null;
+    if (Math.hypot(at.x - to.x, at.z - to.z) > STRAY) pullBack(one);
+    if (site === null) settle(at);
+    chart(one);
+  };
   const doWish = (one: Player, wish: Wish): void => {
     if (wish.t === "steer") return fleet.steer(one.id, wish);
+    if (one.ride) return;
     if (wish.t === "stop") return stopWork(one);
     if (one.own.sailing != null && !aboard.has(wish.t)) return;
     if (wish.t === "sneak") { one.duel.low = wish.on; return; }
@@ -546,6 +635,9 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       return stepFishing(one, 0);
     }
     if (one.work) return;
+    if (wish.t === "machine") return one.own.swimming ? undefined : atMachine(one, wish.do);
+    const cellar = cellarOf(one), { walker } = floorOf(one);
+    if (cellar && (overground.has(wish.t) || (wish.t === "craft" && recipes[wish.recipe].result.kind !== "item"))) return void one.send?.({ t: "events", list: [{ type: "actionRejected", reason: "insideSite" }] });
     if (one.own.dive && !inDepths.has(wish.t) && onLand.has(wish.t) || one.own.swimming && !one.own.dive && wish.t !== "drop" && onLand.has(wish.t)) return void one.send?.({ t: "events", list: [{ type: "actionRejected", reason: "swimming" }] });
     const now = () => view(one), here = () => one.own.position!;
     if (one.arms && (!freeHands.has(wish.t) || (wish.t === "sling" && wish.index === -1))) return void one.send?.({ t: "events", list: [{ type: "actionRejected", reason: "handsFull" }] });
@@ -554,7 +646,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
     switch (wish.t) {
       case "hit": return;
       case "dress": {
-        const lying = laidNear(now(), isle.walker.footing(here())), body = common().dropped[lying];
+        const lying = laidNear(now(), walker.footing(here())), body = common().dropped[lying];
         if (!body || !isCarcass(body.itemId)) return gone(one);
         // Zanim nóż skończy pracę, numery rzeczy na ziemi mogły się zmienić.
         const same = () => common().dropped.findIndex(({ itemId, x, z }) => itemId === body.itemId && x === body.x && z === body.z);
@@ -584,6 +676,13 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
           if (!found) return one.own.dive && depths.takenAt(spotOf(id)).includes(idInSpot(id)) ? gone(one) : undefined;
           const { action, name, work } = gatherNodes[found.kind], still = () => depths.find(id, placeOf(one)) !== null;
           return begin(one, said("{0}: {1}", action, name), work, null, found, () => (still() ? gather(now(), depths.thing(found)) : { state: now(), events: [{ type: "actionRejected", reason: "alreadyGathered" }] }));
+        }
+        if (cellar) {
+          const thing = cellar.find(id), taken = () => (common().gathered[insideKey(cellar.site)] ?? []).includes(id);
+          if (thing && taken()) return gone(one);
+          if (!thing || !isNode(thing) || !cellar.inReach(thing, here(), REACH_SLACK) || Math.abs(walker.footing(thing) - walker.footing(here())) > 2) return;
+          const { kind, x, z, turn } = thing, { action, name, work, needs } = gatherNodes[kind];
+          return begin(one, said("{0}: {1}", action, name), work, needs === "pickaxe" || needs === "shovel" ? needs : null, thing, () => (taken() || one.own.site !== cellar.site ? { state: now(), events: [{ type: "actionRejected", reason: "alreadyGathered" }] } : gather(now(), { id, kind, at: { x, z, turn } })));
         }
         const item = isle.find(id);
         const present = () => item !== null && !(common().gathered[zoneOf(id)] ?? []).includes(idInZone(id)) && isle.inReach(item, here(), REACH_SLACK);
@@ -617,7 +716,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         // Zbyt blisko morza woda w dołku byłaby słona.
         if (recipe === "waterHole" && at && isle.land.shoreAt(at.x, at.z) < WELL.inland) return void one.send?.({ t: "cramped", salty: true });
         if (at === null) return void one.send?.({ t: "cramped", ...(recipe === "pier" && { pier: true as const }) });
-        return begin(one, said(result.kind === "item" ? "Pracujesz…" : "Budujesz…"), planCraft(now(), recipe, 1, set).work, result.kind === "item" ? null : "hammer", at ?? { x: here().x + way.x, z: here().z + way.z }, () => craft(now(), recipe, place() ?? undefined, 1, set, { ...here(), y: isle.walker.footing(here()) }));
+        return begin(one, said(result.kind === "item" ? "Pracujesz…" : "Budujesz…"), planCraft(now(), recipe, 1, set).work, result.kind === "item" ? null : "hammer", at ?? { x: here().x + way.x, z: here().z + way.z }, () => craft(now(), recipe, place() ?? undefined, 1, set, { ...here(), y: walker.footing(here()) }));
       }
       case "fold": case "place": {
         const thing = common().buildings[wish.index];
@@ -694,7 +793,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       case "unwear": return instant(one, undress(now(), wish.slot));
       case "sling": { const slung = slungOf(now()); return wish.index === -1 ? slung ? instant(one, hold(now(), slung.id, undefined, undefined, true)) : undefined : instant(one, sling(now(), wish.index)); }
       case "drop": {
-        const { x, z } = here(), wet = one.own.swimming === true, y = wet ? depths.restAt(depths.at(one.id, here()), placeOf(one)) : isle.walker.footing(here());
+        const { x, z } = here(), wet = one.own.swimming === true && !cellar, y = wet ? depths.restAt(depths.at(one.id, here()), placeOf(one)) : walker.footing(here());
         return instant(one, drop(now(), wish.item, { x, y, z }, wish.amount, wish.wet, { ...(wish.apart !== undefined && { apart: wish.apart }), ...(wish.index !== undefined && { index: wish.index }) }));
       }
       case "split": return instant(one, splitPile(now(), wish.item, wish.amount, { each: wish.each === true, ...(wish.index !== undefined && { index: wish.index }) }));
@@ -702,8 +801,8 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       case "hone": return begin(one, said("Ostrzysz kamieniem…"), UPKEEP.honeWork, null, here(), () => hone(now(), wish.index));
       case "mend": return begin(one, said("Naprawiasz…"), UPKEEP.mendWork, null, here(), () => mend(now(), wish.index));
       case "setDown": {
-        const { x, z } = here(), at = { x: x + Math.sin(wish.turn) * 0.9, z: z + Math.cos(wish.turn) * 0.9, ...floor() }, spot = isle.walker.stopsShot(at.x, isle.walker.footing(at) + 0.3, at.z) ? here() : at;
-        return instant(one, putDown(now(), { x: spot.x, z: spot.z, y: isle.walker.footing(spot), turn: wish.turn + Math.PI / 2 }));
+        const { x, z } = here(), at = { x: x + Math.sin(wish.turn) * 0.9, z: z + Math.cos(wish.turn) * 0.9, ...floor() }, spot = walker.stopsShot(at.x, walker.footing(at) + 0.3, at.z) ? here() : at;
+        return instant(one, putDown(now(), { x: spot.x, z: spot.z, y: walker.footing(spot), turn: wish.turn + Math.PI / 2 }));
       }
       case "unite": return instant(one, joinPile(now(), wish.item, wish.apart));
       case "scoop": {
@@ -712,9 +811,9 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         return at ? begin(one, said("Nabierasz wodę…"), WORK.drink, null, at, () => scoopBog(now())) : undefined;
       }
       case "cast": return startFishing(one, wish.turn);
-      case "crack": return isle.walker.rockAt(here()) ? instant(one, crackShell(now())) : undefined;
+      case "crack": return walker.rockAt(here()) ? instant(one, crackShell(now())) : undefined;
       case "pick": {
-        const index = laidNear(now(), now().dive?.y ?? isle.walker.footing(here()));
+        const index = laidNear(now(), now().dive?.y ?? walker.footing(here()));
         return index >= 0 ? instant(one, pickUp(now(), index)) : gone(one);
       }
     }
@@ -722,8 +821,8 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
 
   const mateOf = (one: Player): Mate => {
     const { position, hand = null, offhand = null, light = 0, inventory = [] } = one.own, { x, z } = position!, slung = inventory.find(({ back }) => back), clothes = wornIds(one.own), pack = wornPack(view(one));
-    const { low, blow, aim } = one.duel;
-    return { ...(position!.level && { level: position!.level }), ...(one.own.sailing != null && { ship: true as const }), ...(one.own.swimming && { swims: true as const }), ...(one.own.dive && { y: Math.round(one.own.dive.y * 100) / 100, ...(one.own.dive.air && depths.at(one.id, position!).airAt(placeOf(one))?.floor != null && { dry: true as const }) }), ...(low && { low: true as const }), ...(aim !== null && !one.work && !one.arms && { aim: Math.round(aim * 100) / 100 }), ...(blow && { blow }), ...(one.own.ailments?.bleeding && { sore: true as const }), id: one.id, look: one.look, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, hand, offhand, ...(slung && { back: slung.id }), ...(Object.keys(clothes).length && { worn: clothes }), ...(pack && { pack }), ...(one.own.carrying && { load: one.own.carrying }), ...(one.arms && { box: one.arms.kind }), ...(one.peek && { peek: one.peek }), lit: offhand === "torch" && light > 0, ...(one.work?.sleep ? { lies: one.work.sleep.lie } : one.work && { work: { job: one.work.job, ...one.work.at, ...(one.work.roast && { roast: roastLook(one.work.roast.now, one.work.roast.raw), high: one.work.roast.high }), ...(one.work.angling && { fish: { tool: one.work.angling.now.tool, phase: one.work.angling.now.phase } }) } }), ...(!one.send && { away: true as const }) };
+    const { low, blow, aim } = one.duel, ride = one.ride && rideNow(one.ride);
+    return { ...(one.own.site != null && { site: one.own.site }), ...(ride && { ride: { lift: one.ride!.lift, y: Math.round(ride.y * 100) / 100, up: Math.round(ride.up * 1000) / 1000 } }), ...(position!.level && { level: position!.level }), ...(one.own.sailing != null && { ship: true as const }), ...(one.own.swimming && { swims: true as const }), ...(one.own.dive && { y: Math.round(one.own.dive.y * 100) / 100, ...(one.own.dive.air && depths.at(one.id, position!).airAt(placeOf(one))?.floor != null && { dry: true as const }) }), ...(low && { low: true as const }), ...(aim !== null && !one.work && !one.arms && { aim: Math.round(aim * 100) / 100 }), ...(blow && { blow }), ...(one.own.ailments?.bleeding && { sore: true as const }), id: one.id, look: one.look, x: Math.round((ride?.x ?? x) * 100) / 100, z: Math.round((ride?.z ?? z) * 100) / 100, hand, offhand, ...(slung && { back: slung.id }), ...(Object.keys(clothes).length && { worn: clothes }), ...(pack && { pack }), ...(one.own.carrying && { load: one.own.carrying }), ...(one.arms && { box: one.arms.kind }), ...(one.peek && { peek: one.peek }), lit: offhand === "torch" && light > 0, ...(one.work?.sleep ? { lies: one.work.sleep.lie } : one.work && { work: { job: one.work.job, ...one.work.at, ...(one.work.roast && { roast: roastLook(one.work.roast.now, one.work.roast.raw), high: one.work.roast.high }), ...(one.work.angling && { fish: { tool: one.work.angling.now.tool, phase: one.work.angling.now.phase } }) } }), ...(!one.send && { away: true as const }) };
   };
   /** Wysyła każdemu tylko to, co się zmieniło: wspólne wszystkim, a własne tylko właścicielowi. Swoje miejsce telefon zna sam, a gdy się pomyli, dostaje `pull`. */
   const welcome = (one: Player): void => {
@@ -747,6 +846,9 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
     }
   };
   const pass = (seconds: number): void => {
+    // Podziemia, w których ktoś jest, nie odnawiają się o świcie na jego oczach.
+    const occupied = [...new Set(live().flatMap(({ own: { site } }) => (site == null ? [] : [site])))].sort((a, b) => a - b);
+    if (occupied.join() !== (common().occupied ?? []).join()) { const { occupied: _was, ...rest } = shared; shared = occupied.length ? { ...rest, occupied } : rest; }
     for (const one of live()) one.played[0] += seconds;
     shared = { ...shared, castaways: Math.max(1, players.filter(({ played: [today, yesterday] }) => today + yesterday >= ROOM.counts).length) };
     // Noc mija szybciej dopiero wtedy, gdy śpią wszyscy, którzy są na wyspie.
@@ -763,6 +865,10 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       } else if (state.sailing !== null && fleet.steers(one.id)) fleet.pass(state, seconds, nth === 0);
       else accept(one, state.dive ? swim(state, seconds) : state.swimming ? paddle(state, minutes, pace > 0.3) : one.work ? wait(state, minutes, true) : pace > 0.5 ? walk(state, minutes, running) : wait(state, minutes), nth === 0);
       one.walked = 0;
+      // W zalanym tunelu liczy się oddech, a plan podziemi dorysowuje się też wtedy, gdy gracz zapali światło w miejscu.
+      const cellar = cellarOf(one);
+      if (cellar && one.own.tunnel) accept(one, holdBreath(view(one), seconds, cellar.land.isFlooded(one.own.position!)));
+      if (one.own.site != null) chart(one);
     });
     if (shared.day !== before.day) for (const one of players) one.played = [0, one.played[0]];
   };
@@ -781,14 +887,14 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       const old = players.splice(0);
       for (const [id, one] of saved.players.entries()) {
         const same = old.findIndex(({ key }) => key === one.key), was = same >= 0 ? old.splice(same, 1)[0]! : null;
-        players.push({ ...one, id, send: was?.send ?? null, budget: 0, walked: 0, strode: 0, sailed: { x: 1e6, z: 1e6 }, work: null, arms: null, lugged: 0, peek: null, known: new Map(), duel: calm() });
+        players.push({ ...one, id, send: was?.send ?? null, budget: 0, walked: 0, strode: 0, sailed: { x: 1e6, z: 1e6 }, work: null, arms: null, lugged: 0, peek: null, known: new Map(), duel: calm(), ride: null, cell: "" });
       }
       for (const one of old) if (players.length < ROOM.players) players.push({ ...one, id: players.length, work: null, arms: null, peek: null });
       fleet.tidy();
       isle.sync(before, common());
       // Wyspy sprzed wspólnej mapy nie pamiętają drogi, więc rysują się na niej całe odwiedzone tereny.
       if (!common().seen?.length) { const { seen: _none, ...rest } = shared; shared = rest; }
-      for (const one of players) { settle(one.own.position!); chart(one); }
+      for (const one of players) { if (one.own.site == null) settle(one.own.position!); chart(one); }
       stale = true;
       for (const one of players) welcome(one);
     },
@@ -802,7 +908,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         if (players.length >= ROOM.players) return { why: "full" };
         if (players.some((o) => o.look === look)) return { why: "lookTaken" };
         const id = players.length, at = startOf(isle, 0, id);
-        one = { id, key: newKey(), look, own: { ...ownOf(fresh as GameState), inventory: pocket(), look, heirs: 0, position: at }, send: null, budget: 0, walked: 0, strode: 0, sailed: { x: 1e6, z: 1e6 }, played: [0, 0], work: null, arms: null, lugged: 0, peek: null, known: new Map(), duel: calm() };
+        one = { id, key: newKey(), look, own: { ...ownOf(fresh as GameState), inventory: pocket(), look, heirs: 0, position: at }, send: null, budget: 0, walked: 0, strode: 0, sailed: { x: 1e6, z: 1e6 }, played: [0, 0], work: null, arms: null, lugged: 0, peek: null, known: new Map(), duel: calm(), ride: null, cell: "" };
         players.push(one);
         settle(at);
         chart(one);
@@ -824,15 +930,19 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       one.work = null;
       one.peek = null;
       isle.use();
+      getOff(one);
       letGo(one);
     },
-    move(id, x, z, y, level) {
+    move(id, x, z, y, level, site) {
       const one = players[id];
       if (!one?.own.position) return;
       isle.use();
       // W łodzi miejsce gracza zna tylko serwer.
       if (one.own.sailing != null) return;
-      const from: Position = one.own.position, away = Math.hypot(x - from.x, z - from.z);
+      // W windzie telefon tylko patrzy.
+      if (one.ride) return;
+      if ((site ?? null) !== (one.own.site ?? null)) return one.own.dive ? pullBack(one) : crossDoor(one, { x, z }, site ?? null);
+      const from: Position = one.own.position, inside = one.own.site != null, place = floorOf(one), away = Math.hypot(x - from.x, z - from.z);
       if (one.own.dive) {
         // Nurek rusza się w trzech kierunkach, a droga w dół kosztuje tyle samo co w bok.
         const was = placeOf(one), goal = { x, y: y ?? was.y, z }, cost = Math.max(away, Math.abs(goal.y - was.y)), diver = depths.at(id, from), to = !one.work && cost <= one.budget ? depths.reach(diver, was, goal) : was;
@@ -848,14 +958,14 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         if (one.strode > 6) { one.strode = 0; settle(to); chart(one); }
         return;
       }
-      if (y !== undefined && one.own.swimming && !one.work) {
+      if (y !== undefined && one.own.swimming && !one.work && !inside) {
         const spot = { x: from.x, z: from.z };
         if (depths.canDuck(spot)) accept(one, dive(view(one), depths.seabed().spotAt(spot)));
         return void (one.own.dive || one.send?.({ t: "pull", ...spot }));
       }
       if (away < 0.01) return void ((level ?? 0) !== (from.level ?? 0) && pullBack(one));
-      const at = !one.work && away <= one.budget ? towards(isle, from, { x, z }, !one.arms) : from;
-      if (Math.hypot(x - at.x, z - at.z) > STRAY || (one.work && away > 0.3) || (level ?? 0) !== (at.level ?? 0)) one.send?.({ t: "pull", x: at.x, z: at.z, ...(at.level && { level: at.level }) });
+      const at = !one.work && away <= one.budget ? towards(place, from, { x, z }, !one.arms) : from;
+      if (Math.hypot(x - at.x, z - at.z) > STRAY || (one.work && away > 0.3) || (level ?? 0) !== (at.level ?? 0)) one.send?.({ t: "pull", x: at.x, z: at.z, ...(at.level && { level: at.level }), ...(inside && { site: one.own.site! }) });
       const moved = Math.hypot(at.x - from.x, at.z - from.z);
       if (moved === 0) return;
       one.budget -= moved;
@@ -864,7 +974,13 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       one.strode += moved;
       one.peek = null;
       one.own = { ...one.own, position: at };
-      if (isle.isAfloat(at, one.own.swimming === true) !== (one.own.swimming === true)) accept(one, enterWater(view(one), !one.own.swimming));
+      if (place.isAfloat(at, one.own.swimming === true) !== (one.own.swimming === true)) accept(one, enterWater(view(one), !one.own.swimming));
+      if (inside) {
+        chart(one);
+        const trap = place.walker.hazardAt(at);
+        if (trap) accept(one, stepOn(view(one), { id: trap.id, kind: trap.kind }));
+        return;
+      }
       const zone = zoneUnder(at);
       if (zone !== one.own.zone && depthInZone(zone, at) > 3) accept(one, enterZone(view(one), zone));
       if (one.arms && (one.lugged += moved) >= ARMS.every) {
@@ -889,6 +1005,7 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
       for (const one of live()) {
         const pace = one.own.dive ? SWIM_SPEED * (wears(view(one), "fins") ? DIVE.fins : 1) * SLACK : one.own.swimming ? WALK_SPEED * SWIM_PACE * (wears(view(one), "fins") ? DIVE.fins : 1) * ((one.own.stamina ?? 0) > 0 ? 1 : TIRED_SPEED) * SLACK : WALK_SPEED * ((one.own.stamina ?? 0) > 0 ? RUN.pace : TIRED_SPEED) * (one.arms ? armsPace(weightOf({ ...common(), stores: [one.arms] }, { kind: "store", index: 0 }) ?? 0) : 1) * SLACK;
         one.budget = Math.min(one.budget + pace * seconds, pace * BURST);
+        if (one.ride && (one.ride.time += seconds) >= one.ride.seconds) getOff(one);
         if (!one.work) continue;
         const { roast, at } = one.work;
         if (one.work.angling) { stepFishing(one, seconds); continue; }
