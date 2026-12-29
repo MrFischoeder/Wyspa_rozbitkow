@@ -29,6 +29,8 @@ interface Options {
   /** Wiersz pod przyciskami: głośność. */
   extra: HTMLElement;
 }
+/** Druga gra: z menu każdej z nich przechodzi się do tej drugiej (życzenie właściciela). */
+const OTHER_GAME = "https://mrfischoeder.github.io/Wyspa_rozbitkow_mobile/";
 type Screen = "main" | "mode" | "save" | "load";
 
 const hour = (minute: number) => `${Math.floor(minute / 60)}:${String(Math.floor(minute % 60)).padStart(2, "0")}`;
@@ -71,6 +73,7 @@ export function createMenu({ store, current, onContinue, onNew, onLoad, onQuit, 
       fresh,
       link("👥", "Gra we dwoje", "Wspólna wyspa, zapisuje się sama", "razem/"),
       link("📘", "Poradnik", "Receptury, mapa i fabuła", "poradnik/"),
+      link("🌴", "Kasia Edition", "Druga gra: wszystko jednym dotknięciem", OTHER_GAME),
       ...(opening ? [button("film", "🌋", "Intro", "Obejrzyj jeszcze raz", () => film.replay())] : []),
       button("language", "🌐", otherLanguage(), "", switchLanguage),
       ...(opening ? [] : [button("quit", "🚪", "Wyjdź do menu startowego", "Gra zapisze się sama", onQuit)]),

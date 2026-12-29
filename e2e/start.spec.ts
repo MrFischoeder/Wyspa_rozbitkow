@@ -2175,6 +2175,7 @@ test("intro: za pierwszym razem film z podpisami, potem menu", async ({ page }, 
   expect((await page.locator("#film-skip").boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.locator("#film-skip").click();
   await expect(start).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Kasia Edition" })).toHaveAttribute("href", "https://mrfischoeder.github.io/Wyspa_rozbitkow_mobile/");
   await page.screenshot({ path: `test-results/intro-menu-${info.project.name}.png` });
   // Drugi raz film jest już tylko tłem.
   await page.reload();
