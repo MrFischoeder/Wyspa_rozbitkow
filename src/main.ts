@@ -1,3 +1,4 @@
+import { showPaused } from "./ui/paused";
 import { makeOf } from "./game/data/upkeep";
 import { tapLabel } from "./game/tapping";
 import { burnsFor, fuelIn, type Log } from "./game/hearth";
@@ -219,6 +220,7 @@ const isTree = (kind: string) => treeKinds.has(kind);
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 element("version").textContent = __APP_VERSION__;
+if (!/[?&](seed|heks|miejsce|morze|nurkuj|stwor|osada|baza|pomost|warsztat|debug)/.test(location.search)) showPaused();
 
 // Budowanie mapy zajmuje chwilę, więc najpierw pozwalamy narysować napis „Wczytuję wyspę…”.
 requestAnimationFrame(() => setTimeout(() => {

@@ -1,3 +1,4 @@
+import { showPaused } from "../ui/paused";
 import { tells } from "../game/mode";
 import { coast, fishingTool, type Angling } from "../game/fishing";
 import { castSpot } from "../world/angling";
@@ -123,6 +124,7 @@ import { ISLES, ROOM, tidyCode, type BoxRef, type IsleNews, type Lie, type Mate,
 carve(document.documentElement);
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const params = new URLSearchParams(location.search), address = serverAddress(params);
+if (!params.has("debug")) showPaused();
 /** Z tak bliska da się otworzyć pojemnik, licząc od jego brzegu. */
 const OPENING = 1.8;
 const refusals: Record<Refusal, string> = {
