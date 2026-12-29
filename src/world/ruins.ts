@@ -2,6 +2,7 @@ import type { NodeKind } from "../game/data/nodes";
 import type { SiteKind } from "../game/data/sites";
 import { createRng } from "../game/rng";
 import { holds, type Beached } from "./beached";
+import type { Position } from "../game/state";
 import type { Point } from "./hex";
 
 // Wielkie ruiny na heksach: bryły, po których się chodzi, i ściany, które zatrzymują. Czysta matematyka, bez Three.js.
@@ -35,12 +36,18 @@ export interface Slab extends Point {
   over?: boolean;
   /** Tylko zatrzymuje. Wygląd dodaje model, bo to nie jest zwykła bryła. */
   bare?: boolean;
+  /** Numer pokładu, z którego ta bryła się liczy. Kto jest niżej, przechodzi pod nią. */
+  floor?: number;
+  /** Zamknięte drzwi: gracza przepuszczają, a zwierzęta zatrzymują. */
+  door?: boolean;
 }
 
 /** Jak daleko od środka układu są drzwi. Tyle samo co przy wejściach do jaskiń. */
 export const DOOR = 4.4;
 /** Na taki próg postać wchodzi i z takiego schodzi bez zatrzymania. */
 const STEP = 0.55;
+/** Tyle miejsca nad stopami potrzebuje głowa. */
+const HEAD = 1.8;
 
 interface Shape {
   slabs: Slab[];
@@ -228,7 +235,7 @@ function village(): Shape {
 
 /** Statek na brzegu nie ma drzwi do podziemi. */
 const beached = (kind: Beached): Shape => ({ slabs: holds[kind].slabs, bounds: holds[kind].bounds, door: Infinity, loot: [], props: [] });
-const shapes: Record<Structure, Shape> = { station: station(), village: village(), temple: temple(), fort: fort(), bunker: bunker(), cave: mound(), ship: beached("ship"), freighter: beached("freighter") };
+const shapes: Record<Structure, Shape> = { station: station(), village: village(), temple: temple(), fort: fort(), bunker: bunker(), cave: mound(), ship: beached("ship"), freighter: beached("freighter"), plane: beached("plane") };
 export const ruinShape = (kind: Structure): Shape => shapes[kind];
 
 /** Przedsionek: tyle metrów za drzwiami da się wejść, zanim zacznie się wnętrze z własnym układem. */
@@ -255,17 +262,21 @@ export interface Ruin extends Point {
   /** Obrys razem z zapasem. Poza nim ruina na nic nie wpływa. */
   within(p: Point, pad: number): boolean;
   /** Na czym stoi postać. Null, gdy pod nogami jest zwykły grunt. */
-  topAt(p: Point): number | null;
+  topAt(p: Position): number | null;
+  /** Na którym pokładzie stanie ktoś, kto idzie tu na podanej wysokości. */
+  levelAt(p: Point, footing: number): number;
+  /** Punkt mapy w układzie ruiny. */
+  inside(p: Point): Point;
   /** Odległość od najbliższej bryły. Zero, gdy punkt jest nad nią. */
   distance(p: Point): number;
   /** Wypycha ze ścian kogoś, kto stoi na podanej wysokości. */
-  push(p: Point, body: number, footing: number): Point;
+  push(p: Point, body: number, footing: number, stranger?: boolean): Point;
   /** Czy w tym punkcie jest mur. Do kamery i cienia. */
   solid(x: number, y: number, z: number): boolean;
   /** To samo, ale co do centymetra: bez zapasu na kamerę. */
   wall(x: number, y: number, z: number): boolean;
   /** Czy nad punktem na ziemi wisi dach. Chroni przed kamieniami z wulkanu. */
-  covers(p: Point): boolean;
+  covers(p: Position): boolean;
   toWorld(x: number, z: number): Point;
   /** Koła, które razem zakrywają bryły. Na nich nie stanie dom ani obóz, ale na dziedzińcu już tak. */
   guards: readonly (Point & { radius: number })[];
@@ -278,7 +289,7 @@ export function ruinOrigin(kind: Structure, middle: Point, turn: number): Point 
 }
 
 export function createRuin(kind: Structure, site: number, { x: cx, z: cz }: Point, turn: number, y: number): Ruin {
-  const { bounds } = shapes[kind], sin = Math.sin(turn), cos = Math.cos(turn), firm = hollow(shapes[kind]), slabs = [...firm, ...shapes[kind].slabs.filter((o) => o.over)];
+  const { bounds } = shapes[kind], sin = Math.sin(turn), cos = Math.cos(turn), all = hollow(shapes[kind]), firm = all.filter((o) => !o.door), slabs = [...firm, ...shapes[kind].slabs.filter((o) => o.over)];
   const inside = ({ x, z }: Point): Point => ({ x: (x - cx) * cos - (z - cz) * sin, z: (x - cx) * sin + (z - cz) * cos });
   const toWorld = (x: number, z: number): Point => ({ x: cx + x * cos + z * sin, z: cz - x * sin + z * cos });
   const gap = (o: Slab, p: Point) => Math.hypot(Math.max(0, Math.abs(p.x - o.x) - o.w / 2), Math.max(0, Math.abs(p.z - o.z) - o.d / 2));
@@ -289,19 +300,27 @@ export function createRuin(kind: Structure, site: number, { x: cx, z: cz }: Poin
   });
   return {
     guards,
-    kind, site, x: cx, z: cz, y, turn, within, toWorld,
+    kind, site, x: cx, z: cz, y, turn, within, toWorld, inside,
     topAt(p) {
       const q = inside(p);
       let best = -Infinity;
-      for (const o of firm) if (Math.abs(q.x - o.x) <= o.w / 2 && Math.abs(q.z - o.z) <= o.d / 2) best = Math.max(best, slabTop(o, q.x, q.z));
+      for (const o of firm) if ((o.floor ?? 0) <= (p.level ?? 0) && Math.abs(q.x - o.x) <= o.w / 2 && Math.abs(q.z - o.z) <= o.d / 2) best = Math.max(best, slabTop(o, q.x, q.z));
       return best > 0 ? y + best : null;
     },
+    levelAt(p, footing) {
+      const q = inside(p);
+      let best = -Infinity, level = 0;
+      for (const o of firm) if (Math.abs(q.x - o.x) <= o.w / 2 && Math.abs(q.z - o.z) <= o.d / 2) { const top = slabTop(o, q.x, q.z); if (top > best && y + top <= footing + STEP) { best = top; level = o.floor ?? 0; } }
+      return level;
+    },
     distance(p) { const q = inside(p); return firm.reduce((best, o) => Math.min(best, gap(o, q)), Infinity); },
-    push(p, body, footing) {
+    push(p, body, footing, stranger = false) {
       let q = inside(p);
       for (let round = 0; round < 3; round++) {
         let moved = false;
-        for (const o of firm) {
+        for (const o of stranger ? all : firm) {
+          // Pod tym, co wisi nad głową, się przechodzi.
+          if (o.base > 0 && y + o.base >= footing + HEAD) continue;
           // Najbliższy punkt bryły. Liczy się wysokość właśnie tam, bo pochylnia u dołu nie jest ścianą.
           const near = { x: Math.min(o.x + o.w / 2, Math.max(o.x - o.w / 2, q.x)), z: Math.min(o.z + o.d / 2, Math.max(o.z - o.d / 2, q.z)) };
           if (y + slabTop(o, near.x, near.z) <= footing + STEP) continue;
@@ -319,7 +338,7 @@ export function createRuin(kind: Structure, site: number, { x: cx, z: cz }: Poin
       }
       return toWorld(q.x, q.z);
     },
-    covers(p) { const q = inside(p); return slabs.some((o) => o.over && gap(o, q) === 0); },
+    covers(p) { const q = inside(p); return slabs.some((o) => (o.over || (o.floor ?? 0) > (p.level ?? 0)) && o.base > 1.5 && gap(o, q) === 0); },
     wall(x, height, z) { const q = inside({ x, z }), up = height - y; return slabs.some((o) => gap(o, q) <= 0 && up > o.base && up < slabTop(o, q.x, q.z)); },
     solid(x, height, z) {
       if (!within({ x, z }, 1)) return false;
@@ -364,7 +383,7 @@ export function stranded(ruin: Ruin, p: Point): boolean {
 }
 
 /** Porozrzucane kamienie wokół murów, tylko do oglądania. */
-export function debrisOf(kind: RuinKind | Outpost | Beached): { x: number; z: number; size: number; turn: number }[] {
+export function debrisOf(kind: RuinKind | Outpost): { x: number; z: number; size: number; turn: number }[] {
   const { slabs, bounds } = shapes[kind], rng = createRng(kind.length * 97 + 3), found: { x: number; z: number; size: number; turn: number }[] = [];
   for (let attempt = 0; attempt < 400 && found.length < 34; attempt++) {
     const x = bounds.x + (rng() - 0.5) * bounds.w, z = bounds.z + (rng() - 0.5) * bounds.d, size = 0.25 + rng() * 0.35;

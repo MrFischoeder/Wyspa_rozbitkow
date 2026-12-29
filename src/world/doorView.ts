@@ -1,5 +1,6 @@
 import { BoxGeometry, type BufferGeometry, Color, InstancedMesh, Matrix4, MeshLambertMaterial, type Object3D, Group } from "three";
 import { merge, part } from "../models/mesh";
+import { createHatchDoor } from "../models/wrecks";
 import type { Position } from "../game/state";
 import type { Leaf } from "./home";
 import { DOORWAY } from "./home";
@@ -15,6 +16,7 @@ const models: Record<Leaf["kind"], () => BufferGeometry> = {
     ...[0, 1, 2].map((i) => part(new BoxGeometry(wide / 3 - 0.02, 2.05, 0.07), i === 1 ? grey : white, { at: [(wide / 3) * (i + 0.5), 1.05, 0] })),
     ...[0.4, 1.7].map((y) => part(new BoxGeometry(wide - 0.06, 0.12, 0.13), grey, { at: [wide / 2, y, 0] })), part(new BoxGeometry(0.06, 0.16, 0.2), iron, { at: [wide - 0.14, 1.02, 0] }),
   ]); },
+  hatch: createHatchDoor,
   gate: () => merge([
     ...[0, 1, 2, 3].map((i) => part(new BoxGeometry(0.21, 1.42 + (i % 2) * 0.08, 0.09), i % 2 ? grey : white, { at: [0.13 + i * 0.235, 0.78, 0] })),
     ...[0.35, 1.2].map((y) => part(new BoxGeometry(0.92, 0.1, 0.16), grey, { at: [0.48, y, 0] })),
@@ -39,7 +41,7 @@ export function createDoorView(): DoorView {
     set(leaves) {
       const before = new Map(rows.flatMap((row) => row.leaves.map((one) => [`${one.leaf.x.toFixed(2)},${one.leaf.z.toFixed(2)}`, one] as const)));
       for (const { mesh } of rows) { object.remove(mesh); mesh.dispose(); }
-      rows = (["house", "gate"] as const).flatMap((kind) => {
+      rows = (["house", "gate", "hatch"] as const).flatMap((kind) => {
         const own = leaves.filter((one) => one.kind === kind);
         if (!own.length) return [];
         const mesh = new InstancedMesh((shape[kind] ??= models[kind]()), material, own.length);

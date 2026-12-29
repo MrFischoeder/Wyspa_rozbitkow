@@ -1075,6 +1075,8 @@ function play(first: ToPhone & { t: "room" }): void {
     errand = null;
     const offer = (verb: string, detail: string, wish: Wish) => { errand = () => ask(wish); hud.setAction({ verb, detail }); };
     if (cellar) return lookInside(cellar, here, laid, offer);
+    const rungs = isle.walker.rungsBy(player);
+    if (rungs) { view.setTarget(null); view.setGlow(null); return offer(rungs.up ? "Wejdź" : "Zejdź", "Drabina", { t: "climb" }); }
     const towers = towersOf(state.buildings), up = towerBeside(towers, player), on = towerUnder(towers, player);
     if (on || up) { view.setTarget(null); view.setGlow(null); return offer(on ? "Zejdź" : "Wejdź", on ? "Na ziemię" : "Na wieżę", { t: "climb" }); }
     if (laid >= 0 && isCarcass(state.dropped[laid]!.itemId) && !state.carrying && hasTool(state, "knife")) return offer("Oprawiaj", `${items[state.dropped[laid]!.itemId].name} · ${duration(HIDES.dress)}`, { t: "dress" });

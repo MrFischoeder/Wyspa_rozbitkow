@@ -84,7 +84,7 @@ const voices: Partial<Record<CreatureId, Cue>> = {
 export const voiceOf = (kind: CreatureId): Cue | null => voices[kind] ?? null;
 
 /** Skrzydło drzwi albo bramy: otwiera się lekko, a zamyka mocnym stukiem. */
-export const doorCue = (kind: "house" | "gate", opens: boolean): Cue => ({ id: "door", gain: opens ? 0.35 : 0.7, rate: (kind === "gate" ? 0.8 : 1) * (opens ? 1.15 : 1) });
+export const doorCue = (kind: "house" | "gate" | "hatch", opens: boolean): Cue => ({ id: "door", gain: opens ? 0.35 : 0.7, rate: (kind === "gate" ? 0.8 : kind === "hatch" ? 0.7 : 1) * (opens ? 1.15 : 1) });
 
 /** Co słychać przy zdarzeniu. `armed`: gracz ma broń w ręce, `shielded`: tarczę. */
 export function cueOf(event: GameEvent, { armed, shielded }: { armed: boolean; shielded: boolean }): Cue | null {

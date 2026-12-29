@@ -49,5 +49,17 @@
   "hutBody": {"file": "s_chata", "triangles": 700, "size": ["x", 7], "base": "bottom", "tint": [1.25, 1.25, 1.25]},
   "chiefHutBody": {"file": "s_chatawodza", "triangles": 1000, "size": ["z", 9], "base": "bottom", "tint": [1.25, 1.25, 1.25]},
   "campFlame": {"file": "s_ognisko", "triangles": 170, "size": ["y", 1], "base": "bottom"},
-  "torchFlame": {"file": "s_pochodnia", "triangles": 120, "size": ["y", 1], "base": "bottom"}
+  "torchFlame": {"file": "s_pochodnia", "triangles": 120, "size": ["y", 1], "base": "bottom"},
+  "wreckPlane": {"file": "samolot2", "triangles": 1900, "size": ["z", 1], "base": "center"},
+  "wreckTail": {"file": "ogon", "triangles": 650, "size": ["z", 1], "base": "center"},
+  "wreckWing": {"file": "skrzydlo2", "triangles": 700, "size": ["x", 1], "base": "center"},
+  "wreckCutter": {"file": "kuter", "triangles": 2300, "size": ["z", 1], "base": "center"},
+  "wreckBow": {"file": "dziob2", "triangles": 2300, "size": ["x", 1], "base": "center"},
+  "wreckStern": {"file": "rufa", "triangles": 2500, "size": ["z", 1], "base": "center"},
+  "hatchDoor": {"file": "grodz", "triangles": 260, "size": ["y", 1], "base": "center"},
+  "planeSeats": {"file": "fotele", "triangles": 260, "size": ["x", 1], "base": "center"},
+  "planeYokes": {"file": "pulpit", "triangles": 420, "size": ["x", 1], "base": "center"},
+  "shipHelm": {"file": "ster", "triangles": 460, "size": ["y", 1], "base": "center"},
+  "shipEngine": {"file": "maszyna", "triangles": 700, "size": ["x", 1], "base": "center"},
+  "shipBunk": {"file": "prycza", "triangles": 320, "size": ["x", 1], "base": "center"}
 }

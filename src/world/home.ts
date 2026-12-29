@@ -18,7 +18,7 @@ type Spot = Omit<Place, "zone">;
 type Segment = readonly [Point, Point];
 
 /** Skrzydło drzwi albo bramy: gdzie ma zawias, w którą stronę biegnie, gdy jest zamknięte, i gdzie jest środek przejścia. */
-export interface Leaf extends Point { kind: "house" | "gate"; y: number; turn: number; level: number; middle: Point; color: number }
+export interface Leaf extends Point { kind: "house" | "gate" | "hatch"; y: number; turn: number; level: number; middle: Point; color: number }
 
 export interface Home {
   house: House;

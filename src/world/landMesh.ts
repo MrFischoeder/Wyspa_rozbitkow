@@ -40,7 +40,7 @@ const THIN = 3, FULLER = 1.32;
 /** Od tylu metrów drzew na płycie ubywa, a na końcu zostaje ich podana część. Drobnych skał nie widać dalej niż `rocks`. */
 const FADE = { from: 60, to: 560, least: 0.12, rocks: 300 };
 /** Drzewa z płyt dalszych niż tyle metrów są w jednej siatce na gatunek, bo każda siatka to osobny draw call. Ile ich ubywa, zmienia się skokami, żeby nie układać ich od nowa w każdej klatce. */
-const POOLED = 250, STEPS = 12;
+const POOLED = 220, STEPS = 12;
 /** Dno głębiej niż tyle metrów i tak zasłania woda. */
 const HIDDEN = -2.6;
 
@@ -80,6 +80,8 @@ export interface LandView extends ItemMeshes {
   tap(ids: ReadonlySet<number>): void;
   /** Chowa trawę i drobiazgi tam, gdzie stoi obóz albo dom. */
   cover(spots: readonly { x: number; z: number; reach: number; hides(item: FieldItem): boolean }[]): void;
+  /** Nie rysuje rzeczy, które zasłaniałyby gracza we wnętrzu wraku. */
+  veil(hides: ((item: FieldItem) => boolean) | null): void;
   /** Dobudowuje mapę wokół gracza: po kawałku na klatkę albo od razu całą. Zwraca true, gdy coś się zmieniło. */
   stream(player: Point, all: boolean): boolean;
 }
@@ -91,6 +93,7 @@ export function createLandView(land: Land): LandView {
   const paint = createGroundPaint(land), rng = createRng(land.seed + 5);
   const chunks = new Map<number, Chunk>(), tiles = new Map<number, Tile>(), byId = new Map<number, FieldItem>();
   const removed = new Set<number>();
+  let veiled: ((item: FieldItem) => boolean) | null = null;
   let tapped: ReadonlySet<number> = new Set();
   let covered = new Set<number>(), spots: Parameters<LandView["cover"]>[0] = [];
   const keyOf = (cx: number, cz: number) => (cx + 500) * 1000 + cz + 500;
@@ -520,7 +523,7 @@ export function createLandView(land: Land): LandView {
           const cut = removed.has(item.id), distance = Math.hypot(item.x - player.x, item.z - player.z);
           if (cut && item.kind === "clayPit") { if (distance < batch.range) push(dug, chunk, i); return; }
           if (cut) { if (isTree(item) && distance < 120) push(stumps, chunk, i); return; }
-          if (distance > batch.range) return;
+          if (distance > batch.range || (distance < 40 && veiled?.(item))) return;
           const dx = item.x - camera.x, dz = item.z - camera.z, depth = Math.hypot(dx, dz);
           // Korona wystaje daleko poza pień, więc blisko kamery bierzemy szerszy kadr.
           const seen = depth < 14 || (dx * fx + dz * fz) / depth > limit;
@@ -542,6 +545,7 @@ export function createLandView(land: Land): LandView {
     },
     tap(ids) { tapped = ids; },
     cover(next) { spots = next; recover(); },
+    veil(hides) { veiled = hides; },
     remove(id) { removed.add(id); const item = byId.get(id); if (item) { const chunk = chunks.get(keyOf(Math.floor(item.x / CHUNK), Math.floor(item.z / CHUNK))); if (chunk && !chunk.close) markTile(chunk); } },
     restore(ids) { for (const id of ids) removed.delete(id); },
     erase(ids) {

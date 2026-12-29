@@ -1,6 +1,5 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry } from "three";
 import { createRng } from "../game/rng";
-import type { Beached } from "../world/beached";
 import { palette as c } from "../world/palette";
 import { debrisOf, DOOR, ruinShape, slabTop, type Outpost, type RuinKind, type Slab, type Stuff } from "../world/ruins";
 import { merge, part } from "./mesh";
@@ -10,9 +9,7 @@ import { isVillageProp, villageProp } from "./village";
 /** Kolory: ściana, jej ciemniejsza odmiana i góra bryły. */
 type Tones = readonly [wall: number, alt: number, top: number];
 const drift: Tones = [c.ash, c.ashDark, c.ashSand], plate: Tones = [c.rust, c.wreckSteel, c.ash];
-const beachedTones: Record<Stuff, Tones> = { stone: [c.wreckSteel, c.wreckSteelDark, c.rust], stoneDark: [c.iron, c.wreckSteelDark, c.iron], steps: [c.wreckSteel, c.rust, c.plank], rubble: [c.rust, c.wreckSteelDark, c.rust], metal: [c.sail, c.wreckSteel, c.rust], ash: [c.sand, c.wetSand, c.sand] };
-const tones: Record<RuinKind | Outpost | Beached, Record<Stuff, Tones>> = {
-  ship: beachedTones, freighter: beachedTones,
+const tones: Record<RuinKind | Outpost, Record<Stuff, Tones>> = {
   station: { stone: [c.concrete, c.concreteDark, c.ashSand], stoneDark: [c.concreteDark, c.concrete, c.ashSand], steps: [c.concrete, c.concreteDark, c.concrete], rubble: [c.concreteDark, c.ash, c.ashSand], metal: plate, ash: drift },
   village: { stone: [c.sail, c.fort, c.moss], stoneDark: [c.fortDark, c.fort, c.fort], steps: [c.fortDark, c.fort, c.fortDark], rubble: [c.fort, c.fortDark, c.moss], metal: plate, ash: drift },
   temple: { stone: [c.temple, c.templeDark, c.moss], stoneDark: [c.templeDark, c.temple, c.moss], steps: [c.temple, c.templeDark, c.temple], rubble: [c.templeDark, c.moss, c.moss], metal: plate, ash: drift },
@@ -25,7 +22,7 @@ const PANEL = 5, COURSE = 3.4;
 const box = (w: number, h: number, d: number, color: number, at: [number, number, number], turn = 0) => part(new BoxGeometry(w, h, d), color, { at, rotate: [0, turn, 0] });
 
 /** Cała ruina jako jedna siatka. Bryły są te same, po których chodzi postać. */
-export function createRuinModel(kind: RuinKind | Outpost | Beached): BufferGeometry {
+export function createRuinModel(kind: RuinKind | Outpost): BufferGeometry {
   const { slabs, props, door } = ruinShape(kind), look = tones[kind], rng = createRng(kind.length * 31 + 7);
   const positions: number[] = [], colors: number[] = [], color = new Color(), other = new Color();
   type Vertex = [number, number, number];

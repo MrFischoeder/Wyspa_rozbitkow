@@ -1,3 +1,4 @@
+import type { Position } from "../src/game/state";
 import { holds, isBeached } from "../src/world/beached";
 import { isAttached } from "../src/world/crates";
 import { STRAND } from "../src/world/fieldItems";
@@ -19,6 +20,9 @@ it("każdy wrak ma dość miejsc na swoje łupy", () => {
   expect(hulkName(3, "plane")).toBe("Rozbity samolot");
 });
 
+/** Miejsce, w którym burta nie ma przejścia. */
+const aside = (kind: string) => (kind === "plane" ? -3 : isBeached(kind) ? 6 : 0);
+
 describe.each([1, 7, 42].flatMap((seed) => [...new Set(standing.map(({ zone }) => zone))].map((zone) => [seed, zone] as const)))("wraki: seed %i, heks %i", (seed, zone) => {
   const { land, itemsOf, walkerOn } = worldOf(seed), items = itemsOf(zone), walker = walkerOn(zone), found = items.filter(({ kind }) => isHulk(kind));
   it("leżą wszystkie, na suchym i wolnym miejscu, z dala od reszty", () => {
@@ -35,10 +39,10 @@ describe.each([1, 7, 42].flatMap((seed) => [...new Set(standing.map(({ zone }) =
       expect(mine.map(({ kind }) => kind)).toEqual(loot);
       for (const o of mine) {
         const spots = Array.from({ length: 12 }, (_, i) => ({ x: o.x + Math.cos(i * 0.524) * (o.radius + 0.9), z: o.z + Math.sin(i * 0.524) * (o.radius + 0.9) }));
-        expect(spots.some((p) => walker.nearest(p)?.id === o.id && walker.arrival(p).x === p.x), o.kind).toBe(true);
+        expect(spots.some((p) => [p, { ...p, level: 1 as const }].some((q) => walker.nearest(q)?.id === o.id && walker.arrival(q).x === q.x)), o.kind).toBe(true);
       }
       // Kadłub zatrzymuje od strony morza, a do statku wchodzi się tylko przez dziurę albo przełom.
-      const { x, z } = fromHulk(wreck, { x: isBeached(wreck.kind) ? 6 : 0, z: 6 }), to = fromHulk(wreck, { x: isBeached(wreck.kind) ? 6 : 0, z: 0 });
+      const { x, z } = fromHulk(wreck, { x: aside(wreck.kind), z: -6 }), to = fromHulk(wreck, { x: aside(wreck.kind), z: 0 });
       let p = { x, z };
       for (let i = 0; i < 100; i++) p = walker.step(p, { x: to.x - x, z: to.z - z }, 0.05);
       expect(Math.hypot(p.x - to.x, p.z - to.z)).toBeGreaterThan(1.3);
@@ -46,12 +50,12 @@ describe.each([1, 7, 42].flatMap((seed) => [...new Set(standing.map(({ zone }) =
   });
   it("do statku da się wejść pieszo i dojść do każdej rzeczy w środku", () => {
     for (const wreck of found) if (isBeached(wreck.kind)) {
-      const { berths } = holds[wreck.kind], door = fromHulk(wreck, wreck.kind === "ship" ? { x: -1.5, z: 6.5 } : { x: 0.3, z: 6 }), key = (p: { x: number; z: number }) => `${Math.round(p.x * 2.5)},${Math.round(p.z * 2.5)}`;
+      const { berths } = holds[wreck.kind], door = fromHulk(wreck, { ship: { x: -1.5, z: 6.5 }, freighter: { x: 0.3, z: 6 }, plane: { x: 8, z: -1.5 } }[wreck.kind]), key = (p: Position) => `${Math.round(p.x * 2.5)},${Math.round(p.z * 2.5)},${p.level ?? 0}`;
       const from = walker.arrival(door), seen = new Set([key(from)]), all = [from], reached = new Set<number>();
       const inside = items.filter((o) => isNode(o) && !isAttached(o.kind) && o.y > wreck.y + 0.9 && berths.some((berth) => { const p = fromHulk(wreck, berth); return Math.hypot(p.x - o.x, p.z - o.z) < 0.01; }));
       expect(inside.length).toBeGreaterThanOrEqual(5);
       const wires = items.filter((o) => o.kind === "hangingWire" && Math.hypot(o.x - wreck.x, o.z - wreck.z) < 10);
-      expect(wires).toHaveLength(2);
+      expect(wires).toHaveLength(wreck.kind === "plane" ? 1 : 2);
       for (const p of all) {
         const near = walker.nearest(p);
         if (near) reached.add(near.id);

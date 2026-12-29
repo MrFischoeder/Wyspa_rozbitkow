@@ -1540,6 +1540,9 @@ function start(): void {
   };
   /** Drabina wieży: na podest i z powrotem. */
   const towerJob = (): { verb: string; detail: string; run: () => void } | null => {
+    const rungs = world.walker.rungsBy(player), box = rungs && facedStore();
+    // Skrzynia, na którą patrzy gracz, wygrywa z drabiną obok.
+    if (rungs && !(box && box.look < gaze(player, inFront(), rungs.at))) return { verb: rungs.up ? "Wejdź" : "Zejdź", detail: "Drabina", run: () => { player = rungs.to; state = { ...state, position: player }; sound.play({ id: "stepWood", gain: 0.6 }); refresh(); } };
     const towers = towersOf(state.buildings), up = towerBeside(towers, player), on = towerUnder(towers, player);
     const move = (to: Position) => { player = to; state = { ...state, position: player }; refresh(); };
     if (on) return { verb: "Zejdź", detail: "Na ziemię", run: () => move(mainland.walker.arrival(ladderFoot(on))) };
@@ -2968,6 +2971,9 @@ function start(): void {
       const box = near && state.stores[near.index]!, closer = box && !isBoxNode(target.kind) && gatherNodes[target.kind as NodeKind]?.action === "Otwórz" && distanceTo(box) - stores[box.kind].size <= distanceTo(target) - target.radius;
       if (near && (closer || near.look - (isBoxNode(target.kind) ? 0 : lead) <= gaze(player, way, target))) target = null;
     }
+    // Drabina wraku wygrywa ze skrzynią obok, gdy gracz patrzy na nią.
+    const rungs = target && !brawl ? world.walker.rungsBy(player) : null;
+    if (rungs && gaze(player, way, rungs.at) <= gaze(player, way, target!)) target = null;
     foe = herd?.foe(player, lungeOf(state.hand), state.carrying ? 0 : target ? distanceTo(target) : Infinity) ?? null;
     const rock = state.hand === "shell" && laid < 0 && !foe && !brawl ? world.walker.rockAt(player) : null;
     if (rock) target = null;

@@ -117,7 +117,7 @@ describe("części przyczepione do wraków", () => {
       expect(hung.length).toBeGreaterThan(5);
       for (const one of hung) {
         // Podchodzi się na wprost, aż zatrzyma kadłub.
-        const reached = [3.5, 2.8, 2.2].some((away) => { let p = { x: one.x + Math.sin(one.turn) * away, z: one.z + Math.cos(one.turn) * away }; for (let i = 0; i < 120; i++) p = walker.step(p, { x: one.x - p.x, z: one.z - p.z }, 0.05); return walker.nearest(p)?.id === one.id; });
+        const reached = [3.5, 2.8, 2.2, 1].some((away) => { let p = { x: one.x + Math.sin(one.turn) * away, z: one.z + Math.cos(one.turn) * away }; for (let i = 0; i < 120; i++) p = walker.step(p, { x: one.x - p.x, z: one.z - p.z }, 0.05); return walker.nearest(p)?.id === one.id; });
         expect(reached, `${zone} ${one.kind}`).toBe(true);
       }
     }

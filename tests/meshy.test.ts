@@ -21,8 +21,10 @@ it.each(ids)("%s: model z Meshy jest mały, pokolorowany i bez błędnych liczb"
   const geometry = meshy(id), position = geometry.getAttribute("position"), color = geometry.getAttribute("color");
   // Chaty i wrak widać z bliska po jednej sztuce, więc mogą być dokładniejsze.
   const large = ["hutBody", "chiefHutBody", "shipwreckBody"].includes(id);
-  expect(trianglesOf(id)).toBeLessThanOrEqual(large ? 1400 : id.endsWith("Body") ? 800 : 400);
-  expect(meshyData[id].length).toBeLessThan(large ? 25_000 : id.endsWith("Body") ? 14_000 : 8000);
+  // Do wraków na lądzie wchodzi się pieszo, a w okolicy stoi najwyżej jeden. Ich wyposażenie widać tylko w środku.
+  const wreck = id.startsWith("wreck"), fitting = ["planeSeats", "planeYokes", "shipHelm", "shipEngine", "shipBunk", "hatchDoor"].includes(id);
+  expect(trianglesOf(id)).toBeLessThanOrEqual(wreck ? 2500 : fitting ? 700 : large ? 1400 : id.endsWith("Body") ? 800 : 400);
+  expect(meshyData[id].length).toBeLessThan(wreck ? 45_000 : fitting ? 13_000 : large ? 25_000 : id.endsWith("Body") ? 14_000 : 8000);
   expect(position.count).toBe(trianglesOf(id) * 3);
   expect(color.count).toBe(position.count);
   for (const attribute of [position, color, geometry.getAttribute("normal")]) expect([...attribute.array].every(Number.isFinite)).toBe(true);

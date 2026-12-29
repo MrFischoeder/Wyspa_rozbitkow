@@ -750,6 +750,8 @@ export function createRoom(code: string, seed: number, newKey: () => string, wid
         return begin(one, said("Naprawiasz"), MEND, "hammer", thing, () => mendFence(now(), same()));
       }
       case "climb": {
+        const rungs = isle.walker.rungsBy(here());
+        if (rungs) { one.own = { ...one.own, position: rungs.to }; return pullBack(one); }
         const ladder = common().houses.flatMap((house) => ladderAt(house, here()) ?? [])[0];
         const towers = towersOf(common().buildings), up = towerBeside(towers, here()), on = towerUnder(towers, here());
         // Z wieży schodzi się tylko drabiną, więc ona liczy się pierwsza.

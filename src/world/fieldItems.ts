@@ -190,6 +190,8 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
   // Dawne kontenery z całym dobytkiem na końcu znikają: teraz przynosi je sztorm. Zostają po nich tylko segmenty masztu.
   const cleared = new Set<FieldItem>(), clearAfter = (kind: HulkKind, before: number) => { if (kind === "container") for (const o of items.slice(before)) cleared.add(o); };
   /** Kładzie wrak na heksie. `late` mówi, że wszystko inne już tam stoi, więc nic nie może znaleźć się w kadłubie. */
+  // Obrys dawnych statków. Zmiana przesunęłaby wraki w zapisanych grach.
+  const SHOAL = { ship: { x: -1, w: 21.5 }, freighter: { x: -1, w: 32 } };
   const strand = ({ kind, loot }: Hulk, lots: () => number, late: boolean) => {
     const before = items.length;
     const { hull, spots, trail = [] } = hulkShapes[kind], inland = kind === "plane" || !isCoastal(zone), stranded = isStranded(kind);
@@ -206,7 +208,7 @@ export function scatterField(land: Land, zone: number): FieldItem[] {
       if (!trail.every((o) => level(at(o), 1.6) && free(at(o), o.radius))) continue;
       // Wydma nie może wystawać przez podłogę ładowni.
       if (late && isBeached(kind)) {
-        const { bounds } = holds[kind], floor = Math.min(y, 0.3) + 0.45;
+        const bounds = SHOAL[kind as keyof typeof SHOAL], floor = Math.min(y, 0.3) + 0.45;
         if (Array.from({ length: 65 }, (_, i) => at({ x: bounds.x + ((i % 13) / 12 - 0.5) * bounds.w, z: (Math.floor(i / 13) / 4 - 0.5) * 6 })).some((o) => field.heightAt(o.x, o.z) > floor)) continue;
       }
       laid.push(p);

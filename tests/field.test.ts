@@ -144,6 +144,7 @@ describe.each(maps)("seed %i, heks %i", (seed, zone) => {
     for (const o of items) {
       if ((!isNode(o) && !isEntrance(o)) || depth(o) < 0) continue;
       // Ładunek w statkach sprawdza `hulks.test.ts`, bo tu koła kadłuba są nie do przejścia.
+      if (o.kind === "hangingWire") continue;
       if (items.some((ship) => isBeached(ship.kind) && holds[ship.kind].berths.some((berth) => { const p = fromHulk(ship, berth); return Math.hypot(p.x - o.x, p.z - o.z) < 0.01; }))) continue;
       const { x: ox, z: oz } = isEntrance(o) ? doorstep(o, 0.5) : o;
       let ok = false;

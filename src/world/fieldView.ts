@@ -68,7 +68,10 @@ import type { VolcanoPhase } from "../game/eruption";
 import type { Rock } from "./fallout";
 import { createCanoe } from "../models/defences";
 import { waterEye, waterRough, waterTime, createSpray, waveAt, type Spray } from "./water";
+import { isAttached } from "./crates";
 import { createCrateView } from "./crateView";
+import { createWreckView } from "./wreckView";
+import { roomAt, type Beached } from "./beached";
 import { createLooseView } from "./looseView";
 import { createRain, lightning, looks } from "./weatherView";
 import type { WeatherId } from "../game/data/weather";
@@ -404,6 +407,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   let filming: FilmShot | null = null;
   const crates = createCrateView(isles.heightAt), ofCrate: ReadonlySet<ItemKind> = new Set(["seaCrate", "crateWall", "cratePlate", "crateDoor"]);
   scene.add(crates.object);
+  const wreckage = createWreckView();
+  scene.add(wreckage.object);
   const loose = createLooseView(), rain = createRain(), air = { ...looks.sunny };
   /** Poziom falującej wody w tym miejscu, z uwzględnieniem dna. */
   const swellAt = (x: number, z: number) => waveAt(x, z, waterTime.value, -field.heightAt(x, z));
@@ -438,6 +443,14 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
   let above: Point | null = null, draft: InstancedMesh | null = null;
   const houses: { home: Home; made: HouseMesh }[] = [], doors = createDoorView();
   scene.add(doors.object);
+  /** Drzwi domów i bram, a do tego drzwi wraków w pobliżu gracza. */
+  let ownLeaves: Leaf[] = [], nearDoors = "";
+  const hangDoors = (player: Position) => {
+    const near = field.place === "land" ? walker.wrecks().filter((wreck) => Math.hypot(wreck.x - player.x, wreck.z - player.z) < 45) : [], key = near.map(({ x, z }) => `${x.toFixed()},${z.toFixed()}`).join("|") || "-";
+    if (key === nearDoors) return;
+    nearDoors = key;
+    doors.set([...ownLeaves, ...near.flatMap((wreck) => walker.hatches(wreck))]);
+  };
   const clearHouses = () => { for (const { made } of houses.splice(0)) { scene.remove(made.mesh); made.dispose(); } };
   const ghostMaterial = new MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false });
   let ghost: { plan: HousePlan | RaftPlan; mesh: Mesh; dispose(): void } | null = null, stood = 0;
@@ -646,7 +659,8 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         houses.push({ home, made });
         scene.add(made.mesh);
       }
-      doors.set([...homes.flatMap((home) => home.leaves.map(({ made, ...leaf }) => ({ ...leaf, color: doorColor(made) }))), ...gateLeaves(state.buildings, (p) => Math.max(0, isles.heightAt(p.x, p.z))).map((leaf) => ({ ...leaf, color: palette.trunk }))]);
+      ownLeaves = [...homes.flatMap((home) => home.leaves.map(({ made, ...leaf }) => ({ ...leaf, color: doorColor(made) }))), ...gateLeaves(state.buildings, (p) => Math.max(0, isles.heightAt(p.x, p.z))).map((leaf) => ({ ...leaf, color: palette.trunk }))];
+      nearDoors = "";
       drawn.x = shaded.x = Infinity;
     },
     setAbove(center) {
@@ -858,7 +872,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       // Kto się wynurzył, patrząc w górę, widziałby samo niebo, więc kamera łagodnie wraca do poziomu.
       if (!under && dip > 0 && !first && pitch < 0.12) pitch += (0.12 - pitch) * Math.min(1, dt * 7);
       // Na wieży celuje się z oczu, bo zza pleców cel zasłaniają słupki i daszek.
-      const onTower = Boolean(player.level) && field.place === "land" && !houses.some(({ home }) => home.cellAt(player) >= 0);
+      const onTower = Boolean(player.level) && field.place === "land" && !houses.some(({ home }) => home.cellAt(player) >= 0) && !walker.aboard(player);
       const eyesNow = ((ownEyes || rising !== null) && !asleep && !beastAttack) || (aiming !== null && onTower);
       if (eyesNow !== first) {
         first = eyesNow;
@@ -882,9 +896,11 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         for (const { home, made } of houses) made.reveal(inside && (home === inside || (inside.house.plan.joints && home.house.plan.joints && home.base === inside.base && home.distance(player) < 12)) && !first ? player : null, yaw);
       }
       stood = y;
+      const hold = field.place === "land" && !under && !ship ? walker.aboard(player) : null, cabin = hold && roomAt(hold.kind as Beached, hold.inside(player), player.level ?? 0) >= 0 ? hold : null;
       {
+        hangDoors(player);
         const home = !first && houses.find(({ home }) => home.cellAt(player) >= 0 && home.floorAt(player) !== null)?.home;
-        doors.update(dt, under ? null : player, [...animals.filter(({ spawn, hidden }) => !hidden && (spawn.captive !== undefined || spawn.base)), ...others], yaw, home ? (leaf) => home.cellAt(leaf.middle) >= 0 || home.distance(leaf.middle) < 0.2 : null, reducedMotion());
+        doors.update(dt, under ? null : player, [...animals.filter(({ spawn, hidden }) => !hidden && (spawn.captive !== undefined || spawn.base)), ...others], yaw, home ? (leaf) => home.cellAt(leaf.middle) >= 0 || home.distance(leaf.middle) < 0.2 : cabin && !first ? (leaf) => cabin.within(leaf.middle, 0) : null, reducedMotion());
       }
       // Na głębokiej wodzie postać płynie po powierzchni.
       const cave = field.place === "site" ? field : null, water = field.waterAt?.(player.x, player.z) ?? 0;
@@ -1130,7 +1146,7 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
       eye.set(Math.sin(yaw) * Math.cos(slope), Math.sin(slope), Math.cos(yaw) * Math.cos(slope));
       // Gdy za plecami jest skała, kamera podjeżdża bliżej, a potem powoli wraca.
       // We wnętrzu może wjechać w ścianę, bo ściany z tyłu są przezroczyste. Bez tego postać zasłaniałaby cały ekran.
-      const blocked = (d: number) => (under ? under.solid(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d) : walker.insideRock(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d)) || houses.some(({ home }) => home.cellAt(player) < 0 && home.solid(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d)), inside = field.place === "site";
+      const blocked = (d: number) => (under ? under.solid(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d) : walker.insideRock(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d, cabin ?? (hold && !player.level && y > hold.y + 0.3 ? hold : null))) || houses.some(({ home }) => home.cellAt(player) < 0 && home.solid(look.x + eye.x * d, look.y + eye.y * d, look.z + eye.z * d)), inside = field.place === "site";
       const farthest = ship && !aboard && !aiming ? SEA_DISTANCE + ship.size * 0.7 : aiming ? AIM.distance : DISTANCE;
       // Szałas liczy się jak skała, więc kamera zaczyna dopiero przed jego wylotem.
       let free = inside || under ? 0.6 : asleep && berth?.along ? BEFORE_SHELTER : 1.6;
@@ -1217,7 +1233,10 @@ export function createFieldView(canvas: HTMLCanvasElement, isles: Land, reducedM
         gazing = starry ? gazeAt(sight, light.turn) : null;
         sky.setGaze(starry ? sight : null, reducedMotion() ? 1 : dt);
       } else gazing = null;
-      loose.object.visible = crates.object.visible = field.place === "land";
+      loose.object.visible = crates.object.visible = wreckage.object.visible = field.place === "land";
+      // W kabinie i ładowni nie widać skrzyń z pokładu ani blach wiszących na burtach.
+      archipelago.veil(cabin && ((item) => cabin.within(item, 0.8) && (isAttached(item.kind) || (!player.level && item.y > cabin.y + 3.2))));
+      if (wreckage.object.visible) wreckage.update(walker.wrecks(), player, camera.position);
       if (crates.object.visible) crates.update(player, camera.position);
       if (halo?.material === foldMaterial) foldMaterial.opacity = reducedMotion() ? 0.6 : 0.55 + Math.sin(now * 0.005) * 0.2;
       if (halo?.material === glowMaterial) glowMaterial.opacity = reducedMotion() ? 0.35 : 0.32 + Math.sin(now * 0.005) * 0.16;

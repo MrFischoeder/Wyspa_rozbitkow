@@ -24,8 +24,8 @@ export interface HulkPart extends Point { y: number; turn: number }
 /** Miejsca na burcie: `wide` podaje, jak daleko od osi jest burta w tym miejscu. */
 const onSide = (xs: readonly number[], y: number, side: 1 | -1, wide: (x: number) => number): HulkPart[] => xs.map((x) => ({ x, y, z: side * wide(x), turn: side > 0 ? Math.atan(wide(x - 0.5) - wide(x + 0.5)) : Math.PI - Math.atan(wide(x - 0.5) - wide(x + 0.5)) }));
 /** Burta kutra i frachtowca od strony lądu na wysokości pasa. */
-const plankOf = (hull: readonly Rib[]) => (x: number) => sideAt(hull, x) + 0.05;
-const shipSide = plankOf(ribs.ship), bowSide = plankOf(ribs.bow), sternSide = plankOf(ribs.stern), planeSide = () => 1.42;
+const plankOf = (hull: readonly Rib[]) => (x: number) => sideAt(hull, x) + 0.06;
+const shipSide = plankOf(ribs.ship), bowSide = plankOf(ribs.bow), sternSide = plankOf(ribs.stern), planeSide = () => 2.26;
 
 const at = (x: number, z: number): Point => ({ x, z });
 const along = (from: number, to: number, count: number, radius: number) => Array.from({ length: count }, (_, i) => ({ x: from + ((to - from) * i) / (count - 1), z: 0, radius }));
@@ -33,12 +33,12 @@ const along = (from: number, to: number, count: number, radius: number) => Array
 export const hulkShapes: Record<HulkKind, HulkShape> = {
   // Bagaże leżą rzędem z jednej strony, a części samolotu z drugiej, pulpity przy kabinie.
   plane: {
-    hull: [...along(-6.5, 2.2, 5, 1.35), { x: -1.2, z: 2.6, radius: 0.8 }, { x: -1.2, z: 4.2, radius: 0.8 }, { x: 7.4, z: 1.2, radius: 1.1 }, { x: 9.3, z: 1.9, radius: 0.9 }],
-    spots: [at(5.2, -2.4), at(3.4, -3.2), at(1.6, -3.4), at(-0.2, -3.4), at(-2, -3.4), at(-3.8, -3.4)],
+    hull: [...along(-6.5, 2.2, 5, 1.35), { x: -1.2, z: 2.6, radius: 0.8 }, { x: -1.2, z: 4.2, radius: 0.8 }, { x: 7.6, z: 3.5, radius: 1.1 }, { x: 9.5, z: 4, radius: 0.9 }],
+    spots: [at(5.2, -2.4), at(3.4, -3.2), at(1.6, -3.4), at(-0.2, -3.4), at(-2, -3.4), at(-7, -3.6)],
     salvage: {
       toolbox: [at(-3.4, 2.8)], fuelCan: [at(-3.4, 4.6)], console: [at(-5.2, 2.8), at(-6.9, 2.8)], wreckRadio: [at(-8.7, 2.2)],
     },
-    parts: { tornPlate: onSide([-5.4, -4, -2.6, -1.2, 0.2], 1.1, -1, planeSide), plating: [...onSide([1.7], 1.1, -1, planeSide), ...onSide([0.7, 2.2], 1.1, 1, planeSide)], hangingWire: [{ x: 3.55, y: 0.35, z: 0.2, turn: Math.PI / 2 }] },
+    parts: { tornPlate: onSide([-5.4, -4, -2.6, -1.2, 0.2], 1.35, -1, planeSide), plating: [...onSide([1.7], 1.35, -1, planeSide), ...onSide([0.7, 2.2], 1.35, 1, planeSide)], hangingWire: [{ x: -5.48, y: 1.05, z: -0.98, turn: -Math.PI / 2 }] },
     trail: [12.5, 16, 19.5, 23].map((x) => ({ x, z: 2, radius: 2.4 })),
     room: 14,
   },
@@ -50,7 +50,7 @@ export const hulkShapes: Record<HulkKind, HulkShape> = {
       toolbox: [at(0.8, 6.4)], console: [at(5, 4.5)], wreckPanel: [at(9.8, 6)], wreckEngine: [at(11, 2)],
       fuelCan: [at(6.9, 4.4), at(8.1, 4.4), at(7.5, 5.7)],
     },
-    parts: { tornPlate: onSide([-8.2, -5, 0.4, 3.6, 6.8, -3.5], 1.35, 1, shipSide), plating: onSide([-6.6, 2, 5.2], 1.35, 1, shipSide), hangingWire: [{ x: -3.22, y: 1.05, z: 1.7, turn: Math.PI / 2 }, { x: 3.22, y: 1.05, z: 1, turn: -Math.PI / 2 }] },
+    parts: { tornPlate: onSide([-8.2, -5, 0.4, 3.6, 6.8, -3.5], 1.35, 1, shipSide), plating: onSide([-6.6, 2, 5.2], 1.35, 1, shipSide), hangingWire: [{ x: -3.22, y: 1.05, z: 1.7, turn: Math.PI / 2 }, { x: 3.22, y: 1.05, z: -0.4, turn: -Math.PI / 2 }] },
     room: 16,
   },
   // Kadłub pękł na pół, więc ładunek leży przy przełomie.
@@ -61,7 +61,7 @@ export const hulkShapes: Record<HulkKind, HulkShape> = {
       toolbox: [at(4.6, 5.4)], console: [at(6.6, 5.4)], wreckPanel: [at(8.8, 5.6)], wreckEngine: [at(16.8, 1.6)],
       fuelCan: [at(10.8, 5.2), at(12, 5.2), at(11.4, 6.5)],
     },
-    parts: { tornPlate: [...onSide([-12.4, -9.2, -6, -2.9], 1.45, 1, bowSide), ...onSide([4.4, 7.6], 1.45, 1, sternSide)], plating: [...onSide([-10.8, -7.6], 1.45, 1, bowSide), ...onSide([6], 1.45, 1, sternSide)], hangingWire: [{ x: -4.82, y: 1.05, z: -1.2, turn: Math.PI / 2 }, { x: 6.82, y: 1.05, z: 1.2, turn: -Math.PI / 2 }] },
+    parts: { tornPlate: [...onSide([-12.4, -9.2, -6, -2.9], 1.45, 1, bowSide), ...onSide([4.4, 7.6], 1.45, 1, sternSide)], plating: [...onSide([-10.8, -7.6], 1.45, 1, bowSide), ...onSide([6], 1.45, 1, sternSide)], hangingWire: [{ x: -8.32, y: 1.05, z: -0.6, turn: Math.PI / 2 }, { x: 8.72, y: 1.05, z: -0.6, turn: -Math.PI / 2 }] },
     room: 21,
   },
   // Dawne kontenery już nie leżą na wyspach, ale ich miejsca trzymają numery reszty rzeczy.
